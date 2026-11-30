@@ -226,4 +226,29 @@ describe('LayoutConfig.vue', (): void => {
 
 		expect(scrolled.at(-1)).toBe('modules');
 	});
+
+	it('beside the drawer, follows the menu to the other list', async (): Promise<void> => {
+		const { router } = await render({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'notifications-slack' } });
+
+		await router.push({ name: RouteNames.CONFIG_MODULES });
+		await flushPromises();
+
+		const scrolled = vi.mocked(Element.prototype.scrollIntoView).mock.contexts.map((element) => (element as HTMLElement).id);
+
+		expect(scrolled.at(-1)).toBe('modules');
+	});
+
+	it('brings the row of settings opened while the list shows into view (a link, browser Forward)', async (): Promise<void> => {
+		const { router } = await render({ name: RouteNames.CONFIG_MODULES });
+
+		vi.mocked(Element.prototype.scrollIntoView).mockClear();
+
+		await router.push({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'weather-open-meteo' } });
+		await flushPromises();
+
+		const calls = vi.mocked(Element.prototype.scrollIntoView).mock;
+
+		expect((calls.contexts.at(-1) as HTMLElement).dataset.itemId).toBe('weather-open-meteo');
+		expect(calls.calls.at(-1)).toEqual([{ block: 'nearest' }]);
+	});
 });

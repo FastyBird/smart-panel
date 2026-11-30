@@ -82,14 +82,14 @@
 </template>
 
 <script setup lang="ts">
-import { type Component, computed, onBeforeMount, ref, shallowRef, toRef, watch } from 'vue';
+import { type Component, computed, onBeforeMount, reactive, ref, shallowRef, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRouter } from 'vue-router';
 
 import { ElButton, ElScrollbar } from 'element-plus';
 
-import { AppBreadcrumbs, FormFooter, StateView, ViewHeader, useEditDrawer, useSizeClass } from '../../../common';
+import { AppBreadcrumbs, FormFooter, StateView, ViewHeader, deepClone, useEditDrawer, useSizeClass } from '../../../common';
 import { ConfigIdentity } from '../components/components';
 import { useConfigDiscard } from '../composables/useConfigDiscard';
 import { useConfigModule } from '../composables/useConfigModule';
@@ -130,7 +130,9 @@ const remoteFormReset = ref<boolean>(false);
 const remoteFormChanged = ref<boolean>(false);
 const loadError = ref<boolean>(false);
 
-// The object the form edits, taken once it is read, so a newer copy the store receives meanwhile does not swap it
+// A draft the form edits, copied once the settings are read: until Save nothing reaches the store, so the list beside the
+// drawer keeps showing the saved state and Discard leaves no trace. A newer copy the store receives meanwhile does not
+// swap the draft under the form; the store takes the saved settings from the answer
 const formConfig = shallowRef<IConfigModule | null>(null);
 
 const formComponent = computed<Component | undefined>((): Component | undefined => element.value?.components?.moduleConfigEditForm);
@@ -217,7 +219,7 @@ const load = async (): Promise<void> => {
 		return;
 	}
 
-	formConfig.value = configModule.value;
+	formConfig.value = configModule.value === null ? null : reactive(deepClone(configModule.value));
 
 	if (formConfig.value === null) {
 		loadError.value = true;

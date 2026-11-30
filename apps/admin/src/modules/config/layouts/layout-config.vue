@@ -289,38 +289,49 @@ const scrollToRoute = (): void => {
 	}
 };
 
-// Moving between the modules and the plugins routes (the menu) scrolls there. Closing a form returns to a list route too:
-// beside the drawer the list stayed where it was, so it is left alone; on phone the form replaced the list, which comes
-// back at its top, so it returns to the family of the plugin just closed, or to the list the menu asked for
+// Where the list scrolls as the route changes while the page stays:
+// - settings opened while the list shows (a link, browser Forward) bring their row into view; a row just clicked is in
+//   view already, and `nearest` leaves it there
+// - closing settings back to their own list keeps the list where it was beside the drawer; on phone the settings had
+//   replaced the list, which comes back at its top, so it returns to the closed plugin's family (or to the modules)
+// - any other list route (the menu's Modules or Plugins) scrolls to that list
 watch(
 	(): [unknown, string | null, string | null] => [route.name, routeParam('module'), routeParam('plugin')],
-	([name], [previous, , previousPlugin]): void => {
+	([name, module, plugin], [previous, , previousPlugin]): void => {
+		// Read before the render: still there when the list stayed mounted beside the drawer
+		const listStayed = layoutEl.value !== null;
+
+		if (name === RouteNames.CONFIG_MODULE_EDIT || name === RouteNames.CONFIG_PLUGIN_EDIT) {
+			const id = module ?? plugin;
+
+			void nextTick((): void => {
+				(layoutEl.value?.$el as HTMLElement | undefined)?.querySelector(`[data-item-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+			});
+
+			return;
+		}
+
 		if (name !== RouteNames.CONFIG_MODULES && name !== RouteNames.CONFIG_PLUGINS) {
 			return;
 		}
 
-		const fromForm = previous === RouteNames.CONFIG_MODULE_EDIT || previous === RouteNames.CONFIG_PLUGIN_EDIT;
+		const backToOwnList =
+			(previous === RouteNames.CONFIG_PLUGIN_EDIT && name === RouteNames.CONFIG_PLUGINS) ||
+			(previous === RouteNames.CONFIG_MODULE_EDIT && name === RouteNames.CONFIG_MODULES);
 
-		// Read before the render: still there when the list stayed mounted beside the drawer
-		const listStayed = layoutEl.value !== null;
-
-		if (!fromForm) {
-			void nextTick(scrollToRoute);
-		} else if (!listStayed) {
-			// Back to the list the form came from: its family. Anywhere else (the menu's other entry): that list
-			const family =
-				previous === RouteNames.CONFIG_PLUGIN_EDIT && name === RouteNames.CONFIG_PLUGINS && previousPlugin
-					? configPluginFamily(previousPlugin).id
-					: null;
-
-			void nextTick((): void => {
-				if (family) {
-					layoutEl.value?.goTo(`plugins-${family}`);
-				} else {
-					scrollToRoute();
-				}
-			});
+		if (backToOwnList && listStayed) {
+			return;
 		}
+
+		const family = backToOwnList && previousPlugin ? configPluginFamily(previousPlugin).id : null;
+
+		void nextTick((): void => {
+			if (family) {
+				layoutEl.value?.goTo(`plugins-${family}`);
+			} else {
+				scrollToRoute();
+			}
+		});
 	}
 );
 

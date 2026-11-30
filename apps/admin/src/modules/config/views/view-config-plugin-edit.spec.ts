@@ -22,6 +22,8 @@ const { push, replace, confirmDiscard, fetchConfigPlugin, fetchServices } = vi.h
 const config = reactive<{ type: string; enabled: boolean; webhookUrl: string }>({ type: 'notifications-slack', enabled: false, webhookUrl: '' });
 const services = ref<{ extensionType: string; state: ExtensionsModuleServiceState; healthy?: boolean }[]>([]);
 const hasForm = ref<boolean>(true);
+// What the form held when the host asked it to save
+const submitted: Record<string, unknown>[] = [];
 
 // A plugin form as the slot contract has it: fields only, the host saves. It reports a change and answers a submit
 const PluginForm = defineComponent({
@@ -40,6 +42,7 @@ const PluginForm = defineComponent({
 			() => props.remoteFormSubmit,
 			(submit) => {
 				if (submit) {
+					submitted.push({ ...props.config });
 					emit('update:remote-form-submit', false);
 					emit('update:remote-form-result', FormResult.OK);
 				}
@@ -111,6 +114,7 @@ describe('ViewConfigPluginEdit', () => {
 		config.webhookUrl = '';
 		services.value = [];
 		hasForm.value = true;
+		submitted.length = 0;
 		fetchConfigPlugin.mockResolvedValue(undefined);
 		fetchServices.mockResolvedValue(undefined);
 		confirmDiscard.mockResolvedValue(true);
@@ -134,7 +138,7 @@ describe('ViewConfigPluginEdit', () => {
 		expect(wrapper.find('[data-test-id="config-identity-status"]').text()).toContain('configModule.pluginStatus.error');
 	});
 
-	it('turns the plugin on through the form it edits, so the footer can save it', async () => {
+	it('turns the plugin on in the form it edits, so the footer saves it, and leaves the store until then', async () => {
 		const wrapper = await render();
 
 		expect(wrapper.find('[data-test-id="form-footer-save"]').attributes('disabled')).toBeDefined();
@@ -142,19 +146,21 @@ describe('ViewConfigPluginEdit', () => {
 		await wrapper.find('[data-test-id="config-identity-enabled"] input').setValue(true);
 		await flushPromises();
 
-		expect(config.enabled).toBe(true);
+		// The list beside the drawer reads the store: it keeps the saved state until Save
+		expect(config.enabled).toBe(false);
 		expect(wrapper.find('[data-test-id="form-footer-save"]').attributes('disabled')).toBeUndefined();
 
 		await wrapper.find('[data-test-id="form-footer-save"]').trigger('click');
 		await flushPromises();
 
+		expect(submitted).toEqual([expect.objectContaining({ type: 'notifications-slack', enabled: true })]);
 		expect(replace).toHaveBeenCalledWith({ name: RouteNames.CONFIG_PLUGINS });
 	});
 
-	it('asks before discarding changes and stays when they are kept', async () => {
+	it('asks before discarding changes, stays when they are kept, and leaves the store as saved when they go', async () => {
 		const wrapper = await render();
 
-		config.webhookUrl = 'https://hooks.slack.com/x';
+		await wrapper.find('[data-test-id="config-identity-enabled"] input').setValue(true);
 		await flushPromises();
 
 		confirmDiscard.mockResolvedValue(false);
@@ -163,6 +169,13 @@ describe('ViewConfigPluginEdit', () => {
 
 		expect(confirmDiscard).toHaveBeenCalledTimes(1);
 		expect(replace).not.toHaveBeenCalled();
+
+		confirmDiscard.mockResolvedValue(true);
+		await wrapper.find('[data-test-id="form-footer-discard"]').trigger('click');
+		await flushPromises();
+
+		expect(replace).toHaveBeenCalledWith({ name: RouteNames.CONFIG_PLUGINS });
+		expect(config.enabled).toBe(false);
 	});
 
 	it('says when the plugin has no settings form', async () => {

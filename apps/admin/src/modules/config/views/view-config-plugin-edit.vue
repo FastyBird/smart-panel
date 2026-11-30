@@ -86,14 +86,14 @@
 </template>
 
 <script setup lang="ts">
-import { type Component, computed, onBeforeMount, ref, shallowRef, toRef, watch } from 'vue';
+import { type Component, computed, onBeforeMount, reactive, ref, shallowRef, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRouter } from 'vue-router';
 
 import { ElButton, ElScrollbar } from 'element-plus';
 
-import { AppBreadcrumbs, FormFooter, StateView, ViewHeader, injectStoresManager, useEditDrawer, useSizeClass } from '../../../common';
+import { AppBreadcrumbs, FormFooter, StateView, ViewHeader, deepClone, injectStoresManager, useEditDrawer, useSizeClass } from '../../../common';
 import { useServices } from '../../extensions/composables/useServices';
 import { extensionsStoreKey } from '../../extensions/store/keys';
 import { ConfigIdentity } from '../components/components';
@@ -141,8 +141,10 @@ const remoteFormReset = ref<boolean>(false);
 const remoteFormChanged = ref<boolean>(false);
 const loadError = ref<boolean>(false);
 
-// The object the form edits, taken once it is read: a newer copy the store receives meanwhile does not swap it under the
-// form, and the Enabled switch of the identity row writes to the same object, so it counts as a change of the form
+// A draft the form edits, copied once the settings are read: until Save nothing reaches the store, so the list beside the
+// drawer keeps showing the saved state and Discard leaves no trace. A newer copy the store receives meanwhile does not
+// swap the draft under the form. The identity row's Enabled switch writes to the same draft, so it counts as a change of
+// the form, and Save sends it; the store takes the saved settings from the answer
 const formConfig = shallowRef<IConfigPlugin | null>(null);
 
 const formComponent = computed<Component | undefined>((): Component | undefined => element.value?.components?.pluginConfigEditForm);
@@ -243,7 +245,7 @@ const load = async (): Promise<void> => {
 		return;
 	}
 
-	formConfig.value = configPlugin.value;
+	formConfig.value = configPlugin.value === null ? null : reactive(deepClone(configPlugin.value));
 
 	if (formConfig.value === null) {
 		loadError.value = true;
