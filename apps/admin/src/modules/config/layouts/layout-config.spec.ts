@@ -213,4 +213,17 @@ describe('LayoutConfig.vue', (): void => {
 
 		expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
 	});
+
+	it('on phone, follows the menu to the modules even from a plugin', async (): Promise<void> => {
+		drawer.value = false;
+
+		const { router } = await render({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'notifications-slack' } });
+
+		await router.push({ name: RouteNames.CONFIG_MODULES });
+		await flushPromises();
+
+		const scrolled = vi.mocked(Element.prototype.scrollIntoView).mock.contexts.map((element) => (element as HTMLElement).id);
+
+		expect(scrolled.at(-1)).toBe('modules');
+	});
 });

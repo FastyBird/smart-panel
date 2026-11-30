@@ -291,7 +291,7 @@ const scrollToRoute = (): void => {
 
 // Moving between the modules and the plugins routes (the menu) scrolls there. Closing a form returns to a list route too:
 // beside the drawer the list stayed where it was, so it is left alone; on phone the form replaced the list, which comes
-// back at its top, so it returns to the section of the module or plugin just closed
+// back at its top, so it returns to the family of the plugin just closed, or to the list the menu asked for
 watch(
 	(): [unknown, string | null, string | null] => [route.name, routeParam('module'), routeParam('plugin')],
 	([name], [previous, , previousPlugin]): void => {
@@ -307,8 +307,18 @@ watch(
 		if (!fromForm) {
 			void nextTick(scrollToRoute);
 		} else if (!listStayed) {
+			// Back to the list the form came from: its family. Anywhere else (the menu's other entry): that list
+			const family =
+				previous === RouteNames.CONFIG_PLUGIN_EDIT && name === RouteNames.CONFIG_PLUGINS && previousPlugin
+					? configPluginFamily(previousPlugin).id
+					: null;
+
 			void nextTick((): void => {
-				layoutEl.value?.goTo(previousPlugin ? `plugins-${configPluginFamily(previousPlugin).id}` : 'modules');
+				if (family) {
+					layoutEl.value?.goTo(`plugins-${family}`);
+				} else {
+					scrollToRoute();
+				}
 			});
 		}
 	}
