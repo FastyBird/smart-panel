@@ -4,7 +4,7 @@
 		:subtitle="t('configModule.subHeadings.configPlugin')"
 		:icon="family.icon"
 		left="close"
-		:primary="formComponent && formConfig !== null ? { label: t('configModule.buttons.save.title'), handler: onSave } : undefined"
+		:primary="primaryAction"
 		@back="onLeave"
 	/>
 
@@ -66,7 +66,7 @@
 				v-show="inDrawer || !isPhone"
 				:dirty="remoteFormChanged"
 				:saving="remoteFormResult === FormResult.WORKING"
-				:can-save="remoteFormChanged && remoteFormResult === FormResult.NONE"
+				:can-save="canSave"
 				@save="onSave"
 				@discard="onLeave"
 				@close="onClose"
@@ -89,11 +89,12 @@
 import { type Component, computed, onBeforeMount, reactive, ref, shallowRef, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
-import { type RouteLocationResolvedGeneric, useRouter } from 'vue-router';
+import { type RouteLocationResolvedGeneric, onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router';
 
 import { ElButton, ElScrollbar } from 'element-plus';
 
 import { AppBreadcrumbs, FormFooter, StateView, ViewHeader, deepClone, injectStoresManager, useEditDrawer, useSizeClass } from '../../../common';
+import type { AppBarPrimary } from '../../../common/components/app-bar.types';
 import { useServices } from '../../extensions/composables/useServices';
 import { extensionsStoreKey } from '../../extensions/store/keys';
 import { ConfigIdentity } from '../components/components';
@@ -112,10 +113,6 @@ defineOptions({
 });
 
 const props = defineProps<IViewConfigPluginEditProps>();
-
-const emit = defineEmits<{
-	(e: 'update:remoteFormChanged', formChanged: boolean): void;
-}>();
 
 const { t } = useI18n();
 const router = useRouter();
@@ -218,18 +215,51 @@ const onClose = (): void => {
 	}
 };
 
-// Close, or Discard when there are changes: those are confirmed first
-const onLeave = async (): Promise<void> => {
-	if (remoteFormChanged.value && !(await confirmDiscard())) {
-		return;
+// Close, or Discard when there are changes: the route guard below confirms those first
+const onLeave = (): void => {
+	onClose();
+};
+
+// Whatever replaces or closes these settings with changes in them asks first: Close and Discard, another row of the
+// list, a breadcrumb, the menu, browser Back. Kept changes stay, and so does the route
+const confirmLeave = async (): Promise<boolean> => {
+	if (!remoteFormChanged.value) {
+		return true;
+	}
+
+	if (!(await confirmDiscard())) {
+		return false;
 	}
 
 	remoteFormChanged.value = false;
 
-	onClose();
+	return true;
 };
 
+onBeforeRouteLeave(confirmLeave);
+
+onBeforeRouteUpdate(confirmLeave);
+
+// Saves only what changed, and once: a second press while the first save runs would send it again
+const canSave = computed<boolean>((): boolean => remoteFormChanged.value && remoteFormResult.value === FormResult.NONE);
+
+// The phone app bar's Save, held to the same rules as the footer's
+const primaryAction = computed<AppBarPrimary | undefined>((): AppBarPrimary | undefined =>
+	formComponent.value && formConfig.value !== null
+		? {
+				label: t('configModule.buttons.save.title'),
+				handler: onSave,
+				loading: remoteFormResult.value === FormResult.WORKING,
+				disabled: !canSave.value,
+			}
+		: undefined
+);
+
 const onSave = (): void => {
+	if (!canSave.value) {
+		return;
+	}
+
 	remoteFormSubmit.value = true;
 };
 
@@ -255,10 +285,6 @@ const load = async (): Promise<void> => {
 const onRetry = (): void => {
 	void load();
 };
-
-watch(remoteFormChanged, (changed: boolean): void => {
-	emit('update:remoteFormChanged', changed);
-});
 
 // Saved: the settings go back to the list
 watch(remoteFormResult, (result: FormResult): void => {

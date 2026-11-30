@@ -489,11 +489,14 @@ watch(
 	(): CloudflareTunnelWizardStep => currentStep.value,
 	(step): void => {
 		if (step === 'config') {
-			void fetchConfigPlugin().then((): void => {
-				if (configPlugin.value) {
-					configPlugin.value.enabled = true;
-				}
-			});
+			// The step starts from the defaults when the settings cannot be read
+			fetchConfigPlugin()
+				.then((): void => {
+					if (configPlugin.value) {
+						configPlugin.value.enabled = true;
+					}
+				})
+				.catch((): void => {});
 		}
 	},
 	{ immediate: true }

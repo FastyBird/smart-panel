@@ -85,10 +85,7 @@
 							:key="formKey"
 							v-slot="{ Component }"
 						>
-							<component
-								:is="Component"
-								@update:remote-form-changed="onFormChanged"
-							/>
+							<component :is="Component" />
 						</router-view>
 					</suspense>
 				</view-error>
@@ -126,7 +123,6 @@ import {
 	provideEditDrawer,
 } from '../../../common';
 import { ConfigList, type ConfigListItem } from '../components/components';
-import { useConfigDiscard } from '../composables/useConfigDiscard';
 import { useConfigPlugins } from '../composables/useConfigPlugins';
 import { useModules } from '../composables/useModules';
 import { usePlugins } from '../composables/usePlugins';
@@ -145,12 +141,8 @@ const { modules } = useModules();
 const { plugins } = usePlugins();
 const { enabled, loaded, fetchConfigPlugins } = useConfigPlugins();
 
-const { confirmDiscard } = useConfigDiscard();
-
 // Not named after the component: a ref called settingsLayout would stand in for <settings-layout> in the template
 const layoutEl = ref<InstanceType<typeof SettingsLayout> | null>(null);
-
-const remoteFormChanged = ref<boolean>(false);
 
 const loadFailed = ref<boolean>(false);
 
@@ -167,15 +159,6 @@ const routeParam = (name: 'module' | 'plugin'): string | null => {
 
 // One form per module or plugin: a new key remounts the routed form
 const formKey = computed<string>((): string => `${String(route.name)}:${routeParam('module') ?? routeParam('plugin') ?? ''}`);
-
-const onFormChanged = (changed: boolean): void => {
-	remoteFormChanged.value = changed;
-};
-
-// The changed flag belongs to the form that is open; any route change that replaces or closes it clears the flag
-watch(formKey, (): void => {
-	remoteFormChanged.value = false;
-});
 
 const moduleItems = computed<ConfigListItem[]>((): ConfigListItem[] =>
 	modules.value.map((module) => ({ id: module.type, name: module.name, description: module.description, icon: CONFIG_MODULE_ICON }))
@@ -222,11 +205,9 @@ const breadcrumbs = computed<{ label: string; route: RouteLocationRaw }[]>((): {
 	},
 ]);
 
-// Next to a docked form the page stays usable: replacing a changed form asks first, as closing it does
-const canReplaceOpenForm = async (): Promise<boolean> => !isEditRoute.value || !remoteFormChanged.value || confirmDiscard();
-
+// Next to a docked form the page stays usable: replacing a changed form asks first, in the form's route guard
 const openSettings = async (location: RouteLocationRaw, current: boolean): Promise<void> => {
-	if (current || !(await canReplaceOpenForm())) {
+	if (current) {
 		return;
 	}
 
@@ -251,14 +232,15 @@ const onPluginEdit = (plugin: string): void => {
 	);
 };
 
+// The open form's route guard asks before changes go; the drawer closes only once the route has
 const onCloseDrawer = async (done?: () => void): Promise<void> => {
-	if (remoteFormChanged.value && !(await confirmDiscard())) {
+	const failure = await router.replace({
+		name: route.name === RouteNames.CONFIG_PLUGIN_EDIT ? RouteNames.CONFIG_PLUGINS : RouteNames.CONFIG_MODULES,
+	});
+
+	if (failure) {
 		return;
 	}
-
-	remoteFormChanged.value = false;
-
-	await router.replace({ name: route.name === RouteNames.CONFIG_PLUGIN_EDIT ? RouteNames.CONFIG_PLUGINS : RouteNames.CONFIG_MODULES });
 
 	done?.();
 };

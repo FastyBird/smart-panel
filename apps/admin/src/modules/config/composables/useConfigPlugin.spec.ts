@@ -5,6 +5,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { injectStoresManager } from '../../../common';
+import { extensionsStoreKey } from '../../extensions/store/keys';
+import { ConfigApiException } from '../config.exceptions';
 import type { IConfigPlugin } from '../store/config-plugins.store.types';
 
 import { useConfigPlugin } from './useConfigPlugin';
@@ -81,5 +83,34 @@ describe('useConfigPlugin', () => {
 		await fetchConfigPlugin();
 
 		expect(get).toHaveBeenCalled();
+	});
+
+	it('seeds a default entry when the backend has no configuration yet', async () => {
+		get.mockRejectedValue(new ConfigApiException('Not found', 404));
+		findByType.mockReturnValue(null);
+
+		const set = vi.fn();
+		const extensions = { findByType: vi.fn().mockReturnValue({ enabled: true }) };
+
+		(injectStoresManager as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+			getStore: (key: symbol) => (key === extensionsStoreKey ? extensions : { ...mockStore, set }),
+		});
+
+		const { fetchConfigPlugin } = useConfigPlugin({ type: 'custom-plugin' });
+
+		await expect(fetchConfigPlugin()).resolves.toBeUndefined();
+
+		expect(set).toHaveBeenCalledWith({ data: { type: 'custom-plugin', enabled: true } });
+	});
+
+	it('passes a failed read on to the caller instead of seeding defaults', async () => {
+		const failure = new ConfigApiException('Server error', 500);
+
+		get.mockRejectedValue(failure);
+		findByType.mockReturnValue(null);
+
+		const { fetchConfigPlugin } = useConfigPlugin({ type: 'custom-plugin' });
+
+		await expect(fetchConfigPlugin()).rejects.toBe(failure);
 	});
 });

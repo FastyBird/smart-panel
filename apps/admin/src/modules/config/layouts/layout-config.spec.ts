@@ -1,5 +1,5 @@
 import { computed } from 'vue';
-import { type Router, createMemoryHistory, createRouter } from 'vue-router';
+import { type Router, createMemoryHistory, createRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,8 +11,9 @@ import LayoutConfig from './layout-config.vue';
 
 enableAutoUnmount(afterEach);
 
-const { fetchConfigPlugins, enabledTypes, loaded, confirmDiscard, drawer } = vi.hoisted(() => ({
+const { fetchConfigPlugins, enabledTypes, loaded, confirmDiscard, drawer, dirty } = vi.hoisted(() => ({
 	drawer: { value: true },
+	dirty: { value: false },
 	fetchConfigPlugins: vi.fn(),
 	enabledTypes: new Set<string>(),
 	loaded: { value: true },
@@ -71,13 +72,15 @@ vi.mock('../composables/useConfigPlugins', () => ({
 	}),
 }));
 
-vi.mock('../composables/useConfigDiscard', () => ({
-	useConfigDiscard: () => ({ confirmDiscard }),
-}));
-
+// A routed form as the edit views are: with changes in it, it asks before the route replaces it
 const EditForm = {
 	name: 'EditForm',
-	emits: ['update:remoteFormChanged'],
+	setup() {
+		const confirmLeave = async (): Promise<boolean> => !dirty.value || confirmDiscard();
+
+		onBeforeRouteLeave(confirmLeave);
+		onBeforeRouteUpdate(confirmLeave);
+	},
 	template: '<div data-test-id="edit-form" />',
 };
 
@@ -118,6 +121,7 @@ describe('LayoutConfig.vue', (): void => {
 		loaded.value = true;
 		confirmDiscard.mockResolvedValue(true);
 		drawer.value = true;
+		dirty.value = false;
 		Element.prototype.scrollIntoView = vi.fn();
 	});
 
@@ -164,7 +168,7 @@ describe('LayoutConfig.vue', (): void => {
 	it('asks before another row replaces a changed form, and stays when the changes are kept', async (): Promise<void> => {
 		const { wrapper, router } = await render({ name: RouteNames.CONFIG_MODULE_EDIT, params: { module: 'system-module' } });
 
-		wrapper.findComponent(EditForm).vm.$emit('update:remoteFormChanged', true);
+		dirty.value = true;
 		confirmDiscard.mockResolvedValue(false);
 
 		await wrapper.find('[data-item-id="notifications-slack"]').trigger('click');

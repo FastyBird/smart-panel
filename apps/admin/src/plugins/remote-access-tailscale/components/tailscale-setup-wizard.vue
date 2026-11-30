@@ -737,7 +737,8 @@ watch(
 	(): TailscaleWizardStep => currentStep.value,
 	(step): void => {
 		if (step === 'options') {
-			void fetchConfigPlugin();
+			// The options start from the defaults when the settings cannot be read
+			fetchConfigPlugin().catch((): void => {});
 		}
 	},
 	{ immediate: true }

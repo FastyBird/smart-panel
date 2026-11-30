@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia';
 
 import { type IPlugin, injectStoresManager } from '../../../common';
 import { extensionsStoreKey } from '../../extensions/store/keys';
+import { ConfigApiException } from '../config.exceptions';
 import type { IConfigPlugin } from '../store/config-plugins.store.types';
 import { configPluginsStoreKey } from '../store/keys';
 
@@ -31,8 +32,14 @@ export const useConfigPlugin = ({ type }: IUseConfigPluginProps): IUseConfigPlug
 	const fetchConfigPlugin = async (): Promise<void> => {
 		try {
 			await configPluginStore.get({ type: typeRef.value });
-		} catch {
-			// Config may not exist yet — seed a default entry so the form can render
+		} catch (error: unknown) {
+			// Only a configuration the backend does not have yet gets a default; a failed read is the caller's to show, as
+			// defaults or a stale copy shown as current could overwrite the real settings on save
+			if (!(error instanceof ConfigApiException && error.code === 404)) {
+				throw error;
+			}
+
+			// Config does not exist yet — seed a default entry so the form can render
 			if (!configPlugin.value) {
 				try {
 					const extension = extensionsStore.findByType(typeRef.value);

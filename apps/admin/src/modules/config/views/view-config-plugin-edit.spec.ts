@@ -11,7 +11,9 @@ import ViewConfigPluginEdit from './view-config-plugin-edit.vue';
 
 enableAutoUnmount(afterEach);
 
-const { push, replace, confirmDiscard, fetchConfigPlugin, fetchServices } = vi.hoisted(() => ({
+const { push, replace, confirmDiscard, fetchConfigPlugin, fetchServices, leaveGuards, updateGuards } = vi.hoisted(() => ({
+	leaveGuards: [] as (() => Promise<boolean>)[],
+	updateGuards: [] as (() => Promise<boolean>)[],
 	push: vi.fn(),
 	replace: vi.fn(),
 	confirmDiscard: vi.fn(),
@@ -65,6 +67,8 @@ vi.mock('vue-meta', () => ({
 vi.mock('vue-router', async (importOriginal) => ({
 	...(await importOriginal<typeof import('vue-router')>()),
 	useRouter: () => ({ push, replace, resolve: () => ({}) }),
+	onBeforeRouteLeave: (guard: () => Promise<boolean>) => leaveGuards.push(guard),
+	onBeforeRouteUpdate: (guard: () => Promise<boolean>) => updateGuards.push(guard),
 }));
 
 vi.mock('../../../common', async () => {
@@ -74,7 +78,7 @@ vi.mock('../../../common', async () => {
 	return {
 		...actual,
 		AppBreadcrumbs: { template: '<div />' },
-		ViewHeader: { props: ['title'], template: '<h1 data-test-id="view-header">{{ title }}</h1>' },
+		ViewHeader: { name: 'ViewHeader', props: ['title', 'primary'], template: '<h1 data-test-id="view-header">{{ title }}</h1>' },
 		injectStoresManager: () => ({ getStore: () => ({ findByType: () => ({ version: '1.4.0' }) }) }),
 		useEditDrawer: () => ({ inDrawer: computed(() => true) }),
 	};
@@ -115,6 +119,8 @@ describe('ViewConfigPluginEdit', () => {
 		services.value = [];
 		hasForm.value = true;
 		submitted.length = 0;
+		leaveGuards.length = 0;
+		updateGuards.length = 0;
 		fetchConfigPlugin.mockResolvedValue(undefined);
 		fetchServices.mockResolvedValue(undefined);
 		confirmDiscard.mockResolvedValue(true);
@@ -157,25 +163,50 @@ describe('ViewConfigPluginEdit', () => {
 		expect(replace).toHaveBeenCalledWith({ name: RouteNames.CONFIG_PLUGINS });
 	});
 
-	it('asks before discarding changes, stays when they are kept, and leaves the store as saved when they go', async () => {
+	it('lets the settings go without asking while nothing changed', async () => {
+		await render();
+
+		await expect(leaveGuards[0]()).resolves.toBe(true);
+		await expect(updateGuards[0]()).resolves.toBe(true);
+
+		expect(confirmDiscard).not.toHaveBeenCalled();
+	});
+
+	it('asks before any route replaces changed settings, stays when they are kept, and leaves the store as saved', async () => {
 		const wrapper = await render();
 
 		await wrapper.find('[data-test-id="config-identity-enabled"] input').setValue(true);
 		await flushPromises();
 
-		confirmDiscard.mockResolvedValue(false);
+		// Discard routes back to the list; the route guard asks, as it does for Back, a breadcrumb or the menu
 		await wrapper.find('[data-test-id="form-footer-discard"]').trigger('click');
-		await flushPromises();
-
-		expect(confirmDiscard).toHaveBeenCalledTimes(1);
-		expect(replace).not.toHaveBeenCalled();
-
-		confirmDiscard.mockResolvedValue(true);
-		await wrapper.find('[data-test-id="form-footer-discard"]').trigger('click');
-		await flushPromises();
 
 		expect(replace).toHaveBeenCalledWith({ name: RouteNames.CONFIG_PLUGINS });
+
+		confirmDiscard.mockResolvedValue(false);
+
+		await expect(leaveGuards[0]()).resolves.toBe(false);
+		await expect(updateGuards[0]()).resolves.toBe(false);
+
+		confirmDiscard.mockResolvedValue(true);
+
+		await expect(leaveGuards[0]()).resolves.toBe(true);
+
+		expect(confirmDiscard).toHaveBeenCalledTimes(3);
 		expect(config.enabled).toBe(false);
+	});
+
+	it('keeps the phone Save off until something changed', async () => {
+		const wrapper = await render();
+
+		const primary = () => wrapper.findComponent({ name: 'ViewHeader' }).props('primary') as { disabled: boolean; loading: boolean };
+
+		expect(primary()).toMatchObject({ disabled: true, loading: false });
+
+		await wrapper.find('[data-test-id="config-identity-enabled"] input').setValue(true);
+		await flushPromises();
+
+		expect(primary()).toMatchObject({ disabled: false, loading: false });
 	});
 
 	it('says when the plugin has no settings form', async () => {
