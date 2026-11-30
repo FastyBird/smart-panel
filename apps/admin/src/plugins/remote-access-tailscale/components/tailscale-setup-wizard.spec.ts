@@ -347,6 +347,32 @@ describe('TailscaleSetupWizard', () => {
 		expect(wrapper.findComponent({ name: 'TailscaleConfigForm' }).exists()).toBe(true);
 	});
 
+	it('blocks the step with a Retry when the settings cannot be read, and shows the form once they can', async () => {
+		fns.fetchConfigPlugin.mockRejectedValueOnce(new Error('offline'));
+
+		const wrapper = mountWizard('options');
+
+		await flushPromises();
+
+		const failed = wrapper.find('[data-test-id="wizard-config-read-failed"]');
+
+		expect(failed.exists()).toBe(true);
+		expect(wrapper.findComponent({ name: 'TailscaleConfigForm' }).exists()).toBe(false);
+		expect(shell(wrapper).props('canContinue')).toBe(false);
+
+		// Shallow-mounted: the stubbed button is clicked through its component
+		wrapper
+			.findAllComponents({ name: 'ElButton' })
+			.find((button) => button.text().includes('wizard.buttons.retry'))!
+			.vm.$emit('click');
+		await flushPromises();
+
+		expect(fns.fetchConfigPlugin).toHaveBeenCalledTimes(2);
+		expect(wrapper.find('[data-test-id="wizard-config-read-failed"]').exists()).toBe(false);
+		expect(wrapper.findComponent({ name: 'TailscaleConfigForm' }).exists()).toBe(true);
+		expect(shell(wrapper).props('canContinue')).toBe(true);
+	});
+
 	it('advances from setup to sign-in once the install job completes', async () => {
 		const wrapper = mountWizard('setup');
 

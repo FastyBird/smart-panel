@@ -212,7 +212,8 @@ const confirmLeave = async (): Promise<boolean> => {
 
 onBeforeRouteLeave(confirmLeave);
 
-onBeforeRouteUpdate(confirmLeave);
+// Only another module replaces the form: a query or hash change keeps it, changes and all
+onBeforeRouteUpdate((to, from): Promise<boolean> | boolean => (to.params.module === from.params.module ? true : confirmLeave()));
 
 // Saves only what changed, and once: a second press while the first save runs would send it again
 const canSave = computed<boolean>((): boolean => remoteFormChanged.value && remoteFormResult.value === FormResult.NONE);

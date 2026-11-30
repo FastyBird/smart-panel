@@ -106,6 +106,7 @@
 		"platformUnsupported": "Esta plataforma no puede ejecutar la configuración de Tailscale automáticamente. Prepare Tailscale manualmente y luego use Iniciar sesión."
 	},
 	"wizard": {
+		"configReadFailed": "No se pudo leer la configuración.",
 		"title": "Configurar Tailscale",
 		"steps": {
 			"setup": "Configurar",
@@ -149,6 +150,7 @@
 			}
 		},
 		"buttons": {
+			"retry": "Reintentar",
 			"startSetup": "Iniciar configuración",
 			"getSignInLink": "Obtener enlace de inicio de sesión",
 			"signIn": "Iniciar sesión",

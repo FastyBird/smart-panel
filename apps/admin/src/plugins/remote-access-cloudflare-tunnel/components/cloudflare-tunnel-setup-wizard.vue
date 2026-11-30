@@ -169,8 +169,26 @@
 						show-icon
 					/>
 
+					<!-- A failed read is not the defaults: the form waits for settings it can trust -->
+					<el-alert
+						v-if="configReadFailed"
+						type="error"
+						:title="t('remoteAccessCloudflareTunnelPlugin.wizard.configReadFailed')"
+						:closable="false"
+						show-icon
+						data-test-id="wizard-config-read-failed"
+					>
+						<el-button
+							size="small"
+							class="mt-2"
+							@click="loadConfig"
+						>
+							{{ t('remoteAccessCloudflareTunnelPlugin.wizard.buttons.retry') }}
+						</el-button>
+					</el-alert>
+
 					<cloudflare-tunnel-config-form
-						v-if="configPlugin"
+						v-else-if="configPlugin"
 						v-model:remote-form-submit="configFormSubmit"
 						v-model:remote-form-result="configFormResult"
 						:config="configPlugin"
@@ -277,6 +295,26 @@ const { configPlugin, fetchConfigPlugin } = useConfigPlugin({ type: REMOTE_ACCES
 
 const configFormSubmit = ref<boolean>(false);
 const configFormResult = ref<FormResultType>(FormResult.NONE);
+
+const configReadFailed = ref<boolean>(false);
+
+// The settings this step edits. A read that fails (other than a configuration the backend does not have yet, which
+// gets defaults) blocks the step with a Retry, so a stale or default copy is never saved over the real settings
+const loadConfig = async (): Promise<void> => {
+	configReadFailed.value = false;
+
+	try {
+		await fetchConfigPlugin();
+	} catch {
+		configReadFailed.value = true;
+
+		return;
+	}
+
+	if (configPlugin.value) {
+		configPlugin.value.enabled = true;
+	}
+};
 
 const isRechecking = ref<boolean>(false);
 const isInstallRunning = computed<boolean>(() => isInstalling.value || effectiveProgress.value?.state === 'running');
@@ -392,7 +430,7 @@ const canContinue = computed<boolean>(() => {
 		case 'install':
 			return !isRechecking.value;
 		case 'config':
-			return configPlugin.value !== null;
+			return !configReadFailed.value && configPlugin.value !== null;
 		default:
 			return true;
 	}
@@ -489,14 +527,7 @@ watch(
 	(): CloudflareTunnelWizardStep => currentStep.value,
 	(step): void => {
 		if (step === 'config') {
-			// The step starts from the defaults when the settings cannot be read
-			fetchConfigPlugin()
-				.then((): void => {
-					if (configPlugin.value) {
-						configPlugin.value.enabled = true;
-					}
-				})
-				.catch((): void => {});
+			void loadConfig();
 		}
 	},
 	{ immediate: true }

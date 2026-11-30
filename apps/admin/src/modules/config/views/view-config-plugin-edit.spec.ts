@@ -13,7 +13,7 @@ enableAutoUnmount(afterEach);
 
 const { push, replace, confirmDiscard, fetchConfigPlugin, fetchServices, leaveGuards, updateGuards } = vi.hoisted(() => ({
 	leaveGuards: [] as (() => Promise<boolean>)[],
-	updateGuards: [] as (() => Promise<boolean>)[],
+	updateGuards: [] as ((to: { params: Record<string, string> }, from: { params: Record<string, string> }) => Promise<boolean> | boolean)[],
 	push: vi.fn(),
 	replace: vi.fn(),
 	confirmDiscard: vi.fn(),
@@ -68,7 +68,7 @@ vi.mock('vue-router', async (importOriginal) => ({
 	...(await importOriginal<typeof import('vue-router')>()),
 	useRouter: () => ({ push, replace, resolve: () => ({}) }),
 	onBeforeRouteLeave: (guard: () => Promise<boolean>) => leaveGuards.push(guard),
-	onBeforeRouteUpdate: (guard: () => Promise<boolean>) => updateGuards.push(guard),
+	onBeforeRouteUpdate: (guard: (typeof updateGuards)[number]) => updateGuards.push(guard),
 }));
 
 vi.mock('../../../common', async () => {
@@ -167,7 +167,7 @@ describe('ViewConfigPluginEdit', () => {
 		await render();
 
 		await expect(leaveGuards[0]()).resolves.toBe(true);
-		await expect(updateGuards[0]()).resolves.toBe(true);
+		await expect(updateGuards[0]({ params: { plugin: 'weather-open-meteo' } }, { params: { plugin: 'notifications-slack' } })).resolves.toBe(true);
 
 		expect(confirmDiscard).not.toHaveBeenCalled();
 	});
@@ -186,7 +186,10 @@ describe('ViewConfigPluginEdit', () => {
 		confirmDiscard.mockResolvedValue(false);
 
 		await expect(leaveGuards[0]()).resolves.toBe(false);
-		await expect(updateGuards[0]()).resolves.toBe(false);
+		await expect(updateGuards[0]({ params: { plugin: 'weather-open-meteo' } }, { params: { plugin: 'notifications-slack' } })).resolves.toBe(false);
+
+		// A query or hash change keeps the same plugin open, changes and all
+		expect(updateGuards[0]({ params: { plugin: 'notifications-slack' } }, { params: { plugin: 'notifications-slack' } })).toBe(true);
 
 		confirmDiscard.mockResolvedValue(true);
 

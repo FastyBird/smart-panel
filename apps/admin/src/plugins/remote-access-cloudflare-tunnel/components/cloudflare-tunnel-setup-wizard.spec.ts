@@ -189,6 +189,33 @@ describe('CloudflareTunnelSetupWizard', () => {
 		expect(wrapper.findComponent({ name: 'CloudflareTunnelConfigForm' }).exists()).toBe(true);
 	});
 
+	it('blocks the step with a Retry when the settings cannot be read, and shows the form once they can', async () => {
+		fns.fetchConfigPlugin.mockRejectedValueOnce(new Error('offline'));
+
+		const wrapper = mountWizard('config');
+
+		await flushPromises();
+
+		const failed = wrapper.find('[data-test-id="wizard-config-read-failed"]');
+
+		expect(failed.exists()).toBe(true);
+		expect(wrapper.findComponent({ name: 'CloudflareTunnelConfigForm' }).exists()).toBe(false);
+		expect(shell(wrapper).props('canContinue')).toBe(false);
+
+		// Shallow-mounted: the stubbed button is clicked through its component
+		wrapper
+			.findAllComponents({ name: 'ElButton' })
+			.find((button) => button.text().includes('wizard.buttons.retry'))!
+			.vm.$emit('click');
+		await flushPromises();
+
+		expect(fns.fetchConfigPlugin).toHaveBeenCalledTimes(2);
+		expect(wrapper.find('[data-test-id="wizard-config-read-failed"]').exists()).toBe(false);
+		expect(wrapper.findComponent({ name: 'CloudflareTunnelConfigForm' }).exists()).toBe(true);
+		expect(shell(wrapper).props('canContinue')).toBe(true);
+		expect(configPlugin.value?.enabled).toBe(true);
+	});
+
 	it('forces the config it binds to as enabled once loaded, so a plain save enables the tunnel', async () => {
 		configPlugin.value = { type: 'remote-access-cloudflare-tunnel-plugin', enabled: false };
 		mountWizard('config');

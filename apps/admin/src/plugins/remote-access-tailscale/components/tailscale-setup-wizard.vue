@@ -274,8 +274,26 @@
 
 				<!-- Options -->
 				<template v-else-if="currentStep === 'options'">
+					<!-- A failed read is not the defaults: the form waits for settings it can trust -->
+					<el-alert
+						v-if="configReadFailed"
+						type="error"
+						:title="t('remoteAccessTailscalePlugin.wizard.configReadFailed')"
+						:closable="false"
+						show-icon
+						data-test-id="wizard-config-read-failed"
+					>
+						<el-button
+							size="small"
+							class="mt-2"
+							@click="loadConfig"
+						>
+							{{ t('remoteAccessTailscalePlugin.wizard.buttons.retry') }}
+						</el-button>
+					</el-alert>
+
 					<tailscale-config-form
-						v-if="configPlugin"
+						v-else-if="configPlugin"
 						v-model:remote-form-submit="optionsFormSubmit"
 						v-model:remote-form-result="optionsFormResult"
 						:config="configPlugin"
@@ -374,6 +392,22 @@ const setupStageIcons: Record<TailscaleSetupStageState, string> = {
 };
 const { isLoggingIn, isPolling, hasPollingTimedOut, login, resumePolling, stopPolling } = useTailscaleLogin();
 const { configPlugin, fetchConfigPlugin } = useConfigPlugin({ type: REMOTE_ACCESS_TAILSCALE_PLUGIN_NAME });
+
+const configReadFailed = ref<boolean>(false);
+
+// The settings this step edits. A read that fails (other than a configuration the backend does not have yet, which
+// gets defaults) blocks the step with a Retry, so a stale or default copy is never saved over the real settings
+const loadConfig = async (): Promise<void> => {
+	configReadFailed.value = false;
+
+	try {
+		await fetchConfigPlugin();
+	} catch {
+		configReadFailed.value = true;
+
+		return;
+	}
+};
 
 const signInTab = ref<'interactive' | 'advanced'>('interactive');
 const authKey = ref<string>('');
@@ -602,7 +636,7 @@ const canContinue = computed<boolean>(() => {
 		case 'signin':
 			return canLogin.value && (signInTab.value !== 'advanced' || authKey.value !== '');
 		case 'options':
-			return configPlugin.value !== null;
+			return !configReadFailed.value && configPlugin.value !== null;
 		default:
 			return true;
 	}
@@ -737,8 +771,7 @@ watch(
 	(): TailscaleWizardStep => currentStep.value,
 	(step): void => {
 		if (step === 'options') {
-			// The options start from the defaults when the settings cannot be read
-			fetchConfigPlugin().catch((): void => {});
+			void loadConfig();
 		}
 	},
 	{ immediate: true }

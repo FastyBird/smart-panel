@@ -106,6 +106,7 @@
 		"platformUnsupported": "Ta platforma nie może automatycznie uruchomić konfiguracji Tailscale. Przygotuj Tailscale ręcznie, a następnie użyj opcji Zaloguj się."
 	},
 	"wizard": {
+		"configReadFailed": "Nie udało się odczytać ustawień.",
 		"title": "Skonfiguruj Tailscale",
 		"steps": {
 			"setup": "Konfiguracja",
@@ -149,6 +150,7 @@
 			}
 		},
 		"buttons": {
+			"retry": "Spróbuj ponownie",
 			"startSetup": "Rozpocznij konfigurację",
 			"getSignInLink": "Pobierz link logowania",
 			"signIn": "Zaloguj się",
