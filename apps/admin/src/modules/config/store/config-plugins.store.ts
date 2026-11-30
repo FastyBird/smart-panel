@@ -252,6 +252,12 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 						}
 					}
 
+					// A change-driven 404 that overlapped a write is dropped like any such answer, but the change may be
+					// another client deleting the configuration: it is asked again once the write is out of the way
+					if (response.status === 404 && overlapsWrite && payload.force) {
+						reReadAfterWrite(payload.type);
+					}
+
 					throw new ConfigApiException(errorReason, response.status);
 				} finally {
 					semaphore.value.fetching.item = semaphore.value.fetching.item.filter((item) => item !== payload.type);
@@ -284,6 +290,11 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 		}
 
 		void get({ type, force: true }).catch((error: unknown): void => {
+			// A 404 is an answer, not a failure: the configuration was deleted, and the read has dropped it
+			if (error instanceof ConfigApiException && error.code === 404) {
+				return;
+			}
+
 			logger.error('Failed to re-read plugin config after a write settled', error);
 		});
 	};

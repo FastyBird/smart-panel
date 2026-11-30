@@ -588,6 +588,42 @@ describe('ConfigPlugin Store', () => {
 	// something changed without saying whose change it was, so a refresh reacting to one may be
 	// carrying another client's edit - and silently discarding it would leave that lost until
 	// something else happened to refresh. It is asked again once the write is out of the way.
+	it('asks again after the edit when a change-driven refresh answered 404 while it ran', async () => {
+		let resolvePatch!: (value: unknown) => void;
+
+		store.data = { [mockPlugin.type]: { ...mockPlugin } };
+
+		(backendClient.PATCH as Mock).mockReturnValueOnce(
+			new Promise((resolve) => {
+				resolvePatch = resolve;
+			})
+		);
+
+		(backendClient.GET as Mock).mockResolvedValue({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+
+		const pendingEdit = store.edit({ data: { ...mockPlugin, mockValue: 'my value' } } as IConfigPluginsEditActionPayload);
+
+		// Another client deletes the configuration; the change event's refresh lands while the PATCH is outstanding
+		await expect(store.get({ type: 'custom-plugin', force: true })).rejects.toMatchObject({ code: 404 });
+
+		// Dropped for now: nothing tells it apart from a read taken before the edit landed
+		expect(store.findByType('custom-plugin')).not.toBeNull();
+
+		resolvePatch({
+			data: { data: { ...mockPluginRes, mockValue: 'my value' } },
+			error: undefined,
+			response: { status: 200 },
+		});
+
+		await pendingEdit;
+
+		// Asked again once the write is done, and the deletion now stands
+		await vi.waitFor(() => expect(store.findByType('custom-plugin')).toBeNull());
+
+		expect(backendClient.GET).toHaveBeenCalledTimes(2);
+		expect(mockLoggerError).not.toHaveBeenCalled();
+	});
+
 	it('asks again after the edit when a change-driven refresh had to be dropped', async () => {
 		let resolvePatch!: (value: unknown) => void;
 
