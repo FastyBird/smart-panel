@@ -11,7 +11,8 @@ import LayoutConfig from './layout-config.vue';
 
 enableAutoUnmount(afterEach);
 
-const { fetchConfigPlugins, enabledTypes, loaded, confirmDiscard } = vi.hoisted(() => ({
+const { fetchConfigPlugins, enabledTypes, loaded, confirmDiscard, drawer } = vi.hoisted(() => ({
+	drawer: { value: true },
 	fetchConfigPlugins: vi.fn(),
 	enabledTypes: new Set<string>(),
 	loaded: { value: true },
@@ -41,8 +42,8 @@ vi.mock('../../../common', async () => {
 			template: '<div><slot /><div v-if="open" data-test-id="drawer"><slot name="form" /></div></div>',
 		},
 		ViewError: { template: '<div><slot /></div>' },
-		// From tablet portrait up the settings open in the drawer beside the page
-		provideEditDrawer: () => ({ inDrawer: computed(() => true) }),
+		// From tablet portrait up the settings open in the drawer beside the page; on phone they replace it
+		provideEditDrawer: () => ({ inDrawer: computed(() => drawer.value) }),
 	};
 });
 
@@ -100,7 +101,8 @@ const render = async (location: Parameters<Router['push']>[0]): Promise<{ wrappe
 
 	await router.push(location);
 
-	const wrapper = mount({ template: '<router-view />' }, { global: { plugins: [router], stubs: { Icon: true } } });
+	// Attached, as the anchor nav finds its sections by id in the document
+	const wrapper = mount({ template: '<router-view />' }, { attachTo: document.body, global: { plugins: [router], stubs: { Icon: true } } });
 
 	await flushPromises();
 
@@ -115,6 +117,8 @@ describe('LayoutConfig.vue', (): void => {
 		enabledTypes.add('devices-shelly-ng');
 		loaded.value = true;
 		confirmDiscard.mockResolvedValue(true);
+		drawer.value = true;
+		Element.prototype.scrollIntoView = vi.fn();
 	});
 
 	it('lists the modules, then the plugins by family, each in a section of its own', async (): Promise<void> => {
@@ -184,5 +188,29 @@ describe('LayoutConfig.vue', (): void => {
 
 		expect(fetchConfigPlugins).toHaveBeenCalledTimes(2);
 		expect(wrapper.find('[data-test-id="config-load-error"]').exists()).toBe(false);
+	});
+
+	it('on phone, returns from a plugin to its family, as the list comes back at its top', async (): Promise<void> => {
+		drawer.value = false;
+
+		const { router } = await render({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'notifications-slack' } });
+
+		await router.replace({ name: RouteNames.CONFIG_PLUGINS });
+		await flushPromises();
+
+		const scrolled = vi.mocked(Element.prototype.scrollIntoView).mock.contexts.map((element) => (element as HTMLElement).id);
+
+		expect(scrolled.at(-1)).toBe('plugins-notifications');
+	});
+
+	it('beside the drawer, leaves the list where it was when a form closes', async (): Promise<void> => {
+		const { router } = await render({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'notifications-slack' } });
+
+		vi.mocked(Element.prototype.scrollIntoView).mockClear();
+
+		await router.replace({ name: RouteNames.CONFIG_PLUGINS });
+		await flushPromises();
+
+		expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
 	});
 });

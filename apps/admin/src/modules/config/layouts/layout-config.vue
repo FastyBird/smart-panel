@@ -289,15 +289,27 @@ const scrollToRoute = (): void => {
 	}
 };
 
-// Moving between the modules and the plugins routes (the menu) scrolls there; closing a form returns to the list route
-// too, and then the page stays where it was
+// Moving between the modules and the plugins routes (the menu) scrolls there. Closing a form returns to a list route too:
+// beside the drawer the list stayed where it was, so it is left alone; on phone the form replaced the list, which comes
+// back at its top, so it returns to the section of the module or plugin just closed
 watch(
-	(): unknown => route.name,
-	(name, previous): void => {
+	(): [unknown, string | null, string | null] => [route.name, routeParam('module'), routeParam('plugin')],
+	([name], [previous, , previousPlugin]): void => {
+		if (name !== RouteNames.CONFIG_MODULES && name !== RouteNames.CONFIG_PLUGINS) {
+			return;
+		}
+
 		const fromForm = previous === RouteNames.CONFIG_MODULE_EDIT || previous === RouteNames.CONFIG_PLUGIN_EDIT;
 
-		if (!fromForm && (name === RouteNames.CONFIG_MODULES || name === RouteNames.CONFIG_PLUGINS)) {
+		// Read before the render: still there when the list stayed mounted beside the drawer
+		const listStayed = layoutEl.value !== null;
+
+		if (!fromForm) {
 			void nextTick(scrollToRoute);
+		} else if (!listStayed) {
+			void nextTick((): void => {
+				layoutEl.value?.goTo(previousPlugin ? `plugins-${configPluginFamily(previousPlugin).id}` : 'modules');
+			});
 		}
 	}
 );
