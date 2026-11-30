@@ -123,7 +123,7 @@ describe('ShellyNgDeviceEditForm', () => {
 			await flushPromises();
 		});
 
-		it('sends a replacement exactly as typed, spaces included, and an empty one as no password', async () => {
+		it('sends a replacement exactly as typed, spaces included, and keeps the saved one when the field is emptied', async () => {
 			await wrapper.get('input[data-test-id="secret-input-field"]').setValue(' new one ');
 			expect(state.model.password).toBe(' new one ');
 
@@ -131,7 +131,20 @@ describe('ShellyNgDeviceEditForm', () => {
 			expect(state.model.password).toBe('   ');
 
 			await wrapper.get('input[data-test-id="secret-input-field"]').setValue('');
+			expect(state.model.password).toBe('secret');
+		});
+
+		it('clears the password with Remove, and keeps it again with Keep', async () => {
+			await wrapper.get('[data-test-id="secret-input-cancel"]').trigger('click');
+			await wrapper.get('[data-test-id="secret-input-remove"]').trigger('click');
+			await flushPromises();
+
 			expect(state.model.password).toBeNull();
+
+			await wrapper.get('[data-test-id="secret-input-keep"]').trigger('click');
+			await flushPromises();
+
+			expect(state.model.password).toBe('secret');
 		});
 
 		it('drops the replacement when the form is reset, showing the saved password again', async () => {

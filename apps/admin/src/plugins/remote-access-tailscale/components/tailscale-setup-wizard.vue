@@ -413,7 +413,8 @@ const loadConfig = async (): Promise<void> => {
 };
 
 const signInTab = ref<'interactive' | 'advanced'>('interactive');
-const authKey = ref<string>('');
+// `secret-input` reports an emptied field as no value, so no key is `undefined` as well as ''
+const authKey = ref<string | undefined>('');
 const authUrl = ref<string | undefined>(undefined);
 const qr = ref<string | undefined>(undefined);
 
@@ -555,7 +556,7 @@ const onInteractiveLogin = async (): Promise<void> => {
 };
 
 const onKeyedLogin = async (): Promise<void> => {
-	if (!canLogin.value) return;
+	if (!canLogin.value || !authKey.value) return;
 	const generation = sessionGeneration;
 	const key = authKey.value;
 	awaitingKeyedConnection.value = false;
@@ -637,7 +638,7 @@ const nextVisible = computed<boolean>(() => {
 const canContinue = computed<boolean>(() => {
 	switch (currentStep.value) {
 		case 'signin':
-			return canLogin.value && (signInTab.value !== 'advanced' || authKey.value !== '');
+			return canLogin.value && (signInTab.value !== 'advanced' || Boolean(authKey.value));
 		case 'options':
 			return configRead.value === 'ready' && configPlugin.value !== null;
 		default:

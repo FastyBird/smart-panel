@@ -27,12 +27,13 @@
 					:label="t('devicesShellyV1Plugin.fields.devices.password.title')"
 					prop="password"
 				>
-					<!-- The saved password is never shown: Replace reveals an empty field for a new one -->
+					<!-- The saved password is never shown: Replace reveals an empty field for a new one, Remove clears it -->
 					<secret-input
 						v-model="newPassword"
 						:saved-hint="savedPassword ? '' : null"
 						:placeholder="t('devicesShellyV1Plugin.fields.devices.password.placeholder')"
 						name="password"
+						removable
 					/>
 				</el-form-item>
 			</plugin-form-section>
@@ -92,13 +93,14 @@ if (pre) {
 	history.replaceState(s, '');
 }
 
-// The password the device has now, and a new one while the user replaces it: no new one keeps the saved password,
-// an empty one removes it. A password is sent exactly as typed, spaces included
+// The password the device has now, and a new one while the user replaces it: no new one (nothing typed, or the field
+// emptied again) keeps the saved password, and Remove (`null`) clears it. A password is sent exactly as typed, spaces
+// included
 const savedPassword = ref<string | null>(model.password ?? null);
-const newPassword = ref<string | undefined>(undefined);
+const newPassword = ref<string | null | undefined>(undefined);
 
-watch(newPassword, (value: string | undefined): void => {
-	model.password = value === undefined ? savedPassword.value : value === '' ? null : value;
+watch(newPassword, (value: string | null | undefined): void => {
+	model.password = value === undefined ? savedPassword.value : value;
 });
 
 const rules = reactive<FormRules<IShellyV1DeviceEditForm>>({
