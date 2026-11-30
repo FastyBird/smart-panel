@@ -85,22 +85,25 @@ describe('useConfigPlugin', () => {
 		expect(get).toHaveBeenCalled();
 	});
 
-	it('seeds a default entry when the backend has no configuration yet', async () => {
+	it('replaces whatever copy is held with a default entry when the backend has no configuration', async () => {
 		get.mockRejectedValue(new ConfigApiException('Not found', 404));
-		findByType.mockReturnValue(null);
 
 		const set = vi.fn();
+		const unset = vi.fn();
 		const extensions = { findByType: vi.fn().mockReturnValue({ enabled: true }) };
 
 		(injectStoresManager as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
-			getStore: (key: symbol) => (key === extensionsStoreKey ? extensions : { ...mockStore, set }),
+			getStore: (key: symbol) => (key === extensionsStoreKey ? extensions : { ...mockStore, set, unset }),
 		});
 
 		const { fetchConfigPlugin } = useConfigPlugin({ type: 'custom-plugin' });
 
 		await expect(fetchConfigPlugin()).resolves.toBeUndefined();
 
+		// The cached copy (mockPlugin) is dropped first, so none of its stale settings survive into the default
+		expect(unset).toHaveBeenCalledWith({ type: 'custom-plugin' });
 		expect(set).toHaveBeenCalledWith({ data: { type: 'custom-plugin', enabled: true } });
+		expect(unset.mock.invocationCallOrder[0]).toBeLessThan(set.mock.invocationCallOrder[0]);
 	});
 
 	it('passes a failed read on to the caller instead of seeding defaults', async () => {

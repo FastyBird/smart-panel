@@ -39,15 +39,16 @@ export const useConfigPlugin = ({ type }: IUseConfigPluginProps): IUseConfigPlug
 				throw error;
 			}
 
-			// Config does not exist yet — seed a default entry so the form can render
-			if (!configPlugin.value) {
-				try {
-					const extension = extensionsStore.findByType(typeRef.value);
+			// Config does not exist (any more) — an older copy held here is not the settings, so it goes, and a default entry
+			// takes its place so the form can render
+			configPluginStore.unset({ type: typeRef.value });
 
-					configPluginStore.set({ data: { type: typeRef.value, enabled: extension?.enabled ?? false } as { type: string } });
-				} catch {
-					// Schema validation failure — nothing we can do
-				}
+			try {
+				const extension = extensionsStore.findByType(typeRef.value);
+
+				configPluginStore.set({ data: { type: typeRef.value, enabled: extension?.enabled ?? false } as { type: string } });
+			} catch {
+				// Schema validation failure — nothing we can do
 			}
 		}
 	};

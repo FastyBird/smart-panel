@@ -114,6 +114,29 @@ describe('ConfigPlugin Store', () => {
 		);
 	});
 
+	it('forgets an entry, and keeps a read issued before that from bringing it back', async () => {
+		let resolveGet!: (value: unknown) => void;
+
+		store.set({ data: mockPlugin });
+
+		(backendClient.GET as Mock).mockReturnValueOnce(
+			new Promise((resolve) => {
+				resolveGet = resolve;
+			})
+		);
+
+		const pendingGet = store.get({ type: 'custom-plugin' });
+
+		store.unset({ type: 'custom-plugin' });
+
+		expect(store.findByType('custom-plugin')).toBeNull();
+
+		resolveGet({ data: { data: mockPluginRes } });
+		await pendingGet;
+
+		expect(store.findByType('custom-plugin')).toBeNull();
+	});
+
 	it('should fetch config Plugin successfully', async () => {
 		(backendClient.GET as Mock).mockResolvedValue({
 			data: { data: mockPluginRes },
