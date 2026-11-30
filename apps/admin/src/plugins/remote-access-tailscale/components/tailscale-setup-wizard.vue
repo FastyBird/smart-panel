@@ -276,7 +276,7 @@
 				<template v-else-if="currentStep === 'options'">
 					<!-- A failed read is not the defaults: the form waits for settings it can trust -->
 					<el-alert
-						v-if="configReadFailed"
+						v-if="configRead === 'failed'"
 						type="error"
 						:title="t('remoteAccessTailscalePlugin.wizard.configReadFailed')"
 						:closable="false"
@@ -293,7 +293,7 @@
 					</el-alert>
 
 					<tailscale-config-form
-						v-else-if="configPlugin"
+						v-else-if="configRead === 'ready' && configPlugin"
 						v-model:remote-form-submit="optionsFormSubmit"
 						v-model:remote-form-result="optionsFormResult"
 						:config="configPlugin"
@@ -393,20 +393,23 @@ const setupStageIcons: Record<TailscaleSetupStageState, string> = {
 const { isLoggingIn, isPolling, hasPollingTimedOut, login, resumePolling, stopPolling } = useTailscaleLogin();
 const { configPlugin, fetchConfigPlugin } = useConfigPlugin({ type: REMOTE_ACCESS_TAILSCALE_PLUGIN_NAME });
 
-const configReadFailed = ref<boolean>(false);
+// Whether this step's settings have been read. Until a read succeeds the form and Save stay off, also while a
+// cached copy is there: it may be stale, and saving it could overwrite the real settings
+const configRead = ref<'loading' | 'failed' | 'ready'>('loading');
 
 // The settings this step edits. A read that fails (other than a configuration the backend does not have yet, which
 // gets defaults) blocks the step with a Retry, so a stale or default copy is never saved over the real settings
 const loadConfig = async (): Promise<void> => {
-	configReadFailed.value = false;
+	configRead.value = 'loading';
 
 	try {
 		await fetchConfigPlugin();
 	} catch {
-		configReadFailed.value = true;
+		configRead.value = 'failed';
 
 		return;
 	}
+	configRead.value = 'ready';
 };
 
 const signInTab = ref<'interactive' | 'advanced'>('interactive');
@@ -636,7 +639,7 @@ const canContinue = computed<boolean>(() => {
 		case 'signin':
 			return canLogin.value && (signInTab.value !== 'advanced' || authKey.value !== '');
 		case 'options':
-			return !configReadFailed.value && configPlugin.value !== null;
+			return configRead.value === 'ready' && configPlugin.value !== null;
 		default:
 			return true;
 	}

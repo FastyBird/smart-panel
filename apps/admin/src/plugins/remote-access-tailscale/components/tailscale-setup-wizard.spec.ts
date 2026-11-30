@@ -347,6 +347,52 @@ describe('TailscaleSetupWizard', () => {
 		expect(wrapper.findComponent({ name: 'TailscaleConfigForm' }).exists()).toBe(true);
 	});
 
+	it('keeps a cached copy out of the form until the read succeeds, on the first read and on Retry', async () => {
+		let finish: () => void = () => {};
+		const pending = () => new Promise<void>((resolve) => (finish = resolve));
+
+		fns.fetchConfigPlugin.mockImplementationOnce(pending);
+
+		const wrapper = mountWizard('options');
+
+		await flushPromises();
+
+		// The cached settings are there, but the read has not answered yet
+		expect(configPlugin.value).not.toBeNull();
+		expect(wrapper.findComponent({ name: 'TailscaleConfigForm' }).exists()).toBe(false);
+		expect(shell(wrapper).props('canContinue')).toBe(false);
+
+		finish();
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'TailscaleConfigForm' }).exists()).toBe(true);
+
+		wrapper.unmount();
+
+		fns.fetchConfigPlugin.mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(pending);
+
+		// A read that fails, then a Retry still on its way: neither puts the cached copy in the form
+		const retried = mountWizard('options');
+
+		await flushPromises();
+
+		retried
+			.findAllComponents({ name: 'ElButton' })
+			.find((button) => button.text().includes('wizard.buttons.retry'))!
+			.vm.$emit('click');
+		await flushPromises();
+
+		expect(retried.find('[data-test-id="wizard-config-read-failed"]').exists()).toBe(false);
+		expect(retried.findComponent({ name: 'TailscaleConfigForm' }).exists()).toBe(false);
+		expect(shell(retried).props('canContinue')).toBe(false);
+
+		finish();
+		await flushPromises();
+
+		expect(retried.findComponent({ name: 'TailscaleConfigForm' }).exists()).toBe(true);
+		expect(shell(retried).props('canContinue')).toBe(true);
+	});
+
 	it('blocks the step with a Retry when the settings cannot be read, and shows the form once they can', async () => {
 		fns.fetchConfigPlugin.mockRejectedValueOnce(new Error('offline'));
 
@@ -697,6 +743,9 @@ describe('TailscaleSetupWizard', () => {
 		const wrapper = mountWizard('options');
 
 		expect(stepsProp(wrapper)).toBe(2);
+
+		// The form shows once its settings are read
+		await flushPromises();
 
 		await wrapper.findComponent({ name: 'TailscaleConfigForm' }).vm.$emit('update:remote-form-result', FormResult.OK);
 		await flushPromises();
