@@ -85,25 +85,49 @@ describe('useConfigPlugin', () => {
 		expect(get).toHaveBeenCalled();
 	});
 
-	it('replaces whatever copy is held with a default entry when the backend has no configuration', async () => {
-		get.mockRejectedValue(new ConfigApiException('Not found', 404));
-
-		const set = vi.fn();
-		const unset = vi.fn();
+	const withSet = (set: Mock) => {
 		const extensions = { findByType: vi.fn().mockReturnValue({ enabled: true }) };
 
 		(injectStoresManager as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
-			getStore: (key: symbol) => (key === extensionsStoreKey ? extensions : { ...mockStore, set, unset }),
+			getStore: (key: symbol) => (key === extensionsStoreKey ? extensions : { ...mockStore, set }),
 		});
+	};
+
+	it('seeds a default entry for the plugin the 404 was for, once the store holds no copy of it', async () => {
+		get.mockRejectedValue(new ConfigApiException('Not found', 404));
+		findByType.mockReturnValue(null);
+
+		const set = vi.fn();
+
+		withSet(set);
+
+		const type = ref<string>('custom-plugin');
+		const { fetchConfigPlugin } = useConfigPlugin({ type });
+
+		const pending = fetchConfigPlugin();
+
+		// The page moves on to another plugin while the read is out: the answer still belongs to the one asked for
+		type.value = 'other-plugin';
+
+		await expect(pending).resolves.toBeUndefined();
+
+		expect(get).toHaveBeenCalledWith({ type: 'custom-plugin' });
+		expect(findByType).toHaveBeenLastCalledWith('custom-plugin');
+		expect(set).toHaveBeenCalledWith({ data: { type: 'custom-plugin', enabled: true } });
+	});
+
+	it('keeps a copy written after the read went out rather than seeding defaults over it', async () => {
+		get.mockRejectedValue(new ConfigApiException('Not found', 404));
+
+		const set = vi.fn();
+
+		withSet(set);
 
 		const { fetchConfigPlugin } = useConfigPlugin({ type: 'custom-plugin' });
 
 		await expect(fetchConfigPlugin()).resolves.toBeUndefined();
 
-		// The cached copy (mockPlugin) is dropped first, so none of its stale settings survive into the default
-		expect(unset).toHaveBeenCalledWith({ type: 'custom-plugin' });
-		expect(set).toHaveBeenCalledWith({ data: { type: 'custom-plugin', enabled: true } });
-		expect(unset.mock.invocationCallOrder[0]).toBeLessThan(set.mock.invocationCallOrder[0]);
+		expect(set).not.toHaveBeenCalled();
 	});
 
 	it('passes a failed read on to the caller instead of seeding defaults', async () => {

@@ -137,16 +137,6 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 			});
 		};
 
-		// Forgets a configuration the backend no longer has. The drop takes its place in the sequence, so a read answered
-		// from before it cannot bring the old record back
-		const unset = (payload: { type: IConfigPlugin['type'] }): void => {
-			appliedSequence[payload.type] = nextSequence();
-
-			if (data.value) {
-				delete data.value[payload.type];
-			}
-		};
-
 		const set = (payload: IConfigPluginsSetActionPayload): IConfigPlugin => {
 			const element = getPluginElement(payload.data.type);
 
@@ -248,6 +238,18 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 
 					if (error) {
 						errorReason = getErrorReason<ConfigModuleGetConfigPluginOperation>(error, errorReason);
+					}
+
+					// The backend has no configuration for the type, as of when this read went out: a copy held here is
+					// gone too, unless something newer (an event, an edit, a later read) has written it since, or a write
+					// overlapped the read. The drop takes this read's place in the sequence, so an older answer landing
+					// later cannot bring the copy back
+					if (response.status === 404 && !overlapsWrite && (appliedSequence[payload.type] ?? 0) <= requestedAt) {
+						appliedSequence[payload.type] = requestedAt;
+
+						if (data.value) {
+							delete data.value[payload.type];
+						}
 					}
 
 					throw new ConfigApiException(errorReason, response.status);
@@ -575,7 +577,6 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 			updating,
 			onEvent,
 			set,
-			unset,
 			get,
 			fetch,
 			edit,

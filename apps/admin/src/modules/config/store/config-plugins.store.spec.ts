@@ -114,27 +114,37 @@ describe('ConfigPlugin Store', () => {
 		);
 	});
 
-	it('forgets an entry, and keeps a read issued before that from bringing it back', async () => {
-		let resolveGet!: (value: unknown) => void;
+	const notFound = { data: undefined, error: { message: 'Not found' }, response: { status: 404 } };
 
+	it('drops a held entry the backend answers 404 for', async () => {
 		store.set({ data: mockPlugin });
+
+		(backendClient.GET as Mock).mockResolvedValueOnce(notFound);
+
+		await expect(store.get({ type: 'custom-plugin' })).rejects.toMatchObject({ code: 404 });
+
+		expect(store.findByType('custom-plugin')).toBeNull();
+	});
+
+	it('keeps an entry written after the 404 read went out', async () => {
+		let resolveRead!: (value: unknown) => void;
 
 		(backendClient.GET as Mock).mockReturnValueOnce(
 			new Promise((resolve) => {
-				resolveGet = resolve;
+				resolveRead = resolve;
 			})
 		);
 
-		const pendingGet = store.get({ type: 'custom-plugin' });
+		const read = store.get({ type: 'custom-plugin' });
 
-		store.unset({ type: 'custom-plugin' });
+		// An event announces the configuration while the read is out
+		store.set({ data: mockPlugin });
 
-		expect(store.findByType('custom-plugin')).toBeNull();
+		resolveRead(notFound);
 
-		resolveGet({ data: { data: mockPluginRes } });
-		await pendingGet;
+		await expect(read).rejects.toMatchObject({ code: 404 });
 
-		expect(store.findByType('custom-plugin')).toBeNull();
+		expect(store.findByType('custom-plugin')).toEqual(mockPlugin);
 	});
 
 	it('should fetch config Plugin successfully', async () => {

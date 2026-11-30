@@ -70,7 +70,6 @@ export interface IConfigPluginsStoreActions {
 	// Actions
 	onEvent: (payload: IConfigPluginsOnEventActionPayload) => IConfigPlugin;
 	set: (payload: IConfigPluginsSetActionPayload) => IConfigPlugin;
-	unset: (payload: { type: IConfigPlugin['type'] }) => void;
 	get: (payload: IConfigPluginsGetActionPayload) => Promise<IConfigPlugin>;
 	fetch: () => Promise<IConfigPlugin[]>;
 	edit: (payload: IConfigPluginsEditActionPayload) => Promise<IConfigPlugin>;
