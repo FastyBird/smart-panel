@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/api/models/spaces_module_data_climate_targ
 import 'package:fastybird_smart_panel/api/models/spaces_module_data_climate_target_role.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_switch.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
@@ -18,6 +19,7 @@ import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/intent_overlay_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/fan.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/fan.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
@@ -48,6 +50,8 @@ class _Fan extends Mock implements FanDeviceView {}
 class _FanChannel extends Mock implements FanChannelView {}
 
 class _OnProp extends Mock implements OnChannelPropertyView {}
+
+class _Socket extends Mock implements SocketService {}
 
 const _room = '00000000-0000-4000-8000-000000000001';
 const _thermostat = '00000000-0000-4000-8000-000000000050';
@@ -380,6 +384,67 @@ void main() {
 
     commands[2].complete(true);
     await unmount(tester);
+  });
+
+  testWidgets('an accepted auxiliary power the device never reports '
+      'falls back when its pending state expires', (tester) async {
+    auxiliaryFan();
+    final overlays = IntentOverlayService(socketService: _Socket());
+    locator.registerSingleton<IntentOverlayService>(overlays);
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) async => true);
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final power = find.byType(AppSwitch);
+    await tester.tap(power);
+    await tester.pump();
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+    expect(find.text('1 of 1 on'), findsOneWidget);
+
+    // The fan stays off; the settling window and the overlay run out.
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppSwitch>(power).value, isFalse);
+    expect(find.text('0 of 1 on'), findsOneWidget);
+    await unmount(tester);
+    overlays.dispose();
+  });
+
+  testWidgets('a rejected auxiliary command rolls back to the device, not to '
+      'an earlier tap\'s overlay', (tester) async {
+    auxiliaryFan();
+    final overlays = IntentOverlayService(socketService: _Socket());
+    locator.registerSingleton<IntentOverlayService>(overlays);
+    final answers = [true, false];
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) async => answers.removeAt(0));
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final power = find.byType(AppSwitch);
+    // On is accepted: its overlay outlives the settling window.
+    await tester.tap(power);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+
+    // Off is rejected: the fan is still off.
+    await tester.tap(power);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.widget<AppSwitch>(power).value, isFalse);
+    expect(find.text('0 of 1 on'), findsOneWidget);
+
+    await unmount(tester);
+    await tester.pump(const Duration(seconds: 6));
+    overlays.dispose();
   });
 
   testWidgets('other boards tile the sensors and need no header button', (

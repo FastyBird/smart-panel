@@ -232,6 +232,21 @@ class IntentOverlayService extends ChangeNotifier {
     _scheduleExpiration(localIntentId, Duration(milliseconds: ttlMs));
   }
 
+  /// Drop the local optimistic overlay on a property, such as when a newer
+  /// command on it was rejected. A backend intent on it is left alone.
+  void clearLocalOverlay({
+    required String deviceId,
+    required String? channelId,
+    required String? propertyId,
+  }) {
+    final key = 'device:$deviceId:${channelId ?? '*'}:${propertyId ?? '*'}';
+    final intentId = _targetIndex[key];
+    if (intentId == null || !intentId.startsWith('local_')) return;
+
+    _clearIntent(intentId);
+    if (!_isDisposed) notifyListeners();
+  }
+
   /// Schedule expiration for an intent
   void _scheduleExpiration(String intentId, Duration duration) {
     // Cancel any existing timer for this intent

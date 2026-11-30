@@ -369,6 +369,8 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
 
   /// The latest command per auxiliary property (device|channel|property).
   final Map<String, int> _auxiliaryCommands = {};
+
+  bool _optimisticRebuildScheduled = false;
   BottomNavModeNotifier? _bottomNavModeNotifier;
   StreamSubscription<DeckPageActivatedEvent>? _pageActivatedSubscription;
   bool _isActivePage = false;
@@ -477,8 +479,12 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     _intentsRepository = _tryLocator<IntentsRepository>('IntentsRepository', onSuccess: (s) => s.addListener(_onIntentChanged));
     if (locator.isRegistered<IntentOverlayService>()) {
       _intentOverlayService = locator<IntentOverlayService>();
+      _intentOverlayService?.addListener(_onOptimisticStateChanged);
     }
-    _deviceControlStateService = _tryLocator<DeviceControlStateService>('DeviceControlStateService');
+    _deviceControlStateService = _tryLocator<DeviceControlStateService>(
+      'DeviceControlStateService',
+      onSuccess: (s) => s.addListener(_onOptimisticStateChanged),
+    );
     _bottomNavModeNotifier = _tryLocator<BottomNavModeNotifier>('BottomNavModeNotifier');
     _displayRepository = _tryLocator<DisplayRepository>('DisplayRepository');
 
@@ -1040,10 +1046,12 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     String propertyId,
     bool fallback,
   ) {
-    final deviceControl = _deviceControlStateService;
-    if (deviceControl != null &&
-        deviceControl.isLocked(deviceId, channelId, propertyId)) {
-      final desiredValue = deviceControl.getDesiredValue(deviceId, channelId, propertyId);
+    // The requested power shows while its command is pending or settling.
+    // Once settling runs out without the device reporting it (mixed), the
+    // switch and the on-count go back to what the device says.
+    final control = _deviceControlStateService?.getState(deviceId, channelId, propertyId);
+    if (control != null && (control.isPending || control.isSettling)) {
+      final desiredValue = control.desiredValue;
       if (desiredValue is bool) return desiredValue;
     }
     final overlay = _intentOverlayService;
@@ -1241,6 +1249,8 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     _spacesService?.removeListener(_onDataChanged);
     _devicesService?.removeListener(_onDataChanged);
     _intentsRepository?.removeListener(_onIntentChanged);
+    _intentOverlayService?.removeListener(_onOptimisticStateChanged);
+    _deviceControlStateService?.removeListener(_onOptimisticStateChanged);
     _controlStateService.removeListener(_onControlStateChanged);
     _controlStateService.dispose();
     super.dispose();
@@ -1355,6 +1365,19 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   void _onControlStateChanged() {
     if (!mounted || _isDragging) return;
     setState(() {});
+  }
+
+  /// A device's pending or overlay value changed or expired: rebuild the
+  /// snapshot, so an auxiliary switch and the on-count drop a requested
+  /// value the device never reported.
+  void _onOptimisticStateChanged() {
+    if (!mounted || _isDragging || _optimisticRebuildScheduled) return;
+    _optimisticRebuildScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _optimisticRebuildScheduled = false;
+      if (mounted && !_isDragging) setState(_buildState);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   /// When an intent for this space completes (lock goes false), notifies
@@ -2427,8 +2450,14 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     if (!mounted || _auxiliaryCommands[commandKey] != command) return;
 
     if (!accepted) {
-      // Rejected: back to the device's own state.
+      // Rejected: back to the device's own state, not to the local overlay
+      // an earlier accepted tap left on the same property.
       _deviceControlStateService?.clear(auxiliaryDevice.id, channelId, propertyId);
+      _intentOverlayService?.clearLocalOverlay(
+        deviceId: auxiliaryDevice.id,
+        channelId: channelId,
+        propertyId: propertyId,
+      );
       Toast.showError(
         context,
         message: AppLocalizations.of(context)!.action_failed,

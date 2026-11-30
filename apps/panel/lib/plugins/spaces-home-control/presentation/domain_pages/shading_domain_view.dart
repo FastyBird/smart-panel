@@ -182,9 +182,10 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   /// stale backend data arriving mid-drag.
   bool _isDragging = false;
 
-  /// Bumped when the hero changes role, so an older command's failure no
-  /// longer clears the hero's pending position.
-  int _heroGeneration = 0;
+  /// Bumped by every hero position change (Open, Close, the slider, a
+  /// re-send) and by a role switch: only the latest command's failure
+  /// clears the hero's pending position.
+  int _heroCommand = 0;
 
   /// Per-role pending position for landscape tile icon tap optimistic UI.
   final Map<CoversTargetRole, int> _roleTilePendingPositions = {};
@@ -980,7 +981,11 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   /// its pending or unconfirmed position.
   void _selectRole(CoversTargetRole role, CoversTargetRole effectiveRole) {
     if (role == effectiveRole) return;
-    _heroGeneration++;
+    _heroCommand++;
+    // The previous role's slider change is dropped with its hero.
+    _heroPositionDebounceTimer?.cancel();
+    _heroPositionDebounceTimer = null;
+    _isDragging = false;
     _heroControlStateService.clear(ShadingConstants.positionChannelId);
     setState(() {
       _selectedRole = role;
@@ -1015,7 +1020,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       // its failure leaves the hero's pending position alone.
       _modeOverriddenByManualChange = true;
       _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
-      _setRolePosition(roleData.role, targetPosition, ownsHero: false);
+      _setRolePosition(roleData.role, targetPosition);
     }
   }
 
@@ -1376,12 +1381,14 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     );
     _modeOverriddenByManualChange = true;
     _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
+    // The change owns the hero from now, through its debounce.
+    final command = ++_heroCommand;
     _heroPositionDebounceTimer?.cancel();
     _heroPositionDebounceTimer = Timer(
       const Duration(milliseconds: ShadingConstants.sliderDebounceMs),
       () {
         _isDragging = false;
-        _setRolePosition(role, position);
+        _setRolePosition(role, position, heroCommand: command);
       },
     );
     setState(() {});
@@ -1399,22 +1406,22 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     _modeOverriddenByManualChange = true;
     _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
     _heroPositionDebounceTimer?.cancel();
-    _setRolePosition(role, position);
+    _setRolePosition(role, position, heroCommand: ++_heroCommand);
   }
 
   /// Sends [position] to [role]. A failure clears the hero's pending
-  /// position only for a hero command ([ownsHero]) whose role still holds
-  /// the hero.
+  /// position only for a hero command ([heroCommand], from [_heroCommand])
+  /// that is still the latest; a non-selected role's command passes none.
   Future<void> _setRolePosition(
     CoversTargetRole role,
     int position, {
-    bool ownsHero = true,
+    int? heroCommand,
   }) async {
     if (!mounted) return;
     final stateRole = _toStateRole(role);
     if (stateRole == null) return;
-    final generation = _heroGeneration;
-    bool heroStillOurs() => ownsHero && generation == _heroGeneration;
+    bool heroStillOurs() =>
+        heroCommand != null && heroCommand == _heroCommand;
 
     try {
       _heroWasSpaceLocked = true;

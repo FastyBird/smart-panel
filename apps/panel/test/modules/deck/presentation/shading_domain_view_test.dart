@@ -5,6 +5,7 @@ import 'package:fastybird_smart_panel/api/models/spaces_module_data_covers_targe
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -441,6 +442,62 @@ void main() {
         expect(heroPending(tester), isTrue);
 
         command.complete(null);
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('an older hero command\'s failure leaves a newer one\'s '
+          'pending position alone', (tester) async {
+        final commands = <Completer<CoversIntentResult?>>[];
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.primary, any()),
+        ).thenAnswer((_) {
+          final command = Completer<CoversIntentResult?>();
+          commands.add(command);
+          return command.future;
+        });
+        await mountAt(tester, const Size(876, 540));
+
+        // Close, then Open, on the same role.
+        await tester.tap(find.byKey(const ValueKey('shading-close')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-open')));
+        await tester.pump();
+        expect(commands, hasLength(2));
+
+        commands[0].complete(null);
+        await tester.pump();
+        expect(heroPending(tester), isTrue);
+
+        commands[1].complete(null);
+        await tester.pump();
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('a role switch drops the previous role\'s slider change', (
+        tester,
+      ) async {
+        when(
+          () => spaces.setRolePosition(roomId, any(), any()),
+        ).thenAnswer((_) async => null);
+        await mountAt(tester, const Size(876, 540));
+
+        tester
+            .widget<AppSlider>(
+              find.byKey(const ValueKey('shading-hero-slider')),
+            )
+            .onChanged!(0.3);
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+
+        verifyNever(
+          () => spaces.setRolePosition(roomId, CoversStateRole.primary, any()),
+        );
         Toast.dismiss();
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 6));

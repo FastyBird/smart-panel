@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/api/models/spaces_module_data_light_target
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -273,7 +274,7 @@ void main() {
 
   group('every light property keeps the role power', () {
     /// Both roles' lights dim and take a colour temperature.
-    void tunableWhite({bool mainOnline = true}) {
+    void tunableWhite({bool mainOnline = true, bool saturation = false}) {
       for (final (n, on) in [(1, true), (2, false)]) {
         final device = _Light();
         final channel = _Channel();
@@ -287,11 +288,12 @@ void main() {
           () => channel.id,
         ).thenReturn('00000000-0000-4000-8000-00000000002$n');
         when(() => channel.hasBrightness).thenReturn(true);
-        when(() => channel.hasTemperature).thenReturn(true);
+        // With [saturation], the lights take a saturation instead.
+        when(() => channel.hasTemperature).thenReturn(!saturation);
         when(() => channel.temperatureProp).thenReturn(null);
         when(() => channel.hasColor).thenReturn(false);
         when(() => channel.hasHue).thenReturn(false);
-        when(() => channel.hasSaturation).thenReturn(false);
+        when(() => channel.hasSaturation).thenReturn(saturation);
         when(() => channel.hasColorWhite).thenReturn(false);
         when(() => channel.on).thenReturn(on);
         final onProp = _OnProp();
@@ -424,6 +426,87 @@ void main() {
         await unmount(tester);
       });
     }
+
+    testWidgets('an older power request\'s failure leaves the newer one\'s '
+        'pending power alone', (tester) async {
+      tunableWhite();
+      final onRequests = <Completer<LightingIntentResult?>>[];
+      final offRequest = Completer<LightingIntentResult?>();
+      when(() => spaces.turnRoleOn(_room, any())).thenAnswer((_) {
+        final request = Completer<LightingIntentResult?>();
+        onRequests.add(request);
+        return request.future;
+      });
+      when(
+        () => spaces.turnRoleOff(_room, any()),
+      ).thenAnswer((_) => offRequest.future);
+      await mountAt(tester, const Size(584, 360));
+      await tester.tap(find.byKey(const ValueKey('lights-role-ambient')));
+      await tester.pumpAndSettle();
+      HeroCard hero() =>
+          tester.widget<HeroCard>(find.byKey(const ValueKey('lights-hero')));
+
+      // Ambient (off): on, off, on again.
+      await tapInHero(tester, '50%');
+      await tester.pump();
+      await tapInHero(tester, 'Off');
+      await tester.pump();
+      await tapInHero(tester, '50%');
+      await tester.pump();
+      expect(onRequests, hasLength(2));
+      expect(hero().value, isNot('Off'));
+
+      // The older Off fails; the newest request is still On.
+      offRequest.complete(
+        LightingIntentResult(
+          success: false,
+          affectedDevices: 0,
+          failedDevices: 1,
+        ),
+      );
+      await tester.pump();
+      expect(hero().value, isNot('Off'));
+
+      for (final request in onRequests) {
+        request.complete(null);
+      }
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+      await unmount(tester);
+    });
+
+    testWidgets('a 1 % saturation is sent as 1 %, not full colour', (
+      tester,
+    ) async {
+      tunableWhite(saturation: true);
+      when(
+        () => spaces.setRoleColor(_room, any(), any()),
+      ).thenAnswer((_) async => accepted());
+      await mountAt(tester, const Size(584, 360));
+      await tester.tap(find.byKey(const ValueKey('lights-hero-property')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sat').last);
+      await tester.pumpAndSettle();
+
+      tester
+          .widget<AppSlider>(find.byKey(const ValueKey('lights-hero-slider')))
+          .onChanged!(0.01);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      final hex =
+          verify(
+                () => spaces.setRoleColor(
+                  _room,
+                  LightingStateRole.main,
+                  captureAny(),
+                ),
+              ).captured.single
+              as String;
+      // Near white (#FFFCFC), not pure red (#FF0000).
+      expect(int.parse(hex.substring(3, 5), radix: 16), greaterThan(0xF0));
+      await unmount(tester);
+    });
 
     testWidgets('a newer preset wins over one still waiting for power-on', (
       tester,

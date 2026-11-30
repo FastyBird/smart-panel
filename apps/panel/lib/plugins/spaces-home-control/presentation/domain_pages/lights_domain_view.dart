@@ -450,6 +450,10 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
   /// that started for the previous hero leaves the current one alone.
   int _heroGeneration = 0;
 
+  /// Bumped by every hero power request: an older request's completion
+  /// leaves a newer one's pending on state and its clear timer alone.
+  int _heroPowerCommand = 0;
+
   /// Bumped by every hero adjustment (a preset, the slider, Off): a preset
   /// still waiting for its role to power on gives way to a newer one.
   int _heroAdjustment = 0;
@@ -3240,8 +3244,13 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     final stateRole = mapTargetRoleToStateRole(roleData.role);
     if (stateRole == null) return false;
     final generation = _heroGeneration;
-    // After the request, the hero is only this role's if no switch happened.
-    bool heroStillOurs() => updateHero && generation == _heroGeneration;
+    // Only the latest hero power request settles or clears the hero's on
+    // state, and only while the hero still shows this role.
+    final power = updateHero ? ++_heroPowerCommand : null;
+    bool heroStillOurs() =>
+        updateHero &&
+        generation == _heroGeneration &&
+        power == _heroPowerCommand;
 
     try {
       if (updateHero) {
@@ -3490,7 +3499,9 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
 
     double hue = _heroControlStateService.getDesiredValue(LightingConstants.hueChannelId) ?? 0;
     double satRaw = _heroControlStateService.getDesiredValue(LightingConstants.saturationChannelId) ?? 100;
-    double saturation = (satRaw <= 1.0 ? satRaw : satRaw / 100).clamp(0.0, 1.0);
+    // The channel holds a percentage on every path (the slider, presets,
+    // the cache), so 1 is 1 %, not full saturation.
+    double saturation = (satRaw / 100).clamp(0.0, 1.0);
 
     final roleState = _getHeroRoleAggregatedState();
     if (_heroControlStateService.getDesiredValue(LightingConstants.hueChannelId) == null && roleState != null) {
