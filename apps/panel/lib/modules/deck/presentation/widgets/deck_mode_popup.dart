@@ -153,6 +153,7 @@ class DeckModePopupOption extends StatelessWidget {
     required this.onTap,
     this.color,
     this.statusIcon,
+    this.statusLabel,
     this.sizeClass,
   });
 
@@ -163,6 +164,9 @@ class DeckModePopupOption extends StatelessWidget {
   /// A hint at the end of an option that is not selected, such as the mode
   /// the room matches without it being applied.
   final IconData? statusIcon;
+
+  /// What [statusIcon] means, for screen readers ("Matches the room").
+  final String? statusLabel;
 
   /// Null disables the option.
   final VoidCallback? onTap;
@@ -195,6 +199,8 @@ class DeckModePopupOption extends StatelessWidget {
       inMutuallyExclusiveGroup: true,
       enabled: enabled,
       label: label,
+      // The hint shows only on an option that is not selected.
+      value: !isSelected && statusIcon != null ? statusLabel : null,
       onTap: onTap,
       excludeSemantics: true,
       child: SizedBox(

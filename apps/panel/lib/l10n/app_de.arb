@@ -1637,5 +1637,9 @@
   "shading_role_close": "{role} schließen",
   "shading_group_label": "Beschattungsgruppe",
   "shading_group_positions_differ": "Positionen unterschiedlich",
-  "lights_role_lights": "{role}-Leuchten anzeigen"
+  "lights_role_lights": "{role}-Leuchten anzeigen",
+  "domain_offline_count": "{count} offline",
+  "deck_mode_status_matches": "Entspricht dem Raum",
+  "deck_mode_status_last_applied": "Zuletzt angewendet",
+  "climate_open_device": "{device} öffnen"
 }

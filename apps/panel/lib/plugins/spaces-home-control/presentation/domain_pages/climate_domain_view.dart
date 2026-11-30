@@ -84,6 +84,7 @@ import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/w
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/deck_item_drawer.dart';
 import 'package:fastybird_smart_panel/core/widgets/mode_selector.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
+import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/core/widgets/universal_tile.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
@@ -1858,9 +1859,9 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   // HEADER
   // --------------------------------------------------------------------------
   // Title "Climate", the live-state line, the Climate icon tile; trailing: the
-  // sensors (on the square, which has no room for their tiles), the climate
-  // devices (more than one) and the auxiliary devices; the mode chip in
-  // landscape.
+  // sensors (on the square, which has no room for their tiles), the single
+  // climate device where the badge drops, the climate devices (more than
+  // one) and the auxiliary devices; the mode chip in landscape.
 
   Widget _buildHeader(
     BuildContext context, {
@@ -1877,6 +1878,16 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     // alone), so their readings move behind a header button.
     final showSensorsButton =
         loaded && _screenService.isSquare && _state.sensors.isNotEmpty;
+    // One climate device opens from the hero badge, which Compact landscape
+    // drops (spec §4, "Domain hero") and a short square hero may not fit:
+    // the header opens it there.
+    final single = loaded && _state.climateDevices.length == 1
+        ? _state.climateDevices.single
+        : null;
+    final showDeviceButton =
+        single != null &&
+        _screenService.isCompact &&
+        _screenService.isLandscape;
 
     final actions = <Widget>[
       if (showSensorsButton)
@@ -1892,6 +1903,13 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
           icon: MdiIcons.devices,
           semanticLabel: localizations.climate_role_auxiliary,
           onTap: _showAuxiliaryDevicesSheet,
+        ),
+      if (showDeviceButton)
+        HeaderIconButton(
+          key: const ValueKey('climate-device-button'),
+          icon: single.icon,
+          semanticLabel: localizations.climate_open_device(single.name),
+          onTap: () => _openClimateDeviceDetail(single),
         ),
       if (showClimateButton)
         HeaderIconButton(
@@ -1999,11 +2017,16 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         : displayTarget.toStringAsFixed(isFahrenheit ? 0 : 1);
 
     final climateState = _spacesService?.getClimateState(_roomId);
-    final now = SensorUtils.formatNumericValueWithUnit(
-      _state.currentTemp,
-      DevicesModuleChannelCategory.temperature,
-      displayUnits: units,
-    );
+    // The room reading itself, never the state's 21.0 fallback: a withheld
+    // reading (a sensor conflict, the notice above) shows as a dash.
+    final reading = climateState?.currentTemperature;
+    final now = reading == null
+        ? '—'
+        : SensorUtils.formatNumericValueWithUnit(
+            reading,
+            DevicesModuleChannelCategory.temperature,
+            displayUnits: units,
+          );
     final activity = isOff
         ? null
         : (climateState?.isCooling ?? false)
@@ -2338,27 +2361,27 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
 
     if (propertyId == null || channelId == null) return;
 
-    // Use overlay value if exists (for rapid taps), otherwise use actual device state
-    final currentOverlay = _intentOverlayService?.getOverlayValue(
+    // The effective state (pending, then overlay, then device) so rapid taps
+    // toggle what the switch shows.
+    bool actualState;
+    if (deviceView is FanDeviceView && auxiliaryDevice.type == AuxiliaryType.fan) {
+      actualState = deviceView.isOn;
+    } else if (deviceView is AirPurifierDeviceView && auxiliaryDevice.type == AuxiliaryType.purifier) {
+      actualState = deviceView.isOn;
+    } else if (deviceView is AirHumidifierDeviceView && auxiliaryDevice.type == AuxiliaryType.humidifier) {
+      actualState = deviceView.isOn;
+    } else if (deviceView is AirDehumidifierDeviceView && auxiliaryDevice.type == AuxiliaryType.dehumidifier) {
+      actualState = deviceView.isOn;
+    } else {
+      // Fallback to stored state if we can't determine from device view
+      actualState = auxiliaryDevice.isActive;
+    }
+    final currentState = _getAuxiliaryDeviceIsActive(
       auxiliaryDevice.id,
       channelId,
       propertyId,
+      actualState,
     );
-    bool currentState;
-    if (currentOverlay is bool) {
-      currentState = currentOverlay;
-    } else if (deviceView is FanDeviceView && auxiliaryDevice.type == AuxiliaryType.fan) {
-      currentState = deviceView.isOn;
-    } else if (deviceView is AirPurifierDeviceView && auxiliaryDevice.type == AuxiliaryType.purifier) {
-      currentState = deviceView.isOn;
-    } else if (deviceView is AirHumidifierDeviceView && auxiliaryDevice.type == AuxiliaryType.humidifier) {
-      currentState = deviceView.isOn;
-    } else if (deviceView is AirDehumidifierDeviceView && auxiliaryDevice.type == AuxiliaryType.dehumidifier) {
-      currentState = deviceView.isOn;
-    } else {
-      // Fallback to stored state if we can't determine from device view
-      currentState = auxiliaryDevice.isActive;
-    }
     final newState = !currentState;
 
     final displayId = _displayRepository?.display?.id;
@@ -2377,19 +2400,11 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
       newState,
     );
 
-    // Create overlay for optimistic UI (IntentOverlayService - backup/settling)
-    _intentOverlayService?.createLocalOverlay(
-      deviceId: auxiliaryDevice.id,
-      channelId: channelId,
-      propertyId: propertyId,
-      value: newState,
-      ttlMs: 5000,
-    );
+    // Rebuild the snapshot so the switch, its row and the header count all
+    // read the pending value.
+    if (mounted) setState(_buildState);
 
-    // Force immediate UI update
-    if (mounted) setState(() {});
-
-    await devicesService.setMultiplePropertyValues(
+    final accepted = await devicesService.setMultiplePropertyValues(
       properties: [
         PropertyCommandItem(
           deviceId: auxiliaryDevice.id,
@@ -2399,6 +2414,27 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         ),
       ],
       context: commandContext,
+    );
+    if (!mounted) return;
+
+    if (!accepted) {
+      // Rejected: back to the device's own state.
+      _deviceControlStateService?.clear(auxiliaryDevice.id, channelId, propertyId);
+      Toast.showError(
+        context,
+        message: AppLocalizations.of(context)!.action_failed,
+      );
+      setState(_buildState);
+      return;
+    }
+
+    // Create overlay for optimistic UI (IntentOverlayService - backup/settling)
+    _intentOverlayService?.createLocalOverlay(
+      deviceId: auxiliaryDevice.id,
+      channelId: channelId,
+      propertyId: propertyId,
+      value: newState,
+      ttlMs: 5000,
     );
 
     // Transition to settling state after command is sent

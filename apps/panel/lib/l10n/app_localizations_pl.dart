@@ -5418,4 +5418,20 @@ class AppLocalizationsPl extends AppLocalizations {
   String lights_role_lights(String role) {
     return 'Pokaż światła: $role';
   }
+
+  @override
+  String domain_offline_count(int count) {
+    return '$count offline';
+  }
+
+  @override
+  String get deck_mode_status_matches => 'Zgodny z pokojem';
+
+  @override
+  String get deck_mode_status_last_applied => 'Ostatnio zastosowany';
+
+  @override
+  String climate_open_device(String device) {
+    return 'Otwórz $device';
+  }
 }

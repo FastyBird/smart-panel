@@ -5322,4 +5322,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String lights_role_lights(String role) {
     return 'Show $role lights';
   }
+
+  @override
+  String domain_offline_count(int count) {
+    return '$count offline';
+  }
+
+  @override
+  String get deck_mode_status_matches => 'Matches the room';
+
+  @override
+  String get deck_mode_status_last_applied => 'Last applied';
+
+  @override
+  String climate_open_device(String device) {
+    return 'Open $device';
+  }
 }

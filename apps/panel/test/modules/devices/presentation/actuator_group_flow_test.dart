@@ -422,8 +422,10 @@ void main() {
       after.complete(state(false));
       await tester.pumpAndSettle();
       expect(coverButtonEnabled(tester, 'open'), isFalse);
-      // The refusal reason sits in the details layer (spec §8).
-      await tester.tap(find.textContaining('Command readiness unavailable'));
+      // The command just sent keeps its confirmation; the refusal reason of
+      // the now disabled Open sits in its details layer (spec §8).
+      expect(find.textContaining('Command readiness unavailable'), findsNothing);
+      await tester.tap(find.textContaining('Completed'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('position_unavailable_uncalibrated'),

@@ -1637,5 +1637,9 @@
   "shading_role_close": "Zamknij {role}",
   "shading_group_label": "Grupa osłon",
   "shading_group_positions_differ": "pozycje się różnią",
-  "lights_role_lights": "Pokaż światła: {role}"
+  "lights_role_lights": "Pokaż światła: {role}",
+  "domain_offline_count": "{count} offline",
+  "deck_mode_status_matches": "Zgodny z pokojem",
+  "deck_mode_status_last_applied": "Ostatnio zastosowany",
+  "climate_open_device": "Otwórz {device}"
 }

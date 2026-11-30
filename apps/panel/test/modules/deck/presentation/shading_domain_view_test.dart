@@ -3,6 +3,7 @@ import 'package:fastybird_smart_panel/api/models/spaces_module_data_covers_targe
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
@@ -10,11 +11,15 @@ import 'package:fastybird_smart_panel/modules/deck/services/bottom_nav_mode_noti
 import 'package:fastybird_smart_panel/modules/deck/types/deck_page_activated_event.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/window_covering.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/window_covering.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/covers_state/covers_state.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/covers_targets/covers_target.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/intent_result/intent_result.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/grouped_covers_room_controls.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/shading_domain_view.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/domain_view.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/services/spaces_service.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/views/covers_targets/view.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +30,12 @@ import 'package:provider/provider.dart';
 class MockShadingSpaces extends Mock implements SpacesService {}
 
 class MockShadingDevices extends Mock implements DevicesService {}
+
+class _Device extends Mock implements DeviceView {}
+
+class _Cover extends Mock implements WindowCoveringDeviceView {}
+
+class _CoverChannel extends Mock implements WindowCoveringChannelView {}
 
 const roomId = '00000000-0000-4000-8000-000000000001';
 const item = DomainViewItem(
@@ -293,6 +304,65 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       });
     }
+
+    testWidgets('an offline cover shows on the idle hero line, which opens '
+        'the covers', (tester) async {
+      final cover = _Device();
+      when(() => cover.isOnline).thenReturn(false);
+      when(
+        () => devices.getDevice('00000000-0000-4000-8000-000000000002'),
+      ).thenReturn(cover);
+      await mountAt(tester, const Size(876, 540));
+
+      final line = find.byKey(const ValueKey('shading-hero-offline'));
+      expect(
+        find.descendant(of: line, matching: find.textContaining('1 offline')),
+        findsOneWidget,
+      );
+      final feedback = tester.widget<HeroFeedback>(line);
+      expect(feedback.warning, isTrue);
+      expect(feedback.onTap, isNotNull);
+      // The covers that still answer stay controllable.
+      expect(
+        tester
+            .widget<HeroCard>(find.byKey(const ValueKey('shading-hero')))
+            .dimmed,
+        isFalse,
+      );
+      Toast.dismiss();
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a grouped member that has not reported a position reads '
+        'Unknown, not 0 %', (tester) async {
+      _Cover member(int n, int? reported) {
+        final cover = _Cover();
+        final channel = _CoverChannel();
+        when(() => cover.id).thenReturn('cover-$n');
+        when(() => cover.name).thenReturn('Cover $n');
+        when(() => cover.roomId).thenReturn(roomId);
+        when(() => cover.zoneIds).thenReturn(const []);
+        when(() => cover.isOnline).thenReturn(true);
+        when(() => cover.windowCoveringChannel).thenReturn(channel);
+        when(() => channel.reportedPosition).thenReturn(reported);
+        // The fallback a missing sample would read as.
+        when(() => cover.isWindowCoveringPercentage).thenReturn(reported ?? 0);
+        return cover;
+      }
+
+      final members = [member(1, null), member(2, 0)];
+      when(() => devices.devicesList).thenReturn(members);
+      current = state(grouped: true);
+      await mountAt(tester, const Size(876, 540));
+
+      tileNamed(String name) =>
+          find.byWidgetPredicate((w) => w is DomainTile && w.name == name);
+      expect(tester.widget<DomainTile>(tileNamed('Cover 1')).value, 'Unknown');
+      // A reported zero stays 0 %.
+      expect(tester.widget<DomainTile>(tileNamed('Cover 2')).value, '0 %');
+      Toast.dismiss();
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
 
     testWidgets('grouped covers keep the layout with the group buttons', (
       tester,

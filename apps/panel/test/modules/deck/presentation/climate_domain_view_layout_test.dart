@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
 import 'package:fastybird_smart_panel/api/models/spaces_module_data_climate_target_device_category.dart';
@@ -5,6 +7,7 @@ import 'package:fastybird_smart_panel/api/models/spaces_module_data_climate_targ
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_switch.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
@@ -12,8 +15,13 @@ import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
 import 'package:fastybird_smart_panel/modules/deck/services/bottom_nav_mode_notifier.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/deck_page_activated_event.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/fan.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/fan.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/on.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/climate_state/climate_state.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/climate_targets/climate_target.dart';
@@ -34,6 +42,12 @@ class _Thermostat extends Mock implements DeviceView {}
 class _Display extends Mock implements DisplayRepository {}
 
 class _Config extends Mock implements ConfigModuleService {}
+
+class _Fan extends Mock implements FanDeviceView {}
+
+class _FanChannel extends Mock implements FanChannelView {}
+
+class _OnProp extends Mock implements OnChannelPropertyView {}
 
 const _room = '00000000-0000-4000-8000-000000000001';
 const _thermostat = '00000000-0000-4000-8000-000000000050';
@@ -211,6 +225,111 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('Compact landscape opens the single thermostat from the '
+      'header', (tester) async {
+    // XS less the 44 px dock: the hero has no badge here.
+    await mountAt(tester, const Size(400, 240), const Size(356, 240));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('climate-hero-badge')), findsNothing);
+    expect(find.byKey(const ValueKey('climate-device-button')), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('a withheld room reading shows a dash, not a fallback '
+      'temperature', (tester) async {
+    final withheld = ClimateStateModel.fromJson({
+      'has_climate': true,
+      'mode': 'heat',
+      'heating_setpoint': 22.0,
+      'min_setpoint': 16,
+      'max_setpoint': 28,
+      'supports_heating': true,
+      'is_heating': true,
+    }, spaceId: _room);
+    when(() => spaces.getClimateState(_room)).thenReturn(withheld);
+    when(
+      () => spaces.fetchClimateState(_room),
+    ).thenAnswer((_) async => withheld);
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final hero = find.byKey(const ValueKey('climate-hero'));
+    expect(
+      find.descendant(of: hero, matching: find.textContaining('Now —')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: hero, matching: find.textContaining('21')),
+      findsNothing,
+    );
+    await unmount(tester);
+  });
+
+  testWidgets('an auxiliary switch and the on-count show the pending power, '
+      'and a rejection puts them back', (tester) async {
+    registerFallbackValue(<PropertyCommandItem>[]);
+    locator.registerSingleton<DeviceControlStateService>(
+      DeviceControlStateService(),
+    );
+    const fanId = '00000000-0000-4000-8000-000000000060';
+    when(() => spaces.getClimateTargetsForSpace(_room)).thenReturn([
+      ClimateTargetView(
+        model: ClimateTargetModel(
+          deviceId: fanId,
+          deviceName: 'Fan',
+          deviceCategory: SpacesModuleDataClimateTargetDeviceCategory.fan,
+          priority: 0,
+          hasTemperature: false,
+          hasHumidity: false,
+          hasAirQuality: false,
+          hasAirParticulate: false,
+          hasCarbonDioxide: false,
+          hasVolatileOrganicCompounds: false,
+          hasPressure: false,
+          hasMode: false,
+          role: SpacesModuleDataClimateTargetRole.auxiliary,
+          spaceId: _room,
+        ),
+      ),
+    ]);
+    final fan = _Fan();
+    final channel = _FanChannel();
+    final onProp = _OnProp();
+    when(() => fan.id).thenReturn(fanId);
+    when(() => fan.name).thenReturn('Fan');
+    when(() => fan.isOnline).thenReturn(true);
+    when(() => fan.category).thenReturn(DevicesModuleDeviceCategory.fan);
+    when(() => fan.fanChannel).thenReturn(channel);
+    when(() => fan.isOn).thenReturn(false);
+    when(() => channel.id).thenReturn('fan-channel');
+    when(() => channel.on).thenReturn(false);
+    when(() => channel.onProp).thenReturn(onProp);
+    when(() => onProp.id).thenReturn('fan-on');
+    when(() => devices.getDevice(fanId)).thenReturn(fan);
+    final command = Completer<bool>();
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) => command.future);
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final power = find.byType(AppSwitch);
+    expect(tester.widget<AppSwitch>(power).value, isFalse);
+    expect(find.text('0 of 1 on'), findsOneWidget);
+
+    await tester.tap(power);
+    await tester.pump();
+    // The command is in flight: both read the requested power.
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+    expect(find.text('1 of 1 on'), findsOneWidget);
+
+    command.complete(false);
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppSwitch>(power).value, isFalse);
+    expect(find.text('0 of 1 on'), findsOneWidget);
+    await unmount(tester);
+  });
+
   testWidgets('other boards tile the sensors and need no header button', (
     tester,
   ) async {
@@ -218,6 +337,7 @@ void main() {
     await mountAt(tester, const Size(640, 400), const Size(584, 400));
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('climate-sensors-button')), findsNothing);
+    expect(find.byKey(const ValueKey('climate-device-button')), findsNothing);
     expect(
       find.byKey(const ValueKey('climate-sensor-state_humidity')),
       findsOneWidget,

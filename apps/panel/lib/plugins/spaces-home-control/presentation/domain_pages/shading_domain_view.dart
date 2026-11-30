@@ -614,6 +614,11 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
                 : lastIntentValue == mode.value
                 ? MdiIcons.history
                 : null,
+            statusLabel: matchedValue == mode.value
+                ? AppLocalizations.of(context)!.deck_mode_status_matches
+                : lastIntentValue == mode.value
+                ? AppLocalizations.of(context)!.deck_mode_status_last_applied
+                : null,
             onTap: isModeLocked
                 ? null
                 : () async {
@@ -751,9 +756,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
           for (final device in _groupCoverDevices())
             GroupedCoverMember(
               name: device.name,
-              position: device.isOnline
-                  ? device.isWindowCoveringPercentage
-                  : null,
+              position: _reportedPosition(device),
             ),
         ],
       );
@@ -1058,6 +1061,18 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       roleTargets: roleData.targets,
     );
 
+    // An offline cover stays in view while the command is idle: the line
+    // says so in the warning colour and opens the covers; the covers that
+    // still answer stay controllable.
+    final offlineCount = roleData.targets
+        .where((t) => _devicesService?.getDevice(t.deviceId)?.isOnline == false)
+        .length;
+    final stateLine = position == 100
+        ? localizations.shading_state_open
+        : position == 0
+        ? localizations.shading_state_closed
+        : localizations.shading_state_partial(position);
+
     final Widget feedback = switch (controlState) {
       ControlState.unconfirmed => OutcomeIndicator(
         outcome: AppOutcome.notConfirmed,
@@ -1067,13 +1082,14 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         text: localizations.outcome_setting,
         icon: MdiIcons.refresh,
       ),
-      _ => HeroFeedback(
-        text: position == 100
-            ? localizations.shading_state_open
-            : position == 0
-            ? localizations.shading_state_closed
-            : localizations.shading_state_partial(position),
+      _ when offlineCount > 0 => HeroFeedback(
+        key: const ValueKey('shading-hero-offline'),
+        text:
+            '$stateLine · ${localizations.domain_offline_count(offlineCount)}',
+        warning: true,
+        onTap: showDevices,
       ),
+      _ => HeroFeedback(text: stateLine),
     };
 
     return HeroCard.slots(
@@ -1765,6 +1781,11 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   // --------------------------------------------------------------------------
 
   /// The room's covers when they form a group.
+  /// A cover's reported position: null while it is offline or has not
+  /// reported one, so a missing reading never reads as a closed 0 %.
+  static int? _reportedPosition(WindowCoveringDeviceView device) =>
+      device.isOnline ? device.windowCoveringChannel.reportedPosition : null;
+
   List<WindowCoveringDeviceView> _groupCoverDevices() =>
       _devicesService?.devicesList
           .whereType<WindowCoveringDeviceView>()
@@ -1783,12 +1804,17 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     Widget row(BuildContext sheetContext, int index) {
       final device = devices[index];
 
+      final position = _reportedPosition(device);
+
       return AppListRow(
+        key: ValueKey('shading-group-device-${device.id}'),
         icon: MdiIcons.blindsHorizontal,
         title: device.name,
-        subtitle: device.isOnline
-            ? '${device.isWindowCoveringPercentage} %'
-            : localizations.device_status_offline,
+        subtitle: !device.isOnline
+            ? localizations.device_status_offline
+            : position == null
+            ? localizations.groupUnknown
+            : '$position %',
         trailing: Icon(MdiIcons.chevronRight),
         onTap: () {
           Navigator.pop(sheetContext);

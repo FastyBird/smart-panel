@@ -1637,5 +1637,9 @@
   "shading_role_close": "Cerrar {role}",
   "shading_group_label": "Grupo de cortinas",
   "shading_group_positions_differ": "posiciones distintas",
-  "lights_role_lights": "Ver luces de {role}"
+  "lights_role_lights": "Ver luces de {role}",
+  "domain_offline_count": "{count} sin conexión",
+  "deck_mode_status_matches": "Coincide con la habitación",
+  "deck_mode_status_last_applied": "Último aplicado",
+  "climate_open_device": "Abrir {device}"
 }

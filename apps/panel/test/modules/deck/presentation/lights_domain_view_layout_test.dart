@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/api/models/spaces_module_data_light_target
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
@@ -272,7 +273,7 @@ void main() {
 
   group('every light property keeps the role power', () {
     /// Both roles' lights dim and take a colour temperature.
-    void tunableWhite() {
+    void tunableWhite({bool mainOnline = true}) {
       for (final (n, on) in [(1, true), (2, false)]) {
         final device = _Light();
         final channel = _Channel();
@@ -280,7 +281,7 @@ void main() {
           () => device.id,
         ).thenReturn('00000000-0000-4000-8000-00000000001$n');
         when(() => device.name).thenReturn('Light $n');
-        when(() => device.isOnline).thenReturn(true);
+        when(() => device.isOnline).thenReturn(n != 1 || mainOnline);
         when(() => device.lightChannels).thenReturn([channel]);
         when(
           () => channel.id,
@@ -343,27 +344,126 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('a colour temperature preset turns an off role on', (
-      tester,
-    ) async {
-      tunableWhite();
+    LightingIntentResult accepted() => LightingIntentResult(
+      success: true,
+      affectedDevices: 1,
+      failedDevices: 0,
+    );
+
+    Future<void> tapInHero(WidgetTester tester, String label) => tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('lights-hero')),
+        matching: find.text(label),
+      ),
+    );
+
+    /// Ambient (off) selected, its hero on colour temperature.
+    Future<void> ambientTemperature(WidgetTester tester) async {
       await mountAt(tester, const Size(584, 360));
       await tester.tap(find.byKey(const ValueKey('lights-role-ambient')));
       await tester.pumpAndSettle();
       await showTemperature(tester);
+    }
 
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(const ValueKey('lights-hero')),
-          matching: find.text('Warm'),
-        ),
-      );
+    testWidgets('a colour temperature preset turns an off role on, then '
+        'applies its temperature', (tester) async {
+      tunableWhite();
+      when(
+        () => spaces.turnRoleOn(_room, any()),
+      ).thenAnswer((_) async => accepted());
+      when(
+        () => spaces.setRoleColorTemp(_room, any(), any()),
+      ).thenAnswer((_) async => accepted());
+      await ambientTemperature(tester);
+
+      await tapInHero(tester, 'Warm');
       await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
       verify(
         () => spaces.turnRoleOn(_room, LightingStateRole.ambient),
       ).called(1);
+      // Warm is the range's warm end: 2700 K without a range of its own.
+      verify(
+        () => spaces.setRoleColorTemp(_room, LightingStateRole.ambient, 2700),
+      ).called(1);
       await unmount(tester);
     });
+
+    for (final (name, fails) in [('is refused', false), ('throws', true)]) {
+      testWidgets('a preset sends no temperature when the power-on $name', (
+        tester,
+      ) async {
+        tunableWhite();
+        if (fails) {
+          when(
+            () => spaces.turnRoleOn(_room, any()),
+          ).thenThrow(Exception('offline'));
+        }
+        when(
+          () => spaces.setRoleColorTemp(_room, any(), any()),
+        ).thenAnswer((_) async => accepted());
+        await ambientTemperature(tester);
+
+        await tapInHero(tester, 'Warm');
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 1));
+        verify(
+          () => spaces.turnRoleOn(_room, LightingStateRole.ambient),
+        ).called(1);
+        verifyNever(() => spaces.setRoleColorTemp(_room, any(), any()));
+        await unmount(tester);
+      });
+    }
+
+    testWidgets('a newer preset wins over one still waiting for power-on', (
+      tester,
+    ) async {
+      tunableWhite();
+      final powerOn = Completer<LightingIntentResult?>();
+      when(
+        () => spaces.turnRoleOn(_room, any()),
+      ).thenAnswer((_) => powerOn.future);
+      when(
+        () => spaces.setRoleColorTemp(_room, any(), any()),
+      ).thenAnswer((_) async => accepted());
+      await ambientTemperature(tester);
+
+      // Warm waits for the power-on; Cool, on the optimistic on state, goes
+      // straight to the debounce.
+      await tapInHero(tester, 'Warm');
+      await tester.pump();
+      await tapInHero(tester, 'Cool');
+      await tester.pump();
+
+      powerOn.complete(accepted());
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      verify(
+        () => spaces.setRoleColorTemp(_room, LightingStateRole.ambient, 6500),
+      ).called(1);
+      verifyNever(
+        () => spaces.setRoleColorTemp(_room, LightingStateRole.ambient, 2700),
+      );
+      await unmount(tester);
+    });
+
+    testWidgets('an offline light shows on the hero line, which stays the '
+        'property chooser', (tester) async {
+      tunableWhite(mainOnline: false);
+      await mountAt(tester, const Size(584, 360));
+
+      final line = find.byKey(const ValueKey('lights-hero-property'));
+      expect(
+        find.descendant(of: line, matching: find.textContaining('1 offline')),
+        findsOneWidget,
+      );
+      expect(tester.widget<HeroFeedback>(line).warning, isTrue);
+      await tester.tap(line);
+      await tester.pumpAndSettle();
+      expect(find.text('Temp'), findsWidgets);
+      await unmount(tester);
+    });
+
     testWidgets('Compact landscape opens the selected role\'s lights from the '
         'header', (tester) async {
       tunableWhite();
@@ -464,6 +564,85 @@ void main() {
       );
       await unmount(tester);
     });
+  });
+
+  testWidgets('a refresh that removes the selected role leaves its pending '
+      'state behind', (tester) async {
+    registerFallbackValue(LightingStateRole.main);
+    final listeners = <VoidCallback>[];
+    when(() => spaces.addListener(any())).thenAnswer((invocation) {
+      listeners.add(invocation.positionalArguments.first as VoidCallback);
+    });
+    final powerOff = Completer<LightingIntentResult?>();
+    when(
+      () => spaces.turnRoleOff(_room, any()),
+    ).thenAnswer((_) => powerOff.future);
+    await mountAt(tester, const Size(584, 360));
+
+    // Main is turning off...
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('lights-hero')),
+        matching: find.text('Off'),
+      ),
+    );
+    await tester.pump();
+    HeroCard hero() =>
+        tester.widget<HeroCard>(find.byKey(const ValueKey('lights-hero')));
+    expect(hero().value, 'Off');
+
+    // ...when a refresh removes Main; Ambient, now on, takes the hero.
+    final ambientOnly = LightingStateModel.fromJson({
+      'has_lights': true,
+      'total_lights': 1,
+      'lights_on': 1,
+      'roles': {
+        'ambient': {
+          'role': 'ambient',
+          'is_on': true,
+          'devices_count': 1,
+          'devices_on': 1,
+        },
+      },
+    }, spaceId: _room);
+    when(
+      () => spaces.getLightTargetsForSpace(_room),
+    ).thenReturn([_target(2, SpacesModuleDataLightTargetRole.ambient)]);
+    when(() => spaces.getLightingState(_room)).thenReturn(ambientOnly);
+    for (final listener in listeners) {
+      listener();
+    }
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('lights-hero-badge')),
+        matching: find.text('Ambient'),
+      ),
+      findsOneWidget,
+    );
+    // Main's pending Off does not dress Ambient.
+    expect(hero().value, 'On');
+
+    powerOff.complete(null);
+    await tester.pumpAndSettle();
+    expect(hero().value, 'On');
+    await unmount(tester);
+  });
+
+  testWidgets('a single-role square opens its lights from the header', (
+    tester,
+  ) async {
+    when(
+      () => spaces.getLightTargetsForSpace(_room),
+    ).thenReturn([_target(1, SpacesModuleDataLightTargetRole.main)]);
+    await mountAt(tester, const Size(240, 240));
+    expect(find.byKey(const ValueKey('lights-roles-button')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('lights-role-lights-button')),
+      findsOneWidget,
+    );
+    await unmount(tester);
   });
 
   testWidgets('the mode chip and popup name the domain in its colour', (

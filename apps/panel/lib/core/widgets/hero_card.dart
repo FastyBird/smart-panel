@@ -604,11 +604,16 @@ class HeroFeedback extends StatelessWidget {
     this.icon,
     this.onTap,
     this.semanticLabel,
+    this.warning = false,
     this.sizeClass,
   });
 
   final String text;
   final IconData? icon;
+
+  /// A member needs attention (one light offline): the line takes the
+  /// warning colour and, without its own [icon], the alert icon.
+  final bool warning;
 
   /// Makes the line a button with a chevron, such as the light property
   /// chooser; it is then one touch target high.
@@ -622,7 +627,11 @@ class HeroFeedback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).neutrals.textSecondary;
+    final theme = Theme.of(context);
+    final color = warning
+        ? theme.status(AppStatus.warning).text
+        : theme.neutrals.textSecondary;
+    final icon = this.icon ?? (warning ? MdiIcons.alertOutline : null);
     final metrics = HeroCardMetrics.of(
       sizeClass ?? locator<ScreenService>().sizeClass,
     );

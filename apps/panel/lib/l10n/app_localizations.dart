@@ -9603,6 +9603,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show {role} lights'**
   String lights_role_lights(String role);
+
+  /// Hero feedback suffix when members of a light or cover role are offline
+  ///
+  /// In en, this message translates to:
+  /// **'{count} offline'**
+  String domain_offline_count(int count);
+
+  /// Screen reader status of a mode option whose values match the room's current state
+  ///
+  /// In en, this message translates to:
+  /// **'Matches the room'**
+  String get deck_mode_status_matches;
+
+  /// Screen reader status of a mode option that was the last one applied
+  ///
+  /// In en, this message translates to:
+  /// **'Last applied'**
+  String get deck_mode_status_last_applied;
+
+  /// Header button on Compact landscape that opens the room's single climate device
+  ///
+  /// In en, this message translates to:
+  /// **'Open {device}'**
+  String climate_open_device(String device);
 }
 
 class _AppLocalizationsDelegate

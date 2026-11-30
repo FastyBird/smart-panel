@@ -1637,5 +1637,9 @@
   "shading_role_close": "Zatvoriť {role}",
   "shading_group_label": "Skupina tienenia",
   "shading_group_positions_differ": "polohy sa líšia",
-  "lights_role_lights": "Zobraziť svetlá: {role}"
+  "lights_role_lights": "Zobraziť svetlá: {role}",
+  "domain_offline_count": "{count} offline",
+  "deck_mode_status_matches": "Zodpovedá miestnosti",
+  "deck_mode_status_last_applied": "Naposledy použitý",
+  "climate_open_device": "Otvoriť {device}"
 }

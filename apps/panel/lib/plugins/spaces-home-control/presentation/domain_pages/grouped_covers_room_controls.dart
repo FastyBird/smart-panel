@@ -262,9 +262,9 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
           ...unavailableRows,
         ]),
       );
-    } else if (result != null &&
-        !(result.success && unavailableRows.isNotEmpty)) {
-      // A completed command gives way to the reason a button is off.
+    } else if (result != null) {
+      // The command just sent keeps its outcome; why another button is off
+      // stays in its details.
       final outcome = result.success
           ? AppOutcome.completed
           : result.affectedDevices > 0
@@ -293,7 +293,7 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
         ],
         ...unavailableRows,
       ];
-      feedback = outcome == AppOutcome.completed
+      feedback = outcome == AppOutcome.completed && rows.isEmpty
           ? OutcomeIndicator(outcome: outcome)
           : OutcomeIndicator(
               outcome: outcome,

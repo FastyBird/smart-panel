@@ -289,6 +289,9 @@ class _LightHeroState {
   final String? colorName;
   final IconData statusIcon;
 
+  /// The role's lights that are offline; the rest stay controllable.
+  final int offlineCount;
+
   _LightHeroState({
     required this.roleName,
     required this.deviceCount,
@@ -307,6 +310,7 @@ class _LightHeroState {
     this.currentColor,
     this.colorName,
     IconData? statusIcon,
+    this.offlineCount = 0,
   }) : statusIcon = statusIcon ?? MdiIcons.lightbulbGroup;
 
   bool get isOnOffOnly => capabilities.isEmpty;
@@ -340,6 +344,7 @@ class _LightHeroState {
       currentColor: currentColor ?? this.currentColor,
       colorName: colorName ?? this.colorName,
       statusIcon: statusIcon,
+      offlineCount: offlineCount,
     );
   }
 }
@@ -444,6 +449,18 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
   /// Bumped whenever the hero's state is reset (a role switch): a request
   /// that started for the previous hero leaves the current one alone.
   int _heroGeneration = 0;
+
+  /// Bumped by every hero adjustment (a preset, the slider, Off): a preset
+  /// still waiting for its role to power on gives way to a newer one.
+  int _heroAdjustment = 0;
+
+  /// The role the hero and its shared control state belong to: the selected
+  /// role, or the one the view fell back to. When the rendered role changes
+  /// without a selection (a refresh removed the selected role), the shared
+  /// state is reset for the new owner.
+  LightTargetRole? _heroRole;
+
+  bool _heroOwnerResetScheduled = false;
 
   /// Notifier bumped after [_toggleLight] so the role-lights sheet rebuilds.
   final ValueNotifier<int> _roleLightsSheetNotifier = ValueNotifier<int>(0);
@@ -632,7 +649,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
   /// Falls back to auto-detecting the first defined role when [_selectedRole]
   /// is null (matches the build method's effectiveRole logic).
   RoleAggregatedState? _getHeroRoleAggregatedState() {
-    var role = _selectedRole;
+    var role = _selectedRole ?? _heroRole;
     if (role == null) {
       final targets = _spacesService?.getLightTargetsForSpace(_roomId) ?? [];
       if (targets.isEmpty) return null;
@@ -658,7 +675,8 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
   /// Resolve effective hero role: [_selectedRole] or first defined role from targets.
   /// Used when we have targets but not yet [LightingRoleData] (e.g. initState, _onDataChanged).
   LightTargetRole? _getEffectiveRoleFromTargets() {
-    if (_selectedRole != null) return _selectedRole;
+    final owner = _selectedRole ?? _heroRole;
+    if (owner != null) return owner;
     final targets = _spacesService?.getLightTargetsForSpace(_roomId) ?? [];
     if (targets.isEmpty) return null;
     final groups = _groupTargetsByRole(targets);
@@ -1289,6 +1307,11 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
                 : lastIntentValue == mode.value
                 ? MdiIcons.history
                 : null,
+            statusLabel: matchedValue == mode.value
+                ? AppLocalizations.of(context)!.deck_mode_status_matches
+                : lastIntentValue == mode.value
+                ? AppLocalizations.of(context)!.deck_mode_status_last_applied
+                : null,
             onTap: isModeLocked
                 ? null
                 : () {
@@ -1602,18 +1625,31 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         final totalLights = roles.fold<int>(0, (sum, r) => sum + r.totalCount);
         final lightsOn = roles.fold<int>(0, (sum, r) => sum + r.onCount);
 
-        final effectiveRole = _selectedRole ?? roles.first.role;
+        // The selected role, unless a refresh removed it: then the first.
+        final selectedRole = _selectedRole;
         final roleData =
-            _getRoleDataForRole(roles, effectiveRole) ?? roles.first;
-        final heroState = _applyHeroOptimisticOverrides(
-          _buildHeroState(roleData, devicesService, localizations) ??
-              _LightHeroState(
-                roleName: roleData.name,
-                deviceCount: roleData.totalCount,
-                isOn: roleData.hasLightsOn,
-              ),
-          localizations,
-        );
+            (selectedRole == null
+                ? null
+                : _getRoleDataForRole(roles, selectedRole)) ??
+            roles.first;
+        final effectiveRole = roleData.role;
+        final ownerChanged = _heroRole != null && _heroRole != effectiveRole;
+        if (_heroRole == null) {
+          _heroRole = effectiveRole;
+        } else if (ownerChanged) {
+          _scheduleHeroOwnerReset(effectiveRole);
+        }
+        final baseHeroState =
+            _buildHeroState(roleData, devicesService, localizations) ??
+            _LightHeroState(
+              roleName: roleData.name,
+              deviceCount: roleData.totalCount,
+              isOn: roleData.hasLightsOn,
+            );
+        // The previous owner's pending values never dress the new role.
+        final heroState = ownerChanged
+            ? baseHeroState
+            : _applyHeroOptimisticOverrides(baseHeroState, localizations);
 
         final scenes = _lightingScenes;
         // Compact keeps the scenes behind the header button (spec §4).
@@ -1705,7 +1741,26 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     _resetHeroControlState();
     setState(() {
       _selectedRole = role;
+      _heroRole = role;
       _activeHeroMode = null;
+    });
+  }
+
+  /// The hero now renders [role] without the user choosing it (a refresh
+  /// removed the selected role): after this frame, reset the shared hero
+  /// state and pin [role] so convergence and commands follow it too.
+  void _scheduleHeroOwnerReset(LightTargetRole role) {
+    if (_heroOwnerResetScheduled) return;
+    _heroOwnerResetScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _heroOwnerResetScheduled = false;
+      if (!mounted || _heroRole == role) return;
+      _resetHeroControlState();
+      setState(() {
+        _selectedRole = role;
+        _heroRole = role;
+        _activeHeroMode = null;
+      });
     });
   }
 
@@ -1848,15 +1903,31 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     } else {
       final caps = state.capabilities.toList()
         ..sort((a, b) => a.index.compareTo(b.index));
-      final line = mode == null
+      final property = mode == null
           ? roleData.name
           : '${_LightsHeroValue.capLabel(mode, localizations)} · ${roleData.name}';
+      // An offline light stays in view: the line says so in the warning
+      // colour, and the lights that still answer stay controllable.
+      final offline = state.offlineCount > 0;
+      final line = offline
+          ? '$property · ${localizations.domain_offline_count(state.offlineCount)}'
+          : property;
+      final choose = caps.length >= 2;
       feedback = HeroFeedback(
         key: const ValueKey('lights-hero-property'),
         text: line,
-        semanticLabel: localizations.lights_property_choose(line),
-        onTap: caps.length >= 2
+        warning: offline,
+        // The line chooses the property; with none to choose, an offline
+        // warning opens the role's lights instead.
+        semanticLabel: choose
+            ? localizations.lights_property_choose(line)
+            : offline
+            ? localizations.lights_role_lights(roleData.name)
+            : null,
+        onTap: choose
             ? () => _chooseHeroMode(caps, mode ?? caps.first)
+            : offline
+            ? () => _showRoleLightsSheet(roleData)
             : null,
       );
     }
@@ -1941,18 +2012,26 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     AppLocalizations localizations,
   ) {
     void turn(bool on) {
+      _heroAdjustment++;
       HapticFeedback.mediumImpact();
       _toggleRoleLights(roleData, on);
     }
 
-    // An off role turns on, then takes the value, unless the hero has moved
-    // to another role meanwhile: the value would land on the new role's
-    // hero state.
+    // An off role turns on, then takes the value. It does not when the
+    // power-on failed, when the hero has moved to another role (the value
+    // would land on the new role's hero state), or when a newer adjustment
+    // came meanwhile (the older value would replace it).
     VoidCallback preset(LightHeroCapability m, double v) => () async {
+          final adjustment = ++_heroAdjustment;
           if (!state.isOn) {
             final generation = _heroGeneration;
-            await _toggleRoleLights(roleData, true);
-            if (!mounted || generation != _heroGeneration) return;
+            final accepted = await _toggleRoleLights(roleData, true);
+            if (!mounted ||
+                !accepted ||
+                generation != _heroGeneration ||
+                adjustment != _heroAdjustment) {
+              return;
+            }
           }
           HapticFeedback.selectionClick();
           _onHeroValueChanged(m, v, roleData.role, state);
@@ -2330,10 +2409,11 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
 
     // Determine status icon: offline → alert, mixed → tune, synced → lightbulbGroup
     IconData statusIcon;
-    final hasOffline = targets.any((t) {
+    final offlineCount = targets.where((t) {
       final d = devicesService.getDevice(t.deviceId);
       return d != null && !d.isOnline;
-    });
+    }).length;
+    final hasOffline = offlineCount > 0;
     if (hasOffline) {
       statusIcon = MdiIcons.alert;
     } else if (roleState != null) {
@@ -2362,6 +2442,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       currentColor: currentColor,
       colorName: colorName,
       statusIcon: statusIcon,
+      offlineCount: offlineCount,
     );
   }
 
@@ -2405,12 +2486,11 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         ),
       // The hero badge is how a role's lights open elsewhere. Compact
       // landscape drops it (spec §4, "Domain hero"), and on the square it
-      // chooses the role, when there are several, or may not fit: the
-      // header takes the lights.
+      // chooses the role when there are several, and may not fit at all on
+      // a short hero: the header takes the lights.
       if (_screenService.isCompact &&
           _screenService.isLandscape &&
-          selectedRole != null &&
-          (!_screenService.isSquare || roles.length > 1))
+          selectedRole != null)
         HeaderIconButton(
           key: const ValueKey('lights-role-lights-button'),
           icon: MdiIcons.lightbulbGroup,
@@ -3138,17 +3218,17 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
   ///
   /// When [updateHero] is false, hero card optimistic state is not touched —
   /// used when toggling a non-selected role from the landscape tile icon.
-  Future<void> _toggleRoleLights(
+  Future<bool> _toggleRoleLights(
     LightingRoleData roleData,
     bool turnOn, {
     bool updateHero = true,
   }) async {
     final spacesService = _spacesService;
-    if (spacesService == null) return;
+    if (spacesService == null) return false;
 
     final localizations = AppLocalizations.of(context)!;
     final stateRole = mapTargetRoleToStateRole(roleData.role);
-    if (stateRole == null) return;
+    if (stateRole == null) return false;
     final generation = _heroGeneration;
     // After the request, the hero is only this role's if no switch happened.
     bool heroStillOurs() => updateHero && generation == _heroGeneration;
@@ -3182,7 +3262,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         IntentResultHandler.showOfflineAlertIfNeeded(context, result);
       }
 
-      if (!mounted) return;
+      if (!mounted) return false;
 
       if (!success) {
         Toast.showError(context, message: localizations.action_failed);
@@ -3204,8 +3284,9 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
           },
         );
       }
+      return success;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       Toast.showError(context, message: localizations.action_failed);
       if (heroStillOurs()) {
         _heroControlStateService.setIdle(LightingConstants.onOffChannelId);
@@ -3214,6 +3295,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         });
       }
     }
+    return false;
   }
 
   /// Handle hero card slider/preset value changes with optimistic UI.
@@ -3232,6 +3314,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     final stateRole = mapTargetRoleToStateRole(role);
     if (stateRole == null) return;
 
+    _heroAdjustment++;
     _modeOverriddenByManualChange = true;
     _lastAppliedAtWhenOverridden = _lightingState?.lastAppliedAt;
 
