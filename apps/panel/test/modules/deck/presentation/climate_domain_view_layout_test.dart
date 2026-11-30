@@ -235,6 +235,15 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('a near-square portrait canvas opens the single thermostat '
+      'from the header', (tester) async {
+    // 240 × 260 is square by the size system although taller than wide.
+    await mountAt(tester, const Size(240, 260), const Size(240, 220));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('climate-device-button')), findsOneWidget);
+    await unmount(tester);
+  });
+
   testWidgets('a withheld room reading shows a dash, not a fallback '
       'temperature', (tester) async {
     final withheld = ClimateStateModel.fromJson({
@@ -263,8 +272,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('an auxiliary switch and the on-count show the pending power, '
-      'and a rejection puts them back', (tester) async {
+  /// One auxiliary fan, off, whose power goes through the real
+  /// [DeviceControlStateService].
+  void auxiliaryFan() {
     registerFallbackValue(<PropertyCommandItem>[]);
     locator.registerSingleton<DeviceControlStateService>(
       DeviceControlStateService(),
@@ -304,6 +314,11 @@ void main() {
     when(() => channel.onProp).thenReturn(onProp);
     when(() => onProp.id).thenReturn('fan-on');
     when(() => devices.getDevice(fanId)).thenReturn(fan);
+  }
+
+  testWidgets('an auxiliary switch and the on-count show the pending power, '
+      'and a rejection puts them back', (tester) async {
+    auxiliaryFan();
     final command = Completer<bool>();
     when(
       () => devices.setMultiplePropertyValues(
@@ -327,6 +342,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<AppSwitch>(power).value, isFalse);
     expect(find.text('0 of 1 on'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('an older auxiliary command\'s completion leaves the latest '
+      'tap\'s pending power alone', (tester) async {
+    auxiliaryFan();
+    final commands = <Completer<bool>>[];
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) {
+      final command = Completer<bool>();
+      commands.add(command);
+      return command.future;
+    });
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final power = find.byType(AppSwitch);
+    // On, off, on: three commands in flight.
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(power);
+      await tester.pump();
+    }
+    expect(commands, hasLength(3));
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+
+    // The first is rejected and the second accepted; neither is the latest.
+    commands[0].complete(false);
+    await tester.pump();
+    commands[1].complete(true);
+    await tester.pump();
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+    expect(find.text('1 of 1 on'), findsOneWidget);
+
+    commands[2].complete(true);
     await unmount(tester);
   });
 

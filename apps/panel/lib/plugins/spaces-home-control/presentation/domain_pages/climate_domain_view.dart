@@ -366,6 +366,9 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   IntentsRepository? _intentsRepository;
   IntentOverlayService? _intentOverlayService;
   DeviceControlStateService? _deviceControlStateService;
+
+  /// The latest command per auxiliary property (device|channel|property).
+  final Map<String, int> _auxiliaryCommands = {};
   BottomNavModeNotifier? _bottomNavModeNotifier;
   StreamSubscription<DeckPageActivatedEvent>? _pageActivatedSubscription;
   bool _isActivePage = false;
@@ -1880,14 +1883,15 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         loaded && _screenService.isSquare && _state.sensors.isNotEmpty;
     // One climate device opens from the hero badge, which Compact landscape
     // drops (spec §4, "Domain hero") and a short square hero may not fit:
-    // the header opens it there.
+    // the header opens it there. A near-square canvas counts as square even
+    // when it is a little taller than wide.
     final single = loaded && _state.climateDevices.length == 1
         ? _state.climateDevices.single
         : null;
     final showDeviceButton =
         single != null &&
         _screenService.isCompact &&
-        _screenService.isLandscape;
+        (_screenService.isLandscape || _screenService.isSquare);
 
     final actions = <Widget>[
       if (showSensorsButton)
@@ -2383,6 +2387,11 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
       actualState,
     );
     final newState = !currentState;
+    // Only the latest tap on this property owns its pending state: an older
+    // command's completion must not clear or settle a newer one.
+    final commandKey = '${auxiliaryDevice.id}|$channelId|$propertyId';
+    final command = (_auxiliaryCommands[commandKey] ?? 0) + 1;
+    _auxiliaryCommands[commandKey] = command;
 
     final displayId = _displayRepository?.display?.id;
 
@@ -2415,7 +2424,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
       ],
       context: commandContext,
     );
-    if (!mounted) return;
+    if (!mounted || _auxiliaryCommands[commandKey] != command) return;
 
     if (!accepted) {
       // Rejected: back to the device's own state.

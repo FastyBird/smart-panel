@@ -389,15 +389,25 @@ void main() {
       await unmount(tester);
     });
 
-    for (final (name, fails) in [('is refused', false), ('throws', true)]) {
+    for (final name in ['is refused', 'throws', 'reports failure']) {
       testWidgets('a preset sends no temperature when the power-on $name', (
         tester,
       ) async {
         tunableWhite();
-        if (fails) {
+        if (name == 'throws') {
           when(
             () => spaces.turnRoleOn(_room, any()),
           ).thenThrow(Exception('offline'));
+        } else if (name == 'reports failure') {
+          // A result with success false: every light failed.
+          final failed = LightingIntentResult(
+            success: false,
+            affectedDevices: 0,
+            failedDevices: 1,
+          );
+          when(
+            () => spaces.turnRoleOn(_room, any()),
+          ).thenAnswer((_) async => failed);
         }
         when(
           () => spaces.setRoleColorTemp(_room, any(), any()),
@@ -564,6 +574,89 @@ void main() {
       );
       await unmount(tester);
     });
+    group('choosing a role', () {
+      HeroCard hero(WidgetTester tester) =>
+          tester.widget<HeroCard>(find.byKey(const ValueKey('lights-hero')));
+
+      Future<void> tapInHero(WidgetTester tester, String label) => tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('lights-hero')),
+          matching: find.text(label),
+        ),
+      );
+
+      testWidgets('choosing the role the hero shows keeps its pending value', (
+        tester,
+      ) async {
+        tunableWhite();
+        when(
+          () => spaces.setRoleBrightness(_room, any(), any()),
+        ).thenAnswer((_) async => null);
+        await mountAt(tester, const Size(584, 360));
+
+        await tapInHero(tester, '100%');
+        await tester.pump();
+        // Main is already the hero's role.
+        await tester.tap(find.byKey(const ValueKey('lights-role-main')));
+        await tester.pump();
+        expect(hero(tester).value, '100');
+
+        await tester.pump(const Duration(seconds: 1));
+        verify(
+          () => spaces.setRoleBrightness(_room, LightingStateRole.main, 100),
+        ).called(1);
+        await unmount(tester);
+      });
+
+      testWidgets('a role switch during a slider debounce still follows the '
+          'new role\'s updates', (tester) async {
+        final listeners = <VoidCallback>[];
+        when(() => spaces.addListener(any())).thenAnswer((invocation) {
+          listeners.add(invocation.positionalArguments.first as VoidCallback);
+        });
+        tunableWhite();
+        when(
+          () => spaces.setRoleBrightness(_room, any(), any()),
+        ).thenAnswer((_) async => null);
+        await mountAt(tester, const Size(584, 360));
+
+        // Main's brightness is still debouncing when the user moves to Ambient.
+        await tapInHero(tester, '100%');
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('lights-role-ambient')));
+        await tester.pumpAndSettle();
+
+        // Ambient comes on at 80 %.
+        final ambientOn = LightingStateModel.fromJson({
+          'has_lights': true,
+          'total_lights': 2,
+          'lights_on': 2,
+          'roles': {
+            'main': {
+              'role': 'main',
+              'is_on': true,
+              'brightness': 50,
+              'devices_count': 1,
+              'devices_on': 1,
+            },
+            'ambient': {
+              'role': 'ambient',
+              'is_on': true,
+              'brightness': 80,
+              'devices_count': 1,
+              'devices_on': 1,
+            },
+          },
+        }, spaceId: _room);
+        when(() => spaces.getLightingState(_room)).thenReturn(ambientOn);
+        for (final listener in listeners) {
+          listener();
+        }
+        await tester.pumpAndSettle();
+        expect(hero(tester).value, '80');
+        await unmount(tester);
+      });
+    });
   });
 
   testWidgets('a refresh that removes the selected role leaves its pending '
@@ -627,6 +720,19 @@ void main() {
     powerOff.complete(null);
     await tester.pumpAndSettle();
     expect(hero().value, 'On');
+    await unmount(tester);
+  });
+
+  testWidgets('a near-square portrait canvas opens the role\'s lights from '
+      'the header', (tester) async {
+    // 240 × 260 is square by the size system although taller than wide.
+    await mountAt(tester, const Size(240, 260));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('lights-roles-button')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('lights-role-lights-button')),
+      findsOneWidget,
+    );
     await unmount(tester);
   });
 

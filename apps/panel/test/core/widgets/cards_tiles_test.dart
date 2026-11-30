@@ -11,6 +11,7 @@ import 'package:fastybird_smart_panel/core/widgets/universal_tile.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -362,6 +363,70 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.byType(OutcomeIndicator), findsOneWidget);
+    });
+
+    testWidgets('a badge squeezed by an inline value drops its chevron rather than overflow', (tester) async {
+      Widget badge(double width) => SizedBox(
+            width: width,
+            child: Row(
+              children: [
+                Flexible(
+                  child: HeroBadge(
+                    key: const ValueKey('badge'),
+                    icon: MdiIcons.thermometer,
+                    label: 'Thermostat',
+                    color: ThemeColors.climate,
+                    onTap: () {},
+                    sizeClass: ScreenSizeClass.compact,
+                  ),
+                ),
+              ],
+            ),
+          );
+      Finder chevron() => find.descendant(
+            of: find.byKey(const ValueKey('badge')),
+            matching: find.byIcon(MdiIcons.chevronDown),
+          );
+
+      await _pump(tester, badge(51));
+      expect(tester.takeException(), isNull);
+      expect(chevron(), findsNothing);
+
+      await _pump(tester, badge(200));
+      expect(chevron(), findsOneWidget);
+    });
+
+    testWidgets('a tappable feedback line keeps its visible status for screen readers', (tester) async {
+      final semantics = tester.ensureSemantics();
+      Future<SemanticsNode> line(String? label) async {
+        await _pump(
+          tester,
+          HeroFeedback(
+            key: const ValueKey('line'),
+            text: 'Main · 1 offline',
+            semanticLabel: label,
+            warning: true,
+            onTap: () {},
+            sizeClass: ScreenSizeClass.regular,
+          ),
+        );
+        return tester.getSemantics(find.byKey(const ValueKey('line')));
+      }
+
+      // An action-only label keeps the line as its value.
+      var node = await line('Show Main lights');
+      expect(node.label, 'Show Main lights');
+      expect(node.value, 'Main · 1 offline');
+
+      // A label that already reads the line does not repeat it.
+      node = await line('Main · 1 offline. Choose what to set');
+      expect(node.label, 'Main · 1 offline. Choose what to set');
+      expect(node.value, isEmpty);
+
+      node = await line(null);
+      expect(node.label, 'Main · 1 offline');
+      expect(node.value, isEmpty);
+      semantics.dispose();
     });
 
     testWidgets('drops the role badge in Compact landscape only', (tester) async {

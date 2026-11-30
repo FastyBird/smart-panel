@@ -562,30 +562,44 @@ class HeroBadge extends StatelessWidget {
             customBorder: shape,
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: AppSpacings.pMd),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: AppSpacings.pSmMd,
-                children: [
-                  Icon(icon, size: AppSpacings.scale(16), color: family.base),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: theme.neutrals.textPrimary,
-                        fontSize: metrics.labelFontSize,
-                        fontWeight: FontWeight.w500,
+              // An inline value can leave the badge narrower than its icon
+              // and chevron (a near-square canvas): the label ellipsizes
+              // first, then the chevron goes; the whole badge stays the
+              // tap target.
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final iconSize = AppSpacings.scale(16);
+                  final chevronSize = AppSpacings.scale(12);
+                  final chevron =
+                      onTap != null &&
+                      constraints.maxWidth >=
+                          iconSize + 2 * AppSpacings.pSmMd + chevronSize;
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: AppSpacings.pSmMd,
+                    children: [
+                      Icon(icon, size: iconSize, color: family.base),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: theme.neutrals.textPrimary,
+                            fontSize: metrics.labelFontSize,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  if (onTap != null)
-                    Icon(
-                      MdiIcons.chevronDown,
-                      size: AppSpacings.scale(12),
-                      color: theme.neutrals.textPrimary,
-                    ),
-                ],
+                      if (chevron)
+                        Icon(
+                          MdiIcons.chevronDown,
+                          size: chevronSize,
+                          color: theme.neutrals.textPrimary,
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -620,6 +634,8 @@ class HeroFeedback extends StatelessWidget {
   final VoidCallback? onTap;
 
   /// What a screen reader hears when [onTap] is set; defaults to [text].
+  /// A label that names only the action keeps [text] as its value, so the
+  /// visible status (one light offline) is still announced.
   final String? semanticLabel;
 
   /// The class to render at; defaults to the screen's.
@@ -667,9 +683,11 @@ class HeroFeedback extends StatelessWidget {
 
     if (onTap == null) return line;
 
+    final label = semanticLabel ?? text;
     return Semantics(
       button: true,
-      label: semanticLabel ?? text,
+      label: label,
+      value: label.contains(text) ? null : text,
       onTap: onTap,
       excludeSemantics: true,
       child: Material(

@@ -18,10 +18,20 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 /// reports, null when it does not report one.
 @immutable
 class GroupedCoverMember {
-  const GroupedCoverMember({required this.name, this.position});
+  const GroupedCoverMember({
+    required this.name,
+    this.position,
+    this.online = true,
+  });
 
   final String name;
+
+  /// The reported position; null when the cover has not reported one.
   final int? position;
+
+  /// An offline cover reads Offline in the warning colour, as in the
+  /// devices sheet, rather than Unknown.
+  final bool online;
 }
 
 /// The Shading view of a room whose covers form a group (design canvas,
@@ -384,11 +394,14 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
         for (final member in widget.members)
           DomainTile(
             name: member.name,
-            value: member.position == null
+            value: !member.online
+                ? l.device_status_offline
+                : member.position == null
                 ? l.groupUnknown
                 : '${member.position} %',
             color: ThemeColors.shading,
-            valueMuted: member.position == null,
+            valueMuted: member.online && member.position == null,
+            warning: !member.online,
           ),
       ],
     );

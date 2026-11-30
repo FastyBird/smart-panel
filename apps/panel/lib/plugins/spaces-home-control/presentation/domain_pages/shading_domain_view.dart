@@ -182,6 +182,10 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   /// stale backend data arriving mid-drag.
   bool _isDragging = false;
 
+  /// Bumped when the hero changes role, so an older command's failure no
+  /// longer clears the hero's pending position.
+  int _heroGeneration = 0;
+
   /// Per-role pending position for landscape tile icon tap optimistic UI.
   final Map<CoversTargetRole, int> _roleTilePendingPositions = {};
   final Map<CoversTargetRole, Timer> _roleTilePendingTimers = {};
@@ -757,6 +761,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
             GroupedCoverMember(
               name: device.name,
               position: _reportedPosition(device),
+              online: device.isOnline,
             ),
         ],
       );
@@ -953,7 +958,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       color: ThemeColors.shading,
       selected: roleData.role == effectiveRole,
       valueMuted: position == 0,
-      onTap: () => _selectRole(roleData.role),
+      onTap: () => _selectRole(roleData.role, effectiveRole),
       // Landscape role tiles open or close their role at once and never
       // lock (spec §7, "Control feedback").
       leading: _screenService.isLandscape
@@ -971,7 +976,11 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     );
   }
 
-  void _selectRole(CoversTargetRole role) {
+  /// Hands the hero to [role]. Choosing the role it already shows keeps
+  /// its pending or unconfirmed position.
+  void _selectRole(CoversTargetRole role, CoversTargetRole effectiveRole) {
+    if (role == effectiveRole) return;
+    _heroGeneration++;
     _heroControlStateService.clear(ShadingConstants.positionChannelId);
     setState(() {
       _selectedRole = role;
@@ -1002,10 +1011,11 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     if (roleData.role == effectiveRole) {
       _setRolePositionImmediate(roleData.role, targetPosition);
     } else {
-      // Non-selected role: skip the hero state so it does not leak.
+      // Non-selected role: skip the hero state so it does not leak, and
+      // its failure leaves the hero's pending position alone.
       _modeOverriddenByManualChange = true;
       _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
-      _setRolePosition(roleData.role, targetPosition);
+      _setRolePosition(roleData.role, targetPosition, ownsHero: false);
     }
   }
 
@@ -1028,7 +1038,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
           ),
       ],
     );
-    if (role != null && mounted && role != effectiveRole) _selectRole(role);
+    if (role != null && mounted) _selectRole(role, effectiveRole);
   }
 
   // --------------------------------------------------------------------------
@@ -1392,10 +1402,19 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     _setRolePosition(role, position);
   }
 
-  Future<void> _setRolePosition(CoversTargetRole role, int position) async {
+  /// Sends [position] to [role]. A failure clears the hero's pending
+  /// position only for a hero command ([ownsHero]) whose role still holds
+  /// the hero.
+  Future<void> _setRolePosition(
+    CoversTargetRole role,
+    int position, {
+    bool ownsHero = true,
+  }) async {
     if (!mounted) return;
     final stateRole = _toStateRole(role);
     if (stateRole == null) return;
+    final generation = _heroGeneration;
+    bool heroStillOurs() => ownsHero && generation == _heroGeneration;
 
     try {
       _heroWasSpaceLocked = true;
@@ -1410,7 +1429,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       }
 
       if (result == null && mounted) {
-        _showActionFailed(clearHeroPosition: true);
+        _showActionFailed(clearHeroPosition: heroStillOurs());
       }
 
       _sheetNotifier.value++;
@@ -1418,7 +1437,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       if (kDebugMode) {
         debugPrint('[ShadingDomainView] Failed to set role position: $e');
       }
-      if (mounted) _showActionFailed(clearHeroPosition: true);
+      if (mounted) _showActionFailed(clearHeroPosition: heroStillOurs());
     }
   }
 

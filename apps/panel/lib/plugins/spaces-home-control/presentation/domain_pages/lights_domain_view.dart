@@ -1001,6 +1001,12 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     _heroTemperatureDebounceTimer?.cancel();
     _heroHueDebounceTimer?.cancel();
     _heroWhiteDebounceTimer?.cancel();
+    // The cancelled debounces can no longer clear their drag flags, which
+    // would otherwise keep data and control-state updates suppressed.
+    _isDraggingBrightness = false;
+    _isDraggingColorTemp = false;
+    _isDraggingHue = false;
+    _isDraggingWhite = false;
     _heroPendingOnStateClearTimer?.cancel();
     _heroPendingOnState = null;
     _heroWasSpaceLocked = false;
@@ -1716,7 +1722,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       color: ThemeColors.lights,
       selected: roleData.role == effectiveRole,
       valueMuted: !isOn,
-      onTap: () => _selectRole(roleData.role),
+      onTap: () => _selectRole(roleData.role, effectiveRole),
       // Landscape role tiles switch their role at once and never lock
       // (spec §7, "Control feedback").
       leading: _screenService.isLandscape
@@ -1737,7 +1743,10 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     );
   }
 
-  void _selectRole(LightTargetRole role) {
+  /// Hands the hero to [role]. Choosing the role it already shows keeps
+  /// its pending slider value and feedback.
+  void _selectRole(LightTargetRole role, LightTargetRole effectiveRole) {
+    if (role == effectiveRole) return;
     _resetHeroControlState();
     setState(() {
       _selectedRole = role;
@@ -1805,7 +1814,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
           ),
       ],
     );
-    if (role != null && mounted && role != effectiveRole) _selectRole(role);
+    if (role != null && mounted) _selectRole(role, effectiveRole);
   }
 
   Widget _buildScenePills(List<SceneView> scenes) {
@@ -2487,9 +2496,10 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       // The hero badge is how a role's lights open elsewhere. Compact
       // landscape drops it (spec §4, "Domain hero"), and on the square it
       // chooses the role when there are several, and may not fit at all on
-      // a short hero: the header takes the lights.
+      // a short hero: the header takes the lights. A near-square canvas is
+      // square even when a little taller than wide.
       if (_screenService.isCompact &&
-          _screenService.isLandscape &&
+          (_screenService.isLandscape || _screenService.isSquare) &&
           selectedRole != null)
         HeaderIconButton(
           key: const ValueKey('lights-role-lights-button'),
@@ -3256,16 +3266,20 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       final result = turnOn
           ? await spacesService.turnRoleOn(_roomId, stateRole)
           : await spacesService.turnRoleOff(_roomId, stateRole);
-      final success = result != null;
-
-      if (mounted) {
-        IntentResultHandler.showOfflineAlertIfNeeded(context, result);
-      }
+      // A result can still report failure (every light offline or failed).
+      final success = result?.success ?? false;
 
       if (!mounted) return false;
+      final alerted = IntentResultHandler.showOfflineAlertIfNeeded(
+        context,
+        result,
+      );
 
       if (!success) {
-        Toast.showError(context, message: localizations.action_failed);
+        // The offline alert already explains a power-on nobody answered.
+        if (!alerted) {
+          Toast.showError(context, message: localizations.action_failed);
+        }
         if (heroStillOurs()) {
           _heroControlStateService.setIdle(LightingConstants.onOffChannelId);
           setState(() {

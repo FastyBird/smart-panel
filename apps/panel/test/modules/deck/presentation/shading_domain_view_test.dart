@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/api/models/spaces_module_data_covers_target_role.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
@@ -334,15 +336,15 @@ void main() {
     });
 
     testWidgets('a grouped member that has not reported a position reads '
-        'Unknown, not 0 %', (tester) async {
-      _Cover member(int n, int? reported) {
+        'Unknown, not 0 %, and an offline one reads Offline', (tester) async {
+      _Cover member(int n, int? reported, {bool online = true}) {
         final cover = _Cover();
         final channel = _CoverChannel();
         when(() => cover.id).thenReturn('cover-$n');
         when(() => cover.name).thenReturn('Cover $n');
         when(() => cover.roomId).thenReturn(roomId);
         when(() => cover.zoneIds).thenReturn(const []);
-        when(() => cover.isOnline).thenReturn(true);
+        when(() => cover.isOnline).thenReturn(online);
         when(() => cover.windowCoveringChannel).thenReturn(channel);
         when(() => channel.reportedPosition).thenReturn(reported);
         // The fallback a missing sample would read as.
@@ -350,7 +352,11 @@ void main() {
         return cover;
       }
 
-      final members = [member(1, null), member(2, 0)];
+      final members = [
+        member(1, null),
+        member(2, 0),
+        member(3, null, online: false),
+      ];
       when(() => devices.devicesList).thenReturn(members);
       current = state(grouped: true);
       await mountAt(tester, const Size(876, 540));
@@ -360,8 +366,111 @@ void main() {
       expect(tester.widget<DomainTile>(tileNamed('Cover 1')).value, 'Unknown');
       // A reported zero stays 0 %.
       expect(tester.widget<DomainTile>(tileNamed('Cover 2')).value, '0 %');
+      // Offline reads as in the devices sheet, in the warning colour.
+      final offline = tester.widget<DomainTile>(tileNamed('Cover 3'));
+      expect(offline.value, 'Offline');
+      expect(offline.warning, isTrue);
+      expect(tester.widget<DomainTile>(tileNamed('Cover 1')).warning, isFalse);
       Toast.dismiss();
       await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    group('with two roles', () {
+      setUpAll(() => registerFallbackValue(CoversStateRole.primary));
+
+      setUp(() {
+        CoversTargetView target(int n, SpacesModuleDataCoversTargetRole role) =>
+            CoversTargetView(
+              model: CoversTargetModel(
+                deviceId: '00000000-0000-4000-8000-00000000001$n',
+                deviceName: 'Cover $n',
+                channelId: '00000000-0000-4000-8000-00000000002$n',
+                channelName: 'Cover $n',
+                priority: n,
+                hasPosition: true,
+                hasCommand: true,
+                hasTilt: false,
+                role: role,
+                spaceId: roomId,
+              ),
+            );
+        when(() => spaces.getCoversTargetsForSpace(roomId)).thenReturn([
+          target(1, SpacesModuleDataCoversTargetRole.primary),
+          target(2, SpacesModuleDataCoversTargetRole.blackout),
+        ]);
+        current = CoversStateModel.fromJson({
+          'has_covers': true,
+          'devices_count': 2,
+          'average_position': 100,
+          'detected_mode': 'open',
+          'is_mode_from_intent': true,
+          'mode_confidence': 'exact',
+          'covers_by_role': {'primary': 1, 'blackout': 1},
+          'roles': {
+            'primary': {'position': 100, 'devices_count': 1},
+            'blackout': {'position': 100, 'devices_count': 1},
+          },
+        }, spaceId: roomId);
+        when(() => devices.getDevice(any())).thenReturn(null);
+      });
+
+      bool heroPending(WidgetTester tester) => tester
+          .widget<HeroCard>(find.byKey(const ValueKey('shading-hero')))
+          .dimmed;
+
+      /// Closes the hero's role (Primary), its command still in flight.
+      Future<Completer<CoversIntentResult?>> closeHero(
+        WidgetTester tester,
+      ) async {
+        final command = Completer<CoversIntentResult?>();
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.primary, any()),
+        ).thenAnswer((_) => command.future);
+        await mountAt(tester, const Size(876, 540));
+        await tester.tap(find.byKey(const ValueKey('shading-close')));
+        await tester.pump();
+        expect(heroPending(tester), isTrue);
+        return command;
+      }
+
+      testWidgets('choosing the role the hero shows keeps its pending '
+          'position', (tester) async {
+        final command = await closeHero(tester);
+        await tester.tap(find.byKey(const ValueKey('shading-role-primary')));
+        await tester.pump();
+        expect(heroPending(tester), isTrue);
+
+        command.complete(null);
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('another role\'s failed tile command leaves the hero\'s '
+          'pending position alone', (tester) async {
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
+        ).thenAnswer((_) async => null);
+        final command = await closeHero(tester);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('shading-role-blackout')),
+            matching: find.byType(DomainTileToggle),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        verify(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, 0),
+        ).called(1);
+        expect(heroPending(tester), isTrue);
+
+        command.complete(null);
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
     });
 
     testWidgets('grouped covers keep the layout with the group buttons', (
