@@ -65,6 +65,7 @@
 		"platformUnsupported": "Táto platforma nemôže automaticky spustiť nastavenie Cloudflare Tunnel. Pripravte cloudflared ručne a potom použite Konfigurovať."
 	},
 	"wizard": {
+		"configReadFailed": "Nastavenia sa nepodarilo načítať.",
 		"title": "Nastaviť Cloudflare Tunnel",
 		"steps": {
 			"install": "Inštalácia",
@@ -80,6 +81,7 @@
 		"accessRecommendation": "Táto inštalácia je dostupná z internetu; jedinou ochranou je prihlásenie do Smart Panelu, pokiaľ nie je nakonfigurovaný Cloudflare Access.",
 		"qrAlt": "QR kód obsahujúci verejnú adresu URL Cloudflare Tunnel",
 		"buttons": {
+			"retry": "Skúsiť znova",
 			"startSetup": "Spustiť nastavenie",
 			"saveAndContinue": "Uložiť a pokračovať",
 			"close": "Zavrieť",

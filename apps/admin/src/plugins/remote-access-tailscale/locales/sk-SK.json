@@ -106,6 +106,7 @@
 		"platformUnsupported": "Táto platforma nemôže automaticky spustiť nastavenie Tailscale. Pripravte Tailscale ručne a potom použite Prihlásiť sa."
 	},
 	"wizard": {
+		"configReadFailed": "Nastavenia sa nepodarilo načítať.",
 		"title": "Nastaviť Tailscale",
 		"steps": {
 			"setup": "Nastavenie",
@@ -149,6 +150,7 @@
 			}
 		},
 		"buttons": {
+			"retry": "Skúsiť znova",
 			"startSetup": "Spustiť nastavenie",
 			"getSignInLink": "Získať prihlasovací odkaz",
 			"signIn": "Prihlásiť sa",

@@ -5,6 +5,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { injectStoresManager } from '../../../common';
+import { extensionsStoreKey } from '../../extensions/store/keys';
+import { ConfigApiException } from '../config.exceptions';
 import type { IConfigPlugin } from '../store/config-plugins.store.types';
 
 import { useConfigPlugin } from './useConfigPlugin';
@@ -81,5 +83,61 @@ describe('useConfigPlugin', () => {
 		await fetchConfigPlugin();
 
 		expect(get).toHaveBeenCalled();
+	});
+
+	const withSet = (set: Mock) => {
+		const extensions = { findByType: vi.fn().mockReturnValue({ enabled: true }) };
+
+		(injectStoresManager as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+			getStore: (key: symbol) => (key === extensionsStoreKey ? extensions : { ...mockStore, set }),
+		});
+	};
+
+	it('seeds a default entry for the plugin the 404 was for, once the store holds no copy of it', async () => {
+		get.mockRejectedValue(new ConfigApiException('Not found', 404));
+		findByType.mockReturnValue(null);
+
+		const set = vi.fn();
+
+		withSet(set);
+
+		const type = ref<string>('custom-plugin');
+		const { fetchConfigPlugin } = useConfigPlugin({ type });
+
+		const pending = fetchConfigPlugin();
+
+		// The page moves on to another plugin while the read is out: the answer still belongs to the one asked for
+		type.value = 'other-plugin';
+
+		await expect(pending).resolves.toBeUndefined();
+
+		expect(get).toHaveBeenCalledWith({ type: 'custom-plugin' });
+		expect(findByType).toHaveBeenLastCalledWith('custom-plugin');
+		expect(set).toHaveBeenCalledWith({ data: { type: 'custom-plugin', enabled: true } });
+	});
+
+	it('keeps a copy written after the read went out rather than seeding defaults over it', async () => {
+		get.mockRejectedValue(new ConfigApiException('Not found', 404));
+
+		const set = vi.fn();
+
+		withSet(set);
+
+		const { fetchConfigPlugin } = useConfigPlugin({ type: 'custom-plugin' });
+
+		await expect(fetchConfigPlugin()).resolves.toBeUndefined();
+
+		expect(set).not.toHaveBeenCalled();
+	});
+
+	it('passes a failed read on to the caller instead of seeding defaults', async () => {
+		const failure = new ConfigApiException('Server error', 500);
+
+		get.mockRejectedValue(failure);
+		findByType.mockReturnValue(null);
+
+		const { fetchConfigPlugin } = useConfigPlugin({ type: 'custom-plugin' });
+
+		await expect(fetchConfigPlugin()).rejects.toBe(failure);
 	});
 });

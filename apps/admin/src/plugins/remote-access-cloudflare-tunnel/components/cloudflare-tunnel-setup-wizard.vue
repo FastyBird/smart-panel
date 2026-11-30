@@ -169,8 +169,26 @@
 						show-icon
 					/>
 
+					<!-- A failed read is not the defaults: the form waits for settings it can trust -->
+					<el-alert
+						v-if="configRead === 'failed'"
+						type="error"
+						:title="t('remoteAccessCloudflareTunnelPlugin.wizard.configReadFailed')"
+						:closable="false"
+						show-icon
+						data-test-id="wizard-config-read-failed"
+					>
+						<el-button
+							size="small"
+							class="mt-2"
+							@click="loadConfig"
+						>
+							{{ t('remoteAccessCloudflareTunnelPlugin.wizard.buttons.retry') }}
+						</el-button>
+					</el-alert>
+
 					<cloudflare-tunnel-config-form
-						v-if="configPlugin"
+						v-else-if="configRead === 'ready' && configPlugin"
 						v-model:remote-form-submit="configFormSubmit"
 						v-model:remote-form-result="configFormResult"
 						:config="configPlugin"
@@ -277,6 +295,30 @@ const { configPlugin, fetchConfigPlugin } = useConfigPlugin({ type: REMOTE_ACCES
 
 const configFormSubmit = ref<boolean>(false);
 const configFormResult = ref<FormResultType>(FormResult.NONE);
+
+// Whether this step's settings have been read. Until a read succeeds the form and Save stay off, also while a
+// cached copy is there: it may be stale, and saving it could overwrite the real settings
+const configRead = ref<'loading' | 'failed' | 'ready'>('loading');
+
+// The settings this step edits. A read that fails (other than a configuration the backend does not have yet, which
+// gets defaults) blocks the step with a Retry, so a stale or default copy is never saved over the real settings
+const loadConfig = async (): Promise<void> => {
+	configRead.value = 'loading';
+
+	try {
+		await fetchConfigPlugin();
+	} catch {
+		configRead.value = 'failed';
+
+		return;
+	}
+
+	if (configPlugin.value) {
+		configPlugin.value.enabled = true;
+	}
+
+	configRead.value = 'ready';
+};
 
 const isRechecking = ref<boolean>(false);
 const isInstallRunning = computed<boolean>(() => isInstalling.value || effectiveProgress.value?.state === 'running');
@@ -392,7 +434,7 @@ const canContinue = computed<boolean>(() => {
 		case 'install':
 			return !isRechecking.value;
 		case 'config':
-			return configPlugin.value !== null;
+			return configRead.value === 'ready' && configPlugin.value !== null;
 		default:
 			return true;
 	}
@@ -489,11 +531,7 @@ watch(
 	(): CloudflareTunnelWizardStep => currentStep.value,
 	(step): void => {
 		if (step === 'config') {
-			void fetchConfigPlugin().then((): void => {
-				if (configPlugin.value) {
-					configPlugin.value.enabled = true;
-				}
-			});
+			void loadConfig();
 		}
 	},
 	{ immediate: true }

@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia';
 
 import { type IPlugin, injectStoresManager } from '../../../common';
 import { extensionsStoreKey } from '../../extensions/store/keys';
+import { ConfigApiException } from '../config.exceptions';
 import type { IConfigPlugin } from '../store/config-plugins.store.types';
 import { configPluginsStoreKey } from '../store/keys';
 
@@ -29,21 +30,34 @@ export const useConfigPlugin = ({ type }: IUseConfigPluginProps): IUseConfigPlug
 	});
 
 	const fetchConfigPlugin = async (): Promise<void> => {
-		try {
-			await configPluginStore.get({ type: typeRef.value });
-		} catch {
-			// Config may not exist yet — seed a default entry so the form can render
-			if (!configPlugin.value) {
-				try {
-					const extension = extensionsStore.findByType(typeRef.value);
+		// The plugin this read is for: the type can change while it is out, and its answer belongs to this one
+		const requested = typeRef.value;
 
-					configPluginStore.set({ data: { type: typeRef.value, enabled: extension?.enabled ?? false } as { type: string } });
-				} catch {
-					// Schema validation failure — nothing we can do
-				}
+		try {
+			await configPluginStore.get({ type: requested });
+		} catch (error: unknown) {
+			// Only a configuration the backend does not have yet gets a default; a failed read is the caller's to show, as
+			// defaults or a stale copy shown as current could overwrite the real settings on save
+			if (!(error instanceof ConfigApiException && error.code === 404)) {
+				throw error;
+			}
+
+			// The store has dropped an older copy on the 404, and kept one written after the read went out: only a
+			// plugin left without settings gets the default entry, so the form can render
+			if (configPluginStore.findByType(requested) !== null) {
+				return;
+			}
+
+			try {
+				const extension = extensionsStore.findByType(requested);
+
+				configPluginStore.set({ data: { type: requested, enabled: extension?.enabled ?? false } as { type: string } });
+			} catch {
+				// Schema validation failure — nothing we can do
 			}
 		}
 	};
+
 
 	const isLoading = computed<boolean>((): boolean => {
 		const currentType = typeRef.value;

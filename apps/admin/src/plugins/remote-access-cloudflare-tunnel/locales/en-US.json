@@ -65,6 +65,7 @@
 		"platformUnsupported": "This platform cannot run Cloudflare Tunnel setup automatically. Prepare cloudflared manually, then use Configure."
 	},
 	"wizard": {
+		"configReadFailed": "The settings could not be read.",
 		"title": "Set up Cloudflare Tunnel",
 		"steps": {
 			"install": "Install",
@@ -80,6 +81,7 @@
 		"accessRecommendation": "This installation is reachable from the internet; only the Smart Panel login protects it unless Cloudflare Access is configured.",
 		"qrAlt": "QR code encoding the public Cloudflare Tunnel URL",
 		"buttons": {
+			"retry": "Retry",
 			"startSetup": "Start setup",
 			"saveAndContinue": "Save and continue",
 			"close": "Close",

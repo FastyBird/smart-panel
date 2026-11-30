@@ -13,22 +13,10 @@
 			:closable="false"
 		/>
 
-		<el-form-item
-			:label="t('buddyWhatsappPlugin.fields.config.enabled.title')"
-			prop="enabled"
-			label-position="left"
-			class="mt-3"
-		>
-			<el-switch
-				v-model="model.enabled"
-				name="enabled"
-			/>
-		</el-form-item>
-
 		<!-- Connection status & QR code -->
 		<div
 			v-if="model.enabled"
-			class="mb-4"
+			class="mt-3 mb-4"
 		>
 			<el-alert
 				v-if="connectionStatus === 'connected'"
@@ -82,6 +70,7 @@
 
 		<el-form-item
 			:label="t('buddyWhatsappPlugin.fields.config.allowedPhoneNumbers.title')"
+			:class="{ 'mt-3': !model.enabled }"
 			prop="allowedPhoneNumbers"
 		>
 			<el-input
@@ -101,7 +90,7 @@ import QRCode from 'qrcode';
 import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, ElSwitch, type FormRules } from 'element-plus';
+import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
 
 import { useBackend } from '../../../common';
 import { PLUGINS_PREFIX } from '../../../app.constants';
