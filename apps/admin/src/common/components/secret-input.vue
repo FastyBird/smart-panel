@@ -4,7 +4,31 @@
 		data-test-id="secret-input"
 	>
 		<div
-			v-if="showSaved"
+			v-if="markedForRemoval"
+			class="flex items-center gap-2 min-h-8 pl-3 pr-1 rounded-[6px] border border-solid border-default bg-fill-light"
+			data-test-id="secret-input-removed"
+		>
+			<icon
+				icon="mdi:delete-outline"
+				class="text-danger shrink-0"
+				aria-hidden="true"
+			/>
+			<span class="flex-1 min-w-0 truncate text-danger">
+				{{ t('application.secretInput.willBeRemoved') }}
+			</span>
+			<el-button
+				:disabled="props.disabled"
+				link
+				type="primary"
+				data-test-id="secret-input-keep"
+				@click="onKeep"
+			>
+				{{ t('application.secretInput.keep') }}
+			</el-button>
+		</div>
+
+		<div
+			v-else-if="showSaved"
 			class="flex items-center gap-2 min-h-8 pl-3 pr-1 rounded-[6px] border border-solid border-default bg-fill-light"
 			data-test-id="secret-input-saved"
 		>
@@ -31,11 +55,21 @@
 			>
 				{{ t('application.secretInput.replace') }}
 			</el-button>
+			<el-button
+				v-if="props.removable"
+				:disabled="props.disabled"
+				link
+				type="danger"
+				data-test-id="secret-input-remove"
+				@click="onRemove"
+			>
+				{{ t('application.secretInput.remove') }}
+			</el-button>
 		</div>
 
 		<div
 			v-else
-			class="flex items-center gap-2"
+			class="flex items-start gap-2"
 		>
 			<el-input
 				ref="inputRef"
@@ -43,8 +77,9 @@
 				:placeholder="props.placeholder ?? t('application.secretInput.placeholder')"
 				:name="props.name"
 				:disabled="props.disabled"
-				type="password"
-				show-password
+				:type="props.type"
+				:rows="props.type === 'textarea' ? props.rows : undefined"
+				:show-password="props.type === 'password'"
 				autocomplete="new-password"
 				data-test-id="secret-input-field"
 				@update:model-value="onInput"
@@ -81,10 +116,13 @@ const props = withDefaults(defineProps<SecretInputProps>(), {
 	placeholder: undefined,
 	name: undefined,
 	disabled: false,
+	removable: false,
+	type: 'password',
+	rows: 3,
 });
 
 const emit = defineEmits<{
-	(e: 'update:modelValue', value: string | undefined): void;
+	(e: 'update:modelValue', value: string | null | undefined): void;
 }>();
 
 const { t } = useI18n();
@@ -97,6 +135,17 @@ const replacing = ref<boolean>(false);
 const isStored = computed<boolean>((): boolean => props.savedHint !== undefined && props.savedHint !== null);
 
 const showSaved = computed<boolean>((): boolean => isStored.value && !replacing.value);
+
+const markedForRemoval = computed<boolean>((): boolean => props.removable && isStored.value && props.modelValue === null);
+
+// The last value this input sent: the parent handing it back is not the parent clearing it
+let emitted: string | null | undefined = undefined;
+
+const emitValue = (value: string | null | undefined): void => {
+	emitted = value;
+
+	emit('update:modelValue', value);
+};
 
 watch(
 	(): string | null | undefined => props.savedHint,
@@ -112,17 +161,20 @@ watch(
 	(): string | null | undefined => props.modelValue,
 	(value: string | null | undefined): void => {
 		// The parent clears the new value after saving it: the stored secret is shown again, even when its hint
-		// did not change (same suffix, or a constant indicator)
-		if (replacing.value && isStored.value && (value === undefined || value === null)) {
+		// did not change (same suffix, or a constant indicator). A field the user emptied stays open
+		if (replacing.value && isStored.value && value === undefined && emitted !== undefined) {
 			replacing.value = false;
 		}
+
+		emitted = value;
 	}
 );
 
 const onReplace = async (): Promise<void> => {
 	replacing.value = true;
 
-	emit('update:modelValue', '');
+	// Nothing typed yet is no change: the stored secret stays until a new one is entered
+	emitValue(undefined);
 
 	await nextTick();
 
@@ -133,10 +185,19 @@ const onCancel = (): void => {
 	replacing.value = false;
 
 	// No new value: the stored secret stays as it is
-	emit('update:modelValue', undefined);
+	emitValue(undefined);
 };
 
+const onRemove = (): void => {
+	emitValue(null);
+};
+
+const onKeep = (): void => {
+	emitValue(undefined);
+};
+
+// Typed and emptied again is untouched, not an empty secret: the stored one stays
 const onInput = (value: string): void => {
-	emit('update:modelValue', value);
+	emitValue(value === '' ? undefined : value);
 };
 </script>

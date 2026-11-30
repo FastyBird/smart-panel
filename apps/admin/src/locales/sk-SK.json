@@ -49,7 +49,10 @@
 			"saved": "Uložené",
 			"replace": "Nahradiť",
 			"cancel": "Zrušiť",
-			"placeholder": "Zadajte novú hodnotu"
+			"placeholder": "Zadajte novú hodnotu",
+			"remove": "Odstrániť",
+			"keep": "Ponechať",
+			"willBeRemoved": "Odstráni sa po uložení"
 		},
 		"typePicker": {
 			"title": "Vyberte typ"

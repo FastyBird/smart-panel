@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,31 +7,28 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('weatherOpenMeteoPlugin.headings.aboutSettings')"
 			:description="t('weatherOpenMeteoPlugin.texts.aboutSettings')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('weatherOpenMeteoPlugin.fields.config.unit.title')"
-			prop="unit"
-			class="mt-3"
 		>
-			<el-select
-				v-model="model.unit"
-				:placeholder="t('weatherOpenMeteoPlugin.fields.config.unit.placeholder')"
-				class="w-full"
+			<el-form-item
+				:label="t('weatherOpenMeteoPlugin.fields.config.unit.title')"
+				prop="unit"
 			>
-				<el-option
-					v-for="option in unitOptions"
-					:key="option.value"
-					:label="option.label"
-					:value="option.value"
-				/>
-			</el-select>
-		</el-form-item>
+				<el-select
+					v-model="model.unit"
+					:placeholder="t('weatherOpenMeteoPlugin.fields.config.unit.placeholder')"
+					class="w-full"
+				>
+					<el-option
+						v-for="option in unitOptions"
+						:key="option.value"
+						:label="option.label"
+						:value="option.value"
+					/>
+				</el-select>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -38,9 +36,10 @@
 import { computed, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElOption, ElSelect, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElOption, ElSelect, type FormRules } from 'element-plus';
 import type { z } from 'zod';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import { TemperatureUnit } from '../weather-open-meteo.constants';
 import type { OpenMeteoConfigEditFormSchema } from '../schemas/config.schemas';

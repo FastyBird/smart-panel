@@ -49,7 +49,10 @@
 			"saved": "Guardado",
 			"replace": "Reemplazar",
 			"cancel": "Cancelar",
-			"placeholder": "Introduce un valor nuevo"
+			"placeholder": "Introduce un valor nuevo",
+			"remove": "Quitar",
+			"keep": "Conservar",
+			"willBeRemoved": "Se quitará al guardar"
 		},
 		"typePicker": {
 			"title": "Elige un tipo"

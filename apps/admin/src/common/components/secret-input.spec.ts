@@ -35,7 +35,8 @@ describe('SecretInput.vue', () => {
 		expect(input.element.value).toBe('');
 		expect(input.attributes('type')).toBe('password');
 		expect(input.attributes('autocomplete')).toBe('new-password');
-		expect(wrapper.emitted('update:modelValue')).toEqual([['']]);
+		// Nothing typed yet is no change: the stored secret stays
+		expect(wrapper.emitted('update:modelValue')).toEqual([[undefined]]);
 
 		wrapper.unmount();
 	});
@@ -93,6 +94,64 @@ describe('SecretInput.vue', () => {
 		await wrapper.setProps({ savedHint: 'ends in …ab12' });
 
 		expect(wrapper.find('[data-test-id="secret-input-saved"]').text()).toContain('ends in …ab12');
+
+		wrapper.unmount();
+	});
+
+	it('treats a field typed in and emptied again as untouched, and keeps it open', async () => {
+		const wrapper = render({ savedHint: '' });
+
+		await wrapper.find('[data-test-id="secret-input-replace"]').trigger('click');
+		await wrapper.find('input').setValue('abc');
+		await wrapper.setProps({ modelValue: 'abc' });
+		await wrapper.find('input').setValue('');
+
+		expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([undefined]);
+
+		await wrapper.setProps({ modelValue: undefined });
+
+		expect(wrapper.find('input').exists()).toBe(true);
+
+		wrapper.unmount();
+	});
+
+	it('shows only that a secret is saved when the hint is empty', () => {
+		const wrapper = render({ savedHint: '' });
+
+		expect(wrapper.find('[data-test-id="secret-input-saved"]').text()).toContain('Saved');
+		expect(wrapper.find('[data-test-id="secret-input-saved"]').text()).not.toContain('·');
+
+		wrapper.unmount();
+	});
+
+	it('offers Remove only when removable, and marks the secret for removal until it is kept', async () => {
+		expect(render({ savedHint: '' }).find('[data-test-id="secret-input-remove"]').exists()).toBe(false);
+
+		const wrapper = render({ savedHint: '', removable: true });
+
+		await wrapper.find('[data-test-id="secret-input-remove"]').trigger('click');
+
+		expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([null]);
+
+		await wrapper.setProps({ modelValue: null });
+
+		expect(wrapper.find('[data-test-id="secret-input-removed"]').text()).toContain('Removed when you save');
+
+		await wrapper.find('[data-test-id="secret-input-keep"]').trigger('click');
+
+		expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([undefined]);
+
+		await wrapper.setProps({ modelValue: undefined });
+
+		expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(true);
+
+		wrapper.unmount();
+	});
+
+	it('takes a multi-line secret in a textarea', () => {
+		const wrapper = render({ type: 'textarea', rows: 5 });
+
+		expect(wrapper.find('textarea').attributes('rows')).toBe('5');
 
 		wrapper.unmount();
 	});
