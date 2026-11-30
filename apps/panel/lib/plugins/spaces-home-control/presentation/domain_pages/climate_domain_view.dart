@@ -371,6 +371,10 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   final Map<String, int> _auxiliaryCommands = {};
 
   bool _optimisticRebuildScheduled = false;
+
+  /// A pending or overlay value changed during a setpoint drag; the snapshot
+  /// is rebuilt once the drag's debounce ends.
+  bool _optimisticRebuildDeferred = false;
   BottomNavModeNotifier? _bottomNavModeNotifier;
   StreamSubscription<DeckPageActivatedEvent>? _pageActivatedSubscription;
   bool _isActivePage = false;
@@ -1371,11 +1375,21 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   /// snapshot, so an auxiliary switch and the on-count drop a requested
   /// value the device never reported.
   void _onOptimisticStateChanged() {
-    if (!mounted || _isDragging || _optimisticRebuildScheduled) return;
+    if (!mounted) return;
+    if (_isDragging) {
+      _optimisticRebuildDeferred = true;
+      return;
+    }
+    if (_optimisticRebuildScheduled) return;
     _optimisticRebuildScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _optimisticRebuildScheduled = false;
-      if (mounted && !_isDragging) setState(_buildState);
+      if (!mounted) return;
+      if (_isDragging) {
+        _optimisticRebuildDeferred = true;
+        return;
+      }
+      setState(_buildState);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -1571,6 +1585,10 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
       () {
         _isDragging = false;
         if (!mounted) return;
+        if (_optimisticRebuildDeferred) {
+          _optimisticRebuildDeferred = false;
+          setState(_buildState);
+        }
         _setpointWasLocked = true;
         _spacesService
             ?.setSetpoint(_roomId, clampedTemp,

@@ -521,8 +521,8 @@ void main() {
       ).thenAnswer((_) async => accepted());
       await ambientTemperature(tester);
 
-      // Warm waits for the power-on; Cool, on the optimistic on state, goes
-      // straight to the debounce.
+      // Warm starts the power-on and waits for it; Cool, on the optimistic
+      // on state, waits for the same request.
       await tapInHero(tester, 'Warm');
       await tester.pump();
       await tapInHero(tester, 'Cool');
@@ -539,6 +539,58 @@ void main() {
       );
       await unmount(tester);
     });
+
+    for (final outcome in ['accepted', 'refused']) {
+      testWidgets('a later preset waits for the pending power-on, which is '
+          '$outcome', (tester) async {
+        tunableWhite();
+        final powerOn = Completer<LightingIntentResult?>();
+        when(
+          () => spaces.turnRoleOn(_room, any()),
+        ).thenAnswer((_) => powerOn.future);
+        when(
+          () => spaces.setRoleColorTemp(_room, any(), any()),
+        ).thenAnswer((_) async => accepted());
+        await ambientTemperature(tester);
+
+        await tapInHero(tester, 'Warm');
+        await tester.pump();
+        await tapInHero(tester, 'Cool');
+        await tester.pump();
+        // Well past the debounce: nothing goes out before the power-on.
+        await tester.pump(const Duration(seconds: 1));
+        verifyNever(() => spaces.setRoleColorTemp(_room, any(), any()));
+
+        powerOn.complete(
+          outcome == 'accepted'
+              ? accepted()
+              : LightingIntentResult(
+                  success: false,
+                  affectedDevices: 0,
+                  failedDevices: 1,
+                ),
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 1));
+        verify(
+          () => spaces.turnRoleOn(_room, LightingStateRole.ambient),
+        ).called(1);
+        if (outcome == 'accepted') {
+          verify(
+            () =>
+                spaces.setRoleColorTemp(_room, LightingStateRole.ambient, 6500),
+          ).called(1);
+        }
+        verifyNever(
+          () => spaces.setRoleColorTemp(_room, LightingStateRole.ambient, 2700),
+        );
+        if (outcome == 'refused') {
+          verifyNever(() => spaces.setRoleColorTemp(_room, any(), any()));
+        }
+        await tester.pump(const Duration(seconds: 5));
+        await unmount(tester);
+      });
+    }
 
     testWidgets('an offline light shows on the hero line, which stays the '
         'property chooser', (tester) async {

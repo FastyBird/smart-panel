@@ -477,12 +477,16 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
       });
 
-      testWidgets('a role switch drops the previous role\'s slider change', (
-        tester,
-      ) async {
+      testWidgets('a role switch sends the previous role\'s slider change, '
+          'whose failure leaves the new hero alone', (tester) async {
+        final primary = Completer<CoversIntentResult?>();
         when(
-          () => spaces.setRolePosition(roomId, any(), any()),
-        ).thenAnswer((_) async => null);
+          () => spaces.setRolePosition(roomId, CoversStateRole.primary, any()),
+        ).thenAnswer((_) => primary.future);
+        final blackout = Completer<CoversIntentResult?>();
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
+        ).thenAnswer((_) => blackout.future);
         await mountAt(tester, const Size(876, 540));
 
         tester
@@ -491,13 +495,84 @@ void main() {
             )
             .onChanged!(0.3);
         await tester.pump();
+        // Switching before the debounce ends still sends Primary's change.
         await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
         await tester.pump();
-        await tester.pump(const Duration(seconds: 1));
+        verify(
+          () => spaces.setRolePosition(roomId, CoversStateRole.primary, any()),
+        ).called(1);
 
+        // Blackout's own command is in flight when Primary's fails.
+        await tester.tap(find.byKey(const ValueKey('shading-close')));
+        await tester.pump();
+        expect(heroPending(tester), isTrue);
+        primary.complete(null);
+        await tester.pump();
+        expect(heroPending(tester), isTrue);
+
+        // Past the debounce, nothing more goes out for Primary.
+        await tester.pump(const Duration(seconds: 1));
         verifyNever(
           () => spaces.setRolePosition(roomId, CoversStateRole.primary, any()),
         );
+        blackout.complete(null);
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('a failed tile command shows the reported position again, '
+          'unless a newer toggle owns the tile', (tester) async {
+        current = CoversStateModel.fromJson({
+          'has_covers': true,
+          'devices_count': 2,
+          'average_position': 75,
+          'detected_mode': 'open',
+          'is_mode_from_intent': true,
+          'mode_confidence': 'exact',
+          'covers_by_role': {'primary': 1, 'blackout': 1},
+          'roles': {
+            'primary': {'position': 100, 'devices_count': 1},
+            'blackout': {'position': 50, 'devices_count': 1},
+          },
+        }, spaceId: roomId);
+        final commands = <Completer<CoversIntentResult?>>[];
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
+        ).thenAnswer((_) {
+          final command = Completer<CoversIntentResult?>();
+          commands.add(command);
+          return command.future;
+        });
+        await mountAt(tester, const Size(876, 540));
+        final tile = find.byKey(const ValueKey('shading-role-blackout'));
+        final toggle = find.descendant(
+          of: tile,
+          matching: find.byType(DomainTileToggle),
+        );
+        String value() => tester.widget<DomainTile>(tile).value;
+        final reported = value();
+
+        // Half open closes; the closed tile then opens.
+        await tester.tap(toggle);
+        await tester.pump();
+        final closed = value();
+        await tester.tap(toggle);
+        await tester.pump();
+        final opened = value();
+        expect(commands, hasLength(2));
+        expect({reported, closed, opened}, hasLength(3));
+
+        // The older close fails: the newer open keeps the tile.
+        commands[0].complete(null);
+        await tester.pump();
+        expect(value(), opened);
+
+        // The open fails too: the tile reads the reported position at once.
+        commands[1].complete(null);
+        await tester.pump();
+        expect(value(), reported);
+
         Toast.dismiss();
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 6));

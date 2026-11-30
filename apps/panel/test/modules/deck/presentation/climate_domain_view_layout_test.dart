@@ -8,8 +8,10 @@ import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_switch.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
+import 'package:fastybird_smart_panel/core/widgets/universal_tile.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
@@ -22,10 +24,12 @@ import 'package:fastybird_smart_panel/modules/devices/services/device_control_st
 import 'package:fastybird_smart_panel/modules/devices/services/intent_overlay_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/fan.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/fan.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/on.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
-import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/climate_state/climate_state.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/climate_state/climate_state.dart'
+    as climate_state;
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/climate_targets/climate_target.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/climate_domain_view.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/services/spaces_service.dart';
@@ -53,6 +57,8 @@ class _OnProp extends Mock implements OnChannelPropertyView {}
 
 class _Socket extends Mock implements SocketService {}
 
+class _ThermostatView extends Mock implements ThermostatDeviceView {}
+
 const _room = '00000000-0000-4000-8000-000000000001';
 const _thermostat = '00000000-0000-4000-8000-000000000050';
 const _item = DomainViewItem(
@@ -64,7 +70,7 @@ const _item = DomainViewItem(
 );
 
 /// One thermostat heating to 22.0; the room reads 21.4 and 46 %.
-final _state = ClimateStateModel.fromJson({
+final _state = climate_state.ClimateStateModel.fromJson({
   'has_climate': true,
   'mode': 'heat',
   'current_temperature': 21.4,
@@ -250,7 +256,7 @@ void main() {
 
   testWidgets('a withheld room reading shows a dash, not a fallback '
       'temperature', (tester) async {
-    final withheld = ClimateStateModel.fromJson({
+    final withheld = climate_state.ClimateStateModel.fromJson({
       'has_climate': true,
       'mode': 'heat',
       'heating_setpoint': 22.0,
@@ -411,6 +417,80 @@ void main() {
     expect(tester.widget<AppSwitch>(power).value, isFalse);
     expect(find.text('0 of 1 on'), findsOneWidget);
     await unmount(tester);
+    overlays.dispose();
+  });
+
+  testWidgets('an auxiliary power that expires during a setpoint drag '
+      'falls back once the drag ends', (tester) async {
+    final thermostatTarget = spaces.getClimateTargetsForSpace(_room).single;
+    auxiliaryFan();
+    // A real thermostat as well, so the hero carries the setpoint slider.
+    final fanTarget = spaces.getClimateTargetsForSpace(_room).single;
+    when(
+      () => spaces.getClimateTargetsForSpace(_room),
+    ).thenReturn([thermostatTarget, fanTarget]);
+    final thermostat = _ThermostatView();
+    when(() => thermostat.id).thenReturn(_thermostat);
+    when(() => thermostat.name).thenReturn('Thermostat');
+    when(() => thermostat.isOnline).thenReturn(true);
+    when(
+      () => thermostat.category,
+    ).thenReturn(DevicesModuleDeviceCategory.thermostat);
+    when(() => thermostat.heaterChannel).thenReturn(null);
+    when(() => thermostat.coolerChannel).thenReturn(null);
+    when(() => devices.getDevice(_thermostat)).thenReturn(thermostat);
+    registerFallbackValue(climate_state.ClimateMode.heat);
+    final overlays = IntentOverlayService(socketService: _Socket());
+    locator.registerSingleton<IntentOverlayService>(overlays);
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) async => true);
+    when(
+      () => spaces.setSetpoint(any(), any(), mode: any(named: 'mode')),
+    ).thenAnswer((_) async => null);
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final auxiliary = find.byKey(const ValueKey('climate-auxiliary-button'));
+    final fanTile = find.widgetWithText(UniversalTile, 'Fan');
+    Future<void> openAuxiliary() async {
+      await tester.tap(auxiliary);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> closeAuxiliary() async {
+      Navigator.of(tester.element(fanTile)).pop();
+      await tester.pumpAndSettle();
+    }
+
+    // Turn the fan on from the auxiliary drawer; the device accepts it.
+    await openAuxiliary();
+    expect(tester.widget<UniversalTile>(fanTile).isActive, isFalse);
+    tester.widget<UniversalTile>(fanTile).onIconTap!();
+    await tester.pump();
+    await closeAuxiliary();
+    await openAuxiliary();
+    expect(tester.widget<UniversalTile>(fanTile).isActive, isTrue);
+    await closeAuxiliary();
+
+    // Keep dragging the setpoint while the settling window and the overlay
+    // run out on a fan that stays off.
+    final slider = tester.widget<AppSlider>(
+      find.byKey(const ValueKey('climate-hero-slider')),
+    );
+    for (var i = 0; i < 32; i++) {
+      slider.onChanged!(i.isEven ? 0.6 : 0.65);
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    // The drag's debounce ends: the fan reads the device again.
+    await tester.pump(const Duration(milliseconds: 400));
+    await openAuxiliary();
+    expect(tester.widget<UniversalTile>(fanTile).isActive, isFalse);
+    await closeAuxiliary();
+    await unmount(tester);
+    await tester.pump(const Duration(seconds: 6));
     overlays.dispose();
   });
 

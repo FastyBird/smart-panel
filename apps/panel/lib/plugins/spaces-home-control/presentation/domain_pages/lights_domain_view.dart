@@ -454,6 +454,11 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
   /// leaves a newer one's pending on state and its clear timer alone.
   int _heroPowerCommand = 0;
 
+  /// The hero role's power-on request while it is in flight. The role
+  /// already reads on, so a later preset waits for this result instead of
+  /// sending its value to lights that may never turn on.
+  Future<bool>? _heroPowerOn;
+
   /// Bumped by every hero adjustment (a preset, the slider, Off): a preset
   /// still waiting for its role to power on gives way to a newer one.
   int _heroAdjustment = 0;
@@ -1013,6 +1018,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     _isDraggingWhite = false;
     _heroPendingOnStateClearTimer?.cancel();
     _heroPendingOnState = null;
+    _heroPowerOn = null;
     _heroWasSpaceLocked = false;
   }
 
@@ -1714,10 +1720,12 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     LightTargetRole effectiveRole,
   ) {
     final localizations = AppLocalizations.of(context)!;
-    final pendingState = _getRolePendingState(roleData.role);
-    final tilePending = _roleTilePendingOnStates[roleData.role];
-    final isOn = tilePending ?? pendingState ?? roleData.hasLightsOn;
-    final value = _roleValueText(roleData, tilePending, localizations);
+    // The toggle and the value read the same pending state.
+    final pendingOn =
+        _roleTilePendingOnStates[roleData.role] ??
+        _getRolePendingState(roleData.role);
+    final isOn = pendingOn ?? roleData.hasLightsOn;
+    final value = _roleValueText(roleData, pendingOn, localizations);
 
     return DomainTile(
       key: ValueKey('lights-role-${roleData.role.name}'),
@@ -2036,9 +2044,13 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     // came meanwhile (the older value would replace it).
     VoidCallback preset(LightHeroCapability m, double v) => () async {
           final adjustment = ++_heroAdjustment;
-          if (!state.isOn) {
-            final generation = _heroGeneration;
-            final accepted = await _toggleRoleLights(roleData, true);
+          final generation = _heroGeneration;
+          // A role that only reads on (its power-on is still in flight)
+          // waits for that same result.
+          final powerOn =
+              state.isOn ? _heroPowerOn : _toggleRoleLights(roleData, true);
+          if (powerOn != null) {
+            final accepted = await powerOn;
             if (!mounted ||
                 !accepted ||
                 generation != _heroGeneration ||
@@ -3236,6 +3248,24 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     LightingRoleData roleData,
     bool turnOn, {
     bool updateHero = true,
+  }) {
+    final request = _sendRolePower(roleData, turnOn, updateHero: updateHero);
+    if (updateHero) {
+      // Off (or a newer power-on) replaces the request a preset waits for.
+      _heroPowerOn = turnOn ? request : null;
+      void release(Object? _) {
+        if (identical(_heroPowerOn, request)) _heroPowerOn = null;
+      }
+
+      request.then<void>(release, onError: release);
+    }
+    return request;
+  }
+
+  Future<bool> _sendRolePower(
+    LightingRoleData roleData,
+    bool turnOn, {
+    required bool updateHero,
   }) async {
     final spacesService = _spacesService;
     if (spacesService == null) return false;

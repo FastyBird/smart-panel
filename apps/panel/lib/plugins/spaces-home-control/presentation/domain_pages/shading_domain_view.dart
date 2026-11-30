@@ -187,9 +187,17 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   /// clears the hero's pending position.
   int _heroCommand = 0;
 
+  /// Sends the hero's slider change still waiting in its debounce: a role
+  /// switch sends it at once instead of dropping it.
+  VoidCallback? _flushHeroPosition;
+
   /// Per-role pending position for landscape tile icon tap optimistic UI.
   final Map<CoversTargetRole, int> _roleTilePendingPositions = {};
   final Map<CoversTargetRole, Timer> _roleTilePendingTimers = {};
+
+  /// Bumped by every tile toggle of a role: only the latest toggle's
+  /// failure clears that role's pending tile position.
+  final Map<CoversTargetRole, int> _roleTileCommands = {};
 
   late DomainControlStateService<CoversStateModel> _modeControlStateService;
   late DomainControlStateService<RoleCoversState> _heroControlStateService;
@@ -982,14 +990,18 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   void _selectRole(CoversTargetRole role, CoversTargetRole effectiveRole) {
     if (role == effectiveRole) return;
     _heroCommand++;
-    // The previous role's slider change is dropped with its hero.
+    // The previous role's slider change still goes out, under the command
+    // it started with: the bump above keeps its failure off the new hero.
+    final flush = _flushHeroPosition;
     _heroPositionDebounceTimer?.cancel();
     _heroPositionDebounceTimer = null;
+    _flushHeroPosition = null;
     _isDragging = false;
     _heroControlStateService.clear(ShadingConstants.positionChannelId);
     setState(() {
       _selectedRole = role;
     });
+    flush?.call();
   }
 
   /// Opens a role under half open, closes it otherwise.
@@ -999,6 +1011,8 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     CoversTargetRole effectiveRole,
   ) {
     final targetPosition = position >= 50 ? 0 : 100;
+    final tileCommand = (_roleTileCommands[roleData.role] ?? 0) + 1;
+    _roleTileCommands[roleData.role] = tileCommand;
     _roleTilePendingTimers[roleData.role]?.cancel();
     setState(() {
       _roleTilePendingPositions[roleData.role] = targetPosition;
@@ -1014,14 +1028,35 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       },
     );
     if (roleData.role == effectiveRole) {
-      _setRolePositionImmediate(roleData.role, targetPosition);
+      _setRolePositionImmediate(
+        roleData.role,
+        targetPosition,
+        tileCommand: tileCommand,
+      );
     } else {
       // Non-selected role: skip the hero state so it does not leak, and
       // its failure leaves the hero's pending position alone.
       _modeOverriddenByManualChange = true;
       _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
-      _setRolePosition(roleData.role, targetPosition);
+      _setRolePosition(
+        roleData.role,
+        targetPosition,
+        tileCommand: tileCommand,
+      );
     }
+  }
+
+  /// A tile toggle failed: its role shows the reported position again,
+  /// unless a newer toggle of that role ([tileCommand] is not the latest)
+  /// owns the tile now.
+  void _clearTilePosition(CoversTargetRole role, int? tileCommand) {
+    if (tileCommand == null || _roleTileCommands[role] != tileCommand) {
+      return;
+    }
+    _roleTilePendingTimers.remove(role)?.cancel();
+    setState(() {
+      _roleTilePendingPositions.remove(role);
+    });
   }
 
   /// The role chooser on the square, where the role tiles do not fit.
@@ -1383,18 +1418,27 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
     // The change owns the hero from now, through its debounce.
     final command = ++_heroCommand;
+    void send() {
+      _heroPositionDebounceTimer = null;
+      _flushHeroPosition = null;
+      _isDragging = false;
+      _setRolePosition(role, position, heroCommand: command);
+    }
+
     _heroPositionDebounceTimer?.cancel();
+    _flushHeroPosition = send;
     _heroPositionDebounceTimer = Timer(
       const Duration(milliseconds: ShadingConstants.sliderDebounceMs),
-      () {
-        _isDragging = false;
-        _setRolePosition(role, position, heroCommand: command);
-      },
+      send,
     );
     setState(() {});
   }
 
-  void _setRolePositionImmediate(CoversTargetRole role, int position) {
+  void _setRolePositionImmediate(
+    CoversTargetRole role,
+    int position, {
+    int? tileCommand,
+  }) {
     _heroControlStateService.setPending(
       ShadingConstants.positionChannelId,
       position.toDouble(),
@@ -1406,16 +1450,24 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     _modeOverriddenByManualChange = true;
     _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
     _heroPositionDebounceTimer?.cancel();
-    _setRolePosition(role, position, heroCommand: ++_heroCommand);
+    _flushHeroPosition = null;
+    _setRolePosition(
+      role,
+      position,
+      heroCommand: ++_heroCommand,
+      tileCommand: tileCommand,
+    );
   }
 
   /// Sends [position] to [role]. A failure clears the hero's pending
   /// position only for a hero command ([heroCommand], from [_heroCommand])
   /// that is still the latest; a non-selected role's command passes none.
+  /// A tile toggle's failure ([tileCommand]) clears that tile's position.
   Future<void> _setRolePosition(
     CoversTargetRole role,
     int position, {
     int? heroCommand,
+    int? tileCommand,
   }) async {
     if (!mounted) return;
     final stateRole = _toStateRole(role);
@@ -1436,6 +1488,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       }
 
       if (result == null && mounted) {
+        _clearTilePosition(role, tileCommand);
         _showActionFailed(clearHeroPosition: heroStillOurs());
       }
 
@@ -1444,7 +1497,10 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       if (kDebugMode) {
         debugPrint('[ShadingDomainView] Failed to set role position: $e');
       }
-      if (mounted) _showActionFailed(clearHeroPosition: heroStillOurs());
+      if (mounted) {
+        _clearTilePosition(role, tileCommand);
+        _showActionFailed(clearHeroPosition: heroStillOurs());
+      }
     }
   }
 
