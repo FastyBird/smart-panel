@@ -49,7 +49,10 @@
 			"saved": "Zapisano",
 			"replace": "Zastąp",
 			"cancel": "Anuluj",
-			"placeholder": "Wpisz nową wartość"
+			"placeholder": "Wpisz nową wartość",
+			"remove": "Usuń",
+			"keep": "Zachowaj",
+			"willBeRemoved": "Zostanie usunięty po zapisaniu"
 		},
 		"typePicker": {
 			"title": "Wybierz typ"

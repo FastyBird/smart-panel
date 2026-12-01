@@ -49,7 +49,10 @@
 			"saved": "Saved",
 			"replace": "Replace",
 			"cancel": "Cancel",
-			"placeholder": "Enter a new value"
+			"placeholder": "Enter a new value",
+			"remove": "Remove",
+			"keep": "Keep",
+			"willBeRemoved": "Removed when you save"
 		},
 		"typePicker": {
 			"title": "Choose a type"

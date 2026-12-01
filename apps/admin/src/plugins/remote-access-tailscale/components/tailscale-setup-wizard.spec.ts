@@ -590,6 +590,29 @@ describe('TailscaleSetupWizard', () => {
 		expect(stepsProp(wrapper)).toBe(1);
 	});
 
+	it('keeps Sign in off on the advanced tab once the key is emptied again', async () => {
+		const wrapper = mountWizard('signin');
+
+		wrapper.findComponent({ name: 'ElTabs' }).vm.$emit('update:modelValue', 'advanced');
+		wrapper.findComponent({ name: 'SecretInput' }).vm.$emit('update:model-value', 'tskey-auth-x');
+		await nextTick();
+
+		expect(shell(wrapper).props('canContinue')).toBe(true);
+
+		// secret-input reports an emptied field as no value
+		wrapper.findComponent({ name: 'SecretInput' }).vm.$emit('update:model-value', undefined);
+		await nextTick();
+
+		expect(shell(wrapper).props('canContinue')).toBe(false);
+
+		shell(wrapper).vm.$emit('next');
+		await flushPromises();
+
+		expect(fns.login).not.toHaveBeenCalled();
+
+		wrapper.unmount();
+	});
+
 	describe('auth-key login outcomes', () => {
 		const submitKey = async (resultState: string) => {
 			fns.login.mockImplementationOnce(async () => {

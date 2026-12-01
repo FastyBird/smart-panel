@@ -11,25 +11,29 @@ import type { IShellyNgDevice } from '../store/devices.store.types';
 
 import ShellyNgDeviceEditForm from './shelly-ng-device-edit-form.vue';
 
-const state = vi.hoisted(() => ({ model: {} as Record<string, unknown> }));
+const state = vi.hoisted(() => ({ model: {} as Record<string, unknown>, formResult: { value: 'none' } as { value: string } }));
 
 vi.mock('../composables/useDeviceEditForm', () => ({
-	useDeviceEditForm: () => ({
-		categoriesOptions: [
-			{ value: 'generic', label: DevicesModuleDeviceCategory.generic },
-			{ value: 'lighting', label: DevicesModuleDeviceCategory.lighting },
-		],
-		hasEthernet: ref(true),
-		model: state.model,
-		formEl: ref({
-			clearValidate: vi.fn(),
-			resetFields: vi.fn(),
-			validate: vi.fn().mockResolvedValue(true),
-		}),
-		formChanged: { value: false },
-		formResult: { value: FormResult.NONE },
-		submit: vi.fn(),
-	}),
+	useDeviceEditForm: () => {
+		state.formResult = ref(FormResult.NONE);
+
+		return {
+			categoriesOptions: [
+				{ value: 'generic', label: DevicesModuleDeviceCategory.generic },
+				{ value: 'lighting', label: DevicesModuleDeviceCategory.lighting },
+			],
+			hasEthernet: ref(true),
+			model: state.model,
+			formEl: ref({
+				clearValidate: vi.fn(),
+				resetFields: vi.fn(),
+				validate: vi.fn().mockResolvedValue(true),
+			}),
+			formChanged: { value: false },
+			formResult: state.formResult,
+			submit: vi.fn(),
+		};
+	},
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -123,7 +127,7 @@ describe('ShellyNgDeviceEditForm', () => {
 			await flushPromises();
 		});
 
-		it('sends a replacement exactly as typed, spaces included, and an empty one as no password', async () => {
+		it('sends a replacement exactly as typed, spaces included, and keeps the saved one when the field is emptied', async () => {
 			await wrapper.get('input[data-test-id="secret-input-field"]').setValue(' new one ');
 			expect(state.model.password).toBe(' new one ');
 
@@ -131,7 +135,48 @@ describe('ShellyNgDeviceEditForm', () => {
 			expect(state.model.password).toBe('   ');
 
 			await wrapper.get('input[data-test-id="secret-input-field"]').setValue('');
+			expect(state.model.password).toBe('secret');
+		});
+
+		it('clears the password with Remove, and keeps it again with Keep', async () => {
+			await wrapper.get('[data-test-id="secret-input-cancel"]').trigger('click');
+			await wrapper.get('[data-test-id="secret-input-remove"]').trigger('click');
+			await flushPromises();
+
 			expect(state.model.password).toBeNull();
+
+			await wrapper.get('[data-test-id="secret-input-keep"]').trigger('click');
+			await flushPromises();
+
+			expect(state.model.password).toBe('secret');
+		});
+
+		it('forgets a removed password once it is saved, so Keep cannot restore it', async () => {
+			await wrapper.get('[data-test-id="secret-input-cancel"]').trigger('click');
+			await wrapper.get('[data-test-id="secret-input-remove"]').trigger('click');
+			await flushPromises();
+
+			state.formResult.value = FormResult.WORKING;
+			state.formResult.value = FormResult.OK;
+			await flushPromises();
+
+			expect(state.model.password).toBeNull();
+			expect(wrapper.find('[data-test-id="secret-input-keep"]').exists()).toBe(false);
+			expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(false);
+		});
+
+		it('locks the password while a save runs, and records the one that was sent', async () => {
+			await wrapper.get('input[data-test-id="secret-input-field"]').setValue('first');
+
+			state.formResult.value = FormResult.WORKING;
+			await flushPromises();
+
+			expect(wrapper.get('input[data-test-id="secret-input-field"]').attributes('disabled')).toBeDefined();
+
+			state.formResult.value = FormResult.OK;
+			await flushPromises();
+
+			expect(state.model.password).toBe('first');
 		});
 
 		it('drops the replacement when the form is reset, showing the saved password again', async () => {

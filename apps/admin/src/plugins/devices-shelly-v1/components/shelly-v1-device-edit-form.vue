@@ -27,12 +27,15 @@
 					:label="t('devicesShellyV1Plugin.fields.devices.password.title')"
 					prop="password"
 				>
-					<!-- The saved password is never shown: Replace reveals an empty field for a new one -->
+					<!-- The saved password is never shown: Replace reveals an empty field for a new one, Remove clears it -->
 					<secret-input
+						ref="passwordInput"
 						v-model="newPassword"
 						:saved-hint="savedPassword ? '' : null"
 						:placeholder="t('devicesShellyV1Plugin.fields.devices.password.placeholder')"
 						name="password"
+						:disabled="formResult === FormResult.WORKING"
+						removable
 					/>
 				</el-form-item>
 			</plugin-form-section>
@@ -46,7 +49,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
 
-import { PluginFormSection, SecretInput } from '../../../common';
+import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
 import { DeviceFormFrame, FormResult, type FormResultType } from '../../../modules/devices';
 import { useDeviceEditForm } from '../composables/useDeviceEditForm';
 import type { IShellyV1DeviceEditForm } from '../schemas/devices.types';
@@ -92,13 +95,15 @@ if (pre) {
 	history.replaceState(s, '');
 }
 
-// The password the device has now, and a new one while the user replaces it: no new one keeps the saved password,
-// an empty one removes it. A password is sent exactly as typed, spaces included
+// The password the device has now, and a new one while the user replaces it: no new one (nothing typed, or the field
+// emptied again) keeps the saved password, and Remove (`null`) clears it. A password is sent exactly as typed, spaces
+// included
 const savedPassword = ref<string | null>(model.password ?? null);
-const newPassword = ref<string | undefined>(undefined);
+const newPassword = ref<string | null | undefined>(undefined);
+const passwordInput = ref<SecretInputExpose | null>(null);
 
-watch(newPassword, (value: string | undefined): void => {
-	model.password = value === undefined ? savedPassword.value : value === '' ? null : value;
+watch(newPassword, (value: string | null | undefined): void => {
+	model.password = value === undefined ? savedPassword.value : value;
 });
 
 const rules = reactive<FormRules<IShellyV1DeviceEditForm>>({
@@ -106,11 +111,26 @@ const rules = reactive<FormRules<IShellyV1DeviceEditForm>>({
 	category: [{ required: true, message: t('devicesShellyV1Plugin.fields.devices.category.validation.required'), trigger: 'change' }],
 });
 
+let submittedPassword: string | null = savedPassword.value;
+
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
+		if (val === FormResult.WORKING) {
+			// The save sends the password as it is now, and the field is locked until it finishes
+			submittedPassword = model.password ?? null;
+		} else if (val === FormResult.OK) {
+			// What was sent is now the device's password: a removed one is gone, and Keep can no longer restore it
+			savedPassword.value = submittedPassword;
+
+			newPassword.value = undefined;
+
+			passwordInput.value?.reset();
+		}
+
 		emit('update:remote-form-result', val);
-	}
+	},
+	{ flush: 'sync' }
 );
 
 watch(
@@ -134,6 +154,8 @@ watch(
 		if (val) {
 			// The replacement goes with the rest of the draft: the field shows the saved password again
 			newPassword.value = undefined;
+
+			passwordInput.value?.reset();
 
 			if (!formEl.value) return;
 

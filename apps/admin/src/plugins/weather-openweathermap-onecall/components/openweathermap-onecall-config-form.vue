@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,57 +7,58 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('weatherOpenweathermapOnecallPlugin.headings.aboutApiSettings')"
 			:description="t('weatherOpenweathermapOnecallPlugin.texts.aboutApiSettings')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('weatherOpenweathermapOnecallPlugin.fields.config.apiKey.title')"
-			prop="apiKey"
-			class="mt-3"
 		>
-			<config-secret-input
-				v-model="model.apiKey"
-				:configured="model.apiKeyConfigured"
-				:placeholder="t('weatherOpenweathermapOnecallPlugin.fields.config.apiKey.placeholder')"
-				name="apiKey"
-			/>
-			<div class="text-xs text-secondary mt-1">
-				{{ t('weatherOpenweathermapOnecallPlugin.fields.config.apiKey.description') }}
-			</div>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('weatherOpenweathermapOnecallPlugin.fields.config.unit.title')"
-			prop="unit"
-		>
-			<el-select
-				v-model="model.unit"
-				:placeholder="t('weatherOpenweathermapOnecallPlugin.fields.config.unit.placeholder')"
-				class="w-full"
+			<el-form-item
+				:label="t('weatherOpenweathermapOnecallPlugin.fields.config.apiKey.title')"
+				prop="apiKey"
 			>
-				<el-option
-					v-for="option in unitOptions"
-					:key="option.value"
-					:label="option.label"
-					:value="option.value"
+				<secret-input
+					ref="apiKeyInput"
+					v-model="model.apiKey"
+					:saved-hint="model.apiKeyConfigured ? '' : null"
+					:placeholder="t('weatherOpenweathermapOnecallPlugin.fields.config.apiKey.placeholder')"
+					name="apiKey"
+					:disabled="formResult === FormResult.WORKING"
+					removable
 				/>
-			</el-select>
-		</el-form-item>
+				<div class="text-help mt-1">
+					{{ t('weatherOpenweathermapOnecallPlugin.fields.config.apiKey.description') }}
+				</div>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('weatherOpenweathermapOnecallPlugin.fields.config.unit.title')"
+				prop="unit"
+			>
+				<el-select
+					v-model="model.unit"
+					:placeholder="t('weatherOpenweathermapOnecallPlugin.fields.config.unit.placeholder')"
+					class="w-full"
+				>
+					<el-option
+						v-for="option in unitOptions"
+						:key="option.value"
+						:label="option.label"
+						:value="option.value"
+					/>
+				</el-select>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElOption, ElSelect, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElOption, ElSelect, type FormRules } from 'element-plus';
 import type { z } from 'zod';
 
-import { ConfigSecretInput, FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
+import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
+import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import { TemperatureUnit } from '../weather-openweathermap-onecall.constants';
 import type { OpenWeatherMapOneCallConfigEditFormSchema } from '../schemas/config.schemas';
 
@@ -103,11 +105,17 @@ const unitOptions = computed(() => [
 	},
 ]);
 
+const apiKeyInput = ref<SecretInputExpose | null>(null);
+
 const rules = reactive<FormRules<IOpenWeatherMapOneCallConfigEditForm>>({});
 
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
+		if (val === FormResult.OK) {
+			apiKeyInput.value?.reset();
+		}
+
 		emit('update:remote-form-result', val);
 	}
 );
@@ -131,6 +139,8 @@ watch(
 		emit('update:remote-form-reset', false);
 
 		if (val) {
+			apiKeyInput.value?.reset();
+
 			if (!formEl.value) return;
 
 			formEl.value.resetFields();
