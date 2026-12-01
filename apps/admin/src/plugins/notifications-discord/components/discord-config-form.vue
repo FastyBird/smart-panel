@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,72 +7,73 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('notificationsDiscordPlugin.headings.aboutDiscordSettings')"
 			:description="t('notificationsDiscordPlugin.texts.aboutDiscordSettings')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('notificationsDiscordPlugin.fields.config.webhookUrl.title')"
-			prop="webhookUrl"
-			class="mt-3"
 		>
-			<config-secret-input
-				v-model="model.webhookUrl"
-				:configured="model.webhookUrlConfigured"
-				:placeholder="t('notificationsDiscordPlugin.fields.config.webhookUrl.placeholder')"
-				name="webhookUrl"
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('notificationsDiscordPlugin.fields.config.webhookUrl.description') }}
-			</div>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('notificationsDiscordPlugin.fields.config.username.title')"
-			prop="username"
-		>
-			<el-input
-				v-model="model.username"
-				:placeholder="t('notificationsDiscordPlugin.fields.config.username.placeholder')"
-				name="username"
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('notificationsDiscordPlugin.fields.config.username.description') }}
-			</div>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('notificationsDiscordPlugin.fields.config.minSeverity.title')"
-			prop="minSeverity"
-		>
-			<el-select
-				v-model="model.minSeverity"
-				class="w-full"
+			<el-form-item
+				:label="t('notificationsDiscordPlugin.fields.config.webhookUrl.title')"
+				prop="webhookUrl"
 			>
-				<el-option
-					v-for="option in severityOptions"
-					:key="option.value"
-					:label="option.label"
-					:value="option.value"
+				<secret-input
+					ref="webhookUrlInput"
+					v-model="model.webhookUrl"
+					:saved-hint="model.webhookUrlConfigured ? '' : null"
+					:placeholder="t('notificationsDiscordPlugin.fields.config.webhookUrl.placeholder')"
+					name="webhookUrl"
+					:disabled="formResult === FormResult.WORKING"
+					removable
 				/>
-			</el-select>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('notificationsDiscordPlugin.fields.config.minSeverity.description') }}
-			</div>
-		</el-form-item>
+				<div class="text-help mt-1">
+					{{ t('notificationsDiscordPlugin.fields.config.webhookUrl.description') }}
+				</div>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('notificationsDiscordPlugin.fields.config.username.title')"
+				prop="username"
+			>
+				<el-input
+					v-model="model.username"
+					:placeholder="t('notificationsDiscordPlugin.fields.config.username.placeholder')"
+					name="username"
+				/>
+				<div class="text-help mt-1">
+					{{ t('notificationsDiscordPlugin.fields.config.username.description') }}
+				</div>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('notificationsDiscordPlugin.fields.config.minSeverity.title')"
+				prop="minSeverity"
+			>
+				<el-select
+					v-model="model.minSeverity"
+					class="w-full"
+				>
+					<el-option
+						v-for="option in severityOptions"
+						:key="option.value"
+						:label="option.label"
+						:value="option.value"
+					/>
+				</el-select>
+				<div class="text-help mt-1">
+					{{ t('notificationsDiscordPlugin.fields.config.minSeverity.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
 <script setup lang="ts">
-import { reactive, watch } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, ElOption, ElSelect, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, ElOption, ElSelect, type FormRules } from 'element-plus';
 
-import { ConfigSecretInput, FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
+import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
+import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { INotificationsDiscordConfigEditForm } from '../schemas/config.types';
 import { isValidDiscordWebhookUrl } from '../schemas/discord-webhook-url.schemas';
 
@@ -113,6 +115,8 @@ const severityOptions: { value: 'info' | 'warning' | 'error' | 'critical'; label
 	{ value: 'critical', label: t('notificationsDiscordPlugin.fields.config.minSeverity.options.critical') },
 ];
 
+const webhookUrlInput = ref<SecretInputExpose | null>(null);
+
 const rules = reactive<FormRules<INotificationsDiscordConfigEditForm>>({
 	webhookUrl: [
 		{
@@ -131,6 +135,10 @@ const rules = reactive<FormRules<INotificationsDiscordConfigEditForm>>({
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
+		if (val === FormResult.OK) {
+			webhookUrlInput.value?.reset();
+		}
+
 		emit('update:remote-form-result', val);
 	}
 );
@@ -154,6 +162,8 @@ watch(
 		emit('update:remote-form-reset', false);
 
 		if (val) {
+			webhookUrlInput.value?.reset();
+
 			if (!formEl.value) return;
 
 			formEl.value.resetFields();
