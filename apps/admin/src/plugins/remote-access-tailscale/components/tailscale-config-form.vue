@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,147 +7,134 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('remoteAccessTailscalePlugin.config.sections.node.title')"
 			:description="t('remoteAccessTailscalePlugin.config.sections.node.description')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('remoteAccessTailscalePlugin.fields.config.hostname.title')"
-			prop="hostname"
-			class="mt-3"
 		>
-			<el-input
-				v-model="model.hostname"
-				:placeholder="t('remoteAccessTailscalePlugin.fields.config.hostname.placeholder')"
-				name="hostname"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('remoteAccessTailscalePlugin.fields.config.hostname.title')"
+				prop="hostname"
+			>
+				<el-input
+					v-model="model.hostname"
+					:placeholder="t('remoteAccessTailscalePlugin.fields.config.hostname.placeholder')"
+					name="hostname"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('remoteAccessTailscalePlugin.fields.config.loginServer.title')"
-			prop="loginServer"
-		>
-			<el-input
-				v-model="model.loginServer"
-				:placeholder="t('remoteAccessTailscalePlugin.fields.config.loginServer.placeholder')"
-				name="loginServer"
-			/>
-			<div class="text-sm text-secondary mt-1">
-				{{ t('remoteAccessTailscalePlugin.fields.config.loginServer.description') }}
-			</div>
-		</el-form-item>
+			<el-form-item
+				:label="t('remoteAccessTailscalePlugin.fields.config.loginServer.title')"
+				prop="loginServer"
+			>
+				<el-input
+					v-model="model.loginServer"
+					:placeholder="t('remoteAccessTailscalePlugin.fields.config.loginServer.placeholder')"
+					name="loginServer"
+				/>
+				<div class="text-help mt-1">
+					{{ t('remoteAccessTailscalePlugin.fields.config.loginServer.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 
-		<el-divider />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('remoteAccessTailscalePlugin.config.sections.tailnet.title')"
 			:description="t('remoteAccessTailscalePlugin.config.sections.tailnet.description')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('remoteAccessTailscalePlugin.fields.config.acceptDns.title')"
-			prop="acceptDns"
-			label-position="left"
-			class="mt-3"
 		>
-			<el-switch
-				v-model="model.acceptDns"
-				name="acceptDns"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('remoteAccessTailscalePlugin.fields.config.acceptRoutes.title')"
-			prop="acceptRoutes"
-			label-position="left"
-		>
-			<el-switch
-				v-model="model.acceptRoutes"
-				name="acceptRoutes"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('remoteAccessTailscalePlugin.fields.config.advertiseTags.title')"
-			prop="advertiseTags"
-		>
-			<el-select
-				v-model="model.advertiseTags"
-				name="advertiseTags"
-				multiple
-				filterable
-				allow-create
-				default-first-option
-				:reserve-keyword="false"
-				:placeholder="t('remoteAccessTailscalePlugin.fields.config.advertiseTags.placeholder')"
+			<el-form-item
+				:label="t('remoteAccessTailscalePlugin.fields.config.acceptDns.title')"
+				prop="acceptDns"
+				label-position="left"
 			>
-				<el-option
-					v-for="item in model.advertiseTags"
-					:key="item"
-					:label="item"
-					:value="item"
+				<el-switch
+					v-model="model.acceptDns"
+					name="acceptDns"
 				/>
-			</el-select>
-			<div class="text-sm text-secondary mt-1">
-				{{ t('remoteAccessTailscalePlugin.fields.config.advertiseTags.description') }}
-			</div>
-		</el-form-item>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('remoteAccessTailscalePlugin.fields.config.ssh.title')"
-			prop="ssh"
-			label-position="left"
-		>
-			<el-switch
-				v-model="model.ssh"
-				name="ssh"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('remoteAccessTailscalePlugin.fields.config.acceptRoutes.title')"
+				prop="acceptRoutes"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.acceptRoutes"
+					name="acceptRoutes"
+				/>
+			</el-form-item>
 
-		<el-divider />
+			<el-form-item
+				:label="t('remoteAccessTailscalePlugin.fields.config.advertiseTags.title')"
+				prop="advertiseTags"
+			>
+				<el-select
+					v-model="model.advertiseTags"
+					name="advertiseTags"
+					multiple
+					filterable
+					allow-create
+					default-first-option
+					:reserve-keyword="false"
+					:placeholder="t('remoteAccessTailscalePlugin.fields.config.advertiseTags.placeholder')"
+				>
+					<el-option
+						v-for="item in model.advertiseTags"
+						:key="item"
+						:label="item"
+						:value="item"
+					/>
+				</el-select>
+				<div class="text-help mt-1">
+					{{ t('remoteAccessTailscalePlugin.fields.config.advertiseTags.description') }}
+				</div>
+			</el-form-item>
 
-		<el-alert
-			type="info"
+			<el-form-item
+				:label="t('remoteAccessTailscalePlugin.fields.config.ssh.title')"
+				prop="ssh"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.ssh"
+					name="ssh"
+				/>
+			</el-form-item>
+		</plugin-form-section>
+
+		<plugin-form-section
 			:title="t('remoteAccessTailscalePlugin.config.sections.serve.title')"
 			:description="t('remoteAccessTailscalePlugin.config.sections.serve.description')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('remoteAccessTailscalePlugin.fields.config.serveHttps.title')"
-			prop="serveHttps"
-			label-position="left"
-			class="mt-3"
 		>
-			<el-switch
-				v-model="model.serveHttps"
-				name="serveHttps"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('remoteAccessTailscalePlugin.fields.config.serveHttps.title')"
+				prop="serveHttps"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.serveHttps"
+					name="serveHttps"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('remoteAccessTailscalePlugin.fields.config.funnel.title')"
-			prop="funnel"
-			label-position="left"
-		>
-			<el-switch
-				v-model="model.funnel"
-				name="funnel"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('remoteAccessTailscalePlugin.fields.config.funnel.title')"
+				prop="funnel"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.funnel"
+					name="funnel"
+				/>
+			</el-form-item>
 
-		<el-alert
-			v-if="model.funnel"
-			type="warning"
-			:title="t('remoteAccessTailscalePlugin.texts.funnelWarning')"
-			:closable="false"
-			show-icon
-		/>
+			<el-alert
+				v-if="model.funnel"
+				type="warning"
+				:title="t('remoteAccessTailscalePlugin.texts.funnelWarning')"
+				:closable="false"
+				show-icon
+			/>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -154,8 +142,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElDivider, ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElSwitch, type FormRules } from 'element-plus';
+import { ElAlert, ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElSwitch, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { ITailscaleConfigEditForm } from '../schemas/config.types';
 

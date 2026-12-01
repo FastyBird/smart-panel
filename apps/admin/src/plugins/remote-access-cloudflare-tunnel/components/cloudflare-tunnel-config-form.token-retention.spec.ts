@@ -116,7 +116,7 @@ describe('Cloudflare Tunnel config form - tunnel token retention (real useConfig
 	});
 
 	it('rejects an explicit null token instead of silently clearing it - a tunnel cannot run without one, unlike an optional webhook URL', async () => {
-		// `ConfigSecretInput`'s remove control stages `null` for fields where that means "clear
+		// `SecretInput`'s Remove control stages `null` for fields where that means "clear
 		// it" (e.g. an optional webhook URL). The tunnel token schema's own superRefine never
 		// treats `null` as a valid "retain" or "provide" state (see config.schemas.ts), so this
 		// documents the real, current contract: removal only happens through the plugin's own
