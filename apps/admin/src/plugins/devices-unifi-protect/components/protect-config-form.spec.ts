@@ -223,6 +223,28 @@ const runTestWith = async (wrapper: Wrapper, result: IProtectTestConnection): Pr
 	await flushPromises();
 };
 
+/** A stored key shows as Saved: Replace opens the field before a new key can be typed. */
+const typeKey = async (wrapper: Wrapper, value: string): Promise<void> => {
+	const replace = wrapper.find('[data-test-id="secret-input-replace"]');
+
+	if (replace.exists()) {
+		await replace.trigger('click');
+	}
+
+	await wrapper.get('input[name="apiKey"]').setValue(value);
+};
+
+/** Remove sits next to the saved key, so an open replacement is cancelled first. */
+const removeKey = async (wrapper: Wrapper): Promise<void> => {
+	const cancel = wrapper.find('[data-test-id="secret-input-cancel"]');
+
+	if (cancel.exists()) {
+		await cancel.trigger('click');
+	}
+
+	await wrapper.get('[data-test-id="secret-input-remove"]').trigger('click');
+};
+
 const passingResult = (): IProtectTestConnection =>
 	testResult({ success: true, errorCategory: null, error: null, certificate: { ...certificateOf(NEW_FINGERPRINT), trusted: true } });
 
@@ -430,13 +452,13 @@ describe('ProtectConfigForm', () => {
 
 		const advanced = wrapper.get('[data-test-id="protect-advanced"]');
 
-		expect(advanced.find('.el-collapse-item.is-active').exists()).toBe(false);
+		expect(advanced.get('[data-test-id="plugin-form-section-toggle"]').attributes('aria-expanded')).toBe('false');
 		expect(advanced.find('input[name="pollIntervalMs"]').isVisible()).toBe(false);
 
-		await advanced.get('.el-collapse-item__header').trigger('click');
+		await advanced.get('[data-test-id="plugin-form-section-toggle"]').trigger('click');
 		await flushPromises();
 
-		expect(advanced.find('.el-collapse-item.is-active').exists()).toBe(true);
+		expect(advanced.get('[data-test-id="plugin-form-section-toggle"]').attributes('aria-expanded')).toBe('true');
 	});
 
 	it('runs the saved test when nothing relevant changed and shows a timeout for the current host only', async () => {
@@ -497,7 +519,7 @@ describe('ProtectConfigForm', () => {
 		expect(wrapper.find('[data-test-id="protect-test-success"]').exists()).toBe(true);
 
 		// A typed key is not the stored key the saved test passed with.
-		await wrapper.get('input[name="apiKey"]').setValue('other-key');
+		await typeKey(wrapper, 'other-key');
 
 		expect(wrapper.find('[data-test-id="protect-test-success"]').exists()).toBe(false);
 		expect(wrapper.find('[data-test-id="protect-certificate"]').exists()).toBe(false);
@@ -517,7 +539,7 @@ describe('ProtectConfigForm', () => {
 		expect(wrapper.find('[data-test-id="protect-test-success"]').exists()).toBe(true);
 
 		// And so is marking the key for removal.
-		await wrapper.get('button[name="apiKey-remove"]').trigger('click');
+		await removeKey(wrapper);
 
 		expect(model.apiKey).toBeNull();
 		expect(wrapper.find('[data-test-id="protect-test-success"]').exists()).toBe(false);
@@ -559,7 +581,7 @@ describe('ProtectConfigForm', () => {
 		);
 
 		await wrapper.get('[data-test-id="protect-test-button"]').trigger('click');
-		await wrapper.get('input[name="apiKey"]').setValue('other-key');
+		await typeKey(wrapper, 'other-key');
 
 		answer?.();
 		await flushPromises();
@@ -575,7 +597,7 @@ describe('ProtectConfigForm', () => {
 
 		await flushPromises();
 
-		await wrapper.get('input[name="apiKey"]').setValue('fresh-key');
+		await typeKey(wrapper, 'fresh-key');
 		await wrapper.setProps({ remoteFormSubmit: true });
 		await flushPromises();
 
@@ -587,7 +609,7 @@ describe('ProtectConfigForm', () => {
 
 		expect(statusStore.testConnection).toHaveBeenLastCalledWith({ data: { mode: 'saved' } }, expect.objectContaining({ host: '192.168.1.10' }));
 
-		await wrapper.get('button[name="apiKey-remove"]').trigger('click');
+		await removeKey(wrapper);
 
 		expect(wrapper.get('[data-test-id="protect-test-hint"]').text()).toBe('devicesUnifiProtectPlugin.testConnection.hints.needs_key');
 
@@ -652,9 +674,7 @@ describe('ProtectConfigForm', () => {
 
 		await flushPromises();
 
-		const keyInput = wrapper.get('input[type="password"]');
-
-		await keyInput.setValue('super-secret-key');
+		await typeKey(wrapper, 'super-secret-key');
 
 		expect(model.apiKey).toBe('super-secret-key');
 
@@ -675,8 +695,8 @@ describe('ProtectConfigForm', () => {
 		await wrapper.setProps({ remoteFormSubmit: true });
 		await flushPromises();
 
-		// After the save the field is blank again: neither the markup nor the live input value holds the key.
-		expect((wrapper.get('input[type="password"]').element as HTMLInputElement).value).toBe('');
+		// After the save the key shows as Saved again: neither the markup nor any live input value holds it.
+		expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(true);
 		expect(wrapper.findAll('input').map((input) => (input.element as HTMLInputElement).value)).not.toContain('super-secret-key');
 		expect(wrapper.html()).not.toContain('super-secret-key');
 	});

@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,167 +7,26 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
-			:title="t('devicesUnifiProtectPlugin.config.title')"
+		<plugin-form-section
+			:title="t('devicesUnifiProtectPlugin.sections.console')"
 			:description="t('devicesUnifiProtectPlugin.config.description')"
-			:closable="false"
-		/>
-
-		<el-divider
-			class="mt-3"
-			content-position="left"
 		>
-			{{ t('devicesUnifiProtectPlugin.sections.console') }}
-		</el-divider>
-
-		<protect-discovered-consoles
-			:host="model.host"
-			:port="model.port"
-			class="mb-4"
-			@use="onUseHost"
-		/>
-
-		<div class="grid grid-cols-1 tp:grid-cols-[1fr_10rem] gap-4">
-			<el-form-item
-				:label="t('devicesUnifiProtectPlugin.config.host.label')"
-				prop="host"
-				:error="fieldErrors['host']"
-			>
-				<el-input
-					v-model="model.host"
-					name="host"
-					:placeholder="t('devicesUnifiProtectPlugin.config.host.placeholder')"
-					inputmode="url"
-					autocomplete="off"
-					autocapitalize="off"
-					autocorrect="off"
-					spellcheck="false"
-				/>
-			</el-form-item>
-
-			<el-form-item
-				:label="t('devicesUnifiProtectPlugin.config.port.label')"
-				prop="port"
-				:error="fieldErrors['port']"
-			>
-				<el-input-number
-					v-model="model.port"
-					name="port"
-					:min="1"
-					:max="65535"
-					:controls="false"
-					class="w-full"
-				/>
-			</el-form-item>
-		</div>
-
-		<el-divider content-position="left">{{ t('devicesUnifiProtectPlugin.sections.apiKey') }}</el-divider>
-
-		<el-form-item
-			:label="t('devicesUnifiProtectPlugin.config.apiKey.label')"
-			prop="apiKey"
-			:error="fieldErrors['apiKey']"
-		>
-			<config-secret-input
-				v-model="model.apiKey"
-				:configured="model.apiKeyConfigured"
-				name="apiKey"
-				:placeholder="t('devicesUnifiProtectPlugin.config.apiKey.placeholder')"
+			<protect-discovered-consoles
+				:host="model.host"
+				:port="model.port"
+				@use="onUseHost"
 			/>
-			<p
-				class="mt-1 text-xs text-[var(--el-text-color-secondary)]"
-				data-test-id="protect-api-key-help"
-			>
-				{{ t('devicesUnifiProtectPlugin.config.apiKeyHelp') }}
-			</p>
-		</el-form-item>
 
-		<el-divider content-position="left">{{ t('devicesUnifiProtectPlugin.sections.certificate') }}</el-divider>
-
-		<el-form-item
-			:label="t('devicesUnifiProtectPlugin.config.tls.label')"
-			prop="tls.mode"
-		>
-			<el-radio-group
-				v-model="model.tls.mode"
-				name="tlsMode"
-			>
-				<el-radio value="verify">{{ t('devicesUnifiProtectPlugin.config.tls.mode.verify') }}</el-radio>
-				<el-radio value="pinned">{{ t('devicesUnifiProtectPlugin.config.tls.mode.pinned') }}</el-radio>
-			</el-radio-group>
-		</el-form-item>
-
-		<el-form-item
-			v-if="model.tls.mode === 'verify'"
-			:label="t('devicesUnifiProtectPlugin.config.tls.serverName.label')"
-			prop="tls.serverName"
-			:error="fieldErrors['tls.serverName']"
-		>
-			<el-input
-				v-model="model.tls.serverName"
-				name="serverName"
-				autocomplete="off"
-				autocapitalize="off"
-				autocorrect="off"
-				spellcheck="false"
-			/>
-			<div
-				v-if="suggestedServerName !== null || directConnectDomain !== null"
-				class="mt-1 flex flex-wrap gap-2"
-			>
-				<el-button
-					v-if="suggestedServerName !== null"
-					size="small"
-					link
-					type="primary"
-					data-test-id="protect-fill-suggested"
-					@click="model.tls.serverName = suggestedServerName"
-				>
-					{{ t('devicesUnifiProtectPlugin.config.tls.serverName.useSuggested', { name: suggestedServerName }) }}
-				</el-button>
-				<el-button
-					v-if="directConnectDomain !== null"
-					size="small"
-					link
-					type="primary"
-					data-test-id="protect-fill-direct-connect"
-					@click="model.tls.serverName = directConnectDomain"
-				>
-					{{ t('devicesUnifiProtectPlugin.config.tls.serverName.useDirectConnect', { name: directConnectDomain }) }}
-				</el-button>
-			</div>
-		</el-form-item>
-
-		<el-form-item
-			v-else
-			:label="t('devicesUnifiProtectPlugin.config.tls.fingerprint.label')"
-			prop="tls.fingerprintSha256"
-			:error="fieldErrors['tls.fingerprintSha256']"
-		>
-			<el-input
-				v-model="model.tls.fingerprintSha256"
-				name="fingerprintSha256"
-				autocomplete="off"
-				autocapitalize="off"
-				autocorrect="off"
-				spellcheck="false"
-			/>
-		</el-form-item>
-
-		<el-collapse
-			class="mt-4"
-			data-test-id="protect-advanced"
-		>
-			<el-collapse-item :title="t('devicesUnifiProtectPlugin.sections.advanced')">
+			<div class="grid grid-cols-1 tp:grid-cols-[1fr_10rem] gap-4">
 				<el-form-item
-					:label="t('devicesUnifiProtectPlugin.config.streamHostOverride.label')"
-					prop="streamHostOverride"
-					:error="fieldErrors['streamHostOverride']"
+					:label="t('devicesUnifiProtectPlugin.config.host.label')"
+					prop="host"
+					:error="fieldErrors['host']"
 				>
 					<el-input
-						v-model="model.streamHostOverride"
-						name="streamHostOverride"
+						v-model="model.host"
+						name="host"
+						:placeholder="t('devicesUnifiProtectPlugin.config.host.placeholder')"
 						inputmode="url"
 						autocomplete="off"
 						autocapitalize="off"
@@ -176,72 +36,205 @@
 				</el-form-item>
 
 				<el-form-item
-					:label="t('devicesUnifiProtectPlugin.config.defaultStreamQuality.label')"
-					prop="defaultStreamQuality"
+					:label="t('devicesUnifiProtectPlugin.config.port.label')"
+					prop="port"
+					:error="fieldErrors['port']"
 				>
-					<el-radio-group
-						v-model="model.defaultStreamQuality"
-						name="defaultStreamQuality"
+					<el-input-number
+						v-model="model.port"
+						name="port"
+						:min="1"
+						:max="65535"
+						:controls="false"
+						class="w-full"
+					/>
+				</el-form-item>
+			</div>
+		</plugin-form-section>
+
+		<plugin-form-section :title="t('devicesUnifiProtectPlugin.sections.apiKey')">
+			<el-form-item
+				:label="t('devicesUnifiProtectPlugin.config.apiKey.label')"
+				prop="apiKey"
+				:error="fieldErrors['apiKey']"
+			>
+				<secret-input
+					ref="apiKeyInput"
+					v-model="model.apiKey"
+					:saved-hint="model.apiKeyConfigured ? '' : null"
+					name="apiKey"
+					:placeholder="t('devicesUnifiProtectPlugin.config.apiKey.placeholder')"
+					:disabled="formResult === FormResult.WORKING"
+					removable
+				/>
+				<p
+					class="text-help mt-1"
+					data-test-id="protect-api-key-help"
+				>
+					{{ t('devicesUnifiProtectPlugin.config.apiKeyHelp') }}
+				</p>
+			</el-form-item>
+		</plugin-form-section>
+
+		<plugin-form-section :title="t('devicesUnifiProtectPlugin.sections.certificate')">
+			<el-form-item
+				:label="t('devicesUnifiProtectPlugin.config.tls.label')"
+				prop="tls.mode"
+			>
+				<el-radio-group
+					v-model="model.tls.mode"
+					name="tlsMode"
+				>
+					<el-radio value="verify">{{ t('devicesUnifiProtectPlugin.config.tls.mode.verify') }}</el-radio>
+					<el-radio value="pinned">{{ t('devicesUnifiProtectPlugin.config.tls.mode.pinned') }}</el-radio>
+				</el-radio-group>
+			</el-form-item>
+
+			<el-form-item
+				v-if="model.tls.mode === 'verify'"
+				:label="t('devicesUnifiProtectPlugin.config.tls.serverName.label')"
+				prop="tls.serverName"
+				:error="fieldErrors['tls.serverName']"
+			>
+				<el-input
+					v-model="model.tls.serverName"
+					name="serverName"
+					autocomplete="off"
+					autocapitalize="off"
+					autocorrect="off"
+					spellcheck="false"
+				/>
+				<div
+					v-if="suggestedServerName !== null || directConnectDomain !== null"
+					class="mt-1 flex flex-wrap gap-2"
+				>
+					<el-button
+						v-if="suggestedServerName !== null"
+						size="small"
+						link
+						type="primary"
+						data-test-id="protect-fill-suggested"
+						@click="model.tls.serverName = suggestedServerName"
 					>
-						<el-radio
-							v-for="quality in STREAM_QUALITIES"
-							:key="quality"
-							:value="quality"
-						>
-							{{ t(`devicesUnifiProtectPlugin.config.defaultStreamQuality.${quality}`) }}
-						</el-radio>
-					</el-radio-group>
+						{{ t('devicesUnifiProtectPlugin.config.tls.serverName.useSuggested', { name: suggestedServerName }) }}
+					</el-button>
+					<el-button
+						v-if="directConnectDomain !== null"
+						size="small"
+						link
+						type="primary"
+						data-test-id="protect-fill-direct-connect"
+						@click="model.tls.serverName = directConnectDomain"
+					>
+						{{ t('devicesUnifiProtectPlugin.config.tls.serverName.useDirectConnect', { name: directConnectDomain }) }}
+					</el-button>
+				</div>
+			</el-form-item>
+
+			<el-form-item
+				v-else
+				:label="t('devicesUnifiProtectPlugin.config.tls.fingerprint.label')"
+				prop="tls.fingerprintSha256"
+				:error="fieldErrors['tls.fingerprintSha256']"
+			>
+				<el-input
+					v-model="model.tls.fingerprintSha256"
+					name="fingerprintSha256"
+					autocomplete="off"
+					autocapitalize="off"
+					autocorrect="off"
+					spellcheck="false"
+				/>
+			</el-form-item>
+		</plugin-form-section>
+
+		<plugin-form-section
+			:title="t('devicesUnifiProtectPlugin.sections.advanced')"
+			advanced
+			data-test-id="protect-advanced"
+		>
+			<el-form-item
+				:label="t('devicesUnifiProtectPlugin.config.streamHostOverride.label')"
+				prop="streamHostOverride"
+				:error="fieldErrors['streamHostOverride']"
+			>
+				<el-input
+					v-model="model.streamHostOverride"
+					name="streamHostOverride"
+					inputmode="url"
+					autocomplete="off"
+					autocapitalize="off"
+					autocorrect="off"
+					spellcheck="false"
+				/>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('devicesUnifiProtectPlugin.config.defaultStreamQuality.label')"
+				prop="defaultStreamQuality"
+			>
+				<el-radio-group
+					v-model="model.defaultStreamQuality"
+					name="defaultStreamQuality"
+				>
+					<el-radio
+						v-for="quality in STREAM_QUALITIES"
+						:key="quality"
+						:value="quality"
+					>
+						{{ t(`devicesUnifiProtectPlugin.config.defaultStreamQuality.${quality}`) }}
+					</el-radio>
+				</el-radio-group>
+			</el-form-item>
+
+			<div class="grid grid-cols-1 tp:grid-cols-2 gap-4">
+				<el-form-item
+					:label="t('devicesUnifiProtectPlugin.config.snapshotMinIntervalMs.label')"
+					prop="snapshotMinIntervalMs"
+					:error="fieldErrors['snapshotMinIntervalMs']"
+				>
+					<el-input-number
+						v-model="model.snapshotMinIntervalMs"
+						name="snapshotMinIntervalMs"
+						:min="MIN_PROTECT_SNAPSHOT_MIN_INTERVAL_MS"
+						:max="MAX_PROTECT_SNAPSHOT_MIN_INTERVAL_MS"
+						:step="500"
+						class="w-full"
+					/>
 				</el-form-item>
 
-				<div class="grid grid-cols-1 tp:grid-cols-2 gap-4">
-					<el-form-item
-						:label="t('devicesUnifiProtectPlugin.config.snapshotMinIntervalMs.label')"
-						prop="snapshotMinIntervalMs"
-						:error="fieldErrors['snapshotMinIntervalMs']"
-					>
-						<el-input-number
-							v-model="model.snapshotMinIntervalMs"
-							name="snapshotMinIntervalMs"
-							:min="MIN_PROTECT_SNAPSHOT_MIN_INTERVAL_MS"
-							:max="MAX_PROTECT_SNAPSHOT_MIN_INTERVAL_MS"
-							:step="500"
-							class="w-full"
-						/>
-					</el-form-item>
+				<el-form-item
+					:label="t('devicesUnifiProtectPlugin.config.pollIntervalMs.label')"
+					prop="pollIntervalMs"
+					:error="fieldErrors['pollIntervalMs']"
+				>
+					<el-input-number
+						v-model="model.pollIntervalMs"
+						name="pollIntervalMs"
+						:min="MIN_PROTECT_POLL_INTERVAL_MS"
+						:max="MAX_PROTECT_POLL_INTERVAL_MS"
+						:step="5000"
+						class="w-full"
+					/>
+				</el-form-item>
+			</div>
+		</plugin-form-section>
 
-					<el-form-item
-						:label="t('devicesUnifiProtectPlugin.config.pollIntervalMs.label')"
-						prop="pollIntervalMs"
-						:error="fieldErrors['pollIntervalMs']"
-					>
-						<el-input-number
-							v-model="model.pollIntervalMs"
-							name="pollIntervalMs"
-							:min="MIN_PROTECT_POLL_INTERVAL_MS"
-							:max="MAX_PROTECT_POLL_INTERVAL_MS"
-							:step="5000"
-							class="w-full"
-						/>
-					</el-form-item>
-				</div>
-			</el-collapse-item>
-		</el-collapse>
+		<plugin-form-section :title="t('devicesUnifiProtectPlugin.sections.test')">
+			<protect-test-connection
+				:result="currentTest"
+				:testing="statusStore.testing"
+				:timed-out="timedOut"
+				:request-failed="requestFailed"
+				:request-failed-detail="requestFailed ? failedDetail : null"
+				:hint="testHint"
+				:trustable="trustable"
+				@test="runTest"
+				@trust="onTrust"
+			/>
 
-		<el-divider content-position="left">{{ t('devicesUnifiProtectPlugin.sections.test') }}</el-divider>
-
-		<protect-test-connection
-			:result="currentTest"
-			:testing="statusStore.testing"
-			:timed-out="timedOut"
-			:request-failed="requestFailed"
-			:request-failed-detail="requestFailed ? failedDetail : null"
-			:hint="testHint"
-			:trustable="trustable"
-			@test="runTest"
-			@trust="onTrust"
-		/>
-
-		<protect-connection-status :poll-interval-ms="savedPollIntervalMs" />
+			<protect-connection-status :poll-interval-ms="savedPollIntervalMs" />
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -249,23 +242,10 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import {
-	ElAlert,
-	ElButton,
-	ElCollapse,
-	ElCollapseItem,
-	ElDivider,
-	ElForm,
-	ElFormItem,
-	ElInput,
-	ElInputNumber,
-	ElRadio,
-	ElRadioGroup,
-	type FormRules,
-} from 'element-plus';
+import { ElButton, ElForm, ElFormItem, ElInput, ElInputNumber, ElRadio, ElRadioGroup, type FormRules } from 'element-plus';
 
-import { deepClone, injectStoresManager } from '../../../common';
-import { ConfigSecretInput, FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
+import { PluginFormSection, SecretInput, type SecretInputExpose, deepClone, injectStoresManager } from '../../../common';
+import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import {
 	MAX_PROTECT_POLL_INTERVAL_MS,
 	MAX_PROTECT_SNAPSHOT_MIN_INTERVAL_MS,
@@ -602,7 +582,15 @@ watch(
 	() => props.config,
 	(config) => markBaseline(config as unknown as IProtectConfigEditForm)
 );
-watch(formResult, (value) => emit('update:remote-form-result', value));
+const apiKeyInput = ref<SecretInputExpose | null>(null);
+
+watch(formResult, (value) => {
+	if (value === FormResult.OK) {
+		apiKeyInput.value?.reset();
+	}
+
+	emit('update:remote-form-result', value);
+});
 watch(formChanged, (value) => emit('update:remote-form-changed', value));
 watch(
 	() => props.remoteFormSubmit,
@@ -622,7 +610,9 @@ watch(
 	() => props.remoteFormReset,
 	(value) => {
 		emit('update:remote-form-reset', false);
-		if (value) formEl.value?.resetFields();
+		if (!value) return;
+		apiKeyInput.value?.reset();
+		formEl.value?.resetFields();
 	}
 );
 </script>
