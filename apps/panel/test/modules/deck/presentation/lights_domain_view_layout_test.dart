@@ -862,6 +862,61 @@ void main() {
         await unmount(tester);
       });
 
+      testWidgets('a value waiting for a power-on is dropped once a newer '
+          'command for its role came, even after leaving the role', (
+        tester,
+      ) async {
+        tunableWhite();
+        final powerOns = <Completer<LightingIntentResult?>>[];
+        when(() => spaces.turnRoleOn(_room, any())).thenAnswer((_) {
+          final request = Completer<LightingIntentResult?>();
+          powerOns.add(request);
+          return request.future;
+        });
+        when(
+          () => spaces.setRoleColorTemp(_room, any(), any()),
+        ).thenAnswer((_) async => accepted());
+        await ambientTemperature(tester);
+
+        // Warm powers Ambient on; the slider's value waits behind it.
+        await tapInHero(tester, 'Warm');
+        await tester.pump();
+        tester
+            .widget<AppSlider>(find.byKey(const ValueKey('lights-hero-slider')))
+            .onChanged!(0.9);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+
+        // Away to Main and back; Cool powers Ambient on again.
+        await tester.tap(find.byKey(const ValueKey('lights-role-main')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('lights-role-ambient')));
+        await tester.pumpAndSettle();
+        await showTemperature(tester);
+        await tapInHero(tester, 'Cool');
+        await tester.pump();
+        expect(powerOns, hasLength(2));
+
+        // Cool's power-on answers first, the original one last.
+        powerOns[1].complete(accepted());
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 1));
+        powerOns[0].complete(accepted());
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 1));
+
+        final sent = verify(
+          () => spaces.setRoleColorTemp(
+            _room,
+            LightingStateRole.ambient,
+            captureAny(),
+          ),
+        ).captured;
+        expect(sent, [6500]);
+        await tester.pump(const Duration(seconds: 5));
+        await unmount(tester);
+      });
+
       testWidgets('a role switch during a slider debounce still follows the '
           'new role\'s updates', (tester) async {
         final listeners = <VoidCallback>[];

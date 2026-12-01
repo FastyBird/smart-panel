@@ -467,6 +467,15 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
   /// still waiting for its role to power on gives way to a newer one.
   int _heroAdjustment = 0;
 
+  /// Bumped by every adjustment of a role (a preset, the slider, a power
+  /// toggle), whichever role the hero shows: a value still waiting for a
+  /// power-on is dropped once a newer command for its role came, even
+  /// after the hero left the role and came back.
+  final Map<LightTargetRole, int> _roleAdjustments = {};
+
+  void _bumpRoleAdjustment(LightTargetRole role) =>
+      _roleAdjustments[role] = (_roleAdjustments[role] ?? 0) + 1;
+
   /// The role the hero and its shared control state belong to: the selected
   /// role, or the one the view fell back to. When the rendered role changes
   /// without a selection (a refresh removed the selected role), the shared
@@ -1800,6 +1809,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     // On the hero's role, the toggle replaces a preset still waiting for
     // its power-on.
     if (updateHero) _heroAdjustment++;
+    _bumpRoleAdjustment(roleData.role);
     _roleTilePendingTimers[roleData.role]?.cancel();
     setState(() {
       _roleTilePendingOnStates[roleData.role] = turnOn;
@@ -2044,6 +2054,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
   ) {
     void turn(bool on) {
       _heroAdjustment++;
+      _bumpRoleAdjustment(roleData.role);
       HapticFeedback.mediumImpact();
       _toggleRoleLights(roleData, on);
     }
@@ -2054,6 +2065,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     // came meanwhile (the older value would replace it).
     VoidCallback preset(LightHeroCapability m, double v) => () async {
           final adjustment = ++_heroAdjustment;
+          _bumpRoleAdjustment(roleData.role);
           final generation = _heroGeneration;
           // A role that only reads on (its power-on is still in flight)
           // waits for that same result.
@@ -3378,6 +3390,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     if (stateRole == null) return;
 
     _heroAdjustment++;
+    _bumpRoleAdjustment(role);
     _modeOverriddenByManualChange = true;
     _lastAppliedAtWhenOverridden = _lightingState?.lastAppliedAt;
 
@@ -3393,6 +3406,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         _heroBrightnessDebounceTimer = _debounceHeroSend('brightness', () {
           _isDraggingBrightness = false;
           _sendHeroValue(
+            role,
             [LightingConstants.brightnessChannelId],
             () => _heroSetBrightness(role, value.round()),
           );
@@ -3409,6 +3423,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         _heroTemperatureDebounceTimer = _debounceHeroSend('temperature', () {
           _isDraggingColorTemp = false;
           _sendHeroValue(
+            role,
             [LightingConstants.temperatureChannelId],
             () => _heroSetColorTemp(role, value.round()),
           );
@@ -3463,6 +3478,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         _heroWhiteDebounceTimer = _debounceHeroSend('white', () {
           _isDraggingWhite = false;
           _sendHeroValue(
+            role,
             [LightingConstants.whiteChannelId],
             () => _heroSetWhite(role, value.round()),
           );
@@ -3508,6 +3524,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
   void _sendHeroColor(LightTargetRole role) {
     final (hue, saturation) = _heroColorFromState();
     _sendHeroValue(
+      role,
       [LightingConstants.hueChannelId, LightingConstants.saturationChannelId],
       () => _heroSetColor(role, hue, saturation),
     );
@@ -3516,8 +3533,11 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
   /// Runs [send] now, or once the hero role's in-flight power-on succeeds:
   /// the role only reads on until then. Nothing is sent when that power-on
   /// fails (the pending [channelIds] clear, unless the hero moved to another
-  /// role) or when a newer adjustment of the same hero replaced this one.
+  /// role), when a newer adjustment of the same hero replaced this one, or
+  /// when a newer command for [role] came meanwhile, even after the hero
+  /// left [role] and came back.
   Future<void> _sendHeroValue(
+    LightTargetRole role,
     List<String> channelIds,
     Future<void> Function() send,
   ) async {
@@ -3528,6 +3548,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     }
     final generation = _heroGeneration;
     final adjustment = _heroAdjustment;
+    final roleAdjustment = _roleAdjustments[role];
     final accepted = await powerOn;
     if (!mounted) return;
     final sameHero = generation == _heroGeneration;
@@ -3541,6 +3562,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       return;
     }
     if (sameHero && adjustment != _heroAdjustment) return;
+    if (_roleAdjustments[role] != roleAdjustment) return;
     send();
   }
 

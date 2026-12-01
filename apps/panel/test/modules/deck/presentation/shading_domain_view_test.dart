@@ -676,6 +676,35 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
       });
 
+      testWidgets('selecting a role whose tile toggle is settling shows its '
+          'target in the hero', (tester) async {
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
+        ).thenAnswer((_) => Completer<CoversIntentResult?>().future);
+        await mountAt(tester, const Size(876, 540));
+
+        // Blackout (open) closes from its tile, then becomes the hero's role.
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('shading-role-blackout')),
+            matching: find.byType(DomainTileToggle),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        expect(
+          tester
+              .widget<HeroCard>(find.byKey(const ValueKey('shading-hero')))
+              .value,
+          '0',
+        );
+        expect(tileValue(tester, 'blackout'), 'Closed');
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
       testWidgets('another role\'s failed tile command leaves the hero\'s '
           'pending position alone', (tester) async {
         when(

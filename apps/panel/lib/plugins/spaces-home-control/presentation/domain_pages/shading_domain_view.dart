@@ -243,6 +243,10 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         return desired.round();
       }
     }
+    // A tile toggle still settling: the role reads its target everywhere,
+    // in the hero too once the role is selected, until it settles or fails.
+    final tilePosition = _roleTilePendingPositions[roleData.role];
+    if (tilePosition != null) return tilePosition;
     return roleData.averagePosition;
   }
 
