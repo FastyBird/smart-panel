@@ -232,8 +232,9 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   final Map<CoversTargetRole, _RoleCacheLedger> _cacheLedgers = {};
 
   /// Roles whose tile target settled without their covers reaching it:
-  /// selecting the role shows it as not confirmed in the hero. A report
-  /// that reaches it, or a newer command for the role, ends it.
+  /// selecting the role shows it as not confirmed in the hero, again after
+  /// a switch away and back. A report that reaches it (or, while the hero
+  /// shows it, any report), or a newer command for the role, ends it.
   final Map<CoversTargetRole, int> _roleTileUnconfirmed = {};
 
   late DomainControlStateService<CoversStateModel> _modeControlStateService;
@@ -747,6 +748,16 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
 
       // A role that reports its tile target after all is confirmed.
       _roleTileUnconfirmed.removeWhere(_roleReached);
+      // Once the hero, showing a role's unconfirmed tile outcome, takes a
+      // new report (as it does for its own values), the role reads it.
+      final heroRole = _getEffectiveRoleFromTargets();
+      if (heroRole != null &&
+          _roleTileUnconfirmed.containsKey(heroRole) &&
+          !_heroControlStateService.isMixed(
+            ShadingConstants.positionChannelId,
+          )) {
+        _roleTileUnconfirmed.remove(heroRole);
+      }
 
       setState(() {});
       _sheetNotifier.value++;
@@ -1076,9 +1087,10 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   /// The hero takes over [role]'s tile toggle still settling: it shows the
   /// target as setting while the space's intent runs, then settles on the
   /// covers' reports, or reads not confirmed when they never reach it. A
-  /// tile target that already settled unreached reads not confirmed.
+  /// tile target that already settled unreached reads not confirmed, each
+  /// time the role is selected, until a report or newer command ends it.
   void _handTilePositionToHero(CoversTargetRole role) {
-    final unconfirmed = _roleTileUnconfirmed.remove(role);
+    final unconfirmed = _roleTileUnconfirmed[role];
     if (unconfirmed != null) {
       _heroControlStateService.setMixed(
         ShadingConstants.positionChannelId,
@@ -1719,8 +1731,8 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
 
   /// The covers of [stopped] roles stopped: the hero's position (when its
   /// role at the tap, [hero], stopped and no hero command came since) and
-  /// each of their tile targets still owned by the toggle in
-  /// [tileCommands] read the covers' reports again.
+  /// each of their tile targets and unconfirmed tile outcomes still owned
+  /// by the toggle in [tileCommands] read the covers' reports again.
   void _clearStoppedPositions(
     Set<CoversTargetRole> stopped,
     ({CoversTargetRole role, int command})? hero,
@@ -1733,7 +1745,12 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       _heroControlStateService.setIdle(ShadingConstants.positionChannelId);
     }
     setState(() {
-      stopped.forEach(_roleTileUnconfirmed.remove);
+      for (final role in stopped) {
+        // A tile toggle made after the tap owns its own outcome.
+        if (_roleTileCommands[role] == tileCommands[role]) {
+          _roleTileUnconfirmed.remove(role);
+        }
+      }
       for (final MapEntry(key: role, value: command) in tileCommands.entries) {
         if (!stopped.contains(role) ||
             _roleTileCommands[role] != command ||

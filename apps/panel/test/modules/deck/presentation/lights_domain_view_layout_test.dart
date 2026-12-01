@@ -18,6 +18,8 @@ import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/light.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/lighting.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/on.dart';
+import 'package:fastybird_smart_panel/modules/intents/models/intents/intent.dart';
+import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
 import 'package:fastybird_smart_panel/modules/scenes/models/scenes/scene.dart';
 import 'package:fastybird_smart_panel/modules/scenes/service.dart';
 import 'package:fastybird_smart_panel/modules/scenes/views/scenes/view.dart';
@@ -1216,6 +1218,78 @@ void main() {
         mainTemperature.complete(accepted());
         await tester.pump(const Duration(seconds: 5));
         await unmount(tester);
+      });
+
+      testWidgets('a flushed value sent after the role switch does not tie '
+          'the new role\'s value to its intent', (tester) async {
+        final intents = IntentsRepository();
+        locator.registerSingleton<IntentsRepository>(intents);
+        tunableWhite();
+        final powerOn = Completer<LightingIntentResult?>();
+        when(
+          () => spaces.turnRoleOn(_room, any()),
+        ).thenAnswer((_) => powerOn.future);
+        IntentModel? ambientIntent;
+        when(
+          () =>
+              spaces.setRoleColorTemp(_room, LightingStateRole.ambient, any()),
+        ).thenAnswer((_) async {
+          // As the spaces repository does: a local space intent per command.
+          ambientIntent = intents.createLocalSpaceIntent(
+            spaceId: _room,
+            type: IntentType.spaceLightingRoleColorTemp,
+            value: const <String, dynamic>{},
+            ttlMs: 35000,
+          );
+          return accepted();
+        });
+        final mainTemperature = Completer<LightingIntentResult?>();
+        when(
+          () => spaces.setRoleColorTemp(_room, LightingStateRole.main, any()),
+        ).thenAnswer((_) => mainTemperature.future);
+        await ambientTemperature(tester);
+        final slider = find.byKey(const ValueKey('lights-hero-slider'));
+        final setting = find.descendant(
+          of: find.byKey(const ValueKey('lights-hero')),
+          matching: find.text('Setting'),
+        );
+
+        // Ambient's slider value waits behind Warm's power-on; the user
+        // moves to Main and starts a temperature change there.
+        await tapInHero(tester, 'Warm');
+        await tester.pump();
+        tester.widget<AppSlider>(slider).onChanged!(0.9);
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('lights-role-main')));
+        await tester.pumpAndSettle();
+        await showTemperature(tester);
+        tester.widget<AppSlider>(slider).onChanged!(0.2);
+        await tester.pump();
+
+        // Before Main's debounce ends, Ambient powers on, its value goes
+        // out, and that intent ends.
+        powerOn.complete(accepted());
+        await tester.pump();
+        await tester.pump();
+        verify(
+          () => spaces.setRoleColorTemp(_room, LightingStateRole.ambient, 6120),
+        ).called(1);
+        intents.remove(ambientIntent!.id);
+        await tester.pump();
+
+        // Main's own value goes out and is still in flight well past the
+        // settling window: it still reads as setting.
+        await tester.pump(const Duration(milliseconds: 400));
+        verify(
+          () => spaces.setRoleColorTemp(_room, LightingStateRole.main, any()),
+        ).called(1);
+        await tester.pump(const Duration(seconds: 3));
+        expect(setting, findsOneWidget);
+
+        mainTemperature.complete(accepted());
+        await tester.pump(const Duration(seconds: 5));
+        await unmount(tester);
+        intents.dispose();
       });
 
       testWidgets('a role switch during a slider debounce still follows the '

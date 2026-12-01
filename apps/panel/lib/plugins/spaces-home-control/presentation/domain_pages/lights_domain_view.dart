@@ -3685,7 +3685,10 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     var alerted = false;
     bool success;
     try {
-      _heroWasSpaceLocked = true;
+      // A value sent for a hero the user already left (it waited for its
+      // power-on across a role switch) must not tie the current hero's
+      // pending values to its intent.
+      if (owner.generation == _heroGeneration) _heroWasSpaceLocked = true;
       final result = await call(spacesService, stateRole);
       if (!mounted) return;
       alerted = IntentResultHandler.showOfflineAlertIfNeeded(context, result);

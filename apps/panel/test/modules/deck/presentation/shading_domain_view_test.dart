@@ -1287,6 +1287,106 @@ void main() {
         await tester.pump();
         expect(inHero(notConfirmed), findsOneWidget);
 
+        // Away to Primary and back: still not confirmed.
+        await tester.tap(find.byKey(const ValueKey('shading-role-primary')));
+        await tester.pump();
+        expect(inHero(notConfirmed), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        expect(inHero(notConfirmed), findsOneWidget);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('a report the hero takes while showing an unconfirmed tile '
+          'outcome ends it', (tester) async {
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
+        ).thenAnswer(
+          (_) async => CoversIntentResult(
+            success: true,
+            affectedDevices: 1,
+            failedDevices: 0,
+          ),
+        );
+        await mountAt(tester, const Size(876, 540));
+
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('shading-role-blackout')),
+            matching: find.byType(DomainTileToggle),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3));
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        expect(inHero(notConfirmed), findsOneWidget);
+
+        // Blackout reports again (still open): the hero accepts it, and the
+        // role reads it after a switch away and back.
+        for (final listener in List.of(listeners)) {
+          listener();
+        }
+        await tester.pump();
+        await tester.pump();
+        expect(inHero(notConfirmed), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('shading-role-primary')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        expect(inHero(notConfirmed), findsNothing);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('a late Stop result keeps the unconfirmed outcome of a '
+          'tile toggle made after the tap', (tester) async {
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
+        ).thenAnswer(
+          (_) async => CoversIntentResult(
+            success: true,
+            affectedDevices: 1,
+            failedDevices: 0,
+          ),
+        );
+        final stop = Completer<CoversIntentResult?>();
+        when(() => spaces.stopCovers(roomId)).thenAnswer((_) => stop.future);
+        await mountAt(tester, const Size(876, 540));
+
+        // Stop's answer is slow; meanwhile Blackout closes from its tile and
+        // still reports 100 when its settling window ends.
+        await tester.tap(find.byKey(const ValueKey('shading-stop')));
+        await tester.pump();
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('shading-role-blackout')),
+            matching: find.byType(DomainTileToggle),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3));
+
+        // Every cover stopped, but the toggle came after the tap.
+        stop.complete(
+          CoversIntentResult(
+            success: true,
+            affectedDevices: 2,
+            failedDevices: 0,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        expect(inHero(notConfirmed), findsOneWidget);
+
         Toast.dismiss();
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 6));
