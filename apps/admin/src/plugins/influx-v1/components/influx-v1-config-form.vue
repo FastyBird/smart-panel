@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,70 +7,71 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('influxV1Plugin.headings.connection')"
 			:description="t('influxV1Plugin.texts.about')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('influxV1Plugin.fields.config.host.title')"
-			prop="host"
-			class="mt-3"
 		>
-			<el-input
-				v-model="model.host"
-				:placeholder="t('influxV1Plugin.fields.config.host.placeholder')"
-				name="host"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('influxV1Plugin.fields.config.host.title')"
+				prop="host"
+			>
+				<el-input
+					v-model="model.host"
+					:placeholder="t('influxV1Plugin.fields.config.host.placeholder')"
+					name="host"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('influxV1Plugin.fields.config.database.title')"
-			prop="database"
-		>
-			<el-input
-				v-model="model.database"
-				:placeholder="t('influxV1Plugin.fields.config.database.placeholder')"
-				name="database"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('influxV1Plugin.fields.config.database.title')"
+				prop="database"
+			>
+				<el-input
+					v-model="model.database"
+					:placeholder="t('influxV1Plugin.fields.config.database.placeholder')"
+					name="database"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 
-		<el-divider content-position="left" class="mt-6!">{{ t('influxV1Plugin.headings.authentication') }}</el-divider>
+		<plugin-form-section :title="t('influxV1Plugin.headings.authentication')">
+			<el-form-item
+				:label="t('influxV1Plugin.fields.config.username.title')"
+				prop="username"
+			>
+				<el-input
+					v-model="model.username"
+					:placeholder="t('influxV1Plugin.fields.config.username.placeholder')"
+					name="username"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('influxV1Plugin.fields.config.username.title')"
-			prop="username"
-		>
-			<el-input
-				v-model="model.username"
-				:placeholder="t('influxV1Plugin.fields.config.username.placeholder')"
-				name="username"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('influxV1Plugin.fields.config.password.title')"
-			prop="password"
-		>
-			<config-secret-input
-				v-model="model.password"
-				:configured="model.passwordConfigured"
-				:placeholder="t('influxV1Plugin.fields.config.password.placeholder')"
-				name="password"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('influxV1Plugin.fields.config.password.title')"
+				prop="password"
+			>
+				<secret-input
+					ref="passwordInput"
+					v-model="model.password"
+					:saved-hint="model.passwordConfigured ? '' : null"
+					:placeholder="t('influxV1Plugin.fields.config.password.placeholder')"
+					name="password"
+					:disabled="formResult === FormResult.WORKING"
+					removable
+				/>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
 <script setup lang="ts">
-import { reactive, watch } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElDivider, ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
 
-import { ConfigSecretInput, FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
+import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
+import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { IInfluxV1ConfigEditForm } from '../schemas/config.types';
 
 import type { IInfluxV1ConfigFormProps } from './influx-v1-config-form.types';
@@ -102,6 +104,8 @@ const { formEl, model, formChanged, submit, formResult } = useConfigPluginEditFo
 	},
 });
 
+const passwordInput = ref<SecretInputExpose | null>(null);
+
 const rules = reactive<FormRules<IInfluxV1ConfigEditForm>>({
 	host: [{ required: true, message: t('influxV1Plugin.fields.config.host.validation.required'), trigger: 'change' }],
 	database: [{ required: true, message: t('influxV1Plugin.fields.config.database.validation.required'), trigger: 'change' }],
@@ -110,6 +114,10 @@ const rules = reactive<FormRules<IInfluxV1ConfigEditForm>>({
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
+		if (val === FormResult.OK) {
+			passwordInput.value?.reset();
+		}
+
 		emit('update:remote-form-result', val);
 	}
 );
@@ -133,6 +141,8 @@ watch(
 		emit('update:remote-form-reset', false);
 
 		if (val) {
+			passwordInput.value?.reset();
+
 			if (!formEl.value) return;
 
 			formEl.value.resetFields();

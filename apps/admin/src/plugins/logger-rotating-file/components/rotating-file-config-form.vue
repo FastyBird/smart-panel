@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,62 +7,54 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('loggerRotatingFilePlugin.headings.aboutFileLoggingSettings')"
 			:description="t('loggerRotatingFilePlugin.texts.aboutFileLoggingSettings')"
-			:closable="false"
-		/>
-
-		<hr class="mt-3" />
-
-		<el-form-item
-			:label="t('loggerRotatingFilePlugin.fields.config.dir.title')"
-			prop="dir"
-			class="mt-3"
 		>
-			<el-input
-				v-model="model.dir"
-				:placeholder="t('loggerRotatingFilePlugin.fields.config.dir.placeholder')"
-				name="dir"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('loggerRotatingFilePlugin.fields.config.dir.title')"
+				prop="dir"
+			>
+				<el-input
+					v-model="model.dir"
+					:placeholder="t('loggerRotatingFilePlugin.fields.config.dir.placeholder')"
+					name="dir"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('loggerRotatingFilePlugin.fields.config.retentionDays.title')"
-			prop="retentionDays"
-			class="mt-3"
-		>
-			<el-input-number
-				v-model="model.retentionDays"
-				:placeholder="t('loggerRotatingFilePlugin.fields.config.retentionDays.placeholder')"
-				name="retentionDays"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('loggerRotatingFilePlugin.fields.config.retentionDays.title')"
+				prop="retentionDays"
+			>
+				<el-input-number
+					v-model="model.retentionDays"
+					:placeholder="t('loggerRotatingFilePlugin.fields.config.retentionDays.placeholder')"
+					name="retentionDays"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('loggerRotatingFilePlugin.fields.config.cleanupCron.title')"
-			prop="cleanupCron"
-			class="mt-3"
-		>
-			<el-input
-				v-model="model.cleanupCron"
-				:placeholder="t('loggerRotatingFilePlugin.fields.config.cleanupCron.placeholder')"
-				name="cleanupCron"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('loggerRotatingFilePlugin.fields.config.cleanupCron.title')"
+				prop="cleanupCron"
+			>
+				<el-input
+					v-model="model.cleanupCron"
+					:placeholder="t('loggerRotatingFilePlugin.fields.config.cleanupCron.placeholder')"
+					name="cleanupCron"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('loggerRotatingFilePlugin.fields.config.filePrefix.title')"
-			prop="filePrefix"
-			class="mt-3"
-		>
-			<el-input
-				v-model="model.filePrefix"
-				:placeholder="t('loggerRotatingFilePlugin.fields.config.filePrefix.placeholder')"
-				name="filePrefix"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('loggerRotatingFilePlugin.fields.config.filePrefix.title')"
+				prop="filePrefix"
+			>
+				<el-input
+					v-model="model.filePrefix"
+					:placeholder="t('loggerRotatingFilePlugin.fields.config.filePrefix.placeholder')"
+					name="filePrefix"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -69,8 +62,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, ElInputNumber, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, ElInputNumber, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { IRotatingFileConfigEditForm } from '../schemas/config.types';
 
