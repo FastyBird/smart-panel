@@ -40,6 +40,8 @@ class AppListRowMetrics {
 /// - The title is 14/500 (spec §3), the subtitle 10 in `text.secondary`.
 /// - [selected]: the accent's soft tint with an outline in the accent text.
 /// - [danger]: the title and outline take the danger colour.
+/// - [warning]: the icon and subtitle take the warning colour (an offline
+///   device, spec §7: one treatment on tile, list row, hero and detail).
 /// - [enabled] false: the title is `text.disabled`, and neither the row nor
 ///   its trailing control reacts.
 ///
@@ -55,6 +57,7 @@ class AppListRow extends StatelessWidget {
     this.onTap,
     this.selected = false,
     this.danger = false,
+    this.warning = false,
     this.enabled = true,
     this.surface = true,
     this.sizeClass,
@@ -72,6 +75,7 @@ class AppListRow extends StatelessWidget {
   final VoidCallback? onTap;
   final bool selected;
   final bool danger;
+  final bool warning;
   final bool enabled;
 
   /// Whether the row draws its card surface and outline.
@@ -86,6 +90,7 @@ class AppListRow extends StatelessWidget {
     final neutrals = theme.neutrals;
     final accent = theme.accent;
     final dangerColors = theme.status(AppStatus.danger);
+    final warningColors = theme.status(AppStatus.warning);
     final resolvedClass = sizeClass ?? locator<ScreenService>().sizeClass;
 
     final titleColor = !enabled
@@ -103,6 +108,8 @@ class AppListRow extends StatelessWidget {
         ? neutrals.textDisabled
         : selected
         ? accent.text
+        : warning
+        ? warningColors.text
         : neutrals.textSecondary;
 
     final radius = BorderRadius.circular(AppBorderRadius.base);
@@ -130,7 +137,11 @@ class AppListRow extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: AppFontSize.extraSmall,
-              color: enabled ? neutrals.textSecondary : neutrals.textDisabled,
+              color: !enabled
+                  ? neutrals.textDisabled
+                  : warning
+                  ? warningColors.text
+                  : neutrals.textSecondary,
             ),
           ),
       ],

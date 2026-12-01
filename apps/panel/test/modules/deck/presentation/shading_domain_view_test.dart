@@ -7,6 +7,8 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
+import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
@@ -14,9 +16,12 @@ import 'package:fastybird_smart_panel/modules/deck/services/bottom_nav_mode_noti
 import 'package:fastybird_smart_panel/modules/deck/types/deck_page_activated_event.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/role_control_state_repository.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/window_covering.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/window_covering.dart';
+import 'package:fastybird_smart_panel/modules/intents/models/intents/intent.dart';
+import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/covers_state/covers_state.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/covers_targets/covers_target.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/intent_result/intent_result.dart';
@@ -347,6 +352,7 @@ void main() {
         when(() => cover.zoneIds).thenReturn(const []);
         when(() => cover.isOnline).thenReturn(online);
         when(() => cover.windowCoveringChannel).thenReturn(channel);
+        when(() => cover.windowCoveringChannels).thenReturn([channel]);
         when(() => channel.reportedPosition).thenReturn(reported);
         // The fallback a missing sample would read as.
         when(() => cover.isWindowCoveringPercentage).thenReturn(reported ?? 0);
@@ -376,6 +382,67 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('a grouped member without a covering channel reads Unknown', (
+      tester,
+    ) async {
+      final cover = _Cover();
+      when(() => cover.id).thenReturn('cover-1');
+      when(() => cover.name).thenReturn('Cover 1');
+      when(() => cover.roomId).thenReturn(roomId);
+      when(() => cover.zoneIds).thenReturn(const []);
+      when(() => cover.isOnline).thenReturn(true);
+      when(() => cover.windowCoveringChannels).thenReturn(const []);
+      when(
+        () => cover.windowCoveringChannel,
+      ).thenThrow(StateError('No element'));
+      when(() => devices.devicesList).thenReturn([cover]);
+      current = state(grouped: true);
+      await mountAt(tester, const Size(876, 540));
+
+      expect(tester.takeException(), isNull);
+      final tile = find.byWidgetPredicate(
+        (w) => w is DomainTile && w.name == 'Cover 1',
+      );
+      expect(tester.widget<DomainTile>(tile).value, 'Unknown');
+      Toast.dismiss();
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('the group devices list marks an offline cover with the '
+        'warning treatment', (tester) async {
+      _Cover member(int n, {required bool online}) {
+        final cover = _Cover();
+        final channel = _CoverChannel();
+        when(() => cover.id).thenReturn('cover-$n');
+        when(() => cover.name).thenReturn('Cover $n');
+        when(() => cover.roomId).thenReturn(roomId);
+        when(() => cover.zoneIds).thenReturn(const []);
+        when(() => cover.isOnline).thenReturn(online);
+        when(() => cover.windowCoveringChannel).thenReturn(channel);
+        when(() => cover.windowCoveringChannels).thenReturn([channel]);
+        when(() => channel.reportedPosition).thenReturn(null);
+        return cover;
+      }
+
+      final members = [member(1, online: true), member(2, online: false)];
+      when(() => devices.devicesList).thenReturn(members);
+      current = state(grouped: true);
+      await mountAt(tester, const Size(876, 540));
+      await tester.tap(find.byKey(const ValueKey('room-cover-devices')));
+      await tester.pumpAndSettle();
+
+      AppListRow row(String id) => tester.widget<AppListRow>(
+        find.byKey(ValueKey('shading-group-device-$id')),
+      );
+      expect(row('cover-2').subtitle, 'Offline');
+      expect(row('cover-2').warning, isTrue);
+      // An online cover with no sample is Unknown, not a warning.
+      expect(row('cover-1').subtitle, 'Unknown');
+      expect(row('cover-1').warning, isFalse);
+      Toast.dismiss();
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('a grouped member tile follows its cover\'s reports', (
       tester,
     ) async {
@@ -392,6 +459,7 @@ void main() {
       when(() => cover.zoneIds).thenReturn(const []);
       when(() => cover.isOnline).thenReturn(true);
       when(() => cover.windowCoveringChannel).thenReturn(channel);
+      when(() => cover.windowCoveringChannels).thenReturn([channel]);
       when(() => channel.reportedPosition).thenReturn(20);
       when(() => cover.isWindowCoveringPercentage).thenReturn(20);
       when(() => devices.devicesList).thenReturn([cover]);
@@ -466,6 +534,19 @@ void main() {
           .widget<HeroCard>(find.byKey(const ValueKey('shading-hero')))
           .dimmed;
 
+      String? heroValue(WidgetTester tester) => tester
+          .widget<HeroCard>(find.byKey(const ValueKey('shading-hero')))
+          .value;
+
+      Finder inHero(Finder matching) => find.descendant(
+        of: find.byKey(const ValueKey('shading-hero')),
+        matching: matching,
+      );
+
+      final notConfirmed = find.byWidgetPredicate(
+        (w) => w is OutcomeIndicator && w.outcome == AppOutcome.notConfirmed,
+      );
+
       /// Closes the hero's role (Primary), its command still in flight.
       Future<Completer<CoversIntentResult?>> closeHero(
         WidgetTester tester,
@@ -512,10 +593,12 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('shading-open')));
         await tester.pump();
         expect(commands, hasLength(2));
+        expect(heroValue(tester), '100');
 
         commands[0].complete(null);
         await tester.pump();
         expect(heroPending(tester), isTrue);
+        expect(heroValue(tester), '100');
 
         commands[1].complete(null);
         await tester.pump();
@@ -546,7 +629,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
         await tester.pump();
         verify(
-          () => spaces.setRolePosition(roomId, CoversStateRole.primary, any()),
+          () => spaces.setRolePosition(roomId, CoversStateRole.primary, 30),
         ).called(1);
 
         // Blackout's own command is in flight when Primary's fails.
@@ -747,6 +830,9 @@ void main() {
           '0',
         );
         expect(tileValue(tester, 'blackout'), 'Closed');
+        // Until the toggle resolves, the hero says it is setting.
+        expect(heroPending(tester), isTrue);
+        expect(inHero(find.text('Setting')), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 6));
@@ -776,6 +862,132 @@ void main() {
         Toast.dismiss();
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('a refused tile command shows the reported position again '
+          'at once', (tester) async {
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
+        ).thenAnswer(
+          (_) async => CoversIntentResult(
+            success: false,
+            affectedDevices: 0,
+            failedDevices: 1,
+          ),
+        );
+        await mountAt(tester, const Size(876, 540));
+        final reported = tileValue(tester, 'blackout');
+
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('shading-role-blackout')),
+            matching: find.byType(DomainTileToggle),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(tileValue(tester, 'blackout'), reported);
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('a command whose intent replaces the previous one stays '
+          'pending until its own intent ends', (tester) async {
+        final intents = IntentsRepository();
+        locator.registerSingleton<IntentsRepository>(intents);
+        final requests = <CoversStateRole, IntentModel>{};
+        when(() => spaces.setRolePosition(roomId, any(), any())).thenAnswer((
+          call,
+        ) {
+          // As the spaces repository does: one local space intent per
+          // command, replacing the one before it.
+          requests[call.positionalArguments[1] as CoversStateRole] = intents
+              .createLocalSpaceIntent(
+                spaceId: roomId,
+                type: IntentType.spaceCoversRolePosition,
+                value: const <String, dynamic>{},
+                ttlMs: 35000,
+              );
+          return Completer<CoversIntentResult?>().future;
+        });
+        await mountAt(tester, const Size(876, 540));
+
+        // Primary's slider change goes out on the switch to Blackout, whose
+        // Close then replaces Primary's intent.
+        slide(tester, 0.3);
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-close')));
+        await tester.pump();
+
+        // Well past the settling window, Close is still in flight.
+        await tester.pump(const Duration(seconds: 3));
+        expect(inHero(find.text('Setting')), findsOneWidget);
+        expect(inHero(notConfirmed), findsNothing);
+
+        // Close's own intent ends and Blackout never reports it: the hero
+        // settles, then reads not confirmed.
+        intents.remove(requests[CoversStateRole.blackout]!.id);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pump();
+        expect(inHero(find.text('Setting')), findsNothing);
+        expect(inHero(notConfirmed), findsOneWidget);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+        intents.dispose();
+      });
+
+      testWidgets('Stop leaves no slider target for a mixed role to restore', (
+        tester,
+      ) async {
+        final cache = RoleControlStateRepository();
+        locator.registerSingleton<RoleControlStateRepository>(cache);
+        when(
+          () => spaces.setRolePosition(roomId, any(), any()),
+        ).thenAnswer((_) async => null);
+        when(() => spaces.stopCovers(roomId)).thenAnswer((_) async => null);
+        await mountAt(tester, const Size(876, 540));
+
+        slide(tester, 0.3);
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-stop')));
+        await tester.pump();
+
+        // Primary's covers then disagree.
+        current = CoversStateModel.fromJson({
+          'has_covers': true,
+          'devices_count': 2,
+          'average_position': 80,
+          'detected_mode': 'open',
+          'is_mode_from_intent': true,
+          'mode_confidence': 'exact',
+          'covers_by_role': {'primary': 1, 'blackout': 1},
+          'roles': {
+            'primary': {
+              'position': 60,
+              'devices_count': 1,
+              'is_position_mixed': true,
+            },
+            'blackout': {'position': 100, 'devices_count': 1},
+          },
+        }, spaceId: roomId);
+        for (final listener in List.of(listeners)) {
+          listener();
+        }
+        await tester.pump();
+        await tester.pump();
+        expect(heroValue(tester), isNot('30'));
+        expect(inHero(notConfirmed), findsNothing);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+        cache.dispose();
       });
     });
 

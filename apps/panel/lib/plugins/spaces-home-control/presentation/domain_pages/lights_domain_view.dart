@@ -266,6 +266,17 @@ class ColorPreset {
   });
 }
 
+/// A hero value's owner, taken when the user set it: the hero
+/// ([generation]), the value's command in its [slot] and the role's
+/// power-on in flight then ([powerOn]). A send that waits, or outlasts a
+/// role switch, still answers to this owner, not to the hero at send time.
+typedef _HeroValueOwner = ({
+  int generation,
+  String slot,
+  int command,
+  Future<bool>? powerOn,
+});
+
 /// Aggregated state of a light role for the hero card display.
 ///
 /// Built from device channel data in [_buildHeroState]. Represents the
@@ -1743,8 +1754,11 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     LightTargetRole effectiveRole,
   ) {
     final localizations = AppLocalizations.of(context)!;
-    // The toggle and the value read the same pending state.
+    // The toggle and the value read the same pending state. On the hero's
+    // role, the hero's own power request (a preset's power-on, Off) is the
+    // latest: a tile toggle there sets it too.
     final pendingOn =
+        (roleData.role == effectiveRole ? _heroPendingOnState : null) ??
         _roleTilePendingOnStates[roleData.role] ??
         _getRolePendingState(roleData.role);
     final isOn = pendingOn ?? roleData.hasLightsOn;
@@ -3424,12 +3438,13 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         );
         _saveHeroToCache(role, brightness: value);
         _heroBrightnessDebounceTimer?.cancel();
-        _heroBrightnessDebounceTimer = _debounceHeroSend('brightness', () {
+        _heroBrightnessDebounceTimer = _debounceHeroSend('brightness', (owner) {
           _isDraggingBrightness = false;
           _sendHeroValue(
             role,
+            owner,
             [LightingConstants.brightnessChannelId],
-            () => _heroSetBrightness(role, value.round()),
+            () => _heroSetBrightness(role, value.round(), owner),
           );
         });
         break;
@@ -3441,12 +3456,13 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         );
         _saveHeroToCache(role, temperature: value);
         _heroTemperatureDebounceTimer?.cancel();
-        _heroTemperatureDebounceTimer = _debounceHeroSend('temperature', () {
+        _heroTemperatureDebounceTimer = _debounceHeroSend('temperature', (owner) {
           _isDraggingColorTemp = false;
           _sendHeroValue(
             role,
+            owner,
             [LightingConstants.temperatureChannelId],
-            () => _heroSetColorTemp(role, value.round()),
+            () => _heroSetColorTemp(role, value.round(), owner),
           );
         });
         break;
@@ -3464,9 +3480,9 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         );
         _saveHeroToCache(role, hue: value, saturation: currentSat);
         _heroHueDebounceTimer?.cancel();
-        _heroHueDebounceTimer = _debounceHeroSend('color', () {
+        _heroHueDebounceTimer = _debounceHeroSend('color', (owner) {
           _isDraggingHue = false;
-          _sendHeroColor(role);
+          _sendHeroColor(role, owner);
         });
         break;
       case LightHeroCapability.saturation:
@@ -3483,9 +3499,9 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         );
         _saveHeroToCache(role, saturation: value, hue: currentHue);
         _heroHueDebounceTimer?.cancel();
-        _heroHueDebounceTimer = _debounceHeroSend('color', () {
+        _heroHueDebounceTimer = _debounceHeroSend('color', (owner) {
           _isDraggingHue = false;
-          _sendHeroColor(role);
+          _sendHeroColor(role, owner);
         });
         break;
       case LightHeroCapability.whiteChannel:
@@ -3496,12 +3512,13 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         );
         _saveHeroToCache(role, white: value);
         _heroWhiteDebounceTimer?.cancel();
-        _heroWhiteDebounceTimer = _debounceHeroSend('white', () {
+        _heroWhiteDebounceTimer = _debounceHeroSend('white', (owner) {
           _isDraggingWhite = false;
           _sendHeroValue(
             role,
+            owner,
             [LightingConstants.whiteChannelId],
-            () => _heroSetWhite(role, value.round()),
+            () => _heroSetWhite(role, value.round(), owner),
           );
         });
         break;
@@ -3516,12 +3533,23 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
 
   /// Starts the debounce of one hero value ([slot]: brightness,
   /// temperature, color or white). Until it ends, [_flushHeroSends] can
-  /// send the value at once.
-  Timer _debounceHeroSend(String slot, VoidCallback send) {
-    _heroSlotCommands[slot] = (_heroSlotCommands[slot] ?? 0) + 1;
+  /// send the value at once. [send] gets the value's owner, taken now: the
+  /// hero and slot command it was set under, and the power-on it waits for.
+  Timer _debounceHeroSend(
+    String slot,
+    void Function(_HeroValueOwner owner) send,
+  ) {
+    final command = (_heroSlotCommands[slot] ?? 0) + 1;
+    _heroSlotCommands[slot] = command;
+    final _HeroValueOwner owner = (
+      generation: _heroGeneration,
+      slot: slot,
+      command: command,
+      powerOn: _heroPowerOn,
+    );
     void run() {
       _heroPendingSends.remove(slot);
-      send();
+      send(owner);
     }
 
     _heroPendingSends[slot] = run;
@@ -3543,64 +3571,76 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
 
   /// Sends the hero colour, read from the control state now: a send that
   /// waits for a power-on must not read the state after a role switch.
-  void _sendHeroColor(LightTargetRole role) {
+  void _sendHeroColor(LightTargetRole role, _HeroValueOwner owner) {
     final (hue, saturation) = _heroColorFromState();
     _sendHeroValue(
       role,
+      owner,
       [LightingConstants.hueChannelId, LightingConstants.saturationChannelId],
-      () => _heroSetColor(role, hue, saturation),
+      () => _heroSetColor(role, hue, saturation, owner),
     );
   }
 
-  /// Runs [send] now, or once the hero role's in-flight power-on succeeds:
-  /// the role only reads on until then. Nothing is sent when that power-on
-  /// fails (the pending [channelIds] clear, unless the hero moved to another
-  /// role), when a newer adjustment of the same hero replaced this one, or
-  /// when a newer command for [role] came meanwhile, even after the hero
-  /// left [role] and came back.
+  /// Runs [send] now, or once the hero role's power-on succeeds: the one in
+  /// flight when the value was set ([owner]), even when it ended before
+  /// the debounce did, and one started since. The role only reads on until
+  /// then. Nothing is sent when a power-on fails (the pending [channelIds]
+  /// clear while [owner] still owns its slot), when a newer adjustment of
+  /// the same hero replaced this one, or when a newer command for [role]
+  /// came meanwhile, even after the hero left [role] and came back.
   Future<void> _sendHeroValue(
     LightTargetRole role,
+    _HeroValueOwner owner,
     List<String> channelIds,
     Future<void> Function() send,
   ) async {
-    final powerOn = _heroPowerOn;
-    if (powerOn == null) {
+    final queued = owner.powerOn;
+    final current = _heroPowerOn;
+    final powerOns = <Future<bool>>{
+      if (queued != null) queued,
+      if (current != null) current,
+    };
+    if (powerOns.isEmpty) {
       send();
       return;
     }
-    final generation = _heroGeneration;
     final adjustment = _heroAdjustment;
     final roleAdjustment = _roleAdjustments[role];
-    final accepted = await powerOn;
-    if (!mounted) return;
-    final sameHero = generation == _heroGeneration;
-    if (!accepted) {
-      if (sameHero && adjustment == _heroAdjustment) {
-        for (final channelId in channelIds) {
-          _heroControlStateService.setIdle(channelId);
+    for (final powerOn in powerOns) {
+      final accepted = await powerOn;
+      if (!mounted) return;
+      if (!accepted) {
+        if (_heroStillOwns(owner)) {
+          for (final channelId in channelIds) {
+            _heroControlStateService.setIdle(channelId);
+          }
+          setState(() {});
         }
-        setState(() {});
+        return;
       }
+    }
+    if (owner.generation == _heroGeneration && adjustment != _heroAdjustment) {
       return;
     }
-    if (sameHero && adjustment != _heroAdjustment) return;
     if (_roleAdjustments[role] != roleAdjustment) return;
     send();
   }
 
-  /// True while a request sent from [generation] with the [slot] value
-  /// [command] is still the hero's latest in that slot: only then may its
-  /// failure clear the slot's pending state.
-  bool _heroStillOwns(int generation, String slot, int? command) =>
-      generation == _heroGeneration && command == _heroSlotCommands[slot];
+  /// True while the hero value [owner] set is still the hero's latest in
+  /// its slot: only then may its failure clear the slot's pending state.
+  bool _heroStillOwns(_HeroValueOwner owner) =>
+      owner.generation == _heroGeneration &&
+      owner.command == _heroSlotCommands[owner.slot];
 
   /// Execute hero brightness API call with error handling.
-  Future<void> _heroSetBrightness(LightTargetRole role, int value) async {
+  Future<void> _heroSetBrightness(
+    LightTargetRole role,
+    int value,
+    _HeroValueOwner owner,
+  ) async {
     if (!mounted) return;
-    // A failure clears only the hero this value was sent from, and only
-    // while no newer value in its slot came.
-    final generation = _heroGeneration;
-    final command = _heroSlotCommands['brightness'];
+    // A failure clears only the hero this value was set on ([owner]), and
+    // only while no newer value in its slot came.
     final spacesService = _spacesService;
     final stateRole = mapTargetRoleToStateRole(role);
     if (spacesService == null || stateRole == null) return;
@@ -3613,22 +3653,24 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       if (!mounted) return;
       if (result == null) {
         Toast.showError(context, message: localizations.action_failed);
-        if (_heroStillOwns(generation, 'brightness', command)) _heroControlStateService.setIdle(LightingConstants.brightnessChannelId);
+        if (_heroStillOwns(owner)) _heroControlStateService.setIdle(LightingConstants.brightnessChannelId);
       }
     } catch (e) {
       if (!mounted) return;
       Toast.showError(context, message: localizations.action_failed);
-      if (_heroStillOwns(generation, 'brightness', command)) _heroControlStateService.setIdle(LightingConstants.brightnessChannelId);
+      if (_heroStillOwns(owner)) _heroControlStateService.setIdle(LightingConstants.brightnessChannelId);
     }
   }
 
   /// Execute hero color temp API call with error handling.
-  Future<void> _heroSetColorTemp(LightTargetRole role, int value) async {
+  Future<void> _heroSetColorTemp(
+    LightTargetRole role,
+    int value,
+    _HeroValueOwner owner,
+  ) async {
     if (!mounted) return;
-    // A failure clears only the hero this value was sent from, and only
-    // while no newer value in its slot came.
-    final generation = _heroGeneration;
-    final command = _heroSlotCommands['temperature'];
+    // A failure clears only the hero this value was set on ([owner]), and
+    // only while no newer value in its slot came.
     final spacesService = _spacesService;
     final stateRole = mapTargetRoleToStateRole(role);
     if (spacesService == null || stateRole == null) return;
@@ -3641,12 +3683,12 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       if (!mounted) return;
       if (result == null) {
         Toast.showError(context, message: localizations.action_failed);
-        if (_heroStillOwns(generation, 'temperature', command)) _heroControlStateService.setIdle(LightingConstants.temperatureChannelId);
+        if (_heroStillOwns(owner)) _heroControlStateService.setIdle(LightingConstants.temperatureChannelId);
       }
     } catch (e) {
       if (!mounted) return;
       Toast.showError(context, message: localizations.action_failed);
-      if (_heroStillOwns(generation, 'temperature', command)) _heroControlStateService.setIdle(LightingConstants.temperatureChannelId);
+      if (_heroStillOwns(owner)) _heroControlStateService.setIdle(LightingConstants.temperatureChannelId);
     }
   }
 
@@ -3676,12 +3718,15 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
 
   /// Execute hero color API call with error handling.
   /// [hue] 0-360, [saturation] 0.0-1.0. Always sends both as hex to backend.
-  Future<void> _heroSetColor(LightTargetRole role, double hue, double saturation) async {
+  Future<void> _heroSetColor(
+    LightTargetRole role,
+    double hue,
+    double saturation,
+    _HeroValueOwner owner,
+  ) async {
     if (!mounted) return;
-    // A failure clears only the hero this value was sent from, and only
-    // while no newer value in its slot came.
-    final generation = _heroGeneration;
-    final command = _heroSlotCommands['color'];
+    // A failure clears only the hero this value was set on ([owner]), and
+    // only while no newer value in its slot came.
     final spacesService = _spacesService;
     final stateRole = mapTargetRoleToStateRole(role);
     if (spacesService == null || stateRole == null) return;
@@ -3698,24 +3743,26 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       if (!mounted) return;
       if (result == null) {
         Toast.showError(context, message: localizations.action_failed);
-        if (_heroStillOwns(generation, 'color', command)) _heroControlStateService.setIdle(LightingConstants.hueChannelId);
-        if (_heroStillOwns(generation, 'color', command)) _heroControlStateService.setIdle(LightingConstants.saturationChannelId);
+        if (_heroStillOwns(owner)) _heroControlStateService.setIdle(LightingConstants.hueChannelId);
+        if (_heroStillOwns(owner)) _heroControlStateService.setIdle(LightingConstants.saturationChannelId);
       }
     } catch (e) {
       if (!mounted) return;
       Toast.showError(context, message: localizations.action_failed);
-      if (_heroStillOwns(generation, 'color', command)) _heroControlStateService.setIdle(LightingConstants.hueChannelId);
-      if (_heroStillOwns(generation, 'color', command)) _heroControlStateService.setIdle(LightingConstants.saturationChannelId);
+      if (_heroStillOwns(owner)) _heroControlStateService.setIdle(LightingConstants.hueChannelId);
+      if (_heroStillOwns(owner)) _heroControlStateService.setIdle(LightingConstants.saturationChannelId);
     }
   }
 
   /// Execute hero white channel API call with error handling.
-  Future<void> _heroSetWhite(LightTargetRole role, int value) async {
+  Future<void> _heroSetWhite(
+    LightTargetRole role,
+    int value,
+    _HeroValueOwner owner,
+  ) async {
     if (!mounted) return;
-    // A failure clears only the hero this value was sent from, and only
-    // while no newer value in its slot came.
-    final generation = _heroGeneration;
-    final command = _heroSlotCommands['white'];
+    // A failure clears only the hero this value was set on ([owner]), and
+    // only while no newer value in its slot came.
     final spacesService = _spacesService;
     final stateRole = mapTargetRoleToStateRole(role);
     if (spacesService == null || stateRole == null) return;
@@ -3728,12 +3775,12 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       if (!mounted) return;
       if (result == null) {
         Toast.showError(context, message: localizations.action_failed);
-        if (_heroStillOwns(generation, 'white', command)) _heroControlStateService.setIdle(LightingConstants.whiteChannelId);
+        if (_heroStillOwns(owner)) _heroControlStateService.setIdle(LightingConstants.whiteChannelId);
       }
     } catch (e) {
       if (!mounted) return;
       Toast.showError(context, message: localizations.action_failed);
-      if (_heroStillOwns(generation, 'white', command)) _heroControlStateService.setIdle(LightingConstants.whiteChannelId);
+      if (_heroStillOwns(owner)) _heroControlStateService.setIdle(LightingConstants.whiteChannelId);
     }
   }
 

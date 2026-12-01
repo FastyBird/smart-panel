@@ -205,6 +205,9 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   bool _heroWasSpaceLocked = false;
   bool _modeWasLocked = false;
 
+  /// Whether a read of the intent lock waits for the repository's change.
+  bool _intentCheckScheduled = false;
+
   /// Tracks whether the user has changed a role position since the last mode
   /// intent. When true, the mode is considered overridden even if the backend
   /// still reports [isModeFromIntent] = true.
@@ -349,6 +352,20 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   }
 
   void _onIntentChanged() {
+    if (!mounted || _intentCheckScheduled) return;
+    // A new command replaces the space's previous local intent: the
+    // repository removes that one and notifies before it indexes the new
+    // one. Read the lock once the change is done, so that gap does not read
+    // as the new command's completion.
+    _intentCheckScheduled = true;
+    scheduleMicrotask(() {
+      _intentCheckScheduled = false;
+      _checkIntentUnlock();
+    });
+  }
+
+  /// A space intent ended: the pending mode and hero position settle.
+  void _checkIntentUnlock() {
     if (!mounted) return;
     final intentsRepo = _intentsRepository;
     if (intentsRepo == null) return;
@@ -1091,11 +1108,14 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   // [HeroCard.slots]: the role badge (opens the role's covers), the position,
   // its state line, the position slider and Open, Stop and Close.
 
-  ControlState get _positionControlState {
+  /// The hero position's feedback state for [role]. A tile toggle of [role]
+  /// still settling reads as setting too: the hero shows its target.
+  ControlState _positionControlState(CoversTargetRole role) {
     if (_heroControlStateService.isMixed(ShadingConstants.positionChannelId)) {
       return ControlState.unconfirmed;
     }
-    if (_heroControlStateService.isLocked(ShadingConstants.positionChannelId)) {
+    if (_heroControlStateService.isLocked(ShadingConstants.positionChannelId) ||
+        _roleTilePendingPositions.containsKey(role)) {
       return ControlState.pending;
     }
 
@@ -1109,7 +1129,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   ) {
     final localizations = AppLocalizations.of(context)!;
     final position = _getRolePosition(roleData, roleData.role);
-    final controlState = _positionControlState;
+    final controlState = _positionControlState(roleData.role);
     void showDevices() => _showShadingDevicesSheet(
       role: roleData.role,
       roleTargets: roleData.targets,
@@ -1399,10 +1419,13 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   // [_setRolePosition], [_stopCovers], [_setCoversMode] call SpacesService;
   // [_showActionFailed] shows toast and optionally clears pending position.
 
-  void _showActionFailed({bool clearHeroPosition = false}) {
+  void _showActionFailed({
+    bool clearHeroPosition = false,
+    bool toast = true,
+  }) {
     if (!mounted) return;
     final localizations = AppLocalizations.of(context)!;
-    Toast.showError(context, message: localizations.action_failed);
+    if (toast) Toast.showError(context, message: localizations.action_failed);
     if (clearHeroPosition) {
       _heroControlStateService.setIdle(ShadingConstants.positionChannelId);
       setState(() {});
@@ -1415,20 +1438,22 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       ShadingConstants.positionChannelId,
       position.toDouble(),
     );
-    _roleControlStateRepository?.set(
-      _heroCacheKey(role),
-      position: position.toDouble(),
-    );
-    _modeOverriddenByManualChange = true;
-    _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
     // The change owns the hero, and the role's tile, from now, through its
     // debounce.
     _supersedeTilePosition(role);
     final command = ++_heroCommand;
+    // Only a sent change is cached and overrides the mode: Stop can still
+    // drop it, and a mixed role must not restore it.
     void send() {
       _heroPositionDebounceTimer = null;
       _flushHeroPosition = null;
       _isDragging = false;
+      _roleControlStateRepository?.set(
+        _heroCacheKey(role),
+        position: position.toDouble(),
+      );
+      _modeOverriddenByManualChange = true;
+      _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
       _setRolePosition(role, position, heroCommand: command);
     }
 
@@ -1519,13 +1544,24 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         position,
       );
 
-      if (mounted) {
-        IntentResultHandler.showOfflineAlertIfNeededForCovers(context, result);
-      }
+      final alerted =
+          mounted &&
+          IntentResultHandler.showOfflineAlertIfNeededForCovers(
+            context,
+            result,
+          );
+      // A result can report that no cover took the command. A partial
+      // success still moves the covers that answered.
+      final refused =
+          result == null || (!result.success && result.affectedDevices == 0);
 
-      if (result == null && mounted) {
+      if (refused && mounted) {
         _clearTilePosition(role, tileCommand);
-        _showActionFailed(clearHeroPosition: heroStillOurs());
+        // The offline alert already explains a command nobody answered.
+        _showActionFailed(
+          clearHeroPosition: heroStillOurs(),
+          toast: !alerted,
+        );
       }
 
       _sheetNotifier.value++;
@@ -1899,10 +1935,13 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   // --------------------------------------------------------------------------
 
   /// The room's covers when they form a group.
-  /// A cover's reported position: null while it is offline or has not
-  /// reported one, so a missing reading never reads as a closed 0 %.
+  /// A cover's reported position: null while it is offline, has no
+  /// covering channel or has not reported one, so a missing reading never
+  /// reads as a closed 0 %.
   static int? _reportedPosition(WindowCoveringDeviceView device) =>
-      device.isOnline ? device.windowCoveringChannel.reportedPosition : null;
+      device.isOnline
+          ? device.windowCoveringChannels.firstOrNull?.reportedPosition
+          : null;
 
   List<WindowCoveringDeviceView> _groupCoverDevices() =>
       _devicesService?.devicesList
@@ -1924,9 +1963,13 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
 
       final position = _reportedPosition(device);
 
+      // An offline cover takes the warning treatment of its tile.
       return AppListRow(
         key: ValueKey('shading-group-device-${device.id}'),
-        icon: MdiIcons.blindsHorizontal,
+        icon: device.isOnline
+            ? MdiIcons.blindsHorizontal
+            : MdiIcons.alertOutline,
+        warning: !device.isOnline,
         title: device.name,
         subtitle: !device.isOnline
             ? localizations.device_status_offline

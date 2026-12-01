@@ -2028,11 +2028,13 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   // there are several), the target, "Now 21.4° · Heating", the target slider
   // and minus and plus.
 
-  /// The setpoint's feedback state.
+  /// The setpoint's feedback state. A mode command that timed out unconfirmed
+  /// reads as not confirmed too: [isLocked] also covers the mixed state.
   ControlState get _setpointControlState {
     if (_controlStateService.isMixed(
-      _ClimateControlConstants.setpointChannelId,
-    )) {
+          _ClimateControlConstants.setpointChannelId,
+        ) ||
+        _controlStateService.isMixed(_ClimateControlConstants.modeChannelId)) {
       return ControlState.unconfirmed;
     }
     if (_controlStateService.isLocked(

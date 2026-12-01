@@ -636,9 +636,8 @@ void main() {
               captureAny(),
             ),
           ).captured;
-          // Only the slider's value, not Warm's 2700 K.
-          expect(sent, hasLength(1));
-          expect(sent.single, greaterThan(2700));
+          // Only the slider's value (0.9 of 2700-6500 K), not Warm's 2700 K.
+          expect(sent, [6120]);
         } else {
           verifyNever(() => spaces.setRoleColorTemp(_room, any(), any()));
         }
@@ -646,6 +645,46 @@ void main() {
         await unmount(tester);
       });
     }
+
+    testWidgets('a slider change sends nothing when the power-on it waits '
+        'for fails before its debounce ends', (tester) async {
+      tunableWhite();
+      final powerOn = Completer<LightingIntentResult?>();
+      when(
+        () => spaces.turnRoleOn(_room, any()),
+      ).thenAnswer((_) => powerOn.future);
+      when(
+        () => spaces.setRoleColorTemp(_room, any(), any()),
+      ).thenAnswer((_) async => accepted());
+      await ambientTemperature(tester);
+
+      await tapInHero(tester, 'Warm');
+      await tester.pump();
+      tester
+          .widget<AppSlider>(find.byKey(const ValueKey('lights-hero-slider')))
+          .onChanged!(0.9);
+      await tester.pump();
+      // The power-on is refused while the slider's value still debounces.
+      powerOn.complete(
+        LightingIntentResult(
+          success: false,
+          affectedDevices: 0,
+          failedDevices: 1,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      verifyNever(() => spaces.setRoleColorTemp(_room, any(), any()));
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('lights-hero')),
+          matching: find.text('Setting'),
+        ),
+        findsNothing,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await unmount(tester);
+    });
 
     testWidgets('toggling the hero role\'s tile off drops a preset still '
         'waiting for power-on', (tester) async {
@@ -668,16 +707,17 @@ void main() {
         matching: find.byType(DomainTileToggle),
       );
 
-      // Warm waits for its power-on; the tile then turns Ambient on and off.
+      // Warm waits for its power-on; the tile reads on with the hero, so
+      // one tap turns Ambient off.
       await tapInHero(tester, 'Warm');
       await tester.pump();
-      await tester.tap(toggle);
-      await tester.pump();
+      expect(tester.widget<DomainTileToggle>(toggle).on, isTrue);
       await tester.tap(toggle);
       await tester.pump();
       verify(
         () => spaces.turnRoleOff(_room, LightingStateRole.ambient),
       ).called(1);
+      expect(powerOns, hasLength(1));
 
       for (final request in powerOns) {
         request.complete(accepted());
@@ -889,7 +929,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('lights-role-main')));
       await tester.pumpAndSettle();
 
-      powerOn.complete(null);
+      // The power-on succeeds, but too late for Warm.
+      powerOn.complete(accepted());
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 2));
       // The late preset neither sets Main's hero pending nor fires for
@@ -1009,6 +1050,61 @@ void main() {
           ),
         ).captured;
         expect(sent, [6500]);
+        await tester.pump(const Duration(seconds: 5));
+        await unmount(tester);
+      });
+
+      testWidgets('a flushed value that waited for its power-on leaves the '
+          'new role\'s pending value alone when it fails', (tester) async {
+        tunableWhite();
+        final powerOn = Completer<LightingIntentResult?>();
+        when(
+          () => spaces.turnRoleOn(_room, any()),
+        ).thenAnswer((_) => powerOn.future);
+        when(
+          () =>
+              spaces.setRoleColorTemp(_room, LightingStateRole.ambient, any()),
+        ).thenAnswer((_) async => null);
+        final mainTemperature = Completer<LightingIntentResult?>();
+        when(
+          () => spaces.setRoleColorTemp(_room, LightingStateRole.main, any()),
+        ).thenAnswer((_) => mainTemperature.future);
+        await ambientTemperature(tester);
+        final slider = find.byKey(const ValueKey('lights-hero-slider'));
+        final setting = find.descendant(
+          of: find.byKey(const ValueKey('lights-hero')),
+          matching: find.text('Setting'),
+        );
+
+        // Ambient's slider value waits behind Warm's power-on, and still
+        // goes to Ambient when the user moves to Main.
+        await tapInHero(tester, 'Warm');
+        await tester.pump();
+        tester.widget<AppSlider>(slider).onChanged!(0.9);
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('lights-role-main')));
+        await tester.pumpAndSettle();
+
+        // Main's own temperature is in flight.
+        await showTemperature(tester);
+        tester.widget<AppSlider>(slider).onChanged!(0.2);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        verify(
+          () => spaces.setRoleColorTemp(_room, LightingStateRole.main, any()),
+        ).called(1);
+        expect(setting, findsOneWidget);
+
+        // Ambient powers on, and its temperature is refused.
+        powerOn.complete(accepted());
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        verify(
+          () => spaces.setRoleColorTemp(_room, LightingStateRole.ambient, 6120),
+        ).called(1);
+        expect(setting, findsOneWidget);
+
+        mainTemperature.complete(accepted());
         await tester.pump(const Duration(seconds: 5));
         await unmount(tester);
       });

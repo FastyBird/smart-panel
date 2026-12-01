@@ -10,6 +10,7 @@ import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_switch.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/core/widgets/universal_tile.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -28,6 +29,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.d
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/on.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/climate_state/climate_state.dart'
     as climate_state;
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/climate_targets/climate_target.dart';
@@ -58,6 +60,8 @@ class _OnProp extends Mock implements OnChannelPropertyView {}
 class _Socket extends Mock implements SocketService {}
 
 class _ThermostatView extends Mock implements ThermostatDeviceView {}
+
+class _Intents extends Mock implements IntentsRepository {}
 
 const _room = '00000000-0000-4000-8000-000000000001';
 const _thermostat = '00000000-0000-4000-8000-000000000050';
@@ -563,6 +567,64 @@ void main() {
     await unmount(tester);
     await tester.pump(const Duration(seconds: 6));
     overlays.dispose();
+  });
+
+  testWidgets('a mode command the thermostat never confirms reads Not '
+      'confirmed, not Setting', (tester) async {
+    registerFallbackValue(climate_state.ClimateMode.off);
+    final intents = _Intents();
+    VoidCallback? onIntent;
+    when(() => intents.addListener(any())).thenAnswer((invocation) {
+      onIntent = invocation.positionalArguments.first as VoidCallback;
+    });
+    when(() => intents.removeListener(any())).thenReturn(null);
+    when(() => intents.isSpaceLocked(any())).thenReturn(false);
+    locator.registerSingleton<IntentsRepository>(intents);
+    when(
+      () => spaces.setClimateMode(_room, any()),
+    ).thenAnswer((_) async => null);
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (context) =>
+              Material(child: modes.config!.popupBuilder(context, () {})),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Off'));
+    await tester.pump();
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    final hero = find.byKey(const ValueKey('climate-hero'));
+    expect(
+      find.descendant(of: hero, matching: find.text('Setting')),
+      findsOneWidget,
+    );
+
+    // The intent completes, but the thermostat still reports heat through
+    // the whole settling window.
+    onIntent!();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(
+      find.descendant(of: hero, matching: find.text('Setting')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: hero,
+        matching: find.byWidgetPredicate(
+          (w) => w is OutcomeIndicator && w.outcome == AppOutcome.notConfirmed,
+        ),
+      ),
+      findsOneWidget,
+    );
+    await unmount(tester);
   });
 
   testWidgets('other boards tile the sensors and need no header button', (
