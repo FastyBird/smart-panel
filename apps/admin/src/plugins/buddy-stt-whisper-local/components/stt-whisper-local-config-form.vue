@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,43 +7,40 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('buddySttWhisperLocalPlugin.headings.aboutSettings')"
 			:description="t('buddySttWhisperLocalPlugin.texts.aboutSettings')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('buddySttWhisperLocalPlugin.fields.config.model.title')"
-			prop="model"
-			class="mt-3"
 		>
-			<el-input
-				v-model="model.model"
-				:placeholder="t('buddySttWhisperLocalPlugin.fields.config.model.placeholder')"
-				name="model"
-				clearable
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('buddySttWhisperLocalPlugin.fields.config.model.description') }}
-			</div>
-		</el-form-item>
+			<el-form-item
+				:label="t('buddySttWhisperLocalPlugin.fields.config.model.title')"
+				prop="model"
+			>
+				<el-input
+					v-model="model.model"
+					:placeholder="t('buddySttWhisperLocalPlugin.fields.config.model.placeholder')"
+					name="model"
+					clearable
+				/>
+				<div class="text-help mt-1">
+					{{ t('buddySttWhisperLocalPlugin.fields.config.model.description') }}
+				</div>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('buddySttWhisperLocalPlugin.fields.config.language.title')"
-			prop="language"
-		>
-			<el-input
-				v-model="model.language"
-				:placeholder="t('buddySttWhisperLocalPlugin.fields.config.language.placeholder')"
-				name="language"
-				clearable
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('buddySttWhisperLocalPlugin.fields.config.language.description') }}
-			</div>
-		</el-form-item>
+			<el-form-item
+				:label="t('buddySttWhisperLocalPlugin.fields.config.language.title')"
+				prop="language"
+			>
+				<el-input
+					v-model="model.language"
+					:placeholder="t('buddySttWhisperLocalPlugin.fields.config.language.placeholder')"
+					name="language"
+					clearable
+				/>
+				<div class="text-help mt-1">
+					{{ t('buddySttWhisperLocalPlugin.fields.config.language.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -50,8 +48,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { ISttWhisperLocalConfigEditForm } from '../schemas/config.types';
 

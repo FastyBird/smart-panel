@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,53 +7,54 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('buddyElevenlabsPlugin.headings.aboutApiSettings')"
 			:description="t('buddyElevenlabsPlugin.texts.aboutApiSettings')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('buddyElevenlabsPlugin.fields.config.apiKey.title')"
-			prop="apiKey"
-			class="mt-3"
 		>
-			<config-secret-input
-				v-model="model.apiKey"
-				:configured="model.apiKeyConfigured"
-				:placeholder="t('buddyElevenlabsPlugin.fields.config.apiKey.placeholder')"
-				name="apiKey"
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('buddyElevenlabsPlugin.fields.config.apiKey.description') }}
-			</div>
-		</el-form-item>
+			<el-form-item
+				:label="t('buddyElevenlabsPlugin.fields.config.apiKey.title')"
+				prop="apiKey"
+			>
+				<secret-input
+					ref="apiKeyInput"
+					v-model="model.apiKey"
+					:saved-hint="model.apiKeyConfigured ? '' : null"
+					:placeholder="t('buddyElevenlabsPlugin.fields.config.apiKey.placeholder')"
+					name="apiKey"
+					:disabled="formResult === FormResult.WORKING"
+					removable
+				/>
+				<div class="text-help mt-1">
+					{{ t('buddyElevenlabsPlugin.fields.config.apiKey.description') }}
+				</div>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('buddyElevenlabsPlugin.fields.config.voiceId.title')"
-			prop="voiceId"
-		>
-			<el-input
-				v-model="model.voiceId"
-				:placeholder="t('buddyElevenlabsPlugin.fields.config.voiceId.placeholder')"
-				name="voiceId"
-				clearable
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('buddyElevenlabsPlugin.fields.config.voiceId.description') }}
-			</div>
-		</el-form-item>
+			<el-form-item
+				:label="t('buddyElevenlabsPlugin.fields.config.voiceId.title')"
+				prop="voiceId"
+			>
+				<el-input
+					v-model="model.voiceId"
+					:placeholder="t('buddyElevenlabsPlugin.fields.config.voiceId.placeholder')"
+					name="voiceId"
+					clearable
+				/>
+				<div class="text-help mt-1">
+					{{ t('buddyElevenlabsPlugin.fields.config.voiceId.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
 <script setup lang="ts">
-import { reactive, watch } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
 
-import { ConfigSecretInput, FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
+import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
+import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { IElevenlabsConfigEditForm } from '../schemas/config.types';
 
 import type { IElevenlabsConfigFormProps } from './elevenlabs-config-form.types';
@@ -85,11 +87,17 @@ const { formEl, model, formChanged, submit, formResult } = useConfigPluginEditFo
 	},
 });
 
+const apiKeyInput = ref<SecretInputExpose | null>(null);
+
 const rules = reactive<FormRules<IElevenlabsConfigEditForm>>({});
 
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
+		if (val === FormResult.OK) {
+			apiKeyInput.value?.reset();
+		}
+
 		emit('update:remote-form-result', val);
 	}
 );
@@ -113,6 +121,8 @@ watch(
 		emit('update:remote-form-reset', false);
 
 		if (val) {
+			apiKeyInput.value?.reset();
+
 			if (!formEl.value) return;
 
 			formEl.value.resetFields();
