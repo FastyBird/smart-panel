@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,34 +7,22 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
-			:title="t('devicesReTerminalPlugin.headings.aboutPluginStatus')"
-			:description="t('devicesReTerminalPlugin.texts.aboutPluginStatus')"
-			:closable="false"
-		/>
-
-		<hr class="mt-3" />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('devicesReTerminalPlugin.headings.aboutPolling')"
 			:description="t('devicesReTerminalPlugin.texts.aboutPolling')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('devicesReTerminalPlugin.fields.config.polling.interval.title')"
-			prop="polling.interval"
-			class="mt-3"
 		>
-			<el-input-number
-				v-model="model.polling.interval"
-				:min="1000"
-				:step="1000"
-				name="polling.interval"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesReTerminalPlugin.fields.config.polling.interval.title')"
+				prop="polling.interval"
+			>
+				<el-input-number
+					v-model="model.polling.interval"
+					:min="1000"
+					:step="1000"
+					name="polling.interval"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -41,8 +30,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInputNumber, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInputNumber, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { IReTerminalConfigEditForm } from '../schemas/config.types';
 

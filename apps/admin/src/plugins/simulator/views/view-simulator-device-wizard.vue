@@ -65,7 +65,7 @@
 				</el-select>
 			</el-form-item>
 
-			<div class="grid grid-cols-1 md:grid-cols-2 gap-x-4">
+			<div class="grid grid-cols-1 tp:grid-cols-2 gap-x-4">
 				<el-form-item
 					:error="validation.error('namePrefix')"
 					:label="t('simulatorPlugin.wizard.fields.namePrefix')"
@@ -112,7 +112,7 @@
 						:value="room.value"
 					/>
 				</el-select>
-				<div class="text-xs text-gray-500 mt-1">{{ t('devicesModule.fields.devices.room.hint') }}</div>
+				<div class="text-help mt-1">{{ t('devicesModule.fields.devices.room.hint') }}</div>
 			</el-form-item>
 
 			<el-form-item :label="t('simulatorPlugin.wizard.fields.structure')">

@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,144 +7,117 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
-			:title="t('devicesWledPlugin.headings.aboutPluginStatus')"
-			:description="t('devicesWledPlugin.texts.aboutPluginStatus')"
-			:closable="false"
-		/>
-
-		<hr class="mt-3" />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('devicesWledPlugin.headings.aboutMdns')"
 			:description="t('devicesWledPlugin.texts.aboutMdns')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('devicesWledPlugin.fields.config.mdns.enabled.title')"
-			prop="mdns.enabled"
-			class="mt-3"
-			label-position="left"
 		>
-			<el-switch
-				v-model="model.mdns.enabled"
-				name="mdnsEnabled"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesWledPlugin.fields.config.mdns.enabled.title')"
+				prop="mdns.enabled"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.mdns.enabled"
+					name="mdnsEnabled"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('devicesWledPlugin.fields.config.mdns.interface.title')"
-			prop="mdns.interface"
-		>
-			<el-input
-				v-model="model.mdns.interface"
-				:placeholder="t('devicesWledPlugin.fields.config.mdns.interface.placeholder')"
-				name="mdnsInterface"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesWledPlugin.fields.config.mdns.interface.title')"
+				prop="mdns.interface"
+			>
+				<el-input
+					v-model="model.mdns.interface"
+					:placeholder="t('devicesWledPlugin.fields.config.mdns.interface.placeholder')"
+					name="mdnsInterface"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('devicesWledPlugin.fields.config.mdns.autoAdd.title')"
-			prop="mdns.autoAdd"
-			label-position="left"
-		>
-			<el-switch
-				v-model="model.mdns.autoAdd"
-				name="mdnsAutoAdd"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesWledPlugin.fields.config.mdns.autoAdd.title')"
+				prop="mdns.autoAdd"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.mdns.autoAdd"
+					name="mdnsAutoAdd"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 
-		<hr />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('devicesWledPlugin.headings.aboutWebsocket')"
 			:description="t('devicesWledPlugin.texts.aboutWebsocket')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('devicesWledPlugin.fields.config.websocket.enabled.title')"
-			prop="websocket.enabled"
-			class="mt-3"
-			label-position="left"
 		>
-			<el-switch
-				v-model="model.websocket.enabled"
-				name="websocketEnabled"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesWledPlugin.fields.config.websocket.enabled.title')"
+				prop="websocket.enabled"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.websocket.enabled"
+					name="websocketEnabled"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('devicesWledPlugin.fields.config.websocket.reconnectInterval.title')"
-			prop="websocket.reconnectInterval"
-		>
-			<el-input-number
-				v-model="model.websocket.reconnectInterval"
-				:min="1000"
-				:step="1000"
-				name="websocket.reconnectInterval"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesWledPlugin.fields.config.websocket.reconnectInterval.title')"
+				prop="websocket.reconnectInterval"
+			>
+				<el-input-number
+					v-model="model.websocket.reconnectInterval"
+					:min="1000"
+					:step="1000"
+					name="websocket.reconnectInterval"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 
-		<hr />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('devicesWledPlugin.headings.aboutPolling')"
 			:description="t('devicesWledPlugin.texts.aboutPolling')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('devicesWledPlugin.fields.config.polling.interval.title')"
-			prop="polling.interval"
-			class="mt-3"
 		>
-			<el-input-number
-				v-model="model.polling.interval"
-				:min="1000"
-				:step="1000"
-				name="polling.interval"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesWledPlugin.fields.config.polling.interval.title')"
+				prop="polling.interval"
+			>
+				<el-input-number
+					v-model="model.polling.interval"
+					:min="1000"
+					:step="1000"
+					name="polling.interval"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 
-		<hr />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('devicesWledPlugin.headings.aboutTimeouts')"
 			:description="t('devicesWledPlugin.texts.aboutTimeouts')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('devicesWledPlugin.fields.config.timeouts.connectionTimeout.title')"
-			prop="timeouts.connectionTimeout"
-			class="mt-3"
 		>
-			<el-input-number
-				v-model="model.timeouts.connectionTimeout"
-				:min="1000"
-				:step="1000"
-				name="timeouts.connectionTimeout"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesWledPlugin.fields.config.timeouts.connectionTimeout.title')"
+				prop="timeouts.connectionTimeout"
+			>
+				<el-input-number
+					v-model="model.timeouts.connectionTimeout"
+					:min="1000"
+					:step="1000"
+					name="timeouts.connectionTimeout"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('devicesWledPlugin.fields.config.timeouts.commandDebounce.title')"
-			prop="timeouts.commandDebounce"
-		>
-			<el-input-number
-				v-model="model.timeouts.commandDebounce"
-				:min="0"
-				:step="100"
-				name="timeouts.commandDebounce"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesWledPlugin.fields.config.timeouts.commandDebounce.title')"
+				prop="timeouts.commandDebounce"
+			>
+				<el-input-number
+					v-model="model.timeouts.commandDebounce"
+					:min="0"
+					:step="100"
+					name="timeouts.commandDebounce"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -151,8 +125,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, ElInputNumber, ElSwitch, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, ElInputNumber, ElSwitch, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { IWledConfigEditForm } from '../schemas/config.types';
 

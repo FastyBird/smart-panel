@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,98 +7,81 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
-			:title="t('simulatorPlugin.headings.aboutPluginStatus')"
-			:description="t('simulatorPlugin.texts.aboutPluginStatus')"
-			:closable="false"
-		/>
-
-		<hr class="mt-3" />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('simulatorPlugin.headings.aboutSimulation')"
 			:description="t('simulatorPlugin.texts.aboutSimulation')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('simulatorPlugin.fields.config.updateOnStart.title')"
-			prop="updateOnStart"
-			class="mt-3"
-			label-position="left"
 		>
-			<el-switch
-				v-model="model.updateOnStart"
-				name="updateOnStart"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('simulatorPlugin.fields.config.updateOnStart.title')"
+				prop="updateOnStart"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.updateOnStart"
+					name="updateOnStart"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('simulatorPlugin.fields.config.simulationInterval.title')"
-			prop="simulationInterval"
-		>
-			<el-input-number
-				v-model="model.simulationInterval"
-				:min="0"
-				:max="3600000"
-				:step="1000"
-				name="simulationInterval"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('simulatorPlugin.fields.config.simulationInterval.title')"
+				prop="simulationInterval"
+			>
+				<el-input-number
+					v-model="model.simulationInterval"
+					:min="0"
+					:max="3600000"
+					:step="1000"
+					name="simulationInterval"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 
-		<hr />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('simulatorPlugin.headings.aboutEnvironment')"
 			:description="t('simulatorPlugin.texts.aboutEnvironment')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('simulatorPlugin.fields.config.latitude.title')"
-			prop="latitude"
-			class="mt-3"
 		>
-			<el-input-number
-				v-model="model.latitude"
-				:min="-90"
-				:max="90"
-				:step="0.1"
-				name="latitude"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('simulatorPlugin.fields.config.smoothTransitions.title')"
-			prop="smoothTransitions"
-			label-position="left"
-		>
-			<el-switch
-				v-model="model.smoothTransitions"
-				name="smoothTransitions"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('simulatorPlugin.fields.config.connectionStateOnStart.title')"
-			prop="connectionStateOnStart"
-		>
-			<el-select
-				v-model="model.connectionStateOnStart"
-				name="connectionStateOnStart"
-				:placeholder="t('simulatorPlugin.fields.config.connectionStateOnStart.placeholder')"
+			<el-form-item
+				:label="t('simulatorPlugin.fields.config.latitude.title')"
+				prop="latitude"
 			>
-				<el-option
-					v-for="state in connectionStates"
-					:key="state.value"
-					:label="state.label"
-					:value="state.value"
+				<el-input-number
+					v-model="model.latitude"
+					:min="-90"
+					:max="90"
+					:step="0.1"
+					name="latitude"
 				/>
-			</el-select>
-		</el-form-item>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('simulatorPlugin.fields.config.smoothTransitions.title')"
+				prop="smoothTransitions"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.smoothTransitions"
+					name="smoothTransitions"
+				/>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('simulatorPlugin.fields.config.connectionStateOnStart.title')"
+				prop="connectionStateOnStart"
+			>
+				<el-select
+					v-model="model.connectionStateOnStart"
+					name="connectionStateOnStart"
+					:placeholder="t('simulatorPlugin.fields.config.connectionStateOnStart.placeholder')"
+				>
+					<el-option
+						v-for="state in connectionStates"
+						:key="state.value"
+						:label="state.label"
+						:value="state.value"
+					/>
+				</el-select>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -105,8 +89,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInputNumber, ElSelect, ElOption, ElSwitch, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInputNumber, ElSelect, ElOption, ElSwitch, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { ISimulatorConfigEditForm } from '../schemas/config.types';
 import { SIMULATOR_CONNECTION_STATES } from '../simulator.constants';

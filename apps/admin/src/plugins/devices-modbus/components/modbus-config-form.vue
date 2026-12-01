@@ -1,23 +1,19 @@
 <template>
-	<div>
-		<el-form
-			ref="formEl"
-			:model="model"
-			:rules="rules"
-			label-position="top"
-			status-icon
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
+	<el-form
+		ref="formEl"
+		:model="model"
+		:rules="rules"
+		label-position="top"
+		status-icon
+	>
+		<plugin-form-section
+			:title="t('devicesModbusPlugin.config.about.title')"
+			:description="t('devicesModbusPlugin.config.about.text')"
 		>
-			<el-alert
-				type="info"
-				:title="t('devicesModbusPlugin.config.about.title')"
-				:description="t('devicesModbusPlugin.config.about.text')"
-				:closable="false"
-			/>
-
 			<el-form-item
 				:label="t('devicesModbusPlugin.config.defaultConnectTimeoutMs.title')"
 				prop="defaultConnectTimeoutMs"
-				class="mt-3"
 			>
 				<el-input-number
 					v-model="model.defaultConnectTimeoutMs"
@@ -62,12 +58,15 @@
 			>
 				{{ t('devicesModbusPlugin.config.manageEndpoints') }}
 			</el-button>
-		</el-form>
+		</plugin-form-section>
 
-		<hr class="my-4" />
-
-		<modbus-templates-catalog />
-	</div>
+		<plugin-form-section
+			:title="t('devicesModbusPlugin.catalog.heading')"
+			:description="t('devicesModbusPlugin.catalog.description')"
+		>
+			<modbus-templates-catalog />
+		</plugin-form-section>
+	</el-form>
 </template>
 
 <script setup lang="ts">
@@ -75,9 +74,9 @@ import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
-import { ElAlert, ElButton, ElForm, ElFormItem, ElInputNumber, ElMessageBox, type FormRules } from 'element-plus';
+import { ElButton, ElForm, ElFormItem, ElInputNumber, ElMessageBox, type FormRules } from 'element-plus';
 
-import { useLogger } from '../../../common';
+import { PluginFormSection, useLogger } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import { RouteNames } from '../devices-modbus.constants';
 import type { IModbusConfigEditForm } from '../schemas/config.types';
