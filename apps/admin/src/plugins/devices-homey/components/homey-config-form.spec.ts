@@ -2,7 +2,7 @@ import { reactive, ref } from 'vue';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 
 import type { IHomeyConfig } from '../store/config.store.types';
 
@@ -32,27 +32,30 @@ vi.mock('../../../modules/config', async () => {
 
 	return {
 		ConfigPluginEditFormSchema,
-		ConfigSecretInput: { name: 'ConfigSecretInput', template: '<div />' },
-		FormResult: { NONE: 'none' },
+		FormResult: { NONE: 'none', WORKING: 'working', OK: 'ok', ERROR: 'error' },
 		Layout: { DEFAULT: 'default' },
 		useConfigPluginEditForm,
 	};
 });
 
+const formResult = ref<string>('none');
+
 const mountForm = () => {
+	model.apiKey = undefined;
+	formResult.value = 'none';
+
 	useConfigPluginEditForm.mockReturnValue({
 		formEl: ref(),
 		model,
 		formChanged: ref(false),
 		submit: vi.fn(),
-		formResult: ref('none'),
+		formResult,
 	});
 
 	return mount(HomeyConfigForm, {
 		props: { config: model as IHomeyConfig },
 		global: {
 			stubs: {
-				ConfigSecretInput: true,
 				HomeyConnectionPanel: {
 					name: 'HomeyConnectionPanel',
 					props: ['candidateUrl', 'candidateApiKey'],
@@ -75,11 +78,10 @@ describe('HomeyConfigForm', () => {
 		expect(permissions.text()).toContain('homey.zone.readonly');
 		expect(permissions.text()).toContain('homey.device.readonly');
 		expect(permissions.text()).toContain('homey.device.control');
-		expect(wrapper.findAll('[data-test-id]').map((element) => element.attributes('data-test-id'))).toEqual([
-			'homey-local-connection-info',
-			'homey-api-key-permissions',
-			'homey-connection-panel-stub',
-		]);
+		const sections = wrapper.findAll('[data-test-id="plugin-form-section"]');
+		expect(sections.map((section) => section.get('h3').text())).toEqual(['devicesHomeyPlugin.config.local.title', 'devicesHomeyPlugin.status.title']);
+		expect(sections[1].find('[data-test-id="homey-connection-panel-stub"]').exists()).toBe(true);
+		expect(wrapper.find('.el-alert').exists()).toBe(false);
 	});
 
 	it('passes only newly entered candidate credentials into the connection panel', async () => {
@@ -92,5 +94,23 @@ describe('HomeyConfigForm', () => {
 		await wrapper.vm.$nextTick();
 
 		expect(panel.props('candidateApiKey')).toBe('new-candidate-key');
+	});
+
+	it('locks the API key while a save runs, and shows it saved again after the save', async () => {
+		const wrapper = mountForm();
+
+		await wrapper.get('[data-test-id="secret-input-replace"]').trigger('click');
+		await flushPromises();
+
+		formResult.value = 'working';
+		await flushPromises();
+
+		expect(wrapper.get('input[data-test-id="secret-input-field"]').attributes('disabled')).toBeDefined();
+
+		formResult.value = 'ok';
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(true);
+		expect(wrapper.get('[data-test-id="secret-input-remove"]').attributes('disabled')).toBeUndefined();
 	});
 });

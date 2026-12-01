@@ -1,27 +1,17 @@
 <template>
-	<el-card
-		shadow="never"
-		class="mt-6"
-		data-test-id="homey-connection-panel"
-	>
-		<template #header>
-			<div class="flex items-center justify-between gap-3">
-				<div>
-					<div class="font-medium">{{ t('devicesHomeyPlugin.status.title') }}</div>
-					<div class="text-xs text-secondary mt-1">{{ t('devicesHomeyPlugin.status.description') }}</div>
-				</div>
-
-				<el-button
-					plain
-					:loading="statusStore.fetching"
-					:disabled="statusStore.testing"
-					data-test-id="homey-refresh-status"
-					@click="refreshStatus"
-				>
-					{{ t('devicesHomeyPlugin.status.refresh') }}
-				</el-button>
-			</div>
-		</template>
+	<!-- The settings form section around the panel carries its heading and description; a plugin draws no cards (spec section 7) -->
+	<div data-test-id="homey-connection-panel">
+		<div class="flex justify-end mb-4">
+			<el-button
+				plain
+				:loading="statusStore.fetching"
+				:disabled="statusStore.testing"
+				data-test-id="homey-refresh-status"
+				@click="refreshStatus"
+			>
+				{{ t('devicesHomeyPlugin.status.refresh') }}
+			</el-button>
+		</div>
 
 		<el-alert
 			v-if="statusLoadFailed"
@@ -142,14 +132,14 @@
 				:description="testFailureDescription"
 			/>
 		</div>
-	</el-card>
+	</div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElButton, ElCard, ElDescriptions, ElDescriptionsItem, ElTag } from 'element-plus';
+import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElTag } from 'element-plus';
 
 import { useHomeyStatus } from '../store/homey-status.store';
 import type { IHomeyStatus } from '../store/homey.types';
