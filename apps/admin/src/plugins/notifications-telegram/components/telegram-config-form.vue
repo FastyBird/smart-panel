@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,72 +7,73 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('notificationsTelegramPlugin.headings.aboutTelegramSettings')"
 			:description="t('notificationsTelegramPlugin.texts.aboutTelegramSettings')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('notificationsTelegramPlugin.fields.config.botToken.title')"
-			prop="botToken"
-			class="mt-3"
 		>
-			<config-secret-input
-				v-model="model.botToken"
-				:configured="model.botTokenConfigured"
-				:placeholder="t('notificationsTelegramPlugin.fields.config.botToken.placeholder')"
-				name="botToken"
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('notificationsTelegramPlugin.fields.config.botToken.description') }}
-			</div>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('notificationsTelegramPlugin.fields.config.chatId.title')"
-			prop="chatId"
-		>
-			<el-input
-				v-model="model.chatId"
-				:placeholder="t('notificationsTelegramPlugin.fields.config.chatId.placeholder')"
-				name="chatId"
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('notificationsTelegramPlugin.fields.config.chatId.description') }}
-			</div>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('notificationsTelegramPlugin.fields.config.minSeverity.title')"
-			prop="minSeverity"
-		>
-			<el-select
-				v-model="model.minSeverity"
-				class="w-full"
+			<el-form-item
+				:label="t('notificationsTelegramPlugin.fields.config.botToken.title')"
+				prop="botToken"
 			>
-				<el-option
-					v-for="option in severityOptions"
-					:key="option.value"
-					:label="option.label"
-					:value="option.value"
+				<secret-input
+					ref="botTokenInput"
+					v-model="model.botToken"
+					:saved-hint="model.botTokenConfigured ? '' : null"
+					:placeholder="t('notificationsTelegramPlugin.fields.config.botToken.placeholder')"
+					name="botToken"
+					:disabled="formResult === FormResult.WORKING"
+					removable
 				/>
-			</el-select>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('notificationsTelegramPlugin.fields.config.minSeverity.description') }}
-			</div>
-		</el-form-item>
+				<div class="text-help mt-1">
+					{{ t('notificationsTelegramPlugin.fields.config.botToken.description') }}
+				</div>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('notificationsTelegramPlugin.fields.config.chatId.title')"
+				prop="chatId"
+			>
+				<el-input
+					v-model="model.chatId"
+					:placeholder="t('notificationsTelegramPlugin.fields.config.chatId.placeholder')"
+					name="chatId"
+				/>
+				<div class="text-help mt-1">
+					{{ t('notificationsTelegramPlugin.fields.config.chatId.description') }}
+				</div>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('notificationsTelegramPlugin.fields.config.minSeverity.title')"
+				prop="minSeverity"
+			>
+				<el-select
+					v-model="model.minSeverity"
+					class="w-full"
+				>
+					<el-option
+						v-for="option in severityOptions"
+						:key="option.value"
+						:label="option.label"
+						:value="option.value"
+					/>
+				</el-select>
+				<div class="text-help mt-1">
+					{{ t('notificationsTelegramPlugin.fields.config.minSeverity.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
 <script setup lang="ts">
-import { reactive, watch } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, ElOption, ElSelect, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, ElOption, ElSelect, type FormRules } from 'element-plus';
 
-import { ConfigSecretInput, FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
+import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
+import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { INotificationsTelegramConfigEditForm } from '../schemas/config.types';
 
 import type { INotificationsTelegramConfigFormProps } from './telegram-config-form.types';
@@ -112,11 +114,17 @@ const severityOptions: { value: 'info' | 'warning' | 'error' | 'critical'; label
 	{ value: 'critical', label: t('notificationsTelegramPlugin.fields.config.minSeverity.options.critical') },
 ];
 
+const botTokenInput = ref<SecretInputExpose | null>(null);
+
 const rules = reactive<FormRules<INotificationsTelegramConfigEditForm>>({});
 
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
+		if (val === FormResult.OK) {
+			botTokenInput.value?.reset();
+		}
+
 		emit('update:remote-form-result', val);
 	}
 );
@@ -140,6 +148,8 @@ watch(
 		emit('update:remote-form-reset', false);
 
 		if (val) {
+			botTokenInput.value?.reset();
+
 			if (!formEl.value) return;
 
 			formEl.value.resetFields();

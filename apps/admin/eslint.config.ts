@@ -63,6 +63,10 @@ const DESIGN_SYSTEM_MIGRATED_FOLDERS: string[] = [
 	'src/modules/onboarding',
 	// AR-26: the Configuration page, and the host frame of the module and plugin settings forms
 	'src/modules/config',
+	// AR-26: the storage and logging, and the notification plugin settings
+	'src/plugins/influx-*',
+	'src/plugins/logger-*',
+	'src/plugins/notifications-*',
 ];
 
 /** Files that may keep a rule during the migration, with the task that removes the exception */

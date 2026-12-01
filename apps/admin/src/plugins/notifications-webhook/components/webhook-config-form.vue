@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,82 +7,86 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('notificationsWebhookPlugin.headings.aboutWebhookSettings')"
 			:description="t('notificationsWebhookPlugin.texts.aboutWebhookSettings')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('notificationsWebhookPlugin.fields.config.url.title')"
-			prop="url"
-			class="mt-3"
 		>
-			<config-secret-input
-				v-model="model.url"
-				:configured="model.urlConfigured"
-				:placeholder="t('notificationsWebhookPlugin.fields.config.url.placeholder')"
-				name="url"
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('notificationsWebhookPlugin.fields.config.url.description') }}
-			</div>
-			<el-alert
-				v-if="showHttpWarning"
-				type="warning"
-				:title="t('notificationsWebhookPlugin.fields.config.url.httpWarning')"
-				:closable="false"
-				class="mt-2"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('notificationsWebhookPlugin.fields.config.headers.title')"
-			prop="headers"
-		>
-			<config-secret-input
-				v-model="model.headers"
-				:configured="model.headersConfigured"
-				:placeholder="t('notificationsWebhookPlugin.fields.config.headers.placeholder')"
-				type="textarea"
-				:rows="4"
-				name="headers"
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('notificationsWebhookPlugin.fields.config.headers.description') }}
-			</div>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('notificationsWebhookPlugin.fields.config.minSeverity.title')"
-			prop="minSeverity"
-		>
-			<el-select
-				v-model="model.minSeverity"
-				class="w-full"
+			<el-form-item
+				:label="t('notificationsWebhookPlugin.fields.config.url.title')"
+				prop="url"
 			>
-				<el-option
-					v-for="option in severityOptions"
-					:key="option.value"
-					:label="option.label"
-					:value="option.value"
+				<secret-input
+					ref="urlInput"
+					v-model="model.url"
+					:saved-hint="model.urlConfigured ? '' : null"
+					:placeholder="t('notificationsWebhookPlugin.fields.config.url.placeholder')"
+					name="url"
+					:disabled="formResult === FormResult.WORKING"
+					removable
 				/>
-			</el-select>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('notificationsWebhookPlugin.fields.config.minSeverity.description') }}
-			</div>
-		</el-form-item>
+				<div class="text-help mt-1">
+					{{ t('notificationsWebhookPlugin.fields.config.url.description') }}
+				</div>
+				<el-alert
+					v-if="showHttpWarning"
+					type="warning"
+					:title="t('notificationsWebhookPlugin.fields.config.url.httpWarning')"
+					:closable="false"
+					class="mt-2"
+				/>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('notificationsWebhookPlugin.fields.config.headers.title')"
+				prop="headers"
+			>
+				<secret-input
+					ref="headersInput"
+					v-model="model.headers"
+					:saved-hint="model.headersConfigured ? '' : null"
+					:placeholder="t('notificationsWebhookPlugin.fields.config.headers.placeholder')"
+					type="textarea"
+					:rows="4"
+					name="headers"
+					:disabled="formResult === FormResult.WORKING"
+					removable
+				/>
+				<div class="text-help mt-1">
+					{{ t('notificationsWebhookPlugin.fields.config.headers.description') }}
+				</div>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('notificationsWebhookPlugin.fields.config.minSeverity.title')"
+				prop="minSeverity"
+			>
+				<el-select
+					v-model="model.minSeverity"
+					class="w-full"
+				>
+					<el-option
+						v-for="option in severityOptions"
+						:key="option.value"
+						:label="option.label"
+						:value="option.value"
+					/>
+				</el-select>
+				<div class="text-help mt-1">
+					{{ t('notificationsWebhookPlugin.fields.config.minSeverity.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElForm, ElFormItem, ElOption, ElSelect, type FormRules } from 'element-plus';
 
-import { ConfigSecretInput, FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
+import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
+import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { IWebhookConfigEditForm } from '../schemas/config.types';
 import { isValidHeadersJson } from '../schemas/webhook-headers.schemas';
 import { isValidWebhookUrl } from '../schemas/webhook-url.schemas';
@@ -125,6 +130,9 @@ const severityOptions: { value: 'info' | 'warning' | 'error' | 'critical'; label
 ];
 
 const showHttpWarning = computed<boolean>(() => typeof model.url === 'string' && model.url.trim().toLowerCase().startsWith('http://'));
+
+const urlInput = ref<SecretInputExpose | null>(null);
+const headersInput = ref<SecretInputExpose | null>(null);
 
 const rules = reactive<FormRules<IWebhookConfigEditForm>>({
 	url: [
@@ -170,6 +178,11 @@ const rules = reactive<FormRules<IWebhookConfigEditForm>>({
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
+		if (val === FormResult.OK) {
+			urlInput.value?.reset();
+			headersInput.value?.reset();
+		}
+
 		emit('update:remote-form-result', val);
 	}
 );
@@ -193,6 +206,9 @@ watch(
 		emit('update:remote-form-reset', false);
 
 		if (val) {
+			urlInput.value?.reset();
+			headersInput.value?.reset();
+
 			if (!formEl.value) return;
 
 			formEl.value.resetFields();
