@@ -1,4 +1,4 @@
-import { type Reactive, nextTick, reactive, ref } from 'vue';
+import { type Reactive, type Ref, nextTick, reactive, ref } from 'vue';
 
 import { ElForm, type FormRules } from 'element-plus';
 import { describe, expect, it, vi } from 'vitest';
@@ -20,19 +20,24 @@ vi.mock('vue-i18n', () => ({
 }));
 
 let mockModel: Reactive<ICloudflareTunnelConfigEditForm>;
+let mockFormResult: Ref<string>;
 
 vi.mock('../../../modules/config', async () => {
 	const actual = await vi.importActual<typeof import('../../../modules/config')>('../../../modules/config');
 
 	return {
 		...actual,
-		useConfigPluginEditForm: () => ({
-			formEl: ref(undefined),
-			model: mockModel,
-			formChanged: ref(false),
-			submit: vi.fn(),
-			formResult: ref(actual.FormResult.NONE),
-		}),
+		useConfigPluginEditForm: () => {
+			mockFormResult = ref<string>(actual.FormResult.NONE);
+
+			return {
+				formEl: ref(undefined),
+				model: mockModel,
+				formChanged: ref(false),
+				submit: vi.fn(),
+				formResult: mockFormResult,
+			};
+		},
 	};
 });
 
@@ -136,7 +141,27 @@ describe('CloudflareTunnelConfigForm', () => {
 			const wrapper = factory();
 			await nextTick();
 
-			expect(wrapper.text()).toContain('configModule.texts.secret.stored');
+			expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(true);
+		});
+
+		it('offers Replace but no Remove for a stored token: a tunnel cannot run without one', async () => {
+			mockModel = buildModel({ tunnelTokenConfigured: true, tunnelToken: undefined });
+			const wrapper = factory();
+			await nextTick();
+
+			expect(wrapper.find('[data-test-id="secret-input-replace"]').exists()).toBe(true);
+			expect(wrapper.find('[data-test-id="secret-input-remove"]').exists()).toBe(false);
+		});
+
+		it('locks the token while a save runs', async () => {
+			mockModel = buildModel({ tunnelTokenConfigured: true, tunnelToken: undefined });
+			const wrapper = factory();
+			await nextTick();
+
+			mockFormResult.value = FormResult.WORKING;
+			await nextTick();
+
+			expect(wrapper.get('[data-test-id="secret-input-replace"]').attributes('disabled')).toBeDefined();
 		});
 	});
 });

@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,70 +7,70 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('remoteAccessCloudflareTunnelPlugin.headings.cloudflareTunnel')"
 			:description="t('remoteAccessCloudflareTunnelPlugin.texts.aboutTunnelSettings')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('remoteAccessCloudflareTunnelPlugin.fields.config.publicHostname.title')"
-			prop="publicHostname"
-			class="mt-3"
 		>
-			<el-input
-				:model-value="model.publicHostname ?? ''"
-				:placeholder="t('remoteAccessCloudflareTunnelPlugin.fields.config.publicHostname.placeholder')"
-				name="publicHostname"
-				@update:model-value="onPublicHostnameInput"
-			/>
-			<div class="text-xs text-secondary mt-1">
-				{{ t('remoteAccessCloudflareTunnelPlugin.fields.config.publicHostname.description') }}
-			</div>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('remoteAccessCloudflareTunnelPlugin.fields.config.protocol.title')"
-			prop="protocol"
-		>
-			<el-select
-				v-model="model.protocol"
-				class="w-full"
+			<el-form-item
+				:label="t('remoteAccessCloudflareTunnelPlugin.fields.config.publicHostname.title')"
+				prop="publicHostname"
 			>
-				<el-option
-					v-for="option in protocolOptions"
-					:key="option.value"
-					:label="option.label"
-					:value="option.value"
+				<el-input
+					:model-value="model.publicHostname ?? ''"
+					:placeholder="t('remoteAccessCloudflareTunnelPlugin.fields.config.publicHostname.placeholder')"
+					name="publicHostname"
+					@update:model-value="onPublicHostnameInput"
 				/>
-			</el-select>
-		</el-form-item>
+				<div class="text-help mt-1">
+					{{ t('remoteAccessCloudflareTunnelPlugin.fields.config.publicHostname.description') }}
+				</div>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('remoteAccessCloudflareTunnelPlugin.fields.config.tunnelToken.title')"
-			prop="tunnelToken"
-		>
-			<config-secret-input
-				v-model="model.tunnelToken"
-				:configured="model.tunnelTokenConfigured"
-				:placeholder="t('remoteAccessCloudflareTunnelPlugin.fields.config.tunnelToken.placeholder')"
-				name="tunnelToken"
-			/>
-			<div class="text-xs text-secondary mt-1">
-				{{ t('remoteAccessCloudflareTunnelPlugin.fields.config.tunnelToken.description') }}
-			</div>
-		</el-form-item>
+			<el-form-item
+				:label="t('remoteAccessCloudflareTunnelPlugin.fields.config.protocol.title')"
+				prop="protocol"
+			>
+				<el-select
+					v-model="model.protocol"
+					class="w-full"
+				>
+					<el-option
+						v-for="option in protocolOptions"
+						:key="option.value"
+						:label="option.label"
+						:value="option.value"
+					/>
+				</el-select>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('remoteAccessCloudflareTunnelPlugin.fields.config.tunnelToken.title')"
+				prop="tunnelToken"
+			>
+				<secret-input
+					ref="tunnelTokenInput"
+					v-model="model.tunnelToken"
+					:saved-hint="model.tunnelTokenConfigured ? '' : null"
+					:placeholder="t('remoteAccessCloudflareTunnelPlugin.fields.config.tunnelToken.placeholder')"
+					name="tunnelToken"
+					:disabled="formResult === FormResult.WORKING"
+				/>
+				<div class="text-help mt-1">
+					{{ t('remoteAccessCloudflareTunnelPlugin.fields.config.tunnelToken.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
 <script setup lang="ts">
-import { reactive, watch } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, ElOption, ElSelect, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, ElOption, ElSelect, type FormRules } from 'element-plus';
 
-import { ConfigSecretInput, FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
+import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
+import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import { RemoteAccessCloudflareTunnelPluginProtocol } from '../../../openapi.constants';
 import type { ICloudflareTunnelConfigEditForm } from '../schemas/config.types';
 import { isValidCloudflareTunnelHostname } from '../schemas/hostname.schemas';
@@ -115,6 +116,9 @@ const protocolOptions: { value: RemoteAccessCloudflareTunnelPluginProtocol; labe
 	{ value: RemoteAccessCloudflareTunnelPluginProtocol.quic, label: t('remoteAccessCloudflareTunnelPlugin.fields.config.protocol.options.quic') },
 ];
 
+// Required: a tunnel cannot run without a token, so it can be replaced but not removed
+const tunnelTokenInput = ref<SecretInputExpose | null>(null);
+
 const rules = reactive<FormRules<ICloudflareTunnelConfigEditForm>>({
 	publicHostname: [
 		{
@@ -148,6 +152,10 @@ const rules = reactive<FormRules<ICloudflareTunnelConfigEditForm>>({
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
+		if (val === FormResult.OK) {
+			tunnelTokenInput.value?.reset();
+		}
+
 		emit('update:remote-form-result', val);
 	}
 );
@@ -171,6 +179,8 @@ watch(
 		emit('update:remote-form-reset', false);
 
 		if (val) {
+			tunnelTokenInput.value?.reset();
+
 			if (!formEl.value) return;
 
 			formEl.value.resetFields();
