@@ -1,7 +1,7 @@
 <template>
 	<div data-test-id="modbus-templates-catalog">
-		<div class="flex items-center justify-between mb-2">
-			<strong>{{ t('devicesModbusPlugin.catalog.heading') }}</strong>
+		<!-- The settings form section above the catalog carries its heading and description -->
+		<div class="flex justify-end mb-2">
 			<el-button
 				size="small"
 				:loading="reloading"
@@ -12,14 +12,6 @@
 				{{ t('devicesModbusPlugin.catalog.reload') }}
 			</el-button>
 		</div>
-
-		<el-text
-			size="small"
-			type="info"
-			class="block mb-2"
-		>
-			{{ t('devicesModbusPlugin.catalog.description') }}
-		</el-text>
 
 		<el-alert
 			v-if="loadError"

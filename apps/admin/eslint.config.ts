@@ -69,6 +69,8 @@ const DESIGN_SYSTEM_MIGRATED_FOLDERS: string[] = [
 	'src/plugins/notifications-*',
 	// AR-26: the Buddy provider, voice and channel plugin settings
 	'src/plugins/buddy-*',
+	// AR-26: the device simulator plugin settings
+	'src/plugins/simulator',
 ];
 
 /** Files that may keep a rule during the migration, with the task that removes the exception */

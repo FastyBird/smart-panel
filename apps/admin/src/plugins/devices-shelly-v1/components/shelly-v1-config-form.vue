@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,76 +7,59 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
-			:title="t('devicesShellyV1Plugin.headings.aboutPluginStatus')"
-			:description="t('devicesShellyV1Plugin.texts.aboutPluginStatus')"
-			:closable="false"
-		/>
-
-		<hr class="mt-3" />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('devicesShellyV1Plugin.headings.aboutDiscovery')"
 			:description="t('devicesShellyV1Plugin.texts.aboutDiscovery')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('devicesShellyV1Plugin.fields.config.discovery.enabled.title')"
-			prop="discovery.enabled"
-			class="mt-3"
-			label-position="left"
 		>
-			<el-switch
-				v-model="model.discovery.enabled"
-				name="discoveryEnabled"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesShellyV1Plugin.fields.config.discovery.enabled.title')"
+				prop="discovery.enabled"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.discovery.enabled"
+					name="discoveryEnabled"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('devicesShellyV1Plugin.fields.config.discovery.interface.title')"
-			prop="discovery.interface"
-		>
-			<el-input
-				v-model="model.discovery.interface"
-				:placeholder="t('devicesShellyV1Plugin.fields.config.discovery.interface.placeholder')"
-				name="discoveryInterface"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesShellyV1Plugin.fields.config.discovery.interface.title')"
+				prop="discovery.interface"
+			>
+				<el-input
+					v-model="model.discovery.interface"
+					:placeholder="t('devicesShellyV1Plugin.fields.config.discovery.interface.placeholder')"
+					name="discoveryInterface"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 
-		<hr />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('devicesShellyV1Plugin.headings.aboutTimeouts')"
 			:description="t('devicesShellyV1Plugin.texts.aboutTimeouts')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('devicesShellyV1Plugin.fields.config.timeouts.requestTimeout.title')"
-			prop="timeouts.requestTimeout"
-			class="mt-3"
 		>
-			<el-input
-				v-model="model.timeouts.requestTimeout"
-				:placeholder="t('devicesShellyV1Plugin.fields.config.timeouts.requestTimeout.placeholder')"
-				name="timeouts.requestTimeout"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesShellyV1Plugin.fields.config.timeouts.requestTimeout.title')"
+				prop="timeouts.requestTimeout"
+			>
+				<el-input
+					v-model="model.timeouts.requestTimeout"
+					:placeholder="t('devicesShellyV1Plugin.fields.config.timeouts.requestTimeout.placeholder')"
+					name="timeouts.requestTimeout"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('devicesShellyV1Plugin.fields.config.timeouts.staleTimeout.title')"
-			prop="timeouts.staleTimeout"
-		>
-			<el-input
-				v-model="model.timeouts.staleTimeout"
-				:placeholder="t('devicesShellyV1Plugin.fields.config.timeouts.staleTimeout.placeholder')"
-				name="timeouts.staleTimeout"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesShellyV1Plugin.fields.config.timeouts.staleTimeout.title')"
+				prop="timeouts.staleTimeout"
+			>
+				<el-input
+					v-model="model.timeouts.staleTimeout"
+					:placeholder="t('devicesShellyV1Plugin.fields.config.timeouts.staleTimeout.placeholder')"
+					name="timeouts.staleTimeout"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -83,8 +67,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, ElSwitch, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, ElSwitch, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { IShellyV1ConfigEditForm } from '../schemas/config.types';
 

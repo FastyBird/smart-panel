@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,99 +7,82 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
-			:title="t('devicesShellyNgPlugin.headings.aboutPluginStatus')"
-			:description="t('devicesShellyNgPlugin.texts.aboutPluginStatus')"
-			:closable="false"
-		/>
-
-		<hr class="mt-3" />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('devicesShellyNgPlugin.headings.aboutMdns')"
 			:description="t('devicesShellyNgPlugin.texts.aboutMdns')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('devicesShellyNgPlugin.fields.config.mdns.enabled.title')"
-			prop="mdns.enabled"
-			class="mt-3"
-			label-position="left"
 		>
-			<el-switch
-				v-model="model.mdns.enabled"
-				name="mdnsEnabled"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesShellyNgPlugin.fields.config.mdns.enabled.title')"
+				prop="mdns.enabled"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.mdns.enabled"
+					name="mdnsEnabled"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('devicesShellyNgPlugin.fields.config.mdns.interface.title')"
-			prop="mdns.interface"
-		>
-			<el-input
-				v-model="model.mdns.interface"
-				:placeholder="t('devicesShellyNgPlugin.fields.config.mdns.interface.placeholder')"
-				name="mdnsInterface"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('devicesShellyNgPlugin.fields.config.mdns.interface.title')"
+				prop="mdns.interface"
+			>
+				<el-input
+					v-model="model.mdns.interface"
+					:placeholder="t('devicesShellyNgPlugin.fields.config.mdns.interface.placeholder')"
+					name="mdnsInterface"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 
-		<hr />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('devicesShellyNgPlugin.headings.aboutWebsockets')"
 			:description="t('devicesShellyNgPlugin.texts.aboutWebsockets')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('devicesShellyNgPlugin.fields.config.websockets.requestTimeout.title')"
-			prop="websockets.requestTimeout"
-			class="mt-3"
 		>
-			<el-input
-				v-model="model.websockets.requestTimeout"
-				:placeholder="t('devicesShellyNgPlugin.fields.config.websockets.requestTimeout.placeholder')"
-				name="websockets.requestTimeout"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('devicesShellyNgPlugin.fields.config.websockets.pingInterval.title')"
-			prop="websockets.pingInterval"
-		>
-			<el-input
-				v-model="model.websockets.pingInterval"
-				:placeholder="t('devicesShellyNgPlugin.fields.config.websockets.pingInterval.placeholder')"
-				name="websockets.pingInterval"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('devicesShellyNgPlugin.fields.config.websockets.reconnectInterval.title')"
-			prop="websockets.reconnectInterval"
-		>
-			<el-select
-				v-model="model.websockets.reconnectInterval"
-				name="websockets.reconnectInterval"
-				multiple
-				filterable
-				allow-create
-				default-first-option
-				:reserve-keyword="false"
-				:placeholder="t('devicesShellyNgPlugin.fields.config.websockets.reconnectInterval.placeholder')"
+			<el-form-item
+				:label="t('devicesShellyNgPlugin.fields.config.websockets.requestTimeout.title')"
+				prop="websockets.requestTimeout"
 			>
-				<el-option
-					v-for="item in model.websockets.reconnectInterval"
-					:key="item"
-					:label="item"
-					:value="Number(item)"
+				<el-input
+					v-model="model.websockets.requestTimeout"
+					:placeholder="t('devicesShellyNgPlugin.fields.config.websockets.requestTimeout.placeholder')"
+					name="websockets.requestTimeout"
 				/>
-			</el-select>
-		</el-form-item>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('devicesShellyNgPlugin.fields.config.websockets.pingInterval.title')"
+				prop="websockets.pingInterval"
+			>
+				<el-input
+					v-model="model.websockets.pingInterval"
+					:placeholder="t('devicesShellyNgPlugin.fields.config.websockets.pingInterval.placeholder')"
+					name="websockets.pingInterval"
+				/>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('devicesShellyNgPlugin.fields.config.websockets.reconnectInterval.title')"
+				prop="websockets.reconnectInterval"
+			>
+				<el-select
+					v-model="model.websockets.reconnectInterval"
+					name="websockets.reconnectInterval"
+					multiple
+					filterable
+					allow-create
+					default-first-option
+					:reserve-keyword="false"
+					:placeholder="t('devicesShellyNgPlugin.fields.config.websockets.reconnectInterval.placeholder')"
+				>
+					<el-option
+						v-for="item in model.websockets.reconnectInterval"
+						:key="item"
+						:label="item"
+						:value="Number(item)"
+					/>
+				</el-select>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -106,8 +90,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElSwitch, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElSwitch, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { IShellyNgConfigEditForm } from '../schemas/config.types';
 
