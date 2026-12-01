@@ -150,6 +150,36 @@ describe('SecretInput.vue', () => {
 		wrapper.unmount();
 	});
 
+	it('keeps a new value in view when it mounts again while the form still holds it, and goes back to Saved once it is saved', async () => {
+		// The control was inside a v-if that was toggled off and on while a replacement was typed
+		const wrapper = render({ savedHint: '', modelValue: 'typed-key' });
+
+		expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(false);
+		expect((wrapper.get('input').element as HTMLInputElement).value).toBe('typed-key');
+		expect(wrapper.find('[data-test-id="secret-input-cancel"]').exists()).toBe(true);
+
+		// The save clears the new value: the stored secret is shown again
+		await wrapper.setProps({ modelValue: undefined });
+
+		expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(true);
+
+		wrapper.unmount();
+	});
+
+	it('mounts as Saved for a stored secret with no new value, and as removed for one marked for removal', () => {
+		const saved = render({ savedHint: '', modelValue: undefined, removable: true });
+
+		expect(saved.find('[data-test-id="secret-input-saved"]').exists()).toBe(true);
+
+		saved.unmount();
+
+		const removed = render({ savedHint: '', modelValue: null, removable: true });
+
+		expect(removed.find('[data-test-id="secret-input-removed"]').exists()).toBe(true);
+
+		removed.unmount();
+	});
+
 	it('shows only that a secret is saved when the hint is empty', () => {
 		const wrapper = render({ savedHint: '' });
 
