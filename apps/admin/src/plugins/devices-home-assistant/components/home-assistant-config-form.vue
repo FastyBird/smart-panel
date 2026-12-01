@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,100 +7,101 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			v-if="supervisorMode"
-			type="success"
-			:title="t('devicesHomeAssistantPlugin.headings.supervisorMode')"
-			:description="t('devicesHomeAssistantPlugin.texts.supervisorModeActive')"
-			:closable="false"
-		/>
-		<el-alert
-			v-else
-			type="info"
+		<plugin-form-section
 			:title="t('devicesHomeAssistantPlugin.headings.aboutConnectionSettings')"
 			:description="t('devicesHomeAssistantPlugin.texts.aboutConnectionSettings')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('devicesHomeAssistantPlugin.fields.config.apiKey.title')"
-			prop="apiKey"
-			:error="fieldErrors['apiKey']"
-			class="mt-3"
 		>
-			<config-secret-input
-				v-model="model.apiKey"
-				:configured="model.apiKeyConfigured"
-				:placeholder="t('devicesHomeAssistantPlugin.fields.config.apiKey.placeholder')"
-				:disabled="supervisorMode"
-				name="apiKey"
-				type="textarea"
-				:rows="4"
+			<!-- Under the Home Assistant supervisor the add-on supplies the connection, so the fields below are locked -->
+			<el-alert
+				v-if="supervisorMode"
+				type="success"
+				:title="t('devicesHomeAssistantPlugin.headings.supervisorMode')"
+				:description="t('devicesHomeAssistantPlugin.texts.supervisorModeActive')"
+				:closable="false"
 			/>
-		</el-form-item>
 
-		<el-form-item
-			:label="t('devicesHomeAssistantPlugin.fields.config.hostname.title')"
-			prop="hostname"
-			:error="fieldErrors['hostname']"
-		>
-			<div class="flex gap-2 w-full">
-				<el-autocomplete
-					v-model="model.hostname"
-					:fetch-suggestions="querySearch"
-					:placeholder="t('devicesHomeAssistantPlugin.fields.config.hostname.placeholder')"
-					:loading="isLoadingInstances"
-					:disabled="supervisorMode"
-					class="flex-1"
-					clearable
-					@focus="onHostnameFocus"
-				>
-					<template #default="{ item }">
-						<div class="flex flex-col">
-							<span class="font-medium">{{ item.value }}</span>
-							<span class="text-xs text-secondary">
-								{{ item.name }}
-								<template v-if="item.version">(v{{ item.version }})</template>
-							</span>
-						</div>
-					</template>
-				</el-autocomplete>
-				<el-tooltip
-					v-if="!supervisorMode"
-					:content="t('devicesHomeAssistantPlugin.buttons.refreshDiscovery')"
-					placement="top"
-				>
-					<el-button
+			<el-form-item
+				:label="t('devicesHomeAssistantPlugin.fields.config.apiKey.title')"
+				prop="apiKey"
+				:error="fieldErrors['apiKey']"
+			>
+				<secret-input
+					ref="apiKeyInput"
+					v-model="model.apiKey"
+					:saved-hint="model.apiKeyConfigured ? '' : null"
+					:placeholder="t('devicesHomeAssistantPlugin.fields.config.apiKey.placeholder')"
+					:disabled="supervisorMode || formResult === FormResult.WORKING"
+					name="apiKey"
+					type="textarea"
+					:rows="4"
+					removable
+				/>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('devicesHomeAssistantPlugin.fields.config.hostname.title')"
+				prop="hostname"
+				:error="fieldErrors['hostname']"
+			>
+				<div class="flex gap-2 w-full">
+					<el-autocomplete
+						v-model="model.hostname"
+						:fetch-suggestions="querySearch"
+						:placeholder="t('devicesHomeAssistantPlugin.fields.config.hostname.placeholder')"
 						:loading="isLoadingInstances"
-						@click="onRefreshClick"
+						:disabled="supervisorMode"
+						class="flex-1"
+						clearable
+						@focus="onHostnameFocus"
 					>
-						<svg
-							xmlns="http://www.w3.org/2000/svg"
-							width="16"
-							height="16"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
+						<template #default="{ item }">
+							<div class="flex flex-col">
+								<span class="font-medium">{{ item.value }}</span>
+								<span class="text-xs text-secondary">
+									{{ item.name }}
+									<template v-if="item.version">(v{{ item.version }})</template>
+								</span>
+							</div>
+						</template>
+					</el-autocomplete>
+					<el-tooltip
+						v-if="!supervisorMode"
+						:content="t('devicesHomeAssistantPlugin.buttons.refreshDiscovery')"
+						placement="top"
+					>
+						<el-button
+							:loading="isLoadingInstances"
+							@click="onRefreshClick"
 						>
-							<path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
-						</svg>
-					</el-button>
-				</el-tooltip>
-			</div>
-		</el-form-item>
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							>
+								<path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
+							</svg>
+						</el-button>
+					</el-tooltip>
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElAutocomplete, ElButton, ElForm, ElFormItem, ElTooltip, type FormRules } from 'element-plus';
 
-import { ConfigSecretInput, FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
+import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
+import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import { useDiscoveredInstances } from '../composables/useDiscoveredInstances';
 import type { IHomeAssistantConfigEditForm } from '../schemas/config.types';
 
@@ -185,6 +187,8 @@ onMounted(() => {
 	fetchInstances();
 });
 
+const apiKeyInput = ref<SecretInputExpose | null>(null);
+
 const rules = reactive<FormRules<IHomeAssistantConfigEditForm>>({
 	hostname: [{ required: true, message: t('devicesHomeAssistantPlugin.fields.config.hostname.validation.required'), trigger: 'change' }],
 });
@@ -192,6 +196,10 @@ const rules = reactive<FormRules<IHomeAssistantConfigEditForm>>({
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
+		if (val === FormResult.OK) {
+			apiKeyInput.value?.reset();
+		}
+
 		emit('update:remote-form-result', val);
 	}
 );
@@ -215,6 +223,8 @@ watch(
 		emit('update:remote-form-reset', false);
 
 		if (val) {
+			apiKeyInput.value?.reset();
+
 			if (!formEl.value) return;
 
 			formEl.value.resetFields();

@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,118 +7,121 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('devicesHomeyPlugin.config.local.title')"
 			:description="t('devicesHomeyPlugin.config.local.description')"
-			:closable="false"
-			data-test-id="homey-local-connection-info"
-		/>
-
-		<hr class="mt-3" />
-
-		<el-form-item
-			:label="t('devicesHomeyPlugin.config.url.label')"
-			prop="url"
-			:error="fieldErrors['url']"
-			class="mt-3"
 		>
-			<el-input
-				v-model="url"
-				name="url"
-				:placeholder="t('devicesHomeyPlugin.config.url.placeholder')"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('devicesHomeyPlugin.config.apiKey.label')"
-			prop="apiKey"
-			:error="fieldErrors['apiKey']"
-		>
-			<config-secret-input
-				v-model="model.apiKey"
-				:configured="model.apiKeyConfigured"
-				name="apiKey"
-				:placeholder="t('devicesHomeyPlugin.config.apiKey.placeholder')"
-			/>
-			<div
-				class="w-full mt-2 text-xs text-secondary"
-				data-test-id="homey-api-key-permissions"
+			<el-form-item
+				:label="t('devicesHomeyPlugin.config.url.label')"
+				prop="url"
+				:error="fieldErrors['url']"
 			>
-				<p class="font-semibold text-regular">
-					{{ t('devicesHomeyPlugin.config.apiKey.permissionsTitle') }}
-				</p>
-				<p>{{ t('devicesHomeyPlugin.config.apiKey.permissionsIntro') }}</p>
-				<ul class="list-disc pl-5 mt-1 space-y-1">
-					<li>
-						<code>homey.system.readonly</code>
-						—
-						{{ t('devicesHomeyPlugin.config.apiKey.permissionSystemReadonly') }}
-					</li>
-					<li>
-						<code>homey.zone.readonly</code>
-						—
-						{{ t('devicesHomeyPlugin.config.apiKey.permissionZoneReadonly') }}
-					</li>
-					<li>
-						<code>homey.device.readonly</code>
-						—
-						{{ t('devicesHomeyPlugin.config.apiKey.permissionDeviceReadonly') }}
-					</li>
-					<li>
-						<code>homey.device.control</code>
-						—
-						{{ t('devicesHomeyPlugin.config.apiKey.permissionDeviceControl') }}
-					</li>
-				</ul>
-				<p class="mt-1">{{ t('devicesHomeyPlugin.config.apiKey.permissionsNote') }}</p>
+				<el-input
+					v-model="url"
+					name="url"
+					:placeholder="t('devicesHomeyPlugin.config.url.placeholder')"
+				/>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('devicesHomeyPlugin.config.apiKey.label')"
+				prop="apiKey"
+				:error="fieldErrors['apiKey']"
+			>
+				<secret-input
+					ref="apiKeyInput"
+					v-model="model.apiKey"
+					:saved-hint="model.apiKeyConfigured ? '' : null"
+					name="apiKey"
+					:placeholder="t('devicesHomeyPlugin.config.apiKey.placeholder')"
+					:disabled="formResult === FormResult.WORKING"
+					removable
+				/>
+				<div
+					class="w-full mt-2 text-help"
+					data-test-id="homey-api-key-permissions"
+				>
+					<p class="font-semibold text-regular">
+						{{ t('devicesHomeyPlugin.config.apiKey.permissionsTitle') }}
+					</p>
+					<p>{{ t('devicesHomeyPlugin.config.apiKey.permissionsIntro') }}</p>
+					<ul class="list-disc pl-5 mt-1 space-y-1">
+						<li>
+							<code>homey.system.readonly</code>
+							—
+							{{ t('devicesHomeyPlugin.config.apiKey.permissionSystemReadonly') }}
+						</li>
+						<li>
+							<code>homey.zone.readonly</code>
+							—
+							{{ t('devicesHomeyPlugin.config.apiKey.permissionZoneReadonly') }}
+						</li>
+						<li>
+							<code>homey.device.readonly</code>
+							—
+							{{ t('devicesHomeyPlugin.config.apiKey.permissionDeviceReadonly') }}
+						</li>
+						<li>
+							<code>homey.device.control</code>
+							—
+							{{ t('devicesHomeyPlugin.config.apiKey.permissionDeviceControl') }}
+						</li>
+					</ul>
+					<p class="mt-1">{{ t('devicesHomeyPlugin.config.apiKey.permissionsNote') }}</p>
+				</div>
+			</el-form-item>
+
+			<div class="grid grid-cols-1 tp:grid-cols-2 gap-4">
+				<el-form-item
+					:label="t('devicesHomeyPlugin.config.connectionTimeout')"
+					prop="connectionTimeout"
+					:error="fieldErrors['connectionTimeout']"
+				>
+					<el-input-number
+						v-model="model.connectionTimeout"
+						:min="MIN_HOMEY_CONNECTION_TIMEOUT_MS"
+						:max="MAX_HOMEY_CONNECTION_TIMEOUT_MS"
+						:step="1000"
+						class="w-full"
+					/>
+				</el-form-item>
+
+				<el-form-item
+					:label="t('devicesHomeyPlugin.config.reconciliationInterval')"
+					prop="reconciliationInterval"
+					:error="fieldErrors['reconciliationInterval']"
+				>
+					<el-input-number
+						v-model="model.reconciliationInterval"
+						:min="MIN_HOMEY_RECONCILIATION_INTERVAL_MS"
+						:max="MAX_HOMEY_RECONCILIATION_INTERVAL_MS"
+						:step="30000"
+						class="w-full"
+					/>
+				</el-form-item>
 			</div>
-		</el-form-item>
+		</plugin-form-section>
 
-		<div class="grid grid-cols-1 tp:grid-cols-2 gap-4">
-			<el-form-item
-				:label="t('devicesHomeyPlugin.config.connectionTimeout')"
-				prop="connectionTimeout"
-				:error="fieldErrors['connectionTimeout']"
-			>
-				<el-input-number
-					v-model="model.connectionTimeout"
-					:min="MIN_HOMEY_CONNECTION_TIMEOUT_MS"
-					:max="MAX_HOMEY_CONNECTION_TIMEOUT_MS"
-					:step="1000"
-					class="w-full"
-				/>
-			</el-form-item>
-
-			<el-form-item
-				:label="t('devicesHomeyPlugin.config.reconciliationInterval')"
-				prop="reconciliationInterval"
-				:error="fieldErrors['reconciliationInterval']"
-			>
-				<el-input-number
-					v-model="model.reconciliationInterval"
-					:min="MIN_HOMEY_RECONCILIATION_INTERVAL_MS"
-					:max="MAX_HOMEY_RECONCILIATION_INTERVAL_MS"
-					:step="30000"
-					class="w-full"
-				/>
-			</el-form-item>
-		</div>
-
-		<homey-connection-panel
-			:candidate-url="model.url"
-			:candidate-api-key="model.apiKey"
-		/>
+		<plugin-form-section
+			:title="t('devicesHomeyPlugin.status.title')"
+			:description="t('devicesHomeyPlugin.status.description')"
+		>
+			<homey-connection-panel
+				:candidate-url="model.url"
+				:candidate-api-key="model.apiKey"
+			/>
+		</plugin-form-section>
 	</el-form>
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, ElInputNumber, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, ElInputNumber, type FormRules } from 'element-plus';
 
-import { ConfigSecretInput, FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
+import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
+import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import {
 	MAX_HOMEY_CONNECTION_TIMEOUT_MS,
 	MAX_HOMEY_RECONCILIATION_INTERVAL_MS,
@@ -230,7 +234,15 @@ const rules = computed<FormRules<IHomeyConfigEditForm>>(() => ({
 	],
 }));
 
-watch(formResult, (value) => emit('update:remote-form-result', value));
+const apiKeyInput = ref<SecretInputExpose | null>(null);
+
+watch(formResult, (value) => {
+	if (value === FormResult.OK) {
+		apiKeyInput.value?.reset();
+	}
+
+	emit('update:remote-form-result', value);
+});
 watch(formChanged, (value) => emit('update:remote-form-changed', value));
 watch(
 	() => props.remoteFormSubmit,
@@ -244,7 +256,9 @@ watch(
 	() => props.remoteFormReset,
 	(value) => {
 		emit('update:remote-form-reset', false);
-		if (value) formEl.value?.resetFields();
+		if (!value) return;
+		apiKeyInput.value?.reset();
+		formEl.value?.resetFields();
 	}
 );
 </script>
