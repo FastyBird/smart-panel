@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,82 +7,76 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('buddyWhatsappPlugin.headings.aboutWhatsappSettings')"
 			:description="t('buddyWhatsappPlugin.texts.aboutWhatsappSettings')"
-			:closable="false"
-		/>
-
-		<!-- Connection status & QR code -->
-		<div
-			v-if="model.enabled"
-			class="mt-3 mb-4"
 		>
-			<el-alert
-				v-if="connectionStatus === 'connected'"
-				type="success"
-				:title="t('buddyWhatsappPlugin.texts.status.connected')"
-				:closable="false"
-			>
-				<template #default>
-					<el-button
-						type="danger"
-						plain
-						size="small"
-						class="mt-2"
-						@click="handleLogout"
-					>
-						{{ t('buddyWhatsappPlugin.buttons.logout') }}
-					</el-button>
-				</template>
-			</el-alert>
-
-			<template v-else-if="connectionStatus === 'qr_ready' && qrDataUrl">
+			<!-- Connection status & QR code -->
+			<div v-if="model.enabled">
 				<el-alert
-					type="warning"
-					:title="t('buddyWhatsappPlugin.texts.status.qrReady')"
+					v-if="connectionStatus === 'connected'"
+					type="success"
+					:title="t('buddyWhatsappPlugin.texts.status.connected')"
+					:closable="false"
+				>
+					<template #default>
+						<el-button
+							type="danger"
+							plain
+							size="small"
+							class="mt-2"
+							@click="handleLogout"
+						>
+							{{ t('buddyWhatsappPlugin.buttons.logout') }}
+						</el-button>
+					</template>
+				</el-alert>
+
+				<template v-else-if="connectionStatus === 'qr_ready' && qrDataUrl">
+					<el-alert
+						type="warning"
+						:title="t('buddyWhatsappPlugin.texts.status.qrReady')"
+						:closable="false"
+					/>
+					<div class="flex justify-center mt-3">
+						<img
+							:src="qrDataUrl"
+							alt="WhatsApp QR Code"
+							class="rounded"
+							style="width: 260px; height: 260px"
+						/>
+					</div>
+				</template>
+
+				<el-alert
+					v-else-if="connectionStatus === 'connecting'"
+					type="info"
+					:title="t('buddyWhatsappPlugin.texts.status.connecting')"
 					:closable="false"
 				/>
-				<div class="flex justify-center mt-3">
-					<img
-						:src="qrDataUrl"
-						alt="WhatsApp QR Code"
-						class="rounded"
-						style="width: 260px; height: 260px"
-					/>
-				</div>
-			</template>
 
-			<el-alert
-				v-else-if="connectionStatus === 'connecting'"
-				type="info"
-				:title="t('buddyWhatsappPlugin.texts.status.connecting')"
-				:closable="false"
-			/>
-
-			<el-alert
-				v-else
-				type="warning"
-				:title="t('buddyWhatsappPlugin.texts.status.disconnected')"
-				:closable="false"
-			/>
-		</div>
-
-		<el-form-item
-			:label="t('buddyWhatsappPlugin.fields.config.allowedPhoneNumbers.title')"
-			:class="{ 'mt-3': !model.enabled }"
-			prop="allowedPhoneNumbers"
-		>
-			<el-input
-				v-model="model.allowedPhoneNumbers"
-				:placeholder="t('buddyWhatsappPlugin.fields.config.allowedPhoneNumbers.placeholder')"
-				name="allowedPhoneNumbers"
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('buddyWhatsappPlugin.fields.config.allowedPhoneNumbers.description') }}
+				<el-alert
+					v-else
+					type="warning"
+					:title="t('buddyWhatsappPlugin.texts.status.disconnected')"
+					:closable="false"
+				/>
 			</div>
-		</el-form-item>
+
+			<el-form-item
+				:label="t('buddyWhatsappPlugin.fields.config.allowedPhoneNumbers.title')"
+				prop="allowedPhoneNumbers"
+			>
+				<el-input
+					v-model="model.allowedPhoneNumbers"
+					:placeholder="t('buddyWhatsappPlugin.fields.config.allowedPhoneNumbers.placeholder')"
+					name="allowedPhoneNumbers"
+				/>
+				<div class="text-help mt-1">
+					{{ t('buddyWhatsappPlugin.fields.config.allowedPhoneNumbers.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -92,7 +87,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
 
-import { useBackend } from '../../../common';
+import { PluginFormSection, useBackend } from '../../../common';
 import { PLUGINS_PREFIX } from '../../../app.constants';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import { BUDDY_WHATSAPP_PLUGIN_PREFIX } from '../buddy-whatsapp.constants';
