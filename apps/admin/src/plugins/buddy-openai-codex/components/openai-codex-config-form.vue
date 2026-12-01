@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,177 +7,181 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('buddyOpenaiCodexPlugin.headings.aboutApiSettings')"
 			:description="t('buddyOpenaiCodexPlugin.texts.aboutApiSettings')"
-			:closable="false"
-		/>
+		>
+			<div class="flex flex-col gap-3">
+				<div class="flex items-center gap-3">
+					<template v-if="!isConnected">
+						<el-button
+							type="primary"
+							:loading="isLoadingUrl"
+							@click="handleGetUrl"
+						>
+							{{ t('buddyOpenaiCodexPlugin.buttons.getUrl') }}
+						</el-button>
+						<el-tag
+							type="info"
+							effect="light"
+						>
+							{{ t('buddyOpenaiCodexPlugin.statuses.notConnected') }}
+						</el-tag>
+					</template>
+					<template v-else>
+						<el-button
+							type="danger"
+							@click="handleDisconnect"
+						>
+							{{ t('buddyOpenaiCodexPlugin.buttons.disconnect') }}
+						</el-button>
+						<el-tag
+							type="success"
+							effect="light"
+						>
+							{{ t('buddyOpenaiCodexPlugin.statuses.connected') }}
+						</el-tag>
+					</template>
+				</div>
 
-		<div class="mt-3 mb-4">
-			<div class="flex items-center gap-3">
-				<template v-if="!isConnected">
-					<el-button
-						type="primary"
-						:loading="isLoadingUrl"
-						@click="handleGetUrl"
-					>
-						{{ t('buddyOpenaiCodexPlugin.buttons.getUrl') }}
-					</el-button>
-					<el-tag
+				<template v-if="!isConnected && authorizeUrl">
+					<el-alert
 						type="info"
-						effect="light"
+						:closable="false"
+						show-icon
 					>
-						{{ t('buddyOpenaiCodexPlugin.statuses.notConnected') }}
-					</el-tag>
-				</template>
-				<template v-else>
-					<el-button
-						type="danger"
-						@click="handleDisconnect"
-					>
-						{{ t('buddyOpenaiCodexPlugin.buttons.disconnect') }}
-					</el-button>
-					<el-tag
-						type="success"
-						effect="light"
-					>
-						{{ t('buddyOpenaiCodexPlugin.statuses.connected') }}
-					</el-tag>
+						<ol class="list-decimal list-inside m-0 p-0 text-xs leading-relaxed">
+							<li>{{ t('buddyOpenaiCodexPlugin.texts.oauthStep1') }}</li>
+							<li>{{ t('buddyOpenaiCodexPlugin.texts.oauthStep2') }}</li>
+							<li>{{ t('buddyOpenaiCodexPlugin.texts.oauthStep3') }}</li>
+							<li>{{ t('buddyOpenaiCodexPlugin.texts.oauthStep4') }}</li>
+						</ol>
+					</el-alert>
+
+					<div>
+						<el-input
+							:model-value="authorizeUrl"
+							readonly
+						>
+							<template #append>
+								<el-button @click="handleCopyUrl">
+									{{ t('buddyOpenaiCodexPlugin.buttons.copyUrl') }}
+								</el-button>
+								<el-button @click="handleOpenUrl">
+									{{ t('buddyOpenaiCodexPlugin.buttons.openUrl') }}
+								</el-button>
+							</template>
+						</el-input>
+					</div>
+
+					<div>
+						<el-input
+							v-model="callbackUrl"
+							:placeholder="t('buddyOpenaiCodexPlugin.fields.config.callbackUrl.placeholder')"
+						/>
+					</div>
+
+					<div>
+						<el-button
+							type="success"
+							:loading="isExchanging"
+							:disabled="!callbackUrl"
+							@click="handleExchange"
+						>
+							{{ isExchanging ? t('buddyOpenaiCodexPlugin.buttons.exchanging') : t('buddyOpenaiCodexPlugin.buttons.exchange') }}
+						</el-button>
+					</div>
 				</template>
 			</div>
 
-			<template v-if="!isConnected && authorizeUrl">
-				<el-alert
-					type="info"
-					:closable="false"
-					show-icon
-					class="mt-2!"
-				>
-					<ol class="list-decimal list-inside m-0 p-0 text-xs leading-relaxed">
-						<li>{{ t('buddyOpenaiCodexPlugin.texts.oauthStep1') }}</li>
-						<li>{{ t('buddyOpenaiCodexPlugin.texts.oauthStep2') }}</li>
-						<li>{{ t('buddyOpenaiCodexPlugin.texts.oauthStep3') }}</li>
-						<li>{{ t('buddyOpenaiCodexPlugin.texts.oauthStep4') }}</li>
-					</ol>
-				</el-alert>
-
-				<div class="mt-3">
-					<el-input
-						:model-value="authorizeUrl"
-						readonly
-					>
-						<template #append>
-							<el-button @click="handleCopyUrl">
-								{{ t('buddyOpenaiCodexPlugin.buttons.copyUrl') }}
-							</el-button>
-							<el-button @click="handleOpenUrl">
-								{{ t('buddyOpenaiCodexPlugin.buttons.openUrl') }}
-							</el-button>
-						</template>
-					</el-input>
-				</div>
-
-				<div class="mt-3">
-					<el-input
-						v-model="callbackUrl"
-						:placeholder="t('buddyOpenaiCodexPlugin.fields.config.callbackUrl.placeholder')"
-					/>
-				</div>
-
-				<div class="mt-2">
-					<el-button
-						type="success"
-						:loading="isExchanging"
-						:disabled="!callbackUrl"
-						@click="handleExchange"
-					>
-						{{ isExchanging ? t('buddyOpenaiCodexPlugin.buttons.exchanging') : t('buddyOpenaiCodexPlugin.buttons.exchange') }}
-					</el-button>
-				</div>
-			</template>
-
-		</div>
-
-		<el-form-item
-			:label="t('buddyOpenaiCodexPlugin.fields.config.clientId.title')"
-			prop="clientId"
-		>
-			<el-input
-				v-model="model.clientId"
-				:placeholder="t('buddyOpenaiCodexPlugin.fields.config.clientId.placeholder')"
-				name="clientId"
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('buddyOpenaiCodexPlugin.fields.config.clientId.description') }}
-			</div>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('buddyOpenaiCodexPlugin.fields.config.model.title')"
-			prop="model"
-		>
-			<el-select
-				v-model="model.model"
-				:placeholder="t('buddyOpenaiCodexPlugin.fields.config.model.placeholder')"
-				filterable
-				allow-create
-				default-first-option
-				class="w-full"
+			<el-form-item
+				:label="t('buddyOpenaiCodexPlugin.fields.config.clientId.title')"
+				prop="clientId"
 			>
-				<el-option
-					v-for="option in modelOptions"
-					:key="option"
-					:label="option"
-					:value="option"
+				<el-input
+					v-model="model.clientId"
+					:placeholder="t('buddyOpenaiCodexPlugin.fields.config.clientId.placeholder')"
+					name="clientId"
 				/>
-			</el-select>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('buddyOpenaiCodexPlugin.fields.config.model.description') }}
-			</div>
-		</el-form-item>
+				<div class="text-help mt-1">
+					{{ t('buddyOpenaiCodexPlugin.fields.config.clientId.description') }}
+				</div>
+			</el-form-item>
 
-		<el-collapse class="mt-3">
-			<el-collapse-item :title="t('buddyOpenaiCodexPlugin.headings.advancedSettings')">
-				<el-form-item
-					:label="t('buddyOpenaiCodexPlugin.fields.config.clientSecret.title')"
-					prop="clientSecret"
+			<el-form-item
+				:label="t('buddyOpenaiCodexPlugin.fields.config.model.title')"
+				prop="model"
+			>
+				<el-select
+					v-model="model.model"
+					:placeholder="t('buddyOpenaiCodexPlugin.fields.config.model.placeholder')"
+					filterable
+					allow-create
+					default-first-option
+					class="w-full"
 				>
-					<config-secret-input
-						v-model="model.clientSecret"
-						:configured="model.clientSecretConfigured"
-						:placeholder="t('buddyOpenaiCodexPlugin.fields.config.clientSecret.placeholder')"
-						name="clientSecret"
+					<el-option
+						v-for="option in modelOptions"
+						:key="option"
+						:label="option"
+						:value="option"
 					/>
-				</el-form-item>
+				</el-select>
+				<div class="text-help mt-1">
+					{{ t('buddyOpenaiCodexPlugin.fields.config.model.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 
-				<el-form-item
-					:label="t('buddyOpenaiCodexPlugin.fields.config.accessToken.title')"
-					prop="accessToken"
-				>
-					<el-input
-						v-model="model.accessToken"
-						:placeholder="t('buddyOpenaiCodexPlugin.fields.config.accessToken.placeholder')"
-						name="accessToken"
-						type="password"
-						show-password
-					/>
-				</el-form-item>
+		<plugin-form-section
+			:title="t('buddyOpenaiCodexPlugin.headings.advancedSettings')"
+			advanced
+		>
+			<el-form-item
+				:label="t('buddyOpenaiCodexPlugin.fields.config.clientSecret.title')"
+				prop="clientSecret"
+			>
+				<secret-input
+					ref="clientSecretInput"
+					v-model="model.clientSecret"
+					:saved-hint="model.clientSecretConfigured ? '' : null"
+					:placeholder="t('buddyOpenaiCodexPlugin.fields.config.clientSecret.placeholder')"
+					name="clientSecret"
+					:disabled="formResult === FormResult.WORKING"
+					removable
+				/>
+			</el-form-item>
 
-				<el-form-item
-					:label="t('buddyOpenaiCodexPlugin.fields.config.refreshToken.title')"
-					prop="refreshToken"
-				>
-					<el-input
-						v-model="model.refreshToken"
-						:placeholder="t('buddyOpenaiCodexPlugin.fields.config.refreshToken.placeholder')"
-						name="refreshToken"
-						type="password"
-						show-password
-					/>
-				</el-form-item>
-			</el-collapse-item>
-		</el-collapse>
+			<el-form-item
+				:label="t('buddyOpenaiCodexPlugin.fields.config.accessToken.title')"
+				prop="accessToken"
+			>
+				<secret-input
+					ref="accessTokenInput"
+					v-model="model.accessToken"
+					:saved-hint="model.accessTokenConfigured ? '' : null"
+					:placeholder="t('buddyOpenaiCodexPlugin.fields.config.accessToken.placeholder')"
+					name="accessToken"
+					:disabled="formResult === FormResult.WORKING"
+					removable
+				/>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('buddyOpenaiCodexPlugin.fields.config.refreshToken.title')"
+				prop="refreshToken"
+			>
+				<secret-input
+					ref="refreshTokenInput"
+					v-model="model.refreshToken"
+					:saved-hint="model.refreshTokenConfigured ? '' : null"
+					:placeholder="t('buddyOpenaiCodexPlugin.fields.config.refreshToken.placeholder')"
+					name="refreshToken"
+					:disabled="formResult === FormResult.WORKING"
+					removable
+				/>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -187,8 +192,6 @@ import { useI18n } from 'vue-i18n';
 import {
 	ElAlert,
 	ElButton,
-	ElCollapse,
-	ElCollapseItem,
 	ElForm,
 	ElFormItem,
 	ElInput,
@@ -198,11 +201,11 @@ import {
 	type FormRules,
 } from 'element-plus';
 
-import { useBackend } from '../../../common';
+import { PluginFormSection, SecretInput, type SecretInputExpose, useBackend } from '../../../common';
 import { useFlashMessage } from '../../../common/composables/useFlashMessage';
 import { injectStoresManager } from '../../../common/services/store';
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { ConfigSecretInput, FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
+import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import { configPluginsStoreKey } from '../../../modules/config/store/keys';
 import { BUDDY_OPENAI_CODEX_MODELS } from '../buddy-openai-codex.models';
 import { BUDDY_OPENAI_CODEX_PLUGIN_NAME, BUDDY_OPENAI_CODEX_PLUGIN_PREFIX } from '../buddy-openai-codex.constants';
@@ -245,6 +248,16 @@ const { formEl, model, formChanged, submit, formResult, markSaved } = useConfigP
 });
 
 const modelOptions = BUDDY_OPENAI_CODEX_MODELS;
+
+const clientSecretInput = ref<SecretInputExpose | null>(null);
+const accessTokenInput = ref<SecretInputExpose | null>(null);
+const refreshTokenInput = ref<SecretInputExpose | null>(null);
+
+const resetSecretInputs = (): void => {
+	clientSecretInput.value?.reset();
+	accessTokenInput.value?.reset();
+	refreshTokenInput.value?.reset();
+};
 
 const rules = reactive<FormRules<IOpenAiCodexConfigEditForm>>({});
 
@@ -395,6 +408,10 @@ const handleExchange = async (): Promise<void> => {
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
+		if (val === FormResult.OK) {
+			resetSecretInputs();
+		}
+
 		emit('update:remote-form-result', val);
 	}
 );
@@ -418,6 +435,8 @@ watch(
 		emit('update:remote-form-reset', false);
 
 		if (val) {
+			resetSecretInputs();
+
 			if (!formEl.value) return;
 
 			formEl.value.resetFields();

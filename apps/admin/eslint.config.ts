@@ -67,15 +67,8 @@ const DESIGN_SYSTEM_MIGRATED_FOLDERS: string[] = [
 	'src/plugins/influx-*',
 	'src/plugins/logger-*',
 	'src/plugins/notifications-*',
-	// AR-26: the Buddy provider and channel plugin settings (the rest of the Buddy family follows)
-	'src/plugins/buddy-claude',
-	'src/plugins/buddy-elevenlabs',
-	'src/plugins/buddy-ollama',
-	'src/plugins/buddy-openai',
-	'src/plugins/buddy-stt-whisper-local',
-	'src/plugins/buddy-system-tts',
-	'src/plugins/buddy-telegram',
-	'src/plugins/buddy-voiceai',
+	// AR-26: the Buddy provider, voice and channel plugin settings
+	'src/plugins/buddy-*',
 ];
 
 /** Files that may keep a rule during the migration, with the task that removes the exception */
