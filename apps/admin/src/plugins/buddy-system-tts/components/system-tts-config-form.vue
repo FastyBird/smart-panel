@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,43 +7,40 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('buddySystemTtsPlugin.headings.aboutSettings')"
 			:description="t('buddySystemTtsPlugin.texts.aboutSettings')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('buddySystemTtsPlugin.fields.config.engine.title')"
-			prop="engine"
-			class="mt-3"
 		>
-			<el-input
-				v-model="model.engine"
-				:placeholder="t('buddySystemTtsPlugin.fields.config.engine.placeholder')"
-				name="engine"
-				clearable
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('buddySystemTtsPlugin.fields.config.engine.description') }}
-			</div>
-		</el-form-item>
+			<el-form-item
+				:label="t('buddySystemTtsPlugin.fields.config.engine.title')"
+				prop="engine"
+			>
+				<el-input
+					v-model="model.engine"
+					:placeholder="t('buddySystemTtsPlugin.fields.config.engine.placeholder')"
+					name="engine"
+					clearable
+				/>
+				<div class="text-help mt-1">
+					{{ t('buddySystemTtsPlugin.fields.config.engine.description') }}
+				</div>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('buddySystemTtsPlugin.fields.config.voice.title')"
-			prop="voice"
-		>
-			<el-input
-				v-model="model.voice"
-				:placeholder="t('buddySystemTtsPlugin.fields.config.voice.placeholder')"
-				name="voice"
-				clearable
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('buddySystemTtsPlugin.fields.config.voice.description') }}
-			</div>
-		</el-form-item>
+			<el-form-item
+				:label="t('buddySystemTtsPlugin.fields.config.voice.title')"
+				prop="voice"
+			>
+				<el-input
+					v-model="model.voice"
+					:placeholder="t('buddySystemTtsPlugin.fields.config.voice.placeholder')"
+					name="voice"
+					clearable
+				/>
+				<div class="text-help mt-1">
+					{{ t('buddySystemTtsPlugin.fields.config.voice.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -50,8 +48,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { ISystemTtsConfigEditForm } from '../schemas/config.types';
 

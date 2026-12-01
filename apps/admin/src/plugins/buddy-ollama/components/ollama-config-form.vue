@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,41 +7,38 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('buddyOllamaPlugin.headings.aboutApiSettings')"
 			:description="t('buddyOllamaPlugin.texts.aboutApiSettings')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('buddyOllamaPlugin.fields.config.model.title')"
-			prop="model"
-			class="mt-3"
 		>
-			<el-input
-				v-model="model.model"
-				:placeholder="t('buddyOllamaPlugin.fields.config.model.placeholder')"
-				name="model"
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('buddyOllamaPlugin.fields.config.model.description') }}
-			</div>
-		</el-form-item>
+			<el-form-item
+				:label="t('buddyOllamaPlugin.fields.config.model.title')"
+				prop="model"
+			>
+				<el-input
+					v-model="model.model"
+					:placeholder="t('buddyOllamaPlugin.fields.config.model.placeholder')"
+					name="model"
+				/>
+				<div class="text-help mt-1">
+					{{ t('buddyOllamaPlugin.fields.config.model.description') }}
+				</div>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('buddyOllamaPlugin.fields.config.baseUrl.title')"
-			prop="baseUrl"
-		>
-			<el-input
-				v-model="model.baseUrl"
-				:placeholder="t('buddyOllamaPlugin.fields.config.baseUrl.placeholder')"
-				name="baseUrl"
-			/>
-			<div class="text-xs text-gray-500 mt-1">
-				{{ t('buddyOllamaPlugin.fields.config.baseUrl.description') }}
-			</div>
-		</el-form-item>
+			<el-form-item
+				:label="t('buddyOllamaPlugin.fields.config.baseUrl.title')"
+				prop="baseUrl"
+			>
+				<el-input
+					v-model="model.baseUrl"
+					:placeholder="t('buddyOllamaPlugin.fields.config.baseUrl.placeholder')"
+					name="baseUrl"
+				/>
+				<div class="text-help mt-1">
+					{{ t('buddyOllamaPlugin.fields.config.baseUrl.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -48,8 +46,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { IOllamaConfigEditForm } from '../schemas/config.types';
 
