@@ -13,3 +13,9 @@ export type SecretInputProps = {
 	type?: 'password' | 'textarea';
 	rows?: number;
 };
+
+export type SecretInputExpose = {
+	/** Shows the stored secret again: the form calls it after a save or reset, which may leave an empty replacement
+	 * field with an unchanged `undefined` value */
+	reset: () => void;
+};

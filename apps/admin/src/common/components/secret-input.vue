@@ -105,7 +105,7 @@ import { ElButton, ElInput } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import type { SecretInputProps } from './secret-input.types';
+import type { SecretInputExpose, SecretInputProps } from './secret-input.types';
 
 defineOptions({
 	name: 'SecretInput',
@@ -197,13 +197,21 @@ const onKeep = (): void => {
 	emitValue(undefined);
 };
 
-// Replace left with nothing in it changes nothing: the stored secret is shown again. Leaving the field is the only
-// signal, because the value stays `undefined` through a save or reset of the rest of the form
+// Replace left with nothing in it changes nothing: the stored secret is shown again. A save or reset of the rest of
+// the form leaves the value `undefined`, so the form calls `reset()` for those
 const onBlur = (): void => {
 	if (replacing.value && isStored.value && (props.modelValue === undefined || props.modelValue === '')) {
 		replacing.value = false;
 	}
 };
+
+const reset = (): void => {
+	replacing.value = false;
+
+	emitted = props.modelValue;
+};
+
+defineExpose<SecretInputExpose>({ reset });
 
 // Typed and emptied again is untouched, not an empty secret: the stored one stays
 const onInput = (value: string): void => {

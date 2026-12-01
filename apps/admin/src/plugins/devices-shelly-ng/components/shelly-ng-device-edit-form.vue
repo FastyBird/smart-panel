@@ -41,6 +41,7 @@
 				>
 					<!-- The saved password is never shown: Replace reveals an empty field for a new one, Remove clears it -->
 					<secret-input
+						ref="passwordInput"
 						v-model="newPassword"
 						:saved-hint="savedPassword ? '' : null"
 						:placeholder="t('devicesShellyNgPlugin.fields.devices.password.placeholder')"
@@ -60,7 +61,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
 
-import { PluginFormSection, SecretInput } from '../../../common';
+import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
 import { DeviceFormFrame, FormResult, type FormResultType } from '../../../modules/devices';
 import { useDeviceEditForm } from '../composables/useDeviceEditForm';
 import type { IShellyNgDeviceEditForm } from '../schemas/devices.types';
@@ -117,6 +118,7 @@ if (pre) {
 // included
 const savedPassword = ref<string | null>(model.password ?? null);
 const newPassword = ref<string | null | undefined>(undefined);
+const passwordInput = ref<SecretInputExpose | null>(null);
 
 watch(newPassword, (value: string | null | undefined): void => {
 	model.password = value === undefined ? savedPassword.value : value;
@@ -140,6 +142,8 @@ watch(
 			savedPassword.value = submittedPassword;
 
 			newPassword.value = undefined;
+
+			passwordInput.value?.reset();
 		}
 
 		emit('update:remote-form-result', val);
@@ -168,6 +172,8 @@ watch(
 		if (val) {
 			// The replacement goes with the rest of the draft: the field shows the saved password again
 			newPassword.value = undefined;
+
+			passwordInput.value?.reset();
 
 			if (!formEl.value) return;
 

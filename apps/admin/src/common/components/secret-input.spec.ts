@@ -6,7 +6,7 @@ import { mount } from '@vue/test-utils';
 
 import enUS from '../../locales/en-US.json';
 
-import type { SecretInputProps } from './secret-input.types';
+import type { SecretInputExpose, SecretInputProps } from './secret-input.types';
 import SecretInput from './secret-input.vue';
 
 const i18n = createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } });
@@ -128,6 +128,22 @@ describe('SecretInput.vue', () => {
 		await wrapper.find('input').setValue('');
 		await wrapper.setProps({ modelValue: undefined });
 		await wrapper.find('input').trigger('blur');
+
+		expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(true);
+
+		wrapper.unmount();
+	});
+
+	it('shows the stored secret again on reset, with focus still in an empty replacement field', async () => {
+		const wrapper = render({ savedHint: '' });
+
+		await wrapper.find('[data-test-id="secret-input-replace"]').trigger('click');
+		await wrapper.setProps({ modelValue: undefined });
+
+		expect(wrapper.find('input').exists()).toBe(true);
+
+		(wrapper.vm as unknown as SecretInputExpose).reset();
+		await wrapper.vm.$nextTick();
 
 		expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(true);
 

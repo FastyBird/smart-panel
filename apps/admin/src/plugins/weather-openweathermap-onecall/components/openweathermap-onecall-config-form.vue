@@ -16,6 +16,7 @@
 				prop="apiKey"
 			>
 				<secret-input
+					ref="apiKeyInput"
 					v-model="model.apiKey"
 					:saved-hint="model.apiKeyConfigured ? '' : null"
 					:placeholder="t('weatherOpenweathermapOnecallPlugin.fields.config.apiKey.placeholder')"
@@ -49,13 +50,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElForm, ElFormItem, ElOption, ElSelect, type FormRules } from 'element-plus';
 import type { z } from 'zod';
 
-import { PluginFormSection, SecretInput } from '../../../common';
+import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import { TemperatureUnit } from '../weather-openweathermap-onecall.constants';
 import type { OpenWeatherMapOneCallConfigEditFormSchema } from '../schemas/config.schemas';
@@ -103,11 +104,17 @@ const unitOptions = computed(() => [
 	},
 ]);
 
+const apiKeyInput = ref<SecretInputExpose | null>(null);
+
 const rules = reactive<FormRules<IOpenWeatherMapOneCallConfigEditForm>>({});
 
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
+		if (val === FormResult.OK) {
+			apiKeyInput.value?.reset();
+		}
+
 		emit('update:remote-form-result', val);
 	}
 );
@@ -131,6 +138,8 @@ watch(
 		emit('update:remote-form-reset', false);
 
 		if (val) {
+			apiKeyInput.value?.reset();
+
 			if (!formEl.value) return;
 
 			formEl.value.resetFields();
