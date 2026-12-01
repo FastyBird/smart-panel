@@ -21,6 +21,7 @@
 					:saved-hint="model.apiKeyConfigured ? '' : null"
 					:placeholder="t('weatherOpenweathermapOnecallPlugin.fields.config.apiKey.placeholder')"
 					name="apiKey"
+					:disabled="formResult === FormResult.WORKING"
 					removable
 				/>
 				<div class="text-help mt-1">
