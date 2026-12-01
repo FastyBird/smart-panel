@@ -1300,8 +1300,7 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
       });
 
-      testWidgets('a report the hero takes while showing an unconfirmed tile '
-          'outcome ends it', (tester) async {
+      Future<void> closeBlackoutUnreached(WidgetTester tester) async {
         when(
           () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
         ).thenAnswer(
@@ -1313,6 +1312,8 @@ void main() {
         );
         await mountAt(tester, const Size(876, 540));
 
+        // Blackout closes from its tile, and still reports 100 when its
+        // settling window ends; the hero then shows it.
         await tester.tap(
           find.descendant(
             of: find.byKey(const ValueKey('shading-role-blackout')),
@@ -1324,24 +1325,106 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
         await tester.pump();
         expect(inHero(notConfirmed), findsOneWidget);
+      }
 
-        // Blackout reports again (still open): the hero accepts it, and the
-        // role reads it after a switch away and back.
+      Future<void> awayAndBack(WidgetTester tester) async {
+        await tester.tap(find.byKey(const ValueKey('shading-role-primary')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+      }
+
+      testWidgets('an update that leaves the role where it was keeps its '
+          'unconfirmed tile outcome', (tester) async {
+        await closeBlackoutUnreached(tester);
+
+        // An update with Blackout still at 100, as any device update brings.
+        for (final listener in List.of(listeners)) {
+          listener();
+        }
+        await tester.pump();
+        await tester.pump();
+        expect(inHero(notConfirmed), findsOneWidget);
+        await awayAndBack(tester);
+        expect(inHero(notConfirmed), findsOneWidget);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('a report that moves the role elsewhere ends its '
+          'unconfirmed tile outcome', (tester) async {
+        await closeBlackoutUnreached(tester);
+
+        // Blackout reports 60: the hero and the role read it.
+        current = positions(100, 60);
         for (final listener in List.of(listeners)) {
           listener();
         }
         await tester.pump();
         await tester.pump();
         expect(inHero(notConfirmed), findsNothing);
-        await tester.tap(find.byKey(const ValueKey('shading-role-primary')));
-        await tester.pump();
-        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
-        await tester.pump();
+        await awayAndBack(tester);
         expect(inHero(notConfirmed), findsNothing);
+        expect(heroValue(tester), '60');
 
         Toast.dismiss();
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('a tile target the hero took over stays with its role '
+          'across a switch away and back', (tester) async {
+        final intents = IntentsRepository();
+        locator.registerSingleton<IntentsRepository>(intents);
+        IntentModel? request;
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
+        ).thenAnswer((_) {
+          request = intents.createLocalSpaceIntent(
+            spaceId: roomId,
+            type: IntentType.spaceCoversRolePosition,
+            value: const <String, dynamic>{},
+            ttlMs: 35000,
+          );
+          return Completer<CoversIntentResult?>().future;
+        });
+        await mountAt(tester, const Size(876, 540));
+
+        // Blackout closes from its tile; the hero takes the target over
+        // while the covers are still moving.
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('shading-role-blackout')),
+            matching: find.byType(DomainTileToggle),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        expect(inHero(find.text('Setting')), findsOneWidget);
+
+        // Away to Primary and back: Blackout still reads its target.
+        await tester.tap(find.byKey(const ValueKey('shading-role-primary')));
+        await tester.pump();
+        expect(tileValue(tester, 'blackout'), 'Closed');
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        expect(heroValue(tester), '0');
+        expect(inHero(find.text('Setting')), findsOneWidget);
+
+        // The intent ends and Blackout never reports 0: not confirmed.
+        intents.remove(request!.id);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pump();
+        expect(inHero(notConfirmed), findsOneWidget);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+        intents.dispose();
       });
 
       testWidgets('a late Stop result keeps the unconfirmed outcome of a '

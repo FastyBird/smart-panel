@@ -231,11 +231,14 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   /// Each role's cached targets: a refusal or Stop takes theirs back.
   final Map<CoversTargetRole, _RoleCacheLedger> _cacheLedgers = {};
 
-  /// Roles whose tile target settled without their covers reaching it:
-  /// selecting the role shows it as not confirmed in the hero, again after
-  /// a switch away and back. A report that reaches it (or, while the hero
-  /// shows it, any report), or a newer command for the role, ends it.
-  final Map<CoversTargetRole, int> _roleTileUnconfirmed = {};
+  /// Roles whose tile target settled without their covers reaching it,
+  /// with the position they reported then: selecting the role shows the
+  /// target as not confirmed in the hero, again after a switch away and
+  /// back. A report that reaches it or moves the role elsewhere, or a newer
+  /// command for the role, ends it; an update that leaves the role's
+  /// position as it was does not.
+  final Map<CoversTargetRole, ({int target, int? reported})>
+  _roleTileUnconfirmed = {};
 
   late DomainControlStateService<CoversStateModel> _modeControlStateService;
   late DomainControlStateService<RoleCoversState> _heroControlStateService;
@@ -736,27 +739,31 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         );
       }
 
+      // A role that reports its tile target after all is confirmed; one
+      // that reports another position reads it. Any other update (this
+      // also runs on every device update) leaves the outcome standing.
+      _roleTileUnconfirmed.removeWhere(
+        (role, outcome) =>
+            _roleReached(role, outcome.target) ||
+            _roleReportedPosition(role) != outcome.reported,
+      );
+      final heroRole = _getEffectiveRoleFromTargets();
+      final heroHoldsOutcome =
+          heroRole != null && _roleTileUnconfirmed.containsKey(heroRole);
+
       final heroRoleState = _getHeroRoleState();
       if (heroRoleState != null) {
         final heroTargets = [heroRoleState];
         for (final channelId in _heroControlChannelIds) {
+          // The hero's mixed state would take any update as a report.
+          if (heroHoldsOutcome &&
+              channelId == ShadingConstants.positionChannelId) {
+            continue;
+          }
           _heroControlStateService.checkConvergence(channelId, heroTargets);
         }
         _loadHeroCachedValuesIfNeeded(heroRoleState);
         _updateHeroCacheIfSynced(heroRoleState);
-      }
-
-      // A role that reports its tile target after all is confirmed.
-      _roleTileUnconfirmed.removeWhere(_roleReached);
-      // Once the hero, showing a role's unconfirmed tile outcome, takes a
-      // new report (as it does for its own values), the role reads it.
-      final heroRole = _getEffectiveRoleFromTargets();
-      if (heroRole != null &&
-          _roleTileUnconfirmed.containsKey(heroRole) &&
-          !_heroControlStateService.isMixed(
-            ShadingConstants.positionChannelId,
-          )) {
-        _roleTileUnconfirmed.remove(heroRole);
       }
 
       setState(() {});
@@ -1068,6 +1075,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   /// its pending or unconfirmed position.
   void _selectRole(CoversTargetRole role, CoversTargetRole effectiveRole) {
     if (role == effectiveRole) return;
+    _handTilePositionBackFromHero(effectiveRole);
     _heroCommand++;
     // The previous role's slider change still goes out, under the command
     // it started with: the bump above keeps its failure off the new hero.
@@ -1094,7 +1102,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     if (unconfirmed != null) {
       _heroControlStateService.setMixed(
         ShadingConstants.positionChannelId,
-        unconfirmed.toDouble(),
+        unconfirmed.target.toDouble(),
       );
       return;
     }
@@ -1118,6 +1126,38 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         ShadingConstants.positionChannelId,
         heroRoleState != null ? [heroRoleState] : <RoleCoversState>[],
       );
+    }
+  }
+
+  /// The hero leaves [role] while still showing the tile toggle it took
+  /// over, with no hero command since: the role keeps it. A target still
+  /// setting goes back to the tile, which settles it again (or waits for
+  /// the space's intent first); one that settled unreached stays not
+  /// confirmed. Selecting the role again hands either back to the hero.
+  void _handTilePositionBackFromHero(CoversTargetRole role) {
+    final handover = _tileHeroHandovers.remove(role);
+    if (handover == null ||
+        handover.heroCommand != _heroCommand ||
+        handover.tileCommand != _roleTileCommands[role]) {
+      return;
+    }
+    const channelId = ShadingConstants.positionChannelId;
+    final target = _heroControlStateService
+        .getDesiredValue(channelId)
+        ?.round();
+    if (target == null) return;
+    if (_heroControlStateService.isMixed(channelId)) {
+      _roleTileUnconfirmed[role] = (
+        target: target,
+        reported: _roleReportedPosition(role),
+      );
+    } else if (_heroControlStateService.isLocked(channelId)) {
+      _roleTilePendingPositions[role] = target;
+      if (_intentsRepository?.isSpaceLocked(_roomId) ?? false) {
+        _roleTilesAwaitingIntent.add(role);
+      } else {
+        _startTileSettleTimer(role);
+      }
     }
   }
 
@@ -1175,7 +1215,10 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         setState(() {
           final target = _roleTilePendingPositions.remove(role);
           if (target != null && !_roleReached(role, target)) {
-            _roleTileUnconfirmed[role] = target;
+            _roleTileUnconfirmed[role] = (
+              target: target,
+              reported: _roleReportedPosition(role),
+            );
           }
         });
       },
@@ -1190,12 +1233,17 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     _roleTileUnconfirmed.remove(role);
   }
 
-  /// Whether [role]'s covers report [target], within the hero's tolerance.
-  bool _roleReached(CoversTargetRole role, int target) {
+  /// The position [role]'s covers report, when they report one.
+  int? _roleReportedPosition(CoversTargetRole role) {
     final stateRole = _toStateRole(role);
-    final position = stateRole == null
+    return stateRole == null
         ? null
         : _coversState?.getRoleState(stateRole)?.position;
+  }
+
+  /// Whether [role]'s covers report [target], within the hero's tolerance.
+  bool _roleReached(CoversTargetRole role, int target) {
+    final position = _roleReportedPosition(role);
     return position != null &&
         (position - target).abs() <= ShadingConstants.positionTolerance;
   }
