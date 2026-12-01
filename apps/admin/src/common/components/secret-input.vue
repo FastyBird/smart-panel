@@ -83,6 +83,7 @@
 				autocomplete="new-password"
 				data-test-id="secret-input-field"
 				@update:model-value="onInput"
+				@blur="onBlur"
 			/>
 			<el-button
 				v-if="replacing"
@@ -194,6 +195,14 @@ const onRemove = (): void => {
 
 const onKeep = (): void => {
 	emitValue(undefined);
+};
+
+// Replace left with nothing in it changes nothing: the stored secret is shown again. Leaving the field is the only
+// signal, because the value stays `undefined` through a save or reset of the rest of the form
+const onBlur = (): void => {
+	if (replacing.value && isStored.value && (props.modelValue === undefined || props.modelValue === '')) {
+		replacing.value = false;
+	}
 };
 
 // Typed and emptied again is untouched, not an empty secret: the stored one stays

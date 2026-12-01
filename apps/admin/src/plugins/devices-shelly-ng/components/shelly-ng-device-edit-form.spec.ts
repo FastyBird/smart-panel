@@ -11,25 +11,29 @@ import type { IShellyNgDevice } from '../store/devices.store.types';
 
 import ShellyNgDeviceEditForm from './shelly-ng-device-edit-form.vue';
 
-const state = vi.hoisted(() => ({ model: {} as Record<string, unknown> }));
+const state = vi.hoisted(() => ({ model: {} as Record<string, unknown>, formResult: { value: 'none' } as { value: string } }));
 
 vi.mock('../composables/useDeviceEditForm', () => ({
-	useDeviceEditForm: () => ({
-		categoriesOptions: [
-			{ value: 'generic', label: DevicesModuleDeviceCategory.generic },
-			{ value: 'lighting', label: DevicesModuleDeviceCategory.lighting },
-		],
-		hasEthernet: ref(true),
-		model: state.model,
-		formEl: ref({
-			clearValidate: vi.fn(),
-			resetFields: vi.fn(),
-			validate: vi.fn().mockResolvedValue(true),
-		}),
-		formChanged: { value: false },
-		formResult: { value: FormResult.NONE },
-		submit: vi.fn(),
-	}),
+	useDeviceEditForm: () => {
+		state.formResult = ref(FormResult.NONE);
+
+		return {
+			categoriesOptions: [
+				{ value: 'generic', label: DevicesModuleDeviceCategory.generic },
+				{ value: 'lighting', label: DevicesModuleDeviceCategory.lighting },
+			],
+			hasEthernet: ref(true),
+			model: state.model,
+			formEl: ref({
+				clearValidate: vi.fn(),
+				resetFields: vi.fn(),
+				validate: vi.fn().mockResolvedValue(true),
+			}),
+			formChanged: { value: false },
+			formResult: state.formResult,
+			submit: vi.fn(),
+		};
+	},
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -145,6 +149,19 @@ describe('ShellyNgDeviceEditForm', () => {
 			await flushPromises();
 
 			expect(state.model.password).toBe('secret');
+		});
+
+		it('forgets a removed password once it is saved, so Keep cannot restore it', async () => {
+			await wrapper.get('[data-test-id="secret-input-cancel"]').trigger('click');
+			await wrapper.get('[data-test-id="secret-input-remove"]').trigger('click');
+			await flushPromises();
+
+			state.formResult.value = FormResult.OK;
+			await flushPromises();
+
+			expect(state.model.password).toBeNull();
+			expect(wrapper.find('[data-test-id="secret-input-keep"]').exists()).toBe(false);
+			expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(false);
 		});
 
 		it('drops the replacement when the form is reset, showing the saved password again', async () => {

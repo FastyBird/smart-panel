@@ -129,6 +129,12 @@ const rules = reactive<FormRules<IShellyNgDeviceEditForm>>({
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
+		if (val === FormResult.OK) {
+			// What was sent is now the device's password: a removed one is gone, and Keep can no longer restore it
+			savedPassword.value = model.password ?? null;
+			newPassword.value = undefined;
+		}
+
 		emit('update:remote-form-result', val);
 	}
 );

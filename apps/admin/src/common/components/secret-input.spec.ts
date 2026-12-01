@@ -115,6 +115,25 @@ describe('SecretInput.vue', () => {
 		wrapper.unmount();
 	});
 
+	it('shows the stored secret again when an empty replacement field is left', async () => {
+		const wrapper = render({ savedHint: '' });
+
+		await wrapper.find('[data-test-id="secret-input-replace"]').trigger('click');
+		await wrapper.find('input').setValue('abc');
+		await wrapper.setProps({ modelValue: 'abc' });
+		await wrapper.find('input').trigger('blur');
+
+		expect(wrapper.find('input').exists()).toBe(true);
+
+		await wrapper.find('input').setValue('');
+		await wrapper.setProps({ modelValue: undefined });
+		await wrapper.find('input').trigger('blur');
+
+		expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(true);
+
+		wrapper.unmount();
+	});
+
 	it('shows only that a secret is saved when the hint is empty', () => {
 		const wrapper = render({ savedHint: '' });
 
