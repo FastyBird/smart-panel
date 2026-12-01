@@ -165,19 +165,16 @@ describe('ShellyNgDeviceEditForm', () => {
 			expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(false);
 		});
 
-		it('records the password that was sent, not one typed while the save runs', async () => {
+		it('locks the password while a save runs, and records the one that was sent', async () => {
 			await wrapper.get('input[data-test-id="secret-input-field"]').setValue('first');
 
 			state.formResult.value = FormResult.WORKING;
+			await flushPromises();
 
-			await wrapper.get('input[data-test-id="secret-input-field"]').setValue('second');
+			expect(wrapper.get('input[data-test-id="secret-input-field"]').attributes('disabled')).toBeDefined();
 
 			state.formResult.value = FormResult.OK;
 			await flushPromises();
-
-			expect(state.model.password).toBe('second');
-
-			await wrapper.get('input[data-test-id="secret-input-field"]').setValue('');
 
 			expect(state.model.password).toBe('first');
 		});

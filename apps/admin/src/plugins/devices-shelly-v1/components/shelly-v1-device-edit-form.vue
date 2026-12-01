@@ -33,6 +33,7 @@
 						:saved-hint="savedPassword ? '' : null"
 						:placeholder="t('devicesShellyV1Plugin.fields.devices.password.placeholder')"
 						name="password"
+						:disabled="formResult === FormResult.WORKING"
 						removable
 					/>
 				</el-form-item>
@@ -114,18 +115,13 @@ watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
 		if (val === FormResult.WORKING) {
-			// The save sends the password as it is now: an edit while it runs is not part of it
+			// The save sends the password as it is now, and the field is locked until it finishes
 			submittedPassword = model.password ?? null;
 		} else if (val === FormResult.OK) {
 			// What was sent is now the device's password: a removed one is gone, and Keep can no longer restore it
 			savedPassword.value = submittedPassword;
 
-			// A password edited during the save stays as a draft for the next one
-			if (newPassword.value === undefined) {
-				model.password = submittedPassword;
-			} else if (newPassword.value === submittedPassword) {
-				newPassword.value = undefined;
-			}
+			newPassword.value = undefined;
 		}
 
 		emit('update:remote-form-result', val);
