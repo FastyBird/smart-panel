@@ -1052,11 +1052,15 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   ) {
     // The requested power shows while its command is pending or settling.
     // Once settling runs out without the device reporting it (mixed), the
-    // switch and the on-count go back to what the device says.
+    // switch and the on-count go back to what the device says, even while
+    // the command's local overlay lives on.
     final control = _deviceControlStateService?.getState(deviceId, channelId, propertyId);
-    if (control != null && (control.isPending || control.isSettling)) {
-      final desiredValue = control.desiredValue;
-      if (desiredValue is bool) return desiredValue;
+    if (control != null) {
+      if (control.isMixed) return fallback;
+      if (control.isPending || control.isSettling) {
+        final desiredValue = control.desiredValue;
+        if (desiredValue is bool) return desiredValue;
+      }
     }
     final overlay = _intentOverlayService;
     if (overlay != null && overlay.isLocked(deviceId, channelId, propertyId)) {

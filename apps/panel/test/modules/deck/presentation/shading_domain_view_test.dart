@@ -578,6 +578,104 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
       });
 
+      CoversStateModel positions(int primary, int blackout) =>
+          CoversStateModel.fromJson({
+            'has_covers': true,
+            'devices_count': 2,
+            'average_position': (primary + blackout) ~/ 2,
+            'detected_mode': 'open',
+            'is_mode_from_intent': true,
+            'mode_confidence': 'exact',
+            'covers_by_role': {'primary': 1, 'blackout': 1},
+            'roles': {
+              'primary': {'position': primary, 'devices_count': 1},
+              'blackout': {'position': blackout, 'devices_count': 1},
+            },
+          }, spaceId: roomId);
+
+      void slide(WidgetTester tester, double value) => tester
+          .widget<AppSlider>(find.byKey(const ValueKey('shading-hero-slider')))
+          .onChanged!(value);
+
+      String tileValue(WidgetTester tester, String role) => tester
+          .widget<DomainTile>(find.byKey(ValueKey('shading-role-$role')))
+          .value;
+
+      testWidgets('Stop drops the slider change still in its debounce', (
+        tester,
+      ) async {
+        when(
+          () => spaces.setRolePosition(roomId, any(), any()),
+        ).thenAnswer((_) async => null);
+        when(() => spaces.stopCovers(roomId)).thenAnswer((_) async => null);
+        await mountAt(tester, const Size(876, 540));
+
+        slide(tester, 0.3);
+        await tester.pump();
+        expect(heroPending(tester), isTrue);
+        await tester.tap(find.byKey(const ValueKey('shading-stop')));
+        await tester.pump();
+        expect(heroPending(tester), isFalse);
+
+        await tester.pump(const Duration(seconds: 1));
+        verify(() => spaces.stopCovers(roomId)).called(1);
+        verifyNever(() => spaces.setRolePosition(roomId, any(), any()));
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('Close during the slider debounce ends the drag, so updates '
+          'reach the view again', (tester) async {
+        when(
+          () => spaces.setRolePosition(roomId, any(), any()),
+        ).thenAnswer((_) async => null);
+        await mountAt(tester, const Size(876, 540));
+
+        slide(tester, 0.3);
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-close')));
+        await tester.pump();
+
+        // Blackout moves to 20 %.
+        current = positions(100, 20);
+        for (final listener in List.of(listeners)) {
+          listener();
+        }
+        await tester.pump();
+        await tester.pump();
+        expect(tileValue(tester, 'blackout'), '20 %');
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('a hero change replaces the role\'s tile toggle', (
+        tester,
+      ) async {
+        when(
+          () => spaces.setRolePosition(roomId, any(), any()),
+        ).thenAnswer((_) => Completer<CoversIntentResult?>().future);
+        await mountAt(tester, const Size(876, 540));
+
+        // The tile closes Primary; the hero then sets 30 %.
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('shading-role-primary')),
+            matching: find.byType(DomainTileToggle),
+          ),
+        );
+        await tester.pump();
+        final closed = tileValue(tester, 'primary');
+        slide(tester, 0.3);
+        await tester.pump();
+        expect(tileValue(tester, 'primary'), isNot(closed));
+        expect(tileValue(tester, 'primary'), '30 %');
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
       testWidgets('another role\'s failed tile command leaves the hero\'s '
           'pending position alone', (tester) async {
         when(

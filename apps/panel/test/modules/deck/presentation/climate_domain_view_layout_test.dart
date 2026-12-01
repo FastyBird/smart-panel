@@ -420,6 +420,44 @@ void main() {
     overlays.dispose();
   });
 
+  testWidgets('an accepted auxiliary power the device never reports '
+      'falls back when settling ends, though its overlay lives on', (
+    tester,
+  ) async {
+    auxiliaryFan();
+    final overlays = IntentOverlayService(socketService: _Socket());
+    locator.registerSingleton<IntentOverlayService>(overlays);
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) async => true);
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final power = find.byType(AppSwitch);
+    await tester.tap(power);
+    await tester.pump();
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+
+    // The 800 ms settling window runs out; the overlay has seconds left.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(
+      overlays.isLocked(
+        '00000000-0000-4000-8000-000000000060',
+        'fan-channel',
+        'fan-on',
+      ),
+      isTrue,
+    );
+    expect(tester.widget<AppSwitch>(power).value, isFalse);
+    expect(find.text('0 of 1 on'), findsOneWidget);
+    await unmount(tester);
+    await tester.pump(const Duration(seconds: 6));
+    overlays.dispose();
+  });
+
   testWidgets('an auxiliary power that expires during a setpoint drag '
       'falls back once the drag ends', (tester) async {
     final thermostatTarget = spaces.getClimateTargetsForSpace(_room).single;
@@ -509,10 +547,10 @@ void main() {
 
     await mountAt(tester, const Size(640, 400), const Size(584, 400));
     final power = find.byType(AppSwitch);
-    // On is accepted: its overlay outlives the settling window.
+    // On is accepted and still settling; its overlay lives on after it.
     await tester.tap(power);
     await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(tester.widget<AppSwitch>(power).value, isTrue);
 
     // Off is rejected: the fan is still off.

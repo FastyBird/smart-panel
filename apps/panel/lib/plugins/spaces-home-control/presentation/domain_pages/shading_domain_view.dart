@@ -1190,6 +1190,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
             icon: MdiIcons.stop,
             onTap: () {
               HapticFeedback.lightImpact();
+              _cancelHeroSliderChange();
               _stopCovers();
             },
           ),
@@ -1416,7 +1417,9 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     );
     _modeOverriddenByManualChange = true;
     _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
-    // The change owns the hero from now, through its debounce.
+    // The change owns the hero, and the role's tile, from now, through its
+    // debounce.
+    _supersedeTilePosition(role);
     final command = ++_heroCommand;
     void send() {
       _heroPositionDebounceTimer = null;
@@ -1449,14 +1452,43 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     );
     _modeOverriddenByManualChange = true;
     _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
+    // This command replaces a slider change still in its debounce; the
+    // cancelled timer can no longer end the drag.
     _heroPositionDebounceTimer?.cancel();
+    _heroPositionDebounceTimer = null;
     _flushHeroPosition = null;
+    _isDragging = false;
+    // A hero command (not the tile's own toggle) owns the role's tile too.
+    if (tileCommand == null) _supersedeTilePosition(role);
     _setRolePosition(
       role,
       position,
       heroCommand: ++_heroCommand,
       tileCommand: tileCommand,
     );
+  }
+
+  /// Stop drops the slider change still in its debounce, which would
+  /// otherwise start the covers again, and its pending position.
+  void _cancelHeroSliderChange() {
+    if (_heroPositionDebounceTimer == null) return;
+    _heroCommand++;
+    _heroPositionDebounceTimer?.cancel();
+    _heroPositionDebounceTimer = null;
+    _flushHeroPosition = null;
+    _isDragging = false;
+    _heroControlStateService.setIdle(ShadingConstants.positionChannelId);
+    setState(() {});
+  }
+
+  /// A newer hero command for [role] replaces its tile toggle: the tile
+  /// reads the hero's position again, and the toggle's late failure leaves
+  /// it alone.
+  void _supersedeTilePosition(CoversTargetRole role) {
+    if (!_roleTilePendingPositions.containsKey(role)) return;
+    _roleTileCommands[role] = (_roleTileCommands[role] ?? 0) + 1;
+    _roleTilePendingTimers.remove(role)?.cancel();
+    _roleTilePendingPositions.remove(role);
   }
 
   /// Sends [position] to [role]. A failure clears the hero's pending
