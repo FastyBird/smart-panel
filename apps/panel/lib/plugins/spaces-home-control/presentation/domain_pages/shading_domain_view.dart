@@ -52,6 +52,7 @@
 
 import 'dart:async';
 
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/intent_result/intent_result.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/grouped_covers_room_controls.dart';
 
 import 'package:event_bus/event_bus.dart';
@@ -101,15 +102,24 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 // View models for the shading domain. [_CoverRoleData] groups targets by role;
 // [_CoverDeviceData] is one device/channel row for the devices bottom sheet.
 
-/// Aggregated data for a group of covers with the same role (primary, blackout, etc.).
-/// A position written to a role's cache ([written]), and the entry it
-/// replaced ([previous]).
+/// A target sent to [role] and cached for it: [written] is the cache entry.
 typedef _PositionCacheWrite = ({
   CoversTargetRole role,
   RoleCacheEntry? written,
-  RoleCacheEntry? previous,
+  double position,
 });
 
+/// A role's cached targets: those sent and not refused, oldest first
+/// ([live]), the entry the first of them replaced ([base]), and every
+/// entry this view wrote for them ([owned]). A newer report replaces the
+/// cache with an entry not [owned], which a late refusal leaves alone.
+class _RoleCacheLedger {
+  final List<_PositionCacheWrite> live = [];
+  RoleCacheEntry? base;
+  final Set<RoleCacheEntry> owned = Set.identity();
+}
+
+/// Aggregated data for a group of covers with the same role (primary, blackout, etc.).
 class _CoverRoleData {
   final CoversTargetRole role;
   final String name;
@@ -218,9 +228,13 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   final Map<CoversTargetRole, ({int? tileCommand, int heroCommand})>
   _tileHeroHandovers = {};
 
-  /// The last cache write of each role's sent position: a refusal restores
-  /// what it replaced, and Stop drops it, while it is still the cached one.
-  final Map<CoversTargetRole, _PositionCacheWrite> _positionCacheWrites = {};
+  /// Each role's cached targets: a refusal or Stop takes theirs back.
+  final Map<CoversTargetRole, _RoleCacheLedger> _cacheLedgers = {};
+
+  /// Roles whose tile target settled without their covers reaching it:
+  /// selecting the role shows it as not confirmed in the hero. A report
+  /// that reaches it, or a newer command for the role, ends it.
+  final Map<CoversTargetRole, int> _roleTileUnconfirmed = {};
 
   late DomainControlStateService<CoversStateModel> _modeControlStateService;
   late DomainControlStateService<RoleCoversState> _heroControlStateService;
@@ -731,6 +745,9 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         _updateHeroCacheIfSynced(heroRoleState);
       }
 
+      // A role that reports its tile target after all is confirmed.
+      _roleTileUnconfirmed.removeWhere(_roleReached);
+
       setState(() {});
       _sheetNotifier.value++;
       _registerModeConfig();
@@ -1058,8 +1075,17 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
 
   /// The hero takes over [role]'s tile toggle still settling: it shows the
   /// target as setting while the space's intent runs, then settles on the
-  /// covers' reports, or reads not confirmed when they never reach it.
+  /// covers' reports, or reads not confirmed when they never reach it. A
+  /// tile target that already settled unreached reads not confirmed.
   void _handTilePositionToHero(CoversTargetRole role) {
+    final unconfirmed = _roleTileUnconfirmed.remove(role);
+    if (unconfirmed != null) {
+      _heroControlStateService.setMixed(
+        ShadingConstants.positionChannelId,
+        unconfirmed.toDouble(),
+      );
+      return;
+    }
     final target = _roleTilePendingPositions[role];
     if (target == null) return;
     final tileCommand = _roleTileCommands[role];
@@ -1093,6 +1119,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     final tileCommand = (_roleTileCommands[roleData.role] ?? 0) + 1;
     _roleTileCommands[roleData.role] = tileCommand;
     _roleTilesAwaitingIntent.remove(roleData.role);
+    _roleTileUnconfirmed.remove(roleData.role);
     setState(() {
       _roleTilePendingPositions[roleData.role] = targetPosition;
     });
@@ -1131,8 +1158,13 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
           _roleTilesAwaitingIntent.add(role);
           return;
         }
+        // Covers that never reached the target leave it not confirmed,
+        // for the hero to show once the role is selected.
         setState(() {
-          _roleTilePendingPositions.remove(role);
+          final target = _roleTilePendingPositions.remove(role);
+          if (target != null && !_roleReached(role, target)) {
+            _roleTileUnconfirmed[role] = target;
+          }
         });
       },
     );
@@ -1143,6 +1175,17 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     _roleTilePendingTimers.remove(role)?.cancel();
     _roleTilesAwaitingIntent.remove(role);
     _roleTilePendingPositions.remove(role);
+    _roleTileUnconfirmed.remove(role);
+  }
+
+  /// Whether [role]'s covers report [target], within the hero's tolerance.
+  bool _roleReached(CoversTargetRole role, int target) {
+    final stateRole = _toStateRole(role);
+    final position = stateRole == null
+        ? null
+        : _coversState?.getRoleState(stateRole)?.position;
+    return position != null &&
+        (position - target).abs() <= ShadingConstants.positionTolerance;
   }
 
   /// A tile toggle failed: its role shows the reported position again,
@@ -1587,50 +1630,113 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     final repository = _roleControlStateRepository;
     if (repository == null) return null;
     final key = _heroCacheKey(role);
-    final previous = repository.get(key);
+    final ledger = _cacheLedgers.putIfAbsent(role, _RoleCacheLedger.new);
+    if (ledger.live.isEmpty) {
+      ledger.base = repository.get(key);
+      ledger.owned.clear();
+    }
     repository.set(key, position: position.toDouble());
+    final written = repository.get(key);
+    if (written != null) ledger.owned.add(written);
     final _PositionCacheWrite write = (
       role: role,
-      written: repository.get(key),
-      previous: previous,
+      written: written,
+      position: position.toDouble(),
     );
-    _positionCacheWrites[role] = write;
+    ledger.live.add(write);
     return write;
   }
 
-  /// Takes back [write] while it is still the role's cached entry (no
-  /// newer command or report replaced it): a refused target gives way to
-  /// the one it replaced ([restore]), a stopped one to nothing.
-  void _undoCacheWrite(_PositionCacheWrite write, {required bool restore}) {
-    if (identical(_positionCacheWrites[write.role], write)) {
-      _positionCacheWrites.remove(write.role);
-    }
-    final repository = _roleControlStateRepository;
-    if (repository == null) return;
-    final key = _heroCacheKey(write.role);
-    if (!identical(repository.get(key), write.written)) return;
-    final previous = write.previous?.position;
-    if (restore && previous != null) {
-      repository.updateFromSync(key, position: previous);
-    } else {
-      repository.clear(key);
-    }
+  /// [write]'s command was accepted: the targets sent before it are no
+  /// longer what a refusal falls back to.
+  void _acceptCacheWrite(_PositionCacheWrite write) {
+    final live = _cacheLedgers[write.role]?.live;
+    if (live == null) return;
+    final index = live.indexWhere((w) => identical(w, write));
+    if (index > 0) live.removeRange(0, index);
   }
 
-  /// The covers stopped: the hero's position (while no hero command came
-  /// since [heroCommand]) and each tile target still owned by the toggle
-  /// in [tileCommands] read the covers' reports again.
+  /// [write]'s command was refused: the cache falls back to the newest
+  /// target still standing, else to what the first one replaced.
+  void _refuseCacheWrite(_PositionCacheWrite write) {
+    final ledger = _cacheLedgers[write.role];
+    if (ledger == null) return;
+    ledger.live.removeWhere((w) => identical(w, write));
+    _settleRoleCache(write.role, ledger, toBase: true);
+  }
+
+  /// Puts [role]'s cache on its newest standing target, else on [ledger]'s
+  /// base ([toBase]) or nothing, while the cached entry is still one this
+  /// view wrote.
+  void _settleRoleCache(
+    CoversTargetRole role,
+    _RoleCacheLedger ledger, {
+    required bool toBase,
+  }) {
+    final repository = _roleControlStateRepository;
+    if (repository != null) {
+      final key = _heroCacheKey(role);
+      final current = repository.get(key);
+      if (current != null && ledger.owned.contains(current)) {
+        final position = ledger.live.isNotEmpty
+            ? ledger.live.last.position
+            : toBase
+            ? ledger.base?.position
+            : null;
+        if (position == null) {
+          repository.clear(key);
+        } else {
+          repository.updateFromSync(key, position: position);
+          final restored = repository.get(key);
+          if (restored != null) ledger.owned.add(restored);
+        }
+      }
+    }
+    if (ledger.live.isEmpty) _cacheLedgers.remove(role);
+  }
+
+  /// The roles whose covers all stopped. Every role when the stop
+  /// reports no failed or skipped cover. With some, only the roles none of
+  /// whose covers is among the failed or offline ones, and none when the
+  /// result does not name every cover that did not stop.
+  Set<CoversTargetRole> _stoppedRoles(CoversIntentResult result) {
+    final groups = _groupTargetsByRole(_coversTargets);
+    final skipped = result.skippedOfflineDevices ?? 0;
+    if (result.success && result.failedDevices == 0 && skipped == 0) {
+      return groups.keys.toSet();
+    }
+    if (result.affectedDevices == 0) return const {};
+    final notStopped = <String>{
+      ...?result.failedTargets,
+      ...?result.offlineDeviceIds,
+    };
+    if (notStopped.length < result.failedDevices + skipped) return const {};
+    return {
+      for (final MapEntry(key: role, value: targets) in groups.entries)
+        if (targets.every((t) => !notStopped.contains(t.deviceId))) role,
+    };
+  }
+
+  /// The covers of [stopped] roles stopped: the hero's position (when its
+  /// role at the tap, [hero], stopped and no hero command came since) and
+  /// each of their tile targets still owned by the toggle in
+  /// [tileCommands] read the covers' reports again.
   void _clearStoppedPositions(
-    int heroCommand,
+    Set<CoversTargetRole> stopped,
+    ({CoversTargetRole role, int command})? hero,
     Map<CoversTargetRole, int> tileCommands,
   ) {
-    if (_heroCommand == heroCommand) {
+    if (hero != null &&
+        stopped.contains(hero.role) &&
+        _heroCommand == hero.command) {
       _heroCommand++;
       _heroControlStateService.setIdle(ShadingConstants.positionChannelId);
     }
     setState(() {
+      stopped.forEach(_roleTileUnconfirmed.remove);
       for (final MapEntry(key: role, value: command) in tileCommands.entries) {
-        if (_roleTileCommands[role] != command ||
+        if (!stopped.contains(role) ||
+            _roleTileCommands[role] != command ||
             !_roleTilePendingPositions.containsKey(role)) {
           continue;
         }
@@ -1657,6 +1763,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   /// reads the hero's position again, and the toggle's late failure leaves
   /// it alone.
   void _supersedeTilePosition(CoversTargetRole role) {
+    _roleTileUnconfirmed.remove(role);
     if (!_roleTilePendingPositions.containsKey(role)) return;
     _roleTileCommands[role] = (_roleTileCommands[role] ?? 0) + 1;
     _dropTilePosition(role);
@@ -1699,8 +1806,10 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       final refused =
           result == null || (!result.success && result.affectedDevices == 0);
 
-      if (refused && cacheWrite != null) {
-        _undoCacheWrite(cacheWrite, restore: true);
+      if (cacheWrite != null) {
+        refused
+            ? _refuseCacheWrite(cacheWrite)
+            : _acceptCacheWrite(cacheWrite);
       }
       if (refused && mounted) {
         _clearTilePosition(role, tileCommand);
@@ -1716,7 +1825,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       if (kDebugMode) {
         debugPrint('[ShadingDomainView] Failed to set role position: $e');
       }
-      if (cacheWrite != null) _undoCacheWrite(cacheWrite, restore: true);
+      if (cacheWrite != null) _refuseCacheWrite(cacheWrite);
       if (mounted) {
         _clearTilePosition(role, tileCommand);
         _showActionFailed(clearHeroPosition: heroStillOurs());
@@ -1724,13 +1833,18 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     }
   }
 
-  /// Stop all covers movement in the space. Once the covers stop, the
-  /// targets sent before (the hero's, tile toggles', their cached ones)
-  /// will not be reached: they clear, unless a newer command came since.
+  /// Stop all covers movement in the space. Once a role's covers stop, the
+  /// targets sent to it before (the hero's, its tile toggle's, their cached
+  /// ones) will not be reached: they clear, unless a newer command came
+  /// since. A role whose covers did not all stop keeps its feedback.
   Future<void> _stopCovers() async {
     final heroCommand = _heroCommand;
+    final heroRole = _getEffectiveRoleFromTargets();
     final tileCommands = Map.of(_roleTileCommands);
-    final cacheWrites = List.of(_positionCacheWrites.values);
+    final cacheWrites = {
+      for (final MapEntry(key: role, value: ledger) in _cacheLedgers.entries)
+        role: List.of(ledger.live),
+    };
     try {
       final result = await _spacesService?.stopCovers(_roomId);
 
@@ -1738,13 +1852,25 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         IntentResultHandler.showOfflineAlertIfNeededForCovers(context, result);
       }
 
-      final stopped =
-          result != null && (result.success || result.affectedDevices > 0);
-      if (stopped) {
-        for (final write in cacheWrites) {
-          _undoCacheWrite(write, restore: false);
+      final stopped = result != null
+          ? _stoppedRoles(result)
+          : const <CoversTargetRole>{};
+      if (stopped.isNotEmpty) {
+        // The targets sent before the tap will not be reached; one sent
+        // since stays cached.
+        for (final MapEntry(key: role, value: writes) in cacheWrites.entries) {
+          final ledger = _cacheLedgers[role];
+          if (!stopped.contains(role) || ledger == null) continue;
+          ledger.live.removeWhere((w) => writes.any((s) => identical(s, w)));
+          _settleRoleCache(role, ledger, toBase: false);
         }
-        if (mounted) _clearStoppedPositions(heroCommand, tileCommands);
+        if (mounted) {
+          _clearStoppedPositions(
+            stopped,
+            heroRole == null ? null : (role: heroRole, command: heroCommand),
+            tileCommands,
+          );
+        }
       }
 
       if (result == null && mounted) _showActionFailed();
@@ -2115,13 +2241,15 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
           .toList() ??
       const <WindowCoveringDeviceView>[];
 
+  /// The room's group covers, in a drawer or sheet that follows the
+  /// covers' position and online updates while it is open.
   void _showGroupCoverDevices() {
-    final devices = _groupCoverDevices();
-    if (devices.isEmpty) return;
+    final devicesService = _devicesService;
+    if (devicesService == null || _groupCoverDevices().isEmpty) return;
     final localizations = AppLocalizations.of(context)!;
 
     Widget row(BuildContext sheetContext, int index) {
-      final device = devices[index];
+      final device = _groupCoverDevices()[index];
 
       final position = _reportedPosition(device);
 
@@ -2151,20 +2279,23 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       );
     }
 
+    int count() => _groupCoverDevices().length;
     if (_screenService.isLandscape) {
-      DeckItemDrawer.showItemDrawer(
+      DeckItemDrawer.showItemDrawerWithUpdates(
         context,
         title: localizations.shading_devices_title,
         icon: MdiIcons.windowShutterSettings,
-        itemCount: devices.length,
+        rebuildWhen: devicesService,
+        getItemCount: count,
         itemBuilder: row,
       );
     } else {
-      DeckItemSheet.showItemSheet(
+      DeckItemSheet.showItemSheetWithUpdates(
         context,
         title: localizations.shading_devices_title,
         icon: MdiIcons.windowShutterSettings,
-        itemCount: devices.length,
+        rebuildWhen: devicesService,
+        getItemCount: count,
         itemBuilder: row,
       );
     }

@@ -269,15 +269,18 @@ class ColorPreset {
 
 /// A hero value's owner, taken when the user set it: the hero
 /// ([generation]), the value's command in its [slot], the role's
-/// power-on in flight then ([powerOn]) and the role's latest power command
-/// ([rolePower]). A send that waits, or outlasts a role switch, still
-/// answers to this owner, not to the hero at send time.
+/// power-on in flight then ([powerOn]), the role's latest power command
+/// ([rolePower]), and the hero's and the role's latest adjustments
+/// ([adjustment], [roleAdjustment]). A send that waits, or outlasts a role
+/// switch, still answers to this owner, not to the hero at send time.
 typedef _HeroValueOwner = ({
   int generation,
   String slot,
   int command,
   Future<bool>? powerOn,
   int? rolePower,
+  int adjustment,
+  int? roleAdjustment,
 });
 
 /// Aggregated state of a light role for the hero card display.
@@ -3554,7 +3557,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
   /// temperature, color or white). Until it ends, [_flushHeroSends] can
   /// send the value at once. [send] gets the value's owner, taken now: the
   /// hero and slot command it was set under, the power-on it waits for and
-  /// the role's latest power command.
+  /// the role's latest power command and adjustments.
   Timer _debounceHeroSend(
     LightTargetRole role,
     String slot,
@@ -3568,6 +3571,8 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       command: command,
       powerOn: _heroPowerOn,
       rolePower: _rolePowerCommands[role],
+      adjustment: _heroAdjustment,
+      roleAdjustment: _roleAdjustments[role],
     );
     void run() {
       _heroPendingSends.remove(slot);
@@ -3607,11 +3612,12 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
   /// was set ([owner]) succeeds, even when it ended before the debounce
   /// did. The role only reads on until then. Nothing is sent when that
   /// power-on fails, or when a power command for [role] came after the
-  /// value was set (Off during the debounce, or a power-on started since):
-  /// the pending [channelIds] clear while [owner] still owns its slot. Nor
-  /// when a newer adjustment of the same hero replaced this one, or when a
-  /// newer command for [role] came meanwhile, even after the hero left
-  /// [role] and came back.
+  /// value was set (Off during the debounce, or a power-on started since).
+  /// Nor, for a value that waited, when a newer adjustment of the same hero
+  /// (any property) or a newer command for [role] came after the value was
+  /// set, even after the hero left [role] and came back: only the latest
+  /// choice goes out once the role is on. A value not sent clears its
+  /// pending [channelIds] while [owner] still owns its slot.
   Future<void> _sendHeroValue(
     LightTargetRole role,
     _HeroValueOwner owner,
@@ -3637,19 +3643,13 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       send();
       return;
     }
-    final adjustment = _heroAdjustment;
-    final roleAdjustment = _roleAdjustments[role];
     final accepted = await powerOn;
     if (!mounted) return;
-    if (!accepted) {
-      drop();
-      return;
-    }
-    if (owner.generation == _heroGeneration && adjustment != _heroAdjustment) {
-      return;
-    }
-    if (_roleAdjustments[role] != roleAdjustment) return;
-    if (powerReplaced()) {
+    final superseded =
+        (owner.generation == _heroGeneration &&
+            owner.adjustment != _heroAdjustment) ||
+        _roleAdjustments[role] != owner.roleAdjustment;
+    if (!accepted || superseded || powerReplaced()) {
       drop();
       return;
     }

@@ -646,6 +646,47 @@ void main() {
       });
     }
 
+    testWidgets('a value waiting for a power-on gives way to a newer '
+        'adjustment made before its debounce ended', (tester) async {
+      tunableWhite();
+      final powerOn = Completer<LightingIntentResult?>();
+      when(
+        () => spaces.turnRoleOn(_room, any()),
+      ).thenAnswer((_) => powerOn.future);
+      when(
+        () => spaces.setRoleColorTemp(_room, any(), any()),
+      ).thenAnswer((_) async => accepted());
+      await ambientTemperature(tester);
+
+      // Warm starts the power-on; the slider moves, and before its
+      // debounce ends the user taps Cool.
+      await tapInHero(tester, 'Warm');
+      await tester.pump();
+      tester
+          .widget<AppSlider>(find.byKey(const ValueKey('lights-hero-slider')))
+          .onChanged!(0.9);
+      await tester.pump();
+      await tapInHero(tester, 'Cool');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      // Once the role is on, only Cool (6500 K) goes out, not the
+      // slider's older 6120 K.
+      powerOn.complete(accepted());
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      final sent = verify(
+        () => spaces.setRoleColorTemp(
+          _room,
+          LightingStateRole.ambient,
+          captureAny(),
+        ),
+      ).captured;
+      expect(sent, [6500]);
+      await tester.pump(const Duration(seconds: 5));
+      await unmount(tester);
+    });
+
     testWidgets('a slider change sends nothing when the power-on it waits '
         'for fails before its debounce ends', (tester) async {
       tunableWhite();

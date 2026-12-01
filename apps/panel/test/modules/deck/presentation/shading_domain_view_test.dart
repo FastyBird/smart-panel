@@ -443,6 +443,61 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('the open group devices list follows its covers\' reports', (
+      tester,
+    ) async {
+      final deviceListeners = <VoidCallback>[];
+      when(() => devices.addListener(any())).thenAnswer(
+        (call) =>
+            deviceListeners.add(call.positionalArguments.first as VoidCallback),
+      );
+      when(() => devices.removeListener(any())).thenAnswer(
+        (call) => deviceListeners.remove(
+          call.positionalArguments.first as VoidCallback,
+        ),
+      );
+      final cover = _Cover();
+      final channel = _CoverChannel();
+      when(() => cover.id).thenReturn('cover-1');
+      when(() => cover.name).thenReturn('Cover 1');
+      when(() => cover.roomId).thenReturn(roomId);
+      when(() => cover.zoneIds).thenReturn(const []);
+      when(() => cover.isOnline).thenReturn(true);
+      when(() => cover.windowCoveringChannel).thenReturn(channel);
+      when(() => cover.windowCoveringChannels).thenReturn([channel]);
+      when(() => channel.reportedPosition).thenReturn(20);
+      when(() => cover.isWindowCoveringPercentage).thenReturn(20);
+      when(() => devices.devicesList).thenReturn([cover]);
+      current = state(grouped: true);
+      await mountAt(tester, const Size(876, 540));
+      await tester.tap(find.byKey(const ValueKey('room-cover-devices')));
+      await tester.pumpAndSettle();
+      AppListRow row() => tester.widget<AppListRow>(
+        find.byKey(const ValueKey('shading-group-device-cover-1')),
+      );
+      expect(row().subtitle, '20 %');
+
+      // With the list open, the cover moves, then drops off.
+      when(() => channel.reportedPosition).thenReturn(60);
+      for (final listener in List.of(deviceListeners)) {
+        listener();
+      }
+      await tester.pump();
+      await tester.pump();
+      expect(row().subtitle, '60 %');
+
+      when(() => cover.isOnline).thenReturn(false);
+      for (final listener in List.of(deviceListeners)) {
+        listener();
+      }
+      await tester.pump();
+      await tester.pump();
+      expect(row().subtitle, 'Offline');
+      expect(row().warning, isTrue);
+      Toast.dismiss();
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('a grouped member tile follows its cover\'s reports', (
       tester,
     ) async {
@@ -1089,6 +1144,152 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 6));
         cache.dispose();
+      });
+
+      testWidgets('a partial Stop keeps the feedback of a role whose cover '
+          'did not stop', (tester) async {
+        when(
+          () => spaces.setRolePosition(roomId, any(), any()),
+        ).thenAnswer((_) => Completer<CoversIntentResult?>().future);
+        await mountAt(tester, const Size(876, 540));
+
+        // Primary closes from the hero, Blackout from its tile.
+        await tester.tap(find.byKey(const ValueKey('shading-close')));
+        await tester.pump();
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('shading-role-blackout')),
+            matching: find.byType(DomainTileToggle),
+          ),
+        );
+        await tester.pump();
+        expect(heroPending(tester), isTrue);
+        expect(tileValue(tester, 'blackout'), 'Closed');
+
+        // Stop reaches Primary's cover; Blackout's fails.
+        when(() => spaces.stopCovers(roomId)).thenAnswer(
+          (_) async => CoversIntentResult(
+            success: true,
+            affectedDevices: 1,
+            failedDevices: 1,
+            failedTargets: ['00000000-0000-4000-8000-000000000012'],
+          ),
+        );
+        await tester.tap(find.byKey(const ValueKey('shading-stop')));
+        await tester.pump();
+        await tester.pump();
+        expect(heroPending(tester), isFalse);
+        expect(tileValue(tester, 'blackout'), 'Closed');
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('a Stop that does not name its failed covers keeps every '
+          'role\'s feedback', (tester) async {
+        when(
+          () => spaces.setRolePosition(roomId, any(), any()),
+        ).thenAnswer((_) => Completer<CoversIntentResult?>().future);
+        when(() => spaces.stopCovers(roomId)).thenAnswer(
+          (_) async => CoversIntentResult(
+            success: true,
+            affectedDevices: 1,
+            failedDevices: 1,
+          ),
+        );
+        await mountAt(tester, const Size(876, 540));
+
+        await tester.tap(find.byKey(const ValueKey('shading-close')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-stop')));
+        await tester.pump();
+        await tester.pump();
+        // Primary's cover may be the one still moving.
+        expect(heroPending(tester), isTrue);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+      });
+
+      testWidgets('overlapping refused targets leave neither cached for a '
+          'mixed role', (tester) async {
+        final cache = RoleControlStateRepository();
+        locator.registerSingleton<RoleControlStateRepository>(cache);
+        final commands = <Completer<CoversIntentResult?>>[];
+        when(() => spaces.setRolePosition(roomId, any(), any())).thenAnswer((
+          _,
+        ) {
+          final command = Completer<CoversIntentResult?>();
+          commands.add(command);
+          return command.future;
+        });
+        CoversIntentResult refused() => CoversIntentResult(
+          success: false,
+          affectedDevices: 0,
+          failedDevices: 1,
+        );
+        await mountAt(tester, const Size(876, 540));
+
+        // 30 % goes out, then Close, both in flight.
+        slide(tester, 0.3);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.byKey(const ValueKey('shading-close')));
+        await tester.pump();
+        expect(commands, hasLength(2));
+
+        // The older is refused first, then the newer.
+        commands[0].complete(refused());
+        await tester.pump();
+        commands[1].complete(refused());
+        await tester.pump();
+        await tester.pump();
+
+        await reportPrimaryMixed(tester);
+        expect(heroValue(tester), isNot('30'));
+        expect(heroValue(tester), isNot('0'));
+        expect(inHero(notConfirmed), findsNothing);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+        cache.dispose();
+      });
+
+      testWidgets('a tile target that settled unreached reads not confirmed '
+          'once its role is selected', (tester) async {
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
+        ).thenAnswer(
+          (_) async => CoversIntentResult(
+            success: true,
+            affectedDevices: 1,
+            failedDevices: 0,
+          ),
+        );
+        await mountAt(tester, const Size(876, 540));
+
+        // Blackout closes from its tile, and still reports 100 when its
+        // settling window ends.
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('shading-role-blackout')),
+            matching: find.byType(DomainTileToggle),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3));
+        expect(tileValue(tester, 'blackout'), 'Open');
+
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        expect(inHero(notConfirmed), findsOneWidget);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
       });
 
       testWidgets('a tile target outlasting its settling window keeps it '
