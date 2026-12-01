@@ -689,6 +689,102 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('an older brightness request\'s failure leaves a newer '
+        'value pending', (tester) async {
+      final listeners = <VoidCallback>[];
+      when(() => spaces.addListener(any())).thenAnswer((invocation) {
+        listeners.add(invocation.positionalArguments.first as VoidCallback);
+      });
+      tunableWhite();
+      final requests = <Completer<LightingIntentResult?>>[];
+      when(() => spaces.setRoleBrightness(_room, any(), any())).thenAnswer((_) {
+        final request = Completer<LightingIntentResult?>();
+        requests.add(request);
+        return request.future;
+      });
+      await mountAt(tester, const Size(584, 360));
+      HeroCard hero() =>
+          tester.widget<HeroCard>(find.byKey(const ValueKey('lights-hero')));
+      AppSlider slider() => tester.widget<AppSlider>(
+        find.byKey(const ValueKey('lights-hero-slider')),
+      );
+      final reported = hero().value;
+
+      // 90 % goes out; 30 % is set while 90 % is still in flight.
+      slider().onChanged!(0.9);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(requests, hasLength(1));
+      slider().onChanged!(0.3);
+      await tester.pump();
+      final newer = hero().value;
+      expect(newer, isNot(reported));
+
+      // 90 % fails; 30 % goes out after its debounce and an update arrives.
+      requests[0].complete(null);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(requests, hasLength(2));
+      for (final listener in List.of(listeners)) {
+        listener();
+      }
+      await tester.pump();
+      await tester.pump();
+      expect(hero().value, newer);
+
+      requests[1].complete(accepted());
+      Toast.dismiss();
+      await tester.pump(const Duration(seconds: 5));
+      await unmount(tester);
+    });
+
+    testWidgets('a refused tile toggle reads the reported state at once, '
+        'unless a newer toggle owns the tile', (tester) async {
+      tunableWhite();
+      final powerOns = <Completer<LightingIntentResult?>>[];
+      when(() => spaces.turnRoleOn(_room, any())).thenAnswer((_) {
+        final request = Completer<LightingIntentResult?>();
+        powerOns.add(request);
+        return request.future;
+      });
+      when(
+        () => spaces.turnRoleOff(_room, any()),
+      ).thenAnswer((_) async => accepted());
+      await mountAt(tester, const Size(584, 360));
+      final tile = find.byKey(const ValueKey('lights-role-ambient'));
+      final toggle = find.descendant(
+        of: tile,
+        matching: find.byType(DomainTileToggle),
+      );
+      String value() => tester.widget<DomainTile>(tile).value;
+      LightingIntentResult refused() => LightingIntentResult(
+        success: false,
+        affectedDevices: 0,
+        failedDevices: 1,
+      );
+      expect(value(), 'Off');
+
+      // Ambient (off): on, off, on again.
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(toggle);
+        await tester.pump();
+      }
+      expect(powerOns, hasLength(2));
+      expect(value(), 'On');
+
+      // The first power-on is refused: the newest toggle keeps the tile.
+      powerOns[0].complete(refused());
+      await tester.pump();
+      expect(value(), 'On');
+
+      // The newest is refused too: the tile reads Off at once.
+      powerOns[1].complete(refused());
+      await tester.pump();
+      expect(value(), 'Off');
+      await tester.pump(const Duration(seconds: 5));
+      await unmount(tester);
+    });
+
     testWidgets('an offline light shows on the hero line, which stays the '
         'property chooser', (tester) async {
       tunableWhite(mainOnline: false);

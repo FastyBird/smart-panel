@@ -376,6 +376,53 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('a grouped member tile follows its cover\'s reports', (
+      tester,
+    ) async {
+      final deviceListeners = <VoidCallback>[];
+      when(() => devices.addListener(any())).thenAnswer(
+        (call) =>
+            deviceListeners.add(call.positionalArguments.first as VoidCallback),
+      );
+      final cover = _Cover();
+      final channel = _CoverChannel();
+      when(() => cover.id).thenReturn('cover-1');
+      when(() => cover.name).thenReturn('Cover 1');
+      when(() => cover.roomId).thenReturn(roomId);
+      when(() => cover.zoneIds).thenReturn(const []);
+      when(() => cover.isOnline).thenReturn(true);
+      when(() => cover.windowCoveringChannel).thenReturn(channel);
+      when(() => channel.reportedPosition).thenReturn(20);
+      when(() => cover.isWindowCoveringPercentage).thenReturn(20);
+      when(() => devices.devicesList).thenReturn([cover]);
+      current = state(grouped: true);
+      await mountAt(tester, const Size(876, 540));
+      final tile = find.byWidgetPredicate(
+        (w) => w is DomainTile && w.name == 'Cover 1',
+      );
+      expect(tester.widget<DomainTile>(tile).value, '20 %');
+
+      // Only the devices service reports: the cover moved, then dropped off.
+      when(() => channel.reportedPosition).thenReturn(60);
+      when(() => cover.isWindowCoveringPercentage).thenReturn(60);
+      for (final listener in List.of(deviceListeners)) {
+        listener();
+      }
+      await tester.pump();
+      await tester.pump();
+      expect(tester.widget<DomainTile>(tile).value, '60 %');
+
+      when(() => cover.isOnline).thenReturn(false);
+      for (final listener in List.of(deviceListeners)) {
+        listener();
+      }
+      await tester.pump();
+      await tester.pump();
+      expect(tester.widget<DomainTile>(tile).value, 'Offline');
+      Toast.dismiss();
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     group('with two roles', () {
       setUpAll(() => registerFallbackValue(CoversStateRole.primary));
 
