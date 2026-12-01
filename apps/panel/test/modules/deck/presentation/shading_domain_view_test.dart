@@ -989,6 +989,198 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
         cache.dispose();
       });
+
+      /// Primary's covers report positions that disagree.
+      Future<void> reportPrimaryMixed(WidgetTester tester) async {
+        current = CoversStateModel.fromJson({
+          'has_covers': true,
+          'devices_count': 2,
+          'average_position': 80,
+          'detected_mode': 'open',
+          'is_mode_from_intent': true,
+          'mode_confidence': 'exact',
+          'covers_by_role': {'primary': 1, 'blackout': 1},
+          'roles': {
+            'primary': {
+              'position': 60,
+              'devices_count': 1,
+              'is_position_mixed': true,
+            },
+            'blackout': {'position': 100, 'devices_count': 1},
+          },
+        }, spaceId: roomId);
+        for (final listener in List.of(listeners)) {
+          listener();
+        }
+        await tester.pump();
+        await tester.pump();
+      }
+
+      testWidgets('a refused target leaves no cached value for a mixed role '
+          'to restore', (tester) async {
+        final cache = RoleControlStateRepository();
+        locator.registerSingleton<RoleControlStateRepository>(cache);
+        when(() => spaces.setRolePosition(roomId, any(), any())).thenAnswer(
+          (_) async => CoversIntentResult(
+            success: false,
+            affectedDevices: 0,
+            failedDevices: 1,
+          ),
+        );
+        await mountAt(tester, const Size(876, 540));
+
+        // No cover takes Close.
+        await tester.tap(find.byKey(const ValueKey('shading-close')));
+        await tester.pump();
+        await tester.pump();
+        expect(heroPending(tester), isFalse);
+
+        // Primary's covers then disagree: the refused 0 is not shown as
+        // an unconfirmed target.
+        await reportPrimaryMixed(tester);
+        expect(heroValue(tester), isNot('0'));
+        expect(inHero(notConfirmed), findsNothing);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+        cache.dispose();
+      });
+
+      testWidgets('Stop clears a slider target already sent, and its cached '
+          'value', (tester) async {
+        final cache = RoleControlStateRepository();
+        locator.registerSingleton<RoleControlStateRepository>(cache);
+        when(
+          () => spaces.setRolePosition(roomId, any(), any()),
+        ).thenAnswer((_) => Completer<CoversIntentResult?>().future);
+        when(() => spaces.stopCovers(roomId)).thenAnswer(
+          (_) async => CoversIntentResult(
+            success: true,
+            affectedDevices: 2,
+            failedDevices: 0,
+          ),
+        );
+        await mountAt(tester, const Size(876, 540));
+
+        // The slider change goes out, and the covers are moving.
+        slide(tester, 0.3);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        verify(
+          () => spaces.setRolePosition(roomId, CoversStateRole.primary, 30),
+        ).called(1);
+        expect(heroPending(tester), isTrue);
+
+        // Stop: 30 will not be reached.
+        await tester.tap(find.byKey(const ValueKey('shading-stop')));
+        await tester.pump();
+        await tester.pump();
+        expect(heroPending(tester), isFalse);
+        expect(heroValue(tester), '100');
+        expect(inHero(find.text('Setting')), findsNothing);
+
+        // Nor does a mixed report bring it back.
+        await reportPrimaryMixed(tester);
+        expect(heroValue(tester), isNot('30'));
+        expect(inHero(notConfirmed), findsNothing);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+        cache.dispose();
+      });
+
+      testWidgets('a tile target outlasting its settling window keeps it '
+          'while the intent runs, then the hero settles it', (tester) async {
+        final intents = IntentsRepository();
+        locator.registerSingleton<IntentsRepository>(intents);
+        IntentModel? request;
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
+        ).thenAnswer((_) {
+          request = intents.createLocalSpaceIntent(
+            spaceId: roomId,
+            type: IntentType.spaceCoversRolePosition,
+            value: const <String, dynamic>{},
+            ttlMs: 35000,
+          );
+          return Completer<CoversIntentResult?>().future;
+        });
+        await mountAt(tester, const Size(876, 540));
+
+        // Blackout (open) closes from its tile; the covers are still
+        // moving well past the settling window.
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('shading-role-blackout')),
+            matching: find.byType(DomainTileToggle),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3));
+        expect(tileValue(tester, 'blackout'), 'Closed');
+
+        // Selected now, the hero shows the target as setting.
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        expect(heroValue(tester), '0');
+        expect(inHero(find.text('Setting')), findsOneWidget);
+        await tester.pump(const Duration(seconds: 3));
+        expect(inHero(find.text('Setting')), findsOneWidget);
+
+        // The intent ends and Blackout never reports 0: not confirmed.
+        intents.remove(request!.id);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pump();
+        expect(inHero(find.text('Setting')), findsNothing);
+        expect(inHero(notConfirmed), findsOneWidget);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+        intents.dispose();
+      });
+
+      testWidgets('a settling tile target the hero takes over reads not '
+          'confirmed when its covers never reach it', (tester) async {
+        final intents = IntentsRepository();
+        locator.registerSingleton<IntentsRepository>(intents);
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
+        ).thenAnswer(
+          (_) async => CoversIntentResult(
+            success: true,
+            affectedDevices: 1,
+            failedDevices: 0,
+          ),
+        );
+        await mountAt(tester, const Size(876, 540));
+
+        // Blackout closes from its tile; no intent is left in flight.
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('shading-role-blackout')),
+            matching: find.byType(DomainTileToggle),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        expect(heroValue(tester), '0');
+
+        // Blackout still reports 100 when the window ends.
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pump();
+        expect(inHero(find.text('Setting')), findsNothing);
+        expect(inHero(notConfirmed), findsOneWidget);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+        intents.dispose();
+      });
     });
 
     testWidgets('grouped covers keep the layout with the group buttons', (

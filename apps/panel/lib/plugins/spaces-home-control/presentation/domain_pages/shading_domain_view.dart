@@ -102,6 +102,14 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 // [_CoverDeviceData] is one device/channel row for the devices bottom sheet.
 
 /// Aggregated data for a group of covers with the same role (primary, blackout, etc.).
+/// A position written to a role's cache ([written]), and the entry it
+/// replaced ([previous]).
+typedef _PositionCacheWrite = ({
+  CoversTargetRole role,
+  RoleCacheEntry? written,
+  RoleCacheEntry? previous,
+});
+
 class _CoverRoleData {
   final CoversTargetRole role;
   final String name;
@@ -198,6 +206,21 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   /// Bumped by every tile toggle of a role: only the latest toggle's
   /// failure clears that role's pending tile position.
   final Map<CoversTargetRole, int> _roleTileCommands = {};
+
+  /// Roles whose tile toggle outlasted its settling window while the
+  /// space's intent was still in flight: they keep their target until the
+  /// intent ends, then settle.
+  final Set<CoversTargetRole> _roleTilesAwaitingIntent = {};
+
+  /// A tile toggle the hero took over when its role was selected: the
+  /// toggle's failure clears the hero's position while that hero command
+  /// is still the latest.
+  final Map<CoversTargetRole, ({int? tileCommand, int heroCommand})>
+  _tileHeroHandovers = {};
+
+  /// The last cache write of each role's sent position: a refusal restores
+  /// what it replaced, and Stop drops it, while it is still the cached one.
+  final Map<CoversTargetRole, _PositionCacheWrite> _positionCacheWrites = {};
 
   late DomainControlStateService<CoversStateModel> _modeControlStateService;
   late DomainControlStateService<RoleCoversState> _heroControlStateService;
@@ -395,6 +418,13 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
 
     if (_modeWasLocked) _modeWasLocked = isNowLocked;
     if (_heroWasSpaceLocked) _heroWasSpaceLocked = isNowLocked;
+
+    // Tile targets that waited for the intent settle from now.
+    if (!isNowLocked && _roleTilesAwaitingIntent.isNotEmpty) {
+      final roles = List.of(_roleTilesAwaitingIntent);
+      _roleTilesAwaitingIntent.clear();
+      roles.forEach(_startTileSettleTimer);
+    }
   }
 
   /// Maps [CoversTargetRole] to [CoversStateRole] for SpacesService API calls.
@@ -1023,6 +1053,34 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       _selectedRole = role;
     });
     flush?.call();
+    _handTilePositionToHero(role);
+  }
+
+  /// The hero takes over [role]'s tile toggle still settling: it shows the
+  /// target as setting while the space's intent runs, then settles on the
+  /// covers' reports, or reads not confirmed when they never reach it.
+  void _handTilePositionToHero(CoversTargetRole role) {
+    final target = _roleTilePendingPositions[role];
+    if (target == null) return;
+    final tileCommand = _roleTileCommands[role];
+    _dropTilePosition(role);
+    _tileHeroHandovers[role] = (
+      tileCommand: tileCommand,
+      heroCommand: _heroCommand,
+    );
+    _heroControlStateService.setPending(
+      ShadingConstants.positionChannelId,
+      target.toDouble(),
+    );
+    if (_intentsRepository?.isSpaceLocked(_roomId) ?? false) {
+      _heroWasSpaceLocked = true;
+    } else {
+      final heroRoleState = _getHeroRoleState();
+      _heroControlStateService.onIntentCompleted(
+        ShadingConstants.positionChannelId,
+        heroRoleState != null ? [heroRoleState] : <RoleCoversState>[],
+      );
+    }
   }
 
   /// Opens a role under half open, closes it otherwise.
@@ -1034,20 +1092,11 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     final targetPosition = position >= 50 ? 0 : 100;
     final tileCommand = (_roleTileCommands[roleData.role] ?? 0) + 1;
     _roleTileCommands[roleData.role] = tileCommand;
-    _roleTilePendingTimers[roleData.role]?.cancel();
+    _roleTilesAwaitingIntent.remove(roleData.role);
     setState(() {
       _roleTilePendingPositions[roleData.role] = targetPosition;
     });
-    _roleTilePendingTimers[roleData.role] = Timer(
-      const Duration(milliseconds: ShadingConstants.settlingWindowMs),
-      () {
-        if (mounted) {
-          setState(() {
-            _roleTilePendingPositions.remove(roleData.role);
-          });
-        }
-      },
-    );
+    _startTileSettleTimer(roleData.role);
     if (roleData.role == effectiveRole) {
       _setRolePositionImmediate(
         roleData.role,
@@ -1067,17 +1116,50 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     }
   }
 
+  /// Ends [role]'s tile target after its settling window, unless the
+  /// space's intent is still in flight: the covers are still moving, so the
+  /// tile (and the hero, once the role is selected) keeps the target until
+  /// the intent ends.
+  void _startTileSettleTimer(CoversTargetRole role) {
+    _roleTilePendingTimers[role]?.cancel();
+    _roleTilePendingTimers[role] = Timer(
+      const Duration(milliseconds: ShadingConstants.settlingWindowMs),
+      () {
+        _roleTilePendingTimers.remove(role);
+        if (!mounted) return;
+        if (_intentsRepository?.isSpaceLocked(_roomId) ?? false) {
+          _roleTilesAwaitingIntent.add(role);
+          return;
+        }
+        setState(() {
+          _roleTilePendingPositions.remove(role);
+        });
+      },
+    );
+  }
+
+  /// [role]'s tile reads the reported position again.
+  void _dropTilePosition(CoversTargetRole role) {
+    _roleTilePendingTimers.remove(role)?.cancel();
+    _roleTilesAwaitingIntent.remove(role);
+    _roleTilePendingPositions.remove(role);
+  }
+
   /// A tile toggle failed: its role shows the reported position again,
   /// unless a newer toggle of that role ([tileCommand] is not the latest)
-  /// owns the tile now.
+  /// owns the tile now. A hero that took the toggle over clears its
+  /// position too, while no newer hero command came.
   void _clearTilePosition(CoversTargetRole role, int? tileCommand) {
     if (tileCommand == null || _roleTileCommands[role] != tileCommand) {
       return;
     }
-    _roleTilePendingTimers.remove(role)?.cancel();
-    setState(() {
-      _roleTilePendingPositions.remove(role);
-    });
+    final handover = _tileHeroHandovers.remove(role);
+    if (handover != null &&
+        handover.tileCommand == tileCommand &&
+        handover.heroCommand == _heroCommand) {
+      _heroControlStateService.setIdle(ShadingConstants.positionChannelId);
+    }
+    setState(() => _dropTilePosition(role));
   }
 
   /// The role chooser on the square, where the role tiles do not fit.
@@ -1448,13 +1530,15 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       _heroPositionDebounceTimer = null;
       _flushHeroPosition = null;
       _isDragging = false;
-      _roleControlStateRepository?.set(
-        _heroCacheKey(role),
-        position: position.toDouble(),
-      );
+      final cacheWrite = _cacheRolePosition(role, position);
       _modeOverriddenByManualChange = true;
       _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
-      _setRolePosition(role, position, heroCommand: command);
+      _setRolePosition(
+        role,
+        position,
+        heroCommand: command,
+        cacheWrite: cacheWrite,
+      );
     }
 
     _heroPositionDebounceTimer?.cancel();
@@ -1475,10 +1559,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       ShadingConstants.positionChannelId,
       position.toDouble(),
     );
-    _roleControlStateRepository?.set(
-      _heroCacheKey(role),
-      position: position.toDouble(),
-    );
+    final cacheWrite = _cacheRolePosition(role, position);
     _modeOverriddenByManualChange = true;
     _lastAppliedAtWhenOverridden = _coversState?.lastAppliedAt;
     // This command replaces a slider change still in its debounce; the
@@ -1494,7 +1575,69 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       position,
       heroCommand: ++_heroCommand,
       tileCommand: tileCommand,
+      cacheWrite: cacheWrite,
     );
+  }
+
+  /// Caches [position] as [role]'s sent target, for a mixed role to show.
+  _PositionCacheWrite? _cacheRolePosition(
+    CoversTargetRole role,
+    int position,
+  ) {
+    final repository = _roleControlStateRepository;
+    if (repository == null) return null;
+    final key = _heroCacheKey(role);
+    final previous = repository.get(key);
+    repository.set(key, position: position.toDouble());
+    final _PositionCacheWrite write = (
+      role: role,
+      written: repository.get(key),
+      previous: previous,
+    );
+    _positionCacheWrites[role] = write;
+    return write;
+  }
+
+  /// Takes back [write] while it is still the role's cached entry (no
+  /// newer command or report replaced it): a refused target gives way to
+  /// the one it replaced ([restore]), a stopped one to nothing.
+  void _undoCacheWrite(_PositionCacheWrite write, {required bool restore}) {
+    if (identical(_positionCacheWrites[write.role], write)) {
+      _positionCacheWrites.remove(write.role);
+    }
+    final repository = _roleControlStateRepository;
+    if (repository == null) return;
+    final key = _heroCacheKey(write.role);
+    if (!identical(repository.get(key), write.written)) return;
+    final previous = write.previous?.position;
+    if (restore && previous != null) {
+      repository.updateFromSync(key, position: previous);
+    } else {
+      repository.clear(key);
+    }
+  }
+
+  /// The covers stopped: the hero's position (while no hero command came
+  /// since [heroCommand]) and each tile target still owned by the toggle
+  /// in [tileCommands] read the covers' reports again.
+  void _clearStoppedPositions(
+    int heroCommand,
+    Map<CoversTargetRole, int> tileCommands,
+  ) {
+    if (_heroCommand == heroCommand) {
+      _heroCommand++;
+      _heroControlStateService.setIdle(ShadingConstants.positionChannelId);
+    }
+    setState(() {
+      for (final MapEntry(key: role, value: command) in tileCommands.entries) {
+        if (_roleTileCommands[role] != command ||
+            !_roleTilePendingPositions.containsKey(role)) {
+          continue;
+        }
+        _roleTileCommands[role] = command + 1;
+        _dropTilePosition(role);
+      }
+    });
   }
 
   /// Stop drops the slider change still in its debounce, which would
@@ -1516,19 +1659,20 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   void _supersedeTilePosition(CoversTargetRole role) {
     if (!_roleTilePendingPositions.containsKey(role)) return;
     _roleTileCommands[role] = (_roleTileCommands[role] ?? 0) + 1;
-    _roleTilePendingTimers.remove(role)?.cancel();
-    _roleTilePendingPositions.remove(role);
+    _dropTilePosition(role);
   }
 
   /// Sends [position] to [role]. A failure clears the hero's pending
   /// position only for a hero command ([heroCommand], from [_heroCommand])
   /// that is still the latest; a non-selected role's command passes none.
   /// A tile toggle's failure ([tileCommand]) clears that tile's position.
+  /// A failure takes back the command's cached target ([cacheWrite]).
   Future<void> _setRolePosition(
     CoversTargetRole role,
     int position, {
     int? heroCommand,
     int? tileCommand,
+    _PositionCacheWrite? cacheWrite,
   }) async {
     if (!mounted) return;
     final stateRole = _toStateRole(role);
@@ -1555,6 +1699,9 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       final refused =
           result == null || (!result.success && result.affectedDevices == 0);
 
+      if (refused && cacheWrite != null) {
+        _undoCacheWrite(cacheWrite, restore: true);
+      }
       if (refused && mounted) {
         _clearTilePosition(role, tileCommand);
         // The offline alert already explains a command nobody answered.
@@ -1569,6 +1716,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       if (kDebugMode) {
         debugPrint('[ShadingDomainView] Failed to set role position: $e');
       }
+      if (cacheWrite != null) _undoCacheWrite(cacheWrite, restore: true);
       if (mounted) {
         _clearTilePosition(role, tileCommand);
         _showActionFailed(clearHeroPosition: heroStillOurs());
@@ -1576,13 +1724,27 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
     }
   }
 
-  /// Stop all covers movement in the space
+  /// Stop all covers movement in the space. Once the covers stop, the
+  /// targets sent before (the hero's, tile toggles', their cached ones)
+  /// will not be reached: they clear, unless a newer command came since.
   Future<void> _stopCovers() async {
+    final heroCommand = _heroCommand;
+    final tileCommands = Map.of(_roleTileCommands);
+    final cacheWrites = List.of(_positionCacheWrites.values);
     try {
       final result = await _spacesService?.stopCovers(_roomId);
 
       if (mounted) {
         IntentResultHandler.showOfflineAlertIfNeededForCovers(context, result);
+      }
+
+      final stopped =
+          result != null && (result.success || result.affectedDevices > 0);
+      if (stopped) {
+        for (final write in cacheWrites) {
+          _undoCacheWrite(write, restore: false);
+        }
+        if (mounted) _clearStoppedPositions(heroCommand, tileCommands);
       }
 
       if (result == null && mounted) _showActionFailed();

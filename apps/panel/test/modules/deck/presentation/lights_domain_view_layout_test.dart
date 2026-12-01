@@ -902,8 +902,8 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('a preset whose power-on outlasts a role switch leaves the new '
-        'hero alone', (tester) async {
+    testWidgets('a preset whose power-on outlasts a role switch goes to its '
+        'role and leaves the new hero alone', (tester) async {
       tunableWhite();
       final powerOn = Completer<LightingIntentResult?>();
       when(
@@ -929,13 +929,18 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('lights-role-main')));
       await tester.pumpAndSettle();
 
-      // The power-on succeeds, but too late for Warm.
+      // The power-on succeeds after the switch: Warm still goes to
+      // Ambient, once, and not to Main.
       powerOn.complete(accepted());
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 2));
-      // The late preset neither sets Main's hero pending nor fires for
-      // Ambient through the shared debounce.
-      verifyNever(() => spaces.setRoleColorTemp(_room, any(), any()));
+      verify(
+        () => spaces.setRoleColorTemp(_room, LightingStateRole.ambient, any()),
+      ).called(1);
+      verifyNever(
+        () => spaces.setRoleColorTemp(_room, LightingStateRole.main, any()),
+      );
+      // Main's hero takes no pending value from it.
       final hero = find.byKey(const ValueKey('lights-hero'));
       expect(
         find.descendant(of: hero, matching: find.text('Setting')),
@@ -943,6 +948,69 @@ void main() {
       );
       await unmount(tester);
     });
+    testWidgets('Off during a slider debounce drops the value it '
+        'replaced', (tester) async {
+      tunableWhite();
+      when(
+        () => spaces.setRoleBrightness(_room, any(), any()),
+      ).thenAnswer((_) async => accepted());
+      when(
+        () => spaces.turnRoleOff(_room, any()),
+      ).thenAnswer((_) async => accepted());
+      await mountAt(tester, const Size(584, 360));
+
+      // 100 % on Main is still debouncing when the user taps Off.
+      await tapInHero(tester, '100%');
+      await tester.pump();
+      await tapInHero(tester, 'Off');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      verify(() => spaces.turnRoleOff(_room, LightingStateRole.main)).called(1);
+      // The older value does not follow Off and turn Main back on.
+      verifyNever(() => spaces.setRoleBrightness(_room, any(), any()));
+      await tester.pump(const Duration(seconds: 5));
+      await unmount(tester);
+    });
+
+    testWidgets('a value result that reports failure clears the pending '
+        'value at once', (tester) async {
+      tunableWhite();
+      when(() => spaces.setRoleBrightness(_room, any(), any())).thenAnswer(
+        (_) async => LightingIntentResult(
+          success: false,
+          affectedDevices: 0,
+          failedDevices: 1,
+        ),
+      );
+      await mountAt(tester, const Size(584, 360));
+      HeroCard hero() =>
+          tester.widget<HeroCard>(find.byKey(const ValueKey('lights-hero')));
+      expect(hero().value, '50');
+
+      await tapInHero(tester, '100%');
+      await tester.pump();
+      expect(hero().value, '100');
+
+      // The debounce ends and every light refuses the value: Main reads
+      // its reported brightness again, not Setting.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      verify(
+        () => spaces.setRoleBrightness(_room, LightingStateRole.main, 100),
+      ).called(1);
+      expect(hero().value, '50');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('lights-hero')),
+          matching: find.text('Setting'),
+        ),
+        findsNothing,
+      );
+      Toast.dismiss();
+      await tester.pump(const Duration(seconds: 5));
+      await unmount(tester);
+    });
+
     group('choosing a role', () {
       HeroCard hero(WidgetTester tester) =>
           tester.widget<HeroCard>(find.byKey(const ValueKey('lights-hero')));

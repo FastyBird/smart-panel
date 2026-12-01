@@ -370,6 +370,10 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   /// The latest command per auxiliary property (device|channel|property).
   final Map<String, int> _auxiliaryCommands = {};
 
+  /// The last send per auxiliary property: a newer tap waits for it, so the
+  /// device takes the property's commands in the order they were tapped.
+  final Map<String, Future<bool?>> _auxiliarySends = {};
+
   bool _optimisticRebuildScheduled = false;
 
   /// A pending or overlay value changed during a setpoint drag; the snapshot
@@ -2449,39 +2453,86 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     );
 
     // Set pending state for immediate optimistic UI (DeviceControlStateService)
-    _deviceControlStateService?.setPending(
+    final controlState = _deviceControlStateService;
+    controlState?.setPending(
       auxiliaryDevice.id,
       channelId,
       propertyId,
       newState,
     );
+    final generation = controlState
+        ?.getState(auxiliaryDevice.id, channelId, propertyId)
+        ?.generation;
 
     // Rebuild the snapshot so the switch, its row and the header count all
     // read the pending value.
     if (mounted) setState(_buildState);
 
-    final accepted = await devicesService.setMultiplePropertyValues(
-      properties: [
-        PropertyCommandItem(
-          deviceId: auxiliaryDevice.id,
-          channelId: channelId,
-          propertyId: propertyId,
-          value: newState,
-        ),
-      ],
-      context: commandContext,
-    );
-    if (!mounted || _auxiliaryCommands[commandKey] != command) return;
+    // The property's commands go out one at a time, in tap order: a send
+    // waits for the one before it, and one a newer tap replaced while it
+    // waited is skipped (null), so the device ends on the latest tap.
+    final previous = _auxiliarySends[commandKey];
+    final sendChannelId = channelId;
+    final sendPropertyId = propertyId;
+    Future<bool?> send() async {
+      if (previous != null) {
+        try {
+          await previous;
+        } catch (_) {}
+      }
+      if (_auxiliaryCommands[commandKey] != command) return null;
+      return devicesService.setMultiplePropertyValues(
+        properties: [
+          PropertyCommandItem(
+            deviceId: auxiliaryDevice.id,
+            channelId: sendChannelId,
+            propertyId: sendPropertyId,
+            value: newState,
+          ),
+        ],
+        context: commandContext,
+      );
+    }
+
+    final sending = send();
+    _auxiliarySends[commandKey] = sending;
+    bool? accepted;
+    try {
+      accepted = await sending;
+    } catch (_) {
+      accepted = false;
+    } finally {
+      if (identical(_auxiliarySends[commandKey], sending)) {
+        _auxiliarySends.remove(commandKey);
+      }
+    }
+    if (accepted == null) return;
+
+    // The command finishes its shared control state even when this page is
+    // gone (a pending state has no timeout, and other screens read it), as
+    // long as no newer command took the property: a newer tap here, or a
+    // newer pending state from another screen.
+    final stillOwned =
+        _auxiliaryCommands[commandKey] == command &&
+        (controlState == null ||
+            identical(
+              controlState
+                  .getState(auxiliaryDevice.id, channelId, propertyId)
+                  ?.generation,
+              generation,
+            ));
+    if (!stillOwned) return;
 
     if (!accepted) {
       // Rejected: back to the device's own state, not to the local overlay
       // an earlier accepted tap left on the same property.
-      _deviceControlStateService?.clear(auxiliaryDevice.id, channelId, propertyId);
+      controlState?.clear(auxiliaryDevice.id, channelId, propertyId);
       _intentOverlayService?.clearLocalOverlay(
         deviceId: auxiliaryDevice.id,
         channelId: channelId,
         propertyId: propertyId,
       );
+      if (!mounted) return;
       Toast.showError(
         context,
         message: AppLocalizations.of(context)!.action_failed,
@@ -2500,7 +2551,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     );
 
     // Transition to settling state after command is sent
-    _deviceControlStateService?.setSettling(
+    controlState?.setSettling(
       auxiliaryDevice.id,
       channelId,
       propertyId,

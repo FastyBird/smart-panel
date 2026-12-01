@@ -19,7 +19,9 @@ import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
 import 'package:fastybird_smart_panel/modules/deck/services/bottom_nav_mode_notifier.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/deck_page_activated_event.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/control_state.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/control_ui_state.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/intent_overlay_service.dart';
@@ -359,8 +361,51 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('an older auxiliary command\'s completion leaves the latest '
-      'tap\'s pending power alone', (tester) async {
+  testWidgets('rapid auxiliary taps reach the device one at a time and end '
+      'on the latest, and an older completion leaves its pending power '
+      'alone', (tester) async {
+    auxiliaryFan();
+    final commands = <Completer<bool>>[];
+    final sent = <Object?>[];
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((invocation) {
+      final properties =
+          invocation.namedArguments[#properties] as List<PropertyCommandItem>;
+      sent.add(properties.single.value);
+      final command = Completer<bool>();
+      commands.add(command);
+      return command.future;
+    });
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final power = find.byType(AppSwitch);
+    // On, off, on: only the first goes out while it is in flight.
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(power);
+      await tester.pump();
+    }
+    expect(sent, [true]);
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+
+    // The first is rejected, but it is not the latest tap. The replaced
+    // Off is skipped and the latest On goes out after it.
+    commands[0].complete(false);
+    await tester.pump();
+    await tester.pump();
+    expect(sent, [true, true]);
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+    expect(find.text('1 of 1 on'), findsOneWidget);
+
+    commands[1].complete(true);
+    await unmount(tester);
+  });
+
+  testWidgets('an auxiliary command that ends after the page is gone still '
+      'finishes its shared pending power', (tester) async {
     auxiliaryFan();
     final commands = <Completer<bool>>[];
     when(
@@ -373,27 +418,57 @@ void main() {
       commands.add(command);
       return command.future;
     });
+    final controlState = locator<DeviceControlStateService>();
+    DeviceControlState? fanState() => controlState.getState(
+      '00000000-0000-4000-8000-000000000060',
+      'fan-channel',
+      'fan-on',
+    );
 
     await mountAt(tester, const Size(640, 400), const Size(584, 400));
-    final power = find.byType(AppSwitch);
-    // On, off, on: three commands in flight.
-    for (var i = 0; i < 3; i++) {
-      await tester.tap(power);
-      await tester.pump();
-    }
-    expect(commands, hasLength(3));
-    expect(tester.widget<AppSwitch>(power).value, isTrue);
-
-    // The first is rejected and the second accepted; neither is the latest.
-    commands[0].complete(false);
+    await tester.tap(find.byType(AppSwitch));
     await tester.pump();
-    commands[1].complete(true);
-    await tester.pump();
-    expect(tester.widget<AppSwitch>(power).value, isTrue);
-    expect(find.text('1 of 1 on'), findsOneWidget);
+    expect(fanState()?.state, DeviceControlUIState.pending);
 
-    commands[2].complete(true);
-    await unmount(tester);
+    // The page goes while the command is in flight; the accepted command
+    // still moves the shared state on to settling.
+    Toast.dismiss();
+    await tester.pumpWidget(const SizedBox.shrink());
+    commands.single.complete(true);
+    await tester.pump();
+    expect(fanState()?.state, DeviceControlUIState.settling);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('an auxiliary command rejected after the page is gone clears '
+      'its shared pending power', (tester) async {
+    auxiliaryFan();
+    final command = Completer<bool>();
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) => command.future);
+    final controlState = locator<DeviceControlStateService>();
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    await tester.tap(find.byType(AppSwitch));
+    await tester.pump();
+
+    Toast.dismiss();
+    await tester.pumpWidget(const SizedBox.shrink());
+    command.complete(false);
+    await tester.pump();
+    expect(
+      controlState.getState(
+        '00000000-0000-4000-8000-000000000060',
+        'fan-channel',
+        'fan-on',
+      ),
+      isNull,
+    );
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('an accepted auxiliary power the device never reports '
