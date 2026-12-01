@@ -126,17 +126,29 @@ const rules = reactive<FormRules<IShellyNgDeviceEditForm>>({
 	category: [{ required: true, message: t('devicesShellyNgPlugin.fields.devices.category.validation.required'), trigger: 'change' }],
 });
 
+let submittedPassword: string | null = savedPassword.value;
+
 watch(
 	(): FormResultType => formResult.value,
 	async (val: FormResultType): Promise<void> => {
-		if (val === FormResult.OK) {
+		if (val === FormResult.WORKING) {
+			// The save sends the password as it is now: an edit while it runs is not part of it
+			submittedPassword = model.password ?? null;
+		} else if (val === FormResult.OK) {
 			// What was sent is now the device's password: a removed one is gone, and Keep can no longer restore it
-			savedPassword.value = model.password ?? null;
-			newPassword.value = undefined;
+			savedPassword.value = submittedPassword;
+
+			// A password edited during the save stays as a draft for the next one
+			if (newPassword.value === undefined) {
+				model.password = submittedPassword;
+			} else if (newPassword.value === submittedPassword) {
+				newPassword.value = undefined;
+			}
 		}
 
 		emit('update:remote-form-result', val);
-	}
+	},
+	{ flush: 'sync' }
 );
 
 watch(

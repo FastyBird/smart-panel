@@ -156,12 +156,30 @@ describe('ShellyNgDeviceEditForm', () => {
 			await wrapper.get('[data-test-id="secret-input-remove"]').trigger('click');
 			await flushPromises();
 
+			state.formResult.value = FormResult.WORKING;
 			state.formResult.value = FormResult.OK;
 			await flushPromises();
 
 			expect(state.model.password).toBeNull();
 			expect(wrapper.find('[data-test-id="secret-input-keep"]').exists()).toBe(false);
 			expect(wrapper.find('[data-test-id="secret-input-saved"]').exists()).toBe(false);
+		});
+
+		it('records the password that was sent, not one typed while the save runs', async () => {
+			await wrapper.get('input[data-test-id="secret-input-field"]').setValue('first');
+
+			state.formResult.value = FormResult.WORKING;
+
+			await wrapper.get('input[data-test-id="secret-input-field"]').setValue('second');
+
+			state.formResult.value = FormResult.OK;
+			await flushPromises();
+
+			expect(state.model.password).toBe('second');
+
+			await wrapper.get('input[data-test-id="secret-input-field"]').setValue('');
+
+			expect(state.model.password).toBe('first');
 		});
 
 		it('drops the replacement when the form is reset, showing the saved password again', async () => {
