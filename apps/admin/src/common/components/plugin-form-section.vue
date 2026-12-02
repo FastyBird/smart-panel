@@ -60,6 +60,7 @@
 		<div
 			v-show="!props.advanced || isExpanded"
 			:id="bodyId"
+			ref="bodyEl"
 			class="flex flex-col gap-3.5"
 			data-test-id="plugin-form-section-body"
 		>
@@ -69,7 +70,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 
 import { Icon } from '@iconify/vue';
 
@@ -109,6 +110,40 @@ const toggle = (): void => {
 
 	emit('update:expanded', next);
 };
+
+const bodyEl = ref<HTMLElement | null>(null);
+
+let observer: MutationObserver | null = null;
+let hadError = false;
+
+// A collapsed section keeps its fields mounted, so the form still validates them. When one of them fails, the section
+// opens to show the message; once open, closing it again is left to the user
+const revealErrors = (): void => {
+	const hasError = (bodyEl.value?.querySelector('.el-form-item.is-error') ?? null) !== null;
+
+	if (hasError && !hadError && !isExpanded.value) {
+		if (props.expanded === undefined) {
+			localExpanded.value = true;
+		}
+
+		emit('update:expanded', true);
+	}
+
+	hadError = hasError;
+};
+
+onMounted((): void => {
+	if (!props.advanced || bodyEl.value === null || typeof MutationObserver === 'undefined') {
+		return;
+	}
+
+	observer = new MutationObserver(revealErrors);
+	observer.observe(bodyEl.value, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+});
+
+onBeforeUnmount((): void => {
+	observer?.disconnect();
+});
 </script>
 
 <style scoped>

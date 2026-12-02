@@ -3,7 +3,7 @@ import { defineComponent, ref } from 'vue';
 
 import { describe, expect, it } from 'vitest';
 
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 
 import type { PluginFormSectionProps } from './plugin-form-section.types';
 import PluginFormSection from './plugin-form-section.vue';
@@ -118,5 +118,44 @@ describe('PluginFormSection.vue', () => {
 
 		expect(new Set(ids).size).toBe(2);
 		expect(sections.map((section) => section.find(`#${ids[sections.indexOf(section)]}`).exists())).toEqual([true, true]);
+	});
+
+	it('opens a collapsed advanced section when a field inside it fails validation', async () => {
+		const wrapper = mount(PluginFormSection, {
+			props: { title: 'Advanced', advanced: true },
+			slots: { default: '<div class="el-form-item" data-test-id="item"><input /></div>' },
+			attachTo: document.body,
+		});
+
+		expect((body(wrapper).element as HTMLElement).style.display).toBe('none');
+
+		wrapper.get('[data-test-id="item"]').element.classList.add('is-error');
+		await flushPromises();
+
+		expect(wrapper.get('[data-test-id="plugin-form-section-toggle"]').attributes('aria-expanded')).toBe('true');
+		expect((body(wrapper).element as HTMLElement).style.display).toBe('');
+		expect(wrapper.emitted('update:expanded')).toEqual([[true]]);
+
+		wrapper.unmount();
+	});
+
+	it('asks a parent that owns the state to open the section when a field fails validation', async () => {
+		const open = ref(false);
+		const wrapper = mount(
+			defineComponent({
+				components: { PluginFormSection },
+				setup: () => ({ open }),
+				template:
+					'<plugin-form-section v-model:expanded="open" title="Advanced" advanced><div class="el-form-item" data-test-id="item" /></plugin-form-section>',
+			}),
+			{ attachTo: document.body }
+		);
+
+		wrapper.get('[data-test-id="item"]').element.classList.add('is-error');
+		await flushPromises();
+
+		expect(open.value).toBe(true);
+
+		wrapper.unmount();
 	});
 });
