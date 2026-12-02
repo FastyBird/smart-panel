@@ -5623,6 +5623,10 @@
       }
     }
   },
+  "connection_offline_message_unknown": "No connection for over a minute. The panel keeps trying in the background.",
+  "@connection_offline_message_unknown": {
+    "description": "Full-screen line after a minute without a connection when the panel has not been connected since it started"
+  },
   "connection_gateway_setup": "Gateway setup",
   "@connection_gateway_setup": {
     "description": "Action that opens the gateway setup from the connection screen"
@@ -5639,11 +5643,11 @@
   "@connection_auth_setup": {
     "description": "Only action when the gateway refuses the panel"
   },
-  "connection_network_title": "This panel is offline",
+  "connection_network_title": "Can’t connect to the gateway",
   "@connection_network_title": {
     "description": "Full-screen title when the panel has no network"
   },
-  "connection_network_message": "It has no network connection. Check the Wi-Fi or the network cable.",
+  "connection_network_message": "The connection to the gateway failed. Check the panel’s network and that the gateway is on.",
   "@connection_network_message": {
     "description": "Full-screen line when the panel has no network"
   },
@@ -5687,15 +5691,15 @@
   "@system_reset_done_message": {
     "description": "Card line when the factory reset finished"
   },
-  "system_restart_failed_title": "The restart did not start",
+  "system_restart_failed_title": "The restart failed",
   "@system_restart_failed_title": {
     "description": "Card title when the restart could not start"
   },
-  "system_power_off_failed_title": "The panel did not turn off",
+  "system_power_off_failed_title": "Turning off failed",
   "@system_power_off_failed_title": {
     "description": "Card title when the panel could not turn off"
   },
-  "system_action_failed_message": "The panel did not answer. Nothing was changed.",
+  "system_action_failed_message": "It stopped with an error before it finished.",
   "@system_action_failed_message": {
     "description": "Card line when a restart or power off failed"
   },
@@ -5703,7 +5707,7 @@
   "@system_reset_failed_title": {
     "description": "Card title when the factory reset failed"
   },
-  "system_reset_failed_message": "The panel kept its settings. Nothing was erased.",
+  "system_reset_failed_message": "Some settings may already be cleared. Check them before you go on.",
   "@system_reset_failed_message": {
     "description": "Card line when the factory reset failed"
   },

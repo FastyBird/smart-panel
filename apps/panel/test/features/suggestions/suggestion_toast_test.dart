@@ -8,6 +8,7 @@ import 'package:fastybird_smart_panel/features/suggestions/services/suggestion_n
 import 'package:fastybird_smart_panel/features/suggestions/services/suggestion_provider.dart';
 import 'package:fastybird_smart_panel/features/suggestions/types/suggestion.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/deck_nav_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,8 +88,12 @@ void main() {
     service.dispose();
   });
 
-  Future<void> pump(WidgetTester tester, {Locale locale = const Locale('en')}) async {
-    tester.view.physicalSize = const Size(640, 400);
+  Future<void> pump(
+    WidgetTester tester, {
+    Locale locale = const Locale('en'),
+    Size size = const Size(640, 400),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -152,9 +157,8 @@ void main() {
     expect(provider.dismissed, ['evening']);
   });
 
-  testWidgets('sits at the bottom start, clear of the Buddy button', (
-    tester,
-  ) async {
+  testWidgets('sits at the bottom start, clear of the dock and the Buddy '
+      'button', (tester) async {
     await pump(tester);
     service.enqueue(_Suggestion(), providerId: 'test');
     await tester.pumpAndSettle();
@@ -164,14 +168,38 @@ void main() {
     final sizeClass = locator<ScreenService>().sizeClass;
     final pad = SuggestionCardMetrics.pagePaddingFor(sizeClass);
 
-    // Landscape: no deck bar under it.
+    // Landscape: no deck bar under it, and it starts past the dock so it
+    // does not cover the dock's lower controls.
+    final dockEnd =
+        DeckNavMetrics.dockInsetFor(sizeClass) +
+        DeckNavMetrics.dockWidthFor(sizeClass);
     expect(card.bottom, closeTo(400 - 2 * pad, 0.5));
-    expect(card.left, closeTo(2 * pad, 0.5));
+    expect(card.left, closeTo(dockEnd + 2 * pad, 0.5));
     expect(
       card.right,
       lessThanOrEqualTo(640 - 2 * pad - SuggestionCardMetrics.buddyClearance),
     );
     expect(card.width, lessThanOrEqualTo(SuggestionCardMetrics.maxWidth));
+
+    service.dismissCurrent(sendFeedback: false);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('in portrait it starts at the page edge, above the bar', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(400, 640));
+    service.enqueue(_Suggestion(), providerId: 'test');
+    await tester.pumpAndSettle();
+
+    final card = tester.getRect(find.byType(SuggestionCard));
+    final screen = locator<ScreenService>();
+    final sizeClass = screen.sizeClass;
+    final pad = SuggestionCardMetrics.pagePaddingFor(sizeClass);
+    final bar = DeckNavMetrics.barHeightFor(sizeClass, square: screen.isSquare);
+
+    expect(card.left, closeTo(2 * pad, 0.5));
+    expect(card.bottom, closeTo(640 - bar - 2 * pad, 0.5));
 
     service.dismissCurrent(sendFeedback: false);
     await tester.pumpAndSettle();

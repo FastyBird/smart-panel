@@ -5346,6 +5346,10 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get connection_offline_message_unknown =>
+      'Seit über einer Minute keine Verbindung. Das Panel versucht es im Hintergrund weiter.';
+
+  @override
   String get connection_gateway_setup => 'Gateway-Einrichtung';
 
   @override
@@ -5360,11 +5364,11 @@ class AppLocalizationsDe extends AppLocalizations {
   String get connection_auth_setup => 'Gateway einrichten';
 
   @override
-  String get connection_network_title => 'Dieses Panel ist offline';
+  String get connection_network_title => 'Keine Verbindung zum Gateway möglich';
 
   @override
   String get connection_network_message =>
-      'Es hat keine Netzwerkverbindung. Prüfen Sie das WLAN oder das Netzwerkkabel.';
+      'Die Verbindung zum Gateway ist fehlgeschlagen. Prüfen Sie das Netzwerk des Panels und ob das Gateway eingeschaltet ist.';
 
   @override
   String get connection_server_title => 'Das Gateway antwortet nicht';
@@ -5402,16 +5406,15 @@ class AppLocalizationsDe extends AppLocalizations {
       'Es fragt erneut nach seinem Gateway und Raum.';
 
   @override
-  String get system_restart_failed_title =>
-      'Der Neustart wurde nicht gestartet';
+  String get system_restart_failed_title => 'Der Neustart ist fehlgeschlagen';
 
   @override
   String get system_power_off_failed_title =>
-      'Das Panel wurde nicht ausgeschaltet';
+      'Das Ausschalten ist fehlgeschlagen';
 
   @override
   String get system_action_failed_message =>
-      'Das Panel hat nicht geantwortet. Nichts wurde geändert.';
+      'Der Vorgang wurde mit einem Fehler beendet, bevor er fertig war.';
 
   @override
   String get system_reset_failed_title =>
@@ -5419,7 +5422,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get system_reset_failed_message =>
-      'Das Panel hat seine Einstellungen behalten. Nichts wurde gelöscht.';
+      'Einige Einstellungen sind möglicherweise schon gelöscht. Prüfen Sie sie, bevor Sie fortfahren.';
 
   @override
   String get suggestion_dismiss => 'Verwerfen';

@@ -627,4 +627,40 @@ void main() {
       expect(pageTaps, 0);
     });
   });
+
+  testWidgets('a layout that stays up takes the new size class after a '
+      'resize', (tester) async {
+    final screen = locator<ScreenService>();
+
+    // The screen service reads the window in physical px at DPR 2.
+    await _pump(
+      tester,
+      OverlayCardLayout(
+        title: 'Reconnecting to the gateway',
+        message: 'Controls are paused.',
+        icon: MdiIcons.refresh,
+        scheme: OverlayColorScheme.warning,
+        actions: [_action('Try again')],
+      ),
+      size: const Size(800, 480),
+    );
+    await tester.pump();
+
+    final before = screen.sizeClass;
+    expect(before, ScreenSizeClass.compact);
+    expect(
+      tester.getSize(find.byType(OverlayIconCircle)).width,
+      OverlayMetrics.iconCircleFor(before),
+    );
+
+    tester.view.physicalSize = const Size(1920, 1080);
+    await tester.pump();
+
+    final after = screen.sizeClass;
+    expect(after, isNot(before));
+    expect(
+      tester.getSize(find.byType(OverlayIconCircle)).width,
+      OverlayMetrics.iconCircleFor(after),
+    );
+  });
 }

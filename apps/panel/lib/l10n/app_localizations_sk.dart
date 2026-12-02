@@ -5342,6 +5342,10 @@ class AppLocalizationsSk extends AppLocalizations {
   }
 
   @override
+  String get connection_offline_message_unknown =>
+      'Spojenie chýba viac ako minútu. Panel to stále skúša na pozadí.';
+
+  @override
   String get connection_gateway_setup => 'Nastavenie brány';
 
   @override
@@ -5355,11 +5359,11 @@ class AppLocalizationsSk extends AppLocalizations {
   String get connection_auth_setup => 'Nastaviť bránu';
 
   @override
-  String get connection_network_title => 'Panel je offline';
+  String get connection_network_title => 'Nedá sa pripojiť k bráne';
 
   @override
   String get connection_network_message =>
-      'Nemá pripojenie k sieti. Skontrolujte Wi-Fi alebo sieťový kábel.';
+      'Pripojenie k bráne zlyhalo. Skontrolujte sieť panelu a či je brána zapnutá.';
 
   @override
   String get connection_server_title => 'Brána neodpovedá';
@@ -5397,21 +5401,21 @@ class AppLocalizationsSk extends AppLocalizations {
       'Znova sa opýta na bránu a miestnosť.';
 
   @override
-  String get system_restart_failed_title => 'Reštart sa nespustil';
+  String get system_restart_failed_title => 'Reštart zlyhal';
 
   @override
-  String get system_power_off_failed_title => 'Panel sa nevypol';
+  String get system_power_off_failed_title => 'Vypnutie zlyhalo';
 
   @override
   String get system_action_failed_message =>
-      'Panel neodpovedal. Nič sa nezmenilo.';
+      'Akcia skončila chybou skôr, než sa dokončila.';
 
   @override
   String get system_reset_failed_title => 'Reset sa nedokončil';
 
   @override
   String get system_reset_failed_message =>
-      'Panel si ponechal nastavenia. Nič nebolo vymazané.';
+      'Niektoré nastavenia už môžu byť vymazané. Skôr než budete pokračovať, skontrolujte ich.';
 
   @override
   String get suggestion_dismiss => 'Zavrieť';

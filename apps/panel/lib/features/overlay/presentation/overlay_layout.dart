@@ -138,8 +138,32 @@ class OverlaySchemeColors {
 	}
 }
 
-ScreenSizeClass _resolveClass(ScreenSizeClass? sizeClass) =>
-		sizeClass ?? locator<ScreenService>().sizeClass;
+/// Builds with [sizeClass] when given. Otherwise with the screen's class,
+/// and again whenever the screen's metrics change, so an overlay that stays
+/// up across a resize or rotation takes the new class.
+class OverlaySizeClassBuilder extends StatelessWidget {
+	const OverlaySizeClassBuilder({
+		super.key,
+		required this.sizeClass,
+		required this.builder,
+	});
+
+	final ScreenSizeClass? sizeClass;
+	final Widget Function(BuildContext context, ScreenSizeClass sizeClass) builder;
+
+	@override
+	Widget build(BuildContext context) {
+		final fixed = sizeClass;
+		if (fixed != null) return builder(context, fixed);
+
+		final screen = locator<ScreenService>();
+
+		return ListenableBuilder(
+			listenable: screen,
+			builder: (context, _) => builder(context, screen.sizeClass),
+		);
+	}
+}
 
 double _s(double value) => AppSpacings.scale(value);
 
@@ -182,10 +206,14 @@ class OverlayCardLayout extends StatelessWidget {
 	final ScreenSizeClass? sizeClass;
 
 	@override
-	Widget build(BuildContext context) {
+	Widget build(BuildContext context) => OverlaySizeClassBuilder(
+		sizeClass: sizeClass,
+		builder: _build,
+	);
+
+	Widget _build(BuildContext context, ScreenSizeClass resolvedClass) {
 		final theme = Theme.of(context);
 		final neutrals = theme.neutrals;
-		final resolvedClass = _resolveClass(sizeClass);
 		final colors = OverlaySchemeColors.of(theme, scheme);
 
 		final iconBeside = resolvedClass == ScreenSizeClass.compact && !fullScreen;
@@ -352,8 +380,12 @@ class OverlayIconCircle extends StatelessWidget {
 	final ScreenSizeClass? sizeClass;
 
 	@override
-	Widget build(BuildContext context) {
-		final resolvedClass = _resolveClass(sizeClass);
+	Widget build(BuildContext context) => OverlaySizeClassBuilder(
+		sizeClass: sizeClass,
+		builder: _build,
+	);
+
+	Widget _build(BuildContext context, ScreenSizeClass resolvedClass) {
 		final diameter = _s(OverlayMetrics.iconCircleFor(resolvedClass));
 
 		return Container(
@@ -448,11 +480,15 @@ class OverlayRowList extends StatelessWidget {
 	final ScreenSizeClass? sizeClass;
 
 	@override
-	Widget build(BuildContext context) {
+	Widget build(BuildContext context) => OverlaySizeClassBuilder(
+		sizeClass: sizeClass,
+		builder: _build,
+	);
+
+	Widget _build(BuildContext context, ScreenSizeClass resolvedClass) {
 		final theme = Theme.of(context);
 		final neutrals = theme.neutrals;
 		final localizations = AppLocalizations.of(context)!;
-		final resolvedClass = _resolveClass(sizeClass);
 
 		final visible = rows.take(OverlayMetrics.rowsFor(resolvedClass)).toList();
 		final total = math.max(rowTotal ?? rows.length, rows.length);
@@ -579,11 +615,15 @@ class OverlayActionButton extends StatelessWidget {
 	final ScreenSizeClass? sizeClass;
 
 	@override
-	Widget build(BuildContext context) {
+	Widget build(BuildContext context) => OverlaySizeClassBuilder(
+		sizeClass: sizeClass,
+		builder: _build,
+	);
+
+	Widget _build(BuildContext context, ScreenSizeClass resolvedClass) {
 		final theme = Theme.of(context);
 		final neutrals = theme.neutrals;
 		final accent = theme.accent;
-		final resolvedClass = _resolveClass(sizeClass);
 
 		final (background, outline, foreground) = busy
 				? (accent.soft, accent.soft, accent.text)
@@ -654,10 +694,14 @@ class OverlayBannerLayout extends StatelessWidget {
 	final ScreenSizeClass? sizeClass;
 
 	@override
-	Widget build(BuildContext context) {
+	Widget build(BuildContext context) => OverlaySizeClassBuilder(
+		sizeClass: sizeClass,
+		builder: _build,
+	);
+
+	Widget _build(BuildContext context, ScreenSizeClass resolvedClass) {
 		final theme = Theme.of(context);
 		final colors = OverlaySchemeColors.of(theme, scheme);
-		final resolvedClass = _resolveClass(sizeClass);
 		final localizations = AppLocalizations.of(context)!;
 		final foreground = colors.onFill;
 		final fontSize = _s(OverlayMetrics.textFor(resolvedClass));

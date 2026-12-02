@@ -9,6 +9,7 @@ import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_done.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_error.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_in_progress.dart';
+import 'package:fastybird_smart_panel/modules/system/events/power_off_error.dart';
 import 'package:fastybird_smart_panel/modules/system/events/power_off_in_progress.dart';
 import 'package:fastybird_smart_panel/modules/system/events/reboot_done.dart';
 import 'package:fastybird_smart_panel/modules/system/events/reboot_error.dart';
@@ -136,14 +137,14 @@ void main() {
       provider = create();
 
       bus.fire(RebootInProgressEvent());
-      bus.fire(RebootErrorEvent());
+      bus.fire(RebootErrorEvent(retryable: true));
 
       expect(entry().displayType, OverlayDisplayType.overlay);
       expect(entry().colorScheme, OverlayColorScheme.error);
-      expect(entry().title!(_l), 'The restart did not start');
+      expect(entry().title!(_l), 'The restart failed');
       expect(
         entry().message!(_l),
-        'The panel did not answer. Nothing was changed.',
+        'It stopped with an error before it finished.',
       );
       expect(actionLabels(), ['Close', 'Try again']);
       expect(entry().actions.first.style, OverlayActionStyle.outlined);
@@ -157,19 +158,19 @@ void main() {
     });
   });
 
-  test('a failed factory reset says nothing was erased', () {
-    bus.fire(FactoryResetErrorEvent());
+  test('a failed factory reset does not claim nothing was erased', () {
+    bus.fire(FactoryResetErrorEvent(retryable: true));
 
     expect(entry().title!(_l), 'The reset did not finish');
     expect(
       entry().message!(_l),
-      'The panel kept its settings. Nothing was erased.',
+      'Some settings may already be cleared. Check them before you go on.',
     );
   });
 
   test('Try again starts the action again and brings the card back when it '
       'cannot start', () async {
-    bus.fire(RebootErrorEvent());
+    bus.fire(RebootErrorEvent(retryable: true));
 
     entry().actions.last.onPressed!();
 
@@ -180,11 +181,11 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(active(), isTrue);
-    expect(entry().title!(_l), 'The restart did not start');
+    expect(entry().title!(_l), 'The restart failed');
   });
 
   test('Try again that starts leaves the overlay to the action events', () async {
-    bus.fire(RebootErrorEvent());
+    bus.fire(RebootErrorEvent(retryable: true));
 
     entry().actions.last.onPressed!();
     bus.fire(RebootInProgressEvent());
@@ -196,11 +197,27 @@ void main() {
     expect(entry().title!(_l), 'Restarting the panel');
   });
 
+  test('a failure that is not retryable offers only Close, even with a '
+      'retry', () {
+    // In gateway mode a failed gateway restart is not this panel's to repeat:
+    // the retry would restart the display instead.
+    bus.fire(RebootErrorEvent());
+    expect(actionLabels(), ['Close']);
+    expect(entry().actions.single.style, OverlayActionStyle.filled);
+
+    bus.fire(PowerOffErrorEvent());
+    expect(actionLabels(), ['Close']);
+
+    bus.fire(FactoryResetErrorEvent());
+    expect(actionLabels(), ['Close']);
+    expect(retries, isEmpty);
+  });
+
   test('without a retry the failed card offers only Close', () {
     provider.dispose();
     provider = create(withRetry: false);
 
-    bus.fire(RebootErrorEvent());
+    bus.fire(RebootErrorEvent(retryable: true));
 
     expect(actionLabels(), ['Close']);
     expect(entry().actions.single.style, OverlayActionStyle.filled);

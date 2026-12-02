@@ -322,7 +322,7 @@ class SystemModuleService {
       final success = await platformActions.reboot();
 
       if (!success) {
-        _eventBus.fire(RebootErrorEvent());
+        _eventBus.fire(RebootErrorEvent(retryable: true));
         return false;
       }
 
@@ -333,7 +333,7 @@ class SystemModuleService {
       if (kDebugMode) {
         debugPrint('[SYSTEM MODULE] Local reboot failed: $e');
       }
-      _eventBus.fire(RebootErrorEvent());
+      _eventBus.fire(RebootErrorEvent(retryable: true));
       return false;
     }
   }
@@ -350,7 +350,7 @@ class SystemModuleService {
       final success = await platformActions.powerOff();
 
       if (!success) {
-        _eventBus.fire(PowerOffErrorEvent());
+        _eventBus.fire(PowerOffErrorEvent(retryable: true));
         return false;
       }
 
@@ -361,7 +361,7 @@ class SystemModuleService {
       if (kDebugMode) {
         debugPrint('[SYSTEM MODULE] Local power off failed: $e');
       }
-      _eventBus.fire(PowerOffErrorEvent());
+      _eventBus.fire(PowerOffErrorEvent(retryable: true));
       return false;
     }
   }
@@ -402,7 +402,7 @@ class SystemModuleService {
       final success = await completer.future;
 
       if (!success) {
-        _eventBus.fire(FactoryResetErrorEvent());
+        _eventBus.fire(FactoryResetErrorEvent(retryable: true));
         return false;
       }
 
@@ -428,12 +428,17 @@ class SystemModuleService {
       if (kDebugMode) {
         debugPrint('[SYSTEM MODULE] Display factory reset failed: $e');
       }
-      _eventBus.fire(FactoryResetErrorEvent());
+      _eventBus.fire(FactoryResetErrorEvent(retryable: true));
       return false;
     }
   }
 
   // ---- Socket event handling ----
+
+  /// Runs a socket event through the module, as the socket would.
+  @visibleForTesting
+  void handleSocketEvent(String event, Map<String, dynamic> payload) =>
+      _socketEventHandler(event, payload);
 
   void _socketEventHandler(String event, Map<String, dynamic> payload) {
     if (event == SystemModuleConstants.systemInfoEvent) {
@@ -449,6 +454,10 @@ class SystemModuleService {
     }
   }
 
+  /// The gateway's own restart, power off or factory reset. In all-in-one
+  /// mode that is this device, so a failure can be retried through
+  /// [rebootDevice] and the rest; in gateway mode those target the display,
+  /// not the gateway, so the failure is not retryable from here.
   void _handleSystemActionEvent(String event, Map<String, dynamic> payload) {
     SystemActionModel status = SystemActionModel.fromJson(payload);
 
@@ -467,7 +476,7 @@ class SystemModuleService {
         processingReboot = false;
 
         _eventBus.fire(
-          status.status == 'ok' ? RebootDoneEvent() : RebootErrorEvent(),
+          status.status == 'ok' ? RebootDoneEvent() : RebootErrorEvent(retryable: !_isGatewayMode),
         );
       }
     } else if (event == SystemModuleConstants.systemPowerOffEvent) {
@@ -485,7 +494,7 @@ class SystemModuleService {
         processingPowerOff = false;
 
         _eventBus.fire(
-          status.status == 'ok' ? PowerOffDoneEvent() : PowerOffErrorEvent(),
+          status.status == 'ok' ? PowerOffDoneEvent() : PowerOffErrorEvent(retryable: !_isGatewayMode),
         );
       }
     } else if (event == SystemModuleConstants.systemFactoryResetEvent) {
@@ -505,12 +514,15 @@ class SystemModuleService {
         _eventBus.fire(
           status.status == 'ok'
               ? FactoryResetDoneEvent()
-              : FactoryResetErrorEvent(),
+              : FactoryResetErrorEvent(retryable: !_isGatewayMode),
         );
       }
     }
   }
 
+  /// An action the gateway asked this display to run. Its local failure can
+  /// be retried through [rebootDevice] and the rest only in gateway mode,
+  /// where they target this display.
   void _handleDisplayActionEvent(String event, Map<String, dynamic> payload) {
     SystemActionModel status = SystemActionModel.fromJson(payload);
 
@@ -526,7 +538,7 @@ class SystemModuleService {
         final platformActions = PlatformActionsService();
         platformActions.reboot().then((success) {
           if (!success) {
-            _eventBus.fire(RebootErrorEvent());
+            _eventBus.fire(RebootErrorEvent(retryable: _isGatewayMode));
           }
         });
       }
@@ -542,7 +554,7 @@ class SystemModuleService {
         final platformActions = PlatformActionsService();
         platformActions.powerOff().then((success) {
           if (!success) {
-            _eventBus.fire(PowerOffErrorEvent());
+            _eventBus.fire(PowerOffErrorEvent(retryable: _isGatewayMode));
           }
         });
       }

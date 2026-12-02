@@ -49,11 +49,18 @@ class ConnectionOverlayProvider {
 	bool _userDismissedConnection = false;
 	bool _isInitialized = false;
 
+	/// How long Try again reads "Trying…" after a tap.
+	static const Duration retryFeedback = Duration(seconds: 2);
+
 	bool _isRetrying = false;
 	Timer? _retryTimer;
 
-	/// When the panel was last connected, kept while the full screen shows.
-	DateTime? _lastConnectedAt;
+	/// The surface Try again was tapped on. A retry restarts the escalation
+	/// ([ConnectionStateManager.onReconnecting]), which would otherwise drop
+	/// the card or full screen at once; it is held for [retryFeedback] so
+	/// "Trying…" shows where the user tapped.
+	ConnectionUISeverity? _retrySeverity;
+	SocketConnectionState? _retryState;
 
 	ConnectionOverlayProvider({
 		required OverlayManager overlayManager,
@@ -115,8 +122,16 @@ class ConnectionOverlayProvider {
 	}
 
 	void _syncOverlay() {
-		final severity = _connectionManager.uiSeverity;
-		final state = _connectionManager.state;
+		final liveState = _connectionManager.state;
+
+		// The connection coming back ends a retry at once.
+		if (_isRetrying && liveState == SocketConnectionState.online) {
+			_endRetry();
+		}
+
+		final holding = _isRetrying && _retrySeverity != null;
+		final severity = holding ? _retrySeverity! : _connectionManager.uiSeverity;
+		final state = holding ? _retryState! : liveState;
 
 		// Detect user dismissal: we showed the overlay at this severity,
 		// but it's now inactive — the user dismissed it via OverlayRenderer.
@@ -132,10 +147,6 @@ class ConnectionOverlayProvider {
 			_userDismissedConnection = false;
 		}
 		_lastSyncedSeverity = severity;
-
-		if (severity != ConnectionUISeverity.fullScreen) {
-			_lastConnectedAt = null;
-		}
 
 		switch (severity) {
 			case ConnectionUISeverity.none:
@@ -164,8 +175,9 @@ class ConnectionOverlayProvider {
 
 			case ConnectionUISeverity.overlay:
 				if (!_userDismissedConnection) {
-					// Try again appears once the panel has been trying for 30 s.
-					final stillTrying =
+					// Try again appears once the panel has been trying for 30 s,
+					// and stays while its retry runs.
+					final stillTrying = holding ||
 							_connectionManager.disconnectedDuration >= stillTryingAfter;
 
 					_overlayManager.show(
@@ -203,18 +215,30 @@ class ConnectionOverlayProvider {
 	void _handleRetry() {
 		if (_isRetrying) return;
 
+		// Hold what is on screen before the reconnect resets the escalation.
+		_retrySeverity = _connectionManager.uiSeverity;
+		_retryState = _connectionManager.state;
 		_isRetrying = true;
+
 		onReconnect();
 
 		// Re-sync to update the loading state on the action
 		_syncOverlay();
 
-		// Reset after 2 seconds to allow another retry
+		// Then let the escalation show where the new attempt is.
 		_retryTimer?.cancel();
-		_retryTimer = Timer(const Duration(seconds: 2), () {
-			_isRetrying = false;
+		_retryTimer = Timer(retryFeedback, () {
+			_endRetry();
 			_syncOverlay();
 		});
+	}
+
+	void _endRetry() {
+		_retryTimer?.cancel();
+		_retryTimer = null;
+		_isRetrying = false;
+		_retrySeverity = null;
+		_retryState = null;
 	}
 
 	void _showRecoveryToast() {
@@ -253,8 +277,10 @@ class ConnectionOverlayProvider {
 				break;
 
 			case SocketConnectionState.networkUnavailable:
+				// Also DNS failures, timeouts and refused connections, so it
+				// does not claim the panel has no network.
 				_showFullScreen(
-					icon: MdiIcons.wifiOff,
+					icon: MdiIcons.lanDisconnect,
 					scheme: OverlayColorScheme.error,
 					title: (l) => l.connection_network_title,
 					message: (l) => l.connection_network_message,
@@ -274,17 +300,19 @@ class ConnectionOverlayProvider {
 
 			case SocketConnectionState.offline:
 			default:
-				final lastConnectedAt = _lastConnectedAt ??= DateTime.now().subtract(
-					_connectionManager.disconnectedDuration,
-				);
+				// A retry does not move it; null when the panel has not been
+				// connected since it started.
+				final lastConnectedAt = _connectionManager.lastConnectedAt;
 
 				_showFullScreen(
 					icon: MdiIcons.wifiOff,
 					scheme: OverlayColorScheme.error,
 					title: (l) => l.connection_offline_title,
-					message: (l) => l.connection_offline_message(
-						_formatTime(lastConnectedAt, l.localeName),
-					),
+					message: (l) => lastConnectedAt == null
+							? l.connection_offline_message_unknown
+							: l.connection_offline_message(
+								_formatTime(lastConnectedAt, l.localeName),
+							),
 					actions: [
 						OverlayAction(
 							label: (l) => l.connection_gateway_setup,

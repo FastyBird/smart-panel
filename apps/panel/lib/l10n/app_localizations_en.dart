@@ -5286,6 +5286,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get connection_offline_message_unknown =>
+      'No connection for over a minute. The panel keeps trying in the background.';
+
+  @override
   String get connection_gateway_setup => 'Gateway setup';
 
   @override
@@ -5300,11 +5304,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get connection_auth_setup => 'Set up gateway';
 
   @override
-  String get connection_network_title => 'This panel is offline';
+  String get connection_network_title => 'Can’t connect to the gateway';
 
   @override
   String get connection_network_message =>
-      'It has no network connection. Check the Wi-Fi or the network cable.';
+      'The connection to the gateway failed. Check the panel’s network and that the gateway is on.';
 
   @override
   String get connection_server_title => 'The gateway is not answering';
@@ -5342,21 +5346,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'It will ask for its gateway and room again.';
 
   @override
-  String get system_restart_failed_title => 'The restart did not start';
+  String get system_restart_failed_title => 'The restart failed';
 
   @override
-  String get system_power_off_failed_title => 'The panel did not turn off';
+  String get system_power_off_failed_title => 'Turning off failed';
 
   @override
   String get system_action_failed_message =>
-      'The panel did not answer. Nothing was changed.';
+      'It stopped with an error before it finished.';
 
   @override
   String get system_reset_failed_title => 'The reset did not finish';
 
   @override
   String get system_reset_failed_message =>
-      'The panel kept its settings. Nothing was erased.';
+      'Some settings may already be cleared. Check them before you go on.';
 
   @override
   String get suggestion_dismiss => 'Dismiss';

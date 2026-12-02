@@ -5381,6 +5381,10 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
+  String get connection_offline_message_unknown =>
+      'Brak połączenia od ponad minuty. Panel nadal próbuje w tle.';
+
+  @override
   String get connection_gateway_setup => 'Ustawienia bramy';
 
   @override
@@ -5394,11 +5398,11 @@ class AppLocalizationsPl extends AppLocalizations {
   String get connection_auth_setup => 'Skonfiguruj bramę';
 
   @override
-  String get connection_network_title => 'Ten panel jest offline';
+  String get connection_network_title => 'Nie można połączyć się z bramą';
 
   @override
   String get connection_network_message =>
-      'Brak połączenia z siecią. Sprawdź Wi-Fi lub kabel sieciowy.';
+      'Połączenie z bramą nie powiodło się. Sprawdź sieć panelu i czy brama jest włączona.';
 
   @override
   String get connection_server_title => 'Brama nie odpowiada';
@@ -5437,21 +5441,21 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get system_restart_failed_title =>
-      'Ponowne uruchomienie nie rozpoczęło się';
+      'Ponowne uruchomienie nie powiodło się';
 
   @override
-  String get system_power_off_failed_title => 'Panel się nie wyłączył';
+  String get system_power_off_failed_title => 'Wyłączanie nie powiodło się';
 
   @override
   String get system_action_failed_message =>
-      'Panel nie odpowiedział. Nic nie zostało zmienione.';
+      'Operacja zakończyła się błędem, zanim się skończyła.';
 
   @override
   String get system_reset_failed_title => 'Reset nie został ukończony';
 
   @override
   String get system_reset_failed_message =>
-      'Panel zachował ustawienia. Nic nie zostało usunięte.';
+      'Niektóre ustawienia mogły już zostać usunięte. Sprawdź je, zanim przejdziesz dalej.';
 
   @override
   String get suggestion_dismiss => 'Odrzuć';

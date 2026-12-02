@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/overlay_layout.dart';
 import 'package:fastybird_smart_panel/features/suggestions/services/suggestion_notification_service.dart';
 import 'package:fastybird_smart_panel/features/suggestions/types/suggestion.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -109,6 +110,16 @@ class _SuggestionToastState extends State<SuggestionToast>
 		}
 
 		final screen = locator<ScreenService>();
+
+		// Rebuilt on the screen's metrics, so a toast that stays up across a
+		// resize or rotation moves with the bar or dock.
+		return ListenableBuilder(
+			listenable: screen,
+			builder: (context, _) => _buildPositioned(context, screen),
+		);
+	}
+
+	Widget _buildPositioned(BuildContext context, ScreenService screen) {
 		final sizeClass = screen.sizeClass;
 		final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
 		final pagePadding = SuggestionCardMetrics.pagePaddingFor(sizeClass);
@@ -117,7 +128,9 @@ class _SuggestionToastState extends State<SuggestionToast>
 				: 0.0;
 
 		return Positioned(
-			left: AppSpacings.scale(2 * pagePadding),
+			left: AppSpacings.scale(
+				SuggestionCardMetrics.startFor(sizeClass, landscape: !portrait),
+			),
 			right: AppSpacings.scale(
 				2 * pagePadding + SuggestionCardMetrics.buddyClearance,
 			),
@@ -162,6 +175,21 @@ class SuggestionCardMetrics {
 	static double paddingFor(ScreenSizeClass sizeClass) =>
 			sizeClass == ScreenSizeClass.compact ? 8 : 12;
 
+	/// Where the card starts: twice the page padding from the page's edge.
+	/// In landscape the page starts after the deck's dock (its inset and
+	/// width), so the card does not cover the dock's lower controls.
+	static double startFor(
+		ScreenSizeClass sizeClass, {
+		required bool landscape,
+	}) {
+		final page = 2 * pagePaddingFor(sizeClass);
+		if (!landscape) return page;
+
+		return DeckNavMetrics.dockInsetFor(sizeClass) +
+				DeckNavMetrics.dockWidthFor(sizeClass) +
+				page;
+	}
+
 	/// Room kept on the end for the Buddy button (48) and a gap.
 	static const double buddyClearance = 48 + 8;
 	static const double maxWidth = 420;
@@ -201,13 +229,17 @@ class SuggestionCard extends StatelessWidget {
 	});
 
 	@override
-	Widget build(BuildContext context) {
+	Widget build(BuildContext context) => OverlaySizeClassBuilder(
+		sizeClass: sizeClass,
+		builder: _build,
+	);
+
+	Widget _build(BuildContext context, ScreenSizeClass resolvedClass) {
 		final theme = Theme.of(context);
 		final neutrals = theme.neutrals;
 		final accent = theme.accent;
 		final warning = theme.status(AppStatus.warning);
 		final localizations = AppLocalizations.of(context)!;
-		final resolvedClass = sizeClass ?? locator<ScreenService>().sizeClass;
 		final isWarning = suggestion.isWarning;
 		final textSize = AppSpacings.scale(SuggestionCardMetrics.text);
 

@@ -5346,6 +5346,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get connection_offline_message_unknown =>
+      'Sin conexión desde hace más de un minuto. El panel sigue intentándolo en segundo plano.';
+
+  @override
   String get connection_gateway_setup => 'Configurar pasarela';
 
   @override
@@ -5359,11 +5363,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get connection_auth_setup => 'Configurar pasarela';
 
   @override
-  String get connection_network_title => 'Este panel está sin conexión';
+  String get connection_network_title => 'La conexión con la pasarela falló';
 
   @override
   String get connection_network_message =>
-      'No tiene conexión de red. Comprueba la Wi-Fi o el cable de red.';
+      'No se pudo conectar con la pasarela. Comprueba la red del panel y que la pasarela esté encendida.';
 
   @override
   String get connection_server_title => 'La pasarela no responde';
@@ -5401,21 +5405,21 @@ class AppLocalizationsEs extends AppLocalizations {
       'Volverá a pedir su pasarela y su habitación.';
 
   @override
-  String get system_restart_failed_title => 'El reinicio no empezó';
+  String get system_restart_failed_title => 'El reinicio falló';
 
   @override
-  String get system_power_off_failed_title => 'El panel no se apagó';
+  String get system_power_off_failed_title => 'El apagado falló';
 
   @override
   String get system_action_failed_message =>
-      'El panel no respondió. No se cambió nada.';
+      'Se detuvo con un error antes de terminar.';
 
   @override
   String get system_reset_failed_title => 'El restablecimiento no terminó';
 
   @override
   String get system_reset_failed_message =>
-      'El panel conservó sus ajustes. No se borró nada.';
+      'Puede que algunos ajustes ya se hayan borrado. Revísalos antes de continuar.';
 
   @override
   String get suggestion_dismiss => 'Descartar';

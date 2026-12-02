@@ -17,6 +17,7 @@ class _FakeConnection extends ConnectionStateManager {
   SocketConnectionState _fakeState = SocketConnectionState.online;
   ConnectionUISeverity _fakeSeverity = ConnectionUISeverity.none;
   Duration _fakeDuration = Duration.zero;
+  DateTime? fakeLastConnectedAt;
 
   @override
   SocketConnectionState get state => _fakeState;
@@ -26,6 +27,9 @@ class _FakeConnection extends ConnectionStateManager {
 
   @override
   Duration get disconnectedDuration => _fakeDuration;
+
+  @override
+  DateTime? get lastConnectedAt => fakeLastConnectedAt;
 
   void set(
     SocketConnectionState state,
@@ -52,6 +56,9 @@ void main() {
 
   List<String> actionLabels() =>
       entry().actions.map((a) => a.label(_l)).toList();
+
+  // The recovery toast looks up the navigator, which needs the binding.
+  TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
     await initializeDateFormatting('en');
@@ -179,7 +186,10 @@ void main() {
     );
 
     expect(entry().displayType, OverlayDisplayType.fullScreen);
-    expect(entry().title!(_l), 'This panel is offline');
+    expect(entry().title!(_l), 'Can’t connect to the gateway');
+    // DNS failures, timeouts and refused connections land here too, so it
+    // does not say the panel has no network.
+    expect(entry().message!(_l), isNot(contains('no network')));
     expect(entry().colorScheme, OverlayColorScheme.error);
     expect(actionLabels(), ['Try again']);
 
@@ -198,41 +208,27 @@ void main() {
 
   test('after a minute the full screen says when the panel was last '
       'connected and offers Gateway setup and Try again', () {
-    final lastConnected = DateTime.now().subtract(const Duration(seconds: 65));
-    String hm(DateTime t) =>
-        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-
+    connection.fakeLastConnectedAt = DateTime(2026, 12, 2, 9, 41, 20);
     connection.set(
       SocketConnectionState.offline,
       ConnectionUISeverity.fullScreen,
       duration: const Duration(seconds: 65),
     );
 
-    final message = entry().message!(_l);
-
     expect(entry().title!(_l), 'Can’t reach the gateway');
-    // The minute can turn between the two clocks; either side is right.
     expect(
-      message.contains(hm(lastConnected)) ||
-          message.contains(hm(lastConnected.add(const Duration(seconds: 1)))),
-      isTrue,
-      reason: message,
+      entry().message!(_l),
+      'No connection for over a minute. Last connected at 09:41. The panel '
+      'keeps trying in the background.',
     );
     expect(actionLabels(), ['Gateway setup', 'Try again']);
     expect(entry().actions.first.style, OverlayActionStyle.outlined);
     expect(entry().actions.last.style, OverlayActionStyle.filled);
-
-    // A later tick keeps the same time.
-    connection.set(
-      SocketConnectionState.offline,
-      ConnectionUISeverity.fullScreen,
-      duration: const Duration(seconds: 200),
-    );
-    expect(entry().message!(_l), message);
   });
 
   test('the last connected time follows the 12-hour clock', () {
     twelveHour = true;
+    connection.fakeLastConnectedAt = DateTime(2026, 12, 2, 9, 41, 20);
 
     connection.set(
       SocketConnectionState.offline,
@@ -240,7 +236,21 @@ void main() {
       duration: const Duration(seconds: 65),
     );
 
-    expect(entry().message!(_l), matches(RegExp(r'at \d{1,2}:\d{2} (AM|PM)\.')));
+    expect(entry().message!(_l), contains('at 9:41 AM.'));
+  });
+
+  test('a panel not connected since it started does not make up a time', () {
+    connection.set(
+      SocketConnectionState.offline,
+      ConnectionUISeverity.fullScreen,
+      duration: const Duration(seconds: 65),
+    );
+
+    expect(
+      entry().message!(_l),
+      'No connection for over a minute. The panel keeps trying in the '
+      'background.',
+    );
   });
 
   test('coming back online hides the overlay', () {
@@ -252,5 +262,126 @@ void main() {
     connection.set(SocketConnectionState.online, ConnectionUISeverity.none);
 
     expect(manager.isActive(ConnectionOverlayIds.connection), isFalse);
+  });
+
+  group('with the real connection manager', () {
+    final start = DateTime(2026, 12, 2, 9, 41);
+
+    /// The panel the way body.dart wires it: Try again reconnects and
+    /// restarts the escalation, with the banner at once from a full screen.
+    (ConnectionStateManager, ConnectionOverlayProvider) wire(FakeAsync async) {
+      provider.dispose();
+
+      final real = ConnectionStateManager(now: () => start.add(async.elapsed));
+      final wired = ConnectionOverlayProvider(
+        overlayManager: manager,
+        connectionManager: real,
+        navigationService: NavigationService(),
+        onReconnect: () {
+          reconnects++;
+          real.onReconnecting(
+            showBannerImmediately:
+                real.uiSeverity == ConnectionUISeverity.fullScreen,
+          );
+        },
+        onChangeGateway: () => gatewayChanges++,
+      )..init();
+      provider = wired;
+
+      return (real, wired);
+    }
+
+    test('Try again on the card keeps "Trying…" on the card for 2 s, then '
+        'the banner shows the new attempt', () {
+      fakeAsync((async) {
+        final (real, _) = wire(async);
+
+        real.onConnected();
+        real.onDisconnected();
+        async.elapse(const Duration(seconds: 35));
+
+        expect(entry().displayType, OverlayDisplayType.overlay);
+        expect(actionLabels(), ['Try again']);
+
+        entry().actions.single.onPressed!();
+
+        expect(reconnects, 1);
+        expect(manager.isActive(ConnectionOverlayIds.connection), isTrue);
+        expect(entry().displayType, OverlayDisplayType.overlay);
+        expect(actionLabels(), ['Trying…']);
+        expect(entry().actions.single.loading, isTrue);
+
+        async.elapse(const Duration(seconds: 1));
+        expect(entry().displayType, OverlayDisplayType.overlay);
+        expect(actionLabels(), ['Trying…']);
+
+        async.elapse(const Duration(seconds: 1));
+        expect(entry().displayType, OverlayDisplayType.banner);
+
+        real.dispose();
+      });
+    });
+
+    test('Try again on the full screen keeps it with "Trying…" for 2 s', () {
+      fakeAsync((async) {
+        final (real, _) = wire(async);
+
+        real.onConnected();
+        real.onDisconnected();
+        async.elapse(const Duration(seconds: 65));
+
+        expect(entry().displayType, OverlayDisplayType.fullScreen);
+
+        entry().actions.last.onPressed!();
+
+        expect(entry().displayType, OverlayDisplayType.fullScreen);
+        expect(actionLabels(), ['Gateway setup', 'Trying…']);
+
+        async.elapse(const Duration(seconds: 2));
+        expect(entry().displayType, OverlayDisplayType.banner);
+
+        real.dispose();
+      });
+    });
+
+    test('a retry that never connects keeps the time the connection was '
+        'last up', () {
+      fakeAsync((async) {
+        final (real, _) = wire(async);
+
+        real.onConnected();
+        real.onDisconnected();
+        async.elapse(const Duration(seconds: 65));
+
+        expect(entry().message!(_l), contains('at 09:41.'));
+
+        // Retry at 09:42:05; it never connects and escalates again.
+        entry().actions.last.onPressed!();
+        async.elapse(const Duration(seconds: 70));
+
+        expect(entry().displayType, OverlayDisplayType.fullScreen);
+        expect(entry().message!(_l), contains('at 09:41.'));
+
+        real.dispose();
+      });
+    });
+
+    test('a connection that comes back during a retry ends it at once', () {
+      fakeAsync((async) {
+        final (real, _) = wire(async);
+
+        real.onConnected();
+        real.onDisconnected();
+        async.elapse(const Duration(seconds: 35));
+        entry().actions.single.onPressed!();
+
+        real.onConnected();
+
+        expect(manager.isActive(ConnectionOverlayIds.connection), isFalse);
+
+        async.elapse(const Duration(seconds: 5));
+        real.dispose();
+      });
+    });
   });
 }

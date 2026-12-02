@@ -39,9 +39,10 @@ class SystemActionsOverlayProvider {
   final OverlayManager _overlayManager;
   final EventBus _eventBus;
 
-  /// Starts [SystemActionType] again from the failed card's Try again; the
-  /// card offers only Close without it. Resolves false when it could not
-  /// start.
+  /// Starts [SystemActionType] again from the failed card's Try again, on
+  /// this panel's own target (`SystemModuleService`). The card offers only
+  /// Close without it, or when the error event is not retryable. Resolves
+  /// false when it could not start.
   final Future<bool> Function(SystemActionType action)? onRetry;
 
   /// Bumped on every event, so a retry that resolves after a newer event
@@ -89,8 +90,8 @@ class SystemActionsOverlayProvider {
     _rebootDoneSub = _eventBus.on<RebootDoneEvent>().listen((_) {
       _hideAction(delay: const Duration(seconds: 10));
     });
-    _rebootErrorSub = _eventBus.on<RebootErrorEvent>().listen((_) {
-      _showFailed(SystemActionType.reboot);
+    _rebootErrorSub = _eventBus.on<RebootErrorEvent>().listen((event) {
+      _showFailed(SystemActionType.reboot, retryable: event.retryable);
     });
 
     _powerOffInProgressSub =
@@ -100,8 +101,8 @@ class SystemActionsOverlayProvider {
     _powerOffDoneSub = _eventBus.on<PowerOffDoneEvent>().listen((_) {
       _hideAction(delay: const Duration(seconds: 10));
     });
-    _powerOffErrorSub = _eventBus.on<PowerOffErrorEvent>().listen((_) {
-      _showFailed(SystemActionType.powerOff);
+    _powerOffErrorSub = _eventBus.on<PowerOffErrorEvent>().listen((event) {
+      _showFailed(SystemActionType.powerOff, retryable: event.retryable);
     });
 
     _factoryResetInProgressSub =
@@ -112,8 +113,8 @@ class SystemActionsOverlayProvider {
       _showResetDone();
     });
     _factoryResetErrorSub =
-        _eventBus.on<FactoryResetErrorEvent>().listen((_) {
-      _showFailed(SystemActionType.factoryReset);
+        _eventBus.on<FactoryResetErrorEvent>().listen((event) {
+      _showFailed(SystemActionType.factoryReset, retryable: event.retryable);
     });
   }
 
@@ -213,10 +214,15 @@ class SystemActionsOverlayProvider {
     _hideAction(delay: const Duration(seconds: 10));
   }
 
-  /// [actionType] failed: a card with Close and, when [onRetry] is set,
-  /// Try again. It stays until the user closes it or a new event arrives.
-  void _showFailed(SystemActionType actionType) {
+  /// [actionType] failed: a card with Close and, when [onRetry] is set and
+  /// the failure is [retryable], Try again. A failure that is not retryable
+  /// came from an action [onRetry] would not repeat (in gateway mode, the
+  /// gateway's own restart), so it offers only Close. The card stays until
+  /// the user closes it or a new event arrives.
+  void _showFailed(SystemActionType actionType, {required bool retryable}) {
     if (_disposed) return;
+
+    final canRetry = retryable && onRetry != null;
 
     _generation++;
     _hideTimer?.cancel();
@@ -250,11 +256,11 @@ class SystemActionsOverlayProvider {
         OverlayAction(
           label: (l) => l.overlay_close,
           onPressed: () => _hideAction(),
-          style: onRetry == null
-              ? OverlayActionStyle.filled
-              : OverlayActionStyle.outlined,
+          style: canRetry
+              ? OverlayActionStyle.outlined
+              : OverlayActionStyle.filled,
         ),
-        if (onRetry != null)
+        if (canRetry)
           OverlayAction(
             label: (l) => l.overlay_try_again,
             onPressed: () => _retry(actionType),
@@ -282,8 +288,9 @@ class SystemActionsOverlayProvider {
     }
 
     // An event since the tap (in progress, done, failed) has its own overlay.
+    // The retry went through onRetry, so it stays retryable.
     if (!started && generation == _generation) {
-      _showFailed(actionType);
+      _showFailed(actionType, retryable: true);
     }
   }
 

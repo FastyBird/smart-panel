@@ -9532,6 +9532,12 @@ abstract class AppLocalizations {
   /// **'No connection for over a minute. Last connected at {time}. The panel keeps trying in the background.'**
   String connection_offline_message(String time);
 
+  /// Full-screen line after a minute without a connection when the panel has not been connected since it started
+  ///
+  /// In en, this message translates to:
+  /// **'No connection for over a minute. The panel keeps trying in the background.'**
+  String get connection_offline_message_unknown;
+
   /// Action that opens the gateway setup from the connection screen
   ///
   /// In en, this message translates to:
@@ -9559,13 +9565,13 @@ abstract class AppLocalizations {
   /// Full-screen title when the panel has no network
   ///
   /// In en, this message translates to:
-  /// **'This panel is offline'**
+  /// **'Can’t connect to the gateway'**
   String get connection_network_title;
 
   /// Full-screen line when the panel has no network
   ///
   /// In en, this message translates to:
-  /// **'It has no network connection. Check the Wi-Fi or the network cable.'**
+  /// **'The connection to the gateway failed. Check the panel’s network and that the gateway is on.'**
   String get connection_network_message;
 
   /// Full-screen title when the gateway service does not answer
@@ -9631,19 +9637,19 @@ abstract class AppLocalizations {
   /// Card title when the restart could not start
   ///
   /// In en, this message translates to:
-  /// **'The restart did not start'**
+  /// **'The restart failed'**
   String get system_restart_failed_title;
 
   /// Card title when the panel could not turn off
   ///
   /// In en, this message translates to:
-  /// **'The panel did not turn off'**
+  /// **'Turning off failed'**
   String get system_power_off_failed_title;
 
   /// Card line when a restart or power off failed
   ///
   /// In en, this message translates to:
-  /// **'The panel did not answer. Nothing was changed.'**
+  /// **'It stopped with an error before it finished.'**
   String get system_action_failed_message;
 
   /// Card title when the factory reset failed
@@ -9655,7 +9661,7 @@ abstract class AppLocalizations {
   /// Card line when the factory reset failed
   ///
   /// In en, this message translates to:
-  /// **'The panel kept its settings. Nothing was erased.'**
+  /// **'Some settings may already be cleared. Check them before you go on.'**
   String get system_reset_failed_message;
 
   /// Suggestion card action that dismisses the suggestion
