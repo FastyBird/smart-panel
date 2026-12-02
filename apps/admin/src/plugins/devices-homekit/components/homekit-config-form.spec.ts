@@ -64,12 +64,23 @@ const flashMessageMock = {
 	warning: vi.fn(),
 };
 
-vi.mock('../../../common', () => ({
-	useFlashMessage: () => flashMessageMock,
-	injectStoresManager: () => ({
-		getStore: vi.fn().mockReturnValue(mockConfigPluginsStore),
-	}),
-}));
+vi.mock('../../../common', async () => {
+	const { default: PluginFormSection } = await vi.importActual<typeof import('../../../common/components/plugin-form-section.vue')>(
+		'../../../common/components/plugin-form-section.vue'
+	);
+	const { default: StatusTag } = await vi.importActual<typeof import('../../../common/components/status-tag.vue')>(
+		'../../../common/components/status-tag.vue'
+	);
+
+	return {
+		PluginFormSection,
+		StatusTag,
+		useFlashMessage: () => flashMessageMock,
+		injectStoresManager: () => ({
+			getStore: vi.fn().mockReturnValue(mockConfigPluginsStore),
+		}),
+	};
+});
 
 vi.mock('../../../modules/config', async () => {
 	const { ConfigPluginEditFormSchema } = await vi.importActual<typeof import('../../../modules/config/schemas/plugins.schemas')>(
@@ -216,8 +227,9 @@ describe('HomeKitConfigForm', () => {
 		expect(wrapper.text()).toContain('devicesHomeKitPlugin.texts.outOfSyncDescription');
 
 		// Fieldset should be disabled
-		const fieldset = wrapper.find('fieldset');
-		expect(fieldset.attributes('disabled')).toBeDefined();
+		for (const fieldset of wrapper.findAll('fieldset')) {
+			expect(fieldset.attributes('disabled')).toBeDefined();
+		}
 
 		// Action buttons should be disabled
 		const buttons = wrapper.findAllComponents({ name: 'ElButton' });
@@ -341,19 +353,31 @@ describe('HomeKitConfigForm', () => {
 		expect(digitEvent.defaultPrevented).toBe(false);
 	});
 
-	it('renders status buttons in a single row with flex-nowrap and icon-only pairing button', async () => {
+	it('draws the bridge status and the bridge settings as form sections, with no cards or info alert', async () => {
 		const { wrapper } = mountForm();
 		await flushPromises();
 
-		const card = wrapper.findComponent({ name: 'ElCard' });
-		expect(card.props('headerClass')).toBe('py-2!');
-		expect(card.props('bodyClass')).toBe('py-3!');
-		expect(card.props('footerClass')).toBe('py-2! px-4!');
+		const sections = wrapper.findAll('[data-test-id="plugin-form-section"]');
 
-		const footer = card.find('.el-card__footer div');
-		expect(footer.classes()).toContain('flex-nowrap');
+		expect(sections.map((section) => section.get('h3').text())).toEqual([
+			'devicesHomeKitPlugin.headings.bridgeStatus',
+			'devicesHomeKitPlugin.headings.aboutSettings',
+		]);
+		expect(wrapper.findComponent({ name: 'ElCard' }).exists()).toBe(false);
+		expect(wrapper.find('.el-alert').exists()).toBe(false);
+		expect(sections[1].text()).toContain('devicesHomeKitPlugin.texts.aboutSettings');
 
-		const buttons = card.findAllComponents({ name: 'ElButton' });
+		expect(sections[0].findAll('[data-test-id="status-tag"]').map((tag) => tag.attributes('data-status'))).toEqual(['ok', 'ok']);
+	});
+
+	it('renders status buttons in a single row with an icon-only pairing button', async () => {
+		const { wrapper } = mountForm();
+		await flushPromises();
+
+		const actions = wrapper.get('[data-test-id="homekit-bridge-actions"]');
+		expect(actions.classes()).toContain('flex-nowrap');
+
+		const buttons = actions.findAll('button');
 		const qrBtn = buttons.find((b) => b.attributes('aria-label') === 'devicesHomeKitPlugin.buttons.showPairing');
 		expect(qrBtn).toBeDefined();
 		expect(qrBtn?.classes()).toContain('px-2!');
