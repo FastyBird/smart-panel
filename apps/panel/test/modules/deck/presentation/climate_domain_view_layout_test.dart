@@ -1,0 +1,761 @@
+import 'dart:async';
+
+import 'package:event_bus/event_bus.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
+import 'package:fastybird_smart_panel/api/models/spaces_module_data_climate_target_device_category.dart';
+import 'package:fastybird_smart_panel/api/models/spaces_module_data_climate_target_role.dart';
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/services/socket.dart';
+import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_switch.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
+import 'package:fastybird_smart_panel/core/widgets/toast.dart';
+import 'package:fastybird_smart_panel/core/widgets/universal_tile.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/config/module.dart';
+import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
+import 'package:fastybird_smart_panel/modules/deck/services/bottom_nav_mode_notifier.dart';
+import 'package:fastybird_smart_panel/modules/deck/types/deck_page_activated_event.dart';
+import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/control_state.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/control_ui_state.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/intent_overlay_service.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/fan.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/fan.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/on.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/climate_state/climate_state.dart'
+    as climate_state;
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/climate_targets/climate_target.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/climate_domain_view.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/services/spaces_service.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/views/climate_targets/view.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:provider/provider.dart';
+
+class _Spaces extends Mock implements SpacesService {}
+
+class _Devices extends Mock implements DevicesService {}
+
+class _Thermostat extends Mock implements DeviceView {}
+
+class _Display extends Mock implements DisplayRepository {}
+
+class _Config extends Mock implements ConfigModuleService {}
+
+class _Fan extends Mock implements FanDeviceView {}
+
+class _FanChannel extends Mock implements FanChannelView {}
+
+class _OnProp extends Mock implements OnChannelPropertyView {}
+
+class _Socket extends Mock implements SocketService {}
+
+class _ThermostatView extends Mock implements ThermostatDeviceView {}
+
+class _Intents extends Mock implements IntentsRepository {}
+
+const _room = '00000000-0000-4000-8000-000000000001';
+const _thermostat = '00000000-0000-4000-8000-000000000050';
+const _item = DomainViewItem(
+  id: 'climate',
+  domainType: DomainType.climate,
+  roomId: _room,
+  title: 'Climate',
+  deviceCount: 1,
+);
+
+/// One thermostat heating to 22.0; the room reads 21.4 and 46 %.
+final _state = climate_state.ClimateStateModel.fromJson({
+  'has_climate': true,
+  'mode': 'heat',
+  'current_temperature': 21.4,
+  'current_humidity': 46,
+  'heating_setpoint': 22.0,
+  'min_setpoint': 16,
+  'max_setpoint': 28,
+  'supports_heating': true,
+  'is_heating': true,
+}, spaceId: _room);
+
+void main() {
+  late _Spaces spaces;
+  late _Devices devices;
+  late BottomNavModeNotifier modes;
+  late EventBus bus;
+
+  setUp(() {
+    spaces = _Spaces();
+    devices = _Devices();
+    modes = BottomNavModeNotifier();
+    bus = EventBus(sync: true);
+    when(() => spaces.addListener(any())).thenReturn(null);
+    when(() => spaces.removeListener(any())).thenReturn(null);
+    when(() => devices.addListener(any())).thenReturn(null);
+    when(() => devices.removeListener(any())).thenReturn(null);
+    when(() => spaces.getSpace(any())).thenReturn(null);
+    when(() => devices.devicesList).thenReturn(const []);
+    when(() => spaces.getClimateTargetsForSpace(_room)).thenReturn([
+      ClimateTargetView(
+        model: ClimateTargetModel(
+          deviceId: _thermostat,
+          deviceName: 'Thermostat',
+          deviceCategory:
+              SpacesModuleDataClimateTargetDeviceCategory.thermostat,
+          priority: 0,
+          hasTemperature: true,
+          hasHumidity: true,
+          hasAirQuality: false,
+          hasAirParticulate: false,
+          hasCarbonDioxide: false,
+          hasVolatileOrganicCompounds: false,
+          hasPressure: false,
+          hasMode: true,
+          role: SpacesModuleDataClimateTargetRole.heatingOnly,
+          spaceId: _room,
+        ),
+      ),
+    ]);
+    final thermostat = _Thermostat();
+    when(() => thermostat.id).thenReturn(_thermostat);
+    when(() => thermostat.name).thenReturn('Thermostat');
+    when(() => thermostat.isOnline).thenReturn(true);
+    when(
+      () => thermostat.category,
+    ).thenReturn(DevicesModuleDeviceCategory.thermostat);
+    when(() => devices.getDevice(_thermostat)).thenReturn(thermostat);
+    when(() => spaces.getClimateState(_room)).thenReturn(_state);
+    when(() => spaces.fetchClimateState(_room)).thenAnswer((_) async => _state);
+    when(
+      () => spaces.fetchClimateTargetsForSpace(_room),
+    ).thenAnswer((_) async {});
+
+    final display = _Display();
+    when(() => display.display).thenReturn(null);
+    when(() => display.addListener(any())).thenReturn(null);
+    when(() => display.removeListener(any())).thenReturn(null);
+    locator.registerSingleton<DisplayRepository>(display);
+    locator.registerSingleton<ConfigModuleService>(_Config());
+    locator.registerSingleton<VisualDensityService>(
+      VisualDensityService(pixelRatio: 2),
+    );
+    locator.registerSingleton<SpacesService>(spaces);
+    locator.registerSingleton<DevicesService>(devices);
+    locator.registerSingleton<BottomNavModeNotifier>(modes);
+    locator.registerSingleton<EventBus>(bus);
+  });
+
+  tearDown(() async {
+    Toast.dismiss();
+    bus.destroy();
+    modes.dispose();
+    await locator.reset();
+  });
+
+  /// Mounts the view on a [canvas] screen, in the [view] the deck's dock or
+  /// bar leaves it.
+  Future<void> mountAt(WidgetTester tester, Size canvas, Size view) async {
+    // One design px is one logical px at DPR 2 and density 1.0.
+    locator.registerSingleton<ScreenService>(
+      ScreenService(
+        screenWidth: canvas.width * 2,
+        screenHeight: canvas.height * 2,
+        pixelRatio: 2,
+      ),
+      dispose: (s) => s.dispose(),
+    );
+    tester.view.physicalSize = canvas * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<DevicesService>.value(value: devices),
+          ChangeNotifierProvider<BottomNavModeNotifier>.value(value: modes),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Align(
+            alignment: Alignment.topRight,
+            child: SizedBox.fromSize(
+              size: view,
+              child: const ClimateDomainViewPage(viewItem: _item),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    bus.fire(DeckPageActivatedEvent(itemId: _item.id, item: _item));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> unmount(WidgetTester tester) async {
+    Toast.dismiss();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+  }
+
+  testWidgets('the square reaches the room sensors from the header', (
+    tester,
+  ) async {
+    // 240 × 240 less the 40 px bar.
+    await mountAt(tester, const Size(240, 240), const Size(240, 200));
+    expect(tester.takeException(), isNull);
+    // The square keeps the hero alone: no sensor tiles.
+    expect(
+      find.byKey(const ValueKey('climate-sensor-state_humidity')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('climate-sensors-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sensors'), findsOneWidget);
+    for (final id in ['state_temp', 'state_humidity']) {
+      expect(
+        find.byKey(ValueKey('climate-sensors-row-$id')),
+        findsOneWidget,
+        reason: id,
+      );
+    }
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('climate-sensors-row-state_humidity')),
+        matching: find.textContaining('46'),
+      ),
+      findsOneWidget,
+    );
+    await unmount(tester);
+  });
+
+  testWidgets('Compact landscape opens the single thermostat from the '
+      'header', (tester) async {
+    // XS less the 44 px dock: the hero has no badge here.
+    await mountAt(tester, const Size(400, 240), const Size(356, 240));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('climate-hero-badge')), findsNothing);
+    expect(find.byKey(const ValueKey('climate-device-button')), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('a near-square portrait canvas opens the single thermostat '
+      'from the header', (tester) async {
+    // 240 × 260 is square by the size system although taller than wide.
+    await mountAt(tester, const Size(240, 260), const Size(240, 220));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('climate-device-button')), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('a withheld room reading shows a dash, not a fallback '
+      'temperature', (tester) async {
+    final withheld = climate_state.ClimateStateModel.fromJson({
+      'has_climate': true,
+      'mode': 'heat',
+      'heating_setpoint': 22.0,
+      'min_setpoint': 16,
+      'max_setpoint': 28,
+      'supports_heating': true,
+      'is_heating': true,
+    }, spaceId: _room);
+    when(() => spaces.getClimateState(_room)).thenReturn(withheld);
+    when(
+      () => spaces.fetchClimateState(_room),
+    ).thenAnswer((_) async => withheld);
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final hero = find.byKey(const ValueKey('climate-hero'));
+    expect(
+      find.descendant(of: hero, matching: find.textContaining('Now —')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: hero, matching: find.textContaining('21')),
+      findsNothing,
+    );
+    await unmount(tester);
+  });
+
+  /// One auxiliary fan, off, whose power goes through the real
+  /// [DeviceControlStateService].
+  void auxiliaryFan() {
+    registerFallbackValue(<PropertyCommandItem>[]);
+    locator.registerSingleton<DeviceControlStateService>(
+      DeviceControlStateService(),
+    );
+    const fanId = '00000000-0000-4000-8000-000000000060';
+    when(() => spaces.getClimateTargetsForSpace(_room)).thenReturn([
+      ClimateTargetView(
+        model: ClimateTargetModel(
+          deviceId: fanId,
+          deviceName: 'Fan',
+          deviceCategory: SpacesModuleDataClimateTargetDeviceCategory.fan,
+          priority: 0,
+          hasTemperature: false,
+          hasHumidity: false,
+          hasAirQuality: false,
+          hasAirParticulate: false,
+          hasCarbonDioxide: false,
+          hasVolatileOrganicCompounds: false,
+          hasPressure: false,
+          hasMode: false,
+          role: SpacesModuleDataClimateTargetRole.auxiliary,
+          spaceId: _room,
+        ),
+      ),
+    ]);
+    final fan = _Fan();
+    final channel = _FanChannel();
+    final onProp = _OnProp();
+    when(() => fan.id).thenReturn(fanId);
+    when(() => fan.name).thenReturn('Fan');
+    when(() => fan.isOnline).thenReturn(true);
+    when(() => fan.category).thenReturn(DevicesModuleDeviceCategory.fan);
+    when(() => fan.fanChannel).thenReturn(channel);
+    when(() => fan.isOn).thenReturn(false);
+    when(() => channel.id).thenReturn('fan-channel');
+    when(() => channel.on).thenReturn(false);
+    when(() => channel.onProp).thenReturn(onProp);
+    when(() => onProp.id).thenReturn('fan-on');
+    when(() => devices.getDevice(fanId)).thenReturn(fan);
+  }
+
+  testWidgets('an auxiliary switch and the on-count show the pending power, '
+      'and a rejection puts them back', (tester) async {
+    auxiliaryFan();
+    final command = Completer<bool>();
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) => command.future);
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final power = find.byType(AppSwitch);
+    expect(tester.widget<AppSwitch>(power).value, isFalse);
+    expect(find.text('0 of 1 on'), findsOneWidget);
+
+    await tester.tap(power);
+    await tester.pump();
+    // The command is in flight: both read the requested power.
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+    expect(find.text('1 of 1 on'), findsOneWidget);
+
+    command.complete(false);
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppSwitch>(power).value, isFalse);
+    expect(find.text('0 of 1 on'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('rapid auxiliary taps reach the device one at a time and end '
+      'on the latest, and an older completion leaves its pending power '
+      'alone', (tester) async {
+    auxiliaryFan();
+    final commands = <Completer<bool>>[];
+    final sent = <Object?>[];
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((invocation) {
+      final properties =
+          invocation.namedArguments[#properties] as List<PropertyCommandItem>;
+      sent.add(properties.single.value);
+      final command = Completer<bool>();
+      commands.add(command);
+      return command.future;
+    });
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final power = find.byType(AppSwitch);
+    // On, off, on: only the first goes out while it is in flight.
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(power);
+      await tester.pump();
+    }
+    expect(sent, [true]);
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+
+    // The first is rejected, but it is not the latest tap. The replaced
+    // Off is skipped and the latest On goes out after it.
+    commands[0].complete(false);
+    await tester.pump();
+    await tester.pump();
+    expect(sent, [true, true]);
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+    expect(find.text('1 of 1 on'), findsOneWidget);
+
+    commands[1].complete(true);
+    await unmount(tester);
+  });
+
+  testWidgets('an auxiliary command that ends after the page is gone still '
+      'finishes its shared pending power', (tester) async {
+    auxiliaryFan();
+    final commands = <Completer<bool>>[];
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) {
+      final command = Completer<bool>();
+      commands.add(command);
+      return command.future;
+    });
+    final controlState = locator<DeviceControlStateService>();
+    DeviceControlState? fanState() => controlState.getState(
+      '00000000-0000-4000-8000-000000000060',
+      'fan-channel',
+      'fan-on',
+    );
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    await tester.tap(find.byType(AppSwitch));
+    await tester.pump();
+    expect(fanState()?.state, DeviceControlUIState.pending);
+
+    // The page goes while the command is in flight; the accepted command
+    // still moves the shared state on to settling.
+    Toast.dismiss();
+    await tester.pumpWidget(const SizedBox.shrink());
+    commands.single.complete(true);
+    await tester.pump();
+    expect(fanState()?.state, DeviceControlUIState.settling);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('an auxiliary command rejected after the page is gone clears '
+      'its shared pending power', (tester) async {
+    auxiliaryFan();
+    final command = Completer<bool>();
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) => command.future);
+    final controlState = locator<DeviceControlStateService>();
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    await tester.tap(find.byType(AppSwitch));
+    await tester.pump();
+
+    Toast.dismiss();
+    await tester.pumpWidget(const SizedBox.shrink());
+    command.complete(false);
+    await tester.pump();
+    expect(
+      controlState.getState(
+        '00000000-0000-4000-8000-000000000060',
+        'fan-channel',
+        'fan-on',
+      ),
+      isNull,
+    );
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('a reopened page sends an auxiliary tap only after the '
+      'earlier page\'s command for that property', (tester) async {
+    auxiliaryFan();
+    final commands = <Completer<bool>>[];
+    final sent = <Object?>[];
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((invocation) {
+      final properties =
+          invocation.namedArguments[#properties] as List<PropertyCommandItem>;
+      sent.add(properties.single.value);
+      final command = Completer<bool>();
+      commands.add(command);
+      return command.future;
+    });
+
+    // On goes out, and the page goes while it is in flight.
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    await tester.tap(find.byType(AppSwitch));
+    await tester.pump();
+    expect(sent, [true]);
+    await unmount(tester);
+
+    // The page opens again and the user taps Off: it waits for On.
+    await locator.unregister<ScreenService>();
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    await tester.tap(find.byType(AppSwitch));
+    await tester.pump();
+    expect(sent, [true]);
+
+    commands[0].complete(true);
+    await tester.pump();
+    await tester.pump();
+    expect(sent, [true, false]);
+
+    commands[1].complete(true);
+    await unmount(tester);
+  });
+
+  testWidgets('an accepted auxiliary power the device never reports '
+      'falls back when its pending state expires', (tester) async {
+    auxiliaryFan();
+    final overlays = IntentOverlayService(socketService: _Socket());
+    locator.registerSingleton<IntentOverlayService>(overlays);
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) async => true);
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final power = find.byType(AppSwitch);
+    await tester.tap(power);
+    await tester.pump();
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+    expect(find.text('1 of 1 on'), findsOneWidget);
+
+    // The fan stays off; the settling window and the overlay run out.
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppSwitch>(power).value, isFalse);
+    expect(find.text('0 of 1 on'), findsOneWidget);
+    await unmount(tester);
+    overlays.dispose();
+  });
+
+  testWidgets('an accepted auxiliary power the device never reports '
+      'falls back when settling ends, though its overlay lives on', (
+    tester,
+  ) async {
+    auxiliaryFan();
+    final overlays = IntentOverlayService(socketService: _Socket());
+    locator.registerSingleton<IntentOverlayService>(overlays);
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) async => true);
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final power = find.byType(AppSwitch);
+    await tester.tap(power);
+    await tester.pump();
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+
+    // The 800 ms settling window runs out; the overlay has seconds left.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(
+      overlays.isLocked(
+        '00000000-0000-4000-8000-000000000060',
+        'fan-channel',
+        'fan-on',
+      ),
+      isTrue,
+    );
+    expect(tester.widget<AppSwitch>(power).value, isFalse);
+    expect(find.text('0 of 1 on'), findsOneWidget);
+    await unmount(tester);
+    await tester.pump(const Duration(seconds: 6));
+    overlays.dispose();
+  });
+
+  testWidgets('an auxiliary power that expires during a setpoint drag '
+      'falls back once the drag ends', (tester) async {
+    final thermostatTarget = spaces.getClimateTargetsForSpace(_room).single;
+    auxiliaryFan();
+    // A real thermostat as well, so the hero carries the setpoint slider.
+    final fanTarget = spaces.getClimateTargetsForSpace(_room).single;
+    when(
+      () => spaces.getClimateTargetsForSpace(_room),
+    ).thenReturn([thermostatTarget, fanTarget]);
+    final thermostat = _ThermostatView();
+    when(() => thermostat.id).thenReturn(_thermostat);
+    when(() => thermostat.name).thenReturn('Thermostat');
+    when(() => thermostat.isOnline).thenReturn(true);
+    when(
+      () => thermostat.category,
+    ).thenReturn(DevicesModuleDeviceCategory.thermostat);
+    when(() => thermostat.heaterChannel).thenReturn(null);
+    when(() => thermostat.coolerChannel).thenReturn(null);
+    when(() => devices.getDevice(_thermostat)).thenReturn(thermostat);
+    registerFallbackValue(climate_state.ClimateMode.heat);
+    final overlays = IntentOverlayService(socketService: _Socket());
+    locator.registerSingleton<IntentOverlayService>(overlays);
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) async => true);
+    when(
+      () => spaces.setSetpoint(any(), any(), mode: any(named: 'mode')),
+    ).thenAnswer((_) async => null);
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final auxiliary = find.byKey(const ValueKey('climate-auxiliary-button'));
+    final fanTile = find.widgetWithText(UniversalTile, 'Fan');
+    Future<void> openAuxiliary() async {
+      await tester.tap(auxiliary);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> closeAuxiliary() async {
+      Navigator.of(tester.element(fanTile)).pop();
+      await tester.pumpAndSettle();
+    }
+
+    // Turn the fan on from the auxiliary drawer; the device accepts it.
+    await openAuxiliary();
+    expect(tester.widget<UniversalTile>(fanTile).isActive, isFalse);
+    tester.widget<UniversalTile>(fanTile).onIconTap!();
+    await tester.pump();
+    await closeAuxiliary();
+    await openAuxiliary();
+    expect(tester.widget<UniversalTile>(fanTile).isActive, isTrue);
+    await closeAuxiliary();
+
+    // Keep dragging the setpoint while the settling window and the overlay
+    // run out on a fan that stays off.
+    final slider = tester.widget<AppSlider>(
+      find.byKey(const ValueKey('climate-hero-slider')),
+    );
+    for (var i = 0; i < 32; i++) {
+      slider.onChanged!(i.isEven ? 0.6 : 0.65);
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    // The drag's debounce ends: the fan reads the device again.
+    await tester.pump(const Duration(milliseconds: 400));
+    await openAuxiliary();
+    expect(tester.widget<UniversalTile>(fanTile).isActive, isFalse);
+    await closeAuxiliary();
+    await unmount(tester);
+    await tester.pump(const Duration(seconds: 6));
+    overlays.dispose();
+  });
+
+  testWidgets('a rejected auxiliary command rolls back to the device, not to '
+      'an earlier tap\'s overlay', (tester) async {
+    auxiliaryFan();
+    final overlays = IntentOverlayService(socketService: _Socket());
+    locator.registerSingleton<IntentOverlayService>(overlays);
+    final answers = [true, false];
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((_) async => answers.removeAt(0));
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final power = find.byType(AppSwitch);
+    // On is accepted and still settling; its overlay lives on after it.
+    await tester.tap(power);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.widget<AppSwitch>(power).value, isTrue);
+
+    // Off is rejected: the fan is still off.
+    await tester.tap(power);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.widget<AppSwitch>(power).value, isFalse);
+    expect(find.text('0 of 1 on'), findsOneWidget);
+
+    await unmount(tester);
+    await tester.pump(const Duration(seconds: 6));
+    overlays.dispose();
+  });
+
+  testWidgets('a mode command the thermostat never confirms reads Not '
+      'confirmed, not Setting', (tester) async {
+    registerFallbackValue(climate_state.ClimateMode.off);
+    final intents = _Intents();
+    VoidCallback? onIntent;
+    when(() => intents.addListener(any())).thenAnswer((invocation) {
+      onIntent = invocation.positionalArguments.first as VoidCallback;
+    });
+    when(() => intents.removeListener(any())).thenReturn(null);
+    when(() => intents.isSpaceLocked(any())).thenReturn(false);
+    locator.registerSingleton<IntentsRepository>(intents);
+    when(
+      () => spaces.setClimateMode(_room, any()),
+    ).thenAnswer((_) async => null);
+
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (context) =>
+              Material(child: modes.config!.popupBuilder(context, () {})),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Off'));
+    await tester.pump();
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    final hero = find.byKey(const ValueKey('climate-hero'));
+    expect(
+      find.descendant(of: hero, matching: find.text('Setting')),
+      findsOneWidget,
+    );
+
+    // The intent completes, but the thermostat still reports heat through
+    // the whole settling window.
+    onIntent!();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(
+      find.descendant(of: hero, matching: find.text('Setting')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: hero,
+        matching: find.byWidgetPredicate(
+          (w) => w is OutcomeIndicator && w.outcome == AppOutcome.notConfirmed,
+        ),
+      ),
+      findsOneWidget,
+    );
+    await unmount(tester);
+  });
+
+  testWidgets('other boards tile the sensors and need no header button', (
+    tester,
+  ) async {
+    // M+ less the 56 px dock.
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('climate-sensors-button')), findsNothing);
+    expect(find.byKey(const ValueKey('climate-device-button')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('climate-sensor-state_humidity')),
+      findsOneWidget,
+    );
+    await unmount(tester);
+  });
+}

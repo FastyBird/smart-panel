@@ -1392,6 +1392,43 @@ void main() {
       }
     }
 
+    testWidgets('a status hint reaches screen readers on an unselected option only', (tester) async {
+      final handle = tester.ensureSemantics();
+      await _pump(
+        tester,
+        DeckModePopupFrame(
+          title: 'Lights mode',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DeckModePopupOption(
+                key: const ValueKey('relax'),
+                icon: MdiIcons.sofaOutline,
+                label: 'Relax',
+                isSelected: true,
+                statusIcon: MdiIcons.history,
+                statusLabel: 'Last applied',
+                onTap: () {},
+              ),
+              DeckModePopupOption(
+                key: const ValueKey('night'),
+                icon: MdiIcons.weatherNight,
+                label: 'Night',
+                isSelected: false,
+                statusIcon: MdiIcons.syncIcon,
+                statusLabel: 'Matches the room',
+                onTap: () {},
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(tester.getSemantics(find.byKey(const ValueKey('night'))).value, 'Matches the room');
+      // The selected option shows its check, not the hint.
+      expect(tester.getSemantics(find.byKey(const ValueKey('relax'))).value, isEmpty);
+      handle.dispose();
+    });
+
     testWidgets('in a narrow header a long label ellipsizes within half the row', (tester) async {
       await _pump(
         tester,

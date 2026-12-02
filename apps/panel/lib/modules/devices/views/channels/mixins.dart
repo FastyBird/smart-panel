@@ -518,6 +518,23 @@ mixin ChannelPositionMixin {
 
   bool get hasPosition => positionProp != null;
 
+  /// The position the device reported, or null when it has no current
+  /// sample. Unlike [position], it never falls back to the default or 0, so
+  /// a missing reading is not mistaken for a reported closed position.
+  int? get reportedPosition {
+    final ValueType? value = positionProp?.value;
+
+    if (value is NumberValueType) {
+      return value.value.toInt();
+    }
+
+    if (value is StringValueType) {
+      return _parseInt(value.value);
+    }
+
+    return null;
+  }
+
   int get position {
     final PositionChannelPropertyView? prop = positionProp;
 
