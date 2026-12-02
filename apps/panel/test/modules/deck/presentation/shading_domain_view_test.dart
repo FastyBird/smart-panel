@@ -1258,6 +1258,59 @@ void main() {
         cache.dispose();
       });
 
+      testWidgets('a target sent during a Stop that is then refused does not '
+          'bring back what the cache held before the Stop', (tester) async {
+        final cache = RoleControlStateRepository();
+        locator.registerSingleton<RoleControlStateRepository>(cache);
+        // A target cached before this view's commands (an earlier visit).
+        cache.set(
+          RoleControlStateRepository.generateKey(roomId, 'shading', 'primary'),
+          position: 30,
+        );
+        final close = Completer<CoversIntentResult?>();
+        when(
+          () => spaces.setRolePosition(roomId, any(), any()),
+        ).thenAnswer((_) => close.future);
+        final stop = Completer<CoversIntentResult?>();
+        when(() => spaces.stopCovers(roomId)).thenAnswer((_) => stop.future);
+        await mountAt(tester, const Size(876, 540));
+
+        // Stop is in flight when Close goes out.
+        await tester.tap(find.byKey(const ValueKey('shading-stop')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-close')));
+        await tester.pump();
+
+        // Every cover stops, then Close is refused.
+        stop.complete(
+          CoversIntentResult(
+            success: true,
+            affectedDevices: 2,
+            failedDevices: 0,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        close.complete(
+          CoversIntentResult(
+            success: false,
+            affectedDevices: 0,
+            failedDevices: 1,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        await reportPrimaryMixed(tester);
+        expect(heroValue(tester), isNot('30'));
+        expect(heroValue(tester), isNot('0'));
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+        cache.dispose();
+      });
+
       testWidgets('a tile target that settled unreached reads not confirmed '
           'once its role is selected', (tester) async {
         when(
@@ -1418,6 +1471,56 @@ void main() {
         intents.remove(request!.id);
         await tester.pump();
         await tester.pump(const Duration(seconds: 3));
+        await tester.pump();
+        expect(inHero(notConfirmed), findsOneWidget);
+
+        Toast.dismiss();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 6));
+        intents.dispose();
+      });
+
+      testWidgets('a tile target the hero took over that settles unreached '
+          'stays not confirmed on an update that leaves the role where it '
+          'was', (tester) async {
+        final intents = IntentsRepository();
+        locator.registerSingleton<IntentsRepository>(intents);
+        IntentModel? request;
+        when(
+          () => spaces.setRolePosition(roomId, CoversStateRole.blackout, any()),
+        ).thenAnswer((_) {
+          request = intents.createLocalSpaceIntent(
+            spaceId: roomId,
+            type: IntentType.spaceCoversRolePosition,
+            value: const <String, dynamic>{},
+            ttlMs: 35000,
+          );
+          return Completer<CoversIntentResult?>().future;
+        });
+        await mountAt(tester, const Size(876, 540));
+
+        // The hero takes Blackout's close over while its intent runs; the
+        // intent ends and Blackout never reports 0.
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('shading-role-blackout')),
+            matching: find.byType(DomainTileToggle),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('shading-role-blackout')));
+        await tester.pump();
+        intents.remove(request!.id);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pump();
+        expect(inHero(notConfirmed), findsOneWidget);
+
+        // An update with Blackout still at 100, as any device update brings.
+        for (final listener in List.of(listeners)) {
+          listener();
+        }
+        await tester.pump();
         await tester.pump();
         expect(inHero(notConfirmed), findsOneWidget);
 

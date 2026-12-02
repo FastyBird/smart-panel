@@ -388,8 +388,35 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   }
 
   void _onControlStateChanged() {
-    if (!mounted || _isDragging) return;
+    if (!mounted) return;
+    _keepHeroTileOutcome();
+    if (_isDragging) return;
     setState(() {});
+  }
+
+  /// The tile toggle the hero took over settled without its covers
+  /// reaching the target: its role keeps that outcome, as a tile that
+  /// settles on its own does, so an update that leaves the role where it
+  /// was does not end it.
+  void _keepHeroTileOutcome() {
+    final role = _getEffectiveRoleFromTargets();
+    if (role == null || _roleTileUnconfirmed.containsKey(role)) return;
+    final handover = _tileHeroHandovers[role];
+    if (handover == null ||
+        handover.heroCommand != _heroCommand ||
+        handover.tileCommand != _roleTileCommands[role]) {
+      return;
+    }
+    const channelId = ShadingConstants.positionChannelId;
+    if (!_heroControlStateService.isMixed(channelId)) return;
+    final target = _heroControlStateService
+        .getDesiredValue(channelId)
+        ?.round();
+    if (target == null) return;
+    _roleTileUnconfirmed[role] = (
+      target: target,
+      reported: _roleReportedPosition(role),
+    );
   }
 
   void _onIntentChanged() {
@@ -1147,9 +1174,9 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         ?.round();
     if (target == null) return;
     if (_heroControlStateService.isMixed(channelId)) {
-      _roleTileUnconfirmed[role] = (
-        target: target,
-        reported: _roleReportedPosition(role),
+      _roleTileUnconfirmed.putIfAbsent(
+        role,
+        () => (target: target, reported: _roleReportedPosition(role)),
       );
     } else if (_heroControlStateService.isLocked(channelId)) {
       _roleTilePendingPositions[role] = target;
@@ -1922,11 +1949,14 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
           : const <CoversTargetRole>{};
       if (stopped.isNotEmpty) {
         // The targets sent before the tap will not be reached; one sent
-        // since stays cached.
-        for (final MapEntry(key: role, value: writes) in cacheWrites.entries) {
+        // since stays cached. Nor will what the cache held before them:
+        // a refusal of a target sent since falls back to nothing.
+        for (final role in stopped) {
           final ledger = _cacheLedgers[role];
-          if (!stopped.contains(role) || ledger == null) continue;
+          if (ledger == null) continue;
+          final writes = cacheWrites[role] ?? const <_PositionCacheWrite>[];
           ledger.live.removeWhere((w) => writes.any((s) => identical(s, w)));
+          ledger.base = null;
           _settleRoleCache(role, ledger, toBase: false);
         }
         if (mounted) {
