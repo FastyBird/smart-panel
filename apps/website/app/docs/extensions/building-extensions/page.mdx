@@ -160,11 +160,56 @@ export default defineConfig({
     },
     outDir: 'admin',
     rollupOptions: {
-      external: ['vue'],
+      // Shared with the admin, so Element Plus form items work with the admin's components and the theme applies
+      external: ['vue', 'vue-i18n', 'element-plus'],
     },
   },
 });
 ```
+
+### Settings form and other slots
+
+A plugin draws only the content of the admin's slots: the host renders the chrome. For a plugin's settings form
+(`pluginConfigEditForm`), the host draws the identity row with the Enabled switch and the Save footer, and the plugin
+draws only titled sections of fields: no Save button, toasts, header or cards of its own.
+
+The admin registers the components for this globally, so an extension uses them by name without importing them:
+
+| Component | Use |
+| --- | --- |
+| `<plugin-form-section>` | one titled group of fields (`title`, `description`); `advanced` starts collapsed and opens when a field in it fails validation |
+| `<secret-input>` | a write-only secret: the stored value is never sent to the admin, Replace reveals an empty field, `removable` offers Remove |
+| `<test-connection>` | a check (`run: () => Promise<{ ok, message }>`) whose result shows inline, at the end of the section it tests |
+| `<status-tag>` | a state tag in the status colours |
+
+Their props, the form's props and events, and the element type and module name to register the form under are typed
+in `@fastybird/smart-panel-extension-sdk` (`AdminPluginFormSectionProps`, `AdminSecretInputProps`,
+`AdminTestConnectionProps`, `AdminStatusTagProps`, `AdminPluginConfigEditFormProps`, `AdminPluginConfigEditFormEmits`,
+`ADMIN_CONFIG_PLUGIN_ELEMENT_TYPE`, `ADMIN_CONFIG_MODULE_NAME`). The
+[extensions guide](https://github.com/FastyBird/smart-panel/blob/main/docs/extensions.md#admin-plugin-slots) has the
+slot table, a full form and its registration; the
+[admin design spec](https://github.com/FastyBird/smart-panel/blob/main/docs/admin-ui-design-spec.md#7-plugin-slot-contract)
+has every slot.
+
+### Design system lint
+
+The admin's design system rules (no hex colours or `gray-*` utilities, theme colours without opacity modifiers, the
+`tp:`/`tl:`/`dt:`/`wd:` breakpoints, and others) ship as an ESLint preset in the SDK:
+
+```js
+// eslint.config.mjs
+import pluginVue from 'eslint-plugin-vue';
+import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
+import { designSystemConfigs } from '@fastybird/smart-panel-extension-sdk/eslint';
+
+export default defineConfigWithVueTs(
+  pluginVue.configs['flat/recommended'],
+  vueTsConfigs.recommended,
+  ...designSystemConfigs(), // every rule at error level for **/*.vue
+);
+```
+
+It needs ESLint 9.10 or later and Node.js 20.19+ or 22.12+.
 
 ---
 

@@ -228,6 +228,102 @@ export function register(app: App, router: Router): void {
 export * from './my-module.constants';
 ```
 
+### Admin plugin slots
+
+A plugin never draws page chrome: the host renders the frame of every slot, and the plugin returns only the content
+([`admin-ui-design-spec.md`](admin-ui-design-spec.md), section 7, has the full table).
+
+| Slot | Host renders | Plugin renders | Plugin must not |
+| --- | --- | --- | --- |
+| `pluginConfigEditForm` | identity row (icon, name, type · version, connection `status-tag`, Enabled switch), Save footer | `plugin-form-section`s, `test-connection` at the end of the section it tests | render Save, toasts, its own header or cards |
+| `deviceAddForm` / `deviceEditForm` | General section first, Identifiers last, footer | one section headed "&lt;Integration&gt; connection" | add tabs; multi-step forms become a `wizard-shell` |
+| `deviceWizard` | `type-picker` tile, `wizard-shell`, selection count | each step body and `canContinue` | own stepper or footer |
+| `deviceDetailTabs` | tab with icon and label | cards only inside the tab | bare tables or full-width forms |
+| `providerCard` | card frame | icon, name, `status-tag`, one line, up to 2 endpoints, one action | extra buttons |
+
+The admin registers the components a plugin draws these slots with globally, so an extension built outside the admin
+uses them by name without importing them. Their props are typed in the extension SDK
+(`@fastybird/smart-panel-extension-sdk`):
+
+| Component | Props (SDK type) | Use |
+| --- | --- | --- |
+| `<plugin-form-section>` | `title`, `description`, `advanced`, `v-model:expanded` (`AdminPluginFormSectionProps`) | one titled group of fields; `advanced` starts collapsed and opens when a field in it fails validation |
+| `<secret-input>` | `v-model`, `saved-hint`, `removable`, `type`, `name`, `disabled` (`AdminSecretInputProps`) | a write-only secret: `undefined` keeps the stored value, a string replaces it, `null` removes it |
+| `<test-connection>` | `run: () => Promise<{ ok, message }>`, `label`, `disabled` (`AdminTestConnectionProps`) | a check whose result shows inline in the status colours |
+| `<status-tag>` | `status`, `label` (`AdminStatusTagProps`) | a state tag in the status colours |
+
+A settings form is a `pluginConfigEditForm` component on an element of type `ADMIN_CONFIG_PLUGIN_ELEMENT_TYPE`
+(`'config'`) in the module `ADMIN_CONFIG_MODULE_NAME` (`'config-module'`). It takes `AdminPluginConfigEditFormProps`
+and emits `AdminPluginConfigEditFormEmits`: Save sets `remoteFormSubmit`, and the form clears it, validates, saves
+its config (a `PATCH` of `/modules/config/config/plugin/{plugin}` with `{ data: { type, ...changedFields } }` in
+snake case) and reports `working`, then `ok` or `error`, through `update:remote-form-result`; Discard sets
+`remoteFormReset`. The host has the stored config in camel case, with each secret only as `<field>Configured`.
+
+```vue
+<template>
+  <el-form ref="formEl" :model="model" label-position="top">
+    <plugin-form-section :title="t('myPlugin.sections.connection')">
+      <el-form-item :label="t('myPlugin.fields.host')" prop="host">
+        <el-input v-model="model.host" name="host" />
+      </el-form-item>
+
+      <el-form-item :label="t('myPlugin.fields.apiKey')" prop="apiKey">
+        <secret-input
+          ref="apiKeyInput"
+          v-model="model.apiKey"
+          :saved-hint="props.config.apiKeyConfigured ? '' : null"
+          :disabled="result === 'working'"
+          name="apiKey"
+          removable
+        />
+      </el-form-item>
+
+      <test-connection :run="testConnection" />
+    </plugin-form-section>
+
+    <plugin-form-section :title="t('myPlugin.sections.advanced')" advanced>
+      <!-- options most users leave alone -->
+    </plugin-form-section>
+  </el-form>
+</template>
+```
+
+Register it like any other plugin element, through the plugins manager the admin puts on
+`app.config.globalProperties.pluginsManager`:
+
+```typescript
+import type { App } from 'vue';
+
+import { ADMIN_CONFIG_MODULE_NAME, ADMIN_CONFIG_PLUGIN_ELEMENT_TYPE } from '@fastybird/smart-panel-extension-sdk';
+
+import MyPluginConfigForm from './my-plugin-config-form.vue';
+
+export default {
+  install(app: App): void {
+    app.config.globalProperties.pluginsManager.addPlugin(Symbol('my-plugin'), {
+      type: 'my-plugin', // the backend plugin's config type
+      source: 'com.example.smart-panel.my-plugin',
+      name: 'My Plugin',
+      description: 'What the plugin connects',
+      links: { documentation: '…', devDocumentation: '…', bugsTracking: '…' },
+      elements: [
+        {
+          type: ADMIN_CONFIG_PLUGIN_ELEMENT_TYPE,
+          components: { pluginConfigEditForm: MyPluginConfigForm },
+          modules: [ADMIN_CONFIG_MODULE_NAME],
+        },
+      ],
+      isCore: false,
+    });
+  },
+};
+```
+
+Build the admin entry with `vue`, `vue-i18n` and `element-plus` marked external, so the form shares the admin's copies:
+the Element Plus form items then work with `<secret-input>`, and the theme applies. Lint the plugin's `.vue` files with
+the design system preset from `@fastybird/smart-panel-extension-sdk/eslint` (see the SDK README): the admin enforces
+the same rules on its own code.
+
 ## Extension Metadata
 
 Extensions can register rich metadata for display in the admin UI:
