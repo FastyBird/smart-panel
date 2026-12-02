@@ -130,17 +130,18 @@ const { t } = useI18n();
 
 const inputRef = ref<InstanceType<typeof ElInput> | null>(null);
 
-const replacing = ref<boolean>(false);
-
 // A stored secret is never sent to the admin, so it is never shown: only its hint, until the user replaces it
 const isStored = computed<boolean>((): boolean => props.savedHint !== undefined && props.savedHint !== null);
+
+// Mounted again (a v-if around it) while the form still holds a new value: that value stays in view, not under Saved
+const replacing = ref<boolean>(isStored.value && typeof props.modelValue === 'string');
 
 const showSaved = computed<boolean>((): boolean => isStored.value && !replacing.value);
 
 const markedForRemoval = computed<boolean>((): boolean => props.removable && isStored.value && props.modelValue === null);
 
 // The last value this input sent: the parent handing it back is not the parent clearing it
-let emitted: string | null | undefined = undefined;
+let emitted: string | null | undefined = props.modelValue;
 
 const emitValue = (value: string | null | undefined): void => {
 	emitted = value;

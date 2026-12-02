@@ -1,7 +1,7 @@
 <template>
 	<div class="flex flex-col gap-2">
-		<div class="flex items-center justify-between gap-2">
-			<strong>{{ t('devicesZigbee2mqttPlugin.bridgeSettings.title') }}</strong>
+		<!-- The settings form section around the bridge settings carries their heading -->
+		<div class="flex justify-end">
 			<el-button
 				:loading="loading"
 				link
