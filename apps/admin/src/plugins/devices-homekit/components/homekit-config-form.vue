@@ -1,4 +1,5 @@
 <template>
+	<!-- Spec section 7: the host draws the identity row and saves; the plugin draws only its form sections -->
 	<el-form
 		ref="formEl"
 		:model="model"
@@ -6,178 +7,160 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
-			:title="t('devicesHomeKitPlugin.headings.aboutSettings')"
-			:description="t('devicesHomeKitPlugin.texts.aboutSettings')"
-			:closable="false"
-			class="mb-4!"
-		/>
-
-		<el-alert
-			v-if="isOutOfSync"
-			type="error"
-			:title="t('devicesHomeKitPlugin.texts.outOfSyncTitle')"
-			:closable="false"
-			show-icon
-			class="mb-4!"
-		>
-			<template #default>
-				<p class="text-xs mt-1">
-					{{ t('devicesHomeKitPlugin.texts.outOfSyncDescription') }}
-				</p>
-				<div class="mt-2">
-					<el-button
-						size="small"
-						type="danger"
-						plain
-						:loading="isRetryingRefresh"
-						@click="handleRetryRefresh"
-					>
-						{{ t('devicesHomeKitPlugin.buttons.retryRefresh') }}
-					</el-button>
-				</div>
-			</template>
-		</el-alert>
-
-		<fieldset
-			:disabled="isOutOfSync"
-			class="border-0 p-0 m-0 min-w-0"
-		>
-			<!-- Bridge Status & Actions Card -->
-			<el-card
-				shadow="never"
-				class="mb-4"
-				header-class="py-2!"
-				body-class="py-3!"
-				footer-class="py-2! px-4!"
+		<plugin-form-section :title="t('devicesHomeKitPlugin.headings.bridgeStatus')">
+			<el-alert
+				v-if="isOutOfSync"
+				type="error"
+				:title="t('devicesHomeKitPlugin.texts.outOfSyncTitle')"
+				:closable="false"
+				show-icon
 			>
-				<template #header>
-					<div class="flex items-center justify-between gap-2 flex-wrap">
-						<span class="font-medium text-base text-default">
-							{{ store.status?.bridgeName || model.bridgeName }}
-						</span>
-						<div class="flex items-center gap-1.5 flex-wrap">
-							<el-tag
-								:type="store.status?.running ? 'success' : 'info'"
-								size="small"
-							>
-								{{ store.status?.running ? t('devicesHomeKitPlugin.status.running') : t('devicesHomeKitPlugin.status.stopped') }}
-							</el-tag>
-
-							<el-tag
-								v-if="store.status?.paired"
-								type="success"
-								effect="plain"
-								size="small"
-							>
-								{{ t('devicesHomeKitPlugin.status.pairedWithCount', { count: store.status.pairedClientsCount }) }}
-							</el-tag>
-							<el-tag
-								v-else-if="store.status?.running"
-								type="warning"
-								effect="plain"
-								size="small"
-							>
-								{{ t('devicesHomeKitPlugin.status.notPaired') }}
-							</el-tag>
-						</div>
+				<template #default>
+					<p class="m-0 mt-1 text-help">
+						{{ t('devicesHomeKitPlugin.texts.outOfSyncDescription') }}
+					</p>
+					<div class="mt-2">
+						<el-button
+							size="small"
+							type="danger"
+							plain
+							:loading="isRetryingRefresh"
+							@click="handleRetryRefresh"
+						>
+							{{ t('devicesHomeKitPlugin.buttons.retryRefresh') }}
+						</el-button>
 					</div>
 				</template>
+			</el-alert>
 
-				<div class="flex flex-col gap-3">
-					<span class="text-xs text-secondary">
-						{{ t('devicesHomeKitPlugin.status.exposedCount', { count: store.status?.exposedDevicesCount || 0 }) }}
+			<fieldset
+				:disabled="isOutOfSync"
+				class="flex flex-col gap-3.5 border-0 p-0 m-0 min-w-0"
+			>
+				<div class="flex items-center justify-between gap-2 flex-wrap">
+					<span class="font-500 text-default">
+						{{ store.status?.bridgeName || model.bridgeName }}
 					</span>
 
-					<!-- QR Code preview if running -->
-					<div
-						v-if="store.status?.running && store.status?.qrCodeDataUri"
-						class="pt-3 border-t border-light flex items-center gap-4"
-					>
-						<img
-							:src="store.status.qrCodeDataUri"
-							alt="HomeKit QR Code"
-							width="80"
-							height="80"
-							class="p-1 bg-white rounded border border-light shrink-0"
+					<div class="flex items-center gap-1.5 flex-wrap">
+						<status-tag
+							:status="store.status?.running ? 'ok' : 'info'"
+							:label="store.status?.running ? t('devicesHomeKitPlugin.status.running') : t('devicesHomeKitPlugin.status.stopped')"
 						/>
-						<div class="flex flex-col gap-1 min-w-0">
-							<span class="text-xs text-secondary">{{ t('devicesHomeKitPlugin.wizard.setupCode') }}</span>
-							<div class="flex items-center gap-2">
-								<span class="text-lg font-mono font-bold">{{ store.status.pincode }}</span>
-								<el-button
-									size="small"
-									circle
-									@click="copyPinCode"
-								>
-									<el-icon><icon icon="mdi:content-copy" /></el-icon>
-								</el-button>
-							</div>
+
+						<status-tag
+							v-if="store.status?.paired"
+							status="ok"
+							:label="t('devicesHomeKitPlugin.status.pairedWithCount', { count: store.status.pairedClientsCount })"
+						/>
+						<status-tag
+							v-else-if="store.status?.running"
+							status="warn"
+							:label="t('devicesHomeKitPlugin.status.notPaired')"
+						/>
+					</div>
+				</div>
+
+				<span class="text-help">
+					{{ t('devicesHomeKitPlugin.status.exposedCount', { count: store.status?.exposedDevicesCount || 0 }) }}
+				</span>
+
+				<!-- QR code preview while the bridge runs -->
+				<div
+					v-if="store.status?.running && store.status?.qrCodeDataUri"
+					class="flex items-center gap-4"
+				>
+					<img
+						:src="store.status.qrCodeDataUri"
+						alt="HomeKit QR Code"
+						width="80"
+						height="80"
+						class="p-1 bg-white rounded border border-solid border-light shrink-0"
+					/>
+					<div class="flex flex-col gap-1 min-w-0">
+						<span class="text-help">{{ t('devicesHomeKitPlugin.wizard.setupCode') }}</span>
+						<div class="flex items-center gap-2">
+							<span class="text-lg font-mono font-bold">{{ store.status.pincode }}</span>
+							<el-button
+								size="small"
+								circle
+								@click="copyPinCode"
+							>
+								<el-icon><icon icon="mdi:content-copy" /></el-icon>
+							</el-button>
 						</div>
 					</div>
 				</div>
 
-				<template #footer>
-					<div class="flex items-center justify-end gap-2 flex-nowrap">
+				<div
+					class="flex items-center gap-2 flex-nowrap"
+					data-test-id="homekit-bridge-actions"
+				>
+					<el-button
+						type="primary"
+						:disabled="isOutOfSync"
+						@click="openWizard('devices')"
+					>
+						<el-icon class="mr-1"><icon icon="mdi:cog" /></el-icon>
+						{{ t('devicesHomeKitPlugin.buttons.configureDevices') }}
+					</el-button>
+
+					<el-tooltip :content="t('devicesHomeKitPlugin.buttons.showPairing')">
 						<el-button
-							type="primary"
+							v-if="store.status?.running"
 							:disabled="isOutOfSync"
-							@click="openWizard('devices')"
+							:aria-label="t('devicesHomeKitPlugin.buttons.showPairing')"
+							class="px-2!"
+							@click="openWizard('pairing')"
 						>
-							<el-icon class="mr-1"><icon icon="mdi:cog" /></el-icon>
-							{{ t('devicesHomeKitPlugin.buttons.configureDevices') }}
+							<el-icon><icon icon="mdi:qrcode" /></el-icon>
 						</el-button>
+					</el-tooltip>
 
-						<el-tooltip :content="t('devicesHomeKitPlugin.buttons.showPairing')">
-							<el-button
-								v-if="store.status?.running"
-								:disabled="isOutOfSync"
-								:aria-label="t('devicesHomeKitPlugin.buttons.showPairing')"
-								class="px-2!"
-								@click="openWizard('pairing')"
-							>
-								<el-icon><icon icon="mdi:qrcode" /></el-icon>
-							</el-button>
-						</el-tooltip>
-
-						<el-tooltip :content="t('devicesHomeKitPlugin.buttons.resetPairing')">
-							<el-button
-								v-if="store.status?.paired"
-								type="danger"
-								plain
-								:disabled="isOutOfSync || store.resettingPairing"
-								:loading="store.resettingPairing"
-								:aria-label="t('devicesHomeKitPlugin.buttons.resetPairing')"
-								class="px-2!"
-								@click="onResetPairing"
-							>
-								<el-icon><icon icon="mdi:link-variant-off" /></el-icon>
-							</el-button>
-						</el-tooltip>
-					</div>
-				</template>
-			</el-card>
-
-			<el-form-item
-				:label="t('devicesHomeKitPlugin.fields.config.name.title')"
-				prop="bridgeName"
-			>
-				<el-input
-					v-model="model.bridgeName"
-					:placeholder="t('devicesHomeKitPlugin.fields.config.name.placeholder')"
-					name="bridgeName"
-				/>
-				<div class="text-xs text-secondary mt-1">
-					{{ t('devicesHomeKitPlugin.fields.config.name.description') }}
+					<el-tooltip :content="t('devicesHomeKitPlugin.buttons.resetPairing')">
+						<el-button
+							v-if="store.status?.paired"
+							type="danger"
+							plain
+							:disabled="isOutOfSync || store.resettingPairing"
+							:loading="store.resettingPairing"
+							:aria-label="t('devicesHomeKitPlugin.buttons.resetPairing')"
+							class="px-2!"
+							@click="onResetPairing"
+						>
+							<el-icon><icon icon="mdi:link-variant-off" /></el-icon>
+						</el-button>
+					</el-tooltip>
 				</div>
-			</el-form-item>
+			</fieldset>
+		</plugin-form-section>
 
-			<el-form-item
-				:label="t('devicesHomeKitPlugin.fields.config.port.title')"
-				prop="port"
+		<plugin-form-section
+			:title="t('devicesHomeKitPlugin.headings.aboutSettings')"
+			:description="t('devicesHomeKitPlugin.texts.aboutSettings')"
+		>
+			<fieldset
+				:disabled="isOutOfSync"
+				class="border-0 p-0 m-0 min-w-0"
 			>
-				<div class="flex flex-col gap-1.5 w-full">
+				<el-form-item
+					:label="t('devicesHomeKitPlugin.fields.config.name.title')"
+					prop="bridgeName"
+				>
+					<el-input
+						v-model="model.bridgeName"
+						:placeholder="t('devicesHomeKitPlugin.fields.config.name.placeholder')"
+						name="bridgeName"
+					/>
+					<div class="text-help">
+						{{ t('devicesHomeKitPlugin.fields.config.name.description') }}
+					</div>
+				</el-form-item>
+
+				<el-form-item
+					:label="t('devicesHomeKitPlugin.fields.config.port.title')"
+					prop="port"
+				>
 					<el-input-number
 						v-model="model.port"
 						:min="1024"
@@ -189,17 +172,15 @@
 						class="w-full! port-input [&_input]:text-left!"
 						@keydown="filterPortKeydown"
 					/>
-					<div class="text-xs text-secondary">
+					<div class="text-help">
 						{{ t('devicesHomeKitPlugin.fields.config.port.description') }}
 					</div>
-				</div>
-			</el-form-item>
+				</el-form-item>
 
-			<el-form-item
-				:label="t('devicesHomeKitPlugin.fields.config.pinCode.title')"
-				prop="pincode"
-			>
-				<div class="flex flex-col gap-1.5 w-full">
+				<el-form-item
+					:label="t('devicesHomeKitPlugin.fields.config.pinCode.title')"
+					prop="pincode"
+				>
 					<el-input
 						v-model="model.pincode"
 						:placeholder="store.status?.pincode || t('devicesHomeKitPlugin.fields.config.pinCode.placeholder')"
@@ -221,12 +202,12 @@
 							</el-tooltip>
 						</template>
 					</el-input>
-					<div class="text-xs text-secondary">
+					<div class="text-help">
 						{{ t('devicesHomeKitPlugin.fields.config.pinCode.description') }}
 					</div>
-				</div>
-			</el-form-item>
-		</fieldset>
+				</el-form-item>
+			</fieldset>
+		</plugin-form-section>
 
 		<!-- Wizard Dialog -->
 		<HomeKitSetupWizard
@@ -241,24 +222,11 @@
 import { onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import {
-	ElAlert,
-	ElButton,
-	ElCard,
-	ElForm,
-	ElFormItem,
-	ElIcon,
-	ElInput,
-	ElInputNumber,
-	ElMessageBox,
-	ElTag,
-	ElTooltip,
-	type FormRules,
-} from 'element-plus';
+import { ElAlert, ElButton, ElForm, ElFormItem, ElIcon, ElInput, ElInputNumber, ElMessageBox, ElTooltip, type FormRules } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { injectStoresManager, useFlashMessage } from '../../../common';
+import { PluginFormSection, StatusTag, injectStoresManager, useFlashMessage } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { IConfigPlugin } from '../../../modules/config/store/config-plugins.store.types';
 import { configPluginsStoreKey } from '../../../modules/config/store/keys';
