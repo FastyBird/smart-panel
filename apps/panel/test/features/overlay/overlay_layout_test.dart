@@ -9,6 +9,7 @@ import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.
 import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
@@ -419,6 +420,72 @@ void main() {
           }
         }
       }
+    });
+  });
+
+  group('OverlayActionRow', () {
+    testWidgets('stacks the actions at full width when a label does not fit '
+        'its half, and keeps them side by side when both fit', (tester) async {
+      Future<void> pumpRow(List<String> labels, {double textScale = 1}) async {
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        await _pump(
+          tester,
+          OverlayCardLayout(
+            title: 'Gateway not reachable',
+            actions: [
+              _action(labels.first, primary: false),
+              _action(labels.last),
+            ],
+            sizeClass: ScreenSizeClass.compact,
+          ),
+          size: const Size(208, 348),
+        );
+      }
+
+      void expectWhole(String label) {
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.text(label),
+        );
+        final button = tester.getRect(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(OverlayActionButton),
+          ),
+        );
+
+        expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+        expect(
+          button.contains(tester.getRect(find.text(label)).topLeft) &&
+              button.contains(tester.getRect(find.text(label)).bottomRight),
+          isTrue,
+          reason: label,
+        );
+      }
+
+      // Short labels share the row.
+      await pumpRow(['Close', 'Retry']);
+      expect(
+        tester.getRect(find.text('Close')).top,
+        closeTo(tester.getRect(find.text('Retry')).top, 0.5),
+      );
+
+      // German recovery labels do not fit 208 px side by side.
+      await pumpRow(['Gateway-Einrichtung', 'Erneut versuchen']);
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getRect(find.text('Erneut versuchen')).top,
+        greaterThan(tester.getRect(find.text('Gateway-Einrichtung')).bottom),
+      );
+      expectWhole('Gateway-Einrichtung');
+      expectWhole('Erneut versuchen');
+
+      // Large system text: the buttons grow with their labels.
+      await pumpRow(['Close', 'Retry'], textScale: 2.5);
+      expect(tester.takeException(), isNull);
+      expectWhole('Close');
+      expectWhole('Retry');
     });
   });
 

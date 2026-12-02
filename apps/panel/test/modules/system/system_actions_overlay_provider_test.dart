@@ -210,11 +210,19 @@ void main() {
       provider.dispose();
       provider = create();
 
-      for (final (error, done) in [
-        (RebootErrorEvent(retryable: true), RebootDoneEvent()),
-        (PowerOffErrorEvent(retryable: true), PowerOffDoneEvent()),
+      for (final (running, error, done) in [
+        (
+          RebootInProgressEvent(),
+          RebootErrorEvent(retryable: true),
+          RebootDoneEvent(),
+        ),
+        (
+          PowerOffInProgressEvent(),
+          PowerOffErrorEvent(retryable: true),
+          PowerOffDoneEvent(),
+        ),
       ]) {
-        bus.fire(RebootInProgressEvent());
+        bus.fire(running);
         bus.fire(error);
         entry().actions.last.onPressed!();
 
@@ -232,6 +240,73 @@ void main() {
       }
 
       expect(retries, [SystemActionType.reboot, SystemActionType.powerOff]);
+    });
+  });
+
+  test('a done or failed event for another action or device does not end '
+      'the running screen', () {
+    fakeAsync((async) {
+      provider.dispose();
+      provider = create();
+
+      bus.fire(FactoryResetInProgressEvent());
+
+      // The gateway's restart finishes and its power off fails meanwhile.
+      bus.fire(RebootDoneEvent(target: SystemActionTarget.gateway));
+      bus.fire(RebootDoneEvent());
+      bus.fire(PowerOffErrorEvent(target: SystemActionTarget.gateway));
+      bus.fire(
+        FactoryResetDoneEvent(target: SystemActionTarget.gateway),
+      );
+      async.elapse(const Duration(seconds: 11));
+
+      expect(active(), isTrue);
+      expect(entry().displayType, OverlayDisplayType.fullScreen);
+      expect(entry().title!(_l), 'Resetting the panel');
+
+      // Its own result still ends it.
+      bus.fire(FactoryResetDoneEvent());
+      expect(entry().title!(_l), 'Panel reset');
+    });
+  });
+
+  test('a retry that hears nothing gives the panel back after the timeout', () {
+    fakeAsync((async) {
+      provider.dispose();
+      provider = create();
+
+      bus.fire(RebootErrorEvent(retryable: true));
+      entry().actions.last.onPressed!();
+
+      // No acknowledgement and no event: the socket dropped after sending.
+      async.elapse(
+        SystemActionsOverlayProvider.retryTimeout - const Duration(seconds: 1),
+      );
+      expect(entry().title!(_l), 'Restarting the panel');
+
+      async.elapse(const Duration(seconds: 1));
+      expect(active(), isFalse);
+
+      // A late "could not start" does not bring back the card.
+      retryResult.complete(false);
+      async.flushMicrotasks();
+      expect(active(), isFalse);
+    });
+  });
+
+  test('a retry whose action starts is not cut short by the timeout', () {
+    fakeAsync((async) {
+      provider.dispose();
+      provider = create();
+
+      bus.fire(RebootErrorEvent(retryable: true));
+      entry().actions.last.onPressed!();
+      retryResult.complete(true);
+      bus.fire(RebootInProgressEvent());
+
+      async.elapse(SystemActionsOverlayProvider.retryTimeout * 2);
+      expect(active(), isTrue);
+      expect(entry().title!(_l), 'Restarting the panel');
     });
   });
 

@@ -86,8 +86,9 @@ class _SuggestionToastState extends State<SuggestionToast>
 			});
 			_slideController.forward(from: 0);
 		} else if (current == null && _displayedSuggestion != null && !_isAnimatingOut) {
-			// Notification was dismissed - animate out
-			_isAnimatingOut = true;
+			// Notification was dismissed - animate out. Rebuilt, so the
+			// leaving card's IgnorePointer lets taps through to the deck.
+			setState(() => _isAnimatingOut = true);
 			_slideController.reverse().then((_) {
 				if (mounted) {
 					setState(() {
@@ -103,14 +104,29 @@ class _SuggestionToastState extends State<SuggestionToast>
 		}
 	}
 
-	/// Runs [action] on the service's current suggestion only while it is
-	/// the one on screen.
-	void _act(VoidCallback action) {
-		final shown = _displayedSuggestion;
-		if (_isAnimatingOut || shown == null) return;
-		if (_notificationService.current?.id != shown.id) return;
+	/// Whether the card that rendered [renderedId] may still act: it is the
+	/// card on screen, not leaving, and its suggestion is the service's
+	/// current one. The service can advance to a queued suggestion before
+	/// the old card rebuilds, so the id the card rendered is what counts.
+	bool _canAct(String renderedId) =>
+			!_isAnimatingOut &&
+			_displayedSuggestion?.id == renderedId &&
+			_notificationService.current?.id == renderedId;
 
-		action();
+	/// Runs [action] on the current suggestion only while [_canAct].
+	void _act(String renderedId, VoidCallback action) {
+		if (_canAct(renderedId)) action();
+	}
+
+	/// The swipe already took the card off screen, and a dismissed
+	/// [Dismissible] must leave the tree before any rebuild, so it goes now
+	/// with no slide out.
+	void _onSwiped(String renderedId) {
+		final act = _canAct(renderedId);
+
+		setState(() => _displayedSuggestion = null);
+
+		if (act) _notificationService.dismissCurrent();
 	}
 
 	@override
@@ -136,7 +152,11 @@ class _SuggestionToastState extends State<SuggestionToast>
 		final bar = portrait
 				? DeckNavMetrics.barHeightFor(sizeClass, square: screen.isSquare)
 				: 0.0;
+		final renderedId = _displayedSuggestion!.id;
 
+		// Bounded on top too, so a card taller than the room above the bar
+		// (large text on a small square) scrolls instead of leaving the
+		// screen.
 		return Positioned(
 			left: AppSpacings.scale(
 				SuggestionCardMetrics.startFor(sizeClass, landscape: !portrait),
@@ -144,9 +164,9 @@ class _SuggestionToastState extends State<SuggestionToast>
 			right: AppSpacings.scale(
 				2 * pagePadding + SuggestionCardMetrics.buddyClearance,
 			),
+			top: AppSpacings.scale(2 * pagePadding),
 			bottom: AppSpacings.scale(bar + 2 * pagePadding),
 			child: SafeArea(
-				top: false,
 				child: Align(
 					alignment: AlignmentDirectional.bottomStart,
 					child: SlideTransition(
@@ -157,16 +177,17 @@ class _SuggestionToastState extends State<SuggestionToast>
 						child: IgnorePointer(
 							ignoring: _isAnimatingOut,
 							child: Dismissible(
-								key: ValueKey('toast_${_displayedSuggestion!.id}'),
+								key: ValueKey('toast_$renderedId'),
 								direction: DismissDirection.horizontal,
-								onDismissed: (_) => _act(_notificationService.dismissCurrent),
+								onDismissed: (_) => _onSwiped(renderedId),
 								child: SuggestionCard(
 									suggestion: _displayedSuggestion!,
 									stacked: portrait ||
 											screen.canvasWidth < SuggestionCardMetrics.rowFromWidth,
 									sizeClass: sizeClass,
-									onAccept: () => _act(_notificationService.tapCurrent),
-									onDismiss: () => _act(_notificationService.dismissCurrent),
+									onAccept: () => _act(renderedId, _notificationService.tapCurrent),
+									onDismiss: () =>
+											_act(renderedId, _notificationService.dismissCurrent),
 								),
 							),
 						),
@@ -407,41 +428,46 @@ class SuggestionCard extends StatelessWidget {
 						),
 						boxShadow: AppRaisedShadow.of(theme.brightness),
 					),
-					child: stackActions
-							? Column(
-									mainAxisSize: MainAxisSize.min,
-									crossAxisAlignment: CrossAxisAlignment.stretch,
-									spacing: AppSpacings.scale(SuggestionCardMetrics.gap),
-									children: [
-										text,
-										if (actionsInColumn)
-											Column(
-												crossAxisAlignment: CrossAxisAlignment.stretch,
+					// Scrolls when the room it is given is shorter than the card
+					// (large text on a small square), so nothing is cut.
+					child: SingleChildScrollView(
+						child: stackActions
+								? Column(
+										mainAxisSize: MainAxisSize.min,
+										crossAxisAlignment: CrossAxisAlignment.stretch,
+										spacing: AppSpacings.scale(SuggestionCardMetrics.gap),
+										children: [
+											text,
+											if (actionsInColumn)
+												Column(
+													mainAxisSize: MainAxisSize.min,
+													crossAxisAlignment: CrossAxisAlignment.stretch,
+													spacing: actionGap,
+													children: [dismiss, accept],
+												)
+											else
+												Row(
+													spacing: actionGap,
+													children: [
+														Expanded(child: dismiss),
+														Expanded(child: accept),
+													],
+												),
+										],
+									)
+								: Row(
+										mainAxisSize: MainAxisSize.min,
+										spacing: AppSpacings.scale(SuggestionCardMetrics.gap),
+										children: [
+											Flexible(child: text),
+											Row(
+												mainAxisSize: MainAxisSize.min,
 												spacing: actionGap,
 												children: [dismiss, accept],
-											)
-										else
-											Row(
-												spacing: actionGap,
-												children: [
-													Expanded(child: dismiss),
-													Expanded(child: accept),
-												],
 											),
-									],
-								)
-							: Row(
-									mainAxisSize: MainAxisSize.min,
-									spacing: AppSpacings.scale(SuggestionCardMetrics.gap),
-									children: [
-										Flexible(child: text),
-										Row(
-											mainAxisSize: MainAxisSize.min,
-											spacing: actionGap,
-											children: [dismiss, accept],
-										),
-									],
-								),
+										],
+									),
+					),
 				),
 			),
 		);

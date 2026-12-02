@@ -323,6 +323,113 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a card whose suggestion the service already moved past '
+      'does not act on the next one', (tester) async {
+    await pump(tester);
+    service.enqueue(_Suggestion(), providerId: 'test');
+    await tester.pumpAndSettle();
+    service.enqueue(
+      _Suggestion(id: 'garage', title: 'The garage door is open'),
+      providerId: 'test',
+    );
+
+    // The callbacks of the card that rendered "evening".
+    final card = tester.widget<SuggestionCard>(find.byType(SuggestionCard));
+
+    // It times out; the queued one becomes current before a rebuild.
+    service.dismissCurrent(sendFeedback: false);
+    expect(service.current?.id, 'garage');
+
+    card.onAccept();
+    card.onDismiss();
+
+    expect(provider.tapped, isEmpty);
+    expect(provider.dismissed, isEmpty);
+    expect(service.current?.id, 'garage');
+
+    service.dismissCurrent(sendFeedback: false);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a leaving card lets taps through to the page under it', (
+    tester,
+  ) async {
+    await pump(tester);
+    service.enqueue(_Suggestion(), providerId: 'test');
+    await tester.pumpAndSettle();
+
+    service.dismissCurrent(sendFeedback: false);
+    await tester.pump();
+
+    final guard = tester.widget<IgnorePointer>(
+      find
+          .ancestor(
+            of: find.byType(Dismissible),
+            matching: find.byType(IgnorePointer),
+          )
+          .first,
+    );
+    expect(guard.ignoring, isTrue);
+
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a swiped card leaves the tree at once, so a rebuild during '
+      'the exit does not keep a dismissed Dismissible', (tester) async {
+    await pump(tester);
+    service.enqueue(_Suggestion(), providerId: 'test');
+    await tester.pumpAndSettle();
+
+    await tester.fling(
+      find.byType(SuggestionCard),
+      const Offset(-400, 0),
+      1000,
+    );
+    // Until the swipe and its resize finish; the toast would now slide out.
+    for (var i = 0; i < 40 && provider.dismissed.isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(provider.dismissed, ['evening']);
+
+    // The screen changes while it would still be leaving.
+    tester.view.physicalSize = const Size(660, 400);
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(Dismissible), findsNothing);
+
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('on the 240 square with very large text the card stays on '
+      'screen and scrolls', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 3.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await pump(tester, size: const Size(240, 240));
+    service.enqueue(_Suggestion(), providerId: 'test');
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+
+    final card = tester.getRect(find.byType(SuggestionCard));
+    final title = tester.getRect(find.text('It is getting dark'));
+
+    expect(card.top, greaterThanOrEqualTo(0));
+    expect(card.bottom, lessThanOrEqualTo(240));
+    expect(title.top, greaterThanOrEqualTo(card.top));
+    expect(
+      find.descendant(
+        of: find.byType(SuggestionCard),
+        matching: find.byType(SingleChildScrollView),
+      ),
+      findsOneWidget,
+    );
+
+    service.dismissCurrent(sendFeedback: false);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('the card takes the theme text style outside a Scaffold', (
     tester,
   ) async {

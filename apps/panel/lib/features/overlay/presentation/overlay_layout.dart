@@ -78,6 +78,7 @@ class OverlayMetrics {
 	static const double headGap = 8;
 	static const double actionGap = 6;
 	static const double actionPadding = 6;
+	static const double actionPaddingVertical = 4;
 	static const double controlRadius = 8;
 	static const double rowGap = 4;
 	static const double rowPadding = 8;
@@ -566,7 +567,9 @@ class OverlayRowList extends StatelessWidget {
 	}
 }
 
-/// Up to two actions side by side, equal width.
+/// Up to two actions side by side, equal width. When a label, at the
+/// system text size, does not fit its share of the row, the actions stack
+/// at full width instead, so no label is cut.
 class OverlayActionRow extends StatelessWidget {
 	const OverlayActionRow({super.key, required this.actions, this.sizeClass});
 
@@ -574,22 +577,82 @@ class OverlayActionRow extends StatelessWidget {
 	final ScreenSizeClass? sizeClass;
 
 	@override
-	Widget build(BuildContext context) {
+	Widget build(BuildContext context) => OverlaySizeClassBuilder(
+		sizeClass: sizeClass,
+		builder: (context, resolvedClass) => LayoutBuilder(
+			builder: (context, constraints) =>
+					_build(context, resolvedClass, constraints.maxWidth),
+		),
+	);
+
+	/// Whether every label fits its equal share of [width] on one line.
+	bool _fitsSideBySide(
+		BuildContext context,
+		ScreenSizeClass resolvedClass,
+		List<String> labels,
+		double width,
+	) {
+		if (labels.length < 2 || !width.isFinite) return true;
+
+		final gap = _s(OverlayMetrics.actionGap);
+		final share = (width - gap * (labels.length - 1)) / labels.length;
+		final chrome = 2 * _s(OverlayMetrics.actionPadding) + 2 * _s(1);
+		final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
+			fontSize: _s(OverlayMetrics.actionTextFor(resolvedClass)),
+			fontWeight: FontWeight.w500,
+		);
+		final textScaler = MediaQuery.textScalerOf(context);
+		final direction = Directionality.of(context);
+
+		for (final label in labels) {
+			final painter = TextPainter(
+				text: TextSpan(text: label, style: style),
+				textScaler: textScaler,
+				textDirection: direction,
+				maxLines: 1,
+			)..layout();
+			final fits = painter.width + chrome <= share;
+			painter.dispose();
+
+			if (!fits) return false;
+		}
+
+		return true;
+	}
+
+	Widget _build(
+		BuildContext context,
+		ScreenSizeClass resolvedClass,
+		double width,
+	) {
 		final localizations = AppLocalizations.of(context)!;
+		final labels = [for (final action in actions) action.label(localizations)];
+		final gap = _s(OverlayMetrics.actionGap);
+
+		final buttons = [
+			for (var i = 0; i < actions.length; i++)
+				OverlayActionButton(
+					label: labels[i],
+					onTap: actions[i].onPressed,
+					primary: actions[i].style == OverlayActionStyle.filled,
+					busy: actions[i].loading,
+					sizeClass: resolvedClass,
+				),
+		];
+
+		if (!_fitsSideBySide(context, resolvedClass, labels, width)) {
+			return Column(
+				mainAxisSize: MainAxisSize.min,
+				crossAxisAlignment: CrossAxisAlignment.stretch,
+				spacing: gap,
+				children: buttons,
+			);
+		}
 
 		return Row(
-			spacing: _s(OverlayMetrics.actionGap),
+			spacing: gap,
 			children: [
-				for (final action in actions)
-					Expanded(
-						child: OverlayActionButton(
-							label: action.label(localizations),
-							onTap: action.onPressed,
-							primary: action.style == OverlayActionStyle.filled,
-							busy: action.loading,
-							sizeClass: sizeClass,
-						),
-					),
+				for (final button in buttons) Expanded(child: button),
 			],
 		);
 	}
@@ -646,17 +709,22 @@ class OverlayActionButton extends StatelessWidget {
 				child: InkWell(
 					onTap: enabled ? onTap : null,
 					borderRadius: radius,
-					child: SizedBox(
-						height: _s(OverlayMetrics.actionFor(resolvedClass)),
+					// At least the design height; it grows with large system
+					// text, and a label too long for the width wraps.
+					child: ConstrainedBox(
+						constraints: BoxConstraints(
+							minHeight: _s(OverlayMetrics.actionFor(resolvedClass)),
+						),
 						child: Padding(
 							padding: EdgeInsets.symmetric(
 								horizontal: _s(OverlayMetrics.actionPadding),
+								vertical: _s(OverlayMetrics.actionPaddingVertical),
 							),
 							child: Center(
+								heightFactor: 1,
 								child: Text(
 									label,
-									maxLines: 1,
-									overflow: TextOverflow.ellipsis,
+									textAlign: TextAlign.center,
 									style: TextStyle(
 										color: foreground,
 										fontSize: _s(OverlayMetrics.actionTextFor(resolvedClass)),
