@@ -5371,11 +5371,11 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Verbindung zum Gateway ist fehlgeschlagen. Prüfen Sie das Netzwerk des Panels und ob das Gateway eingeschaltet ist.';
 
   @override
-  String get connection_server_title => 'Das Gateway antwortet nicht';
+  String get connection_server_title => 'Das Gateway ist nicht verfügbar';
 
   @override
   String get connection_server_message =>
-      'Das Netzwerk funktioniert, aber der Gateway-Dienst antwortet nicht. Vielleicht startet er gerade neu.';
+      'Der Gateway-Dienst kann das Panel gerade nicht bedienen. Vielleicht startet er neu oder wird gewartet.';
 
   @override
   String get system_restart_running_title => 'Panel wird neu gestartet';

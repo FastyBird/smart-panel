@@ -58,7 +58,8 @@ class ConnectionOverlayProvider {
 	/// The surface Try again was tapped on. A retry restarts the escalation
 	/// ([ConnectionStateManager.onReconnecting]), which would otherwise drop
 	/// the card or full screen at once; it is held for [retryFeedback] so
-	/// "Trying…" shows where the user tapped.
+	/// "Trying…" shows where the user tapped. The connection coming back or
+	/// a new full-screen failure ends the hold early.
 	ConnectionUISeverity? _retrySeverity;
 	SocketConnectionState? _retryState;
 
@@ -115,6 +116,14 @@ class ConnectionOverlayProvider {
 		// Don't show recovery toast if we're escalating to fullScreen
 		if (shouldShowToast && severity != ConnectionUISeverity.fullScreen) {
 			_showRecoveryToast();
+		}
+
+		// A retry that fails into a full screen (refused, no gateway, server
+		// down, offline) shows that failure at once, not the held surface.
+		if (_isRetrying &&
+			currentState != _previousState &&
+			severity == ConnectionUISeverity.fullScreen) {
+			_endRetry();
 		}
 
 		_previousState = currentState;

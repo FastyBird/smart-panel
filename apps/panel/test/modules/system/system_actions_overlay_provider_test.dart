@@ -9,6 +9,7 @@ import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_done.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_error.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_in_progress.dart';
+import 'package:fastybird_smart_panel/modules/system/events/power_off_done.dart';
 import 'package:fastybird_smart_panel/modules/system/events/power_off_error.dart';
 import 'package:fastybird_smart_panel/modules/system/events/power_off_in_progress.dart';
 import 'package:fastybird_smart_panel/modules/system/events/reboot_done.dart';
@@ -195,6 +196,36 @@ void main() {
     // The running screen stays; the late result does not bring back the card.
     expect(entry().displayType, OverlayDisplayType.fullScreen);
     expect(entry().title!(_l), 'Restarting the panel');
+  });
+
+  test('a completion that arrives while Try again waits is not replaced by '
+      'the failed card', () {
+    fakeAsync((async) {
+      provider.dispose();
+      provider = create();
+
+      for (final (error, done) in [
+        (RebootErrorEvent(retryable: true), RebootDoneEvent()),
+        (PowerOffErrorEvent(retryable: true), PowerOffDoneEvent()),
+      ]) {
+        bus.fire(RebootInProgressEvent());
+        bus.fire(error);
+        entry().actions.last.onPressed!();
+
+        // Done hides after a delay; the late "could not start" must not
+        // bring the card back or cancel that hide.
+        bus.fire(done);
+        retryResult.complete(false);
+        async.flushMicrotasks();
+
+        expect(active(), isFalse);
+
+        async.elapse(const Duration(seconds: 11));
+        expect(active(), isFalse);
+      }
+
+      expect(retries, [SystemActionType.reboot, SystemActionType.powerOff]);
+    });
   });
 
   test('a failure that is not retryable offers only Close, even with a '

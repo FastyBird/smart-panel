@@ -5651,13 +5651,13 @@
   "@connection_network_message": {
     "description": "Full-screen line when the panel has no network"
   },
-  "connection_server_title": "The gateway is not answering",
+  "connection_server_title": "The gateway is unavailable",
   "@connection_server_title": {
-    "description": "Full-screen title when the gateway service does not answer"
+    "description": "Full-screen title when the gateway service is unavailable (503 or maintenance)"
   },
-  "connection_server_message": "The network works, but the gateway service does not respond. It may be restarting.",
+  "connection_server_message": "The gateway service can’t serve the panel right now. It may be restarting or under maintenance.",
   "@connection_server_message": {
-    "description": "Full-screen line when the gateway service does not answer"
+    "description": "Full-screen line when the gateway service is unavailable (503 or maintenance)"
   },
   "system_restart_running_title": "Restarting the panel",
   "@system_restart_running_title": {

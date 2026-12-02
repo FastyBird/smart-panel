@@ -9574,16 +9574,16 @@ abstract class AppLocalizations {
   /// **'The connection to the gateway failed. Check the panel’s network and that the gateway is on.'**
   String get connection_network_message;
 
-  /// Full-screen title when the gateway service does not answer
+  /// Full-screen title when the gateway service is unavailable (503 or maintenance)
   ///
   /// In en, this message translates to:
-  /// **'The gateway is not answering'**
+  /// **'The gateway is unavailable'**
   String get connection_server_title;
 
-  /// Full-screen line when the gateway service does not answer
+  /// Full-screen line when the gateway service is unavailable (503 or maintenance)
   ///
   /// In en, this message translates to:
-  /// **'The network works, but the gateway service does not respond. It may be restarting.'**
+  /// **'The gateway service can’t serve the panel right now. It may be restarting or under maintenance.'**
   String get connection_server_message;
 
   /// Full-screen title while the panel restarts

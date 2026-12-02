@@ -5366,11 +5366,11 @@ class AppLocalizationsSk extends AppLocalizations {
       'Pripojenie k bráne zlyhalo. Skontrolujte sieť panelu a či je brána zapnutá.';
 
   @override
-  String get connection_server_title => 'Brána neodpovedá';
+  String get connection_server_title => 'Brána nie je dostupná';
 
   @override
   String get connection_server_message =>
-      'Sieť funguje, ale služba brány neodpovedá. Možno sa reštartuje.';
+      'Služba brány teraz panel nemôže obslúžiť. Možno sa reštartuje alebo prebieha údržba.';
 
   @override
   String get system_restart_running_title => 'Reštartujem panel';

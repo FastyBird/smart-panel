@@ -5370,11 +5370,11 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo conectar con la pasarela. Comprueba la red del panel y que la pasarela esté encendida.';
 
   @override
-  String get connection_server_title => 'La pasarela no responde';
+  String get connection_server_title => 'La pasarela no está disponible';
 
   @override
   String get connection_server_message =>
-      'La red funciona, pero el servicio de la pasarela no responde. Puede que se esté reiniciando.';
+      'El servicio de la pasarela no puede atender al panel ahora. Puede que se esté reiniciando o en mantenimiento.';
 
   @override
   String get system_restart_running_title => 'Reiniciando el panel';

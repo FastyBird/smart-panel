@@ -196,6 +196,9 @@ class SuggestionCardMetrics {
 
 	/// From this canvas width in landscape the actions sit beside the text.
 	static const double rowFromWidth = 520;
+
+	/// The least the icon and text keep beside the actions; less stacks them.
+	static const double minTextBeside = 140;
 	static const double radius = 12;
 	static const double gap = 8;
 	static const double icon = 16;
@@ -215,7 +218,9 @@ class SuggestionCard extends StatelessWidget {
 	final VoidCallback onDismiss;
 
 	/// The actions sit under the text (portrait, narrow screens) instead of
-	/// beside it.
+	/// beside it. Beside it only while they leave the suggestion
+	/// [SuggestionCardMetrics.minTextBeside], so large system text stacks
+	/// them instead of overflowing the card or squeezing the suggestion.
 	final bool stacked;
 	final ScreenSizeClass? sizeClass;
 
@@ -231,10 +236,55 @@ class SuggestionCard extends StatelessWidget {
 	@override
 	Widget build(BuildContext context) => OverlaySizeClassBuilder(
 		sizeClass: sizeClass,
-		builder: _build,
+		builder: (context, resolvedClass) => LayoutBuilder(
+			builder: (context, constraints) => _build(
+				context,
+				resolvedClass,
+				constraints.maxWidth,
+			),
+		),
 	);
 
-	Widget _build(BuildContext context, ScreenSizeClass resolvedClass) {
+	/// Whether Dismiss and the action, at their own widths with the system
+	/// text size, leave the suggestion [SuggestionCardMetrics.minTextBeside]
+	/// of the card's [innerWidth].
+	bool _actionsFitBeside(
+		BuildContext context,
+		List<String> labels,
+		double innerWidth,
+	) {
+		final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
+			fontSize: AppSpacings.scale(SuggestionCardMetrics.text),
+			fontWeight: FontWeight.w500,
+		);
+		final textScaler = MediaQuery.textScalerOf(context);
+		final chrome = 2 * AppSpacings.scale(SuggestionCardMetrics.actionPadding) +
+				2 * AppSpacings.scale(1);
+
+		var actions = AppSpacings.scale(SuggestionCardMetrics.actionGap) *
+				(labels.length - 1);
+		for (final label in labels) {
+			final painter = TextPainter(
+				text: TextSpan(text: label, style: style),
+				textScaler: textScaler,
+				textDirection: Directionality.of(context),
+				maxLines: 1,
+			)..layout();
+			actions += painter.width + chrome;
+			painter.dispose();
+		}
+
+		return actions +
+						AppSpacings.scale(SuggestionCardMetrics.gap) +
+						AppSpacings.scale(SuggestionCardMetrics.minTextBeside) <=
+				innerWidth;
+	}
+
+	Widget _build(
+		BuildContext context,
+		ScreenSizeClass resolvedClass,
+		double availableWidth,
+	) {
 		final theme = Theme.of(context);
 		final neutrals = theme.neutrals;
 		final accent = theme.accent;
@@ -295,6 +345,21 @@ class SuggestionCard extends StatelessWidget {
 			primary: true,
 		);
 		final actionGap = AppSpacings.scale(SuggestionCardMetrics.actionGap);
+		final padding = AppSpacings.scale(
+			SuggestionCardMetrics.paddingFor(resolvedClass),
+		);
+		final cardWidth = availableWidth.isFinite
+				? availableWidth.clamp(
+						0.0,
+						AppSpacings.scale(SuggestionCardMetrics.maxWidth),
+					)
+				: AppSpacings.scale(SuggestionCardMetrics.maxWidth);
+		final stackActions = stacked ||
+				!_actionsFitBeside(
+					context,
+					[localizations.suggestion_dismiss, suggestion.actionLabel],
+					cardWidth - 2 * padding - 2 * AppSpacings.scale(1),
+				);
 
 		// The card brings its own Material so its text takes the theme's
 		// style wherever it is placed, not only under a Scaffold.
@@ -306,9 +371,7 @@ class SuggestionCard extends StatelessWidget {
 					constraints: BoxConstraints(
 						maxWidth: AppSpacings.scale(SuggestionCardMetrics.maxWidth),
 					),
-					padding: EdgeInsets.all(
-						AppSpacings.scale(SuggestionCardMetrics.paddingFor(resolvedClass)),
-					),
+					padding: EdgeInsets.all(padding),
 					decoration: BoxDecoration(
 						color: neutrals.surfaceRaised,
 						borderRadius: BorderRadius.circular(
@@ -320,7 +383,7 @@ class SuggestionCard extends StatelessWidget {
 						),
 						boxShadow: AppRaisedShadow.of(theme.brightness),
 					),
-					child: stacked
+					child: stackActions
 							? Column(
 									mainAxisSize: MainAxisSize.min,
 									crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -5311,11 +5311,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'The connection to the gateway failed. Check the panel’s network and that the gateway is on.';
 
   @override
-  String get connection_server_title => 'The gateway is not answering';
+  String get connection_server_title => 'The gateway is unavailable';
 
   @override
   String get connection_server_message =>
-      'The network works, but the gateway service does not respond. It may be restarting.';
+      'The gateway service can’t serve the panel right now. It may be restarting or under maintenance.';
 
   @override
   String get system_restart_running_title => 'Restarting the panel';

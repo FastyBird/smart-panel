@@ -294,10 +294,13 @@ class SystemActionsOverlayProvider {
     }
   }
 
+  /// Hides the overlay now or after [delay]. Either way it is newer than a
+  /// retry still waiting, so that retry cannot bring back its failed card
+  /// over a completion.
   void _hideAction({Duration delay = Duration.zero}) {
     if (_disposed) return;
 
-    if (delay == Duration.zero) _generation++;
+    _generation++;
 
     _hideTimer?.cancel();
 

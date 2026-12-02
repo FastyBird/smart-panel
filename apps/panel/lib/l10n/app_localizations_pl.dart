@@ -5405,11 +5405,11 @@ class AppLocalizationsPl extends AppLocalizations {
       'Połączenie z bramą nie powiodło się. Sprawdź sieć panelu i czy brama jest włączona.';
 
   @override
-  String get connection_server_title => 'Brama nie odpowiada';
+  String get connection_server_title => 'Brama jest niedostępna';
 
   @override
   String get connection_server_message =>
-      'Sieć działa, ale usługa bramy nie odpowiada. Być może trwa jej ponowne uruchamianie.';
+      'Usługa bramy nie może teraz obsłużyć panelu. Być może trwa ponowne uruchamianie lub konserwacja.';
 
   @override
   String get system_restart_running_title => 'Ponowne uruchamianie panelu';

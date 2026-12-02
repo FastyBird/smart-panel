@@ -5354,11 +5354,11 @@ class AppLocalizationsCs extends AppLocalizations {
       'Připojení k bráně selhalo. Zkontrolujte síť panelu a zda je brána zapnutá.';
 
   @override
-  String get connection_server_title => 'Brána neodpovídá';
+  String get connection_server_title => 'Brána není dostupná';
 
   @override
   String get connection_server_message =>
-      'Síť funguje, ale služba brány neodpovídá. Možná se restartuje.';
+      'Služba brány teď panel nemůže obsloužit. Možná se restartuje nebo probíhá údržba.';
 
   @override
   String get system_restart_running_title => 'Restartuji panel';

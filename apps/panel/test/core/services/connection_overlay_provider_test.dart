@@ -198,7 +198,10 @@ void main() {
       ConnectionUISeverity.fullScreen,
     );
 
-    expect(entry().title!(_l), 'The gateway is not answering');
+    expect(entry().title!(_l), 'The gateway is unavailable');
+    // 503 and maintenance land here too, so it does not say the gateway did
+    // not respond.
+    expect(entry().message!(_l), isNot(contains('respond')));
     expect(entry().colorScheme, OverlayColorScheme.warning);
     expect(actionLabels(), ['Try again']);
 
@@ -362,6 +365,61 @@ void main() {
         expect(entry().displayType, OverlayDisplayType.fullScreen);
         expect(entry().message!(_l), contains('at 09:41.'));
 
+        real.dispose();
+      });
+    });
+
+    test('a retry from the card that fails into a full screen shows that '
+        'failure at once', () {
+      fakeAsync((async) {
+        final (real, _) = wire(async);
+
+        real.onConnected();
+        real.onDisconnected();
+        async.elapse(const Duration(seconds: 35));
+        entry().actions.single.onPressed!();
+        expect(actionLabels(), ['Trying…']);
+
+        async.elapse(const Duration(milliseconds: 500));
+        real.onNetworkUnavailable();
+
+        expect(entry().displayType, OverlayDisplayType.fullScreen);
+        expect(entry().title!(_l), 'Can’t connect to the gateway');
+        expect(actionLabels(), ['Try again']);
+        expect(entry().actions.single.loading, isFalse);
+
+        // The ended hold does not come back when its timer would have run.
+        async.elapse(const Duration(seconds: 2));
+        expect(entry().title!(_l), 'Can’t connect to the gateway');
+
+        real.dispose();
+      });
+    });
+
+    test('a retry from the full screen that fails again shows the new '
+        'failure with Try again', () {
+      fakeAsync((async) {
+        final (real, _) = wire(async);
+
+        real.onConnected();
+        real.onNetworkUnavailable();
+        entry().actions.single.onPressed!();
+        expect(actionLabels(), ['Trying…']);
+
+        real.onServerUnavailable();
+
+        expect(entry().displayType, OverlayDisplayType.fullScreen);
+        expect(entry().title!(_l), 'The gateway is unavailable');
+        expect(actionLabels(), ['Try again']);
+
+        entry().actions.single.onPressed!();
+        expect(reconnects, 2);
+        real.onAuthError();
+
+        expect(entry().title!(_l), 'The gateway no longer accepts this panel');
+        expect(actionLabels(), ['Set up gateway']);
+
+        async.elapse(const Duration(seconds: 5));
         real.dispose();
       });
     });

@@ -205,6 +205,48 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('on a wide landscape screen the actions sit beside the text', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(1280, 800));
+    service.enqueue(_Suggestion(), providerId: 'test');
+    await tester.pumpAndSettle();
+
+    final title = tester.getRect(find.text('It is getting dark'));
+    final accept = tester.getRect(find.text('Turn on'));
+
+    expect(accept.left, greaterThan(title.right));
+    expect(accept.top, lessThan(title.bottom));
+
+    service.dismissCurrent(sendFeedback: false);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('with large system text the actions go under the text instead '
+      'of overflowing the card', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await pump(tester, size: const Size(1280, 800));
+    service.enqueue(_Suggestion(), providerId: 'test');
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+
+    final card = tester.getRect(find.byType(SuggestionCard));
+    final title = tester.getRect(find.text('It is getting dark'));
+    final dismiss = tester.getRect(find.text('Dismiss'));
+    final accept = tester.getRect(find.text('Turn on'));
+
+    // Stacked: the suggestion keeps the card's width, both actions under it.
+    expect(dismiss.top, greaterThanOrEqualTo(title.bottom));
+    expect(accept.top, greaterThanOrEqualTo(title.bottom));
+    expect(accept.right, lessThanOrEqualTo(card.right));
+
+    service.dismissCurrent(sendFeedback: false);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('the card takes the theme text style outside a Scaffold', (
     tester,
   ) async {
