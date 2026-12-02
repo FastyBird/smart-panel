@@ -44,7 +44,14 @@ export class ExampleExtensionModule implements OnModuleInit {
 	private readonly logger = new Logger(ExampleExtensionModule.name);
 
 	onModuleInit() {
-		this.configs.registerMapping({ type: EXAMPLE_EXTENSION_PLUGIN_NAME, class: ExampleExtensionConfigModel, configDto: ExampleExtensionUpdateConfigDto });
+		// The API token is a write-only secret: the config API never returns it, only `api_token_configured`
+		// (docs/config-secrets.md). The admin form edits it with the shared <secret-input>
+		this.configs.registerMapping({
+			type: EXAMPLE_EXTENSION_PLUGIN_NAME,
+			class: ExampleExtensionConfigModel,
+			configDto: ExampleExtensionUpdateConfigDto,
+			secretFields: [{ path: 'api_token', configuredPath: 'api_token_configured' }],
+		});
 		this.extensions.registerPluginMetadata({ type: EXAMPLE_EXTENSION_PLUGIN_NAME, packageName: '@fastybird/smart-panel-extension-example', name: 'Example Extension', defaultEnabled: false });
 
 		// The cards stay registered while the plugin is disabled; the backend just does not offer or run them

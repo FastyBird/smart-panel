@@ -1,0 +1,29 @@
+/** The form's messages, merged into the admin's i18n under `exampleExtension` when the extension installs */
+export const exampleExtensionMessages = {
+	'en-US': {
+		sections: {
+			connection: {
+				title: 'Connection',
+				description: 'Where the example extension sends its requests.',
+			},
+		},
+		fields: {
+			endpoint: {
+				label: 'Endpoint',
+				placeholder: 'https://example.com/api',
+				invalid: 'Enter a full URL, such as https://example.com/api.',
+			},
+			apiToken: {
+				label: 'API token',
+				help: 'Stored on the server and never shown again. Replace it to change it.',
+			},
+		},
+		messages: {
+			notSaved: 'The settings could not be saved. Try again.',
+		},
+		test: {
+			ok: 'The example extension backend answered.',
+			failed: 'The example extension backend did not answer.',
+		},
+	},
+};

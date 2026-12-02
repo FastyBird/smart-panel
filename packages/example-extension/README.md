@@ -23,7 +23,7 @@ This is a minimal example of a **Smart Panel extension**.
       "kind": "plugin",
       "extensionEntry": "admin/index.js",
       "displayName": "Example Admin",
-      "description": "Tiny demo admin plugin"
+      "description": "Settings form for the example extension, built on the admin plugin slot contract"
     }
   }
 }
@@ -52,3 +52,22 @@ cd packages/example-extension && npm test
 The tests run the TypeScript sources directly, which needs Node.js 22.18+ on the 22 line or 23.6+ (the monorepo uses 24); the test
 script stops with a message on an older one. The `engines` range of the package is about its built output, which
 the backend loads.
+
+### Admin settings form
+
+`assets/` is the admin side: one settings form in the `pluginConfigEditForm` slot, following the admin plugin slot
+contract ([`docs/extensions.md`](../../docs/extensions.md#admin-plugin-slots), and section 7 of
+[`docs/admin-ui-design-spec.md`](../../docs/admin-ui-design-spec.md)).
+
+- `example-config-form.vue` draws one `<plugin-form-section>` with the endpoint, the API token in a `<secret-input>`
+  and a `<test-connection>` that calls the extension's own `status` route. The admin registers those components
+  globally; their props and the form's props and events are typed in the SDK (`Admin*` types). The host draws the
+  identity row and the Save footer; the form saves the config itself when Save sets `remoteFormSubmit`.
+- `index.ts` registers the form with the admin's plugins manager, with a Zod `pluginConfigSchema`: the admin keeps
+  only the config fields that schema names.
+- The API token is a write-only secret (`secretFields` in `src/index.ts`, see
+  [`docs/config-secrets.md`](../../docs/config-secrets.md)): the config API returns only `api_token_configured`.
+- `vite.config.ts` builds `admin/index.js` with `vue`, `vue-i18n`, `element-plus` and `zod` external, so the form
+  shares the admin's copies.
+- `eslint.config.mjs` lints the form with the admin design system rules from
+  `@fastybird/smart-panel-extension-sdk/eslint` (`npm run lint:admin`).

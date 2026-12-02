@@ -254,10 +254,23 @@ uses them by name without importing them. Their props are typed in the extension
 
 A settings form is a `pluginConfigEditForm` component on an element of type `ADMIN_CONFIG_PLUGIN_ELEMENT_TYPE`
 (`'config'`) in the module `ADMIN_CONFIG_MODULE_NAME` (`'config-module'`). It takes `AdminPluginConfigEditFormProps`
-and emits `AdminPluginConfigEditFormEmits`: Save sets `remoteFormSubmit`, and the form clears it, validates, saves
-its config (a `PATCH` of `/modules/config/config/plugin/{plugin}` with `{ data: { type, ...changedFields } }` in
-snake case) and reports `working`, then `ok` or `error`, through `update:remote-form-result`; Discard sets
-`remoteFormReset`. The host has the stored config in camel case, with each secret only as `<field>Configured`.
+and emits `AdminPluginConfigEditFormEmits`:
+
+- **The config.** `config` is the stored config in camel case, with each secret only as `<field>Configured`. The form
+  edits that object in place: the host's Enabled switch writes `config.enabled` into the same object.
+- **A schema for it.** The admin parses every plugin config with the plugin's own Zod schema and drops the fields the
+  schema does not name, so register `schemas.pluginConfigSchema` (`type`, `enabled` and the plugin's fields) on the
+  element. Without one the form receives only `type` and `enabled`.
+- **Saving.** Save sets `remoteFormSubmit`. The form clears it, validates, and sends a `PATCH` of
+  `/modules/config/config/plugin/{plugin}` with `{ data: { type, enabled, ...its fields } }` in snake case (a secret
+  only when it was replaced or removed). It reports `working`, then `ok` or `error`, through
+  `update:remote-form-result`, and back to `none` after a moment so Save works again. The host refreshes `config` from
+  the backend's change event. A failed save is shown in the form: a plugin does not raise toasts.
+- **Changes and Discard.** The form reports whether it differs from the saved config through
+  `update:remote-form-changed`; Discard sets `remoteFormReset`, and the form clears it and restores the saved values.
+
+The admin's API client is on `app.config.globalProperties.backend` (openapi-fetch, already authenticated), for the
+save and for the plugin's own routes, which the backend serves under `/plugins/<routePrefix>`.
 
 ```vue
 <template>
@@ -278,7 +291,7 @@ snake case) and reports `working`, then `ok` or `error`, through `update:remote-
         />
       </el-form-item>
 
-      <test-connection :run="testConnection" />
+      <test-connection :run="runConnectionTest" />
     </plugin-form-section>
 
     <plugin-form-section :title="t('myPlugin.sections.advanced')" advanced>
@@ -287,6 +300,10 @@ snake case) and reports `working`, then `ok` or `error`, through `update:remote-
   </el-form>
 </template>
 ```
+
+Name the setup bindings so they do not match a component: in `<script setup>`, a binding named `testConnection`,
+`secretInput` or `pluginFormSection` takes the place of the global component with that name, so `<test-connection>`
+would render the function instead.
 
 Register it like any other plugin element, through the plugins manager the admin puts on
 `app.config.globalProperties.pluginsManager`:
@@ -297,6 +314,7 @@ import type { App } from 'vue';
 import { ADMIN_CONFIG_MODULE_NAME, ADMIN_CONFIG_PLUGIN_ELEMENT_TYPE } from '@fastybird/smart-panel-extension-sdk';
 
 import MyPluginConfigForm from './my-plugin-config-form.vue';
+import { MyPluginConfigSchema } from './my-plugin.schemas';
 
 export default {
   install(app: App): void {
@@ -310,6 +328,7 @@ export default {
         {
           type: ADMIN_CONFIG_PLUGIN_ELEMENT_TYPE,
           components: { pluginConfigEditForm: MyPluginConfigForm },
+          schemas: { pluginConfigSchema: MyPluginConfigSchema }, // a z.object() with type, enabled and the plugin's fields
           modules: [ADMIN_CONFIG_MODULE_NAME],
         },
       ],
@@ -319,10 +338,13 @@ export default {
 };
 ```
 
-Build the admin entry with `vue`, `vue-i18n` and `element-plus` marked external, so the form shares the admin's copies:
-the Element Plus form items then work with `<secret-input>`, and the theme applies. Lint the plugin's `.vue` files with
-the design system preset from `@fastybird/smart-panel-extension-sdk/eslint` (see the SDK README): the admin enforces
-the same rules on its own code.
+Build the admin entry with `vue`, `vue-i18n`, `element-plus` and `zod` marked external, so the form shares the admin's
+copies: the Element Plus form items then work with `<secret-input>`, the theme applies, and the admin reads the config
+schema with its own Zod. [`packages/example-extension`](../packages/example-extension) has a complete form
+(`assets/example-config-form.vue`), its registration (`assets/index.ts`), its build and its lint config.
+
+Lint the plugin's `.vue` files with the design system preset from `@fastybird/smart-panel-extension-sdk/eslint` (see
+the SDK README): the admin enforces the same rules on its own code.
 
 ## Extension Metadata
 

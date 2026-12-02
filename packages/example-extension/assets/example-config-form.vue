@@ -1,0 +1,218 @@
+<template>
+	<!-- Spec section 7: the host draws the identity row (with the Enabled switch) and saves; the plugin draws only its
+	     form sections. <plugin-form-section>, <secret-input> and <test-connection> are registered by the admin -->
+	<el-form
+		ref="formEl"
+		:model="model"
+		:rules="rules"
+		label-position="top"
+	>
+		<plugin-form-section
+			:title="t('exampleExtension.sections.connection.title')"
+			:description="t('exampleExtension.sections.connection.description')"
+		>
+			<!-- A plugin does not raise toasts (spec section 7): a failed save is reported in the form -->
+			<el-alert
+				v-if="saveError"
+				type="error"
+				:title="t('exampleExtension.messages.notSaved')"
+				:closable="false"
+				show-icon
+			/>
+
+			<el-form-item
+				:label="t('exampleExtension.fields.endpoint.label')"
+				prop="endpoint"
+			>
+				<el-input
+					v-model="model.endpoint"
+					:placeholder="t('exampleExtension.fields.endpoint.placeholder')"
+					name="endpoint"
+				/>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('exampleExtension.fields.apiToken.label')"
+				prop="apiToken"
+			>
+				<secret-input
+					ref="apiTokenInput"
+					v-model="model.apiToken"
+					:saved-hint="model.apiTokenConfigured ? '' : null"
+					:disabled="result === 'working'"
+					name="apiToken"
+					removable
+				/>
+				<div class="text-help">
+					{{ t('exampleExtension.fields.apiToken.help') }}
+				</div>
+			</el-form-item>
+
+			<test-connection :run="runConnectionTest" />
+		</plugin-form-section>
+	</el-form>
+</template>
+
+<script setup lang="ts">
+import { getCurrentInstance, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { ElAlert, ElForm, ElFormItem, ElInput, type FormInstance, type FormRules } from 'element-plus';
+
+import type {
+	AdminPluginConfigEditFormEmits,
+	AdminPluginConfigEditFormProps,
+	AdminPluginFormResult,
+	AdminSecretInputExpose,
+	AdminTestConnectionResult,
+} from '@fastybird/smart-panel-extension-sdk';
+
+import type { IExampleExtensionConfig } from './example-extension.types';
+
+defineOptions({
+	name: 'ExampleExtensionConfigForm',
+});
+
+const props = defineProps<AdminPluginConfigEditFormProps<IExampleExtensionConfig>>();
+
+const emit = defineEmits<AdminPluginConfigEditFormEmits>();
+
+const { t } = useI18n();
+
+// The admin's API client (openapi-fetch). An extension is built outside the admin, so it reads the client from the
+// app's global properties and calls the plugin's own routes by path
+type BackendClient = {
+	GET: (path: string) => Promise<{ data?: unknown; error?: unknown }>;
+	PATCH: (path: string, init: { params: { path: Record<string, string> }; body: unknown }) => Promise<{ data?: unknown; error?: unknown }>;
+};
+
+const backend = getCurrentInstance()?.appContext.config.globalProperties['backend'] as BackendClient;
+
+// The form edits the config object the host passes in: the host's Enabled switch writes `enabled` into the same
+// object. The API token is write-only: `undefined` keeps the stored one, a string replaces it, `null` removes it
+const model = reactive(props.config) as IExampleExtensionConfig & { apiToken?: string | null };
+
+let saved = structuredClone(toRaw(model));
+
+const formEl = ref<FormInstance | undefined>(undefined);
+const apiTokenInput = ref<AdminSecretInputExpose | null>(null);
+const result = ref<AdminPluginFormResult>('none');
+const saveError = ref<boolean>(false);
+
+let resultTimer: ReturnType<typeof setTimeout> | undefined;
+
+const rules = reactive<FormRules>({
+	endpoint: [{ type: 'url', message: t('exampleExtension.fields.endpoint.invalid'), trigger: 'blur' }],
+});
+
+const isChanged = (): boolean =>
+	model.enabled !== saved.enabled || (model.endpoint || null) !== (saved.endpoint || null) || model.apiToken !== undefined;
+
+const setResult = (value: AdminPluginFormResult): void => {
+	clearTimeout(resultTimer);
+
+	result.value = value;
+
+	emit('update:remote-form-result', value);
+
+	// The host re-enables Save once the result is back to `none`
+	if (value === 'ok' || value === 'error') {
+		resultTimer = setTimeout((): void => setResult('none'), 2000);
+	}
+};
+
+const save = async (): Promise<void> => {
+	if (!(await formEl.value?.validate().catch(() => false))) {
+		return;
+	}
+
+	saveError.value = false;
+	setResult('working');
+
+	// The update takes snake case and only what the form changes; leaving `api_token` out keeps the stored token
+	const { error } = await backend.PATCH('/modules/config/config/plugin/{plugin}', {
+		params: { path: { plugin: model.type } },
+		body: {
+			data: {
+				type: model.type,
+				enabled: model.enabled,
+				endpoint: model.endpoint || null,
+				...(model.apiToken !== undefined ? { api_token: model.apiToken } : {}),
+			},
+		},
+	});
+
+	if (error) {
+		saveError.value = true;
+		setResult('error');
+
+		return;
+	}
+
+	// The backend answers with `api_token_configured`, never the token; the host refreshes `config` from it
+	model.apiTokenConfigured = model.apiToken === undefined ? model.apiTokenConfigured : model.apiToken !== null;
+	delete model.apiToken;
+	apiTokenInput.value?.reset();
+
+	saved = structuredClone(toRaw(model));
+
+	emit('update:remote-form-changed', false);
+	setResult('ok');
+};
+
+const discard = (): void => {
+	saveError.value = false;
+	Object.assign(model, structuredClone(saved));
+	delete model.apiToken;
+	apiTokenInput.value?.reset();
+
+	formEl.value?.clearValidate();
+};
+
+// Not named `testConnection`: in <script setup> a binding with a component's camel-case name takes the place of that
+// globally registered component, so <test-connection> would render this function instead
+const runConnectionTest = async (): Promise<AdminTestConnectionResult> => {
+	// The extension's own backend route (`routePrefix` in package.json), served under /plugins
+	const { data, error } = await backend.GET('/plugins/example-extension/status');
+
+	if (error || !data) {
+		return { ok: false, message: t('exampleExtension.test.failed') };
+	}
+
+	return { ok: true, message: t('exampleExtension.test.ok') };
+};
+
+watch(
+	(): boolean => props.remoteFormSubmit === true,
+	(submit: boolean): void => {
+		if (submit) {
+			emit('update:remote-form-submit', false);
+
+			void save();
+		}
+	}
+);
+
+watch(
+	(): boolean => props.remoteFormReset === true,
+	(reset: boolean): void => {
+		if (reset) {
+			emit('update:remote-form-reset', false);
+
+			discard();
+		}
+	}
+);
+
+watch(
+	model,
+	(): void => {
+		emit('update:remote-form-changed', isChanged());
+	},
+	{ deep: true }
+);
+
+onBeforeUnmount((): void => {
+	clearTimeout(resultTimer);
+});
+</script>
