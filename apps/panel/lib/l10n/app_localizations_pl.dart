@@ -5423,6 +5423,10 @@ class AppLocalizationsPl extends AppLocalizations {
       'Potrwa to około minuty. Reszta domu działa dalej.';
 
   @override
+  String get system_all_in_one_restart_running_message =>
+      'Potrwa to około minuty. Panel pełni też funkcję bramy, więc do jego powrotu nie da się sterować domem.';
+
+  @override
   String get system_gateway_restart_running_message =>
       'Do powrotu bramy panel nie może sterować domem. Połączy się ponownie sam.';
 
@@ -5435,6 +5439,10 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get system_power_off_running_message =>
       'Ekran zgaśnie za kilka sekund. Reszta domu działa dalej.';
+
+  @override
+  String get system_all_in_one_power_off_running_message =>
+      'Ekran zgaśnie za kilka sekund. Panel pełni też funkcję bramy, więc nie da się sterować domem, dopóki nie zostanie ponownie włączony.';
 
   @override
   String get system_gateway_power_off_running_message =>

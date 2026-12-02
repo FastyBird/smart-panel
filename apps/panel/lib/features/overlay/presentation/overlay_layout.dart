@@ -79,6 +79,7 @@ class OverlayMetrics {
 	static const double actionGap = 6;
 	static const double actionPadding = 6;
 	static const double actionPaddingVertical = 4;
+	static const double rowPaddingVertical = 4;
 	static const double controlRadius = 8;
 	static const double rowGap = 4;
 	static const double rowPadding = 8;
@@ -333,10 +334,34 @@ class OverlayCardLayout extends StatelessWidget {
 									: scrollable,
 							if (actions.isNotEmpty) ...[
 								SizedBox(height: gap),
-								OverlayActionRow(
-									actions: actions,
-									sizeClass: resolvedClass,
-								),
+								// Stacked actions with large text can be taller than
+								// the card has room for. They keep at most half of
+								// it and scroll beyond that, so both they and the
+								// body stay in reach.
+								if (constraints.maxHeight.isFinite)
+									ConstrainedBox(
+										constraints: BoxConstraints(
+											maxHeight: math.max(
+												0.0,
+												(constraints.maxHeight -
+																4 * pagePadding -
+																2 * padding -
+																gap) /
+														2,
+											),
+										),
+										child: SingleChildScrollView(
+											child: OverlayActionRow(
+												actions: actions,
+												sizeClass: resolvedClass,
+											),
+										),
+									)
+								else
+									OverlayActionRow(
+										actions: actions,
+										sizeClass: resolvedClass,
+									),
 							],
 						],
 					),
@@ -506,9 +531,15 @@ class OverlayRowList extends StatelessWidget {
 			spacing: _s(OverlayMetrics.rowGap),
 			children: [
 				for (final row in visible)
+					// At least the design height; it grows with large system text.
 					Container(
-						height: _s(OverlayMetrics.rowFor(resolvedClass)),
-						padding: EdgeInsets.symmetric(horizontal: rowPadding),
+						constraints: BoxConstraints(
+							minHeight: _s(OverlayMetrics.rowFor(resolvedClass)),
+						),
+						padding: EdgeInsets.symmetric(
+							horizontal: rowPadding,
+							vertical: _s(OverlayMetrics.rowPaddingVertical),
+						),
 						decoration: BoxDecoration(
 							color: neutrals.fillLight,
 							borderRadius: BorderRadius.circular(
@@ -786,8 +817,9 @@ class OverlayBannerLayout extends StatelessWidget {
 				color: colors.fill,
 				child: SafeArea(
 					bottom: false,
-					child: SizedBox(
-						height: height,
+					// At least the design height; it grows with large system text.
+					child: ConstrainedBox(
+						constraints: BoxConstraints(minHeight: height),
 						child: Padding(
 							padding: EdgeInsets.symmetric(horizontal: 2 * pagePadding),
 							child: Row(
@@ -832,6 +864,7 @@ class OverlayBannerLayout extends StatelessWidget {
 														),
 														child: Center(
 															widthFactor: 1,
+															heightFactor: 1,
 															child: Text(
 																action.label(localizations),
 																maxLines: 1,

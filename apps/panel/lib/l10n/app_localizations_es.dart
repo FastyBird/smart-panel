@@ -5387,6 +5387,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Tarda alrededor de un minuto. El resto de la casa sigue funcionando.';
 
   @override
+  String get system_all_in_one_restart_running_message =>
+      'Tarda alrededor de un minuto. El panel también hace de pasarela, así que no se podrá controlar la casa hasta que vuelva.';
+
+  @override
   String get system_gateway_restart_running_message =>
       'El panel no puede controlar la casa hasta que vuelva la pasarela. Se volverá a conectar solo.';
 
@@ -5399,6 +5403,10 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get system_power_off_running_message =>
       'La pantalla se apagará en unos segundos. El resto de la casa sigue funcionando.';
+
+  @override
+  String get system_all_in_one_power_off_running_message =>
+      'La pantalla se apagará en unos segundos. El panel también hace de pasarela, así que no se podrá controlar la casa hasta que se vuelva a encender.';
 
   @override
   String get system_gateway_power_off_running_message =>

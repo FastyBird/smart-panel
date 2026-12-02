@@ -5328,6 +5328,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This takes about a minute. The rest of the house keeps working.';
 
   @override
+  String get system_all_in_one_restart_running_message =>
+      'This takes about a minute. The panel also runs the gateway, so the house can’t be controlled until it is back.';
+
+  @override
   String get system_gateway_restart_running_message =>
       'The panel can’t control the house until the gateway is back. It reconnects by itself.';
 
@@ -5341,6 +5345,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get system_power_off_running_message =>
       'The screen goes dark in a few seconds. The rest of the house keeps working.';
+
+  @override
+  String get system_all_in_one_power_off_running_message =>
+      'The screen goes dark in a few seconds. The panel also runs the gateway, so the house can’t be controlled until it is turned on again.';
 
   @override
   String get system_gateway_power_off_running_message =>

@@ -120,11 +120,15 @@ class _SuggestionToastState extends State<SuggestionToast>
 
 	/// The swipe already took the card off screen, and a dismissed
 	/// [Dismissible] must leave the tree before any rebuild, so it goes now
-	/// with no slide out.
+	/// with no slide out. A swipe that completes after the toast moved on to
+	/// another suggestion leaves that one shown: its new key already takes
+	/// the swiped card out of the tree.
 	void _onSwiped(String renderedId) {
 		final act = _canAct(renderedId);
 
-		setState(() => _displayedSuggestion = null);
+		if (_displayedSuggestion?.id == renderedId) {
+			setState(() => _displayedSuggestion = null);
+		}
 
 		if (act) _notificationService.dismissCurrent();
 	}

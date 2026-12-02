@@ -270,6 +270,66 @@ void main() {
     });
   });
 
+  test('a result for another action or device does not end a failure '
+      'card', () {
+    fakeAsync((async) {
+      provider.dispose();
+      provider = create();
+
+      bus.fire(FactoryResetInProgressEvent());
+      bus.fire(FactoryResetErrorEvent(retryable: true));
+
+      bus.fire(RebootDoneEvent(target: SystemActionTarget.gateway));
+      bus.fire(PowerOffErrorEvent(target: SystemActionTarget.gateway));
+      async.elapse(const Duration(seconds: 11));
+
+      expect(active(), isTrue);
+      expect(entry().title!(_l), 'The reset did not finish');
+      expect(actionLabels(), ['Close', 'Try again']);
+    });
+  });
+
+  test('a running screen whose result never comes gives the panel back '
+      'after runningTimeout', () {
+    fakeAsync((async) {
+      provider.dispose();
+      provider = create();
+
+      bus.fire(RebootErrorEvent(retryable: true));
+      entry().actions.last.onPressed!();
+      retryResult.complete(true);
+      // The action starts; its done or error event is then lost.
+      bus.fire(RebootInProgressEvent());
+
+      async.elapse(
+        SystemActionsOverlayProvider.runningTimeout - const Duration(seconds: 1),
+      );
+      expect(entry().title!(_l), 'Restarting the panel');
+
+      async.elapse(const Duration(seconds: 1));
+      expect(active(), isFalse);
+    });
+  });
+
+  test('an all-in-one panel says the gateway stops with it', () {
+    bus.fire(RebootInProgressEvent(target: SystemActionTarget.allInOne));
+    expect(entry().title!(_l), 'Restarting the panel');
+    expect(entry().message!(_l), contains('also runs the gateway'));
+    expect(entry().message!(_l), isNot(contains('keeps working')));
+
+    bus.fire(PowerOffInProgressEvent(target: SystemActionTarget.allInOne));
+    expect(entry().message!(_l), contains('also runs the gateway'));
+    expect(entry().message!(_l), isNot(contains('keeps working')));
+
+    // Its retry keeps the all-in-one copy.
+    bus.fire(PowerOffErrorEvent(
+      retryable: true,
+      target: SystemActionTarget.allInOne,
+    ));
+    entry().actions.last.onPressed!();
+    expect(entry().message!(_l), contains('also runs the gateway'));
+  });
+
   test('a retry that hears nothing gives the panel back after the timeout', () {
     fakeAsync((async) {
       provider.dispose();

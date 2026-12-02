@@ -111,9 +111,10 @@ void main() {
 
     expect(errors, hasLength(3));
     expect(errors.map(retryable), everyElement(isTrue));
+    // The panel is the gateway too, so the overlay says so.
     expect(
       [...started, ...errors].map(target),
-      everyElement(SystemActionTarget.panel),
+      everyElement(SystemActionTarget.allInOne),
     );
   });
 }

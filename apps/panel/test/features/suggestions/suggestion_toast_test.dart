@@ -351,6 +351,32 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a swipe that completes after the toast moved on keeps the '
+      'next suggestion shown', (tester) async {
+    await pump(tester);
+    service.enqueue(_Suggestion(), providerId: 'test');
+    await tester.pumpAndSettle();
+    service.enqueue(
+      _Suggestion(id: 'garage', title: 'The garage door is open'),
+      providerId: 'test',
+    );
+
+    final swiped = tester.widget<Dismissible>(find.byType(Dismissible));
+
+    // It times out and the queued one is stored before the rebuild; then
+    // the old card's swipe completes.
+    service.dismissCurrent(sendFeedback: false);
+    swiped.onDismissed!(DismissDirection.endToStart);
+    await tester.pumpAndSettle();
+
+    expect(provider.dismissed, isEmpty);
+    expect(service.current?.id, 'garage');
+    expect(find.text('The garage door is open'), findsOneWidget);
+
+    service.dismissCurrent(sendFeedback: false);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a leaving card lets taps through to the page under it', (
     tester,
   ) async {

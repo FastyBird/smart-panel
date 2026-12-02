@@ -5383,6 +5383,10 @@ class AppLocalizationsSk extends AppLocalizations {
       'Potrvá to asi minútu. Zvyšok domu ďalej funguje.';
 
   @override
+  String get system_all_in_one_restart_running_message =>
+      'Potrvá to asi minútu. Panel zároveň slúži ako brána, takže dom sa do jeho návratu nedá ovládať.';
+
+  @override
   String get system_gateway_restart_running_message =>
       'Kým sa brána nevráti, panel nemôže ovládať dom. Znova sa pripojí sám.';
 
@@ -5395,6 +5399,10 @@ class AppLocalizationsSk extends AppLocalizations {
   @override
   String get system_power_off_running_message =>
       'Obrazovka o pár sekúnd zhasne. Zvyšok domu ďalej funguje.';
+
+  @override
+  String get system_all_in_one_power_off_running_message =>
+      'Obrazovka o pár sekúnd zhasne. Panel zároveň slúži ako brána, takže dom sa nedá ovládať, kým ho znova nezapnete.';
 
   @override
   String get system_gateway_power_off_running_message =>

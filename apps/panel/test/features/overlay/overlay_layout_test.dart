@@ -489,6 +489,110 @@ void main() {
     });
   });
 
+  group('large system text', () {
+    void scaleText(WidgetTester tester, double scale) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    }
+
+    testWidgets('stacked actions on a short screen scroll and stay in reach', (
+      tester,
+    ) async {
+      scaleText(tester, 2.5);
+      var tapped = 0;
+
+      await _pump(
+        tester,
+        OverlayCardLayout(
+          title: 'Keine Verbindung zum Gateway möglich',
+          message: 'Die Verbindung zum Gateway ist fehlgeschlagen.',
+          icon: MdiIcons.lanDisconnect,
+          scheme: OverlayColorScheme.error,
+          actions: [
+            _action('Gateway-Einrichtung', primary: false),
+            _action('Erneut versuchen', onPressed: () => tapped++),
+          ],
+          fullScreen: true,
+          sizeClass: ScreenSizeClass.compact,
+        ),
+        size: const Size(240, 240),
+      );
+
+      expect(tester.takeException(), isNull);
+
+      final actions = find.ancestor(
+        of: find.byType(OverlayActionRow),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(actions, findsOneWidget);
+      expect(tester.getRect(actions).bottom, lessThanOrEqualTo(240));
+
+      await tester.ensureVisible(find.text('Erneut versuchen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Erneut versuchen'));
+      expect(tapped, 1);
+    });
+
+    testWidgets('alert rows grow with their text', (tester) async {
+      // 12 px labels at 4× are taller than the 36 px row.
+      scaleText(tester, 4);
+
+      await _pump(
+        tester,
+        OverlayCardLayout(
+          title: 'Smoke detected',
+          rows: _rows(2),
+          sizeClass: ScreenSizeClass.regular,
+        ),
+        size: const Size(640, 800),
+      );
+
+      expect(tester.takeException(), isNull);
+
+      final label = tester.getRect(find.text('Row 1'));
+      final row = tester.getRect(
+        find
+            .ancestor(of: find.text('Row 1'), matching: find.byType(Container))
+            .first,
+      );
+
+      // The label is laid out at its full scaled height, inside the row.
+      expect(label.height, greaterThanOrEqualTo(OverlayMetrics.rowLabel * 4));
+      expect(row.top, lessThanOrEqualTo(label.top));
+      expect(row.bottom, greaterThanOrEqualTo(label.bottom));
+    });
+
+    testWidgets('the banner grows with its text', (tester) async {
+      scaleText(tester, 3);
+
+      await _pump(
+        tester,
+        Align(
+          alignment: Alignment.topCenter,
+          child: OverlayBannerLayout(
+            title: 'Connection lost',
+            icon: MdiIcons.refresh,
+            sizeClass: ScreenSizeClass.compact,
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+
+      final text = tester.getSize(find.text('Connection lost')).height;
+      expect(
+        text,
+        greaterThanOrEqualTo(
+          OverlayMetrics.textFor(ScreenSizeClass.compact) * 3,
+        ),
+      );
+      expect(
+        tester.getSize(find.byType(OverlayBannerLayout)).height,
+        greaterThanOrEqualTo(text),
+      );
+    });
+  });
+
   group('OverlayBannerLayout', () {
     testWidgets('is 28, 32 and 40 high, white on the scheme fill', (
       tester,

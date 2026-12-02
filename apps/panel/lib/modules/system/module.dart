@@ -463,7 +463,7 @@ class SystemModuleService {
   /// names the gateway.
   void _handleSystemActionEvent(String event, Map<String, dynamic> payload) {
     SystemActionModel status = SystemActionModel.fromJson(payload);
-    final target = _isGatewayMode ? SystemActionTarget.gateway : SystemActionTarget.panel;
+    final target = _isGatewayMode ? SystemActionTarget.gateway : SystemActionTarget.allInOne;
 
     if (event == SystemModuleConstants.systemRebootEvent) {
       if (status.status == 'processing') {
@@ -526,9 +526,11 @@ class SystemModuleService {
 
   /// An action the gateway asked this display to run. Its local failure can
   /// be retried through [rebootDevice] and the rest only in gateway mode,
-  /// where they target this display.
+  /// where they target this display. In all-in-one mode the display is the
+  /// gateway too ([SystemActionTarget.allInOne]).
   void _handleDisplayActionEvent(String event, Map<String, dynamic> payload) {
     SystemActionModel status = SystemActionModel.fromJson(payload);
+    final target = _isGatewayMode ? SystemActionTarget.panel : SystemActionTarget.allInOne;
 
     if (event == SystemModuleConstants.displayRebootEvent) {
       if (status.status == 'processing') {
@@ -537,12 +539,12 @@ class SystemModuleService {
         }
 
         // The backend confirmed the reboot - execute it locally
-        _eventBus.fire(RebootInProgressEvent());
+        _eventBus.fire(RebootInProgressEvent(target: target));
 
         final platformActions = PlatformActionsService();
         platformActions.reboot().then((success) {
           if (!success) {
-            _eventBus.fire(RebootErrorEvent(retryable: _isGatewayMode));
+            _eventBus.fire(RebootErrorEvent(retryable: _isGatewayMode, target: target));
           }
         });
       }
@@ -553,12 +555,12 @@ class SystemModuleService {
         }
 
         // The backend confirmed the power off - execute it locally
-        _eventBus.fire(PowerOffInProgressEvent());
+        _eventBus.fire(PowerOffInProgressEvent(target: target));
 
         final platformActions = PlatformActionsService();
         platformActions.powerOff().then((success) {
           if (!success) {
-            _eventBus.fire(PowerOffErrorEvent(retryable: _isGatewayMode));
+            _eventBus.fire(PowerOffErrorEvent(retryable: _isGatewayMode, target: target));
           }
         });
       }
@@ -571,11 +573,11 @@ class SystemModuleService {
         }
 
         // Gateway initiated factory reset for this display
-        _eventBus.fire(FactoryResetInProgressEvent());
+        _eventBus.fire(FactoryResetInProgressEvent(target: target));
 
         // The DisplaysModuleService will handle the display deleted event
         // and trigger resetToDiscovery(). We just fire the UI event here.
-        _eventBus.fire(FactoryResetDoneEvent());
+        _eventBus.fire(FactoryResetDoneEvent(target: target));
 
         // Trigger reset to discovery state
         try {

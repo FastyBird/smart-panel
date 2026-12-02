@@ -9604,6 +9604,12 @@ abstract class AppLocalizations {
   /// **'This takes about a minute. The rest of the house keeps working.'**
   String get system_restart_running_message;
 
+  /// Full-screen line while an all-in-one panel, which also runs the gateway, restarts
+  ///
+  /// In en, this message translates to:
+  /// **'This takes about a minute. The panel also runs the gateway, so the house can’t be controlled until it is back.'**
+  String get system_all_in_one_restart_running_message;
+
   /// Full-screen line while the gateway restarts (gateway mode)
   ///
   /// In en, this message translates to:
@@ -9627,6 +9633,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The screen goes dark in a few seconds. The rest of the house keeps working.'**
   String get system_power_off_running_message;
+
+  /// Full-screen line while an all-in-one panel, which also runs the gateway, turns off
+  ///
+  /// In en, this message translates to:
+  /// **'The screen goes dark in a few seconds. The panel also runs the gateway, so the house can’t be controlled until it is turned on again.'**
+  String get system_all_in_one_power_off_running_message;
 
   /// Full-screen line while the gateway turns off (gateway mode)
   ///

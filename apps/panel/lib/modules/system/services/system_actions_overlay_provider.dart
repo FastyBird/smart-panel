@@ -36,7 +36,8 @@ class SystemActionOverlayIds {
 /// overlays"): a full screen with no actions while one runs, a card when a
 /// factory reset is done, and a card with Close and Try again when one
 /// fails. The running and done copy names the device the event acts on
-/// ([SystemActionTarget]): this panel, or in gateway mode the gateway.
+/// ([SystemActionTarget]): this panel, this panel that also runs the
+/// gateway, or in gateway mode the gateway.
 class SystemActionsOverlayProvider {
   final OverlayManager _overlayManager;
   final EventBus _eventBus;
@@ -53,19 +54,25 @@ class SystemActionsOverlayProvider {
   /// the panel back.
   static const Duration retryTimeout = Duration(seconds: 30);
 
+  /// How long any running screen waits for its done or error event. The
+  /// longest action (a factory reset) takes about two minutes; a lost
+  /// result must not keep a screen that cannot be closed up for good.
+  static const Duration runningTimeout = Duration(minutes: 5);
+
   /// Bumped on every event, so a retry that resolves after a newer event
   /// does not bring back its failed card.
   int _generation = 0;
 
-  /// The action whose running screen is up, until it is hidden or replaced
-  /// by its result. Done and error events for another action or device
-  /// leave it alone, so one cannot end another's screen.
-  ({SystemActionType type, SystemActionTarget target})? _running;
+  /// The action whose running screen or result card (failed, reset done)
+  /// is up, until it is hidden. Done and error events for another action or
+  /// device leave it alone, so one cannot end or replace another's screen.
+  ({SystemActionType type, SystemActionTarget target})? _shown;
 
   bool _isInitialized = false;
   bool _disposed = false;
   Timer? _hideTimer;
   Timer? _retryTimer;
+  Timer? _runningTimer;
 
   StreamSubscription? _rebootInProgressSub;
   StreamSubscription? _rebootDoneSub;
@@ -108,7 +115,11 @@ class SystemActionsOverlayProvider {
     });
     _rebootErrorSub = _eventBus.on<RebootErrorEvent>().listen((event) {
       if (!_matches(SystemActionType.reboot, event.target)) return;
-      _showFailed(SystemActionType.reboot, retryable: event.retryable);
+      _showFailed(
+        SystemActionType.reboot,
+        event.target,
+        retryable: event.retryable,
+      );
     });
 
     _powerOffInProgressSub =
@@ -121,7 +132,11 @@ class SystemActionsOverlayProvider {
     });
     _powerOffErrorSub = _eventBus.on<PowerOffErrorEvent>().listen((event) {
       if (!_matches(SystemActionType.powerOff, event.target)) return;
-      _showFailed(SystemActionType.powerOff, retryable: event.retryable);
+      _showFailed(
+        SystemActionType.powerOff,
+        event.target,
+        retryable: event.retryable,
+      );
     });
 
     _factoryResetInProgressSub =
@@ -136,17 +151,21 @@ class SystemActionsOverlayProvider {
     _factoryResetErrorSub =
         _eventBus.on<FactoryResetErrorEvent>().listen((event) {
       if (!_matches(SystemActionType.factoryReset, event.target)) return;
-      _showFailed(SystemActionType.factoryReset, retryable: event.retryable);
+      _showFailed(
+        SystemActionType.factoryReset,
+        event.target,
+        retryable: event.retryable,
+      );
     });
   }
 
   /// Whether a done or error event for [type] on [target] belongs to what is
-  /// on screen: no running screen, or the running screen of that action.
+  /// on screen: nothing, or the running screen or result card of that
+  /// action on that device.
   bool _matches(SystemActionType type, SystemActionTarget target) {
-    final running = _running;
+    final shown = _shown;
 
-    return running == null ||
-        (running.type == type && running.target == target);
+    return shown == null || (shown.type == type && shown.target == target);
   }
 
   /// Clean up listeners and unregister overlay.
@@ -172,6 +191,8 @@ class SystemActionsOverlayProvider {
     _hideTimer = null;
     _retryTimer?.cancel();
     _retryTimer = null;
+    _runningTimer?.cancel();
+    _runningTimer = null;
 
     _overlayManager.unregister(SystemActionOverlayIds.action);
   }
@@ -182,9 +203,18 @@ class SystemActionsOverlayProvider {
     _generation++;
     _hideTimer?.cancel();
     _hideTimer = null;
-    _running = (type: actionType, target: target);
+    _shown = (type: actionType, target: target);
+
+    // Gives the panel back when no result arrives (see runningTimeout).
+    final generation = _generation;
+    _runningTimer?.cancel();
+    _runningTimer = Timer(runningTimeout, () {
+      _runningTimer = null;
+      if (!_disposed && generation == _generation) _hideAction();
+    });
 
     final gateway = target == SystemActionTarget.gateway;
+    final allInOne = target == SystemActionTarget.allInOne;
     final (icon, scheme, spinning, title, message) = switch (actionType) {
       SystemActionType.reboot => (
         MdiIcons.refresh,
@@ -195,6 +225,8 @@ class SystemActionsOverlayProvider {
             : l.system_restart_running_title,
         (AppLocalizations l) => gateway
             ? l.system_gateway_restart_running_message
+            : allInOne
+            ? l.system_all_in_one_restart_running_message
             : l.system_restart_running_message,
       ),
       SystemActionType.powerOff => (
@@ -206,6 +238,8 @@ class SystemActionsOverlayProvider {
             : l.system_power_off_running_title,
         (AppLocalizations l) => gateway
             ? l.system_gateway_power_off_running_message
+            : allInOne
+            ? l.system_all_in_one_power_off_running_message
             : l.system_power_off_running_message,
       ),
       SystemActionType.factoryReset => (
@@ -240,7 +274,8 @@ class SystemActionsOverlayProvider {
     if (_disposed) return;
 
     _generation++;
-    _running = null;
+    _runningTimer?.cancel();
+    _shown = (type: SystemActionType.factoryReset, target: target);
 
     final gateway = target == SystemActionTarget.gateway;
 
@@ -273,7 +308,11 @@ class SystemActionsOverlayProvider {
   /// came from an action [onRetry] would not repeat (in gateway mode, the
   /// gateway's own restart), so it offers only Close. The card stays until
   /// the user closes it or a new event arrives.
-  void _showFailed(SystemActionType actionType, {required bool retryable}) {
+  void _showFailed(
+    SystemActionType actionType,
+    SystemActionTarget target, {
+    required bool retryable,
+  }) {
     if (_disposed) return;
 
     final canRetry = retryable && onRetry != null;
@@ -281,7 +320,8 @@ class SystemActionsOverlayProvider {
     _generation++;
     _hideTimer?.cancel();
     _hideTimer = null;
-    _running = null;
+    _runningTimer?.cancel();
+    _shown = (type: actionType, target: target);
 
     final (title, message) = switch (actionType) {
       SystemActionType.reboot => (
@@ -318,13 +358,18 @@ class SystemActionsOverlayProvider {
         if (canRetry)
           OverlayAction(
             label: (l) => l.overlay_try_again,
-            onPressed: () => _retry(actionType),
+            onPressed: () => _retry(actionType, target),
           ),
       ],
     );
   }
 
-  Future<void> _retry(SystemActionType actionType) async {
+  /// [target] is the failed card's device: this panel, alone or also
+  /// running the gateway. A retry never targets a separate gateway.
+  Future<void> _retry(
+    SystemActionType actionType,
+    SystemActionTarget target,
+  ) async {
     final retry = onRetry;
     if (_disposed || retry == null) return;
 
@@ -333,7 +378,7 @@ class SystemActionsOverlayProvider {
     // in-progress event comes separately, and the panel must not be
     // usable meanwhile. Showing bumps the generation; a newer event (in
     // progress, done, failed) bumps it again and replaces this screen.
-    _showAction(actionType, SystemActionTarget.panel);
+    _showAction(actionType, target);
     final generation = _generation;
 
     // With no event and no answer by retryTimeout, the panel is given back.
@@ -357,7 +402,7 @@ class SystemActionsOverlayProvider {
     // An event since the tap has its own overlay. The retry went through
     // onRetry, so it stays retryable.
     if (!started && generation == _generation) {
-      _showFailed(actionType, retryable: true);
+      _showFailed(actionType, target, retryable: true);
     }
   }
 
@@ -373,14 +418,15 @@ class SystemActionsOverlayProvider {
 
     if (delay == Duration.zero) {
       _hideTimer = null;
-      _running = null;
+      _runningTimer?.cancel();
+      _shown = null;
       _overlayManager.hide(SystemActionOverlayIds.action);
     } else {
       _hideTimer = Timer(delay, () {
         if (_disposed) return;
 
         _hideTimer = null;
-        _running = null;
+        _shown = null;
         _overlayManager.hide(SystemActionOverlayIds.action);
       });
     }
