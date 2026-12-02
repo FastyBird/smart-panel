@@ -78,7 +78,7 @@
     "typescript-eslint": "^8.33.1"
   },
   "engines": {
-    "node": ">=20",
+    "node": ">=20.19",
     "npm": ">=10"
   }
 }
