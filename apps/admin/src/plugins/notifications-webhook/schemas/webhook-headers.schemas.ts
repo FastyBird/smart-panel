@@ -15,7 +15,7 @@ const FORBIDDEN_HEADER_VALUE_PATTERN = /[\0\r\n]/;
 
 /**
  * The `headers` secret travels through the admin as raw JSON text - the only shape a
- * `ConfigSecretInput` textarea can hold - and is parsed back into an object only at the
+ * `SecretInput` textarea can hold - and is parsed back into an object only at the
  * wire boundary, right before the update request is sent. See `store/config.store.schemas.ts`.
  * Every key must be a legal HTTP header field name and every value a string clear of the
  * bytes `fetch()` rejects in a header value.

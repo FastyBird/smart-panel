@@ -14,7 +14,7 @@ export const CloudflareTunnelConfigEditFormSchema = ConfigPluginEditFormSchema.e
 		z.string().nullable(),
 	),
 	protocol: z.nativeEnum(RemoteAccessCloudflareTunnelPluginProtocol),
-	// Absent/blank keeps the stored token, same input mechanism (`ConfigSecretInput`) as
+	// Absent/blank keeps the stored token, same input mechanism (`SecretInput`) as
 	// `WebhookConfigEditFormSchema.url` - but unlike an optional webhook URL, a tunnel cannot run
 	// without a token at all, so `superRefine` below never accepts an explicit `null` as a valid
 	// "remove it" gesture the way the webhook field does; clearing the token entirely is only
