@@ -101,25 +101,10 @@ export const fbShortcuts: Record<string, string> = {
 	'tile-grid': 'grid gap-4 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]',
 };
 
-// Classes to migrate. The aliases above keep them working until every file is updated.
-export const DEPRECATED_CLASSES: Record<string, string> = {
-	'bg-brand-primary': 'bg-brand',
-	'fill-brand-primary': 'fill-brand',
-	'bg-menu-background': 'bg-[var(--fb-sidebar-bg)]',
-	'text-gray-900': 'text-default',
-	'text-gray-700': 'text-regular',
-	'text-gray-500': 'text-secondary',
-	'text-gray-400': 'text-muted',
-	'bg-gray-50': 'bg-fill-light',
-	'bg-gray-100': 'bg-fill',
-	'border-gray-200': 'border-light',
-	'border-gray-300': 'border-default',
-	'bg-primary/10': 'bg-primary-soft',
-	'bg-primary/5': 'bg-primary-soft', // 11 uses: Buddy setup wizard, onboarding Integrations step
-	'border-primary/20': 'border-primary-soft',
-};
+// Classes to migrate. The aliases above keep them working until every file is updated; the list of them and their
+// replacements is DEPRECATED_CLASSES in the extension SDK (packages/extension-sdk/src/eslint/deprecated-classes.ts).
 
-// Lint (eslint/design-system.ts, configured in eslint.config.ts), error level once a folder is migrated:
+// Lint (packages/extension-sdk/src/eslint/design-system.ts, configured in eslint.config.ts), error level once a folder is migrated:
 //   - hex colours and gray-* utilities in .vue files
 //   - opacity modifiers on theme colours: /\b(bg|text|border|fill)-(primary|success|warning|danger|info|brand)\/\d+/
 //   - text-primary used for body text (it is the blue utility; main text is text-default)

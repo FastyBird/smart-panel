@@ -103,6 +103,7 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@fastybird/smart-panel-extension-sdk": "workspace:*",
     "@intlify/unplugin-vue-i18n": "^11.0.0",
     "@playwright/test": "^1.58.2",
     "@trivago/prettier-plugin-sort-imports": "^6.0.2",
