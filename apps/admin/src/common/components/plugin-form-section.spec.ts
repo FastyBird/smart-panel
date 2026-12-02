@@ -158,4 +158,64 @@ describe('PluginFormSection.vue', () => {
 
 		wrapper.unmount();
 	});
+
+	it('opens again on the next failed validation after the user closed it with an error still shown', async () => {
+		const wrapper = mount(PluginFormSection, {
+			props: { title: 'Advanced', advanced: true },
+			slots: { default: '<div class="el-form-item" data-test-id="item"><input /></div>' },
+			attachTo: document.body,
+		});
+
+		const toggle = () => wrapper.get('[data-test-id="plugin-form-section-toggle"]');
+		const item = wrapper.get('[data-test-id="item"]').element;
+
+		// Element Plus passes every validation run through is-validating before it settles on is-error
+		const failValidation = async (): Promise<void> => {
+			item.classList.remove('is-error');
+			item.classList.add('is-validating');
+			await flushPromises();
+			item.classList.remove('is-validating');
+			item.classList.add('is-error');
+			await flushPromises();
+		};
+
+		await failValidation();
+
+		expect(toggle().attributes('aria-expanded')).toBe('true');
+
+		await toggle().trigger('click');
+
+		expect(toggle().attributes('aria-expanded')).toBe('false');
+
+		await failValidation();
+
+		expect(toggle().attributes('aria-expanded')).toBe('true');
+
+		wrapper.unmount();
+	});
+
+	it('opens again for a field that fails after the user closed the section on another error', async () => {
+		const wrapper = mount(PluginFormSection, {
+			props: { title: 'Advanced', advanced: true },
+			slots: {
+				default: '<div class="el-form-item" data-test-id="first"><input /></div><div class="el-form-item" data-test-id="second"><input /></div>',
+			},
+			attachTo: document.body,
+		});
+
+		const toggle = () => wrapper.get('[data-test-id="plugin-form-section-toggle"]');
+
+		wrapper.get('[data-test-id="first"]').element.classList.add('is-error');
+		await flushPromises();
+		await toggle().trigger('click');
+
+		expect(toggle().attributes('aria-expanded')).toBe('false');
+
+		wrapper.get('[data-test-id="second"]').element.classList.add('is-error');
+		await flushPromises();
+
+		expect(toggle().attributes('aria-expanded')).toBe('true');
+
+		wrapper.unmount();
+	});
 });

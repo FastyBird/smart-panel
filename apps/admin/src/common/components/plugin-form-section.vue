@@ -114,22 +114,33 @@ const toggle = (): void => {
 const bodyEl = ref<HTMLElement | null>(null);
 
 let observer: MutationObserver | null = null;
-let hadError = false;
 
-// A collapsed section keeps its fields mounted, so the form still validates them. When one of them fails, the section
-// opens to show the message; once open, closing it again is left to the user
-const revealErrors = (): void => {
-	const hasError = (bodyEl.value?.querySelector('.el-form-item.is-error') ?? null) !== null;
+const isFailedItem = (node: Node): boolean => node instanceof Element && node.matches('.el-form-item.is-error');
 
-	if (hasError && !hadError && !isExpanded.value) {
-		if (props.expanded === undefined) {
-			localExpanded.value = true;
-		}
-
-		emit('update:expanded', true);
+// An item fails anew when its class gains is-error: every validation run passes through is-validating first, so a field
+// that fails again on the next save counts too, not only the first error in the section
+const failedAnew = (record: MutationRecord): boolean => {
+	if (record.type === 'attributes') {
+		return isFailedItem(record.target) && !(record.oldValue ?? '').split(/\s+/).includes('is-error');
 	}
 
-	hadError = hasError;
+	return Array.from(record.addedNodes).some(
+		(node: Node): boolean => isFailedItem(node) || (node instanceof Element && node.querySelector('.el-form-item.is-error') !== null)
+	);
+};
+
+// A collapsed section keeps its fields mounted, so the form still validates them. When one of them fails, the section
+// opens to show the message; closing it again is left to the user until the next failed validation
+const revealErrors = (records: MutationRecord[]): void => {
+	if (isExpanded.value || !records.some(failedAnew)) {
+		return;
+	}
+
+	if (props.expanded === undefined) {
+		localExpanded.value = true;
+	}
+
+	emit('update:expanded', true);
 };
 
 onMounted((): void => {
@@ -138,7 +149,7 @@ onMounted((): void => {
 	}
 
 	observer = new MutationObserver(revealErrors);
-	observer.observe(bodyEl.value, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+	observer.observe(bodyEl.value, { subtree: true, childList: true, attributes: true, attributeOldValue: true, attributeFilter: ['class'] });
 });
 
 onBeforeUnmount((): void => {
