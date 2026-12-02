@@ -350,7 +350,7 @@ the plugin's own config form.
 A channel's credential (a webhook URL, a bot token) is declared through `secretFields` on the
 plugin's config mapping registration, the same mechanism every plugin credential uses - see
 `docs/config-secrets.md` for the write-only update semantics, the `*_configured` sibling
-field, and the `ConfigSecretInput` admin component. Add a row for every new channel secret to
+field, and the shared `secret-input` admin component. Add a row for every new channel secret to
 both secret regression tables: `apps/admin/src/plugins/config-secrets.spec.ts` and
 `apps/backend/src/plugins/plugin-secret-removal.spec.ts`.
 

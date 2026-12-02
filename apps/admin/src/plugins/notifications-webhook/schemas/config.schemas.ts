@@ -14,7 +14,7 @@ export const WebhookConfigEditFormSchema = ConfigPluginEditFormSchema.extend({
 	// there is anything to remove; the update request schema drops it again.
 	urlConfigured: z.boolean().optional(),
 	// Same absent/blank/null contract as `url`, but the value is raw JSON text - the only shape
-	// a `ConfigSecretInput` textarea can hold - parsed into an object at the wire boundary.
+	// a `SecretInput` textarea can hold - parsed into an object at the wire boundary.
 	headers: z.string().nullable().optional(),
 	headersConfigured: z.boolean().optional(),
 	minSeverity: z.enum(['info', 'warning', 'error', 'critical']),

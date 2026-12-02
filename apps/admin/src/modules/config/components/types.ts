@@ -2,4 +2,3 @@
 export * from './config-identity.types';
 export * from './config-list.types';
 export * from './config-pluign.types';
-export * from './config-secret-input.types';
