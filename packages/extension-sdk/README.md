@@ -282,16 +282,20 @@ section 3). The SDK ships the same ESLint rules the admin itself uses:
 ```js
 // eslint.config.mjs
 import pluginVue from 'eslint-plugin-vue';
+import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
 import { designSystemConfigs } from '@fastybird/smart-panel-extension-sdk/eslint';
 
-export default [
-	...pluginVue.configs['flat/recommended'],
+export default defineConfigWithVueTs(
+	pluginVue.configs['flat/recommended'],
+	vueTsConfigs.recommended, // parses <script lang="ts"> and TypeScript in template expressions
 	...designSystemConfigs(), // every rule at error level for **/*.vue
-];
+);
 ```
 
 `designSystemConfigs({ files, level })` narrows the files or lowers the severity. The rules read Vue templates, so
-the config needs `eslint-plugin-vue` (or another setup that parses `.vue` files with `vue-eslint-parser`), ESLint 9.10
+the config needs `eslint-plugin-vue` (or another setup that parses `.vue` files with `vue-eslint-parser`). A plugin
+written in TypeScript also needs a TypeScript parser for its `<script lang="ts">` blocks:
+`@vue/eslint-config-typescript`, as above, is the setup the admin itself uses. The preset also needs ESLint 9.10
 or later (the first release that ships its own type definitions), and Node.js 20.19+ or 22.12+ (the preset loads
 `@unocss/core`, an ES module, from CommonJS, which Node 21 and Node 22.0–22.11 refuse without a flag).
 
