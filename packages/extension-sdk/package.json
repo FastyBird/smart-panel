@@ -55,7 +55,7 @@
   },
   "peerDependencies": {
     "@nestjs/common": "^11.1.3",
-    "eslint": ">=9"
+    "eslint": ">=9.10"
   },
   "peerDependenciesMeta": {
     "eslint": {
@@ -78,7 +78,7 @@
     "typescript-eslint": "^8.33.1"
   },
   "engines": {
-    "node": ">=20.19",
+    "node": "^20.19.0 || >=22.12.0",
     "npm": ">=10"
   }
 }

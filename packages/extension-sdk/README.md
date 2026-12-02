@@ -291,8 +291,9 @@ export default [
 ```
 
 `designSystemConfigs({ files, level })` narrows the files or lowers the severity. The rules read Vue templates, so
-the config needs `eslint-plugin-vue` (or another setup that parses `.vue` files with `vue-eslint-parser`), ESLint 9
-or later, and Node.js 20.19 or later (the preset loads `@unocss/core`, an ES module, from CommonJS).
+the config needs `eslint-plugin-vue` (or another setup that parses `.vue` files with `vue-eslint-parser`), ESLint 9.10
+or later (the first release that ships its own type definitions), and Node.js 20.19+ or 22.12+ (the preset loads
+`@unocss/core`, an ES module, from CommonJS, which Node 21 and Node 22.0–22.11 refuse without a flag).
 
 | Rule | Reports |
 | --- | --- |
