@@ -3,11 +3,10 @@
 import pluginImport from 'eslint-plugin-import';
 import pluginVue from 'eslint-plugin-vue';
 
+import { designSystemPlugin, designSystemRuleLevels } from '@fastybird/smart-panel-extension-sdk/eslint';
 import pluginVitest from '@vitest/eslint-plugin';
 import skipFormatting from '@vue/eslint-config-prettier/skip-formatting';
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
-
-import { designSystemPlugin, designSystemRuleLevels } from './eslint/design-system';
 
 // ✅ Import ESLint Import Plugin
 
@@ -17,7 +16,8 @@ import { designSystemPlugin, designSystemRuleLevels } from './eslint/design-syst
 // More info at https://github.com/vuejs/eslint-config-typescript/#advanced-setup
 
 /*
- * Design system rules (docs/admin-ui-design-spec.md, section 3). They warn everywhere during the
+ * Design system rules (docs/admin-ui-design-spec.md, section 3), shipped to plugin authors in the extension SDK
+ * (`@fastybird/smart-panel-extension-sdk/eslint`). They warn everywhere during the
  * migration. When a task moves a folder onto the design system, it adds the folder here and the
  * rules become errors for it, for example 'src/modules/devices' or 'src/plugins/devices-*'.
  */

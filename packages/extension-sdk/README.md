@@ -273,6 +273,42 @@ const payload: ReportInputOccurrencePayload = {
 
 ---
 
+## 🎨 Admin Design System Lint
+
+An admin plugin's Vue files follow the admin design system
+([`docs/admin-ui-design-spec.md`](https://github.com/FastyBird/smart-panel/blob/main/docs/admin-ui-design-spec.md),
+section 3). The SDK ships the same ESLint rules the admin itself uses:
+
+```js
+// eslint.config.mjs
+import pluginVue from 'eslint-plugin-vue';
+import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
+import { designSystemConfigs } from '@fastybird/smart-panel-extension-sdk/eslint';
+
+export default defineConfigWithVueTs(
+	pluginVue.configs['flat/recommended'],
+	vueTsConfigs.recommended, // parses <script lang="ts"> and TypeScript in template expressions
+	...designSystemConfigs(), // every rule at error level for **/*.vue
+);
+```
+
+`designSystemConfigs({ files, level })` narrows the files or lowers the severity. The rules read Vue templates, so
+the config needs `eslint-plugin-vue` (or another setup that parses `.vue` files with `vue-eslint-parser`). A plugin
+written in TypeScript also needs a TypeScript parser for its `<script lang="ts">` blocks:
+`@vue/eslint-config-typescript`, as above, is the setup the admin itself uses. The preset also needs ESLint 9.10
+or later (the first release that ships its own type definitions), and Node.js 20.19+ or 22.12+ (the preset loads
+`@unocss/core`, an ES module, from CommonJS, which Node 21 and Node 22.0–22.11 refuse without a flag).
+
+| Rule | Reports |
+| --- | --- |
+| `fb-design/no-hex-colors` | hex colours anywhere in a `.vue` file |
+| `fb-design/no-gray-utilities` | `gray-*` utilities |
+| `fb-design/no-theme-opacity` | opacity modifiers on theme colours (`bg-primary/10`) |
+| `fb-design/no-primary-body-text` | `text-primary` on body text |
+| `fb-design/no-card-shadow` | `shadow="hover"` or `shadow="always"` on `el-card` |
+| `fb-design/no-deprecated-classes` | old theme classes, with their replacement (`DEPRECATED_CLASSES`) |
+| `fb-design/no-legacy-breakpoints` | `md:`, `lg:` and `xl:` instead of `tp:`, `tl:`, `dt:` and `wd:` |
+
 ## ⚙️ Building & Publishing
 
 Extensions should be built to either **CJS** or **ESM** format — both are supported by the backend discovery system.

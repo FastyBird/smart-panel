@@ -140,12 +140,15 @@ and adds shortcuts for the semantic tokens, so utilities follow dark mode. The m
 | `bg-primary/5`, `bg-primary/10`, `border-primary/20` | `bg-primary-soft`, `border-primary-soft` |
 | `md:`, `lg:`, `xl:` in layout rules | `tp:`, `tl:`, `dt:`, `wd:` (section 6) |
 
-`DEPRECATED_CLASSES` in `uno.theme.ts` is the full migration map. Opacity modifiers on theme colours
+`DEPRECATED_CLASSES` in the extension SDK
+([`deprecated-classes.ts`](../packages/extension-sdk/src/eslint/deprecated-classes.ts)) is the full migration map;
+`uno.theme.ts` keeps the old classes working as aliases. Opacity modifiers on theme colours
 (`bg-primary/10`) do not work, because the colours are CSS variables: UnoCSS renders them solid. Use the `*-soft`
 shortcuts.
 
-Enforced in CI by the local ESLint plugin [`apps/admin/eslint/design-system.ts`](../apps/admin/eslint/design-system.ts)
-(rule names in brackets). The rules warn during the migration. A folder that has been migrated is added to
+Enforced in CI by the ESLint plugin in the extension SDK
+([`design-system.ts`](../packages/extension-sdk/src/eslint/design-system.ts), exported as
+`@fastybird/smart-panel-extension-sdk/eslint`; rule names in brackets). The rules warn during the migration. A folder that has been migrated is added to
 `DESIGN_SYSTEM_MIGRATED_FOLDERS` in `apps/admin/eslint.config.ts`, which turns them into errors there;
 `DESIGN_SYSTEM_EXCEPTIONS` lists the temporary allow-list entries.
 
@@ -157,7 +160,8 @@ Enforced in CI by the local ESLint plugin [`apps/admin/eslint/design-system.ts`]
 4. No `shadow="hover"` or `shadow="always"` on `el-card` (`no-card-shadow`); `shadow="never"` is the global default.
 5. No keys of `DEPRECATED_CLASSES` (`no-deprecated-classes`, which names the replacement), and no `md:`, `lg:` or
    `xl:` in class names (`no-legacy-breakpoints`).
-6. The same checks in the plugin template repository, so third-party plugins inherit them (AR-27).
+6. The same checks for third-party plugins: they add `designSystemConfigs()` from
+   `@fastybird/smart-panel-extension-sdk/eslint` to their ESLint config, so they inherit every rule at error level.
 
 ## 4. Shared components
 

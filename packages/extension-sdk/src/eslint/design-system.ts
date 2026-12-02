@@ -1,14 +1,16 @@
 /*
- * Design system lint rules for the admin (docs/admin-ui-design-spec.md, section 3).
+ * Design system lint rules for the admin and its plugins (docs/admin-ui-design-spec.md, section 3).
  *
  * The rules read the classes of Vue templates (static `class` and `*-class` attributes, and the string
  * literals and object keys of their bound `:class` expressions) and, for hex colours, the whole `.vue` file.
- * `eslint.config.ts` decides where they warn and where they are errors.
+ * The admin's `eslint.config.ts` decides where they warn and where they are errors; a plugin uses the
+ * `designSystemConfigs` preset from `index.ts`.
  */
 import type { AST, Rule } from 'eslint';
-import { expandVariantGroup } from 'unocss';
 
-import { DEPRECATED_CLASSES } from '../uno.theme';
+import { expandVariantGroup } from '@unocss/core';
+
+import { DEPRECATED_CLASSES } from './deprecated-classes';
 
 type TemplateNode = { type: string; range: [number, number]; loc: AST.SourceLocation } & Record<string, unknown>;
 
@@ -18,7 +20,10 @@ interface IClassToken {
 }
 
 interface IParserServices {
-	defineTemplateBodyVisitor?: (templateVisitor: Record<string, (node: TemplateNode) => void>, scriptVisitor?: Rule.RuleListener) => Rule.RuleListener;
+	defineTemplateBodyVisitor?: (
+		templateVisitor: Record<string, (node: TemplateNode) => void>,
+		scriptVisitor?: Rule.RuleListener,
+	) => Rule.RuleListener;
 	getDocumentFragment?: () => IDocumentFragment | null;
 }
 
@@ -154,7 +159,12 @@ const collectExpressionClasses = (node: unknown, found: IClassToken[], owner: Te
  * node, or to null when its value is statically falsy (`false`, `null`, `0`, `''`), so a later property
  * overrides an earlier one. Computed keys are runtime names and their classes are collected directly.
  */
-const resolveObjectKeys = (object: TemplateNode, keys: Map<string, TemplateNode | null>, found: IClassToken[], owner: TemplateNode): void => {
+const resolveObjectKeys = (
+	object: TemplateNode,
+	keys: Map<string, TemplateNode | null>,
+	found: IClassToken[],
+	owner: TemplateNode,
+): void => {
 	for (const property of object.properties as TemplateNode[]) {
 		if (property.type === 'SpreadElement') {
 			// Object spread copies own keys: an object literal's keys are classes, but an array or a string
@@ -171,7 +181,8 @@ const resolveObjectKeys = (object: TemplateNode, keys: Map<string, TemplateNode 
 		const key = property.key as TemplateNode;
 		const value = unwrapTypeScript((property.value as TemplateNode | undefined) ?? null);
 
-		const name = property.computed === true ? staticComputedName(key) : key.type === 'Identifier' ? key.name : key.value;
+		const name =
+			property.computed === true ? staticComputedName(key) : key.type === 'Identifier' ? key.name : key.value;
 
 		if (property.computed === true && name === null) {
 			// A runtime computed key becomes a property name by string coercion, so it is read as a string,
@@ -196,7 +207,11 @@ const resolveObjectKeys = (object: TemplateNode, keys: Map<string, TemplateNode 
 const unwrapTypeScript = (node: TemplateNode | null): TemplateNode | null => {
 	let current = node;
 
-	while (current?.type === 'TSAsExpression' || current?.type === 'TSSatisfiesExpression' || current?.type === 'TSNonNullExpression') {
+	while (
+		current?.type === 'TSAsExpression' ||
+		current?.type === 'TSSatisfiesExpression' ||
+		current?.type === 'TSNonNullExpression'
+	) {
 		current = current.expression as TemplateNode;
 	}
 
@@ -205,7 +220,7 @@ const unwrapTypeScript = (node: TemplateNode | null): TemplateNode | null => {
 
 /** The name of a computed key known at lint time (`['text-primary']`, `['text-' + 'primary']`, `[['a', 'b']]`), or null */
 const staticComputedName = (wrapped: TemplateNode): string | null => {
-	const key = unwrapTypeScript(wrapped) as TemplateNode;
+	const key = unwrapTypeScript(wrapped);
 
 	if (key.type === 'Literal' && (typeof key.value === 'string' || typeof key.value === 'number')) {
 		return String(key.value);
@@ -219,7 +234,9 @@ const staticComputedName = (wrapped: TemplateNode): string | null => {
 		// `['text-' + 'primary']`, `` [`text-${'primary'}`] ``: known when every part is static text
 		const parts = concatenationParts(key);
 
-		return parts.every((part) => 'text' in part) ? parts.map((part) => ('text' in part ? part.text : '')).join('') : null;
+		return parts.every((part) => 'text' in part)
+			? parts.map((part) => ('text' in part ? part.text : '')).join('')
+			: null;
 	}
 
 	return null;
@@ -230,7 +247,7 @@ const staticArrayText = (node: TemplateNode): string | null => {
 	const elements = node.elements as (TemplateNode | null)[];
 
 	return elements.every((element) => element?.type === 'Literal' && typeof element.value === 'string')
-		? (elements as TemplateNode[]).map((element) => element.value as string).join(',')
+		? elements.map((element) => element.value as string).join(',')
 		: null;
 };
 
@@ -389,7 +406,8 @@ const collectConcatenation = (node: TemplateNode, found: IClassToken[], owner: T
 	});
 };
 
-const isClassAttributeName = (name: string): boolean => name === 'class' || name.endsWith('-class') || name.endsWith('Class');
+const isClassAttributeName = (name: string): boolean =>
+	name === 'class' || name.endsWith('-class') || name.endsWith('Class');
 
 /** Classes of one template attribute, static or bound */
 const attributeClasses = (attribute: TemplateNode): IClassToken[] => {
@@ -398,7 +416,11 @@ const attributeClasses = (attribute: TemplateNode): IClassToken[] => {
 	if (attribute.directive === true) {
 		const key = attribute.key as { name?: { name?: string }; argument?: { type: string; name?: string } | null };
 
-		if (key.name?.name !== 'bind' || key.argument?.type !== 'VIdentifier' || !isClassAttributeName(key.argument.name ?? '')) {
+		if (
+			key.name?.name !== 'bind' ||
+			key.argument?.type !== 'VIdentifier' ||
+			!isClassAttributeName(key.argument.name ?? '')
+		) {
 			return found;
 		}
 
@@ -421,7 +443,10 @@ const attributeClasses = (attribute: TemplateNode): IClassToken[] => {
 	return found;
 };
 
-const templateVisitor = (context: Rule.RuleContext, visitor: Record<string, (node: TemplateNode) => void>): Rule.RuleListener => {
+const templateVisitor = (
+	context: Rule.RuleContext,
+	visitor: Record<string, (node: TemplateNode) => void>,
+): Rule.RuleListener => {
 	const services = context.sourceCode.parserServices as IParserServices | undefined;
 
 	if (typeof services?.defineTemplateBodyVisitor !== 'function') {
@@ -435,11 +460,14 @@ const templateVisitor = (context: Rule.RuleContext, visitor: Record<string, (nod
 const classRule = (
 	description: string,
 	messages: Record<string, string>,
-	check: (token: string) => { messageId: string; data?: Record<string, string> } | null
+	check: (token: string) => { messageId: string; data?: Record<string, string> } | null,
 ): Rule.RuleModule => ({
 	meta: {
 		type: 'suggestion',
-		docs: { description, url: 'https://github.com/FastyBird/smart-panel/blob/main/docs/admin-ui-design-spec.md#3-unocss-and-lint' },
+		docs: {
+			description,
+			url: 'https://github.com/FastyBird/smart-panel/blob/main/docs/admin-ui-design-spec.md#3-unocss-and-lint',
+		},
 		schema: [],
 		messages,
 	},
@@ -459,15 +487,23 @@ const classRule = (
 
 const noGrayUtilities = classRule(
 	'Disallow gray-* utilities; use the theme text, fill and border shortcuts',
-	{ gray: '`{{token}}` uses the gray palette. Use a theme shortcut such as text-default, text-secondary, bg-fill or border-light.' },
+	{
+		gray: '`{{token}}` uses the gray palette. Use a theme shortcut such as text-default, text-secondary, bg-fill or border-light.',
+	},
 	// Classes with an exact replacement are reported by no-deprecated-classes instead
-	(token) => (GRAY_UTILITY.test(token) && !Object.hasOwn(DEPRECATED_CLASSES, bareClass(token)) ? { messageId: 'gray' } : null)
+	(token) =>
+		GRAY_UTILITY.test(token) && !Object.prototype.hasOwnProperty.call(DEPRECATED_CLASSES, bareClass(token))
+			? { messageId: 'gray' }
+			: null,
 );
 
 const noThemeOpacity = classRule(
 	'Disallow opacity modifiers on theme colours; they render solid',
-	{ opacity: '`{{token}}` renders solid: theme colours are CSS variables. Use a *-soft shortcut such as bg-primary-soft.' },
-	(token) => (THEME_OPACITY.test(token) ? { messageId: 'opacity' } : null)
+	{
+		opacity:
+			'`{{token}}` renders solid: theme colours are CSS variables. Use a *-soft shortcut such as bg-primary-soft.',
+	},
+	(token) => (THEME_OPACITY.test(token) ? { messageId: 'opacity' } : null),
 );
 
 const noDeprecatedClasses = classRule(
@@ -476,16 +512,18 @@ const noDeprecatedClasses = classRule(
 	(token) => {
 		const name = bareClass(token);
 		// Own keys only: `constructor` or `toString` are classes, not inherited map entries
-		const replacement = Object.hasOwn(DEPRECATED_CLASSES, name) ? DEPRECATED_CLASSES[name] : undefined;
+		const replacement = Object.prototype.hasOwnProperty.call(DEPRECATED_CLASSES, name)
+			? DEPRECATED_CLASSES[name]
+			: undefined;
 
 		return replacement ? { messageId: 'deprecated', data: { replacement } } : null;
-	}
+	},
 );
 
 const noLegacyBreakpoints = classRule(
 	'Disallow the md, lg and xl breakpoints in layout classes; use the size classes',
 	{ breakpoint: '`{{token}}` uses a Bootstrap breakpoint. Use the size classes tp, tl, dt or wd.' },
-	(token) => (LEGACY_BREAKPOINT.test(token) ? { messageId: 'breakpoint' } : null)
+	(token) => (LEGACY_BREAKPOINT.test(token) ? { messageId: 'breakpoint' } : null),
 );
 
 const noPrimaryBodyText: Rule.RuleModule = {
@@ -493,7 +531,9 @@ const noPrimaryBodyText: Rule.RuleModule = {
 		type: 'suggestion',
 		docs: { description: 'Disallow text-primary on paragraphs; body text is text-default or text-regular' },
 		schema: [],
-		messages: { body: '`text-primary` is the blue accent, not body text. Use text-default or text-regular, or text-link for a link.' },
+		messages: {
+			body: '`text-primary` is the blue accent, not body text. Use text-default or text-regular, or text-link for a link.',
+		},
 	},
 	create: (context) =>
 		templateVisitor(context, {
@@ -512,7 +552,9 @@ const noCardShadow: Rule.RuleModule = {
 		type: 'suggestion',
 		docs: { description: 'Disallow shadow="hover" and shadow="always" on el-card; cards are flat' },
 		schema: [],
-		messages: { shadow: 'Cards are flat. Remove `shadow="{{value}}"` (the theme renders every card with shadow="never").' },
+		messages: {
+			shadow: 'Cards are flat. Remove `shadow="{{value}}"` (the theme renders every card with shadow="never").',
+		},
 	},
 	create: (context) =>
 		templateVisitor(context, {
@@ -565,12 +607,15 @@ const styleBlocks = (context: Rule.RuleContext): IStyleBlock[] =>
 	(documentFragment(context)?.children ?? [])
 		.filter((child) => child.type === 'VElement' && child.name === 'style' && child.startTag && child.endTag)
 		.map((child) => {
-			const lang = child.startTag?.attributes?.find((attribute) => attribute.directive !== true && attribute.key?.name === 'lang')?.value?.value;
+			const lang = child.startTag?.attributes?.find(
+				(attribute) => attribute.directive !== true && attribute.key?.name === 'lang',
+			)?.value?.value;
 
 			return {
-				start: child.startTag!.range[1],
-				end: child.endTag!.range[0],
-				lineComments: typeof lang === 'string' && ['scss', 'sass', 'less', 'styl', 'stylus'].includes(lang.toLowerCase()),
+				start: child.startTag.range[1],
+				end: child.endTag.range[0],
+				lineComments:
+					typeof lang === 'string' && ['scss', 'sass', 'less', 'styl', 'stylus'].includes(lang.toLowerCase()),
 				indented: typeof lang === 'string' && ['sass', 'styl', 'stylus'].includes(lang.toLowerCase()),
 			};
 		});
@@ -832,7 +877,8 @@ const isCssSelectorHash = (code: string, offset: number, indented: boolean): boo
 	return brace !== -1 && rest[brace] === '{';
 };
 
-const within = (index: number, ranges: [number, number][]): boolean => ranges.some(([start, end]) => index >= start && index < end);
+const within = (index: number, ranges: [number, number][]): boolean =>
+	ranges.some(([start, end]) => index >= start && index < end);
 
 /** `issue #123`, `PR #1234`, `Fixes #123`: a number after a reference word in text or script, never in CSS */
 const ISSUE_REFERENCE = /\b(?:issues?|prs?|pull requests?|tickets?|fixes|fixed|closes|closed|refs?|see)\s*$/i;
@@ -862,7 +908,11 @@ const isRouterReceiver = (node: TemplateNode | undefined): boolean => {
 	if (node?.type === 'MemberExpression') {
 		const property = node.property as TemplateNode;
 
-		return node.computed !== true && property.type === 'Identifier' && (property.name === 'router' || property.name === '$router');
+		return (
+			node.computed !== true &&
+			property.type === 'Identifier' &&
+			(property.name === 'router' || property.name === '$router')
+		);
 	}
 
 	if (node?.type === 'CallExpression') {
@@ -902,9 +952,15 @@ const resultLiterals = (node: TemplateNode | null | undefined): TemplateNode[] =
 		case 'TemplateLiteral':
 			return [current];
 		case 'ConditionalExpression':
-			return [...resultLiterals(current.consequent as TemplateNode), ...resultLiterals(current.alternate as TemplateNode)];
+			return [
+				...resultLiterals(current.consequent as TemplateNode),
+				...resultLiterals(current.alternate as TemplateNode),
+			];
 		case 'LogicalExpression':
-			return [...(current.operator === '&&' ? [] : resultLiterals(current.left as TemplateNode)), ...resultLiterals(current.right as TemplateNode)];
+			return [
+				...(current.operator === '&&' ? [] : resultLiterals(current.left as TemplateNode)),
+				...resultLiterals(current.right as TemplateNode),
+			];
 		default:
 			return [];
 	}
@@ -918,10 +974,13 @@ const isRouterLocation = (object: TemplateNode, parents: Map<unknown, TemplateNo
 	let parent = parents.get(node) ?? null;
 
 	while (
-		((parent?.type === 'TSAsExpression' || parent?.type === 'TSSatisfiesExpression' || parent?.type === 'TSNonNullExpression') &&
+		((parent?.type === 'TSAsExpression' ||
+			parent?.type === 'TSSatisfiesExpression' ||
+			parent?.type === 'TSNonNullExpression') &&
 			parent.expression === node) ||
 		(parent?.type === 'ConditionalExpression' && (parent.consequent === node || parent.alternate === node)) ||
-		(parent?.type === 'LogicalExpression' && (parent.right === node || (parent.operator !== '&&' && parent.left === node)))
+		(parent?.type === 'LogicalExpression' &&
+			(parent.right === node || (parent.operator !== '&&' && parent.left === node)))
 	) {
 		node = parent;
 		parent = parents.get(node) ?? null;
@@ -938,7 +997,9 @@ const isRouterLocation = (object: TemplateNode, parents: Map<unknown, TemplateNo
 	if (parent?.type === 'CallExpression' && (parent.arguments as unknown[])[0] === node) {
 		const callee = parent.callee as TemplateNode;
 
-		return ROUTER_METHODS.includes(methodName(callee) ?? '') && isRouterReceiver(callee.object as TemplateNode | undefined);
+		return (
+			ROUTER_METHODS.includes(methodName(callee) ?? '') && isRouterReceiver(callee.object as TemplateNode | undefined)
+		);
 	}
 
 	return false;
@@ -986,10 +1047,13 @@ const referenceRanges = (context: Rule.RuleContext): [number, number][] => {
 
 			// `document.querySelector('#abc')`, and string locations such as `router.push('#abc' as const)`
 			const selector = SELECTOR_METHODS.includes(name);
-			const routerLocation = ROUTER_METHODS.includes(name) && isRouterReceiver(callee?.object as TemplateNode | undefined);
+			const routerLocation =
+				ROUTER_METHODS.includes(name) && isRouterReceiver(callee?.object as TemplateNode | undefined);
 
 			if (selector || routerLocation) {
-				resultLiterals((current.arguments as TemplateNode[] | undefined)?.[0]).forEach((literal) => ranges.push(...literalTextRanges(literal)));
+				resultLiterals((current.arguments as TemplateNode[] | undefined)?.[0]).forEach((literal) =>
+					ranges.push(...literalTextRanges(literal)),
+				);
 			}
 		}
 
@@ -1009,7 +1073,14 @@ const referenceRanges = (context: Rule.RuleContext): [number, number][] => {
 		}
 
 		for (const [key, value] of Object.entries(current)) {
-			if (key !== 'parent' && key !== 'loc' && key !== 'range' && key !== 'tokens' && key !== 'comments' && key !== 'errors') {
+			if (
+				key !== 'parent' &&
+				key !== 'loc' &&
+				key !== 'range' &&
+				key !== 'tokens' &&
+				key !== 'comments' &&
+				key !== 'errors'
+			) {
 				visit(value, current);
 			}
 		}
@@ -1082,7 +1153,9 @@ const noHexColours: Rule.RuleModule = {
 		type: 'suggestion',
 		docs: { description: 'Disallow hex colours in Vue files; use theme tokens' },
 		schema: [],
-		messages: { hex: '`{{value}}` is a hex colour. Use a theme variable such as var(--el-color-danger) or a theme utility.' },
+		messages: {
+			hex: '`{{value}}` is a hex colour. Use a theme variable such as var(--el-color-danger) or a theme utility.',
+		},
 	},
 	create: (context) => ({
 		Program(): void {
@@ -1090,7 +1163,7 @@ const noHexColours: Rule.RuleModule = {
 			const blocks = styleBlocks(context);
 			const styles = blocks.map((block): [number, number] => [block.start, block.end]);
 			const comments: [number, number][] = [
-				...context.sourceCode.getAllComments().map((comment) => comment.range as [number, number]),
+				...context.sourceCode.getAllComments().map((comment) => comment.range),
 				...(documentFragment(context)?.comments ?? []).map((comment) => comment.range),
 				...slotShorthandRanges(context),
 				...referenceRanges(context),
@@ -1099,7 +1172,10 @@ const noHexColours: Rule.RuleModule = {
 
 			const report = (index: number, value: string): void =>
 				context.report({
-					loc: { start: context.sourceCode.getLocFromIndex(index), end: context.sourceCode.getLocFromIndex(index + value.length) },
+					loc: {
+						start: context.sourceCode.getLocFromIndex(index),
+						end: context.sourceCode.getLocFromIndex(index + value.length),
+					},
 					messageId: 'hex',
 					data: { value },
 				});
@@ -1151,6 +1227,6 @@ export const designSystemPlugin = {
 	rules: designSystemRules,
 };
 
-/** Every rule at one severity, for eslint.config.ts */
+/** Every rule at one severity, for an ESLint flat config */
 export const designSystemRuleLevels = (level: 'warn' | 'error' | 'off'): Record<string, 'warn' | 'error' | 'off'> =>
 	Object.fromEntries(Object.keys(designSystemRules).map((name) => [`fb-design/${name}`, level]));

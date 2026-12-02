@@ -1,10 +1,9 @@
-import { RuleTester } from 'eslint';
+import { type Rule, RuleTester } from 'eslint';
 import pluginVue from 'eslint-plugin-vue';
 import { describe, it } from 'vitest';
 
+import { designSystemRules as sdkRules } from '@fastybird/smart-panel-extension-sdk/eslint';
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
-
-import { designSystemRules } from './design-system';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -17,6 +16,9 @@ const tsParser = (
 	defineConfigWithVueTs(vueTsConfigs.recommended).find((config) => config.languageOptions?.parserOptions?.parser)?.languageOptions?.parserOptions
 		?.parser as { ts?: unknown } | undefined
 )?.ts;
+
+// In the workspace the SDK types its rules against its own ESLint, which can be a different major than the admin's
+const designSystemRules = sdkRules as unknown as Record<keyof typeof sdkRules, Rule.RuleModule>;
 
 const tester = new RuleTester({
 	languageOptions: { parser: vueParser, ecmaVersion: 2022, sourceType: 'module' },
