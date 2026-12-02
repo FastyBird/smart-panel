@@ -175,8 +175,13 @@ const save = async (): Promise<void> => {
 		apiTokenInput.value?.reset();
 	}
 
-	emit('update:remote-form-changed', isChanged());
-	setResult('ok');
+	const stillChanged = isChanged();
+
+	emit('update:remote-form-changed', stillChanged);
+
+	// The host closes the editor on `ok`. Its Enabled switch stays live while the request runs, so a switch flipped
+	// meanwhile was not sent: the editor stays open with that change unsaved
+	setResult(stillChanged ? 'none' : 'ok');
 };
 
 const discard = (): void => {

@@ -343,7 +343,10 @@ export default {
 
 Build the admin entry with `vue`, `vue-i18n`, `element-plus` and `zod` marked external, so the form shares the admin's
 copies: the Element Plus form items then work with `<secret-input>`, the theme applies, and the admin reads the config
-schema with its own Zod. [`packages/example-extension`](../packages/example-extension) has a complete form
+schema with its own Zod. These imports resolve only when the extension is built into the admin
+(`pnpm run admin:extensions`, then the admin build); the admin cannot load such an entry at runtime from the backend
+yet ([#1802](https://github.com/FastyBird/smart-panel/issues/1802)).
+[`packages/example-extension`](../packages/example-extension) has a complete form
 (`assets/example-config-form.vue`), its registration (`assets/index.ts`), its build and its lint config.
 
 Lint the plugin's `.vue` files with the design system preset from `@fastybird/smart-panel-extension-sdk/eslint` (see

@@ -68,6 +68,8 @@ contract ([`docs/extensions.md`](../../docs/extensions.md#admin-plugin-slots), a
 - The API token is a write-only secret (`secretFields` in `src/index.ts`, see
   [`docs/config-secrets.md`](../../docs/config-secrets.md)): the config API returns only `api_token_configured`.
 - `vite.config.ts` builds `admin/index.js` with `vue`, `vue-i18n`, `element-plus` and `zod` external, so the form
-  shares the admin's copies.
+  shares the admin's copies. Those imports resolve when the extension is built into the admin
+  (`pnpm run admin:extensions`, then the admin build), not yet when the admin loads `admin/index.js`
+  at runtime ([#1802](https://github.com/FastyBird/smart-panel/issues/1802)).
 - `eslint.config.mjs` lints the form with the admin design system rules from
   `@fastybird/smart-panel-extension-sdk/eslint` (`npm run lint:admin`).
