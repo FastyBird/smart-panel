@@ -338,6 +338,26 @@ class ClimateRoomState {
   }
 }
 
+/// The auxiliary property commands of every climate page on one
+/// [DevicesService]: a page opened again keeps to the order of the sends
+/// an earlier one left in flight, and its newer tap replaces their waiting
+/// ones.
+class _AuxiliaryCommandQueue {
+  /// The latest command per auxiliary property (device|channel|property).
+  final Map<String, int> commands = {};
+
+  /// The last send per auxiliary property: a newer tap waits for it, so the
+  /// device takes the property's commands in the order they were tapped.
+  final Map<String, Future<bool?>> sends = {};
+
+  static final Expando<_AuxiliaryCommandQueue> _byService = Expando(
+    'climate auxiliary commands',
+  );
+
+  static _AuxiliaryCommandQueue of(DevicesService service) =>
+      _byService[service] ??= _AuxiliaryCommandQueue();
+}
+
 // =============================================================================
 // CLIMATE DOMAIN VIEW PAGE
 // =============================================================================
@@ -366,13 +386,6 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   IntentsRepository? _intentsRepository;
   IntentOverlayService? _intentOverlayService;
   DeviceControlStateService? _deviceControlStateService;
-
-  /// The latest command per auxiliary property (device|channel|property).
-  final Map<String, int> _auxiliaryCommands = {};
-
-  /// The last send per auxiliary property: a newer tap waits for it, so the
-  /// device takes the property's commands in the order they were tapped.
-  final Map<String, Future<bool?>> _auxiliarySends = {};
 
   bool _optimisticRebuildScheduled = false;
 
@@ -2441,8 +2454,9 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     // Only the latest tap on this property owns its pending state: an older
     // command's completion must not clear or settle a newer one.
     final commandKey = '${auxiliaryDevice.id}|$channelId|$propertyId';
-    final command = (_auxiliaryCommands[commandKey] ?? 0) + 1;
-    _auxiliaryCommands[commandKey] = command;
+    final queue = _AuxiliaryCommandQueue.of(devicesService);
+    final command = (queue.commands[commandKey] ?? 0) + 1;
+    queue.commands[commandKey] = command;
 
     final displayId = _displayRepository?.display?.id;
 
@@ -2471,7 +2485,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     // The property's commands go out one at a time, in tap order: a send
     // waits for the one before it, and one a newer tap replaced while it
     // waited is skipped (null), so the device ends on the latest tap.
-    final previous = _auxiliarySends[commandKey];
+    final previous = queue.sends[commandKey];
     final sendChannelId = channelId;
     final sendPropertyId = propertyId;
     Future<bool?> send() async {
@@ -2480,7 +2494,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
           await previous;
         } catch (_) {}
       }
-      if (_auxiliaryCommands[commandKey] != command) return null;
+      if (queue.commands[commandKey] != command) return null;
       return devicesService.setMultiplePropertyValues(
         properties: [
           PropertyCommandItem(
@@ -2495,25 +2509,25 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     }
 
     final sending = send();
-    _auxiliarySends[commandKey] = sending;
+    queue.sends[commandKey] = sending;
     bool? accepted;
     try {
       accepted = await sending;
     } catch (_) {
       accepted = false;
     } finally {
-      if (identical(_auxiliarySends[commandKey], sending)) {
-        _auxiliarySends.remove(commandKey);
+      if (identical(queue.sends[commandKey], sending)) {
+        queue.sends.remove(commandKey);
       }
     }
     if (accepted == null) return;
 
     // The command finishes its shared control state even when this page is
     // gone (a pending state has no timeout, and other screens read it), as
-    // long as no newer command took the property: a newer tap here, or a
-    // newer pending state from another screen.
+    // long as no newer command took the property: a newer tap on any
+    // climate page, or a newer pending state from another screen.
     final stillOwned =
-        _auxiliaryCommands[commandKey] == command &&
+        queue.commands[commandKey] == command &&
         (controlState == null ||
             identical(
               controlState

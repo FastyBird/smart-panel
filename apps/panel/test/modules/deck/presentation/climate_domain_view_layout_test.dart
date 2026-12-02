@@ -471,6 +471,48 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('a reopened page sends an auxiliary tap only after the '
+      'earlier page\'s command for that property', (tester) async {
+    auxiliaryFan();
+    final commands = <Completer<bool>>[];
+    final sent = <Object?>[];
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((invocation) {
+      final properties =
+          invocation.namedArguments[#properties] as List<PropertyCommandItem>;
+      sent.add(properties.single.value);
+      final command = Completer<bool>();
+      commands.add(command);
+      return command.future;
+    });
+
+    // On goes out, and the page goes while it is in flight.
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    await tester.tap(find.byType(AppSwitch));
+    await tester.pump();
+    expect(sent, [true]);
+    await unmount(tester);
+
+    // The page opens again and the user taps Off: it waits for On.
+    await locator.unregister<ScreenService>();
+    await mountAt(tester, const Size(640, 400), const Size(584, 400));
+    await tester.tap(find.byType(AppSwitch));
+    await tester.pump();
+    expect(sent, [true]);
+
+    commands[0].complete(true);
+    await tester.pump();
+    await tester.pump();
+    expect(sent, [true, false]);
+
+    commands[1].complete(true);
+    await unmount(tester);
+  });
+
   testWidgets('an accepted auxiliary power the device never reports '
       'falls back when its pending state expires', (tester) async {
     auxiliaryFan();
