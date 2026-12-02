@@ -719,27 +719,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get power_hint_tap_to_turn_off => 'Tippen zum Ausschalten';
 
   @override
-  String get message_info_app_reboot_title => 'Gerät wird neu gestartet!';
-
-  @override
-  String get message_info_app_reboot_description =>
-      'Bitte warten Sie, während das Gerät neu startet. Dieser Vorgang kann einen Moment dauern.';
-
-  @override
-  String get message_info_app_power_off_title => 'Gerät wird heruntergefahren!';
-
-  @override
-  String get message_info_app_power_off_description =>
-      'Das Gerät wird heruntergefahren. Um es wieder einzuschalten, verwenden Sie bitte den Einschaltknopf.';
-
-  @override
-  String get message_info_factory_reset_title => 'Gerät wird zurückgesetzt!';
-
-  @override
-  String get message_info_factory_reset_description =>
-      'Alle Einstellungen und Daten werden gelöscht und das Gerät wird auf die Werkseinstellungen zurückgesetzt. Bitte schalten Sie das Gerät während des Vorgangs nicht aus. Dies kann einige Minuten dauern.';
-
-  @override
   String get settings_general_settings_title => 'Allgemeine Einstellungen';
 
   @override
@@ -1743,19 +1722,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get battery_title => 'Batterie';
 
   @override
-  String get connection_lost_title => 'Verbindung verloren';
-
-  @override
-  String get connection_lost_message =>
-      'Verbindung zum Gateway nicht möglich. Bitte prüfen Sie Ihre Netzwerkverbindung und versuchen Sie es erneut.';
-
-  @override
-  String get connection_lost_button_reconnect => 'Erneut verbinden';
-
-  @override
-  String get connection_lost_button_change_gateway => 'Gateway wechseln';
-
-  @override
   String get button_retry => 'Erneut versuchen';
 
   @override
@@ -2666,60 +2632,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get popup_label_mode => 'Modus';
 
   @override
-  String get connection_banner_reconnecting => 'Verbindung wird hergestellt...';
-
-  @override
-  String get connection_banner_retry => 'Erneut versuchen';
-
-  @override
-  String get connection_overlay_title_reconnecting => 'Verbindungsaufbau';
-
-  @override
-  String get connection_overlay_message_reconnecting =>
-      'Versuch, die Verbindung wiederherzustellen...';
-
-  @override
-  String get connection_overlay_message_still_trying =>
-      'Verbindungsaufbau läuft weiterhin...';
-
-  @override
-  String get connection_overlay_retry => 'Jetzt erneut versuchen';
-
-  @override
-  String get connection_overlay_retrying => 'Verbinde...';
-
-  @override
   String get connection_recovery_connected => 'Verbunden';
-
-  @override
-  String get connection_auth_error_title => 'Sitzung abgelaufen';
-
-  @override
-  String get connection_auth_error_message =>
-      'Ihre Sitzung ist abgelaufen oder wurde widerrufen. Bitte setzen Sie das Gerät zurück, um sich erneut zu verbinden.';
-
-  @override
-  String get connection_auth_error_button_reset => 'Gerät zurücksetzen';
-
-  @override
-  String get connection_network_error_title => 'Netzwerk nicht verfügbar';
-
-  @override
-  String get connection_network_error_message =>
-      'Der Server ist nicht erreichbar. Bitte prüfen Sie Ihre Netzwerkverbindung.';
-
-  @override
-  String get connection_network_error_button_retry => 'Erneut versuchen';
-
-  @override
-  String get connection_server_error_title => 'Server nicht verfügbar';
-
-  @override
-  String get connection_server_error_message =>
-      'Der Server ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut.';
-
-  @override
-  String get connection_server_error_button_retry => 'Erneut versuchen';
 
   @override
   String get sensor_enum_illuminance_bright => 'Hell';
@@ -3890,11 +3803,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get security_overlay_open_security => 'Sicherheit öffnen';
-
-  @override
-  String security_overlay_more_alerts(int count) {
-    return '+$count weitere Warnungen';
-  }
 
   @override
   String get room_overview_no_room => 'Diesem Display ist kein Raum zugewiesen';
@@ -5397,4 +5305,122 @@ class AppLocalizationsDe extends AppLocalizations {
   String climate_open_device(String device) {
     return '$device öffnen';
   }
+
+  @override
+  String overlay_more_rows(int count) {
+    return '+$count weitere';
+  }
+
+  @override
+  String get overlay_try_again => 'Erneut versuchen';
+
+  @override
+  String get overlay_trying => 'Versuche…';
+
+  @override
+  String get overlay_close => 'Schließen';
+
+  @override
+  String get overlay_continue => 'Weiter';
+
+  @override
+  String get connection_banner_lost => 'Verbindung verloren. Verbinde neu';
+
+  @override
+  String get connection_reconnecting_title =>
+      'Verbindung zum Gateway wird wiederhergestellt';
+
+  @override
+  String get connection_still_trying_title => 'Neuverbindung läuft weiter';
+
+  @override
+  String get connection_paused_message =>
+      'Die Steuerung ist pausiert. Werte auf dem Bildschirm sind eventuell veraltet.';
+
+  @override
+  String get connection_offline_title => 'Gateway nicht erreichbar';
+
+  @override
+  String connection_offline_message(String time) {
+    return 'Seit über einer Minute keine Verbindung. Zuletzt verbunden um $time. Das Panel versucht es im Hintergrund weiter.';
+  }
+
+  @override
+  String get connection_gateway_setup => 'Gateway-Einrichtung';
+
+  @override
+  String get connection_auth_title =>
+      'Das Gateway akzeptiert dieses Panel nicht mehr';
+
+  @override
+  String get connection_auth_message =>
+      'Sein Zugang wurde entfernt oder das Gateway zurückgesetzt. Richten Sie das Panel neu ein, um es wieder zu verbinden.';
+
+  @override
+  String get connection_auth_setup => 'Gateway einrichten';
+
+  @override
+  String get connection_network_title => 'Dieses Panel ist offline';
+
+  @override
+  String get connection_network_message =>
+      'Es hat keine Netzwerkverbindung. Prüfen Sie das WLAN oder das Netzwerkkabel.';
+
+  @override
+  String get connection_server_title => 'Das Gateway antwortet nicht';
+
+  @override
+  String get connection_server_message =>
+      'Das Netzwerk funktioniert, aber der Gateway-Dienst antwortet nicht. Vielleicht startet er gerade neu.';
+
+  @override
+  String get system_restart_running_title => 'Panel wird neu gestartet';
+
+  @override
+  String get system_restart_running_message =>
+      'Das dauert etwa eine Minute. Der Rest des Hauses funktioniert weiter.';
+
+  @override
+  String get system_power_off_running_title => 'Wird ausgeschaltet';
+
+  @override
+  String get system_power_off_running_message =>
+      'Der Bildschirm wird in wenigen Sekunden dunkel. Der Rest des Hauses funktioniert weiter.';
+
+  @override
+  String get system_reset_running_title => 'Panel wird zurückgesetzt';
+
+  @override
+  String get system_reset_running_message =>
+      'Die Einstellungen dieses Panels werden gelöscht. Lassen Sie es eingeschaltet. Das dauert etwa zwei Minuten.';
+
+  @override
+  String get system_reset_done_title => 'Panel zurückgesetzt';
+
+  @override
+  String get system_reset_done_message =>
+      'Es fragt erneut nach seinem Gateway und Raum.';
+
+  @override
+  String get system_restart_failed_title =>
+      'Der Neustart wurde nicht gestartet';
+
+  @override
+  String get system_power_off_failed_title =>
+      'Das Panel wurde nicht ausgeschaltet';
+
+  @override
+  String get system_action_failed_message =>
+      'Das Panel hat nicht geantwortet. Nichts wurde geändert.';
+
+  @override
+  String get system_reset_failed_title =>
+      'Das Zurücksetzen wurde nicht abgeschlossen';
+
+  @override
+  String get system_reset_failed_message =>
+      'Das Panel hat seine Einstellungen behalten. Nichts wurde gelöscht.';
+
+  @override
+  String get suggestion_dismiss => 'Verwerfen';
 }

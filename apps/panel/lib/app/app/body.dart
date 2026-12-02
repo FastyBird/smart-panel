@@ -21,6 +21,7 @@ import 'package:fastybird_smart_panel/modules/config/repositories/module_config_
 import 'package:fastybird_smart_panel/modules/security/services/security_overlay_controller.dart';
 import 'package:fastybird_smart_panel/modules/security/repositories/security_status.dart';
 import 'package:fastybird_smart_panel/modules/system/models/system.dart';
+import 'package:fastybird_smart_panel/modules/system/module.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/deck/export.dart';
@@ -78,6 +79,8 @@ class _AppBodyState extends State<AppBody> {
       navigationService: _navigator,
       onReconnect: _handleReconnect,
       onChangeGateway: _handleChangeGateway,
+      useTwelveHourClock: () =>
+          _systemConfigRepository.data?.timeFormat == TimeFormat.twelveHour,
     );
 
     _securityOverlayProvider = SecurityOverlayProvider(
@@ -89,6 +92,7 @@ class _AppBodyState extends State<AppBody> {
     _systemActionsOverlayProvider = SystemActionsOverlayProvider(
       overlayManager: _overlayManager,
       eventBus: locator<EventBus>(),
+      onRetry: _retrySystemAction,
     );
 
     _inactivityOverlayProvider = InactivityOverlayProvider(
@@ -182,6 +186,17 @@ class _AppBodyState extends State<AppBody> {
     // Show banner immediately if coming from full-screen to avoid
     // confusing 2-second gap where no UI is shown
     _connectionManager.onReconnecting(showBannerImmediately: wasFullScreen);
+  }
+
+  /// Try again on a failed restart, power off or factory reset.
+  Future<bool> _retrySystemAction(SystemActionType action) {
+    final system = locator<SystemModuleService>();
+
+    return switch (action) {
+      SystemActionType.reboot => system.rebootDevice(),
+      SystemActionType.powerOff => system.powerOffDevice(),
+      SystemActionType.factoryReset => system.factoryResetDevice(),
+    };
   }
 
   void _handleChangeGateway() {

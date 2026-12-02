@@ -1,0 +1,208 @@
+import 'dart:async';
+
+import 'package:event_bus/event_bus.dart';
+import 'package:fake_async/fake_async.dart';
+import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
+import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
+import 'package:fastybird_smart_panel/modules/system/events/factory_reset_done.dart';
+import 'package:fastybird_smart_panel/modules/system/events/factory_reset_error.dart';
+import 'package:fastybird_smart_panel/modules/system/events/factory_reset_in_progress.dart';
+import 'package:fastybird_smart_panel/modules/system/events/power_off_in_progress.dart';
+import 'package:fastybird_smart_panel/modules/system/events/reboot_done.dart';
+import 'package:fastybird_smart_panel/modules/system/events/reboot_error.dart';
+import 'package:fastybird_smart_panel/modules/system/events/reboot_in_progress.dart';
+import 'package:fastybird_smart_panel/modules/system/services/system_actions_overlay_provider.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+final AppLocalizations _l = AppLocalizationsEn();
+
+void main() {
+  late OverlayManager manager;
+  late EventBus bus;
+  late SystemActionsOverlayProvider provider;
+  late List<SystemActionType> retries;
+  late Completer<bool> retryResult;
+
+  AppOverlayEntry entry() => manager.getEntry(SystemActionOverlayIds.action)!;
+
+  bool active() => manager.isActive(SystemActionOverlayIds.action);
+
+  List<String> actionLabels() =>
+      entry().actions.map((a) => a.label(_l)).toList();
+
+  SystemActionsOverlayProvider create({bool withRetry = true}) =>
+      SystemActionsOverlayProvider(
+        overlayManager: manager,
+        eventBus: bus,
+        onRetry: withRetry
+            ? (action) {
+                retries.add(action);
+                retryResult = Completer<bool>();
+
+                return retryResult.future;
+              }
+            : null,
+      )..init();
+
+  setUp(() {
+    manager = OverlayManager();
+    bus = EventBus(sync: true);
+    retries = [];
+    retryResult = Completer<bool>();
+    provider = create();
+  });
+
+  tearDown(() {
+    provider.dispose();
+  });
+
+  test('a running restart is a full screen with no actions and a turning '
+      'icon', () {
+    bus.fire(RebootInProgressEvent());
+
+    expect(active(), isTrue);
+    expect(entry().displayType, OverlayDisplayType.fullScreen);
+    expect(entry().closable, isFalse);
+    expect(entry().title!(_l), 'Restarting the panel');
+    expect(entry().colorScheme, OverlayColorScheme.primary);
+    expect(entry().showProgress, isTrue);
+    expect(entry().actions, isEmpty);
+  });
+
+  test('power off and factory reset run full screen too', () {
+    bus.fire(PowerOffInProgressEvent());
+
+    expect(entry().displayType, OverlayDisplayType.fullScreen);
+    expect(entry().title!(_l), 'Turning off');
+    expect(entry().actions, isEmpty);
+
+    bus.fire(FactoryResetInProgressEvent());
+
+    expect(entry().displayType, OverlayDisplayType.fullScreen);
+    expect(entry().title!(_l), 'Resetting the panel');
+    expect(entry().colorScheme, OverlayColorScheme.warning);
+  });
+
+  test('a done restart keeps the full screen for 10 s', () {
+    fakeAsync((async) {
+      // Subscriptions run in the zone they were made in, so the timers they
+      // start must be made under fake time.
+      provider.dispose();
+      provider = create();
+
+      bus.fire(RebootInProgressEvent());
+      bus.fire(RebootDoneEvent());
+
+      async.elapse(const Duration(seconds: 9));
+      expect(active(), isTrue);
+
+      async.elapse(const Duration(seconds: 2));
+      expect(active(), isFalse);
+    });
+  });
+
+  test('a done factory reset is a card the user confirms with Continue', () {
+    fakeAsync((async) {
+      // Subscriptions run in the zone they were made in, so the timers they
+      // start must be made under fake time.
+      provider.dispose();
+      provider = create();
+
+      bus.fire(FactoryResetInProgressEvent());
+      bus.fire(FactoryResetDoneEvent());
+
+      expect(entry().displayType, OverlayDisplayType.overlay);
+      expect(entry().colorScheme, OverlayColorScheme.success);
+      expect(entry().title!(_l), 'Panel reset');
+      expect(actionLabels(), ['Continue']);
+
+      entry().actions.single.onPressed!();
+      expect(active(), isFalse);
+
+      // It also goes by itself.
+      bus.fire(FactoryResetDoneEvent());
+      async.elapse(const Duration(seconds: 11));
+      expect(active(), isFalse);
+    });
+  });
+
+  test('a failed restart is a card with Close and Try again that stays', () {
+    fakeAsync((async) {
+      // Subscriptions run in the zone they were made in, so the timers they
+      // start must be made under fake time.
+      provider.dispose();
+      provider = create();
+
+      bus.fire(RebootInProgressEvent());
+      bus.fire(RebootErrorEvent());
+
+      expect(entry().displayType, OverlayDisplayType.overlay);
+      expect(entry().colorScheme, OverlayColorScheme.error);
+      expect(entry().title!(_l), 'The restart did not start');
+      expect(
+        entry().message!(_l),
+        'The panel did not answer. Nothing was changed.',
+      );
+      expect(actionLabels(), ['Close', 'Try again']);
+      expect(entry().actions.first.style, OverlayActionStyle.outlined);
+      expect(entry().actions.last.style, OverlayActionStyle.filled);
+
+      async.elapse(const Duration(seconds: 30));
+      expect(active(), isTrue);
+
+      entry().actions.first.onPressed!();
+      expect(active(), isFalse);
+    });
+  });
+
+  test('a failed factory reset says nothing was erased', () {
+    bus.fire(FactoryResetErrorEvent());
+
+    expect(entry().title!(_l), 'The reset did not finish');
+    expect(
+      entry().message!(_l),
+      'The panel kept its settings. Nothing was erased.',
+    );
+  });
+
+  test('Try again starts the action again and brings the card back when it '
+      'cannot start', () async {
+    bus.fire(RebootErrorEvent());
+
+    entry().actions.last.onPressed!();
+
+    expect(retries, [SystemActionType.reboot]);
+    expect(active(), isFalse);
+
+    retryResult.complete(false);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(active(), isTrue);
+    expect(entry().title!(_l), 'The restart did not start');
+  });
+
+  test('Try again that starts leaves the overlay to the action events', () async {
+    bus.fire(RebootErrorEvent());
+
+    entry().actions.last.onPressed!();
+    bus.fire(RebootInProgressEvent());
+    retryResult.complete(false);
+    await Future<void>.delayed(Duration.zero);
+
+    // The running screen stays; the late result does not bring back the card.
+    expect(entry().displayType, OverlayDisplayType.fullScreen);
+    expect(entry().title!(_l), 'Restarting the panel');
+  });
+
+  test('without a retry the failed card offers only Close', () {
+    provider.dispose();
+    provider = create(withRetry: false);
+
+    bus.fire(RebootErrorEvent());
+
+    expect(actionLabels(), ['Close']);
+    expect(entry().actions.single.style, OverlayActionStyle.filled);
+  });
+}

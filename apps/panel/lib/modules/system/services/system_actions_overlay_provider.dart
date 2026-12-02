@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:event_bus/event_bus.dart';
+import 'package:flutter/foundation.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
 import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_done.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_error.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_in_progress.dart';
@@ -27,11 +30,23 @@ class SystemActionOverlayIds {
 
 /// Bridges system action events with [OverlayManager].
 ///
-/// Listens to [EventBus] for reboot, power off, and factory reset events
-/// and shows/hides a full-screen overlay accordingly.
+/// Listens to [EventBus] for reboot, power off, and factory reset events and
+/// composes them from the overlay layout (canvas "4 · Navigation and
+/// overlays"): a full screen with no actions while one runs, a card when a
+/// factory reset is done, and a card with Close and Try again when one
+/// fails.
 class SystemActionsOverlayProvider {
   final OverlayManager _overlayManager;
   final EventBus _eventBus;
+
+  /// Starts [SystemActionType] again from the failed card's Try again; the
+  /// card offers only Close without it. Resolves false when it could not
+  /// start.
+  final Future<bool> Function(SystemActionType action)? onRetry;
+
+  /// Bumped on every event, so a retry that resolves after a newer event
+  /// does not bring back its failed card.
+  int _generation = 0;
 
   bool _isInitialized = false;
   bool _disposed = false;
@@ -52,6 +67,7 @@ class SystemActionsOverlayProvider {
   SystemActionsOverlayProvider({
     required OverlayManager overlayManager,
     required EventBus eventBus,
+    this.onRetry,
   })  : _overlayManager = overlayManager,
         _eventBus = eventBus;
 
@@ -64,7 +80,6 @@ class SystemActionsOverlayProvider {
       id: SystemActionOverlayIds.action,
       displayType: OverlayDisplayType.fullScreen,
       priority: 300,
-      showProgress: true,
       colorScheme: OverlayColorScheme.primary,
     ));
 
@@ -75,7 +90,7 @@ class SystemActionsOverlayProvider {
       _hideAction(delay: const Duration(seconds: 10));
     });
     _rebootErrorSub = _eventBus.on<RebootErrorEvent>().listen((_) {
-      _hideAction(delay: const Duration(seconds: 2));
+      _showFailed(SystemActionType.reboot);
     });
 
     _powerOffInProgressSub =
@@ -86,7 +101,7 @@ class SystemActionsOverlayProvider {
       _hideAction(delay: const Duration(seconds: 10));
     });
     _powerOffErrorSub = _eventBus.on<PowerOffErrorEvent>().listen((_) {
-      _hideAction(delay: const Duration(seconds: 2));
+      _showFailed(SystemActionType.powerOff);
     });
 
     _factoryResetInProgressSub =
@@ -94,11 +109,11 @@ class SystemActionsOverlayProvider {
       _showAction(SystemActionType.factoryReset);
     });
     _factoryResetDoneSub = _eventBus.on<FactoryResetDoneEvent>().listen((_) {
-      _hideAction(delay: const Duration(seconds: 10));
+      _showResetDone();
     });
     _factoryResetErrorSub =
         _eventBus.on<FactoryResetErrorEvent>().listen((_) {
-      _hideAction(delay: const Duration(seconds: 2));
+      _showFailed(SystemActionType.factoryReset);
     });
   }
 
@@ -130,41 +145,152 @@ class SystemActionsOverlayProvider {
   void _showAction(SystemActionType actionType) {
     if (_disposed) return;
 
+    _generation++;
     _hideTimer?.cancel();
     _hideTimer = null;
 
-    final (title, message) = _getMessages(actionType);
+    final (icon, scheme, spinning, title, message) = switch (actionType) {
+      SystemActionType.reboot => (
+        MdiIcons.refresh,
+        OverlayColorScheme.primary,
+        true,
+        (AppLocalizations l) => l.system_restart_running_title,
+        (AppLocalizations l) => l.system_restart_running_message,
+      ),
+      SystemActionType.powerOff => (
+        MdiIcons.power,
+        OverlayColorScheme.primary,
+        false,
+        (AppLocalizations l) => l.system_power_off_running_title,
+        (AppLocalizations l) => l.system_power_off_running_message,
+      ),
+      SystemActionType.factoryReset => (
+        MdiIcons.refresh,
+        OverlayColorScheme.warning,
+        true,
+        (AppLocalizations l) => l.system_reset_running_title,
+        (AppLocalizations l) => l.system_reset_running_message,
+      ),
+    };
 
     _overlayManager.show(
       SystemActionOverlayIds.action,
       displayType: OverlayDisplayType.fullScreen,
       closable: false,
-      showProgress: true,
-      colorScheme: OverlayColorScheme.primary,
+      icon: icon,
+      showProgress: spinning,
+      colorScheme: scheme,
       title: title,
       message: message,
+      actions: const [],
     );
   }
 
-  (LocalizedString, LocalizedString) _getMessages(SystemActionType actionType) {
-    return switch (actionType) {
+  /// The factory reset finished: a card the user confirms with Continue. It
+  /// still goes by itself after 10 s.
+  void _showResetDone() {
+    if (_disposed) return;
+
+    _generation++;
+
+    _overlayManager.show(
+      SystemActionOverlayIds.action,
+      displayType: OverlayDisplayType.overlay,
+      closable: false,
+      icon: MdiIcons.check,
+      showProgress: false,
+      colorScheme: OverlayColorScheme.success,
+      title: (l) => l.system_reset_done_title,
+      message: (l) => l.system_reset_done_message,
+      actions: [
+        OverlayAction(
+          label: (l) => l.overlay_continue,
+          onPressed: () => _hideAction(),
+        ),
+      ],
+    );
+
+    _hideAction(delay: const Duration(seconds: 10));
+  }
+
+  /// [actionType] failed: a card with Close and, when [onRetry] is set,
+  /// Try again. It stays until the user closes it or a new event arrives.
+  void _showFailed(SystemActionType actionType) {
+    if (_disposed) return;
+
+    _generation++;
+    _hideTimer?.cancel();
+    _hideTimer = null;
+
+    final (title, message) = switch (actionType) {
       SystemActionType.reboot => (
-        (l) => l.message_info_app_reboot_title,
-        (l) => l.message_info_app_reboot_description,
+        (AppLocalizations l) => l.system_restart_failed_title,
+        (AppLocalizations l) => l.system_action_failed_message,
       ),
       SystemActionType.powerOff => (
-        (l) => l.message_info_app_power_off_title,
-        (l) => l.message_info_app_power_off_description,
+        (AppLocalizations l) => l.system_power_off_failed_title,
+        (AppLocalizations l) => l.system_action_failed_message,
       ),
       SystemActionType.factoryReset => (
-        (l) => l.message_info_factory_reset_title,
-        (l) => l.message_info_factory_reset_description,
+        (AppLocalizations l) => l.system_reset_failed_title,
+        (AppLocalizations l) => l.system_reset_failed_message,
       ),
     };
+
+    _overlayManager.show(
+      SystemActionOverlayIds.action,
+      displayType: OverlayDisplayType.overlay,
+      closable: false,
+      icon: MdiIcons.alertCircleOutline,
+      showProgress: false,
+      colorScheme: OverlayColorScheme.error,
+      title: title,
+      message: message,
+      actions: [
+        OverlayAction(
+          label: (l) => l.overlay_close,
+          onPressed: () => _hideAction(),
+          style: onRetry == null
+              ? OverlayActionStyle.filled
+              : OverlayActionStyle.outlined,
+        ),
+        if (onRetry != null)
+          OverlayAction(
+            label: (l) => l.overlay_try_again,
+            onPressed: () => _retry(actionType),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _retry(SystemActionType actionType) async {
+    final retry = onRetry;
+    if (_disposed || retry == null) return;
+
+    // Hiding bumps the generation; a newer event bumps it again.
+    _hideAction();
+    final generation = _generation;
+
+    bool started;
+    try {
+      started = await retry(actionType);
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[SYSTEM ACTIONS OVERLAY] Retry failed: $e');
+      }
+      started = false;
+    }
+
+    // An event since the tap (in progress, done, failed) has its own overlay.
+    if (!started && generation == _generation) {
+      _showFailed(actionType);
+    }
   }
 
   void _hideAction({Duration delay = Duration.zero}) {
     if (_disposed) return;
+
+    if (delay == Duration.zero) _generation++;
 
     _hideTimer?.cancel();
 

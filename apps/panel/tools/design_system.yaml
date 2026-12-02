@@ -74,6 +74,13 @@ strict:
   - lib/plugins/spaces-home-control/presentation/domain_pages/climate_domain_view.dart
   - lib/plugins/spaces-home-control/presentation/domain_pages/shading_domain_view.dart
   - lib/plugins/spaces-home-control/presentation/domain_pages/grouped_covers_room_controls.dart
+  # DR-13: the overlay layout, connection loss, security alerts, system
+  # actions and the suggestion card.
+  - lib/features/overlay/
+  - lib/features/suggestions/
+  - lib/core/services/connection_overlay_provider.dart
+  - lib/modules/security/services/security_overlay_provider.dart
+  - lib/modules/system/services/system_actions_overlay_provider.dart
 
 # Generated code is never checked.
 exclude:

@@ -738,28 +738,6 @@ class AppLocalizationsPl extends AppLocalizations {
   String get power_hint_tap_to_turn_off => 'Dotknij, aby wyłączyć';
 
   @override
-  String get message_info_app_reboot_title =>
-      'Ponowne uruchamianie urządzenia!';
-
-  @override
-  String get message_info_app_reboot_description =>
-      'Poczekaj, aż urządzenie się zrestartuje. Ten proces może chwilę potrwać.';
-
-  @override
-  String get message_info_app_power_off_title => 'Wyłączanie urządzenia!';
-
-  @override
-  String get message_info_app_power_off_description =>
-      'Urządzenie się wyłącza. Aby ponownie je włączyć, użyj przycisku zasilania.';
-
-  @override
-  String get message_info_factory_reset_title => 'Resetowanie urządzenia!';
-
-  @override
-  String get message_info_factory_reset_description =>
-      'Wszystkie ustawienia i dane zostaną usunięte, a urządzenie zostanie przywrócone do ustawień fabrycznych. Nie wyłączaj urządzenia podczas procesu resetowania.';
-
-  @override
   String get settings_general_settings_title => 'Ustawienia ogólne';
 
   @override
@@ -1762,19 +1740,6 @@ class AppLocalizationsPl extends AppLocalizations {
   String get battery_title => 'Bateria';
 
   @override
-  String get connection_lost_title => 'Utracono połączenie';
-
-  @override
-  String get connection_lost_message =>
-      'Nie można połączyć się z bramką. Sprawdź połączenie sieciowe i spróbuj ponownie.';
-
-  @override
-  String get connection_lost_button_reconnect => 'Połącz ponownie';
-
-  @override
-  String get connection_lost_button_change_gateway => 'Zmień bramkę';
-
-  @override
   String get button_retry => 'Ponów';
 
   @override
@@ -2694,60 +2659,7 @@ class AppLocalizationsPl extends AppLocalizations {
   String get popup_label_mode => 'Tryb';
 
   @override
-  String get connection_banner_reconnecting => 'Łączenie...';
-
-  @override
-  String get connection_banner_retry => 'Ponów';
-
-  @override
-  String get connection_overlay_title_reconnecting => 'Łączenie';
-
-  @override
-  String get connection_overlay_message_reconnecting =>
-      'Próba ponownego połączenia...';
-
-  @override
-  String get connection_overlay_message_still_trying =>
-      'Wciąż próbujemy się połączyć...';
-
-  @override
-  String get connection_overlay_retry => 'Ponów teraz';
-
-  @override
-  String get connection_overlay_retrying => 'Łączenie...';
-
-  @override
   String get connection_recovery_connected => 'Połączono';
-
-  @override
-  String get connection_auth_error_title => 'Sesja wygasła';
-
-  @override
-  String get connection_auth_error_message =>
-      'Twoja sesja wygasła lub została unieważniona. Zresetuj urządzenie, aby ponownie się połączyć.';
-
-  @override
-  String get connection_auth_error_button_reset => 'Resetuj urządzenie';
-
-  @override
-  String get connection_network_error_title => 'Sieć niedostępna';
-
-  @override
-  String get connection_network_error_message =>
-      'Nie można połączyć się z serwerem. Sprawdź połączenie sieciowe.';
-
-  @override
-  String get connection_network_error_button_retry => 'Spróbuj ponownie';
-
-  @override
-  String get connection_server_error_title => 'Serwer niedostępny';
-
-  @override
-  String get connection_server_error_message =>
-      'Serwer jest tymczasowo niedostępny. Spróbuj ponownie później.';
-
-  @override
-  String get connection_server_error_button_retry => 'Spróbuj ponownie';
 
   @override
   String get sensor_enum_illuminance_bright => 'Jasno';
@@ -3924,11 +3836,6 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get security_overlay_open_security => 'Otwórz bezpieczeństwo';
-
-  @override
-  String security_overlay_more_alerts(int count) {
-    return '+$count więcej alertów';
-  }
 
   @override
   String get room_overview_no_room =>
@@ -5434,4 +5341,118 @@ class AppLocalizationsPl extends AppLocalizations {
   String climate_open_device(String device) {
     return 'Otwórz $device';
   }
+
+  @override
+  String overlay_more_rows(int count) {
+    return '+$count więcej';
+  }
+
+  @override
+  String get overlay_try_again => 'Spróbuj ponownie';
+
+  @override
+  String get overlay_trying => 'Próbuję…';
+
+  @override
+  String get overlay_close => 'Zamknij';
+
+  @override
+  String get overlay_continue => 'Dalej';
+
+  @override
+  String get connection_banner_lost => 'Utracono połączenie. Łączenie ponownie';
+
+  @override
+  String get connection_reconnecting_title => 'Ponowne łączenie z bramą';
+
+  @override
+  String get connection_still_trying_title => 'Wciąż próbuję się połączyć';
+
+  @override
+  String get connection_paused_message =>
+      'Sterowanie jest wstrzymane. Wartości na ekranie mogą być nieaktualne.';
+
+  @override
+  String get connection_offline_title => 'Brak połączenia z bramą';
+
+  @override
+  String connection_offline_message(String time) {
+    return 'Brak połączenia od ponad minuty. Ostatnie połączenie o $time. Panel nadal próbuje w tle.';
+  }
+
+  @override
+  String get connection_gateway_setup => 'Ustawienia bramy';
+
+  @override
+  String get connection_auth_title => 'Brama nie akceptuje już tego panelu';
+
+  @override
+  String get connection_auth_message =>
+      'Jego dostęp został usunięty lub brama została zresetowana. Skonfiguruj panel ponownie, aby się połączyć.';
+
+  @override
+  String get connection_auth_setup => 'Skonfiguruj bramę';
+
+  @override
+  String get connection_network_title => 'Ten panel jest offline';
+
+  @override
+  String get connection_network_message =>
+      'Brak połączenia z siecią. Sprawdź Wi-Fi lub kabel sieciowy.';
+
+  @override
+  String get connection_server_title => 'Brama nie odpowiada';
+
+  @override
+  String get connection_server_message =>
+      'Sieć działa, ale usługa bramy nie odpowiada. Być może trwa jej ponowne uruchamianie.';
+
+  @override
+  String get system_restart_running_title => 'Ponowne uruchamianie panelu';
+
+  @override
+  String get system_restart_running_message =>
+      'Potrwa to około minuty. Reszta domu działa dalej.';
+
+  @override
+  String get system_power_off_running_title => 'Wyłączanie';
+
+  @override
+  String get system_power_off_running_message =>
+      'Ekran zgaśnie za kilka sekund. Reszta domu działa dalej.';
+
+  @override
+  String get system_reset_running_title => 'Resetowanie panelu';
+
+  @override
+  String get system_reset_running_message =>
+      'Ustawienia tego panelu są usuwane. Nie wyłączaj go. Potrwa to około dwóch minut.';
+
+  @override
+  String get system_reset_done_title => 'Panel zresetowany';
+
+  @override
+  String get system_reset_done_message =>
+      'Ponownie zapyta o bramę i pomieszczenie.';
+
+  @override
+  String get system_restart_failed_title =>
+      'Ponowne uruchomienie nie rozpoczęło się';
+
+  @override
+  String get system_power_off_failed_title => 'Panel się nie wyłączył';
+
+  @override
+  String get system_action_failed_message =>
+      'Panel nie odpowiedział. Nic nie zostało zmienione.';
+
+  @override
+  String get system_reset_failed_title => 'Reset nie został ukończony';
+
+  @override
+  String get system_reset_failed_message =>
+      'Panel zachował ustawienia. Nic nie zostało usunięte.';
+
+  @override
+  String get suggestion_dismiss => 'Odrzuć';
 }

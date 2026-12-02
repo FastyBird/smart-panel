@@ -1,0 +1,630 @@
+import 'package:event_bus/event_bus.dart';
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/overlay_layout.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/overlay_renderer.dart';
+import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
+import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+import 'package:provider/provider.dart';
+
+const _classes = [
+  ScreenSizeClass.compact,
+  ScreenSizeClass.regular,
+  ScreenSizeClass.expanded,
+];
+
+ThemeData _theme(Brightness brightness, {AppAccent accent = AppAccent.blue}) =>
+    brightness == Brightness.dark
+    ? AppTheme.darkThemeFor(accent)
+    : AppTheme.lightThemeFor(accent);
+
+Future<void> _pump(
+  WidgetTester tester,
+  Widget child, {
+  Size size = const Size(640, 360),
+  Brightness brightness = Brightness.light,
+  AppAccent accent = AppAccent.blue,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: _theme(brightness, accent: accent),
+      themeAnimationDuration: Duration.zero,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: const Locale('en'),
+      home: Scaffold(body: child),
+    ),
+  );
+}
+
+OverlayAction _action(
+  String label, {
+  VoidCallback? onPressed,
+  bool primary = true,
+  bool busy = false,
+}) => OverlayAction(
+  label: (_) => label,
+  onPressed: onPressed ?? () {},
+  style: primary ? OverlayActionStyle.filled : OverlayActionStyle.outlined,
+  loading: busy,
+);
+
+List<OverlayRow> _rows(int count) => [
+  for (var i = 1; i <= count; i++)
+    OverlayRow(
+      icon: MdiIcons.alert,
+      label: (_) => 'Row $i',
+      detail: (_) => 'Room $i · 21:4$i',
+    ),
+];
+
+BoxDecoration _circleDecoration(WidgetTester tester) {
+  final container = tester.widget<Container>(
+    find.descendant(
+      of: find.byType(OverlayIconCircle),
+      matching: find.byType(Container),
+    ),
+  );
+
+  return container.decoration! as BoxDecoration;
+}
+
+ShapeBorder _buttonShape(WidgetTester tester, String label) => tester
+    .widget<Material>(
+      find
+          .ancestor(of: find.text(label), matching: find.byType(Material))
+          .first,
+    )
+    .shape!;
+
+Color _buttonColor(WidgetTester tester, String label) => tester
+    .widget<Material>(
+      find
+          .ancestor(of: find.text(label), matching: find.byType(Material))
+          .first,
+    )
+    .color!;
+
+void main() {
+  setUpAll(() async {
+    await locator.reset();
+    // DPR 2 at density 1.0: one design px is one logical px.
+    locator.registerSingleton<ScreenService>(
+      ScreenService(screenWidth: 1280, screenHeight: 800, pixelRatio: 2),
+    );
+    locator.registerSingleton<VisualDensityService>(
+      VisualDensityService(pixelRatio: 2),
+    );
+    locator.registerSingleton<EventBus>(EventBus());
+  });
+
+  tearDownAll(() async {
+    await locator.reset();
+  });
+
+  group('OverlayCardLayout', () {
+    testWidgets('puts the icon beside the title on Compact and above it on '
+        'Regular and up', (tester) async {
+      for (final sizeClass in _classes) {
+        await _pump(
+          tester,
+          OverlayCardLayout(
+            title: 'Reconnecting to the gateway',
+            message: 'Controls are paused.',
+            icon: MdiIcons.refresh,
+            scheme: OverlayColorScheme.warning,
+            sizeClass: sizeClass,
+          ),
+        );
+
+        final circle = tester.getRect(find.byType(OverlayIconCircle));
+        final title = tester.getRect(find.text('Reconnecting to the gateway'));
+
+        if (sizeClass == ScreenSizeClass.compact) {
+          expect(circle.right, lessThanOrEqualTo(title.left), reason: '$sizeClass');
+          expect(
+            (circle.center.dy - title.center.dy).abs(),
+            lessThan(1),
+            reason: '$sizeClass',
+          );
+        } else {
+          expect(circle.bottom, lessThanOrEqualTo(title.top), reason: '$sizeClass');
+          expect(
+            (circle.center.dx - title.center.dx).abs(),
+            lessThan(1),
+            reason: '$sizeClass',
+          );
+        }
+
+        expect(
+          circle.width,
+          OverlayMetrics.iconCircleFor(sizeClass),
+          reason: '$sizeClass',
+        );
+      }
+    });
+
+    testWidgets('keeps the icon above the title on a Compact full screen', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        OverlayCardLayout(
+          title: 'This panel is offline',
+          icon: MdiIcons.wifiOff,
+          scheme: OverlayColorScheme.error,
+          fullScreen: true,
+          sizeClass: ScreenSizeClass.compact,
+        ),
+        size: const Size(400, 240),
+      );
+
+      final circle = tester.getRect(find.byType(OverlayIconCircle));
+      final title = tester.getRect(find.text('This panel is offline'));
+
+      expect(circle.bottom, lessThanOrEqualTo(title.top));
+    });
+
+    testWidgets('lists two rows on Compact and three on Regular and up, then '
+        '+N more', (tester) async {
+      for (final sizeClass in _classes) {
+        await _pump(
+          tester,
+          OverlayCardLayout(
+            title: '4 security alerts',
+            icon: MdiIcons.shieldAlert,
+            scheme: OverlayColorScheme.error,
+            rows: _rows(4),
+            sizeClass: sizeClass,
+          ),
+        );
+
+        final compact = sizeClass == ScreenSizeClass.compact;
+
+        expect(find.text('Row 2'), findsOneWidget, reason: '$sizeClass');
+        expect(
+          find.text('Row 3'),
+          compact ? findsNothing : findsOneWidget,
+          reason: '$sizeClass',
+        );
+        expect(find.text('Row 4'), findsNothing, reason: '$sizeClass');
+        expect(
+          find.text(compact ? '+2 more' : '+1 more'),
+          findsOneWidget,
+          reason: '$sizeClass',
+        );
+      }
+    });
+
+    testWidgets('counts the rows the caller left out in +N more', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        OverlayCardLayout(
+          title: '7 security alerts',
+          rows: _rows(3),
+          rowTotal: 7,
+          sizeClass: ScreenSizeClass.regular,
+        ),
+      );
+
+      expect(find.text('+4 more'), findsOneWidget);
+    });
+
+    testWidgets('shows no +N more when every row fits', (tester) async {
+      await _pump(
+        tester,
+        OverlayCardLayout(
+          title: '2 security alerts',
+          rows: _rows(2),
+          sizeClass: ScreenSizeClass.compact,
+        ),
+      );
+
+      expect(find.textContaining('more'), findsNothing);
+    });
+
+    testWidgets('lays out zero, one or two actions at equal width', (
+      tester,
+    ) async {
+      for (final count in [0, 1, 2]) {
+        await _pump(
+          tester,
+          OverlayCardLayout(
+            title: 'Title',
+            actions: [
+              if (count > 1) _action('Secondary', primary: false),
+              if (count > 0) _action('Primary'),
+            ],
+            sizeClass: ScreenSizeClass.regular,
+          ),
+        );
+
+        expect(find.byType(OverlayActionButton), findsNWidgets(count));
+      }
+
+      final secondary = tester.getRect(find.byType(OverlayActionButton).first);
+      final primary = tester.getRect(find.byType(OverlayActionButton).last);
+
+      expect(secondary.width, closeTo(primary.width, 0.5));
+      expect(secondary.right, lessThan(primary.left));
+      expect(primary.height, OverlayMetrics.actionFor(ScreenSizeClass.regular));
+    });
+
+    testWidgets('tints only the icon with the scheme; buttons keep the accent', (
+      tester,
+    ) async {
+      for (final brightness in Brightness.values) {
+        for (final scheme in OverlayColorScheme.values) {
+          await _pump(
+            tester,
+            OverlayCardLayout(
+              title: 'Title',
+              icon: MdiIcons.information,
+              scheme: scheme,
+              actions: [_action('Secondary', primary: false), _action('Primary')],
+              sizeClass: ScreenSizeClass.regular,
+            ),
+            brightness: brightness,
+            accent: AppAccent.violet,
+          );
+
+          final accent = AppAccentPalette.of(AppAccent.violet, brightness);
+          final neutrals = AppNeutralPalette.of(brightness);
+          final expected = switch (scheme) {
+            OverlayColorScheme.error =>
+              AppStatusPalette.of(brightness, AppStatus.danger).soft,
+            OverlayColorScheme.warning =>
+              AppStatusPalette.of(brightness, AppStatus.warning).soft,
+            OverlayColorScheme.info =>
+              AppStatusPalette.of(brightness, AppStatus.info).soft,
+            OverlayColorScheme.success =>
+              AppStatusPalette.of(brightness, AppStatus.ok).soft,
+            OverlayColorScheme.primary => accent.soft,
+          };
+
+          expect(
+            _circleDecoration(tester).color,
+            expected,
+            reason: '$brightness $scheme',
+          );
+          expect(_buttonColor(tester, 'Primary'), accent.fill);
+          expect(_buttonColor(tester, 'Secondary'), neutrals.surfaceCard);
+          expect(
+            (_buttonShape(tester, 'Secondary') as RoundedRectangleBorder)
+                .side
+                .color,
+            neutrals.borderBase,
+          );
+        }
+      }
+    });
+
+    testWidgets('a busy action is on the accent tint and takes no taps', (
+      tester,
+    ) async {
+      var taps = 0;
+
+      await _pump(
+        tester,
+        OverlayCardLayout(
+          title: 'Still trying to reconnect',
+          actions: [_action('Trying…', busy: true, onPressed: () => taps++)],
+          sizeClass: ScreenSizeClass.regular,
+        ),
+      );
+
+      await tester.tap(find.text('Trying…'));
+      await tester.pump();
+
+      expect(taps, 0);
+      expect(
+        _buttonColor(tester, 'Trying…'),
+        AppAccentPalette.of(AppAccent.blue, Brightness.light).soft,
+      );
+    });
+
+    testWidgets('the card is surface.raised with a border.light outline; the '
+        'full screen is the page background', (tester) async {
+      for (final brightness in Brightness.values) {
+        final neutrals = AppNeutralPalette.of(brightness);
+
+        await _pump(
+          tester,
+          const OverlayCardLayout(
+            title: 'Card',
+            sizeClass: ScreenSizeClass.regular,
+          ),
+          brightness: brightness,
+        );
+
+        final card = tester
+            .widgetList<Container>(find.byType(Container))
+            .map((c) => c.decoration)
+            .whereType<BoxDecoration>()
+            .firstWhere((d) => d.border != null);
+
+        expect(card.color, neutrals.surfaceRaised);
+        expect((card.border! as Border).top.color, neutrals.borderLight);
+        expect(card.boxShadow == null, brightness == Brightness.dark);
+
+        await _pump(
+          tester,
+          const OverlayCardLayout(
+            title: 'Full screen',
+            fullScreen: true,
+            sizeClass: ScreenSizeClass.regular,
+          ),
+          brightness: brightness,
+        );
+
+        expect(
+          tester
+              .widgetList<ColoredBox>(find.byType(ColoredBox))
+              .any((box) => box.color == neutrals.surfacePage),
+          isTrue,
+        );
+      }
+    });
+
+    testWidgets('holds at 208 px wide and on the 240 square', (tester) async {
+      const sizes = [Size(208, 348), Size(240, 240), Size(240, 400)];
+
+      for (final size in sizes) {
+        for (final fullScreen in [false, true]) {
+          await _pump(
+            tester,
+            OverlayCardLayout(
+              title: 'The gateway no longer accepts this panel',
+              message: 'Its access was removed or the gateway was reset. Set '
+                  'the panel up again to reconnect.',
+              icon: MdiIcons.lockOutline,
+              scheme: OverlayColorScheme.error,
+              rows: _rows(4),
+              actions: [
+                _action('Open security', primary: false),
+                _action('Acknowledge'),
+              ],
+              fullScreen: fullScreen,
+              sizeClass: ScreenSizeClass.compact,
+            ),
+            size: size,
+          );
+
+          expect(tester.takeException(), isNull, reason: '$size $fullScreen');
+
+          for (final button in find.byType(OverlayActionButton).evaluate()) {
+            final rect = tester.getRect(find.byWidget(button.widget));
+
+            expect(rect.left, greaterThanOrEqualTo(0), reason: '$size');
+            expect(rect.right, lessThanOrEqualTo(size.width), reason: '$size');
+            expect(rect.bottom, lessThanOrEqualTo(size.height), reason: '$size');
+          }
+        }
+      }
+    });
+  });
+
+  group('OverlayBannerLayout', () {
+    testWidgets('is 28, 32 and 40 high, white on the scheme fill', (
+      tester,
+    ) async {
+      const heights = {
+        ScreenSizeClass.compact: 28.0,
+        ScreenSizeClass.regular: 32.0,
+        ScreenSizeClass.expanded: 40.0,
+      };
+
+      for (final sizeClass in _classes) {
+        await _pump(
+          tester,
+          Align(
+            alignment: Alignment.topCenter,
+            child: OverlayBannerLayout(
+              title: 'Connection lost. Reconnecting',
+              icon: MdiIcons.refresh,
+              sizeClass: sizeClass,
+            ),
+          ),
+        );
+
+        expect(
+          tester.getSize(find.byType(OverlayBannerLayout)).height,
+          heights[sizeClass],
+          reason: '$sizeClass',
+        );
+      }
+
+      final material = tester.widget<Material>(
+        find
+            .descendant(
+              of: find.byType(OverlayBannerLayout),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      final text = tester.widget<Text>(
+        find.text('Connection lost. Reconnecting'),
+      );
+
+      expect(
+        material.color,
+        AppStatusPalette.of(Brightness.light, AppStatus.warning).fill,
+      );
+      expect(text.style!.color, AppColors.white);
+    });
+
+    testWidgets('grows to the touch floor with an action', (tester) async {
+      var taps = 0;
+
+      await _pump(
+        tester,
+        Align(
+          alignment: Alignment.topCenter,
+          child: OverlayBannerLayout(
+            title: 'Banner',
+            actions: [_action('Retry', onPressed: () => taps++)],
+            sizeClass: ScreenSizeClass.compact,
+          ),
+        ),
+      );
+
+      expect(
+        tester.getSize(find.byType(OverlayBannerLayout)).height,
+        OverlayMetrics.touchFloor,
+      );
+
+      await tester.tap(find.text('Retry'));
+      expect(taps, 1);
+    });
+  });
+
+  group('OverlayRenderer', () {
+    late OverlayManager manager;
+    late int pageTaps;
+
+    Future<void> pumpRenderer(WidgetTester tester) async {
+      pageTaps = 0;
+
+      await _pump(
+        tester,
+        ChangeNotifierProvider<OverlayManager>.value(
+          value: manager,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => pageTaps++,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+              const OverlayRenderer(),
+            ],
+          ),
+        ),
+      );
+    }
+
+    setUp(() {
+      manager = OverlayManager();
+    });
+
+    testWidgets('a closable card hides on a tap on the scrim, not on the card', (
+      tester,
+    ) async {
+      manager.register(
+        AppOverlayEntry(
+          id: 'card',
+          displayType: OverlayDisplayType.overlay,
+          priority: 100,
+          closable: true,
+          isActive: true,
+          title: (_) => 'Reconnecting to the gateway',
+          message: (_) => 'Controls are paused.',
+        ),
+      );
+
+      await pumpRenderer(tester);
+
+      await tester.tap(find.text('Controls are paused.'));
+      await tester.pump();
+
+      expect(manager.isActive('card'), isTrue);
+      expect(pageTaps, 0);
+
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pump();
+
+      expect(manager.isActive('card'), isFalse);
+      expect(pageTaps, 0);
+    });
+
+    testWidgets('a card that is not closable keeps the page blocked', (
+      tester,
+    ) async {
+      manager.register(
+        AppOverlayEntry(
+          id: 'card',
+          displayType: OverlayDisplayType.overlay,
+          priority: 100,
+          isActive: true,
+          title: (_) => 'Panel reset',
+        ),
+      );
+
+      await pumpRenderer(tester);
+
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pump();
+
+      expect(manager.isActive('card'), isTrue);
+      expect(pageTaps, 0);
+    });
+
+    testWidgets('a banner leaves the page usable', (tester) async {
+      manager.register(
+        AppOverlayEntry(
+          id: 'banner',
+          displayType: OverlayDisplayType.banner,
+          priority: 200,
+          isActive: true,
+          icon: MdiIcons.refresh,
+          title: (_) => 'Connection lost. Reconnecting',
+        ),
+      );
+
+      await pumpRenderer(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(OverlayBannerLayout), findsOneWidget);
+
+      await tester.tapAt(const Offset(320, 300));
+      await tester.pump();
+
+      expect(pageTaps, 1);
+    });
+
+    testWidgets('draws a full screen entry with the full-screen layout', (
+      tester,
+    ) async {
+      manager.register(
+        AppOverlayEntry(
+          id: 'full',
+          displayType: OverlayDisplayType.fullScreen,
+          priority: 300,
+          isActive: true,
+          title: (_) => 'Restarting the panel',
+        ),
+      );
+
+      await pumpRenderer(tester);
+
+      final layout = tester.widget<OverlayCardLayout>(
+        find.byType(OverlayCardLayout),
+      );
+
+      expect(layout.fullScreen, isTrue);
+
+      await tester.tapAt(const Offset(4, 4));
+      expect(pageTaps, 0);
+    });
+  });
+}

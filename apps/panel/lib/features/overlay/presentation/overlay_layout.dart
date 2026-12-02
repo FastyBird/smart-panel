@@ -1,0 +1,745 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+
+/// The overlay layout's sizes per class, in design px (canvas
+/// "4 · Navigation and overlays": one template for banner, card and full
+/// screen; docs/display-ui-design-spec.md §4, "Overlay card").
+class OverlayMetrics {
+	OverlayMetrics._();
+
+	static double _pick(
+		ScreenSizeClass sizeClass,
+		double compact,
+		double regular,
+		double expanded,
+	) =>
+			switch (sizeClass) {
+				ScreenSizeClass.compact => compact,
+				ScreenSizeClass.regular => regular,
+				ScreenSizeClass.expanded => expanded,
+			};
+
+	/// The page padding. The card keeps two of them from each screen edge.
+	static double pagePaddingFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 6, 8, 12);
+
+	static double bannerHeightFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 28, 32, 40);
+
+	static double paddingFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 10, 16, 24);
+
+	/// Space between the head, the message, the rows and the actions.
+	static double gapFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 6, 10, 14);
+
+	static double iconCircleFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 28, 40, 56);
+
+	static double iconFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 16, 20, 28);
+
+	static double titleFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 14, 16, 20);
+
+	/// The message and the banner's label.
+	static double textFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 12, 12, 14);
+
+	static double actionFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 36, 44, 48);
+
+	static double actionTextFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 12, 12, 14);
+
+	/// The card's width when the screen has room for it.
+	static double cardWidthFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 228, 320, 420);
+
+	/// The full screen's column width when the screen has room for it.
+	static double fullWidthFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 340, 340, 460);
+
+	static double rowFor(ScreenSizeClass sizeClass) =>
+			_pick(sizeClass, 28, 36, 36);
+
+	/// Rows a card lists before "+N more".
+	static int rowsFor(ScreenSizeClass sizeClass) =>
+			sizeClass == ScreenSizeClass.compact ? 2 : 3;
+
+	static const double radius = 12;
+	static const double headGap = 8;
+	static const double actionGap = 6;
+	static const double actionPadding = 6;
+	static const double controlRadius = 8;
+	static const double rowGap = 4;
+	static const double rowPadding = 8;
+	static const double rowIcon = 14;
+	static const double rowLabel = 12;
+	static const double rowDetail = 10;
+
+	/// The widest share of a row its detail takes before it ellipsizes.
+	static const double rowDetailShare = 0.45;
+	static const double bannerIcon = 14;
+	static const double bannerGap = 6;
+
+	/// A banner with an action grows to the touch floor.
+	static const double touchFloor = 36;
+}
+
+/// The colours a scheme gives the overlay: [soft] and [text] tint the icon
+/// circle, [fill] is the banner. Buttons never take them; they keep the
+/// accent.
+@immutable
+class OverlaySchemeColors {
+	const OverlaySchemeColors({
+		required this.fill,
+		required this.text,
+		required this.soft,
+	});
+
+	final Color fill;
+	final Color text;
+	final Color soft;
+
+	/// White on [fill], in both themes.
+	Color get onFill => AppColors.white;
+
+	static OverlaySchemeColors of(ThemeData theme, OverlayColorScheme scheme) {
+		if (scheme == OverlayColorScheme.primary) {
+			final accent = theme.accent;
+
+			return OverlaySchemeColors(
+				fill: accent.fill,
+				text: accent.text,
+				soft: accent.soft,
+			);
+		}
+
+		final status = theme.status(switch (scheme) {
+			OverlayColorScheme.error => AppStatus.danger,
+			OverlayColorScheme.warning => AppStatus.warning,
+			OverlayColorScheme.success => AppStatus.ok,
+			OverlayColorScheme.info || OverlayColorScheme.primary => AppStatus.info,
+		});
+
+		return OverlaySchemeColors(
+			fill: status.fill,
+			text: status.text,
+			soft: status.soft,
+		);
+	}
+}
+
+ScreenSizeClass _resolveClass(ScreenSizeClass? sizeClass) =>
+		sizeClass ?? locator<ScreenService>().sizeClass;
+
+double _s(double value) => AppSpacings.scale(value);
+
+/// The card and the full screen: an icon in a tinted circle, a title, one or
+/// two lines, optional rows and zero to two actions.
+///
+/// On Compact the card puts the icon beside the title and aligns its text to
+/// the start; on Regular and up, and on every full screen, the icon sits
+/// above the title and the text is centred. The card is `surface.raised`
+/// with a `border.light` outline (and the light theme's soft shadow); the
+/// full screen is the page background with no card.
+class OverlayCardLayout extends StatelessWidget {
+	const OverlayCardLayout({
+		super.key,
+		required this.title,
+		this.message,
+		this.icon,
+		this.scheme = OverlayColorScheme.primary,
+		this.showProgress = false,
+		this.rows = const [],
+		this.rowTotal,
+		this.content,
+		this.actions = const [],
+		this.fullScreen = false,
+		this.sizeClass,
+	});
+
+	final String title;
+	final String? message;
+	final IconData? icon;
+	final OverlayColorScheme scheme;
+
+	/// Turns the icon while something runs (reconnecting, restarting).
+	final bool showProgress;
+	final List<OverlayRow> rows;
+	final int? rowTotal;
+	final Widget? content;
+	final List<OverlayAction> actions;
+	final bool fullScreen;
+	final ScreenSizeClass? sizeClass;
+
+	@override
+	Widget build(BuildContext context) {
+		final theme = Theme.of(context);
+		final neutrals = theme.neutrals;
+		final resolvedClass = _resolveClass(sizeClass);
+		final colors = OverlaySchemeColors.of(theme, scheme);
+
+		final iconBeside = resolvedClass == ScreenSizeClass.compact && !fullScreen;
+		final pagePadding = _s(OverlayMetrics.pagePaddingFor(resolvedClass));
+		final padding = _s(OverlayMetrics.paddingFor(resolvedClass));
+		final gap = _s(OverlayMetrics.gapFor(resolvedClass));
+		final textAlign = iconBeside ? TextAlign.start : TextAlign.center;
+
+		return LayoutBuilder(
+			builder: (context, constraints) {
+				final preferred = _s(
+					fullScreen
+							? OverlayMetrics.fullWidthFor(resolvedClass)
+							: OverlayMetrics.cardWidthFor(resolvedClass),
+				);
+				final available = constraints.maxWidth.isFinite
+						? constraints.maxWidth - 4 * pagePadding
+						: preferred;
+				final width = math.max(0.0, math.min(available, preferred));
+				final inner = math.max(0.0, width - 2 * padding);
+
+				final titleText = Text(
+					title,
+					textAlign: textAlign,
+					style: TextStyle(
+						color: neutrals.textPrimary,
+						fontSize: _s(OverlayMetrics.titleFor(resolvedClass)),
+						fontWeight: FontWeight.w500,
+						height: 1.2,
+					),
+				);
+				final circle = OverlayIconCircle(
+					icon: icon,
+					colors: colors,
+					spinning: showProgress,
+					sizeClass: resolvedClass,
+				);
+
+				final Widget head = icon == null
+						? titleText
+						: iconBeside
+						? Row(
+								children: [
+									circle,
+									SizedBox(width: _s(OverlayMetrics.headGap)),
+									Expanded(child: titleText),
+								],
+							)
+						: Column(
+								mainAxisSize: MainAxisSize.min,
+								children: [
+									circle,
+									SizedBox(height: _s(OverlayMetrics.headGap)),
+									titleText,
+								],
+							);
+
+				final body = <Widget>[
+					head,
+					if (message != null) ...[
+						SizedBox(height: gap),
+						Text(
+							message!,
+							textAlign: textAlign,
+							style: TextStyle(
+								color: neutrals.textSecondary,
+								fontSize: _s(OverlayMetrics.textFor(resolvedClass)),
+								height: 1.4,
+							),
+						),
+					],
+					if (rows.isNotEmpty) ...[
+						SizedBox(height: gap),
+						OverlayRowList(
+							rows: rows,
+							rowTotal: rowTotal,
+							width: inner,
+							sizeClass: resolvedClass,
+						),
+					],
+					if (content != null) ...[SizedBox(height: gap), content!],
+				];
+
+				final scrollable = SingleChildScrollView(
+					child: Column(
+						mainAxisSize: MainAxisSize.min,
+						crossAxisAlignment: CrossAxisAlignment.stretch,
+						children: body,
+					),
+				);
+
+				final card = Container(
+					width: width,
+					padding: EdgeInsets.all(padding),
+					decoration: fullScreen
+							? null
+							: BoxDecoration(
+									color: neutrals.surfaceRaised,
+									borderRadius: BorderRadius.circular(
+										_s(OverlayMetrics.radius),
+									),
+									border: Border.all(
+										color: neutrals.borderLight,
+										width: _s(1),
+									),
+									boxShadow: AppRaisedShadow.of(theme.brightness),
+								),
+					child: Column(
+						mainAxisSize: MainAxisSize.min,
+						crossAxisAlignment: CrossAxisAlignment.stretch,
+						children: [
+							// A screen too short for the whole card scrolls its body
+							// and keeps the actions in reach.
+							constraints.maxHeight.isFinite
+									? Flexible(child: scrollable)
+									: scrollable,
+							if (actions.isNotEmpty) ...[
+								SizedBox(height: gap),
+								OverlayActionRow(
+									actions: actions,
+									sizeClass: resolvedClass,
+								),
+							],
+						],
+					),
+				);
+
+				final framed = Padding(
+					padding: EdgeInsets.all(2 * pagePadding),
+					child: Center(
+						child: Semantics(
+							container: true,
+							namesRoute: true,
+							label: title,
+							child: card,
+						),
+					),
+				);
+
+				if (!fullScreen) return framed;
+
+				return ColoredBox(
+					color: neutrals.surfacePage,
+					child: SafeArea(child: framed),
+				);
+			},
+		);
+	}
+}
+
+/// The icon in its tinted circle; it turns while [spinning].
+class OverlayIconCircle extends StatelessWidget {
+	const OverlayIconCircle({
+		super.key,
+		required this.icon,
+		required this.colors,
+		this.spinning = false,
+		this.sizeClass,
+	});
+
+	final IconData? icon;
+	final OverlaySchemeColors colors;
+	final bool spinning;
+	final ScreenSizeClass? sizeClass;
+
+	@override
+	Widget build(BuildContext context) {
+		final resolvedClass = _resolveClass(sizeClass);
+		final diameter = _s(OverlayMetrics.iconCircleFor(resolvedClass));
+
+		return Container(
+			width: diameter,
+			height: diameter,
+			decoration: BoxDecoration(color: colors.soft, shape: BoxShape.circle),
+			alignment: Alignment.center,
+			child: icon == null
+					? null
+					: OverlaySpin(
+							spinning: spinning,
+							child: Icon(
+								icon,
+								size: _s(OverlayMetrics.iconFor(resolvedClass)),
+								color: colors.text,
+							),
+						),
+		);
+	}
+}
+
+/// Turns [child] once every 1.2 s while [spinning], unless the platform asks
+/// for no animations.
+class OverlaySpin extends StatefulWidget {
+	const OverlaySpin({super.key, required this.spinning, required this.child});
+
+	final bool spinning;
+	final Widget child;
+
+	@override
+	State<OverlaySpin> createState() => _OverlaySpinState();
+}
+
+class _OverlaySpinState extends State<OverlaySpin>
+		with SingleTickerProviderStateMixin {
+	late final AnimationController _controller = AnimationController(
+		vsync: this,
+		duration: const Duration(milliseconds: 1200),
+	);
+
+	@override
+	void didChangeDependencies() {
+		super.didChangeDependencies();
+		_sync();
+	}
+
+	@override
+	void didUpdateWidget(OverlaySpin oldWidget) {
+		super.didUpdateWidget(oldWidget);
+		_sync();
+	}
+
+	void _sync() {
+		final animate = widget.spinning &&
+				!(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+
+		if (animate && !_controller.isAnimating) {
+			_controller.repeat();
+		} else if (!animate && _controller.isAnimating) {
+			_controller
+				..stop()
+				..value = 0;
+		}
+	}
+
+	@override
+	void dispose() {
+		_controller.dispose();
+		super.dispose();
+	}
+
+	@override
+	Widget build(BuildContext context) =>
+			RotationTransition(turns: _controller, child: widget.child);
+}
+
+/// The card's rows: as many as the class lists, then "+N more".
+class OverlayRowList extends StatelessWidget {
+	const OverlayRowList({
+		super.key,
+		required this.rows,
+		required this.width,
+		this.rowTotal,
+		this.sizeClass,
+	});
+
+	final List<OverlayRow> rows;
+	final int? rowTotal;
+
+	/// The list's width, for the detail's share.
+	final double width;
+	final ScreenSizeClass? sizeClass;
+
+	@override
+	Widget build(BuildContext context) {
+		final theme = Theme.of(context);
+		final neutrals = theme.neutrals;
+		final localizations = AppLocalizations.of(context)!;
+		final resolvedClass = _resolveClass(sizeClass);
+
+		final visible = rows.take(OverlayMetrics.rowsFor(resolvedClass)).toList();
+		final total = math.max(rowTotal ?? rows.length, rows.length);
+		final more = total - visible.length;
+		final rowPadding = _s(OverlayMetrics.rowPadding);
+		final detailWidth = math.max(
+			0.0,
+			(width - 2 * rowPadding) * OverlayMetrics.rowDetailShare,
+		);
+
+		return Column(
+			mainAxisSize: MainAxisSize.min,
+			crossAxisAlignment: CrossAxisAlignment.stretch,
+			spacing: _s(OverlayMetrics.rowGap),
+			children: [
+				for (final row in visible)
+					Container(
+						height: _s(OverlayMetrics.rowFor(resolvedClass)),
+						padding: EdgeInsets.symmetric(horizontal: rowPadding),
+						decoration: BoxDecoration(
+							color: neutrals.fillLight,
+							borderRadius: BorderRadius.circular(
+								_s(OverlayMetrics.controlRadius),
+							),
+						),
+						child: Row(
+							spacing: _s(OverlayMetrics.headGap),
+							children: [
+								Icon(
+									row.icon,
+									size: _s(OverlayMetrics.rowIcon),
+									color: theme.status(row.status).text,
+								),
+								Expanded(
+									child: Text(
+										row.label(localizations),
+										maxLines: 1,
+										overflow: TextOverflow.ellipsis,
+										style: TextStyle(
+											color: neutrals.textPrimary,
+											fontSize: _s(OverlayMetrics.rowLabel),
+											fontWeight: FontWeight.w500,
+										),
+									),
+								),
+								if (row.detail != null)
+									ConstrainedBox(
+										constraints: BoxConstraints(maxWidth: detailWidth),
+										child: Text(
+											row.detail!(localizations),
+											maxLines: 1,
+											overflow: TextOverflow.ellipsis,
+											style: TextStyle(
+												color: neutrals.textSecondary,
+												fontSize: _s(OverlayMetrics.rowDetail),
+											),
+										),
+									),
+							],
+						),
+					),
+				if (more > 0)
+					Padding(
+						padding: EdgeInsets.symmetric(horizontal: rowPadding),
+						child: Text(
+							localizations.overlay_more_rows(more),
+							style: TextStyle(
+								color: neutrals.textSecondary,
+								fontSize: _s(OverlayMetrics.rowDetail),
+							),
+						),
+					),
+			],
+		);
+	}
+}
+
+/// Up to two actions side by side, equal width.
+class OverlayActionRow extends StatelessWidget {
+	const OverlayActionRow({super.key, required this.actions, this.sizeClass});
+
+	final List<OverlayAction> actions;
+	final ScreenSizeClass? sizeClass;
+
+	@override
+	Widget build(BuildContext context) {
+		final localizations = AppLocalizations.of(context)!;
+
+		return Row(
+			spacing: _s(OverlayMetrics.actionGap),
+			children: [
+				for (final action in actions)
+					Expanded(
+						child: OverlayActionButton(
+							label: action.label(localizations),
+							onTap: action.onPressed,
+							primary: action.style == OverlayActionStyle.filled,
+							busy: action.loading,
+							sizeClass: sizeClass,
+						),
+					),
+			],
+		);
+	}
+}
+
+/// An overlay button. The primary action is white on the accent fill, the
+/// secondary one is `surface.card` with a `border.base` outline, and a busy
+/// action ("Trying…") is accent text on the accent tint and takes no taps.
+class OverlayActionButton extends StatelessWidget {
+	const OverlayActionButton({
+		super.key,
+		required this.label,
+		required this.onTap,
+		this.primary = false,
+		this.busy = false,
+		this.sizeClass,
+	});
+
+	final String label;
+	final VoidCallback? onTap;
+	final bool primary;
+	final bool busy;
+	final ScreenSizeClass? sizeClass;
+
+	@override
+	Widget build(BuildContext context) {
+		final theme = Theme.of(context);
+		final neutrals = theme.neutrals;
+		final accent = theme.accent;
+		final resolvedClass = _resolveClass(sizeClass);
+
+		final (background, outline, foreground) = busy
+				? (accent.soft, accent.soft, accent.text)
+				: primary
+				? (accent.fill, accent.fill, accent.onFill)
+				: (neutrals.surfaceCard, neutrals.borderBase, neutrals.textPrimary);
+		final radius = BorderRadius.circular(_s(OverlayMetrics.controlRadius));
+		final enabled = !busy && onTap != null;
+
+		return Semantics(
+			button: true,
+			enabled: enabled,
+			child: Material(
+				color: background,
+				shape: RoundedRectangleBorder(
+					borderRadius: radius,
+					side: BorderSide(color: outline, width: _s(1)),
+				),
+				clipBehavior: Clip.antiAlias,
+				child: InkWell(
+					onTap: enabled ? onTap : null,
+					borderRadius: radius,
+					child: SizedBox(
+						height: _s(OverlayMetrics.actionFor(resolvedClass)),
+						child: Padding(
+							padding: EdgeInsets.symmetric(
+								horizontal: _s(OverlayMetrics.actionPadding),
+							),
+							child: Center(
+								child: Text(
+									label,
+									maxLines: 1,
+									overflow: TextOverflow.ellipsis,
+									style: TextStyle(
+										color: foreground,
+										fontSize: _s(OverlayMetrics.actionTextFor(resolvedClass)),
+										fontWeight: FontWeight.w500,
+									),
+								),
+							),
+						),
+					),
+				),
+			),
+		);
+	}
+}
+
+/// The banner: a bar across the top in the scheme's fill with white text.
+/// The page under it stays usable. An action, when there is one, sits at
+/// the end and the bar grows to the touch floor.
+class OverlayBannerLayout extends StatelessWidget {
+	const OverlayBannerLayout({
+		super.key,
+		required this.title,
+		this.icon,
+		this.scheme = OverlayColorScheme.warning,
+		this.showProgress = false,
+		this.actions = const [],
+		this.sizeClass,
+	});
+
+	final String title;
+	final IconData? icon;
+	final OverlayColorScheme scheme;
+	final bool showProgress;
+	final List<OverlayAction> actions;
+	final ScreenSizeClass? sizeClass;
+
+	@override
+	Widget build(BuildContext context) {
+		final theme = Theme.of(context);
+		final colors = OverlaySchemeColors.of(theme, scheme);
+		final resolvedClass = _resolveClass(sizeClass);
+		final localizations = AppLocalizations.of(context)!;
+		final foreground = colors.onFill;
+		final fontSize = _s(OverlayMetrics.textFor(resolvedClass));
+		final height = math.max(
+			_s(OverlayMetrics.bannerHeightFor(resolvedClass)),
+			actions.isEmpty ? 0.0 : _s(OverlayMetrics.touchFloor),
+		);
+		final pagePadding = _s(OverlayMetrics.pagePaddingFor(resolvedClass));
+
+		return Semantics(
+			liveRegion: true,
+			container: true,
+			child: Material(
+				color: colors.fill,
+				child: SafeArea(
+					bottom: false,
+					child: SizedBox(
+						height: height,
+						child: Padding(
+							padding: EdgeInsets.symmetric(horizontal: 2 * pagePadding),
+							child: Row(
+								mainAxisAlignment: MainAxisAlignment.center,
+								spacing: _s(OverlayMetrics.bannerGap),
+								children: [
+									if (icon != null)
+										OverlaySpin(
+											spinning: showProgress,
+											child: Icon(
+												icon,
+												size: _s(OverlayMetrics.bannerIcon),
+												color: foreground,
+											),
+										),
+									Flexible(
+										child: Text(
+											title,
+											maxLines: 1,
+											overflow: TextOverflow.ellipsis,
+											style: TextStyle(
+												color: foreground,
+												fontSize: fontSize,
+												fontWeight: FontWeight.w500,
+											),
+										),
+									),
+									for (final action in actions)
+										Semantics(
+											button: true,
+											enabled: !action.loading && action.onPressed != null,
+											child: InkWell(
+												onTap: action.loading ? null : action.onPressed,
+												child: ConstrainedBox(
+													constraints: BoxConstraints(
+														minHeight: height,
+														minWidth: _s(OverlayMetrics.touchFloor),
+													),
+													child: Padding(
+														padding: EdgeInsets.symmetric(
+															horizontal: _s(OverlayMetrics.rowPadding),
+														),
+														child: Center(
+															widthFactor: 1,
+															child: Text(
+																action.label(localizations),
+																maxLines: 1,
+																style: TextStyle(
+																	color: foreground,
+																	fontSize: fontSize,
+																	fontWeight: FontWeight.w700,
+																),
+															),
+														),
+													),
+												),
+											),
+										),
+								],
+							),
+						),
+					),
+				),
+			),
+		);
+	}
+}

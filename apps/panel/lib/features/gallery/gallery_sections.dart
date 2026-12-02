@@ -3,6 +3,7 @@ import 'package:fastybird_smart_panel/features/gallery/entries/control_entries.d
 import 'package:fastybird_smart_panel/features/gallery/entries/header_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/list_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/navigation_entries.dart';
+import 'package:fastybird_smart_panel/features/gallery/entries/overlay_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/state_entries.dart';
 import 'package:flutter/widgets.dart';
 
@@ -88,5 +89,12 @@ const List<GallerySection> gallerySections = [
     issue: 1720,
     title: 'Deck bar and dock',
     entries: navigationEntries,
+  ),
+  GallerySection(
+    id: 'overlays',
+    task: 'DR-13',
+    issue: 1723,
+    title: 'Overlays: banner, card, full screen and the suggestion card',
+    entries: overlayEntries,
   ),
 ];

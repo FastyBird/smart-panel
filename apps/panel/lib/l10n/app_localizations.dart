@@ -1246,42 +1246,6 @@ abstract class AppLocalizations {
   /// **'Tap to turn off'**
   String get power_hint_tap_to_turn_off;
 
-  /// Title displayed during a device reboot operation.
-  ///
-  /// In en, this message translates to:
-  /// **'Rebooting Device!'**
-  String get message_info_app_reboot_title;
-
-  /// Message displayed during a device reboot operation.
-  ///
-  /// In en, this message translates to:
-  /// **'Please wait while the device reboots. This may take a few moments. The system will restart automatically once the process is complete.'**
-  String get message_info_app_reboot_description;
-
-  /// Title displayed when the device is powering off.
-  ///
-  /// In en, this message translates to:
-  /// **'Shutting Down!'**
-  String get message_info_app_power_off_title;
-
-  /// Message displayed when the device is powering off.
-  ///
-  /// In en, this message translates to:
-  /// **'The device is powering off. To turn it back on, please use the power button. Thank you for using FastyBird! Smart Panel.'**
-  String get message_info_app_power_off_description;
-
-  /// Title displayed during a factory reset operation.
-  ///
-  /// In en, this message translates to:
-  /// **'Resetting Device!'**
-  String get message_info_factory_reset_title;
-
-  /// Message displayed during a factory reset operation.
-  ///
-  /// In en, this message translates to:
-  /// **'All settings and data will be erased, and the device will be restored to its factory defaults. Please do not turn off the device during the reset process. This may take a few minutes.'**
-  String get message_info_factory_reset_description;
-
   /// Title for the General Settings section.
   ///
   /// In en, this message translates to:
@@ -3064,30 +3028,6 @@ abstract class AppLocalizations {
   /// **'Battery'**
   String get battery_title;
 
-  /// Title shown when connection to gateway is lost
-  ///
-  /// In en, this message translates to:
-  /// **'Connection Lost'**
-  String get connection_lost_title;
-
-  /// Message explaining the connection lost error
-  ///
-  /// In en, this message translates to:
-  /// **'Unable to connect to the gateway. Please check your network connection and try again.'**
-  String get connection_lost_message;
-
-  /// Button label to attempt reconnection
-  ///
-  /// In en, this message translates to:
-  /// **'Reconnect'**
-  String get connection_lost_button_reconnect;
-
-  /// Button label to select a different gateway
-  ///
-  /// In en, this message translates to:
-  /// **'Change Gateway'**
-  String get connection_lost_button_change_gateway;
-
   /// Text for Retry button
   ///
   /// In en, this message translates to:
@@ -4804,107 +4744,11 @@ abstract class AppLocalizations {
   /// **'Mode'**
   String get popup_label_mode;
 
-  /// Banner text shown during reconnection attempts
-  ///
-  /// In en, this message translates to:
-  /// **'Reconnecting...'**
-  String get connection_banner_reconnecting;
-
-  /// Retry link text in connection banner
-  ///
-  /// In en, this message translates to:
-  /// **'Retry'**
-  String get connection_banner_retry;
-
-  /// Overlay title during reconnection
-  ///
-  /// In en, this message translates to:
-  /// **'Reconnecting'**
-  String get connection_overlay_title_reconnecting;
-
-  /// Overlay message during reconnection
-  ///
-  /// In en, this message translates to:
-  /// **'Attempting to reconnect...'**
-  String get connection_overlay_message_reconnecting;
-
-  /// Overlay message during prolonged reconnection
-  ///
-  /// In en, this message translates to:
-  /// **'Still trying to reconnect...'**
-  String get connection_overlay_message_still_trying;
-
-  /// Retry button text in overlay
-  ///
-  /// In en, this message translates to:
-  /// **'Retry Now'**
-  String get connection_overlay_retry;
-
-  /// Retry button text while attempting reconnection
-  ///
-  /// In en, this message translates to:
-  /// **'Retrying...'**
-  String get connection_overlay_retrying;
-
   /// Toast message shown when connection is restored
   ///
   /// In en, this message translates to:
   /// **'Connected'**
   String get connection_recovery_connected;
-
-  /// Title for authentication error screen
-  ///
-  /// In en, this message translates to:
-  /// **'Session Expired'**
-  String get connection_auth_error_title;
-
-  /// Message for authentication error screen
-  ///
-  /// In en, this message translates to:
-  /// **'Your session has expired or was revoked. Please reset the device to reconnect.'**
-  String get connection_auth_error_message;
-
-  /// Reset device button text
-  ///
-  /// In en, this message translates to:
-  /// **'Reset Device'**
-  String get connection_auth_error_button_reset;
-
-  /// Title for network error screen
-  ///
-  /// In en, this message translates to:
-  /// **'Network Unavailable'**
-  String get connection_network_error_title;
-
-  /// Message for network error screen
-  ///
-  /// In en, this message translates to:
-  /// **'Unable to reach the server. Please check your network connection.'**
-  String get connection_network_error_message;
-
-  /// Retry button text on network error screen
-  ///
-  /// In en, this message translates to:
-  /// **'Try Again'**
-  String get connection_network_error_button_retry;
-
-  /// Title for server error screen
-  ///
-  /// In en, this message translates to:
-  /// **'Server Unavailable'**
-  String get connection_server_error_title;
-
-  /// Message for server error screen
-  ///
-  /// In en, this message translates to:
-  /// **'The server is temporarily unavailable. Please try again later.'**
-  String get connection_server_error_message;
-
-  /// Retry button text on server error screen
-  ///
-  /// In en, this message translates to:
-  /// **'Try Again'**
-  String get connection_server_error_button_retry;
 
   /// No description provided for @sensor_enum_illuminance_bright.
   ///
@@ -7069,14 +6913,8 @@ abstract class AppLocalizations {
   /// Button label to navigate to the security screen from the overlay
   ///
   /// In en, this message translates to:
-  /// **'Open Security'**
+  /// **'Open security'**
   String get security_overlay_open_security;
-
-  /// Label shown when there are more security alerts than can be displayed
-  ///
-  /// In en, this message translates to:
-  /// **'+{count} more alerts'**
-  String security_overlay_more_alerts(int count);
 
   /// Error shown when no room is assigned to the display
   ///
@@ -9627,6 +9465,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open {device}'**
   String climate_open_device(String device);
+
+  /// Shown under the rows of an overlay card when more rows than fit are waiting
+  ///
+  /// In en, this message translates to:
+  /// **'+{count} more'**
+  String overlay_more_rows(int count);
+
+  /// Overlay action that repeats what failed (reconnect, restart, reset)
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get overlay_try_again;
+
+  /// Overlay action label for the two seconds after Try again was tapped
+  ///
+  /// In en, this message translates to:
+  /// **'Trying…'**
+  String get overlay_trying;
+
+  /// Overlay action that closes a card
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get overlay_close;
+
+  /// Overlay action that acknowledges a finished system action
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get overlay_continue;
+
+  /// Banner shown two seconds after the connection to the gateway drops
+  ///
+  /// In en, this message translates to:
+  /// **'Connection lost. Reconnecting'**
+  String get connection_banner_lost;
+
+  /// Card title ten seconds after the connection dropped
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting to the gateway'**
+  String get connection_reconnecting_title;
+
+  /// Card title thirty seconds after the connection dropped
+  ///
+  /// In en, this message translates to:
+  /// **'Still trying to reconnect'**
+  String get connection_still_trying_title;
+
+  /// Card line while the panel reconnects
+  ///
+  /// In en, this message translates to:
+  /// **'Controls are paused. Values on screen may be out of date.'**
+  String get connection_paused_message;
+
+  /// Full-screen title after a minute without a connection
+  ///
+  /// In en, this message translates to:
+  /// **'Can’t reach the gateway'**
+  String get connection_offline_title;
+
+  /// Full-screen line after a minute without a connection; time is when the panel was last connected
+  ///
+  /// In en, this message translates to:
+  /// **'No connection for over a minute. Last connected at {time}. The panel keeps trying in the background.'**
+  String connection_offline_message(String time);
+
+  /// Action that opens the gateway setup from the connection screen
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway setup'**
+  String get connection_gateway_setup;
+
+  /// Full-screen title when the gateway refuses the panel
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway no longer accepts this panel'**
+  String get connection_auth_title;
+
+  /// Full-screen line when the gateway refuses the panel
+  ///
+  /// In en, this message translates to:
+  /// **'Its access was removed or the gateway was reset. Set the panel up again to reconnect.'**
+  String get connection_auth_message;
+
+  /// Only action when the gateway refuses the panel
+  ///
+  /// In en, this message translates to:
+  /// **'Set up gateway'**
+  String get connection_auth_setup;
+
+  /// Full-screen title when the panel has no network
+  ///
+  /// In en, this message translates to:
+  /// **'This panel is offline'**
+  String get connection_network_title;
+
+  /// Full-screen line when the panel has no network
+  ///
+  /// In en, this message translates to:
+  /// **'It has no network connection. Check the Wi-Fi or the network cable.'**
+  String get connection_network_message;
+
+  /// Full-screen title when the gateway service does not answer
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway is not answering'**
+  String get connection_server_title;
+
+  /// Full-screen line when the gateway service does not answer
+  ///
+  /// In en, this message translates to:
+  /// **'The network works, but the gateway service does not respond. It may be restarting.'**
+  String get connection_server_message;
+
+  /// Full-screen title while the panel restarts
+  ///
+  /// In en, this message translates to:
+  /// **'Restarting the panel'**
+  String get system_restart_running_title;
+
+  /// Full-screen line while the panel restarts
+  ///
+  /// In en, this message translates to:
+  /// **'This takes about a minute. The rest of the house keeps working.'**
+  String get system_restart_running_message;
+
+  /// Full-screen title while the panel turns off
+  ///
+  /// In en, this message translates to:
+  /// **'Turning off'**
+  String get system_power_off_running_title;
+
+  /// Full-screen line while the panel turns off
+  ///
+  /// In en, this message translates to:
+  /// **'The screen goes dark in a few seconds. The rest of the house keeps working.'**
+  String get system_power_off_running_message;
+
+  /// Full-screen title while the panel is reset to factory settings
+  ///
+  /// In en, this message translates to:
+  /// **'Resetting the panel'**
+  String get system_reset_running_title;
+
+  /// Full-screen line while the panel is reset to factory settings
+  ///
+  /// In en, this message translates to:
+  /// **'Settings on this panel are being erased. Keep it powered. This takes about two minutes.'**
+  String get system_reset_running_message;
+
+  /// Card title when the factory reset finished
+  ///
+  /// In en, this message translates to:
+  /// **'Panel reset'**
+  String get system_reset_done_title;
+
+  /// Card line when the factory reset finished
+  ///
+  /// In en, this message translates to:
+  /// **'It will ask for its gateway and room again.'**
+  String get system_reset_done_message;
+
+  /// Card title when the restart could not start
+  ///
+  /// In en, this message translates to:
+  /// **'The restart did not start'**
+  String get system_restart_failed_title;
+
+  /// Card title when the panel could not turn off
+  ///
+  /// In en, this message translates to:
+  /// **'The panel did not turn off'**
+  String get system_power_off_failed_title;
+
+  /// Card line when a restart or power off failed
+  ///
+  /// In en, this message translates to:
+  /// **'The panel did not answer. Nothing was changed.'**
+  String get system_action_failed_message;
+
+  /// Card title when the factory reset failed
+  ///
+  /// In en, this message translates to:
+  /// **'The reset did not finish'**
+  String get system_reset_failed_title;
+
+  /// Card line when the factory reset failed
+  ///
+  /// In en, this message translates to:
+  /// **'The panel kept its settings. Nothing was erased.'**
+  String get system_reset_failed_message;
+
+  /// Suggestion card action that dismisses the suggestion
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get suggestion_dismiss;
 }
 
 class _AppLocalizationsDelegate
