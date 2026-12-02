@@ -1,3 +1,5 @@
+import 'package:fastybird_smart_panel/modules/system/events/system_action_target.dart';
+
 /// The restart failed.
 class RebootErrorEvent {
   /// Whether starting the restart again through `SystemModuleService` would
@@ -6,5 +8,11 @@ class RebootErrorEvent {
   /// request sent from another client.
   final bool retryable;
 
-  RebootErrorEvent({this.retryable = false});
+  /// The device the action ran on.
+  final SystemActionTarget target;
+
+  RebootErrorEvent({
+    this.retryable = false,
+    this.target = SystemActionTarget.panel,
+  });
 }

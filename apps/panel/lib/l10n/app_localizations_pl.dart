@@ -5415,29 +5415,58 @@ class AppLocalizationsPl extends AppLocalizations {
   String get system_restart_running_title => 'Ponowne uruchamianie panelu';
 
   @override
+  String get system_gateway_restart_running_title =>
+      'Ponowne uruchamianie bramy';
+
+  @override
   String get system_restart_running_message =>
       'Potrwa to około minuty. Reszta domu działa dalej.';
 
   @override
+  String get system_gateway_restart_running_message =>
+      'Do powrotu bramy panel nie może sterować domem. Połączy się ponownie sam.';
+
+  @override
   String get system_power_off_running_title => 'Wyłączanie';
+
+  @override
+  String get system_gateway_power_off_running_title => 'Wyłączanie bramy';
 
   @override
   String get system_power_off_running_message =>
       'Ekran zgaśnie za kilka sekund. Reszta domu działa dalej.';
 
   @override
+  String get system_gateway_power_off_running_message =>
+      'Panel nie może sterować domem, dopóki brama nie zostanie ponownie włączona.';
+
+  @override
   String get system_reset_running_title => 'Resetowanie panelu';
+
+  @override
+  String get system_gateway_reset_running_title => 'Resetowanie bramy';
 
   @override
   String get system_reset_running_message =>
       'Ustawienia tego panelu są usuwane. Nie wyłączaj go. Potrwa to około dwóch minut.';
 
   @override
+  String get system_gateway_reset_running_message =>
+      'Ustawienia bramy są usuwane. Nie wyłączaj jej.';
+
+  @override
   String get system_reset_done_title => 'Panel zresetowany';
+
+  @override
+  String get system_gateway_reset_done_title => 'Brama zresetowana';
 
   @override
   String get system_reset_done_message =>
       'Ponownie zapyta o bramę i pomieszczenie.';
+
+  @override
+  String get system_gateway_reset_done_message =>
+      'Brama ma znowu ustawienia fabryczne. Gdy zostanie skonfigurowana, połącz z nią ponownie ten panel.';
 
   @override
   String get system_restart_failed_title =>

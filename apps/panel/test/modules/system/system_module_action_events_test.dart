@@ -6,8 +6,12 @@ import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/displays/module.dart';
 import 'package:fastybird_smart_panel/modules/system/constants.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_error.dart';
+import 'package:fastybird_smart_panel/modules/system/events/factory_reset_in_progress.dart';
 import 'package:fastybird_smart_panel/modules/system/events/power_off_error.dart';
+import 'package:fastybird_smart_panel/modules/system/events/power_off_in_progress.dart';
 import 'package:fastybird_smart_panel/modules/system/events/reboot_error.dart';
+import 'package:fastybird_smart_panel/modules/system/events/reboot_in_progress.dart';
+import 'package:fastybird_smart_panel/modules/system/events/system_action_target.dart';
 import 'package:fastybird_smart_panel/modules/system/module.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -25,6 +29,7 @@ void main() {
   late SystemModuleService module;
   late _Displays displays;
   late List<Object> errors;
+  late List<Object> started;
 
   setUp(() async {
     await locator.reset();
@@ -40,6 +45,10 @@ void main() {
     bus.on<RebootErrorEvent>().listen(errors.add);
     bus.on<PowerOffErrorEvent>().listen(errors.add);
     bus.on<FactoryResetErrorEvent>().listen(errors.add);
+    started = [];
+    bus.on<RebootInProgressEvent>().listen(started.add);
+    bus.on<PowerOffInProgressEvent>().listen(started.add);
+    bus.on<FactoryResetInProgressEvent>().listen(started.add);
 
     module = SystemModuleService(
       apiClient: api,
@@ -56,6 +65,16 @@ void main() {
     module.handleSocketEvent(event, {'status': 'processing'});
     module.handleSocketEvent(event, {'status': 'error', 'reason': 'test'});
   }
+
+  SystemActionTarget target(Object event) => switch (event) {
+    RebootInProgressEvent e => e.target,
+    PowerOffInProgressEvent e => e.target,
+    FactoryResetInProgressEvent e => e.target,
+    RebootErrorEvent e => e.target,
+    PowerOffErrorEvent e => e.target,
+    FactoryResetErrorEvent e => e.target,
+    _ => throw StateError('unexpected $event'),
+  };
 
   bool retryable(Object event) => switch (event) {
     RebootErrorEvent e => e.retryable,
@@ -74,6 +93,12 @@ void main() {
 
     expect(errors, hasLength(3));
     expect(errors.map(retryable), everyElement(isFalse));
+    // They ran on the gateway, so the overlay names it.
+    expect(started, hasLength(3));
+    expect(
+      [...started, ...errors].map(target),
+      everyElement(SystemActionTarget.gateway),
+    );
   });
 
   test('in all-in-one mode the failed action is this device, so it can be '
@@ -86,5 +111,9 @@ void main() {
 
     expect(errors, hasLength(3));
     expect(errors.map(retryable), everyElement(isTrue));
+    expect(
+      [...started, ...errors].map(target),
+      everyElement(SystemActionTarget.panel),
+    );
   });
 }

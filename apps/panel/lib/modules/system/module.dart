@@ -20,6 +20,7 @@ import 'package:fastybird_smart_panel/modules/system/events/power_off_in_progres
 import 'package:fastybird_smart_panel/modules/system/events/reboot_done.dart';
 import 'package:fastybird_smart_panel/modules/system/events/reboot_error.dart';
 import 'package:fastybird_smart_panel/modules/system/events/reboot_in_progress.dart';
+import 'package:fastybird_smart_panel/modules/system/events/system_action_target.dart';
 import 'package:fastybird_smart_panel/modules/system/models/system_action.dart';
 import 'package:flutter/foundation.dart';
 
@@ -457,9 +458,12 @@ class SystemModuleService {
   /// The gateway's own restart, power off or factory reset. In all-in-one
   /// mode that is this device, so a failure can be retried through
   /// [rebootDevice] and the rest; in gateway mode those target the display,
-  /// not the gateway, so the failure is not retryable from here.
+  /// not the gateway, so the failure is not retryable from here. The events
+  /// carry [SystemActionTarget.gateway] in gateway mode, so the overlay
+  /// names the gateway.
   void _handleSystemActionEvent(String event, Map<String, dynamic> payload) {
     SystemActionModel status = SystemActionModel.fromJson(payload);
+    final target = _isGatewayMode ? SystemActionTarget.gateway : SystemActionTarget.panel;
 
     if (event == SystemModuleConstants.systemRebootEvent) {
       if (status.status == 'processing') {
@@ -471,12 +475,12 @@ class SystemModuleService {
 
         processingReboot = true;
 
-        _eventBus.fire(RebootInProgressEvent());
+        _eventBus.fire(RebootInProgressEvent(target: target));
       } else if (processingReboot == true) {
         processingReboot = false;
 
         _eventBus.fire(
-          status.status == 'ok' ? RebootDoneEvent() : RebootErrorEvent(retryable: !_isGatewayMode),
+          status.status == 'ok' ? RebootDoneEvent(target: target) : RebootErrorEvent(retryable: !_isGatewayMode, target: target),
         );
       }
     } else if (event == SystemModuleConstants.systemPowerOffEvent) {
@@ -489,12 +493,12 @@ class SystemModuleService {
 
         processingPowerOff = true;
 
-        _eventBus.fire(PowerOffInProgressEvent());
+        _eventBus.fire(PowerOffInProgressEvent(target: target));
       } else if (processingPowerOff == true) {
         processingPowerOff = false;
 
         _eventBus.fire(
-          status.status == 'ok' ? PowerOffDoneEvent() : PowerOffErrorEvent(retryable: !_isGatewayMode),
+          status.status == 'ok' ? PowerOffDoneEvent(target: target) : PowerOffErrorEvent(retryable: !_isGatewayMode, target: target),
         );
       }
     } else if (event == SystemModuleConstants.systemFactoryResetEvent) {
@@ -507,14 +511,14 @@ class SystemModuleService {
 
         processingFactoryReset = true;
 
-        _eventBus.fire(FactoryResetInProgressEvent());
+        _eventBus.fire(FactoryResetInProgressEvent(target: target));
       } else if (processingFactoryReset == true) {
         processingFactoryReset = false;
 
         _eventBus.fire(
           status.status == 'ok'
-              ? FactoryResetDoneEvent()
-              : FactoryResetErrorEvent(retryable: !_isGatewayMode),
+              ? FactoryResetDoneEvent(target: target)
+              : FactoryResetErrorEvent(retryable: !_isGatewayMode, target: target),
         );
       }
     }

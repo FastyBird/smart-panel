@@ -15,6 +15,7 @@ import 'package:fastybird_smart_panel/modules/system/events/power_off_in_progres
 import 'package:fastybird_smart_panel/modules/system/events/reboot_done.dart';
 import 'package:fastybird_smart_panel/modules/system/events/reboot_error.dart';
 import 'package:fastybird_smart_panel/modules/system/events/reboot_in_progress.dart';
+import 'package:fastybird_smart_panel/modules/system/events/system_action_target.dart';
 
 /// System action types for overlay display.
 enum SystemActionType {
@@ -34,7 +35,8 @@ class SystemActionOverlayIds {
 /// composes them from the overlay layout (canvas "4 · Navigation and
 /// overlays"): a full screen with no actions while one runs, a card when a
 /// factory reset is done, and a card with Close and Try again when one
-/// fails.
+/// fails. The running and done copy names the device the event acts on
+/// ([SystemActionTarget]): this panel, or in gateway mode the gateway.
 class SystemActionsOverlayProvider {
   final OverlayManager _overlayManager;
   final EventBus _eventBus;
@@ -84,8 +86,9 @@ class SystemActionsOverlayProvider {
       colorScheme: OverlayColorScheme.primary,
     ));
 
-    _rebootInProgressSub = _eventBus.on<RebootInProgressEvent>().listen((_) {
-      _showAction(SystemActionType.reboot);
+    _rebootInProgressSub =
+        _eventBus.on<RebootInProgressEvent>().listen((event) {
+      _showAction(SystemActionType.reboot, event.target);
     });
     _rebootDoneSub = _eventBus.on<RebootDoneEvent>().listen((_) {
       _hideAction(delay: const Duration(seconds: 10));
@@ -95,8 +98,8 @@ class SystemActionsOverlayProvider {
     });
 
     _powerOffInProgressSub =
-        _eventBus.on<PowerOffInProgressEvent>().listen((_) {
-      _showAction(SystemActionType.powerOff);
+        _eventBus.on<PowerOffInProgressEvent>().listen((event) {
+      _showAction(SystemActionType.powerOff, event.target);
     });
     _powerOffDoneSub = _eventBus.on<PowerOffDoneEvent>().listen((_) {
       _hideAction(delay: const Duration(seconds: 10));
@@ -106,11 +109,12 @@ class SystemActionsOverlayProvider {
     });
 
     _factoryResetInProgressSub =
-        _eventBus.on<FactoryResetInProgressEvent>().listen((_) {
-      _showAction(SystemActionType.factoryReset);
+        _eventBus.on<FactoryResetInProgressEvent>().listen((event) {
+      _showAction(SystemActionType.factoryReset, event.target);
     });
-    _factoryResetDoneSub = _eventBus.on<FactoryResetDoneEvent>().listen((_) {
-      _showResetDone();
+    _factoryResetDoneSub =
+        _eventBus.on<FactoryResetDoneEvent>().listen((event) {
+      _showResetDone(event.target);
     });
     _factoryResetErrorSub =
         _eventBus.on<FactoryResetErrorEvent>().listen((event) {
@@ -143,34 +147,47 @@ class SystemActionsOverlayProvider {
     _overlayManager.unregister(SystemActionOverlayIds.action);
   }
 
-  void _showAction(SystemActionType actionType) {
+  void _showAction(SystemActionType actionType, SystemActionTarget target) {
     if (_disposed) return;
 
     _generation++;
     _hideTimer?.cancel();
     _hideTimer = null;
 
+    final gateway = target == SystemActionTarget.gateway;
     final (icon, scheme, spinning, title, message) = switch (actionType) {
       SystemActionType.reboot => (
         MdiIcons.refresh,
         OverlayColorScheme.primary,
         true,
-        (AppLocalizations l) => l.system_restart_running_title,
-        (AppLocalizations l) => l.system_restart_running_message,
+        (AppLocalizations l) => gateway
+            ? l.system_gateway_restart_running_title
+            : l.system_restart_running_title,
+        (AppLocalizations l) => gateway
+            ? l.system_gateway_restart_running_message
+            : l.system_restart_running_message,
       ),
       SystemActionType.powerOff => (
         MdiIcons.power,
         OverlayColorScheme.primary,
         false,
-        (AppLocalizations l) => l.system_power_off_running_title,
-        (AppLocalizations l) => l.system_power_off_running_message,
+        (AppLocalizations l) => gateway
+            ? l.system_gateway_power_off_running_title
+            : l.system_power_off_running_title,
+        (AppLocalizations l) => gateway
+            ? l.system_gateway_power_off_running_message
+            : l.system_power_off_running_message,
       ),
       SystemActionType.factoryReset => (
         MdiIcons.refresh,
         OverlayColorScheme.warning,
         true,
-        (AppLocalizations l) => l.system_reset_running_title,
-        (AppLocalizations l) => l.system_reset_running_message,
+        (AppLocalizations l) => gateway
+            ? l.system_gateway_reset_running_title
+            : l.system_reset_running_title,
+        (AppLocalizations l) => gateway
+            ? l.system_gateway_reset_running_message
+            : l.system_reset_running_message,
       ),
     };
 
@@ -189,10 +206,12 @@ class SystemActionsOverlayProvider {
 
   /// The factory reset finished: a card the user confirms with Continue. It
   /// still goes by itself after 10 s.
-  void _showResetDone() {
+  void _showResetDone(SystemActionTarget target) {
     if (_disposed) return;
 
     _generation++;
+
+    final gateway = target == SystemActionTarget.gateway;
 
     _overlayManager.show(
       SystemActionOverlayIds.action,
@@ -201,8 +220,12 @@ class SystemActionsOverlayProvider {
       icon: MdiIcons.check,
       showProgress: false,
       colorScheme: OverlayColorScheme.success,
-      title: (l) => l.system_reset_done_title,
-      message: (l) => l.system_reset_done_message,
+      title: (l) => gateway
+          ? l.system_gateway_reset_done_title
+          : l.system_reset_done_title,
+      message: (l) => gateway
+          ? l.system_gateway_reset_done_message
+          : l.system_reset_done_message,
       actions: [
         OverlayAction(
           label: (l) => l.overlay_continue,
@@ -273,8 +296,12 @@ class SystemActionsOverlayProvider {
     final retry = onRetry;
     if (_disposed || retry == null) return;
 
-    // Hiding bumps the generation; a newer event bumps it again.
-    _hideAction();
+    // A retry only repeats an action on this panel. Its running screen
+    // shows at once: the command waits for an acknowledgement and the
+    // in-progress event comes separately, and the panel must not be
+    // usable meanwhile. Showing bumps the generation; a newer event (in
+    // progress, done, failed) bumps it again and replaces this screen.
+    _showAction(actionType, SystemActionTarget.panel);
     final generation = _generation;
 
     bool started;
@@ -287,8 +314,8 @@ class SystemActionsOverlayProvider {
       started = false;
     }
 
-    // An event since the tap (in progress, done, failed) has its own overlay.
-    // The retry went through onRetry, so it stays retryable.
+    // An event since the tap has its own overlay. The retry went through
+    // onRetry, so it stays retryable.
     if (!started && generation == _generation) {
       _showFailed(actionType, retryable: true);
     }

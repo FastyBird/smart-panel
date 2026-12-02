@@ -103,6 +103,16 @@ class _SuggestionToastState extends State<SuggestionToast>
 		}
 	}
 
+	/// Runs [action] on the service's current suggestion only while it is
+	/// the one on screen.
+	void _act(VoidCallback action) {
+		final shown = _displayedSuggestion;
+		if (_isAnimatingOut || shown == null) return;
+		if (_notificationService.current?.id != shown.id) return;
+
+		action();
+	}
+
 	@override
 	Widget build(BuildContext context) {
 		if (_displayedSuggestion == null) {
@@ -141,17 +151,23 @@ class _SuggestionToastState extends State<SuggestionToast>
 					alignment: AlignmentDirectional.bottomStart,
 					child: SlideTransition(
 						position: _slideAnimation,
-						child: Dismissible(
-							key: ValueKey('toast_${_displayedSuggestion!.id}'),
-							direction: DismissDirection.horizontal,
-							onDismissed: (_) => _notificationService.dismissCurrent(),
-							child: SuggestionCard(
-								suggestion: _displayedSuggestion!,
-								stacked: portrait ||
-										screen.canvasWidth < SuggestionCardMetrics.rowFromWidth,
-								sizeClass: sizeClass,
-								onAccept: () => _notificationService.tapCurrent(),
-								onDismiss: () => _notificationService.dismissCurrent(),
+						// A card on its way out takes no input: the service may
+						// already show the next suggestion, which its buttons
+						// would accept or dismiss instead.
+						child: IgnorePointer(
+							ignoring: _isAnimatingOut,
+							child: Dismissible(
+								key: ValueKey('toast_${_displayedSuggestion!.id}'),
+								direction: DismissDirection.horizontal,
+								onDismissed: (_) => _act(_notificationService.dismissCurrent),
+								child: SuggestionCard(
+									suggestion: _displayedSuggestion!,
+									stacked: portrait ||
+											screen.canvasWidth < SuggestionCardMetrics.rowFromWidth,
+									sizeClass: sizeClass,
+									onAccept: () => _act(_notificationService.tapCurrent),
+									onDismiss: () => _act(_notificationService.dismissCurrent),
+								),
 							),
 						),
 					),
@@ -206,6 +222,7 @@ class SuggestionCardMetrics {
 	static const double action = 36;
 	static const double actionGap = 6;
 	static const double actionPadding = 12;
+	static const double actionPaddingVertical = 4;
 	static const double actionRadius = 8;
 }
 
@@ -221,6 +238,7 @@ class SuggestionCard extends StatelessWidget {
 	/// beside it. Beside it only while they leave the suggestion
 	/// [SuggestionCardMetrics.minTextBeside], so large system text stacks
 	/// them instead of overflowing the card or squeezing the suggestion.
+	/// Stacked, they share a row only while each label fits half of it.
 	final bool stacked;
 	final ScreenSizeClass? sizeClass;
 
@@ -245,14 +263,9 @@ class SuggestionCard extends StatelessWidget {
 		),
 	);
 
-	/// Whether Dismiss and the action, at their own widths with the system
-	/// text size, leave the suggestion [SuggestionCardMetrics.minTextBeside]
-	/// of the card's [innerWidth].
-	bool _actionsFitBeside(
-		BuildContext context,
-		List<String> labels,
-		double innerWidth,
-	) {
+	/// The width each button takes for its [labels] on one line, with the
+	/// system text size.
+	List<double> _buttonWidths(BuildContext context, List<String> labels) {
 		final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
 			fontSize: AppSpacings.scale(SuggestionCardMetrics.text),
 			fontWeight: FontWeight.w500,
@@ -261,23 +274,21 @@ class SuggestionCard extends StatelessWidget {
 		final chrome = 2 * AppSpacings.scale(SuggestionCardMetrics.actionPadding) +
 				2 * AppSpacings.scale(1);
 
-		var actions = AppSpacings.scale(SuggestionCardMetrics.actionGap) *
-				(labels.length - 1);
-		for (final label in labels) {
-			final painter = TextPainter(
-				text: TextSpan(text: label, style: style),
-				textScaler: textScaler,
-				textDirection: Directionality.of(context),
-				maxLines: 1,
-			)..layout();
-			actions += painter.width + chrome;
-			painter.dispose();
-		}
+		return [
+			for (final label in labels)
+				() {
+					final painter = TextPainter(
+						text: TextSpan(text: label, style: style),
+						textScaler: textScaler,
+						textDirection: Directionality.of(context),
+						maxLines: 1,
+					)..layout();
+					final width = painter.width + chrome;
+					painter.dispose();
 
-		return actions +
-						AppSpacings.scale(SuggestionCardMetrics.gap) +
-						AppSpacings.scale(SuggestionCardMetrics.minTextBeside) <=
-				innerWidth;
+					return width;
+				}(),
+		];
 	}
 
 	Widget _build(
@@ -354,12 +365,25 @@ class SuggestionCard extends StatelessWidget {
 						AppSpacings.scale(SuggestionCardMetrics.maxWidth),
 					)
 				: AppSpacings.scale(SuggestionCardMetrics.maxWidth);
+		final innerWidth = cardWidth - 2 * padding - 2 * AppSpacings.scale(1);
+		final buttonWidths = _buttonWidths(
+			context,
+			[localizations.suggestion_dismiss, suggestion.actionLabel],
+		);
+		final actionsWidth =
+				buttonWidths.fold(0.0, (sum, width) => sum + width) + actionGap;
+
+		// Beside the text only while the suggestion keeps minTextBeside.
 		final stackActions = stacked ||
-				!_actionsFitBeside(
-					context,
-					[localizations.suggestion_dismiss, suggestion.actionLabel],
-					cardWidth - 2 * padding - 2 * AppSpacings.scale(1),
-				);
+				actionsWidth +
+								AppSpacings.scale(SuggestionCardMetrics.gap) +
+								AppSpacings.scale(SuggestionCardMetrics.minTextBeside) >
+						innerWidth;
+
+		// Stacked, the two share a row only while each label fits its half;
+		// otherwise each takes the full width, so no label is cut.
+		final actionsInColumn = stackActions &&
+				buttonWidths.any((width) => width > (innerWidth - actionGap) / 2);
 
 		// The card brings its own Material so its text takes the theme's
 		// style wherever it is placed, not only under a Scaffold.
@@ -390,13 +414,20 @@ class SuggestionCard extends StatelessWidget {
 									spacing: AppSpacings.scale(SuggestionCardMetrics.gap),
 									children: [
 										text,
-										Row(
-											spacing: actionGap,
-											children: [
-												Expanded(child: dismiss),
-												Expanded(child: accept),
-											],
-										),
+										if (actionsInColumn)
+											Column(
+												crossAxisAlignment: CrossAxisAlignment.stretch,
+												spacing: actionGap,
+												children: [dismiss, accept],
+											)
+										else
+											Row(
+												spacing: actionGap,
+												children: [
+													Expanded(child: dismiss),
+													Expanded(child: accept),
+												],
+											),
 									],
 								)
 							: Row(
@@ -454,18 +485,23 @@ class _SuggestionButton extends StatelessWidget {
 				child: InkWell(
 					onTap: onTap,
 					borderRadius: radius,
-					child: SizedBox(
-						height: AppSpacings.scale(SuggestionCardMetrics.action),
+					// At least the design height; it grows with large system
+					// text, and a label too long for the width wraps.
+					child: ConstrainedBox(
+						constraints: BoxConstraints(
+							minHeight: AppSpacings.scale(SuggestionCardMetrics.action),
+						),
 						child: Padding(
 							padding: EdgeInsets.symmetric(
 								horizontal: AppSpacings.scale(SuggestionCardMetrics.actionPadding),
+								vertical: AppSpacings.scale(SuggestionCardMetrics.actionPaddingVertical),
 							),
 							child: Center(
 								widthFactor: 1,
+								heightFactor: 1,
 								child: Text(
 									label,
-									maxLines: 1,
-									overflow: TextOverflow.ellipsis,
+									textAlign: TextAlign.center,
 									style: TextStyle(
 										color: foreground,
 										fontSize: AppSpacings.scale(SuggestionCardMetrics.text),

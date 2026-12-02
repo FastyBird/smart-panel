@@ -10,18 +10,23 @@ import 'package:fastybird_smart_panel/features/suggestions/types/suggestion.dart
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/deck_nav_tab.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 class _Suggestion implements AppSuggestion {
-  _Suggestion({this.isWarning = false});
+  _Suggestion({
+    this.isWarning = false,
+    this.id = 'evening',
+    this.title = 'It is getting dark',
+  });
 
   @override
-  String get id => 'evening';
+  final String id;
 
   @override
-  String get title => 'It is getting dark';
+  final String title;
 
   @override
   String get reason => 'Turn on the evening lights?';
@@ -242,6 +247,77 @@ void main() {
     expect(dismiss.top, greaterThanOrEqualTo(title.bottom));
     expect(accept.top, greaterThanOrEqualTo(title.bottom));
     expect(accept.right, lessThanOrEqualTo(card.right));
+
+    service.dismissCurrent(sendFeedback: false);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a card on its way out does not act on the next suggestion', (
+    tester,
+  ) async {
+    await pump(tester);
+    service.enqueue(_Suggestion(), providerId: 'test');
+    await tester.pumpAndSettle();
+
+    // It times out, and the next suggestion arrives while it slides away.
+    service.dismissCurrent(sendFeedback: false);
+    await tester.pump(const Duration(milliseconds: 100));
+    service.enqueue(
+      _Suggestion(id: 'garage', title: 'The garage door is open'),
+      providerId: 'test',
+    );
+    await tester.pump();
+
+    expect(find.text('It is getting dark'), findsOneWidget);
+    await tester.tap(find.text('Turn on'), warnIfMissed: false);
+    await tester.tap(find.text('Dismiss'), warnIfMissed: false);
+    await tester.pump();
+
+    expect(provider.tapped, isEmpty);
+    expect(provider.dismissed, isEmpty);
+    expect(service.current?.id, 'garage');
+
+    await tester.pumpAndSettle();
+    expect(find.text('The garage door is open'), findsOneWidget);
+
+    service.dismissCurrent(sendFeedback: false);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('with very large text the buttons grow and take the full '
+      'width instead of cutting their labels', (tester) async {
+    const scale = 3.5;
+    tester.platformDispatcher.textScaleFactorTestValue = scale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await pump(tester, size: const Size(400, 640));
+    service.enqueue(_Suggestion(), providerId: 'test');
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+
+    for (final label in ['Dismiss', 'Turn on']) {
+      final text = find.text(label);
+      final paragraph = tester.renderObject<RenderParagraph>(text);
+      final button = tester.getRect(
+        find.ancestor(of: text, matching: find.byType(InkWell)),
+      );
+
+      // Not cut short, and as tall as the scaled text.
+      expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+      expect(
+        tester.getSize(text).height,
+        greaterThanOrEqualTo(AppSpacings.scale(SuggestionCardMetrics.text) * scale),
+        reason: label,
+      );
+      expect(button.contains(tester.getRect(text).center), isTrue);
+    }
+
+    // One above the other.
+    expect(
+      tester.getRect(find.text('Turn on')).top,
+      greaterThan(tester.getRect(find.text('Dismiss')).bottom),
+    );
 
     service.dismissCurrent(sendFeedback: false);
     await tester.pumpAndSettle();

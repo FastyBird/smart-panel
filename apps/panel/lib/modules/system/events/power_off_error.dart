@@ -1,3 +1,5 @@
+import 'package:fastybird_smart_panel/modules/system/events/system_action_target.dart';
+
 /// The power off failed.
 class PowerOffErrorEvent {
   /// Whether starting the power off again through `SystemModuleService` would
@@ -6,5 +8,11 @@ class PowerOffErrorEvent {
   /// request sent from another client.
   final bool retryable;
 
-  PowerOffErrorEvent({this.retryable = false});
+  /// The device the action ran on.
+  final SystemActionTarget target;
+
+  PowerOffErrorEvent({
+    this.retryable = false,
+    this.target = SystemActionTarget.panel,
+  });
 }

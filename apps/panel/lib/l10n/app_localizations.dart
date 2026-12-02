@@ -9592,11 +9592,23 @@ abstract class AppLocalizations {
   /// **'Restarting the panel'**
   String get system_restart_running_title;
 
+  /// Full-screen title while the gateway restarts (gateway mode)
+  ///
+  /// In en, this message translates to:
+  /// **'Restarting the gateway'**
+  String get system_gateway_restart_running_title;
+
   /// Full-screen line while the panel restarts
   ///
   /// In en, this message translates to:
   /// **'This takes about a minute. The rest of the house keeps working.'**
   String get system_restart_running_message;
+
+  /// Full-screen line while the gateway restarts (gateway mode)
+  ///
+  /// In en, this message translates to:
+  /// **'The panel can’t control the house until the gateway is back. It reconnects by itself.'**
+  String get system_gateway_restart_running_message;
 
   /// Full-screen title while the panel turns off
   ///
@@ -9604,11 +9616,23 @@ abstract class AppLocalizations {
   /// **'Turning off'**
   String get system_power_off_running_title;
 
+  /// Full-screen title while the gateway turns off (gateway mode)
+  ///
+  /// In en, this message translates to:
+  /// **'Turning off the gateway'**
+  String get system_gateway_power_off_running_title;
+
   /// Full-screen line while the panel turns off
   ///
   /// In en, this message translates to:
   /// **'The screen goes dark in a few seconds. The rest of the house keeps working.'**
   String get system_power_off_running_message;
+
+  /// Full-screen line while the gateway turns off (gateway mode)
+  ///
+  /// In en, this message translates to:
+  /// **'The panel can’t control the house until the gateway is turned on again.'**
+  String get system_gateway_power_off_running_message;
 
   /// Full-screen title while the panel is reset to factory settings
   ///
@@ -9616,11 +9640,23 @@ abstract class AppLocalizations {
   /// **'Resetting the panel'**
   String get system_reset_running_title;
 
+  /// Full-screen title while the gateway is reset to factory settings (gateway mode)
+  ///
+  /// In en, this message translates to:
+  /// **'Resetting the gateway'**
+  String get system_gateway_reset_running_title;
+
   /// Full-screen line while the panel is reset to factory settings
   ///
   /// In en, this message translates to:
   /// **'Settings on this panel are being erased. Keep it powered. This takes about two minutes.'**
   String get system_reset_running_message;
+
+  /// Full-screen line while the gateway is reset to factory settings (gateway mode)
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway’s settings are being erased. Keep it powered.'**
+  String get system_gateway_reset_running_message;
 
   /// Card title when the factory reset finished
   ///
@@ -9628,11 +9664,23 @@ abstract class AppLocalizations {
   /// **'Panel reset'**
   String get system_reset_done_title;
 
+  /// Card title when the gateway factory reset finished (gateway mode)
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway reset'**
+  String get system_gateway_reset_done_title;
+
   /// Card line when the factory reset finished
   ///
   /// In en, this message translates to:
   /// **'It will ask for its gateway and room again.'**
   String get system_reset_done_message;
+
+  /// Card line when the gateway factory reset finished (gateway mode)
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway is back to its factory settings. Connect this panel to it again once it is set up.'**
+  String get system_gateway_reset_done_message;
 
   /// Card title when the restart could not start
   ///

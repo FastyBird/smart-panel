@@ -5376,29 +5376,57 @@ class AppLocalizationsSk extends AppLocalizations {
   String get system_restart_running_title => 'Reštartujem panel';
 
   @override
+  String get system_gateway_restart_running_title => 'Reštartujem bránu';
+
+  @override
   String get system_restart_running_message =>
       'Potrvá to asi minútu. Zvyšok domu ďalej funguje.';
 
   @override
+  String get system_gateway_restart_running_message =>
+      'Kým sa brána nevráti, panel nemôže ovládať dom. Znova sa pripojí sám.';
+
+  @override
   String get system_power_off_running_title => 'Vypínam';
+
+  @override
+  String get system_gateway_power_off_running_title => 'Vypínam bránu';
 
   @override
   String get system_power_off_running_message =>
       'Obrazovka o pár sekúnd zhasne. Zvyšok domu ďalej funguje.';
 
   @override
+  String get system_gateway_power_off_running_message =>
+      'Panel nemôže ovládať dom, kým bránu znova nezapnete.';
+
+  @override
   String get system_reset_running_title => 'Resetujem panel';
+
+  @override
+  String get system_gateway_reset_running_title => 'Resetujem bránu';
 
   @override
   String get system_reset_running_message =>
       'Nastavenia tohto panela sa mažú. Nechajte ho zapnutý. Potrvá to asi dve minúty.';
 
   @override
+  String get system_gateway_reset_running_message =>
+      'Nastavenia brány sa mažú. Nechajte ju zapnutú.';
+
+  @override
   String get system_reset_done_title => 'Panel bol resetovaný';
+
+  @override
+  String get system_gateway_reset_done_title => 'Brána bola resetovaná';
 
   @override
   String get system_reset_done_message =>
       'Znova sa opýta na bránu a miestnosť.';
+
+  @override
+  String get system_gateway_reset_done_message =>
+      'Brána má znova výrobné nastavenia. Keď ju nastavíte, pripojte k nej tento panel znova.';
 
   @override
   String get system_restart_failed_title => 'Reštart zlyhal';

@@ -5380,29 +5380,57 @@ class AppLocalizationsEs extends AppLocalizations {
   String get system_restart_running_title => 'Reiniciando el panel';
 
   @override
+  String get system_gateway_restart_running_title => 'Reiniciando la pasarela';
+
+  @override
   String get system_restart_running_message =>
       'Tarda alrededor de un minuto. El resto de la casa sigue funcionando.';
 
   @override
+  String get system_gateway_restart_running_message =>
+      'El panel no puede controlar la casa hasta que vuelva la pasarela. Se volverá a conectar solo.';
+
+  @override
   String get system_power_off_running_title => 'Apagando';
+
+  @override
+  String get system_gateway_power_off_running_title => 'Apagando la pasarela';
 
   @override
   String get system_power_off_running_message =>
       'La pantalla se apagará en unos segundos. El resto de la casa sigue funcionando.';
 
   @override
+  String get system_gateway_power_off_running_message =>
+      'El panel no puede controlar la casa hasta que se vuelva a encender la pasarela.';
+
+  @override
   String get system_reset_running_title => 'Restableciendo el panel';
+
+  @override
+  String get system_gateway_reset_running_title => 'Restableciendo la pasarela';
 
   @override
   String get system_reset_running_message =>
       'Se están borrando los ajustes de este panel. Mantenlo encendido. Tarda unos dos minutos.';
 
   @override
+  String get system_gateway_reset_running_message =>
+      'Se están borrando los ajustes de la pasarela. Mantenla encendida.';
+
+  @override
   String get system_reset_done_title => 'Panel restablecido';
+
+  @override
+  String get system_gateway_reset_done_title => 'Pasarela restablecida';
 
   @override
   String get system_reset_done_message =>
       'Volverá a pedir su pasarela y su habitación.';
+
+  @override
+  String get system_gateway_reset_done_message =>
+      'La pasarela vuelve a tener los ajustes de fábrica. Conecta de nuevo este panel cuando esté configurada.';
 
   @override
   String get system_restart_failed_title => 'El reinicio falló';

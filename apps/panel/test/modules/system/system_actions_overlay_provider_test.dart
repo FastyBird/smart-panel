@@ -15,6 +15,7 @@ import 'package:fastybird_smart_panel/modules/system/events/power_off_in_progres
 import 'package:fastybird_smart_panel/modules/system/events/reboot_done.dart';
 import 'package:fastybird_smart_panel/modules/system/events/reboot_error.dart';
 import 'package:fastybird_smart_panel/modules/system/events/reboot_in_progress.dart';
+import 'package:fastybird_smart_panel/modules/system/events/system_action_target.dart';
 import 'package:fastybird_smart_panel/modules/system/services/system_actions_overlay_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -175,8 +176,13 @@ void main() {
 
     entry().actions.last.onPressed!();
 
+    // The running screen shows while the command waits for its
+    // acknowledgement, so the panel is not usable meanwhile.
     expect(retries, [SystemActionType.reboot]);
-    expect(active(), isFalse);
+    expect(active(), isTrue);
+    expect(entry().displayType, OverlayDisplayType.fullScreen);
+    expect(entry().title!(_l), 'Restarting the panel');
+    expect(entry().actions, isEmpty);
 
     retryResult.complete(false);
     await Future<void>.delayed(Duration.zero);
@@ -218,7 +224,8 @@ void main() {
         retryResult.complete(false);
         async.flushMicrotasks();
 
-        expect(active(), isFalse);
+        expect(entry().displayType, OverlayDisplayType.fullScreen);
+        expect(entry().actions, isEmpty);
 
         async.elapse(const Duration(seconds: 11));
         expect(active(), isFalse);
@@ -226,6 +233,39 @@ void main() {
 
       expect(retries, [SystemActionType.reboot, SystemActionType.powerOff]);
     });
+  });
+
+  test('a retry that starts keeps the running screen until an event '
+      'replaces it', () async {
+    bus.fire(PowerOffErrorEvent(retryable: true));
+    entry().actions.last.onPressed!();
+
+    retryResult.complete(true);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(entry().displayType, OverlayDisplayType.fullScreen);
+    expect(entry().title!(_l), 'Turning off');
+
+    bus.fire(PowerOffErrorEvent(retryable: true));
+    expect(entry().displayType, OverlayDisplayType.overlay);
+    expect(entry().title!(_l), 'Turning off failed');
+  });
+
+  test('the gateway\'s own actions name the gateway, not the panel', () {
+    bus.fire(RebootInProgressEvent(target: SystemActionTarget.gateway));
+    expect(entry().title!(_l), 'Restarting the gateway');
+    expect(entry().message!(_l), isNot(contains('rest of the house')));
+
+    bus.fire(PowerOffInProgressEvent(target: SystemActionTarget.gateway));
+    expect(entry().title!(_l), 'Turning off the gateway');
+    expect(entry().message!(_l), isNot(contains('screen')));
+
+    bus.fire(FactoryResetInProgressEvent(target: SystemActionTarget.gateway));
+    expect(entry().title!(_l), 'Resetting the gateway');
+
+    bus.fire(FactoryResetDoneEvent(target: SystemActionTarget.gateway));
+    expect(entry().title!(_l), 'Gateway reset');
+    expect(entry().message!(_l), contains('Connect this panel'));
   });
 
   test('a failure that is not retryable offers only Close, even with a '

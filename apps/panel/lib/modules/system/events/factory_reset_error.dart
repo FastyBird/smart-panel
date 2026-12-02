@@ -1,3 +1,5 @@
+import 'package:fastybird_smart_panel/modules/system/events/system_action_target.dart';
+
 /// The factory reset failed.
 class FactoryResetErrorEvent {
   /// Whether starting the factory reset again through `SystemModuleService` would
@@ -6,5 +8,11 @@ class FactoryResetErrorEvent {
   /// request sent from another client.
   final bool retryable;
 
-  FactoryResetErrorEvent({this.retryable = false});
+  /// The device the action ran on.
+  final SystemActionTarget target;
+
+  FactoryResetErrorEvent({
+    this.retryable = false,
+    this.target = SystemActionTarget.panel,
+  });
 }

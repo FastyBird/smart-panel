@@ -5381,29 +5381,59 @@ class AppLocalizationsDe extends AppLocalizations {
   String get system_restart_running_title => 'Panel wird neu gestartet';
 
   @override
+  String get system_gateway_restart_running_title =>
+      'Gateway wird neu gestartet';
+
+  @override
   String get system_restart_running_message =>
       'Das dauert etwa eine Minute. Der Rest des Hauses funktioniert weiter.';
 
   @override
+  String get system_gateway_restart_running_message =>
+      'Bis das Gateway zurück ist, kann das Panel das Haus nicht steuern. Es verbindet sich von selbst wieder.';
+
+  @override
   String get system_power_off_running_title => 'Wird ausgeschaltet';
+
+  @override
+  String get system_gateway_power_off_running_title =>
+      'Gateway wird ausgeschaltet';
 
   @override
   String get system_power_off_running_message =>
       'Der Bildschirm wird in wenigen Sekunden dunkel. Der Rest des Hauses funktioniert weiter.';
 
   @override
+  String get system_gateway_power_off_running_message =>
+      'Das Panel kann das Haus nicht steuern, bis das Gateway wieder eingeschaltet ist.';
+
+  @override
   String get system_reset_running_title => 'Panel wird zurückgesetzt';
+
+  @override
+  String get system_gateway_reset_running_title => 'Gateway wird zurückgesetzt';
 
   @override
   String get system_reset_running_message =>
       'Die Einstellungen dieses Panels werden gelöscht. Lassen Sie es eingeschaltet. Das dauert etwa zwei Minuten.';
 
   @override
+  String get system_gateway_reset_running_message =>
+      'Die Einstellungen des Gateways werden gelöscht. Lassen Sie es eingeschaltet.';
+
+  @override
   String get system_reset_done_title => 'Panel zurückgesetzt';
+
+  @override
+  String get system_gateway_reset_done_title => 'Gateway zurückgesetzt';
 
   @override
   String get system_reset_done_message =>
       'Es fragt erneut nach seinem Gateway und Raum.';
+
+  @override
+  String get system_gateway_reset_done_message =>
+      'Das Gateway hat wieder seine Werkseinstellungen. Verbinden Sie dieses Panel erneut, sobald es eingerichtet ist.';
 
   @override
   String get system_restart_failed_title => 'Der Neustart ist fehlgeschlagen';

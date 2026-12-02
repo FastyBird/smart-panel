@@ -5321,29 +5321,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String get system_restart_running_title => 'Restarting the panel';
 
   @override
+  String get system_gateway_restart_running_title => 'Restarting the gateway';
+
+  @override
   String get system_restart_running_message =>
       'This takes about a minute. The rest of the house keeps working.';
 
   @override
+  String get system_gateway_restart_running_message =>
+      'The panel can’t control the house until the gateway is back. It reconnects by itself.';
+
+  @override
   String get system_power_off_running_title => 'Turning off';
+
+  @override
+  String get system_gateway_power_off_running_title =>
+      'Turning off the gateway';
 
   @override
   String get system_power_off_running_message =>
       'The screen goes dark in a few seconds. The rest of the house keeps working.';
 
   @override
+  String get system_gateway_power_off_running_message =>
+      'The panel can’t control the house until the gateway is turned on again.';
+
+  @override
   String get system_reset_running_title => 'Resetting the panel';
+
+  @override
+  String get system_gateway_reset_running_title => 'Resetting the gateway';
 
   @override
   String get system_reset_running_message =>
       'Settings on this panel are being erased. Keep it powered. This takes about two minutes.';
 
   @override
+  String get system_gateway_reset_running_message =>
+      'The gateway’s settings are being erased. Keep it powered.';
+
+  @override
   String get system_reset_done_title => 'Panel reset';
+
+  @override
+  String get system_gateway_reset_done_title => 'Gateway reset';
 
   @override
   String get system_reset_done_message =>
       'It will ask for its gateway and room again.';
+
+  @override
+  String get system_gateway_reset_done_message =>
+      'The gateway is back to its factory settings. Connect this panel to it again once it is set up.';
 
   @override
   String get system_restart_failed_title => 'The restart failed';
