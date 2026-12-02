@@ -248,7 +248,9 @@ design rule refers to 768, 992 or 1200.
 
 The host owns chrome, status and saving in every slot; the plugin returns content and a few flags. Plugin authors
 get `plugin-form-section` (`title`, `description`, collapsible `advanced`), `test-connection`
-(`run: () => Promise<{ok, message}>`, result shown inline in status colour) and `secret-input`.
+(`run: () => Promise<{ok, message}>`, result shown inline in status colour) and `secret-input`. The admin registers them
+(and `status-tag`) globally, so an extension built outside the admin uses them by name; the extension SDK types their
+props and the `pluginConfigEditForm` props and events (`Admin*` types, see [`extensions.md`](extensions.md)).
 
 | Slot | Host renders | Plugin renders | Plugin must not |
 | --- | --- | --- | --- |

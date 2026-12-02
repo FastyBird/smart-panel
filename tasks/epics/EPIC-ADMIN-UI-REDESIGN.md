@@ -96,7 +96,7 @@ dark, and updates all six locales.
 | AR-24 | #1681 | 4 | `refactor(admin): move users, extensions and system onto the page templates` | AR-3, AR-5, AR-8 | done (#1776, #1777, #1778) |
 | AR-25 | #1682 | 4 | `refactor(admin): move sign-in, system state and onboarding screens onto the standalone template` | AR-4, AR-5 | done (#1780) |
 | AR-26 | #1683 | 4 | `refactor(admin): move configuration and plugin settings onto the slot contract` | AR-3, AR-4, AR-6, AR-8 | done (#1783, #1786, #1787, #1788, #1789, #1790, #1791, #1792, #1793, #1794, #1795, #1797) |
-| AR-27 | #1684 | 4 | `docs(cross): publish the admin slot contract and lint rules for plugin authors` | AR-2, AR-6, AR-26 | in progress (part 1, the design system lint rules in the extension SDK, in review; the shared components for plugins and the slot contract docs, then the example extension form, follow) |
+| AR-27 | #1684 | 4 | `docs(cross): publish the admin slot contract and lint rules for plugin authors` | AR-2, AR-6, AR-26 | in progress (part 1, the design system lint rules in the extension SDK, #1798; part 2, the shared components for plugins and the slot contract docs, in review; the example extension form follows) |
 | AR-28 | #1685 | 4 | `chore(admin): turn the design system lint rules to error everywhere` | AR-9 … AR-26 | open |
 | AR-29 | #1686 | 4 | Integrated verification on real devices | phases 1–4 merged, UP-11, UP-12 | open |
 | UP-11 | #1187 | 3 | `feat(admin): add camera live view and snapshot components` (UniFi Protect epic) | AR-3, AR-4, AR-7, AR-8 | open |
