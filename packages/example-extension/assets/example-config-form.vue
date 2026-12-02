@@ -27,6 +27,7 @@
 				<el-input
 					v-model="model.endpoint"
 					:placeholder="t('exampleExtension.fields.endpoint.placeholder')"
+					:disabled="result === 'working'"
 					name="endpoint"
 				/>
 			</el-form-item>
@@ -129,34 +130,52 @@ const save = async (): Promise<void> => {
 	saveError.value = false;
 	setResult('working');
 
-	// The update takes snake case and only what the form changes; leaving `api_token` out keeps the stored token
-	const { error } = await backend.PATCH('/modules/config/config/plugin/{plugin}', {
-		params: { path: { plugin: model.type } },
-		body: {
-			data: {
-				type: model.type,
-				enabled: model.enabled,
-				endpoint: model.endpoint || null,
-				...(model.apiToken !== undefined ? { api_token: model.apiToken } : {}),
-			},
-		},
-	});
+	// What is sent becomes the saved state, not the model when the answer arrives: a field edited while the request
+	// runs was not sent, so it stays unsaved
+	const sent = { enabled: model.enabled, endpoint: model.endpoint || null, apiToken: model.apiToken };
 
-	if (error) {
+	let failed: boolean;
+
+	try {
+		// The update takes snake case and only what the form changes; leaving `api_token` out keeps the stored token
+		const { error } = await backend.PATCH('/modules/config/config/plugin/{plugin}', {
+			params: { path: { plugin: model.type } },
+			body: {
+				data: {
+					type: model.type,
+					enabled: sent.enabled,
+					endpoint: sent.endpoint,
+					...(sent.apiToken !== undefined ? { api_token: sent.apiToken } : {}),
+				},
+			},
+		});
+
+		failed = Boolean(error);
+	} catch {
+		// The request did not reach the backend (network, aborted)
+		failed = true;
+	}
+
+	if (failed) {
 		saveError.value = true;
 		setResult('error');
 
 		return;
 	}
 
-	// The backend answers with `api_token_configured`, never the token; the host refreshes `config` from it
-	model.apiTokenConfigured = model.apiToken === undefined ? model.apiTokenConfigured : model.apiToken !== null;
-	delete model.apiToken;
-	apiTokenInput.value?.reset();
+	// The backend never returns the token, only whether one is stored: the token just sent decides that
+	const apiTokenConfigured = sent.apiToken === undefined ? saved.apiTokenConfigured : sent.apiToken !== null;
 
-	saved = structuredClone(toRaw(model));
+	saved = { ...saved, enabled: sent.enabled, endpoint: sent.endpoint, apiTokenConfigured };
+	model.apiTokenConfigured = apiTokenConfigured;
 
-	emit('update:remote-form-changed', false);
+	// A token typed while the request ran is a new replacement: it stays in the field, unsaved
+	if (model.apiToken === sent.apiToken) {
+		delete model.apiToken;
+		apiTokenInput.value?.reset();
+	}
+
+	emit('update:remote-form-changed', isChanged());
 	setResult('ok');
 };
 

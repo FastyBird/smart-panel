@@ -264,8 +264,11 @@ and emits `AdminPluginConfigEditFormEmits`:
 - **Saving.** Save sets `remoteFormSubmit`. The form clears it, validates, and sends a `PATCH` of
   `/modules/config/config/plugin/{plugin}` with `{ data: { type, enabled, ...its fields } }` in snake case (a secret
   only when it was replaced or removed). It reports `working`, then `ok` or `error`, through
-  `update:remote-form-result`, and back to `none` after a moment so Save works again. The host refreshes `config` from
-  the backend's change event. A failed save is shown in the form: a plugin does not raise toasts.
+  `update:remote-form-result`, and back to `none` after a moment so Save works again. The host copies the stored
+  config into `config` once, when the form opens: the backend's change event refreshes the admin's store, not this
+  draft, and `ok` closes the form. So the form treats the values it sent as saved (a secret's `<field>Configured`
+  follows the value sent), and keeps its fields locked while the request runs. A failed save, including a request
+  that never reaches the backend, is shown in the form: a plugin does not raise toasts.
 - **Changes and Discard.** The form reports whether it differs from the saved config through
   `update:remote-form-changed`; Discard sets `remoteFormReset`, and the form clears it and restores the saved values.
 
