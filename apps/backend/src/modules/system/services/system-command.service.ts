@@ -1,3 +1,5 @@
+import { v4 as uuid } from 'uuid';
+
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -25,8 +27,8 @@ export class SystemCommandService implements OnModuleInit {
 	private permitJoinService!: PermitJoinService;
 
 	/**
-	 * A factory reset runs. Only one runs at a time: its events name no operation, only who started it,
-	 * so clients could not tell two apart. A second request meanwhile is refused and sends no events.
+	 * A factory reset runs. Only one runs at a time, so a client tracks one reset; a second request meanwhile is
+	 * refused and sends no events. Each reset's events carry its own `operation_id`.
 	 */
 	private factoryResetRunning = false;
 
@@ -179,8 +181,13 @@ export class SystemCommandService implements OnModuleInit {
 	}
 
 	private async runFactoryReset(user: ClientUserDto): Promise<{ success: boolean; reason?: string }> {
+		// Names this reset in all of its events, so a client can tell a late result of an earlier reset from the
+		// result of the one that runs now.
+		const operationId = uuid();
+
 		try {
 			this.eventEmitter.emit(EventType.SYSTEM_FACTORY_RESET, {
+				operation_id: operationId,
 				triggered_by: user.id,
 				status: 'processing',
 			});
@@ -206,6 +213,7 @@ export class SystemCommandService implements OnModuleInit {
 
 					// Every client saw 'processing', not only the one that gets this answer: each needs the end.
 					this.eventEmitter.emit(EventType.SYSTEM_FACTORY_RESET, {
+						operation_id: operationId,
 						triggered_by: user.id,
 						status: 'err',
 						reason: result?.reason ?? 'handler failed',
@@ -219,6 +227,7 @@ export class SystemCommandService implements OnModuleInit {
 			}
 
 			this.eventEmitter.emit(EventType.SYSTEM_FACTORY_RESET, {
+				operation_id: operationId,
 				triggered_by: user.id,
 				status: 'ok',
 			});
@@ -239,6 +248,7 @@ export class SystemCommandService implements OnModuleInit {
 			};
 		} catch (error) {
 			this.eventEmitter.emit(EventType.SYSTEM_FACTORY_RESET, {
+				operation_id: operationId,
 				triggered_by: user.id,
 				status: 'err',
 				reason: 'unknown',

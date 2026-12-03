@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
+/* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
 import { ModuleRef } from '@nestjs/core';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
@@ -141,9 +141,23 @@ describe('SystemCommandService', () => {
 
 			expect(result.success).toBe(true);
 			expect(eventEmitter.emit.mock.calls).toEqual([
-				[EventType.SYSTEM_FACTORY_RESET, { triggered_by: 'user-1', status: 'processing' }],
-				[EventType.SYSTEM_FACTORY_RESET, { triggered_by: 'user-1', status: 'ok' }],
+				[
+					EventType.SYSTEM_FACTORY_RESET,
+					{ operation_id: expect.any(String), triggered_by: 'user-1', status: 'processing' },
+				],
+				[EventType.SYSTEM_FACTORY_RESET, { operation_id: expect.any(String), triggered_by: 'user-1', status: 'ok' }],
 			]);
+		});
+
+		it('should name each reset in all of its events with its own operation id', async () => {
+			await service.factoryReset(makeUser());
+			await service.factoryReset(makeUser());
+
+			const ids = eventEmitter.emit.mock.calls.map(([, payload]) => (payload as { operation_id: string }).operation_id);
+
+			expect(ids[0]).toEqual(ids[1]);
+			expect(ids[2]).toEqual(ids[3]);
+			expect(ids[0]).not.toEqual(ids[2]);
 		});
 
 		it('should emit an err event when a reset handler fails', async () => {
@@ -153,6 +167,7 @@ describe('SystemCommandService', () => {
 
 			expect(result.success).toBe(false);
 			expect(eventEmitter.emit).toHaveBeenLastCalledWith(EventType.SYSTEM_FACTORY_RESET, {
+				operation_id: expect.any(String),
 				triggered_by: 'user-1',
 				status: 'err',
 				reason: 'broken',
