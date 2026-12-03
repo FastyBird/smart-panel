@@ -1,7 +1,8 @@
 /**
  * Runtime-loaded admin extensions keep `vue`, `vue-i18n`, `element-plus` and `zod` external, so they use the admin's
  * own copies (docs/extensions.md, "Admin plugin slots"). A browser cannot resolve those bare imports by itself, so the
- * loader rewrites them in the fetched entry to small modules that re-export the admin's instances.
+ * loader fetches the entry and every chunk it imports by a relative path, rewrites their shared imports to small
+ * modules that re-export the admin's instances, and runs each from a blob URL.
  */
 import { type ImportSpecifier, init, parse } from 'es-module-lexer';
 
@@ -88,16 +89,18 @@ export const buildShimSource = (specifier: string, namespace: ModuleNamespace): 
 	return lines.join('\n');
 };
 
+const isRelative = (specifier: string): boolean => specifier.startsWith('./') || specifier.startsWith('../') || specifier.startsWith('/');
+
 /**
- * Prepares the entry to run from a blob URL, against which nothing relative resolves:
+ * Prepares a module to run from a blob URL, against which nothing relative resolves:
  *
- * - the shared imports point at their shims;
- * - relative imports point at absolute URLs next to the entry;
- * - `import.meta` gives the entry's own address, so `new URL('./asset.png', import.meta.url)` still finds its files.
+ * - each specifier in `targets` (the shared modules, the module's chunks) points at its blob URL;
+ * - any other relative import points at its absolute URL next to the module;
+ * - `import.meta` gives the module's own address, so `new URL('./asset.png', import.meta.url)` still finds its files.
  *
- * Other bare imports stay as they are and fail to load, so an entry bundles everything else.
+ * Other bare imports stay as they are and fail to load, so an extension bundles everything else.
  */
-export const rewriteImports = (source: string, imports: readonly ImportSpecifier[], entryUrl: string, sharedUrls: Record<string, string>): string => {
+export const rewriteImports = (source: string, imports: readonly ImportSpecifier[], entryUrl: string, targets: Record<string, string>): string => {
 	let out = '';
 	let cursor = 0;
 	let usesImportMeta = false;
@@ -127,9 +130,7 @@ export const rewriteImports = (source: string, imports: readonly ImportSpecifier
 			replacement = importMetaBinding;
 			usesImportMeta = true;
 		} else if (specifier !== undefined) {
-			const target =
-				sharedUrls[specifier] ??
-				(specifier.startsWith('./') || specifier.startsWith('../') || specifier.startsWith('/') ? new URL(specifier, entryUrl).href : null);
+			const target = targets[specifier] ?? (isRelative(specifier) ? new URL(specifier, entryUrl).href : null);
 
 			if (target !== null) {
 				// Always written as a fresh, escaped string: a URL can keep a quote (`/author's/`). A static import's range
@@ -189,35 +190,80 @@ export const sharedModuleUrl = (specifier: string): Promise<string> => {
 	return url;
 };
 
-/** Imports a runtime admin extension entry with the admin's shared modules */
+/**
+ * A dynamic import whose specifier is computed (`import('./views/' + name + '.js')`) cannot be pointed at a rewritten
+ * chunk, so such a module is refused with a clear error instead of failing later against the blob URL
+ */
+export const assertStaticImports = (source: string, imports: readonly ImportSpecifier[], moduleUrl: string): void => {
+	for (const entry of imports) {
+		if (entry.d > -1 && specifierOf(source, entry) === undefined) {
+			const expression = source.slice(entry.s, entry.e).trim().slice(0, 80);
+
+			throw new Error(`${moduleUrl}: the dynamic import(${expression}) is computed; a runtime extension imports fixed paths only`);
+		}
+	}
+};
+
+const loadModule = async (url: string, loaded: Map<string, Promise<string>>, path: readonly string[]): Promise<string> => {
+	if (path.includes(url)) {
+		throw new Error(`Circular imports between ${[...path.slice(path.indexOf(url)), url].join(' -> ')}: build the extension as a single file`);
+	}
+
+	let blobUrl = loaded.get(url);
+
+	if (blobUrl !== undefined) {
+		return blobUrl;
+	}
+
+	blobUrl = (async (): Promise<string> => {
+		const response = await fetch(url);
+
+		if (!response.ok) {
+			throw new Error(`${url}: HTTP ${response.status}`);
+		}
+
+		const source = await response.text();
+
+		// After a redirect the module lives at the final address: relative imports and assets resolve against that
+		const moduleUrl = response.url || url;
+
+		const imports = await parseImports(source);
+
+		assertStaticImports(source, imports, moduleUrl);
+
+		const targets: Record<string, string> = {};
+
+		for (const specifier of findSharedSpecifiers(source, imports)) {
+			targets[specifier] = await sharedModuleUrl(specifier);
+		}
+
+		// The module's own chunks get the same treatment: their shared imports would not resolve either
+		for (const entry of imports) {
+			const specifier = specifierOf(source, entry);
+
+			if (specifier !== undefined && isRelative(specifier) && targets[specifier] === undefined) {
+				targets[specifier] = await loadModule(new URL(specifier, moduleUrl).href, loaded, [...path, url]);
+			}
+		}
+
+		// `sourceURL` keeps the module's own address in stack traces and the browser's sources panel
+		const rewritten = `${rewriteImports(source, imports, moduleUrl, targets)}\n//# sourceURL=${moduleUrl}\n`;
+
+		// Not revoked: a chunk imported dynamically is loaded only when the extension asks for it
+		return URL.createObjectURL(new Blob([rewritten], { type: 'text/javascript' }));
+	})();
+
+	loaded.set(url, blobUrl);
+
+	return blobUrl;
+};
+
+/** Fetches and rewrites the entry and the chunks it imports; resolves to the entry's blob URL */
+export const prepareRemoteEntry = (entryUrl: string): Promise<string> => loadModule(entryUrl, new Map<string, Promise<string>>(), []);
+
+/** Imports a runtime admin extension entry, and the chunks it imports, with the admin's shared modules */
 export const importRemoteEntry = async (entryUrl: string): Promise<unknown> => {
-	const response = await fetch(entryUrl);
+	const blobUrl = await prepareRemoteEntry(entryUrl);
 
-	if (!response.ok) {
-		throw new Error(`HTTP ${response.status}`);
-	}
-
-	const source = await response.text();
-
-	// After a redirect the module lives at the final address: relative imports and assets resolve against that
-	const moduleUrl = response.url || entryUrl;
-
-	const imports = await parseImports(source);
-
-	const sharedUrls: Record<string, string> = {};
-
-	for (const specifier of findSharedSpecifiers(source, imports)) {
-		sharedUrls[specifier] = await sharedModuleUrl(specifier);
-	}
-
-	// `sourceURL` keeps the entry's own address in stack traces and the browser's sources panel
-	const rewritten = `${rewriteImports(source, imports, moduleUrl, sharedUrls)}\n//# sourceURL=${moduleUrl}\n`;
-
-	const blobUrl = URL.createObjectURL(new Blob([rewritten], { type: 'text/javascript' }));
-
-	try {
-		return await import(/* @vite-ignore */ blobUrl);
-	} finally {
-		URL.revokeObjectURL(blobUrl);
-	}
+	return import(/* @vite-ignore */ blobUrl);
 };

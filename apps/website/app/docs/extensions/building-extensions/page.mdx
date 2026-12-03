@@ -169,7 +169,8 @@ export default defineConfig({
 ```
 
 The admin provides these four imports both when the extension is built into the admin and when it loads the entry at
-runtime from the backend. Any other bare import fails at runtime, so bundle everything else into a single-file entry.
+runtime from the backend, in the entry and in every chunk it imports by a relative path. Any other bare import fails at
+runtime, so bundle everything else; dynamic imports take fixed paths, and chunks must not import each other in a cycle.
 `import.meta.url` still gives the entry's own address, so `new URL('./icon.png', import.meta.url)` finds files next to
 it.
 

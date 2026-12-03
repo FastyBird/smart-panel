@@ -52,23 +52,88 @@ BLOCKED.addAddress('::1', 'ipv6'); // loopback
 BLOCKED.addSubnet('fe80::', 10, 'ipv6'); // link-local
 BLOCKED.addSubnet('ff00::', 8, 'ipv6'); // multicast
 
-const IPV4_MAPPED = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i;
+BLOCKED.addSubnet('64:ff9b:1::', 48, 'ipv6'); // local-use NAT64 (RFC 8215): its embedding varies, so it is refused
+
+/** The eight 16-bit groups of an IPv6 address (`::` expanded, a trailing dotted quad folded), or null */
+const ipv6Groups = (address: string): number[] | null => {
+	let text = address;
+	const quad = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+
+	if (quad) {
+		const [a, b, c, d] = quad.slice(1).map(Number) as [number, number, number, number];
+
+		text = `${text.slice(0, quad.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+	}
+
+	const halves = text.split('::');
+
+	if (halves.length > 2) {
+		return null;
+	}
+
+	const parse = (part: string): number[] => (part === '' ? [] : part.split(':').map((group: string): number => parseInt(group, 16)));
+	const head = parse(halves[0] ?? '');
+	const tail = halves.length === 2 ? parse(halves[1] ?? '') : [];
+	const missing = 8 - head.length - tail.length;
+
+	if (missing < 0 || (halves.length === 1 && missing !== 0)) {
+		return null;
+	}
+
+	const groups = [...head, ...new Array<number>(halves.length === 2 ? missing : 0).fill(0), ...tail];
+
+	return groups.length === 8 && groups.every((group: number): boolean => Number.isInteger(group)) ? groups : null;
+};
+
+const ipv4Of = (high: number, low: number): string => `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
+
+/**
+ * The IPv4 address an IPv6 one carries, where the IPv6 address only reaches that IPv4 host: IPv4-mapped (::ffff:0:0/96),
+ * well-known NAT64 (64:ff9b::/96) and 6to4 (2002::/16). Network-specific NAT64 prefixes cannot be known here
+ */
+const embeddedIpv4 = (groups: number[]): string | null => {
+	const [g0, g1, g2, g3, g4, g5, g6, g7] = groups as [number, number, number, number, number, number, number, number];
+
+	if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) {
+		return ipv4Of(g6, g7);
+	}
+
+	if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
+		return ipv4Of(g6, g7);
+	}
+
+	if (g0 === 0x2002) {
+		return ipv4Of(g1, g2);
+	}
+
+	return null;
+};
 
 /** Whether the connection test refuses to connect to this IP address */
 export const isBlockedAddress = (address: string): boolean => {
-	const mapped = IPV4_MAPPED.exec(address);
-
-	if (mapped?.[1] !== undefined) {
-		return BLOCKED.check(mapped[1], 'ipv4');
-	}
-
 	const family = isIP(address);
 
 	if (family === 0) {
 		return true;
 	}
 
-	return BLOCKED.check(address, family === 4 ? 'ipv4' : 'ipv6');
+	if (family === 4) {
+		return BLOCKED.check(address, 'ipv4');
+	}
+
+	const groups = ipv6Groups(address);
+
+	if (groups === null) {
+		return true;
+	}
+
+	const ipv4 = embeddedIpv4(groups);
+
+	if (ipv4 !== null && BLOCKED.check(ipv4, 'ipv4')) {
+		return true;
+	}
+
+	return BLOCKED.check(address, 'ipv6');
 };
 
 export class BlockedDestinationError extends Error {

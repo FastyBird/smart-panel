@@ -6,6 +6,7 @@ import {
 	buildShimSource,
 	findSharedSpecifiers,
 	parseImports,
+	prepareRemoteEntry,
 	resolveRemoteUrl,
 	rewriteImports,
 	sharedModuleUrl,
@@ -190,6 +191,83 @@ describe('shared modules for runtime extensions', () => {
 			await expect(sharedModuleUrl('zod')).resolves.toBe('blob:zod-shim');
 
 			expect(load).toHaveBeenCalledTimes(2);
+		});
+	});
+
+	describe('module graph', () => {
+		const createObjectURL = URL.createObjectURL;
+		const loadVue = SHARED_MODULES['vue']!;
+
+		afterEach(() => {
+			SHARED_MODULES['vue'] = loadVue;
+			URL.createObjectURL = createObjectURL;
+			vi.unstubAllGlobals();
+		});
+
+		// Serves `files` by URL and records every blob the loader creates, by its URL
+		const serve = (files: Record<string, string>): Map<string, string> => {
+			const blobs = new Map<string, string>();
+			let next = 0;
+
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async (url: string) => {
+					const body = files[url];
+
+					return body === undefined ? new Response('', { status: 404 }) : new Response(body, { status: 200 });
+				})
+			);
+
+			URL.createObjectURL = vi.fn((blob: Blob): string => {
+				const url = `blob:module-${next++}`;
+
+				void blob.text().then((text: string): void => {
+					blobs.set(url, text);
+				});
+
+				return url;
+			}) as typeof URL.createObjectURL;
+
+			return blobs;
+		};
+
+		const BASE = 'http://panel.local/ext/admin/';
+
+		it('rewrites the chunks an entry imports, and their shared imports', async () => {
+			SHARED_MODULES['vue'] = async () => ({ ref: (): null => null });
+
+			const blobs = serve({
+				[`${BASE}index.js`]: 'import { view } from "./chunk-a.js";\nexport default { view, lazy: () => import("./chunk-b.js") };',
+				[`${BASE}chunk-a.js`]: 'import { ref } from "vue";\nexport const view = ref;',
+				[`${BASE}chunk-b.js`]: 'import { view } from "./chunk-a.js";\nexport const again = view;',
+			});
+
+			const root = await prepareRemoteEntry(`${BASE}index.js`);
+
+			await new Promise((resolve) => setTimeout(resolve, 0));
+
+			const rootSource = blobs.get(root)!;
+			const chunkA = [...blobs.entries()].find(([, text]) => text.includes('export const view'))!;
+			const chunkB = [...blobs.entries()].find(([, text]) => text.includes('export const again'))!;
+
+			// Each chunk is fetched once, rewritten, and imported by its blob URL; its shared import points at the shim
+			expect(rootSource).toContain(`from ${JSON.stringify(chunkA[0])}`);
+			expect(rootSource).toContain(`import(${JSON.stringify(chunkB[0])})`);
+			expect(chunkA[1]).not.toContain('from "vue"');
+			expect(chunkA[1]).toMatch(/from "blob:module-\d+"/);
+			expect(chunkB[1]).toContain(`from ${JSON.stringify(chunkA[0])}`);
+			expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3);
+		});
+
+		it('refuses circular chunks and computed dynamic imports', async () => {
+			serve({
+				[`${BASE}index.js`]: 'import "./a.js";',
+				[`${BASE}a.js`]: 'import "./index.js";',
+				[`${BASE}computed.js`]: 'export const load = (name) => import("./views/" + name + ".js");',
+			});
+
+			await expect(prepareRemoteEntry(`${BASE}index.js`)).rejects.toThrow(/Circular imports/);
+			await expect(prepareRemoteEntry(`${BASE}computed.js`)).rejects.toThrow(/is computed/);
 		});
 	});
 });

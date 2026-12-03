@@ -314,9 +314,10 @@ secret means the stored one. The backend reads the stored secret from `ConfigSer
 `@fastybird/smart-panel-backend`) and sends it only to the stored address, never to an address from the request.
 Limit the route to admins with `@Roles(UserRole.OWNER, UserRole.ADMIN)`, and check the destination before the request
 leaves the backend. The example allows LAN and internet addresses and refuses loopback, link-local (cloud metadata
-included), unspecified, multicast and broadcast ones. It checks every address DNS returns, at connect time, does not
-follow redirects, and sends a secret only over HTTPS (`packages/example-extension/src/connection-test.ts`). Give `<test-connection>` a `key` that
-changes whenever a tested field changes, so a result never shows next to values it did not test, and also after a
+included), unspecified, multicast and broadcast ones, and the same IPv4 destinations reached through IPv4-mapped,
+NAT64 (`64:ff9b::/96`) or 6to4 addresses. It checks every address DNS returns, at connect time, does not follow
+redirects, and sends a secret only over HTTPS (`packages/example-extension/src/connection-test.ts`). Give
+`<test-connection>` a `key` that changes whenever a tested field changes, so a result never shows next to values it did not test, and also after a
 save that changes the stored values a test uses:
 
 ```typescript
@@ -371,7 +372,9 @@ Build the admin entry with `vue`, `vue-i18n`, `element-plus` and `zod` marked ex
 copies: the Element Plus form items then work with `<secret-input>`, the theme applies, and the admin reads the config
 schema with its own Zod. An extension built into the admin (`pnpm run admin:extensions`, then the admin build) gets
 them from the admin's bundler. When the admin loads the entry at runtime from the backend instead, it points these four
-imports at its own instances; any other bare import fails there, so bundle everything else into a single-file entry.
+imports at its own instances, in the entry and in every chunk the entry imports by a relative path. Any other bare
+import fails there, so bundle everything else; dynamic imports take fixed paths (`import('./view.js')`, not a computed
+one), and chunks must not import each other in a cycle.
 `import.meta.url` still gives the entry's own address, so `new URL('./icon.png', import.meta.url)` finds files next to
 it.
 [`packages/example-extension`](../packages/example-extension) has a complete form
