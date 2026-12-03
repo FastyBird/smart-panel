@@ -369,6 +369,46 @@ void main() {
       });
     });
 
+    test('that still runs after the answer timeout keeps later requests '
+        'joined until its result', () {
+      fakeAsync((async) {
+        bool? answer;
+        module.factoryResetDevice().then((result) => answer = result);
+        processing();
+
+        async.elapse(
+          SystemModuleService.factoryResetAnswerTimeout +
+              const Duration(minutes: 1),
+        );
+        // It still runs: no answer yet, and no second reset to overlap it.
+        expect(answer, isNull);
+        module.factoryResetDevice();
+        expect(socket.acks, hasLength(1));
+
+        module.handleSocketEvent(
+          SystemModuleConstants.systemFactoryResetEvent,
+          {'status': 'err', 'reason': 'test'},
+        );
+        async.flushMicrotasks();
+        expect(answer, isFalse);
+
+        module.factoryResetDevice();
+        expect(socket.acks, hasLength(2));
+      });
+    });
+
+    test('unanswered when the module is disposed fails its callers', () {
+      fakeAsync((async) {
+        bool? answer;
+        module.factoryResetDevice().then((result) => answer = result);
+
+        module.dispose();
+        async.flushMicrotasks();
+
+        expect(answer, isFalse);
+      });
+    });
+
     test('that is done goes back to discovery, since it erased this panel '
         'too', () {
       processing();
