@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:event_bus/event_bus.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/system_module/system_module_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
@@ -300,6 +301,72 @@ void main() {
         {'status': 'ok', 'triggered_by': 'admin-user'},
       );
       expect(resets.map((e) => e.target), [SystemActionTarget.allInOne]);
+    });
+
+    test('asked for again while one is unanswered joins it instead of '
+        'sending a second command', () {
+      final first = module.factoryResetDevice();
+      final second = module.factoryResetDevice();
+      processing();
+
+      expect(socket.acks, hasLength(1));
+
+      failedAnswer();
+
+      expect(first, completion(isFalse));
+      expect(second, completion(isFalse));
+      expect(errors, hasLength(1));
+    });
+
+    test('a late answer to a request that ended does not end a newer reset',
+        () {
+      final first = module.factoryResetDevice();
+      processing();
+      module.handleSocketEvent(
+        SystemModuleConstants.systemFactoryResetEvent,
+        {'status': 'err', 'reason': 'test'},
+      );
+      expect(first, completion(isFalse));
+
+      // Try again: a new command, a new reset of this panel.
+      final second = module.factoryResetDevice();
+      processing();
+      expect(socket.acks, hasLength(2));
+
+      // The first command's answer comes only now.
+      socket.acks.first(
+        SocketCommandResponseModel(status: false, message: 'failed'),
+      );
+      expect(errors, hasLength(1));
+
+      // The newer reset still runs, and its own result ends it.
+      module.handleSocketEvent(
+        SystemModuleConstants.systemFactoryResetEvent,
+        {'status': 'ok'},
+      );
+      expect(resets.map((e) => e.target), [SystemActionTarget.allInOne]);
+      expect(second, completion(isTrue));
+    });
+
+    test('whose answer is lost lets a later request send a new command', () {
+      fakeAsync((async) {
+        bool? answer;
+        module.factoryResetDevice().then((result) => answer = result);
+
+        async.elapse(
+          SystemModuleService.factoryResetAnswerTimeout -
+              const Duration(seconds: 1),
+        );
+        module.factoryResetDevice();
+        expect(socket.acks, hasLength(1));
+        expect(answer, isNull);
+
+        async.elapse(const Duration(seconds: 1));
+        expect(answer, isFalse);
+
+        module.factoryResetDevice();
+        expect(socket.acks, hasLength(2));
+      });
     });
 
     test('that is done goes back to discovery, since it erased this panel '

@@ -42,6 +42,21 @@ class SystemModuleService {
   /// reset request ends only a reset this display started.
   String? _factoryResetBy;
 
+  /// This display's factory reset request that has no answer yet. Another
+  /// request meanwhile joins it instead of sending a second command, so a
+  /// failed answer always belongs to the one reset this display started.
+  /// It ends with its answer, with the end of the reset this display
+  /// started, or after [factoryResetAnswerTimeout]; an answer that comes
+  /// after that is ignored.
+  Completer<bool>? _factoryResetRequest;
+  Timer? _factoryResetRequestTimer;
+
+  /// How long a factory reset request waits for its answer. The answer only
+  /// comes when the reset is over (about two minutes) and can be lost with
+  /// the socket; a lost one must not keep later requests joined to it.
+  @visibleForTesting
+  static const Duration factoryResetAnswerTimeout = Duration(minutes: 5);
+
   late SystemInfoRepository _systemInfoRepository;
   late ThrottleStatusRepository _throttleStatusRepository;
 
@@ -179,6 +194,9 @@ class SystemModuleService {
   }
 
   void dispose() {
+    _factoryResetRequestTimer?.cancel();
+    _factoryResetRequestTimer = null;
+
     _socketService.unregisterEventHandler(
       SystemModuleConstants.moduleWildcardEvent,
       _socketEventHandler,
@@ -310,7 +328,14 @@ class SystemModuleService {
   }
 
   Future<bool> _factoryResetViaBackend() {
-    final completer = Completer<bool>();
+    final pending = _factoryResetRequest;
+    if (pending != null) return pending.future;
+
+    final request = Completer<bool>();
+    _factoryResetRequest = request;
+    _factoryResetRequestTimer = Timer(factoryResetAnswerTimeout, () {
+      _endFactoryResetRequest(request, false);
+    });
 
     _socketService.sendCommand(
       SystemModuleConstants.systemFactoryResetSetEvent,
@@ -327,6 +352,10 @@ class SystemModuleService {
           );
         }
 
+        // An answer to a request that already ended belongs to nothing
+        // that runs now.
+        if (!identical(_factoryResetRequest, request)) return;
+
         // The reset already said 'processing', but a reset handler that
         // fails ends it with this answer alone, no error event. Without
         // one its running screen would stay up. Only the reset this display
@@ -336,12 +365,24 @@ class SystemModuleService {
           _endSystemFactoryReset(ok: false, target: SystemActionTarget.allInOne);
         }
 
-        completer.complete(success);
+        _endFactoryResetRequest(request, success);
       },
     );
 
-    return completer.future;
+    return request.future;
   }
+
+  /// [request] has its [result]; a later request sends a new command.
+  void _endFactoryResetRequest(Completer<bool> request, bool result) {
+    if (identical(_factoryResetRequest, request)) {
+      _factoryResetRequest = null;
+      _factoryResetRequestTimer?.cancel();
+      _factoryResetRequestTimer = null;
+    }
+
+    if (!request.isCompleted) request.complete(result);
+  }
+
 
   // ---- Gateway mode methods (display-specific) ----
 
@@ -575,8 +616,16 @@ class SystemModuleService {
   /// its own), so it goes back to discovery. In gateway mode the gateway
   /// tells each display to reset separately.
   void _endSystemFactoryReset({required bool ok, required SystemActionTarget target}) {
+    final me = _displayId;
+    final mine = me != null && _factoryResetBy == me;
+
     processingFactoryReset = false;
     _factoryResetBy = null;
+
+    // The reset this display asked for is over, whether or not its answer
+    // still comes.
+    final request = _factoryResetRequest;
+    if (mine && request != null) _endFactoryResetRequest(request, ok);
 
     _eventBus.fire(
       ok ? FactoryResetDoneEvent(target: target) : FactoryResetErrorEvent(retryable: !_isGatewayMode, target: target),
