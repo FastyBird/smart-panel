@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:event_bus/event_bus.dart';
-import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/system_module/system_module_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
@@ -240,23 +239,34 @@ void main() {
   group('an all-in-one factory reset', () {
     setUp(() {
       when(() => displays.isGatewayMode).thenReturn(false);
+      when(() => displays.displayId).thenReturn('this-panel');
     });
+
+    void processing({String by = 'this-panel'}) {
+      module.handleSocketEvent(
+        SystemModuleConstants.systemFactoryResetEvent,
+        {'status': 'processing', 'triggered_by': by},
+      );
+    }
+
+    void failedAnswer() {
+      socket.acks.single(
+        SocketCommandResponseModel(status: false, message: 'failed'),
+      );
+    }
 
     test('whose reset handler fails ends with the failed answer alone', () {
       final result = module.factoryResetDevice();
       // The backend says processing, then a handler fails and it answers
       // the command with a failure and no error event.
-      module.handleSocketEvent(
-        SystemModuleConstants.systemFactoryResetEvent,
-        {'status': 'processing'},
-      );
-      socket.acks.single(
-        SocketCommandResponseModel(status: false, message: 'failed'),
-      );
+      processing();
+      failedAnswer();
 
       expect(result, completion(isFalse));
       expect(errors.map(target), [SystemActionTarget.allInOne]);
       expect(errors.map(retryable), [isTrue]);
+      // It failed: this panel stays, and Try again can still be sent.
+      verifyNever(() => startup.resetToDiscovery());
 
       // It is over: a stray result later is not a second one.
       module.handleSocketEvent(
@@ -269,41 +279,33 @@ void main() {
     test('that is refused before it starts leaves the failure to the caller',
         () {
       final result = module.factoryResetDevice();
-      socket.acks.single(
-        SocketCommandResponseModel(status: false, message: 'failed'),
-      );
+      failedAnswer();
 
       expect(result, completion(isFalse));
       expect(errors, isEmpty);
     });
-  });
 
-  group('on an all-in-one panel a display reset inside a gateway reset', () {
-    void startReset() {
+    test('another client started is not ended by this panel\'s failed answer',
+        () {
+      final result = module.factoryResetDevice();
+      processing(by: 'admin-user');
+      failedAnswer();
+
+      expect(result, completion(isFalse));
+      expect(errors, isEmpty);
+
+      // That reset still runs, and its own result ends it.
       module.handleSocketEvent(
         SystemModuleConstants.systemFactoryResetEvent,
-        {'status': 'processing'},
+        {'status': 'ok', 'triggered_by': 'admin-user'},
       );
-      module.handleSocketEvent(
-        SystemModuleConstants.displayFactoryResetEvent,
-        {'status': 'processing'},
-      );
-    }
-
-    setUp(() {
-      when(() => displays.isGatewayMode).thenReturn(false);
+      expect(resets.map((e) => e.target), [SystemActionTarget.allInOne]);
     });
 
-    test('is the gateway reset, and is done only when that is', () {
-      startReset();
-
-      expect(
-        started.map(target),
-        everyElement(SystemActionTarget.allInOne),
-      );
-      // The gateway's reset still runs and can fail; the socket its result
-      // comes on stays open.
-      expect(resets, isEmpty);
+    test('that is done goes back to discovery, since it erased this panel '
+        'too', () {
+      processing();
+      // The backend sends no display reset on an all-in-one panel.
       verifyNever(() => startup.resetToDiscovery());
 
       module.handleSocketEvent(
@@ -315,9 +317,8 @@ void main() {
       verify(() => startup.resetToDiscovery()).called(1);
     });
 
-    test('that fails reports the failure, not a reset, with no retry', () {
-      startReset();
-
+    test('that fails stays connected so it can be retried', () {
+      processing();
       module.handleSocketEvent(
         SystemModuleConstants.systemFactoryResetEvent,
         {'status': 'err', 'reason': 'test'},
@@ -325,47 +326,25 @@ void main() {
 
       expect(resets, isEmpty);
       expect(errors.map(target), [SystemActionTarget.allInOne]);
-      // This display's registration is gone either way, and with it the
-      // socket a retry would be sent on.
-      verify(() => startup.resetToDiscovery()).called(1);
-      expect(errors.map(retryable), [isFalse]);
+      expect(errors.map(retryable), [isTrue]);
+      verifyNever(() => startup.resetToDiscovery());
     });
+  });
 
-    test('that fails with only a failed answer ends the same way', () {
-      final result = module.factoryResetDevice();
-      startReset();
+  test('in gateway mode the gateway\'s own reset leaves the displays to '
+      'their own reset events', () {
+    when(() => displays.isGatewayMode).thenReturn(true);
 
-      socket.acks.single(
-        SocketCommandResponseModel(status: false, message: 'failed'),
-      );
+    module.handleSocketEvent(
+      SystemModuleConstants.systemFactoryResetEvent,
+      {'status': 'processing'},
+    );
+    module.handleSocketEvent(
+      SystemModuleConstants.systemFactoryResetEvent,
+      {'status': 'ok'},
+    );
 
-      expect(result, completion(isFalse));
-      expect(resets, isEmpty);
-      expect(errors.map(target), [SystemActionTarget.allInOne]);
-      expect(errors.map(retryable), [isFalse]);
-      verify(() => startup.resetToDiscovery()).called(1);
-    });
-
-    test('with no result reports only this panel after a while', () {
-      fakeAsync((async) {
-        startReset();
-
-        async.elapse(
-          SystemModuleService.allInOneResetWait - const Duration(seconds: 1),
-        );
-        expect(resets, isEmpty);
-
-        async.elapse(const Duration(seconds: 1));
-        expect(resets.map((e) => e.target), [SystemActionTarget.panel]);
-        verify(() => startup.resetToDiscovery()).called(1);
-
-        // A late result does not go to discovery again.
-        module.handleSocketEvent(
-          SystemModuleConstants.systemFactoryResetEvent,
-          {'status': 'ok'},
-        );
-        verifyNever(() => startup.resetToDiscovery());
-      });
-    });
+    expect(resets.map((e) => e.target), [SystemActionTarget.gateway]);
+    verifyNever(() => startup.resetToDiscovery());
   });
 }

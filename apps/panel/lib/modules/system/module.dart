@@ -37,16 +37,10 @@ class SystemModuleService {
   Future<bool>? _localReboot;
   Future<bool>? _localPowerOff;
 
-  /// How long this display, reset as part of the gateway's factory reset
-  /// on an all-in-one panel, waits for that reset's own result before it
-  /// reports its own part and goes back to discovery anyway.
-  @visibleForTesting
-  static const Duration allInOneResetWait = Duration(minutes: 3);
-
-  /// This display was reset as part of the gateway's factory reset on an
-  /// all-in-one panel and waits for that reset's result (see
-  /// [allInOneResetWait]).
-  Timer? _displayResetWaiting;
+  /// Who started the system factory reset that runs ([processingFactoryReset]),
+  /// from its 'processing' event. A failed answer to this display's own
+  /// reset request ends only a reset this display started.
+  String? _factoryResetBy;
 
   late SystemInfoRepository _systemInfoRepository;
   late ThrottleStatusRepository _throttleStatusRepository;
@@ -185,9 +179,6 @@ class SystemModuleService {
   }
 
   void dispose() {
-    _displayResetWaiting?.cancel();
-    _displayResetWaiting = null;
-
     _socketService.unregisterEventHandler(
       SystemModuleConstants.moduleWildcardEvent,
       _socketEventHandler,
@@ -207,6 +198,15 @@ class SystemModuleService {
   }
 
   /// Check if the system is in gateway mode (display is separate from backend)
+  /// This display's id, or null when it is not known.
+  String? get _displayId {
+    try {
+      return locator<DisplaysModuleService>().displayId;
+    } catch (_) {
+      return null;
+    }
+  }
+
   bool get _isGatewayMode {
     try {
       final displaysModule = locator<DisplaysModuleService>();
@@ -329,8 +329,10 @@ class SystemModuleService {
 
         // The reset already said 'processing', but a reset handler that
         // fails ends it with this answer alone, no error event. Without
-        // one its running screen would stay up.
-        if (!success && processingFactoryReset) {
+        // one its running screen would stay up. Only the reset this display
+        // started ends: one another client started meanwhile still runs.
+        final me = _displayId;
+        if (!success && processingFactoryReset && me != null && _factoryResetBy == me) {
           _endSystemFactoryReset(ok: false, target: SystemActionTarget.allInOne);
         }
 
@@ -556,6 +558,7 @@ class SystemModuleService {
         }
 
         processingFactoryReset = true;
+        _factoryResetBy = payload['triggered_by'] is String ? payload['triggered_by'] as String : null;
 
         _eventBus.fire(FactoryResetInProgressEvent(target: target));
       } else if (processingFactoryReset == true) {
@@ -567,24 +570,19 @@ class SystemModuleService {
   /// The system factory reset that sent 'processing' ended, with its result
   /// event or (a reset handler failed) only a failed acknowledgement.
   ///
-  /// When this display's part of the reset waited for it, its registration
-  /// is gone either way and discovery follows. A failure then cannot be
-  /// retried: Try again goes through the socket that discovery closes, and
-  /// this panel no longer belongs to the gateway.
+  /// On an all-in-one panel a reset that is done erased this display's
+  /// registration with the rest (the backend sends it no display reset of
+  /// its own), so it goes back to discovery. In gateway mode the gateway
+  /// tells each display to reset separately.
   void _endSystemFactoryReset({required bool ok, required SystemActionTarget target}) {
     processingFactoryReset = false;
-
-    final waiting = _displayResetWaiting;
-    waiting?.cancel();
-    _displayResetWaiting = null;
+    _factoryResetBy = null;
 
     _eventBus.fire(
-      ok
-          ? FactoryResetDoneEvent(target: target)
-          : FactoryResetErrorEvent(retryable: !_isGatewayMode && waiting == null, target: target),
+      ok ? FactoryResetDoneEvent(target: target) : FactoryResetErrorEvent(retryable: !_isGatewayMode, target: target),
     );
 
-    if (waiting != null) _resetToDiscovery();
+    if (ok && !_isGatewayMode) _resetToDiscovery();
   }
 
   void _resetToDiscovery() {
@@ -667,29 +665,10 @@ class SystemModuleService {
           );
         }
 
-        // The same event comes when only this display is removed and as
-        // part of a gateway factory reset. On an all-in-one panel only the
-        // second erases the gateway, and only while its system reset runs
-        // is the display reset known to be that one. That reset is not
-        // done yet and can still fail, so its own system event reports the
-        // result, and discovery (which closes the socket that event comes
-        // on) waits for it. Otherwise it is this display alone, and done.
-        if (!_isGatewayMode && processingFactoryReset) {
-          _displayResetWaiting ??= Timer(allInOneResetWait, () {
-            _displayResetWaiting = null;
-
-            // No result came: only this display's part is known to be done.
-            _eventBus.fire(FactoryResetInProgressEvent(target: SystemActionTarget.panel));
-            _eventBus.fire(FactoryResetDoneEvent(target: SystemActionTarget.panel));
-            _resetToDiscovery();
-          });
-
-          return;
-        }
-
-        // Gateway initiated factory reset for this display. The
-        // DisplaysModuleService will handle the display deleted event and
-        // trigger resetToDiscovery(). We just fire the UI events here.
+        // Only this display is reset: the backend sends this event on its
+        // own reset, and as part of a gateway factory reset only in gateway
+        // mode, where the gateway's reset reports itself separately. The
+        // DisplaysModuleService also handles the display deleted event.
         _eventBus.fire(FactoryResetInProgressEvent(target: SystemActionTarget.panel));
         _eventBus.fire(FactoryResetDoneEvent(target: SystemActionTarget.panel));
 
