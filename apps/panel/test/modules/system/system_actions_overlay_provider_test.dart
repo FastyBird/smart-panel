@@ -637,13 +637,21 @@ void main() {
       expect(entry().title!(_l), 'Turning off');
     });
 
-    test('keeps a failure card working while a done event hides it later', () {
+    test('keeps a failure card up and working after a late done event', () {
       fakeAsync((async) {
         provider.dispose();
         provider = create();
 
+        bus.fire(RebootInProgressEvent());
         bus.fire(RebootErrorEvent(retryable: true));
         bus.fire(RebootDoneEvent());
+
+        // The done event is late or repeated: the user still has to see
+        // and close the failure.
+        async.elapse(const Duration(seconds: 11));
+        expect(active(), isTrue);
+        expect(entry().title!(_l), 'The panel restart failed');
+        expect(actionLabels(), ['Close', 'Try again']);
 
         entry().actions.first.onPressed!();
         expect(active(), isFalse);

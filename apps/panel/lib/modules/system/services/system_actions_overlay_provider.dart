@@ -227,13 +227,16 @@ class SystemActionsOverlayProvider {
 
   /// A restart or power off finished. It needs no card: its running screen
   /// stays 10 s more (the device is going down) and then the next screen
-  /// shows. Not on screen, it only stops running.
+  /// shows. Not on screen, it only stops running. A late or repeated done
+  /// event leaves the action's failure card up until the user closes it.
   void _onDone(SystemActionKey key) {
     if (_disposed) return;
 
     _endAttempt(key);
     _stopRunning(key);
-    if (_shown == key) _hideAction(delay: const Duration(seconds: 10));
+    if (_shown == key && _shownResult == null) {
+      _hideAction(delay: const Duration(seconds: 10));
+    }
   }
 
   /// A failure, or a factory reset that is done. It shows at once when the

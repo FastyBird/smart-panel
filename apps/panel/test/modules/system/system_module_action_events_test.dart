@@ -26,7 +26,20 @@ class _Api extends Mock implements ApiClient {}
 
 class _SystemClient extends Mock implements SystemModuleClient {}
 
-class _Socket extends Mock implements SocketService {}
+/// Keeps each command's acknowledgement for the test to answer.
+class _Socket extends Mock implements SocketService {
+  final List<Function(SocketCommandResponseModel?)> acks = [];
+
+  @override
+  Future<void> sendCommand(
+    String event,
+    dynamic data,
+    String handler, {
+    Function(SocketCommandResponseModel?)? onAck,
+  }) async {
+    if (onAck != null) acks.add(onAck);
+  }
+}
 
 class _Displays extends Mock implements DisplaysModuleService {}
 
@@ -63,6 +76,7 @@ void main() {
   late List<FactoryResetDoneEvent> resets;
   late _Platform platform;
   late _Startup startup;
+  late _Socket socket;
 
   setUp(() async {
     await locator.reset();
@@ -89,9 +103,10 @@ void main() {
     bus.on<FactoryResetDoneEvent>().listen(resets.add);
 
     platform = _Platform();
+    socket = _Socket();
     module = SystemModuleService(
       apiClient: api,
-      socketService: _Socket(),
+      socketService: socket,
       eventBus: bus,
       platformActions: platform,
     );
@@ -222,6 +237,47 @@ void main() {
     expect(await secondOff, isFalse);
   });
 
+  group('an all-in-one factory reset', () {
+    setUp(() {
+      when(() => displays.isGatewayMode).thenReturn(false);
+    });
+
+    test('whose reset handler fails ends with the failed answer alone', () {
+      final result = module.factoryResetDevice();
+      // The backend says processing, then a handler fails and it answers
+      // the command with a failure and no error event.
+      module.handleSocketEvent(
+        SystemModuleConstants.systemFactoryResetEvent,
+        {'status': 'processing'},
+      );
+      socket.acks.single(
+        SocketCommandResponseModel(status: false, message: 'failed'),
+      );
+
+      expect(result, completion(isFalse));
+      expect(errors.map(target), [SystemActionTarget.allInOne]);
+      expect(errors.map(retryable), [isTrue]);
+
+      // It is over: a stray result later is not a second one.
+      module.handleSocketEvent(
+        SystemModuleConstants.systemFactoryResetEvent,
+        {'status': 'ok'},
+      );
+      expect(resets, isEmpty);
+    });
+
+    test('that is refused before it starts leaves the failure to the caller',
+        () {
+      final result = module.factoryResetDevice();
+      socket.acks.single(
+        SocketCommandResponseModel(status: false, message: 'failed'),
+      );
+
+      expect(result, completion(isFalse));
+      expect(errors, isEmpty);
+    });
+  });
+
   group('on an all-in-one panel a display reset inside a gateway reset', () {
     void startReset() {
       module.handleSocketEvent(
@@ -259,7 +315,7 @@ void main() {
       verify(() => startup.resetToDiscovery()).called(1);
     });
 
-    test('that fails reports the failure, not a reset', () {
+    test('that fails reports the failure, not a reset, with no retry', () {
       startReset();
 
       module.handleSocketEvent(
@@ -269,7 +325,24 @@ void main() {
 
       expect(resets, isEmpty);
       expect(errors.map(target), [SystemActionTarget.allInOne]);
-      // This display's registration is gone either way.
+      // This display's registration is gone either way, and with it the
+      // socket a retry would be sent on.
+      verify(() => startup.resetToDiscovery()).called(1);
+      expect(errors.map(retryable), [isFalse]);
+    });
+
+    test('that fails with only a failed answer ends the same way', () {
+      final result = module.factoryResetDevice();
+      startReset();
+
+      socket.acks.single(
+        SocketCommandResponseModel(status: false, message: 'failed'),
+      );
+
+      expect(result, completion(isFalse));
+      expect(resets, isEmpty);
+      expect(errors.map(target), [SystemActionTarget.allInOne]);
+      expect(errors.map(retryable), [isFalse]);
       verify(() => startup.resetToDiscovery()).called(1);
     });
 

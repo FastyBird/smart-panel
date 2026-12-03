@@ -327,6 +327,13 @@ class SystemModuleService {
           );
         }
 
+        // The reset already said 'processing', but a reset handler that
+        // fails ends it with this answer alone, no error event. Without
+        // one its running screen would stay up.
+        if (!success && processingFactoryReset) {
+          _endSystemFactoryReset(ok: false, target: SystemActionTarget.allInOne);
+        }
+
         completer.complete(success);
       },
     );
@@ -552,24 +559,32 @@ class SystemModuleService {
 
         _eventBus.fire(FactoryResetInProgressEvent(target: target));
       } else if (processingFactoryReset == true) {
-        processingFactoryReset = false;
-
-        _eventBus.fire(
-          status.status == 'ok'
-              ? FactoryResetDoneEvent(target: target)
-              : FactoryResetErrorEvent(retryable: !_isGatewayMode, target: target),
-        );
-
-        // This display's part of the reset waited for this result; its
-        // registration is gone either way.
-        final waiting = _displayResetWaiting;
-        if (waiting != null) {
-          waiting.cancel();
-          _displayResetWaiting = null;
-          _resetToDiscovery();
-        }
+        _endSystemFactoryReset(ok: status.status == 'ok', target: target);
       }
     }
+  }
+
+  /// The system factory reset that sent 'processing' ended, with its result
+  /// event or (a reset handler failed) only a failed acknowledgement.
+  ///
+  /// When this display's part of the reset waited for it, its registration
+  /// is gone either way and discovery follows. A failure then cannot be
+  /// retried: Try again goes through the socket that discovery closes, and
+  /// this panel no longer belongs to the gateway.
+  void _endSystemFactoryReset({required bool ok, required SystemActionTarget target}) {
+    processingFactoryReset = false;
+
+    final waiting = _displayResetWaiting;
+    waiting?.cancel();
+    _displayResetWaiting = null;
+
+    _eventBus.fire(
+      ok
+          ? FactoryResetDoneEvent(target: target)
+          : FactoryResetErrorEvent(retryable: !_isGatewayMode && waiting == null, target: target),
+    );
+
+    if (waiting != null) _resetToDiscovery();
   }
 
   void _resetToDiscovery() {
