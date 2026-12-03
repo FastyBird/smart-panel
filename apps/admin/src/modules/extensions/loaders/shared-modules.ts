@@ -118,6 +118,8 @@ export const rewriteImports = (source: string, imports: readonly ImportSpecifier
 
 	for (const entry of [...imports].sort((a, b) => a.s - b.s)) {
 		let replacement: string | null = null;
+		let start = entry.s;
+		let end = entry.e;
 
 		const specifier = specifierOf(source, entry);
 
@@ -130,8 +132,14 @@ export const rewriteImports = (source: string, imports: readonly ImportSpecifier
 				(specifier.startsWith('./') || specifier.startsWith('../') || specifier.startsWith('/') ? new URL(specifier, entryUrl).href : null);
 
 			if (target !== null) {
-				// A static import's range is the text inside the quotes; a dynamic import's range is the whole argument
-				replacement = entry.d === -1 ? target : JSON.stringify(target);
+				// Always written as a fresh, escaped string: a URL can keep a quote (`/author's/`). A static import's range
+				// is the text inside the quotes, so the quotes are replaced too; a dynamic import's range is the argument
+				replacement = JSON.stringify(target);
+
+				if (entry.d === -1) {
+					start -= 1;
+					end += 1;
+				}
 			}
 		}
 
@@ -139,8 +147,8 @@ export const rewriteImports = (source: string, imports: readonly ImportSpecifier
 			continue;
 		}
 
-		out += source.slice(cursor, entry.s) + replacement;
-		cursor = entry.e;
+		out += source.slice(cursor, start) + replacement;
+		cursor = end;
 	}
 
 	out += source.slice(cursor);

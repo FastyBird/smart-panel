@@ -57,6 +57,19 @@ describe('shared modules for runtime extensions', () => {
 		expect(rewritten).toContain('from "lodash"');
 	});
 
+	it('escapes a resolved URL that contains a quote', async () => {
+		const entry = "http://panel.local/author's/index.js";
+		const source = ["import a from './chunk.js';", 'import b from "./other.js";'].join('\n');
+
+		const imports = await parseImports(source);
+		const rewritten = rewriteImports(source, imports, entry, {});
+
+		// Still a valid module: both imports parse, with the full URLs as their specifiers
+		const reparsed = await parseImports(rewritten);
+
+		expect(reparsed.map((entry) => entry.n)).toEqual(["http://panel.local/author's/chunk.js", "http://panel.local/author's/other.js"]);
+	});
+
 	it('leaves strings, comments and regular expressions alone', async () => {
 		const source = [
 			'import { ref } from "vue";',
