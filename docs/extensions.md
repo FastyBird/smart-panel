@@ -297,7 +297,8 @@ save and for the plugin's own routes, which the backend serves under `/plugins/<
         />
       </el-form-item>
 
-      <test-connection :run="runConnectionTest" />
+      <!-- a new key whenever a tested value changes, so a result never outlives the values it tested -->
+      <test-connection :key="testRevision" :run="runConnectionTest" />
     </plugin-form-section>
 
     <plugin-form-section :title="t('myPlugin.sections.advanced')" advanced>
@@ -315,7 +316,19 @@ Limit the route to admins with `@Roles(UserRole.OWNER, UserRole.ADMIN)`, and che
 leaves the backend. The example allows LAN and internet addresses and refuses loopback, link-local (cloud metadata
 included), unspecified, multicast and broadcast ones. It checks every address DNS returns, at connect time, and does
 not follow redirects (`packages/example-extension/src/connection-test.ts`). Give `<test-connection>` a `key` that
-changes whenever a tested field changes, so a result never shows next to values it did not test.
+changes whenever a tested field changes, so a result never shows next to values it did not test, and also after a
+save that changes the stored values a test uses:
+
+```typescript
+const testRevision = ref<number>(0);
+
+watch(
+  (): [string | null, string | null | undefined] => [model.host, model.apiKey],
+  (): void => {
+    testRevision.value++;
+  }
+);
+```
 
 Name the setup bindings so they do not match a component: in `<script setup>`, a binding named `testConnection`,
 `secretInput` or `pluginFormSection` takes the place of the global component with that name, so `<test-connection>`

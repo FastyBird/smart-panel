@@ -34,13 +34,33 @@ export const parseImports = async (source: string): Promise<readonly ImportSpeci
 	return parse(source)[0];
 };
 
+const PLAIN_TEMPLATE = /^`([^`$\\]*)`$/;
+
+/**
+ * The import's specifier: the lexer reads quoted ones, and a dynamic import with a plain template literal
+ * (`` import(`zod`) ``) is read here. `undefined` for `import.meta` and computed specifiers
+ */
+const specifierOf = (source: string, entry: ImportSpecifier): string | undefined => {
+	if (entry.d === -2) {
+		return undefined;
+	}
+
+	if (entry.n !== undefined) {
+		return entry.n;
+	}
+
+	return entry.d > -1 ? PLAIN_TEMPLATE.exec(source.slice(entry.s, entry.e).trim())?.[1] : undefined;
+};
+
 /** The shared modules the entry imports */
-export const findSharedSpecifiers = (imports: readonly ImportSpecifier[]): string[] => {
+export const findSharedSpecifiers = (source: string, imports: readonly ImportSpecifier[]): string[] => {
 	const found = new Set<string>();
 
 	for (const entry of imports) {
-		if (entry.d !== -2 && entry.n !== undefined && entry.n in SHARED_MODULES) {
-			found.add(entry.n);
+		const specifier = specifierOf(source, entry);
+
+		if (specifier !== undefined && specifier in SHARED_MODULES) {
+			found.add(specifier);
 		}
 	}
 
@@ -82,16 +102,25 @@ export const rewriteImports = (source: string, imports: readonly ImportSpecifier
 	let cursor = 0;
 	let usesImportMeta = false;
 
+	// A name the entry does not contain anywhere, so it cannot clash with or be shadowed by the entry's own bindings
+	let importMetaBinding = IMPORT_META_BINDING;
+
+	for (let suffix = 0; source.includes(importMetaBinding); suffix++) {
+		importMetaBinding = `${IMPORT_META_BINDING}${suffix}`;
+	}
+
 	for (const entry of [...imports].sort((a, b) => a.s - b.s)) {
 		let replacement: string | null = null;
 
+		const specifier = specifierOf(source, entry);
+
 		if (entry.d === -2) {
-			replacement = IMPORT_META_BINDING;
+			replacement = importMetaBinding;
 			usesImportMeta = true;
-		} else if (entry.n !== undefined) {
+		} else if (specifier !== undefined) {
 			const target =
-				sharedUrls[entry.n] ??
-				(entry.n.startsWith('./') || entry.n.startsWith('../') || entry.n.startsWith('/') ? new URL(entry.n, entryUrl).href : null);
+				sharedUrls[specifier] ??
+				(specifier.startsWith('./') || specifier.startsWith('../') || specifier.startsWith('/') ? new URL(specifier, entryUrl).href : null);
 
 			if (target !== null) {
 				// A static import's range is the text inside the quotes; a dynamic import's range is the whole argument
@@ -115,7 +144,7 @@ export const rewriteImports = (source: string, imports: readonly ImportSpecifier
 
 	const url = JSON.stringify(entryUrl);
 
-	return `const ${IMPORT_META_BINDING} = { url: ${url}, resolve: (specifier) => new URL(specifier, ${url}).href };\n${out}`;
+	return `const ${importMetaBinding} = { url: ${url}, resolve: (specifier) => new URL(specifier, ${url}).href };\n${out}`;
 };
 
 const shimUrls = new Map<string, Promise<string>>();
@@ -150,16 +179,19 @@ export const importRemoteEntry = async (entryUrl: string): Promise<unknown> => {
 
 	const source = await response.text();
 
+	// After a redirect the module lives at the final address: relative imports and assets resolve against that
+	const moduleUrl = response.url || entryUrl;
+
 	const imports = await parseImports(source);
 
 	const sharedUrls: Record<string, string> = {};
 
-	for (const specifier of findSharedSpecifiers(imports)) {
+	for (const specifier of findSharedSpecifiers(source, imports)) {
 		sharedUrls[specifier] = await sharedModuleUrl(specifier);
 	}
 
 	// `sourceURL` keeps the entry's own address in stack traces and the browser's sources panel
-	const rewritten = `${rewriteImports(source, imports, entryUrl, sharedUrls)}\n//# sourceURL=${entryUrl}\n`;
+	const rewritten = `${rewriteImports(source, imports, moduleUrl, sharedUrls)}\n//# sourceURL=${moduleUrl}\n`;
 
 	const blobUrl = URL.createObjectURL(new Blob([rewritten], { type: 'text/javascript' }));
 

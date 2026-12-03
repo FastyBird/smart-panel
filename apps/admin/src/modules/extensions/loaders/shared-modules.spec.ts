@@ -20,12 +20,12 @@ describe('shared modules for runtime extensions', () => {
 			'import { defineComponent as a } from "vue";',
 			"import{useI18n as b}from'vue-i18n';",
 			'import"element-plus";',
-			'const z = await import("zod");',
+			'const z = await import(`zod`);',
 			'import { other } from "lodash";',
 			'export const help = \'import { x } from "vue-router"\';',
 		].join('\n');
 
-		expect(findSharedSpecifiers(await parseImports(source)).sort()).toEqual(['element-plus', 'vue', 'vue-i18n', 'zod']);
+		expect(findSharedSpecifiers(source, await parseImports(source)).sort()).toEqual(['element-plus', 'vue', 'vue-i18n', 'zod']);
 	});
 
 	it('points shared imports at their shims and relative imports at absolute URLs', async () => {
@@ -35,6 +35,7 @@ describe('shared modules for runtime extensions', () => {
 			'import x from "./chunk.js";',
 			'import y from "lodash";',
 			'const lazy = () => import("zod");',
+			'const lazier = () => import(`vue`);',
 		].join('\n');
 
 		const rewritten = await rewrite(source, { vue: 'blob:vue', zod: 'blob:zod' });
@@ -42,6 +43,7 @@ describe('shared modules for runtime extensions', () => {
 		expect(rewritten).toContain('from"blob:vue"');
 		expect(rewritten).toContain('from "blob:zod"');
 		expect(rewritten).toContain('import("blob:zod")');
+		expect(rewritten).toContain('import("blob:vue")');
 		expect(rewritten).toContain('from "http://panel.local/api/v1/modules/extensions/discovered/assets/%40acme%2Fext/admin/chunk.js"');
 		expect(rewritten).toContain('from "lodash"');
 	});
@@ -71,6 +73,22 @@ describe('shared modules for runtime extensions', () => {
 		const icon = new Function(`${body}\nreturn icon;`)() as string;
 
 		expect(icon).toBe('http://panel.local/api/v1/modules/extensions/discovered/assets/%40acme%2Fext/admin/icon.png');
+	});
+
+	it("does not clash with the entry's own bindings", async () => {
+		const source = [
+			'const __fbImportMeta = "mine";',
+			'export const icon = new URL("./icon.png", import.meta.url).href;',
+			'export const own = __fbImportMeta;',
+		].join('\n');
+
+		const rewritten = await rewrite(source, {});
+
+		const body = rewritten.replace(/export const /g, 'const ');
+		const result = new Function(`${body}\nreturn [icon, own];`)() as [string, string];
+
+		expect(result[0]).toBe('http://panel.local/api/v1/modules/extensions/discovered/assets/%40acme%2Fext/admin/icon.png');
+		expect(result[1]).toBe('mine');
 	});
 
 	it('builds a shim that re-exports the admin instance, reserved-word names included', async () => {

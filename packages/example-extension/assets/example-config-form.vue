@@ -179,6 +179,11 @@ const save = async (): Promise<void> => {
 	// The backend never returns the token, only whether one is stored: the token just sent decides that
 	const apiTokenConfigured = sent.apiToken === undefined ? saved.apiTokenConfigured : sent.apiToken !== null;
 
+	// A test result depends on the saved values too (the stored token goes only to the saved endpoint)
+	if (sent.endpoint !== (saved.endpoint || null) || apiTokenConfigured !== saved.apiTokenConfigured) {
+		testRevision.value++;
+	}
+
 	saved = { ...saved, enabled: sent.enabled, endpoint: sent.endpoint, apiTokenConfigured };
 	model.apiTokenConfigured = apiTokenConfigured;
 

@@ -124,8 +124,10 @@ export const requestEndpoint: RequestFn = (url, headers, timeoutMs) =>
 		const client = target.protocol === 'https:' ? https : http;
 
 		const request = client.request(target, { method: 'GET', headers, lookup: safeLookup }, (response): void => {
-			response.resume();
 			clearTimeout(deadline);
+
+			// Only the status is needed: closing the response frees the socket even when the body never ends
+			response.destroy();
 
 			resolve({ status: response.statusCode ?? 0 });
 		});
