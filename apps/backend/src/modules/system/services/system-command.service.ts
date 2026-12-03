@@ -24,6 +24,12 @@ export class SystemCommandService implements OnModuleInit {
 	private displaysService!: DisplaysService;
 	private permitJoinService!: PermitJoinService;
 
+	/**
+	 * A factory reset runs. Only one runs at a time: its events name no operation, only who started it,
+	 * so clients could not tell two apart. A second request meanwhile is refused and sends no events.
+	 */
+	private factoryResetRunning = false;
+
 	constructor(
 		private readonly moduleRef: ModuleRef,
 		private readonly factoryResetRegistry: FactoryResetRegistryService,
@@ -156,6 +162,23 @@ export class SystemCommandService implements OnModuleInit {
 	}
 
 	async factoryReset(user: ClientUserDto): Promise<{ success: boolean; reason?: string }> {
+		if (this.factoryResetRunning) {
+			return {
+				success: false,
+				reason: 'A factory reset is already running',
+			};
+		}
+
+		this.factoryResetRunning = true;
+
+		try {
+			return await this.runFactoryReset(user);
+		} finally {
+			this.factoryResetRunning = false;
+		}
+	}
+
+	private async runFactoryReset(user: ClientUserDto): Promise<{ success: boolean; reason?: string }> {
 		try {
 			this.eventEmitter.emit(EventType.SYSTEM_FACTORY_RESET, {
 				triggered_by: user.id,
@@ -180,6 +203,13 @@ export class SystemCommandService implements OnModuleInit {
 
 				if (!result?.success) {
 					this.logger.error(`Reset handler "${name}" failed: ${result?.reason}`);
+
+					// Every client saw 'processing', not only the one that gets this answer: each needs the end.
+					this.eventEmitter.emit(EventType.SYSTEM_FACTORY_RESET, {
+						triggered_by: user.id,
+						status: 'err',
+						reason: result?.reason ?? 'handler failed',
+					});
 
 					return {
 						success: false,
