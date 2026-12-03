@@ -95,7 +95,7 @@ type BackendClient = {
 // The answer of the extension's own `test-connection` route (src/models/test-connection.model.ts)
 type ConnectionTestAnswer = {
 	ok: boolean;
-	reason?: 'no_endpoint' | 'token_required' | 'blocked' | 'unreachable' | 'rejected';
+	reason?: 'no_endpoint' | 'token_required' | 'insecure' | 'blocked' | 'unreachable' | 'rejected';
 	status?: number;
 };
 
@@ -250,6 +250,8 @@ const runConnectionTest = async (): Promise<AdminTestConnectionResult> => {
 			return { ok: false, message: t('exampleExtension.test.noEndpoint') };
 		case 'token_required':
 			return { ok: false, message: t('exampleExtension.test.tokenRequired') };
+		case 'insecure':
+			return { ok: false, message: t('exampleExtension.test.insecure') };
 		case 'blocked':
 			return { ok: false, message: t('exampleExtension.test.blocked') };
 		case 'unreachable':

@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { SHARED_MODULES_GLOBAL, buildShimSource, findSharedSpecifiers, parseImports, resolveRemoteUrl, rewriteImports } from './shared-modules';
+import {
+	SHARED_MODULES,
+	SHARED_MODULES_GLOBAL,
+	buildShimSource,
+	findSharedSpecifiers,
+	parseImports,
+	resolveRemoteUrl,
+	rewriteImports,
+	sharedModuleUrl,
+} from './shared-modules';
 
 const ENTRY = 'http://panel.local/api/v1/modules/extensions/discovered/assets/%40acme%2Fext/admin/index.js';
 
@@ -142,5 +151,32 @@ describe('shared modules for runtime extensions', () => {
 		expect(values[0]()).toBe('admin-ref');
 		expect(values[1]).toBe('admin-enum');
 		expect(values[2]).toBe('admin-null');
+	});
+
+	describe('shared module cache', () => {
+		const loadZod = SHARED_MODULES['zod']!;
+		const createObjectURL = URL.createObjectURL;
+
+		afterEach(() => {
+			SHARED_MODULES['zod'] = loadZod;
+			URL.createObjectURL = createObjectURL;
+		});
+
+		it('retries a shared module whose load failed', async () => {
+			URL.createObjectURL = vi.fn((): string => 'blob:zod-shim');
+
+			const load = vi
+				.fn<() => Promise<Record<string, unknown>>>()
+				.mockRejectedValueOnce(new Error('chunk request failed'))
+				.mockResolvedValueOnce({ z: {} });
+
+			SHARED_MODULES['zod'] = load;
+
+			await expect(sharedModuleUrl('zod')).rejects.toThrow('chunk request failed');
+			await expect(sharedModuleUrl('zod')).resolves.toBe('blob:zod-shim');
+			await expect(sharedModuleUrl('zod')).resolves.toBe('blob:zod-shim');
+
+			expect(load).toHaveBeenCalledTimes(2);
+		});
 	});
 });

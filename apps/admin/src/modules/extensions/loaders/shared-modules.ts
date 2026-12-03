@@ -156,7 +156,7 @@ export const rewriteImports = (source: string, imports: readonly ImportSpecifier
 
 const shimUrls = new Map<string, Promise<string>>();
 
-const sharedModuleUrl = (specifier: string): Promise<string> => {
+export const sharedModuleUrl = (specifier: string): Promise<string> => {
 	let url = shimUrls.get(specifier);
 
 	if (url === undefined) {
@@ -171,6 +171,11 @@ const sharedModuleUrl = (specifier: string): Promise<string> => {
 		})();
 
 		shimUrls.set(specifier, url);
+
+		// A failed load is not kept: the next extension that needs the module tries again
+		url.catch((): void => {
+			shimUrls.delete(specifier);
+		});
 	}
 
 	return url;

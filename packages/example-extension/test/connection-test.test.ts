@@ -95,6 +95,33 @@ describe('testExampleConnection', () => {
 		);
 	});
 
+	it('never sends a token over plain HTTP', async () => {
+		const stored = fakeRequest({ status: 200 });
+
+		assert.deepEqual(
+			await testExampleConnection(
+				{ endpoint: 'http://lan.example.com/api' },
+				{ endpoint: 'http://lan.example.com/api', apiToken: 'stored-token' },
+				stored.fn,
+			),
+			{ ok: false, reason: 'insecure' },
+		);
+
+		const typed = fakeRequest({ status: 200 });
+
+		assert.deepEqual(
+			await testExampleConnection({ endpoint: 'http://192.168.1.20/api', apiToken: 'new-token' }, STORED, typed.fn),
+			{ ok: false, reason: 'insecure' },
+		);
+
+		assert.equal(stored.calls.length + typed.calls.length, 0);
+
+		// Without a token, plain HTTP is fine
+		const none = fakeRequest({ status: 200 });
+
+		assert.equal((await testExampleConnection({ endpoint: 'http://192.168.1.20/api', apiToken: null }, STORED, none.fn)).ok, true);
+	});
+
 	it('reports a destination the policy refuses as blocked', async () => {
 		const result = await testExampleConnection(
 			{ endpoint: 'http://169.254.169.254/latest', apiToken: null },

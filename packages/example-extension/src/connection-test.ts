@@ -14,7 +14,13 @@ import { BlockList, isIP } from 'node:net';
 
 export const EXAMPLE_CONNECTION_TEST_TIMEOUT_MS = 5000;
 
-export type ExampleConnectionTestFailure = 'no_endpoint' | 'token_required' | 'blocked' | 'unreachable' | 'rejected';
+export type ExampleConnectionTestFailure =
+	| 'no_endpoint'
+	| 'token_required'
+	| 'insecure'
+	| 'blocked'
+	| 'unreachable'
+	| 'rejected';
 
 export interface ExampleConnectionTestResult {
 	ok: boolean;
@@ -157,6 +163,14 @@ const sameEndpoint = (a: string, b: string | null): boolean => {
 	}
 };
 
+const isHttps = (url: string): boolean => {
+	try {
+		return new URL(url).protocol === 'https:';
+	} catch {
+		return false;
+	}
+};
+
 export const testExampleConnection = async (
 	candidate: ExampleConnectionCandidate,
 	stored: ExampleStoredConnection,
@@ -180,6 +194,11 @@ export const testExampleConnection = async (
 	} else {
 		// The stored token is only ever sent to the stored endpoint: testing another address needs the token typed again
 		return { ok: false, reason: 'token_required' };
+	}
+
+	// A token never travels in cleartext: with one, the endpoint must use HTTPS
+	if (token !== null && !isHttps(endpoint)) {
+		return { ok: false, reason: 'insecure' };
 	}
 
 	let status: number;

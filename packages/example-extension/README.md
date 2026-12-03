@@ -63,7 +63,8 @@ contract ([`docs/extensions.md`](../../docs/extensions.md#admin-plugin-slots), a
   and a `<test-connection>` that posts what the form shows to the extension's own `test-connection` route
   (`src/example.controller.ts`). That route requests the endpoint from the server; it sends the stored token only to
   the stored endpoint, so testing another address needs the token typed again. It refuses loopback, link-local,
-  multicast and broadcast destinations, checked on every address DNS returns, and does not follow redirects. The admin registers those components
+  multicast and broadcast destinations, checked on every address DNS returns, does not follow redirects, and sends
+  the token only over HTTPS. The admin registers those components
   globally; their props and the form's props and events are typed in the SDK (`Admin*` types). The host draws the
   identity row and the Save footer; the form saves the config itself when Save sets `remoteFormSubmit`.
 - `index.ts` registers the form with the admin's plugins manager, with a Zod `pluginConfigSchema`: the admin keeps

@@ -25,6 +25,7 @@ export const exampleExtensionMessages = {
 			ok: 'The endpoint answered (HTTP {status}).',
 			noEndpoint: 'Enter an endpoint to test.',
 			tokenRequired: 'The saved token is sent only to the saved endpoint. Enter the token again to test this one.',
+			insecure: 'The API token is sent only over HTTPS. Use an https:// endpoint, or remove the token to test without it.',
 			blocked: 'This address is not allowed: use a LAN or internet address, not a loopback or link-local one.',
 			unreachable: 'The endpoint could not be reached.',
 			rejected: 'The endpoint answered with HTTP {status}.',
