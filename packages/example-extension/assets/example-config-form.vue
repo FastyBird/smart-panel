@@ -85,6 +85,14 @@ const { t } = useI18n();
 type BackendClient = {
 	GET: (path: string) => Promise<{ data?: unknown; error?: unknown }>;
 	PATCH: (path: string, init: { params: { path: Record<string, string> }; body: unknown }) => Promise<{ data?: unknown; error?: unknown }>;
+	POST: (path: string, init: { body: unknown }) => Promise<{ data?: unknown; error?: unknown }>;
+};
+
+// The answer of the extension's own `test-connection` route (src/models/test-connection.model.ts)
+type ConnectionTestAnswer = {
+	ok: boolean;
+	reason?: 'no_endpoint' | 'token_required' | 'unreachable' | 'rejected';
+	status?: number;
 };
 
 const backend = getCurrentInstance()?.appContext.config.globalProperties['backend'] as BackendClient;
@@ -196,14 +204,49 @@ const discard = (): void => {
 // Not named `testConnection`: in <script setup> a binding with a component's camel-case name takes the place of that
 // globally registered component, so <test-connection> would render this function instead
 const runConnectionTest = async (): Promise<AdminTestConnectionResult> => {
-	// The extension's own backend route (`routePrefix` in package.json), served under /plugins
-	const { data, error } = await backend.GET('/plugins/example-extension/status');
+	if (!model.endpoint) {
+		return { ok: false, message: t('exampleExtension.test.noEndpoint') };
+	}
 
-	if (error || !data) {
+	// The extension's own backend route (`routePrefix` in package.json), served under /plugins. It tests what the form
+	// shows, saved or not; a token left untouched is the stored one, which the backend sends only to the stored endpoint
+	let answer: ConnectionTestAnswer | undefined;
+
+	try {
+		const { data, error } = await backend.POST('/plugins/example-extension/test-connection', {
+			body: {
+				data: {
+					endpoint: model.endpoint,
+					...(model.apiToken !== undefined ? { api_token: model.apiToken } : {}),
+				},
+			},
+		});
+
+		answer = error ? undefined : (data as ConnectionTestAnswer | undefined);
+	} catch {
+		answer = undefined;
+	}
+
+	if (!answer) {
 		return { ok: false, message: t('exampleExtension.test.failed') };
 	}
 
-	return { ok: true, message: t('exampleExtension.test.ok') };
+	if (answer.ok) {
+		return { ok: true, message: t('exampleExtension.test.ok', { status: answer.status }) };
+	}
+
+	switch (answer.reason) {
+		case 'no_endpoint':
+			return { ok: false, message: t('exampleExtension.test.noEndpoint') };
+		case 'token_required':
+			return { ok: false, message: t('exampleExtension.test.tokenRequired') };
+		case 'unreachable':
+			return { ok: false, message: t('exampleExtension.test.unreachable') };
+		case 'rejected':
+			return { ok: false, message: t('exampleExtension.test.rejected', { status: answer.status }) };
+		default:
+			return { ok: false, message: t('exampleExtension.test.failed') };
+	}
 };
 
 watch(

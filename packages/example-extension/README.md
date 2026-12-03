@@ -60,7 +60,9 @@ contract ([`docs/extensions.md`](../../docs/extensions.md#admin-plugin-slots), a
 [`docs/admin-ui-design-spec.md`](../../docs/admin-ui-design-spec.md)).
 
 - `example-config-form.vue` draws one `<plugin-form-section>` with the endpoint, the API token in a `<secret-input>`
-  and a `<test-connection>` that calls the extension's own `status` route. The admin registers those components
+  and a `<test-connection>` that posts what the form shows to the extension's own `test-connection` route
+  (`src/example.controller.ts`). That route requests the endpoint from the server; it sends the stored token only to
+  the stored endpoint, so testing another address needs the token typed again. The admin registers those components
   globally; their props and the form's props and events are typed in the SDK (`Admin*` types). The host draws the
   identity row and the Save footer; the form saves the config itself when Save sets `remoteFormSubmit`.
 - `index.ts` registers the form with the admin's plugins manager, with a Zod `pluginConfigSchema`: the admin keeps
@@ -68,8 +70,7 @@ contract ([`docs/extensions.md`](../../docs/extensions.md#admin-plugin-slots), a
 - The API token is a write-only secret (`secretFields` in `src/index.ts`, see
   [`docs/config-secrets.md`](../../docs/config-secrets.md)): the config API returns only `api_token_configured`.
 - `vite.config.ts` builds `admin/index.js` with `vue`, `vue-i18n`, `element-plus` and `zod` external, so the form
-  shares the admin's copies. Those imports resolve when the extension is built into the admin
-  (`pnpm run admin:extensions`, then the admin build), not yet when the admin loads `admin/index.js`
-  at runtime ([#1802](https://github.com/FastyBird/smart-panel/issues/1802)).
+  shares the admin's copies, whether the extension is built into the admin or the admin loads `admin/index.js` at
+  runtime.
 - `eslint.config.mjs` lints the form with the admin design system rules from
   `@fastybird/smart-panel-extension-sdk/eslint` (`npm run lint:admin`).

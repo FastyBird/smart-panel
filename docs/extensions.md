@@ -304,6 +304,11 @@ save and for the plugin's own routes, which the backend serves under `/plugins/<
 </template>
 ```
 
+`runConnectionTest` asks the plugin's backend to test what the form shows, saved or not. A secret the user has not
+retyped is the stored one: the backend reads it from `ConfigService` (exported by `@fastybird/smart-panel-backend`)
+and sends it only to the stored address, never to an address from the request. Limit the route to admins with
+`@Roles(UserRole.OWNER, UserRole.ADMIN)`.
+
 Name the setup bindings so they do not match a component: in `<script setup>`, a binding named `testConnection`,
 `secretInput` or `pluginFormSection` takes the place of the global component with that name, so `<test-connection>`
 would render the function instead.
@@ -343,9 +348,9 @@ export default {
 
 Build the admin entry with `vue`, `vue-i18n`, `element-plus` and `zod` marked external, so the form shares the admin's
 copies: the Element Plus form items then work with `<secret-input>`, the theme applies, and the admin reads the config
-schema with its own Zod. These imports resolve only when the extension is built into the admin
-(`pnpm run admin:extensions`, then the admin build); the admin cannot load such an entry at runtime from the backend
-yet ([#1802](https://github.com/FastyBird/smart-panel/issues/1802)).
+schema with its own Zod. An extension built into the admin (`pnpm run admin:extensions`, then the admin build) gets
+them from the admin's bundler. When the admin loads the entry at runtime from the backend instead, it points these four
+imports at its own instances; any other bare import fails there, so bundle everything else into a single-file entry.
 [`packages/example-extension`](../packages/example-extension) has a complete form
 (`assets/example-config-form.vue`), its registration (`assets/index.ts`), its build and its lint config.
 

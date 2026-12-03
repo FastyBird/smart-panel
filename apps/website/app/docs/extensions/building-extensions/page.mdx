@@ -168,9 +168,8 @@ export default defineConfig({
 });
 ```
 
-These shared imports resolve when the extension is built into the admin (`pnpm run admin:extensions`, then the admin
-build). The admin cannot yet load such an entry at runtime from the backend
-([#1802](https://github.com/FastyBird/smart-panel/issues/1802)).
+The admin provides these four imports both when the extension is built into the admin and when it loads the entry at
+runtime from the backend. Any other bare import fails at runtime, so bundle everything else into a single-file entry.
 
 ### Settings form and other slots
 

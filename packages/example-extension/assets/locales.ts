@@ -22,8 +22,12 @@ export const exampleExtensionMessages = {
 			notSaved: 'The settings could not be saved. Try again.',
 		},
 		test: {
-			ok: 'The example extension backend answered.',
-			failed: 'The example extension backend did not answer.',
+			ok: 'The endpoint answered (HTTP {status}).',
+			noEndpoint: 'Enter an endpoint to test.',
+			tokenRequired: 'The saved token is sent only to the saved endpoint. Enter the token again to test this one.',
+			unreachable: 'The endpoint could not be reached.',
+			rejected: 'The endpoint answered with HTTP {status}.',
+			failed: 'The connection could not be tested. Try again.',
 		},
 	},
 };
