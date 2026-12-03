@@ -5407,6 +5407,10 @@ class AppLocalizationsCs extends AppLocalizations {
       'Nastavení tohoto panelu se mažou. Nechte ho zapnutý. Potrvá to asi dvě minuty.';
 
   @override
+  String get system_all_in_one_reset_running_message =>
+      'Nastavení tohoto panelu i brány, kterou provozuje, se mažou. Nechte ho zapnutý. Potrvá to asi dvě minuty.';
+
+  @override
   String get system_gateway_reset_running_message =>
       'Nastavení brány se mažou. Nechte ji zapnutou.';
 
@@ -5418,6 +5422,10 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get system_reset_done_message => 'Znovu se zeptá na bránu a místnost.';
+
+  @override
+  String get system_all_in_one_reset_done_message =>
+      'Panel i brána, kterou provozuje, mají zase tovární nastavení. Abyste mohli ovládat dům, nastavte je znovu.';
 
   @override
   String get system_gateway_reset_done_message =>

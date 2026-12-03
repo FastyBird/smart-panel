@@ -5365,6 +5365,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Settings on this panel are being erased. Keep it powered. This takes about two minutes.';
 
   @override
+  String get system_all_in_one_reset_running_message =>
+      'Settings on this panel and on the gateway it runs are being erased. Keep it powered. This takes about two minutes.';
+
+  @override
   String get system_gateway_reset_running_message =>
       'The gateway’s settings are being erased. Keep it powered.';
 
@@ -5377,6 +5381,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get system_reset_done_message =>
       'It will ask for its gateway and room again.';
+
+  @override
+  String get system_all_in_one_reset_done_message =>
+      'The panel and the gateway it runs are back to factory settings. Set them up again to control the house.';
 
   @override
   String get system_gateway_reset_done_message =>

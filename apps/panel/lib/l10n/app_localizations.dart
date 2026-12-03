@@ -9664,6 +9664,12 @@ abstract class AppLocalizations {
   /// **'Settings on this panel are being erased. Keep it powered. This takes about two minutes.'**
   String get system_reset_running_message;
 
+  /// Full-screen line while an all-in-one panel, which also runs the gateway, is reset to factory settings
+  ///
+  /// In en, this message translates to:
+  /// **'Settings on this panel and on the gateway it runs are being erased. Keep it powered. This takes about two minutes.'**
+  String get system_all_in_one_reset_running_message;
+
   /// Full-screen line while the gateway is reset to factory settings (gateway mode)
   ///
   /// In en, this message translates to:
@@ -9687,6 +9693,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'It will ask for its gateway and room again.'**
   String get system_reset_done_message;
+
+  /// Card line after an all-in-one panel, which also runs the gateway, was reset to factory settings
+  ///
+  /// In en, this message translates to:
+  /// **'The panel and the gateway it runs are back to factory settings. Set them up again to control the house.'**
+  String get system_all_in_one_reset_done_message;
 
   /// Card line when the gateway factory reset finished (gateway mode)
   ///

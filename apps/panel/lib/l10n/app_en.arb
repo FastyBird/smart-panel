@@ -5711,6 +5711,10 @@
   "@system_reset_running_message": {
     "description": "Full-screen line while the panel is reset to factory settings"
   },
+  "system_all_in_one_reset_running_message": "Settings on this panel and on the gateway it runs are being erased. Keep it powered. This takes about two minutes.",
+  "@system_all_in_one_reset_running_message": {
+    "description": "Full-screen line while an all-in-one panel, which also runs the gateway, is reset to factory settings"
+  },
   "system_gateway_reset_running_message": "The gateway’s settings are being erased. Keep it powered.",
   "@system_gateway_reset_running_message": {
     "description": "Full-screen line while the gateway is reset to factory settings (gateway mode)"
@@ -5726,6 +5730,10 @@
   "system_reset_done_message": "It will ask for its gateway and room again.",
   "@system_reset_done_message": {
     "description": "Card line when the factory reset finished"
+  },
+  "system_all_in_one_reset_done_message": "The panel and the gateway it runs are back to factory settings. Set them up again to control the house.",
+  "@system_all_in_one_reset_done_message": {
+    "description": "Card line after an all-in-one panel, which also runs the gateway, was reset to factory settings"
   },
   "system_gateway_reset_done_message": "The gateway is back to its factory settings. Connect this panel to it again once it is set up.",
   "@system_gateway_reset_done_message": {

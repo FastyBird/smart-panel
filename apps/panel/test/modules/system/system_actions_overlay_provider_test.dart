@@ -330,6 +330,174 @@ void main() {
     expect(entry().message!(_l), contains('also runs the gateway'));
   });
 
+  test('an all-in-one reset says the gateway is erased too', () {
+    bus.fire(FactoryResetInProgressEvent(target: SystemActionTarget.allInOne));
+    expect(entry().message!(_l), contains('the gateway it runs'));
+
+    bus.fire(FactoryResetDoneEvent(target: SystemActionTarget.allInOne));
+    expect(entry().message!(_l), contains('the gateway it runs'));
+    expect(entry().message!(_l), isNot(contains('ask for its gateway')));
+  });
+
+  group('overlapping actions', () {
+    test('a failure of an action behind another one shows when the screen '
+        'is done', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(RebootInProgressEvent(target: SystemActionTarget.gateway));
+        bus.fire(FactoryResetInProgressEvent());
+        expect(entry().title!(_l), 'Resetting the panel');
+
+        // The gateway restart fails behind the reset: it waits.
+        bus.fire(RebootErrorEvent(target: SystemActionTarget.gateway));
+        expect(entry().title!(_l), 'Resetting the panel');
+
+        bus.fire(FactoryResetDoneEvent());
+        expect(entry().title!(_l), 'Panel reset');
+
+        entry().actions.single.onPressed!();
+        expect(active(), isTrue);
+        expect(entry().title!(_l), 'The restart failed');
+        expect(actionLabels(), ['Close']);
+
+        entry().actions.single.onPressed!();
+        expect(active(), isFalse);
+      });
+    });
+
+    test('a waiting result shows after the 10 s a done screen stays', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(FactoryResetInProgressEvent());
+        bus.fire(RebootInProgressEvent(target: SystemActionTarget.gateway));
+        bus.fire(FactoryResetErrorEvent(retryable: true));
+        expect(entry().title!(_l), 'Restarting the gateway');
+
+        bus.fire(RebootDoneEvent(target: SystemActionTarget.gateway));
+        async.elapse(const Duration(seconds: 10));
+
+        expect(entry().title!(_l), 'The reset did not finish');
+        expect(actionLabels(), ['Close', 'Try again']);
+      });
+    });
+
+    test('an action still running comes back when the newer one is done', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(RebootInProgressEvent(target: SystemActionTarget.gateway));
+        bus.fire(FactoryResetInProgressEvent());
+        bus.fire(FactoryResetErrorEvent(retryable: true));
+
+        entry().actions.first.onPressed!();
+        expect(active(), isTrue);
+        expect(entry().displayType, OverlayDisplayType.fullScreen);
+        expect(entry().title!(_l), 'Restarting the gateway');
+
+        bus.fire(RebootDoneEvent(target: SystemActionTarget.gateway));
+        async.elapse(const Duration(seconds: 10));
+        expect(active(), isFalse);
+      });
+    });
+
+    test('an action that finished behind another one does not come back', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(RebootInProgressEvent(target: SystemActionTarget.gateway));
+        bus.fire(FactoryResetInProgressEvent());
+        bus.fire(RebootDoneEvent(target: SystemActionTarget.gateway));
+
+        bus.fire(FactoryResetDoneEvent());
+        entry().actions.single.onPressed!();
+
+        expect(active(), isFalse);
+      });
+    });
+
+    test('an action still running comes back with its own timeout', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(RebootInProgressEvent(target: SystemActionTarget.gateway));
+        bus.fire(FactoryResetInProgressEvent());
+        bus.fire(FactoryResetErrorEvent(retryable: true));
+        entry().actions.first.onPressed!();
+
+        async.elapse(
+          SystemActionsOverlayProvider.runningTimeout -
+              const Duration(seconds: 1),
+        );
+        expect(entry().title!(_l), 'Restarting the gateway');
+
+        async.elapse(const Duration(seconds: 1));
+        expect(active(), isFalse);
+      });
+    });
+  });
+
+  group('a card that was replaced', () {
+    test('ignores Try again and Close tapped before the overlay rebuilds', () {
+      bus.fire(RebootErrorEvent(retryable: true));
+      final stale = entry().actions;
+
+      bus.fire(FactoryResetInProgressEvent());
+
+      stale.last.onPressed!();
+      expect(retries, isEmpty);
+      expect(entry().title!(_l), 'Resetting the panel');
+
+      stale.first.onPressed!();
+      expect(active(), isTrue);
+      expect(entry().title!(_l), 'Resetting the panel');
+    });
+
+    test('ignores taps even when the new card is the same action', () {
+      bus.fire(RebootErrorEvent(retryable: true));
+      final stale = entry().actions;
+
+      bus.fire(RebootErrorEvent(retryable: true));
+      stale.first.onPressed!();
+      expect(active(), isTrue);
+
+      // The current card still works.
+      entry().actions.last.onPressed!();
+      expect(retries, [SystemActionType.reboot]);
+    });
+
+    test('ignores Continue on a done card that was replaced', () {
+      bus.fire(FactoryResetInProgressEvent());
+      bus.fire(FactoryResetDoneEvent());
+      final stale = entry().actions;
+
+      bus.fire(PowerOffInProgressEvent());
+
+      stale.single.onPressed!();
+      expect(active(), isTrue);
+      expect(entry().title!(_l), 'Turning off');
+    });
+
+    test('keeps a failure card working while a done event hides it later', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(RebootErrorEvent(retryable: true));
+        bus.fire(RebootDoneEvent());
+
+        entry().actions.first.onPressed!();
+        expect(active(), isFalse);
+      });
+    });
+  });
+
   test('a retry that hears nothing gives the panel back after the timeout', () {
     fakeAsync((async) {
       provider.dispose();

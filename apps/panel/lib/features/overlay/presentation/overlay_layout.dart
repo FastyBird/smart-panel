@@ -231,8 +231,14 @@ class OverlayCardLayout extends StatelessWidget {
 							? OverlayMetrics.fullWidthFor(resolvedClass)
 							: OverlayMetrics.cardWidthFor(resolvedClass),
 				);
+				// The full screen sits inside a SafeArea, which takes the
+				// system insets off these constraints.
+				final safeInsets = fullScreen
+						? MediaQuery.paddingOf(context)
+						: EdgeInsets.zero;
+				final safeVertical = safeInsets.vertical;
 				final available = constraints.maxWidth.isFinite
-						? constraints.maxWidth - 4 * pagePadding
+						? constraints.maxWidth - safeInsets.horizontal - 4 * pagePadding
 						: preferred;
 				final width = math.max(0.0, math.min(available, preferred));
 				final inner = math.max(0.0, width - 2 * padding);
@@ -336,14 +342,16 @@ class OverlayCardLayout extends StatelessWidget {
 								SizedBox(height: gap),
 								// Stacked actions with large text can be taller than
 								// the card has room for. They keep at most half of
-								// it and scroll beyond that, so both they and the
-								// body stay in reach.
+								// it (inside the full screen's safe area) and
+								// scroll beyond that, so both they and the body
+								// stay in reach.
 								if (constraints.maxHeight.isFinite)
 									ConstrainedBox(
 										constraints: BoxConstraints(
 											maxHeight: math.max(
 												0.0,
 												(constraints.maxHeight -
+																safeVertical -
 																4 * pagePadding -
 																2 * padding -
 																gap) /
@@ -773,7 +781,10 @@ class OverlayActionButton extends StatelessWidget {
 
 /// The banner: a bar across the top in the scheme's fill with white text.
 /// The page under it stays usable. An action, when there is one, sits at
-/// the end and the bar grows to the touch floor.
+/// the end and the bar grows to the touch floor. When the actions, at the
+/// system text size, would take more than half the bar (a narrow screen,
+/// a long label, large text), they go under the title and their labels
+/// wrap, so none is cut or pushed off the screen.
 class OverlayBannerLayout extends StatelessWidget {
 	const OverlayBannerLayout({
 		super.key,
@@ -798,17 +809,114 @@ class OverlayBannerLayout extends StatelessWidget {
 		builder: _build,
 	);
 
+	/// Whether the icon and the actions take at most half of [width].
+	bool _fitsBeside(
+		BuildContext context,
+		List<String> labels,
+		TextStyle style,
+		double width,
+	) {
+		if (labels.isEmpty || !width.isFinite) return true;
+
+		final gap = _s(OverlayMetrics.bannerGap);
+		final textScaler = MediaQuery.textScalerOf(context);
+		final direction = Directionality.of(context);
+
+		var taken = icon == null ? 0.0 : _s(OverlayMetrics.bannerIcon) + gap;
+
+		for (final label in labels) {
+			final painter = TextPainter(
+				text: TextSpan(text: label, style: style),
+				textScaler: textScaler,
+				textDirection: direction,
+				maxLines: 1,
+			)..layout();
+			taken += math.max(
+				_s(OverlayMetrics.touchFloor),
+				painter.width + 2 * _s(OverlayMetrics.rowPadding),
+			) + gap;
+			painter.dispose();
+		}
+
+		return taken <= width / 2;
+	}
+
 	Widget _build(BuildContext context, ScreenSizeClass resolvedClass) {
 		final theme = Theme.of(context);
 		final colors = OverlaySchemeColors.of(theme, scheme);
 		final localizations = AppLocalizations.of(context)!;
 		final foreground = colors.onFill;
 		final fontSize = _s(OverlayMetrics.textFor(resolvedClass));
-		final height = math.max(
-			_s(OverlayMetrics.bannerHeightFor(resolvedClass)),
-			actions.isEmpty ? 0.0 : _s(OverlayMetrics.touchFloor),
-		);
+		final barHeight = _s(OverlayMetrics.bannerHeightFor(resolvedClass));
+		final touchFloor = _s(OverlayMetrics.touchFloor);
+		final height = math.max(barHeight, actions.isEmpty ? 0.0 : touchFloor);
 		final pagePadding = _s(OverlayMetrics.pagePaddingFor(resolvedClass));
+		final gap = _s(OverlayMetrics.bannerGap);
+		final labels = [
+			for (final action in actions) action.label(localizations),
+		];
+		final actionStyle = theme.textTheme.bodyMedium!.copyWith(
+			color: foreground,
+			fontSize: fontSize,
+			fontWeight: FontWeight.w700,
+		);
+
+		final titleParts = <Widget>[
+			if (icon != null)
+				OverlaySpin(
+					spinning: showProgress,
+					child: Icon(
+						icon,
+						size: _s(OverlayMetrics.bannerIcon),
+						color: foreground,
+					),
+				),
+			Flexible(
+				child: Text(
+					title,
+					maxLines: 1,
+					overflow: TextOverflow.ellipsis,
+					style: TextStyle(
+						color: foreground,
+						fontSize: fontSize,
+						fontWeight: FontWeight.w500,
+					),
+				),
+			),
+		];
+
+		Widget actionButton(int index, {required bool stacked}) {
+			final action = actions[index];
+
+			return Semantics(
+				button: true,
+				enabled: !action.loading && action.onPressed != null,
+				child: InkWell(
+					onTap: action.loading ? null : action.onPressed,
+					child: ConstrainedBox(
+						constraints: BoxConstraints(
+							minHeight: stacked ? touchFloor : height,
+							minWidth: touchFloor,
+						),
+						child: Padding(
+							padding: EdgeInsets.symmetric(
+								horizontal: _s(OverlayMetrics.rowPadding),
+							),
+							child: Center(
+								widthFactor: 1,
+								heightFactor: 1,
+								child: Text(
+									labels[index],
+									maxLines: stacked ? null : 1,
+									textAlign: TextAlign.center,
+									style: actionStyle,
+								),
+							),
+						),
+					),
+				),
+			);
+		}
 
 		return Semantics(
 			liveRegion: true,
@@ -817,70 +925,49 @@ class OverlayBannerLayout extends StatelessWidget {
 				color: colors.fill,
 				child: SafeArea(
 					bottom: false,
-					// At least the design height; it grows with large system text.
-					child: ConstrainedBox(
-						constraints: BoxConstraints(minHeight: height),
-						child: Padding(
-							padding: EdgeInsets.symmetric(horizontal: 2 * pagePadding),
-							child: Row(
-								mainAxisAlignment: MainAxisAlignment.center,
-								spacing: _s(OverlayMetrics.bannerGap),
-								children: [
-									if (icon != null)
-										OverlaySpin(
-											spinning: showProgress,
-											child: Icon(
-												icon,
-												size: _s(OverlayMetrics.bannerIcon),
-												color: foreground,
-											),
-										),
-									Flexible(
-										child: Text(
-											title,
-											maxLines: 1,
-											overflow: TextOverflow.ellipsis,
-											style: TextStyle(
-												color: foreground,
-												fontSize: fontSize,
-												fontWeight: FontWeight.w500,
-											),
-										),
-									),
-									for (final action in actions)
-										Semantics(
-											button: true,
-											enabled: !action.loading && action.onPressed != null,
-											child: InkWell(
-												onTap: action.loading ? null : action.onPressed,
-												child: ConstrainedBox(
-													constraints: BoxConstraints(
-														minHeight: height,
-														minWidth: _s(OverlayMetrics.touchFloor),
-													),
-													child: Padding(
-														padding: EdgeInsets.symmetric(
-															horizontal: _s(OverlayMetrics.rowPadding),
-														),
-														child: Center(
-															widthFactor: 1,
-															heightFactor: 1,
-															child: Text(
-																action.label(localizations),
-																maxLines: 1,
-																style: TextStyle(
-																	color: foreground,
-																	fontSize: fontSize,
-																	fontWeight: FontWeight.w700,
-																),
-															),
-														),
-													),
+					child: Padding(
+						padding: EdgeInsets.symmetric(horizontal: 2 * pagePadding),
+						child: LayoutBuilder(
+							builder: (context, constraints) {
+								if (!_fitsBeside(
+									context,
+									labels,
+									actionStyle,
+									constraints.maxWidth,
+								)) {
+									return Column(
+										mainAxisSize: MainAxisSize.min,
+										crossAxisAlignment: CrossAxisAlignment.stretch,
+										children: [
+											ConstrainedBox(
+												constraints: BoxConstraints(minHeight: barHeight),
+												child: Row(
+													mainAxisAlignment: MainAxisAlignment.center,
+													spacing: gap,
+													children: titleParts,
 												),
 											),
-										),
-								],
-							),
+											for (var i = 0; i < actions.length; i++)
+												actionButton(i, stacked: true),
+										],
+									);
+								}
+
+								// At least the design height; it grows with large
+								// system text.
+								return ConstrainedBox(
+									constraints: BoxConstraints(minHeight: height),
+									child: Row(
+										mainAxisAlignment: MainAxisAlignment.center,
+										spacing: gap,
+										children: [
+											...titleParts,
+											for (var i = 0; i < actions.length; i++)
+												actionButton(i, stacked: false),
+										],
+									),
+								);
+							},
 						),
 					),
 				),

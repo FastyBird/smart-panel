@@ -533,6 +533,46 @@ void main() {
       expect(tapped, 1);
     });
 
+    testWidgets('stacked actions keep their cap inside the safe area', (
+      tester,
+    ) async {
+      scaleText(tester, 2.5);
+      // A display with tall system bars: 100 px off the top and the bottom.
+      tester.view.padding = const FakeViewPadding(top: 100, bottom: 100);
+      addTearDown(tester.view.resetPadding);
+      var tapped = 0;
+
+      await _pump(
+        tester,
+        OverlayCardLayout(
+          title: 'Keine Verbindung zum Gateway möglich',
+          message: 'Die Verbindung zum Gateway ist fehlgeschlagen.',
+          icon: MdiIcons.lanDisconnect,
+          scheme: OverlayColorScheme.error,
+          actions: [
+            _action('Gateway-Einrichtung', primary: false),
+            _action('Erneut versuchen', onPressed: () => tapped++),
+          ],
+          fullScreen: true,
+          sizeClass: ScreenSizeClass.compact,
+        ),
+        size: const Size(240, 420),
+      );
+
+      expect(tester.takeException(), isNull);
+
+      final actions = find.ancestor(
+        of: find.byType(OverlayActionRow),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(tester.getRect(actions).bottom, lessThanOrEqualTo(420 - 100));
+
+      await tester.ensureVisible(find.text('Erneut versuchen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Erneut versuchen'));
+      expect(tapped, 1);
+    });
+
     testWidgets('alert rows grow with their text', (tester) async {
       // 12 px labels at 4× are taller than the 36 px row.
       scaleText(tester, 4);
@@ -589,6 +629,72 @@ void main() {
       expect(
         tester.getSize(find.byType(OverlayBannerLayout)).height,
         greaterThanOrEqualTo(text),
+      );
+    });
+  });
+
+  group('OverlayBannerLayout actions', () {
+    testWidgets('go under the title when they do not fit beside it', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      var tapped = 0;
+
+      await _pump(
+        tester,
+        Align(
+          alignment: Alignment.topCenter,
+          child: OverlayBannerLayout(
+            title: 'Verbindung unterbrochen',
+            icon: MdiIcons.lanDisconnect,
+            actions: [_action('Erneut versuchen', onPressed: () => tapped++)],
+            sizeClass: ScreenSizeClass.compact,
+          ),
+        ),
+        size: const Size(208, 400),
+      );
+
+      expect(tester.takeException(), isNull);
+
+      final title = tester.getRect(find.text('Verbindung unterbrochen'));
+      final action = tester.getRect(find.text('Erneut versuchen'));
+
+      expect(action.top, greaterThanOrEqualTo(title.bottom));
+      expect(action.left, greaterThanOrEqualTo(0));
+      expect(action.right, lessThanOrEqualTo(208));
+      expect(
+        tester.getRect(find.byType(OverlayBannerLayout)).bottom,
+        greaterThanOrEqualTo(action.bottom),
+      );
+
+      await tester.tap(find.text('Erneut versuchen'));
+      expect(tapped, 1);
+    });
+
+    testWidgets('stay beside the title when they fit', (tester) async {
+      await _pump(
+        tester,
+        Align(
+          alignment: Alignment.topCenter,
+          child: OverlayBannerLayout(
+            title: 'Connection lost',
+            icon: MdiIcons.lanDisconnect,
+            actions: [_action('Retry')],
+            sizeClass: ScreenSizeClass.regular,
+          ),
+        ),
+        size: const Size(800, 480),
+      );
+
+      final title = tester.getRect(find.text('Connection lost'));
+      final action = tester.getRect(find.text('Retry'));
+
+      expect(action.left, greaterThan(title.right));
+      expect(action.center.dy, closeTo(title.center.dy, 1));
+      expect(
+        tester.getSize(find.byType(OverlayBannerLayout)).height,
+        OverlayMetrics.touchFloor,
       );
     });
   });

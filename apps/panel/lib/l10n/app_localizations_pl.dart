@@ -5459,6 +5459,10 @@ class AppLocalizationsPl extends AppLocalizations {
       'Ustawienia tego panelu są usuwane. Nie wyłączaj go. Potrwa to około dwóch minut.';
 
   @override
+  String get system_all_in_one_reset_running_message =>
+      'Ustawienia tego panelu i bramy, którą obsługuje, są usuwane. Nie wyłączaj go. Potrwa to około dwóch minut.';
+
+  @override
   String get system_gateway_reset_running_message =>
       'Ustawienia bramy są usuwane. Nie wyłączaj jej.';
 
@@ -5471,6 +5475,10 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get system_reset_done_message =>
       'Ponownie zapyta o bramę i pomieszczenie.';
+
+  @override
+  String get system_all_in_one_reset_done_message =>
+      'Panel i brama, którą obsługuje, mają znowu ustawienia fabryczne. Skonfiguruj je ponownie, aby sterować domem.';
 
   @override
   String get system_gateway_reset_done_message =>

@@ -5426,6 +5426,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Einstellungen dieses Panels werden gelöscht. Lassen Sie es eingeschaltet. Das dauert etwa zwei Minuten.';
 
   @override
+  String get system_all_in_one_reset_running_message =>
+      'Die Einstellungen dieses Panels und des Gateways, das es betreibt, werden gelöscht. Lassen Sie es eingeschaltet. Das dauert etwa zwei Minuten.';
+
+  @override
   String get system_gateway_reset_running_message =>
       'Die Einstellungen des Gateways werden gelöscht. Lassen Sie es eingeschaltet.';
 
@@ -5438,6 +5442,10 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get system_reset_done_message =>
       'Es fragt erneut nach seinem Gateway und Raum.';
+
+  @override
+  String get system_all_in_one_reset_done_message =>
+      'Das Panel und das Gateway, das es betreibt, haben wieder ihre Werkseinstellungen. Richten Sie beide erneut ein, um das Haus zu steuern.';
 
   @override
   String get system_gateway_reset_done_message =>

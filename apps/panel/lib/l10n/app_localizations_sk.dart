@@ -5419,6 +5419,10 @@ class AppLocalizationsSk extends AppLocalizations {
       'Nastavenia tohto panela sa mažú. Nechajte ho zapnutý. Potrvá to asi dve minúty.';
 
   @override
+  String get system_all_in_one_reset_running_message =>
+      'Nastavenia tohto panela aj brány, ktorú prevádzkuje, sa mažú. Nechajte ho zapnutý. Potrvá to asi dve minúty.';
+
+  @override
   String get system_gateway_reset_running_message =>
       'Nastavenia brány sa mažú. Nechajte ju zapnutú.';
 
@@ -5431,6 +5435,10 @@ class AppLocalizationsSk extends AppLocalizations {
   @override
   String get system_reset_done_message =>
       'Znova sa opýta na bránu a miestnosť.';
+
+  @override
+  String get system_all_in_one_reset_done_message =>
+      'Panel aj brána, ktorú prevádzkuje, majú znova výrobné nastavenia. Ak chcete ovládať dom, nastavte ich znova.';
 
   @override
   String get system_gateway_reset_done_message =>

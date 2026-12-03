@@ -5423,6 +5423,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Se están borrando los ajustes de este panel. Mantenlo encendido. Tarda unos dos minutos.';
 
   @override
+  String get system_all_in_one_reset_running_message =>
+      'Se están borrando los ajustes de este panel y de la pasarela que ejecuta. Mantenlo encendido. Tarda unos dos minutos.';
+
+  @override
   String get system_gateway_reset_running_message =>
       'Se están borrando los ajustes de la pasarela. Mantenla encendida.';
 
@@ -5435,6 +5439,10 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get system_reset_done_message =>
       'Volverá a pedir su pasarela y su habitación.';
+
+  @override
+  String get system_all_in_one_reset_done_message =>
+      'El panel y la pasarela que ejecuta vuelven a tener los ajustes de fábrica. Configúralos de nuevo para controlar la casa.';
 
   @override
   String get system_gateway_reset_done_message =>
