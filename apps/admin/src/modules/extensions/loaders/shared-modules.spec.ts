@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { SHARED_MODULES_GLOBAL, buildShimSource, findSharedSpecifiers, resolveRemoteUrl, rewriteImports } from './shared-modules';
+import { SHARED_MODULES_GLOBAL, buildShimSource, findSharedSpecifiers, parseImports, resolveRemoteUrl, rewriteImports } from './shared-modules';
 
 const ENTRY = 'http://panel.local/api/v1/modules/extensions/discovered/assets/%40acme%2Fext/admin/index.js';
+
+const rewrite = async (source: string, sharedUrls: Record<string, string>): Promise<string> =>
+	rewriteImports(source, await parseImports(source), ENTRY, sharedUrls);
 
 describe('shared modules for runtime extensions', () => {
 	it('resolves the :baseUrl placeholder to the API base', () => {
@@ -12,52 +15,103 @@ describe('shared modules for runtime extensions', () => {
 		expect(resolveRemoteUrl('https://cdn.example.com/index.js', 'http://panel.local/api/v1')).toBe('https://cdn.example.com/index.js');
 	});
 
-	it('finds the shared modules an entry imports, minified or not', () => {
+	it('finds the shared modules an entry imports, minified or not', async () => {
 		const source = [
 			'import { defineComponent as a } from "vue";',
 			"import{useI18n as b}from'vue-i18n';",
 			'import"element-plus";',
 			'const z = await import("zod");',
 			'import { other } from "lodash";',
+			'export const help = \'import { x } from "vue-router"\';',
 		].join('\n');
 
-		expect(findSharedSpecifiers(source).sort()).toEqual(['element-plus', 'vue', 'vue-i18n', 'zod']);
+		expect(findSharedSpecifiers(await parseImports(source)).sort()).toEqual(['element-plus', 'vue', 'vue-i18n', 'zod']);
 	});
 
-	it('points shared imports at their shims and relative imports at absolute URLs', () => {
-		const source = ['import{ref as r}from"vue";', 'import { z } from "zod";', 'import x from "./chunk.js";', 'import y from "lodash";'].join('\n');
+	it('points shared imports at their shims and relative imports at absolute URLs', async () => {
+		const source = [
+			'import{ref as r}from"vue";',
+			'import { z } from "zod";',
+			'import x from "./chunk.js";',
+			'import y from "lodash";',
+			'const lazy = () => import("zod");',
+		].join('\n');
 
-		const rewritten = rewriteImports(source, ENTRY, { vue: 'blob:vue', zod: 'blob:zod' });
+		const rewritten = await rewrite(source, { vue: 'blob:vue', zod: 'blob:zod' });
 
 		expect(rewritten).toContain('from"blob:vue"');
 		expect(rewritten).toContain('from "blob:zod"');
+		expect(rewritten).toContain('import("blob:zod")');
 		expect(rewritten).toContain('from "http://panel.local/api/v1/modules/extensions/discovered/assets/%40acme%2Fext/admin/chunk.js"');
 		expect(rewritten).toContain('from "lodash"');
 	});
 
-	it('builds a shim that re-exports the admin instance', async () => {
-		const namespace = { ref: (): string => 'admin-ref', default: { name: 'default' }, 'not-an-identifier': 1 };
+	it('leaves strings, comments and regular expressions alone', async () => {
+		const source = [
+			'import { ref } from "vue";',
+			'export const help = \'import "vue"\';',
+			'// import { z } from "zod"',
+			'export const pattern = /from "vue"/;',
+		].join('\n');
 
-		const shim = buildShimSource('vue', namespace);
+		const rewritten = await rewrite(source, { vue: 'blob:vue', zod: 'blob:zod' });
 
-		expect(shim).toContain(`globalThis[${JSON.stringify(SHARED_MODULES_GLOBAL)}]["vue"]`);
-		expect(shim).toContain('export const { ref } =');
-		expect(shim).not.toContain('not-an-identifier');
+		expect(rewritten).toContain('import { ref } from "blob:vue";');
+		expect(rewritten).toContain('export const help = \'import "vue"\';');
+		expect(rewritten).toContain('// import { z } from "zod"');
+		expect(rewritten).toContain('export const pattern = /from "vue"/;');
+	});
 
-		// The shim runs as a module: evaluate its body to check it reads the admin's instance
-		const registry = { vue: namespace };
-		const body = shim
-			.replace(`globalThis[${JSON.stringify(SHARED_MODULES_GLOBAL)}]`, 'registry')
-			.replace('export default ', 'const exportedDefault = ')
-			.replace('export const ', 'const ');
-		const evaluate = new Function('registry', `${body}\nreturn { ref, exportedDefault };`) as (r: typeof registry) => {
-			ref: () => string;
-			exportedDefault: unknown;
+	it("keeps import.meta.url at the entry's own address", async () => {
+		const source = 'export const icon = new URL("./icon.png", import.meta.url).href;';
+
+		const rewritten = await rewrite(source, {});
+
+		const body = rewritten.replace('export const icon = ', 'const icon = ');
+		const icon = new Function(`${body}\nreturn icon;`)() as string;
+
+		expect(icon).toBe('http://panel.local/api/v1/modules/extensions/discovered/assets/%40acme%2Fext/admin/icon.png');
+	});
+
+	it('builds a shim that re-exports the admin instance, reserved-word names included', async () => {
+		const namespace = {
+			ref: (): string => 'admin-ref',
+			enum: 'admin-enum',
+			null: 'admin-null',
+			default: { name: 'default' },
+			'not-an-identifier': 1,
 		};
 
-		const exported = evaluate(registry);
+		const shim = buildShimSource('zod', namespace);
 
-		expect(exported.ref()).toBe('admin-ref');
-		expect(exported.exportedDefault).toBe(namespace.default);
+		expect(shim).toContain(`globalThis[${JSON.stringify(SHARED_MODULES_GLOBAL)}]["zod"]`);
+		expect(shim).toMatch(/as enum/);
+		expect(shim).toMatch(/as null/);
+		expect(shim).not.toContain('not-an-identifier');
+
+		// The shim must parse as a module, which a reserved word used as a binding would break
+		const [, exports] = await import('es-module-lexer').then(async (lexer) => {
+			await lexer.init;
+
+			return lexer.parse(shim);
+		});
+
+		expect(exports.map((entry) => entry.n).sort()).toEqual(['default', 'enum', 'null', 'ref']);
+
+		// Evaluate its body to check it reads the admin's instance
+		const registry = { zod: namespace };
+		const body = shim
+			.replace(`globalThis[${JSON.stringify(SHARED_MODULES_GLOBAL)}]`, 'registry')
+			.replace(/^export default .*$/m, '')
+			.replace(/^export \{.*$/m, '');
+		const values = new Function('registry', `${body}\nreturn [__fbSharedModule0, __fbSharedModule1, __fbSharedModule2];`)(registry) as [
+			() => string,
+			string,
+			string,
+		];
+
+		expect(values[0]()).toBe('admin-ref');
+		expect(values[1]).toBe('admin-enum');
+		expect(values[2]).toBe('admin-null');
 	});
 });

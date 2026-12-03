@@ -3,6 +3,7 @@
  * own copies (docs/extensions.md, "Admin plugin slots"). A browser cannot resolve those bare imports by itself, so the
  * loader rewrites them in the fetched entry to small modules that re-export the admin's instances.
  */
+import { type ImportSpecifier, init, parse } from 'es-module-lexer';
 
 type ModuleNamespace = Record<string, unknown>;
 
@@ -18,23 +19,28 @@ export const SHARED_MODULES_GLOBAL = '__FB_ADMIN_SHARED_MODULES__';
 
 const SHIM_BINDING = '__fbSharedModule';
 
-const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+const IMPORT_META_BINDING = '__fbImportMeta';
 
-// `from "x"`, `import "x"` and `import("x")`, minified or not
-const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)(["'])([^"'\n]+)\2/g;
+// Export names an `export { local as name }` clause takes: reserved words included (zod exports `enum` and `null`)
+const IDENTIFIER_NAME = /^[A-Za-z_$][\w$]*$/;
 
 /** Turns the `:baseUrl` placeholder the backend puts in `remote_url` into the admin's API base */
 export const resolveRemoteUrl = (remoteUrl: string, apiBase: string): string => remoteUrl.replace(/^:baseUrl(?=\/|$)/, apiBase);
 
+/** The entry's imports, located by a module lexer: text inside strings, comments and regular expressions is left alone */
+export const parseImports = async (source: string): Promise<readonly ImportSpecifier[]> => {
+	await init;
+
+	return parse(source)[0];
+};
+
 /** The shared modules the entry imports */
-export const findSharedSpecifiers = (source: string): string[] => {
+export const findSharedSpecifiers = (imports: readonly ImportSpecifier[]): string[] => {
 	const found = new Set<string>();
 
-	for (const match of source.matchAll(SPECIFIER)) {
-		const specifier = match[3];
-
-		if (specifier !== undefined && specifier in SHARED_MODULES) {
-			found.add(specifier);
+	for (const entry of imports) {
+		if (entry.d !== -2 && entry.n !== undefined && entry.n in SHARED_MODULES) {
+			found.add(entry.n);
 		}
 	}
 
@@ -43,39 +49,74 @@ export const findSharedSpecifiers = (source: string): string[] => {
 
 /** A module that re-exports the admin's instance of `specifier`, read from the global the loader fills */
 export const buildShimSource = (specifier: string, namespace: ModuleNamespace): string => {
-	const names = Object.keys(namespace).filter((name) => name !== 'default' && name !== SHIM_BINDING && IDENTIFIER.test(name));
+	const names = Object.keys(namespace).filter((name) => name !== 'default' && IDENTIFIER_NAME.test(name));
 
 	const lines = [
 		`const ${SHIM_BINDING} = globalThis[${JSON.stringify(SHARED_MODULES_GLOBAL)}][${JSON.stringify(specifier)}];`,
 		`export default ${SHIM_BINDING}.default;`,
 	];
 
+	// Each export gets a local binding with a safe name, as some export names are reserved words
+	names.forEach((name: string, index: number): void => {
+		lines.push(`const ${SHIM_BINDING}${index} = ${SHIM_BINDING}[${JSON.stringify(name)}];`);
+	});
+
 	if (names.length > 0) {
-		lines.push(`export const { ${names.join(', ')} } = ${SHIM_BINDING};`);
+		lines.push(`export { ${names.map((name: string, index: number): string => `${SHIM_BINDING}${index} as ${name}`).join(', ')} };`);
 	}
 
 	return lines.join('\n');
 };
 
 /**
- * Points the entry's shared imports at their shims and its relative imports at absolute URLs: the rewritten entry runs
- * from a blob URL, against which a relative path means nothing. Other bare imports stay as they are and fail to load,
- * so an entry bundles everything else.
+ * Prepares the entry to run from a blob URL, against which nothing relative resolves:
+ *
+ * - the shared imports point at their shims;
+ * - relative imports point at absolute URLs next to the entry;
+ * - `import.meta` gives the entry's own address, so `new URL('./asset.png', import.meta.url)` still finds its files.
+ *
+ * Other bare imports stay as they are and fail to load, so an entry bundles everything else.
  */
-export const rewriteImports = (source: string, entryUrl: string, sharedUrls: Record<string, string>): string =>
-	source.replace(SPECIFIER, (match: string, prefix: string, quote: string, specifier: string): string => {
-		const shared = sharedUrls[specifier];
+export const rewriteImports = (source: string, imports: readonly ImportSpecifier[], entryUrl: string, sharedUrls: Record<string, string>): string => {
+	let out = '';
+	let cursor = 0;
+	let usesImportMeta = false;
 
-		if (shared !== undefined) {
-			return `${prefix}${quote}${shared}${quote}`;
+	for (const entry of [...imports].sort((a, b) => a.s - b.s)) {
+		let replacement: string | null = null;
+
+		if (entry.d === -2) {
+			replacement = IMPORT_META_BINDING;
+			usesImportMeta = true;
+		} else if (entry.n !== undefined) {
+			const target =
+				sharedUrls[entry.n] ??
+				(entry.n.startsWith('./') || entry.n.startsWith('../') || entry.n.startsWith('/') ? new URL(entry.n, entryUrl).href : null);
+
+			if (target !== null) {
+				// A static import's range is the text inside the quotes; a dynamic import's range is the whole argument
+				replacement = entry.d === -1 ? target : JSON.stringify(target);
+			}
 		}
 
-		if (specifier.startsWith('./') || specifier.startsWith('../') || specifier.startsWith('/')) {
-			return `${prefix}${quote}${new URL(specifier, entryUrl).href}${quote}`;
+		if (replacement === null) {
+			continue;
 		}
 
-		return match;
-	});
+		out += source.slice(cursor, entry.s) + replacement;
+		cursor = entry.e;
+	}
+
+	out += source.slice(cursor);
+
+	if (!usesImportMeta) {
+		return out;
+	}
+
+	const url = JSON.stringify(entryUrl);
+
+	return `const ${IMPORT_META_BINDING} = { url: ${url}, resolve: (specifier) => new URL(specifier, ${url}).href };\n${out}`;
+};
 
 const shimUrls = new Map<string, Promise<string>>();
 
@@ -109,14 +150,16 @@ export const importRemoteEntry = async (entryUrl: string): Promise<unknown> => {
 
 	const source = await response.text();
 
+	const imports = await parseImports(source);
+
 	const sharedUrls: Record<string, string> = {};
 
-	for (const specifier of findSharedSpecifiers(source)) {
+	for (const specifier of findSharedSpecifiers(imports)) {
 		sharedUrls[specifier] = await sharedModuleUrl(specifier);
 	}
 
 	// `sourceURL` keeps the entry's own address in stack traces and the browser's sources panel
-	const rewritten = `${rewriteImports(source, entryUrl, sharedUrls)}\n//# sourceURL=${entryUrl}\n`;
+	const rewritten = `${rewriteImports(source, imports, entryUrl, sharedUrls)}\n//# sourceURL=${entryUrl}\n`;
 
 	const blobUrl = URL.createObjectURL(new Blob([rewritten], { type: 'text/javascript' }));
 

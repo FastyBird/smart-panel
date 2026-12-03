@@ -170,6 +170,8 @@ export default defineConfig({
 
 The admin provides these four imports both when the extension is built into the admin and when it loads the entry at
 runtime from the backend. Any other bare import fails at runtime, so bundle everything else into a single-file entry.
+`import.meta.url` still gives the entry's own address, so `new URL('./icon.png', import.meta.url)` finds files next to
+it.
 
 ### Settings form and other slots
 

@@ -267,8 +267,11 @@ and emits `AdminPluginConfigEditFormEmits`:
   `update:remote-form-result`, and back to `none` after a moment so Save works again. The host copies the stored
   config into `config` once, when the form opens: the backend's change event refreshes the admin's store, not this
   draft, and `ok` closes the form. So the form treats the values it sent as saved (a secret's `<field>Configured`
-  follows the value sent), and keeps its fields locked while the request runs. A failed save, including a request
-  that never reaches the backend, is shown in the form: a plugin does not raise toasts.
+  follows the value sent), and keeps its fields locked while the request runs. The host's Enabled switch stays live
+  meanwhile: when the save succeeds, compare the draft with what was sent, and if it still differs (Enabled was
+  flipped during the request), report `none` instead of `ok` with `update:remote-form-changed` still `true`, so the
+  form stays open with that change unsaved. A failed save, including a request that never reaches the backend, is
+  shown in the form: a plugin does not raise toasts.
 - **Changes and Discard.** The form reports whether it differs from the saved config through
   `update:remote-form-changed`; Discard sets `remoteFormReset`, and the form clears it and restores the saved values.
 
@@ -304,10 +307,12 @@ save and for the plugin's own routes, which the backend serves under `/plugins/<
 </template>
 ```
 
-`runConnectionTest` asks the plugin's backend to test what the form shows, saved or not. A secret the user has not
-retyped is the stored one: the backend reads it from `ConfigService` (exported by `@fastybird/smart-panel-backend`)
-and sends it only to the stored address, never to an address from the request. Limit the route to admins with
-`@Roles(UserRole.OWNER, UserRole.ADMIN)`.
+`runConnectionTest` asks the plugin's backend to test what the form shows, saved or not. Send a secret the way the
+save does: a typed value is used as it is, `null` (the user removed it) means test without it, and only an omitted
+secret means the stored one. The backend reads the stored secret from `ConfigService` (exported by
+`@fastybird/smart-panel-backend`) and sends it only to the stored address, never to an address from the request.
+Limit the route to admins with `@Roles(UserRole.OWNER, UserRole.ADMIN)`. Give `<test-connection>` a `key` that
+changes whenever a tested field changes, so a result never shows next to values it did not test.
 
 Name the setup bindings so they do not match a component: in `<script setup>`, a binding named `testConnection`,
 `secretInput` or `pluginFormSection` takes the place of the global component with that name, so `<test-connection>`
@@ -351,6 +356,8 @@ copies: the Element Plus form items then work with `<secret-input>`, the theme a
 schema with its own Zod. An extension built into the admin (`pnpm run admin:extensions`, then the admin build) gets
 them from the admin's bundler. When the admin loads the entry at runtime from the backend instead, it points these four
 imports at its own instances; any other bare import fails there, so bundle everything else into a single-file entry.
+`import.meta.url` still gives the entry's own address, so `new URL('./icon.png', import.meta.url)` finds files next to
+it.
 [`packages/example-extension`](../packages/example-extension) has a complete form
 (`assets/example-config-form.vue`), its registration (`assets/index.ts`), its build and its lint config.
 

@@ -49,7 +49,11 @@
 				</div>
 			</el-form-item>
 
-			<test-connection :run="runConnectionTest" />
+			<!-- A new key per edit of the tested fields: a result, or a test still running, belongs to the values it tested -->
+			<test-connection
+				:key="testRevision"
+				:run="runConnectionTest"
+			/>
 		</plugin-form-section>
 	</el-form>
 </template>
@@ -107,6 +111,7 @@ const formEl = ref<FormInstance | undefined>(undefined);
 const apiTokenInput = ref<AdminSecretInputExpose | null>(null);
 const result = ref<AdminPluginFormResult>('none');
 const saveError = ref<boolean>(false);
+const testRevision = ref<number>(0);
 
 let resultTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -277,6 +282,13 @@ watch(
 		emit('update:remote-form-changed', isChanged());
 	},
 	{ deep: true }
+);
+
+watch(
+	(): [string | null, string | null | undefined] => [model.endpoint, model.apiToken],
+	(): void => {
+		testRevision.value++;
+	}
 );
 
 onBeforeUnmount((): void => {
