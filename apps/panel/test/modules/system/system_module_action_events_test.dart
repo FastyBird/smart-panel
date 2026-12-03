@@ -418,18 +418,15 @@ void main() {
       });
     });
 
-    test('that ends before one another client started ends only itself', () {
+    test('whose result was lost is replaced by the next reset that starts',
+        () {
       bool? answer;
       module.factoryResetDevice().then((result) => answer = result);
       processing();
+
+      // The backend starts a reset only when none runs, so this panel's
+      // lost its result.
       processing(by: 'admin-user');
-
-      module.handleSocketEvent(
-        SystemModuleConstants.systemFactoryResetEvent,
-        {'status': 'err', 'reason': 'test', 'triggered_by': 'this-panel'},
-      );
-
-      expect(errors, hasLength(1));
       expect(module.processingFactoryReset, isTrue);
 
       module.handleSocketEvent(
@@ -437,6 +434,7 @@ void main() {
         {'status': 'ok', 'triggered_by': 'admin-user'},
       );
 
+      expect(errors, isEmpty);
       expect(resets, hasLength(1));
       expect(module.processingFactoryReset, isFalse);
       return Future(() => expect(answer, isFalse));
@@ -447,7 +445,6 @@ void main() {
       bool? answer;
       module.factoryResetDevice().then((result) => answer = result);
       processing();
-      processing(by: 'admin-user');
 
       module.handleSocketEvent(
         SystemModuleConstants.systemFactoryResetEvent,
@@ -456,6 +453,7 @@ void main() {
 
       return Future(() {
         expect(answer, isNull);
+        expect(errors, isEmpty);
         // A new request still joins this panel's reset that runs.
         module.factoryResetDevice();
         expect(socket.acks, hasLength(1));
@@ -465,6 +463,57 @@ void main() {
           {'status': 'ok', 'triggered_by': 'this-panel'},
         );
       }).then((_) => Future(() => expect(answer, isTrue)));
+    });
+
+    test('another client started and whose result is lost expires', () {
+      fakeAsync((async) {
+        // Its answer goes to that client only.
+        processing(by: 'admin-user');
+
+        async.elapse(
+          SystemModuleService.factoryResetResultTimeout -
+              const Duration(seconds: 1),
+        );
+        expect(module.processingFactoryReset, isTrue);
+
+        async.elapse(const Duration(seconds: 1));
+        expect(module.processingFactoryReset, isFalse);
+        expect(errors, isEmpty);
+        expect(resets, isEmpty);
+      });
+    });
+
+    test('whose result comes after it expired does not answer a newer '
+        'request', () {
+      fakeAsync((async) {
+        bool? first;
+        module.factoryResetDevice().then((result) => first = result);
+        processing();
+        async.elapse(SystemModuleService.factoryResetResultTimeout);
+        expect(first, isFalse);
+
+        // The late result: nothing runs any more.
+        module.handleSocketEvent(
+          SystemModuleConstants.systemFactoryResetEvent,
+          {'status': 'ok', 'triggered_by': 'this-panel'},
+        );
+        expect(resets, isEmpty);
+        verifyNever(() => startup.resetToDiscovery());
+
+        bool? second;
+        module.factoryResetDevice().then((result) => second = result);
+        processing();
+        async.flushMicrotasks();
+        expect(socket.acks, hasLength(2));
+        expect(second, isNull);
+
+        module.handleSocketEvent(
+          SystemModuleConstants.systemFactoryResetEvent,
+          {'status': 'ok', 'triggered_by': 'this-panel'},
+        );
+        async.flushMicrotasks();
+        expect(second, isTrue);
+      });
     });
 
     test('unanswered when the module is disposed fails its callers', () {
