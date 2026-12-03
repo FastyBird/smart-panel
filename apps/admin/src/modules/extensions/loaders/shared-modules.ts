@@ -241,94 +241,183 @@ export const assertStaticImports = (source: string, imports: readonly ImportSpec
 type ModuleGraph = {
 	// Each module's blob URL by its address: a chunk imported from several modules is fetched and run once
 	loaded: Map<string, Promise<string>>;
+	// Which module waits on which: a module whose load is running, to the static imports it awaits. Two dynamic chunks
+	// loaded at the same time each wait on the other's pending load, so a cycle is found here, not along one path
+	waits: Map<string, Set<string>>;
+	// Every blob URL the graph created, revoked when preparing the entry fails
+	blobs: string[];
 	// The key of the graph's loader in the CHUNK_LOADERS_GLOBAL registry
 	chunkLoader: string;
 };
 
 let nextChunkLoader = 0;
 
-const loadModule = async (url: string, graph: ModuleGraph, path: readonly string[]): Promise<string> => {
-	const { loaded } = graph;
+// The modules from `from` to `to` along the waits, when `to` waits on `from`'s load, directly or through others
+const waitPath = (waits: ModuleGraph['waits'], from: string, to: string, seen = new Set<string>()): string[] | null => {
+	if (from === to) {
+		return [from];
+	}
 
-	if (path.includes(url)) {
-		throw new Error(`Circular imports between ${[...path.slice(path.indexOf(url)), url].join(' -> ')}: build the extension as a single file`);
+	seen.add(from);
+
+	for (const next of waits.get(from) ?? []) {
+		const rest = seen.has(next) ? null : waitPath(waits, next, to, seen);
+
+		if (rest !== null) {
+			return [from, ...rest];
+		}
+	}
+
+	return null;
+};
+
+const loadModule = async (url: string, graph: ModuleGraph, importer?: string): Promise<string> => {
+	const { loaded, waits } = graph;
+
+	if (importer !== undefined) {
+		// `importer` is about to wait on `url`: if `url` already waits on `importer`, neither load would ever finish
+		const cycle = waitPath(waits, url, importer);
+
+		if (cycle !== null) {
+			throw new Error(`Circular imports between ${[importer, ...cycle].join(' -> ')}: build the extension as a single file`);
+		}
 	}
 
 	let blobUrl = loaded.get(url);
 
-	if (blobUrl !== undefined) {
+	if (blobUrl === undefined) {
+		blobUrl = (async (): Promise<string> => {
+			const response = await fetch(url);
+
+			if (!response.ok) {
+				throw new Error(`${url}: HTTP ${response.status}`);
+			}
+
+			const source = await response.text();
+
+			// After a redirect the module lives at the final address: relative imports and assets resolve against that
+			const moduleUrl = response.url || url;
+
+			const imports = await parseImports(source);
+
+			assertStaticImports(source, imports, moduleUrl);
+
+			const targets: Record<string, string> = {};
+
+			for (const specifier of findSharedSpecifiers(source, imports)) {
+				targets[specifier] = await sharedModuleUrl(specifier);
+			}
+
+			// The chunks the module imports statically get the same treatment: their shared imports would not resolve
+			// either. Dynamically imported ones are left to the graph's chunk loader, which prepares them when the import runs
+			for (const entry of imports) {
+				const specifier = specifierOf(source, entry);
+
+				if (entry.d === -1 && specifier !== undefined && isRelative(specifier) && targets[specifier] === undefined) {
+					targets[specifier] = await loadModule(new URL(specifier, moduleUrl).href, graph, url);
+				}
+			}
+
+			// `sourceURL` keeps the module's own address in stack traces and the browser's sources panel
+			const rewritten = `${rewriteImports(source, imports, moduleUrl, targets, graph.chunkLoader)}\n//# sourceURL=${moduleUrl}\n`;
+
+			// Not revoked once the entry runs: a chunk imported dynamically is loaded only when the extension asks for it
+			const created = URL.createObjectURL(new Blob([rewritten], { type: 'text/javascript' }));
+
+			graph.blobs.push(created);
+
+			return created;
+		})();
+
+		const pending = blobUrl;
+
+		loaded.set(url, pending);
+
+		// A failed load is not kept: a dynamic import that failed (offline, say) can be tried again
+		pending.catch((): void => {
+			if (loaded.get(url) === pending) {
+				loaded.delete(url);
+			}
+		});
+	}
+
+	if (importer === undefined) {
 		return blobUrl;
 	}
 
-	blobUrl = (async (): Promise<string> => {
-		const response = await fetch(url);
+	let importerWaits = waits.get(importer);
 
-		if (!response.ok) {
-			throw new Error(`${url}: HTTP ${response.status}`);
+	if (importerWaits === undefined) {
+		importerWaits = new Set<string>();
+		waits.set(importer, importerWaits);
+	}
+
+	importerWaits.add(url);
+
+	try {
+		return await blobUrl;
+	} finally {
+		importerWaits.delete(url);
+
+		if (importerWaits.size === 0) {
+			waits.delete(importer);
 		}
+	}
+};
 
-		const source = await response.text();
+const chunkLoaders = (): Record<string, (url: string) => Promise<string>> =>
+	((globalThis as Record<string, unknown>)[CHUNK_LOADERS_GLOBAL] ??= {}) as Record<string, (url: string) => Promise<string>>;
 
-		// After a redirect the module lives at the final address: relative imports and assets resolve against that
-		const moduleUrl = response.url || url;
+type PreparedEntry = {
+	blobUrl: string;
+	// Drops the graph: its chunk loader and its blob URLs. For an entry that is not going to run
+	release: () => void;
+};
 
-		const imports = await parseImports(source);
+const prepare = async (entryUrl: string): Promise<PreparedEntry> => {
+	const graph: ModuleGraph = {
+		loaded: new Map<string, Promise<string>>(),
+		waits: new Map<string, Set<string>>(),
+		blobs: [],
+		chunkLoader: `entry${nextChunkLoader++}`,
+	};
 
-		assertStaticImports(source, imports, moduleUrl);
+	const release = (): void => {
+		delete chunkLoaders()[graph.chunkLoader];
 
-		const targets: Record<string, string> = {};
-
-		for (const specifier of findSharedSpecifiers(source, imports)) {
-			targets[specifier] = await sharedModuleUrl(specifier);
+		for (const blob of graph.blobs.splice(0)) {
+			URL.revokeObjectURL(blob);
 		}
+	};
 
-		// The chunks the module imports statically get the same treatment: their shared imports would not resolve either.
-		// Dynamically imported ones are left to the graph's chunk loader, which prepares them when the import runs
-		for (const entry of imports) {
-			const specifier = specifierOf(source, entry);
+	// A dynamic import starts with no importer: a chunk loaded later may import modules that are already loaded
+	chunkLoaders()[graph.chunkLoader] = (url: string): Promise<string> => loadModule(url, graph);
 
-			if (entry.d === -1 && specifier !== undefined && isRelative(specifier) && targets[specifier] === undefined) {
-				targets[specifier] = await loadModule(new URL(specifier, moduleUrl).href, graph, [...path, url]);
-			}
-		}
+	try {
+		return { blobUrl: await loadModule(entryUrl, graph), release };
+	} catch (error) {
+		release();
 
-		// `sourceURL` keeps the module's own address in stack traces and the browser's sources panel
-		const rewritten = `${rewriteImports(source, imports, moduleUrl, targets, graph.chunkLoader)}\n//# sourceURL=${moduleUrl}\n`;
-
-		// Not revoked: a chunk imported dynamically is loaded only when the extension asks for it
-		return URL.createObjectURL(new Blob([rewritten], { type: 'text/javascript' }));
-	})();
-
-	loaded.set(url, blobUrl);
-
-	// A failed load is not kept: a dynamic import that failed (offline, say) can be tried again
-	blobUrl.catch((): void => {
-		if (loaded.get(url) === blobUrl) {
-			loaded.delete(url);
-		}
-	});
-
-	return blobUrl;
+		throw error;
+	}
 };
 
 /**
  * Fetches and rewrites the entry and the chunks it imports statically; resolves to the entry's blob URL. The chunks it
- * imports dynamically are fetched and rewritten when their import runs
+ * imports dynamically are fetched and rewritten when their import runs. An entry that fails leaves nothing behind; one
+ * that loads keeps its chunk loader for as long as the admin runs, as extensions are not unloaded
  */
-export const prepareRemoteEntry = (entryUrl: string): Promise<string> => {
-	const graph: ModuleGraph = { loaded: new Map<string, Promise<string>>(), chunkLoader: `entry${nextChunkLoader++}` };
-
-	const registry = ((globalThis as Record<string, unknown>)[CHUNK_LOADERS_GLOBAL] ??= {}) as Record<string, (url: string) => Promise<string>>;
-
-	// A dynamic import starts a new path: a chunk loaded later may import modules that are already loaded
-	registry[graph.chunkLoader] = (url: string): Promise<string> => loadModule(url, graph, []);
-
-	return loadModule(entryUrl, graph, []);
-};
+export const prepareRemoteEntry = async (entryUrl: string): Promise<string> => (await prepare(entryUrl)).blobUrl;
 
 /** Imports a runtime admin extension entry, and the chunks it imports, with the admin's shared modules */
 export const importRemoteEntry = async (entryUrl: string): Promise<unknown> => {
-	const blobUrl = await prepareRemoteEntry(entryUrl);
+	const { blobUrl, release } = await prepare(entryUrl);
 
-	return import(/* @vite-ignore */ blobUrl);
+	try {
+		return await import(/* @vite-ignore */ blobUrl);
+	} catch (error) {
+		release();
+
+		throw error;
+	}
 };

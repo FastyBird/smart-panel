@@ -197,11 +197,13 @@ describe('shared modules for runtime extensions', () => {
 
 	describe('module graph', () => {
 		const createObjectURL = URL.createObjectURL;
+		const revokeObjectURL = URL.revokeObjectURL;
 		const loadVue = SHARED_MODULES['vue']!;
 
 		afterEach(() => {
 			SHARED_MODULES['vue'] = loadVue;
 			URL.createObjectURL = createObjectURL;
+			URL.revokeObjectURL = revokeObjectURL;
 			vi.unstubAllGlobals();
 		});
 
@@ -259,7 +261,10 @@ describe('shared modules for runtime extensions', () => {
 
 			// The dynamic chunk is not fetched yet: its import goes through the entry's chunk loader
 			expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
-			expect(rootSource).toMatch(/__fbImportChunk\("http:\/\/panel\.local\/ext\/admin\/chunk-b\.js"\)/);
+			expect(rootSource).toMatch(/__fbImportChunk\("http:\/\/panel\.local\/ext\/admin\/chunk-b\.js"\) \}/);
+
+			// Still valid JavaScript: the call keeps the import's own closing parenthesis
+			await expect(parseImports(rootSource)).resolves.toBeDefined();
 
 			const key = /\]\[("[^"]+")\]\(url\)/.exec(rootSource)![1]!;
 			const loaders = (globalThis as Record<string, unknown>)[CHUNK_LOADERS_GLOBAL] as Record<string, (url: string) => Promise<string>>;
@@ -271,6 +276,47 @@ describe('shared modules for runtime extensions', () => {
 
 			expect(blobs.get(chunkBUrl)).toContain(`from ${JSON.stringify(chunkA[0])}`);
 			expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3);
+		});
+
+		it('refuses chunks loaded at the same time that import each other, instead of waiting forever', async () => {
+			serve({
+				[`${BASE}host.js`]: 'export const a = () => import("./x.js");\nexport const b = () => import("./y.js");',
+				[`${BASE}x.js`]: 'import { y } from "./y.js";\nexport const x = 1;',
+				[`${BASE}y.js`]: 'import { x } from "./x.js";\nexport const y = 1;',
+			});
+
+			const root = await prepareRemoteEntry(`${BASE}host.js`);
+
+			await flush();
+
+			const loaders = (globalThis as Record<string, unknown>)[CHUNK_LOADERS_GLOBAL] as Record<string, (url: string) => Promise<string>>;
+			const load = Object.values(loaders).at(-1)!;
+
+			expect(root).toMatch(/^blob:/);
+
+			const results = await Promise.allSettled([load(`${BASE}x.js`), load(`${BASE}y.js`)]);
+
+			expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected']);
+			expect(String((results[0] as PromiseRejectedResult).reason)).toMatch(/Circular imports/);
+		});
+
+		it('drops the chunk loader and the blob URLs of an entry that fails', async () => {
+			serve({
+				[`${BASE}broken.js`]: 'import "./ok.js";\nimport "./gone.js";',
+				[`${BASE}ok.js`]: 'export const ok = 1;',
+			});
+
+			const revoke = vi.fn();
+
+			URL.revokeObjectURL = revoke;
+
+			const registry = ((globalThis as Record<string, unknown>)[CHUNK_LOADERS_GLOBAL] ?? {}) as Record<string, unknown>;
+			const before = Object.keys(registry).length;
+
+			await expect(prepareRemoteEntry(`${BASE}broken.js`)).rejects.toThrow(/HTTP 404/);
+
+			expect(Object.keys((globalThis as Record<string, unknown>)[CHUNK_LOADERS_GLOBAL] as object)).toHaveLength(before);
+			expect(revoke).toHaveBeenCalledWith('blob:module-0');
 		});
 
 		it('installs an entry whose dynamic chunk is missing until that chunk is imported', async () => {
