@@ -91,6 +91,17 @@ describe('shared modules for runtime extensions', () => {
 		expect(result[1]).toBe('mine');
 	});
 
+	it('does not clash with a binding spelled with unicode escapes', async () => {
+		const source = ['const __fbImportMet\\u0061 = "mine";', 'export const icon = new URL("./icon.png", import.meta.url).href;'].join('\n');
+
+		const rewritten = await rewrite(source, {});
+
+		const body = rewritten.replace(/export const /g, 'const ');
+		const icon = new Function(`${body}\nreturn icon;`)() as string;
+
+		expect(icon).toBe('http://panel.local/api/v1/modules/extensions/discovered/assets/%40acme%2Fext/admin/icon.png');
+	});
+
 	it('builds a shim that re-exports the admin instance, reserved-word names included', async () => {
 		const namespace = {
 			ref: (): string => 'admin-ref',

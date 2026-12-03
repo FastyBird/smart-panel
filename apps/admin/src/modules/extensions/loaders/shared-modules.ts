@@ -102,10 +102,17 @@ export const rewriteImports = (source: string, imports: readonly ImportSpecifier
 	let cursor = 0;
 	let usesImportMeta = false;
 
-	// A name the entry does not contain anywhere, so it cannot clash with or be shadowed by the entry's own bindings
+	// A name the entry does not contain anywhere, so it cannot clash with or be shadowed by the entry's own bindings.
+	// Unicode escapes are decoded first: `__fbImportMet\u0061` is the same identifier as `__fbImportMeta`
+	const decoded = source.replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})/g, (escape: string, braced?: string, plain?: string): string => {
+		const codePoint = parseInt(braced ?? plain ?? '', 16);
+
+		return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : escape;
+	});
+
 	let importMetaBinding = IMPORT_META_BINDING;
 
-	for (let suffix = 0; source.includes(importMetaBinding); suffix++) {
+	for (let suffix = 0; decoded.includes(importMetaBinding); suffix++) {
 		importMetaBinding = `${IMPORT_META_BINDING}${suffix}`;
 	}
 
