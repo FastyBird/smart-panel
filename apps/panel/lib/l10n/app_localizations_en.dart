@@ -5394,7 +5394,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get system_restart_failed_title => 'The restart failed';
 
   @override
+  String get system_gateway_restart_failed_title =>
+      'The gateway restart failed';
+
+  @override
   String get system_power_off_failed_title => 'Turning off failed';
+
+  @override
+  String get system_gateway_power_off_failed_title =>
+      'Turning off the gateway failed';
 
   @override
   String get system_action_failed_message =>
@@ -5404,8 +5412,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get system_reset_failed_title => 'The reset did not finish';
 
   @override
+  String get system_gateway_reset_failed_title =>
+      'The gateway reset did not finish';
+
+  @override
   String get system_reset_failed_message =>
       'Some settings may already be cleared. Check them before you go on.';
+
+  @override
+  String get system_gateway_reset_failed_message =>
+      'Some of the gateway’s settings may already be cleared. Check them before you go on.';
 
   @override
   String get suggestion_dismiss => 'Dismiss';

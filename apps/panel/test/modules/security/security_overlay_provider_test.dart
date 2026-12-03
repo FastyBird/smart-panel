@@ -67,6 +67,8 @@ void main() {
 
     expect(manager.isActive(SecurityOverlayIds.alert), isTrue);
     expect(entry().displayType, OverlayDisplayType.overlay);
+    // An alert: the room accent stays off its actions.
+    expect(entry().alert, isTrue);
     expect(entry().content, isNull);
     expect(entry().rows.map((r) => r.label(_l)).toList(), [
       'Water leak',

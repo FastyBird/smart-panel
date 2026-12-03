@@ -9712,11 +9712,23 @@ abstract class AppLocalizations {
   /// **'The restart failed'**
   String get system_restart_failed_title;
 
+  /// Card title when the gateway restart failed (gateway mode)
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway restart failed'**
+  String get system_gateway_restart_failed_title;
+
   /// Card title when the panel could not turn off
   ///
   /// In en, this message translates to:
   /// **'Turning off failed'**
   String get system_power_off_failed_title;
+
+  /// Card title when turning off the gateway failed (gateway mode)
+  ///
+  /// In en, this message translates to:
+  /// **'Turning off the gateway failed'**
+  String get system_gateway_power_off_failed_title;
 
   /// Card line when a restart or power off failed
   ///
@@ -9730,11 +9742,23 @@ abstract class AppLocalizations {
   /// **'The reset did not finish'**
   String get system_reset_failed_title;
 
+  /// Card title when the gateway factory reset did not finish (gateway mode)
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway reset did not finish'**
+  String get system_gateway_reset_failed_title;
+
   /// Card line when the factory reset failed
   ///
   /// In en, this message translates to:
   /// **'Some settings may already be cleared. Check them before you go on.'**
   String get system_reset_failed_message;
+
+  /// Card line when the gateway factory reset did not finish (gateway mode)
+  ///
+  /// In en, this message translates to:
+  /// **'Some of the gateway’s settings may already be cleared. Check them before you go on.'**
+  String get system_gateway_reset_failed_message;
 
   /// Suggestion card action that dismisses the suggestion
   ///

@@ -118,6 +118,7 @@ OverlayCardLayout _layoutFor(
 		content: entry.content,
 		actions: entry.actions,
 		fullScreen: fullScreen,
+		alert: entry.alert,
 	);
 }
 

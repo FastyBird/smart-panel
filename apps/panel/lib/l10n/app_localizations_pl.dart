@@ -5489,7 +5489,15 @@ class AppLocalizationsPl extends AppLocalizations {
       'Ponowne uruchomienie nie powiodło się';
 
   @override
+  String get system_gateway_restart_failed_title =>
+      'Ponowne uruchomienie bramy nie powiodło się';
+
+  @override
   String get system_power_off_failed_title => 'Wyłączanie nie powiodło się';
+
+  @override
+  String get system_gateway_power_off_failed_title =>
+      'Wyłączanie bramy nie powiodło się';
 
   @override
   String get system_action_failed_message =>
@@ -5499,8 +5507,16 @@ class AppLocalizationsPl extends AppLocalizations {
   String get system_reset_failed_title => 'Reset nie został ukończony';
 
   @override
+  String get system_gateway_reset_failed_title =>
+      'Reset bramy nie został ukończony';
+
+  @override
   String get system_reset_failed_message =>
       'Niektóre ustawienia mogły już zostać usunięte. Sprawdź je, zanim przejdziesz dalej.';
+
+  @override
+  String get system_gateway_reset_failed_message =>
+      'Niektóre ustawienia bramy mogły już zostać usunięte. Sprawdź je, zanim przejdziesz dalej.';
 
   @override
   String get suggestion_dismiss => 'Odrzuć';

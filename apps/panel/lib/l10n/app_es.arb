@@ -1656,9 +1656,13 @@
   "system_all_in_one_reset_done_message": "El panel y la pasarela que ejecuta vuelven a tener los ajustes de fábrica. Configúralos de nuevo para controlar la casa.",
   "system_gateway_reset_done_message": "La pasarela vuelve a tener los ajustes de fábrica. Conecta de nuevo este panel cuando esté configurada.",
   "system_restart_failed_title": "El reinicio falló",
+  "system_gateway_restart_failed_title": "El reinicio de la pasarela falló",
   "system_power_off_failed_title": "El apagado falló",
+  "system_gateway_power_off_failed_title": "El apagado de la pasarela falló",
   "system_action_failed_message": "Se detuvo con un error antes de terminar.",
   "system_reset_failed_title": "El restablecimiento no terminó",
+  "system_gateway_reset_failed_title": "El restablecimiento de la pasarela no terminó",
   "system_reset_failed_message": "Puede que algunos ajustes ya se hayan borrado. Revísalos antes de continuar.",
+  "system_gateway_reset_failed_message": "Puede que algunos ajustes de la pasarela ya se hayan borrado. Revísalos antes de continuar.",
   "suggestion_dismiss": "Descartar"
 }

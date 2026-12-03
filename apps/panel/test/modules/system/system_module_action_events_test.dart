@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/system_module/system_module_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/platform_actions.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/displays/module.dart';
 import 'package:fastybird_smart_panel/modules/system/constants.dart';
+import 'package:fastybird_smart_panel/modules/system/events/factory_reset_done.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_error.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_in_progress.dart';
 import 'package:fastybird_smart_panel/modules/system/events/power_off_error.dart';
@@ -24,12 +28,36 @@ class _Socket extends Mock implements SocketService {}
 
 class _Displays extends Mock implements DisplaysModuleService {}
 
+/// Reboots and powers off only when the test completes the call.
+class _Platform implements PlatformActionsService {
+  final List<Completer<bool>> reboots = [];
+  final List<Completer<bool>> powerOffs = [];
+
+  @override
+  Future<bool> reboot() {
+    final call = Completer<bool>();
+    reboots.add(call);
+
+    return call.future;
+  }
+
+  @override
+  Future<bool> powerOff() {
+    final call = Completer<bool>();
+    powerOffs.add(call);
+
+    return call.future;
+  }
+}
+
 void main() {
   late EventBus bus;
   late SystemModuleService module;
   late _Displays displays;
   late List<Object> errors;
   late List<Object> started;
+  late List<FactoryResetDoneEvent> resets;
+  late _Platform platform;
 
   setUp(() async {
     await locator.reset();
@@ -49,11 +77,15 @@ void main() {
     bus.on<RebootInProgressEvent>().listen(started.add);
     bus.on<PowerOffInProgressEvent>().listen(started.add);
     bus.on<FactoryResetInProgressEvent>().listen(started.add);
+    resets = [];
+    bus.on<FactoryResetDoneEvent>().listen(resets.add);
 
+    platform = _Platform();
     module = SystemModuleService(
       apiClient: api,
       socketService: _Socket(),
       eventBus: bus,
+      platformActions: platform,
     );
   });
 
@@ -116,5 +148,68 @@ void main() {
       [...started, ...errors].map(target),
       everyElement(SystemActionTarget.allInOne),
     );
+  });
+
+  test('a display reboot asked for again while one runs does not start a '
+      'second one', () async {
+    when(() => displays.isGatewayMode).thenReturn(true);
+
+    for (final event in [
+      SystemModuleConstants.displayRebootEvent,
+      SystemModuleConstants.displayPowerOffEvent,
+    ]) {
+      module.handleSocketEvent(event, {'status': 'processing'});
+      module.handleSocketEvent(event, {'status': 'processing'});
+    }
+    // A tap meanwhile joins the run too.
+    expect(await module.rebootDevice(), isTrue);
+
+    expect(platform.reboots, hasLength(1));
+    expect(platform.powerOffs, hasLength(1));
+    expect(started, hasLength(2));
+
+    // Its failure is the only one, and a new request afterwards runs.
+    platform.reboots.single.complete(false);
+    await pumpEventQueue();
+    expect(errors, hasLength(1));
+
+    module.handleSocketEvent(
+      SystemModuleConstants.displayRebootEvent,
+      {'status': 'processing'},
+    );
+    expect(platform.reboots, hasLength(2));
+  });
+
+  test('on an all-in-one panel a display reset alone does not claim the '
+      'gateway was reset', () {
+    when(() => displays.isGatewayMode).thenReturn(false);
+
+    module.handleSocketEvent(
+      SystemModuleConstants.displayFactoryResetEvent,
+      {'status': 'processing'},
+    );
+
+    expect(started.map(target), [SystemActionTarget.panel]);
+    expect(resets.map((e) => e.target), [SystemActionTarget.panel]);
+  });
+
+  test('on an all-in-one panel a display reset inside a gateway reset is '
+      'the gateway reset', () {
+    when(() => displays.isGatewayMode).thenReturn(false);
+
+    module.handleSocketEvent(
+      SystemModuleConstants.systemFactoryResetEvent,
+      {'status': 'processing'},
+    );
+    module.handleSocketEvent(
+      SystemModuleConstants.displayFactoryResetEvent,
+      {'status': 'processing'},
+    );
+
+    expect(
+      started.map(target),
+      everyElement(SystemActionTarget.allInOne),
+    );
+    expect(resets.map((e) => e.target), [SystemActionTarget.allInOne]);
   });
 }

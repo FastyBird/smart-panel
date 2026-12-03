@@ -177,6 +177,9 @@ double _s(double value) => AppSpacings.scale(value);
 /// above the title and the text is centred. The card is `surface.raised`
 /// with a `border.light` outline (and the light theme's soft shadow); the
 /// full screen is the page background with no card.
+///
+/// An [alert] (a security alert) keeps the room accent off its actions: its
+/// primary action takes the scheme's fill instead.
 class OverlayCardLayout extends StatelessWidget {
 	const OverlayCardLayout({
 		super.key,
@@ -190,6 +193,7 @@ class OverlayCardLayout extends StatelessWidget {
 		this.content,
 		this.actions = const [],
 		this.fullScreen = false,
+		this.alert = false,
 		this.sizeClass,
 	});
 
@@ -205,6 +209,7 @@ class OverlayCardLayout extends StatelessWidget {
 	final Widget? content;
 	final List<OverlayAction> actions;
 	final bool fullScreen;
+	final bool alert;
 	final ScreenSizeClass? sizeClass;
 
 	@override
@@ -342,25 +347,26 @@ class OverlayCardLayout extends StatelessWidget {
 								SizedBox(height: gap),
 								// Stacked actions with large text can be taller than
 								// the card has room for. They keep at most half of
-								// it (inside the full screen's safe area) and
-								// scroll beyond that, so both they and the body
-								// stay in reach.
+								// it (inside the full screen's safe area), but at
+								// least one button's height when the card has it,
+								// and scroll beyond that, so both they and the
+								// body stay in reach.
 								if (constraints.maxHeight.isFinite)
 									ConstrainedBox(
 										constraints: BoxConstraints(
-											maxHeight: math.max(
-												0.0,
-												(constraints.maxHeight -
-																safeVertical -
-																4 * pagePadding -
-																2 * padding -
-																gap) /
-														2,
+											maxHeight: _actionCap(
+												constraints.maxHeight -
+														safeVertical -
+														4 * pagePadding -
+														2 * padding -
+														gap,
+												resolvedClass,
 											),
 										),
 										child: SingleChildScrollView(
 											child: OverlayActionRow(
 												actions: actions,
+												palette: alert ? colors : null,
 												sizeClass: resolvedClass,
 											),
 										),
@@ -368,6 +374,7 @@ class OverlayCardLayout extends StatelessWidget {
 								else
 									OverlayActionRow(
 										actions: actions,
+										palette: alert ? colors : null,
 										sizeClass: resolvedClass,
 									),
 							],
@@ -396,6 +403,20 @@ class OverlayCardLayout extends StatelessWidget {
 			},
 		);
 	}
+}
+
+/// The most height stacked actions take of the [room] a card has for its
+/// body and actions: half of it, but never less than one button (and the
+/// touch floor) while the room allows, and never more than the room.
+double _actionCap(double room, ScreenSizeClass sizeClass) {
+	if (room <= 0) return 0;
+
+	final floor = math.max(
+		_s(OverlayMetrics.actionFor(sizeClass)),
+		_s(OverlayMetrics.touchFloor),
+	);
+
+	return math.min(room, math.max(room / 2, floor));
 }
 
 /// The icon in its tinted circle; it turns while [spinning].
@@ -610,9 +631,18 @@ class OverlayRowList extends StatelessWidget {
 /// system text size, does not fit its share of the row, the actions stack
 /// at full width instead, so no label is cut.
 class OverlayActionRow extends StatelessWidget {
-	const OverlayActionRow({super.key, required this.actions, this.sizeClass});
+	const OverlayActionRow({
+		super.key,
+		required this.actions,
+		this.palette,
+		this.sizeClass,
+	});
 
 	final List<OverlayAction> actions;
+
+	/// Colours for the primary and busy actions instead of the accent (see
+	/// [OverlayActionButton.palette]).
+	final OverlaySchemeColors? palette;
 	final ScreenSizeClass? sizeClass;
 
 	@override
@@ -675,6 +705,7 @@ class OverlayActionRow extends StatelessWidget {
 					onTap: actions[i].onPressed,
 					primary: actions[i].style == OverlayActionStyle.filled,
 					busy: actions[i].loading,
+					palette: palette,
 					sizeClass: resolvedClass,
 				),
 		];
@@ -707,6 +738,7 @@ class OverlayActionButton extends StatelessWidget {
 		required this.onTap,
 		this.primary = false,
 		this.busy = false,
+		this.palette,
 		this.sizeClass,
 	});
 
@@ -714,6 +746,11 @@ class OverlayActionButton extends StatelessWidget {
 	final VoidCallback? onTap;
 	final bool primary;
 	final bool busy;
+
+	/// When set (an alert overlay, which the accent never colours), the
+	/// primary action is white on its fill and a busy one its text on its
+	/// soft tint.
+	final OverlaySchemeColors? palette;
 	final ScreenSizeClass? sizeClass;
 
 	@override
@@ -726,11 +763,16 @@ class OverlayActionButton extends StatelessWidget {
 		final theme = Theme.of(context);
 		final neutrals = theme.neutrals;
 		final accent = theme.accent;
+		final palette = this.palette;
 
 		final (background, outline, foreground) = busy
-				? (accent.soft, accent.soft, accent.text)
+				? palette != null
+						? (palette.soft, palette.soft, palette.text)
+						: (accent.soft, accent.soft, accent.text)
 				: primary
-				? (accent.fill, accent.fill, accent.onFill)
+				? palette != null
+						? (palette.fill, palette.fill, palette.onFill)
+						: (accent.fill, accent.fill, accent.onFill)
 				: (neutrals.surfaceCard, neutrals.borderBase, neutrals.textPrimary);
 		final radius = BorderRadius.circular(_s(OverlayMetrics.controlRadius));
 		final enabled = !busy && onTap != null;

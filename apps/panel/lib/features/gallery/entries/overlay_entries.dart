@@ -155,6 +155,7 @@ Widget _alerts(BuildContext context) {
           title: '4 security alerts',
           icon: MdiIcons.shieldAlert,
           scheme: OverlayColorScheme.error,
+          alert: true,
           rows: [
             OverlayRow(
               icon: MdiIcons.waterAlert,

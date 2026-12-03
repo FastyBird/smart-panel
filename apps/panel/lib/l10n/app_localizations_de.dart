@@ -5455,8 +5455,16 @@ class AppLocalizationsDe extends AppLocalizations {
   String get system_restart_failed_title => 'Der Neustart ist fehlgeschlagen';
 
   @override
+  String get system_gateway_restart_failed_title =>
+      'Der Neustart des Gateways ist fehlgeschlagen';
+
+  @override
   String get system_power_off_failed_title =>
       'Das Ausschalten ist fehlgeschlagen';
+
+  @override
+  String get system_gateway_power_off_failed_title =>
+      'Das Ausschalten des Gateways ist fehlgeschlagen';
 
   @override
   String get system_action_failed_message =>
@@ -5467,8 +5475,16 @@ class AppLocalizationsDe extends AppLocalizations {
       'Das Zurücksetzen wurde nicht abgeschlossen';
 
   @override
+  String get system_gateway_reset_failed_title =>
+      'Das Zurücksetzen des Gateways wurde nicht abgeschlossen';
+
+  @override
   String get system_reset_failed_message =>
       'Einige Einstellungen sind möglicherweise schon gelöscht. Prüfen Sie sie, bevor Sie fortfahren.';
+
+  @override
+  String get system_gateway_reset_failed_message =>
+      'Einige Einstellungen des Gateways sind möglicherweise schon gelöscht. Prüfen Sie sie, bevor Sie fortfahren.';
 
   @override
   String get suggestion_dismiss => 'Verwerfen';

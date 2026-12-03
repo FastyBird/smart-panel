@@ -5452,7 +5452,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get system_restart_failed_title => 'El reinicio falló';
 
   @override
+  String get system_gateway_restart_failed_title =>
+      'El reinicio de la pasarela falló';
+
+  @override
   String get system_power_off_failed_title => 'El apagado falló';
+
+  @override
+  String get system_gateway_power_off_failed_title =>
+      'El apagado de la pasarela falló';
 
   @override
   String get system_action_failed_message =>
@@ -5462,8 +5470,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get system_reset_failed_title => 'El restablecimiento no terminó';
 
   @override
+  String get system_gateway_reset_failed_title =>
+      'El restablecimiento de la pasarela no terminó';
+
+  @override
   String get system_reset_failed_message =>
       'Puede que algunos ajustes ya se hayan borrado. Revísalos antes de continuar.';
+
+  @override
+  String get system_gateway_reset_failed_message =>
+      'Puede que algunos ajustes de la pasarela ya se hayan borrado. Revísalos antes de continuar.';
 
   @override
   String get suggestion_dismiss => 'Descartar';

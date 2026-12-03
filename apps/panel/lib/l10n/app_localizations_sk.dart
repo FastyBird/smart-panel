@@ -5448,7 +5448,13 @@ class AppLocalizationsSk extends AppLocalizations {
   String get system_restart_failed_title => 'Reštart zlyhal';
 
   @override
+  String get system_gateway_restart_failed_title => 'Reštart brány zlyhal';
+
+  @override
   String get system_power_off_failed_title => 'Vypnutie zlyhalo';
+
+  @override
+  String get system_gateway_power_off_failed_title => 'Vypnutie brány zlyhalo';
 
   @override
   String get system_action_failed_message =>
@@ -5458,8 +5464,15 @@ class AppLocalizationsSk extends AppLocalizations {
   String get system_reset_failed_title => 'Reset sa nedokončil';
 
   @override
+  String get system_gateway_reset_failed_title => 'Reset brány sa nedokončil';
+
+  @override
   String get system_reset_failed_message =>
       'Niektoré nastavenia už môžu byť vymazané. Skôr než budete pokračovať, skontrolujte ich.';
+
+  @override
+  String get system_gateway_reset_failed_message =>
+      'Niektoré nastavenia brány už môžu byť vymazané. Skôr než budete pokračovať, skontrolujte ich.';
 
   @override
   String get suggestion_dismiss => 'Zavrieť';

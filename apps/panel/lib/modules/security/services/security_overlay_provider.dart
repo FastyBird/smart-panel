@@ -46,6 +46,7 @@ class SecurityOverlayProvider {
 			id: SecurityOverlayIds.alert,
 			displayType: OverlayDisplayType.overlay,
 			priority: 100,
+			alert: true,
 			icon: MdiIcons.shieldAlert,
 			colorScheme: OverlayColorScheme.error,
 		));

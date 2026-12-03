@@ -27,6 +27,14 @@ import 'package:flutter/foundation.dart';
 class SystemModuleService {
   final SocketService _socketService;
   final EventBus _eventBus;
+  final PlatformActionsService _platformActions;
+
+  /// A local reboot or power off of this display is under way. Another
+  /// request for it meanwhile (a repeated gateway event, a tap) joins it
+  /// instead of starting a second platform call, whose late failure would
+  /// end the screen of the one still running.
+  bool _localRebootRunning = false;
+  bool _localPowerOffRunning = false;
 
   late SystemInfoRepository _systemInfoRepository;
   late ThrottleStatusRepository _throttleStatusRepository;
@@ -43,8 +51,10 @@ class SystemModuleService {
     required ApiClient apiClient,
     required SocketService socketService,
     required EventBus eventBus,
+    PlatformActionsService? platformActions,
   })  : _socketService = socketService,
-        _eventBus = eventBus {
+        _eventBus = eventBus,
+        _platformActions = platformActions ?? PlatformActionsService() {
     _systemInfoRepository = SystemInfoRepository(
       apiClient: apiClient.systemModule,
     );
@@ -312,6 +322,10 @@ class SystemModuleService {
   // ---- Gateway mode methods (display-specific) ----
 
   Future<bool> _rebootDisplayLocally() async {
+    // One already runs; its own events end its screen.
+    if (_localRebootRunning) return true;
+    _localRebootRunning = true;
+
     try {
       if (kDebugMode) {
         debugPrint('[SYSTEM MODULE] Rebooting display locally (gateway mode)');
@@ -319,8 +333,7 @@ class SystemModuleService {
 
       _eventBus.fire(RebootInProgressEvent());
 
-      final platformActions = PlatformActionsService();
-      final success = await platformActions.reboot();
+      final success = await _platformActions.reboot();
 
       if (!success) {
         _eventBus.fire(RebootErrorEvent(retryable: true));
@@ -336,10 +349,16 @@ class SystemModuleService {
       }
       _eventBus.fire(RebootErrorEvent(retryable: true));
       return false;
+    } finally {
+      _localRebootRunning = false;
     }
   }
 
   Future<bool> _powerOffDisplayLocally() async {
+    // One already runs; its own events end its screen.
+    if (_localPowerOffRunning) return true;
+    _localPowerOffRunning = true;
+
     try {
       if (kDebugMode) {
         debugPrint('[SYSTEM MODULE] Powering off display locally (gateway mode)');
@@ -347,8 +366,7 @@ class SystemModuleService {
 
       _eventBus.fire(PowerOffInProgressEvent());
 
-      final platformActions = PlatformActionsService();
-      final success = await platformActions.powerOff();
+      final success = await _platformActions.powerOff();
 
       if (!success) {
         _eventBus.fire(PowerOffErrorEvent(retryable: true));
@@ -364,6 +382,8 @@ class SystemModuleService {
       }
       _eventBus.fire(PowerOffErrorEvent(retryable: true));
       return false;
+    } finally {
+      _localPowerOffRunning = false;
     }
   }
 
@@ -528,6 +548,9 @@ class SystemModuleService {
   /// be retried through [rebootDevice] and the rest only in gateway mode,
   /// where they target this display. In all-in-one mode the display is the
   /// gateway too ([SystemActionTarget.allInOne]).
+  ///
+  /// A local reboot or power off already under way is not started again
+  /// (see [_localRebootRunning]).
   void _handleDisplayActionEvent(String event, Map<String, dynamic> payload) {
     SystemActionModel status = SystemActionModel.fromJson(payload);
     final target = _isGatewayMode ? SystemActionTarget.panel : SystemActionTarget.allInOne;
@@ -538,15 +561,21 @@ class SystemModuleService {
           debugPrint('[SYSTEM MODULE] Display reboot event received - executing local reboot');
         }
 
+        if (_localRebootRunning) return;
+        _localRebootRunning = true;
+
         // The backend confirmed the reboot - execute it locally
         _eventBus.fire(RebootInProgressEvent(target: target));
 
-        final platformActions = PlatformActionsService();
-        platformActions.reboot().then((success) {
-          if (!success) {
-            _eventBus.fire(RebootErrorEvent(retryable: _isGatewayMode, target: target));
-          }
-        });
+        _platformActions
+            .reboot()
+            .catchError((Object _) => false)
+            .then((success) {
+              _localRebootRunning = false;
+              if (!success) {
+                _eventBus.fire(RebootErrorEvent(retryable: _isGatewayMode, target: target));
+              }
+            });
       }
     } else if (event == SystemModuleConstants.displayPowerOffEvent) {
       if (status.status == 'processing') {
@@ -554,15 +583,21 @@ class SystemModuleService {
           debugPrint('[SYSTEM MODULE] Display power off event received - executing local power off');
         }
 
+        if (_localPowerOffRunning) return;
+        _localPowerOffRunning = true;
+
         // The backend confirmed the power off - execute it locally
         _eventBus.fire(PowerOffInProgressEvent(target: target));
 
-        final platformActions = PlatformActionsService();
-        platformActions.powerOff().then((success) {
-          if (!success) {
-            _eventBus.fire(PowerOffErrorEvent(retryable: _isGatewayMode, target: target));
-          }
-        });
+        _platformActions
+            .powerOff()
+            .catchError((Object _) => false)
+            .then((success) {
+              _localPowerOffRunning = false;
+              if (!success) {
+                _eventBus.fire(PowerOffErrorEvent(retryable: _isGatewayMode, target: target));
+              }
+            });
       }
     } else if (event == SystemModuleConstants.displayFactoryResetEvent) {
       if (status.status == 'processing') {
@@ -572,12 +607,21 @@ class SystemModuleService {
           );
         }
 
+        // The same event comes when only this display is removed and as
+        // part of a gateway factory reset. On an all-in-one panel only the
+        // second erases the gateway, and only while its system reset runs
+        // is the display reset known to be that one; otherwise it is this
+        // display alone.
+        final resetTarget = !_isGatewayMode && processingFactoryReset
+            ? SystemActionTarget.allInOne
+            : SystemActionTarget.panel;
+
         // Gateway initiated factory reset for this display
-        _eventBus.fire(FactoryResetInProgressEvent(target: target));
+        _eventBus.fire(FactoryResetInProgressEvent(target: resetTarget));
 
         // The DisplaysModuleService will handle the display deleted event
         // and trigger resetToDiscovery(). We just fire the UI event here.
-        _eventBus.fire(FactoryResetDoneEvent(target: target));
+        _eventBus.fire(FactoryResetDoneEvent(target: resetTarget));
 
         // Trigger reset to discovery state
         try {

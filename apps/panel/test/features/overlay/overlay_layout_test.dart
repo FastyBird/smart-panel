@@ -573,6 +573,48 @@ void main() {
       expect(tapped, 1);
     });
 
+    testWidgets('the action area keeps one button when the safe area is '
+        'tall', (tester) async {
+      // 60 px bars top and bottom leave 120 px; half of what the card has
+      // for its body and actions is less than one button.
+      tester.view.padding = const FakeViewPadding(top: 60, bottom: 60);
+      addTearDown(tester.view.resetPadding);
+
+      await _pump(
+        tester,
+        OverlayCardLayout(
+          title: 'Keine Verbindung',
+          message: 'Die Verbindung zum Gateway ist fehlgeschlagen.',
+          icon: MdiIcons.lanDisconnect,
+          scheme: OverlayColorScheme.error,
+          actions: [_action('Erneut versuchen')],
+          fullScreen: true,
+          sizeClass: ScreenSizeClass.compact,
+        ),
+        size: const Size(400, 240),
+      );
+
+      expect(tester.takeException(), isNull);
+
+      final viewport = tester.getRect(
+        find.ancestor(
+          of: find.byType(OverlayActionRow),
+          matching: find.byType(SingleChildScrollView),
+        ),
+      );
+      expect(
+        viewport.height,
+        greaterThanOrEqualTo(
+          OverlayMetrics.actionFor(ScreenSizeClass.compact),
+        ),
+      );
+      expect(
+        viewport.height,
+        greaterThanOrEqualTo(OverlayMetrics.touchFloor),
+      );
+      expect(viewport.bottom, lessThanOrEqualTo(240 - 60));
+    });
+
     testWidgets('alert rows grow with their text', (tester) async {
       // 12 px labels at 4× are taller than the 36 px row.
       scaleText(tester, 4);
@@ -633,6 +675,57 @@ void main() {
     });
   });
 
+  group('alert actions', () {
+    Color fillOf(WidgetTester tester, String label) => tester
+        .widget<Material>(
+          find
+              .ancestor(of: find.text(label), matching: find.byType(Material))
+              .first,
+        )
+        .color!;
+
+    testWidgets('take the scheme fill, not the room accent', (tester) async {
+      for (final accent in [AppAccent.blue, AppAccent.values.last]) {
+        await _pump(
+          tester,
+          OverlayCardLayout(
+            title: '2 security alerts',
+            icon: MdiIcons.shieldAlert,
+            scheme: OverlayColorScheme.error,
+            alert: true,
+            actions: [_action('Acknowledge')],
+            sizeClass: ScreenSizeClass.regular,
+          ),
+          accent: accent,
+        );
+
+        expect(
+          fillOf(tester, 'Acknowledge'),
+          AppStatusPalette.of(Brightness.light, AppStatus.danger).fill,
+          reason: '$accent',
+        );
+      }
+    });
+
+    testWidgets('an ordinary card keeps the accent', (tester) async {
+      await _pump(
+        tester,
+        OverlayCardLayout(
+          title: 'Connection lost',
+          scheme: OverlayColorScheme.error,
+          actions: [_action('Try again')],
+          sizeClass: ScreenSizeClass.regular,
+        ),
+        accent: AppAccent.values.last,
+      );
+
+      expect(
+        fillOf(tester, 'Try again'),
+        _theme(Brightness.light, accent: AppAccent.values.last).accent.fill,
+      );
+    });
+  });
+
   group('OverlayBannerLayout actions', () {
     testWidgets('go under the title when they do not fit beside it', (
       tester,
@@ -663,6 +756,13 @@ void main() {
       expect(action.top, greaterThanOrEqualTo(title.bottom));
       expect(action.left, greaterThanOrEqualTo(0));
       expect(action.right, lessThanOrEqualTo(208));
+      // The whole label is laid out, none of it cut.
+      expect(
+        tester
+            .renderObject<RenderParagraph>(find.text('Erneut versuchen'))
+            .didExceedMaxLines,
+        isFalse,
+      );
       expect(
         tester.getRect(find.byType(OverlayBannerLayout)).bottom,
         greaterThanOrEqualTo(action.bottom),

@@ -359,7 +359,7 @@ void main() {
 
         entry().actions.single.onPressed!();
         expect(active(), isTrue);
-        expect(entry().title!(_l), 'The restart failed');
+        expect(entry().title!(_l), 'The gateway restart failed');
         expect(actionLabels(), ['Close']);
 
         entry().actions.single.onPressed!();
@@ -438,6 +438,119 @@ void main() {
         expect(entry().title!(_l), 'Restarting the gateway');
 
         async.elapse(const Duration(seconds: 1));
+        expect(active(), isFalse);
+      });
+    });
+  });
+
+  group('a result card a newer action covers', () {
+    test('comes back when that action is done', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(RebootErrorEvent(retryable: true));
+        bus.fire(PowerOffInProgressEvent(target: SystemActionTarget.gateway));
+        expect(entry().title!(_l), 'Turning off the gateway');
+
+        bus.fire(PowerOffDoneEvent(target: SystemActionTarget.gateway));
+        async.elapse(const Duration(seconds: 10));
+
+        expect(active(), isTrue);
+        expect(entry().title!(_l), 'The restart failed');
+        expect(actionLabels(), ['Close', 'Try again']);
+      });
+    });
+
+    test('a done reset card comes back too', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(FactoryResetInProgressEvent());
+        bus.fire(FactoryResetDoneEvent());
+        bus.fire(RebootInProgressEvent(target: SystemActionTarget.gateway));
+        bus.fire(RebootErrorEvent(target: SystemActionTarget.gateway));
+        expect(entry().title!(_l), 'The gateway restart failed');
+
+        entry().actions.single.onPressed!();
+        expect(entry().title!(_l), 'Panel reset');
+      });
+    });
+
+    test('is replaced by a new run of its own action', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(RebootErrorEvent(retryable: true));
+        bus.fire(RebootInProgressEvent());
+        bus.fire(RebootDoneEvent());
+        async.elapse(const Duration(seconds: 10));
+
+        expect(active(), isFalse);
+      });
+    });
+  });
+
+  group('a retry another action covers', () {
+    test('is dropped after retryTimeout and does not come back', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(RebootErrorEvent(retryable: true));
+        entry().actions.last.onPressed!();
+        bus.fire(RebootInProgressEvent(target: SystemActionTarget.gateway));
+
+        async.elapse(SystemActionsOverlayProvider.retryTimeout);
+        // The gateway's screen stays.
+        expect(entry().title!(_l), 'Restarting the gateway');
+
+        bus.fire(RebootDoneEvent(target: SystemActionTarget.gateway));
+        async.elapse(const Duration(seconds: 10));
+        expect(active(), isFalse);
+      });
+    });
+
+    test('that could not start shows its failure when the screen is done', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(RebootErrorEvent(retryable: true));
+        entry().actions.last.onPressed!();
+        bus.fire(RebootInProgressEvent(target: SystemActionTarget.gateway));
+
+        retryResult.complete(false);
+        async.flushMicrotasks();
+        expect(entry().title!(_l), 'Restarting the gateway');
+
+        bus.fire(RebootDoneEvent(target: SystemActionTarget.gateway));
+        async.elapse(const Duration(seconds: 10));
+        expect(entry().title!(_l), 'The restart failed');
+        expect(actionLabels(), ['Close', 'Try again']);
+      });
+    });
+
+    test('that starts comes back, and its timeout still applies', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(RebootErrorEvent(retryable: true));
+        entry().actions.last.onPressed!();
+        bus.fire(PowerOffInProgressEvent(target: SystemActionTarget.gateway));
+
+        retryResult.complete(true);
+        async.flushMicrotasks();
+
+        bus.fire(PowerOffDoneEvent(target: SystemActionTarget.gateway));
+        async.elapse(const Duration(seconds: 10));
+        expect(entry().title!(_l), 'Restarting the panel');
+
+        // Still no event of its own by retryTimeout: the panel is given back.
+        async.elapse(SystemActionsOverlayProvider.retryTimeout);
         expect(active(), isFalse);
       });
     });
@@ -576,15 +689,43 @@ void main() {
     // In gateway mode a failed gateway restart is not this panel's to repeat:
     // the retry would restart the display instead.
     bus.fire(RebootErrorEvent());
+    expect(entry().title!(_l), 'The restart failed');
     expect(actionLabels(), ['Close']);
     expect(entry().actions.single.style, OverlayActionStyle.filled);
 
+    // Each card is closed first, so the next one is its own.
+    entry().actions.single.onPressed!();
+    expect(active(), isFalse);
+
     bus.fire(PowerOffErrorEvent());
+    expect(entry().title!(_l), 'Turning off failed');
     expect(actionLabels(), ['Close']);
+    entry().actions.single.onPressed!();
+    expect(active(), isFalse);
 
     bus.fire(FactoryResetErrorEvent());
+    expect(entry().title!(_l), 'The reset did not finish');
     expect(actionLabels(), ['Close']);
     expect(retries, isEmpty);
+  });
+
+  test('a gateway failure names the gateway', () {
+    bus.fire(RebootErrorEvent(target: SystemActionTarget.gateway));
+    expect(entry().title!(_l), 'The gateway restart failed');
+    entry().actions.single.onPressed!();
+
+    bus.fire(PowerOffErrorEvent(target: SystemActionTarget.gateway));
+    expect(entry().title!(_l), 'Turning off the gateway failed');
+    entry().actions.single.onPressed!();
+
+    bus.fire(FactoryResetErrorEvent(target: SystemActionTarget.gateway));
+    expect(entry().title!(_l), 'The gateway reset did not finish');
+    expect(entry().message!(_l), contains('gateway’s settings'));
+
+    // This panel's own failure stays as it was.
+    entry().actions.single.onPressed!();
+    bus.fire(RebootErrorEvent());
+    expect(entry().title!(_l), 'The restart failed');
   });
 
   test('without a retry the failed card offers only Close', () {

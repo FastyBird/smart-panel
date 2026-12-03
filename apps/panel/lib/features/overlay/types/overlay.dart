@@ -123,6 +123,10 @@ class AppOverlayEntry {
 	/// Whether the user can dismiss this overlay.
 	bool closable;
 
+	/// An alert overlay (a security alert): the room accent never colours
+	/// it, so its primary action takes the [colorScheme]'s fill.
+	final bool alert;
+
 	// -- Config fields (standard layout) --
 
 	/// Standard icon shown in a circular container.
@@ -166,6 +170,7 @@ class AppOverlayEntry {
 		required this.priority,
 		this.isActive = false,
 		this.closable = false,
+		this.alert = false,
 		this.icon,
 		this.colorScheme = OverlayColorScheme.primary,
 		this.showProgress = false,

@@ -5743,9 +5743,17 @@
   "@system_restart_failed_title": {
     "description": "Card title when the restart could not start"
   },
+  "system_gateway_restart_failed_title": "The gateway restart failed",
+  "@system_gateway_restart_failed_title": {
+    "description": "Card title when the gateway restart failed (gateway mode)"
+  },
   "system_power_off_failed_title": "Turning off failed",
   "@system_power_off_failed_title": {
     "description": "Card title when the panel could not turn off"
+  },
+  "system_gateway_power_off_failed_title": "Turning off the gateway failed",
+  "@system_gateway_power_off_failed_title": {
+    "description": "Card title when turning off the gateway failed (gateway mode)"
   },
   "system_action_failed_message": "It stopped with an error before it finished.",
   "@system_action_failed_message": {
@@ -5755,9 +5763,17 @@
   "@system_reset_failed_title": {
     "description": "Card title when the factory reset failed"
   },
+  "system_gateway_reset_failed_title": "The gateway reset did not finish",
+  "@system_gateway_reset_failed_title": {
+    "description": "Card title when the gateway factory reset did not finish (gateway mode)"
+  },
   "system_reset_failed_message": "Some settings may already be cleared. Check them before you go on.",
   "@system_reset_failed_message": {
     "description": "Card line when the factory reset failed"
+  },
+  "system_gateway_reset_failed_message": "Some of the gateway’s settings may already be cleared. Check them before you go on.",
+  "@system_gateway_reset_failed_message": {
+    "description": "Card line when the gateway factory reset did not finish (gateway mode)"
   },
   "suggestion_dismiss": "Dismiss",
   "@suggestion_dismiss": {
