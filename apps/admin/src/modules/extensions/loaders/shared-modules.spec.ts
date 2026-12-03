@@ -126,6 +126,15 @@ describe('shared modules for runtime extensions', () => {
 		expect(icon).toBe('http://panel.local/api/v1/modules/extensions/discovered/assets/%40acme%2Fext/admin/icon.png');
 	});
 
+	it('keeps a hashbang on the first line', async () => {
+		const source = '#!/usr/bin/env node\nexport const icon = new URL("./icon.png", import.meta.url).href;';
+
+		const rewritten = await rewrite(source, {});
+
+		expect(rewritten.startsWith('#!/usr/bin/env node\nconst __fbImportMeta = ')).toBe(true);
+		await expect(parseImports(rewritten)).resolves.toBeDefined();
+	});
+
 	it('builds a shim that re-exports the admin instance, reserved-word names included', async () => {
 		const namespace = {
 			ref: (): string => 'admin-ref',
@@ -317,6 +326,24 @@ describe('shared modules for runtime extensions', () => {
 
 			expect(Object.keys((globalThis as Record<string, unknown>)[CHUNK_LOADERS_GLOBAL] as object)).toHaveLength(before);
 			expect(revoke).toHaveBeenCalledWith('blob:module-0');
+		});
+
+		it('leaves JSON modules to the browser, at their own address', async () => {
+			const blobs = serve({
+				[`${BASE}data.js`]: [
+					'import labels from "./labels.json" with { type: "json" };',
+					'export const more = () => import("./more.json", { with: { type: "json" } });',
+					'export default labels;',
+				].join('\n'),
+			});
+
+			const root = await prepareRemoteEntry(`${BASE}data.js`);
+
+			await flush();
+
+			expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+			expect(blobs.get(root)).toContain(`from "${BASE}labels.json" with { type: "json" }`);
+			expect(blobs.get(root)).toContain(`import("${BASE}more.json", { with: { type: "json" } })`);
 		});
 
 		it('installs an entry whose dynamic chunk is missing until that chunk is imported', async () => {

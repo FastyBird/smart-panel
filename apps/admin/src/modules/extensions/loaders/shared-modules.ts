@@ -95,6 +95,16 @@ export const buildShimSource = (specifier: string, namespace: ModuleNamespace): 
 	return lines.join('\n');
 };
 
+// es-module-lexer's ImportType: a plain `import … from` and a plain `import()`; source and defer phases are neither
+const STATIC_IMPORT = 1;
+const DYNAMIC_IMPORT = 2;
+
+/**
+ * A JavaScript import the loader can prepare: a JSON or CSS module (`with { type: 'json' }`) or a source or defer phase
+ * import is not JavaScript to rewrite, so it keeps pointing at the file's own address and the browser loads it as asked
+ */
+const isPreparable = (entry: ImportSpecifier, type: number): boolean => entry.t === type && entry.a === -1;
+
 const isRelative = (specifier: string): boolean => specifier.startsWith('./') || specifier.startsWith('../') || specifier.startsWith('/');
 
 /**
@@ -149,7 +159,13 @@ export const rewriteImports = (
 		if (entry.d === -2) {
 			replacement = importMetaBinding;
 			usesImportMeta = true;
-		} else if (chunkLoader !== undefined && entry.d > -1 && specifier !== undefined && targets[specifier] === undefined && isRelative(specifier)) {
+		} else if (
+			chunkLoader !== undefined &&
+			isPreparable(entry, DYNAMIC_IMPORT) &&
+			specifier !== undefined &&
+			targets[specifier] === undefined &&
+			isRelative(specifier)
+		) {
 			// A dynamically imported chunk is fetched and rewritten when the import runs: `import("./view.js")` becomes
 			// `__fbImportChunk("https://…/view.js")`, which resolves to that chunk's module like the import would
 			replacement = `${importChunkBinding}(${JSON.stringify(new URL(specifier, entryUrl).href)}`;
@@ -194,7 +210,14 @@ export const rewriteImports = (
 		prelude.push(`const ${importChunkBinding} = (url) => ${loader}(url).then((blobUrl) => import(blobUrl));`);
 	}
 
-	return prelude.length > 0 ? `${prelude.join('\n')}\n${out}` : out;
+	if (prelude.length === 0) {
+		return out;
+	}
+
+	// A hashbang is only allowed as the very first line, so the prelude goes after it
+	const hashbang = /^#![^\n\r\u2028\u2029]*/.exec(out)?.[0] ?? '';
+
+	return `${hashbang}${hashbang ? '\n' : ''}${prelude.join('\n')}\n${out.slice(hashbang.length)}`;
 };
 
 const shimUrls = new Map<string, Promise<string>>();
@@ -313,7 +336,7 @@ const loadModule = async (url: string, graph: ModuleGraph, importer?: string): P
 			for (const entry of imports) {
 				const specifier = specifierOf(source, entry);
 
-				if (entry.d === -1 && specifier !== undefined && isRelative(specifier) && targets[specifier] === undefined) {
+				if (isPreparable(entry, STATIC_IMPORT) && specifier !== undefined && isRelative(specifier) && targets[specifier] === undefined) {
 					targets[specifier] = await loadModule(new URL(specifier, moduleUrl).href, graph, url);
 				}
 			}
