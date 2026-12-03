@@ -6,8 +6,11 @@
  * services a panel talks to live there), while loopback, link-local (cloud metadata at 169.254.169.254 included),
  * unspecified, multicast and broadcast addresses are not. The check runs on every address DNS returns, at connect
  * time, so a name cannot resolve to a safe address for the check and an unsafe one for the connection.
+ *
+ * An IPv6 address that a translator turns into an IPv4 one is checked as that IPv4 address: IPv4-mapped, 6to4, the
+ * well-known NAT64 prefix, and the network's own NAT64 prefixes, discovered as RFC 7050 describes.
  */
-import { lookup as dnsLookup, type LookupAddress, type LookupOptions } from 'node:dns';
+import { lookup as dnsLookup, type LookupAddress, type LookupOptions, promises as dnsPromises } from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
 import { BlockList, isIP } from 'node:net';
@@ -89,7 +92,7 @@ const ipv4Of = (high: number, low: number): string => `${high >> 8}.${high & 0xf
 
 /**
  * The IPv4 address an IPv6 one carries, where the IPv6 address only reaches that IPv4 host: IPv4-mapped (::ffff:0:0/96),
- * well-known NAT64 (64:ff9b::/96) and 6to4 (2002::/16). Network-specific NAT64 prefixes cannot be known here
+ * well-known NAT64 (64:ff9b::/96) and 6to4 (2002::/16). The network's own NAT64 prefixes are checked by `nat64Ipv4`
  */
 const embeddedIpv4 = (groups: number[]): string | null => {
 	const [g0, g1, g2, g3, g4, g5, g6, g7] = groups as [number, number, number, number, number, number, number, number];
@@ -109,8 +112,93 @@ const embeddedIpv4 = (groups: number[]): string | null => {
 	return null;
 };
 
-/** Whether the connection test refuses to connect to this IP address */
-export const isBlockedAddress = (address: string): boolean => {
+/** A NAT64 prefix (RFC 6052): its first `length` bits, as bytes */
+export interface Nat64Prefix {
+	bytes: number[];
+	length: 32 | 40 | 48 | 56 | 64 | 96;
+}
+
+// Where RFC 6052 puts the IPv4 address for each prefix length; byte 8 (bits 64-71) is always skipped
+const NAT64_IPV4_BYTES: Record<Nat64Prefix['length'], [number, number, number, number]> = {
+	32: [4, 5, 6, 7],
+	40: [5, 6, 7, 9],
+	48: [6, 7, 9, 10],
+	56: [7, 9, 10, 11],
+	64: [9, 10, 11, 12],
+	96: [12, 13, 14, 15],
+};
+
+const bytesOf = (groups: number[]): number[] => groups.flatMap((group: number): number[] => [group >> 8, group & 0xff]);
+
+const ipv4At = (bytes: number[], positions: readonly number[]): string =>
+	positions.map((index: number): number => bytes[index] ?? 0).join('.');
+
+/** The IPv4 address `bytes` reach through one of `prefixes`, or null */
+const nat64Ipv4 = (bytes: number[], prefixes: readonly Nat64Prefix[]): string | null => {
+	for (const prefix of prefixes) {
+		if (prefix.bytes.every((byte: number, index: number): boolean => bytes[index] === byte)) {
+			return ipv4At(bytes, NAT64_IPV4_BYTES[prefix.length]);
+		}
+	}
+
+	return null;
+};
+
+// The addresses a DNS64 resolver synthesizes `ipv4only.arpa` from (RFC 7050)
+const IPV4ONLY_ADDRESSES = ['192.0.0.170', '192.0.0.171'];
+
+/** The NAT64 prefixes the AAAA answers for `ipv4only.arpa` were synthesized with */
+export const nat64PrefixesFrom = (addresses: readonly string[]): Nat64Prefix[] => {
+	const prefixes: Nat64Prefix[] = [];
+
+	for (const address of addresses) {
+		const groups = isIP(address) === 6 ? ipv6Groups(address) : null;
+
+		if (groups === null) {
+			continue;
+		}
+
+		const bytes = bytesOf(groups);
+
+		for (const [length, positions] of Object.entries(NAT64_IPV4_BYTES)) {
+			if (!IPV4ONLY_ADDRESSES.includes(ipv4At(bytes, positions))) {
+				continue;
+			}
+
+			const prefix: Nat64Prefix = { bytes: bytes.slice(0, Number(length) / 8), length: Number(length) as Nat64Prefix['length'] };
+
+			if (!prefixes.some((known: Nat64Prefix): boolean => known.length === prefix.length && known.bytes.join() === prefix.bytes.join())) {
+				prefixes.push(prefix);
+			}
+		}
+	}
+
+	return prefixes;
+};
+
+const NAT64_DISCOVERY_TTL_MS = 5 * 60 * 1000;
+
+let nat64Discovery: { expires: number; prefixes: Promise<Nat64Prefix[]> } | null = null;
+
+/**
+ * The network's NAT64 prefixes, asked of its DNS64 resolver (RFC 7050) and kept for a few minutes. A network without
+ * NAT64 has no AAAA record for `ipv4only.arpa`, which gives none
+ */
+export const discoverNat64Prefixes = (): Promise<Nat64Prefix[]> => {
+	if (nat64Discovery === null || nat64Discovery.expires < Date.now()) {
+		const resolver = new dnsPromises.Resolver({ timeout: 1000, tries: 1 });
+
+		nat64Discovery = {
+			expires: Date.now() + NAT64_DISCOVERY_TTL_MS,
+			prefixes: resolver.resolve6('ipv4only.arpa').then(nat64PrefixesFrom, (): Nat64Prefix[] => []),
+		};
+	}
+
+	return nat64Discovery.prefixes;
+};
+
+/** Whether the connection test refuses to connect to this IP address, `nat64` being the network's NAT64 prefixes */
+export const isBlockedAddress = (address: string, nat64: readonly Nat64Prefix[] = []): boolean => {
 	const family = isIP(address);
 
 	if (family === 0) {
@@ -127,7 +215,7 @@ export const isBlockedAddress = (address: string): boolean => {
 		return true;
 	}
 
-	const ipv4 = embeddedIpv4(groups);
+	const ipv4 = embeddedIpv4(groups) ?? nat64Ipv4(bytesOf(groups), nat64);
 
 	if (ipv4 !== null && BLOCKED.check(ipv4, 'ipv4')) {
 		return true;
@@ -145,8 +233,11 @@ export class BlockedDestinationError extends Error {
 
 type LookupCallback = (error: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
 
-/** `dns.lookup` that fails when any address of the name is blocked; the socket connects only to what it returns */
-export const safeLookup = (hostname: string, options: LookupOptions, callback: LookupCallback): void => {
+/**
+ * A `dns.lookup` that fails when any address of the name is blocked, `nat64` being the network's NAT64 prefixes; the
+ * socket connects only to what it returns
+ */
+export const safeLookup = (nat64: readonly Nat64Prefix[]) => (hostname: string, options: LookupOptions, callback: LookupCallback): void => {
 	dnsLookup(hostname, { ...options, all: true }, (error: NodeJS.ErrnoException | null, addresses: LookupAddress[]): void => {
 		if (error) {
 			callback(error, []);
@@ -154,7 +245,7 @@ export const safeLookup = (hostname: string, options: LookupOptions, callback: L
 			return;
 		}
 
-		if (addresses.length === 0 || addresses.some((entry: LookupAddress): boolean => isBlockedAddress(entry.address))) {
+		if (addresses.length === 0 || addresses.some((entry: LookupAddress): boolean => isBlockedAddress(entry.address, nat64))) {
 			callback(new BlockedDestinationError(hostname), []);
 
 			return;
@@ -173,28 +264,31 @@ export const safeLookup = (hostname: string, options: LookupOptions, callback: L
 type RequestFn = (url: string, headers: Record<string, string>, timeoutMs: number) => Promise<{ status: number }>;
 
 /** A GET that never follows redirects and connects only to allowed addresses */
-export const requestEndpoint: RequestFn = (url, headers, timeoutMs) =>
-	new Promise((resolve, reject): void => {
-		const target = new URL(url);
+export const requestEndpoint = async (
+	url: string,
+	headers: Record<string, string>,
+	timeoutMs: number,
+	nat64Prefixes: () => Promise<Nat64Prefix[]> = discoverNat64Prefixes,
+): Promise<{ status: number }> => {
+	const target = new URL(url);
 
-		if (target.protocol !== 'http:' && target.protocol !== 'https:') {
-			reject(new BlockedDestinationError(target.protocol));
+	if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+		throw new BlockedDestinationError(target.protocol);
+	}
 
-			return;
-		}
+	const nat64 = await nat64Prefixes();
 
-		// An IP address in the URL is connected to without a lookup, so it is checked here
-		const host = target.hostname.replace(/^\[|\]$/g, '');
+	// An IP address in the URL is connected to without a lookup, so it is checked here
+	const host = target.hostname.replace(/^\[|\]$/g, '');
 
-		if (isIP(host) !== 0 && isBlockedAddress(host)) {
-			reject(new BlockedDestinationError(host));
+	if (isIP(host) !== 0 && isBlockedAddress(host, nat64)) {
+		throw new BlockedDestinationError(host);
+	}
 
-			return;
-		}
-
+	return new Promise((resolve, reject): void => {
 		const client = target.protocol === 'https:' ? https : http;
 
-		const request = client.request(target, { method: 'GET', headers, lookup: safeLookup }, (response): void => {
+		const request = client.request(target, { method: 'GET', headers, lookup: safeLookup(nat64) }, (response): void => {
 			clearTimeout(deadline);
 
 			// Only the status is needed: closing the response frees the socket even when the body never ends
@@ -215,6 +309,7 @@ export const requestEndpoint: RequestFn = (url, headers, timeoutMs) =>
 
 		request.end();
 	});
+};
 
 const sameEndpoint = (a: string, b: string | null): boolean => {
 	if (b === null) {

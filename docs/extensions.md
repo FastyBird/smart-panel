@@ -315,7 +315,7 @@ secret means the stored one. The backend reads the stored secret from `ConfigSer
 Limit the route to admins with `@Roles(UserRole.OWNER, UserRole.ADMIN)`, and check the destination before the request
 leaves the backend. The example allows LAN and internet addresses and refuses loopback, link-local (cloud metadata
 included), unspecified, multicast and broadcast ones, and the same IPv4 destinations reached through IPv4-mapped,
-NAT64 (`64:ff9b::/96`) or 6to4 addresses. It checks every address DNS returns, at connect time, does not follow
+NAT64 (`64:ff9b::/96`, and the network's own prefixes, which it discovers as RFC 7050 describes) or 6to4 addresses. It checks every address DNS returns, at connect time, does not follow
 redirects, and sends a secret only over HTTPS (`packages/example-extension/src/connection-test.ts`). Give
 `<test-connection>` a `key` that changes whenever a tested field changes, so a result never shows next to values it did not test, and also after a
 save that changes the stored values a test uses:

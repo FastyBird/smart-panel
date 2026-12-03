@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import {
 	BlockedDestinationError,
 	isBlockedAddress,
+	nat64PrefixesFrom,
 	requestEndpoint,
 	testExampleConnection,
 } from '../src/connection-test.ts';
@@ -133,6 +134,8 @@ describe('testExampleConnection', () => {
 	});
 });
 
+const noNat64 = async () => [];
+
 describe('outbound address policy', () => {
 	it('refuses loopback, link-local, unspecified, multicast and broadcast addresses', () => {
 		for (const address of [
@@ -175,13 +178,32 @@ describe('outbound address policy', () => {
 		}
 	});
 
+	it("checks addresses behind the network's own NAT64 prefixes", () => {
+		// RFC 7050: a DNS64 resolver synthesizes ipv4only.arpa (192.0.0.170 and .171) with the network's prefix
+		const prefixes = nat64PrefixesFrom(['2001:db8:64::c000:aa', '2001:db8:64::c000:ab', '2001:db8:122:344:c0:0:aa00:0']);
+
+		assert.deepEqual(prefixes.map((prefix) => prefix.length), [96, 64]);
+
+		assert.equal(isBlockedAddress('2001:db8:64::a9fe:a9fe', prefixes), true);
+		assert.equal(isBlockedAddress('2001:db8:122:344:a9:fea9:fe00:0', prefixes), true);
+		assert.equal(isBlockedAddress('2001:db8:64::5db8:d822', prefixes), false);
+
+		// Without the prefixes, the same addresses are plain IPv6 ones
+		assert.equal(isBlockedAddress('2001:db8:64::a9fe:a9fe'), false);
+		assert.deepEqual(nat64PrefixesFrom(['2001:db8::1']), []);
+	});
+
 	it('refuses a blocked address in the URL before connecting', async () => {
-		await assert.rejects(requestEndpoint('http://169.254.169.254/latest/meta-data', {}, 1000), BlockedDestinationError);
-		await assert.rejects(requestEndpoint('http://[::1]:8080/', {}, 1000), BlockedDestinationError);
-		await assert.rejects(requestEndpoint('file:///etc/passwd', {}, 1000), BlockedDestinationError);
+		await assert.rejects(requestEndpoint('http://169.254.169.254/latest/meta-data', {}, 1000, noNat64), BlockedDestinationError);
+		await assert.rejects(requestEndpoint('http://[::1]:8080/', {}, 1000, noNat64), BlockedDestinationError);
+		await assert.rejects(requestEndpoint('file:///etc/passwd', {}, 1000, noNat64), BlockedDestinationError);
+
+		const nat64 = async () => nat64PrefixesFrom(['2001:db8:64::c000:aa']);
+
+		await assert.rejects(requestEndpoint('http://[2001:db8:64::a9fe:a9fe]/', {}, 1000, nat64), BlockedDestinationError);
 	});
 
 	it('refuses a name that resolves to a blocked address', async () => {
-		await assert.rejects(requestEndpoint('http://localhost:9/', {}, 1000), BlockedDestinationError);
+		await assert.rejects(requestEndpoint('http://localhost:9/', {}, 1000, noNat64), BlockedDestinationError);
 	});
 });
