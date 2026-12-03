@@ -12,7 +12,7 @@ export class ExampleExtensionTestConnectionModel {
 
 	@ApiPropertyOptional({
 		description: 'Why the test failed',
-		enum: ['no_endpoint', 'token_required', 'unreachable', 'rejected'],
+		enum: ['no_endpoint', 'token_required', 'blocked', 'unreachable', 'rejected'],
 	})
 	@Expose()
 	reason?: ExampleConnectionTestFailure;

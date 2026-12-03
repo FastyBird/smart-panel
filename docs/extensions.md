@@ -311,7 +311,10 @@ save and for the plugin's own routes, which the backend serves under `/plugins/<
 save does: a typed value is used as it is, `null` (the user removed it) means test without it, and only an omitted
 secret means the stored one. The backend reads the stored secret from `ConfigService` (exported by
 `@fastybird/smart-panel-backend`) and sends it only to the stored address, never to an address from the request.
-Limit the route to admins with `@Roles(UserRole.OWNER, UserRole.ADMIN)`. Give `<test-connection>` a `key` that
+Limit the route to admins with `@Roles(UserRole.OWNER, UserRole.ADMIN)`, and check the destination before the request
+leaves the backend. The example allows LAN and internet addresses and refuses loopback, link-local (cloud metadata
+included), unspecified, multicast and broadcast ones. It checks every address DNS returns, at connect time, and does
+not follow redirects (`packages/example-extension/src/connection-test.ts`). Give `<test-connection>` a `key` that
 changes whenever a tested field changes, so a result never shows next to values it did not test.
 
 Name the setup bindings so they do not match a component: in `<script setup>`, a binding named `testConnection`,
