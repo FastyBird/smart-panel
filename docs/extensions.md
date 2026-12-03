@@ -374,7 +374,8 @@ schema with its own Zod. An extension built into the admin (`pnpm run admin:exte
 them from the admin's bundler. When the admin loads the entry at runtime from the backend instead, it points these four
 imports at its own instances, in the entry and in every chunk the entry imports by a relative path. Any other bare
 import fails there, so bundle everything else; dynamic imports take fixed paths (`import('./view.js')`, not a computed
-one), and chunks must not import each other in a cycle.
+one), and chunks must not import each other statically in a cycle. A chunk imported dynamically is fetched only when
+its import runs.
 `import.meta.url` still gives the entry's own address, so `new URL('./icon.png', import.meta.url)` finds files next to
 it.
 [`packages/example-extension`](../packages/example-extension) has a complete form

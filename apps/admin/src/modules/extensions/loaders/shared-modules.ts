@@ -2,7 +2,8 @@
  * Runtime-loaded admin extensions keep `vue`, `vue-i18n`, `element-plus` and `zod` external, so they use the admin's
  * own copies (docs/extensions.md, "Admin plugin slots"). A browser cannot resolve those bare imports by itself, so the
  * loader fetches the entry and every chunk it imports by a relative path, rewrites their shared imports to small
- * modules that re-export the admin's instances, and runs each from a blob URL.
+ * modules that re-export the admin's instances, and runs each from a blob URL. A chunk the extension imports
+ * dynamically is fetched only when that `import()` runs, as it would be without the loader.
  */
 import { type ImportSpecifier, init, parse } from 'es-module-lexer';
 
@@ -18,9 +19,14 @@ export const SHARED_MODULES: Record<string, () => Promise<ModuleNamespace>> = {
 
 export const SHARED_MODULES_GLOBAL = '__FB_ADMIN_SHARED_MODULES__';
 
+// Per prepared entry, the function that fetches and rewrites a chunk the entry imports dynamically
+export const CHUNK_LOADERS_GLOBAL = '__FB_ADMIN_CHUNK_LOADERS__';
+
 const SHIM_BINDING = '__fbSharedModule';
 
 const IMPORT_META_BINDING = '__fbImportMeta';
+
+const IMPORT_CHUNK_BINDING = '__fbImportChunk';
 
 // Export names an `export { local as name }` clause takes: reserved words included (zod exports `enum` and `null`)
 const IDENTIFIER_NAME = /^[A-Za-z_$][\w$]*$/;
@@ -100,12 +106,19 @@ const isRelative = (specifier: string): boolean => specifier.startsWith('./') ||
  *
  * Other bare imports stay as they are and fail to load, so an extension bundles everything else.
  */
-export const rewriteImports = (source: string, imports: readonly ImportSpecifier[], entryUrl: string, targets: Record<string, string>): string => {
+export const rewriteImports = (
+	source: string,
+	imports: readonly ImportSpecifier[],
+	entryUrl: string,
+	targets: Record<string, string>,
+	chunkLoader?: string
+): string => {
 	let out = '';
 	let cursor = 0;
 	let usesImportMeta = false;
+	let usesImportChunk = false;
 
-	// A name the entry does not contain anywhere, so it cannot clash with or be shadowed by the entry's own bindings.
+	// Names the entry does not contain anywhere, so they cannot clash with or be shadowed by the entry's own bindings.
 	// Unicode escapes are decoded first: `__fbImportMet\u0061` is the same identifier as `__fbImportMeta`
 	const decoded = source.replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})/g, (escape: string, braced?: string, plain?: string): string => {
 		const codePoint = parseInt(braced ?? plain ?? '', 16);
@@ -113,11 +126,18 @@ export const rewriteImports = (source: string, imports: readonly ImportSpecifier
 		return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : escape;
 	});
 
-	let importMetaBinding = IMPORT_META_BINDING;
+	const unusedName = (base: string): string => {
+		let name = base;
 
-	for (let suffix = 0; decoded.includes(importMetaBinding); suffix++) {
-		importMetaBinding = `${IMPORT_META_BINDING}${suffix}`;
-	}
+		for (let suffix = 0; decoded.includes(name); suffix++) {
+			name = `${base}${suffix}`;
+		}
+
+		return name;
+	};
+
+	const importMetaBinding = unusedName(IMPORT_META_BINDING);
+	const importChunkBinding = unusedName(IMPORT_CHUNK_BINDING);
 
 	for (const entry of [...imports].sort((a, b) => a.s - b.s)) {
 		let replacement: string | null = null;
@@ -129,6 +149,12 @@ export const rewriteImports = (source: string, imports: readonly ImportSpecifier
 		if (entry.d === -2) {
 			replacement = importMetaBinding;
 			usesImportMeta = true;
+		} else if (chunkLoader !== undefined && entry.d > -1 && specifier !== undefined && targets[specifier] === undefined && isRelative(specifier)) {
+			// A dynamically imported chunk is fetched and rewritten when the import runs: `import("./view.js")` becomes
+			// `__fbImportChunk("https://…/view.js")`, which resolves to that chunk's module like the import would
+			replacement = `${importChunkBinding}(${JSON.stringify(new URL(specifier, entryUrl).href)}`;
+			start = entry.ss;
+			usesImportChunk = true;
 		} else if (specifier !== undefined) {
 			const target = targets[specifier] ?? (isRelative(specifier) ? new URL(specifier, entryUrl).href : null);
 
@@ -154,13 +180,21 @@ export const rewriteImports = (source: string, imports: readonly ImportSpecifier
 
 	out += source.slice(cursor);
 
-	if (!usesImportMeta) {
-		return out;
+	const prelude: string[] = [];
+
+	if (usesImportMeta) {
+		const url = JSON.stringify(entryUrl);
+
+		prelude.push(`const ${importMetaBinding} = { url: ${url}, resolve: (specifier) => new URL(specifier, ${url}).href };`);
 	}
 
-	const url = JSON.stringify(entryUrl);
+	if (usesImportChunk) {
+		const loader = `globalThis[${JSON.stringify(CHUNK_LOADERS_GLOBAL)}][${JSON.stringify(chunkLoader)}]`;
 
-	return `const ${importMetaBinding} = { url: ${url}, resolve: (specifier) => new URL(specifier, ${url}).href };\n${out}`;
+		prelude.push(`const ${importChunkBinding} = (url) => ${loader}(url).then((blobUrl) => import(blobUrl));`);
+	}
+
+	return prelude.length > 0 ? `${prelude.join('\n')}\n${out}` : out;
 };
 
 const shimUrls = new Map<string, Promise<string>>();
@@ -204,7 +238,18 @@ export const assertStaticImports = (source: string, imports: readonly ImportSpec
 	}
 };
 
-const loadModule = async (url: string, loaded: Map<string, Promise<string>>, path: readonly string[]): Promise<string> => {
+type ModuleGraph = {
+	// Each module's blob URL by its address: a chunk imported from several modules is fetched and run once
+	loaded: Map<string, Promise<string>>;
+	// The key of the graph's loader in the CHUNK_LOADERS_GLOBAL registry
+	chunkLoader: string;
+};
+
+let nextChunkLoader = 0;
+
+const loadModule = async (url: string, graph: ModuleGraph, path: readonly string[]): Promise<string> => {
+	const { loaded } = graph;
+
 	if (path.includes(url)) {
 		throw new Error(`Circular imports between ${[...path.slice(path.indexOf(url)), url].join(' -> ')}: build the extension as a single file`);
 	}
@@ -237,17 +282,18 @@ const loadModule = async (url: string, loaded: Map<string, Promise<string>>, pat
 			targets[specifier] = await sharedModuleUrl(specifier);
 		}
 
-		// The module's own chunks get the same treatment: their shared imports would not resolve either
+		// The chunks the module imports statically get the same treatment: their shared imports would not resolve either.
+		// Dynamically imported ones are left to the graph's chunk loader, which prepares them when the import runs
 		for (const entry of imports) {
 			const specifier = specifierOf(source, entry);
 
-			if (specifier !== undefined && isRelative(specifier) && targets[specifier] === undefined) {
-				targets[specifier] = await loadModule(new URL(specifier, moduleUrl).href, loaded, [...path, url]);
+			if (entry.d === -1 && specifier !== undefined && isRelative(specifier) && targets[specifier] === undefined) {
+				targets[specifier] = await loadModule(new URL(specifier, moduleUrl).href, graph, [...path, url]);
 			}
 		}
 
 		// `sourceURL` keeps the module's own address in stack traces and the browser's sources panel
-		const rewritten = `${rewriteImports(source, imports, moduleUrl, targets)}\n//# sourceURL=${moduleUrl}\n`;
+		const rewritten = `${rewriteImports(source, imports, moduleUrl, targets, graph.chunkLoader)}\n//# sourceURL=${moduleUrl}\n`;
 
 		// Not revoked: a chunk imported dynamically is loaded only when the extension asks for it
 		return URL.createObjectURL(new Blob([rewritten], { type: 'text/javascript' }));
@@ -255,11 +301,30 @@ const loadModule = async (url: string, loaded: Map<string, Promise<string>>, pat
 
 	loaded.set(url, blobUrl);
 
+	// A failed load is not kept: a dynamic import that failed (offline, say) can be tried again
+	blobUrl.catch((): void => {
+		if (loaded.get(url) === blobUrl) {
+			loaded.delete(url);
+		}
+	});
+
 	return blobUrl;
 };
 
-/** Fetches and rewrites the entry and the chunks it imports; resolves to the entry's blob URL */
-export const prepareRemoteEntry = (entryUrl: string): Promise<string> => loadModule(entryUrl, new Map<string, Promise<string>>(), []);
+/**
+ * Fetches and rewrites the entry and the chunks it imports statically; resolves to the entry's blob URL. The chunks it
+ * imports dynamically are fetched and rewritten when their import runs
+ */
+export const prepareRemoteEntry = (entryUrl: string): Promise<string> => {
+	const graph: ModuleGraph = { loaded: new Map<string, Promise<string>>(), chunkLoader: `entry${nextChunkLoader++}` };
+
+	const registry = ((globalThis as Record<string, unknown>)[CHUNK_LOADERS_GLOBAL] ??= {}) as Record<string, (url: string) => Promise<string>>;
+
+	// A dynamic import starts a new path: a chunk loaded later may import modules that are already loaded
+	registry[graph.chunkLoader] = (url: string): Promise<string> => loadModule(url, graph, []);
+
+	return loadModule(entryUrl, graph, []);
+};
 
 /** Imports a runtime admin extension entry, and the chunks it imports, with the admin's shared modules */
 export const importRemoteEntry = async (entryUrl: string): Promise<unknown> => {

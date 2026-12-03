@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+	CHUNK_LOADERS_GLOBAL,
 	SHARED_MODULES,
 	SHARED_MODULES_GLOBAL,
 	buildShimSource,
@@ -233,6 +234,8 @@ describe('shared modules for runtime extensions', () => {
 
 		const BASE = 'http://panel.local/ext/admin/';
 
+		const flush = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, 0));
+
 		it('rewrites the chunks an entry imports, and their shared imports', async () => {
 			SHARED_MODULES['vue'] = async () => ({ ref: (): null => null });
 
@@ -244,19 +247,39 @@ describe('shared modules for runtime extensions', () => {
 
 			const root = await prepareRemoteEntry(`${BASE}index.js`);
 
-			await new Promise((resolve) => setTimeout(resolve, 0));
+			await flush();
 
 			const rootSource = blobs.get(root)!;
 			const chunkA = [...blobs.entries()].find(([, text]) => text.includes('export const view'))!;
-			const chunkB = [...blobs.entries()].find(([, text]) => text.includes('export const again'))!;
 
-			// Each chunk is fetched once, rewritten, and imported by its blob URL; its shared import points at the shim
+			// Each static chunk is fetched once, rewritten, and imported by its blob URL; its shared import points at the shim
 			expect(rootSource).toContain(`from ${JSON.stringify(chunkA[0])}`);
-			expect(rootSource).toContain(`import(${JSON.stringify(chunkB[0])})`);
 			expect(chunkA[1]).not.toContain('from "vue"');
 			expect(chunkA[1]).toMatch(/from "blob:module-\d+"/);
-			expect(chunkB[1]).toContain(`from ${JSON.stringify(chunkA[0])}`);
+
+			// The dynamic chunk is not fetched yet: its import goes through the entry's chunk loader
+			expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
+			expect(rootSource).toMatch(/__fbImportChunk\("http:\/\/panel\.local\/ext\/admin\/chunk-b\.js"\)/);
+
+			const key = /\]\[("[^"]+")\]\(url\)/.exec(rootSource)![1]!;
+			const loaders = (globalThis as Record<string, unknown>)[CHUNK_LOADERS_GLOBAL] as Record<string, (url: string) => Promise<string>>;
+
+			// When the import runs, the chunk is prepared and reuses the modules the entry already loaded
+			const chunkBUrl = await loaders[JSON.parse(key) as string]!(`${BASE}chunk-b.js`);
+
+			await flush();
+
+			expect(blobs.get(chunkBUrl)).toContain(`from ${JSON.stringify(chunkA[0])}`);
 			expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3);
+		});
+
+		it('installs an entry whose dynamic chunk is missing until that chunk is imported', async () => {
+			serve({
+				[`${BASE}optional.js`]: 'export const later = () => import("./missing.js");',
+			});
+
+			await expect(prepareRemoteEntry(`${BASE}optional.js`)).resolves.toMatch(/^blob:/);
+			expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
 		});
 
 		it('refuses circular chunks and computed dynamic imports', async () => {
