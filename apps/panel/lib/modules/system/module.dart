@@ -37,14 +37,15 @@ class SystemModuleService {
   Future<bool>? _localReboot;
   Future<bool>? _localPowerOff;
 
-  /// A system factory reset runs, started by [_factoryResetBy]
-  /// (`triggered_by` of its 'processing' event, null when not given). The
-  /// backend runs one at a time and names a reset in its events only by
-  /// that initiator: a result ends the reset that runs, and a new
-  /// 'processing' replaces one whose result never came. After
-  /// [factoryResetResultTimeout] without a result the reset counts as
-  /// lost, whoever started it.
+  /// A system factory reset runs, [_factoryResetOperation] started by
+  /// [_factoryResetBy] (`operation_id` and `triggered_by` of its
+  /// 'processing' event, null when not given). The backend runs one at a
+  /// time: a result with the same operation ends it (by initiator when an
+  /// event has no operation), and a new 'processing' replaces one whose
+  /// result never came. After [factoryResetResultTimeout] without a result
+  /// the reset counts as lost, whoever started it.
   bool _factoryResetRuns = false;
+  String? _factoryResetOperation;
   String? _factoryResetBy;
   Timer? _factoryResetExpiry;
 
@@ -383,11 +384,12 @@ class SystemModuleService {
         if (!identical(_factoryResetRequest, request)) return;
 
         // The reset already said 'processing' and its result event did
-        // not come (the backend sends one on every failure, but it can be
-        // lost): the failed answer ends it, so its running screen does not
-        // stay up. Only the reset this display started ends.
-        if (!success && _ownFactoryResetRuns) {
-          _endSystemFactoryReset(ok: false, target: SystemActionTarget.allInOne);
+        // not come (it is sent before the answer, but it can be lost): the
+        // answer ends it, so its running screen does not stay up, and a
+        // reset that is done still goes back to discovery. Only the reset
+        // this display started ends.
+        if (_ownFactoryResetRuns) {
+          _endSystemFactoryReset(ok: success, target: SystemActionTarget.allInOne);
         }
 
         _endFactoryResetRequest(request, success);
@@ -635,7 +637,8 @@ class SystemModuleService {
         if (_factoryResetRuns) _endSystemFactoryReset(ok: false, target: target, report: false);
 
         _factoryResetRuns = true;
-        _factoryResetBy = _triggeredBy(payload);
+        _factoryResetOperation = _payloadString(payload, 'operation_id');
+        _factoryResetBy = _payloadString(payload, 'triggered_by');
         _factoryResetExpiry = Timer(factoryResetResultTimeout, () {
           _factoryResetExpiry = null;
           _endSystemFactoryReset(ok: false, target: target, report: false);
@@ -643,20 +646,24 @@ class SystemModuleService {
 
         _eventBus.fire(FactoryResetInProgressEvent(target: target));
       } else if (_factoryResetRuns) {
-        // A result of another initiator belongs to a reset this panel did
-        // not see start, not to the one it tracks.
-        final by = _triggeredBy(payload);
-        if (by == null || _factoryResetBy == null || by == _factoryResetBy) {
-          _endSystemFactoryReset(ok: status.status == 'ok', target: target);
-        }
+        // A result of another operation (a late one of a reset that
+        // expired) or of another initiator belongs to a reset this panel
+        // does not track.
+        final operation = _payloadString(payload, 'operation_id');
+        final by = _payloadString(payload, 'triggered_by');
+        final tracked = operation != null && _factoryResetOperation != null
+            ? operation == _factoryResetOperation
+            : by == null || _factoryResetBy == null || by == _factoryResetBy;
+
+        if (tracked) _endSystemFactoryReset(ok: status.status == 'ok', target: target);
       }
     }
   }
 
-  static String? _triggeredBy(Map<String, dynamic> payload) {
-    final by = payload['triggered_by'];
+  static String? _payloadString(Map<String, dynamic> payload, String key) {
+    final value = payload[key];
 
-    return by is String ? by : null;
+    return value is String ? value : null;
   }
 
   /// The system factory reset that runs ended, with its result event or
@@ -671,6 +678,7 @@ class SystemModuleService {
     final mine = _ownFactoryResetRuns;
 
     _factoryResetRuns = false;
+    _factoryResetOperation = null;
     _factoryResetBy = null;
     _factoryResetExpiry?.cancel();
     _factoryResetExpiry = null;

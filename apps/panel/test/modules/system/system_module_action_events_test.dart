@@ -243,10 +243,14 @@ void main() {
       when(() => displays.displayId).thenReturn('this-panel');
     });
 
-    void processing({String by = 'this-panel'}) {
+    void processing({String by = 'this-panel', String? operation}) {
       module.handleSocketEvent(
         SystemModuleConstants.systemFactoryResetEvent,
-        {'status': 'processing', 'triggered_by': by},
+        {
+          'status': 'processing',
+          'triggered_by': by,
+          if (operation != null) 'operation_id': operation,
+        },
       );
     }
 
@@ -483,37 +487,55 @@ void main() {
       });
     });
 
-    test('whose result comes after it expired does not answer a newer '
-        'request', () {
+    test('whose result comes after it expired does not end or answer a '
+        'newer reset', () {
       fakeAsync((async) {
         bool? first;
         module.factoryResetDevice().then((result) => first = result);
-        processing();
+        processing(operation: 'reset-1');
         async.elapse(SystemModuleService.factoryResetResultTimeout);
         expect(first, isFalse);
 
-        // The late result: nothing runs any more.
+        bool? second;
+        module.factoryResetDevice().then((result) => second = result);
+        processing(operation: 'reset-2');
+        async.flushMicrotasks();
+        expect(socket.acks, hasLength(2));
+
+        // The first reset's result comes only now, after the second began.
         module.handleSocketEvent(
           SystemModuleConstants.systemFactoryResetEvent,
-          {'status': 'ok', 'triggered_by': 'this-panel'},
+          {'status': 'ok', 'triggered_by': 'this-panel', 'operation_id': 'reset-1'},
         );
+        async.flushMicrotasks();
+        expect(second, isNull);
+        expect(module.processingFactoryReset, isTrue);
         expect(resets, isEmpty);
         verifyNever(() => startup.resetToDiscovery());
 
-        bool? second;
-        module.factoryResetDevice().then((result) => second = result);
-        processing();
-        async.flushMicrotasks();
-        expect(socket.acks, hasLength(2));
-        expect(second, isNull);
-
         module.handleSocketEvent(
           SystemModuleConstants.systemFactoryResetEvent,
-          {'status': 'ok', 'triggered_by': 'this-panel'},
+          {'status': 'ok', 'triggered_by': 'this-panel', 'operation_id': 'reset-2'},
         );
         async.flushMicrotasks();
         expect(second, isTrue);
+        expect(resets, hasLength(1));
       });
+    });
+
+    test('whose result is lost ends with its successful answer', () {
+      final result = module.factoryResetDevice();
+      processing(operation: 'reset-1');
+
+      socket.acks.single(
+        SocketCommandResponseModel(status: true, message: 'ok'),
+      );
+
+      expect(result, completion(isTrue));
+      expect(module.processingFactoryReset, isFalse);
+      expect(resets.map((e) => e.target), [SystemActionTarget.allInOne]);
+      // The reset erased this panel's registration.
+      verify(() => startup.resetToDiscovery()).called(1);
     });
 
     test('unanswered when the module is disposed fails its callers', () {
