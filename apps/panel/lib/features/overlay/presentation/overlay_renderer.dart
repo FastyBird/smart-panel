@@ -179,12 +179,34 @@ class _SlideInBanner extends StatefulWidget {
 	State<_SlideInBanner> createState() => _SlideInBannerState();
 }
 
+/// Slides in from the top once, unless the platform asks for no
+/// animations: then it is in place at once.
 class _SlideInBannerState extends State<_SlideInBanner>
 		with SingleTickerProviderStateMixin {
 	late final AnimationController _controller = AnimationController(
 		duration: const Duration(milliseconds: 300),
 		vsync: this,
-	)..forward();
+	);
+
+	bool _started = false;
+
+	@override
+	void didChangeDependencies() {
+		super.didChangeDependencies();
+
+		final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+		if (!_started) {
+			_started = true;
+			if (still) {
+				_controller.value = 1;
+			} else {
+				_controller.forward();
+			}
+		} else if (still && _controller.isAnimating) {
+			_controller.value = 1;
+		}
+	}
 
 	late final Animation<Offset> _slide = Tween<Offset>(
 		begin: const Offset(0, -1),

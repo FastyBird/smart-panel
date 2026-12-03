@@ -5391,14 +5391,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'The gateway is back to its factory settings. Connect this panel to it again once it is set up.';
 
   @override
-  String get system_restart_failed_title => 'The restart failed';
+  String get system_restart_failed_title => 'The panel restart failed';
 
   @override
   String get system_gateway_restart_failed_title =>
       'The gateway restart failed';
 
   @override
-  String get system_power_off_failed_title => 'Turning off failed';
+  String get system_power_off_failed_title => 'Turning off the panel failed';
 
   @override
   String get system_gateway_power_off_failed_title =>
@@ -5409,7 +5409,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'It stopped with an error before it finished.';
 
   @override
-  String get system_reset_failed_title => 'The reset did not finish';
+  String get system_reset_failed_title => 'The panel reset did not finish';
 
   @override
   String get system_gateway_reset_failed_title =>

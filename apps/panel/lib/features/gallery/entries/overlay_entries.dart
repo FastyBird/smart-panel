@@ -242,6 +242,10 @@ Widget _running(BuildContext context) {
 
 Widget _suggestions(BuildContext context) {
   final scope = GalleryScope.of(context);
+  // As on the panel (SuggestionToast): the canvas width picks the layout,
+  // and the card itself is at most SuggestionCardMetrics.maxWidth (420)
+  // wide, inside the 480 px sample too, and stacks its actions when that
+  // leaves the text less than SuggestionCardMetrics.minTextBeside.
   final stacked = scope.orientation == Orientation.portrait ||
       scope.canvas.sizeFor(scope.orientation).width <
           SuggestionCardMetrics.rowFromWidth;

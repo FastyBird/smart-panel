@@ -5432,13 +5432,13 @@ class AppLocalizationsCs extends AppLocalizations {
       'Brána má zase tovární nastavení. Až ji nastavíte, připojte k ní tento panel znovu.';
 
   @override
-  String get system_restart_failed_title => 'Restart selhal';
+  String get system_restart_failed_title => 'Restart panelu selhal';
 
   @override
   String get system_gateway_restart_failed_title => 'Restart brány selhal';
 
   @override
-  String get system_power_off_failed_title => 'Vypnutí selhalo';
+  String get system_power_off_failed_title => 'Vypnutí panelu selhalo';
 
   @override
   String get system_gateway_power_off_failed_title => 'Vypnutí brány selhalo';
@@ -5448,7 +5448,7 @@ class AppLocalizationsCs extends AppLocalizations {
       'Akce skončila chybou dřív, než se dokončila.';
 
   @override
-  String get system_reset_failed_title => 'Reset se nedokončil';
+  String get system_reset_failed_title => 'Reset panelu se nedokončil';
 
   @override
   String get system_gateway_reset_failed_title => 'Reset brány se nedokončil';

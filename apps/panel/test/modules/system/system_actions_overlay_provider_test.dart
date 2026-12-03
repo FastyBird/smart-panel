@@ -143,7 +143,7 @@ void main() {
 
       expect(entry().displayType, OverlayDisplayType.overlay);
       expect(entry().colorScheme, OverlayColorScheme.error);
-      expect(entry().title!(_l), 'The restart failed');
+      expect(entry().title!(_l), 'The panel restart failed');
       expect(
         entry().message!(_l),
         'It stopped with an error before it finished.',
@@ -163,7 +163,7 @@ void main() {
   test('a failed factory reset does not claim nothing was erased', () {
     bus.fire(FactoryResetErrorEvent(retryable: true));
 
-    expect(entry().title!(_l), 'The reset did not finish');
+    expect(entry().title!(_l), 'The panel reset did not finish');
     expect(
       entry().message!(_l),
       'Some settings may already be cleared. Check them before you go on.',
@@ -188,7 +188,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(active(), isTrue);
-    expect(entry().title!(_l), 'The restart failed');
+    expect(entry().title!(_l), 'The panel restart failed');
   });
 
   test('Try again that starts leaves the overlay to the action events', () async {
@@ -284,7 +284,7 @@ void main() {
       async.elapse(const Duration(seconds: 11));
 
       expect(active(), isTrue);
-      expect(entry().title!(_l), 'The reset did not finish');
+      expect(entry().title!(_l), 'The panel reset did not finish');
       expect(actionLabels(), ['Close', 'Try again']);
     });
   });
@@ -380,7 +380,7 @@ void main() {
         bus.fire(RebootDoneEvent(target: SystemActionTarget.gateway));
         async.elapse(const Duration(seconds: 10));
 
-        expect(entry().title!(_l), 'The reset did not finish');
+        expect(entry().title!(_l), 'The panel reset did not finish');
         expect(actionLabels(), ['Close', 'Try again']);
       });
     });
@@ -441,6 +441,46 @@ void main() {
         expect(active(), isFalse);
       });
     });
+
+    test('a covered action times out from its own start, not when it comes '
+        'back', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(RebootInProgressEvent(target: SystemActionTarget.gateway));
+        async.elapse(const Duration(minutes: 4));
+        bus.fire(FactoryResetInProgressEvent());
+
+        // The gateway's result never came; its time ran out behind the
+        // reset.
+        async.elapse(const Duration(minutes: 2));
+        expect(entry().title!(_l), 'Resetting the panel');
+
+        bus.fire(FactoryResetErrorEvent(retryable: true));
+        entry().actions.first.onPressed!();
+        expect(active(), isFalse);
+      });
+    });
+
+    test('a covered action that times out leaves the screen on top', () {
+      fakeAsync((async) {
+        provider.dispose();
+        provider = create();
+
+        bus.fire(RebootInProgressEvent(target: SystemActionTarget.gateway));
+        async.elapse(const Duration(minutes: 1));
+        bus.fire(FactoryResetInProgressEvent());
+
+        // The gateway's time is up; the reset's is not.
+        async.elapse(const Duration(minutes: 4, seconds: 30));
+        expect(active(), isTrue);
+        expect(entry().title!(_l), 'Resetting the panel');
+
+        async.elapse(const Duration(minutes: 1));
+        expect(active(), isFalse);
+      });
+    });
   });
 
   group('a result card a newer action covers', () {
@@ -457,7 +497,7 @@ void main() {
         async.elapse(const Duration(seconds: 10));
 
         expect(active(), isTrue);
-        expect(entry().title!(_l), 'The restart failed');
+        expect(entry().title!(_l), 'The panel restart failed');
         expect(actionLabels(), ['Close', 'Try again']);
       });
     });
@@ -528,7 +568,7 @@ void main() {
 
         bus.fire(RebootDoneEvent(target: SystemActionTarget.gateway));
         async.elapse(const Duration(seconds: 10));
-        expect(entry().title!(_l), 'The restart failed');
+        expect(entry().title!(_l), 'The panel restart failed');
         expect(actionLabels(), ['Close', 'Try again']);
       });
     });
@@ -664,7 +704,7 @@ void main() {
 
     bus.fire(PowerOffErrorEvent(retryable: true));
     expect(entry().displayType, OverlayDisplayType.overlay);
-    expect(entry().title!(_l), 'Turning off failed');
+    expect(entry().title!(_l), 'Turning off the panel failed');
   });
 
   test('the gateway\'s own actions name the gateway, not the panel', () {
@@ -689,7 +729,7 @@ void main() {
     // In gateway mode a failed gateway restart is not this panel's to repeat:
     // the retry would restart the display instead.
     bus.fire(RebootErrorEvent());
-    expect(entry().title!(_l), 'The restart failed');
+    expect(entry().title!(_l), 'The panel restart failed');
     expect(actionLabels(), ['Close']);
     expect(entry().actions.single.style, OverlayActionStyle.filled);
 
@@ -698,13 +738,13 @@ void main() {
     expect(active(), isFalse);
 
     bus.fire(PowerOffErrorEvent());
-    expect(entry().title!(_l), 'Turning off failed');
+    expect(entry().title!(_l), 'Turning off the panel failed');
     expect(actionLabels(), ['Close']);
     entry().actions.single.onPressed!();
     expect(active(), isFalse);
 
     bus.fire(FactoryResetErrorEvent());
-    expect(entry().title!(_l), 'The reset did not finish');
+    expect(entry().title!(_l), 'The panel reset did not finish');
     expect(actionLabels(), ['Close']);
     expect(retries, isEmpty);
   });
@@ -725,7 +765,7 @@ void main() {
     // This panel's own failure stays as it was.
     entry().actions.single.onPressed!();
     bus.fire(RebootErrorEvent());
-    expect(entry().title!(_l), 'The restart failed');
+    expect(entry().title!(_l), 'The panel restart failed');
   });
 
   test('without a retry the failed card offers only Close', () {

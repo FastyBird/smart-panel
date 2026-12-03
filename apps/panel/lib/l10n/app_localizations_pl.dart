@@ -5486,14 +5486,15 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get system_restart_failed_title =>
-      'Ponowne uruchomienie nie powiodło się';
+      'Ponowne uruchomienie panelu nie powiodło się';
 
   @override
   String get system_gateway_restart_failed_title =>
       'Ponowne uruchomienie bramy nie powiodło się';
 
   @override
-  String get system_power_off_failed_title => 'Wyłączanie nie powiodło się';
+  String get system_power_off_failed_title =>
+      'Wyłączanie panelu nie powiodło się';
 
   @override
   String get system_gateway_power_off_failed_title =>
@@ -5504,7 +5505,7 @@ class AppLocalizationsPl extends AppLocalizations {
       'Operacja zakończyła się błędem, zanim się skończyła.';
 
   @override
-  String get system_reset_failed_title => 'Reset nie został ukończony';
+  String get system_reset_failed_title => 'Reset panelu nie został ukończony';
 
   @override
   String get system_gateway_reset_failed_title =>

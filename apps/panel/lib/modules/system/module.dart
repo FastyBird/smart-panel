@@ -29,12 +29,24 @@ class SystemModuleService {
   final EventBus _eventBus;
   final PlatformActionsService _platformActions;
 
-  /// A local reboot or power off of this display is under way. Another
-  /// request for it meanwhile (a repeated gateway event, a tap) joins it
-  /// instead of starting a second platform call, whose late failure would
-  /// end the screen of the one still running.
-  bool _localRebootRunning = false;
-  bool _localPowerOffRunning = false;
+  /// A local reboot or power off of this display under way, and its
+  /// result. Another request for it meanwhile (a repeated gateway event, a
+  /// tap) joins it instead of starting a second platform call, whose late
+  /// failure would end the screen of the one still running, and gets the
+  /// same result, so a failure reaches every caller.
+  Future<bool>? _localReboot;
+  Future<bool>? _localPowerOff;
+
+  /// How long this display, reset as part of the gateway's factory reset
+  /// on an all-in-one panel, waits for that reset's own result before it
+  /// reports its own part and goes back to discovery anyway.
+  @visibleForTesting
+  static const Duration allInOneResetWait = Duration(minutes: 3);
+
+  /// This display was reset as part of the gateway's factory reset on an
+  /// all-in-one panel and waits for that reset's result (see
+  /// [allInOneResetWait]).
+  Timer? _displayResetWaiting;
 
   late SystemInfoRepository _systemInfoRepository;
   late ThrottleStatusRepository _throttleStatusRepository;
@@ -173,6 +185,9 @@ class SystemModuleService {
   }
 
   void dispose() {
+    _displayResetWaiting?.cancel();
+    _displayResetWaiting = null;
+
     _socketService.unregisterEventHandler(
       SystemModuleConstants.moduleWildcardEvent,
       _socketEventHandler,
@@ -321,11 +336,15 @@ class SystemModuleService {
 
   // ---- Gateway mode methods (display-specific) ----
 
-  Future<bool> _rebootDisplayLocally() async {
-    // One already runs; its own events end its screen.
-    if (_localRebootRunning) return true;
-    _localRebootRunning = true;
+  Future<bool> _rebootDisplayLocally() {
+    // One already runs: its events end its screen, and its result is this
+    // request's too.
+    return _localReboot ??= _runLocalReboot().whenComplete(() {
+      _localReboot = null;
+    });
+  }
 
+  Future<bool> _runLocalReboot() async {
     try {
       if (kDebugMode) {
         debugPrint('[SYSTEM MODULE] Rebooting display locally (gateway mode)');
@@ -349,16 +368,18 @@ class SystemModuleService {
       }
       _eventBus.fire(RebootErrorEvent(retryable: true));
       return false;
-    } finally {
-      _localRebootRunning = false;
     }
   }
 
-  Future<bool> _powerOffDisplayLocally() async {
-    // One already runs; its own events end its screen.
-    if (_localPowerOffRunning) return true;
-    _localPowerOffRunning = true;
+  Future<bool> _powerOffDisplayLocally() {
+    // One already runs: its events end its screen, and its result is this
+    // request's too.
+    return _localPowerOff ??= _runLocalPowerOff().whenComplete(() {
+      _localPowerOff = null;
+    });
+  }
 
+  Future<bool> _runLocalPowerOff() async {
     try {
       if (kDebugMode) {
         debugPrint('[SYSTEM MODULE] Powering off display locally (gateway mode)');
@@ -382,8 +403,6 @@ class SystemModuleService {
       }
       _eventBus.fire(PowerOffErrorEvent(retryable: true));
       return false;
-    } finally {
-      _localPowerOffRunning = false;
     }
   }
 
@@ -540,6 +559,28 @@ class SystemModuleService {
               ? FactoryResetDoneEvent(target: target)
               : FactoryResetErrorEvent(retryable: !_isGatewayMode, target: target),
         );
+
+        // This display's part of the reset waited for this result; its
+        // registration is gone either way.
+        final waiting = _displayResetWaiting;
+        if (waiting != null) {
+          waiting.cancel();
+          _displayResetWaiting = null;
+          _resetToDiscovery();
+        }
+      }
+    }
+  }
+
+  void _resetToDiscovery() {
+    try {
+      final startupManager = locator.get<StartupManagerService>();
+      startupManager.resetToDiscovery();
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint(
+          '[SYSTEM MODULE] Could not trigger resetToDiscovery: $e',
+        );
       }
     }
   }
@@ -550,7 +591,7 @@ class SystemModuleService {
   /// gateway too ([SystemActionTarget.allInOne]).
   ///
   /// A local reboot or power off already under way is not started again
-  /// (see [_localRebootRunning]).
+  /// (see [_localReboot]).
   void _handleDisplayActionEvent(String event, Map<String, dynamic> payload) {
     SystemActionModel status = SystemActionModel.fromJson(payload);
     final target = _isGatewayMode ? SystemActionTarget.panel : SystemActionTarget.allInOne;
@@ -561,20 +602,22 @@ class SystemModuleService {
           debugPrint('[SYSTEM MODULE] Display reboot event received - executing local reboot');
         }
 
-        if (_localRebootRunning) return;
-        _localRebootRunning = true;
+        if (_localReboot != null) return;
 
         // The backend confirmed the reboot - execute it locally
         _eventBus.fire(RebootInProgressEvent(target: target));
 
-        _platformActions
+        _localReboot = _platformActions
             .reboot()
             .catchError((Object _) => false)
             .then((success) {
-              _localRebootRunning = false;
               if (!success) {
                 _eventBus.fire(RebootErrorEvent(retryable: _isGatewayMode, target: target));
               }
+              return success;
+            })
+            .whenComplete(() {
+              _localReboot = null;
             });
       }
     } else if (event == SystemModuleConstants.displayPowerOffEvent) {
@@ -583,20 +626,22 @@ class SystemModuleService {
           debugPrint('[SYSTEM MODULE] Display power off event received - executing local power off');
         }
 
-        if (_localPowerOffRunning) return;
-        _localPowerOffRunning = true;
+        if (_localPowerOff != null) return;
 
         // The backend confirmed the power off - execute it locally
         _eventBus.fire(PowerOffInProgressEvent(target: target));
 
-        _platformActions
+        _localPowerOff = _platformActions
             .powerOff()
             .catchError((Object _) => false)
             .then((success) {
-              _localPowerOffRunning = false;
               if (!success) {
                 _eventBus.fire(PowerOffErrorEvent(retryable: _isGatewayMode, target: target));
               }
+              return success;
+            })
+            .whenComplete(() {
+              _localPowerOff = null;
             });
       }
     } else if (event == SystemModuleConstants.displayFactoryResetEvent) {
@@ -610,30 +655,31 @@ class SystemModuleService {
         // The same event comes when only this display is removed and as
         // part of a gateway factory reset. On an all-in-one panel only the
         // second erases the gateway, and only while its system reset runs
-        // is the display reset known to be that one; otherwise it is this
-        // display alone.
-        final resetTarget = !_isGatewayMode && processingFactoryReset
-            ? SystemActionTarget.allInOne
-            : SystemActionTarget.panel;
+        // is the display reset known to be that one. That reset is not
+        // done yet and can still fail, so its own system event reports the
+        // result, and discovery (which closes the socket that event comes
+        // on) waits for it. Otherwise it is this display alone, and done.
+        if (!_isGatewayMode && processingFactoryReset) {
+          _displayResetWaiting ??= Timer(allInOneResetWait, () {
+            _displayResetWaiting = null;
 
-        // Gateway initiated factory reset for this display
-        _eventBus.fire(FactoryResetInProgressEvent(target: resetTarget));
+            // No result came: only this display's part is known to be done.
+            _eventBus.fire(FactoryResetInProgressEvent(target: SystemActionTarget.panel));
+            _eventBus.fire(FactoryResetDoneEvent(target: SystemActionTarget.panel));
+            _resetToDiscovery();
+          });
 
-        // The DisplaysModuleService will handle the display deleted event
-        // and trigger resetToDiscovery(). We just fire the UI event here.
-        _eventBus.fire(FactoryResetDoneEvent(target: resetTarget));
+          return;
+        }
+
+        // Gateway initiated factory reset for this display. The
+        // DisplaysModuleService will handle the display deleted event and
+        // trigger resetToDiscovery(). We just fire the UI events here.
+        _eventBus.fire(FactoryResetInProgressEvent(target: SystemActionTarget.panel));
+        _eventBus.fire(FactoryResetDoneEvent(target: SystemActionTarget.panel));
 
         // Trigger reset to discovery state
-        try {
-          final startupManager = locator.get<StartupManagerService>();
-          startupManager.resetToDiscovery();
-        } catch (e) {
-          if (kDebugMode) {
-            debugPrint(
-              '[SYSTEM MODULE] Could not trigger resetToDiscovery: $e',
-            );
-          }
-        }
+        _resetToDiscovery();
       }
     }
   }

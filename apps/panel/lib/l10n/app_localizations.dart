@@ -9709,7 +9709,7 @@ abstract class AppLocalizations {
   /// Card title when the restart could not start
   ///
   /// In en, this message translates to:
-  /// **'The restart failed'**
+  /// **'The panel restart failed'**
   String get system_restart_failed_title;
 
   /// Card title when the gateway restart failed (gateway mode)
@@ -9721,7 +9721,7 @@ abstract class AppLocalizations {
   /// Card title when the panel could not turn off
   ///
   /// In en, this message translates to:
-  /// **'Turning off failed'**
+  /// **'Turning off the panel failed'**
   String get system_power_off_failed_title;
 
   /// Card title when turning off the gateway failed (gateway mode)
@@ -9739,7 +9739,7 @@ abstract class AppLocalizations {
   /// Card title when the factory reset failed
   ///
   /// In en, this message translates to:
-  /// **'The reset did not finish'**
+  /// **'The panel reset did not finish'**
   String get system_reset_failed_title;
 
   /// Card title when the gateway factory reset did not finish (gateway mode)

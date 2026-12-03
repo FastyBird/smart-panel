@@ -5739,7 +5739,7 @@
   "@system_gateway_reset_done_message": {
     "description": "Card line when the gateway factory reset finished (gateway mode)"
   },
-  "system_restart_failed_title": "The restart failed",
+  "system_restart_failed_title": "The panel restart failed",
   "@system_restart_failed_title": {
     "description": "Card title when the restart could not start"
   },
@@ -5747,7 +5747,7 @@
   "@system_gateway_restart_failed_title": {
     "description": "Card title when the gateway restart failed (gateway mode)"
   },
-  "system_power_off_failed_title": "Turning off failed",
+  "system_power_off_failed_title": "Turning off the panel failed",
   "@system_power_off_failed_title": {
     "description": "Card title when the panel could not turn off"
   },
@@ -5759,7 +5759,7 @@
   "@system_action_failed_message": {
     "description": "Card line when a restart or power off failed"
   },
-  "system_reset_failed_title": "The reset did not finish",
+  "system_reset_failed_title": "The panel reset did not finish",
   "@system_reset_failed_title": {
     "description": "Card title when the factory reset failed"
   },

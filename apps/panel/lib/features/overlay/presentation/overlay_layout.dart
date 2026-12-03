@@ -318,6 +318,33 @@ class OverlayCardLayout extends StatelessWidget {
 					),
 				);
 
+				// What the card has for its body and actions, inside the full
+				// screen's safe area, and how much of it the actions take.
+				final bounded = constraints.maxHeight.isFinite;
+				final room = bounded
+						? constraints.maxHeight -
+								safeVertical -
+								4 * pagePadding -
+								2 * padding -
+								gap
+						: double.infinity;
+				final actionCap = bounded ? _actionCap(room, resolvedClass) : 0.0;
+				// A body viewport shorter than one line of the title shows
+				// nothing readable. Then the body and the actions scroll
+				// together instead.
+				final titleLine = MediaQuery.textScalerOf(context).scale(
+							_s(OverlayMetrics.titleFor(resolvedClass)),
+						) *
+						1.2;
+				final scrollTogether =
+						bounded && actions.isNotEmpty && room - actionCap < titleLine;
+
+				final actionRow = OverlayActionRow(
+					actions: actions,
+					palette: alert ? colors : null,
+					sizeClass: resolvedClass,
+				);
+
 				final card = Container(
 					width: width,
 					padding: EdgeInsets.all(padding),
@@ -334,52 +361,51 @@ class OverlayCardLayout extends StatelessWidget {
 									),
 									boxShadow: AppRaisedShadow.of(theme.brightness),
 								),
-					child: Column(
-						mainAxisSize: MainAxisSize.min,
-						crossAxisAlignment: CrossAxisAlignment.stretch,
-						children: [
-							// A screen too short for the whole card scrolls its body
-							// and keeps the actions in reach.
-							constraints.maxHeight.isFinite
-									? Flexible(child: scrollable)
-									: scrollable,
-							if (actions.isNotEmpty) ...[
-								SizedBox(height: gap),
-								// Stacked actions with large text can be taller than
-								// the card has room for. They keep at most half of
-								// it (inside the full screen's safe area), but at
-								// least one button's height when the card has it,
-								// and scroll beyond that, so both they and the
-								// body stay in reach.
-								if (constraints.maxHeight.isFinite)
-									ConstrainedBox(
-										constraints: BoxConstraints(
-											maxHeight: _actionCap(
-												constraints.maxHeight -
-														safeVertical -
-														4 * pagePadding -
-														2 * padding -
-														gap,
-												resolvedClass,
+					child: scrollTogether
+							? Column(
+									mainAxisSize: MainAxisSize.min,
+									crossAxisAlignment: CrossAxisAlignment.stretch,
+									children: [
+										Flexible(
+											child: SingleChildScrollView(
+												child: Column(
+													mainAxisSize: MainAxisSize.min,
+													crossAxisAlignment:
+															CrossAxisAlignment.stretch,
+													children: [
+														...body,
+														SizedBox(height: gap),
+														actionRow,
+													],
+												),
 											),
 										),
-										child: SingleChildScrollView(
-											child: OverlayActionRow(
-												actions: actions,
-												palette: alert ? colors : null,
-												sizeClass: resolvedClass,
-											),
-										),
-									)
-								else
-									OverlayActionRow(
-										actions: actions,
-										palette: alert ? colors : null,
-										sizeClass: resolvedClass,
-									),
-							],
-						],
-					),
+									],
+								)
+							: Column(
+									mainAxisSize: MainAxisSize.min,
+									crossAxisAlignment: CrossAxisAlignment.stretch,
+									children: [
+										// A screen too short for the whole card scrolls its
+										// body and keeps the actions in reach.
+										bounded ? Flexible(child: scrollable) : scrollable,
+										if (actions.isNotEmpty) ...[
+											SizedBox(height: gap),
+											// Stacked actions with large text can be taller
+											// than the card has room for. They keep at most
+											// half of it, but at least one button's height
+											// when the card has it, and scroll beyond that,
+											// so both they and the body stay in reach.
+											if (bounded)
+												ConstrainedBox(
+													constraints: BoxConstraints(maxHeight: actionCap),
+													child: SingleChildScrollView(child: actionRow),
+												)
+											else
+												actionRow,
+										],
+									],
+								),
 				);
 
 				final framed = Padding(
@@ -823,10 +849,11 @@ class OverlayActionButton extends StatelessWidget {
 
 /// The banner: a bar across the top in the scheme's fill with white text.
 /// The page under it stays usable. An action, when there is one, sits at
-/// the end and the bar grows to the touch floor. When the actions, at the
-/// system text size, would take more than half the bar (a narrow screen,
-/// a long label, large text), they go under the title and their labels
-/// wrap, so none is cut or pushed off the screen.
+/// the end and the bar grows to the touch floor. The title wraps, and the
+/// bar grows with it. When the actions, at the system text size, would
+/// take more than half the bar (a narrow screen, a long label, large
+/// text), they go under the title and their labels wrap, so none is cut or
+/// pushed off the screen.
 class OverlayBannerLayout extends StatelessWidget {
 	const OverlayBannerLayout({
 		super.key,
@@ -913,15 +940,22 @@ class OverlayBannerLayout extends StatelessWidget {
 						color: foreground,
 					),
 				),
+			// The title wraps rather than being cut: a long message, a narrow
+			// screen or large text makes the bar taller. The padding keeps
+			// wrapped lines off its edges; one line stays inside the bar.
 			Flexible(
-				child: Text(
-					title,
-					maxLines: 1,
-					overflow: TextOverflow.ellipsis,
-					style: TextStyle(
-						color: foreground,
-						fontSize: fontSize,
-						fontWeight: FontWeight.w500,
+				child: Padding(
+					padding: EdgeInsets.symmetric(
+						vertical: _s(OverlayMetrics.actionPaddingVertical),
+					),
+					child: Text(
+						title,
+						textAlign: TextAlign.center,
+						style: TextStyle(
+							color: foreground,
+							fontSize: fontSize,
+							fontWeight: FontWeight.w500,
+						),
 					),
 				),
 			),

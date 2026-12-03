@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:event_bus/event_bus.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/system_module/system_module_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/platform_actions.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
+import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
 import 'package:fastybird_smart_panel/modules/displays/module.dart';
 import 'package:fastybird_smart_panel/modules/system/constants.dart';
 import 'package:fastybird_smart_panel/modules/system/events/factory_reset_done.dart';
@@ -27,6 +29,8 @@ class _SystemClient extends Mock implements SystemModuleClient {}
 class _Socket extends Mock implements SocketService {}
 
 class _Displays extends Mock implements DisplaysModuleService {}
+
+class _Startup extends Mock implements StartupManagerService {}
 
 /// Reboots and powers off only when the test completes the call.
 class _Platform implements PlatformActionsService {
@@ -58,6 +62,7 @@ void main() {
   late List<Object> started;
   late List<FactoryResetDoneEvent> resets;
   late _Platform platform;
+  late _Startup startup;
 
   setUp(() async {
     await locator.reset();
@@ -67,6 +72,9 @@ void main() {
 
     displays = _Displays();
     locator.registerSingleton<DisplaysModuleService>(displays);
+    startup = _Startup();
+    when(() => startup.resetToDiscovery()).thenAnswer((_) async {});
+    locator.registerSingleton<StartupManagerService>(startup);
 
     bus = EventBus(sync: true);
     errors = [];
@@ -161,8 +169,8 @@ void main() {
       module.handleSocketEvent(event, {'status': 'processing'});
       module.handleSocketEvent(event, {'status': 'processing'});
     }
-    // A tap meanwhile joins the run too.
-    expect(await module.rebootDevice(), isTrue);
+    // A tap meanwhile joins the run too, and gets its result.
+    final tap = module.rebootDevice();
 
     expect(platform.reboots, hasLength(1));
     expect(platform.powerOffs, hasLength(1));
@@ -170,7 +178,7 @@ void main() {
 
     // Its failure is the only one, and a new request afterwards runs.
     platform.reboots.single.complete(false);
-    await pumpEventQueue();
+    expect(await tap, isFalse);
     expect(errors, hasLength(1));
 
     module.handleSocketEvent(
@@ -193,23 +201,98 @@ void main() {
     expect(resets.map((e) => e.target), [SystemActionTarget.panel]);
   });
 
-  test('on an all-in-one panel a display reset inside a gateway reset is '
-      'the gateway reset', () {
-    when(() => displays.isGatewayMode).thenReturn(false);
+  test('a request that joins a local reboot or power off gets its failure',
+      () async {
+    when(() => displays.isGatewayMode).thenReturn(true);
 
-    module.handleSocketEvent(
-      SystemModuleConstants.systemFactoryResetEvent,
-      {'status': 'processing'},
-    );
-    module.handleSocketEvent(
-      SystemModuleConstants.displayFactoryResetEvent,
-      {'status': 'processing'},
-    );
+    final first = module.rebootDevice();
+    final second = module.rebootDevice();
+    final firstOff = module.powerOffDevice();
+    final secondOff = module.powerOffDevice();
 
-    expect(
-      started.map(target),
-      everyElement(SystemActionTarget.allInOne),
-    );
-    expect(resets.map((e) => e.target), [SystemActionTarget.allInOne]);
+    expect(platform.reboots, hasLength(1));
+    expect(platform.powerOffs, hasLength(1));
+
+    platform.reboots.single.complete(false);
+    platform.powerOffs.single.complete(false);
+
+    expect(await first, isFalse);
+    expect(await second, isFalse);
+    expect(await firstOff, isFalse);
+    expect(await secondOff, isFalse);
+  });
+
+  group('on an all-in-one panel a display reset inside a gateway reset', () {
+    void startReset() {
+      module.handleSocketEvent(
+        SystemModuleConstants.systemFactoryResetEvent,
+        {'status': 'processing'},
+      );
+      module.handleSocketEvent(
+        SystemModuleConstants.displayFactoryResetEvent,
+        {'status': 'processing'},
+      );
+    }
+
+    setUp(() {
+      when(() => displays.isGatewayMode).thenReturn(false);
+    });
+
+    test('is the gateway reset, and is done only when that is', () {
+      startReset();
+
+      expect(
+        started.map(target),
+        everyElement(SystemActionTarget.allInOne),
+      );
+      // The gateway's reset still runs and can fail; the socket its result
+      // comes on stays open.
+      expect(resets, isEmpty);
+      verifyNever(() => startup.resetToDiscovery());
+
+      module.handleSocketEvent(
+        SystemModuleConstants.systemFactoryResetEvent,
+        {'status': 'ok'},
+      );
+
+      expect(resets.map((e) => e.target), [SystemActionTarget.allInOne]);
+      verify(() => startup.resetToDiscovery()).called(1);
+    });
+
+    test('that fails reports the failure, not a reset', () {
+      startReset();
+
+      module.handleSocketEvent(
+        SystemModuleConstants.systemFactoryResetEvent,
+        {'status': 'err', 'reason': 'test'},
+      );
+
+      expect(resets, isEmpty);
+      expect(errors.map(target), [SystemActionTarget.allInOne]);
+      // This display's registration is gone either way.
+      verify(() => startup.resetToDiscovery()).called(1);
+    });
+
+    test('with no result reports only this panel after a while', () {
+      fakeAsync((async) {
+        startReset();
+
+        async.elapse(
+          SystemModuleService.allInOneResetWait - const Duration(seconds: 1),
+        );
+        expect(resets, isEmpty);
+
+        async.elapse(const Duration(seconds: 1));
+        expect(resets.map((e) => e.target), [SystemActionTarget.panel]);
+        verify(() => startup.resetToDiscovery()).called(1);
+
+        // A late result does not go to discovery again.
+        module.handleSocketEvent(
+          SystemModuleConstants.systemFactoryResetEvent,
+          {'status': 'ok'},
+        );
+        verifyNever(() => startup.resetToDiscovery());
+      });
+    });
   });
 }

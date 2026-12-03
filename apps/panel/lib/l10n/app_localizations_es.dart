@@ -5449,14 +5449,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'La pasarela vuelve a tener los ajustes de fábrica. Conecta de nuevo este panel cuando esté configurada.';
 
   @override
-  String get system_restart_failed_title => 'El reinicio falló';
+  String get system_restart_failed_title => 'El reinicio del panel falló';
 
   @override
   String get system_gateway_restart_failed_title =>
       'El reinicio de la pasarela falló';
 
   @override
-  String get system_power_off_failed_title => 'El apagado falló';
+  String get system_power_off_failed_title => 'El apagado del panel falló';
 
   @override
   String get system_gateway_power_off_failed_title =>
@@ -5467,7 +5467,8 @@ class AppLocalizationsEs extends AppLocalizations {
       'Se detuvo con un error antes de terminar.';
 
   @override
-  String get system_reset_failed_title => 'El restablecimiento no terminó';
+  String get system_reset_failed_title =>
+      'El restablecimiento del panel no terminó';
 
   @override
   String get system_gateway_reset_failed_title =>

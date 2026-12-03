@@ -5445,13 +5445,13 @@ class AppLocalizationsSk extends AppLocalizations {
       'Brána má znova výrobné nastavenia. Keď ju nastavíte, pripojte k nej tento panel znova.';
 
   @override
-  String get system_restart_failed_title => 'Reštart zlyhal';
+  String get system_restart_failed_title => 'Reštart panelu zlyhal';
 
   @override
   String get system_gateway_restart_failed_title => 'Reštart brány zlyhal';
 
   @override
-  String get system_power_off_failed_title => 'Vypnutie zlyhalo';
+  String get system_power_off_failed_title => 'Vypnutie panelu zlyhalo';
 
   @override
   String get system_gateway_power_off_failed_title => 'Vypnutie brány zlyhalo';
@@ -5461,7 +5461,7 @@ class AppLocalizationsSk extends AppLocalizations {
       'Akcia skončila chybou skôr, než sa dokončila.';
 
   @override
-  String get system_reset_failed_title => 'Reset sa nedokončil';
+  String get system_reset_failed_title => 'Reset panelu sa nedokončil';
 
   @override
   String get system_gateway_reset_failed_title => 'Reset brány sa nedokončil';

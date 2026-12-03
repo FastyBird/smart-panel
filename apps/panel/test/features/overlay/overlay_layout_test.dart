@@ -615,6 +615,72 @@ void main() {
       expect(viewport.bottom, lessThanOrEqualTo(240 - 60));
     });
 
+    testWidgets('the body and the actions scroll together when one button '
+        'would leave the body no room', (tester) async {
+      // 77 px bars leave the card 36 px for its body and actions: one
+      // button would take all of it.
+      tester.view.padding = const FakeViewPadding(top: 77, bottom: 77);
+      addTearDown(tester.view.resetPadding);
+      var tapped = 0;
+
+      await _pump(
+        tester,
+        OverlayCardLayout(
+          title: 'Keine Verbindung',
+          message: 'Die Verbindung zum Gateway ist fehlgeschlagen.',
+          icon: MdiIcons.lanDisconnect,
+          scheme: OverlayColorScheme.error,
+          actions: [_action('Erneut versuchen', onPressed: () => tapped++)],
+          fullScreen: true,
+          sizeClass: ScreenSizeClass.compact,
+        ),
+        size: const Size(400, 240),
+      );
+
+      expect(tester.takeException(), isNull);
+
+      // One scroll view holds both, so the body is not squeezed to nothing.
+      final body = find.ancestor(
+        of: find.text('Keine Verbindung'),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(body, findsOneWidget);
+      expect(
+        tester.widget(
+          find.ancestor(
+            of: find.byType(OverlayActionRow),
+            matching: find.byType(SingleChildScrollView),
+          ),
+        ),
+        same(tester.widget(body)),
+      );
+
+      final viewport = tester.getRect(body);
+      expect(
+        viewport.height,
+        greaterThanOrEqualTo(OverlayMetrics.titleFor(ScreenSizeClass.compact)),
+      );
+      expect(viewport.top, greaterThanOrEqualTo(77));
+      expect(viewport.bottom, lessThanOrEqualTo(240 - 77));
+
+      // The button keeps its height and is reached by scrolling.
+      await tester.ensureVisible(find.text('Erneut versuchen'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSize(
+              find.ancestor(
+                of: find.text('Erneut versuchen'),
+                matching: find.byType(OverlayActionButton),
+              ),
+            )
+            .height,
+        greaterThanOrEqualTo(OverlayMetrics.actionFor(ScreenSizeClass.compact)),
+      );
+      await tester.tap(find.text('Erneut versuchen'));
+      expect(tapped, 1);
+    });
+
     testWidgets('alert rows grow with their text', (tester) async {
       // 12 px labels at 4× are taller than the 36 px row.
       scaleText(tester, 4);
@@ -673,6 +739,38 @@ void main() {
         greaterThanOrEqualTo(text),
       );
     });
+  });
+
+  testWidgets('a long banner title wraps instead of being cut', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      Align(
+        alignment: Alignment.topCenter,
+        child: OverlayBannerLayout(
+          title: 'Connection lost. Reconnecting to the gateway',
+          icon: MdiIcons.refresh,
+          sizeClass: ScreenSizeClass.compact,
+        ),
+      ),
+      size: const Size(240, 360),
+    );
+
+    expect(tester.takeException(), isNull);
+
+    final title = tester.renderObject<RenderParagraph>(
+      find.text('Connection lost. Reconnecting to the gateway'),
+    );
+    expect(title.didExceedMaxLines, isFalse);
+    expect(
+      tester.getSize(find.byType(OverlayBannerLayout)).height,
+      greaterThan(OverlayMetrics.bannerHeightFor(ScreenSizeClass.compact)),
+    );
+    expect(
+      tester.getSize(find.byType(OverlayBannerLayout)).height,
+      greaterThanOrEqualTo(title.size.height),
+    );
   });
 
   group('alert actions', () {
@@ -977,6 +1075,30 @@ void main() {
       await tester.pump();
 
       expect(pageTaps, 1);
+    });
+
+    testWidgets('a banner is in place at once when animations are off', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+      manager.register(
+        AppOverlayEntry(
+          id: 'banner',
+          displayType: OverlayDisplayType.banner,
+          priority: 200,
+          isActive: true,
+          icon: MdiIcons.refresh,
+          title: (_) => 'Connection lost. Reconnecting',
+        ),
+      );
+
+      await pumpRenderer(tester);
+
+      expect(tester.getTopLeft(find.byType(OverlayBannerLayout)).dy, 0);
+      expect(tester.hasRunningAnimations, isFalse);
     });
 
     testWidgets('draws a full screen entry with the full-screen layout', (
