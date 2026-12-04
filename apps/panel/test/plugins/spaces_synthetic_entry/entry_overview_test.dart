@@ -13,6 +13,7 @@ import 'package:fastybird_smart_panel/modules/deck/services/intents_service.dart
 import 'package:fastybird_smart_panel/modules/deck/types/intent_type.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/system_view_type.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/contact.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/lock.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/scenes/service.dart';
@@ -40,6 +41,8 @@ class _Lock extends Mock implements DeviceView {}
 
 class _LockChannel extends Mock implements LockChannelView {}
 
+class _Contact extends Mock implements ContactChannelView {}
+
 final AppLocalizations _l10n = AppLocalizationsEn();
 
 const _item = SystemViewItem(
@@ -61,6 +64,21 @@ DeviceView _lock(String id, String name, {bool? locked, bool online = true}) {
   when(() => device.name).thenReturn(name);
   when(() => device.isOnline).thenReturn(online);
   when(() => device.channels).thenReturn([channel]);
+
+  return device;
+}
+
+DeviceView _door(String id, String name, {required bool open}) {
+  final device = _Lock();
+  final contact = _Contact();
+
+  when(() => contact.hasDetected).thenReturn(true);
+  when(() => contact.detected).thenReturn(open);
+  when(() => device.id).thenReturn(id);
+  when(() => device.name).thenReturn(name);
+  when(() => device.isOnline).thenReturn(true);
+  when(() => device.category).thenReturn(DevicesModuleDeviceCategory.door);
+  when(() => device.channels).thenReturn([contact]);
 
   return device;
 }
@@ -290,6 +308,55 @@ void main() {
     expect(find.text('Front door lock'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the alarm card says how many entry points are open', (
+    tester,
+  ) async {
+    final doors = [
+      _door('d1', 'Front door', open: true),
+      _door('d2', 'Back door', open: false),
+    ];
+    when(
+      () => devices.getDevicesByCategory(DevicesModuleDeviceCategory.door),
+    ).thenReturn(doors);
+
+    await mount(tester, const Size(800, 480));
+
+    expect(find.text(_l10n.security_ring_points_open(1)), findsOneWidget);
+  });
+
+  for (final size in const [Size(800, 480), Size(480, 800)]) {
+    testWidgets(
+      'many house modes scroll at ${size.width.toInt()}x${size.height.toInt()} and keep their height',
+      (tester) async {
+        final modes = [
+          for (var i = 0; i < 24; i++)
+            _scene('s$i', 'Mode $i', ScenesModuleDataSceneCategory.home),
+        ];
+        when(() => scenes.triggerableScenes).thenReturn(modes);
+
+        await mount(tester, size);
+
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getSize(find.bySemanticsLabel('Mode 0')).height,
+          greaterThanOrEqualTo(SecurityMetrics.houseModeMinFor(ScreenService.sizeClassFor(size.shortestSide))),
+        );
+
+        final grid = find.ancestor(
+          of: find.bySemanticsLabel('Mode 0'),
+          matching: find.byType(SingleChildScrollView),
+        );
+        expect(grid, findsOneWidget);
+
+        await tester.drag(grid, const Offset(0, -2000));
+        await tester.pump();
+
+        expect(find.bySemanticsLabel('Mode 23'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final size in const [
     Size(208, 400),

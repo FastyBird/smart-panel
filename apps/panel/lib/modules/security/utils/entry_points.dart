@@ -110,7 +110,8 @@ EntryPointsSummary buildEntryPointsSummary(
 	int unknownCount = 0;
 
 	for (final ep in all) {
-		if (ep.isOpen == null) {
+		// An offline contact cannot confirm its last reading.
+		if (!ep.isOnline || ep.isOpen == null) {
 			unknownCount++;
 		} else if (ep.isOpen!) {
 			openCount++;
@@ -119,7 +120,7 @@ EntryPointsSummary buildEntryPointsSummary(
 		}
 	}
 
-	final openItems = all.where((ep) => ep.isOpen == true).toList();
+	final openItems = all.where((ep) => ep.isOnline && ep.isOpen == true).toList();
 	sortEntryPoints(openItems);
 
 	final limited = openItems.length > maxOpen

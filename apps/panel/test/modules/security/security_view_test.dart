@@ -184,6 +184,62 @@ void main() {
 		});
 	});
 
+	group('SecurityAlarmLook from the reported status', () {
+		test('a critical status with no alert in the list turns the ring danger', () {
+			const status = SecurityStatusModel(
+				armedState: ArmedState.armedHome,
+				alarmState: AlarmState.idle,
+				highestSeverity: Severity.info,
+				activeAlertsCount: 0,
+				hasCriticalAlert: true,
+				activeAlerts: [],
+			);
+			final look = SecurityAlarmLook.of(status, _l10n);
+
+			expect(look.tone, AppStatus.danger);
+			expect(look.style, SecurityRingStyle.outlined);
+			expect(look.label, 'Armed home');
+			expect(look.detail, _l10n.security_overlay_default_title);
+		});
+
+		test('the highest severity counts when the list has none of it', () {
+			const status = SecurityStatusModel(
+				armedState: ArmedState.disarmed,
+				highestSeverity: Severity.warning,
+				activeAlertsCount: 0,
+				hasCriticalAlert: false,
+				activeAlerts: [],
+			);
+
+			expect(SecurityAlarmLook.of(status, _l10n).tone, AppStatus.warning);
+		});
+	});
+
+	group('buildEntryPointsSummary', () {
+		test('an offline contact is unknown, so the points are not all closed', () {
+			final devices = _Devices();
+			final doors = [
+				_door('d1', 'Front door', open: false),
+				_door('d2', 'Back door', open: false, online: false),
+				_door('d3', 'Patio door', open: true, online: false),
+			];
+			when(() => devices.getDevicesByCategory(DevicesModuleDeviceCategory.door)).thenReturn(doors);
+			when(() => devices.getDevicesByCategory(DevicesModuleDeviceCategory.sensor)).thenReturn(const []);
+
+			final summary = buildEntryPointsSummary(devices);
+
+			expect(summary.closedCount, 1);
+			expect(summary.openCount, 0);
+			expect(summary.unknownCount, 2);
+			expect(summary.openItems, isEmpty);
+			expect(summary.allClosed, isFalse);
+			expect(
+				SecurityAlarmLook.of(_status(armed: ArmedState.armedHome), _l10n, entryPoints: summary).detail,
+				isNull,
+			);
+		});
+	});
+
 	group('EntryPointStatus', () {
 		test('maps offline, open, no data, locked and closed', () {
 			expect(
@@ -199,6 +255,17 @@ void main() {
 			expect(
 				EntryPointStatus.of(const EntryPointData(deviceId: 'a', name: 'A', isOpen: false, isLocked: false)),
 				EntryPointStatus.closed,
+			);
+		});
+
+		test('a locked door is Locked before its contact reports', () {
+			expect(
+				EntryPointStatus.of(const EntryPointData(deviceId: 'a', name: 'A', isLocked: true)),
+				EntryPointStatus.locked,
+			);
+			expect(
+				EntryPointStatus.of(const EntryPointData(deviceId: 'a', name: 'A', isLocked: false)),
+				EntryPointStatus.noData,
 			);
 		});
 

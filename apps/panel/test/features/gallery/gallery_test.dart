@@ -10,6 +10,8 @@ import 'package:fastybird_smart_panel/features/gallery/gallery.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery_scope.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery_sections.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart';
+import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_lists.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -156,6 +158,27 @@ void main() {
     }
   });
   }
+
+  testWidgets('the narrow security samples keep their width on a wide canvas', (tester) async {
+    await _pump(tester);
+    await _tap(tester, 'gallery-section-security');
+
+    final view = find.byKey(const ValueKey('gallery-section-view-security'));
+    final scrollable = find.descendant(of: view, matching: find.byType(Scrollable)).first;
+
+    await tester.scrollUntilVisible(find.text('Alarm card: narrow (column)'), 100, scrollable: scrollable);
+    await tester.pumpAndSettle();
+    // The alarm card sample is 180 wide, so it stacks into its column.
+    expect(tester.getSize(find.byType(SecurityAlarmCard).last).width, lessThanOrEqualTo(180));
+
+    await tester.scrollUntilVisible(find.byType(SecurityTabBar).last, 100, scrollable: scrollable);
+    await tester.pumpAndSettle();
+    final bars = find.byType(SecurityTabBar);
+    // The 200 wide bar shows its tabs as icons alone; the full one, labels.
+    expect(tester.getSize(bars.last).width, lessThanOrEqualTo(200));
+    expect(find.descendant(of: bars.last, matching: find.text('Alerts')), findsNothing);
+    expect(find.descendant(of: bars.first, matching: find.text('Alerts')), findsOneWidget);
+  });
 
   testWidgets("a sample's close button never closes the gallery", (tester) async {
     tester.view.physicalSize = const Size(1280, 800);

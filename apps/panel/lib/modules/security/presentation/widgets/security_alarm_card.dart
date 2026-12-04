@@ -200,14 +200,18 @@ class SecurityAlarmLook {
 		};
 
 		// Alerts that do not sound the alarm keep the arming state and take
-		// their severity's colour.
-		if (alert != null && alert.severity != Severity.info) {
+		// their severity's colour. The backend can report a critical or
+		// warning condition with no alert in the list; the ring still shows it,
+		// as the security overlay does.
+		final severity = _severityOf(status, alert);
+
+		if (severity != Severity.info) {
 			return SecurityAlarmLook(
-				tone: alert.severity == Severity.critical ? AppStatus.danger : AppStatus.warning,
+				tone: severity == Severity.critical ? AppStatus.danger : AppStatus.warning,
 				style: status.armedState == null ? SecurityRingStyle.dashed : SecurityRingStyle.outlined,
 				icon: icon,
 				label: label,
-				detail: alertLine,
+				detail: alertLine ?? localizations.security_overlay_default_title,
 			);
 		}
 
@@ -228,6 +232,17 @@ class SecurityAlarmLook {
 			label: label,
 			detail: _pointsLine(entryPoints, localizations),
 		);
+	}
+
+	/// The most severe of the top alert and the status the backend reports.
+	static Severity _severityOf(SecurityStatusModel status, SecurityAlertModel? alert) {
+		var severity = status.hasCriticalAlert ? Severity.critical : status.highestSeverity;
+
+		if (alert != null && alert.severity.rank > severity.rank) {
+			severity = alert.severity;
+		}
+
+		return severity;
 	}
 
 	static SecurityAlertModel? _topAlert(List<SecurityAlertModel> alerts) {

@@ -39,10 +39,15 @@ const List<GalleryEntry> securityEntries = [
 ScreenSizeClass _class(BuildContext context) =>
     GalleryScope.of(context).sizeClass;
 
-/// Samples are at most this wide, so they fit the narrowest canvas.
-Widget _narrow(Widget child, {double width = 360}) => ConstrainedBox(
-  constraints: BoxConstraints(maxWidth: AppSpacings.scale(width)),
-  child: child,
+/// Samples are at most this wide, so they fit the narrowest canvas. The
+/// [Align] loosens the canvas's tight width, so a narrow sample keeps its
+/// width and shows its narrow layout.
+Widget _narrow(Widget child, {double width = 360}) => Align(
+  alignment: AlignmentDirectional.topStart,
+  child: ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: AppSpacings.scale(width)),
+    child: child,
+  ),
 );
 
 Widget _column(List<Widget> children) => Column(

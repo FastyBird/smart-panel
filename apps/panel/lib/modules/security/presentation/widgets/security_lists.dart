@@ -172,8 +172,9 @@ enum EntryPointStatus {
 	static EntryPointStatus of(EntryPointData point) {
 		if (!point.isOnline) return EntryPointStatus.offline;
 		if (point.isOpen == true) return EntryPointStatus.open;
-		if (point.isOpen == null) return EntryPointStatus.noData;
+		// A locked door is shut even before its contact reports.
 		if (point.isLocked == true) return EntryPointStatus.locked;
+		if (point.isOpen == null) return EntryPointStatus.noData;
 
 		return EntryPointStatus.closed;
 	}

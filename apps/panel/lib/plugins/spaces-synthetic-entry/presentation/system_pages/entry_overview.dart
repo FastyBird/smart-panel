@@ -25,6 +25,7 @@ import 'package:fastybird_smart_panel/modules/security/presentation/security_scr
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_lists.dart';
 import 'package:fastybird_smart_panel/modules/security/services/security_overlay_controller.dart';
+import 'package:fastybird_smart_panel/modules/security/utils/entry_points.dart';
 
 double _s(double value) => AppSpacings.scale(value);
 
@@ -222,7 +223,11 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
         MediaQuery.orientationOf(context) == Orientation.landscape;
     final pad = _s(SecurityMetrics.padFor(sizeClass));
 
-    final look = SecurityAlarmLook.of(controller.status, localizations);
+    final look = SecurityAlarmLook.of(
+      controller.status,
+      localizations,
+      entryPoints: buildEntryPointsSummary(devicesService),
+    );
     final locks =
         devicesService.getDevicesByCategory(DevicesModuleDeviceCategory.lock);
     final cameras =
@@ -392,7 +397,15 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
                       spacing: pad,
                       children: [
                         alarmCard,
-                        if (!compact) houseModes(landscape: false),
+                        if (!compact)
+                          // Many house modes scroll instead of pushing the
+                          // locks off the page.
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: constraints.maxHeight * 0.4,
+                            ),
+                            child: houseModes(landscape: false),
+                          ),
                         Expanded(child: devices()),
                       ],
                     );
@@ -559,7 +572,8 @@ class _HouseModeGrid extends StatelessWidget {
   final String? triggeringSceneId;
   final int columns;
 
-  /// Rows share the height given; otherwise each row is the minimum high.
+  /// Rows share the height given when each keeps its minimum; otherwise
+  /// each row is the minimum high, and the grid scrolls when it is bounded.
   final bool stretch;
 
   /// The icon over the label (landscape); beside it otherwise.
@@ -610,39 +624,66 @@ class _HouseModeGrid extends StatelessWidget {
     final gap = _s(SecurityMetrics.listGapFor(sizeClass));
     final minHeight = _s(SecurityMetrics.houseModeMinFor(sizeClass));
 
-    final rows = <Widget>[];
+    final rowCells = <Widget>[];
 
     for (var i = 0; i < buttons.length; i += columns) {
       final row = buttons.sublist(i, math.min(buttons.length, i + columns));
 
-      final cells = Row(
+      rowCells.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: gap,
+          children: [
+            for (final button in row) Expanded(child: button),
+            for (var j = row.length; j < columns; j++)
+              const Expanded(child: SizedBox.shrink()),
+          ],
+        ),
+      );
+    }
+
+    // Every row at its minimum height, scrolling when they do not fit.
+    Widget fixedRows({required bool scroll}) {
+      final column = Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: gap,
         children: [
-          for (final button in row) Expanded(child: button),
-          for (var j = row.length; j < columns; j++)
-            const Expanded(child: SizedBox.shrink()),
+          for (final cells in rowCells)
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: minHeight),
+              child: IntrinsicHeight(child: cells),
+            ),
         ],
       );
 
-      rows.add(
-        stretch
-            ? Expanded(child: cells)
-            : ConstrainedBox(
-                constraints: BoxConstraints(minHeight: minHeight),
-                child: IntrinsicHeight(child: cells),
-              ),
-      );
+      return scroll
+          ? SingleChildScrollView(padding: EdgeInsets.zero, child: column)
+          : column;
     }
+
+    final needed = rowCells.length * minHeight + (rowCells.length - 1) * gap;
 
     return Semantics(
       container: true,
       label: localizations.entry_house_modes,
-      child: Column(
-        mainAxisSize: stretch ? MainAxisSize.max : MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: gap,
-        children: rows,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final bounded = constraints.hasBoundedHeight;
+
+          // The rows share the height given while each keeps its minimum.
+          if (stretch && bounded && needed <= constraints.maxHeight) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: gap,
+              children: [
+                for (final cells in rowCells) Expanded(child: cells),
+              ],
+            );
+          }
+
+          return fixedRows(scroll: bounded);
+        },
       ),
     );
   }
