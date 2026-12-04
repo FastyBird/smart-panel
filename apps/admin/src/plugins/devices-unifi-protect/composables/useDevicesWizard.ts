@@ -44,6 +44,8 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	const previewsReady = ref(false);
 	const loadFailed = ref(false);
 	const loadError = ref<unknown>(null);
+	// A failed spaces fetch only removes the rooms from the selects; the rest of the wizard keeps working.
+	const spacesUnavailable = ref(false);
 	const previewStates = ref<Record<string, IProtectPreviewState>>({});
 	const results = ref<IWizardResult[]>([]);
 	const sessionGeneration = ref(0);
@@ -62,17 +64,22 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			['asc', 'asc']
 		);
 
-		const rooms: IProtectRoom[] = spacesStore
-			.findAll()
-			.filter((space) => space.type === SpaceType.ROOM)
-			.map((space) => ({ id: space.id, name: space.name }));
+		const rooms: IProtectRoom[] = spacesUnavailable.value
+			? []
+			: spacesStore
+					.findAll()
+					.filter((space) => space.type === SpaceType.ROOM)
+					.map((space) => ({ id: space.id, name: space.name }));
 
 		return ordered.map((device) => {
 			const panelDevice = device.adoptedDeviceId ? devicesStore.findById(device.adoptedDeviceId) : null;
 			const currentSpace = panelDevice?.roomId ? spacesStore.findById(panelDevice.roomId) : null;
 			const currentRoom = currentSpace ? { id: currentSpace.id, name: currentSpace.name } : null;
 
-			return buildProtectRow(t, device, stateOf(device), panelDevice?.name ?? null, rooms, currentRoom);
+			// A hidden device's placement is locked, so it is offered no rooms to move to.
+			const offeredRooms = panelDevice?.hidden === true ? [] : rooms;
+
+			return buildProtectRow(t, device, stateOf(device), panelDevice?.name ?? null, offeredRooms, currentRoom);
 		});
 	});
 
@@ -151,7 +158,14 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		try {
 			await devicesStore.fetch();
 			signal.throwIfAborted();
-			await spacesStore.fetch();
+			try {
+				await spacesStore.fetch();
+				spacesUnavailable.value = false;
+			} catch {
+				signal.throwIfAborted();
+				spacesUnavailable.value = true;
+			}
+
 			signal.throwIfAborted();
 			const devices = await inventory.fetch(signal);
 			const states = await previewAll(

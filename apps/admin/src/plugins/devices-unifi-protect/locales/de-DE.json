@@ -283,7 +283,7 @@
 		"failures": {
 			"unavailable": "Die Konsole ist nicht verbunden.",
 			"device_not_found": "Das Gerät ist nicht mehr auf der Konsole.",
-			"invalid_space": "Der gewählte Raum existiert nicht mehr oder ist kein Raum.",
+			"invalid_space": "Der gewählte Raum ist nicht verfügbar. Starten Sie den Assistenten neu, um einen anderen Raum zu wählen.",
 			"unsupported_mapping": "Das Gerät hat keine unterstützte Zuordnung.",
 			"not_ready": "Das zugeordnete Gerät besteht die Prüfung nicht.",
 			"persistence_failed": "Das Gerät konnte nicht gespeichert werden.",

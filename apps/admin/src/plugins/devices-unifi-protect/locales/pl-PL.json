@@ -264,10 +264,10 @@
 		"options": {
 			"streamEnabled": "Włącz strumienie na konsoli",
 			"streamUnchanged": "Wyłączone: strumienie już włączone na konsoli pozostają bez zmian.",
-			"space": "Przestrzeń",
-			"spaceNone": "Brak przestrzeni",
-			"spaceKeep": "Zachowaj obecną przestrzeń ({space})",
-			"spaceKeepNone": "Zachowaj obecną przestrzeń (brak)",
+			"space": "Pokój",
+			"spaceNone": "Brak pokoju",
+			"spaceKeep": "Zachowaj obecny pokój ({space})",
+			"spaceKeepNone": "Zachowaj obecny pokój (brak)",
 			"streamQuality": "Jakość"
 		},
 		"streamOutcomes": {
@@ -283,7 +283,7 @@
 		"failures": {
 			"unavailable": "Konsola nie jest połączona.",
 			"device_not_found": "Urządzenia nie ma już na konsoli.",
-			"invalid_space": "Wybrana przestrzeń już nie istnieje lub nie jest pomieszczeniem.",
+			"invalid_space": "Wybrany pokój jest niedostępny. Uruchom kreator ponownie, aby wybrać inny pokój.",
 			"unsupported_mapping": "Urządzenie nie ma obsługiwanego mapowania.",
 			"not_ready": "Zmapowane urządzenie nie przechodzi walidacji.",
 			"persistence_failed": "Nie udało się zapisać urządzenia.",

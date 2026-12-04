@@ -264,10 +264,10 @@
 		"options": {
 			"streamEnabled": "Povoliť streamy na konzole",
 			"streamUnchanged": "Vypnuté: streamy, ktoré sú už na konzole povolené, zostanú bez zmeny.",
-			"space": "Priestor",
-			"spaceNone": "Bez priestoru",
-			"spaceKeep": "Ponechať súčasný priestor ({space})",
-			"spaceKeepNone": "Ponechať súčasný priestor (žiadny)",
+			"space": "Miestnosť",
+			"spaceNone": "Bez miestnosti",
+			"spaceKeep": "Ponechať súčasnú miestnosť ({space})",
+			"spaceKeepNone": "Ponechať súčasnú miestnosť (žiadna)",
 			"streamQuality": "Kvalita"
 		},
 		"streamOutcomes": {
@@ -283,7 +283,7 @@
 		"failures": {
 			"unavailable": "Konzola nie je pripojená.",
 			"device_not_found": "Zariadenie už na konzole nie je.",
-			"invalid_space": "Vybraný priestor už neexistuje alebo to nie je miestnosť.",
+			"invalid_space": "Vybraná miestnosť nie je k dispozícii. Spustite sprievodcu znova a vyberte inú miestnosť.",
 			"unsupported_mapping": "Zariadenie nemá podporované mapovanie.",
 			"not_ready": "Namapované zariadenie neprešlo kontrolou.",
 			"persistence_failed": "Zariadenie sa nepodarilo uložiť.",
