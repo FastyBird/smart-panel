@@ -83,6 +83,16 @@ DeviceView _door(String id, String name, {required bool open}) {
   return device;
 }
 
+DeviceView _camera(String id, {required bool online}) {
+  final device = _Lock();
+
+  when(() => device.id).thenReturn(id);
+  when(() => device.name).thenReturn(id);
+  when(() => device.isOnline).thenReturn(online);
+
+  return device;
+}
+
 SceneView _scene(String id, String name, ScenesModuleDataSceneCategory category) {
   final scene = _Scene();
 
@@ -307,6 +317,56 @@ void main() {
 
     expect(find.text('Front door lock'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('marks only the scene that ran when two share a category', (
+    tester,
+  ) async {
+    final modes = [
+      _scene('s-away', 'Leaving', ScenesModuleDataSceneCategory.away),
+      _scene('s-away-2', 'Holiday', ScenesModuleDataSceneCategory.away),
+    ];
+    when(() => scenes.triggerableScenes).thenReturn(modes);
+    when(
+      () => intents.activateScene(
+        's-away',
+        localizations: any(named: 'localizations'),
+      ),
+    ).thenAnswer((_) async => IntentResult.success(IntentType.activateScene));
+
+    await mount(tester, const Size(800, 480));
+
+    await tester.tap(find.text('Leaving'));
+    await tester.pump();
+    await tester.pump();
+
+    bool selected(String label) => tester
+        .getSemantics(find.bySemanticsLabel(label))
+        .flagsCollection
+        .isSelected
+        .toBoolOrNull() == true;
+
+    expect(selected('Leaving'), isTrue);
+    expect(selected('Holiday'), isFalse);
+
+    // Let the toast time out.
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('counts only online cameras as active', (tester) async {
+    final cameras = [
+      _camera('c1', online: true),
+      _camera('c2', online: false),
+    ];
+    when(
+      () => devices.getDevicesByCategory(DevicesModuleDeviceCategory.camera),
+    ).thenReturn(cameras);
+
+    await mount(tester, const Size(800, 480));
+
+    expect(find.text(_l10n.entry_cameras_status_active(1)), findsOneWidget);
+    expect(find.text(_l10n.entry_cameras_status_active(2)), findsNothing);
   });
 
   testWidgets('the alarm card says how many entry points are open', (

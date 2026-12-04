@@ -215,6 +215,68 @@ void main() {
 		});
 	});
 
+	group('SecurityAlarmLook during the entry delay', () {
+		test('a critical condition keeps the ring danger, with the entry delay label', () {
+			final look = SecurityAlarmLook.of(
+				_status(armed: ArmedState.armedAway, alarm: AlarmState.pending, alerts: [_alert('a')]),
+				_l10n,
+			);
+
+			expect(look.tone, AppStatus.danger);
+			expect(look.label, _l10n.security_ring_entry_delay);
+		});
+
+		test('otherwise the ring is warning', () {
+			final look = SecurityAlarmLook.of(
+				_status(
+					armed: ArmedState.armedAway,
+					alarm: AlarmState.pending,
+					alerts: [_alert('w', severity: Severity.warning)],
+				),
+				_l10n,
+			);
+
+			expect(look.tone, AppStatus.warning);
+			expect(look.label, _l10n.security_ring_entry_delay);
+		});
+	});
+
+	testWidgets('an entry point keeps its status word inside a narrow cell with large text', (tester) async {
+		locator.registerSingleton<VisualDensityService>(VisualDensityService(pixelRatio: 2));
+		locator.registerSingleton<ScreenService>(
+			ScreenService(screenWidth: 1600, screenHeight: 960, pixelRatio: 2),
+			dispose: (s) => s.dispose(),
+		);
+		addTearDown(locator.reset);
+
+		await tester.pumpWidget(
+			MaterialApp(
+				theme: AppTheme.lightTheme,
+				localizationsDelegates: AppLocalizations.localizationsDelegates,
+				supportedLocales: AppLocalizations.supportedLocales,
+				home: MediaQuery(
+					data: const MediaQueryData(textScaler: TextScaler.linear(3)),
+					child: Scaffold(
+						body: Align(
+							alignment: Alignment.topLeft,
+							child: SizedBox(
+								width: 150,
+								child: EntryPointButton(
+									point: const EntryPointData(deviceId: 'a', name: 'Front door'),
+									sizeClass: ScreenSizeClass.regular,
+									onTap: () {},
+								),
+							),
+						),
+					),
+				),
+			),
+		);
+
+		expect(tester.takeException(), isNull);
+		expect(find.text(_l10n.security_point_no_data), findsOneWidget);
+	});
+
 	group('buildEntryPointsSummary', () {
 		test('an offline contact is unknown, so the points are not all closed', () {
 			final devices = _Devices();

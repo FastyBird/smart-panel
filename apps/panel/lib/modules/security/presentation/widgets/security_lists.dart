@@ -172,7 +172,9 @@ enum EntryPointStatus {
 	static EntryPointStatus of(EntryPointData point) {
 		if (!point.isOnline) return EntryPointStatus.offline;
 		if (point.isOpen == true) return EntryPointStatus.open;
-		// A locked door is shut even before its contact reports.
+		// A reported open state wins above (a lock can be locked while its
+		// door stands open); otherwise the lock state shows while the contact
+		// has not reported yet.
 		if (point.isLocked == true) return EntryPointStatus.locked;
 		if (point.isOpen == null) return EntryPointStatus.noData;
 
@@ -344,13 +346,18 @@ class EntryPointButton extends StatelessWidget {
 											),
 										),
 										if (resolvedClass != ScreenSizeClass.compact)
-											Text(
+											// The name keeps at least as much room as the status word.
+											Flexible(
+												child: Text(
 												label,
+												maxLines: 1,
+												overflow: TextOverflow.ellipsis,
 												style: TextStyle(
 													fontSize: _s(SecurityMetrics.itemDetail),
 													fontWeight: FontWeight.w500,
 													color: palette.text,
 												),
+											),
 											),
 									],
 								),

@@ -159,6 +159,7 @@ class SecurityAlarmLook {
 	}) {
 		final alert = _topAlert(status.activeAlerts);
 		final alertLine = alert == null ? null : securityAlertTypeTitle(alert.type, localizations);
+		final severity = _severityOf(status, alert);
 
 		switch (status.alarmState) {
 			case AlarmState.triggered:
@@ -171,8 +172,9 @@ class SecurityAlarmLook {
 					pulse: true,
 				);
 			case AlarmState.pending:
+				// A critical condition during the entry delay keeps its colour.
 				return SecurityAlarmLook(
-					tone: AppStatus.warning,
+					tone: severity == Severity.critical ? AppStatus.danger : AppStatus.warning,
 					style: SecurityRingStyle.outlined,
 					icon: MdiIcons.timerSandComplete,
 					label: localizations.security_ring_entry_delay,
@@ -203,8 +205,6 @@ class SecurityAlarmLook {
 		// their severity's colour. The backend can report a critical or
 		// warning condition with no alert in the list; the ring still shows it,
 		// as the security overlay does.
-		final severity = _severityOf(status, alert);
-
 		if (severity != Severity.info) {
 			return SecurityAlarmLook(
 				tone: severity == Severity.critical ? AppStatus.danger : AppStatus.warning,

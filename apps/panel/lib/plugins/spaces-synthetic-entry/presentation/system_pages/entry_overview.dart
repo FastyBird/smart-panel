@@ -112,8 +112,8 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
 
   String? _triggeringSceneId;
 
-  /// The house mode last run from this panel; none until one runs.
-  ScenesModuleDataSceneCategory? _activeHouseMode;
+  /// The house-mode scene last run from this panel; none until one runs.
+  String? _activeSceneId;
 
   @override
   void initState() {
@@ -152,7 +152,7 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
 
       setState(() {
         _triggeringSceneId = null;
-        if (result.isSuccess) _activeHouseMode = scene.category;
+        if (result.isSuccess) _activeSceneId = scene.id;
       });
 
       if (result.isSuccess) {
@@ -241,7 +241,7 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
 
     Widget houseModes({required bool landscape}) => _HouseModeGrid(
           scenes: scenes,
-          activeHouseMode: _activeHouseMode,
+          activeSceneId: _activeSceneId,
           triggeringSceneId: _triggeringSceneId,
           columns: landscape ? 2 : 4,
           stretch: landscape,
@@ -253,6 +253,7 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
     Widget devices() => _EntryDevices(
           locks: locks,
           camerasCount: cameras.length,
+          camerasOnline: cameras.where((camera) => camera.isOnline).length,
           sizeClass: sizeClass,
           onOpen: _openDevice,
         );
@@ -312,7 +313,7 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
                         titleIcon: MdiIcons.homeSwitch,
                         content: _HouseModeGrid(
                           scenes: scenes,
-                          activeHouseMode: _activeHouseMode,
+                          activeSceneId: _activeSceneId,
                           triggeringSceneId: _triggeringSceneId,
                           columns: 2,
                           stretch: false,
@@ -339,22 +340,27 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
                         title: localizations.entry_locks,
                         titleIcon: MdiIcons.lock,
                         content: Consumer<DevicesService>(
-                          builder: (context, service, _) => _EntryDevices(
-                            locks: service.getDevicesByCategory(
-                              DevicesModuleDeviceCategory.lock,
-                            ),
-                            camerasCount: service
-                                .getDevicesByCategory(
-                                  DevicesModuleDeviceCategory.camera,
-                                )
-                                .length,
-                            sizeClass: sizeClass,
-                            scroll: false,
-                            onOpen: (deviceId) {
-                              Navigator.of(context).pop();
-                              _openDevice(deviceId);
-                            },
-                          ),
+                          builder: (context, service, _) {
+                            final sheetCameras = service.getDevicesByCategory(
+                              DevicesModuleDeviceCategory.camera,
+                            );
+
+                            return _EntryDevices(
+                              locks: service.getDevicesByCategory(
+                                DevicesModuleDeviceCategory.lock,
+                              ),
+                              camerasCount: sheetCameras.length,
+                              camerasOnline: sheetCameras
+                                  .where((camera) => camera.isOnline)
+                                  .length,
+                              sizeClass: sizeClass,
+                              scroll: false,
+                              onOpen: (deviceId) {
+                                Navigator.of(context).pop();
+                                _openDevice(deviceId);
+                              },
+                            );
+                          },
                         ),
                       ),
                     ),
@@ -475,6 +481,7 @@ class _EntryDevices extends StatelessWidget {
   const _EntryDevices({
     required this.locks,
     required this.camerasCount,
+    required this.camerasOnline,
     required this.sizeClass,
     required this.onOpen,
     this.scroll = true,
@@ -482,6 +489,9 @@ class _EntryDevices extends StatelessWidget {
 
   final List<DeviceView> locks;
   final int camerasCount;
+
+  /// Only cameras that report count as active.
+  final int camerasOnline;
   final ScreenSizeClass sizeClass;
   final ValueChanged<String> onOpen;
 
@@ -528,7 +538,7 @@ class _EntryDevices extends StatelessWidget {
           icon: MdiIcons.cctv,
           iconColor: theme.neutrals.textSecondary,
           label: localizations.entry_cameras,
-          detail: localizations.entry_cameras_status_active(camerasCount),
+          detail: localizations.entry_cameras_status_active(camerasOnline),
           minHeight: SecurityMetrics.lockRowFor(sizeClass),
         ),
     ];
@@ -558,7 +568,7 @@ class _EntryDevices extends StatelessWidget {
 class _HouseModeGrid extends StatelessWidget {
   const _HouseModeGrid({
     required this.scenes,
-    required this.activeHouseMode,
+    required this.activeSceneId,
     required this.triggeringSceneId,
     required this.columns,
     required this.stretch,
@@ -568,7 +578,7 @@ class _HouseModeGrid extends StatelessWidget {
   });
 
   final List<SceneView> scenes;
-  final ScenesModuleDataSceneCategory? activeHouseMode;
+  final String? activeSceneId;
   final String? triggeringSceneId;
   final int columns;
 
@@ -610,8 +620,7 @@ class _HouseModeGrid extends StatelessWidget {
               _HouseModeButton(
                 icon: scene.iconData,
                 label: scene.name,
-                selected: activeHouseMode != null &&
-                    activeHouseMode == scene.category,
+                selected: activeSceneId == scene.id,
                 busy: triggeringSceneId == scene.id,
                 placeholder: false,
                 vertical: vertical,
