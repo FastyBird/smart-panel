@@ -1498,6 +1498,8 @@ void main() {
       double? secondStep,
       double? stepOrigin,
       double? secondStepOrigin,
+      double? thumbMax,
+      double? secondMin,
       bool showButtons = true,
     }) => CircularControlDial(
       value: value,
@@ -1505,6 +1507,8 @@ void main() {
       secondStep: secondStep,
       stepOrigin: stepOrigin,
       secondStepOrigin: secondStepOrigin,
+      thumbMaxValue: thumbMax,
+      secondMinValue: secondMin,
       currentValue: 21.4,
       minValue: min,
       maxValue: max,
@@ -1802,6 +1806,46 @@ void main() {
       await tester.pump();
       expect(cool, [20.5]);
       expect(heat, isEmpty);
+    });
+
+    testWidgets('two thumbs: each thumb stays inside its own bounds', (tester) async {
+      final heat = <double>[];
+      final cool = <double>[];
+      await _pump(
+        tester,
+        dial(value: 15, second: 29, step: 1, thumbMax: 25, secondMin: 15, onChanged: heat.add, onSecondChanged: cool.add),
+      );
+
+      // One arc from 10 to 30, but heating ends at 25.
+      final gesture = await tester.startGesture(onArc(tester, 15));
+      await gesture.moveTo(onArc(tester, 20));
+      await tester.pump();
+      await gesture.moveTo(onArc(tester, 28));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(heat, [25]);
+      expect(cool, isEmpty);
+    });
+
+    testWidgets('two thumbs: a thumb held by the other stays on its own grid', (tester) async {
+      final heat = <double>[];
+      final cool = <double>[];
+      await _pump(
+        tester,
+        dial(value: 18, second: 20.5, step: 1, secondStep: 0.5, onChanged: heat.add, onSecondChanged: cool.add),
+      );
+
+      // Heat on whole degrees stops at 20 under cool at 20.5, not on 20.5.
+      final gesture = await tester.startGesture(onArc(tester, 18));
+      await gesture.moveTo(onArc(tester, 19));
+      await tester.pump();
+      await gesture.moveTo(onArc(tester, 23));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(heat, [20]);
+      expect(cool, isEmpty);
     });
 
     testWidgets('two thumbs: each thumb snaps from its own grid origin', (tester) async {

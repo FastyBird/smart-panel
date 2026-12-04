@@ -154,6 +154,15 @@ class CircularControlDial extends StatefulWidget {
   /// Where the cool thumb's step grid starts; defaults to [stepOrigin].
   final double? secondStepOrigin;
 
+  /// The heat (or only) thumb's own bounds inside the arc, when they are
+  /// narrower than [minValue] to [maxValue] (one arc over two branches).
+  final double? thumbMinValue;
+  final double? thumbMaxValue;
+
+  /// The cool thumb's own bounds inside the arc.
+  final double? secondMinValue;
+  final double? secondMaxValue;
+
   /// Size of the dial (logical px)
   final double size;
 
@@ -234,6 +243,10 @@ class CircularControlDial extends StatefulWidget {
     this.secondStep,
     this.stepOrigin,
     this.secondStepOrigin,
+    this.thumbMinValue,
+    this.thumbMaxValue,
+    this.secondMinValue,
+    this.secondMaxValue,
     this.onSecondChanged,
     this.state = ControlState.idle,
     this.sizeClass,
@@ -418,12 +431,51 @@ class _CircularControlDialState extends State<CircularControlDial> {
     return thumb == 1 && _twoThumbs ? widget.secondStepOrigin ?? first : first;
   }
 
+  /// [thumb]'s own lowest value: its bounds, inside the arc.
+  double _lo(int thumb) {
+    final own = thumb == 1 && _twoThumbs
+        ? widget.secondMinValue
+        : widget.thumbMinValue;
+
+    return own == null || own < widget.minValue || own >= widget.maxValue
+        ? widget.minValue
+        : own;
+  }
+
+  /// [thumb]'s own highest value: its bounds, inside the arc.
+  double _hi(int thumb) {
+    final own = thumb == 1 && _twoThumbs
+        ? widget.secondMaxValue
+        : widget.thumbMaxValue;
+    final lo = _lo(thumb);
+
+    return own == null || own > widget.maxValue || own <= lo
+        ? widget.maxValue
+        : own;
+  }
+
   double _snap(double value, int thumb) {
     final step = _stepOf(thumb);
     final origin = _originOf(thumb);
     final snapped = origin + ((value - origin) / step).round() * step;
 
-    return snapped.clamp(widget.minValue, widget.maxValue).toDouble();
+    return snapped.clamp(_lo(thumb), _hi(thumb)).toDouble();
+  }
+
+  /// The highest point of [thumb]'s grid at or under [value].
+  double _gridFloor(int thumb, double value) {
+    final step = _stepOf(thumb);
+    final origin = _originOf(thumb);
+
+    return origin + ((value - origin) / step + 1e-9).floor() * step;
+  }
+
+  /// The lowest point of [thumb]'s grid at or over [value].
+  double _gridCeil(int thumb, double value) {
+    final step = _stepOf(thumb);
+    final origin = _originOf(thumb);
+
+    return origin + ((value - origin) / step - 1e-9).ceil() * step;
   }
 
   /// The unsnapped value under [angle]. The ends of the arc and the gap at
@@ -455,15 +507,16 @@ class _CircularControlDialState extends State<CircularControlDial> {
   /// and the gap at the foot give the exact minimum and maximum, even off
   /// the grid.
   double _angleToValue(double angle, int thumb) {
+    final lo = _lo(thumb);
+    final hi = _hi(thumb);
     final raw = _rawValueAt(angle);
-    if (raw == widget.minValue || raw == widget.maxValue) return raw;
+    if (raw <= lo) return lo;
+    if (raw >= hi) return hi;
     final snapped = _snap(raw, thumb);
 
     // An off-grid maximum is reachable: it wins when it is nearer than the
     // last step.
-    return (widget.maxValue - raw).abs() < (snapped - raw).abs()
-        ? widget.maxValue
-        : snapped;
+    return (hi - raw).abs() < (snapped - raw).abs() ? hi : snapped;
   }
 
   bool _isPointerOnTrack(Offset localPosition) {
@@ -518,13 +571,17 @@ class _CircularControlDialState extends State<CircularControlDial> {
     return null;
   }
 
-  /// Sets [thumb]'s value, kept on its side of the other thumb.
+  /// Sets [thumb]'s value, inside its bounds and on its side of the other
+  /// thumb.
   void _setThumbValue(int thumb, double value) {
+    final bounded = value
+        .clamp(_thumbMin(thumb), _thumbMax(thumb))
+        .toDouble();
     setState(() {
       if (thumb == 1 && _twoThumbs) {
-        _secondValue = math.max(value, _value);
+        _secondValue = bounded;
       } else {
-        _value = _twoThumbs ? math.min(value, _secondValue!) : value;
+        _value = bounded;
       }
     });
   }
@@ -596,13 +653,33 @@ class _CircularControlDialState extends State<CircularControlDial> {
   double _thumbValue(int thumb) =>
       thumb == 1 && _twoThumbs ? _secondValue! : _value;
 
-  /// With two thumbs, heat never passes cool and cool never drops under
-  /// heat.
-  double _thumbMin(int thumb) =>
-      thumb == 1 && _twoThumbs ? _value : widget.minValue;
+  /// [thumb]'s lowest value: its own bounds and, for cool, the first point
+  /// of its grid at or over heat, so a thumb held by the other stays on its
+  /// grid. A value the parent gave off the grid is kept.
+  double _thumbMin(int thumb) {
+    final lo = _lo(thumb);
+    if (thumb == 0 || !_twoThumbs) return lo;
+    final held = math.min(
+      _gridCeil(1, _value),
+      math.max(_secondValue!, _value),
+    );
 
-  double _thumbMax(int thumb) =>
-      thumb == 0 && _twoThumbs ? _secondValue! : widget.maxValue;
+    return math.min(math.max(lo, held), _hi(1));
+  }
+
+  /// [thumb]'s highest value: its own bounds and, for heat with two thumbs,
+  /// the last point of its grid at or under cool.
+  double _thumbMax(int thumb) {
+    final hi = _hi(thumb);
+    final lo = _thumbMin(thumb);
+    if (thumb == 1 || !_twoThumbs) return math.max(hi, lo);
+    final held = math.max(
+      _gridFloor(0, _secondValue!),
+      math.min(_value, _secondValue!),
+    );
+
+    return math.max(math.min(hi, held), lo);
+  }
 
   bool _canRaiseThumb(int thumb) =>
       _interactive && _thumbValue(thumb) < _thumbMax(thumb);

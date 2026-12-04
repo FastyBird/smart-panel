@@ -76,8 +76,9 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   final Map<_Branch, Timer> _setpointTimers = {};
 
   /// The property each waiting edit marked pending (device, channel,
-  /// property), cleared if it is never sent.
-  final Map<_Branch, (String, String, String)> _unsentSetpoints = {};
+  /// property) and the generation of that entry, cleared if it is never
+  /// sent and no newer command replaced it.
+  final Map<_Branch, (String, String, String, Object?)> _unsentSetpoints = {};
 
   /// Bumped when an edit is dropped: a new dial lets go of the local value,
   /// so it never shows a target that was not sent.
@@ -160,8 +161,8 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     _setpointTimers.clear();
     // An edit discarded with the page was never sent: nothing may stay
     // pending for it.
-    for (final (deviceId, channelId, propertyId) in _unsentSetpoints.values) {
-      _deviceControlStateService?.clear(deviceId, channelId, propertyId);
+    for (final unsent in _unsentSetpoints.values) {
+      _clearUnsent(unsent);
     }
     _devicesService.removeListener(_onDeviceChanged);
     _deviceControlStateService?.removeListener(_onControlStateChanged);
@@ -510,8 +511,10 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     _isDragging = true;
 
     // Set PENDING state immediately for responsive UI (for dial visual feedback)
-    _deviceControlStateService?.setPending(
-      _device.id,
+    final deviceId = _device.id;
+    final controlState = _deviceControlStateService;
+    controlState?.setPending(
+      deviceId,
       channelId,
       setpointProp.id,
       clampedValue,
@@ -519,13 +522,19 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     setState(() {});
 
     _setpointTimers[branch]?.cancel();
-    final deviceId = _device.id;
-    _unsentSetpoints[branch] = (deviceId, channelId, setpointProp.id);
+    _unsentSetpoints[branch] = (
+      deviceId,
+      channelId,
+      setpointProp.id,
+      controlState?.getState(deviceId, channelId, setpointProp.id)?.generation,
+    );
     _setpointTimers[branch] = Timer(_setpointDebounceDuration, () {
       if (!mounted) return;
-      // Checked again when it is sent: the mode may have changed, or a
-      // failed write may have put the other target back.
+      // Checked again when it is sent: the unit may have gone offline, the
+      // mode may have changed, or a failed write may have put the other
+      // target back.
       if (deviceId != _device.id ||
+          !_device.isOnline ||
           !_branchActive(branch) ||
           !_keepsOrder(branch, clampedValue)) {
         _dropSetpoint(branch);
@@ -570,16 +579,24 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   void _dropSetpoint(_Branch branch, {bool rebuild = true}) {
     _setpointTimers.remove(branch)?.cancel();
     final unsent = _unsentSetpoints.remove(branch);
-    if (unsent != null) {
-      final (deviceId, channelId, propertyId) = unsent;
-      _deviceControlStateService?.clear(deviceId, channelId, propertyId);
-    }
+    if (unsent != null) _clearUnsent(unsent);
     _isDragging = _setpointTimers.isNotEmpty;
     if (!rebuild) {
       _dialReset++;
     } else if (mounted) {
       setState(() => _dialReset++);
     }
+  }
+
+  /// Clears the pending entry an unsent edit made, unless a newer command
+  /// on the same property has replaced it since.
+  void _clearUnsent((String, String, String, Object?) unsent) {
+    final controlState = _deviceControlStateService;
+    if (controlState == null) return;
+    final (deviceId, channelId, propertyId, generation) = unsent;
+    final state = controlState.getState(deviceId, channelId, propertyId);
+    if (state == null || !identical(state.generation, generation)) return;
+    controlState.clear(deviceId, channelId, propertyId);
   }
 
   void _setThermostatLocked(bool value) {

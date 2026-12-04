@@ -323,6 +323,21 @@ class _NativeThermostatDeviceDetailState
     return (steps - steps.round()).abs() < 0.000001;
   }
 
+  /// A branch's bounds are complete: minimum, maximum and a positive step,
+  /// with the maximum above the minimum.
+  bool _qualified(Object? bounds) {
+    final range = _map(bounds);
+    final minimum = _number(range['minimum']);
+    final maximum = _number(range['maximum']);
+    final step = _number(range['step']);
+
+    return minimum != null &&
+        maximum != null &&
+        step != null &&
+        step > 0 &&
+        maximum > minimum;
+  }
+
   /// The requested setpoint of a branch: never a synthetic default or an
   /// observation.
   double? _requested(String branch) =>
@@ -796,10 +811,13 @@ class _NativeThermostatDeviceDetailState
     var maximum = _number(range['maximum']) ?? 30;
     final step = _number(range['step']) ?? 0.5;
     // Each thumb's grid starts at its own branch's minimum, also when the
-    // arc starts lower for the other branch.
+    // arc starts lower for the other branch, and stays inside its own
+    // branch's bounds.
     final origin = minimum;
+    final ownMaximum = maximum;
     double? secondStep;
     double? secondOrigin;
+    double? secondMaximum;
     if (two) {
       // One arc for both thumbs; each thumb steps on its own branch's grid,
       // and its value is put on that grid before it is sent.
@@ -810,7 +828,15 @@ class _NativeThermostatDeviceDetailState
       if (otherMax != null && otherMax > maximum) maximum = otherMax;
       if (otherStep != null && otherStep > 0) secondStep = otherStep;
       secondOrigin = otherMin;
+      secondMaximum = otherMax;
     }
+    // A request needs real bounds: without them the dial shows a fallback
+    // range but stays off, so no edit snaps back unexplained.
+    final qualified =
+        _qualified(capabilities[branch]) &&
+        (!(two || rangeEdits) ||
+            (_qualified(capabilities['heating']) &&
+                _qualified(capabilities['cooling'])));
     final validRange = maximum > minimum && step > 0;
     if (!validRange) {
       minimum = 10;
@@ -859,11 +885,15 @@ class _NativeThermostatDeviceDetailState
         secondStep: validRange ? secondStep : null,
         stepOrigin: validRange ? origin : null,
         secondStepOrigin: validRange ? secondOrigin : null,
+        thumbMinValue: validRange ? origin : null,
+        thumbMaxValue: validRange ? ownMaximum : null,
+        secondMinValue: validRange ? secondOrigin : null,
+        secondMaxValue: validRange ? secondMaximum : null,
         size: size,
         accentType: accent,
         isActive: !off,
         // Never step from a value the panel did not request.
-        enabled: enabled && validRange && requestedValue != null,
+        enabled: enabled && validRange && qualified && requestedValue != null,
         modeLabel: off ? l.thermostat_mode_off : _activityLabel(l, activity),
         displayFormat: DialDisplayFormat.temperature,
         temperatureUnitSymbol: '°C',

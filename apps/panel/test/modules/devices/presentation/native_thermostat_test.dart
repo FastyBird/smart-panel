@@ -617,6 +617,52 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('each Auto thumb keeps to its own branch bounds', (tester) async {
+    await size(tester);
+    serve((_) {
+      final data = autoRange(
+        20,
+        25,
+        coolingBounds: {'minimum': 15.0, 'maximum': 30.0, 'step': 0.5},
+      );
+      (data['capabilities'] as Map)['heating'] = {
+        'minimum': 10.0,
+        'maximum': 25.0,
+        'step': 0.5,
+      };
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(dialOf(tester).minValue, 10.0);
+    expect(dialOf(tester).maxValue, 30.0);
+    expect(dialOf(tester).thumbMinValue, 10.0);
+    expect(dialOf(tester).thumbMaxValue, 25.0);
+    expect(dialOf(tester).secondMinValue, 15.0);
+    expect(dialOf(tester).secondMaxValue, 30.0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the dial stays off without complete branch bounds', (
+    tester,
+  ) async {
+    await size(tester);
+    serve((_) {
+      final data = snapshot('one', mode: 'heat');
+      data['drift'] = <String>[];
+      // No step: no request could be sent.
+      (data['capabilities'] as Map)['heating'] = {
+        'minimum': 10.0,
+        'maximum': 30.0,
+      };
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(dialOf(tester).enabled, isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('one press moves the cooling thumb one cooling step', (
     tester,
   ) async {

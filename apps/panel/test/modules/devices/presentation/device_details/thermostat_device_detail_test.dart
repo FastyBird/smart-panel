@@ -75,12 +75,13 @@ ThermostatDeviceView _device({
   bool locked = false,
   double heatTarget = 21.5,
   double coolTarget = 25.0,
+  bool online = true,
 }) => ThermostatDeviceView(
   id: id,
   type: 'thermostat',
   category: DevicesModuleDeviceCategory.thermostat,
   name: 'Living room',
-  isOnline: true,
+  isOnline: online,
   channels: [
     DeviceInformationChannelView(
       id: 'info',
@@ -480,6 +481,38 @@ void main() {
     expect(writes, isEmpty);
     final controlState = locator<DeviceControlStateService>();
     expect(controlState.isLocked(_id, 'heater', 'heater-target'), isFalse);
+    await settleCommands(tester);
+  });
+
+  testWidgets('a waiting edit is dropped when the unit goes offline', (
+    tester,
+  ) async {
+    await mount(tester, _device());
+    dial(tester).onChanged!(22.0);
+    await tester.pump();
+    // The unit drops off inside the debounce.
+    current = _device(online: false);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, isEmpty);
+    final controlState = locator<DeviceControlStateService>();
+    expect(controlState.isLocked(_id, 'heater', 'heater-target'), isFalse);
+  });
+
+  testWidgets('a dropped edit leaves a newer command on its property', (
+    tester,
+  ) async {
+    await mount(tester, _device());
+    dial(tester).onChanged!(22.0);
+    await tester.pump();
+    // Another control sends 23 for the same target inside the debounce.
+    final controlState = locator<DeviceControlStateService>();
+    controlState.setPending(_id, 'heater', 'heater-target', 23.0);
+    await tester.tap(mode('Off'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, isEmpty);
+    // The newer command stays pending with its own value.
+    expect(controlState.isLocked(_id, 'heater', 'heater-target'), isTrue);
+    expect(controlState.getDesiredValue(_id, 'heater', 'heater-target'), 23.0);
     await settleCommands(tester);
   });
 
