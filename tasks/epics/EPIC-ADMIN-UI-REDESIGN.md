@@ -54,9 +54,9 @@ I want every admin screen, including the newer ones and every plugin form, to fo
       epic, and the documentation tree in `docs/readme.md`.
 - [x] Phase 2, shell and shared components: wrappers built with unit tests, sidebar regrouped, rail and tablet
       drawer, dark phone app bar, `view-header` on every routed screen, `size="large"` on touch.
-- [ ] Phase 3, reference modules: Devices, Automations, Remote access, MCP, Notifications and the Cameras screens on
+- [x] Phase 3, reference modules: Devices, Automations, Remote access, MCP, Notifications and the Cameras screens on
       their templates; lint errors for these folders.
-- [ ] Phase 4, everything else and plugins: remaining modules on templates, plugin forms on `plugin-form-section`,
+- [x] Phase 4, everything else and plugins: remaining modules on templates, plugin forms on `plugin-form-section`,
       slot contract in the plugin docs, lint errors everywhere.
 - [ ] Every migrated screen keeps the content listed in the inventory, works at 390, 744, 1024, 1440 and 1920 px,
       and in dark mode.
@@ -97,7 +97,7 @@ dark, and updates all six locales.
 | AR-25 | #1682 | 4 | `refactor(admin): move sign-in, system state and onboarding screens onto the standalone template` | AR-4, AR-5 | done (#1780) |
 | AR-26 | #1683 | 4 | `refactor(admin): move configuration and plugin settings onto the slot contract` | AR-3, AR-4, AR-6, AR-8 | done (#1783, #1786, #1787, #1788, #1789, #1790, #1791, #1792, #1793, #1794, #1795, #1797) |
 | AR-27 | #1684 | 4 | `docs(cross): publish the admin slot contract and lint rules for plugin authors` | AR-2, AR-6, AR-26 | done (#1798, #1800, #1801) |
-| AR-28 | #1685 | 4 | `chore(admin): turn the design system lint rules to error everywhere` | AR-9 … AR-26 | open |
+| AR-28 | #1685 | 4 | `chore(admin): turn the design system lint rules to error everywhere` | AR-9 … AR-26 | done (#1804) |
 | AR-29 | #1686 | 4 | Integrated verification on real devices | phases 1–4 merged, UP-11, UP-12 | open |
 | UP-11 | #1187 | 3 | `feat(admin): add camera live view and snapshot components` (UniFi Protect epic) | AR-3, AR-4, AR-7, AR-8 | open |
 | UP-12 | #1188 | 3 | `feat(admin): add UniFi Protect plugin configuration and adoption wizard` (UniFi Protect epic) | AR-4, AR-6, AR-12 | open |

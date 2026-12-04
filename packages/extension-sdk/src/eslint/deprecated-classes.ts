@@ -1,7 +1,7 @@
 /*
  * Classes of the admin's old theme and their design system replacements (docs/admin-ui-design-spec.md, section 3).
- * The admin keeps them working as UnoCSS aliases (apps/admin/uno.theme.ts) until every file is updated; the
- * `no-deprecated-classes` rule reports each use with its replacement.
+ * The admin no longer defines them, so they render nothing; the `no-deprecated-classes` rule reports each use with
+ * its replacement.
  */
 export const DEPRECATED_CLASSES: Record<string, string> = {
 	'bg-brand-primary': 'bg-brand',
