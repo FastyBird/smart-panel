@@ -46,7 +46,7 @@ describe('protect onboarding suggestion', () => {
 		await expect(suggestProtectInOnboarding(() => Promise.resolve(discoveryOf([consoleOf(protect)])))).resolves.toBeNull();
 	});
 
-	it('suggests nothing for a probe that found no console', async () => {
+	it('suggests nothing for an unknown probe on a non-console', async () => {
 		const notConsole = consoleOf(DevicesUnifiProtectPluginProbeProtect.unknown);
 		notConsole.probe = { ...notConsole.probe, status: 'not_console' } as unknown as IProtectDiscoveredConsole['probe'];
 

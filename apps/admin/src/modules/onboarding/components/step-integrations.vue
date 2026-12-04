@@ -331,6 +331,9 @@ const interactions: Record<string, number> = {};
 
 let mounted = true;
 
+// Set while commit() runs, so a late suggestion cannot add a row it would then report as a failed enable.
+let committing = false;
+
 const isPending = (type: string): boolean => type in suggestions;
 
 const isSelected = (integration: { type: string; enabled: boolean }): boolean => integration.enabled || isPending(integration.type);
@@ -412,6 +415,9 @@ const onConfigSaved = async (): Promise<void> => {
 	const type = configDialogPluginType.value;
 
 	await checkPluginConfig(type);
+
+	// A pending (still disabled) row has nothing to discover; enabling it on Next starts discovery.
+	if (!extensionsStore.data[type]?.enabled) return;
 
 	if (!requiresConfiguration(type) || isConfigured(type)) startDiscovery(type);
 	else stopDiscoveryForPlugin(type);
@@ -688,13 +694,13 @@ const loadSuggestion = async (type: string): Promise<void> => {
 
 	const stillDisabled = !extensionsStore.data[type]?.enabled;
 
-	if (suggestion && stillDisabled && mounted && (interactions[type] ?? 0) === seen) {
+	if (suggestion && stillDisabled && mounted && !committing && (interactions[type] ?? 0) === seen) {
 		suggestions[type] = suggestion;
 	}
 };
 
 const loadSuggestions = async (): Promise<void> => {
-	await Promise.all(devicePlugins.value.filter((plugin) => !plugin.enabled).map((plugin) => loadSuggestion(plugin.type)));
+	await Promise.all(devicePlugins.value.filter((plugin) => !plugin.enabled && plugin.canToggleEnabled).map((plugin) => loadSuggestion(plugin.type)));
 };
 
 /**
@@ -702,19 +708,29 @@ const loadSuggestions = async (): Promise<void> => {
  * `onToggle` swallows store errors, so a generic message here is the only feedback for a failed enable.
  */
 const commit = async (): Promise<boolean> => {
-	for (const type of Object.keys(suggestions)) {
-		await onToggle(type, true);
+	committing = true;
 
-		if (extensionsStore.data[type]?.enabled) delete suggestions[type];
+	try {
+		for (const type of Object.keys(suggestions)) {
+			if (!mounted) return false;
+
+			await onToggle(type, true);
+
+			if (extensionsStore.data[type]?.enabled) delete suggestions[type];
+		}
+
+		if (!mounted) return false;
+
+		if (Object.keys(suggestions).length > 0) {
+			flashMessage.error(t('onboardingModule.integrations.enableFailed'));
+
+			return false;
+		}
+
+		return true;
+	} finally {
+		committing = false;
 	}
-
-	if (Object.keys(suggestions).length > 0) {
-		flashMessage.error(t('onboardingModule.integrations.enableFailed'));
-
-		return false;
-	}
-
-	return true;
 };
 
 defineExpose({ commit });

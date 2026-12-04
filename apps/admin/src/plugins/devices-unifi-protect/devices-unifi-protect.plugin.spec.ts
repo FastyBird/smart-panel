@@ -15,6 +15,11 @@ import { protectInventoryStoreKey } from './store/keys';
 const mocks = vi.hoisted(() => ({
 	addPlugin: vi.fn(),
 	addStore: vi.fn(),
+	peek: vi.fn(),
+}));
+
+vi.mock('./store/protect-discovery.store', () => ({
+	registerProtectDiscoveryStore: () => ({ peek: mocks.peek }),
 }));
 
 vi.mock('../../common', async () => {
@@ -66,5 +71,17 @@ describe('DevicesUnifiProtectPlugin', () => {
 		const element = registration.elements.find((item: { type: string }) => item.type === CONFIG_MODULE_PLUGIN_TYPE);
 
 		expect(typeof element.onboarding.suggest).toBe('function');
+	});
+
+	it('reads the cached discovery through the registered onboarding hook', async () => {
+		mocks.peek.mockResolvedValue({ status: 'completed', consoles: [] });
+		DevicesUnifiProtectPlugin.install(app, options());
+
+		const registration = mocks.addPlugin.mock.calls[0]?.[1];
+		const element = registration.elements.find((item: { type: string }) => item.type === CONFIG_MODULE_PLUGIN_TYPE);
+
+		await element.onboarding.suggest();
+
+		expect(mocks.peek).toHaveBeenCalledTimes(1);
 	});
 });

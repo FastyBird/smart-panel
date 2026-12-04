@@ -448,6 +448,102 @@ describe('StepIntegrations.vue', () => {
 			expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(true);
 		});
 
+		it('does not call the hook for a plugin whose switch is locked', async () => {
+			const suggest = vi.fn().mockResolvedValue(REASON);
+			registryWith(suggest);
+
+			const wrapper = await mountSuggested({ canToggleEnabled: false });
+
+			expect(suggest).not.toHaveBeenCalled();
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
+		});
+
+		it('shows no suggestion and no error when the hook throws synchronously', async () => {
+			registryWith(() => {
+				throw new Error('sync boom');
+			});
+
+			const wrapper = await mountSuggested();
+
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
+			expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+			expect(wrapper.text()).not.toContain('sync boom');
+			expect(flashError).not.toHaveBeenCalled();
+		});
+
+		it('discards a suggestion that resolves while commit is in flight, without an enableFailed flash', async () => {
+			const late = deferred();
+			const protectUpdate = deferred();
+			mockGetByName.mockImplementation((requested: string) => {
+				if (requested === DEVICES_UNIFI_PROTECT_PLUGIN_NAME) {
+					return { type: requested, elements: [{ type: 'config', onboarding: { suggest: () => Promise.resolve(REASON) } }] };
+				}
+
+				if (requested === OTHER_PLUGIN_TYPE) {
+					return { type: requested, elements: [{ type: 'config', onboarding: { suggest: () => late.promise } }] };
+				}
+
+				return undefined;
+			});
+			mockExtensionsStore.data = {
+				[OTHER_PLUGIN_TYPE]: buildExtension({ type: OTHER_PLUGIN_TYPE, name: 'Other', enabled: false }),
+				[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]: buildExtension({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, name: 'UniFi Protect', enabled: false }),
+			};
+			mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
+				await protectUpdate.promise;
+				mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
+			});
+
+			const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
+
+			await flushPromises();
+
+			const committing = (wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit();
+
+			await flushPromises();
+
+			late.resolve(REASON);
+			await flushPromises();
+			protectUpdate.resolve(undefined);
+
+			expect(await committing).toBe(true);
+			expect(flashError).not.toHaveBeenCalled();
+			expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
+			expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+		});
+
+		it('stops committing and shows no flash when the step is unmounted during an enable', async () => {
+			const pending = deferred();
+			mockGetByName.mockImplementation((requested: string) => ({
+				type: requested,
+				elements: [{ type: 'config', onboarding: { suggest: () => Promise.resolve(REASON) } }],
+			}));
+			mockExtensionsStore.data = {
+				[OTHER_PLUGIN_TYPE]: buildExtension({ type: OTHER_PLUGIN_TYPE, name: 'Other', enabled: false }),
+				[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]: buildExtension({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, name: 'UniFi Protect', enabled: false }),
+			};
+			mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
+				await pending.promise;
+				mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
+			});
+
+			const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
+
+			await flushPromises();
+
+			const committing = (wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit();
+
+			await flushPromises();
+			expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
+
+			wrapper.unmount();
+			pending.resolve(undefined);
+			await committing;
+
+			expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
+			expect(flashError).not.toHaveBeenCalled();
+		});
+
 		it('commit resolves true and sends nothing when nothing is pending', async () => {
 			const wrapper = await mountSuggested();
 
@@ -567,6 +663,39 @@ describe('StepIntegrations.vue', () => {
 
 			expect(peek).not.toHaveBeenCalled();
 			expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+		});
+
+		it('saving the config dialog on a pending row starts no discovery until commit enables it', async () => {
+			vi.useFakeTimers();
+
+			try {
+				registryFor(peekFor(discoveryOf([consoleWith(DevicesUnifiProtectPluginProbeProtect.present)])));
+				mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
+					mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
+				});
+
+				const wrapper = await mountProtect();
+				const configure = wrapper
+					.findAllComponents({ name: 'ElButton' })
+					.find((button) => button.text().includes('onboardingModule.integrations.configure'));
+
+				// What the dialog just saved: the plugin is now configured
+				mockConfigPluginsStore.get.mockResolvedValue({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, host: '192.168.1.10', apiKeyConfigured: true });
+				await configure!.trigger('click');
+				wrapper.findComponent({ name: 'IntegrationConfigDialog' }).vm.$emit('saved');
+				await flushPromises();
+				await vi.advanceTimersByTimeAsync(35000);
+
+				expect(mockDevicesStore.fetch).not.toHaveBeenCalled();
+				expect(wrapper.text()).not.toContain('onboardingModule.integrations.searching');
+
+				expect(await commitOf(wrapper)).toBe(true);
+				await vi.advanceTimersByTimeAsync(2500);
+
+				expect(mockDevicesStore.fetch).toHaveBeenCalled();
+			} finally {
+				vi.useRealTimers();
+			}
 		});
 
 		it('can be unticked, and Next then enables nothing', async () => {
