@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 import 'package:fastybird_smart_panel/core/services/connection_state_manager.dart';
@@ -19,10 +20,13 @@ class ConnectionOverlayIds {
 /// Bridges [ConnectionStateManager] with [OverlayManager].
 ///
 /// Registers a **single** overlay entry for connection state and updates
-/// its display type as severity escalates:
-/// - [banner]: Brief disconnection (2-10 seconds), closable
-/// - [overlay]: Prolonged reconnection (10-60 seconds), closable
-/// - [fullScreen]: Connection failure (60+ seconds), not closable
+/// its display type as severity escalates (docs/display-ui-design-spec.md §8,
+/// canvas "4 · Navigation and overlays"):
+/// - banner: 2-10 seconds, "Connection lost. Reconnecting", no action
+/// - overlay: 10-60 seconds, a closable card with controls paused; Try again
+///   from 30 seconds
+/// - fullScreen: 60+ seconds, or at once for a refused panel, no network or
+///   a gateway that does not answer; not closable
 ///
 /// Shows an [Toast] when connection is restored after a disruption.
 class ConnectionOverlayProvider {
@@ -33,13 +37,31 @@ class ConnectionOverlayProvider {
 	final VoidCallback onReconnect;
 	final VoidCallback onChangeGateway;
 
+	/// Whether times read in the 12-hour clock (Settings › Language). The
+	/// 24-hour clock when not given.
+	final bool Function()? useTwelveHourClock;
+
+	/// When the card offers Try again.
+	static const Duration stillTryingAfter = Duration(seconds: 30);
+
 	SocketConnectionState? _previousState;
 	ConnectionUISeverity? _lastSyncedSeverity;
 	bool _userDismissedConnection = false;
 	bool _isInitialized = false;
 
+	/// How long Try again reads "Trying…" after a tap.
+	static const Duration retryFeedback = Duration(seconds: 2);
+
 	bool _isRetrying = false;
 	Timer? _retryTimer;
+
+	/// The surface Try again was tapped on. A retry restarts the escalation
+	/// ([ConnectionStateManager.onReconnecting]), which would otherwise drop
+	/// the card or full screen at once; it is held for [retryFeedback] so
+	/// "Trying…" shows where the user tapped. The connection coming back or
+	/// a new full-screen failure ends the hold early.
+	ConnectionUISeverity? _retrySeverity;
+	SocketConnectionState? _retryState;
 
 	ConnectionOverlayProvider({
 		required OverlayManager overlayManager,
@@ -47,6 +69,7 @@ class ConnectionOverlayProvider {
 		required NavigationService navigationService,
 		required this.onReconnect,
 		required this.onChangeGateway,
+		this.useTwelveHourClock,
 	})	: _overlayManager = overlayManager,
 		_connectionManager = connectionManager,
 		_navigationService = navigationService;
@@ -62,9 +85,10 @@ class ConnectionOverlayProvider {
 			id: ConnectionOverlayIds.connection,
 			displayType: OverlayDisplayType.banner,
 			priority: 200,
+			icon: MdiIcons.refresh,
 			colorScheme: OverlayColorScheme.warning,
 			showProgress: true,
-			title: (l) => l.connection_banner_reconnecting,
+			title: (l) => l.connection_banner_lost,
 		));
 
 		_connectionManager.addListener(_onConnectionStateChanged);
@@ -94,13 +118,29 @@ class ConnectionOverlayProvider {
 			_showRecoveryToast();
 		}
 
+		// A retry that fails into a full screen (refused, no gateway, server
+		// down, offline) shows that failure at once, not the held surface.
+		if (_isRetrying &&
+			currentState != _previousState &&
+			severity == ConnectionUISeverity.fullScreen) {
+			_endRetry();
+		}
+
 		_previousState = currentState;
 		_syncOverlay();
 	}
 
 	void _syncOverlay() {
-		final severity = _connectionManager.uiSeverity;
-		final state = _connectionManager.state;
+		final liveState = _connectionManager.state;
+
+		// The connection coming back ends a retry at once.
+		if (_isRetrying && liveState == SocketConnectionState.online) {
+			_endRetry();
+		}
+
+		final holding = _isRetrying && _retrySeverity != null;
+		final severity = holding ? _retrySeverity! : _connectionManager.uiSeverity;
+		final state = holding ? _retryState! : liveState;
 
 		// Detect user dismissal: we showed the overlay at this severity,
 		// but it's now inactive — the user dismissed it via OverlayRenderer.
@@ -125,51 +165,44 @@ class ConnectionOverlayProvider {
 				break;
 
 			case ConnectionUISeverity.banner:
-				if (!_userDismissedConnection) {
-					_overlayManager.show(
-						ConnectionOverlayIds.connection,
-						displayType: OverlayDisplayType.banner,
-						closable: true,
-						icon: null,
-						colorScheme: OverlayColorScheme.warning,
-						showProgress: true,
-						title: (l) => l.connection_banner_reconnecting,
-						message: null,
-						actions: [
-							OverlayAction(
-								label: (l) => l.connection_banner_retry,
-								onPressed: _handleRetry,
-								style: OverlayActionStyle.outlined,
-								loading: _isRetrying,
-							),
-						],
-					);
-				}
+				// The banner leaves the page usable and has no action; it goes
+				// when the connection comes back or the card takes over.
+				_overlayManager.show(
+					ConnectionOverlayIds.connection,
+					displayType: OverlayDisplayType.banner,
+					closable: false,
+					icon: MdiIcons.refresh,
+					colorScheme: OverlayColorScheme.warning,
+					showProgress: true,
+					title: (l) => l.connection_banner_lost,
+					message: null,
+					rows: const [],
+					rowTotal: null,
+					actions: const [],
+				);
 				break;
 
 			case ConnectionUISeverity.overlay:
 				if (!_userDismissedConnection) {
+					// Try again appears once the panel has been trying for 30 s,
+					// and stays while its retry runs.
+					final stillTrying = holding ||
+							_connectionManager.disconnectedDuration >= stillTryingAfter;
+
 					_overlayManager.show(
 						ConnectionOverlayIds.connection,
 						displayType: OverlayDisplayType.overlay,
 						closable: true,
-						icon: MdiIcons.wifiStrength2,
+						icon: MdiIcons.refresh,
 						colorScheme: OverlayColorScheme.warning,
 						showProgress: true,
-						title: (l) => l.connection_overlay_title_reconnecting,
-						message: (l) => _connectionManager.disconnectedDuration.inSeconds < 30
-								? l.connection_overlay_message_reconnecting
-								: l.connection_overlay_message_still_trying,
-						actions: [
-							OverlayAction(
-								label: (l) => _isRetrying
-										? l.connection_overlay_retrying
-										: l.connection_overlay_retry,
-								icon: _isRetrying ? null : MdiIcons.refresh,
-								onPressed: _handleRetry,
-								loading: _isRetrying,
-							),
-						],
+						title: (l) => stillTrying
+								? l.connection_still_trying_title
+								: l.connection_reconnecting_title,
+						message: (l) => l.connection_paused_message,
+						rows: const [],
+						rowTotal: null,
+						actions: stillTrying ? [_tryAgainAction()] : const [],
 					);
 				}
 				break;
@@ -181,21 +214,40 @@ class ConnectionOverlayProvider {
 		}
 	}
 
+	/// Try again, which reads "Trying…" and takes no taps for 2 s after a tap.
+	OverlayAction _tryAgainAction() => OverlayAction(
+		label: (l) => _isRetrying ? l.overlay_trying : l.overlay_try_again,
+		onPressed: _handleRetry,
+		loading: _isRetrying,
+	);
+
 	void _handleRetry() {
 		if (_isRetrying) return;
 
+		// Hold what is on screen before the reconnect resets the escalation.
+		_retrySeverity = _connectionManager.uiSeverity;
+		_retryState = _connectionManager.state;
 		_isRetrying = true;
+
 		onReconnect();
 
 		// Re-sync to update the loading state on the action
 		_syncOverlay();
 
-		// Reset after 2 seconds to allow another retry
+		// Then let the escalation show where the new attempt is.
 		_retryTimer?.cancel();
-		_retryTimer = Timer(const Duration(seconds: 2), () {
-			_isRetrying = false;
+		_retryTimer = Timer(retryFeedback, () {
+			_endRetry();
 			_syncOverlay();
 		});
+	}
+
+	void _endRetry() {
+		_retryTimer?.cancel();
+		_retryTimer = null;
+		_isRetrying = false;
+		_retrySeverity = null;
+		_retryState = null;
 	}
 
 	void _showRecoveryToast() {
@@ -219,19 +271,14 @@ class ConnectionOverlayProvider {
 	void _showFullScreenError(SocketConnectionState state) {
 		switch (state) {
 			case SocketConnectionState.authError:
-				_overlayManager.show(
-					ConnectionOverlayIds.connection,
-					displayType: OverlayDisplayType.fullScreen,
-					closable: false,
-					icon: MdiIcons.lockAlert,
-					colorScheme: OverlayColorScheme.error,
-					showProgress: false,
-					title: (l) => l.connection_auth_error_title,
-					message: (l) => l.connection_auth_error_message,
+				_showFullScreen(
+					icon: MdiIcons.lockOutline,
+					scheme: OverlayColorScheme.error,
+					title: (l) => l.connection_auth_title,
+					message: (l) => l.connection_auth_message,
 					actions: [
 						OverlayAction(
-							label: (l) => l.connection_auth_error_button_reset,
-							icon: MdiIcons.restart,
+							label: (l) => l.connection_auth_setup,
 							onPressed: onChangeGateway,
 						),
 					],
@@ -239,71 +286,80 @@ class ConnectionOverlayProvider {
 				break;
 
 			case SocketConnectionState.networkUnavailable:
-				_overlayManager.show(
-					ConnectionOverlayIds.connection,
-					displayType: OverlayDisplayType.fullScreen,
-					closable: false,
-					icon: MdiIcons.networkOff,
-					colorScheme: OverlayColorScheme.error,
-					showProgress: false,
-					title: (l) => l.connection_network_error_title,
-					message: (l) => l.connection_network_error_message,
-					actions: [
-						OverlayAction(
-							label: (l) => l.connection_network_error_button_retry,
-							icon: MdiIcons.refresh,
-							onPressed: onReconnect,
-						),
-					],
+				// Also DNS failures, timeouts and refused connections, so it
+				// does not claim the panel has no network.
+				_showFullScreen(
+					icon: MdiIcons.lanDisconnect,
+					scheme: OverlayColorScheme.error,
+					title: (l) => l.connection_network_title,
+					message: (l) => l.connection_network_message,
+					actions: [_tryAgainAction()],
 				);
 				break;
 
 			case SocketConnectionState.serverUnavailable:
-				_overlayManager.show(
-					ConnectionOverlayIds.connection,
-					displayType: OverlayDisplayType.fullScreen,
-					closable: false,
+				_showFullScreen(
 					icon: MdiIcons.serverOff,
-					colorScheme: OverlayColorScheme.warning,
-					showProgress: false,
-					title: (l) => l.connection_server_error_title,
-					message: (l) => l.connection_server_error_message,
-					actions: [
-						OverlayAction(
-							label: (l) => l.connection_server_error_button_retry,
-							icon: MdiIcons.refresh,
-							onPressed: onReconnect,
-						),
-					],
+					scheme: OverlayColorScheme.warning,
+					title: (l) => l.connection_server_title,
+					message: (l) => l.connection_server_message,
+					actions: [_tryAgainAction()],
 				);
 				break;
 
 			case SocketConnectionState.offline:
 			default:
-				_overlayManager.show(
-					ConnectionOverlayIds.connection,
-					displayType: OverlayDisplayType.fullScreen,
-					closable: false,
+				// A retry does not move it; null when the panel has not been
+				// connected since it started.
+				final lastConnectedAt = _connectionManager.lastConnectedAt;
+
+				_showFullScreen(
 					icon: MdiIcons.wifiOff,
-					colorScheme: OverlayColorScheme.error,
-					showProgress: false,
-					title: (l) => l.connection_lost_title,
-					message: (l) => l.connection_lost_message,
+					scheme: OverlayColorScheme.error,
+					title: (l) => l.connection_offline_title,
+					message: (l) => lastConnectedAt == null
+							? l.connection_offline_message_unknown
+							: l.connection_offline_message(
+								_formatTime(lastConnectedAt, l.localeName),
+							),
 					actions: [
 						OverlayAction(
-							label: (l) => l.connection_lost_button_reconnect,
-							icon: MdiIcons.cached,
-							onPressed: onReconnect,
-						),
-						OverlayAction(
-							label: (l) => l.connection_lost_button_change_gateway,
-							icon: MdiIcons.wifi,
+							label: (l) => l.connection_gateway_setup,
 							onPressed: onChangeGateway,
 							style: OverlayActionStyle.outlined,
 						),
+						_tryAgainAction(),
 					],
 				);
 				break;
 		}
+	}
+
+	void _showFullScreen({
+		required IconData icon,
+		required OverlayColorScheme scheme,
+		required LocalizedString title,
+		required LocalizedString message,
+		required List<OverlayAction> actions,
+	}) {
+		_overlayManager.show(
+			ConnectionOverlayIds.connection,
+			displayType: OverlayDisplayType.fullScreen,
+			closable: false,
+			icon: icon,
+			colorScheme: scheme,
+			showProgress: false,
+			title: title,
+			message: message,
+			rows: const [],
+			rowTotal: null,
+			actions: actions,
+		);
+	}
+
+	String _formatTime(DateTime time, String locale) {
+		final twelveHour = useTwelveHourClock?.call() ?? false;
+
+		return DateFormat(twelveHour ? 'h:mm a' : 'HH:mm', locale).format(time);
 	}
 }

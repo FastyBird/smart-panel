@@ -21,8 +21,15 @@ import 'package:fastybird_smart_panel/core/types/connection_state.dart';
 /// manager.onConnected();
 /// ```
 class ConnectionStateManager extends ChangeNotifier {
+  ConnectionStateManager({DateTime Function()? now})
+      : _now = now ?? DateTime.now;
+
+  /// The clock; tests pass a fake one.
+  final DateTime Function() _now;
+
   SocketConnectionState _state = SocketConnectionState.initializing;
   DateTime? _disconnectedAt;
+  DateTime? _lastConnectedAt;
   Timer? _escalationTimer;
   Timer? _debounceTimer;
   Timer? _recoveryCooldownTimer;
@@ -42,8 +49,14 @@ class ConnectionStateManager extends ChangeNotifier {
 
   /// Duration since disconnection started, or zero if connected
   Duration get disconnectedDuration => _disconnectedAt != null
-      ? DateTime.now().difference(_disconnectedAt!)
+      ? _now().difference(_disconnectedAt!)
       : Duration.zero;
+
+  /// When the connection was last up: the moment it dropped. Unlike
+  /// [disconnectedDuration], a manual retry ([onReconnecting]) does not move
+  /// it. Null when the panel has not been connected since it started or the
+  /// gateway changed.
+  DateTime? get lastConnectedAt => _lastConnectedAt;
 
   /// Called when socket connects successfully.
   ///
@@ -106,7 +119,8 @@ class ConnectionStateManager extends ChangeNotifier {
   void _processDisconnect() {
     if (_state == SocketConnectionState.online) {
       // Record disconnect time immediately for accurate duration tracking
-      _disconnectedAt = DateTime.now();
+      _disconnectedAt = _now();
+      _lastConnectedAt = _disconnectedAt;
 
       // Start debounce - don't immediately change state, but time is already tracked
       _debounceTimer?.cancel();
@@ -116,7 +130,7 @@ class ConnectionStateManager extends ChangeNotifier {
       });
     } else if (_state == SocketConnectionState.initializing) {
       // During initialization, don't debounce - show reconnecting state immediately
-      _disconnectedAt = DateTime.now();
+      _disconnectedAt = _now();
       _updateState(SocketConnectionState.reconnecting);
       _startEscalationTimer();
     }
@@ -135,7 +149,8 @@ class ConnectionStateManager extends ChangeNotifier {
     _recoveryCooldownTimer?.cancel();
     _isInRecoveryCooldown = false;
     _pendingDisconnectDuringCooldown = false;
-    _disconnectedAt ??= DateTime.now();
+    _markDroppedFromOnline();
+    _disconnectedAt ??= _now();
     _updateState(SocketConnectionState.authError);
   }
 
@@ -154,7 +169,8 @@ class ConnectionStateManager extends ChangeNotifier {
     _recoveryCooldownTimer?.cancel();
     _isInRecoveryCooldown = false;
     _pendingDisconnectDuringCooldown = false;
-    _disconnectedAt ??= DateTime.now();
+    _markDroppedFromOnline();
+    _disconnectedAt ??= _now();
     _updateState(SocketConnectionState.serverUnavailable);
   }
 
@@ -171,7 +187,8 @@ class ConnectionStateManager extends ChangeNotifier {
     _recoveryCooldownTimer?.cancel();
     _isInRecoveryCooldown = false;
     _pendingDisconnectDuringCooldown = false;
-    _disconnectedAt ??= DateTime.now();
+    _markDroppedFromOnline();
+    _disconnectedAt ??= _now();
     _updateState(SocketConnectionState.networkUnavailable);
   }
 
@@ -199,12 +216,20 @@ class ConnectionStateManager extends ChangeNotifier {
       if (showBannerImmediately) {
         // Set timestamp to already be past the banner threshold (2s)
         // so the banner shows immediately instead of waiting.
-        _disconnectedAt = DateTime.now().subtract(_bannerThreshold + const Duration(milliseconds: 100));
+        _disconnectedAt = _now().subtract(_bannerThreshold + const Duration(milliseconds: 100));
       } else {
-        _disconnectedAt = DateTime.now();
+        _disconnectedAt = _now();
       }
       _updateState(SocketConnectionState.reconnecting);
       _startEscalationTimer();
+    }
+  }
+
+  /// Records [lastConnectedAt] when an error ends an online connection
+  /// directly. A drop already being debounced keeps the time it dropped.
+  void _markDroppedFromOnline() {
+    if (_state == SocketConnectionState.online) {
+      _lastConnectedAt = _disconnectedAt ?? _now();
     }
   }
 
@@ -219,6 +244,7 @@ class ConnectionStateManager extends ChangeNotifier {
     _recoveryCooldownTimer?.cancel();
 
     _disconnectedAt = null;
+    _lastConnectedAt = null;
     _isInRecoveryCooldown = false;
     _pendingDisconnectDuringCooldown = false;
     _updateState(SocketConnectionState.initializing);

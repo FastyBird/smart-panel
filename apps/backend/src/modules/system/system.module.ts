@@ -41,7 +41,7 @@ import { DisplayCommandService } from './services/display-command.service';
 import { HouseLocationDefaultService } from './services/house-location-default.service';
 import { HouseModeActionsService } from './services/house-mode-actions.service';
 import { OnboardingService } from './services/onboarding.service';
-import { SystemCommandService } from './services/system-command.service';
+import { FactoryResetResult, SystemCommandService } from './services/system-command.service';
 import { SystemLoggerService } from './services/system-logger.service';
 import { SystemThrottleMonitorService } from './services/system-throttle-monitor.service';
 import { SystemService } from './services/system.service';
@@ -149,7 +149,7 @@ export class SystemModule implements OnModuleInit, OnApplicationBootstrap {
 		this.eventRegistry.register(
 			EventType.SYSTEM_FACTORY_RESET_SET,
 			EventHandlerName.INTERNAL_PLATFORM_ACTION,
-			async (user: ClientUserDto, _payload?: object): Promise<{ success: boolean; reason?: string }> =>
+			async (user: ClientUserDto, _payload?: object): Promise<FactoryResetResult> =>
 				this.systemCommandService.factoryReset(user),
 			adminRoles,
 		);

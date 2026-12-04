@@ -36,7 +36,7 @@ Widget _unsetWidgetBuilder(BuildContext _) => const SizedBox.shrink();
 ///   priority: 200,
 ///   colorScheme: OverlayColorScheme.warning,
 ///   showProgress: true,
-///   title: (l) => l.connection_banner_reconnecting,
+///   title: (l) => l.connection_banner_lost,
 /// ));
 ///
 /// // Show it - optionally updating properties at the same time
@@ -49,8 +49,8 @@ Widget _unsetWidgetBuilder(BuildContext _) => const SizedBox.shrink();
 ///   icon: MdiIcons.wifiOff,
 ///   colorScheme: OverlayColorScheme.error,
 ///   showProgress: false,
-///   title: (l) => l.connection_lost_title,
-///   message: (l) => l.connection_lost_message,
+///   title: (l) => l.connection_offline_title,
+///   message: (l) => l.connection_offline_message(time),
 ///   actions: [...],
 /// );
 ///
@@ -102,7 +102,8 @@ class OverlayManager extends ChangeNotifier {
 	/// This is the primary API for providers that need to change how their
 	/// overlay is presented based on current state.
 	///
-	/// Nullable fields ([icon], [title], [message], [content], [customBuilder])
+	/// Nullable fields ([icon], [title], [message], [content], [rowTotal],
+	/// [customBuilder])
 	/// use a sentinel default so that callers can explicitly pass `null` to
 	/// **clear** the field. Omitting the parameter keeps the current value.
 	void show(
@@ -115,6 +116,8 @@ class OverlayManager extends ChangeNotifier {
 		LocalizedString? title = _unsetLocalizedString,
 		LocalizedString? message = _unsetLocalizedString,
 		Object? content = _unset,
+		List<OverlayRow>? rows,
+		Object? rowTotal = _unset,
 		List<OverlayAction>? actions,
 		WidgetBuilder? customBuilder = _unsetWidgetBuilder,
 	}) {
@@ -154,6 +157,14 @@ class OverlayManager extends ChangeNotifier {
 		}
 		if (content is! _Unset) {
 			entry.content = content as Widget?;
+			changed = true;
+		}
+		if (rows != null) {
+			entry.rows = rows;
+			changed = true;
+		}
+		if (rowTotal is! _Unset) {
+			entry.rowTotal = rowTotal as int?;
 			changed = true;
 		}
 		if (actions != null) {

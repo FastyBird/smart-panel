@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 
 /// A function that resolves a localized string from [AppLocalizations].
@@ -7,25 +8,34 @@ typedef LocalizedString = String Function(AppLocalizations localizations);
 
 /// Color scheme for config-driven overlays.
 ///
-/// Mapped to theme colors by [OverlayRenderer]:
-/// - [error]: red tones (auth error, connection lost, security alert)
-/// - [warning]: amber tones (reconnecting, server unavailable)
-/// - [info]: blue tones (informational overlays)
-/// - [success]: green tones (recovery, positive feedback)
-/// - [primary]: brand accent tones
+/// The scheme tints the icon circle (and fills the banner); buttons keep the
+/// accent whatever the scheme (docs/display-ui-design-spec.md, canvas
+/// "4 · Navigation and overlays"):
+/// - [error]: the danger status (refused, offline, security alert, failed)
+/// - [warning]: the warning status (reconnecting, gateway not answering)
+/// - [info]: the info status (neutral notices)
+/// - [success]: the ok status (done)
+/// - [primary]: the accent (restart, power off)
 enum OverlayColorScheme { error, warning, info, success, primary }
 
 /// Visual style for overlay action buttons.
+///
+/// [filled] is the primary action on the accent fill; [outlined] is the
+/// secondary action on the card surface with a `border.base` outline.
 enum OverlayActionStyle { filled, outlined }
 
 /// Describes a single action button rendered by [OverlayRenderer].
 class OverlayAction {
 	final LocalizedString label;
+
+	/// Kept for callers that still pass one; the overlay layout's buttons
+	/// carry a label only.
 	final IconData? icon;
 	final VoidCallback? onPressed;
 	final OverlayActionStyle style;
 
-	/// When true, the button shows a spinner and is disabled.
+	/// While true the button is busy: it shows [label] on the accent tint and
+	/// takes no taps. Pass the busy label ("Trying…") as [label].
 	final bool loading;
 
 	const OverlayAction({
@@ -34,6 +44,24 @@ class OverlayAction {
 		this.onPressed,
 		this.style = OverlayActionStyle.filled,
 		this.loading = false,
+	});
+}
+
+/// One row in an overlay card's list (security alerts, open entry points):
+/// an icon in the [status] colour, a [label] and a short [detail] at the end.
+class OverlayRow {
+	final IconData icon;
+	final LocalizedString label;
+	final LocalizedString? detail;
+
+	/// The icon's colour, for example the alert's severity.
+	final AppStatus status;
+
+	const OverlayRow({
+		required this.icon,
+		required this.label,
+		this.detail,
+		this.status = AppStatus.danger,
 	});
 }
 
@@ -95,6 +123,10 @@ class AppOverlayEntry {
 	/// Whether the user can dismiss this overlay.
 	bool closable;
 
+	/// An alert overlay (a security alert): the room accent never colours
+	/// it, so its primary action takes the [colorScheme]'s fill.
+	final bool alert;
+
 	// -- Config fields (standard layout) --
 
 	/// Standard icon shown in a circular container.
@@ -112,10 +144,18 @@ class AppOverlayEntry {
 	/// Body text, resolved with [AppLocalizations] from [BuildContext].
 	LocalizedString? message;
 
-	/// Custom widget replacing the message area (e.g. alert list).
+	/// Custom widget shown under the message.
 	Widget? content;
 
-	/// Action buttons rendered below the message/content area.
+	/// Rows listed under the message. The card shows as many as its class
+	/// allows (two on Compact, three on Regular and up) and then "+N more".
+	List<OverlayRow> rows;
+
+	/// How many rows there are in all, when [rows] holds only the first few.
+	/// Null means [rows] is the whole list.
+	int? rowTotal;
+
+	/// Zero to two action buttons under the message, rows or content.
 	List<OverlayAction> actions;
 
 	// -- Escape hatch --
@@ -130,12 +170,15 @@ class AppOverlayEntry {
 		required this.priority,
 		this.isActive = false,
 		this.closable = false,
+		this.alert = false,
 		this.icon,
 		this.colorScheme = OverlayColorScheme.primary,
 		this.showProgress = false,
 		this.title,
 		this.message,
 		this.content,
+		this.rows = const [],
+		this.rowTotal,
 		this.actions = const [],
 		this.customBuilder,
 	});

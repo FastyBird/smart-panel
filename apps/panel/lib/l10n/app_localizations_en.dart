@@ -710,27 +710,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get power_hint_tap_to_turn_off => 'Tap to turn off';
 
   @override
-  String get message_info_app_reboot_title => 'Rebooting Device!';
-
-  @override
-  String get message_info_app_reboot_description =>
-      'Please wait while the device reboots. This may take a few moments. The system will restart automatically once the process is complete.';
-
-  @override
-  String get message_info_app_power_off_title => 'Shutting Down!';
-
-  @override
-  String get message_info_app_power_off_description =>
-      'The device is powering off. To turn it back on, please use the power button. Thank you for using FastyBird! Smart Panel.';
-
-  @override
-  String get message_info_factory_reset_title => 'Resetting Device!';
-
-  @override
-  String get message_info_factory_reset_description =>
-      'All settings and data will be erased, and the device will be restored to its factory defaults. Please do not turn off the device during the reset process. This may take a few minutes.';
-
-  @override
   String get settings_general_settings_title => 'General Settings';
 
   @override
@@ -1725,19 +1704,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get battery_title => 'Battery';
 
   @override
-  String get connection_lost_title => 'Connection Lost';
-
-  @override
-  String get connection_lost_message =>
-      'Unable to connect to the gateway. Please check your network connection and try again.';
-
-  @override
-  String get connection_lost_button_reconnect => 'Reconnect';
-
-  @override
-  String get connection_lost_button_change_gateway => 'Change Gateway';
-
-  @override
   String get button_retry => 'Retry';
 
   @override
@@ -2647,60 +2613,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get popup_label_mode => 'Mode';
 
   @override
-  String get connection_banner_reconnecting => 'Reconnecting...';
-
-  @override
-  String get connection_banner_retry => 'Retry';
-
-  @override
-  String get connection_overlay_title_reconnecting => 'Reconnecting';
-
-  @override
-  String get connection_overlay_message_reconnecting =>
-      'Attempting to reconnect...';
-
-  @override
-  String get connection_overlay_message_still_trying =>
-      'Still trying to reconnect...';
-
-  @override
-  String get connection_overlay_retry => 'Retry Now';
-
-  @override
-  String get connection_overlay_retrying => 'Retrying...';
-
-  @override
   String get connection_recovery_connected => 'Connected';
-
-  @override
-  String get connection_auth_error_title => 'Session Expired';
-
-  @override
-  String get connection_auth_error_message =>
-      'Your session has expired or was revoked. Please reset the device to reconnect.';
-
-  @override
-  String get connection_auth_error_button_reset => 'Reset Device';
-
-  @override
-  String get connection_network_error_title => 'Network Unavailable';
-
-  @override
-  String get connection_network_error_message =>
-      'Unable to reach the server. Please check your network connection.';
-
-  @override
-  String get connection_network_error_button_retry => 'Try Again';
-
-  @override
-  String get connection_server_error_title => 'Server Unavailable';
-
-  @override
-  String get connection_server_error_message =>
-      'The server is temporarily unavailable. Please try again later.';
-
-  @override
-  String get connection_server_error_button_retry => 'Try Again';
 
   @override
   String get sensor_enum_illuminance_bright => 'Bright';
@@ -3866,12 +3779,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get security_overlay_acknowledge => 'Acknowledge';
 
   @override
-  String get security_overlay_open_security => 'Open Security';
-
-  @override
-  String security_overlay_more_alerts(int count) {
-    return '+$count more alerts';
-  }
+  String get security_overlay_open_security => 'Open security';
 
   @override
   String get room_overview_no_room => 'No room assigned to this display';
@@ -5338,4 +5246,183 @@ class AppLocalizationsEn extends AppLocalizations {
   String climate_open_device(String device) {
     return 'Open $device';
   }
+
+  @override
+  String overlay_more_rows(int count) {
+    return '+$count more';
+  }
+
+  @override
+  String get overlay_try_again => 'Try again';
+
+  @override
+  String get overlay_trying => 'Trying…';
+
+  @override
+  String get overlay_close => 'Close';
+
+  @override
+  String get overlay_continue => 'Continue';
+
+  @override
+  String get connection_banner_lost => 'Connection lost. Reconnecting';
+
+  @override
+  String get connection_reconnecting_title => 'Reconnecting to the gateway';
+
+  @override
+  String get connection_still_trying_title => 'Still trying to reconnect';
+
+  @override
+  String get connection_paused_message =>
+      'Controls are paused. Values on screen may be out of date.';
+
+  @override
+  String get connection_offline_title => 'Can’t reach the gateway';
+
+  @override
+  String connection_offline_message(String time) {
+    return 'No connection for over a minute. Last connected at $time. The panel keeps trying in the background.';
+  }
+
+  @override
+  String get connection_offline_message_unknown =>
+      'No connection for over a minute. The panel keeps trying in the background.';
+
+  @override
+  String get connection_gateway_setup => 'Gateway setup';
+
+  @override
+  String get connection_auth_title =>
+      'The gateway no longer accepts this panel';
+
+  @override
+  String get connection_auth_message =>
+      'Its access was removed or the gateway was reset. Set the panel up again to reconnect.';
+
+  @override
+  String get connection_auth_setup => 'Set up gateway';
+
+  @override
+  String get connection_network_title => 'Can’t connect to the gateway';
+
+  @override
+  String get connection_network_message =>
+      'The connection to the gateway failed. Check the panel’s network and that the gateway is on.';
+
+  @override
+  String get connection_server_title => 'The gateway is unavailable';
+
+  @override
+  String get connection_server_message =>
+      'The gateway service can’t serve the panel right now. It may be restarting or under maintenance.';
+
+  @override
+  String get system_restart_running_title => 'Restarting the panel';
+
+  @override
+  String get system_gateway_restart_running_title => 'Restarting the gateway';
+
+  @override
+  String get system_restart_running_message =>
+      'This takes about a minute. The rest of the house keeps working.';
+
+  @override
+  String get system_all_in_one_restart_running_message =>
+      'This takes about a minute. The panel also runs the gateway, so the house can’t be controlled until it is back.';
+
+  @override
+  String get system_gateway_restart_running_message =>
+      'The panel can’t control the house until the gateway is back. It reconnects by itself.';
+
+  @override
+  String get system_power_off_running_title => 'Turning off';
+
+  @override
+  String get system_gateway_power_off_running_title =>
+      'Turning off the gateway';
+
+  @override
+  String get system_power_off_running_message =>
+      'The screen goes dark in a few seconds. The rest of the house keeps working.';
+
+  @override
+  String get system_all_in_one_power_off_running_message =>
+      'The screen goes dark in a few seconds. The panel also runs the gateway, so the house can’t be controlled until it is turned on again.';
+
+  @override
+  String get system_gateway_power_off_running_message =>
+      'The panel can’t control the house until the gateway is turned on again.';
+
+  @override
+  String get system_reset_running_title => 'Resetting the panel';
+
+  @override
+  String get system_gateway_reset_running_title => 'Resetting the gateway';
+
+  @override
+  String get system_reset_running_message =>
+      'Settings on this panel are being erased. Keep it powered. This takes about two minutes.';
+
+  @override
+  String get system_all_in_one_reset_running_message =>
+      'Settings on this panel and on the gateway it runs are being erased. Keep it powered. This takes about two minutes.';
+
+  @override
+  String get system_gateway_reset_running_message =>
+      'The gateway’s settings are being erased. Keep it powered.';
+
+  @override
+  String get system_reset_done_title => 'Panel reset';
+
+  @override
+  String get system_gateway_reset_done_title => 'Gateway reset';
+
+  @override
+  String get system_reset_done_message =>
+      'It will ask for its gateway and room again.';
+
+  @override
+  String get system_all_in_one_reset_done_message =>
+      'The panel and the gateway it runs are back to factory settings. Set them up again to control the house.';
+
+  @override
+  String get system_gateway_reset_done_message =>
+      'The gateway is back to its factory settings. Connect this panel to it again once it is set up.';
+
+  @override
+  String get system_restart_failed_title => 'The panel restart failed';
+
+  @override
+  String get system_gateway_restart_failed_title =>
+      'The gateway restart failed';
+
+  @override
+  String get system_power_off_failed_title => 'Turning off the panel failed';
+
+  @override
+  String get system_gateway_power_off_failed_title =>
+      'Turning off the gateway failed';
+
+  @override
+  String get system_action_failed_message =>
+      'It stopped with an error before it finished.';
+
+  @override
+  String get system_reset_failed_title => 'The panel reset did not finish';
+
+  @override
+  String get system_gateway_reset_failed_title =>
+      'The gateway reset did not finish';
+
+  @override
+  String get system_reset_failed_message =>
+      'Some settings may already be cleared. Check them before you go on.';
+
+  @override
+  String get system_gateway_reset_failed_message =>
+      'Some of the gateway’s settings may already be cleared. Check them before you go on.';
+
+  @override
+  String get suggestion_dismiss => 'Dismiss';
 }

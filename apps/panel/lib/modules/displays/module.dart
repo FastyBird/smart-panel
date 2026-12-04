@@ -102,6 +102,10 @@ class DisplaysModuleService {
   /// Whether the system is running in gateway mode (standalone or combined)
   bool get isGatewayMode => !isAllInOneMode;
 
+  /// This display's id, once it is known. The backend reports it as
+  /// `triggered_by` on the actions this display starts.
+  String? get displayId => _displayRepository.display?.id;
+
   /// Initialize the displays module by fetching the current display data
   /// using the stored access token.
   /// Returns the result of the fetch operation.

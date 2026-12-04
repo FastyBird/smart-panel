@@ -718,27 +718,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get power_hint_tap_to_turn_off => 'Toque para apagar';
 
   @override
-  String get message_info_app_reboot_title => '¡Reiniciando dispositivo!';
-
-  @override
-  String get message_info_app_reboot_description =>
-      'Espere mientras el dispositivo se reinicia. Este proceso puede tardar unos momentos.';
-
-  @override
-  String get message_info_app_power_off_title => '¡Apagando!';
-
-  @override
-  String get message_info_app_power_off_description =>
-      'El dispositivo se está apagando. Para volver a encenderlo, utilice el botón de encendido.';
-
-  @override
-  String get message_info_factory_reset_title => '¡Restableciendo dispositivo!';
-
-  @override
-  String get message_info_factory_reset_description =>
-      'Se borrarán todos los ajustes y datos, y el dispositivo se restaurará a su configuración de fábrica. No apague el dispositivo durante el proceso de restablecimiento. Esto puede tardar unos minutos.';
-
-  @override
   String get settings_general_settings_title => 'Ajustes generales';
 
   @override
@@ -1747,19 +1726,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get battery_title => 'Batería';
 
   @override
-  String get connection_lost_title => 'Conexión perdida';
-
-  @override
-  String get connection_lost_message =>
-      'No se puede conectar a la pasarela. Compruebe su conexión de red e inténtelo de nuevo.';
-
-  @override
-  String get connection_lost_button_reconnect => 'Reconectar';
-
-  @override
-  String get connection_lost_button_change_gateway => 'Cambiar pasarela';
-
-  @override
   String get button_retry => 'Reintentar';
 
   @override
@@ -2670,60 +2636,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get popup_label_mode => 'Modo';
 
   @override
-  String get connection_banner_reconnecting => 'Reconectando...';
-
-  @override
-  String get connection_banner_retry => 'Reintentar';
-
-  @override
-  String get connection_overlay_title_reconnecting => 'Reconectando';
-
-  @override
-  String get connection_overlay_message_reconnecting =>
-      'Intentando reconectar...';
-
-  @override
-  String get connection_overlay_message_still_trying =>
-      'Seguimos intentando reconectar...';
-
-  @override
-  String get connection_overlay_retry => 'Reintentar ahora';
-
-  @override
-  String get connection_overlay_retrying => 'Reconectando...';
-
-  @override
   String get connection_recovery_connected => 'Conectado';
-
-  @override
-  String get connection_auth_error_title => 'Sesión expirada';
-
-  @override
-  String get connection_auth_error_message =>
-      'Su sesión ha expirado o ha sido revocada. Restablezca el dispositivo para reconectar.';
-
-  @override
-  String get connection_auth_error_button_reset => 'Restablecer dispositivo';
-
-  @override
-  String get connection_network_error_title => 'Red no disponible';
-
-  @override
-  String get connection_network_error_message =>
-      'No se puede contactar con el servidor. Compruebe su conexión de red.';
-
-  @override
-  String get connection_network_error_button_retry => 'Intentar de nuevo';
-
-  @override
-  String get connection_server_error_title => 'Servidor no disponible';
-
-  @override
-  String get connection_server_error_message =>
-      'El servidor no está disponible temporalmente. Inténtelo más tarde.';
-
-  @override
-  String get connection_server_error_button_retry => 'Intentar de nuevo';
 
   @override
   String get sensor_enum_illuminance_bright => 'Brillante';
@@ -3893,11 +3806,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get security_overlay_open_security => 'Abrir seguridad';
-
-  @override
-  String security_overlay_more_alerts(int count) {
-    return '+$count alertas más';
-  }
 
   @override
   String get room_overview_no_room =>
@@ -5398,4 +5306,182 @@ class AppLocalizationsEs extends AppLocalizations {
   String climate_open_device(String device) {
     return 'Abrir $device';
   }
+
+  @override
+  String overlay_more_rows(int count) {
+    return '+$count más';
+  }
+
+  @override
+  String get overlay_try_again => 'Reintentar';
+
+  @override
+  String get overlay_trying => 'Intentando…';
+
+  @override
+  String get overlay_close => 'Cerrar';
+
+  @override
+  String get overlay_continue => 'Continuar';
+
+  @override
+  String get connection_banner_lost => 'Conexión perdida. Reconectando';
+
+  @override
+  String get connection_reconnecting_title => 'Reconectando con la pasarela';
+
+  @override
+  String get connection_still_trying_title => 'Seguimos intentando reconectar';
+
+  @override
+  String get connection_paused_message =>
+      'Los controles están en pausa. Los valores en pantalla pueden estar desactualizados.';
+
+  @override
+  String get connection_offline_title => 'No se puede conectar con la pasarela';
+
+  @override
+  String connection_offline_message(String time) {
+    return 'Sin conexión desde hace más de un minuto. Última conexión a las $time. El panel sigue intentándolo en segundo plano.';
+  }
+
+  @override
+  String get connection_offline_message_unknown =>
+      'Sin conexión desde hace más de un minuto. El panel sigue intentándolo en segundo plano.';
+
+  @override
+  String get connection_gateway_setup => 'Configurar pasarela';
+
+  @override
+  String get connection_auth_title => 'La pasarela ya no acepta este panel';
+
+  @override
+  String get connection_auth_message =>
+      'Se retiró su acceso o se restableció la pasarela. Vuelve a configurar el panel para reconectarlo.';
+
+  @override
+  String get connection_auth_setup => 'Configurar pasarela';
+
+  @override
+  String get connection_network_title => 'La conexión con la pasarela falló';
+
+  @override
+  String get connection_network_message =>
+      'No se pudo conectar con la pasarela. Comprueba la red del panel y que la pasarela esté encendida.';
+
+  @override
+  String get connection_server_title => 'La pasarela no está disponible';
+
+  @override
+  String get connection_server_message =>
+      'El servicio de la pasarela no puede atender al panel ahora. Puede que se esté reiniciando o en mantenimiento.';
+
+  @override
+  String get system_restart_running_title => 'Reiniciando el panel';
+
+  @override
+  String get system_gateway_restart_running_title => 'Reiniciando la pasarela';
+
+  @override
+  String get system_restart_running_message =>
+      'Tarda alrededor de un minuto. El resto de la casa sigue funcionando.';
+
+  @override
+  String get system_all_in_one_restart_running_message =>
+      'Tarda alrededor de un minuto. El panel también hace de pasarela, así que no se podrá controlar la casa hasta que vuelva.';
+
+  @override
+  String get system_gateway_restart_running_message =>
+      'El panel no puede controlar la casa hasta que vuelva la pasarela. Se volverá a conectar solo.';
+
+  @override
+  String get system_power_off_running_title => 'Apagando';
+
+  @override
+  String get system_gateway_power_off_running_title => 'Apagando la pasarela';
+
+  @override
+  String get system_power_off_running_message =>
+      'La pantalla se apagará en unos segundos. El resto de la casa sigue funcionando.';
+
+  @override
+  String get system_all_in_one_power_off_running_message =>
+      'La pantalla se apagará en unos segundos. El panel también hace de pasarela, así que no se podrá controlar la casa hasta que se vuelva a encender.';
+
+  @override
+  String get system_gateway_power_off_running_message =>
+      'El panel no puede controlar la casa hasta que se vuelva a encender la pasarela.';
+
+  @override
+  String get system_reset_running_title => 'Restableciendo el panel';
+
+  @override
+  String get system_gateway_reset_running_title => 'Restableciendo la pasarela';
+
+  @override
+  String get system_reset_running_message =>
+      'Se están borrando los ajustes de este panel. Mantenlo encendido. Tarda unos dos minutos.';
+
+  @override
+  String get system_all_in_one_reset_running_message =>
+      'Se están borrando los ajustes de este panel y de la pasarela que ejecuta. Mantenlo encendido. Tarda unos dos minutos.';
+
+  @override
+  String get system_gateway_reset_running_message =>
+      'Se están borrando los ajustes de la pasarela. Mantenla encendida.';
+
+  @override
+  String get system_reset_done_title => 'Panel restablecido';
+
+  @override
+  String get system_gateway_reset_done_title => 'Pasarela restablecida';
+
+  @override
+  String get system_reset_done_message =>
+      'Volverá a pedir su pasarela y su habitación.';
+
+  @override
+  String get system_all_in_one_reset_done_message =>
+      'El panel y la pasarela que ejecuta vuelven a tener los ajustes de fábrica. Configúralos de nuevo para controlar la casa.';
+
+  @override
+  String get system_gateway_reset_done_message =>
+      'La pasarela vuelve a tener los ajustes de fábrica. Conecta de nuevo este panel cuando esté configurada.';
+
+  @override
+  String get system_restart_failed_title => 'El reinicio del panel falló';
+
+  @override
+  String get system_gateway_restart_failed_title =>
+      'El reinicio de la pasarela falló';
+
+  @override
+  String get system_power_off_failed_title => 'El apagado del panel falló';
+
+  @override
+  String get system_gateway_power_off_failed_title =>
+      'El apagado de la pasarela falló';
+
+  @override
+  String get system_action_failed_message =>
+      'Se detuvo con un error antes de terminar.';
+
+  @override
+  String get system_reset_failed_title =>
+      'El restablecimiento del panel no terminó';
+
+  @override
+  String get system_gateway_reset_failed_title =>
+      'El restablecimiento de la pasarela no terminó';
+
+  @override
+  String get system_reset_failed_message =>
+      'Puede que algunos ajustes ya se hayan borrado. Revísalos antes de continuar.';
+
+  @override
+  String get system_gateway_reset_failed_message =>
+      'Puede que algunos ajustes de la pasarela ya se hayan borrado. Revísalos antes de continuar.';
+
+  @override
+  String get suggestion_dismiss => 'Descartar';
 }

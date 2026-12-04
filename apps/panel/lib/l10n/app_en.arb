@@ -878,30 +878,6 @@
   "@power_hint_tap_to_turn_off": {
     "description": "Hint text shown on power button when device is on"
   },
-  "message_info_app_reboot_title": "Rebooting Device!",
-  "@message_info_app_reboot_title": {
-    "description": "Title displayed during a device reboot operation."
-  },
-  "message_info_app_reboot_description": "Please wait while the device reboots. This may take a few moments. The system will restart automatically once the process is complete.",
-  "@message_info_app_reboot_description": {
-    "description": "Message displayed during a device reboot operation."
-  },
-  "message_info_app_power_off_title": "Shutting Down!",
-  "@message_info_app_power_off_title": {
-    "description": "Title displayed when the device is powering off."
-  },
-  "message_info_app_power_off_description": "The device is powering off. To turn it back on, please use the power button. Thank you for using FastyBird! Smart Panel.",
-  "@message_info_app_power_off_description": {
-    "description": "Message displayed when the device is powering off."
-  },
-  "message_info_factory_reset_title": "Resetting Device!",
-  "@message_info_factory_reset_title": {
-    "description": "Title displayed during a factory reset operation."
-  },
-  "message_info_factory_reset_description": "All settings and data will be erased, and the device will be restored to its factory defaults. Please do not turn off the device during the reset process. This may take a few minutes.",
-  "@message_info_factory_reset_description": {
-    "description": "Message displayed during a factory reset operation."
-  },
   "settings_general_settings_title": "General Settings",
   "@settings_general_settings_title": {
     "description": "Title for the General Settings section."
@@ -2137,22 +2113,6 @@
   "@battery_title": {
     "description": "Title label for battery level display"
   },
-  "connection_lost_title": "Connection Lost",
-  "@connection_lost_title": {
-    "description": "Title shown when connection to gateway is lost"
-  },
-  "connection_lost_message": "Unable to connect to the gateway. Please check your network connection and try again.",
-  "@connection_lost_message": {
-    "description": "Message explaining the connection lost error"
-  },
-  "connection_lost_button_reconnect": "Reconnect",
-  "@connection_lost_button_reconnect": {
-    "description": "Button label to attempt reconnection"
-  },
-  "connection_lost_button_change_gateway": "Change Gateway",
-  "@connection_lost_button_change_gateway": {
-    "description": "Button label to select a different gateway"
-  },
   "button_retry": "Retry",
   "@button_retry": {
     "description": "Text for Retry button"
@@ -3368,73 +3328,9 @@
   "@popup_label_mode": {
     "description": "Label shown at top of mode selection popup"
   },
-  "connection_banner_reconnecting": "Reconnecting...",
-  "@connection_banner_reconnecting": {
-    "description": "Banner text shown during reconnection attempts"
-  },
-  "connection_banner_retry": "Retry",
-  "@connection_banner_retry": {
-    "description": "Retry link text in connection banner"
-  },
-  "connection_overlay_title_reconnecting": "Reconnecting",
-  "@connection_overlay_title_reconnecting": {
-    "description": "Overlay title during reconnection"
-  },
-  "connection_overlay_message_reconnecting": "Attempting to reconnect...",
-  "@connection_overlay_message_reconnecting": {
-    "description": "Overlay message during reconnection"
-  },
-  "connection_overlay_message_still_trying": "Still trying to reconnect...",
-  "@connection_overlay_message_still_trying": {
-    "description": "Overlay message during prolonged reconnection"
-  },
-  "connection_overlay_retry": "Retry Now",
-  "@connection_overlay_retry": {
-    "description": "Retry button text in overlay"
-  },
-  "connection_overlay_retrying": "Retrying...",
-  "@connection_overlay_retrying": {
-    "description": "Retry button text while attempting reconnection"
-  },
   "connection_recovery_connected": "Connected",
   "@connection_recovery_connected": {
     "description": "Toast message shown when connection is restored"
-  },
-  "connection_auth_error_title": "Session Expired",
-  "@connection_auth_error_title": {
-    "description": "Title for authentication error screen"
-  },
-  "connection_auth_error_message": "Your session has expired or was revoked. Please reset the device to reconnect.",
-  "@connection_auth_error_message": {
-    "description": "Message for authentication error screen"
-  },
-  "connection_auth_error_button_reset": "Reset Device",
-  "@connection_auth_error_button_reset": {
-    "description": "Reset device button text"
-  },
-  "connection_network_error_title": "Network Unavailable",
-  "@connection_network_error_title": {
-    "description": "Title for network error screen"
-  },
-  "connection_network_error_message": "Unable to reach the server. Please check your network connection.",
-  "@connection_network_error_message": {
-    "description": "Message for network error screen"
-  },
-  "connection_network_error_button_retry": "Try Again",
-  "@connection_network_error_button_retry": {
-    "description": "Retry button text on network error screen"
-  },
-  "connection_server_error_title": "Server Unavailable",
-  "@connection_server_error_title": {
-    "description": "Title for server error screen"
-  },
-  "connection_server_error_message": "The server is temporarily unavailable. Please try again later.",
-  "@connection_server_error_message": {
-    "description": "Message for server error screen"
-  },
-  "connection_server_error_button_retry": "Try Again",
-  "@connection_server_error_button_retry": {
-    "description": "Retry button text on server error screen"
   },
   "sensor_enum_illuminance_bright": "Bright",
   "sensor_enum_illuminance_bright_long": "Bright",
@@ -4468,18 +4364,9 @@
   "@security_overlay_acknowledge": {
     "description": "Button label to acknowledge security alerts in the overlay"
   },
-  "security_overlay_open_security": "Open Security",
+  "security_overlay_open_security": "Open security",
   "@security_overlay_open_security": {
     "description": "Button label to navigate to the security screen from the overlay"
-  },
-  "security_overlay_more_alerts": "+{count} more alerts",
-  "@security_overlay_more_alerts": {
-    "description": "Label shown when there are more security alerts than can be displayed",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
   },
   "room_overview_no_room": "No room assigned to this display",
   "@room_overview_no_room": {
@@ -5681,5 +5568,215 @@
         "type": "String"
       }
     }
+  },
+  "overlay_more_rows": "+{count} more",
+  "@overlay_more_rows": {
+    "description": "Shown under the rows of an overlay card when more rows than fit are waiting",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "overlay_try_again": "Try again",
+  "@overlay_try_again": {
+    "description": "Overlay action that repeats what failed (reconnect, restart, reset)"
+  },
+  "overlay_trying": "Trying…",
+  "@overlay_trying": {
+    "description": "Overlay action label for the two seconds after Try again was tapped"
+  },
+  "overlay_close": "Close",
+  "@overlay_close": {
+    "description": "Overlay action that closes a card"
+  },
+  "overlay_continue": "Continue",
+  "@overlay_continue": {
+    "description": "Overlay action that acknowledges a finished system action"
+  },
+  "connection_banner_lost": "Connection lost. Reconnecting",
+  "@connection_banner_lost": {
+    "description": "Banner shown two seconds after the connection to the gateway drops"
+  },
+  "connection_reconnecting_title": "Reconnecting to the gateway",
+  "@connection_reconnecting_title": {
+    "description": "Card title ten seconds after the connection dropped"
+  },
+  "connection_still_trying_title": "Still trying to reconnect",
+  "@connection_still_trying_title": {
+    "description": "Card title thirty seconds after the connection dropped"
+  },
+  "connection_paused_message": "Controls are paused. Values on screen may be out of date.",
+  "@connection_paused_message": {
+    "description": "Card line while the panel reconnects"
+  },
+  "connection_offline_title": "Can’t reach the gateway",
+  "@connection_offline_title": {
+    "description": "Full-screen title after a minute without a connection"
+  },
+  "connection_offline_message": "No connection for over a minute. Last connected at {time}. The panel keeps trying in the background.",
+  "@connection_offline_message": {
+    "description": "Full-screen line after a minute without a connection; time is when the panel was last connected",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "connection_offline_message_unknown": "No connection for over a minute. The panel keeps trying in the background.",
+  "@connection_offline_message_unknown": {
+    "description": "Full-screen line after a minute without a connection when the panel has not been connected since it started"
+  },
+  "connection_gateway_setup": "Gateway setup",
+  "@connection_gateway_setup": {
+    "description": "Action that opens the gateway setup from the connection screen"
+  },
+  "connection_auth_title": "The gateway no longer accepts this panel",
+  "@connection_auth_title": {
+    "description": "Full-screen title when the gateway refuses the panel"
+  },
+  "connection_auth_message": "Its access was removed or the gateway was reset. Set the panel up again to reconnect.",
+  "@connection_auth_message": {
+    "description": "Full-screen line when the gateway refuses the panel"
+  },
+  "connection_auth_setup": "Set up gateway",
+  "@connection_auth_setup": {
+    "description": "Only action when the gateway refuses the panel"
+  },
+  "connection_network_title": "Can’t connect to the gateway",
+  "@connection_network_title": {
+    "description": "Full-screen title when the panel has no network"
+  },
+  "connection_network_message": "The connection to the gateway failed. Check the panel’s network and that the gateway is on.",
+  "@connection_network_message": {
+    "description": "Full-screen line when the panel has no network"
+  },
+  "connection_server_title": "The gateway is unavailable",
+  "@connection_server_title": {
+    "description": "Full-screen title when the gateway service is unavailable (503 or maintenance)"
+  },
+  "connection_server_message": "The gateway service can’t serve the panel right now. It may be restarting or under maintenance.",
+  "@connection_server_message": {
+    "description": "Full-screen line when the gateway service is unavailable (503 or maintenance)"
+  },
+  "system_restart_running_title": "Restarting the panel",
+  "@system_restart_running_title": {
+    "description": "Full-screen title while the panel restarts"
+  },
+  "system_gateway_restart_running_title": "Restarting the gateway",
+  "@system_gateway_restart_running_title": {
+    "description": "Full-screen title while the gateway restarts (gateway mode)"
+  },
+  "system_restart_running_message": "This takes about a minute. The rest of the house keeps working.",
+  "@system_restart_running_message": {
+    "description": "Full-screen line while the panel restarts"
+  },
+  "system_all_in_one_restart_running_message": "This takes about a minute. The panel also runs the gateway, so the house can’t be controlled until it is back.",
+  "@system_all_in_one_restart_running_message": {
+    "description": "Full-screen line while an all-in-one panel, which also runs the gateway, restarts"
+  },
+  "system_gateway_restart_running_message": "The panel can’t control the house until the gateway is back. It reconnects by itself.",
+  "@system_gateway_restart_running_message": {
+    "description": "Full-screen line while the gateway restarts (gateway mode)"
+  },
+  "system_power_off_running_title": "Turning off",
+  "@system_power_off_running_title": {
+    "description": "Full-screen title while the panel turns off"
+  },
+  "system_gateway_power_off_running_title": "Turning off the gateway",
+  "@system_gateway_power_off_running_title": {
+    "description": "Full-screen title while the gateway turns off (gateway mode)"
+  },
+  "system_power_off_running_message": "The screen goes dark in a few seconds. The rest of the house keeps working.",
+  "@system_power_off_running_message": {
+    "description": "Full-screen line while the panel turns off"
+  },
+  "system_all_in_one_power_off_running_message": "The screen goes dark in a few seconds. The panel also runs the gateway, so the house can’t be controlled until it is turned on again.",
+  "@system_all_in_one_power_off_running_message": {
+    "description": "Full-screen line while an all-in-one panel, which also runs the gateway, turns off"
+  },
+  "system_gateway_power_off_running_message": "The panel can’t control the house until the gateway is turned on again.",
+  "@system_gateway_power_off_running_message": {
+    "description": "Full-screen line while the gateway turns off (gateway mode)"
+  },
+  "system_reset_running_title": "Resetting the panel",
+  "@system_reset_running_title": {
+    "description": "Full-screen title while the panel is reset to factory settings"
+  },
+  "system_gateway_reset_running_title": "Resetting the gateway",
+  "@system_gateway_reset_running_title": {
+    "description": "Full-screen title while the gateway is reset to factory settings (gateway mode)"
+  },
+  "system_reset_running_message": "Settings on this panel are being erased. Keep it powered. This takes about two minutes.",
+  "@system_reset_running_message": {
+    "description": "Full-screen line while the panel is reset to factory settings"
+  },
+  "system_all_in_one_reset_running_message": "Settings on this panel and on the gateway it runs are being erased. Keep it powered. This takes about two minutes.",
+  "@system_all_in_one_reset_running_message": {
+    "description": "Full-screen line while an all-in-one panel, which also runs the gateway, is reset to factory settings"
+  },
+  "system_gateway_reset_running_message": "The gateway’s settings are being erased. Keep it powered.",
+  "@system_gateway_reset_running_message": {
+    "description": "Full-screen line while the gateway is reset to factory settings (gateway mode)"
+  },
+  "system_reset_done_title": "Panel reset",
+  "@system_reset_done_title": {
+    "description": "Card title when the factory reset finished"
+  },
+  "system_gateway_reset_done_title": "Gateway reset",
+  "@system_gateway_reset_done_title": {
+    "description": "Card title when the gateway factory reset finished (gateway mode)"
+  },
+  "system_reset_done_message": "It will ask for its gateway and room again.",
+  "@system_reset_done_message": {
+    "description": "Card line when the factory reset finished"
+  },
+  "system_all_in_one_reset_done_message": "The panel and the gateway it runs are back to factory settings. Set them up again to control the house.",
+  "@system_all_in_one_reset_done_message": {
+    "description": "Card line after an all-in-one panel, which also runs the gateway, was reset to factory settings"
+  },
+  "system_gateway_reset_done_message": "The gateway is back to its factory settings. Connect this panel to it again once it is set up.",
+  "@system_gateway_reset_done_message": {
+    "description": "Card line when the gateway factory reset finished (gateway mode)"
+  },
+  "system_restart_failed_title": "The panel restart failed",
+  "@system_restart_failed_title": {
+    "description": "Card title when the restart could not start"
+  },
+  "system_gateway_restart_failed_title": "The gateway restart failed",
+  "@system_gateway_restart_failed_title": {
+    "description": "Card title when the gateway restart failed (gateway mode)"
+  },
+  "system_power_off_failed_title": "Turning off the panel failed",
+  "@system_power_off_failed_title": {
+    "description": "Card title when the panel could not turn off"
+  },
+  "system_gateway_power_off_failed_title": "Turning off the gateway failed",
+  "@system_gateway_power_off_failed_title": {
+    "description": "Card title when turning off the gateway failed (gateway mode)"
+  },
+  "system_action_failed_message": "It stopped with an error before it finished.",
+  "@system_action_failed_message": {
+    "description": "Card line when a restart or power off failed"
+  },
+  "system_reset_failed_title": "The panel reset did not finish",
+  "@system_reset_failed_title": {
+    "description": "Card title when the factory reset failed"
+  },
+  "system_gateway_reset_failed_title": "The gateway reset did not finish",
+  "@system_gateway_reset_failed_title": {
+    "description": "Card title when the gateway factory reset did not finish (gateway mode)"
+  },
+  "system_reset_failed_message": "Some settings may already be cleared. Check them before you go on.",
+  "@system_reset_failed_message": {
+    "description": "Card line when the factory reset failed"
+  },
+  "system_gateway_reset_failed_message": "Some of the gateway’s settings may already be cleared. Check them before you go on.",
+  "@system_gateway_reset_failed_message": {
+    "description": "Card line when the gateway factory reset did not finish (gateway mode)"
+  },
+  "suggestion_dismiss": "Dismiss",
+  "@suggestion_dismiss": {
+    "description": "Suggestion card action that dismisses the suggestion"
   }
 }

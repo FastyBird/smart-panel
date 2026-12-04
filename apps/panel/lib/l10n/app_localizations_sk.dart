@@ -723,27 +723,6 @@ class AppLocalizationsSk extends AppLocalizations {
   String get power_hint_tap_to_turn_off => 'Klepnutím vypnete';
 
   @override
-  String get message_info_app_reboot_title => 'Reštartovanie zariadenia!';
-
-  @override
-  String get message_info_app_reboot_description =>
-      'Počkajte, kým sa zariadenie reštartuje. Tento proces môže chvíľu trvať.';
-
-  @override
-  String get message_info_app_power_off_title => 'Vypínanie zariadenia!';
-
-  @override
-  String get message_info_app_power_off_description =>
-      'Zariadenie sa vypína. Pre opätovné zapnutie použite tlačidlo napájania.';
-
-  @override
-  String get message_info_factory_reset_title => 'Reset zariadenia!';
-
-  @override
-  String get message_info_factory_reset_description =>
-      'Všetky nastavenia a dáta budú vymazané. Zariadenie bude obnovené na továrenské nastavenia.';
-
-  @override
   String get settings_general_settings_title => 'Všeobecné nastavenia';
 
   @override
@@ -1743,19 +1722,6 @@ class AppLocalizationsSk extends AppLocalizations {
   String get battery_title => 'Batéria';
 
   @override
-  String get connection_lost_title => 'Spojenie stratené';
-
-  @override
-  String get connection_lost_message =>
-      'Nie je možné sa pripojiť k bráne. Skontrolujte sieťové pripojenie a skúste to znova.';
-
-  @override
-  String get connection_lost_button_reconnect => 'Znova pripojiť';
-
-  @override
-  String get connection_lost_button_change_gateway => 'Zmeniť bránu';
-
-  @override
   String get button_retry => 'Opakovať';
 
   @override
@@ -2669,60 +2635,7 @@ class AppLocalizationsSk extends AppLocalizations {
   String get popup_label_mode => 'Režim';
 
   @override
-  String get connection_banner_reconnecting => 'Pripájanie...';
-
-  @override
-  String get connection_banner_retry => 'Skúsiť znova';
-
-  @override
-  String get connection_overlay_title_reconnecting => 'Pripájanie';
-
-  @override
-  String get connection_overlay_message_reconnecting =>
-      'Pokus o opätovné pripojenie...';
-
-  @override
-  String get connection_overlay_message_still_trying =>
-      'Stále sa pokúšame pripojiť...';
-
-  @override
-  String get connection_overlay_retry => 'Skúsiť znova';
-
-  @override
-  String get connection_overlay_retrying => 'Pripájanie...';
-
-  @override
   String get connection_recovery_connected => 'Pripojené';
-
-  @override
-  String get connection_auth_error_title => 'Relácia vypršala';
-
-  @override
-  String get connection_auth_error_message =>
-      'Vaša relácia vypršala alebo bola zrušená. Resetujte prosím zariadenie pre opätovné pripojenie.';
-
-  @override
-  String get connection_auth_error_button_reset => 'Resetovať zariadenie';
-
-  @override
-  String get connection_network_error_title => 'Sieť nedostupná';
-
-  @override
-  String get connection_network_error_message =>
-      'Nie je možné sa pripojiť k serveru. Skontrolujte prosím sieťové pripojenie.';
-
-  @override
-  String get connection_network_error_button_retry => 'Skúsiť znova';
-
-  @override
-  String get connection_server_error_title => 'Server nedostupný';
-
-  @override
-  String get connection_server_error_message =>
-      'Server je dočasne nedostupný. Skúste to prosím neskôr.';
-
-  @override
-  String get connection_server_error_button_retry => 'Skúsiť znova';
 
   @override
   String get sensor_enum_illuminance_bright => 'Jasno';
@@ -3895,11 +3808,6 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get security_overlay_open_security => 'Otvoriť zabezpečenie';
-
-  @override
-  String security_overlay_more_alerts(int count) {
-    return '+$count ďalších upozornení';
-  }
 
   @override
   String get room_overview_no_room =>
@@ -5394,4 +5302,178 @@ class AppLocalizationsSk extends AppLocalizations {
   String climate_open_device(String device) {
     return 'Otvoriť $device';
   }
+
+  @override
+  String overlay_more_rows(int count) {
+    return '+$count ďalšie';
+  }
+
+  @override
+  String get overlay_try_again => 'Skúsiť znova';
+
+  @override
+  String get overlay_trying => 'Skúšam…';
+
+  @override
+  String get overlay_close => 'Zavrieť';
+
+  @override
+  String get overlay_continue => 'Pokračovať';
+
+  @override
+  String get connection_banner_lost => 'Spojenie stratené. Pripájam znova';
+
+  @override
+  String get connection_reconnecting_title => 'Znova sa pripájam k bráne';
+
+  @override
+  String get connection_still_trying_title => 'Stále sa pokúšam pripojiť';
+
+  @override
+  String get connection_paused_message =>
+      'Ovládanie je pozastavené. Hodnoty na obrazovke nemusia byť aktuálne.';
+
+  @override
+  String get connection_offline_title => 'Brána nie je dostupná';
+
+  @override
+  String connection_offline_message(String time) {
+    return 'Spojenie chýba viac ako minútu. Naposledy pripojené o $time. Panel to stále skúša na pozadí.';
+  }
+
+  @override
+  String get connection_offline_message_unknown =>
+      'Spojenie chýba viac ako minútu. Panel to stále skúša na pozadí.';
+
+  @override
+  String get connection_gateway_setup => 'Nastavenie brány';
+
+  @override
+  String get connection_auth_title => 'Brána tento panel už neprijíma';
+
+  @override
+  String get connection_auth_message =>
+      'Jeho prístup bol odobratý alebo bola brána resetovaná. Na opätovné pripojenie panel znova nastavte.';
+
+  @override
+  String get connection_auth_setup => 'Nastaviť bránu';
+
+  @override
+  String get connection_network_title => 'Nedá sa pripojiť k bráne';
+
+  @override
+  String get connection_network_message =>
+      'Pripojenie k bráne zlyhalo. Skontrolujte sieť panelu a či je brána zapnutá.';
+
+  @override
+  String get connection_server_title => 'Brána nie je dostupná';
+
+  @override
+  String get connection_server_message =>
+      'Služba brány teraz panel nemôže obslúžiť. Možno sa reštartuje alebo prebieha údržba.';
+
+  @override
+  String get system_restart_running_title => 'Reštartujem panel';
+
+  @override
+  String get system_gateway_restart_running_title => 'Reštartujem bránu';
+
+  @override
+  String get system_restart_running_message =>
+      'Potrvá to asi minútu. Zvyšok domu ďalej funguje.';
+
+  @override
+  String get system_all_in_one_restart_running_message =>
+      'Potrvá to asi minútu. Panel zároveň slúži ako brána, takže dom sa do jeho návratu nedá ovládať.';
+
+  @override
+  String get system_gateway_restart_running_message =>
+      'Kým sa brána nevráti, panel nemôže ovládať dom. Znova sa pripojí sám.';
+
+  @override
+  String get system_power_off_running_title => 'Vypínam';
+
+  @override
+  String get system_gateway_power_off_running_title => 'Vypínam bránu';
+
+  @override
+  String get system_power_off_running_message =>
+      'Obrazovka o pár sekúnd zhasne. Zvyšok domu ďalej funguje.';
+
+  @override
+  String get system_all_in_one_power_off_running_message =>
+      'Obrazovka o pár sekúnd zhasne. Panel zároveň slúži ako brána, takže dom sa nedá ovládať, kým ho znova nezapnete.';
+
+  @override
+  String get system_gateway_power_off_running_message =>
+      'Panel nemôže ovládať dom, kým bránu znova nezapnete.';
+
+  @override
+  String get system_reset_running_title => 'Resetujem panel';
+
+  @override
+  String get system_gateway_reset_running_title => 'Resetujem bránu';
+
+  @override
+  String get system_reset_running_message =>
+      'Nastavenia tohto panela sa mažú. Nechajte ho zapnutý. Potrvá to asi dve minúty.';
+
+  @override
+  String get system_all_in_one_reset_running_message =>
+      'Nastavenia tohto panela aj brány, ktorú prevádzkuje, sa mažú. Nechajte ho zapnutý. Potrvá to asi dve minúty.';
+
+  @override
+  String get system_gateway_reset_running_message =>
+      'Nastavenia brány sa mažú. Nechajte ju zapnutú.';
+
+  @override
+  String get system_reset_done_title => 'Panel bol resetovaný';
+
+  @override
+  String get system_gateway_reset_done_title => 'Brána bola resetovaná';
+
+  @override
+  String get system_reset_done_message =>
+      'Znova sa opýta na bránu a miestnosť.';
+
+  @override
+  String get system_all_in_one_reset_done_message =>
+      'Panel aj brána, ktorú prevádzkuje, majú znova výrobné nastavenia. Ak chcete ovládať dom, nastavte ich znova.';
+
+  @override
+  String get system_gateway_reset_done_message =>
+      'Brána má znova výrobné nastavenia. Keď ju nastavíte, pripojte k nej tento panel znova.';
+
+  @override
+  String get system_restart_failed_title => 'Reštart panelu zlyhal';
+
+  @override
+  String get system_gateway_restart_failed_title => 'Reštart brány zlyhal';
+
+  @override
+  String get system_power_off_failed_title => 'Vypnutie panelu zlyhalo';
+
+  @override
+  String get system_gateway_power_off_failed_title => 'Vypnutie brány zlyhalo';
+
+  @override
+  String get system_action_failed_message =>
+      'Akcia skončila chybou skôr, než sa dokončila.';
+
+  @override
+  String get system_reset_failed_title => 'Reset panelu sa nedokončil';
+
+  @override
+  String get system_gateway_reset_failed_title => 'Reset brány sa nedokončil';
+
+  @override
+  String get system_reset_failed_message =>
+      'Niektoré nastavenia už môžu byť vymazané. Skôr než budete pokračovať, skontrolujte ich.';
+
+  @override
+  String get system_gateway_reset_failed_message =>
+      'Niektoré nastavenia brány už môžu byť vymazané. Skôr než budete pokračovať, skontrolujte ich.';
+
+  @override
+  String get suggestion_dismiss => 'Zavrieť';
 }
