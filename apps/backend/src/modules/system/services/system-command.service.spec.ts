@@ -160,6 +160,23 @@ describe('SystemCommandService', () => {
 			expect(ids[0]).not.toEqual(ids[2]);
 		});
 
+		it('should answer with the operation id of the reset it started', async () => {
+			const operationOf = (call: number): string =>
+				(eventEmitter.emit.mock.calls as [string, { operation_id: string }][])[call][1].operation_id;
+
+			const done = await service.factoryReset(makeUser());
+
+			expect(done.data?.operation_id).toEqual(expect.any(String));
+			expect(done.data?.operation_id).toEqual(operationOf(0));
+
+			handler.mockResolvedValue({ success: false, reason: 'broken' });
+
+			const failed = await service.factoryReset(makeUser());
+
+			expect(failed.success).toBe(false);
+			expect(failed.data?.operation_id).toEqual(operationOf(2));
+		});
+
 		it('should emit an err event when a reset handler fails', async () => {
 			handler.mockResolvedValue({ success: false, reason: 'broken' });
 
@@ -188,6 +205,8 @@ describe('SystemCommandService', () => {
 			const second = await service.factoryReset(makeUser());
 
 			expect(second.success).toBe(false);
+			// It started nothing, so its answer names no operation.
+			expect(second.data).toBeUndefined();
 			expect(eventEmitter.emit).toHaveBeenCalledTimes(1);
 
 			finish({ success: true });

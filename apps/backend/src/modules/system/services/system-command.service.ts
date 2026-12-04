@@ -19,6 +19,16 @@ import { EventType, SYSTEM_MODULE_NAME } from '../system.constants';
 
 import { FactoryResetRegistryService } from './factory-reset-registry.service';
 
+/**
+ * The answer of a factory reset request. A reset that started names its `operation_id` (the one in its events), so
+ * the client that asked can tell its own reset's answer from a refusal, which names none.
+ */
+export interface FactoryResetResult {
+	success: boolean;
+	reason?: string;
+	data?: { operation_id: string };
+}
+
 @Injectable()
 export class SystemCommandService implements OnModuleInit {
 	private readonly logger = createExtensionLogger(SYSTEM_MODULE_NAME, 'SystemCommandService');
@@ -28,7 +38,7 @@ export class SystemCommandService implements OnModuleInit {
 
 	/**
 	 * A factory reset runs. Only one runs at a time, so a client tracks one reset; a second request meanwhile is
-	 * refused and sends no events. Each reset's events carry its own `operation_id`.
+	 * refused and sends no events. Each reset's events and answer carry its own `operation_id`.
 	 */
 	private factoryResetRunning = false;
 
@@ -163,7 +173,7 @@ export class SystemCommandService implements OnModuleInit {
 		return { success: true };
 	}
 
-	async factoryReset(user: ClientUserDto): Promise<{ success: boolean; reason?: string }> {
+	async factoryReset(user: ClientUserDto): Promise<FactoryResetResult> {
 		if (this.factoryResetRunning) {
 			return {
 				success: false,
@@ -180,7 +190,7 @@ export class SystemCommandService implements OnModuleInit {
 		}
 	}
 
-	private async runFactoryReset(user: ClientUserDto): Promise<{ success: boolean; reason?: string }> {
+	private async runFactoryReset(user: ClientUserDto): Promise<FactoryResetResult> {
 		// Names this reset in all of its events, so a client can tell a late result of an earlier reset from the
 		// result of the one that runs now.
 		const operationId = uuid();
@@ -222,6 +232,7 @@ export class SystemCommandService implements OnModuleInit {
 					return {
 						success: false,
 						reason: result?.reason ?? `Factory reset failed in handler: ${name}`,
+						data: { operation_id: operationId },
 					};
 				}
 			}
@@ -245,6 +256,7 @@ export class SystemCommandService implements OnModuleInit {
 
 			return {
 				success: true,
+				data: { operation_id: operationId },
 			};
 		} catch (error) {
 			this.eventEmitter.emit(EventType.SYSTEM_FACTORY_RESET, {
@@ -257,6 +269,7 @@ export class SystemCommandService implements OnModuleInit {
 			return {
 				success: false,
 				reason: error instanceof Error ? error.message : 'Unknown error',
+				data: { operation_id: operationId },
 			};
 		}
 	}
