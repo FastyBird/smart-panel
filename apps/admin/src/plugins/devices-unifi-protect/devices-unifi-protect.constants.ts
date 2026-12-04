@@ -54,3 +54,8 @@ export const PROTECT_ADOPT_DEADLINE_PER_DEVICE_MS = 75_000;
 export const PROTECT_STREAM_ENABLED_OPTION = 'streamEnabled';
 
 export const PROTECT_STREAM_QUALITY_OPTION = 'streamQuality';
+
+export const PROTECT_SPACE_OPTION = 'spaceId';
+
+// The wizard's "leave the space as it is" choice. Never a uuid, so it cannot collide with a room id.
+export const PROTECT_SPACE_KEEP_VALUE = 'keep';

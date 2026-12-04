@@ -264,6 +264,10 @@
 		"options": {
 			"streamEnabled": "Habilitar los streams en la consola",
 			"streamUnchanged": "Desactivado: los streams ya habilitados en la consola se quedan como están.",
+			"space": "Espacio",
+			"spaceNone": "Sin espacio",
+			"spaceKeep": "Mantener el espacio actual ({space})",
+			"spaceKeepNone": "Mantener el espacio actual (ninguno)",
 			"streamQuality": "Calidad"
 		},
 		"streamOutcomes": {
@@ -279,6 +283,7 @@
 		"failures": {
 			"unavailable": "La consola no está conectada.",
 			"device_not_found": "El dispositivo ya no está en la consola.",
+			"invalid_space": "El espacio seleccionado ya no existe o no es una sala.",
 			"unsupported_mapping": "El dispositivo no tiene una asignación compatible.",
 			"not_ready": "El dispositivo asignado no supera la validación.",
 			"persistence_failed": "No se pudo guardar el dispositivo.",

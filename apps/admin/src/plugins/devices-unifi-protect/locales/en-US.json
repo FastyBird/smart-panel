@@ -264,6 +264,10 @@
 		"options": {
 			"streamEnabled": "Enable streams on the console",
 			"streamUnchanged": "Off: streams already enabled on the console stay as they are.",
+			"space": "Space",
+			"spaceNone": "No space",
+			"spaceKeep": "Keep current space ({space})",
+			"spaceKeepNone": "Keep current space (none)",
 			"streamQuality": "Quality"
 		},
 		"streamOutcomes": {
@@ -279,6 +283,7 @@
 		"failures": {
 			"unavailable": "The console is not connected.",
 			"device_not_found": "The device is no longer on the console.",
+			"invalid_space": "The selected space no longer exists or is not a room.",
 			"unsupported_mapping": "The device has no supported mapping.",
 			"not_ready": "The mapped device does not pass validation.",
 			"persistence_failed": "The device could not be saved.",

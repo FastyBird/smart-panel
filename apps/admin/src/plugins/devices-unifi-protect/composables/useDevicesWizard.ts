@@ -7,6 +7,8 @@ import { injectStoresManager, useFlashMessage } from '../../../common';
 import { RouteNames as ConfigRouteNames } from '../../../modules/config';
 import { devicesStoreKey } from '../../../modules/devices';
 import type { IDeviceWizardAdapter, IWizardAdoptSelection, IWizardControl, IWizardResult, IWizardRow } from '../../../modules/devices';
+import { SpaceType } from '../../../modules/spaces/spaces.constants';
+import { spacesStoreKey } from '../../../modules/spaces/store/keys';
 import {
 	DevicesUnifiProtectPluginAdoptionFailureCode,
 	DevicesUnifiProtectPluginAdoptionStatus,
@@ -19,6 +21,7 @@ import type { IProtectAdoptItem, IProtectAdoptionResult, IProtectInventoryDevice
 
 import {
 	type IProtectPreviewState,
+	type IProtectRoom,
 	buildProtectAdoptItem,
 	buildProtectResult,
 	buildProtectRow,
@@ -34,6 +37,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	const storesManager = injectStoresManager();
 	const devicesStore = storesManager.getStore(devicesStoreKey);
 	const inventory = storesManager.getStore(protectInventoryStoreKey);
+	const spacesStore = storesManager.getStore(spacesStoreKey);
 
 	const loading = ref(false);
 	const adopting = ref(false);
@@ -58,10 +62,17 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			['asc', 'asc']
 		);
 
-		return ordered.map((device) => {
-			const panelName = device.adoptedDeviceId ? (devicesStore.findById(device.adoptedDeviceId)?.name ?? null) : null;
+		const rooms: IProtectRoom[] = spacesStore
+			.findAll()
+			.filter((space) => space.type === SpaceType.ROOM)
+			.map((space) => ({ id: space.id, name: space.name }));
 
-			return buildProtectRow(t, device, stateOf(device), panelName);
+		return ordered.map((device) => {
+			const panelDevice = device.adoptedDeviceId ? devicesStore.findById(device.adoptedDeviceId) : null;
+			const currentSpace = panelDevice?.roomId ? spacesStore.findById(panelDevice.roomId) : null;
+			const currentRoom = currentSpace ? { id: currentSpace.id, name: currentSpace.name } : null;
+
+			return buildProtectRow(t, device, stateOf(device), panelDevice?.name ?? null, rooms, currentRoom);
 		});
 	});
 
@@ -139,6 +150,8 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 
 		try {
 			await devicesStore.fetch();
+			signal.throwIfAborted();
+			await spacesStore.fetch();
 			signal.throwIfAborted();
 			const devices = await inventory.fetch(signal);
 			const states = await previewAll(

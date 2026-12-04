@@ -21,6 +21,7 @@ const inventory = {
 	adoptBatch: vi.fn(),
 };
 const devicesStore = { findById: vi.fn(), fetch: vi.fn() };
+const spacesStore = { findAll: vi.fn(), findById: vi.fn(), fetch: vi.fn() };
 const stores: unknown[] = [];
 
 vi.mock('vue-i18n', () => ({
@@ -89,7 +90,10 @@ const selectionOf = (ids: string[]) => ids.map((key) => ({ key, name: `Device ${
 describe('Protect useDevicesWizard', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		stores.splice(0, stores.length, devicesStore, inventory);
+		stores.splice(0, stores.length, devicesStore, inventory, spacesStore);
+		spacesStore.findAll.mockReturnValue([]);
+		spacesStore.findById.mockReturnValue(null);
+		spacesStore.fetch.mockResolvedValue([]);
 		inventory.adoptionResults = [];
 		inventory.previews = {};
 		setInventory([device('a')]);
@@ -209,6 +213,44 @@ describe('Protect useDevicesWizard', () => {
 		expect(inventory.adoptBatch.mock.calls[0]?.[1]).toBeInstanceOf(AbortSignal);
 	});
 
+	it('loads the spaces with the devices and offers rooms only', async () => {
+		spacesStore.findAll.mockReturnValue([
+			{ id: 'r1', name: 'Kitchen', type: 'room' },
+			{ id: 'z1', name: 'Upstairs', type: 'zone' },
+			{ id: 'r2', name: 'Hall', type: 'room' },
+		]);
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		expect(spacesStore.fetch).toHaveBeenCalledTimes(1);
+		const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
+		expect(space?.kind === 'select' && space.choices.map((choice) => choice.value)).toEqual(['keep', 'r1', 'r2']);
+	});
+
+	it('gives an adopted row its current room name in the keep label', async () => {
+		setInventory([device('a', { adopted: true, adoptedDeviceId: 'p1' })]);
+		devicesStore.findById.mockReturnValue({ name: 'Panel cam', roomId: 'r1' });
+		spacesStore.findById.mockImplementation((id: string) => (id === 'r1' ? { id: 'r1', name: 'Kitchen', type: 'room' } : null));
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
+		expect(space?.kind === 'select' && space.choices[0]?.label).toBe(`${P}wizard.options.spaceKeep:${JSON.stringify({ space: 'Kitchen' })}`);
+	});
+
+	it('passes the chosen space to the store in the adopt call', async () => {
+		setInventory([device('sens', { modelKey: 'sensor' as never })]);
+		inventory.adoptBatch.mockResolvedValue([adopted('sens')]);
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+		await adapter.adopt([{ key: 'sens', name: 'Device sens', category: 'sensor' as never, options: { spaceId: 'r1' } }]);
+
+		expect(inventory.adoptBatch.mock.calls[0]?.[0]).toEqual([{ deviceId: 'sens', modelKey: 'sensor', spaceId: 'r1' }]);
+	});
+
 	it('keeps the first chunk results and fails the rest when a later chunk fails', async () => {
 		const ids = Array.from({ length: 11 }, (_, index) => `d${index}`);
 		setInventory(ids.map((id) => device(id)));
@@ -320,6 +362,7 @@ describe('Protect useDevicesWizard', () => {
 		void adapter.start();
 		void adapter.adopt(selectionOf(['a']));
 		await vi.waitFor(() => expect(adoptSignal).toBeDefined());
+		await vi.waitFor(() => expect(loadSignal).toBeDefined());
 		await adapter.dispose!();
 
 		expect(loadSignal?.aborted).toBe(true);

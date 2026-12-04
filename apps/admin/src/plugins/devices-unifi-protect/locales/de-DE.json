@@ -264,6 +264,10 @@
 		"options": {
 			"streamEnabled": "Streams auf der Konsole aktivieren",
 			"streamUnchanged": "Aus: Streams, die auf der Konsole bereits aktiviert sind, bleiben unverändert.",
+			"space": "Raum",
+			"spaceNone": "Kein Raum",
+			"spaceKeep": "Aktuellen Raum beibehalten ({space})",
+			"spaceKeepNone": "Aktuellen Raum beibehalten (keiner)",
 			"streamQuality": "Qualität"
 		},
 		"streamOutcomes": {
@@ -279,6 +283,7 @@
 		"failures": {
 			"unavailable": "Die Konsole ist nicht verbunden.",
 			"device_not_found": "Das Gerät ist nicht mehr auf der Konsole.",
+			"invalid_space": "Der gewählte Raum existiert nicht mehr oder ist kein Raum.",
 			"unsupported_mapping": "Das Gerät hat keine unterstützte Zuordnung.",
 			"not_ready": "Das zugeordnete Gerät besteht die Prüfung nicht.",
 			"persistence_failed": "Das Gerät konnte nicht gespeichert werden.",

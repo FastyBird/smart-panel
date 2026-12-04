@@ -28,6 +28,7 @@ const BASE = `/${PLUGINS_PREFIX}/${DEVICES_UNIFI_PROTECT_PLUGIN_PREFIX}`;
 const toRequestDevice = (item: IProtectAdoptItem): DevicesUnifiProtectPluginAdoptDeviceSchema => ({
 	device_id: item.deviceId,
 	model_key: item.modelKey,
+	...(item.spaceId ? { space_id: item.spaceId } : {}),
 	...(item.stream ? { stream: item.stream } : {}),
 });
 
