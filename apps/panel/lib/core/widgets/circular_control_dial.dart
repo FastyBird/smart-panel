@@ -147,6 +147,13 @@ class CircularControlDial extends StatefulWidget {
   /// readers move each thumb on its own grid.
   final double? secondStep;
 
+  /// Where the heat thumb's step grid starts, when it is not [minValue]
+  /// (one arc over two branches with different minima).
+  final double? stepOrigin;
+
+  /// Where the cool thumb's step grid starts; defaults to [stepOrigin].
+  final double? secondStepOrigin;
+
   /// Size of the dial (logical px)
   final double size;
 
@@ -225,6 +232,8 @@ class CircularControlDial extends StatefulWidget {
     this.temperatureUnitSymbol,
     this.secondValue,
     this.secondStep,
+    this.stepOrigin,
+    this.secondStepOrigin,
     this.onSecondChanged,
     this.state = ControlState.idle,
     this.sizeClass,
@@ -402,10 +411,17 @@ class _CircularControlDialState extends State<CircularControlDial> {
   double _stepOf(int thumb) =>
       thumb == 1 && _twoThumbs ? widget.secondStep ?? widget.step : widget.step;
 
+  /// Where [thumb]'s step grid starts: its own origin when it has one.
+  double _originOf(int thumb) {
+    final first = widget.stepOrigin ?? widget.minValue;
+
+    return thumb == 1 && _twoThumbs ? widget.secondStepOrigin ?? first : first;
+  }
+
   double _snap(double value, int thumb) {
     final step = _stepOf(thumb);
-    final snapped =
-        widget.minValue + ((value - widget.minValue) / step).round() * step;
+    final origin = _originOf(thumb);
+    final snapped = origin + ((value - origin) / step).round() * step;
 
     return snapped.clamp(widget.minValue, widget.maxValue).toDouble();
   }
@@ -465,8 +481,9 @@ class _CircularControlDialState extends State<CircularControlDial> {
   }
 
   /// With two thumbs, the drag moves the thumb nearer the pointer, before
-  /// the value snaps to the step grid; midway, the side of the pointer
-  /// decides. An edit still waiting is sent first, for the thumb it moved.
+  /// the value snaps to the step grid; midway, or on two coincident thumbs,
+  /// the side of the pointer decides. An edit still waiting is sent first,
+  /// for the thumb it moved.
   void _pickThumb(Offset localPosition) {
     _flushPendingEdit();
     _pickOnMove = false;
@@ -480,14 +497,25 @@ class _CircularControlDialState extends State<CircularControlDial> {
     } else if (toCool < toHeat) {
       _activeThumb = 1;
     } else {
-      final value = _angleToValue(angle, 0);
-      if (value != _value) {
-        _activeThumb = value > _value ? 1 : 0;
+      final side = _sideAt(angle);
+      if (side != null) {
+        _activeThumb = side;
       } else {
         // Right on two coincident thumbs: wait for the first move.
         _pickOnMove = true;
       }
     }
+  }
+
+  /// The thumb a pointer at [angle] takes when the distance does not
+  /// decide: cool above the heat value and heat below it, each once its own
+  /// grid leaves that value. Null while neither moves.
+  int? _sideAt(double angle) {
+    final raw = _rawValueAt(angle);
+    if (raw > _value) return _angleToValue(angle, 1) > _value ? 1 : null;
+    if (raw < _value) return _angleToValue(angle, 0) < _value ? 0 : null;
+
+    return null;
   }
 
   /// Sets [thumb]'s value, kept on its side of the other thumb.
@@ -504,9 +532,9 @@ class _CircularControlDialState extends State<CircularControlDial> {
   void _updateValueFromPosition(Offset localPosition) {
     final angle = _angleOf(localPosition);
     if (_pickOnMove && _twoThumbs) {
-      final picked = _angleToValue(angle, 0);
-      if (picked == _value) return;
-      _activeThumb = picked > _value ? 1 : 0;
+      final side = _sideAt(angle);
+      if (side == null) return;
+      _activeThumb = side;
       _pickOnMove = false;
     }
     final value = _angleToValue(angle, _activeThumb);

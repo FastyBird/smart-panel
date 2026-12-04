@@ -417,6 +417,58 @@ void main() {
     expect(controlState.isLocked(_id, 'heater', 'heater-target'), isFalse);
   });
 
+  testWidgets('an Auto edit is checked against the reported other target', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      _device(coolerOn: true, heatTarget: 20, coolTarget: 22),
+    );
+    final controlState = locator<DeviceControlStateService>();
+    // A cooling write to 26 is out but not confirmed: the unit still holds
+    // 22, so heating may not go to 24.
+    controlState.setPending(_id, 'cooler', 'cooler-target', 26.0);
+    await tester.pump();
+    expect(dial(tester).secondValue, 26.0);
+    dial(tester).onChanged!(24.0);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, isEmpty);
+    expect(controlState.isLocked(_id, 'heater', 'heater-target'), isFalse);
+  });
+
+  testWidgets('Auto is not sent while the targets are crossed', (tester) async {
+    // Heat, with heating at 25 above cooling at 20.
+    await mount(tester, _device(heatTarget: 25, coolTarget: 20));
+    expect(find.text(crossedNote), findsNothing);
+    await tester.tap(mode('Auto'));
+    await tester.pump();
+    // Both units on would heat and cool against each other: nothing is
+    // sent, and the note asks for a range.
+    expect(batches, isEmpty);
+    expect(find.text(crossedNote), findsOneWidget);
+  });
+
+  testWidgets('a mode picked after the page moved on is dropped', (
+    tester,
+  ) async {
+    await mount(tester, _device(), size: const Size(240, 240));
+    await tester.tap(find.byKey(const ValueKey('thermostat-rail-mode')));
+    await tester.pumpAndSettle();
+    // The same page now shows another thermostat; the dialog is still open.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightThemeFor(AppAccent.blue),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ThermostatDeviceDetail(device: _device(id: 'thermostat-2')),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Cool').last);
+    await tester.pumpAndSettle();
+    expect(batches, isEmpty);
+  });
+
   testWidgets('a waiting edit is dropped when the unit is turned off', (
     tester,
   ) async {

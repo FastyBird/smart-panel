@@ -1496,11 +1496,15 @@ void main() {
       double max = 30,
       double step = 0.5,
       double? secondStep,
+      double? stepOrigin,
+      double? secondStepOrigin,
       bool showButtons = true,
     }) => CircularControlDial(
       value: value,
       secondValue: second,
       secondStep: secondStep,
+      stepOrigin: stepOrigin,
+      secondStepOrigin: secondStepOrigin,
       currentValue: 21.4,
       minValue: min,
       maxValue: max,
@@ -1781,6 +1785,53 @@ void main() {
     Semantics thumbSemantics(WidgetTester tester, String label) => tester.widget<Semantics>(
       find.byWidgetPredicate((w) => w is Semantics && w.properties.label == label),
     );
+
+    testWidgets('two coincident thumbs: a short drag up moves cool on its finer grid', (tester) async {
+      final heat = <double>[];
+      final cool = <double>[];
+      await _pump(
+        tester,
+        dial(value: 20, second: 20, step: 2, secondStep: 0.5, onChanged: heat.add, onSecondChanged: cool.add),
+      );
+
+      // 20.5 is no heat step (2), but it is a cool step (0.5).
+      final gesture = await tester.startGesture(onArc(tester, 20));
+      await gesture.moveTo(onArc(tester, 20.5));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(cool, [20.5]);
+      expect(heat, isEmpty);
+    });
+
+    testWidgets('two thumbs: each thumb snaps from its own grid origin', (tester) async {
+      final heat = <double>[];
+      final cool = <double>[];
+      await _pump(
+        tester,
+        dial(
+          value: 15,
+          second: 20.5,
+          step: 1,
+          secondStep: 1,
+          stepOrigin: 10,
+          secondStepOrigin: 10.5,
+          onChanged: heat.add,
+          onSecondChanged: cool.add,
+        ),
+      );
+
+      // Cool's grid is 10.5, 11.5, …: a drag to 22.4 lands on 22.5.
+      final gesture = await tester.startGesture(onArc(tester, 20.5));
+      await gesture.moveTo(onArc(tester, 21.5));
+      await tester.pump();
+      await gesture.moveTo(onArc(tester, 22.4));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(cool, [22.5]);
+      expect(heat, isEmpty);
+    });
 
     testWidgets('plus takes a tap where it overlaps the arc', (tester) async {
       final reported = <double>[];

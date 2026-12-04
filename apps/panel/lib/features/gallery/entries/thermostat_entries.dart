@@ -100,7 +100,11 @@ Widget _layout(
       sizeClass: sizeClass,
       square: square,
       controls: [?noteRow, modes(sizeClass), statusRow],
-      status: noteRow ?? statusRow,
+      // As on the thermostat screens: a waiting or unconfirmed command's
+      // outcome wins the one square row over the note.
+      status: state == ControlState.pending || state == ControlState.unconfirmed
+          ? statusRow
+          : noteRow ?? statusRow,
       rail: [
         ThermostatRailButton(
           icon: _modeIcons[mode] ?? MdiIcons.power,

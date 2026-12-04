@@ -597,6 +597,26 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('each Auto thumb steps from its own branch minimum', (
+    tester,
+  ) async {
+    await size(tester);
+    serve(
+      (_) => autoRange(
+        20,
+        25.5,
+        coolingBounds: {'minimum': 10.5, 'maximum': 30.5, 'step': 1.0},
+      ),
+    );
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    // One arc from 10, but cooling's grid is 10.5, 11.5, …
+    expect(dialOf(tester).minValue, 10.0);
+    expect(dialOf(tester).stepOrigin, 10.0);
+    expect(dialOf(tester).secondStepOrigin, 10.5);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('one press moves the cooling thumb one cooling step', (
     tester,
   ) async {
@@ -760,6 +780,34 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final (outcome, line) in [
+    ('unknown', 'Result unknown'),
+    ('refused', 'Refused'),
+  ]) {
+    testWidgets('the square shows a $outcome last request over a range note', (
+      tester,
+    ) async {
+      await square(tester);
+      serve((_) {
+        final data = autoRange(24, 22);
+        data['latest_request'] = {
+          'id': 'previous',
+          'state': 'completed',
+          'operations': [
+            {'operation': 'setpoint', 'outcome': outcome, 'confirmed': false},
+          ],
+        };
+        return data;
+      });
+      await tester.pumpWidget(detail('one'));
+      await settle(tester);
+      expect(status(line), findsOneWidget);
+      expect(find.text(crossedNote), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets(
     'a heat edit still waiting is dropped when the unit turns to cool',

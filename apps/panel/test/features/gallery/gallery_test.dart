@@ -178,6 +178,36 @@ void main() {
     expect(labels, isNot(contains('Mode: heat')));
   });
 
+  testWidgets('the square waiting sample shows its outcome over the note', (tester) async {
+    await _pump(tester);
+    await _tap(tester, 'gallery-section-thermostat');
+    await _tap(tester, 'gallery-canvas-square');
+
+    // The square shows no controls: the waiting outcome is in the one row
+    // under the dial, not hidden behind the sample's note.
+    final position = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('gallery-section-view-thermostat')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    position.jumpTo(0);
+    await tester.pumpAndSettle();
+    final waiting = find.byWidgetPredicate(
+      (w) => w is ThermostatStatusLine && w.text == 'Sent · waiting for the thermostat',
+      skipOffstage: false,
+    );
+    while (waiting.evaluate().isEmpty && position.pixels < position.maxScrollExtent) {
+      position.jumpTo((position.pixels + 100).clamp(0, position.maxScrollExtent).toDouble());
+      await tester.pumpAndSettle();
+    }
+    expect(waiting, findsOneWidget);
+  });
+
   testWidgets('the thermostat layout samples are portrait on a portrait canvas', (tester) async {
     await _pump(tester);
     await _tap(tester, 'gallery-section-thermostat');

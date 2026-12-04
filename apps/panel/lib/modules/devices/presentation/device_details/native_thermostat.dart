@@ -685,9 +685,11 @@ class _NativeThermostatDeviceDetailState
       square: square,
       panel: panel,
       controls: controls,
-      // One row: a request in flight shows Setting (its outcome); otherwise
-      // the note with its recovery action, else the status line.
-      status: _busy ? status : note ?? status,
+      // One row: a request's outcome (Setting, Sent · waiting, Refused,
+      // Result unknown) wins over a note about the targets; a note about the
+      // panel's own request or link, with its recovery action, wins over
+      // that; else the status line.
+      status: _outcomeFirst(data) ? status : note ?? status,
       dial: (size) => _buildDial(
         l,
         size,
@@ -793,7 +795,11 @@ class _NativeThermostatDeviceDetailState
     var minimum = _number(range['minimum']) ?? 10;
     var maximum = _number(range['maximum']) ?? 30;
     final step = _number(range['step']) ?? 0.5;
+    // Each thumb's grid starts at its own branch's minimum, also when the
+    // arc starts lower for the other branch.
+    final origin = minimum;
     double? secondStep;
+    double? secondOrigin;
     if (two) {
       // One arc for both thumbs; each thumb steps on its own branch's grid,
       // and its value is put on that grid before it is sent.
@@ -803,6 +809,7 @@ class _NativeThermostatDeviceDetailState
       if (otherMin != null && otherMin < minimum) minimum = otherMin;
       if (otherMax != null && otherMax > maximum) maximum = otherMax;
       if (otherStep != null && otherStep > 0) secondStep = otherStep;
+      secondOrigin = otherMin;
     }
     final validRange = maximum > minimum && step > 0;
     if (!validRange) {
@@ -850,6 +857,8 @@ class _NativeThermostatDeviceDetailState
         maxValue: maximum,
         step: validRange ? step : 0.5,
         secondStep: validRange ? secondStep : null,
+        stepOrigin: validRange ? origin : null,
+        secondStepOrigin: validRange ? secondOrigin : null,
         size: size,
         accentType: accent,
         isActive: !off,
@@ -977,6 +986,24 @@ class _NativeThermostatDeviceDetailState
     }
 
     return null;
+  }
+
+  /// The square's one row shows the status line over the note: a request is
+  /// in flight, or the latest request is waiting, refused or unknown, and
+  /// the note is only about the targets (crossed, changed outside).
+  bool _outcomeFirst(Map<String, dynamic>? data) {
+    if (_busy) return true;
+    if (_stale || _refused || _uncertain || data == null) return false;
+    if (data['binding_state'] != 'bound') return false;
+    final latest = _map(data['latest_request']);
+    if (latest['state'] == 'pending') return true;
+    final operations = latest['operations'] is List
+        ? (latest['operations'] as List).whereType<Map>()
+        : const <Map>[];
+
+    return operations.any(
+      (op) => op['outcome'] == 'refused' || op['outcome'] == 'unknown',
+    );
   }
 
   /// The status line (spec §7, §8): Setting, Sent · waiting for the

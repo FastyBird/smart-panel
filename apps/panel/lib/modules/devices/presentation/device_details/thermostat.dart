@@ -82,6 +82,10 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   /// Bumped when an edit is dropped: a new dial lets go of the local value,
   /// so it never shows a target that was not sent.
   int _dialReset = 0;
+
+  /// Auto was picked while the targets were crossed: it is not sent, and
+  /// the note asks for a range until the targets are apart.
+  bool _autoHeld = false;
   static const _setpointDebounceDuration = Duration(milliseconds: 300);
 
   bool _isDragging = false;
@@ -143,6 +147,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
       for (final branch in _Branch.values) {
         _dropSetpoint(branch, rebuild: false);
       }
+      _autoHeld = false;
       _initController();
     }
   }
@@ -301,6 +306,28 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
       ? _Branch.cool
       : _Branch.heat;
 
+  /// The highest heating target the unit may hold: the reported one, or a
+  /// waiting or unconfirmed edit above it.
+  double get _heatHigh {
+    final reported = _device.heaterChannel?.temperature;
+    final shown = _setpoint(_Branch.heat);
+
+    return reported == null || shown > reported ? shown : reported;
+  }
+
+  /// The lowest cooling target the unit may hold: the reported one, or a
+  /// waiting or unconfirmed edit below it.
+  double get _coolLow {
+    final reported = _device.coolerChannel?.temperature;
+    final shown = _setpoint(_Branch.cool);
+
+    return reported == null || shown < reported ? shown : reported;
+  }
+
+  /// Heating strictly below cooling, whichever of the shown and reported
+  /// targets the unit ends up with.
+  bool get _rangeOrdered => _heatHigh < _coolLow - 1e-9;
+
   /// The setpoint range in Celsius: the branch's, or both branches' in Auto.
   /// Malformed ranges fall back to 16–30.
   (double, double) get _validSetpointRange {
@@ -386,6 +413,17 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     final coolerChannel = _device.coolerChannel;
 
     if (controller == null) return;
+
+    // Auto runs both units: never from crossed targets, which would heat and
+    // cool against each other. The note asks for a range first.
+    if (mode == ThermostatMode.auto &&
+        heaterChannel != null &&
+        coolerChannel != null &&
+        !_rangeOrdered) {
+      setState(() => _autoHeld = true);
+      return;
+    }
+    _autoHeld = false;
 
     // Mode is controlled via heater.on/cooler.on
     final heaterOn = mode == ThermostatMode.heat || mode == ThermostatMode.auto;
@@ -516,13 +554,15 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   };
 
   /// [celsius] for [branch] keeps an Auto range ordered: heating strictly
-  /// below cooling. Outside Auto with both units there is nothing to keep.
+  /// below cooling, against both the shown and the reported other target,
+  /// so a failed or unconfirmed write cannot leave them crossed. Outside
+  /// Auto with both units there is nothing to keep.
   bool _keepsOrder(_Branch branch, double celsius) {
     if (!_autoWithBoth) return true;
 
     return branch == _Branch.heat
-        ? celsius < _setpoint(_Branch.cool) - 1e-9
-        : celsius > _setpoint(_Branch.heat) + 1e-9;
+        ? celsius < _coolLow - 1e-9
+        : celsius > _heatHigh + 1e-9;
   }
 
   /// Drops [branch]'s edit that was not sent: its timer stops, its pending
@@ -813,7 +853,13 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           )
         : null;
 
-    final crossed = _crossed
+    final crossed =
+        _crossed ||
+            (_autoHeld &&
+                _currentMode != ThermostatMode.auto &&
+                _device.heaterChannel != null &&
+                _device.coolerChannel != null &&
+                !_rangeOrdered)
         ? ThermostatNote(
             key: const ValueKey('thermostat-note'),
             text: localizations.thermostat_note_crossed,
@@ -873,6 +919,9 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     AppLocalizations localizations,
     List<ThermostatMode> modes,
   ) async {
+    // The dialog belongs to this thermostat: a pick made after the page
+    // moved to another one is dropped.
+    final deviceId = _device.id;
     final mode = await showAppSelectionDialog<ThermostatMode>(
       context: context,
       title: localizations.thermostat_mode_label,
@@ -882,7 +931,8 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           SelectionOption(value: mode, label: _modeLabel(localizations, mode)),
       ],
     );
-    if (mode != null && mounted && mode != _currentMode) _onModeChanged(mode);
+    if (mode == null || !mounted || deviceId != _device.id) return;
+    if (mode != _currentMode) _onModeChanged(mode);
   }
 
   Widget _buildDial(
