@@ -160,12 +160,20 @@ export default defineConfig({
     },
     outDir: 'admin',
     rollupOptions: {
-      // Shared with the admin, so Element Plus form items work with the admin's components and the theme applies
-      external: ['vue', 'vue-i18n', 'element-plus'],
+      // Shared with the admin: Element Plus form items work with the admin's components, the theme applies,
+      // and the admin reads the plugin's config schema with its own Zod
+      external: ['vue', 'vue-i18n', 'element-plus', 'zod'],
     },
   },
 });
 ```
+
+The admin provides these four imports both when the extension is built into the admin and when it loads the entry at
+runtime from the backend, in the entry and in every chunk it imports by a relative path. Any other bare import fails at
+runtime, so bundle everything else; dynamic imports take fixed paths, and chunks must not import each other statically
+in a cycle. A chunk imported dynamically is fetched only when its import runs.
+`import.meta.url` still gives the entry's own address, so `new URL('./icon.png', import.meta.url)` finds files next to
+it.
 
 ### Settings form and other slots
 
@@ -181,6 +189,12 @@ The admin registers the components for this globally, so an extension uses them 
 | `<secret-input>` | a write-only secret: the stored value is never sent to the admin, Replace reveals an empty field, `removable` offers Remove |
 | `<test-connection>` | a check (`run: () => Promise<{ ok, message }>`) whose result shows inline, at the end of the section it tests |
 | `<status-tag>` | a state tag in the status colours |
+
+The form edits the `config` object it is given (the host's Enabled switch writes `enabled` into it), saves it
+itself when the host's Save sets `remoteFormSubmit`, and reports the result back. Register a Zod `pluginConfigSchema`
+with the form: the admin keeps only the config fields that schema names. The
+[example extension](https://github.com/FastyBird/smart-panel/tree/main/packages/example-extension) has a complete
+form.
 
 Their props, the form's props and events, and the element type and module name to register the form under are typed
 in `@fastybird/smart-panel-extension-sdk` (`AdminPluginFormSectionProps`, `AdminSecretInputProps`,

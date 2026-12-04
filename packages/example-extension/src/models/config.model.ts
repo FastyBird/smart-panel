@@ -1,5 +1,5 @@
 import { Expose } from 'class-transformer';
-import { IsBoolean, IsString } from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, IsUrl, Matches, ValidateIf } from 'class-validator';
 
 import { ApiProperty, ApiSchema } from '@nestjs/swagger';
 
@@ -26,4 +26,37 @@ export class ExampleExtensionConfigModel extends PluginConfigModel {
 	@Expose()
 	@IsBoolean()
 	enabled: boolean = false;
+
+	@ApiProperty({
+		description: 'Address of the service the example connects to',
+		type: 'string',
+		nullable: true,
+		example: 'https://example.com/api',
+	})
+	@Expose()
+	@IsOptional()
+	@IsUrl({ require_tld: false })
+	endpoint: string | null = null;
+
+	@ApiProperty({
+		description: 'Example API token. This value is accepted on write and never returned.',
+		writeOnly: true,
+		nullable: true,
+		name: 'api_token',
+	})
+	@Expose({ name: 'api_token' })
+	@ValidateIf((config: ExampleExtensionConfigModel) => config.apiToken !== null)
+	@IsNotEmpty()
+	@IsString()
+	@Matches(/\S/)
+	apiToken: string | null = null;
+
+	@ApiProperty({
+		description: 'Whether an example API token is configured',
+		name: 'api_token_configured',
+	})
+	@Expose({ name: 'api_token_configured' })
+	@IsOptional()
+	@IsBoolean()
+	apiTokenConfigured?: boolean;
 }

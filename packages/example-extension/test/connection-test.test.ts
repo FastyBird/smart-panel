@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import {
+	BlockedDestinationError,
+	isBlockedAddress,
+	requestEndpoint,
+	testExampleConnection,
+} from '../src/connection-test.ts';
+
+type Call = { url: string; headers: Record<string, string> };
+
+const fakeRequest = (answer: { status: number } | Error) => {
+	const calls: Call[] = [];
+
+	const fn = async (url: string, headers: Record<string, string>) => {
+		calls.push({ url, headers });
+
+		if (answer instanceof Error) {
+			throw answer;
+		}
+
+		return answer;
+	};
+
+	return { fn, calls };
+};
+
+const authOf = (call: Call): string | undefined => call.headers['Authorization'];
+
+const STORED = { endpoint: 'https://service.example.com/api', apiToken: 'stored-token' };
+
+describe('testExampleConnection', () => {
+	it('sends the stored token to the stored endpoint when the token was not retyped', async () => {
+		const fetch = fakeRequest({ status: 200 });
+
+		const result = await testExampleConnection({ endpoint: STORED.endpoint }, STORED, fetch.fn);
+
+		assert.deepEqual(result, { ok: true, status: 200 });
+		assert.equal(fetch.calls.length, 1);
+		assert.equal(fetch.calls[0].url, STORED.endpoint);
+		assert.equal(authOf(fetch.calls[0]), 'Bearer stored-token');
+	});
+
+	it('never sends the stored token to another endpoint', async () => {
+		const fetch = fakeRequest({ status: 200 });
+
+		const result = await testExampleConnection({ endpoint: 'https://elsewhere.example.com' }, STORED, fetch.fn);
+
+		assert.deepEqual(result, { ok: false, reason: 'token_required' });
+		assert.equal(fetch.calls.length, 0);
+	});
+
+	it('uses a typed token for any endpoint, and none when the token is being removed', async () => {
+		const typed = fakeRequest({ status: 204 });
+
+		await testExampleConnection({ endpoint: 'https://elsewhere.example.com', apiToken: 'new-token' }, STORED, typed.fn);
+
+		assert.equal(authOf(typed.calls[0]), 'Bearer new-token');
+
+		const removed = fakeRequest({ status: 200 });
+
+		await testExampleConnection({ endpoint: STORED.endpoint, apiToken: null }, STORED, removed.fn);
+
+		assert.equal(authOf(removed.calls[0]), undefined);
+	});
+
+	it('tests without a token when none is stored', async () => {
+		const fetch = fakeRequest({ status: 200 });
+
+		const result = await testExampleConnection(
+			{ endpoint: 'https://elsewhere.example.com' },
+			{ endpoint: null, apiToken: null },
+			fetch.fn,
+		);
+
+		assert.equal(result.ok, true);
+		assert.equal(authOf(fetch.calls[0]), undefined);
+	});
+
+	it('reports a missing endpoint, an unreachable one and a refused request', async () => {
+		assert.deepEqual(await testExampleConnection({ endpoint: '  ' }, STORED, fakeRequest({ status: 200 }).fn), {
+			ok: false,
+			reason: 'no_endpoint',
+		});
+
+		assert.deepEqual(
+			await testExampleConnection({ endpoint: STORED.endpoint }, STORED, fakeRequest(new Error('ECONNREFUSED')).fn),
+			{ ok: false, reason: 'unreachable' },
+		);
+
+		assert.deepEqual(
+			await testExampleConnection({ endpoint: STORED.endpoint }, STORED, fakeRequest({ status: 401 }).fn),
+			{ ok: false, reason: 'rejected', status: 401 },
+		);
+	});
+
+	it('never sends a token over plain HTTP', async () => {
+		const stored = fakeRequest({ status: 200 });
+
+		assert.deepEqual(
+			await testExampleConnection(
+				{ endpoint: 'http://lan.example.com/api' },
+				{ endpoint: 'http://lan.example.com/api', apiToken: 'stored-token' },
+				stored.fn,
+			),
+			{ ok: false, reason: 'insecure' },
+		);
+
+		const typed = fakeRequest({ status: 200 });
+
+		assert.deepEqual(
+			await testExampleConnection({ endpoint: 'http://192.168.1.20/api', apiToken: 'new-token' }, STORED, typed.fn),
+			{ ok: false, reason: 'insecure' },
+		);
+
+		assert.equal(stored.calls.length + typed.calls.length, 0);
+
+		// Without a token, plain HTTP is fine
+		const none = fakeRequest({ status: 200 });
+
+		assert.equal((await testExampleConnection({ endpoint: 'http://192.168.1.20/api', apiToken: null }, STORED, none.fn)).ok, true);
+	});
+
+	it('reports a destination the policy refuses as blocked', async () => {
+		const result = await testExampleConnection(
+			{ endpoint: 'http://169.254.169.254/latest', apiToken: null },
+			STORED,
+			fakeRequest(new BlockedDestinationError('169.254.169.254')).fn,
+		);
+
+		assert.deepEqual(result, { ok: false, reason: 'blocked' });
+	});
+});
+
+describe('outbound address policy', () => {
+	it('refuses loopback, link-local, unspecified, multicast and broadcast addresses', () => {
+		for (const address of ['127.0.0.1', '169.254.169.254', '0.0.0.0', '224.0.0.251', '255.255.255.255']) {
+			assert.equal(isBlockedAddress(address), true, address);
+		}
+	});
+
+	it('refuses every IPv6 address, as a NAT64 translator can turn one into any IPv4 address', () => {
+		for (const address of ['::1', 'fe80::1', 'fd00::5', '2001:db8::1', '::ffff:192.168.1.20', '64:ff9b::5db8:d822', 'not-an-ip']) {
+			assert.equal(isBlockedAddress(address), true, address);
+		}
+	});
+
+	it('allows LAN and internet IPv4 addresses', () => {
+		for (const address of ['192.168.1.20', '10.0.0.5', '172.16.4.1', '93.184.216.34']) {
+			assert.equal(isBlockedAddress(address), false, address);
+		}
+	});
+
+	it('refuses a blocked address in the URL before connecting', async () => {
+		await assert.rejects(requestEndpoint('http://169.254.169.254/latest/meta-data', {}, 1000), BlockedDestinationError);
+		await assert.rejects(requestEndpoint('http://[2001:db8::1]:8080/', {}, 1000), BlockedDestinationError);
+		await assert.rejects(requestEndpoint('file:///etc/passwd', {}, 1000), BlockedDestinationError);
+	});
+
+	it('refuses a name that resolves to a blocked address', async () => {
+		await assert.rejects(requestEndpoint('http://localhost:9/', {}, 1000), BlockedDestinationError);
+	});
+});

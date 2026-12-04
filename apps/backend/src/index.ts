@@ -30,6 +30,14 @@ export { ExtensionsService } from './modules/extensions/services/extensions.serv
 // Config service - for registering plugin config mappings (globally available)
 export { PluginsTypeMapperService } from './modules/config/services/plugins-type-mapper.service';
 
+// Config service - for reading the plugin's stored config, secrets included, e.g. to test its connection
+// (globally available)
+export { ConfigService } from './modules/config/services/config.service';
+
+// Role guard - limits a route to the given user roles; the guard itself runs for every route
+export { Roles } from './modules/users/guards/roles.guard';
+export { UserRole } from './modules/users/users.constants';
+
 // Base classes for plugin config
 export { PluginConfigModel } from './modules/config/models/config.model';
 export { UpdatePluginConfigDto } from './modules/config/dto/config.dto';

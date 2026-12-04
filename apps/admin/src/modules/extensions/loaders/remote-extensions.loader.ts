@@ -4,8 +4,11 @@ import type { ConsolaInstance } from 'consola';
 import type { Client } from 'openapi-fetch';
 
 import type { IExtensionOptions } from '../../../app.types';
+import { buildApiBase } from '../../../common/utils/ingress.utils';
 import type { OpenApiPaths } from '../../../openapi.constants';
 import { ExtensionsDiscoverySurface } from '../../../openapi.constants';
+
+import { importRemoteEntry, resolveRemoteUrl } from './shared-modules';
 
 type PluginInstallFn<TOptions> = (app: App, options?: TOptions) => void;
 
@@ -44,10 +47,7 @@ export const installRemoteExtensions = async (
 	options: IExtensionOptions,
 	installedNames?: Set<string>
 ): Promise<void> => {
-	const {
-		data: responseData,
-		response,
-	} = await backendClient.GET('/modules/extensions/discovered', {
+	const { data: responseData, response } = await backendClient.GET('/modules/extensions/discovered', {
 		params: {
 			query: {
 				surface: ExtensionsDiscoverySurface.admin,
@@ -63,21 +63,23 @@ export const installRemoteExtensions = async (
 				continue;
 			}
 
+			// Built into the admin already: nothing to fetch
+			if (installedNames?.has(ext.name)) {
+				continue;
+			}
+
 			try {
-				// tell Vite to leave this alone at build time
 				const remoteUrl = 'remote_url' in ext ? ext.remote_url : undefined;
+
 				if (!remoteUrl) {
 					continue;
 				}
-				const mod: unknown = await import(/* @vite-ignore */ remoteUrl);
+
+				const mod: unknown = await importRemoteEntry(resolveRemoteUrl(remoteUrl, buildApiBase(window.location)));
 
 				const extension = resolveExtension<IExtensionOptions>(mod);
 
 				if (extension) {
-					if (installedNames?.has(ext.name)) {
-						continue;
-					}
-
 					if (isExtensionFn<IExtensionOptions>(extension)) {
 						extension(app, options);
 					} else {

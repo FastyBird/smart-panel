@@ -254,10 +254,29 @@ uses them by name without importing them. Their props are typed in the extension
 
 A settings form is a `pluginConfigEditForm` component on an element of type `ADMIN_CONFIG_PLUGIN_ELEMENT_TYPE`
 (`'config'`) in the module `ADMIN_CONFIG_MODULE_NAME` (`'config-module'`). It takes `AdminPluginConfigEditFormProps`
-and emits `AdminPluginConfigEditFormEmits`: Save sets `remoteFormSubmit`, and the form clears it, validates, saves
-its config (a `PATCH` of `/modules/config/config/plugin/{plugin}` with `{ data: { type, ...changedFields } }` in
-snake case) and reports `working`, then `ok` or `error`, through `update:remote-form-result`; Discard sets
-`remoteFormReset`. The host has the stored config in camel case, with each secret only as `<field>Configured`.
+and emits `AdminPluginConfigEditFormEmits`:
+
+- **The config.** `config` is the stored config in camel case, with each secret only as `<field>Configured`. The form
+  edits that object in place: the host's Enabled switch writes `config.enabled` into the same object.
+- **A schema for it.** The admin parses every plugin config with the plugin's own Zod schema and drops the fields the
+  schema does not name, so register `schemas.pluginConfigSchema` (`type`, `enabled` and the plugin's fields) on the
+  element. Without one the form receives only `type` and `enabled`.
+- **Saving.** Save sets `remoteFormSubmit`. The form clears it, validates, and sends a `PATCH` of
+  `/modules/config/config/plugin/{plugin}` with `{ data: { type, enabled, ...its fields } }` in snake case (a secret
+  only when it was replaced or removed). It reports `working`, then `ok` or `error`, through
+  `update:remote-form-result`, and back to `none` after a moment so Save works again. The host copies the stored
+  config into `config` once, when the form opens: the backend's change event refreshes the admin's store, not this
+  draft, and `ok` closes the form. So the form treats the values it sent as saved (a secret's `<field>Configured`
+  follows the value sent), and keeps its fields locked while the request runs. The host's Enabled switch stays live
+  meanwhile: when the save succeeds, compare the draft with what was sent, and if it still differs (Enabled was
+  flipped during the request), report `none` instead of `ok` with `update:remote-form-changed` still `true`, so the
+  form stays open with that change unsaved. A failed save, including a request that never reaches the backend, is
+  shown in the form: a plugin does not raise toasts.
+- **Changes and Discard.** The form reports whether it differs from the saved config through
+  `update:remote-form-changed`; Discard sets `remoteFormReset`, and the form clears it and restores the saved values.
+
+The admin's API client is on `app.config.globalProperties.backend` (openapi-fetch, already authenticated), for the
+save and for the plugin's own routes, which the backend serves under `/plugins/<routePrefix>`.
 
 ```vue
 <template>
@@ -278,7 +297,8 @@ snake case) and reports `working`, then `ok` or `error`, through `update:remote-
         />
       </el-form-item>
 
-      <test-connection :run="testConnection" />
+      <!-- a new key whenever a tested value changes, so a result never outlives the values it tested -->
+      <test-connection :key="testRevision" :run="runConnectionTest" />
     </plugin-form-section>
 
     <plugin-form-section :title="t('myPlugin.sections.advanced')" advanced>
@@ -287,6 +307,34 @@ snake case) and reports `working`, then `ok` or `error`, through `update:remote-
   </el-form>
 </template>
 ```
+
+`runConnectionTest` asks the plugin's backend to test what the form shows, saved or not. Send a secret the way the
+save does: a typed value is used as it is, `null` (the user removed it) means test without it, and only an omitted
+secret means the stored one. The backend reads the stored secret from `ConfigService` (exported by
+`@fastybird/smart-panel-backend`) and sends it only to the stored address, never to an address from the request.
+Limit the route to admins with `@Roles(UserRole.OWNER, UserRole.ADMIN)`, and check the destination before the request
+leaves the backend. The example allows LAN and internet addresses and refuses loopback, link-local (cloud metadata
+included), unspecified, multicast and broadcast ones. It connects over IPv4 only: through a NAT64 translator an
+IPv6 address can reach any IPv4 host, and the backend cannot always know the translator's prefix, so every IPv6
+address is refused. It checks every address DNS returns, at connect time, does not follow
+redirects, and sends a secret only over HTTPS (`packages/example-extension/src/connection-test.ts`). Give
+`<test-connection>` a `key` that changes whenever a tested field changes, so a result never shows next to values it did not test, and also after a
+save that changes the stored values a test uses:
+
+```typescript
+const testRevision = ref<number>(0);
+
+watch(
+  (): [string | null, string | null | undefined] => [model.host, model.apiKey],
+  (): void => {
+    testRevision.value++;
+  }
+);
+```
+
+Name the setup bindings so they do not match a component: in `<script setup>`, a binding named `testConnection`,
+`secretInput` or `pluginFormSection` takes the place of the global component with that name, so `<test-connection>`
+would render the function instead.
 
 Register it like any other plugin element, through the plugins manager the admin puts on
 `app.config.globalProperties.pluginsManager`:
@@ -297,6 +345,7 @@ import type { App } from 'vue';
 import { ADMIN_CONFIG_MODULE_NAME, ADMIN_CONFIG_PLUGIN_ELEMENT_TYPE } from '@fastybird/smart-panel-extension-sdk';
 
 import MyPluginConfigForm from './my-plugin-config-form.vue';
+import { MyPluginConfigSchema } from './my-plugin.schemas';
 
 export default {
   install(app: App): void {
@@ -310,6 +359,7 @@ export default {
         {
           type: ADMIN_CONFIG_PLUGIN_ELEMENT_TYPE,
           components: { pluginConfigEditForm: MyPluginConfigForm },
+          schemas: { pluginConfigSchema: MyPluginConfigSchema }, // a z.object() with type, enabled and the plugin's fields
           modules: [ADMIN_CONFIG_MODULE_NAME],
         },
       ],
@@ -319,10 +369,21 @@ export default {
 };
 ```
 
-Build the admin entry with `vue`, `vue-i18n` and `element-plus` marked external, so the form shares the admin's copies:
-the Element Plus form items then work with `<secret-input>`, and the theme applies. Lint the plugin's `.vue` files with
-the design system preset from `@fastybird/smart-panel-extension-sdk/eslint` (see the SDK README): the admin enforces
-the same rules on its own code.
+Build the admin entry with `vue`, `vue-i18n`, `element-plus` and `zod` marked external, so the form shares the admin's
+copies: the Element Plus form items then work with `<secret-input>`, the theme applies, and the admin reads the config
+schema with its own Zod. An extension built into the admin (`pnpm run admin:extensions`, then the admin build) gets
+them from the admin's bundler. When the admin loads the entry at runtime from the backend instead, it points these four
+imports at its own instances, in the entry and in every chunk the entry imports by a relative path. Any other bare
+import fails there, so bundle everything else; dynamic imports take fixed paths (`import('./view.js')`, not a computed
+one), and chunks must not import each other statically in a cycle. A chunk imported dynamically is fetched only when
+its import runs.
+`import.meta.url` still gives the entry's own address, so `new URL('./icon.png', import.meta.url)` finds files next to
+it.
+[`packages/example-extension`](../packages/example-extension) has a complete form
+(`assets/example-config-form.vue`), its registration (`assets/index.ts`), its build and its lint config.
+
+Lint the plugin's `.vue` files with the design system preset from `@fastybird/smart-panel-extension-sdk/eslint` (see
+the SDK README): the admin enforces the same rules on its own code.
 
 ## Extension Metadata
 
