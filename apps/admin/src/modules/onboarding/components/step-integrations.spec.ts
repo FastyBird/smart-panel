@@ -3,9 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Icon } from '@iconify/vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
-import { DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
+import {
+	DevicesModuleDevicesHiddenFilter,
+	DevicesUnifiProtectPluginDiscoveryStatus,
+	DevicesUnifiProtectPluginProbeProtect,
+} from '../../../openapi.constants';
 import { DEVICES_HOMEY_PLUGIN_NAME } from '../../../plugins/devices-homey/devices-homey.constants';
+import { suggestProtectInOnboarding } from '../../../plugins/devices-unifi-protect/composables/protect-onboarding';
 import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME } from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
+import type { IProtectDiscoveredConsole, IProtectDiscovery } from '../../../plugins/devices-unifi-protect/store/protect.types';
 import { configPluginsStoreKey } from '../../config/store/keys';
 import { devicesStoreKey } from '../../devices/store/keys';
 import { ExtensionKind } from '../../extensions/extensions.constants';
@@ -446,6 +452,133 @@ describe('StepIntegrations.vue', () => {
 			const wrapper = await mountSuggested();
 
 			expect(await (wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit()).toBe(true);
+			expect(mockExtensionsStore.update).not.toHaveBeenCalled();
+		});
+	});
+
+	// The issue's acceptance cases, run through the real Protect suggestion with only the cached-discovery read mocked.
+	describe('UniFi Protect onboarding suggestion', () => {
+		const consoleWith = (protect: DevicesUnifiProtectPluginProbeProtect): IProtectDiscoveredConsole =>
+			({
+				mac: 'aa:bb:cc:dd:ee:ff',
+				host: '192.168.1.10',
+				addresses: ['192.168.1.10'],
+				hostname: 'console',
+				model: 'UDM-Pro',
+				firmware: '4.0.1',
+				probe: { host: '192.168.1.10', port: 443, status: 'console', protect, name: 'Console', mac: 'aa:bb:cc:dd:ee:ff', preferredHost: null },
+			}) as unknown as IProtectDiscoveredConsole;
+
+		const discoveryOf = (consoles: IProtectDiscoveredConsole[]): IProtectDiscovery =>
+			({
+				status: DevicesUnifiProtectPluginDiscoveryStatus.completed,
+				warnings: [],
+				interfaces: [],
+				consoles,
+				otherUnifiDevices: 0,
+			}) as unknown as IProtectDiscovery;
+
+		const peekFor = (discovery: IProtectDiscovery) => vi.fn().mockResolvedValue(discovery);
+
+		const registryFor = (peek: () => Promise<IProtectDiscovery>) => {
+			mockGetByName.mockImplementation((requested: string) =>
+				requested === DEVICES_UNIFI_PROTECT_PLUGIN_NAME
+					? {
+							type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
+							elements: [
+								{
+									type: 'config',
+									components: { pluginConfigEditForm: {} },
+									onboarding: { suggest: () => suggestProtectInOnboarding(peek) },
+								},
+							],
+						}
+					: undefined
+			);
+		};
+
+		const mountProtect = async (enabled = false) => {
+			mockExtensionsStore.data = {
+				[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]: buildExtension({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, name: 'UniFi Protect', enabled }),
+			};
+
+			const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
+
+			await flushPromises();
+
+			return wrapper;
+		};
+
+		const commitOf = (wrapper: Awaited<ReturnType<typeof mountProtect>>) => (wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit();
+
+		it('found: pre-ticks Protect with the console address and enables nothing', async () => {
+			const peek = peekFor(discoveryOf([consoleWith(DevicesUnifiProtectPluginProbeProtect.present)]));
+			registryFor(peek);
+
+			const wrapper = await mountProtect();
+
+			expect(peek).toHaveBeenCalledTimes(1);
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(true);
+			expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').text()).toContain('192.168.1.10');
+			expect(mockExtensionsStore.update).not.toHaveBeenCalled();
+		});
+
+		it('counts the pre-ticked row in the summary and offers Configure', async () => {
+			registryFor(peekFor(discoveryOf([consoleWith(DevicesUnifiProtectPluginProbeProtect.present)])));
+
+			const wrapper = await mountProtect();
+
+			expect(wrapper.text()).toContain('onboardingModule.integrations.summary({"count":1})');
+			expect(wrapper.text()).toContain('onboardingModule.integrations.configure');
+		});
+
+		it.each([
+			['no console', discoveryOf([])],
+			['a console without protect', discoveryOf([consoleWith(DevicesUnifiProtectPluginProbeProtect.absent)])],
+		])('not found: leaves Protect unticked for %s', async (_label, discovery) => {
+			const peek = peekFor(discovery);
+			registryFor(peek);
+
+			const wrapper = await mountProtect();
+
+			expect(peek).toHaveBeenCalledTimes(1);
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
+			expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+			expect(mockExtensionsStore.update).not.toHaveBeenCalled();
+		});
+
+		it('already configured: does not suggest', async () => {
+			const peek = peekFor(discoveryOf([consoleWith(DevicesUnifiProtectPluginProbeProtect.present)]));
+			registryFor(peek);
+			mockConfigPluginsStore.get.mockResolvedValue({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, host: '192.168.1.10', apiKeyConfigured: true });
+
+			const wrapper = await mountProtect();
+
+			expect(peek).not.toHaveBeenCalled();
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
+			expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+		});
+
+		it('already enabled: does not suggest', async () => {
+			const peek = peekFor(discoveryOf([consoleWith(DevicesUnifiProtectPluginProbeProtect.present)]));
+			registryFor(peek);
+
+			const wrapper = await mountProtect(true);
+
+			expect(peek).not.toHaveBeenCalled();
+			expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+		});
+
+		it('can be unticked, and Next then enables nothing', async () => {
+			registryFor(peekFor(discoveryOf([consoleWith(DevicesUnifiProtectPluginProbeProtect.present)])));
+
+			const wrapper = await mountProtect();
+
+			wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', false);
+			await flushPromises();
+
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
+			expect(await commitOf(wrapper)).toBe(true);
 			expect(mockExtensionsStore.update).not.toHaveBeenCalled();
 		});
 	});
