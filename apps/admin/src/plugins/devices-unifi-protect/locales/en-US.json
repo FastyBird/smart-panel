@@ -248,6 +248,7 @@
 		"values": {
 			"warnings": "No warnings | 1 warning | {count} warnings",
 			"streamsNone": "Not enabled",
+			"packageStream": "Package camera",
 			"streamsUnknown": "Unknown",
 			"incomplete": "Incomplete"
 		},

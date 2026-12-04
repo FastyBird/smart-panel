@@ -165,6 +165,17 @@ describe('Protect useDevicesWizard', () => {
 		expect(adapter.rows.value).toEqual([]);
 	});
 
+	it('shows only the title, without a repeated message, when the inventory fails generically', async () => {
+		inventory.fetch.mockRejectedValue(new ProtectApiException('secret reason', 500));
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		const banner = adapter.controls.value.find((control) => control.type === 'banner');
+		expect(banner).toMatchObject({ type: 'banner', title: `${P}wizard.errors.inventory` });
+		expect(banner).not.toHaveProperty('message');
+	});
+
 	it('declares selection-only confirmation and a new session per scan', async () => {
 		const adapter = useDevicesWizard();
 
@@ -231,6 +242,30 @@ describe('Protect useDevicesWizard', () => {
 			['b', 'failed', `${P}wizard.errors.adoptionTimeout`],
 		]);
 		expect(adapter.busy.value).toBe(false);
+		expect(flashMessage.error).toHaveBeenCalledTimes(1);
+	});
+
+	it('sends only the failed device when adopt is called again after a later-chunk failure', async () => {
+		const ids = Array.from({ length: 11 }, (_, index) => `d${index}`);
+		setInventory(ids.map((id) => device(id)));
+		inventory.adoptBatch.mockImplementationOnce(async () => {
+			inventory.adoptionResults = ids.slice(0, 10).map((id) => adopted(id));
+			throw new ProtectApiException('rtsps://token', 503);
+		});
+		inventory.adoptBatch.mockImplementationOnce(async () => {
+			inventory.adoptionResults = [adopted('d10')];
+
+			return inventory.adoptionResults;
+		});
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+		await adapter.adopt(selectionOf(ids));
+		const retry = await adapter.adopt(selectionOf(['d10']));
+
+		expect(inventory.adoptBatch).toHaveBeenCalledTimes(2);
+		expect((inventory.adoptBatch.mock.calls[1]?.[0] as Array<{ deviceId: string }>).map((item) => item.deviceId)).toEqual(['d10']);
+		expect(retry.map((result) => [result.key, result.status])).toEqual([['d10', 'created']]);
 	});
 
 	it('rejects so the shell keeps Confirm when the first request fails outright', async () => {

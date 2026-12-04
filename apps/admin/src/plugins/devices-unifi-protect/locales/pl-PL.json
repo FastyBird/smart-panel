@@ -246,8 +246,9 @@
 			"offline": "Offline"
 		},
 		"values": {
-			"warnings": "Brak ostrzeżeń | 1 ostrzeżenie | {count} ostrzeżeń",
+			"warnings": "Brak ostrzeżeń | Ostrzeżenia: 1 | Ostrzeżenia: {count}",
 			"streamsNone": "Nie włączono",
+			"packageStream": "Kamera paczek",
 			"streamsUnknown": "Nieznane",
 			"incomplete": "Niekompletne"
 		},

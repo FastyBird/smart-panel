@@ -78,13 +78,16 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 
 		if (!loadFailed.value) return [refresh];
 
+		const inventoryTitle = t(`${NS}wizard.errors.inventory`);
+		const inventoryMessage = protectRequestErrorMessage(t, loadError.value, 'wizard.errors.inventory');
+
 		return [
 			{
 				type: 'banner',
 				id: 'inventory-error',
 				severity: 'warning',
-				title: t(`${NS}wizard.errors.inventory`),
-				message: protectRequestErrorMessage(t, loadError.value, 'wizard.errors.inventory'),
+				title: inventoryTitle,
+				...(inventoryMessage !== inventoryTitle ? { message: inventoryMessage } : {}),
 				link: {
 					label: t(`${NS}wizard.actions.openConfig`),
 					to: { name: ConfigRouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: DEVICES_UNIFI_PROTECT_PLUGIN_NAME } },

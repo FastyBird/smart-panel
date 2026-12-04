@@ -248,6 +248,7 @@
 		"values": {
 			"warnings": "Bez upozornění | 1 upozornění | {count} upozornění",
 			"streamsNone": "Nepovoleno",
+			"packageStream": "Kamera na balíky",
 			"streamsUnknown": "Neznámé",
 			"incomplete": "Neúplné"
 		},

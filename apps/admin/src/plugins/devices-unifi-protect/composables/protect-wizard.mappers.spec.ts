@@ -175,7 +175,11 @@ describe('buildProtectRow', () => {
 
 		expect(streams({ enabledQualities: ['high', 'low'], defaultQuality: 'high', packageCamera: false })).toEqual({
 			render: 'text',
-			value: 'high, low',
+			value: `${P}config.defaultStreamQuality.high, ${P}config.defaultStreamQuality.low`,
+		});
+		expect(streams({ enabledQualities: ['medium', 'package', 'weird'], defaultQuality: 'high', packageCamera: true })).toEqual({
+			render: 'text',
+			value: `${P}config.defaultStreamQuality.medium, ${P}wizard.values.packageStream, weird`,
 		});
 		expect(streams({ enabledQualities: [], defaultQuality: 'high', packageCamera: false })).toEqual({
 			render: 'text',
@@ -196,6 +200,14 @@ describe('buildProtectAdoptItem', () => {
 			modelKey: 'camera',
 			stream: { enabled: false },
 		});
+	});
+
+	it('sends enabled false for a camera with no options', () => {
+		expect(buildProtectAdoptItem(sel(), device({ id: 'cam' }))).toEqual({ deviceId: 'cam', modelKey: 'camera', stream: { enabled: false } });
+	});
+
+	it('sends enabled false for a camera with an empty options object', () => {
+		expect(buildProtectAdoptItem(sel({}), device({ id: 'cam' }))).toEqual({ deviceId: 'cam', modelKey: 'camera', stream: { enabled: false } });
 	});
 
 	it('sends the chosen quality for a camera with streaming on', () => {

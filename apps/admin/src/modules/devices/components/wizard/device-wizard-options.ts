@@ -9,6 +9,7 @@ export const visibleRowOptions = (row: IWizardRow, values: Record<string, IWizar
 	const options = row.options ?? [];
 
 	return options.filter((option) => {
+		// Chains are not supported: the controlling option must itself be unconditional.
 		const condition = option.visibleWhen;
 
 		if (!condition) {

@@ -248,6 +248,7 @@
 		"values": {
 			"warnings": "Sin advertencias | 1 advertencia | {count} advertencias",
 			"streamsNone": "No habilitado",
+			"packageStream": "Cámara de paquetes",
 			"streamsUnknown": "Desconocido",
 			"incomplete": "Incompleto"
 		},

@@ -248,6 +248,7 @@
 		"values": {
 			"warnings": "Keine Warnungen | 1 Warnung | {count} Warnungen",
 			"streamsNone": "Nicht aktiviert",
+			"packageStream": "Paketkamera",
 			"streamsUnknown": "Unbekannt",
 			"incomplete": "Unvollständig"
 		},

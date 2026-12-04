@@ -246,8 +246,9 @@
 			"offline": "Offline"
 		},
 		"values": {
-			"warnings": "Bez upozornení | 1 upozornenie | {count} upozornení",
+			"warnings": "Bez upozornení | Upozornenia: 1 | Upozornenia: {count}",
 			"streamsNone": "Nepovolené",
+			"packageStream": "Kamera na balíky",
 			"streamsUnknown": "Neznáme",
 			"incomplete": "Neúplné"
 		},

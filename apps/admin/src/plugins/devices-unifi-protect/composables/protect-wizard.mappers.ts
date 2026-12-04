@@ -102,6 +102,14 @@ const mappingCell = (t: ComposerTranslation, preview: IProtectMappingPreview): I
 	};
 };
 
+const streamQualityLabel = (t: ComposerTranslation, quality: string): string => {
+	if (isQuality(quality)) {
+		return t(`${NS}config.defaultStreamQuality.${quality}`);
+	}
+
+	return quality === 'package' ? t(`${NS}wizard.values.packageStream`) : quality;
+};
+
 const streamsCell = (t: ComposerTranslation, stream: NonNullable<IProtectMappingPreview['stream']>): IWizardCell => {
 	if (stream.enabledQualities === null) {
 		return { render: 'text', value: t(`${NS}wizard.values.streamsUnknown`), muted: true };
@@ -109,7 +117,7 @@ const streamsCell = (t: ComposerTranslation, stream: NonNullable<IProtectMapping
 
 	return {
 		render: 'text',
-		value: stream.enabledQualities.length === 0 ? t(`${NS}wizard.values.streamsNone`) : stream.enabledQualities.join(', '),
+		value: stream.enabledQualities.length === 0 ? t(`${NS}wizard.values.streamsNone`) : stream.enabledQualities.map((quality) => streamQualityLabel(t, quality)).join(', '),
 	};
 };
 
@@ -155,12 +163,13 @@ export const buildProtectRow = (
 export const buildProtectAdoptItem = (selection: IWizardAdoptSelection, device: IProtectInventoryDevice): IProtectAdoptItem => {
 	const item: IProtectAdoptItem = { deviceId: device.id, modelKey: device.modelKey };
 
-	if (device.modelKey !== DevicesUnifiProtectPluginModelKey.camera || !selection.options) {
+	if (device.modelKey !== DevicesUnifiProtectPluginModelKey.camera) {
 		return item;
 	}
 
-	// Switched off must still be sent: an omitted block would let the backend enable the console streams.
-	if (selection.options[PROTECT_STREAM_ENABLED_OPTION] === false) {
+	// A camera is never sent without a stream block: an omitted block would let the backend enable the console streams.
+	// Streams are enabled only on an explicit switch-on; absent options or a switched-off option send enabled false.
+	if (selection.options?.[PROTECT_STREAM_ENABLED_OPTION] !== true) {
 		return { ...item, stream: { enabled: false } };
 	}
 
