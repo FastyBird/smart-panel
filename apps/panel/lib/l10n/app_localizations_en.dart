@@ -5481,7 +5481,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get thermostat_note_crossed =>
-      'The heating target is above the cooling target. Change it to set a range.';
+      'The heating target needs to be below the cooling target. Change it to set a range.';
 
   @override
   String get thermostat_reason_offline => 'The thermostat is offline';

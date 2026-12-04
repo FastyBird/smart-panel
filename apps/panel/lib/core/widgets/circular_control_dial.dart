@@ -139,8 +139,13 @@ class CircularControlDial extends StatefulWidget {
   /// Maximum value of the range
   final double maxValue;
 
-  /// Step increment for value changes
+  /// Step increment for value changes (the heat thumb's with two thumbs).
   final double step;
+
+  /// The cool thumb's step, when its grid differs from the heat thumb's;
+  /// defaults to [step]. Drags, minus and plus, the arrow keys and screen
+  /// readers move each thumb on its own grid.
+  final double? secondStep;
 
   /// Size of the dial (logical px)
   final double size;
@@ -219,12 +224,17 @@ class CircularControlDial extends StatefulWidget {
     this.majorTickCount = 10,
     this.temperatureUnitSymbol,
     this.secondValue,
+    this.secondStep,
     this.onSecondChanged,
     this.state = ControlState.idle,
     this.sizeClass,
     this.semanticLabel,
   })  : assert(maxValue > minValue, 'maxValue must be greater than minValue'),
-        assert(step > 0, 'step must be greater than zero');
+        assert(step > 0, 'step must be greater than zero'),
+        assert(
+          secondStep == null || secondStep > 0,
+          'secondStep must be greater than zero',
+        );
 
   @override
   State<CircularControlDial> createState() => _CircularControlDialState();
@@ -388,10 +398,14 @@ class _CircularControlDialState extends State<CircularControlDial> {
     return DialGeometry.startAngle + normalized * DialGeometry.sweepAngle;
   }
 
-  double _snap(double value) {
+  /// [thumb]'s step: the cool thumb's own when it has one.
+  double _stepOf(int thumb) =>
+      thumb == 1 && _twoThumbs ? widget.secondStep ?? widget.step : widget.step;
+
+  double _snap(double value, int thumb) {
+    final step = _stepOf(thumb);
     final snapped =
-        widget.minValue +
-        ((value - widget.minValue) / widget.step).round() * widget.step;
+        widget.minValue + ((value - widget.minValue) / step).round() * step;
 
     return snapped.clamp(widget.minValue, widget.maxValue).toDouble();
   }
@@ -421,12 +435,13 @@ class _CircularControlDialState extends State<CircularControlDial> {
     return widget.minValue + normalized * (widget.maxValue - widget.minValue);
   }
 
-  /// The value under [angle], on the step grid. The ends of the arc and the
-  /// gap at the foot give the exact minimum and maximum, even off the grid.
-  double _angleToValue(double angle) {
+  /// The value under [angle], on [thumb]'s step grid. The ends of the arc
+  /// and the gap at the foot give the exact minimum and maximum, even off
+  /// the grid.
+  double _angleToValue(double angle, int thumb) {
     final raw = _rawValueAt(angle);
     if (raw == widget.minValue || raw == widget.maxValue) return raw;
-    final snapped = _snap(raw);
+    final snapped = _snap(raw, thumb);
 
     // An off-grid maximum is reachable: it wins when it is nearer than the
     // last step.
@@ -465,7 +480,7 @@ class _CircularControlDialState extends State<CircularControlDial> {
     } else if (toCool < toHeat) {
       _activeThumb = 1;
     } else {
-      final value = _angleToValue(angle);
+      final value = _angleToValue(angle, 0);
       if (value != _value) {
         _activeThumb = value > _value ? 1 : 0;
       } else {
@@ -487,12 +502,14 @@ class _CircularControlDialState extends State<CircularControlDial> {
   }
 
   void _updateValueFromPosition(Offset localPosition) {
-    final value = _angleToValue(_angleOf(localPosition));
+    final angle = _angleOf(localPosition);
     if (_pickOnMove && _twoThumbs) {
-      if (value == _value) return;
-      _activeThumb = value > _value ? 1 : 0;
+      final picked = _angleToValue(angle, 0);
+      if (picked == _value) return;
+      _activeThumb = picked > _value ? 1 : 0;
       _pickOnMove = false;
     }
+    final value = _angleToValue(angle, _activeThumb);
     // The finger supersedes an edit still waiting for its thumb.
     if (_pendingThumb == _activeThumb) _discardPendingEdit();
     _setThumbValue(_activeThumb, value);
@@ -568,7 +585,7 @@ class _CircularControlDialState extends State<CircularControlDial> {
   /// [thumb]'s value one full step up (1) or down (-1), within its bounds.
   /// An off-grid value keeps its offset.
   double _stepped(int thumb, int direction) =>
-      (_thumbValue(thumb) + direction * widget.step)
+      (_thumbValue(thumb) + direction * _stepOf(thumb))
           .clamp(_thumbMin(thumb), _thumbMax(thumb))
           .toDouble();
 

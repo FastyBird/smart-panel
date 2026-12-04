@@ -76,12 +76,26 @@ Widget _layout(
 }) {
   final l = AppLocalizations.of(context)!;
   final sizeClass = _class(context);
-  final square = GalleryScope.of(context).isSquare;
+  final scope = GalleryScope.of(context);
+  final square = scope.isSquare;
+  final portrait = scope.orientation == Orientation.portrait;
   final noteRow = note?.call(sizeClass);
   final statusRow = line(sizeClass);
+  final modeLabel = _modes(l)
+      .firstWhere(
+        (option) => option.value == mode,
+        orElse: () => _modes(l).first,
+      )
+      .label;
 
+  // Taller than wide on a portrait canvas, so the layout is the portrait
+  // one there too.
   return _box(
-    height: square ? 220 : 300,
+    height: square
+        ? 220
+        : portrait
+        ? 480
+        : 300,
     ThermostatLayout(
       sizeClass: sizeClass,
       square: square,
@@ -91,7 +105,7 @@ Widget _layout(
         ThermostatRailButton(
           icon: _modeIcons[mode] ?? MdiIcons.power,
           tone: ThermostatRailTone.selected,
-          semanticLabel: l.thermostat_rail_mode(mode),
+          semanticLabel: l.thermostat_rail_mode(modeLabel),
           onTap: () {},
         ),
         ThermostatRailButton(

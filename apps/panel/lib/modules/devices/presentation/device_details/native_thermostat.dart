@@ -391,10 +391,17 @@ class _NativeThermostatDeviceDetailState
     if (minimum == null || maximum == null || step == null || step <= 0) {
       return null;
     }
+    final up = branch == 'cooling';
     final offset = (edge - minimum) / step;
-    final value = branch == 'cooling'
-        ? minimum + (offset.floor() + 1) * step
-        : minimum + (offset.ceil() - 1) * step;
+    var steps = up ? offset.floor() + 1 : offset.ceil() - 1;
+    var value = minimum + steps * step;
+    // Floating point can leave the grid point on the edge (10 + 2 × 0.1
+    // against 10.2): one more step puts it strictly past.
+    final tolerance = step * 1e-6;
+    while (up ? value <= edge + tolerance : value >= edge - tolerance) {
+      steps += up ? 1 : -1;
+      value = minimum + steps * step;
+    }
     if (value < minimum - 1e-9 || value > maximum + 1e-9) return null;
 
     return value;
@@ -678,7 +685,9 @@ class _NativeThermostatDeviceDetailState
       square: square,
       panel: panel,
       controls: controls,
-      status: note ?? status,
+      // One row: a request in flight shows Setting (its outcome); otherwise
+      // the note with its recovery action, else the status line.
+      status: _busy ? status : note ?? status,
       dial: (size) => _buildDial(
         l,
         size,
@@ -770,22 +779,30 @@ class _NativeThermostatDeviceDetailState
         ? 'cooling'
         : 'heating';
 
+    // In Auto with both branches, every edit is a range edit, also from
+    // crossed targets shown on one thumb: it repairs the range and never
+    // leaves Auto for a heat- or cool-only command.
+    final rangeEdits =
+        requestedMode == 'auto' &&
+        heatRange &&
+        coolRange &&
+        capabilities['supportsCompound'] == true;
+
     final range = _map(capabilities[branch]);
     final other = _map(capabilities['cooling']);
     var minimum = _number(range['minimum']) ?? 10;
     var maximum = _number(range['maximum']) ?? 30;
-    var step = _number(range['step']) ?? 0.5;
+    final step = _number(range['step']) ?? 0.5;
+    double? secondStep;
     if (two) {
-      // One grid for both thumbs, as fine as the finer branch; each thumb's
-      // value is put on its own branch's grid before it is sent.
+      // One arc for both thumbs; each thumb steps on its own branch's grid,
+      // and its value is put on that grid before it is sent.
       final otherMin = _number(other['minimum']);
       final otherMax = _number(other['maximum']);
       final otherStep = _number(other['step']);
       if (otherMin != null && otherMin < minimum) minimum = otherMin;
       if (otherMax != null && otherMax > maximum) maximum = otherMax;
-      if (otherStep != null && otherStep > 0 && otherStep < step) {
-        step = otherStep;
-      }
+      if (otherStep != null && otherStep > 0) secondStep = otherStep;
     }
     final validRange = maximum > minimum && step > 0;
     if (!validRange) {
@@ -832,6 +849,7 @@ class _NativeThermostatDeviceDetailState
         minValue: minimum,
         maxValue: maximum,
         step: validRange ? step : 0.5,
+        secondStep: validRange ? secondStep : null,
         size: size,
         accentType: accent,
         isActive: !off,
@@ -847,8 +865,8 @@ class _NativeThermostatDeviceDetailState
             : ControlState.idle,
         sizeClass: sizeClass,
         onChanged: (v) => _sendSetpoint(
-          two
-              ? _rangeWith('heating', snapped('heating', v), capabilities)
+          rangeEdits
+              ? _rangeWith(branch, snapped(branch, v), capabilities)
               : _targetAction(branch, snapped(branch, v), capabilities),
         ),
         onSecondChanged: two

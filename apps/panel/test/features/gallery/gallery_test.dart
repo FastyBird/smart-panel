@@ -5,12 +5,14 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/bottom_sheet_dialog.dart';
+import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
 import 'package:fastybird_smart_panel/core/widgets/right_drawer.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery_scope.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery_sections.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_layout.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_lists.dart';
 import 'package:flutter/foundation.dart';
@@ -168,6 +170,22 @@ void main() {
     await _tap(tester, 'gallery-canvas-square');
     // The dial with its rail of mode and Details buttons.
     expect(find.byType(ThermostatRailButton), findsWidgets);
+    // The mode button names the mode in the panel's language.
+    final labels = tester
+        .widgetList<ThermostatRailButton>(find.byType(ThermostatRailButton))
+        .map((button) => button.semanticLabel);
+    expect(labels, contains('Mode: Heat'));
+    expect(labels, isNot(contains('Mode: heat')));
+  });
+
+  testWidgets('the thermostat layout samples are portrait on a portrait canvas', (tester) async {
+    await _pump(tester);
+    await _tap(tester, 'gallery-section-thermostat');
+    await _tap(tester, 'gallery-orientation-portrait');
+    // The first sample: its mode row sits under the dial, not beside it.
+    final dial = tester.getRect(find.byType(CircularControlDial).first);
+    final modes = tester.getRect(find.byType(ThermostatModeRow<String>).first);
+    expect(modes.top, greaterThanOrEqualTo(dial.bottom));
   });
 
   testWidgets('the narrow security samples keep their width on a wide canvas', (tester) async {

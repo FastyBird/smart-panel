@@ -1675,7 +1675,7 @@
   "thermostat_note_unknown": "Termostat neodpovedal. Zmena sa možno nevykonala.",
   "thermostat_note_refused": "Termostat zmenu odmietol.",
   "thermostat_note_changed": "Zmenené mimo panela",
-  "thermostat_note_crossed": "Cieľ kúrenia je nad cieľom chladenia. Zmeňte ho a nastavte rozsah.",
+  "thermostat_note_crossed": "Cieľ kúrenia musí byť pod cieľom chladenia. Zmeňte ho a nastavte rozsah.",
   "thermostat_reason_offline": "Termostat je offline",
   "thermostat_reason_link": "Prepojenie s jednotkou nie je pripravené",
   "thermostat_reason_stale": "Posledné hlásenie je príliš staré",

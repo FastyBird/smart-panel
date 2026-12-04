@@ -131,9 +131,10 @@ class ThermostatLayout extends StatelessWidget {
   /// The square's buttons beside the dial ([ThermostatRailButton]).
   final List<Widget> rail;
 
-  /// The square's one row under the dial: the note when there is one (it
-  /// carries the recovery action), else the status line. One row keeps the
-  /// dial at its size. On the other layouts both are part of [controls].
+  /// The square's one row under the dial: a command's outcome while it is
+  /// out, else the note when there is one (it carries the recovery action),
+  /// else the status line. One row keeps the dial at its size. On the other
+  /// layouts both are part of [controls].
   final Widget? status;
 
   @override
@@ -238,8 +239,10 @@ class ThermostatLayout extends StatelessWidget {
             ? 0.0
             : controls.length * row + (controls.length - 1) * gap;
         if (panel != null) reserve = math.max(reserve, 4 * row);
+        // The floor is the dial's, so the card adds its inset on each side.
+        final inset = _s(ThermostatMetrics.dialInsetFor(sizeClass));
         final floor = math.min(
-          math.min(_s(ThermostatMetrics.minDial), width),
+          math.min(_s(ThermostatMetrics.minDial) + 2 * inset, width),
           height * 0.6,
         );
         final box = math.max(floor, math.min(width, height - reserve - pad));

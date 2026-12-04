@@ -10,6 +10,7 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
@@ -162,6 +163,9 @@ Map<String, dynamic> autoRange(
   data['drift'] = <String>[];
   return data;
 }
+
+const crossedNote =
+    'The heating target needs to be below the cooling target. Change it to set a range.';
 
 Future<void> openDetails(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('thermostat-details')));
@@ -448,8 +452,11 @@ void main() {
   });
 
   Future<void> square(WidgetTester tester) async {
-    // One design px is one logical px at DPR 2.
-    await locator.unregister<ScreenService>();
+    // One design px is one logical px at DPR 2. The default service is
+    // disposed with its registration, so its binding observer goes too.
+    await locator.unregister<ScreenService>(
+      disposingFunction: (screen) => screen.dispose(),
+    );
     locator.registerSingleton<ScreenService>(
       ScreenService(screenWidth: 480, screenHeight: 480, pixelRatio: 2),
       dispose: (screen) => screen.dispose(),
@@ -578,13 +585,90 @@ void main() {
     });
     await tester.pumpWidget(detail('one'));
     await settle(tester);
-    // The finer heating grid drives the dial.
+    // Each thumb steps on its own grid.
     expect(dialOf(tester).step, 0.5);
+    expect(dialOf(tester).secondStep, 1.0);
+    // A drag between two cooling steps is put on the cooling grid.
     dialOf(tester).onSecondChanged!(25.5);
     await settle(tester);
     expect(writes, hasLength(1));
     expect(writes.single, containsPair('heating_setpoint', 20.0));
     expect(writes.single, containsPair('cooling_setpoint', 26.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('one press moves the cooling thumb one cooling step', (
+    tester,
+  ) async {
+    await size(tester);
+    final handle = tester.ensureSemantics();
+    final writes = <Map>[];
+    // The unit takes each range it is sent.
+    var heating = 20.0;
+    var cooling = 25.0;
+    serve((options) {
+      if (options.method == 'POST') {
+        final write = options.data as Map;
+        writes.add(write);
+        heating = write['heating_setpoint'] as double;
+        cooling = write['cooling_setpoint'] as double;
+      }
+      return autoRange(
+        heating,
+        cooling,
+        coolingBounds: {'minimum': 10.0, 'maximum': 30.0, 'step': 1.0},
+      );
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+
+    Future<void> press(String label, SemanticsAction action) async {
+      tester.semantics.performAction(find.semantics.byLabel(label), action);
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+    }
+
+    // Down and up on the cooling thumb: one press, one whole degree.
+    await press('Cooling setpoint', SemanticsAction.decrease);
+    await press('Cooling setpoint', SemanticsAction.increase);
+    // The heating thumb keeps its half degree.
+    await press('Heating setpoint', SemanticsAction.decrease);
+    expect(writes, hasLength(3));
+    expect(writes[0], containsPair('cooling_setpoint', 24.0));
+    expect(writes[1], containsPair('cooling_setpoint', 25.0));
+    expect(writes[2], containsPair('heating_setpoint', 19.5));
+    expect(writes[2], containsPair('cooling_setpoint', 25.0));
+    handle.dispose();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a pushed target lands strictly past the edit on a fine grid', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      final data = autoRange(
+        10.1,
+        10.2,
+        coolingBounds: {'minimum': 10.0, 'maximum': 30.0, 'step': 0.1},
+      );
+      (data['capabilities'] as Map)['heating'] = {
+        'minimum': 10.0,
+        'maximum': 30.0,
+        'step': 0.1,
+      };
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    // Heat onto cool at 10.2: (10.2 − 10) / 0.1 is just under 2 in floating
+    // point, and cooling still moves on to 10.3.
+    await raise(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single['heating_setpoint'], closeTo(10.2, 1e-9));
+    expect(writes.single['cooling_setpoint'], closeTo(10.3, 1e-9));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -605,17 +689,75 @@ void main() {
     await tester.pumpWidget(detail('one'));
     await settle(tester);
     expect(dialOf(tester).secondValue, isNull);
-    expect(
-      find.text(
-        'The heating target is above the cooling target. Change it to set a range.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text(crossedNote), findsOneWidget);
     await raise(tester);
     expect(writes, hasLength(1));
     expect(writes.single, containsPair('mode', 'auto'));
     expect(writes.single, containsPair('heating_setpoint', 24.5));
     expect(writes.single, containsPair('cooling_setpoint', 25.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a crossed-range edit stays in Auto when Heat is offered too', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      return autoRange(
+        24,
+        22,
+        provider: 'home-assistant',
+        modes: ['off', 'heat', 'cool', 'auto'],
+      );
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    await raise(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('mode', 'auto'));
+    expect(writes.single, containsPair('heating_setpoint', 24.5));
+    expect(writes.single, containsPair('cooling_setpoint', 25.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('equal targets read as a range to put right', (tester) async {
+    await size(tester);
+    serve((_) => autoRange(22, 22));
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(dialOf(tester).secondValue, isNull);
+    expect(find.text(crossedNote), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the square shows Setting over a note while a request is out', (
+    tester,
+  ) async {
+    await square(tester);
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          // The write is still out.
+          if (options.method == 'POST') return;
+          handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: {'data': autoRange(24, 22)},
+            ),
+          );
+        },
+      ),
+    );
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(find.text(crossedNote), findsOneWidget);
+    await raise(tester);
+    expect(status('Setting'), findsOneWidget);
+    expect(find.text(crossedNote), findsNothing);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 

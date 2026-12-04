@@ -5535,7 +5535,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get thermostat_note_crossed =>
-      'El objetivo de calefacción está por encima del de refrigeración. Cámbielo para fijar un rango.';
+      'El objetivo de calefacción debe estar por debajo del de refrigeración. Cámbielo para fijar un rango.';
 
   @override
   String get thermostat_reason_offline => 'El termostato está desconectado';

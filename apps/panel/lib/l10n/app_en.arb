@@ -5899,7 +5899,7 @@
   "@thermostat_note_changed": {
     "description": "Thermostat note: the unit reports settings that differ from the last request"
   },
-  "thermostat_note_crossed": "The heating target is above the cooling target. Change it to set a range.",
+  "thermostat_note_crossed": "The heating target needs to be below the cooling target. Change it to set a range.",
   "@thermostat_note_crossed": {
     "description": "Note in Auto when the heating target is at or above the cooling target"
   },

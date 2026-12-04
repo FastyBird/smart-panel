@@ -75,9 +75,13 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   // branch, so a heat and a cool edit in Auto never cancel each other.
   final Map<_Branch, Timer> _setpointTimers = {};
 
-  /// The property each waiting edit marked pending, cleared if it is never
-  /// sent.
-  final Map<_Branch, (String, String)> _unsentSetpoints = {};
+  /// The property each waiting edit marked pending (device, channel,
+  /// property), cleared if it is never sent.
+  final Map<_Branch, (String, String, String)> _unsentSetpoints = {};
+
+  /// Bumped when an edit is dropped: a new dial lets go of the local value,
+  /// so it never shows a target that was not sent.
+  int _dialReset = 0;
   static const _setpointDebounceDuration = Duration(milliseconds: 300);
 
   bool _isDragging = false;
@@ -131,14 +135,28 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   }
 
   @override
+  void didUpdateWidget(covariant ThermostatDeviceDetail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget._device.id != widget._device.id) {
+      // Edits still waiting belong to the old thermostat: never sent to the
+      // new one, and cleared on the old one.
+      for (final branch in _Branch.values) {
+        _dropSetpoint(branch, rebuild: false);
+      }
+      _initController();
+    }
+  }
+
+  @override
   void dispose() {
     for (final timer in _setpointTimers.values) {
       timer.cancel();
     }
+    _setpointTimers.clear();
     // An edit discarded with the page was never sent: nothing may stay
     // pending for it.
-    for (final (channelId, propertyId) in _unsentSetpoints.values) {
-      _deviceControlStateService?.clear(_device.id, channelId, propertyId);
+    for (final (deviceId, channelId, propertyId) in _unsentSetpoints.values) {
+      _deviceControlStateService?.clear(deviceId, channelId, propertyId);
     }
     _devicesService.removeListener(_onDeviceChanged);
     _deviceControlStateService?.removeListener(_onControlStateChanged);
@@ -373,6 +391,11 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     final heaterOn = mode == ThermostatMode.heat || mode == ThermostatMode.auto;
     final coolerOn = mode == ThermostatMode.cool || mode == ThermostatMode.auto;
 
+    // An edit still waiting for a branch the new mode turns off is dropped:
+    // it is never sent after the mode.
+    if (!heaterOn) _dropSetpoint(_Branch.heat);
+    if (!coolerOn) _dropSetpoint(_Branch.cool);
+
     final commands = <PropertyCommandItem>[
       if (heaterChannel != null)
         PropertyCommandItem(
@@ -430,7 +453,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
       _ => null,
     };
     if (controller == null || target == null) return;
-    if (_currentMode == ThermostatMode.off) return;
+    if (!_branchActive(branch)) return;
     final (channelId, setpointProp, minimum, maximum) = target;
 
     // The dial emits values in the display unit (°F or °C).
@@ -438,6 +461,13 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     final clampedValue = minimum < maximum
         ? celsiusValue.clamp(minimum, maximum).toDouble()
         : celsiusValue;
+
+    // In Auto the heating target stays below the cooling one: an edit onto
+    // or past the other target is not sent, and the dial goes back.
+    if (!_keepsOrder(branch, clampedValue)) {
+      _dropSetpoint(branch);
+      return;
+    }
 
     _isDragging = true;
 
@@ -451,12 +481,21 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     setState(() {});
 
     _setpointTimers[branch]?.cancel();
-    _unsentSetpoints[branch] = (channelId, setpointProp.id);
+    final deviceId = _device.id;
+    _unsentSetpoints[branch] = (deviceId, channelId, setpointProp.id);
     _setpointTimers[branch] = Timer(_setpointDebounceDuration, () {
+      if (!mounted) return;
+      // Checked again when it is sent: the mode may have changed, or a
+      // failed write may have put the other target back.
+      if (deviceId != _device.id ||
+          !_branchActive(branch) ||
+          !_keepsOrder(branch, clampedValue)) {
+        _dropSetpoint(branch);
+        return;
+      }
       _setpointTimers.remove(branch);
       _unsentSetpoints.remove(branch);
       _isDragging = _setpointTimers.isNotEmpty;
-      if (!mounted) return;
 
       switch (branch) {
         case _Branch.heat:
@@ -465,6 +504,42 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           controller.setCoolingTemperature(clampedValue);
       }
     });
+  }
+
+  /// The current mode drives [branch]: heat in Heat or Auto, cool in Cool
+  /// or Auto.
+  bool _branchActive(_Branch branch) => switch (_currentMode) {
+    ThermostatMode.auto => true,
+    ThermostatMode.heat => branch == _Branch.heat,
+    ThermostatMode.cool => branch == _Branch.cool,
+    ThermostatMode.off => false,
+  };
+
+  /// [celsius] for [branch] keeps an Auto range ordered: heating strictly
+  /// below cooling. Outside Auto with both units there is nothing to keep.
+  bool _keepsOrder(_Branch branch, double celsius) {
+    if (!_autoWithBoth) return true;
+
+    return branch == _Branch.heat
+        ? celsius < _setpoint(_Branch.cool) - 1e-9
+        : celsius > _setpoint(_Branch.heat) + 1e-9;
+  }
+
+  /// Drops [branch]'s edit that was not sent: its timer stops, its pending
+  /// entry is cleared, and the dial lets go of the local value.
+  void _dropSetpoint(_Branch branch, {bool rebuild = true}) {
+    _setpointTimers.remove(branch)?.cancel();
+    final unsent = _unsentSetpoints.remove(branch);
+    if (unsent != null) {
+      final (deviceId, channelId, propertyId) = unsent;
+      _deviceControlStateService?.clear(deviceId, channelId, propertyId);
+    }
+    _isDragging = _setpointTimers.isNotEmpty;
+    if (!rebuild) {
+      _dialReset++;
+    } else if (mounted) {
+      setState(() => _dialReset++);
+    }
   }
 
   void _setThermostatLocked(bool value) {
@@ -752,7 +827,13 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
       square: square && showHeader,
       dial: (size) => _buildDial(localizations, size, sizeClass, controlState),
       panel: details,
-      status: crossed ?? status,
+      // One row: Setting or Not confirmed wins, so a command's outcome is
+      // never hidden behind the note.
+      status:
+          controlState == ControlState.pending ||
+              controlState == ControlState.unconfirmed
+          ? status
+          : crossed ?? status,
       controls: [
         ?crossed,
         ThermostatModeRow<ThermostatMode>(
@@ -833,10 +914,10 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           .toDouble();
     }
 
-    // A new dial when the thumbs change branch: an edit still waiting is
-    // dropped, never sent to the other target.
+    // A new dial when the thumbs change branch or an edit was dropped: an
+    // edit still waiting is dropped, never sent to the other target.
     return KeyedSubtree(
-      key: ValueKey(('thermostat-dial-branch', first, two)),
+      key: ValueKey(('thermostat-dial-branch', first, two, _dialReset)),
       child: CircularControlDial(
         key: const ValueKey('thermostat-dial'),
         value: dial.value,

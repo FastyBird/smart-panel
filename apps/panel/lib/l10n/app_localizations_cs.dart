@@ -5520,7 +5520,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get thermostat_note_crossed =>
-      'Cíl topení je nad cílem chlazení. Změňte ho a nastavte rozsah.';
+      'Cíl topení musí být pod cílem chlazení. Změňte ho a nastavte rozsah.';
 
   @override
   String get thermostat_reason_offline => 'Termostat je offline';

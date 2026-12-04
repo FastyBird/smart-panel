@@ -49,6 +49,9 @@ class _Config implements ConfigModuleService {
 
 const _id = 'thermostat-1';
 
+const crossedNote =
+    'The heating target needs to be below the cooling target. Change it to set a range.';
+
 TemperatureChannelPropertyView _temperature(
   String id,
   String channel,
@@ -63,6 +66,7 @@ TemperatureChannelPropertyView _temperature(
 );
 
 ThermostatDeviceView _device({
+  String id = _id,
   bool heater = true,
   bool cooler = true,
   bool heaterOn = true,
@@ -72,7 +76,7 @@ ThermostatDeviceView _device({
   double heatTarget = 21.5,
   double coolTarget = 25.0,
 }) => ThermostatDeviceView(
-  id: _id,
+  id: id,
   type: 'thermostat',
   category: DevicesModuleDeviceCategory.thermostat,
   name: 'Living room',
@@ -363,14 +367,91 @@ void main() {
       final crossed = dial(tester);
       expect(crossed.secondValue, isNull);
       expect(crossed.value, 25.0);
-      expect(
-        find.text(
-          'The heating target is above the cooling target. Change it to set a range.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text(crossedNote), findsOneWidget);
     },
   );
+
+  testWidgets('equal Auto targets read as a range to put right', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      _device(coolerOn: true, heatTarget: 22, coolTarget: 22),
+    );
+    expect(dial(tester).secondValue, isNull);
+    expect(find.text(crossedNote), findsOneWidget);
+  });
+
+  testWidgets('an Auto edit onto the other target is not sent', (tester) async {
+    await mount(
+      tester,
+      _device(coolerOn: true, heatTarget: 20, coolTarget: 20.5),
+    );
+    dial(tester).onChanged!(20.5);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, isEmpty);
+    // The dial goes back to the target the unit holds.
+    expect(dial(tester).value, 20.0);
+    expect(dial(tester).secondValue, 20.5);
+    final controlState = locator<DeviceControlStateService>();
+    expect(controlState.isLocked(_id, 'heater', 'heater-target'), isFalse);
+  });
+
+  testWidgets('a heat edit is checked against cooling again when it is sent', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      _device(coolerOn: true, heatTarget: 20, coolTarget: 22),
+    );
+    final controlState = locator<DeviceControlStateService>();
+    // A cooling write to 24 is out, so heating may go to 23.
+    controlState.setPending(_id, 'cooler', 'cooler-target', 24.0);
+    await tester.pump();
+    dial(tester).onChanged!(23.0);
+    await tester.pump();
+    // The cooling write fails: cooling is back at 22.
+    controlState.clear(_id, 'cooler', 'cooler-target');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, isEmpty);
+    expect(controlState.isLocked(_id, 'heater', 'heater-target'), isFalse);
+  });
+
+  testWidgets('a waiting edit is dropped when the unit is turned off', (
+    tester,
+  ) async {
+    await mount(tester, _device());
+    dial(tester).onChanged!(22.0);
+    await tester.pump();
+    await tester.tap(mode('Off'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, isEmpty);
+    final controlState = locator<DeviceControlStateService>();
+    expect(controlState.isLocked(_id, 'heater', 'heater-target'), isFalse);
+    await settleCommands(tester);
+  });
+
+  testWidgets('a waiting edit never reaches the next thermostat', (
+    tester,
+  ) async {
+    await mount(tester, _device());
+    dial(tester).onChanged!(22.0);
+    await tester.pump();
+    // The same page now shows another thermostat.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightThemeFor(AppAccent.blue),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ThermostatDeviceDetail(device: _device(id: 'thermostat-2')),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, isEmpty);
+    // The first thermostat's pending edit is cleared where it was set.
+    final controlState = locator<DeviceControlStateService>();
+    expect(controlState.isLocked(_id, 'heater', 'heater-target'), isFalse);
+  });
 
   testWidgets('heat and cool edits in Auto are both sent', (tester) async {
     await mount(tester, _device(coolerOn: true));
@@ -465,6 +546,33 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('the square shows Setting over the note while a command waits', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      _device(coolerOn: true, heatTarget: 25, coolTarget: 20),
+      size: const Size(240, 240),
+    );
+    expect(find.byKey(const ValueKey('thermostat-note')), findsOneWidget);
+    locator<DeviceControlStateService>().setPending(
+      _id,
+      'heater',
+      'heater-on',
+      true,
+    );
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('thermostat-status')),
+        matching: find.textContaining('Setting', findRichText: true),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('thermostat-note')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('the square shows the status line without a note', (
     tester,

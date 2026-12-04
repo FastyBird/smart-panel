@@ -1495,10 +1495,12 @@ void main() {
       double min = 10,
       double max = 30,
       double step = 0.5,
+      double? secondStep,
       bool showButtons = true,
     }) => CircularControlDial(
       value: value,
       secondValue: second,
+      secondStep: secondStep,
       currentValue: 21.4,
       minValue: min,
       maxValue: max,
@@ -1635,6 +1637,31 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       expect(heat, [20.5]);
       expect(cool, [24, 24.5]);
+    });
+
+    testWidgets('two thumbs: each thumb steps on its own grid', (tester) async {
+      final handle = tester.ensureSemantics();
+      final heat = <double>[];
+      final cool = <double>[];
+      await _pump(
+        tester,
+        dial(value: 20, second: 25, secondStep: 1, onChanged: heat.add, onSecondChanged: cool.add),
+      );
+
+      Semantics thumb(String label) => tester.widget<Semantics>(
+        find.byWidgetPredicate((w) => w is Semantics && w.properties.label == label),
+      );
+
+      // Cool moves a whole degree each way, heat half a degree.
+      thumb('Cooling setpoint').properties.onDecrease!();
+      await tester.pump(const Duration(milliseconds: 600));
+      thumb('Cooling setpoint').properties.onIncrease!();
+      await tester.pump(const Duration(milliseconds: 600));
+      thumb('Heating setpoint').properties.onDecrease!();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(cool, [24, 25]);
+      expect(heat, [19.5]);
+      handle.dispose();
     });
 
     testWidgets('two thumbs: each setpoint is its own slider for screen readers', (tester) async {

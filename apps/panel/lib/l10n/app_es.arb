@@ -1675,7 +1675,7 @@
   "thermostat_note_unknown": "El termostato no respondió. Puede que el cambio no se haya aplicado.",
   "thermostat_note_refused": "El termostato rechazó el cambio.",
   "thermostat_note_changed": "Cambiado fuera del panel",
-  "thermostat_note_crossed": "El objetivo de calefacción está por encima del de refrigeración. Cámbielo para fijar un rango.",
+  "thermostat_note_crossed": "El objetivo de calefacción debe estar por debajo del de refrigeración. Cámbielo para fijar un rango.",
   "thermostat_reason_offline": "El termostato está desconectado",
   "thermostat_reason_link": "El enlace con la unidad no está listo",
   "thermostat_reason_stale": "Su último informe es demasiado antiguo",

@@ -5545,7 +5545,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get thermostat_note_crossed =>
-      'Das Heizziel liegt über dem Kühlziel. Ändern Sie es, um einen Bereich festzulegen.';
+      'Das Heizziel muss unter dem Kühlziel liegen. Ändern Sie es, um einen Bereich festzulegen.';
 
   @override
   String get thermostat_reason_offline => 'Der Thermostat ist offline';

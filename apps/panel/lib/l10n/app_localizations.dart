@@ -9829,7 +9829,7 @@ abstract class AppLocalizations {
   /// Note in Auto when the heating target is at or above the cooling target
   ///
   /// In en, this message translates to:
-  /// **'The heating target is above the cooling target. Change it to set a range.'**
+  /// **'The heating target needs to be below the cooling target. Change it to set a range.'**
   String get thermostat_note_crossed;
 
   /// Details: a reported reason, the unit is offline

@@ -5574,7 +5574,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get thermostat_note_crossed =>
-      'Cel ogrzewania jest powyżej celu chłodzenia. Zmień go, aby ustawić zakres.';
+      'Cel ogrzewania musi być poniżej celu chłodzenia. Zmień go, aby ustawić zakres.';
 
   @override
   String get thermostat_reason_offline => 'Termostat jest offline';

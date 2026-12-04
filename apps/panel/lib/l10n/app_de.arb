@@ -1675,7 +1675,7 @@
   "thermostat_note_unknown": "Das Thermostat hat nicht geantwortet. Die Änderung ist vielleicht nicht gesetzt.",
   "thermostat_note_refused": "Das Thermostat hat die Änderung abgelehnt.",
   "thermostat_note_changed": "Außerhalb des Panels geändert",
-  "thermostat_note_crossed": "Das Heizziel liegt über dem Kühlziel. Ändern Sie es, um einen Bereich festzulegen.",
+  "thermostat_note_crossed": "Das Heizziel muss unter dem Kühlziel liegen. Ändern Sie es, um einen Bereich festzulegen.",
   "thermostat_reason_offline": "Der Thermostat ist offline",
   "thermostat_reason_link": "Die Verbindung zum Gerät ist nicht bereit",
   "thermostat_reason_stale": "Die letzte Meldung ist zu alt",
