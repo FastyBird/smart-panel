@@ -9,6 +9,7 @@ import {
 	IsObject,
 	IsOptional,
 	IsString,
+	IsUUID,
 	Length,
 	Matches,
 	ValidateNested,
@@ -85,6 +86,18 @@ export class ProtectAdoptDeviceDto {
 	@IsString({ message: '[{"field":"name","reason":"Name must be a string."}]' })
 	@Length(1, 255, { message: '[{"field":"name","reason":"Name must be 1 to 255 characters long."}]' })
 	name?: string;
+
+	@ApiPropertyOptional({
+		name: 'space_id',
+		description: 'Room (space) to place the device in; an existing device keeps its room when omitted',
+		type: 'string',
+		format: 'uuid',
+	})
+	@Expose({ name: 'space_id' })
+	@Transform(original('space_id'))
+	@IsOptional()
+	@IsUUID('4', { message: '[{"field":"space_id","reason":"Space id must be a valid UUID (version 4)."}]' })
+	spaceId?: string;
 
 	@ApiPropertyOptional({ description: 'Stream options of a camera', type: () => ProtectAdoptStreamDto })
 	@Expose()

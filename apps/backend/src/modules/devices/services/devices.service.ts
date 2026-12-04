@@ -1452,7 +1452,7 @@ export class DevicesService {
 	 * @throws DevicesNotFoundException if room does not exist
 	 * @throws DevicesValidationException if space is not a room
 	 */
-	private async validateRoomAssignment(roomId: string): Promise<void> {
+	async validateRoomAssignment(roomId: string): Promise<void> {
 		this.logger.debug(`Validating room assignment for roomId=${roomId}`);
 
 		const space = await this.spaceRepository.findOne({ where: { id: roomId } });

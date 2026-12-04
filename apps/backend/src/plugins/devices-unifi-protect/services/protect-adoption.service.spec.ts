@@ -6,6 +6,7 @@ import { DataSource } from 'typeorm';
 import { Logger } from '@nestjs/common';
 
 import { ChannelCategory, ConnectionState } from '../../../modules/devices/devices.constants';
+import { DevicesNotFoundException, DevicesValidationException } from '../../../modules/devices/devices.exceptions';
 import { DeviceConnectivityService } from '../../../modules/devices/services/device-connectivity.service';
 import { DeviceCreationContext } from '../../../modules/devices/services/device-creation-context';
 import { DeviceStructureLockService } from '../../../modules/devices/services/device-structure-lock.service';
@@ -39,6 +40,7 @@ interface Device {
 	protectNvrId: string | null;
 	protectDeviceId: string | null;
 	protectModelKey: string | null;
+	roomId: string | null;
 }
 
 interface Channel {
@@ -76,6 +78,7 @@ const MESSAGES = [
 	'The device mapping does not satisfy the device specification',
 	'The device could not be saved; no change was kept',
 	'The device could not be saved and some changes could not be undone',
+	'The selected space does not exist or is not a room',
 ];
 
 const ENABLING = Object.assign(new ProtectAdoptDeviceDto(), {
@@ -174,6 +177,7 @@ class Fakes {
 				protectNvrId: dto.protectNvrId,
 				protectDeviceId: dto.protectDeviceId,
 				protectModelKey: dto.protectModelKey,
+				roomId: dto.room_id ?? null,
 			});
 
 			for (const channel of dto.channels) {
@@ -188,10 +192,12 @@ class Fakes {
 				name: dto.name,
 				category: dto.category,
 				identifier: dto.identifier,
+				...('room_id' in dto ? { roomId: dto.room_id } : {}),
 			});
 
 			return Promise.resolve();
 		}),
+		validateRoomAssignment: jest.fn((_roomId: string): Promise<void> => Promise.resolve()),
 	};
 
 	channelsService = {
@@ -309,6 +315,7 @@ class Fakes {
 			protectNvrId: mapped.protectNvrId,
 			protectDeviceId: mapped.protectDeviceId,
 			protectModelKey: mapped.protectModelKey,
+			roomId: null,
 		};
 		let index = 0;
 
@@ -625,6 +632,146 @@ describe('ProtectAdoptionService', () => {
 			name: 'Porch',
 			category: 'camera',
 			identifier: IDENTIFIER,
+		});
+	});
+
+	describe('space assignment', () => {
+		const ROOM = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+		const OTHER_ROOM = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+		const withSpace = (spaceId?: string): ProtectAdoptDeviceDto =>
+			Object.assign(new ProtectAdoptDeviceDto(), { ...SELECTION, spaceId }) as ProtectAdoptDeviceDto;
+
+		it('creates the device with room_id when space_id is given', async () => {
+			const result = await service.adoptOne(withSpace(ROOM));
+			const dto = fakes.devicesService.create.mock.calls[0][0] as any;
+
+			expect(fakes.devicesService.validateRoomAssignment).toHaveBeenCalledWith(ROOM);
+			expect(dto.room_id).toBe(ROOM);
+			expect(result.status).toBe(ProtectAdoptionStatus.CREATED);
+		});
+
+		it('creates the device without room_id when space_id is omitted', async () => {
+			await service.adoptOne(SELECTION);
+
+			expect(Object.keys(fakes.devicesService.create.mock.calls[0][0] as any)).not.toContain('room_id');
+			expect(fakes.devicesService.validateRoomAssignment).not.toHaveBeenCalled();
+		});
+
+		it('fails the item with invalid_space and writes nothing when the room is unknown', async () => {
+			fakes.devicesService.validateRoomAssignment.mockRejectedValueOnce(new DevicesNotFoundException('x'));
+
+			const result = await service.adoptOne(withSpace(ROOM));
+
+			expect(result).toMatchObject({
+				status: 'failed',
+				failureCode: 'invalid_space',
+				message: MESSAGES[6],
+				panelDeviceId: null,
+			});
+			expect(fakes.devicesService.create).not.toHaveBeenCalled();
+			expect(fakes.devicesService.update).not.toHaveBeenCalled();
+		});
+
+		it('fails with invalid_space for a zone id', async () => {
+			fakes.devicesService.validateRoomAssignment.mockRejectedValueOnce(new DevicesValidationException('zone'));
+
+			const result = await service.adoptOne(withSpace(ROOM));
+
+			expect(result).toMatchObject({ status: 'failed', failureCode: 'invalid_space' });
+			expect(fakes.devicesService.create).not.toHaveBeenCalled();
+		});
+
+		it('lets other errors from the room check surface as persistence_failed', async () => {
+			fakes.devicesService.validateRoomAssignment.mockRejectedValueOnce(new Error('database down'));
+
+			const result = await service.adoptOne(withSpace(ROOM));
+
+			expect(result).toMatchObject({ status: 'failed', failureCode: 'persistence_failed', message: MESSAGES[4] });
+			expect(fakes.devicesService.create).not.toHaveBeenCalled();
+		});
+
+		it('fails only the bad item in a batch', async () => {
+			const second = Object.assign(new ProtectAdoptDeviceDto(), {
+				...withSpace(OTHER_ROOM),
+				deviceId: '600cefafd5f365d6f83c4ef4',
+			}) as ProtectAdoptDeviceDto;
+
+			fakes.devicesService.validateRoomAssignment.mockImplementation((roomId: string) =>
+				roomId === OTHER_ROOM ? Promise.reject(new DevicesNotFoundException('x')) : Promise.resolve(),
+			);
+
+			const results = await service.adoptBatch([withSpace(ROOM), second, withSpace(ROOM)]);
+
+			expect(results.map((item) => [item.status, item.failureCode])).toEqual([
+				['created', null],
+				['failed', 'invalid_space'],
+				['skipped', null],
+			]);
+		});
+
+		it('leaves the room of an adopted device untouched when space_id is omitted', async () => {
+			const device = fakes.seed(mapped);
+
+			device.roomId = ROOM;
+
+			const result = await service.adoptOne(SELECTION);
+
+			expect(result.status).toBe(ProtectAdoptionStatus.SKIPPED);
+			expect(fakes.count('device.update')).toBe(0);
+			expect(device.roomId).toBe(ROOM);
+		});
+
+		it('does not write when space_id equals the current room', async () => {
+			const device = fakes.seed(mapped);
+
+			device.roomId = ROOM;
+
+			const result = await service.adoptOne(withSpace(ROOM));
+
+			expect(result.status).toBe(ProtectAdoptionStatus.SKIPPED);
+			expect(fakes.count('device.update')).toBe(0);
+		});
+
+		it('moves an adopted device to the given room in the metadata update', async () => {
+			const device = fakes.seed(mapped);
+
+			device.roomId = OTHER_ROOM;
+
+			const result = await service.adoptOne(withSpace(ROOM));
+
+			expect(result.status).toBe(ProtectAdoptionStatus.UPDATED);
+			expect(fakes.calls.find((call) => call.op === 'device.update')!.arg).toMatchObject({ room_id: ROOM });
+			expect(device.roomId).toBe(ROOM);
+		});
+
+		it('does not send room_id when only the name changes', async () => {
+			const device = fakes.seed(mapped);
+
+			device.roomId = ROOM;
+
+			await service.adoptOne(Object.assign(new ProtectAdoptDeviceDto(), { ...SELECTION, name: 'Porch' }));
+
+			expect(Object.keys(fakes.calls.find((call) => call.op === 'device.update')!.arg)).not.toContain('room_id');
+		});
+
+		it('restores the previous room when the metadata update fails after writing and rolls back', async () => {
+			const device = fakes.seed(mapped);
+
+			device.roomId = OTHER_ROOM;
+			fakes.devicesService.update.mockImplementationOnce((id: string, dto: any) => {
+				fakes.calls.push({ op: 'device.update', arg: dto });
+				fakes.devices.find((item) => item.id === id)!.roomId = dto.room_id;
+
+				return Promise.reject(new Error('update failed'));
+			});
+
+			const result = await service.adoptOne(withSpace(ROOM));
+			const updates = fakes.calls.filter((call) => call.op === 'device.update');
+
+			expect(result).toMatchObject({ status: 'failed', failureCode: 'persistence_failed' });
+			expect(updates).toHaveLength(2);
+			expect(updates[1].arg).toMatchObject({ room_id: OTHER_ROOM });
+			expect(device.roomId).toBe(OTHER_ROOM);
 		});
 	});
 

@@ -27,6 +27,7 @@ export enum ProtectAdoptionFailureCode {
 	NOT_READY = 'not_ready',
 	PERSISTENCE_FAILED = 'persistence_failed',
 	ROLLBACK_FAILED = 'rollback_failed',
+	INVALID_SPACE = 'invalid_space',
 }
 
 export enum ProtectAdoptionWarningCode {
