@@ -1,0 +1,268 @@
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { orderBy } from 'natural-orderby';
+
+import { injectStoresManager, useFlashMessage } from '../../../common';
+import { RouteNames as ConfigRouteNames } from '../../../modules/config';
+import { devicesStoreKey } from '../../../modules/devices';
+import type { IDeviceWizardAdapter, IWizardAdoptSelection, IWizardControl, IWizardResult, IWizardRow } from '../../../modules/devices';
+import {
+	DevicesUnifiProtectPluginAdoptionFailureCode,
+	DevicesUnifiProtectPluginAdoptionStatus,
+	DevicesUnifiProtectPluginModelKey,
+} from '../../../openapi.constants';
+import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME, PROTECT_PREVIEW_CONCURRENCY } from '../devices-unifi-protect.constants';
+import { ProtectApiException, ProtectTimeoutException } from '../devices-unifi-protect.exceptions';
+import { protectInventoryStoreKey } from '../store/keys';
+import type { IProtectAdoptItem, IProtectAdoptionResult, IProtectInventoryDevice } from '../store/protect.types';
+
+import {
+	type IProtectPreviewState,
+	buildProtectAdoptItem,
+	buildProtectResult,
+	buildProtectRow,
+	protectRequestErrorMessage,
+	protectRowStatus,
+} from './protect-wizard.mappers';
+
+const NS = 'devicesUnifiProtectPlugin.';
+
+export const useDevicesWizard = (): IDeviceWizardAdapter => {
+	const { t } = useI18n();
+	const flashMessage = useFlashMessage();
+	const storesManager = injectStoresManager();
+	const devicesStore = storesManager.getStore(devicesStoreKey);
+	const inventory = storesManager.getStore(protectInventoryStoreKey);
+
+	const loading = ref(false);
+	const adopting = ref(false);
+	const previewsReady = ref(false);
+	const loadFailed = ref(false);
+	const loadError = ref<unknown>(null);
+	const previewStates = ref<Record<string, IProtectPreviewState>>({});
+	const results = ref<IWizardResult[]>([]);
+	const sessionGeneration = ref(0);
+	let loadController: AbortController | null = null;
+	const adoptionControllers = new Set<AbortController>();
+	let disposed = false;
+
+	const stateOf = (device: IProtectInventoryDevice): IProtectPreviewState => previewStates.value[device.id] ?? null;
+
+	const rows = computed<IWizardRow[]>(() => {
+		if (!previewsReady.value) return [];
+
+		const ordered = orderBy(
+			inventory.findAll(),
+			[(device) => protectRowStatus(device, stateOf(device)).status, (device) => device.name],
+			['asc', 'asc']
+		);
+
+		return ordered.map((device) => {
+			const panelName = device.adoptedDeviceId ? (devicesStore.findById(device.adoptedDeviceId)?.name ?? null) : null;
+
+			return buildProtectRow(t, device, stateOf(device), panelName);
+		});
+	});
+
+	const controls = computed<IWizardControl[]>(() => {
+		const refresh: IWizardControl = {
+			type: 'action',
+			id: 'refresh',
+			label: t(`${NS}wizard.actions.refresh`),
+			icon: 'mdi:refresh',
+			loading: loading.value || inventory.fetching,
+			disabled: loading.value || adopting.value || inventory.fetching || inventory.adopting,
+			handler: restart,
+		};
+
+		if (!loadFailed.value) return [refresh];
+
+		return [
+			{
+				type: 'banner',
+				id: 'inventory-error',
+				severity: 'warning',
+				title: t(`${NS}wizard.errors.inventory`),
+				message: protectRequestErrorMessage(t, loadError.value, 'wizard.errors.inventory'),
+				link: {
+					label: t(`${NS}wizard.actions.openConfig`),
+					to: { name: ConfigRouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: DEVICES_UNIFI_PROTECT_PLUGIN_NAME } },
+				},
+			},
+			refresh,
+		];
+	});
+
+	const previewAll = async (devices: IProtectInventoryDevice[], signal: AbortSignal): Promise<Record<string, IProtectPreviewState>> => {
+		const states: Record<string, IProtectPreviewState> = {};
+		let next = 0;
+
+		const worker = async (): Promise<void> => {
+			while (next < devices.length) {
+				const device = devices[next++];
+				if (device === undefined) return;
+
+				try {
+					states[device.id] = { preview: await inventory.preview(device, signal) };
+				} catch (caught: unknown) {
+					signal.throwIfAborted();
+					states[device.id] = { failed: caught instanceof ProtectApiException && caught.code === 422 ? 'unsupported' : 'error' };
+				}
+			}
+		};
+
+		await Promise.all(Array.from({ length: Math.min(PROTECT_PREVIEW_CONCURRENCY, devices.length) }, () => worker()));
+
+		return states;
+	};
+
+	/** Starts a new load. The previous one and its in-flight previews are aborted, so only the latest load publishes rows. */
+	async function load(): Promise<void> {
+		if (disposed) return;
+
+		loadController?.abort();
+		const controller = new AbortController();
+		const { signal } = controller;
+		loadController = controller;
+
+		loading.value = true;
+		loadFailed.value = false;
+		loadError.value = null;
+		previewsReady.value = false;
+		previewStates.value = {};
+		results.value = [];
+		inventory.adoptionResults = [];
+
+		try {
+			await devicesStore.fetch();
+			signal.throwIfAborted();
+			const devices = await inventory.fetch(signal);
+			const states = await previewAll(
+				devices.filter((device) => device.supported),
+				signal
+			);
+			signal.throwIfAborted();
+
+			previewStates.value = states;
+			previewsReady.value = true;
+			sessionGeneration.value += 1;
+		} catch (caught: unknown) {
+			if (!signal.aborted) {
+				loadFailed.value = true;
+				loadError.value = caught;
+			}
+		} finally {
+			if (loadController === controller) {
+				loadController = null;
+				loading.value = false;
+			}
+		}
+	}
+
+	async function restart(): Promise<void> {
+		await load();
+	}
+
+	async function dispose(): Promise<void> {
+		disposed = true;
+		loadController?.abort();
+		for (const controller of adoptionControllers) controller.abort();
+	}
+
+	const adopt = async (selection: IWizardAdoptSelection[]): Promise<IWizardResult[]> => {
+		if (disposed) return [];
+
+		const controller = new AbortController();
+		adoptionControllers.add(controller);
+		adopting.value = true;
+		const names = Object.fromEntries(selection.map((item) => [item.key, item.name]));
+		const nameOf = (key: string): string => names[key] ?? inventory.findById(key)?.name ?? key;
+
+		const toResults = (received: IProtectAdoptionResult[], unansweredError: string | null): IWizardResult[] =>
+			selection.flatMap((item) => {
+				const result = received.find((candidate) => candidate.deviceId === item.key);
+
+				if (result !== undefined) return [buildProtectResult(t, result, nameOf(item.key))];
+				if (unansweredError === null) return [];
+
+				return [{ key: item.key, name: nameOf(item.key), identifier: item.key, status: 'failed' as const, error: unansweredError }];
+			});
+
+		try {
+			const items: IProtectAdoptItem[] = [];
+			const missing: IProtectAdoptionResult[] = [];
+
+			for (const item of selection) {
+				const device = inventory.findById(item.key);
+
+				if (device === null) {
+					missing.push({
+						deviceId: item.key,
+						modelKey: DevicesUnifiProtectPluginModelKey.camera,
+						status: DevicesUnifiProtectPluginAdoptionStatus.failed,
+						panelDeviceId: null,
+						failureCode: DevicesUnifiProtectPluginAdoptionFailureCode.device_not_found,
+						message: null,
+						warnings: [],
+						stream: null,
+					});
+				} else {
+					items.push(buildProtectAdoptItem(item, device));
+				}
+			}
+
+			const adoption = items.length > 0 ? await inventory.adoptBatch(items, controller.signal) : [];
+			controller.signal.throwIfAborted();
+
+			results.value = toResults([...adoption, ...missing], null);
+
+			return results.value;
+		} catch (caught: unknown) {
+			if (controller.signal.aborted) return [];
+
+			const timedOut = caught instanceof ProtectTimeoutException;
+			const message = timedOut ? t(`${NS}wizard.errors.adoptionTimeout`) : protectRequestErrorMessage(t, caught, 'wizard.errors.adoption');
+			const received = [...inventory.adoptionResults];
+
+			flashMessage.error(message);
+
+			// Nothing answered and not a deadline: let the shell keep Confirm so the user can retry the same selection.
+			if (received.length === 0 && !timedOut) throw caught;
+
+			results.value = toResults(received, message);
+
+			return results.value;
+		} finally {
+			adoptionControllers.delete(controller);
+			adopting.value = false;
+		}
+	};
+
+	return {
+		title: t(`${NS}wizard.title`),
+		subtitle: t(`${NS}wizard.subtitle`),
+		breadcrumbLabel: t(`${NS}wizard.breadcrumb`),
+		pluginType: DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
+		identifierLabel: t(`${NS}wizard.columns.identifier`),
+		confirmationMode: 'selection-only',
+		rows,
+		results: computed(() => results.value),
+		columns: [
+			{ key: 'kind', label: t(`${NS}wizard.columns.kind`), steps: ['discover', 'select'], width: 120 },
+			{ key: 'mapping', label: t(`${NS}wizard.columns.mapping`), steps: ['select'], minWidth: 140 },
+			{ key: 'streams', label: t(`${NS}wizard.columns.streams`), steps: ['select'], minWidth: 160 },
+			{ key: 'stream', label: t(`${NS}wizard.columns.stream`), steps: ['results'], minWidth: 160 },
+			{ key: 'notes', label: t(`${NS}wizard.columns.notes`), steps: ['results'], minWidth: 140 },
+		],
+		controls,
+		sessionKey: computed(() => (sessionGeneration.value === 0 ? null : `protect-session-${sessionGeneration.value}`)),
+		ready: computed(() => previewsReady.value || loadFailed.value),
+		busy: computed(() => loading.value || adopting.value || inventory.fetching || inventory.adopting),
+		capabilities: { addMore: true },
+		start: load,
+		adopt,
+		restart,
+		dispose,
+	};
+};

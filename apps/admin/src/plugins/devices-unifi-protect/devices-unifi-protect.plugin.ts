@@ -19,8 +19,10 @@ import {
 	type IDevicePluginsComponents,
 	type IDevicePluginsSchemas,
 } from '../../modules/devices';
+import DeviceWizard from '../../modules/devices/components/wizard/device-wizard.vue';
 
 import { ProtectConfigForm } from './components/components';
+import { useDevicesWizard } from './composables/composables';
 import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME, DEVICES_UNIFI_PROTECT_TYPE } from './devices-unifi-protect.constants';
 import { locales } from './locales';
 import { ProtectConfigEditFormSchema } from './schemas/config.schemas';
@@ -87,8 +89,20 @@ export default {
 					modules: [CONFIG_MODULE_NAME],
 				},
 				{
-					// No deviceWizard yet: adoption arrives with the wizard adapter (part 2 of #1188).
 					type: DEVICES_UNIFI_PROTECT_TYPE,
+					components: {
+						deviceWizard: {
+							selection: {
+								kind: 'integration',
+								icon: 'mdi:cctv',
+								order: 45,
+								description: 'devicesUnifiProtectPlugin.wizard.selection.description',
+							},
+							component: DeviceWizard,
+							props: { adapterFactory: useDevicesWizard },
+							capabilities: { discovery: true, batch: true },
+						},
+					},
 					schemas: {
 						deviceSchema: ProtectDeviceSchema,
 						deviceCreateReqSchema: ProtectDeviceCreateReqSchema,
