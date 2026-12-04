@@ -392,8 +392,11 @@ class _NativeThermostatDeviceDetailState
     if (maximum < minimum) return null;
     final steps = ((value.clamp(minimum, maximum) - minimum) / step).round();
     final snapped = minimum + steps * step;
+    if (snapped > maximum + 1e-9) return snapped - step;
 
-    return snapped > maximum + 1e-9 ? snapped - step : snapped;
+    // Rounding can leave the top grid point just over the maximum
+    // (16 + 142 × 0.1 against 30.2): it is the maximum.
+    return snapped > maximum ? maximum : snapped;
   }
 
   /// The first value on a branch's grid past [edge]: above it for cooling,
@@ -419,7 +422,7 @@ class _NativeThermostatDeviceDetailState
     }
     if (value < minimum - 1e-9 || value > maximum + 1e-9) return null;
 
-    return value;
+    return value.clamp(minimum, maximum).toDouble();
   }
 
   /// The ordered range with [branch] at [target]. The other target keeps
@@ -870,6 +873,13 @@ class _NativeThermostatDeviceDetailState
     double snapped(String branch, double v) =>
         _snap(capabilities[branch], v) ?? v;
 
+    // Each thumb tops out at the last point of its own grid, so an off-grid
+    // maximum is never shown as a target that is then sent one step lower.
+    final ownTop = _snap(capabilities[branch], ownMaximum) ?? ownMaximum;
+    final secondTop = secondMaximum == null
+        ? null
+        : _snap(capabilities['cooling'], secondMaximum) ?? secondMaximum;
+
     // A new dial when the thumbs change branch or an edit was not sent: an
     // edit still waiting is dropped, never sent to the other target.
     return KeyedSubtree(
@@ -886,14 +896,20 @@ class _NativeThermostatDeviceDetailState
         stepOrigin: validRange ? origin : null,
         secondStepOrigin: validRange ? secondOrigin : null,
         thumbMinValue: validRange ? origin : null,
-        thumbMaxValue: validRange ? ownMaximum : null,
+        thumbMaxValue: validRange ? ownTop : null,
         secondMinValue: validRange ? secondOrigin : null,
-        secondMaxValue: validRange ? secondMaximum : null,
+        secondMaxValue: validRange ? secondTop : null,
         size: size,
         accentType: accent,
         isActive: !off,
-        // Never step from a value the panel did not request.
-        enabled: enabled && validRange && qualified && requestedValue != null,
+        // Never step from a value the panel did not request; a range edit
+        // needs both requested targets.
+        enabled:
+            enabled &&
+            validRange &&
+            qualified &&
+            requestedValue != null &&
+            (!rangeEdits || (reqHeat != null && reqCool != null)),
         modeLabel: off ? l.thermostat_mode_off : _activityLabel(l, activity),
         displayFormat: DialDisplayFormat.temperature,
         temperatureUnitSymbol: '°C',

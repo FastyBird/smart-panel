@@ -12,6 +12,7 @@ import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/thermostat.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
@@ -55,14 +56,16 @@ const crossedNote =
 TemperatureChannelPropertyView _temperature(
   String id,
   String channel,
-  double value,
-) => TemperatureChannelPropertyView(
+  double value, {
+  double minimum = 10.0,
+  double maximum = 30.0,
+}) => TemperatureChannelPropertyView(
   id: id,
   type: 'temperature',
   channel: channel,
   category: DevicesModulePropertyCategory.temperature,
   valueState: PropertyValueState(value: NumberValueType(value)),
-  format: NumberListFormatType([10.0, 30.0]),
+  format: NumberListFormatType([minimum, maximum]),
 );
 
 ThermostatDeviceView _device({
@@ -75,6 +78,10 @@ ThermostatDeviceView _device({
   bool locked = false,
   double heatTarget = 21.5,
   double coolTarget = 25.0,
+  double heatMin = 10.0,
+  double heatMax = 30.0,
+  double coolMin = 10.0,
+  double coolMax = 30.0,
   bool online = true,
 }) => ThermostatDeviceView(
   id: id,
@@ -132,7 +139,13 @@ ThermostatDeviceView _device({
             category: DevicesModulePropertyCategory.valueOn,
             valueState: PropertyValueState(value: BooleanValueType(heaterOn)),
           ),
-          _temperature('heater-target', 'heater', heatTarget),
+          _temperature(
+            'heater-target',
+            'heater',
+            heatTarget,
+            minimum: heatMin,
+            maximum: heatMax,
+          ),
           StatusChannelPropertyView(
             id: 'heater-status',
             type: 'status',
@@ -156,7 +169,13 @@ ThermostatDeviceView _device({
             category: DevicesModulePropertyCategory.valueOn,
             valueState: PropertyValueState(value: BooleanValueType(coolerOn)),
           ),
-          _temperature('cooler-target', 'cooler', coolTarget),
+          _temperature(
+            'cooler-target',
+            'cooler',
+            coolTarget,
+            minimum: coolMin,
+            maximum: coolMax,
+          ),
           StatusChannelPropertyView(
             id: 'cooler-status',
             type: 'status',
@@ -403,16 +422,15 @@ void main() {
   ) async {
     await mount(
       tester,
-      _device(coolerOn: true, heatTarget: 20, coolTarget: 22),
+      _device(coolerOn: true, heatTarget: 20, coolTarget: 24),
     );
     final controlState = locator<DeviceControlStateService>();
-    // A cooling write to 24 is out, so heating may go to 23.
-    controlState.setPending(_id, 'cooler', 'cooler-target', 24.0);
-    await tester.pump();
+    // Cooling is at 24, so heating may go to 23: the edit is admitted.
     dial(tester).onChanged!(23.0);
     await tester.pump();
-    // The cooling write fails: cooling is back at 22.
-    controlState.clear(_id, 'cooler', 'cooler-target');
+    expect(controlState.isLocked(_id, 'heater', 'heater-target'), isTrue);
+    // Inside the debounce, cooling is put back to 22.
+    current = _device(coolerOn: true, heatTarget: 20, coolTarget: 22);
     await tester.pump(const Duration(milliseconds: 400));
     expect(writes, isEmpty);
     expect(controlState.isLocked(_id, 'heater', 'heater-target'), isFalse);
@@ -513,6 +531,81 @@ void main() {
     // The newer command stays pending with its own value.
     expect(controlState.isLocked(_id, 'heater', 'heater-target'), isTrue);
     expect(controlState.getDesiredValue(_id, 'heater', 'heater-target'), 23.0);
+    await settleCommands(tester);
+  });
+
+  testWidgets('a waiting edit replaced by a newer command is not sent', (
+    tester,
+  ) async {
+    await mount(tester, _device());
+    dial(tester).onChanged!(22.0);
+    await tester.pump();
+    // Another control sends 23 for the same target inside the debounce.
+    final controlState = locator<DeviceControlStateService>();
+    controlState.setPending(_id, 'heater', 'heater-target', 23.0);
+    await tester.pump(const Duration(milliseconds: 400));
+    // The older edit never overwrites it.
+    expect(writes, isEmpty);
+    expect(controlState.getDesiredValue(_id, 'heater', 'heater-target'), 23.0);
+    await settleCommands(tester);
+  });
+
+  testWidgets('the dial and the overlay follow the unit going offline', (
+    tester,
+  ) async {
+    await mount(tester, _device());
+    expect(dial(tester).enabled, isTrue);
+    expect(find.byType(DeviceOfflineState), findsNothing);
+    // The service reports the unit offline; the page still holds the
+    // online snapshot it was opened with.
+    current = _device(online: false);
+    for (final listener in listeners.toList()) {
+      listener();
+    }
+    // The page rebuilds after the next frame, which the service's other
+    // listeners schedule in the app.
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    await tester.pump();
+    expect(dial(tester).enabled, isFalse);
+    expect(find.byType(DeviceOfflineState), findsOneWidget);
+  });
+
+  testWidgets('each Auto thumb keeps to its own unit\'s bounds', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      _device(
+        coolerOn: true,
+        heatTarget: 20,
+        coolTarget: 24,
+        heatMax: 22,
+        coolMin: 18,
+      ),
+    );
+    // One arc for both units, 10 to 30; heating stops at 22 and cooling
+    // starts at 18.
+    final shown = dial(tester);
+    expect((shown.minValue, shown.maxValue), (10.0, 30.0));
+    expect((shown.thumbMinValue, shown.thumbMaxValue), (10.0, 22.0));
+    expect((shown.secondMinValue, shown.secondMaxValue), (18.0, 30.0));
+  });
+
+  testWidgets('crossed Auto targets under the heater\'s lowest set cooling', (
+    tester,
+  ) async {
+    // Auto with heating at 25 and cooling at 12, under the heater's lowest
+    // 15: no heating target fits below cooling, so the dial sets cooling.
+    await mount(
+      tester,
+      _device(coolerOn: true, heatTarget: 25, coolTarget: 12, heatMin: 15),
+    );
+    expect(dial(tester).secondValue, isNull);
+    expect(dial(tester).value, 12.0);
+    dial(tester).onChanged!(26.0);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, [('cooler-target', 26.0)]);
     await settleCommands(tester);
   });
 

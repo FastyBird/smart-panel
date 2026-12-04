@@ -663,6 +663,74 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the top of a decimal grid is sent as the maximum', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      final data = snapshot('one', mode: 'heat', heating: 30.1);
+      data['drift'] = <String>[];
+      // 16 + 142 × 0.1 is a hair over 30.2 in binary.
+      (data['capabilities'] as Map)['heating'] = {
+        'minimum': 16.0,
+        'maximum': 30.2,
+        'step': 0.1,
+      };
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    dialOf(tester).onChanged!(30.2);
+    await settle(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('heating_setpoint', 30.2));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('each thumb tops out at the last point of its own grid', (
+    tester,
+  ) async {
+    await size(tester);
+    serve((_) {
+      final data = autoRange(
+        20,
+        25,
+        coolingBounds: {'minimum': 10.0, 'maximum': 30.4, 'step': 1.0},
+      );
+      (data['capabilities'] as Map)['heating'] = {
+        'minimum': 10.0,
+        'maximum': 25.3,
+        'step': 1.0,
+      };
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    // 25.3 and 30.4 are off the whole-degree grids: a thumb would show them
+    // and send 25 and 30.
+    expect(dialOf(tester).thumbMaxValue, 25.0);
+    expect(dialOf(tester).secondMaxValue, 30.0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an Auto dial stays off without a requested cooling target', (
+    tester,
+  ) async {
+    await size(tester);
+    serve((_) {
+      final data = autoRange(20, 25);
+      // Auto merged over an earlier heating setpoint: no cooling target.
+      data['requested'] = {'mode': 'auto', 'heatingSetpoint': 20.0};
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(dialOf(tester).enabled, isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('one press moves the cooling thumb one cooling step', (
     tester,
   ) async {

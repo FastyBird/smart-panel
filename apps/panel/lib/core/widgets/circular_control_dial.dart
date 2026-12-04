@@ -377,10 +377,15 @@ class _CircularControlDialState extends State<CircularControlDial> {
     }
 
     // The edited thumb stays on its side of the other one, which may just
-    // have moved; a waiting edit then sends what the dial shows.
-    if (_twoThumbs && held == 0) _value = math.min(_value, _secondValue!);
-    if (_twoThumbs && held == 1) {
-      _secondValue = math.max(_secondValue!, _value);
+    // have moved: pushed back, it stops on its own grid, and a waiting edit
+    // then sends what the dial shows.
+    if (_twoThumbs && held == 0 && _value > _secondValue!) {
+      final cool = _secondValue!;
+      _value = math.min(math.max(_gridFloor(0, cool), _lo(0)), cool);
+    }
+    if (_twoThumbs && held == 1 && _secondValue! < _value) {
+      final heat = _value;
+      _secondValue = math.max(math.min(_gridCeil(1, heat), _hi(1)), heat);
     }
   }
 

@@ -2067,13 +2067,14 @@ void main() {
           dial(value: value, second: cool, step: 1, onChanged: heat.add, onSecondChanged: (_) {});
       await _pump(tester, at(22, 26));
 
-      // Cool drops under the edit: heat follows it, and sends what it shows.
+      // Cool drops under the edit: heat follows it onto its own grid, the
+      // last whole degree under 22.5, and sends what it shows.
       await tester.tap(find.byIcon(MdiIcons.plus));
       await tester.pump();
       await _pump(tester, at(22, 22.5));
-      expect(numeral('22.5–22.5°'), findsOneWidget);
+      expect(numeral('22–22.5°'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 600));
-      expect(heat, [22.5]);
+      expect(heat, [22]);
 
       // Cool still above the edit: heat keeps it.
       await _pump(tester, at(21, 26));
@@ -2082,7 +2083,25 @@ void main() {
       await _pump(tester, at(21, 24));
       expect(numeral('22–24°'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 600));
-      expect(heat, [22.5, 22]);
+      expect(heat, [22, 22]);
+    });
+
+    testWidgets('a cool edit still waiting stays over a heat setpoint the parent moves, on its grid', (tester) async {
+      final handle = tester.ensureSemantics();
+      final cool = <double>[];
+      Widget at(double heat) =>
+          dial(value: heat, second: 24, step: 1, secondStep: 1, onChanged: (_) {}, onSecondChanged: cool.add);
+      await _pump(tester, at(20));
+
+      // Cool steps down to 23; heat moves over it to 23.5, so cool stops on
+      // the first whole degree over heat.
+      thumbSemantics(tester, 'Cooling setpoint').properties.onDecrease!();
+      await tester.pump();
+      await _pump(tester, at(23.5));
+      expect(numeral('23.5–24°'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(cool, [24]);
+      handle.dispose();
     });
 
     testWidgets('two thumbs: a press takes the thumb nearer the pointer before snapping', (tester) async {

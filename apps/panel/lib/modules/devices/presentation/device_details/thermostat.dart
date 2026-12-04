@@ -300,12 +300,21 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   /// and never shows a target the device does not hold.
   bool get _crossed => _autoWithBoth && !_twoThumbs;
 
-  /// The branch a one-thumb dial sets.
-  _Branch get _branch =>
-      _currentMode == ThermostatMode.cool ||
-          (_device.heaterChannel == null && _device.coolerChannel != null)
-      ? _Branch.cool
-      : _Branch.heat;
+  /// The branch a one-thumb dial sets. Crossed Auto targets are put right
+  /// on heating, unless the cooling target is at or under the heater's
+  /// lowest: no heating target fits below it, so the dial sets cooling.
+  _Branch get _branch {
+    final heater = _device.heaterChannel;
+    if (_currentMode == ThermostatMode.cool ||
+        (heater == null && _device.coolerChannel != null)) {
+      return _Branch.cool;
+    }
+    if (_crossed && _coolLow <= heater!.minTemperature + 1e-9) {
+      return _Branch.cool;
+    }
+
+    return _Branch.heat;
+  }
 
   /// The highest heating target the unit may hold: the reported one, or a
   /// waiting or unconfirmed edit above it.
@@ -536,7 +545,8 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
       if (deviceId != _device.id ||
           !_device.isOnline ||
           !_branchActive(branch) ||
-          !_keepsOrder(branch, clampedValue)) {
+          !_keepsOrder(branch, clampedValue) ||
+          _superseded(_unsentSetpoints[branch])) {
         _dropSetpoint(branch);
         return;
       }
@@ -586,6 +596,18 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     } else if (mounted) {
       setState(() => _dialReset++);
     }
+  }
+
+  /// Another command on the same property replaced [unsent]'s pending
+  /// entry: the newer command wins, and the older edit is not sent. An
+  /// entry that settled and cleared on its own replaces nothing.
+  bool _superseded((String, String, String, Object?)? unsent) {
+    final controlState = _deviceControlStateService;
+    if (unsent == null || controlState == null) return false;
+    final (deviceId, channelId, propertyId, generation) = unsent;
+    final state = controlState.getState(deviceId, channelId, propertyId);
+
+    return state != null && !identical(state.generation, generation);
   }
 
   /// Clears the pending entry an unsent edit made, unless a newer command
@@ -698,11 +720,11 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     final theme = Theme.of(context);
     final showHeader = widget.config?.showHeader ?? true;
 
-    final lastSeenText = widget._device.lastStateChange != null
-        ? DatetimeUtils.formatTimeAgo(
-            widget._device.lastStateChange!,
-            localizations,
-          )
+    // The resolved device, so the overlay, the dial and the send guard
+    // agree on whether the unit is online.
+    final device = _device;
+    final lastSeenText = device.lastStateChange != null
+        ? DatetimeUtils.formatTimeAgo(device.lastStateChange!, localizations)
         : null;
 
     return ListenableBuilder(
@@ -717,7 +739,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
               padding: EdgeInsets.fromLTRB(pad, showHeader ? 0 : pad, pad, pad),
               child: _buildLayout(context, sizeClass, showHeader),
             ),
-            if (!widget._device.isOnline)
+            if (!device.isOnline)
               DeviceOfflineState(
                 isDark: theme.brightness == Brightness.dark,
                 lastSeenText: lastSeenText,
@@ -981,6 +1003,30 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           .toDouble();
     }
 
+    // In Auto the arc spans both units: each thumb keeps to its own unit's
+    // bounds, on the dial's grid, so the dial never shows a target the
+    // unit cannot take.
+    (double, double)? bounds(double? minimum, double? maximum) {
+      if (!two || minimum == null || maximum == null) return null;
+      if (minimum >= maximum) return null;
+      final low = UnitConverter.convertTemperature(minimum, tempUnit);
+      final high = UnitConverter.convertTemperature(maximum, tempUnit);
+
+      return (
+        ((low / dial.step - 1e-9).ceil() * dial.step)
+            .clamp(dial.min, dial.max)
+            .toDouble(),
+        ((high / dial.step + 1e-9).floor() * dial.step)
+            .clamp(dial.min, dial.max)
+            .toDouble(),
+      );
+    }
+
+    final heater = _device.heaterChannel;
+    final cooler = _device.coolerChannel;
+    final heatBounds = bounds(heater?.minTemperature, heater?.maxTemperature);
+    final coolBounds = bounds(cooler?.minTemperature, cooler?.maxTemperature);
+
     // A new dial when the thumbs change branch or an edit was dropped: an
     // edit still waiting is dropped, never sent to the other target.
     return KeyedSubtree(
@@ -996,10 +1042,14 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
         minValue: dial.min,
         maxValue: dial.max,
         step: dial.step,
+        thumbMinValue: heatBounds?.$1,
+        thumbMaxValue: heatBounds?.$2,
+        secondMinValue: coolBounds?.$1,
+        secondMaxValue: coolBounds?.$2,
         size: size,
         accentType: _dialAccent,
         isActive: !off,
-        enabled: !off && widget._device.isOnline,
+        enabled: !off && _device.isOnline,
         modeLabel: _doing(localizations),
         displayFormat: DialDisplayFormat.temperature,
         temperatureUnitSymbol: UnitConverter.temperatureSymbol(tempUnit),
