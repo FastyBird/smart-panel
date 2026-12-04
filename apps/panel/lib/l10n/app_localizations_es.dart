@@ -4814,86 +4814,6 @@ class AppLocalizationsEs extends AppLocalizations {
       'Esta automatización ya no existe.';
 
   @override
-  String get native_thermostat_title => 'Termostato nativo';
-
-  @override
-  String get native_thermostat_explanation =>
-      'La unidad física regula la temperatura. Esta estrategia no proporciona sustitución de sensor externo ni protecciones. Las temperaturas se muestran en °C.';
-
-  @override
-  String get native_thermostat_binding => 'Vinculación';
-
-  @override
-  String get native_thermostat_requested_mode => 'Modo solicitado';
-
-  @override
-  String get native_thermostat_requested_heat =>
-      'Objetivo de calefacción solicitado';
-
-  @override
-  String get native_thermostat_requested_cool =>
-      'Objetivo de refrigeración solicitado';
-
-  @override
-  String get native_thermostat_observed_temperature => 'Temperatura observada';
-
-  @override
-  String get native_thermostat_observed_mode => 'Modo observado';
-
-  @override
-  String get native_thermostat_observed_heat =>
-      'Objetivo de calefacción observado';
-
-  @override
-  String get native_thermostat_observed_cool =>
-      'Objetivo de refrigeración observado';
-
-  @override
-  String get native_thermostat_activity => 'Actividad observada';
-
-  @override
-  String get native_thermostat_observed_at => 'Hora de observación';
-
-  @override
-  String get native_thermostat_drift => 'Cambios externos';
-
-  @override
-  String get native_thermostat_accepted => 'Aceptado / sin confirmar';
-
-  @override
-  String get native_thermostat_refused => 'Rechazado';
-
-  @override
-  String get native_thermostat_unknown =>
-      'Resultado desconocido — actualice antes de otra solicitud';
-
-  @override
-  String get native_thermostat_stale =>
-      'Estado actual no disponible — controles desactivados';
-
-  @override
-  String get native_thermostat_auto =>
-      'Aplicar automático con ambos objetivos introducidos';
-
-  @override
-  String get native_thermostat_refresh => 'Actualizar estado';
-
-  @override
-  String get native_thermostat_decrease => 'Disminuir objetivo';
-
-  @override
-  String get native_thermostat_increase => 'Aumentar objetivo';
-
-  @override
-  String get native_thermostat_draft => 'Introduzca objetivo (°C)';
-
-  @override
-  String get native_thermostat_apply => 'Aplicar objetivo';
-
-  @override
-  String get native_thermostat_request_state => 'Estado de la solicitud';
-
-  @override
   String get state_loading => 'Cargando';
 
   @override
@@ -5492,4 +5412,203 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get entry_house_modes_not_set =>
       'Modos de casa: configúralos en la administración';
+
+  @override
+  String get thermostat_details => 'Detalles';
+
+  @override
+  String get thermostat_details_show => 'Mostrar detalles';
+
+  @override
+  String get thermostat_details_hide => 'Ocultar detalles';
+
+  @override
+  String get thermostat_details_now => 'Ahora';
+
+  @override
+  String get thermostat_details_last_command => 'Último comando';
+
+  @override
+  String get thermostat_details_installers => 'Para instaladores';
+
+  @override
+  String get thermostat_details_doing => 'Estado';
+
+  @override
+  String get thermostat_details_target => 'Objetivo';
+
+  @override
+  String get thermostat_details_mode => 'Modo';
+
+  @override
+  String get thermostat_details_room => 'Temperatura de la sala';
+
+  @override
+  String get thermostat_details_reported_mode => 'Modo en el termostato';
+
+  @override
+  String get thermostat_details_reported_heating =>
+      'Objetivo de calefacción en el termostato';
+
+  @override
+  String get thermostat_details_reported_cooling =>
+      'Objetivo de refrigeración en el termostato';
+
+  @override
+  String get thermostat_details_last_report => 'Último informe';
+
+  @override
+  String get thermostat_details_request => 'Solicitud';
+
+  @override
+  String get thermostat_details_link => 'Vínculo';
+
+  @override
+  String get thermostat_details_integration => 'Integración';
+
+  @override
+  String get thermostat_details_regulation => 'Regulación';
+
+  @override
+  String get thermostat_details_reported => 'Notificado';
+
+  @override
+  String get thermostat_regulation_native => 'Por el propio termostato, en °C';
+
+  @override
+  String get thermostat_link_bound => 'Vinculado';
+
+  @override
+  String get thermostat_link_releasing => 'Liberándose';
+
+  @override
+  String get thermostat_link_released => 'Liberado';
+
+  @override
+  String get thermostat_request_answered => 'Respondida';
+
+  @override
+  String get thermostat_request_interrupted => 'Interrumpida';
+
+  @override
+  String get thermostat_answer_accepted => 'Aceptado';
+
+  @override
+  String get thermostat_answer_unknown => 'Sin respuesta';
+
+  @override
+  String get thermostat_heating_target => 'Objetivo de calefacción';
+
+  @override
+  String get thermostat_cooling_target => 'Objetivo de refrigeración';
+
+  @override
+  String get thermostat_activity_idle => 'Inactivo';
+
+  @override
+  String get thermostat_inside_range => 'Dentro del rango · nada que hacer';
+
+  @override
+  String thermostat_keeping_range(String low, String high) {
+    return 'Manteniendo $low–$high';
+  }
+
+  @override
+  String get thermostat_sent_waiting => 'Enviado · esperando al termostato';
+
+  @override
+  String get thermostat_result_unknown => 'Resultado desconocido';
+
+  @override
+  String get thermostat_note_stale =>
+      'No hay datos del termostato. Los controles están en pausa.';
+
+  @override
+  String get thermostat_note_unknown =>
+      'El termostato no respondió. Puede que el cambio no se haya aplicado.';
+
+  @override
+  String get thermostat_note_refused => 'El termostato rechazó el cambio.';
+
+  @override
+  String get thermostat_note_changed => 'Cambiado desde otra aplicación';
+
+  @override
+  String get thermostat_note_unlinked =>
+      'Este termostato no está vinculado a su unidad. Revísalo en la administración.';
+
+  @override
+  String get thermostat_check_again => 'Comprobar de nuevo';
+
+  @override
+  String get thermostat_turn_on => 'Encender';
+
+  @override
+  String thermostat_off_latch(String time) {
+    return 'Apagado aquí a las $time. Sigue apagado hasta que alguien lo encienda.';
+  }
+
+  @override
+  String get thermostat_presets_label => 'Preajuste de confort';
+
+  @override
+  String get thermostat_override_label => 'Anulación';
+
+  @override
+  String thermostat_override_holding(String temperature, String time) {
+    return 'Manteniendo $temperature hasta las $time';
+  }
+
+  @override
+  String thermostat_override_change(String label) {
+    return '$label. Cambiar duración';
+  }
+
+  @override
+  String thermostat_keep_for(String temperature) {
+    return 'Mantener $temperature durante';
+  }
+
+  @override
+  String thermostat_duration_minutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minutos',
+      one: '1 minuto',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String thermostat_duration_hours(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count horas',
+      one: '1 hora',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String thermostat_duration_until(String duration, String time) {
+    return '$duration · hasta las $time';
+  }
+
+  @override
+  String get thermostat_back => 'Atrás';
+
+  @override
+  String get thermostat_keep => 'Mantener';
+
+  @override
+  String thermostat_rail_mode(String mode) {
+    return 'Modo: $mode';
+  }
+
+  @override
+  String thermostat_child_lock_state(String state) {
+    return 'Bloqueo infantil: $state';
+  }
 }

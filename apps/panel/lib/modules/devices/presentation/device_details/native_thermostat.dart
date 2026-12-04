@@ -2,16 +2,33 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
+import 'package:fastybird_smart_panel/core/utils/number.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
+import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
+import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
+import 'package:fastybird_smart_panel/core/widgets/mode_selector.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
+import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_layout.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
 import 'package:flutter/material.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 /// Probes the dedicated native contract. Only an initial 404 selects guarded UI.
 /// Requests are explicit UUID/CAS operations; HTTP acceptance is never activity.
+///
+/// The screen is the one thermostat layout (docs/display-ui-design-spec.md §6):
+/// the dial sends a setpoint when it is let go or after minus and plus, the
+/// modes send a mode, and the requested and reported values, the last request
+/// and the link are in the read-only Details layer. Nothing is typed.
 class NativeThermostatDeviceDetail extends StatefulWidget {
   final ThermostatDeviceView device;
 
@@ -26,8 +43,14 @@ class _NativeThermostatDeviceDetailState
     extends State<NativeThermostatDeviceDetail> {
   static const _deadline = Duration(seconds: 10);
   static const _freshness = Duration(seconds: 15);
-  final _heatingDraft = TextEditingController();
-  final _coolingDraft = TextEditingController();
+
+  /// The setpoint a request is on its way with, shown on the dial until the
+  /// answer brings the new requested value.
+  double? _heatDraft;
+  double? _coolDraft;
+
+  /// The Details layer is open in place of the controls.
+  bool _showDetails = false;
   Timer? _poll;
   Timer? _clock;
   SocketService? _socket;
@@ -90,8 +113,8 @@ class _NativeThermostatDeviceDetailState
     if (oldWidget.device.id == widget.device.id) return;
     _fence();
     _knownNative = false;
-    _heatingDraft.clear();
-    _coolingDraft.clear();
+    _heatDraft = null;
+    _coolDraft = null;
     _guarded = false;
     _failed = false;
     _uncertain = false;
@@ -116,8 +139,6 @@ class _NativeThermostatDeviceDetailState
     _poll?.cancel();
     _clock?.cancel();
     _stopwatch.stop();
-    _heatingDraft.dispose();
-    _coolingDraft.dispose();
     _socket?.removeConnectionListener(_connectionChanged);
     super.dispose();
   }
@@ -255,7 +276,11 @@ class _NativeThermostatDeviceDetailState
       });
     } finally {
       if (mounted && scope == _scope) {
-        setState(() => _busy = false);
+        setState(() {
+          _busy = false;
+          _heatDraft = null;
+          _coolDraft = null;
+        });
         _writeToken = null;
         unawaited(_refresh());
       }
@@ -266,148 +291,6 @@ class _NativeThermostatDeviceDetailState
       value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
   double? _number(Object? value) =>
       value is num && value.isFinite ? value.toDouble() : null;
-
-  @override
-  Widget build(BuildContext context) {
-    if (_guarded) return VirtualThermostatDeviceDetail(device: widget.device);
-    final l = AppLocalizations.of(context) ?? AppLocalizationsEn();
-    final data = _snapshot;
-    final requested = _map(data?['requested']);
-    final observed = _map(data?['observed']);
-    final capabilities = _map(data?['capabilities']);
-    final enabled =
-        _fresh &&
-        _connected &&
-        !_busy &&
-        !_uncertain &&
-        data?['binding_state'] == 'bound' &&
-        capabilities.isNotEmpty;
-    final available = _fresh && observed['available'] == true;
-    String value(Object? value) => value?.toString() ?? l.value_not_available;
-    Widget row(String label, Object? content) =>
-        Text('$label: ${value(content)}');
-    final modes = capabilities['modes'] is List
-        ? capabilities['modes'] as List
-        : const [];
-    final heatDraft = double.tryParse(_heatingDraft.text);
-    final coolDraft = double.tryParse(_coolingDraft.text);
-    final validRange =
-        _validTarget(capabilities['heating'], heatDraft) &&
-        _validTarget(capabilities['cooling'], coolDraft) &&
-        heatDraft! < coolDraft!;
-    final latest = _map(data?['latest_request']);
-    final operations = latest['operations'] is List
-        ? latest['operations'] as List
-        : const [];
-
-    return Material(
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            widget.device.name,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          Text(l.native_thermostat_title),
-          Text(l.native_thermostat_explanation),
-          if (_busy) const LinearProgressIndicator(),
-          if (_uncertain && !_refused) Text(l.native_thermostat_unknown),
-          if (_refused) Text(l.native_thermostat_refused),
-          if (!_connected || _failed || (data != null && !_fresh))
-            Text(l.native_thermostat_stale),
-          if (_connected && data == null && !_failed && !_uncertain)
-            Text(l.value_loading),
-          row(l.native_thermostat_binding, data?['binding_state']),
-          row(l.native_thermostat_requested_mode, requested['mode']),
-          row(l.native_thermostat_requested_heat, requested['heatingSetpoint']),
-          row(l.native_thermostat_requested_cool, requested['coolingSetpoint']),
-          row(
-            l.native_thermostat_observed_temperature,
-            available ? observed['temperature'] : null,
-          ),
-          row(
-            l.native_thermostat_observed_mode,
-            available ? observed['mode'] : null,
-          ),
-          row(
-            l.native_thermostat_observed_heat,
-            available ? observed['heatingSetpoint'] : null,
-          ),
-          row(
-            l.native_thermostat_observed_cool,
-            available ? observed['coolingSetpoint'] : null,
-          ),
-          row(
-            l.native_thermostat_activity,
-            available ? observed['activity'] : null,
-          ),
-          row(
-            l.native_thermostat_observed_at,
-            available ? observed['observedAt'] : null,
-          ),
-          for (final reason
-              in observed['reasons'] is List
-                  ? observed['reasons'] as List
-                  : const [])
-            Text(value(reason)),
-          if (data?['drift'] is List && (data!['drift'] as List).isNotEmpty)
-            row(l.native_thermostat_drift, (data['drift'] as List).join(', ')),
-          if (latest.isNotEmpty)
-            row(l.native_thermostat_request_state, latest['state']),
-          for (final operation in operations)
-            if (operation is Map)
-              Text(
-                '${value(operation['operation'])}: ${switch (operation['outcome']) {
-                  'accepted' => l.native_thermostat_accepted,
-                  'refused' => l.native_thermostat_refused,
-                  _ => l.native_thermostat_unknown,
-                }}${operation['reason'] == null ? '' : ' (${operation['reason']})'}',
-              ),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final mode in modes.whereType<String>())
-                // AUTO is a range request, never a mode-only substitute.
-                if (mode != 'auto' && mode != 'heat_cool')
-                  OutlinedButton(
-                    key: ValueKey('native-mode-$mode'),
-                    onPressed: enabled
-                        ? () => unawaited(_request({'mode': mode}))
-                        : null,
-                    child: Text(mode),
-                  ),
-            ],
-          ),
-          for (final branch in ['heating', 'cooling'])
-            if (capabilities[branch] is Map)
-              _targetControls(branch, capabilities, requested, enabled, l),
-          // One explicit combined HA range command, only with qualified bounds.
-          if (capabilities['supportsCompound'] == true &&
-              modes.contains('auto'))
-            OutlinedButton(
-              key: const ValueKey('native-auto'),
-              onPressed: enabled && validRange
-                  ? () => unawaited(
-                      _request({
-                        'mode': 'auto',
-                        'heating_setpoint': heatDraft,
-                        'cooling_setpoint': coolDraft,
-                      }),
-                    )
-                  : null,
-              child: Text(l.native_thermostat_auto),
-            ),
-          TextButton(
-            key: const ValueKey('native-refresh'),
-            onPressed: _busy || _readToken != null || !_connected
-                ? null
-                : () => unawaited(_refresh()),
-            child: Text(l.native_thermostat_refresh),
-          ),
-        ],
-      ),
-    );
-  }
 
   bool _validTarget(Object? bounds, double? target) {
     final range = _map(bounds);
@@ -428,6 +311,28 @@ class _NativeThermostatDeviceDetailState
     return (steps - steps.round()).abs() < 0.000001;
   }
 
+  /// The requested setpoint of a branch: never a synthetic default or an
+  /// observation.
+  double? _requested(String branch) =>
+      _number(_map(_snapshot?['requested'])['${branch}Setpoint']);
+
+  /// One combined Auto range request, only with qualified ordered bounds.
+  Map<String, dynamic>? _rangeAction(
+    double? heat,
+    double? cool,
+    Map<String, dynamic> capabilities,
+  ) {
+    final modes = capabilities['modes'] as List? ?? const [];
+    if (capabilities['supportsCompound'] != true ||
+        !modes.contains('auto') ||
+        !_validTarget(capabilities['heating'], heat) ||
+        !_validTarget(capabilities['cooling'], cool) ||
+        heat! >= cool!) {
+      return null;
+    }
+    return {'mode': 'auto', 'heating_setpoint': heat, 'cooling_setpoint': cool};
+  }
+
   Map<String, dynamic>? _targetAction(
     String branch,
     double? target,
@@ -443,122 +348,654 @@ class _NativeThermostatDeviceDetailState
     final modes = capabilities['modes'] as List? ?? const [];
     final mode = branch == 'heating' ? 'heat' : 'cool';
     if (modes.contains(mode)) return {'mode': mode, ...action};
-    final heat = branch == 'heating'
-        ? target
-        : double.tryParse(_heatingDraft.text);
-    final cool = branch == 'cooling'
-        ? target
-        : double.tryParse(_coolingDraft.text);
-    if (capabilities['supportsCompound'] != true ||
-        !modes.contains('auto') ||
-        !_validTarget(capabilities['heating'], heat) ||
-        !_validTarget(capabilities['cooling'], cool) ||
-        heat! >= cool!) {
-      return null;
-    }
-    return {'mode': 'auto', 'heating_setpoint': heat, 'cooling_setpoint': cool};
+    // Home Assistant without that mode: the whole range, with the other
+    // branch at its requested value.
+    final heat = branch == 'heating' ? target : _requested('heating');
+    final cool = branch == 'cooling' ? target : _requested('cooling');
+    return _rangeAction(heat, cool, capabilities);
   }
 
-  Widget _targetControls(
-    String branch,
-    Map<String, dynamic> capabilities,
-    Map<String, dynamic> requested,
-    bool enabled,
-    AppLocalizations l,
-  ) {
-    final range = _map(capabilities[branch]);
-    final minimum = _number(range['minimum']);
-    final maximum = _number(range['maximum']);
-    final step = _number(range['step']);
-    // Never seed requested intent from a synthetic default or an observation.
-    final current = _number(requested['${branch}Setpoint']);
-    final valid =
-        minimum != null &&
-        maximum != null &&
-        minimum <= maximum &&
-        step != null &&
-        step > 0 &&
-        current != null;
-    final draft = branch == 'heating' ? _heatingDraft : _coolingDraft;
-    final target = double.tryParse(draft.text);
-    final action = _targetAction(branch, target, capabilities);
-    final canApply = enabled && action != null;
-    final mode = branch == 'heating' ? 'heat' : 'cool';
-    final modes = capabilities['modes'] as List? ?? const [];
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                branch == 'heating'
-                    ? l.native_thermostat_requested_heat
-                    : l.native_thermostat_requested_cool,
-              ),
+  /// Sends [action] for a setpoint the dial was set to, showing the value
+  /// until the answer. An invalid target puts the dial back.
+  void _sendSetpoint(Map<String, dynamic>? action) {
+    if (action == null) {
+      setState(() {});
+      return;
+    }
+    setState(() {
+      _heatDraft = _number(action['heating_setpoint']) ?? _heatDraft;
+      _coolDraft = _number(action['cooling_setpoint']) ?? _coolDraft;
+    });
+    unawaited(_request(action));
+  }
+
+  // --------------------------------------------------------------------------
+  // LABELS
+  // --------------------------------------------------------------------------
+
+  String _celsius(double value) =>
+      '${NumberUtils.formatDecimal(value, decimalPlaces: 1)} °C';
+
+  String _modeLabel(AppLocalizations l, Object? mode) => switch (mode) {
+    'off' => l.thermostat_mode_off,
+    'heat' => l.thermostat_mode_heat,
+    'cool' => l.thermostat_mode_cool,
+    'auto' || 'heat_cool' => l.thermostat_mode_auto,
+    null => l.outcome_no_data,
+    _ => mode.toString(),
+  };
+
+  IconData _modeIcon(Object? mode) => switch (mode) {
+    'heat' => MdiIcons.fireCircle,
+    'cool' => MdiIcons.snowflake,
+    'auto' || 'heat_cool' => MdiIcons.autorenew,
+    _ => MdiIcons.power,
+  };
+
+  String _activityLabel(AppLocalizations l, Object? activity) =>
+      switch (activity) {
+        'heating' => l.thermostat_state_heating,
+        'cooling' => l.thermostat_state_cooling,
+        'idle' => l.thermostat_activity_idle,
+        _ => l.outcome_no_data,
+      };
+
+  String _answerLabel(AppLocalizations l, Object? outcome) => switch (outcome) {
+    'accepted' => l.thermostat_answer_accepted,
+    'refused' => l.outcome_refused,
+    _ => l.thermostat_answer_unknown,
+  };
+
+  String _operationLabel(AppLocalizations l, Object? operation) =>
+      switch (operation) {
+        'mode' => l.thermostat_details_mode,
+        'heating_setpoint' || 'heatingSetpoint' => l.thermostat_heating_target,
+        'cooling_setpoint' || 'coolingSetpoint' => l.thermostat_cooling_target,
+        null => l.thermostat_details_request,
+        _ => operation.toString(),
+      };
+
+  String _requestLabel(AppLocalizations l, Object? state) => switch (state) {
+    'pending' => l.thermostat_sent_waiting,
+    'settled' || 'completed' => l.thermostat_request_answered,
+    'interrupted' => l.thermostat_request_interrupted,
+    null => l.outcome_no_data,
+    _ => state.toString(),
+  };
+
+  String _linkLabel(AppLocalizations l, Object? state) => switch (state) {
+    'bound' => l.thermostat_link_bound,
+    'releasing' => l.thermostat_link_releasing,
+    'released' => l.thermostat_link_released,
+    null => l.outcome_no_data,
+    _ => state.toString(),
+  };
+
+  String _providerLabel(Object? provider) => switch (provider) {
+    'home-assistant' => 'Home Assistant',
+    'zigbee2mqtt' => 'Zigbee2MQTT',
+    _ => provider?.toString() ?? '—',
+  };
+
+  // --------------------------------------------------------------------------
+  // BUILD
+  // --------------------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    if (_guarded) return VirtualThermostatDeviceDetail(device: widget.device);
+    final l = AppLocalizations.of(context) ?? AppLocalizationsEn();
+    final theme = Theme.of(context);
+    final screen = locator<ScreenService>();
+
+    return ListenableBuilder(
+      listenable: screen,
+      builder: (context, _) {
+        final sizeClass = screen.sizeClass;
+        final pad = AppSpacings.scale(ThermostatMetrics.padFor(sizeClass));
+
+        return Scaffold(
+          backgroundColor: theme.neutrals.surfacePage,
+          body: SafeArea(
+            child: Column(
+              children: [
+                PageHeader(
+                  title: widget.device.name,
+                  subtitle: _headerLine(l),
+                  onBack: () => Navigator.maybePop(context),
+                  leading: HeaderMainIcon(
+                    icon: MdiIcons.thermostat,
+                    color: ThemeColors.climate,
+                  ),
+                  trailing: HeaderIconButton(
+                    key: const ValueKey('thermostat-details'),
+                    icon: MdiIcons.informationOutline,
+                    color: _showDetails
+                        ? ThemeColors.primary
+                        : ThemeColors.neutral,
+                    semanticLabel: _showDetails
+                        ? l.thermostat_details_hide
+                        : l.thermostat_details_show,
+                    onTap: () => setState(() => _showDetails = !_showDetails),
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(pad, 0, pad, pad),
+                    child: _buildLayout(l, sizeClass, screen.isSquare),
+                  ),
+                ),
+              ],
             ),
-            for (final direction in [-1, 1])
-              IconButton(
-                key: ValueKey('native-$branch-$direction'),
-                tooltip: direction < 0
-                    ? l.native_thermostat_decrease
-                    : l.native_thermostat_increase,
-                onPressed:
-                    enabled &&
-                        valid &&
-                        current + direction * step >= minimum &&
-                        current + direction * step <= maximum &&
-                        _targetAction(
-                              branch,
-                              current + direction * step,
-                              capabilities,
-                            ) !=
-                            null
-                    ? () {
-                        final action = _targetAction(
-                          branch,
-                          current + direction * step,
-                          capabilities,
-                        );
-                        if (action != null) unawaited(_request(action));
-                      }
-                    : null,
-                icon: Icon(direction < 0 ? Icons.remove : Icons.add),
-              ),
-          ],
-        ),
-        TextField(
-          key: ValueKey('native-$branch-draft'),
-          controller: draft,
-          enabled: enabled,
-          keyboardType: const TextInputType.numberWithOptions(
-            decimal: true,
-            signed: true,
           ),
-          decoration: InputDecoration(labelText: l.native_thermostat_draft),
-          onChanged: (_) => setState(() {}),
-        ),
-        Wrap(
-          spacing: 8,
-          children: [
-            OutlinedButton(
-              key: ValueKey('native-$branch-apply'),
-              onPressed: canApply ? () => unawaited(_request(action)) : null,
-              child: Text(l.native_thermostat_apply),
-            ),
-            if (capabilities['supportsCompound'] == true &&
-                modes.contains(mode))
-              OutlinedButton(
-                key: ValueKey('native-$branch-mode-apply'),
-                onPressed: canApply
-                    ? () => unawaited(
-                        _request({'mode': mode, '${branch}_setpoint': target}),
-                      )
-                    : null,
-                child: Text('${l.native_thermostat_apply}: $mode'),
+        );
+      },
+    );
+  }
+
+  bool get _stale => !_connected || _failed || (_snapshot != null && !_fresh);
+
+  /// Off, Heating, Cooling, Idle or No data.
+  String _headerLine(AppLocalizations l) {
+    final data = _snapshot;
+    if (_stale || data == null) {
+      return _stale ? l.outcome_no_data : l.state_loading;
+    }
+    final requested = _map(data['requested']);
+    if (requested['mode'] == 'off') return l.thermostat_mode_off;
+    final observed = _map(data['observed']);
+
+    return _activityLabel(
+      l,
+      observed['available'] == true ? observed['activity'] : null,
+    );
+  }
+
+  Widget _buildLayout(
+    AppLocalizations l,
+    ScreenSizeClass sizeClass,
+    bool square,
+  ) {
+    final data = _snapshot;
+    final requested = _map(data?['requested']);
+    final observed = _map(data?['observed']);
+    final capabilities = _map(data?['capabilities']);
+    final enabled =
+        _fresh &&
+        _connected &&
+        !_busy &&
+        !_uncertain &&
+        data?['binding_state'] == 'bound' &&
+        capabilities.isNotEmpty;
+    final available = _fresh && observed['available'] == true;
+    final requestedMode = requested['mode'];
+    final heatRange = capabilities['heating'] is Map;
+    final coolRange = capabilities['cooling'] is Map;
+    final reqHeat = _requested('heating');
+    final reqCool = _requested('cooling');
+    final rangeAction = _rangeAction(reqHeat, reqCool, capabilities);
+
+    final modes = [
+      for (final mode
+          in (capabilities['modes'] is List
+                  ? capabilities['modes'] as List
+                  : const [])
+              .whereType<String>())
+        // AUTO is a range request, never a mode-only substitute.
+        if (mode != 'heat_cool' && (mode != 'auto' || rangeAction != null))
+          mode,
+    ];
+
+    final controls = <Widget>[
+      ?_note(l, sizeClass, data),
+      if (modes.isNotEmpty)
+        ThermostatModeRow<String>(
+          key: const ValueKey('thermostat-modes'),
+          modes: [
+            for (final mode in modes)
+              ModeOption(
+                value: mode,
+                icon: _modeIcon(mode),
+                label: _modeLabel(l, mode),
               ),
           ],
+          selected: requestedMode is String ? requestedMode : null,
+          onChanged: (mode) {
+            if (!enabled) return;
+            if (mode == 'auto') {
+              if (rangeAction != null) unawaited(_request(rangeAction));
+            } else {
+              unawaited(_request({'mode': mode}));
+            }
+          },
+          state: enabled ? ControlState.idle : ControlState.disabled,
+          sizeClass: sizeClass,
         ),
+      _status(l, sizeClass, data, requested, observed),
+    ];
+
+    final panel = _showDetails
+        ? ThermostatDetailsPanel(
+            key: const ValueKey('thermostat-details-panel'),
+            sections: _detailSections(l, data, requested, observed, available),
+            sizeClass: sizeClass,
+          )
+        : null;
+
+    return ThermostatLayout(
+      sizeClass: sizeClass,
+      square: square,
+      panel: panel,
+      controls: controls,
+      dial: (size) => _buildDial(
+        l,
+        size,
+        sizeClass,
+        capabilities: capabilities,
+        observed: observed,
+        available: available,
+        enabled: enabled,
+        heatRange: heatRange,
+        coolRange: coolRange,
+      ),
+      rail: [
+        if (modes.isNotEmpty)
+          ThermostatRailButton(
+            key: const ValueKey('thermostat-rail-mode'),
+            icon: _modeIcon(requestedMode),
+            tone: requestedMode == 'off' || requestedMode == null
+                ? ThermostatRailTone.plain
+                : ThermostatRailTone.selected,
+            semanticLabel: l.thermostat_rail_mode(_modeLabel(l, requestedMode)),
+            onTap: enabled
+                ? () async {
+                    final mode = await showAppSelectionDialog<String>(
+                      context: context,
+                      title: l.thermostat_mode_label,
+                      currentValue: requestedMode is String
+                          ? requestedMode
+                          : null,
+                      options: [
+                        for (final mode in modes)
+                          SelectionOption(
+                            value: mode,
+                            label: _modeLabel(l, mode),
+                          ),
+                      ],
+                    );
+                    if (!mounted || mode == null || mode == requestedMode) {
+                      return;
+                    }
+                    final range = _rangeAction(
+                      _requested('heating'),
+                      _requested('cooling'),
+                      _map(_snapshot?['capabilities']),
+                    );
+                    if (mode == 'auto') {
+                      if (range != null) unawaited(_request(range));
+                    } else {
+                      unawaited(_request({'mode': mode}));
+                    }
+                  }
+                : null,
+          ),
       ],
     );
+  }
+
+  Widget _buildDial(
+    AppLocalizations l,
+    double size,
+    ScreenSizeClass sizeClass, {
+    required Map<String, dynamic> capabilities,
+    required Map<String, dynamic> observed,
+    required bool available,
+    required bool enabled,
+    required bool heatRange,
+    required bool coolRange,
+  }) {
+    final requestedMode = _map(_snapshot?['requested'])['mode'];
+    final reqHeat = _requested('heating');
+    final reqCool = _requested('cooling');
+    final two =
+        requestedMode == 'auto' &&
+        heatRange &&
+        coolRange &&
+        reqHeat != null &&
+        reqCool != null;
+    final branch = two
+        ? 'heating'
+        : (requestedMode == 'cool' && coolRange) || !heatRange
+        ? 'cooling'
+        : 'heating';
+
+    final range = _map(capabilities[branch]);
+    final other = _map(capabilities['cooling']);
+    var minimum = _number(range['minimum']) ?? 10;
+    var maximum = _number(range['maximum']) ?? 30;
+    final step = _number(range['step']) ?? 0.5;
+    if (two) {
+      final otherMin = _number(other['minimum']);
+      final otherMax = _number(other['maximum']);
+      if (otherMin != null && otherMin < minimum) minimum = otherMin;
+      if (otherMax != null && otherMax > maximum) maximum = otherMax;
+    }
+    final validRange = maximum > minimum && step > 0;
+    if (!validRange) {
+      minimum = 10;
+      maximum = 30;
+    }
+
+    final requestedValue = branch == 'heating' ? reqHeat : reqCool;
+    final draft = branch == 'heating' ? _heatDraft : _coolDraft;
+    final value = (draft ?? requestedValue ?? minimum)
+        .clamp(minimum, maximum)
+        .toDouble();
+    final second = two
+        ? (_coolDraft ?? reqCool).clamp(value, maximum).toDouble()
+        : null;
+
+    final activity = available ? observed['activity'] : null;
+    final off = requestedMode == 'off';
+    final accent = off
+        ? DialAccentColor.neutral
+        : activity == 'heating'
+        ? DialAccentColor.warning
+        : activity == 'cooling'
+        ? DialAccentColor.info
+        : activity == 'idle'
+        ? DialAccentColor.success
+        : branch == 'cooling'
+        ? DialAccentColor.info
+        : DialAccentColor.warning;
+    final temperature = available ? _number(observed['temperature']) : null;
+
+    return CircularControlDial(
+      key: const ValueKey('thermostat-dial'),
+      value: value,
+      secondValue: second,
+      currentValue: temperature,
+      minValue: minimum,
+      maxValue: maximum,
+      step: validRange ? step : 0.5,
+      size: size,
+      accentType: accent,
+      isActive: !off,
+      // Never step from a value the panel did not request.
+      enabled: enabled && validRange && requestedValue != null,
+      modeLabel: off ? l.thermostat_mode_off : _activityLabel(l, activity),
+      displayFormat: DialDisplayFormat.temperature,
+      temperatureUnitSymbol: '°C',
+      state: _busy
+          ? ControlState.pending
+          : _uncertain
+          ? ControlState.unconfirmed
+          : ControlState.idle,
+      sizeClass: sizeClass,
+      onChanged: (v) => _sendSetpoint(
+        two
+            ? _rangeAction(v, reqCool, capabilities)
+            : _targetAction(branch, v, capabilities),
+      ),
+      onSecondChanged: two
+          ? (v) => _sendSetpoint(_rangeAction(reqHeat, v, capabilities))
+          : null,
+    );
+  }
+
+  /// The note above the controls: no data, the last request's result, an
+  /// unlinked unit, or a change made elsewhere.
+  Widget? _note(
+    AppLocalizations l,
+    ScreenSizeClass sizeClass,
+    Map<String, dynamic>? data,
+  ) {
+    final canRead = _connected && !_busy && _readToken == null;
+    final checkAgain = canRead ? () => unawaited(_refresh()) : null;
+
+    if (_stale) {
+      return ThermostatNote(
+        key: const ValueKey('thermostat-note'),
+        text: l.thermostat_note_stale,
+        tone: ThermostatNoteTone.warning,
+        actionLabel: l.thermostat_check_again,
+        onAction: checkAgain,
+        sizeClass: sizeClass,
+      );
+    }
+    if (_refused) {
+      return ThermostatNote(
+        key: const ValueKey('thermostat-note'),
+        text: l.thermostat_note_refused,
+        tone: ThermostatNoteTone.warning,
+        sizeClass: sizeClass,
+      );
+    }
+    if (_uncertain) {
+      return ThermostatNote(
+        key: const ValueKey('thermostat-note'),
+        text: l.thermostat_note_unknown,
+        tone: ThermostatNoteTone.warning,
+        actionLabel: l.thermostat_check_again,
+        onAction: checkAgain,
+        sizeClass: sizeClass,
+      );
+    }
+    if (data == null) return null;
+    if (data['binding_state'] != 'bound') {
+      return ThermostatNote(
+        key: const ValueKey('thermostat-note'),
+        text: l.thermostat_note_unlinked,
+        sizeClass: sizeClass,
+      );
+    }
+    final drift = data['drift'] is List ? data['drift'] as List : const [];
+    final latest = _map(data['latest_request']);
+    if (drift.isNotEmpty && latest['state'] != 'pending' && !_busy) {
+      return ThermostatNote(
+        key: const ValueKey('thermostat-note'),
+        text: l.thermostat_note_changed,
+        sizeClass: sizeClass,
+      );
+    }
+
+    return null;
+  }
+
+  /// The status line (spec §7, §8): Setting, Sent · waiting for the
+  /// thermostat, Refused, Result unknown, No data, or what it does.
+  Widget _status(
+    AppLocalizations l,
+    ScreenSizeClass sizeClass,
+    Map<String, dynamic>? data,
+    Map<String, dynamic> requested,
+    Map<String, dynamic> observed,
+  ) {
+    ThermostatStatusLine line(String text, [AppOutcome? outcome]) =>
+        ThermostatStatusLine(
+          key: const ValueKey('thermostat-status'),
+          text: text,
+          outcome: outcome,
+          sizeClass: sizeClass,
+          onDetails:
+              outcome == null ||
+                  !OutcomeStyle.of(Theme.of(context), outcome).opensDetails
+              ? null
+              : () => setState(() => _showDetails = true),
+        );
+
+    if (_busy) return line(l.outcome_setting, AppOutcome.pending);
+    if (_refused) return line(l.outcome_refused, AppOutcome.failed);
+    if (_uncertain) {
+      return line(l.thermostat_result_unknown, AppOutcome.notConfirmed);
+    }
+    if (_stale) return line(l.outcome_no_data, AppOutcome.unavailable);
+    if (data == null) return line(l.state_loading, AppOutcome.pending);
+
+    final latest = _map(data['latest_request']);
+    final operations = latest['operations'] is List
+        ? (latest['operations'] as List).whereType<Map>()
+        : const <Map>[];
+    if (latest['state'] == 'pending') {
+      return line(l.thermostat_sent_waiting, AppOutcome.pending);
+    }
+    if (operations.any((op) => op['outcome'] == 'refused')) {
+      return line(l.outcome_refused, AppOutcome.failed);
+    }
+    if (operations.any((op) => op['outcome'] == 'unknown')) {
+      return line(l.thermostat_result_unknown, AppOutcome.notConfirmed);
+    }
+
+    final mode = requested['mode'];
+    if (mode == 'off') return line(l.thermostat_mode_off);
+    final activity = observed['available'] == true
+        ? observed['activity']
+        : null;
+    final heat = _requested('heating');
+    final cool = _requested('cooling');
+    if (activity == 'heating' && heat != null) {
+      return line(l.thermostat_state_heating_to(_celsius(heat)));
+    }
+    if (activity == 'cooling' && cool != null) {
+      return line(l.thermostat_state_cooling_to(_celsius(cool)));
+    }
+    if (activity == 'idle') {
+      if (mode == 'auto') return line(l.thermostat_inside_range);
+      final target = mode == 'cool' ? cool : heat;
+      if (target != null) {
+        return line(l.thermostat_state_idle_at(_celsius(target)));
+      }
+    }
+
+    return line(_modeLabel(l, mode));
+  }
+
+  List<ThermostatDetailSection> _detailSections(
+    AppLocalizations l,
+    Map<String, dynamic>? data,
+    Map<String, dynamic> requested,
+    Map<String, dynamic> observed,
+    bool available,
+  ) {
+    String value(double? number) =>
+        number == null ? l.outcome_no_data : _celsius(number);
+    final heat = _requested('heating');
+    final cool = _requested('cooling');
+    final mode = requested['mode'];
+    final target = mode == 'auto' && heat != null && cool != null
+        ? '${_celsius(heat)} – ${_celsius(cool)}'
+        : mode == 'cool'
+        ? value(cool)
+        : value(heat);
+    final observedAt = available
+        ? DateTime.tryParse(observed['observedAt']?.toString() ?? '')
+        : null;
+    final latest = _map(data?['latest_request']);
+    final operations = latest['operations'] is List
+        ? (latest['operations'] as List).whereType<Map>()
+        : const <Map>[];
+    // Why it is unavailable: shown also when nothing else is.
+    final reasons = _fresh && observed['reasons'] is List
+        ? (observed['reasons'] as List)
+        : const [];
+    final capabilities = _map(data?['capabilities']);
+    final locale = Localizations.localeOf(context).toString();
+
+    return [
+      ThermostatDetailSection(
+        title: l.thermostat_details_now,
+        rows: [
+          ThermostatDetailRow(
+            label: l.thermostat_details_doing,
+            value: _activityLabel(l, available ? observed['activity'] : null),
+          ),
+          ThermostatDetailRow(
+            label: l.thermostat_details_room,
+            value: value(available ? _number(observed['temperature']) : null),
+          ),
+          ThermostatDetailRow(
+            label: l.thermostat_details_mode,
+            value: _modeLabel(l, mode),
+          ),
+          ThermostatDetailRow(
+            label: l.thermostat_details_target,
+            value: mode == 'off' ? l.thermostat_mode_off : target,
+          ),
+          ThermostatDetailRow(
+            label: l.thermostat_details_reported_mode,
+            value: _modeLabel(l, available ? observed['mode'] : null),
+          ),
+          if (capabilities['heating'] is Map)
+            ThermostatDetailRow(
+              label: l.thermostat_details_reported_heating,
+              value: value(
+                available ? _number(observed['heatingSetpoint']) : null,
+              ),
+            ),
+          if (capabilities['cooling'] is Map)
+            ThermostatDetailRow(
+              label: l.thermostat_details_reported_cooling,
+              value: value(
+                available ? _number(observed['coolingSetpoint']) : null,
+              ),
+            ),
+          ThermostatDetailRow(
+            label: l.thermostat_details_last_report,
+            value: observedAt == null
+                ? l.outcome_no_data
+                : thermostatClock(
+                    observedAt,
+                    now: DateTime.now(),
+                    locale: locale,
+                    twelveHour: thermostatUsesTwelveHourClock(),
+                  ),
+            warning: !available,
+          ),
+        ],
+      ),
+      ThermostatDetailSection(
+        title: l.thermostat_details_last_command,
+        rows: [
+          if (latest.isNotEmpty)
+            ThermostatDetailRow(
+              label: l.thermostat_details_request,
+              value: _requestLabel(l, latest['state']),
+            ),
+          for (final op in operations)
+            ThermostatDetailRow(
+              label: _operationLabel(l, op['operation']),
+              value: op['reason'] == null
+                  ? _answerLabel(l, op['outcome'])
+                  : '${_answerLabel(l, op['outcome'])} · ${op['reason']}',
+              warning: op['outcome'] != 'accepted',
+            ),
+        ],
+      ),
+      ThermostatDetailSection(
+        title: l.thermostat_details_installers,
+        rows: [
+          ThermostatDetailRow(
+            label: l.thermostat_details_link,
+            value: _linkLabel(l, data?['binding_state']),
+            warning: data != null && data['binding_state'] != 'bound',
+          ),
+          if (data?['provider'] != null)
+            ThermostatDetailRow(
+              label: l.thermostat_details_integration,
+              value: _providerLabel(data?['provider']),
+            ),
+          ThermostatDetailRow(
+            label: l.thermostat_details_regulation,
+            value: l.thermostat_regulation_native,
+          ),
+          for (final reason in reasons)
+            ThermostatDetailRow(
+              label: l.thermostat_details_reported,
+              value: reason?.toString() ?? '—',
+              warning: true,
+            ),
+        ],
+      ),
+    ];
   }
 }

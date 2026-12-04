@@ -127,6 +127,11 @@ class ModeSelector<T> extends StatefulWidget {
   /// Pending, not confirmed or disabled look.
   final ControlState state;
 
+  /// The segments' minimum height in design px in a horizontal row;
+  /// defaults to [segmentHeight]. A row of a taller control (the thermostat's
+  /// 44 and 52 px rows) passes its row height.
+  final double? segmentMinHeight;
+
   const ModeSelector({
     super.key,
     required this.modes,
@@ -142,6 +147,7 @@ class ModeSelector<T> extends StatefulWidget {
     this.scrollable = false,
     this.statusIcons,
     this.state = ControlState.idle,
+    this.segmentMinHeight,
   });
 
   /// Segment height and the gap between segments, in design px.
@@ -306,6 +312,7 @@ class _ModeSelectorState<T> extends State<ModeSelector<T>> {
             showLabel: showLabels,
             iconOnTop: widget.iconPlacement == ModeSelectorIconPlacement.top,
             shrinkWrap: scrolls,
+            minHeight: widget.segmentMinHeight ?? ModeSelector.segmentHeight,
             statusIcon: _statusIcon(Theme.of(context), mode),
             state: widget.state,
             onTap: () => widget.onChanged(mode.value),
@@ -356,6 +363,7 @@ class _ModeSelectorState<T> extends State<ModeSelector<T>> {
         showLabel: !widget.showIcon ? true : (widget.showLabels ?? false),
         iconOnTop: true,
         shrinkWrap: false,
+        minHeight: ModeSelector.segmentHeight,
         statusIcon: _statusIcon(Theme.of(context), mode),
         state: widget.state,
         onTap: () => widget.onChanged(mode.value),
@@ -402,6 +410,7 @@ class _ModeSegment<T> extends StatelessWidget {
     required this.showLabel,
     required this.iconOnTop,
     required this.shrinkWrap,
+    required this.minHeight,
     required this.statusIcon,
     required this.state,
     required this.onTap,
@@ -414,6 +423,9 @@ class _ModeSegment<T> extends StatelessWidget {
   final bool showLabel;
   final bool iconOnTop;
   final bool shrinkWrap;
+
+  /// In design px.
+  final double minHeight;
   final (IconData, Color)? statusIcon;
   final ControlState state;
   final VoidCallback onTap;
@@ -506,7 +518,7 @@ class _ModeSegment<T> extends StatelessWidget {
       excludeSemantics: true,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          minHeight: AppSpacings.scale(ModeSelector.segmentHeight),
+          minHeight: AppSpacings.scale(minHeight),
         ),
         child: Material(
           color: background,
@@ -527,9 +539,7 @@ class _ModeSegment<T> extends StatelessWidget {
                   ),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      minHeight: AppSpacings.scale(
-                            ModeSelector.segmentHeight,
-                          ) -
+                      minHeight: AppSpacings.scale(minHeight) -
                           2 * AppSpacings.pSm -
                           2 * AppSpacings.scale(1),
                     ),

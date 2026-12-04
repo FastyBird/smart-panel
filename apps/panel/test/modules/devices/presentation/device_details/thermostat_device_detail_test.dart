@@ -1,0 +1,383 @@
+import 'package:event_bus/event_bus.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/config/module.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/thermostat.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/cooler.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/device_information.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/heater.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/temperature.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/thermostat.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/locked.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/manufacturer.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/model.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/on.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/status.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/temperature.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockDevicesService extends Mock implements DevicesService {}
+
+class _Display extends ChangeNotifier implements DisplayRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _Config implements ConfigModuleService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+const _id = 'thermostat-1';
+
+TemperatureChannelPropertyView _temperature(
+  String id,
+  String channel,
+  double value,
+) => TemperatureChannelPropertyView(
+  id: id,
+  type: 'temperature',
+  channel: channel,
+  category: DevicesModulePropertyCategory.temperature,
+  valueState: PropertyValueState(value: NumberValueType(value)),
+  format: NumberListFormatType([10.0, 30.0]),
+);
+
+ThermostatDeviceView _device({
+  bool heater = true,
+  bool cooler = true,
+  bool heaterOn = true,
+  bool coolerOn = false,
+  bool heating = true,
+  bool locked = false,
+}) => ThermostatDeviceView(
+  id: _id,
+  type: 'thermostat',
+  category: DevicesModuleDeviceCategory.thermostat,
+  name: 'Living room',
+  isOnline: true,
+  channels: [
+    DeviceInformationChannelView(
+      id: 'info',
+      type: 'device_information',
+      category: DevicesModuleChannelCategory.deviceInformation,
+      device: _id,
+      properties: [
+        ManufacturerChannelPropertyView(
+          id: 'manufacturer',
+          type: 'manufacturer',
+          channel: 'info',
+          valueState: PropertyValueState(value: StringValueType('Acme')),
+        ),
+        ModelChannelPropertyView(
+          id: 'model',
+          type: 'model',
+          channel: 'info',
+          valueState: PropertyValueState(value: StringValueType('T1')),
+        ),
+      ],
+    ),
+    ThermostatChannelView(
+      id: 'thermostat',
+      type: 'thermostat',
+      category: DevicesModuleChannelCategory.thermostat,
+      device: _id,
+      properties: [
+        LockedChannelPropertyView(
+          id: 'locked',
+          type: 'locked',
+          channel: 'thermostat',
+          category: DevicesModulePropertyCategory.locked,
+          valueState: PropertyValueState(value: BooleanValueType(locked)),
+        ),
+      ],
+    ),
+    if (heater)
+      HeaterChannelView(
+        id: 'heater',
+        type: 'heater',
+        category: DevicesModuleChannelCategory.heater,
+        device: _id,
+        properties: [
+          OnChannelPropertyView(
+            id: 'heater-on',
+            type: 'on',
+            channel: 'heater',
+            category: DevicesModulePropertyCategory.valueOn,
+            valueState: PropertyValueState(value: BooleanValueType(heaterOn)),
+          ),
+          _temperature('heater-target', 'heater', 21.5),
+          StatusChannelPropertyView(
+            id: 'heater-status',
+            type: 'status',
+            channel: 'heater',
+            category: DevicesModulePropertyCategory.generic,
+            valueState: PropertyValueState(value: BooleanValueType(heating)),
+          ),
+        ],
+      ),
+    if (cooler)
+      CoolerChannelView(
+        id: 'cooler',
+        type: 'cooler',
+        category: DevicesModuleChannelCategory.cooler,
+        device: _id,
+        properties: [
+          OnChannelPropertyView(
+            id: 'cooler-on',
+            type: 'on',
+            channel: 'cooler',
+            category: DevicesModulePropertyCategory.valueOn,
+            valueState: PropertyValueState(value: BooleanValueType(coolerOn)),
+          ),
+          _temperature('cooler-target', 'cooler', 25.0),
+          StatusChannelPropertyView(
+            id: 'cooler-status',
+            type: 'status',
+            channel: 'cooler',
+            category: DevicesModulePropertyCategory.generic,
+            valueState: PropertyValueState(value: BooleanValueType(false)),
+          ),
+        ],
+      ),
+    TemperatureChannelView(
+      id: 'room',
+      type: 'temperature',
+      category: DevicesModuleChannelCategory.temperature,
+      device: _id,
+      properties: [_temperature('room-temperature', 'room', 20.5)],
+    ),
+  ],
+);
+
+void main() {
+  late _MockDevicesService devices;
+  late ThermostatDeviceView current;
+  final batches = <List<PropertyCommandItem>>[];
+  final writes = <(String, Object?)>[];
+
+  setUpAll(() {
+    registerFallbackValue(<PropertyCommandItem>[]);
+  });
+
+  setUp(() {
+    batches.clear();
+    writes.clear();
+    devices = _MockDevicesService();
+    when(() => devices.addListener(any())).thenReturn(null);
+    when(() => devices.removeListener(any())).thenReturn(null);
+    when(() => devices.getDevice(_id)).thenAnswer((_) => current);
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+      ),
+    ).thenAnswer((invocation) async {
+      batches.add(
+        invocation.namedArguments[#properties] as List<PropertyCommandItem>,
+      );
+      return true;
+    });
+    when(() => devices.setPropertyValue(any(), any())).thenAnswer((
+      invocation,
+    ) async {
+      writes.add((
+        invocation.positionalArguments[0] as String,
+        invocation.positionalArguments[1],
+      ));
+      return true;
+    });
+    locator.registerSingleton<DevicesService>(devices);
+    locator.registerSingleton<DeviceControlStateService>(
+      DeviceControlStateService(),
+    );
+    locator.registerSingleton<EventBus>(EventBus());
+    locator.registerSingleton<DisplayRepository>(_Display());
+    locator.registerSingleton<ConfigModuleService>(_Config());
+    locator.registerSingleton<VisualDensityService>(
+      VisualDensityService(pixelRatio: 2),
+    );
+  });
+
+  tearDown(() => locator.reset());
+
+  /// One design px is one logical px at DPR 2 and density 1.0.
+  Future<void> mount(
+    WidgetTester tester,
+    ThermostatDeviceView device, {
+    Size size = const Size(1280, 800),
+  }) async {
+    current = device;
+    locator.registerSingleton<ScreenService>(
+      ScreenService(
+        screenWidth: size.width * 2,
+        screenHeight: size.height * 2,
+        pixelRatio: 2,
+      ),
+    );
+    tester.view.physicalSize = size * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightThemeFor(AppAccent.blue),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ThermostatDeviceDetail(device: device),
+      ),
+    );
+    await tester.pump();
+  }
+
+  /// Lets the optimistic settle timers of a sent command run out.
+  Future<void> settleCommands(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+  }
+
+  Finder mode(String label) => find.descendant(
+    of: find.byKey(const ValueKey('thermostat-modes')),
+    matching: find.text(label),
+  );
+
+  CircularControlDial dial(WidgetTester tester) =>
+      tester.widget<CircularControlDial>(
+        find.byKey(const ValueKey('thermostat-dial')),
+      );
+
+  testWidgets('heat and cool units offer Auto and switch both on for it', (
+    tester,
+  ) async {
+    await mount(tester, _device());
+    expect(mode('Off'), findsOneWidget);
+    expect(mode('Heat'), findsOneWidget);
+    expect(mode('Cool'), findsOneWidget);
+    expect(mode('Auto'), findsOneWidget);
+    expect(dial(tester).secondValue, isNull);
+
+    await tester.tap(mode('Auto'));
+    await tester.pump();
+    expect(batches, hasLength(1));
+    expect(
+      {for (final c in batches.single) c.propertyId: c.value},
+      {'heater-on': true, 'cooler-on': true},
+    );
+    await settleCommands(tester);
+  });
+
+  testWidgets('Auto shows both targets on one dial', (tester) async {
+    await mount(tester, _device(coolerOn: true));
+    final auto = dial(tester);
+    expect(auto.value, 21.5);
+    expect(auto.secondValue, 25.0);
+    expect(auto.currentValue, 20.5);
+  });
+
+  testWidgets('a heater alone has no Auto and one thumb', (tester) async {
+    await mount(tester, _device(cooler: false));
+    expect(mode('Heat'), findsOneWidget);
+    expect(mode('Auto'), findsNothing);
+    expect(mode('Cool'), findsNothing);
+    expect(dial(tester).secondValue, isNull);
+  });
+
+  testWidgets('heating reads as heating to the target', (tester) async {
+    await mount(tester, _device());
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('thermostat-status')),
+        matching: find.textContaining('Heating'),
+      ),
+      findsOneWidget,
+    );
+    expect(dial(tester).accentType, DialAccentColor.warning);
+  });
+
+  testWidgets('Details opens in place of the controls and closes again', (
+    tester,
+  ) async {
+    await mount(tester, _device());
+    final panel = find.byKey(const ValueKey('thermostat-details-panel'));
+    expect(panel, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('thermostat-details')));
+    await tester.pump();
+    expect(panel, findsOneWidget);
+    expect(
+      find.descendant(of: panel, matching: find.text('Room temperature')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('thermostat-modes')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('thermostat-details')));
+    await tester.pump();
+    expect(panel, findsNothing);
+    expect(find.byKey(const ValueKey('thermostat-modes')), findsOneWidget);
+  });
+
+  testWidgets('the header lock turns the child lock on', (tester) async {
+    await mount(tester, _device());
+    await tester.tap(find.byKey(const ValueKey('thermostat-child-lock')));
+    await tester.pump();
+    expect(writes, [('locked', true)]);
+    await settleCommands(tester);
+  });
+
+  group('fits without overflow', () {
+    const sizes = {
+      'compact portrait': Size(208, 400),
+      'square': Size(240, 240),
+      'small portrait': Size(320, 480),
+      'small landscape': Size(480, 320),
+      'medium portrait': Size(800, 1280),
+      'medium landscape': Size(1280, 800),
+    };
+    for (final entry in sizes.entries) {
+      for (final details in [false, true]) {
+        testWidgets('${entry.key}${details ? ' with details' : ''}', (
+          tester,
+        ) async {
+          await mount(tester, _device(coolerOn: true), size: entry.value);
+          expect(tester.takeException(), isNull);
+          if (details) {
+            final toggle = find.byKey(const ValueKey('thermostat-details'));
+            if (toggle.evaluate().isEmpty) {
+              await tester.tap(find.text('Details'));
+            } else {
+              await tester.tap(toggle);
+            }
+            await tester.pump();
+            expect(tester.takeException(), isNull);
+            expect(
+              find.byKey(const ValueKey('thermostat-details-panel')),
+              findsOneWidget,
+            );
+          } else {
+            expect(
+              find.byKey(const ValueKey('thermostat-dial')),
+              findsOneWidget,
+            );
+          }
+        });
+      }
+    }
+  });
+}
