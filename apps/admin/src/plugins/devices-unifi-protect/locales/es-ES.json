@@ -292,6 +292,7 @@
 		},
 		"errors": {
 			"inventory": "No se pudieron cargar los dispositivos de UniFi Protect.",
+			"roomsUnavailable": "No se pudieron cargar las habitaciones. Los dispositivos conservan su habitación actual; vuelve a buscar para reintentar.",
 			"consoleUnavailable": "La consola UniFi Protect no está conectada. Revisa los ajustes del plugin.",
 			"timeout": "UniFi Protect no respondió a tiempo.",
 			"adoption": "No se pudieron adoptar los dispositivos seleccionados.",

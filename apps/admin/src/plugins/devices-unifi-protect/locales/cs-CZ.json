@@ -292,6 +292,7 @@
 		},
 		"errors": {
 			"inventory": "Zařízení UniFi Protect se nepodařilo načíst.",
+			"roomsUnavailable": "Místnosti se nepodařilo načíst. Zařízení si ponechají současnou místnost; zkuste to znovu opětovným vyhledáním.",
 			"consoleUnavailable": "Konzole UniFi Protect není připojena. Zkontrolujte nastavení pluginu.",
 			"timeout": "UniFi Protect neodpověděl včas.",
 			"adoption": "Vybraná zařízení se nepodařilo přidat.",

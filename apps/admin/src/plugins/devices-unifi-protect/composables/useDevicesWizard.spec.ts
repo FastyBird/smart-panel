@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PROTECT_PREVIEW_CONCURRENCY } from '../devices-unifi-protect.constants';
+import { PROTECT_PREVIEW_CONCURRENCY, PROTECT_SPACES_DEADLINE_MS } from '../devices-unifi-protect.constants';
 import { ProtectApiException, ProtectTimeoutException, ProtectValidationException } from '../devices-unifi-protect.exceptions';
 import type { IProtectAdoptionResult, IProtectInventoryDevice, IProtectMappingPreview } from '../store/protect.types';
 
@@ -251,6 +251,64 @@ describe('Protect useDevicesWizard', () => {
 		expect(adapter.rows.value).toHaveLength(1);
 		const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
 		expect(space?.kind === 'select' && space.choices.map((choice) => choice.value)).toEqual(['keep']);
+	});
+
+	it('warns once that the rooms are unavailable and offers them again after a successful rescan', async () => {
+		spacesStore.findAll.mockReturnValue([{ id: 'r1', name: 'Kitchen', type: 'room' }]);
+		spacesStore.fetch.mockRejectedValueOnce(new Error('spaces down'));
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+		await vi.waitFor(() => expect(flashMessage.warning).toHaveBeenCalledTimes(1));
+
+		expect(flashMessage.warning).toHaveBeenCalledWith(`${P}wizard.errors.roomsUnavailable`);
+		const choices = () => {
+			const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
+			return space?.kind === 'select' ? space.choices.map((choice) => choice.value) : [];
+		};
+		expect(choices()).toEqual(['keep']);
+
+		await adapter.restart!();
+		await vi.waitFor(() => expect(choices()).toEqual(['keep', 'r1']));
+		expect(flashMessage.warning).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not wait for a stalled spaces fetch and warns when its deadline expires', async () => {
+		vi.useFakeTimers();
+		try {
+			spacesStore.fetch.mockReturnValue(new Promise(() => undefined));
+
+			const adapter = useDevicesWizard();
+			await adapter.start();
+
+			expect(adapter.rows.value).toHaveLength(1);
+			expect(adapter.ready.value).toBe(true);
+			expect(flashMessage.warning).not.toHaveBeenCalled();
+
+			await vi.advanceTimersByTimeAsync(PROTECT_SPACES_DEADLINE_MS);
+
+			expect(flashMessage.warning).toHaveBeenCalledTimes(1);
+			expect(flashMessage.warning).toHaveBeenCalledWith(`${P}wizard.errors.roomsUnavailable`);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('stops quietly when dispose aborts a pending spaces fetch', async () => {
+		vi.useFakeTimers();
+		try {
+			spacesStore.fetch.mockReturnValue(new Promise(() => undefined));
+
+			const adapter = useDevicesWizard();
+			await adapter.start();
+			await adapter.dispose!();
+			await vi.advanceTimersByTimeAsync(PROTECT_SPACES_DEADLINE_MS * 2);
+
+			expect(flashMessage.warning).not.toHaveBeenCalled();
+			expect(flashMessage.error).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('offers a hidden adopted device only the keep choice', async () => {

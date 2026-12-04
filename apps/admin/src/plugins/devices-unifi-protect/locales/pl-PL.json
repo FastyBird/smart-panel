@@ -292,6 +292,7 @@
 		},
 		"errors": {
 			"inventory": "Nie udało się wczytać urządzeń UniFi Protect.",
+			"roomsUnavailable": "Nie udało się wczytać pokoi. Urządzenia zachowają obecny pokój; wyszukaj ponownie, aby spróbować jeszcze raz.",
 			"consoleUnavailable": "Konsola UniFi Protect nie jest połączona. Sprawdź ustawienia wtyczki.",
 			"timeout": "UniFi Protect nie odpowiedział na czas.",
 			"adoption": "Nie udało się dodać wybranych urządzeń.",

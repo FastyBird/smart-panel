@@ -292,6 +292,7 @@
 		},
 		"errors": {
 			"inventory": "The UniFi Protect devices could not be loaded.",
+			"roomsUnavailable": "Rooms could not be loaded. Devices keep their current room; scan again to retry.",
 			"consoleUnavailable": "The UniFi Protect console is not connected. Check the plugin settings.",
 			"timeout": "UniFi Protect did not answer in time.",
 			"adoption": "The selected devices could not be adopted.",

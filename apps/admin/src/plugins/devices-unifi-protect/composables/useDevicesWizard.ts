@@ -14,9 +14,10 @@ import {
 	DevicesUnifiProtectPluginAdoptionStatus,
 	DevicesUnifiProtectPluginModelKey,
 } from '../../../openapi.constants';
-import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME, PROTECT_PREVIEW_CONCURRENCY } from '../devices-unifi-protect.constants';
+import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME, PROTECT_PREVIEW_CONCURRENCY, PROTECT_SPACES_DEADLINE_MS } from '../devices-unifi-protect.constants';
 import { ProtectApiException, ProtectTimeoutException } from '../devices-unifi-protect.exceptions';
 import { protectInventoryStoreKey } from '../store/keys';
+import { startProtectDeadline } from '../store/protect.deadline';
 import type { IProtectAdoptItem, IProtectAdoptionResult, IProtectInventoryDevice } from '../store/protect.types';
 
 import {
@@ -50,6 +51,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	const results = ref<IWizardResult[]>([]);
 	const sessionGeneration = ref(0);
 	let loadController: AbortController | null = null;
+	let spacesController: AbortController | null = null;
 	const adoptionControllers = new Set<AbortController>();
 	let disposed = false;
 
@@ -138,6 +140,37 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		return states;
 	};
 
+	/** Never rejects. A failure or an expired deadline warns once and leaves keep-only choices; an abort stops quietly. */
+	async function loadSpaces(loadSignal: AbortSignal): Promise<void> {
+		// The lookup outlives the load that started it, so dispose and a newer lookup abort it through its own controller.
+		spacesController?.abort();
+		const controller = new AbortController();
+		const { signal } = controller;
+		spacesController = controller;
+		loadSignal.addEventListener('abort', () => controller.abort(), { once: true });
+
+		const deadline = startProtectDeadline(PROTECT_SPACES_DEADLINE_MS, signal);
+
+		try {
+			await Promise.race([
+				spacesStore.fetch(),
+				new Promise<never>((_resolve, reject) => deadline.signal.addEventListener('abort', () => reject(deadline.signal.reason), { once: true })),
+			]);
+
+			if (signal.aborted) return;
+
+			spacesUnavailable.value = false;
+		} catch {
+			if (signal.aborted) return;
+
+			spacesUnavailable.value = true;
+			flashMessage.warning(t(`${NS}wizard.errors.roomsUnavailable`));
+		} finally {
+			deadline.clear();
+			if (spacesController === controller) spacesController = null;
+		}
+	}
+
 	/** Starts a new load. The previous one and its in-flight previews are aborted, so only the latest load publishes rows. */
 	async function load(): Promise<void> {
 		if (disposed) return;
@@ -158,15 +191,8 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		try {
 			await devicesStore.fetch();
 			signal.throwIfAborted();
-			try {
-				await spacesStore.fetch();
-				spacesUnavailable.value = false;
-			} catch {
-				signal.throwIfAborted();
-				spacesUnavailable.value = true;
-			}
-
-			signal.throwIfAborted();
+			// The room lookup runs beside the inventory; rows gain their rooms when it lands and never wait for it past its deadline.
+			void loadSpaces(signal);
 			const devices = await inventory.fetch(signal);
 			const states = await previewAll(
 				devices.filter((device) => device.supported),
@@ -197,6 +223,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	async function dispose(): Promise<void> {
 		disposed = true;
 		loadController?.abort();
+		spacesController?.abort();
 		for (const controller of adoptionControllers) controller.abort();
 	}
 
