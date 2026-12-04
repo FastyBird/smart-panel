@@ -4,7 +4,6 @@ export { default as AppBreadcrumbs } from './app-breadcrumbs.vue';
 export { default as AppNavigation } from './app-navigation.vue';
 export { default as AppSidebar } from './app-sidebar.vue';
 export { default as AppTopBar } from './app-top-bar.vue';
-export { default as BulkActionsToolbar } from './bulk-actions-toolbar.vue';
 export { default as CopyField } from './copy-field.vue';
 export { default as DomainIcon } from './domain-icon.vue';
 export { default as EditDrawerLayout } from './edit-drawer-layout.vue';
@@ -32,7 +31,6 @@ export { default as ViewHeader } from './view-header.vue';
 export { default as WizardShell } from './wizard-shell.vue';
 
 export * from './types';
-export * from './bulk-actions-toolbar.types';
 export * from './copy-field.types';
 export * from './domain-icon.types';
 export * from './domain-icon.utils';

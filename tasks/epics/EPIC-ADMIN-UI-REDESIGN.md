@@ -54,9 +54,9 @@ I want every admin screen, including the newer ones and every plugin form, to fo
       epic, and the documentation tree in `docs/readme.md`.
 - [x] Phase 2, shell and shared components: wrappers built with unit tests, sidebar regrouped, rail and tablet
       drawer, dark phone app bar, `view-header` on every routed screen, `size="large"` on touch.
-- [ ] Phase 3, reference modules: Devices, Automations, Remote access, MCP, Notifications and the Cameras screens on
+- [x] Phase 3, reference modules: Devices, Automations, Remote access, MCP, Notifications and the Cameras screens on
       their templates; lint errors for these folders.
-- [ ] Phase 4, everything else and plugins: remaining modules on templates, plugin forms on `plugin-form-section`,
+- [x] Phase 4, everything else and plugins: remaining modules on templates, plugin forms on `plugin-form-section`,
       slot contract in the plugin docs, lint errors everywhere.
 - [ ] Every migrated screen keeps the content listed in the inventory, works at 390, 744, 1024, 1440 and 1920 px,
       and in dark mode.

@@ -1,8 +1,9 @@
 # Admin UI: screens and plugins inventory
 
-> **Current-state inventory.** This lists what each admin screen and plugin shows **today**, before the redesign.
-> For how screens must look, follow [`admin-ui-design-spec.md`](admin-ui-design-spec.md). Use this inventory to
-> check that a migrated screen keeps all its content, and update it when a screen gains or loses content.
+> **Current-state inventory.** This lists what each admin screen and plugin shows. It was written before the
+> redesign, and every screen kept this content when it moved onto the design system (finished on 2026-12-04). For how
+> screens must look, follow [`admin-ui-design-spec.md`](admin-ui-design-spec.md). Update this inventory when a screen
+> gains or loses content.
 
 This document lists **what is actually on each screen**, and **every plugin** together with the parts of the UI it
 contributes.

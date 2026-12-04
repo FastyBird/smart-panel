@@ -22,3 +22,11 @@ export type ListFilterBarProps = {
 	/** Selected rows. Above zero the bulk bar with the `bulk` slot slides in under the filter row */
 	selectedCount?: number;
 };
+
+/** An action a list offers in the bulk bar's `bulk` slot, for the selected rows */
+export interface IBulkAction {
+	key: string;
+	label: string;
+	icon: string;
+	type?: 'primary' | 'success' | 'warning' | 'danger' | 'info';
+}

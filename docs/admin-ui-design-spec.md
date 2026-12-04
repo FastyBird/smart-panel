@@ -1,6 +1,7 @@
 # Admin UI design specification
 
-> **Status:** approved on 2026-11-19 after three design rounds. Implementation is in progress; it is tracked in
+> **Status:** implemented. Approved on 2026-11-19 after three design rounds; every screen and plugin was moved onto it
+> by 2026-12-04, and the lint rules are errors everywhere. The work is tracked in
 > [`tasks/epics/EPIC-ADMIN-UI-REDESIGN.md`](../tasks/epics/EPIC-ADMIN-UI-REDESIGN.md).
 >
 > **Scope:** the Vue admin app (`apps/admin/`) and every admin plugin. The wall display app has its own spec,
@@ -135,25 +136,23 @@ and adds shortcuts for the semantic tokens, so utilities follow dark mode. The m
 | `#909399` | `var(--el-color-info)` |
 | `text-large font-600`, `text-3xl font-bold` (headings) | `text-title`, `text-section`, `text-card-title` |
 | `px-4!` on buttons | remove |
-| `bg-brand-primary`, `fill-brand-primary`, `bg-menu-background` (aliases during migration) | `bg-brand`, `fill-brand`, `bg-[var(--fb-sidebar-bg)]` |
+| `bg-brand-primary`, `fill-brand-primary`, `bg-menu-background` | `bg-brand`, `fill-brand`, `bg-[var(--fb-sidebar-bg)]` |
 | `shadow-top` (sticky footers) | keep; it now resolves to `var(--fb-shadow-sticky)` |
 | `bg-primary/5`, `bg-primary/10`, `border-primary/20` | `bg-primary-soft`, `border-primary-soft` |
 | `md:`, `lg:`, `xl:` in layout rules | `tp:`, `tl:`, `dt:`, `wd:` (section 6) |
 
 `DEPRECATED_CLASSES` in the extension SDK
-([`deprecated-classes.ts`](../packages/extension-sdk/src/eslint/deprecated-classes.ts)) is the full migration map;
-`uno.theme.ts` keeps the old classes working as aliases. Opacity modifiers on theme colours
+([`deprecated-classes.ts`](../packages/extension-sdk/src/eslint/deprecated-classes.ts)) is the full migration map.
+The old classes have no aliases any more, so they render nothing. Opacity modifiers on theme colours
 (`bg-primary/10`) do not work, because the colours are CSS variables: UnoCSS renders them solid. Use the `*-soft`
 shortcuts.
 
 Enforced in CI by the ESLint plugin in the extension SDK
 ([`design-system.ts`](../packages/extension-sdk/src/eslint/design-system.ts), exported as
-`@fastybird/smart-panel-extension-sdk/eslint`; rule names in brackets). The rules warn during the migration. A folder that has been migrated is added to
-`DESIGN_SYSTEM_MIGRATED_FOLDERS` in `apps/admin/eslint.config.ts`, which turns them into errors there;
-`DESIGN_SYSTEM_EXCEPTIONS` lists the temporary allow-list entries.
+`@fastybird/smart-panel-extension-sdk/eslint`; rule names in brackets). They are errors for every `.vue` file in
+`apps/admin/src`, with no exceptions.
 
-1. No hex colours (`no-hex-colors`, anywhere in a `.vue` file; allow-list: the automation canvas during the
-   migration) and no `gray-*` utilities (`no-gray-utilities`) in `src/**/*.vue`.
+1. No hex colours (`no-hex-colors`, anywhere in a `.vue` file) and no `gray-*` utilities (`no-gray-utilities`) in `src/**/*.vue`.
 2. No opacity modifiers on theme colours (`no-theme-opacity`):
    `/\b(bg|text|border|fill)-(primary|success|warning|danger|info|brand)\/\d+/`.
 3. No `text-primary` for body text (`no-primary-body-text`; checked on `<p>` elements, the case lint can recognise).

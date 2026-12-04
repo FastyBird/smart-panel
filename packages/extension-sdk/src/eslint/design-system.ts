@@ -3,7 +3,7 @@
  *
  * The rules read the classes of Vue templates (static `class` and `*-class` attributes, and the string
  * literals and object keys of their bound `:class` expressions) and, for hex colours, the whole `.vue` file.
- * The admin's `eslint.config.ts` decides where they warn and where they are errors; a plugin uses the
+ * The admin's `eslint.config.ts` makes them errors for every Vue file; a plugin uses the
  * `designSystemConfigs` preset from `index.ts`.
  */
 import type { AST, Rule } from 'eslint';

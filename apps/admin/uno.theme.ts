@@ -13,10 +13,6 @@ export const fbTheme = {
 		surface: 'var(--el-bg-color)',
 		page: 'var(--el-bg-color-page)',
 		overlay: 'var(--el-bg-color-overlay)',
-		// Deprecated aliases, kept so existing classes keep working during the migration.
-		// Replace them, then delete (see DEPRECATED_CLASSES below).
-		'brand-primary': 'var(--fb-brand)', // bg-brand-primary, fill-brand-primary (sidebar logo block)
-		'menu-background': 'var(--fb-sidebar-bg)', // bg-menu-background (sidebar and layout)
 		domain: {
 			lights: 'var(--fb-domain-lights)',
 			climate: 'var(--fb-domain-climate)',
@@ -32,14 +28,14 @@ export const fbTheme = {
 		overlay: 'var(--fb-shadow-overlay)',
 	},
 	breakpoints: {
-		xs: '0px', // still used by 4 files; keep
+		xs: '0px',
 		sm: '576px',
 		md: '768px',
 		lg: '992px',
 		xl: '1200px',
 		xxl: '1400px',
 		// Size classes: the only widths design rules may use. Phone has no prefix (0–719).
-		// The Bootstrap keys above stay for existing code during the migration.
+		// The Bootstrap keys above stay while existing code still uses their `sm:` and `lt-sm:` variants.
 		tp: '720px', // tablet portrait 720–1023
 		tl: '1024px', // tablet landscape 1024–1279 (also the Home Assistant panel)
 		dt: '1280px', // desktop 1280–1599
@@ -101,10 +97,10 @@ export const fbShortcuts: Record<string, string> = {
 	'tile-grid': 'grid gap-4 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]',
 };
 
-// Classes to migrate. The aliases above keep them working until every file is updated; the list of them and their
-// replacements is DEPRECATED_CLASSES in the extension SDK (packages/extension-sdk/src/eslint/deprecated-classes.ts).
+// The old theme's classes have no aliases any more; the list of them and their replacements is DEPRECATED_CLASSES in
+// the extension SDK (packages/extension-sdk/src/eslint/deprecated-classes.ts), which lint reports.
 
-// Lint (packages/extension-sdk/src/eslint/design-system.ts, configured in eslint.config.ts), error level once a folder is migrated:
+// Lint (packages/extension-sdk/src/eslint/design-system.ts, configured in eslint.config.ts), errors everywhere:
 //   - hex colours and gray-* utilities in .vue files
 //   - opacity modifiers on theme colours: /\b(bg|text|border|fill)-(primary|success|warning|danger|info|brand)\/\d+/
 //   - text-primary used for body text (it is the blue utility; main text is text-default)
