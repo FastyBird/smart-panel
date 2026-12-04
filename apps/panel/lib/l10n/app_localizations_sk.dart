@@ -5528,7 +5528,27 @@ class AppLocalizationsSk extends AppLocalizations {
   String get thermostat_note_refused => 'Termostat zmenu odmietol.';
 
   @override
-  String get thermostat_note_changed => 'Zmenené z inej aplikácie';
+  String get thermostat_note_changed => 'Zmenené mimo panela';
+
+  @override
+  String get thermostat_note_crossed =>
+      'Cieľ kúrenia je nad cieľom chladenia. Zmeňte ho a nastavte rozsah.';
+
+  @override
+  String get thermostat_reason_offline => 'Termostat je offline';
+
+  @override
+  String get thermostat_reason_link =>
+      'Prepojenie s jednotkou nie je pripravené';
+
+  @override
+  String get thermostat_reason_stale => 'Posledné hlásenie je príliš staré';
+
+  @override
+  String get thermostat_reason_no_data => 'Termostat neposiela údaje';
+
+  @override
+  String get thermostat_reason_busy => 'Predchádzajúci príkaz ešte prebieha';
 
   @override
   String get thermostat_note_unlinked =>

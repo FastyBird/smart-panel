@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
+import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
@@ -31,6 +32,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/properties/temperatu
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockDevicesService extends Mock implements DevicesService {}
@@ -67,6 +69,8 @@ ThermostatDeviceView _device({
   bool coolerOn = false,
   bool heating = true,
   bool locked = false,
+  double heatTarget = 21.5,
+  double coolTarget = 25.0,
 }) => ThermostatDeviceView(
   id: _id,
   type: 'thermostat',
@@ -123,7 +127,7 @@ ThermostatDeviceView _device({
             category: DevicesModulePropertyCategory.valueOn,
             valueState: PropertyValueState(value: BooleanValueType(heaterOn)),
           ),
-          _temperature('heater-target', 'heater', 21.5),
+          _temperature('heater-target', 'heater', heatTarget),
           StatusChannelPropertyView(
             id: 'heater-status',
             type: 'status',
@@ -147,7 +151,7 @@ ThermostatDeviceView _device({
             category: DevicesModulePropertyCategory.valueOn,
             valueState: PropertyValueState(value: BooleanValueType(coolerOn)),
           ),
-          _temperature('cooler-target', 'cooler', 25.0),
+          _temperature('cooler-target', 'cooler', coolTarget),
           StatusChannelPropertyView(
             id: 'cooler-status',
             type: 'status',
@@ -172,6 +176,7 @@ void main() {
   late ThermostatDeviceView current;
   final batches = <List<PropertyCommandItem>>[];
   final writes = <(String, Object?)>[];
+  final listeners = <VoidCallback>[];
 
   setUpAll(() {
     registerFallbackValue(<PropertyCommandItem>[]);
@@ -180,9 +185,15 @@ void main() {
   setUp(() {
     batches.clear();
     writes.clear();
+    listeners.clear();
     devices = _MockDevicesService();
-    when(() => devices.addListener(any())).thenReturn(null);
-    when(() => devices.removeListener(any())).thenReturn(null);
+    when(() => devices.addListener(any())).thenAnswer(
+      (invocation) =>
+          listeners.add(invocation.positionalArguments.first as VoidCallback),
+    );
+    when(() => devices.removeListener(any())).thenAnswer(
+      (invocation) => listeners.remove(invocation.positionalArguments.first),
+    );
     when(() => devices.getDevice(_id)).thenAnswer((_) => current);
     when(
       () => devices.setMultiplePropertyValues(
@@ -230,6 +241,7 @@ void main() {
         screenHeight: size.height * 2,
         pixelRatio: 2,
       ),
+      dispose: (screen) => screen.dispose(),
     );
     tester.view.physicalSize = size * 2;
     tester.view.devicePixelRatio = 2;
@@ -339,6 +351,127 @@ void main() {
     await tester.pump();
     expect(writes, [('locked', true)]);
     await settleCommands(tester);
+  });
+
+  testWidgets(
+    'crossed Auto targets show one thumb and a note, never a made-up range',
+    (tester) async {
+      await mount(
+        tester,
+        _device(coolerOn: true, heatTarget: 25, coolTarget: 20),
+      );
+      final crossed = dial(tester);
+      expect(crossed.secondValue, isNull);
+      expect(crossed.value, 25.0);
+      expect(
+        find.text(
+          'The heating target is above the cooling target. Change it to set a range.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('heat and cool edits in Auto are both sent', (tester) async {
+    await mount(tester, _device(coolerOn: true));
+    dial(tester).onChanged!(22.0);
+    await tester.pump();
+    dial(tester).onSecondChanged!(26.0);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      writes,
+      containsAll([('heater-target', 22.0), ('cooler-target', 26.0)]),
+    );
+    await settleCommands(tester);
+  });
+
+  testWidgets(
+    'an edit not yet sent leaves nothing pending when the page closes',
+    (tester) async {
+      await mount(tester, _device(coolerOn: true));
+      dial(tester).onChanged!(22.0);
+      await tester.pump();
+      final controlState = locator<DeviceControlStateService>();
+      expect(controlState.isLocked(_id, 'heater', 'heater-target'), isTrue);
+      await tester.pumpWidget(const SizedBox());
+      expect(controlState.isLocked(_id, 'heater', 'heater-target'), isFalse);
+      expect(writes, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a waiting heat edit is dropped when the unit switches to cooling',
+    (tester) async {
+      // Equal targets: the dial's value does not change with the branch.
+      await mount(tester, _device(coolerOn: false, coolTarget: 21.5));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('thermostat-dial')),
+          matching: find.byIcon(MdiIcons.plus),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      current = _device(
+        heaterOn: false,
+        coolerOn: true,
+        heating: false,
+        coolTarget: 21.5,
+      );
+      for (final listener in listeners.toList()) {
+        listener();
+      }
+      // The page rebuilds a frame after the change, inside the dial's wait.
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(writes, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'reported heating names the heating target while the mode changes',
+    (tester) async {
+      await mount(tester, _device());
+      await tester.tap(mode('Cool'));
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.byType(PageHeader),
+          matching: find.textContaining('21.5'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(PageHeader),
+          matching: find.textContaining('25.0'),
+        ),
+        findsNothing,
+      );
+      await settleCommands(tester);
+    },
+  );
+
+  testWidgets(
+    'the square keeps the note, or else the status line, under the dial',
+    (tester) async {
+      await mount(
+        tester,
+        _device(coolerOn: true, heatTarget: 25, coolTarget: 20),
+        size: const Size(240, 240),
+      );
+      // The note carries the recovery; it takes the one row.
+      expect(find.byKey(const ValueKey('thermostat-note')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('the square shows the status line without a note', (
+    tester,
+  ) async {
+    await mount(tester, _device(), size: const Size(240, 240));
+    expect(find.byKey(const ValueKey('thermostat-status')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   group('fits without overflow', () {

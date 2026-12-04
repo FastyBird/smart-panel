@@ -11,6 +11,7 @@ import 'package:fastybird_smart_panel/features/gallery/gallery_scope.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery_sections.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_layout.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_lists.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -158,6 +159,16 @@ void main() {
     }
   });
   }
+
+  testWidgets('the thermostat layout samples show the square layout on the square canvas', (tester) async {
+    await _pump(tester);
+    await _tap(tester, 'gallery-section-thermostat');
+    expect(find.byType(ThermostatRailButton), findsNothing);
+
+    await _tap(tester, 'gallery-canvas-square');
+    // The dial with its rail of mode and Details buttons.
+    expect(find.byType(ThermostatRailButton), findsWidgets);
+  });
 
   testWidgets('the narrow security samples keep their width on a wide canvas', (tester) async {
     await _pump(tester);

@@ -5895,9 +5895,33 @@
   "@thermostat_note_refused": {
     "description": "Thermostat note: the thermostat refused the last request"
   },
-  "thermostat_note_changed": "Changed from another app",
+  "thermostat_note_changed": "Changed outside the panel",
   "@thermostat_note_changed": {
     "description": "Thermostat note: the unit reports settings that differ from the last request"
+  },
+  "thermostat_note_crossed": "The heating target is above the cooling target. Change it to set a range.",
+  "@thermostat_note_crossed": {
+    "description": "Note in Auto when the heating target is at or above the cooling target"
+  },
+  "thermostat_reason_offline": "The thermostat is offline",
+  "@thermostat_reason_offline": {
+    "description": "Details: a reported reason, the unit is offline"
+  },
+  "thermostat_reason_link": "The link to the unit is not ready",
+  "@thermostat_reason_link": {
+    "description": "Details: a reported reason, the binding to the unit is not ready"
+  },
+  "thermostat_reason_stale": "Its last report is too old",
+  "@thermostat_reason_stale": {
+    "description": "Details: a reported reason, the last report is too old"
+  },
+  "thermostat_reason_no_data": "The thermostat sends no data",
+  "@thermostat_reason_no_data": {
+    "description": "Details: a reported reason, no data from the unit"
+  },
+  "thermostat_reason_busy": "An earlier command is still running",
+  "@thermostat_reason_busy": {
+    "description": "Details: a reported reason, an earlier command still runs"
   },
   "thermostat_note_unlinked": "This thermostat is not linked to its unit. Check it in the admin.",
   "@thermostat_note_unlinked": {

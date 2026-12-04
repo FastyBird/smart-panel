@@ -5541,7 +5541,27 @@ class AppLocalizationsDe extends AppLocalizations {
       'Das Thermostat hat die Änderung abgelehnt.';
 
   @override
-  String get thermostat_note_changed => 'In einer anderen App geändert';
+  String get thermostat_note_changed => 'Außerhalb des Panels geändert';
+
+  @override
+  String get thermostat_note_crossed =>
+      'Das Heizziel liegt über dem Kühlziel. Ändern Sie es, um einen Bereich festzulegen.';
+
+  @override
+  String get thermostat_reason_offline => 'Der Thermostat ist offline';
+
+  @override
+  String get thermostat_reason_link =>
+      'Die Verbindung zum Gerät ist nicht bereit';
+
+  @override
+  String get thermostat_reason_stale => 'Die letzte Meldung ist zu alt';
+
+  @override
+  String get thermostat_reason_no_data => 'Der Thermostat sendet keine Daten';
+
+  @override
+  String get thermostat_reason_busy => 'Ein früherer Befehl läuft noch';
 
   @override
   String get thermostat_note_unlinked =>

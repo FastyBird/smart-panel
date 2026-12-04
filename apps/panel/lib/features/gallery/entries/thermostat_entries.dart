@@ -60,23 +60,46 @@ List<ModeOption<String>> _modes(AppLocalizations l, {bool auto = true}) => [
     ),
 ];
 
+/// One layout sample. On the square canvas it is the square layout: the
+/// dial, the rail (mode and Details) and the note and status line under it.
 Widget _layout(
   BuildContext context, {
   required double value,
   double? second,
   required DialAccentColor accent,
   required String doing,
-  required List<Widget> Function(ScreenSizeClass) controls,
+  required String mode,
+  required Widget Function(ScreenSizeClass) modes,
+  required Widget Function(ScreenSizeClass) line,
+  Widget Function(ScreenSizeClass)? note,
   ControlState state = ControlState.idle,
 }) {
+  final l = AppLocalizations.of(context)!;
   final sizeClass = _class(context);
+  final square = GalleryScope.of(context).isSquare;
+  final noteRow = note?.call(sizeClass);
+  final statusRow = line(sizeClass);
 
   return _box(
-    height: 300,
+    height: square ? 220 : 300,
     ThermostatLayout(
       sizeClass: sizeClass,
-      square: false,
-      controls: controls(sizeClass),
+      square: square,
+      controls: [?noteRow, modes(sizeClass), statusRow],
+      status: noteRow ?? statusRow,
+      rail: [
+        ThermostatRailButton(
+          icon: _modeIcons[mode] ?? MdiIcons.power,
+          tone: ThermostatRailTone.selected,
+          semanticLabel: l.thermostat_rail_mode(mode),
+          onTap: () {},
+        ),
+        ThermostatRailButton(
+          icon: MdiIcons.informationOutline,
+          semanticLabel: l.thermostat_details_show,
+          onTap: () {},
+        ),
+      ],
       dial: (size) => CircularControlDial(
         value: value,
         secondValue: second,
@@ -98,6 +121,12 @@ Widget _layout(
   );
 }
 
+final Map<String, IconData> _modeIcons = {
+  'heat': MdiIcons.fireCircle,
+  'cool': MdiIcons.snowflake,
+  'auto': MdiIcons.autorenew,
+};
+
 Widget _heating(BuildContext context) {
   final l = AppLocalizations.of(context)!;
 
@@ -106,18 +135,17 @@ Widget _heating(BuildContext context) {
     value: 22,
     accent: DialAccentColor.warning,
     doing: l.thermostat_state_heating,
-    controls: (sizeClass) => [
-      ThermostatModeRow<String>(
-        modes: _modes(l),
-        selected: 'heat',
-        onChanged: (_) {},
-        sizeClass: sizeClass,
-      ),
-      ThermostatStatusLine(
-        text: l.thermostat_state_heating_to('22.0 °C'),
-        sizeClass: sizeClass,
-      ),
-    ],
+    mode: 'heat',
+    modes: (sizeClass) => ThermostatModeRow<String>(
+      modes: _modes(l),
+      selected: 'heat',
+      onChanged: (_) {},
+      sizeClass: sizeClass,
+    ),
+    line: (sizeClass) => ThermostatStatusLine(
+      text: l.thermostat_state_heating_to('22.0 °C'),
+      sizeClass: sizeClass,
+    ),
   );
 }
 
@@ -130,18 +158,17 @@ Widget _auto(BuildContext context) {
     second: 24,
     accent: DialAccentColor.success,
     doing: l.thermostat_activity_idle,
-    controls: (sizeClass) => [
-      ThermostatModeRow<String>(
-        modes: _modes(l),
-        selected: 'auto',
-        onChanged: (_) {},
-        sizeClass: sizeClass,
-      ),
-      ThermostatStatusLine(
-        text: l.thermostat_inside_range,
-        sizeClass: sizeClass,
-      ),
-    ],
+    mode: 'auto',
+    modes: (sizeClass) => ThermostatModeRow<String>(
+      modes: _modes(l),
+      selected: 'auto',
+      onChanged: (_) {},
+      sizeClass: sizeClass,
+    ),
+    line: (sizeClass) => ThermostatStatusLine(
+      text: l.thermostat_inside_range,
+      sizeClass: sizeClass,
+    ),
   );
 }
 
@@ -154,20 +181,20 @@ Widget _waiting(BuildContext context) {
     accent: DialAccentColor.warning,
     doing: l.thermostat_state_heating,
     state: ControlState.pending,
-    controls: (sizeClass) => [
-      ThermostatNote(text: l.thermostat_note_changed, sizeClass: sizeClass),
-      ThermostatModeRow<String>(
-        modes: _modes(l, auto: false),
-        selected: 'heat',
-        onChanged: (_) {},
-        sizeClass: sizeClass,
-      ),
-      ThermostatStatusLine(
-        text: l.thermostat_sent_waiting,
-        outcome: AppOutcome.pending,
-        sizeClass: sizeClass,
-      ),
-    ],
+    mode: 'heat',
+    note: (sizeClass) =>
+        ThermostatNote(text: l.thermostat_note_changed, sizeClass: sizeClass),
+    modes: (sizeClass) => ThermostatModeRow<String>(
+      modes: _modes(l, auto: false),
+      selected: 'heat',
+      onChanged: (_) {},
+      sizeClass: sizeClass,
+    ),
+    line: (sizeClass) => ThermostatStatusLine(
+      text: l.thermostat_sent_waiting,
+      outcome: AppOutcome.pending,
+      sizeClass: sizeClass,
+    ),
   );
 }
 

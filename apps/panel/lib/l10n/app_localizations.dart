@@ -9823,8 +9823,44 @@ abstract class AppLocalizations {
   /// Thermostat note: the unit reports settings that differ from the last request
   ///
   /// In en, this message translates to:
-  /// **'Changed from another app'**
+  /// **'Changed outside the panel'**
   String get thermostat_note_changed;
+
+  /// Note in Auto when the heating target is at or above the cooling target
+  ///
+  /// In en, this message translates to:
+  /// **'The heating target is above the cooling target. Change it to set a range.'**
+  String get thermostat_note_crossed;
+
+  /// Details: a reported reason, the unit is offline
+  ///
+  /// In en, this message translates to:
+  /// **'The thermostat is offline'**
+  String get thermostat_reason_offline;
+
+  /// Details: a reported reason, the binding to the unit is not ready
+  ///
+  /// In en, this message translates to:
+  /// **'The link to the unit is not ready'**
+  String get thermostat_reason_link;
+
+  /// Details: a reported reason, the last report is too old
+  ///
+  /// In en, this message translates to:
+  /// **'Its last report is too old'**
+  String get thermostat_reason_stale;
+
+  /// Details: a reported reason, no data from the unit
+  ///
+  /// In en, this message translates to:
+  /// **'The thermostat sends no data'**
+  String get thermostat_reason_no_data;
+
+  /// Details: a reported reason, an earlier command still runs
+  ///
+  /// In en, this message translates to:
+  /// **'An earlier command is still running'**
+  String get thermostat_reason_busy;
 
   /// Thermostat note: the thermostat is not linked to its unit
   ///

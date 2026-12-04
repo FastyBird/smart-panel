@@ -5477,7 +5477,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get thermostat_note_refused => 'The thermostat refused the change.';
 
   @override
-  String get thermostat_note_changed => 'Changed from another app';
+  String get thermostat_note_changed => 'Changed outside the panel';
+
+  @override
+  String get thermostat_note_crossed =>
+      'The heating target is above the cooling target. Change it to set a range.';
+
+  @override
+  String get thermostat_reason_offline => 'The thermostat is offline';
+
+  @override
+  String get thermostat_reason_link => 'The link to the unit is not ready';
+
+  @override
+  String get thermostat_reason_stale => 'Its last report is too old';
+
+  @override
+  String get thermostat_reason_no_data => 'The thermostat sends no data';
+
+  @override
+  String get thermostat_reason_busy => 'An earlier command is still running';
 
   @override
   String get thermostat_note_unlinked =>

@@ -12,6 +12,7 @@ import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/core/widgets/mode_selector.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
+import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat.dart';
@@ -51,6 +52,9 @@ class _NativeThermostatDeviceDetailState
 
   /// The Details layer is open in place of the controls.
   bool _showDetails = false;
+
+  /// Bumped to put the dial back after an edit that was not sent.
+  int _dialReset = 0;
   Timer? _poll;
   Timer? _clock;
   SocketService? _socket;
@@ -105,6 +109,10 @@ class _NativeThermostatDeviceDetailState
     _writeToken = null;
     _snapshot = null;
     _busy = false;
+    // A fenced write never answers here: its preview must not outlive it and
+    // become the base of the next edit.
+    _heatDraft = null;
+    _coolDraft = null;
   }
 
   @override
@@ -113,8 +121,6 @@ class _NativeThermostatDeviceDetailState
     if (oldWidget.device.id == widget.device.id) return;
     _fence();
     _knownNative = false;
-    _heatDraft = null;
-    _coolDraft = null;
     _guarded = false;
     _failed = false;
     _uncertain = false;
@@ -213,14 +219,17 @@ class _NativeThermostatDeviceDetailState
     }
   }
 
+  /// A request may be sent: fresh data, connected, nothing in flight or
+  /// unknown, and a bound unit.
+  bool get _admissible =>
+      _fresh &&
+      _connected &&
+      !_busy &&
+      !_uncertain &&
+      _snapshot?['binding_state'] == 'bound';
+
   Future<void> _request(Map<String, dynamic> patch) async {
-    if (!_fresh ||
-        !_connected ||
-        _busy ||
-        _uncertain ||
-        _snapshot?['binding_state'] != 'bound') {
-      return;
-    }
+    if (!_admissible) return;
     final revision = _snapshot!['revision'];
     final scope = _scope;
     final id = widget.device.id;
@@ -233,6 +242,9 @@ class _NativeThermostatDeviceDetailState
     setState(() {
       _busy = true;
       _refused = false;
+      // The dial shows the targets being sent until the answer.
+      _heatDraft = _number(patch['heating_setpoint']);
+      _coolDraft = _number(patch['cooling_setpoint']);
     });
     try {
       final response = await locator<Dio>()
@@ -348,24 +360,75 @@ class _NativeThermostatDeviceDetailState
     final modes = capabilities['modes'] as List? ?? const [];
     final mode = branch == 'heating' ? 'heat' : 'cool';
     if (modes.contains(mode)) return {'mode': mode, ...action};
-    // Home Assistant without that mode: the whole range, with the other
-    // branch at its requested value.
-    final heat = branch == 'heating' ? target : _requested('heating');
-    final cool = branch == 'cooling' ? target : _requested('cooling');
-    return _rangeAction(heat, cool, capabilities);
+    // Home Assistant without that mode: the whole range.
+    return _rangeWith(branch, target!, capabilities);
   }
 
-  /// Sends [action] for a setpoint the dial was set to, showing the value
-  /// until the answer. An invalid target puts the dial back.
+  /// [value] on a branch's grid: the nearest step from its minimum, inside
+  /// its bounds. Null without a qualified range.
+  double? _snap(Object? bounds, double value) {
+    final range = _map(bounds);
+    final minimum = _number(range['minimum']);
+    final maximum = _number(range['maximum']);
+    final step = _number(range['step']);
+    if (minimum == null || maximum == null || step == null || step <= 0) {
+      return null;
+    }
+    if (maximum < minimum) return null;
+    final steps = ((value.clamp(minimum, maximum) - minimum) / step).round();
+    final snapped = minimum + steps * step;
+
+    return snapped > maximum + 1e-9 ? snapped - step : snapped;
+  }
+
+  /// The first value on a branch's grid past [edge]: above it for cooling,
+  /// below it for heating. Null when the bounds end first.
+  double? _past(String branch, double edge, Map<String, dynamic> capabilities) {
+    final range = _map(capabilities[branch]);
+    final minimum = _number(range['minimum']);
+    final maximum = _number(range['maximum']);
+    final step = _number(range['step']);
+    if (minimum == null || maximum == null || step == null || step <= 0) {
+      return null;
+    }
+    final offset = (edge - minimum) / step;
+    final value = branch == 'cooling'
+        ? minimum + (offset.floor() + 1) * step
+        : minimum + (offset.ceil() - 1) * step;
+    if (value < minimum - 1e-9 || value > maximum + 1e-9) return null;
+
+    return value;
+  }
+
+  /// The ordered range with [branch] at [target]. The other target keeps
+  /// its requested value, or moves to its first step past [target] when it
+  /// would cross, so an edit always gives a range the unit accepts (also
+  /// from crossed requested targets).
+  Map<String, dynamic>? _rangeWith(
+    String branch,
+    double target,
+    Map<String, dynamic> capabilities,
+  ) {
+    final heating = branch == 'heating';
+    final otherBranch = heating ? 'cooling' : 'heating';
+    var other = _requested(otherBranch);
+    if (other != null && (heating ? other <= target : other >= target)) {
+      other = _past(otherBranch, target, capabilities);
+    }
+
+    return heating
+        ? _rangeAction(target, other, capabilities)
+        : _rangeAction(other, target, capabilities);
+  }
+
+  /// Sends [action] for a setpoint the dial was set to. A target that cannot
+  /// be sent puts the dial back: a new dial drops the local edit, so it never
+  /// shows an unsent target or steps from one.
   void _sendSetpoint(Map<String, dynamic>? action) {
-    if (action == null) {
-      setState(() {});
+    if (action == null || !_admissible) {
+      setState(() => _dialReset++);
       return;
     }
-    setState(() {
-      _heatDraft = _number(action['heating_setpoint']) ?? _heatDraft;
-      _coolDraft = _number(action['cooling_setpoint']) ?? _coolDraft;
-    });
     unawaited(_request(action));
   }
 
@@ -430,6 +493,27 @@ class _NativeThermostatDeviceDetailState
     null => l.outcome_no_data,
     _ => state.toString(),
   };
+
+  /// A reported reason in plain language. The codes are open-ended, so
+  /// they are read by family; an unknown one is spelled out as words.
+  String _reasonLabel(AppLocalizations l, Object? reason) {
+    final code = reason?.toString() ?? '';
+    if (code.contains('offline')) return l.thermostat_reason_offline;
+    if (code.contains('in_flight')) return l.thermostat_reason_busy;
+    if (code.contains('binding')) return l.thermostat_reason_link;
+    if (code.contains('stale') || code.contains('expired')) {
+      return l.thermostat_reason_stale;
+    }
+    if (code.contains('unavailable') ||
+        code.contains('missing') ||
+        code.contains('no_live')) {
+      return l.thermostat_reason_no_data;
+    }
+    final words = code.replaceAll('_', ' ').trim();
+    if (words.isEmpty) return '—';
+
+    return '${words[0].toUpperCase()}${words.substring(1)}';
+  }
 
   String _providerLabel(Object? provider) => switch (provider) {
     'home-assistant' => 'Home Assistant',
@@ -517,6 +601,11 @@ class _NativeThermostatDeviceDetailState
     bool square,
   ) {
     final data = _snapshot;
+    // The first read (or the one after a reconnect) is still out: the
+    // layout in skeleton blocks, so nothing moves when it lands (spec §7).
+    if (data == null && !_stale && !_uncertain) {
+      return _skeleton(l, sizeClass, square);
+    }
     final requested = _map(data?['requested']);
     final observed = _map(data?['observed']);
     final capabilities = _map(data?['capabilities']);
@@ -546,8 +635,10 @@ class _NativeThermostatDeviceDetailState
           mode,
     ];
 
+    final note = _note(l, sizeClass, data);
+    final status = _status(l, sizeClass, data, requested, observed);
     final controls = <Widget>[
-      ?_note(l, sizeClass, data),
+      ?note,
       if (modes.isNotEmpty)
         ThermostatModeRow<String>(
           key: const ValueKey('thermostat-modes'),
@@ -571,7 +662,7 @@ class _NativeThermostatDeviceDetailState
           state: enabled ? ControlState.idle : ControlState.disabled,
           sizeClass: sizeClass,
         ),
-      _status(l, sizeClass, data, requested, observed),
+      status,
     ];
 
     final panel = _showDetails
@@ -587,6 +678,7 @@ class _NativeThermostatDeviceDetailState
       square: square,
       panel: panel,
       controls: controls,
+      status: note ?? status,
       dial: (size) => _buildDial(
         l,
         size,
@@ -609,6 +701,9 @@ class _NativeThermostatDeviceDetailState
             semanticLabel: l.thermostat_rail_mode(_modeLabel(l, requestedMode)),
             onTap: enabled
                 ? () async {
+                    // The options are this unit's: a choice made after the
+                    // screen moved to another unit is dropped.
+                    final id = widget.device.id;
                     final mode = await showAppSelectionDialog<String>(
                       context: context,
                       title: l.thermostat_mode_label,
@@ -623,7 +718,10 @@ class _NativeThermostatDeviceDetailState
                           ),
                       ],
                     );
-                    if (!mounted || mode == null || mode == requestedMode) {
+                    if (!mounted ||
+                        widget.device.id != id ||
+                        mode == null ||
+                        mode == requestedMode) {
                       return;
                     }
                     final range = _rangeAction(
@@ -657,12 +755,15 @@ class _NativeThermostatDeviceDetailState
     final requestedMode = _map(_snapshot?['requested'])['mode'];
     final reqHeat = _requested('heating');
     final reqCool = _requested('cooling');
+    // Two thumbs only for an ordered range: crossed targets are never drawn
+    // as a range the unit does not hold.
     final two =
         requestedMode == 'auto' &&
         heatRange &&
         coolRange &&
         reqHeat != null &&
-        reqCool != null;
+        reqCool != null &&
+        reqHeat < reqCool;
     final branch = two
         ? 'heating'
         : (requestedMode == 'cool' && coolRange) || !heatRange
@@ -673,12 +774,18 @@ class _NativeThermostatDeviceDetailState
     final other = _map(capabilities['cooling']);
     var minimum = _number(range['minimum']) ?? 10;
     var maximum = _number(range['maximum']) ?? 30;
-    final step = _number(range['step']) ?? 0.5;
+    var step = _number(range['step']) ?? 0.5;
     if (two) {
+      // One grid for both thumbs, as fine as the finer branch; each thumb's
+      // value is put on its own branch's grid before it is sent.
       final otherMin = _number(other['minimum']);
       final otherMax = _number(other['maximum']);
+      final otherStep = _number(other['step']);
       if (otherMin != null && otherMin < minimum) minimum = otherMin;
       if (otherMax != null && otherMax > maximum) maximum = otherMax;
+      if (otherStep != null && otherStep > 0 && otherStep < step) {
+        step = otherStep;
+      }
     }
     final validRange = maximum > minimum && step > 0;
     if (!validRange) {
@@ -710,36 +817,71 @@ class _NativeThermostatDeviceDetailState
         : DialAccentColor.warning;
     final temperature = available ? _number(observed['temperature']) : null;
 
-    return CircularControlDial(
-      key: const ValueKey('thermostat-dial'),
-      value: value,
-      secondValue: second,
-      currentValue: temperature,
-      minValue: minimum,
-      maxValue: maximum,
-      step: validRange ? step : 0.5,
-      size: size,
-      accentType: accent,
-      isActive: !off,
-      // Never step from a value the panel did not request.
-      enabled: enabled && validRange && requestedValue != null,
-      modeLabel: off ? l.thermostat_mode_off : _activityLabel(l, activity),
-      displayFormat: DialDisplayFormat.temperature,
-      temperatureUnitSymbol: '°C',
-      state: _busy
-          ? ControlState.pending
-          : _uncertain
-          ? ControlState.unconfirmed
-          : ControlState.idle,
-      sizeClass: sizeClass,
-      onChanged: (v) => _sendSetpoint(
-        two
-            ? _rangeAction(v, reqCool, capabilities)
-            : _targetAction(branch, v, capabilities),
+    double snapped(String branch, double v) =>
+        _snap(capabilities[branch], v) ?? v;
+
+    // A new dial when the thumbs change branch or an edit was not sent: an
+    // edit still waiting is dropped, never sent to the other target.
+    return KeyedSubtree(
+      key: ValueKey(('thermostat-dial-branch', branch, two, _dialReset)),
+      child: CircularControlDial(
+        key: const ValueKey('thermostat-dial'),
+        value: value,
+        secondValue: second,
+        currentValue: temperature,
+        minValue: minimum,
+        maxValue: maximum,
+        step: validRange ? step : 0.5,
+        size: size,
+        accentType: accent,
+        isActive: !off,
+        // Never step from a value the panel did not request.
+        enabled: enabled && validRange && requestedValue != null,
+        modeLabel: off ? l.thermostat_mode_off : _activityLabel(l, activity),
+        displayFormat: DialDisplayFormat.temperature,
+        temperatureUnitSymbol: '°C',
+        state: _busy
+            ? ControlState.pending
+            : _uncertain
+            ? ControlState.unconfirmed
+            : ControlState.idle,
+        sizeClass: sizeClass,
+        onChanged: (v) => _sendSetpoint(
+          two
+              ? _rangeWith('heating', snapped('heating', v), capabilities)
+              : _targetAction(branch, snapped(branch, v), capabilities),
+        ),
+        onSecondChanged: two
+            ? (v) => _sendSetpoint(
+                _rangeWith('cooling', snapped('cooling', v), capabilities),
+              )
+            : null,
       ),
-      onSecondChanged: two
-          ? (v) => _sendSetpoint(_rangeAction(reqHeat, v, capabilities))
-          : null,
+    );
+  }
+
+  /// The layout while the first read is out: the dial, the mode row and the
+  /// status line as skeleton blocks, announced once as loading.
+  Widget _skeleton(AppLocalizations l, ScreenSizeClass sizeClass, bool square) {
+    final row = AppSpacings.scale(ThermostatMetrics.rowFor(sizeClass));
+    final line = AppSpacings.scale(ThermostatMetrics.statusHeight);
+
+    return Semantics(
+      key: const ValueKey('thermostat-loading'),
+      container: true,
+      liveRegion: true,
+      label: l.state_loading,
+      child: ThermostatLayout(
+        sizeClass: sizeClass,
+        square: square,
+        dial: (size) => Center(
+          child: SkeletonBlock(width: size, height: size, radius: size / 2),
+        ),
+        controls: [
+          SkeletonBlock(height: row),
+          SkeletonBlock(height: line),
+        ],
+      ),
     );
   }
 
@@ -786,6 +928,23 @@ class _NativeThermostatDeviceDetailState
       return ThermostatNote(
         key: const ValueKey('thermostat-note'),
         text: l.thermostat_note_unlinked,
+        sizeClass: sizeClass,
+      );
+    }
+    final requested = _map(data['requested']);
+    final capabilities = _map(data['capabilities']);
+    final heat = _requested('heating');
+    final cool = _requested('cooling');
+    if (requested['mode'] == 'auto' &&
+        capabilities['heating'] is Map &&
+        capabilities['cooling'] is Map &&
+        heat != null &&
+        cool != null &&
+        heat >= cool) {
+      return ThermostatNote(
+        key: const ValueKey('thermostat-note'),
+        text: l.thermostat_note_crossed,
+        tone: ThermostatNoteTone.warning,
         sizeClass: sizeClass,
       );
     }
@@ -991,7 +1150,7 @@ class _NativeThermostatDeviceDetailState
           for (final reason in reasons)
             ThermostatDetailRow(
               label: l.thermostat_details_reported,
-              value: reason?.toString() ?? '—',
+              value: _reasonLabel(l, reason),
               warning: true,
             ),
         ],

@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
+import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/native_thermostat.dart';
@@ -129,6 +131,38 @@ Future<void> raise(WidgetTester tester) async {
 Finder header(String text) =>
     find.descendant(of: find.byType(PageHeader), matching: find.text(text));
 
+CircularControlDial dialOf(WidgetTester tester) => tester
+    .widget<CircularControlDial>(find.byKey(const ValueKey('thermostat-dial')));
+
+/// The dial's own value text: what it shows, sent or not.
+Finder dialShows(String text) => find.descendant(
+  of: find.byKey(const ValueKey('thermostat-dial')),
+  matching: find.textContaining(text, findRichText: true),
+);
+
+/// Auto with the given requested range and its own cooling bounds.
+Map<String, dynamic> autoRange(
+  double heating,
+  double cooling, {
+  Map<String, dynamic>? coolingBounds,
+  String provider = 'zigbee2mqtt',
+  List<String>? modes,
+}) {
+  final data = snapshot(
+    'one',
+    compound: true,
+    mode: 'auto',
+    heating: heating,
+    cooling: cooling,
+    provider: provider,
+  );
+  final capabilities = data['capabilities'] as Map;
+  if (coolingBounds != null) capabilities['cooling'] = coolingBounds;
+  if (modes != null) capabilities['modes'] = modes;
+  data['drift'] = <String>[];
+  return data;
+}
+
 Future<void> openDetails(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('thermostat-details')));
   await settle(tester);
@@ -187,6 +221,8 @@ void main() {
       await tester.pumpWidget(detail('one'));
       await settle(tester);
       expect(status('Off'), findsOneWidget);
+      // Drift has no author: it may be the unit's own buttons.
+      expect(find.text('Changed outside the panel'), findsOneWidget);
       expect(writes, isEmpty);
       // Plain modes only: no compound support, no Auto.
       expect(mode('Auto'), findsNothing);
@@ -364,7 +400,7 @@ void main() {
       // Doing, room, reported mode, both reported targets and last report.
       expect(details('No data'), findsNWidgets(6));
       await tester.scrollUntilVisible(
-        details('provider_offline'),
+        details('The thermostat is offline'),
         100,
         scrollable: find.descendant(
           of: find.byKey(const ValueKey('thermostat-details-panel')),
@@ -372,7 +408,7 @@ void main() {
         ),
       );
       expect(details('Linked'), findsOneWidget);
-      expect(details('provider_offline'), findsOneWidget);
+      expect(details('The thermostat is offline'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -408,6 +444,251 @@ void main() {
     await settle(tester);
     expect(status('Refused'), findsOneWidget);
     expect(find.text('The thermostat refused the change.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  Future<void> square(WidgetTester tester) async {
+    // One design px is one logical px at DPR 2.
+    await locator.unregister<ScreenService>();
+    locator.registerSingleton<ScreenService>(
+      ScreenService(screenWidth: 480, screenHeight: 480, pixelRatio: 2),
+      dispose: (screen) => screen.dispose(),
+    );
+    addTearDown(() async {
+      await locator.unregister<ScreenService>();
+      registerTestScreenService();
+    });
+    tester.view.physicalSize = const Size(480, 480);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
+  testWidgets('shows the layout in skeleton blocks until the first read', (
+    tester,
+  ) async {
+    await size(tester);
+    final held = <void Function()>[];
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) => held.add(
+          () => handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: {'data': snapshot('one')},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('thermostat-loading')), findsOneWidget);
+    expect(find.byKey(const ValueKey('thermostat-dial')), findsNothing);
+    held.first();
+    await settle(tester);
+    expect(find.byKey(const ValueKey('thermostat-loading')), findsNothing);
+    expect(find.byKey(const ValueKey('thermostat-dial')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a fenced write leaves no preview behind', (tester) async {
+    await size(tester);
+    final socket = _Socket();
+    locator.registerSingleton<SocketService>(socket);
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          // The write never answers.
+          if (options.method == 'POST') return;
+          handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: {'data': snapshot('one', mode: 'heat')},
+            ),
+          );
+        },
+      ),
+    );
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    await raise(tester);
+    expect(dialOf(tester).value, 20.5);
+    socket.connection(false);
+    await tester.pump();
+    socket.connection(true);
+    await settle(tester);
+    expect(dialOf(tester).value, 20.0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an Auto edit onto the other target moves it one step on', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      return autoRange(20, 20.5);
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    await raise(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('mode', 'auto'));
+    expect(writes.single, containsPair('heating_setpoint', 20.5));
+    expect(writes.single, containsPair('cooling_setpoint', 21.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an edit that cannot be sent puts the dial back', (tester) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      // Cooling ends at 21: heat at 21 leaves it nowhere to go.
+      return autoRange(
+        20.5,
+        21,
+        coolingBounds: {'minimum': 10.0, 'maximum': 21.0, 'step': 0.5},
+      );
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(dialShows('20.5–21'), findsOneWidget);
+    await raise(tester);
+    expect(writes, isEmpty);
+    expect(dialShows('20.5–21'), findsOneWidget);
+    expect(dialShows('21–21'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('each Auto thumb is sent on its own branch grid', (tester) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      return autoRange(
+        20,
+        25,
+        coolingBounds: {'minimum': 10.0, 'maximum': 30.0, 'step': 1.0},
+      );
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    // The finer heating grid drives the dial.
+    expect(dialOf(tester).step, 0.5);
+    dialOf(tester).onSecondChanged!(25.5);
+    await settle(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('heating_setpoint', 20.0));
+    expect(writes.single, containsPair('cooling_setpoint', 26.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('crossed requested targets read as such and can be put right', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      return autoRange(
+        24,
+        22,
+        provider: 'home-assistant',
+        modes: ['off', 'auto'],
+      );
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(dialOf(tester).secondValue, isNull);
+    expect(
+      find.text(
+        'The heating target is above the cooling target. Change it to set a range.',
+      ),
+      findsOneWidget,
+    );
+    await raise(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('mode', 'auto'));
+    expect(writes.single, containsPair('heating_setpoint', 24.5));
+    expect(writes.single, containsPair('cooling_setpoint', 25.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'a heat edit still waiting is dropped when the unit turns to cool',
+    (tester) async {
+      await size(tester);
+      final writes = <Map>[];
+      var cooling = false;
+      serve((options) {
+        if (options.method == 'POST') writes.add(options.data as Map);
+        // Equal targets: the dial's value does not change with the branch.
+        return snapshot(
+          'one',
+          mode: cooling ? 'cool' : 'heat',
+          heating: 20,
+          cooling: 20,
+        );
+      });
+      await tester.pumpWidget(detail('one'));
+      await settle(tester);
+      // Just before the 5 s poll, which reports Cool inside the dial's wait.
+      await tester.pump(const Duration(milliseconds: 4600));
+      cooling = true;
+      await tester.tap(plus);
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump(const Duration(seconds: 1));
+      expect(status('Cool'), findsOneWidget);
+      expect(writes, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('the square keeps the no-data note and Check again', (
+    tester,
+  ) async {
+    await square(tester);
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) => handler.reject(
+          DioException(
+            requestOptions: options,
+            type: DioExceptionType.connectionError,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(find.text('Check again'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a mode chosen for one unit is never sent to the next', (
+    tester,
+  ) async {
+    await square(tester);
+    final paths = <String>[];
+    serve((options) {
+      if (options.method == 'POST') paths.add(options.path);
+      final id = options.path.split('/')[6];
+      return snapshot(id, mode: 'heat');
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('thermostat-rail-mode')));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(detail('two'));
+    await settle(tester);
+    await tester.tap(find.text('Cool').last);
+    await tester.pumpAndSettle();
+    expect(paths, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 

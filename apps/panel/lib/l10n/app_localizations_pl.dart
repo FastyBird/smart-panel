@@ -5570,7 +5570,27 @@ class AppLocalizationsPl extends AppLocalizations {
   String get thermostat_note_refused => 'Termostat odrzucił zmianę.';
 
   @override
-  String get thermostat_note_changed => 'Zmieniono w innej aplikacji';
+  String get thermostat_note_changed => 'Zmieniono poza panelem';
+
+  @override
+  String get thermostat_note_crossed =>
+      'Cel ogrzewania jest powyżej celu chłodzenia. Zmień go, aby ustawić zakres.';
+
+  @override
+  String get thermostat_reason_offline => 'Termostat jest offline';
+
+  @override
+  String get thermostat_reason_link =>
+      'Połączenie z urządzeniem nie jest gotowe';
+
+  @override
+  String get thermostat_reason_stale => 'Ostatni raport jest zbyt stary';
+
+  @override
+  String get thermostat_reason_no_data => 'Termostat nie wysyła danych';
+
+  @override
+  String get thermostat_reason_busy => 'Poprzednie polecenie wciąż trwa';
 
   @override
   String get thermostat_note_unlinked =>

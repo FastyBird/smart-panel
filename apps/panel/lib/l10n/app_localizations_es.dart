@@ -5531,7 +5531,27 @@ class AppLocalizationsEs extends AppLocalizations {
   String get thermostat_note_refused => 'El termostato rechazó el cambio.';
 
   @override
-  String get thermostat_note_changed => 'Cambiado desde otra aplicación';
+  String get thermostat_note_changed => 'Cambiado fuera del panel';
+
+  @override
+  String get thermostat_note_crossed =>
+      'El objetivo de calefacción está por encima del de refrigeración. Cámbielo para fijar un rango.';
+
+  @override
+  String get thermostat_reason_offline => 'El termostato está desconectado';
+
+  @override
+  String get thermostat_reason_link => 'El enlace con la unidad no está listo';
+
+  @override
+  String get thermostat_reason_stale =>
+      'Su último informe es demasiado antiguo';
+
+  @override
+  String get thermostat_reason_no_data => 'El termostato no envía datos';
+
+  @override
+  String get thermostat_reason_busy => 'Un comando anterior sigue en curso';
 
   @override
   String get thermostat_note_unlinked =>

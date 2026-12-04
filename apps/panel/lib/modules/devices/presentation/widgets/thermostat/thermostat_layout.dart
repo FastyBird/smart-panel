@@ -97,7 +97,8 @@ double _s(double value) => AppSpacings.scale(value);
 ///   rest, centred.
 /// - **Portrait:** the dial on top, the controls under it.
 /// - **Square:** the dial and a [rail] of buttons; each opens its control in
-///   a sheet.
+///   a sheet. One [status] row stays under it, so an outcome and its
+///   recovery action are never hidden.
 ///
 /// A [panel] (the override picker or the Details layer) takes the controls'
 /// place. On the square it takes the whole body.
@@ -112,6 +113,7 @@ class ThermostatLayout extends StatelessWidget {
     this.controls = const [],
     this.panel,
     this.rail = const [],
+    this.status,
   });
 
   final ScreenSizeClass sizeClass;
@@ -129,6 +131,11 @@ class ThermostatLayout extends StatelessWidget {
   /// The square's buttons beside the dial ([ThermostatRailButton]).
   final List<Widget> rail;
 
+  /// The square's one row under the dial: the note when there is one (it
+  /// carries the recovery action), else the status line. One row keeps the
+  /// dial at its size. On the other layouts both are part of [controls].
+  final Widget? status;
+
   @override
   Widget build(BuildContext context) {
     final pad = _s(ThermostatMetrics.padFor(sizeClass));
@@ -141,29 +148,59 @@ class ThermostatLayout extends StatelessWidget {
 
         if (square) {
           if (panel != null) return panel;
-          final railWidth = rail.isEmpty ? 0.0 : _s(ThermostatMetrics.rail) + pad;
-          final box = math.max(0.0, math.min(height, width - railWidth));
+          final railWidth = rail.isEmpty
+              ? 0.0
+              : _s(ThermostatMetrics.rail) + pad;
 
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            spacing: pad,
-            children: [
-              SizedBox.square(
-                dimension: box,
-                child: _DialCard(sizeClass: sizeClass, dial: dial),
-              ),
-              if (rail.isNotEmpty)
-                SizedBox(
-                  width: _s(ThermostatMetrics.rail),
-                  height: box,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      spacing: _s(ThermostatMetrics.railGap),
-                      children: rail,
-                    ),
-                  ),
+          final dialRow = LayoutBuilder(
+            builder: (context, constraints) {
+              final box = math.max(
+                0.0,
+                math.min(
+                  constraints.maxHeight,
+                  constraints.maxWidth - railWidth,
                 ),
+              );
+
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                spacing: pad,
+                children: [
+                  SizedBox.square(
+                    dimension: box,
+                    child: _DialCard(sizeClass: sizeClass, dial: dial),
+                  ),
+                  if (rail.isNotEmpty)
+                    SizedBox(
+                      width: _s(ThermostatMetrics.rail),
+                      height: box,
+                      child: SingleChildScrollView(
+                        child: Column(
+                          spacing: _s(ThermostatMetrics.railGap),
+                          children: rail,
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          );
+          final status = this.status;
+          if (status == null) return dialRow;
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: _s(ThermostatMetrics.gapFor(sizeClass)),
+            children: [
+              Expanded(child: dialRow),
+              // Two lines at most, so the dial keeps its size; the action
+              // stays in reach.
+              DefaultTextStyle.merge(
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                child: status,
+              ),
             ],
           );
         }
@@ -205,10 +242,7 @@ class ThermostatLayout extends StatelessWidget {
           math.min(_s(ThermostatMetrics.minDial), width),
           height * 0.6,
         );
-        final box = math.max(
-          floor,
-          math.min(width, height - reserve - pad),
-        );
+        final box = math.max(floor, math.min(width, height - reserve - pad));
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -307,7 +341,11 @@ class _ControlsColumn extends StatelessWidget {
 
 /// A control row of a fixed height, such as the modes or the presets.
 class ThermostatRow extends StatelessWidget {
-  const ThermostatRow({super.key, required this.sizeClass, required this.child});
+  const ThermostatRow({
+    super.key,
+    required this.sizeClass,
+    required this.child,
+  });
 
   final ScreenSizeClass sizeClass;
   final Widget child;

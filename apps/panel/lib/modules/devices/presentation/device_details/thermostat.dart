@@ -71,8 +71,13 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   DeviceControlStateService? _deviceControlStateService;
   ThermostatDeviceController? _controller;
 
-  // Debounce timer for setpoint changes to avoid flooding backend
-  Timer? _setpointDebounceTimer;
+  // Debounce timers for setpoint changes to avoid flooding backend: one per
+  // branch, so a heat and a cool edit in Auto never cancel each other.
+  final Map<_Branch, Timer> _setpointTimers = {};
+
+  /// The property each waiting edit marked pending, cleared if it is never
+  /// sent.
+  final Map<_Branch, (String, String)> _unsentSetpoints = {};
   static const _setpointDebounceDuration = Duration(milliseconds: 300);
 
   bool _isDragging = false;
@@ -127,7 +132,14 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
 
   @override
   void dispose() {
-    _setpointDebounceTimer?.cancel();
+    for (final timer in _setpointTimers.values) {
+      timer.cancel();
+    }
+    // An edit discarded with the page was never sent: nothing may stay
+    // pending for it.
+    for (final (channelId, propertyId) in _unsentSetpoints.values) {
+      _deviceControlStateService?.clear(_device.id, channelId, propertyId);
+    }
     _devicesService.removeListener(_onDeviceChanged);
     _deviceControlStateService?.removeListener(_onControlStateChanged);
     super.dispose();
@@ -213,7 +225,11 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
         !controlState.isLocked(_device.id, channelId, prop.id)) {
       return null;
     }
-    final desired = controlState.getDesiredValue(_device.id, channelId, prop.id);
+    final desired = controlState.getDesiredValue(
+      _device.id,
+      channelId,
+      prop.id,
+    );
 
     return desired is T ? desired : null;
   }
@@ -245,11 +261,20 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
 
   double get _currentTemperature => _device.temperatureChannel.temperature;
 
-  /// The dial shows two thumbs: Auto with a heater and a cooler.
-  bool get _twoThumbs =>
+  bool get _autoWithBoth =>
       _currentMode == ThermostatMode.auto &&
       _device.heaterChannel != null &&
       _device.coolerChannel != null;
+
+  /// The dial shows two thumbs: Auto with a heater and a cooler, and the
+  /// heating target below the cooling one.
+  bool get _twoThumbs =>
+      _autoWithBoth && _setpoint(_Branch.heat) < _setpoint(_Branch.cool);
+
+  /// Auto with the heating target at or above the cooling one (both set
+  /// apart before Auto). The dial sets heating alone until they are apart,
+  /// and never shows a target the device does not hold.
+  bool get _crossed => _autoWithBoth && !_twoThumbs;
 
   /// The branch a one-thumb dial sets.
   _Branch get _branch =>
@@ -425,9 +450,12 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     );
     setState(() {});
 
-    _setpointDebounceTimer?.cancel();
-    _setpointDebounceTimer = Timer(_setpointDebounceDuration, () {
-      _isDragging = false;
+    _setpointTimers[branch]?.cancel();
+    _unsentSetpoints[branch] = (channelId, setpointProp.id);
+    _setpointTimers[branch] = Timer(_setpointDebounceDuration, () {
+      _setpointTimers.remove(branch);
+      _unsentSetpoints.remove(branch);
+      _isDragging = _setpointTimers.isNotEmpty;
       if (!mounted) return;
 
       switch (branch) {
@@ -473,25 +501,23 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   String _statusLabel(AppLocalizations localizations) {
     final mode = _currentMode;
     if (mode == ThermostatMode.off) return localizations.thermostat_mode_off;
-    if (_twoThumbs) {
-      if (_isHeating) {
-        return localizations.thermostat_state_heating_to(
-          _temperature(_setpoint(_Branch.heat)),
-        );
-      }
-      if (_isCooling) {
-        return localizations.thermostat_state_cooling_to(
-          _temperature(_setpoint(_Branch.cool)),
-        );
-      }
-
-      return localizations.thermostat_inside_range;
+    // The reported activity names its own target, also while a mode change
+    // is pending.
+    if (_isHeating) {
+      return localizations.thermostat_state_heating_to(
+        _temperature(_setpoint(_Branch.heat)),
+      );
     }
-    final target = _temperature(_setpoint(_branch));
-    if (_isCooling) return localizations.thermostat_state_cooling_to(target);
-    if (_isHeating) return localizations.thermostat_state_heating_to(target);
+    if (_isCooling) {
+      return localizations.thermostat_state_cooling_to(
+        _temperature(_setpoint(_Branch.cool)),
+      );
+    }
+    if (_twoThumbs) return localizations.thermostat_inside_range;
 
-    return localizations.thermostat_state_idle_at(target);
+    return localizations.thermostat_state_idle_at(
+      _temperature(_setpoint(_branch)),
+    );
   }
 
   /// The arc's colour (design canvas): heating, cooling, idle (ok) or off.
@@ -712,12 +738,23 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           )
         : null;
 
+    final crossed = _crossed
+        ? ThermostatNote(
+            key: const ValueKey('thermostat-note'),
+            text: localizations.thermostat_note_crossed,
+            tone: ThermostatNoteTone.warning,
+            sizeClass: sizeClass,
+          )
+        : null;
+
     return ThermostatLayout(
       sizeClass: sizeClass,
       square: square && showHeader,
       dial: (size) => _buildDial(localizations, size, sizeClass, controlState),
       panel: details,
+      status: crossed ?? status,
       controls: [
+        ?crossed,
         ThermostatModeRow<ThermostatMode>(
           key: const ValueKey('thermostat-modes'),
           modes: [
@@ -796,30 +833,35 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           .toDouble();
     }
 
-    return CircularControlDial(
-      key: const ValueKey('thermostat-dial'),
-      value: dial.value,
-      secondValue: second,
-      currentValue: UnitConverter.convertTemperature(
-        _currentTemperature,
-        tempUnit,
+    // A new dial when the thumbs change branch: an edit still waiting is
+    // dropped, never sent to the other target.
+    return KeyedSubtree(
+      key: ValueKey(('thermostat-dial-branch', first, two)),
+      child: CircularControlDial(
+        key: const ValueKey('thermostat-dial'),
+        value: dial.value,
+        secondValue: second,
+        currentValue: UnitConverter.convertTemperature(
+          _currentTemperature,
+          tempUnit,
+        ),
+        minValue: dial.min,
+        maxValue: dial.max,
+        step: dial.step,
+        size: size,
+        accentType: _dialAccent,
+        isActive: !off,
+        enabled: !off && widget._device.isOnline,
+        modeLabel: _doing(localizations),
+        displayFormat: DialDisplayFormat.temperature,
+        temperatureUnitSymbol: UnitConverter.temperatureSymbol(tempUnit),
+        state: controlState,
+        sizeClass: sizeClass,
+        onChanged: (v) => _onSetpointChanged(first, v, tempUnit),
+        onSecondChanged: two
+            ? (v) => _onSetpointChanged(_Branch.cool, v, tempUnit)
+            : null,
       ),
-      minValue: dial.min,
-      maxValue: dial.max,
-      step: dial.step,
-      size: size,
-      accentType: _dialAccent,
-      isActive: !off,
-      enabled: !off && widget._device.isOnline,
-      modeLabel: _doing(localizations),
-      displayFormat: DialDisplayFormat.temperature,
-      temperatureUnitSymbol: UnitConverter.temperatureSymbol(tempUnit),
-      state: controlState,
-      sizeClass: sizeClass,
-      onChanged: (v) => _onSetpointChanged(first, v, tempUnit),
-      onSecondChanged: two
-          ? (v) => _onSetpointChanged(_Branch.cool, v, tempUnit)
-          : null,
     );
   }
 
@@ -851,8 +893,11 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     final energyChannel = _device.electricalEnergyChannel;
     final powerChannel = _device.electricalPowerChannel;
 
-    String reading(double value, DevicesModuleChannelCategory category,
-        {DisplayUnits? units}) {
+    String reading(
+      double value,
+      DevicesModuleChannelCategory category, {
+      DisplayUnits? units,
+    }) {
       final unit = SensorUtils.unitForCategory(category, displayUnits: units);
       final number = SensorUtils.formatNumericValue(
         value,
@@ -865,7 +910,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
 
     final target = _currentMode == ThermostatMode.off
         ? localizations.thermostat_mode_off
-        : _twoThumbs
+        : _autoWithBoth
         ? '${_temperature(_setpoint(_Branch.heat))} – ${_temperature(_setpoint(_Branch.cool))}'
         : _temperature(_setpoint(_branch));
 
