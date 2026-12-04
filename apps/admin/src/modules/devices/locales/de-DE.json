@@ -1044,7 +1044,8 @@
 			"status": "Status",
 			"category": "Kategorie",
 			"change": "Aktion",
-			"error": "Fehler"
+			"error": "Fehler",
+			"options": "Optionen"
 		},
 		"totals": {
 			"found": "Gefunden: {count}",

@@ -9,7 +9,7 @@ import type { SizeClass } from '../../../../common/composables/types';
 import { DevicesModuleDeviceCategory } from '../../../../openapi.constants';
 
 import DeviceWizardConfirmStep from './device-wizard-confirm-step.vue';
-import type { IWizardRow } from './device-wizard.types';
+import type { IWizardRow, IWizardRowOption } from './device-wizard.types';
 
 const sizeClass = ref<SizeClass>('dt');
 
@@ -47,6 +47,21 @@ const row = (overrides: Partial<IWizardRow> = {}): IWizardRow => ({
 	...overrides,
 });
 
+const streamOptions: IWizardRowOption[] = [
+	{ kind: 'switch', key: 'streamEnabled', label: 'Stream', default: true, offHint: 'Snapshots only' },
+	{
+		kind: 'select',
+		key: 'streamQuality',
+		label: 'Quality',
+		default: 'medium',
+		choices: [
+			{ value: 'low', label: 'Low' },
+			{ value: 'medium', label: 'Medium' },
+		],
+		visibleWhen: { key: 'streamEnabled', equals: true },
+	},
+];
+
 const mountStep = (rows: IWizardRow[] = [row()], props: Record<string, unknown> = {}) =>
 	mount(DeviceWizardConfirmStep, {
 		props: {
@@ -55,6 +70,7 @@ const mountStep = (rows: IWizardRow[] = [row()], props: Record<string, unknown> 
 			categoryByKey: Object.fromEntries(rows.map((item) => [item.key, item.suggestedCategory])),
 			identifierLabel: 'Hostname',
 			confirmationMode: 'editable',
+			optionsByKey: Object.fromEntries(rows.map((item) => [item.key, Object.fromEntries((item.options ?? []).map((o) => [o.key, o.default]))])),
 			...props,
 		},
 	});
@@ -124,5 +140,55 @@ describe('DeviceWizardConfirmStep', () => {
 		expect(wrapper.findComponent(ElSelect).exists()).toBe(false);
 		expect(wrapper.text()).toContain('Living room switch');
 		expect(wrapper.text()).toContain('Lighting');
+	});
+
+	it('renders no options column when no selected row has options', async () => {
+		const wrapper = mountStep();
+		await flushPromises();
+
+		expect(wrapper.find('thead').text()).not.toContain('devicesModule.wizard.columns.options');
+		expect(wrapper.find('[data-test-id="wizard-confirm-table"]').attributes('style')).toContain('min-width: 720px');
+	});
+
+	it.each<SizeClass>(['dt', 'tp'])('renders a row switch and its dependent select on %s', async (size) => {
+		sizeClass.value = size;
+
+		const wrapper = mountStep([row({ options: streamOptions })]);
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="wizard-row-option-streamEnabled"]').exists()).toBe(true);
+		expect(wrapper.find('[data-test-id="wizard-row-option-streamQuality"]').exists()).toBe(true);
+
+		if (size === 'dt') {
+			expect(wrapper.find('thead').text()).toContain('devicesModule.wizard.columns.options');
+			expect(wrapper.find('[data-test-id="wizard-confirm-table"]').attributes('style')).toContain('min-width: 960px');
+		}
+	});
+
+	it('hides the dependent select and shows the off hint while the switch is off', async () => {
+		const wrapper = mountStep([row({ options: streamOptions })], {
+			optionsByKey: { 'shelly-1.local': { streamEnabled: false, streamQuality: 'medium' } },
+		});
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="wizard-row-option-streamQuality"]').exists()).toBe(false);
+		expect(wrapper.get('[data-test-id="wizard-row-option-hint"]').text()).toBe('Snapshots only');
+	});
+
+	it('emits update-option with the row key, option key and value', async () => {
+		const wrapper = mountStep([row({ key: 'cam', identifier: 'cam', options: streamOptions })]);
+		await flushPromises();
+
+		await wrapper.get('[data-test-id="wizard-row-option-streamEnabled"] input').setValue(false);
+
+		expect(wrapper.emitted('update-option')?.[0]).toEqual(['cam', 'streamEnabled', false]);
+	});
+
+	it('keeps options editable in selection-only mode', async () => {
+		const wrapper = mountStep([row({ options: streamOptions })], { confirmationMode: 'selection-only' });
+		await flushPromises();
+
+		expect(wrapper.get('[data-test-id="wizard-row-option-streamEnabled"] input').attributes('disabled')).toBeUndefined();
+		expect(wrapper.find('input[placeholder="devicesModule.fields.devices.name.placeholder"]').exists()).toBe(false);
 	});
 });

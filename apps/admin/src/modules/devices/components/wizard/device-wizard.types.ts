@@ -22,6 +22,32 @@ export interface IWizardColumn {
 	sortable?: boolean;
 }
 
+export type IWizardOptionValue = string | boolean;
+
+interface IWizardRowOptionBase {
+	/** Unique within the row, e.g. 'streamEnabled'. */
+	key: string;
+	/** Already translated by the adapter. */
+	label: string;
+	/** Rendered only while the row's option `key` currently equals `equals`. */
+	visibleWhen?: { key: string; equals: IWizardOptionValue };
+}
+
+export interface IWizardSwitchOption extends IWizardRowOptionBase {
+	kind: 'switch';
+	default: boolean;
+	/** Shown under the switch while it is off. */
+	offHint?: string;
+}
+
+export interface IWizardSelectOption extends IWizardRowOptionBase {
+	kind: 'select';
+	default: string;
+	choices: { value: string; label: string }[];
+}
+
+export type IWizardRowOption = IWizardSwitchOption | IWizardSelectOption;
+
 export interface IWizardRow {
 	/** Stable identity — hostname for Shelly, ieeeAddress for Zigbee2MQTT. */
 	key: string;
@@ -40,6 +66,8 @@ export interface IWizardRow {
 	suggestedCategory: DevicesModuleDeviceCategory | null;
 	categoryOptions: { value: DevicesModuleDeviceCategory; label: string }[];
 	cells?: Record<string, IWizardCell>;
+	/** Adapter-specific choices edited on the confirm step, next to the name and category. */
+	options?: IWizardRowOption[];
 }
 
 export interface IWizardBannerControl {
@@ -98,6 +126,8 @@ export interface IWizardAdoptSelection {
 	key: string;
 	name: string;
 	category: DevicesModuleDeviceCategory;
+	/** Visible options only; absent when the row has none. */
+	options?: Record<string, IWizardOptionValue>;
 }
 
 export interface IWizardResult {

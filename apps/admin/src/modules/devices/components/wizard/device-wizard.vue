@@ -27,10 +27,12 @@
 		:rows="selectedConfirmationRows"
 		:name-by-key="nameByKey"
 		:category-by-key="categoryByKey"
+		:options-by-key="optionsByKey"
 		:identifier-label="adapter.identifierLabel"
 		:confirmation-mode="adapter.confirmationMode ?? 'editable'"
 		@update-name="onUpdateName"
 		@update-category="onUpdateCategory"
+		@update-option="onUpdateOption"
 	/>
 	<device-wizard-results-step
 		v-else
@@ -59,7 +61,7 @@ import { useDeviceWizardFlow } from './device-wizard-flow';
 import DeviceWizardResultsStep from './device-wizard-results-step.vue';
 import DeviceWizardSelectStep from './device-wizard-select-step.vue';
 import { buildWizardActions } from './device-wizard.actions';
-import type { IDeviceWizardProps, IWizardAction, IWizardActionControl, IWizardResult, IWizardRow } from './device-wizard.types';
+import type { IDeviceWizardProps, IWizardAction, IWizardActionControl, IWizardOptionValue, IWizardResult, IWizardRow } from './device-wizard.types';
 import { useWizardValidation } from './use-wizard-validation';
 
 defineOptions({
@@ -87,9 +89,8 @@ const selectedConfirmationRows = computed(() => confirmationRows.value.filter((r
 // After a retry the results combine both rounds: the retried devices with their new outcome, the rest as they were
 const mergedResults = ref<IWizardResult[] | null>(null);
 const shownResults = computed<IWizardResult[]>(() => mergedResults.value ?? adapter.results.value);
-const { activeStep, activeStepIndex, selected, nameByKey, categoryByKey, adoptableRows, reconcile, reset, buildSelection } = useDeviceWizardState(
-	adapter.rows
-);
+const { activeStep, activeStepIndex, selected, nameByKey, categoryByKey, optionsByKey, adoptableRows, reconcile, reset, buildSelection } =
+	useDeviceWizardState(adapter.rows);
 const validation = useWizardValidation(activeStep, () => {
 	const errors: Record<string, string | undefined> = {};
 	for (const row of selectedConfirmationRows.value) {
@@ -323,6 +324,13 @@ const onUpdateName = (key: string, value: string): void => {
 const onUpdateCategory = (key: string, value: DevicesModuleDeviceCategory | null): void => {
 	if (categoryByKey[key] !== value) draftEdited.value = true;
 	categoryByKey[key] = value;
+};
+
+const onUpdateOption = (key: string, optionKey: string, value: IWizardOptionValue): void => {
+	const values = (optionsByKey[key] ??= {});
+
+	if (values[optionKey] !== value) draftEdited.value = true;
+	values[optionKey] = value;
 };
 useDeviceWizardFlow(
 	computed(() => ({

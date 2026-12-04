@@ -291,3 +291,75 @@ describe('useDeviceWizardState — derived state', () => {
 		expect(state.activeStepIndex.value).toBe(3);
 	});
 });
+
+describe('useDeviceWizardState — row options', () => {
+	const camera = (): IWizardRow =>
+		row({
+			key: 'cam',
+			identifier: 'cam',
+			options: [
+				{ kind: 'switch', key: 'streamEnabled', label: 'Stream', default: true },
+				{
+					kind: 'select',
+					key: 'streamQuality',
+					label: 'Quality',
+					default: 'medium',
+					choices: [{ value: 'medium', label: 'Medium' }],
+					visibleWhen: { key: 'streamEnabled', equals: true },
+				},
+			],
+		});
+
+	it('fills option defaults on reconcile without overwriting a choice', () => {
+		const state = useDeviceWizardState();
+
+		state.reconcile([camera()]);
+		state.optionsByKey.cam.streamQuality = 'high';
+		state.reconcile([camera()]);
+
+		expect(state.optionsByKey.cam).toEqual({ streamEnabled: true, streamQuality: 'high' });
+	});
+
+	it('fills defaults for options that arrive on a later reconcile', () => {
+		const state = useDeviceWizardState();
+
+		state.reconcile([row({ key: 'cam', identifier: 'cam' })]);
+		expect(state.optionsByKey.cam).toBeUndefined();
+
+		state.reconcile([camera()]);
+
+		expect(state.optionsByKey.cam).toEqual({ streamEnabled: true, streamQuality: 'medium' });
+	});
+
+	it('builds the selection with visible option values only', () => {
+		const rows = ref<IWizardRow[]>([camera()]);
+		const state = useDeviceWizardState(rows);
+
+		state.reconcile(rows.value);
+		state.optionsByKey.cam = { streamEnabled: false, streamQuality: 'high' };
+
+		expect(state.buildSelection()[0].options).toEqual({ streamEnabled: false });
+
+		state.optionsByKey.cam.streamEnabled = true;
+
+		expect(state.buildSelection()[0].options).toEqual({ streamEnabled: true, streamQuality: 'high' });
+	});
+
+	it('omits options for rows that declare none', () => {
+		const rows = ref<IWizardRow[]>([row()]);
+		const state = useDeviceWizardState(rows);
+
+		state.reconcile(rows.value);
+
+		expect(state.buildSelection()[0]).toEqual({ key: 'shelly-1.local', name: 'Living room switch', category: DevicesModuleDeviceCategory.lighting });
+	});
+
+	it('clears option values on reset', () => {
+		const state = useDeviceWizardState();
+
+		state.reconcile([camera()]);
+		state.reset();
+
+		expect(state.optionsByKey).toEqual({});
+	});
+});
