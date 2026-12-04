@@ -290,7 +290,8 @@
 			"consoleUnavailable": "Konsola UniFi Protect nie jest połączona. Sprawdź ustawienia wtyczki.",
 			"timeout": "UniFi Protect nie odpowiedział na czas.",
 			"adoption": "Nie udało się dodać wybranych urządzeń.",
-			"adoptionTimeout": "Brak odpowiedzi na czas. Urządzenie mogło zostać dodane; Ponów sprawdzi to jeszcze raz."
+			"adoptionTimeout": "Brak odpowiedzi na czas. Urządzenie mogło zostać dodane; Ponów sprawdzi to jeszcze raz.",
+			"adoptionUnknown": "Odpowiedź została utracona. Urządzenie mogło już zostać dodane; Ponów sprawdzi to ponownie."
 		},
 		"actions": {
 			"refresh": "Skanuj ponownie",

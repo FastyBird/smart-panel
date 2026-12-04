@@ -290,7 +290,8 @@
 			"consoleUnavailable": "The UniFi Protect console is not connected. Check the plugin settings.",
 			"timeout": "UniFi Protect did not answer in time.",
 			"adoption": "The selected devices could not be adopted.",
-			"adoptionTimeout": "No answer in time. The device may have been added; Retry checks it again."
+			"adoptionTimeout": "No answer in time. The device may have been added; Retry checks it again.",
+			"adoptionUnknown": "The answer was lost. The device may have been added; Retry checks it again."
 		},
 		"actions": {
 			"refresh": "Scan again",

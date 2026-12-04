@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PROTECT_PREVIEW_CONCURRENCY } from '../devices-unifi-protect.constants';
-import { ProtectApiException, ProtectTimeoutException } from '../devices-unifi-protect.exceptions';
+import { ProtectApiException, ProtectTimeoutException, ProtectValidationException } from '../devices-unifi-protect.exceptions';
 import type { IProtectAdoptionResult, IProtectInventoryDevice, IProtectMappingPreview } from '../store/protect.types';
 
 import { useDevicesWizard } from './useDevicesWizard';
@@ -268,14 +268,39 @@ describe('Protect useDevicesWizard', () => {
 		expect(retry.map((result) => [result.key, result.status])).toEqual([['d10', 'created']]);
 	});
 
-	it('rejects so the shell keeps Confirm when the first request fails outright', async () => {
-		inventory.adoptBatch.mockRejectedValue(new ProtectApiException('bad', 500));
+	it.each([
+		['a network error', () => new TypeError('Failed to fetch')],
+		['an unparseable response', () => new ProtectValidationException('bad body')],
+		['a 500 response', () => new ProtectApiException('boom', 500)],
+		['a 502 response', () => new ProtectApiException('gateway', 502)],
+	])('resolves with every device failed as outcome unknown after %s on the first chunk', async (_label, makeError) => {
+		setInventory([device('a'), device('b')]);
+		inventory.adoptBatch.mockRejectedValue(makeError());
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		const results = await adapter.adopt(selectionOf(['a', 'b']));
+
+		expect(results.map((result) => [result.key, result.status, result.error])).toEqual([
+			['a', 'failed', `${P}wizard.errors.adoptionUnknown`],
+			['b', 'failed', `${P}wizard.errors.adoptionUnknown`],
+		]);
+		expect(flashMessage.error).toHaveBeenCalledTimes(1);
+		expect(flashMessage.error).toHaveBeenCalledWith(`${P}wizard.errors.adoptionUnknown`);
+		expect(adapter.busy.value).toBe(false);
+	});
+
+	// Only a definite refusal before any adoption (4xx, or 503 when the console is not connected) may reject; the shell then keeps Confirm.
+	it.each([400, 404, 422, 499, 503])('rejects so the shell keeps Confirm when the request is refused with %i', async (code) => {
+		setInventory([device('a')]);
+		inventory.adoptBatch.mockRejectedValue(new ProtectApiException('refused', code));
 
 		const adapter = useDevicesWizard();
 		await adapter.start();
 
 		await expect(adapter.adopt(selectionOf(['a']))).rejects.toBeInstanceOf(ProtectApiException);
-		expect(flashMessage.error).toHaveBeenCalledWith(`${P}wizard.errors.adoption`);
+		expect(flashMessage.error).toHaveBeenCalledTimes(1);
 		expect(adapter.busy.value).toBe(false);
 	});
 

@@ -35,10 +35,7 @@
 				:class="props.layout === 'card' ? 'flex-col' : 'flex-col w-full'"
 				:data-test-id="`wizard-row-option-${option.key}`"
 			>
-				<span
-					v-if="props.layout === 'card'"
-					class="text-help"
-				>
+				<span class="text-help">
 					{{ option.label }}
 				</span>
 				<el-select

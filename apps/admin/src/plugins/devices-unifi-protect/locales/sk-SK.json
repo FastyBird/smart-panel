@@ -290,7 +290,8 @@
 			"consoleUnavailable": "Konzola UniFi Protect nie je pripojená. Skontrolujte nastavenia pluginu.",
 			"timeout": "UniFi Protect neodpovedal včas.",
 			"adoption": "Vybrané zariadenia sa nepodarilo pridať.",
-			"adoptionTimeout": "Odpoveď neprišla včas. Zariadenie mohlo byť pridané; Opakovať to znova skontroluje."
+			"adoptionTimeout": "Odpoveď neprišla včas. Zariadenie mohlo byť pridané; Opakovať to znova skontroluje.",
+			"adoptionUnknown": "Odpoveď sa stratila. Zariadenie už možno bolo pridané; Opakovať to znova overí."
 		},
 		"actions": {
 			"refresh": "Prehľadať znova",

@@ -224,14 +224,26 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		} catch (caught: unknown) {
 			if (controller.signal.aborted) return [];
 
-			const timedOut = caught instanceof ProtectTimeoutException;
-			const message = timedOut ? t(`${NS}wizard.errors.adoptionTimeout`) : protectRequestErrorMessage(t, caught, 'wizard.errors.adoption');
+			// Only a definite refusal before any adoption may reject so the shell keeps Confirm: a 4xx, or 503 (console not connected,
+			// which the backend refuses up front) with nothing answered yet. Every other failure after a chunk was sent (timeout,
+			// unparseable response, 5xx, network error) may have adopted devices already, so its outcome is unknown and is reported
+			// per device instead.
 			const received = [...inventory.adoptionResults];
+			const refused =
+				caught instanceof ProtectApiException && caught.code !== undefined && ((caught.code >= 400 && caught.code < 500) || caught.code === 503);
+
+			const mapped = protectRequestErrorMessage(t, caught, 'wizard.errors.adoption');
+
+			if (refused && received.length === 0) {
+				flashMessage.error(mapped);
+
+				throw caught;
+			}
+
+			// A refusal of a later chunk is definite for the unanswered devices, so its mapped message stays accurate.
+			const message = refused ? mapped : t(`${NS}wizard.errors.${caught instanceof ProtectTimeoutException ? 'adoptionTimeout' : 'adoptionUnknown'}`);
 
 			flashMessage.error(message);
-
-			// Nothing answered and not a deadline: let the shell keep Confirm so the user can retry the same selection.
-			if (received.length === 0 && !timedOut) throw caught;
 
 			results.value = toResults(received, message);
 

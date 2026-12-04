@@ -290,7 +290,8 @@
 			"consoleUnavailable": "Die UniFi-Protect-Konsole ist nicht verbunden. Prüfen Sie die Plugin-Einstellungen.",
 			"timeout": "UniFi Protect hat nicht rechtzeitig geantwortet.",
 			"adoption": "Die ausgewählten Geräte konnten nicht übernommen werden.",
-			"adoptionTimeout": "Keine Antwort in der vorgegebenen Zeit. Das Gerät wurde möglicherweise hinzugefügt; Erneut versuchen prüft das noch einmal."
+			"adoptionTimeout": "Keine Antwort in der vorgegebenen Zeit. Das Gerät wurde möglicherweise hinzugefügt; Erneut versuchen prüft das noch einmal.",
+			"adoptionUnknown": "Die Antwort ging verloren. Das Gerät wurde möglicherweise bereits hinzugefügt; Erneut versuchen prüft es noch einmal."
 		},
 		"actions": {
 			"refresh": "Erneut suchen",

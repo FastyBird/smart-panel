@@ -67,8 +67,8 @@ describe('DeviceWizardRowOptions', () => {
 		]);
 	});
 
-	it('labels the select on top in the card layout only', () => {
+	it('shows the select label in both the card and the table layout', () => {
 		expect(mountOptions({}, 'card').get('[data-test-id="wizard-row-option-streamQuality"]').text()).toContain('Quality');
-		expect(mountOptions({}, 'table').get('[data-test-id="wizard-row-option-streamQuality"]').text()).not.toContain('Quality');
+		expect(mountOptions({}, 'table').get('[data-test-id="wizard-row-option-streamQuality"]').text()).toContain('Quality');
 	});
 });
