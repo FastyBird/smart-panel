@@ -81,6 +81,10 @@ strict:
   - lib/core/services/connection_overlay_provider.dart
   - lib/modules/security/services/security_overlay_provider.dart
   - lib/modules/system/services/system_actions_overlay_provider.dart
+  # DR-14: the Security view and the Entry overview, with the alarm card and
+  # the lists they share.
+  - lib/modules/security/presentation/
+  - lib/plugins/spaces-synthetic-entry/
 
 # Generated code is never checked.
 exclude:

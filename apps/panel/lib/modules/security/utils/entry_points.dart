@@ -1,5 +1,6 @@
 import 'package:fastybird_smart_panel/modules/devices/export.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/contact.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/lock.dart';
 
 class EntryPointData {
 	final String deviceId;
@@ -8,12 +9,21 @@ class EntryPointData {
 	final bool? isOpen;
 	final bool isDoor;
 
+	/// The device reports to the gateway.
+	final bool isOnline;
+
+	/// The door's own lock is locked; null when it has no lock or the lock
+	/// reports no state.
+	final bool? isLocked;
+
 	const EntryPointData({
 		required this.deviceId,
 		required this.name,
 		this.room,
 		this.isOpen,
 		this.isDoor = true,
+		this.isOnline = true,
+		this.isLocked,
 	});
 }
 
@@ -57,7 +67,22 @@ EntryPointData? extractEntryPoint(DeviceView device) {
 		room: null, // Room name resolution would require SpacesService; using null for now
 		isOpen: isOpen,
 		isDoor: device.category == DevicesModuleDeviceCategory.door,
+		isOnline: device.isOnline,
+		isLocked: _lockedOf(device),
 	);
+}
+
+bool? _lockedOf(DeviceView device) {
+	final LockChannelView? lock = device.channels.whereType<LockChannelView>().firstOrNull;
+
+	if (lock == null) return null;
+
+	try {
+		return lock.locked;
+	} catch (_) {
+		// The lock reports no state yet.
+		return null;
+	}
 }
 
 /// Build a complete entry points summary from the devices service.

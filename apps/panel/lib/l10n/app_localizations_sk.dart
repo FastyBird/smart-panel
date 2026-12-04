@@ -2046,9 +2046,6 @@ class AppLocalizationsSk extends AppLocalizations {
   String get entry_locks => 'Zámky';
 
   @override
-  String get entry_alarm => 'Alarm';
-
-  @override
   String get entry_cameras => 'Kamery';
 
   @override
@@ -3622,102 +3619,7 @@ class AppLocalizationsSk extends AppLocalizations {
   String get security_tab_events => 'Udalosti';
 
   @override
-  String get security_header_recent_events => 'Nedávne udalosti';
-
-  @override
-  String get security_status_triggered => 'Spustené';
-
-  @override
-  String get security_status_warning => 'Varovanie';
-
-  @override
-  String get security_status_secure => 'Zabezpečené';
-
-  @override
-  String get security_armed_disarmed => 'Deaktivované';
-
-  @override
-  String get security_armed_home => 'Aktívne doma';
-
-  @override
-  String get security_armed_away => 'Aktívne preč';
-
-  @override
-  String get security_armed_night => 'Aktívne noc';
-
-  @override
-  String get security_armed_unknown => 'Neznámy';
-
-  @override
-  String get security_alarm_idle => 'Pokojový';
-
-  @override
-  String get security_alarm_pending => 'Čakajúci';
-
-  @override
-  String get security_alarm_triggered => 'Spustené';
-
-  @override
-  String get security_alarm_silenced => 'Stíšené';
-
-  @override
-  String get security_alarm_unknown => 'Neznámy';
-
-  @override
-  String security_entry_open_count(int count) {
-    return '$count otvorených';
-  }
-
-  @override
-  String get security_entry_all_secure => 'Všetko zabezpečené';
-
-  @override
-  String get security_entry_status_breach => 'Prienik';
-
-  @override
-  String get security_entry_status_open => 'Otvorené';
-
-  @override
-  String get security_entry_status_unknown => 'Neznámy';
-
-  @override
-  String get security_entry_status_closed => 'Zatvorené';
-
-  @override
-  String security_summary_all_clear(int count) {
-    return 'Všetko v poriadku · $count vstupných bodov zabezpečených';
-  }
-
-  @override
-  String security_summary_alerts(int count) {
-    return '$count upozornení';
-  }
-
-  @override
-  String get security_summary_alerts_label => 'Upozornenia';
-
-  @override
-  String security_summary_entry_points_open(int count) {
-    return '$count vstupných bodov otvorených';
-  }
-
-  @override
-  String get security_summary_open_label => 'Otvorené';
-
-  @override
-  String get security_no_active_alerts => 'Žiadne aktívne upozornenia';
-
-  @override
-  String get security_ack_all => 'Potvrdiť všetko';
-
-  @override
-  String get security_no_recent_events => 'Žiadne nedávne udalosti';
-
-  @override
   String get security_events_load_failed => 'Nepodarilo sa načítať udalosti';
-
-  @override
-  String get security_retry => 'Opakovať';
 
   @override
   String get security_alert_type_intrusion => 'Detekovaný prienik';
@@ -3793,9 +3695,6 @@ class AppLocalizationsSk extends AppLocalizations {
   String security_state_transition(String from, String to) {
     return '$from → $to';
   }
-
-  @override
-  String get security_state_unknown => 'neznámy';
 
   @override
   String get security_overlay_alarm_triggered => 'Alarm spustený';
@@ -3945,24 +3844,6 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get weather_tile_not_configured => 'Nie je nakonfigurované';
-
-  @override
-  String get entry_error_load_security_data =>
-      'Nepodarilo sa načítať bezpečnostné dáta';
-
-  @override
-  String get entry_locks_all_locked => 'Všetko zamknuté';
-
-  @override
-  String entry_locks_status_partial(int locked, int total) {
-    return '$locked/$total zamknutých';
-  }
-
-  @override
-  String get entry_alarm_armed => 'Aktívny';
-
-  @override
-  String get entry_alarm_disarmed => 'Neaktívny';
 
   @override
   String entry_cameras_status_active(int count) {
@@ -5476,4 +5357,134 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get suggestion_dismiss => 'Zavrieť';
+
+  @override
+  String get security_ring_alarm => 'Poplach';
+
+  @override
+  String get security_ring_entry_delay => 'Príchodové oneskorenie';
+
+  @override
+  String get security_ring_silenced => 'Poplach stíšený';
+
+  @override
+  String get security_ring_armed_home => 'Strážené doma';
+
+  @override
+  String get security_ring_armed_away => 'Strážené pri odchode';
+
+  @override
+  String get security_ring_armed_night => 'Strážené v noci';
+
+  @override
+  String get security_ring_disarmed => 'Nestrážené';
+
+  @override
+  String get security_ring_no_data => 'Bez údajov';
+
+  @override
+  String security_ring_points_open(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count vstupov je otvorených',
+      few: '$count vstupy sú otvorené',
+      one: '1 vstup je otvorený',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String security_ring_points_closed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Všetkých $count vstupov zatvorených',
+      few: 'Všetky $count vstupy zatvorené',
+      one: 'Vstup je zatvorený',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String security_tab_alerts_count(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Upozornenia, $count nových',
+      few: 'Upozornenia, $count nové',
+      one: 'Upozornenia, 1 nové',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get security_point_open => 'Otvorené';
+
+  @override
+  String get security_point_closed => 'Zatvorené';
+
+  @override
+  String get security_point_locked => 'Zamknuté';
+
+  @override
+  String get security_point_unlocked => 'Odomknuté';
+
+  @override
+  String get security_point_offline => 'Offline';
+
+  @override
+  String get security_point_no_data => 'Bez údajov';
+
+  @override
+  String get security_points_empty_title => 'Žiadne dvere ani okná';
+
+  @override
+  String get security_points_empty_message =>
+      'Vstupy sa zobrazia, keď priestor má snímače dverí alebo okien.';
+
+  @override
+  String get security_alerts_empty_title => 'Žiadne upozornenia';
+
+  @override
+  String get security_alerts_empty_message => 'Nič nevyžaduje pozornosť.';
+
+  @override
+  String get security_events_empty_title => 'Zatiaľ sa nič nestalo';
+
+  @override
+  String get security_events_empty_message =>
+      'Tu sa zobrazia zmeny stráženia, poplachy a upozornenia.';
+
+  @override
+  String get security_list_failed_title => 'Zoznam sa nenačítal';
+
+  @override
+  String get security_acknowledge => 'Potvrdiť';
+
+  @override
+  String get security_acknowledge_all => 'Potvrdiť všetky';
+
+  @override
+  String get security_acknowledged => 'Potvrdené';
+
+  @override
+  String security_acknowledge_alert(String alert) {
+    return 'Potvrdiť: $alert';
+  }
+
+  @override
+  String get security_events_refresh => 'Obnoviť udalosti';
+
+  @override
+  String get security_back_to_alarm => 'Späť na stav alarmu';
+
+  @override
+  String entry_locks_count(int locked, int total) {
+    return 'Zamknuté $locked z $total';
+  }
+
+  @override
+  String get entry_house_modes_not_set =>
+      'Režimy domu: nastavte v administrácii';
 }

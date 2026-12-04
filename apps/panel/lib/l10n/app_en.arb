@@ -2496,7 +2496,7 @@
   "@entry_mode_activated": {
     "description": "Success message when house mode is activated"
   },
-  "entry_house_modes": "House Modes",
+  "entry_house_modes": "House modes",
   "@entry_house_modes": {
     "description": "Title for house modes section in entry overview"
   },
@@ -2527,10 +2527,6 @@
   "entry_locks": "Locks",
   "@entry_locks": {
     "description": "Label for locks in security section"
-  },
-  "entry_alarm": "Alarm",
-  "@entry_alarm": {
-    "description": "Label for alarm in security section"
   },
   "entry_cameras": "Cameras",
   "@entry_cameras": {
@@ -4073,7 +4069,7 @@
   "@domain_security": {
     "description": "Title for security domain view in room navigation"
   },
-  "security_tab_entry_points": "Entry Points",
+  "security_tab_entry_points": "Entry points",
   "@security_tab_entry_points": {
     "description": "Tab label for the entry points section on the security screen"
   },
@@ -4085,145 +4081,9 @@
   "@security_tab_events": {
     "description": "Tab label for the events section on the security screen"
   },
-  "security_header_recent_events": "Recent Events",
-  "@security_header_recent_events": {
-    "description": "Header title for the recent events card on the security screen"
-  },
-  "security_status_triggered": "Triggered",
-  "@security_status_triggered": {
-    "description": "Status ring label when the alarm is in triggered/critical state"
-  },
-  "security_status_warning": "Warning",
-  "@security_status_warning": {
-    "description": "Status ring label when there are warning-level alerts"
-  },
-  "security_status_secure": "Secure",
-  "@security_status_secure": {
-    "description": "Status ring label when everything is secure"
-  },
-  "security_armed_disarmed": "Disarmed",
-  "@security_armed_disarmed": {
-    "description": "Armed state label when the system is disarmed"
-  },
-  "security_armed_home": "Armed Home",
-  "@security_armed_home": {
-    "description": "Armed state label when the system is armed in home mode"
-  },
-  "security_armed_away": "Armed Away",
-  "@security_armed_away": {
-    "description": "Armed state label when the system is armed in away mode"
-  },
-  "security_armed_night": "Armed Night",
-  "@security_armed_night": {
-    "description": "Armed state label when the system is armed in night mode"
-  },
-  "security_armed_unknown": "Unknown",
-  "@security_armed_unknown": {
-    "description": "Armed state label when the armed state is unknown"
-  },
-  "security_alarm_idle": "Idle",
-  "@security_alarm_idle": {
-    "description": "Alarm state label when the alarm is idle"
-  },
-  "security_alarm_pending": "Pending",
-  "@security_alarm_pending": {
-    "description": "Alarm state label when the alarm is pending"
-  },
-  "security_alarm_triggered": "Triggered",
-  "@security_alarm_triggered": {
-    "description": "Alarm state label when the alarm is triggered"
-  },
-  "security_alarm_silenced": "Silenced",
-  "@security_alarm_silenced": {
-    "description": "Alarm state label when the alarm is silenced"
-  },
-  "security_alarm_unknown": "Unknown",
-  "@security_alarm_unknown": {
-    "description": "Alarm state label when the alarm state is unknown"
-  },
-  "security_entry_open_count": "{count} Open",
-  "@security_entry_open_count": {
-    "description": "Badge label showing how many entry points are open",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "security_entry_all_secure": "All Secure",
-  "@security_entry_all_secure": {
-    "description": "Badge label when all entry points are secure"
-  },
-  "security_entry_status_breach": "Breach",
-  "@security_entry_status_breach": {
-    "description": "Entry point status when a breach is detected"
-  },
-  "security_entry_status_open": "Open",
-  "@security_entry_status_open": {
-    "description": "Entry point status when the entry point is open"
-  },
-  "security_entry_status_unknown": "Unknown",
-  "@security_entry_status_unknown": {
-    "description": "Entry point status when the state is unknown"
-  },
-  "security_entry_status_closed": "Closed",
-  "@security_entry_status_closed": {
-    "description": "Entry point status when the entry point is closed"
-  },
-  "security_summary_all_clear": "All clear · {count} entry points secured",
-  "@security_summary_all_clear": {
-    "description": "Status summary when there are no alerts and all entry points are secure",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "security_summary_alerts": "{count} alerts",
-  "@security_summary_alerts": {
-    "description": "Status summary part showing the number of active alerts",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "security_summary_alerts_label": "Alerts",
-  "@security_summary_alerts_label": {
-    "description": "Short label for the alerts summary pill"
-  },
-  "security_summary_entry_points_open": "{count} entry points open",
-  "@security_summary_entry_points_open": {
-    "description": "Status summary part showing the number of open entry points",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "security_summary_open_label": "Open",
-  "@security_summary_open_label": {
-    "description": "Short label for the open entry points summary pill"
-  },
-  "security_no_active_alerts": "No active alerts",
-  "@security_no_active_alerts": {
-    "description": "Message displayed when there are no active security alerts"
-  },
-  "security_ack_all": "Ack All",
-  "@security_ack_all": {
-    "description": "Button label to acknowledge all alerts"
-  },
-  "security_no_recent_events": "No recent events",
-  "@security_no_recent_events": {
-    "description": "Message displayed when there are no recent security events"
-  },
   "security_events_load_failed": "Failed to load events",
   "@security_events_load_failed": {
     "description": "Error message when security events fail to load"
-  },
-  "security_retry": "Retry",
-  "@security_retry": {
-    "description": "Button label to retry loading security events"
   },
   "security_alert_type_intrusion": "Intrusion detected",
   "@security_alert_type_intrusion": {
@@ -4347,10 +4207,6 @@
         "type": "String"
       }
     }
-  },
-  "security_state_unknown": "unknown",
-  "@security_state_unknown": {
-    "description": "Label for an unknown state in state transitions"
   },
   "security_overlay_alarm_triggered": "Alarm triggered",
   "@security_overlay_alarm_triggered": {
@@ -4531,34 +4387,6 @@
   "weather_tile_not_configured": "Not configured",
   "@weather_tile_not_configured": {
     "description": "Weather tile text when not configured"
-  },
-  "entry_error_load_security_data": "Failed to load security data",
-  "@entry_error_load_security_data": {
-    "description": "Error message when security data fails to load"
-  },
-  "entry_locks_all_locked": "All locked",
-  "@entry_locks_all_locked": {
-    "description": "Status when all locks are locked"
-  },
-  "entry_locks_status_partial": "{locked}/{total} locked",
-  "@entry_locks_status_partial": {
-    "description": "Status when some locks are locked",
-    "placeholders": {
-      "locked": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "entry_alarm_armed": "Armed",
-  "@entry_alarm_armed": {
-    "description": "Status when alarm is armed"
-  },
-  "entry_alarm_disarmed": "Disarmed",
-  "@entry_alarm_disarmed": {
-    "description": "Status when alarm is disarmed"
   },
   "entry_cameras_status_active": "{count} active",
   "@entry_cameras_status_active": {
@@ -5778,5 +5606,161 @@
   "suggestion_dismiss": "Dismiss",
   "@suggestion_dismiss": {
     "description": "Suggestion card action that dismisses the suggestion"
+  },
+  "security_ring_alarm": "Alarm",
+  "@security_ring_alarm": {
+    "description": "Alarm status ring: the alarm sounds"
+  },
+  "security_ring_entry_delay": "Entry delay",
+  "@security_ring_entry_delay": {
+    "description": "Alarm status ring: the entry delay runs"
+  },
+  "security_ring_silenced": "Alarm silenced",
+  "@security_ring_silenced": {
+    "description": "Alarm status ring: the alarm was silenced"
+  },
+  "security_ring_armed_home": "Armed home",
+  "@security_ring_armed_home": {
+    "description": "Alarm status ring: armed in home mode"
+  },
+  "security_ring_armed_away": "Armed away",
+  "@security_ring_armed_away": {
+    "description": "Alarm status ring: armed in away mode"
+  },
+  "security_ring_armed_night": "Armed night",
+  "@security_ring_armed_night": {
+    "description": "Alarm status ring: armed in night mode"
+  },
+  "security_ring_disarmed": "Disarmed",
+  "@security_ring_disarmed": {
+    "description": "Alarm status ring: disarmed"
+  },
+  "security_ring_no_data": "No data",
+  "@security_ring_no_data": {
+    "description": "Alarm status ring: the arming state is not known"
+  },
+  "security_ring_points_open": "{count, plural, =1{1 entry point is open} other{{count} entry points are open}}",
+  "@security_ring_points_open": {
+    "description": "Line under the alarm state: how many entry points are open",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "security_ring_points_closed": "{count, plural, =1{The entry point is closed} other{All {count} entry points closed}}",
+  "@security_ring_points_closed": {
+    "description": "Line under the alarm state: every entry point is closed",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "security_tab_alerts_count": "{count, plural, =1{Alerts, 1 new} other{Alerts, {count} new}}",
+  "@security_tab_alerts_count": {
+    "description": "Screen reader label of the Alerts tab with its count of new alerts",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "security_point_open": "Open",
+  "@security_point_open": {
+    "description": "Entry point status: open"
+  },
+  "security_point_closed": "Closed",
+  "@security_point_closed": {
+    "description": "Entry point status: closed"
+  },
+  "security_point_locked": "Locked",
+  "@security_point_locked": {
+    "description": "Entry point or lock status: locked"
+  },
+  "security_point_unlocked": "Unlocked",
+  "@security_point_unlocked": {
+    "description": "Lock status: unlocked"
+  },
+  "security_point_offline": "Offline",
+  "@security_point_offline": {
+    "description": "Entry point or lock status: the device does not report"
+  },
+  "security_point_no_data": "No data",
+  "@security_point_no_data": {
+    "description": "Entry point status: the contact sends no reading yet"
+  },
+  "security_points_empty_title": "No doors or windows here",
+  "@security_points_empty_title": {
+    "description": "Entry points list empty: title"
+  },
+  "security_points_empty_message": "Entry points appear when this space has door or window sensors.",
+  "@security_points_empty_message": {
+    "description": "Entry points list empty: line"
+  },
+  "security_alerts_empty_title": "No alerts",
+  "@security_alerts_empty_title": {
+    "description": "Alerts list empty: title"
+  },
+  "security_alerts_empty_message": "Nothing needs your attention.",
+  "@security_alerts_empty_message": {
+    "description": "Alerts list empty: line"
+  },
+  "security_events_empty_title": "Nothing has happened yet",
+  "@security_events_empty_title": {
+    "description": "Events list empty: title"
+  },
+  "security_events_empty_message": "Arming changes, alarms and alerts are listed here.",
+  "@security_events_empty_message": {
+    "description": "Events list empty: line"
+  },
+  "security_list_failed_title": "This list did not load",
+  "@security_list_failed_title": {
+    "description": "A security list did not load: title"
+  },
+  "security_acknowledge": "Acknowledge",
+  "@security_acknowledge": {
+    "description": "Button that acknowledges one alert"
+  },
+  "security_acknowledge_all": "Acknowledge all",
+  "@security_acknowledge_all": {
+    "description": "Button that acknowledges every alert"
+  },
+  "security_acknowledged": "Acknowledged",
+  "@security_acknowledged": {
+    "description": "An alert that was acknowledged"
+  },
+  "security_acknowledge_alert": "Acknowledge {alert}",
+  "@security_acknowledge_alert": {
+    "description": "Screen reader label of the button that acknowledges one alert",
+    "placeholders": {
+      "alert": {
+        "type": "String"
+      }
+    }
+  },
+  "security_events_refresh": "Refresh events",
+  "@security_events_refresh": {
+    "description": "Screen reader label of the header button that reloads events"
+  },
+  "security_back_to_alarm": "Back to the alarm status",
+  "@security_back_to_alarm": {
+    "description": "Screen reader label of the square header button that shows the alarm card again"
+  },
+  "entry_locks_count": "{locked} of {total} locked",
+  "@entry_locks_count": {
+    "description": "Entry header badge: how many locks are locked",
+    "placeholders": {
+      "locked": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "entry_house_modes_not_set": "House modes: set up in admin",
+  "@entry_house_modes_not_set": {
+    "description": "Entry header badge: no house mode scenes exist"
   }
 }

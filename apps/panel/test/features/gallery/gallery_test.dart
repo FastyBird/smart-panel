@@ -75,19 +75,19 @@ void main() {
     expect(appRoutes.containsKey(AppRouteNames.gallery), kDebugMode);
   });
 
-  test('has one section per component task, DR-5 to DR-10, and the overlays of DR-13', () {
+  test('has one section per component task, DR-5 to DR-10, the overlays of DR-13 and the security parts of DR-14', () {
     expect(
       gallerySections.map((section) => section.task),
-      ['DR-5', 'DR-6', 'DR-7', 'DR-8', 'DR-9', 'DR-10', 'DR-13'],
+      ['DR-5', 'DR-6', 'DR-7', 'DR-8', 'DR-9', 'DR-10', 'DR-13', 'DR-14'],
     );
     expect(
       gallerySections.map((section) => section.issue),
-      [1715, 1716, 1717, 1718, 1719, 1720, 1723],
+      [1715, 1716, 1717, 1718, 1719, 1720, 1723, 1724],
     );
     // Sections fill as their tasks land.
     expect(
       gallerySections.where((section) => section.entries.isNotEmpty).map((section) => section.task),
-      ['DR-5', 'DR-6', 'DR-7', 'DR-8', 'DR-9', 'DR-10', 'DR-13'],
+      ['DR-5', 'DR-6', 'DR-7', 'DR-8', 'DR-9', 'DR-10', 'DR-13', 'DR-14'],
     );
   });
 
@@ -121,7 +121,7 @@ void main() {
     }
   });
 
-  for (final id in ['controls', 'lists', 'states', 'navigation']) {
+  for (final id in ['controls', 'lists', 'states', 'navigation', 'security']) {
   testWidgets('the $id entries fit the Compact portrait and square canvases', (tester) async {
     await _pump(tester);
     await _tap(tester, 'gallery-section-$id');

@@ -2069,9 +2069,6 @@ class AppLocalizationsPl extends AppLocalizations {
   String get entry_locks => 'Zamki';
 
   @override
-  String get entry_alarm => 'Alarm';
-
-  @override
   String get entry_cameras => 'Kamery';
 
   @override
@@ -3650,102 +3647,7 @@ class AppLocalizationsPl extends AppLocalizations {
   String get security_tab_events => 'Zdarzenia';
 
   @override
-  String get security_header_recent_events => 'Ostatnie zdarzenia';
-
-  @override
-  String get security_status_triggered => 'Wyzwolony';
-
-  @override
-  String get security_status_warning => 'Ostrzeżenie';
-
-  @override
-  String get security_status_secure => 'Zabezpieczony';
-
-  @override
-  String get security_armed_disarmed => 'Rozbrojony';
-
-  @override
-  String get security_armed_home => 'Uzbrojony dom';
-
-  @override
-  String get security_armed_away => 'Uzbrojony poza domem';
-
-  @override
-  String get security_armed_night => 'Uzbrojony noc';
-
-  @override
-  String get security_armed_unknown => 'Nieznany';
-
-  @override
-  String get security_alarm_idle => 'Bezczynny';
-
-  @override
-  String get security_alarm_pending => 'Oczekujący';
-
-  @override
-  String get security_alarm_triggered => 'Wyzwolony';
-
-  @override
-  String get security_alarm_silenced => 'Wyciszony';
-
-  @override
-  String get security_alarm_unknown => 'Nieznany';
-
-  @override
-  String security_entry_open_count(int count) {
-    return '$count otwartych';
-  }
-
-  @override
-  String get security_entry_all_secure => 'Wszystko zabezpieczone';
-
-  @override
-  String get security_entry_status_breach => 'Włamanie';
-
-  @override
-  String get security_entry_status_open => 'Otwarte';
-
-  @override
-  String get security_entry_status_unknown => 'Nieznany';
-
-  @override
-  String get security_entry_status_closed => 'Zamknięte';
-
-  @override
-  String security_summary_all_clear(int count) {
-    return 'Wszystko w porządku · $count punktów wejścia zabezpieczonych';
-  }
-
-  @override
-  String security_summary_alerts(int count) {
-    return '$count alertów';
-  }
-
-  @override
-  String get security_summary_alerts_label => 'Alerty';
-
-  @override
-  String security_summary_entry_points_open(int count) {
-    return '$count punktów wejścia otwartych';
-  }
-
-  @override
-  String get security_summary_open_label => 'Otwarte';
-
-  @override
-  String get security_no_active_alerts => 'Brak aktywnych alertów';
-
-  @override
-  String get security_ack_all => 'Potwierdź wszystkie';
-
-  @override
-  String get security_no_recent_events => 'Brak ostatnich zdarzeń';
-
-  @override
   String get security_events_load_failed => 'Nie udało się załadować zdarzeń';
-
-  @override
-  String get security_retry => 'Ponów';
 
   @override
   String get security_alert_type_intrusion => 'Wykryto włamanie';
@@ -3821,9 +3723,6 @@ class AppLocalizationsPl extends AppLocalizations {
   String security_state_transition(String from, String to) {
     return '$from → $to';
   }
-
-  @override
-  String get security_state_unknown => 'nieznany';
 
   @override
   String get security_overlay_alarm_triggered => 'Alarm wyzwolony';
@@ -3975,24 +3874,6 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get weather_tile_not_configured => 'Nie skonfigurowano';
-
-  @override
-  String get entry_error_load_security_data =>
-      'Nie udało się załadować danych bezpieczeństwa';
-
-  @override
-  String get entry_locks_all_locked => 'Wszystko zamknięte';
-
-  @override
-  String entry_locks_status_partial(int locked, int total) {
-    return '$locked/$total zamkniętych';
-  }
-
-  @override
-  String get entry_alarm_armed => 'Uzbrojony';
-
-  @override
-  String get entry_alarm_disarmed => 'Rozbrojony';
 
   @override
   String entry_cameras_status_active(int count) {
@@ -5521,4 +5402,134 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get suggestion_dismiss => 'Odrzuć';
+
+  @override
+  String get security_ring_alarm => 'Alarm';
+
+  @override
+  String get security_ring_entry_delay => 'Opóźnienie wejścia';
+
+  @override
+  String get security_ring_silenced => 'Alarm wyciszony';
+
+  @override
+  String get security_ring_armed_home => 'Uzbrojony w domu';
+
+  @override
+  String get security_ring_armed_away => 'Uzbrojony poza domem';
+
+  @override
+  String get security_ring_armed_night => 'Uzbrojony na noc';
+
+  @override
+  String get security_ring_disarmed => 'Rozbrojony';
+
+  @override
+  String get security_ring_no_data => 'Brak danych';
+
+  @override
+  String security_ring_points_open(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count wejść jest otwartych',
+      few: '$count wejścia są otwarte',
+      one: '1 wejście jest otwarte',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String security_ring_points_closed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Wszystkie $count wejść zamkniętych',
+      few: 'Wszystkie $count wejścia zamknięte',
+      one: 'Wejście jest zamknięte',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String security_tab_alerts_count(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Alerty, $count nowych',
+      few: 'Alerty, $count nowe',
+      one: 'Alerty, 1 nowy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get security_point_open => 'Otwarte';
+
+  @override
+  String get security_point_closed => 'Zamknięte';
+
+  @override
+  String get security_point_locked => 'Zablokowane';
+
+  @override
+  String get security_point_unlocked => 'Odblokowane';
+
+  @override
+  String get security_point_offline => 'Offline';
+
+  @override
+  String get security_point_no_data => 'Brak danych';
+
+  @override
+  String get security_points_empty_title => 'Brak drzwi i okien';
+
+  @override
+  String get security_points_empty_message =>
+      'Wejścia pojawią się, gdy ta przestrzeń ma czujniki drzwi lub okien.';
+
+  @override
+  String get security_alerts_empty_title => 'Brak alertów';
+
+  @override
+  String get security_alerts_empty_message => 'Nic nie wymaga uwagi.';
+
+  @override
+  String get security_events_empty_title => 'Jeszcze nic się nie wydarzyło';
+
+  @override
+  String get security_events_empty_message =>
+      'Tu pojawią się zmiany uzbrojenia, alarmy i alerty.';
+
+  @override
+  String get security_list_failed_title => 'Lista się nie wczytała';
+
+  @override
+  String get security_acknowledge => 'Potwierdź';
+
+  @override
+  String get security_acknowledge_all => 'Potwierdź wszystkie';
+
+  @override
+  String get security_acknowledged => 'Potwierdzony';
+
+  @override
+  String security_acknowledge_alert(String alert) {
+    return 'Potwierdź: $alert';
+  }
+
+  @override
+  String get security_events_refresh => 'Odśwież zdarzenia';
+
+  @override
+  String get security_back_to_alarm => 'Wróć do stanu alarmu';
+
+  @override
+  String entry_locks_count(int locked, int total) {
+    return 'Zamknięte $locked z $total';
+  }
+
+  @override
+  String get entry_house_modes_not_set =>
+      'Tryby domu: skonfiguruj w panelu administracyjnym';
 }
