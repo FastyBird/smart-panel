@@ -651,9 +651,9 @@ describe('UniFi Protect adoption (e2e)', () => {
 		expect((await adoptOne({ device_id: SENSOR, model_key: 'sensor' })).status).toBe('skipped');
 		expect(await roomOf(adopted.get(SENSOR))).toBe(room.id);
 
-		const moved = await adoptOne({ device_id: SENSOR, model_key: 'sensor', space_id: room.id });
+		const same = await adoptOne({ device_id: SENSOR, model_key: 'sensor', space_id: room.id });
 
-		expect(moved.status).toBe('skipped');
+		expect(same.status).toBe('skipped');
 	});
 
 	it.each([

@@ -16,6 +16,13 @@ describe('Protect adoption DTO', () => {
 		expect(await validate(withSpace)).toEqual([]);
 	});
 
+	it('treats a null space_id as omitted', async () => {
+		const withNull = build({ space_id: null });
+
+		expect(withNull.spaceId).toBeUndefined();
+		expect(await validate(withNull)).toEqual([]);
+	});
+
 	it('rejects a space_id that is not a uuid with the space_id field message', async () => {
 		const errors = await validate(build({ space_id: 'not-a-uuid' }));
 

@@ -1453,6 +1453,10 @@ export class DevicesService {
 	 * @throws DevicesValidationException if space is not a room
 	 */
 	async validateRoomAssignment(roomId: string): Promise<void> {
+		if (typeof roomId !== 'string' || roomId === '') {
+			throw new DevicesValidationException('A room id is required to assign a device to a room.');
+		}
+
 		this.logger.debug(`Validating room assignment for roomId=${roomId}`);
 
 		const space = await this.spaceRepository.findOne({ where: { id: roomId } });

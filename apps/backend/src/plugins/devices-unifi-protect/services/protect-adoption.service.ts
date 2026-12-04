@@ -267,6 +267,11 @@ export class ProtectAdoptionService {
 						throw new Error('The device is unavailable during reconciliation');
 					}
 
+					// A hidden device's placement is locked, so a different room cannot be applied: fail before any write.
+					if (lockedDevice.hidden && selection.spaceId !== undefined && selection.spaceId !== lockedDevice.roomId) {
+						return this.failure(selection, ProtectAdoptionFailureCode.INVALID_SPACE);
+					}
+
 					// The identity columns are written by creation only; a disagreement is never repaired.
 					if (
 						lockedDevice.protectNvrId !== device.protectNvrId ||

@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-enum-comparison, @typescript-eslint/no-unnecessary-type-assertion */
+import { plainToInstance } from 'class-transformer';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
@@ -41,6 +42,7 @@ interface Device {
 	protectDeviceId: string | null;
 	protectModelKey: string | null;
 	roomId: string | null;
+	hidden?: boolean;
 }
 
 interface Channel {
@@ -641,6 +643,15 @@ describe('ProtectAdoptionService', () => {
 		const withSpace = (spaceId?: string): ProtectAdoptDeviceDto =>
 			Object.assign(new ProtectAdoptDeviceDto(), { ...SELECTION, spaceId }) as ProtectAdoptDeviceDto;
 
+		// The wire form goes through the DTO transform, which is where a null space_id becomes omitted.
+		const fromWire = (spaceId: string | null): ProtectAdoptDeviceDto =>
+			plainToInstance(ProtectAdoptDeviceDto, {
+				device_id: SELECTION.deviceId,
+				model_key: SELECTION.modelKey,
+				stream: { enabled: false },
+				space_id: spaceId,
+			});
+
 		it('creates the device with room_id when space_id is given', async () => {
 			const result = await service.adoptOne(withSpace(ROOM));
 			const dto = fakes.devicesService.create.mock.calls[0][0] as any;
@@ -752,6 +763,68 @@ describe('ProtectAdoptionService', () => {
 			await service.adoptOne(Object.assign(new ProtectAdoptDeviceDto(), { ...SELECTION, name: 'Porch' }));
 
 			expect(Object.keys(fakes.calls.find((call) => call.op === 'device.update')!.arg)).not.toContain('room_id');
+		});
+
+		it('treats a null space_id as omitted: no room check, no room_id on create', async () => {
+			await service.adoptOne(fromWire(null));
+
+			expect(fakes.devicesService.validateRoomAssignment).not.toHaveBeenCalled();
+			expect(Object.keys(fakes.devicesService.create.mock.calls[0][0] as any)).not.toContain('room_id');
+		});
+
+		it('leaves the room of an adopted device when space_id is null', async () => {
+			const device = fakes.seed(mapped);
+
+			device.roomId = ROOM;
+
+			const result = await service.adoptOne(fromWire(null));
+
+			expect(result.status).toBe(ProtectAdoptionStatus.SKIPPED);
+			expect(fakes.devicesService.validateRoomAssignment).not.toHaveBeenCalled();
+			expect(fakes.count('device.update')).toBe(0);
+			expect(device.roomId).toBe(ROOM);
+		});
+
+		it('fails a hidden adopted device with invalid_space before any write when the room differs', async () => {
+			const device = fakes.seed(mapped);
+
+			device.roomId = OTHER_ROOM;
+			device.hidden = true;
+
+			const result = await service.adoptOne(withSpace(ROOM));
+
+			expect(result).toMatchObject({ status: 'failed', failureCode: 'invalid_space' });
+			expect(fakes.calls).toEqual([]);
+			expect(device.roomId).toBe(OTHER_ROOM);
+		});
+
+		it('still reconciles a hidden adopted device when the room is omitted or unchanged', async () => {
+			const device = fakes.seed(mapped);
+
+			device.roomId = ROOM;
+			device.hidden = true;
+
+			expect((await service.adoptOne(SELECTION)).status).toBe(ProtectAdoptionStatus.SKIPPED);
+			expect((await service.adoptOne(withSpace(ROOM))).status).toBe(ProtectAdoptionStatus.SKIPPED);
+		});
+
+		it('restores a null previous room when a later step fails after moving a roomless device', async () => {
+			const device = fakes.seed(mapped);
+
+			fakes.devicesService.update.mockImplementationOnce((id: string, dto: any) => {
+				fakes.calls.push({ op: 'device.update', arg: dto });
+				fakes.devices.find((item) => item.id === id)!.roomId = dto.room_id;
+
+				return Promise.reject(new Error('update failed'));
+			});
+
+			const result = await service.adoptOne(withSpace(ROOM));
+			const updates = fakes.calls.filter((call) => call.op === 'device.update');
+
+			expect(result).toMatchObject({ status: 'failed', failureCode: 'persistence_failed' });
+			expect(updates).toHaveLength(2);
+			expect(updates[1].arg).toHaveProperty('room_id', null);
+			expect(device.roomId).toBeNull();
 		});
 
 		it('restores the previous room when the metadata update fails after writing and rolls back', async () => {

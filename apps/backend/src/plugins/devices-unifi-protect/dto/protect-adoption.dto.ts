@@ -94,7 +94,8 @@ export class ProtectAdoptDeviceDto {
 		format: 'uuid',
 	})
 	@Expose({ name: 'space_id' })
-	@Transform(original('space_id'))
+	// A null space_id is the same as an omitted one.
+	@Transform(({ obj }: { obj: Record<string, unknown> }) => obj.space_id ?? undefined)
 	@IsOptional()
 	@IsUUID('4', { message: '[{"field":"space_id","reason":"Space id must be a valid UUID (version 4)."}]' })
 	spaceId?: string;
