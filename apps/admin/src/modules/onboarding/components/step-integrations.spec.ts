@@ -17,6 +17,7 @@ import { devicesStoreKey } from '../../devices/store/keys';
 import { ExtensionKind } from '../../extensions/extensions.constants';
 import type { IExtension } from '../../extensions/store/extensions.store.types';
 import { extensionsStoreKey } from '../../extensions/store/keys';
+import { ONBOARDING_SUGGESTION_DEADLINE_MS } from '../onboarding.constants';
 
 import StepIntegrations from './step-integrations.vue';
 
@@ -547,6 +548,121 @@ describe('StepIntegrations.vue', () => {
 		it('commit resolves true and sends nothing when nothing is pending', async () => {
 			const wrapper = await mountSuggested();
 
+			expect(await (wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit()).toBe(true);
+			expect(mockExtensionsStore.update).not.toHaveBeenCalled();
+		});
+
+		const loadingOf = (wrapper: Awaited<ReturnType<typeof mountSuggested>>) =>
+			(wrapper.vm as unknown as { suggestionsLoading: boolean }).suggestionsLoading;
+
+		it('reports the suggestions as loading while the hook is pending and as done after it resolves', async () => {
+			const pending = deferred();
+			registryWith(() => pending.promise);
+
+			const wrapper = await mountSuggested();
+
+			expect(loadingOf(wrapper)).toBe(true);
+
+			pending.resolve(REASON);
+			await flushPromises();
+
+			expect(loadingOf(wrapper)).toBe(false);
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(true);
+		});
+
+		it('frees the wait after the deadline with no suggestion when the hook never resolves', async () => {
+			vi.useFakeTimers();
+
+			try {
+				registryWith(() => new Promise(() => {}));
+
+				const wrapper = await mountSuggested();
+
+				expect(loadingOf(wrapper)).toBe(true);
+
+				await vi.advanceTimersByTimeAsync(ONBOARDING_SUGGESTION_DEADLINE_MS - 1);
+
+				expect(loadingOf(wrapper)).toBe(true);
+
+				await vi.advanceTimersByTimeAsync(1);
+
+				expect(loadingOf(wrapper)).toBe(false);
+				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('frees the wait after the deadline when the configuration read never resolves', async () => {
+			vi.useFakeTimers();
+
+			try {
+				const suggest = vi.fn().mockResolvedValue(REASON);
+				registryWith(suggest);
+				mockConfigPluginsStore.get.mockReturnValue(new Promise(() => {}));
+
+				const wrapper = await mountSuggested();
+
+				await vi.advanceTimersByTimeAsync(ONBOARDING_SUGGESTION_DEADLINE_MS);
+
+				expect(loadingOf(wrapper)).toBe(false);
+				expect(suggest).not.toHaveBeenCalled();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('discards a suggestion that resolves after the deadline', async () => {
+			vi.useFakeTimers();
+
+			try {
+				const late = deferred();
+				registryWith(() => late.promise);
+
+				const wrapper = await mountSuggested();
+
+				await vi.advanceTimersByTimeAsync(ONBOARDING_SUGGESTION_DEADLINE_MS);
+				late.resolve(REASON);
+				await flushPromises();
+
+				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
+				expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('pre-ticks when the lookup finishes before the deadline', async () => {
+			vi.useFakeTimers();
+
+			try {
+				const pending = deferred();
+				registryWith(() => pending.promise);
+
+				const wrapper = await mountSuggested();
+
+				await vi.advanceTimersByTimeAsync(ONBOARDING_SUGGESTION_DEADLINE_MS - 1000);
+				pending.resolve(REASON);
+				await flushPromises();
+				await vi.advanceTimersByTimeAsync(ONBOARDING_SUGGESTION_DEADLINE_MS);
+
+				expect(loadingOf(wrapper)).toBe(false);
+				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(true);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('shows no suggestion when the configuration read fails, even though the hook would find a console', async () => {
+			const suggest = vi.fn().mockResolvedValue(REASON);
+			registryWith(suggest);
+			mockConfigPluginsStore.get.mockRejectedValue(new Error('config unreadable'));
+
+			const wrapper = await mountSuggested();
+
+			expect(suggest).not.toHaveBeenCalled();
+			expect(loadingOf(wrapper)).toBe(false);
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
 			expect(await (wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit()).toBe(true);
 			expect(mockExtensionsStore.update).not.toHaveBeenCalled();
 		});

@@ -259,6 +259,7 @@ import { DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
 import { DEVICES_HOMEY_PLUGIN_NAME } from '../../../plugins/devices-homey/devices-homey.constants';
 import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME } from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
 import { DEVICES_VIRTUAL_PLUGIN_NAME } from '../../../plugins/devices-virtual/devices-virtual.constants';
+import { ONBOARDING_SUGGESTION_DEADLINE_MS } from '../onboarding.constants';
 
 import IntegrationConfigDialog from './integration-config-dialog.vue';
 
@@ -333,6 +334,11 @@ let mounted = true;
 
 // Set while commit() runs, so a late suggestion cannot add a row it would then report as a failed enable.
 let committing = false;
+
+// Lookups that have not finished yet; the wizard holds Next while any is running
+const suggestionsPending = ref(0);
+
+const suggestionsLoading = computed<boolean>((): boolean => suggestionsPending.value > 0);
 
 const isPending = (type: string): boolean => type in suggestions;
 
@@ -619,7 +625,8 @@ const onToggle = async (type: string, enabled: boolean): Promise<void> => {
 	}
 };
 
-const checkPluginConfig = async (type: string): Promise<void> => {
+// Resolves false when the configuration could not be read, so a suggestion can tell that from an incomplete one
+const checkPluginConfig = async (type: string): Promise<boolean> => {
 	try {
 		const config = await configPluginsStore.get({ type });
 
@@ -631,7 +638,7 @@ const checkPluginConfig = async (type: string): Promise<void> => {
 				if (complete) configuredPlugins.add(type);
 				else configuredPlugins.delete(type);
 
-				return;
+				return true;
 			}
 
 			if (type === DEVICES_UNIFI_PROTECT_PLUGIN_NAME) {
@@ -641,7 +648,7 @@ const checkPluginConfig = async (type: string): Promise<void> => {
 				if (complete) configuredPlugins.add(type);
 				else configuredPlugins.delete(type);
 
-				return;
+				return true;
 			}
 
 			// Check if meaningful config values are set (beyond just 'type' and 'enabled')
@@ -655,8 +662,12 @@ const checkPluginConfig = async (type: string): Promise<void> => {
 		} else {
 			configuredPlugins.delete(type);
 		}
+
+		return true;
 	} catch {
 		configuredPlugins.delete(type);
+
+		return false;
 	}
 };
 
@@ -671,31 +682,54 @@ const initializeEnabledPlugins = async (): Promise<void> => {
 	}
 };
 
+// The lookup of one plugin: null when it is configured, its configuration cannot be read, or the hook has nothing to suggest
+const findSuggestion = async (
+	type: string,
+	suggest: () => Promise<IPluginOnboardingSuggestion | null>
+): Promise<IPluginOnboardingSuggestion | null> => {
+	if (requiresConfiguration(type)) {
+		const read = await checkPluginConfig(type);
+
+		// An unreadable configuration is not an unconfigured one: it may belong to a plugin that was set up on purpose
+		if (!read || isConfigured(type)) return null;
+	}
+
+	try {
+		return await suggest();
+	} catch {
+		// A failed suggestion is shown as no suggestion.
+		return null;
+	}
+};
+
 const loadSuggestion = async (type: string): Promise<void> => {
 	const onboarding = getConfigElement(type)?.onboarding;
 
 	if (!onboarding) return;
 
 	const seen = interactions[type] ?? 0;
+	let timer: ReturnType<typeof setTimeout> | undefined;
 
-	if (requiresConfiguration(type)) {
-		await checkPluginConfig(type);
-
-		if (isConfigured(type)) return;
-	}
-
-	let suggestion: IPluginOnboardingSuggestion | null = null;
+	suggestionsPending.value++;
 
 	try {
-		suggestion = await onboarding.suggest();
-	} catch {
-		// A failed suggestion is shown as no suggestion.
-	}
+		// Next waits for this, so a hung hook or configuration read must not hold it past the deadline
+		const suggestion = await Promise.race([
+			findSuggestion(type, () => onboarding.suggest()),
+			new Promise<null>((resolve) => {
+				timer = setTimeout(() => resolve(null), ONBOARDING_SUGGESTION_DEADLINE_MS);
+			}),
+		]);
 
-	const stillDisabled = !extensionsStore.data[type]?.enabled;
+		const stillDisabled = !extensionsStore.data[type]?.enabled;
 
-	if (suggestion && stillDisabled && mounted && !committing && (interactions[type] ?? 0) === seen) {
-		suggestions[type] = suggestion;
+		if (suggestion && stillDisabled && mounted && !committing && (interactions[type] ?? 0) === seen) {
+			suggestions[type] = suggestion;
+		}
+	} finally {
+		clearTimeout(timer);
+
+		suggestionsPending.value--;
 	}
 };
 
@@ -733,7 +767,7 @@ const commit = async (): Promise<boolean> => {
 	}
 };
 
-defineExpose({ commit });
+defineExpose({ commit, suggestionsLoading });
 
 onBeforeMount(async () => {
 	isFetching.value = true;

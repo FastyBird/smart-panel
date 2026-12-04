@@ -85,7 +85,7 @@ const flashMessage = useFlashMessage();
 
 const stepAccountEl = ref<ComponentPublicInstance<{ validate: () => Promise<boolean> }> | null>(null);
 
-const stepIntegrationsEl = ref<ComponentPublicInstance<{ commit: () => Promise<boolean> }> | null>(null);
+const stepIntegrationsEl = ref<ComponentPublicInstance<{ commit: () => Promise<boolean>; suggestionsLoading: boolean }> | null>(null);
 
 const committing = ref(false);
 
@@ -129,6 +129,11 @@ const skippable = computed<boolean>(
 const canContinue = computed<boolean>((): boolean => {
 	if (currentStep.value === OnboardingStep.LOCATION) {
 		return Boolean(locationData.city) || (locationData.latitude !== null && locationData.longitude !== null);
+	}
+
+	// Next waits for the integrations the wizard may pre-tick; Skip does not, since it applies none of them
+	if (currentStep.value === OnboardingStep.INTEGRATIONS) {
+		return !stepIntegrationsEl.value?.suggestionsLoading;
 	}
 
 	return true;
