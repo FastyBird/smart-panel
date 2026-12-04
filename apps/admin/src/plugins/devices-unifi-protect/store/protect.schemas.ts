@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
 import {
+	DevicesUnifiProtectPluginAdoptionFailureCode,
+	DevicesUnifiProtectPluginAdoptionStatus,
+	DevicesUnifiProtectPluginAdoptionWarning,
 	DevicesUnifiProtectPluginConnectionState,
 	DevicesUnifiProtectPluginDiscoveryFailureReason,
 	DevicesUnifiProtectPluginDiscoveryInterfaceErrorCode,
@@ -8,10 +11,16 @@ import {
 	DevicesUnifiProtectPluginDiscoveryStatus,
 	DevicesUnifiProtectPluginDiscoveryWarning,
 	DevicesUnifiProtectPluginErrorCategory,
+	DevicesUnifiProtectPluginModelKey,
+	DevicesUnifiProtectPluginPreviewWarningCode,
+	DevicesUnifiProtectPluginPreviewWarningSeverity,
 	DevicesUnifiProtectPluginProbeFailure,
 	DevicesUnifiProtectPluginProbeProtect,
 	DevicesUnifiProtectPluginProbeStatus,
 	DevicesUnifiProtectPluginRealtimeState,
+	DevicesUnifiProtectPluginRtspsQuality,
+	DevicesUnifiProtectPluginStreamOutcome,
+	DevicesUnifiProtectPluginStreamQuality,
 	DevicesUnifiProtectPluginTlsMode,
 } from '../../../openapi.constants';
 
@@ -116,4 +125,70 @@ export const ProtectDiscoverySchema = z.object({
 	interfaces: z.array(ProtectDiscoveryInterfaceSchema),
 	consoles: z.array(ProtectDiscoveredConsoleSchema),
 	otherUnifiDevices: z.number().int().nonnegative(),
+});
+
+/** The backend always sends null for an absent value, but the generated types mark it optional, so a missing key is read as null. */
+const nullish = <T extends z.ZodTypeAny>(schema: T) => schema.nullish().transform((value): z.infer<T> | null => value ?? null);
+
+export const ProtectInventoryDeviceSchema = z.object({
+	id: z.string(),
+	modelKey: z.nativeEnum(DevicesUnifiProtectPluginModelKey),
+	name: z.string(),
+	model: nullish(z.string()),
+	mac: nullish(z.string()),
+	state: z.string(),
+	connected: z.boolean(),
+	supported: z.boolean(),
+	mappingName: nullish(z.string()),
+	suggestedCategory: nullish(z.string()),
+	identifier: z.string(),
+	adopted: z.boolean(),
+	adoptedDeviceId: nullish(z.string()),
+});
+
+export const ProtectMappingPreviewSchema = z.object({
+	identifier: z.string(),
+	category: z.string(),
+	mappingName: z.string(),
+	channels: z.array(
+		z.object({
+			identifier: z.string(),
+			properties: z.array(z.object({ identifier: z.string() })),
+		})
+	),
+	warnings: z.array(
+		z.object({
+			code: z.nativeEnum(DevicesUnifiProtectPluginPreviewWarningCode),
+			severity: z.nativeEnum(DevicesUnifiProtectPluginPreviewWarningSeverity),
+			identifier: nullish(z.string()),
+		})
+	),
+	stream: nullish(
+		z.object({
+			enabledQualities: nullish(z.array(z.nativeEnum(DevicesUnifiProtectPluginRtspsQuality))),
+			defaultQuality: z.nativeEnum(DevicesUnifiProtectPluginStreamQuality),
+			packageCamera: z.boolean(),
+		})
+	),
+	readyToAdopt: z.boolean(),
+	adopted: z.boolean(),
+	adoptedDeviceId: nullish(z.string()),
+});
+
+export const ProtectAdoptionResultSchema = z.object({
+	deviceId: z.string(),
+	modelKey: z.nativeEnum(DevicesUnifiProtectPluginModelKey),
+	status: z.nativeEnum(DevicesUnifiProtectPluginAdoptionStatus),
+	panelDeviceId: nullish(z.string()),
+	failureCode: nullish(z.nativeEnum(DevicesUnifiProtectPluginAdoptionFailureCode)),
+	message: nullish(z.string()),
+	warnings: z.array(z.nativeEnum(DevicesUnifiProtectPluginAdoptionWarning)),
+	stream: nullish(
+		z.object({
+			status: z.nativeEnum(DevicesUnifiProtectPluginStreamOutcome),
+			quality: nullish(z.nativeEnum(DevicesUnifiProtectPluginStreamQuality)),
+			enabledQualities: nullish(z.array(z.nativeEnum(DevicesUnifiProtectPluginRtspsQuality))),
+			failureCategory: nullish(z.nativeEnum(DevicesUnifiProtectPluginErrorCategory)),
+		})
+	),
 });

@@ -1,11 +1,18 @@
 import type { z } from 'zod';
 
-import type { DevicesUnifiProtectPluginTlsMode } from '../../../openapi.constants';
+import type {
+	DevicesUnifiProtectPluginModelKey,
+	DevicesUnifiProtectPluginStreamQuality,
+	DevicesUnifiProtectPluginTlsMode,
+} from '../../../openapi.constants';
 
 import type {
+	ProtectAdoptionResultSchema,
 	ProtectCertificateSchema,
 	ProtectDiscoveredConsoleSchema,
 	ProtectDiscoverySchema,
+	ProtectInventoryDeviceSchema,
+	ProtectMappingPreviewSchema,
 	ProtectProbeSchema,
 	ProtectStatusSchema,
 	ProtectTestConnectionSchema,
@@ -17,6 +24,16 @@ export type IProtectTestConnection = z.infer<typeof ProtectTestConnectionSchema>
 export type IProtectProbe = z.infer<typeof ProtectProbeSchema>;
 export type IProtectDiscoveredConsole = z.infer<typeof ProtectDiscoveredConsoleSchema>;
 export type IProtectDiscovery = z.infer<typeof ProtectDiscoverySchema>;
+export type IProtectInventoryDevice = z.infer<typeof ProtectInventoryDeviceSchema>;
+export type IProtectMappingPreview = z.infer<typeof ProtectMappingPreviewSchema>;
+export type IProtectAdoptionResult = z.infer<typeof ProtectAdoptionResultSchema>;
+
+/** One device to adopt. `stream` is sent for cameras only; `{ enabled: false }` leaves the console's streams as they are. */
+export interface IProtectAdoptItem {
+	deviceId: string;
+	modelKey: DevicesUnifiProtectPluginModelKey;
+	stream?: { enabled: false } | { enabled: true; quality: DevicesUnifiProtectPluginStreamQuality };
+}
 
 /** The host, port and certificate trust a connection test was run for. It never carries the API key. */
 export interface IProtectTestTarget {

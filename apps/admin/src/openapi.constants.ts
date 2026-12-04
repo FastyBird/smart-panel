@@ -227,6 +227,10 @@ export type DevicesUnifiProtectPluginCreateChannelSchema = components['schemas']
 export type DevicesUnifiProtectPluginChannelSchema = components['schemas']['DevicesUnifiProtectPluginDataChannel'];
 export type DevicesUnifiProtectPluginCreateChannelPropertySchema = components['schemas']['DevicesUnifiProtectPluginCreateDeviceChannelProperty'];
 export type DevicesUnifiProtectPluginChannelPropertySchema = components['schemas']['DevicesUnifiProtectPluginDataChannelProperty'];
+export type DevicesUnifiProtectPluginInventoryDeviceSchema = components['schemas']['DevicesUnifiProtectPluginDataInventoryDevice'];
+export type DevicesUnifiProtectPluginMappingPreviewSchema = components['schemas']['DevicesUnifiProtectPluginDataMappingPreview'];
+export type DevicesUnifiProtectPluginAdoptionResultSchema = components['schemas']['DevicesUnifiProtectPluginDataAdoptionResult'];
+export type DevicesUnifiProtectPluginAdoptDeviceSchema = components['schemas']['DevicesUnifiProtectPluginAdoptDevice'];
 export {
 	DevicesUnifiProtectPluginAdoptStreamQuality as DevicesUnifiProtectPluginStreamQuality,
 	DevicesUnifiProtectPluginDataConfigTlsMode as DevicesUnifiProtectPluginTlsMode,
@@ -241,9 +245,18 @@ export {
 	DevicesUnifiProtectPluginDataStatusRealtime_state as DevicesUnifiProtectPluginRealtimeState,
 	DevicesUnifiProtectPluginDataStatusConnection_state as DevicesUnifiProtectPluginConnectionState,
 	DevicesUnifiProtectPluginDataStatusLast_error_category as DevicesUnifiProtectPluginErrorCategory,
+	DevicesUnifiProtectPluginMappingPreviewModel_key as DevicesUnifiProtectPluginModelKey,
+	DevicesUnifiProtectPluginDataMappingPreviewWarningCode as DevicesUnifiProtectPluginPreviewWarningCode,
+	DevicesUnifiProtectPluginDataMappingPreviewStreamEnabled_qualities as DevicesUnifiProtectPluginRtspsQuality,
+	DevicesUnifiProtectPluginDataAdoptionResultFailure_code as DevicesUnifiProtectPluginAdoptionFailureCode,
+	DevicesUnifiProtectPluginDataAdoptionResultWarnings as DevicesUnifiProtectPluginAdoptionWarning,
+	DevicesUnifiProtectPluginDataAdoptionStreamStatus as DevicesUnifiProtectPluginStreamOutcome,
 	// The generator deduplicated these two enums into the Homey ones, so they are aliased here for the Protect code.
 	DevicesHomeyPluginTestCandidateConnectionMode as DevicesUnifiProtectPluginTestCandidateConnectionMode,
 	DevicesHomeyPluginTestSavedConnectionMode as DevicesUnifiProtectPluginTestSavedConnectionMode,
+	// The adoption status and the warning severity were deduplicated into other plugins' enums the same way.
+	DevicesHomeyPluginDataAdoptionResultStatus as DevicesUnifiProtectPluginAdoptionStatus,
+	SpacesModuleDataBindingValidationIssueSeverity as DevicesUnifiProtectPluginPreviewWarningSeverity,
 } from './openapi';
 
 // Data Sources Device Channel Plugin Schemas
@@ -619,6 +632,9 @@ export type DevicesUnifiProtectPluginTestConnectionOperation = operations['test-
 export type DevicesUnifiProtectPluginGetDiscoveryOperation = operations['get-devices-unifi-protect-plugin-discovery'];
 export type DevicesUnifiProtectPluginScanDiscoveryOperation = operations['scan-devices-unifi-protect-plugin-discovery'];
 export type DevicesUnifiProtectPluginProbeDiscoveryOperation = operations['probe-devices-unifi-protect-plugin-discovery'];
+export type DevicesUnifiProtectPluginGetDevicesOperation = operations['get-devices-unifi-protect-plugin-devices'];
+export type DevicesUnifiProtectPluginPreviewMappingOperation = operations['create-devices-unifi-protect-plugin-mapping-preview'];
+export type DevicesUnifiProtectPluginAdoptBatchOperation = operations['create-devices-unifi-protect-plugin-batch-adoption'];
 
 // Devices WLED Plugin Operations
 export type DevicesWledPluginGetDiscoveryOperation = operations['get-devices-wled-plugin-discovery'];

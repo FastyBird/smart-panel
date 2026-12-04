@@ -32,8 +32,9 @@ import {
 import { ProtectChannelCreateReqSchema, ProtectChannelSchema, ProtectChannelUpdateReqSchema } from './store/channels.store.schemas';
 import { ProtectConfigSchema, ProtectConfigUpdateReqSchema } from './store/config.store.schemas';
 import { ProtectDeviceCreateReqSchema, ProtectDeviceSchema, ProtectDeviceUpdateReqSchema } from './store/devices.store.schemas';
-import { protectDiscoveryStoreKey, protectStatusStoreKey } from './store/keys';
+import { protectDiscoveryStoreKey, protectInventoryStoreKey, protectStatusStoreKey } from './store/keys';
 import { registerProtectDiscoveryStore } from './store/protect-discovery.store';
+import { registerProtectInventoryStore } from './store/protect-inventory.store';
 import { registerProtectStatusStore } from './store/protect-status.store';
 
 export const devicesUnifiProtectPluginKey: PluginInjectionKey<
@@ -56,10 +57,13 @@ export default {
 
 		const statusStore = registerProtectStatusStore(options.store);
 		const discoveryStore = registerProtectDiscoveryStore(options.store);
+		const inventoryStore = registerProtectInventoryStore(options.store);
 		app.provide(protectStatusStoreKey, statusStore);
 		app.provide(protectDiscoveryStoreKey, discoveryStore);
+		app.provide(protectInventoryStoreKey, inventoryStore);
 		storesManager.addStore(protectStatusStoreKey, statusStore);
 		storesManager.addStore(protectDiscoveryStoreKey, discoveryStore);
+		storesManager.addStore(protectInventoryStoreKey, inventoryStore);
 
 		pluginsManager.addPlugin(devicesUnifiProtectPluginKey, {
 			type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
