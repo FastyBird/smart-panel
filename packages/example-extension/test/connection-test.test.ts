@@ -193,6 +193,20 @@ describe('outbound address policy', () => {
 		assert.deepEqual(nat64PrefixesFrom(['2001:db8::1']), []);
 	});
 
+	it('checks every NAT64 prefix an address falls under', () => {
+		// A /32 reads 2001:db8:808:808::a9fe:a9fe as 8.8.8.8, the /96 inside it as 169.254.169.254
+		const prefixes = nat64PrefixesFrom(['2001:db8:c000:aa::', '2001:db8:808:808::c000:aa']);
+
+		assert.deepEqual(prefixes.map((prefix) => prefix.length), [32, 96]);
+		assert.equal(isBlockedAddress('2001:db8:808:808::a9fe:a9fe', prefixes), true);
+	});
+
+	it('refuses IPv6 destinations it cannot check when the NAT64 prefixes are unknown', () => {
+		assert.equal(isBlockedAddress('2001:db8::1', null), true);
+		assert.equal(isBlockedAddress('::ffff:192.168.1.20', null), false);
+		assert.equal(isBlockedAddress('192.168.1.20', null), false);
+	});
+
 	it('refuses a blocked address in the URL before connecting', async () => {
 		await assert.rejects(requestEndpoint('http://169.254.169.254/latest/meta-data', {}, 1000, noNat64), BlockedDestinationError);
 		await assert.rejects(requestEndpoint('http://[::1]:8080/', {}, 1000, noNat64), BlockedDestinationError);
@@ -201,6 +215,12 @@ describe('outbound address policy', () => {
 		const nat64 = async () => nat64PrefixesFrom(['2001:db8:64::c000:aa']);
 
 		await assert.rejects(requestEndpoint('http://[2001:db8:64::a9fe:a9fe]/', {}, 1000, nat64), BlockedDestinationError);
+	});
+
+	it('counts learning the NAT64 prefixes toward the deadline', async () => {
+		const never = () => new Promise<never>(() => {});
+
+		await assert.rejects(requestEndpoint('http://192.168.1.20/', {}, 50, never), /timed out/);
 	});
 
 	it('refuses a name that resolves to a blocked address', async () => {

@@ -92,7 +92,7 @@ const ipv4Of = (high: number, low: number): string => `${high >> 8}.${high & 0xf
 
 /**
  * The IPv4 address an IPv6 one carries, where the IPv6 address only reaches that IPv4 host: IPv4-mapped (::ffff:0:0/96),
- * well-known NAT64 (64:ff9b::/96) and 6to4 (2002::/16). The network's own NAT64 prefixes are checked by `nat64Ipv4`
+ * well-known NAT64 (64:ff9b::/96) and 6to4 (2002::/16). The network's own NAT64 prefixes are checked by `nat64Ipv4s`
  */
 const embeddedIpv4 = (groups: number[]): string | null => {
 	const [g0, g1, g2, g3, g4, g5, g6, g7] = groups as [number, number, number, number, number, number, number, number];
@@ -133,16 +133,11 @@ const bytesOf = (groups: number[]): number[] => groups.flatMap((group: number): 
 const ipv4At = (bytes: number[], positions: readonly number[]): string =>
 	positions.map((index: number): number => bytes[index] ?? 0).join('.');
 
-/** The IPv4 address `bytes` reach through one of `prefixes`, or null */
-const nat64Ipv4 = (bytes: number[], prefixes: readonly Nat64Prefix[]): string | null => {
-	for (const prefix of prefixes) {
-		if (prefix.bytes.every((byte: number, index: number): boolean => bytes[index] === byte)) {
-			return ipv4At(bytes, NAT64_IPV4_BYTES[prefix.length]);
-		}
-	}
-
-	return null;
-};
+/** The IPv4 addresses `bytes` reach through `prefixes`: every prefix that matches, as prefixes can overlap */
+const nat64Ipv4s = (bytes: number[], prefixes: readonly Nat64Prefix[]): string[] =>
+	prefixes
+		.filter((prefix: Nat64Prefix): boolean => prefix.bytes.every((byte: number, index: number): boolean => bytes[index] === byte))
+		.map((prefix: Nat64Prefix): string => ipv4At(bytes, NAT64_IPV4_BYTES[prefix.length]));
 
 // The addresses a DNS64 resolver synthesizes `ipv4only.arpa` from (RFC 7050)
 const IPV4ONLY_ADDRESSES = ['192.0.0.170', '192.0.0.171'];
@@ -178,27 +173,49 @@ export const nat64PrefixesFrom = (addresses: readonly string[]): Nat64Prefix[] =
 
 const NAT64_DISCOVERY_TTL_MS = 5 * 60 * 1000;
 
-let nat64Discovery: { expires: number; prefixes: Promise<Nat64Prefix[]> } | null = null;
+/** The network's NAT64 prefixes; `null` when they could not be learned, which refuses IPv6 destinations it cannot check */
+export type Nat64Prefixes = readonly Nat64Prefix[] | null;
+
+// The answers that mean the network has no DNS64: no AAAA record for the name, or no such name
+const NO_DNS64 = new Set(['ENODATA', 'ENOTFOUND']);
+
+let nat64Discovery: { expires: number; prefixes: Promise<Nat64Prefixes> } | null = null;
 
 /**
  * The network's NAT64 prefixes, asked of its DNS64 resolver (RFC 7050) and kept for a few minutes. A network without
- * NAT64 has no AAAA record for `ipv4only.arpa`, which gives none
+ * NAT64 has no AAAA record for `ipv4only.arpa`, which gives none. Any other failure (a timeout, a broken resolver)
+ * gives `null` and is not kept, so the next test asks again
  */
-export const discoverNat64Prefixes = (): Promise<Nat64Prefix[]> => {
+export const discoverNat64Prefixes = (): Promise<Nat64Prefixes> => {
 	if (nat64Discovery === null || nat64Discovery.expires < Date.now()) {
 		const resolver = new dnsPromises.Resolver({ timeout: 1000, tries: 1 });
 
-		nat64Discovery = {
+		const discovery = {
 			expires: Date.now() + NAT64_DISCOVERY_TTL_MS,
-			prefixes: resolver.resolve6('ipv4only.arpa').then(nat64PrefixesFrom, (): Nat64Prefix[] => []),
+			prefixes: resolver.resolve6('ipv4only.arpa').then(nat64PrefixesFrom, (error: NodeJS.ErrnoException): Nat64Prefixes => {
+				if (NO_DNS64.has(error.code ?? '')) {
+					return [];
+				}
+
+				if (nat64Discovery === discovery) {
+					nat64Discovery = null;
+				}
+
+				return null;
+			}),
 		};
+
+		nat64Discovery = discovery;
 	}
 
 	return nat64Discovery.prefixes;
 };
 
-/** Whether the connection test refuses to connect to this IP address, `nat64` being the network's NAT64 prefixes */
-export const isBlockedAddress = (address: string, nat64: readonly Nat64Prefix[] = []): boolean => {
+/**
+ * Whether the connection test refuses to connect to this IP address, `nat64` being the network's NAT64 prefixes. When
+ * they are unknown (`null`), an IPv6 address that does not carry a known IPv4 one is refused: it may be a translated one
+ */
+export const isBlockedAddress = (address: string, nat64: Nat64Prefixes = []): boolean => {
 	const family = isIP(address);
 
 	if (family === 0) {
@@ -215,9 +232,16 @@ export const isBlockedAddress = (address: string, nat64: readonly Nat64Prefix[] 
 		return true;
 	}
 
-	const ipv4 = embeddedIpv4(groups) ?? nat64Ipv4(bytesOf(groups), nat64);
+	const ipv4 = embeddedIpv4(groups);
 
-	if (ipv4 !== null && BLOCKED.check(ipv4, 'ipv4')) {
+	if (ipv4 === null && nat64 === null) {
+		return true;
+	}
+
+	// Every reading of the address is checked: a well-known form and the network's prefixes can overlap
+	const carried = [...(ipv4 !== null ? [ipv4] : []), ...nat64Ipv4s(bytesOf(groups), nat64 ?? [])];
+
+	if (carried.some((candidate: string): boolean => BLOCKED.check(candidate, 'ipv4'))) {
 		return true;
 	}
 
@@ -237,7 +261,7 @@ type LookupCallback = (error: NodeJS.ErrnoException | null, address: string | Lo
  * A `dns.lookup` that fails when any address of the name is blocked, `nat64` being the network's NAT64 prefixes; the
  * socket connects only to what it returns
  */
-export const safeLookup = (nat64: readonly Nat64Prefix[]) => (hostname: string, options: LookupOptions, callback: LookupCallback): void => {
+export const safeLookup = (nat64: Nat64Prefixes) => (hostname: string, options: LookupOptions, callback: LookupCallback): void => {
 	dnsLookup(hostname, { ...options, all: true }, (error: NodeJS.ErrnoException | null, addresses: LookupAddress[]): void => {
 		if (error) {
 			callback(error, []);
@@ -268,7 +292,7 @@ export const requestEndpoint = async (
 	url: string,
 	headers: Record<string, string>,
 	timeoutMs: number,
-	nat64Prefixes: () => Promise<Nat64Prefix[]> = discoverNat64Prefixes,
+	nat64Prefixes: () => Promise<Nat64Prefixes> = discoverNat64Prefixes,
 ): Promise<{ status: number }> => {
 	const target = new URL(url);
 
@@ -276,7 +300,16 @@ export const requestEndpoint = async (
 		throw new BlockedDestinationError(target.protocol);
 	}
 
-	const nat64 = await nat64Prefixes();
+	// The deadline covers the whole test: learning the NAT64 prefixes, then the request
+	const expires = Date.now() + timeoutMs;
+	let discoveryTimer: ReturnType<typeof setTimeout> | undefined;
+
+	const nat64 = await Promise.race([
+		nat64Prefixes(),
+		new Promise<never>((_resolve, reject): void => {
+			discoveryTimer = setTimeout((): void => reject(new Error('Connection test timed out')), timeoutMs);
+		}),
+	]).finally((): void => clearTimeout(discoveryTimer));
 
 	// An IP address in the URL is connected to without a lookup, so it is checked here
 	const host = target.hostname.replace(/^\[|\]$/g, '');
@@ -297,9 +330,12 @@ export const requestEndpoint = async (
 			resolve({ status: response.statusCode ?? 0 });
 		});
 
-		const deadline = setTimeout((): void => {
-			request.destroy(new Error('Connection test timed out'));
-		}, timeoutMs);
+		const deadline = setTimeout(
+			(): void => {
+				request.destroy(new Error('Connection test timed out'));
+			},
+			Math.max(0, expires - Date.now()),
+		);
 
 		request.on('error', (error: Error): void => {
 			clearTimeout(deadline);
