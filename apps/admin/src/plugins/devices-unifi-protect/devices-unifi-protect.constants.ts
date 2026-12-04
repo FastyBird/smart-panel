@@ -34,3 +34,23 @@ export const PROTECT_DISCOVERY_FOLLOW_INTERVAL_MS = 3_000;
 export const PROTECT_DISCOVERY_FOLLOW_MS = 60_000;
 
 export const STATUS_POLL_MS = 5_000;
+
+// Inventory and adoption. PROTECT_ADOPT_BATCH_MAX mirrors the backend limit in dto/protect-adoption.dto.ts; the client
+// sends smaller chunks so one request stays well inside its deadline and a failure keeps the earlier chunks' results.
+export const PROTECT_ADOPT_BATCH_MAX = 50;
+
+export const PROTECT_ADOPT_CHUNK_SIZE = 10;
+
+export const PROTECT_PREVIEW_CONCURRENCY = 4;
+
+// Three console lists run in parallel, each with a 30 s request deadline.
+export const PROTECT_INVENTORY_DEADLINE_MS = 35_000;
+
+// A device read (30 s) plus a stream read (8 s).
+export const PROTECT_PREVIEW_DEADLINE_MS = 45_000;
+
+export const PROTECT_ADOPT_DEADLINE_PER_DEVICE_MS = 75_000;
+
+export const PROTECT_STREAM_ENABLED_OPTION = 'streamEnabled';
+
+export const PROTECT_STREAM_QUALITY_OPTION = 'streamQuality';

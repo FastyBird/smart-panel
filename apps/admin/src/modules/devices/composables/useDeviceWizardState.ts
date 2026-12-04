@@ -1,7 +1,8 @@
 import { type ComputedRef, type Reactive, type Ref, computed, reactive, ref } from 'vue';
 
 import type { DevicesModuleDeviceCategory } from '../../../openapi.constants';
-import type { IWizardAdoptSelection, IWizardRow, IWizardStep } from '../components/wizard/device-wizard.types';
+import { rowOptionValue, visibleRowOptions } from '../components/wizard/device-wizard-options';
+import type { IWizardAdoptSelection, IWizardOptionValue, IWizardRow, IWizardStep } from '../components/wizard/device-wizard.types';
 
 export interface IUseDeviceWizardState {
 	activeStep: Ref<IWizardStep>;
@@ -9,6 +10,7 @@ export interface IUseDeviceWizardState {
 	selected: Reactive<Record<string, boolean>>;
 	nameByKey: Reactive<Record<string, string>>;
 	categoryByKey: Reactive<Record<string, DevicesModuleDeviceCategory | null>>;
+	optionsByKey: Reactive<Record<string, Record<string, IWizardOptionValue>>>;
 	adoptableRows: ComputedRef<IWizardRow[]>;
 	selectedRows: ComputedRef<IWizardRow[]>;
 	canContinue: ComputedRef<boolean>;
@@ -27,6 +29,8 @@ export const useDeviceWizardState = (rows: Ref<IWizardRow[]> | ComputedRef<IWiza
 	const selected = reactive<Record<string, boolean>>({});
 	const nameByKey = reactive<Record<string, string>>({});
 	const categoryByKey = reactive<Record<string, DevicesModuleDeviceCategory | null>>({});
+
+	const optionsByKey = reactive<Record<string, Record<string, IWizardOptionValue>>>({});
 
 	// Rows observed on the previous reconcile, used to detect status transitions.
 	const previousRows = ref<IWizardRow[]>([]);
@@ -80,11 +84,21 @@ export const useDeviceWizardState = (rows: Ref<IWizardRow[]> | ComputedRef<IWiza
 	};
 
 	const buildSelection = (reviewedRows?: readonly IWizardRow[]): IWizardAdoptSelection[] =>
-		(reviewedRows ? reviewedRows.filter((item) => item.adoptable && selected[item.key]) : selectedRows.value).map((item) => ({
-			key: item.key,
-			name: (nameByKey[item.key] ?? item.suggestedName).trim(),
-			category: categoryByKey[item.key] as DevicesModuleDeviceCategory,
-		}));
+		(reviewedRows ? reviewedRows.filter((item) => item.adoptable && selected[item.key]) : selectedRows.value).map((item) => {
+			const selection: IWizardAdoptSelection = {
+				key: item.key,
+				name: (nameByKey[item.key] ?? item.suggestedName).trim(),
+				category: categoryByKey[item.key] as DevicesModuleDeviceCategory,
+			};
+
+			if (item.options?.length) {
+				const values = optionsByKey[item.key];
+
+				selection.options = Object.fromEntries(visibleRowOptions(item, values).map((option) => [option.key, rowOptionValue(option, values)]));
+			}
+
+			return selection;
+		});
 
 	const reconcile = (rows: IWizardRow[]): void => {
 		for (const row of rows) {
@@ -118,6 +132,15 @@ export const useDeviceWizardState = (rows: Ref<IWizardRow[]> | ComputedRef<IWiza
 				categoryByKey[row.key] = row.suggestedCategory;
 			}
 
+			// Fill option defaults, also for options that appear on a later reconcile, but never overwrite a choice.
+			for (const option of row.options ?? []) {
+				const values = (optionsByKey[row.key] ??= {});
+
+				if (values[option.key] === undefined) {
+					values[option.key] = option.default;
+				}
+			}
+
 			if (row.status === 'ready') {
 				everReady.add(row.key);
 			}
@@ -139,6 +162,10 @@ export const useDeviceWizardState = (rows: Ref<IWizardRow[]> | ComputedRef<IWiza
 			delete categoryByKey[key];
 		}
 
+		for (const key of Object.keys(optionsByKey)) {
+			delete optionsByKey[key];
+		}
+
 		everReady.clear();
 		previousRows.value = [];
 	};
@@ -149,6 +176,7 @@ export const useDeviceWizardState = (rows: Ref<IWizardRow[]> | ComputedRef<IWiza
 		selected,
 		nameByKey,
 		categoryByKey,
+		optionsByKey,
 		adoptableRows,
 		selectedRows,
 		canContinue,

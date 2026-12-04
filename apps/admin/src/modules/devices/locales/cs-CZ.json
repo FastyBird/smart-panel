@@ -1044,7 +1044,8 @@
 			"status": "Stav",
 			"category": "Kategorie",
 			"change": "Akce",
-			"error": "Chyba"
+			"error": "Chyba",
+			"options": "Možnosti"
 		},
 		"totals": {
 			"found": "Nalezeno: {count}",

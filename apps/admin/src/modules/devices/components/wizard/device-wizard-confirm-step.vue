@@ -1,5 +1,5 @@
 <template>
-	<!-- The selected devices only: name and category per device before they are added -->
+	<!-- The selected devices only: name, category and the adapter's options per device before they are added -->
 	<el-form
 		class="flex flex-col gap-3"
 		status-icon
@@ -73,6 +73,14 @@
 				>
 					{{ categoryLabel(row) }}
 				</span>
+
+				<device-wizard-row-options
+					v-if="hasOptions(row)"
+					:row="row"
+					:values="props.optionsByKey[row.key] ?? {}"
+					layout="card"
+					@update="(optionKey: string, value: IWizardOptionValue) => emit('update-option', row.key, optionKey, value)"
+				/>
 			</li>
 		</ul>
 
@@ -84,7 +92,7 @@
 		>
 			<el-table
 				:data="sortedRows"
-				:style="{ minWidth: '720px' }"
+				:style="{ minWidth: tableMinWidth }"
 				table-layout="fixed"
 				class="w-full"
 				data-test-id="wizard-confirm-table"
@@ -164,6 +172,22 @@
 						<span v-else>{{ categoryLabel(row) }}</span>
 					</template>
 				</el-table-column>
+
+				<el-table-column
+					v-if="anyOptions"
+					:label="t('devicesModule.wizard.columns.options')"
+					min-width="260"
+				>
+					<template #default="{ row }: { row: IWizardRow }">
+						<device-wizard-row-options
+							v-if="hasOptions(row)"
+							:row="row"
+							:values="props.optionsByKey[row.key] ?? {}"
+							layout="table"
+							@update="(optionKey: string, value: IWizardOptionValue) => emit('update-option', row.key, optionKey, value)"
+						/>
+					</template>
+				</el-table-column>
 			</el-table>
 		</div>
 	</el-form>
@@ -178,8 +202,9 @@ import { ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElTable, ElTableColumn
 import { StatusTag, useSizeClass } from '../../../../common';
 import type { DevicesModuleDeviceCategory } from '../../../../openapi.constants';
 
+import DeviceWizardRowOptions from './device-wizard-row-options.vue';
 import { compareLocale } from './device-wizard.sort';
-import type { IWizardRow } from './device-wizard.types';
+import type { IWizardOptionValue, IWizardRow } from './device-wizard.types';
 import { useWizardFieldError } from './use-wizard-validation';
 
 defineOptions({
@@ -191,6 +216,7 @@ interface IProps {
 	rows: IWizardRow[];
 	nameByKey: Record<string, string>;
 	categoryByKey: Record<string, DevicesModuleDeviceCategory | null>;
+	optionsByKey: Record<string, Record<string, IWizardOptionValue>>;
 	identifierLabel: string;
 	confirmationMode: 'editable' | 'selection-only';
 }
@@ -200,6 +226,7 @@ const props = defineProps<IProps>();
 const emit = defineEmits<{
 	(e: 'update-name', key: string, value: string): void;
 	(e: 'update-category', key: string, value: DevicesModuleDeviceCategory | null): void;
+	(e: 'update-option', key: string, optionKey: string, value: IWizardOptionValue): void;
 }>();
 
 const { t } = useI18n();
@@ -208,6 +235,13 @@ const { isPhone, isTabletPortrait } = useSizeClass();
 
 // Spec section 6: the Confirm table becomes one card per device on tablet portrait (and on phone)
 const asCards = computed<boolean>(() => isPhone.value || isTabletPortrait.value);
+
+const hasOptions = (row: IWizardRow): boolean => (row.options?.length ?? 0) > 0;
+
+const anyOptions = computed<boolean>(() => props.rows.some(hasOptions));
+
+// The options column needs more room than the three base columns
+const tableMinWidth = computed<string>(() => (anyOptions.value ? '960px' : '720px'));
 
 const nameFor = (row: IWizardRow): string => props.nameByKey[row.key] || row.suggestedName;
 

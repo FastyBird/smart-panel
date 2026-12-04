@@ -100,7 +100,7 @@ dark, and updates all six locales.
 | AR-28 | #1685 | 4 | `chore(admin): turn the design system lint rules to error everywhere` | AR-9 … AR-26 | done (#1804) |
 | AR-29 | #1686 | 4 | Integrated verification on real devices | phases 1–4 merged, UP-11, UP-12 | open |
 | UP-11 | #1187 | 3 | `feat(admin): add camera live view and snapshot components` (UniFi Protect epic) | AR-3, AR-4, AR-7, AR-8 | open |
-| UP-12 | #1188 | 3 | `feat(admin): add UniFi Protect plugin configuration and adoption wizard` (UniFi Protect epic) | AR-4, AR-6, AR-12 | open |
+| UP-12 | #1188 | 3 | `feat(admin): add UniFi Protect plugin configuration and adoption wizard` (UniFi Protect epic) | AR-4, AR-6, AR-12 | done (#1700, #1807) |
 
 ### Execution order
 

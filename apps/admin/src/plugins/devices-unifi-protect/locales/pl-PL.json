@@ -219,5 +219,83 @@
 			"updated": "Ustawienia UniFi Protect zostały zapisane.",
 			"updateFailed": "Nie udało się zapisać ustawień UniFi Protect."
 		}
+	},
+	"wizard": {
+		"title": "Dodaj z UniFi Protect",
+		"subtitle": "Dodaj kamery, dzwonki, czujniki i oświetlenie z konsoli UniFi Protect",
+		"breadcrumb": "Dodaj z UniFi Protect",
+		"selection": {
+			"description": "Kamery, dzwonki, czujniki i oświetlenie z konsoli UniFi Protect"
+		},
+		"columns": {
+			"identifier": "ID w Protect",
+			"kind": "Typ",
+			"mapping": "Mapowanie",
+			"streams": "Strumienie konsoli",
+			"stream": "Strumienie",
+			"notes": "Uwagi"
+		},
+		"kinds": {
+			"camera": "Kamera",
+			"sensor": "Czujnik",
+			"light": "Oświetlenie"
+		},
+		"statuses": {
+			"previewFailed": "Podgląd nie powiódł się",
+			"notReady": "Mapowanie niekompletne",
+			"offline": "Offline"
+		},
+		"values": {
+			"warnings": "Brak ostrzeżeń | Ostrzeżenia: 1 | Ostrzeżenia: {count}",
+			"streamsNone": "Nie włączono",
+			"packageStream": "Kamera paczek",
+			"streamsUnknown": "Nieznane",
+			"incomplete": "Niekompletne"
+		},
+		"warnings": {
+			"stream_not_enabled": "Strumienie nie są jeszcze włączone na konsoli.",
+			"hevc_codec": "Kamera nagrywa w HEVC; nie każda przeglądarka potrafi to odtworzyć.",
+			"third_party_camera": "Kamera innego producenta: brak inteligentnych detekcji.",
+			"device_disconnected": "Urządzenie jest offline na konsoli.",
+			"unsupported_detection_type": "Niektóre typy detekcji nie są obsługiwane.",
+			"stream_state_unknown": "Nie udało się odczytać stanu strumieni konsoli.",
+			"spec_validation_failed": "Zmapowane urządzenie nie przechodzi walidacji."
+		},
+		"options": {
+			"streamEnabled": "Włącz strumienie na konsoli",
+			"streamUnchanged": "Wyłączone: strumienie już włączone na konsoli pozostają bez zmian.",
+			"streamQuality": "Jakość"
+		},
+		"streamOutcomes": {
+			"enabled": "Włączono ({quality})",
+			"already_enabled": "Już włączone",
+			"not_requested": "Bez zmian",
+			"failed": "Nie włączono"
+		},
+		"adoptionWarnings": {
+			"values_incomplete": "Niektóre wartości nie zostały zapisane. Ponowne dodanie urządzenia je uzupełni.",
+			"structure_incomplete": "Nie udało się usunąć starego kanału. Ponowne dodanie urządzenia go usunie."
+		},
+		"failures": {
+			"unavailable": "Konsola nie jest połączona.",
+			"device_not_found": "Urządzenia nie ma już na konsoli.",
+			"unsupported_mapping": "Urządzenie nie ma obsługiwanego mapowania.",
+			"not_ready": "Zmapowane urządzenie nie przechodzi walidacji.",
+			"persistence_failed": "Nie udało się zapisać urządzenia.",
+			"rollback_failed": "Nie udało się zapisać urządzenia, a częściowej zmiany nie udało się cofnąć.",
+			"unknown": "Nie udało się dodać urządzenia."
+		},
+		"errors": {
+			"inventory": "Nie udało się wczytać urządzeń UniFi Protect.",
+			"consoleUnavailable": "Konsola UniFi Protect nie jest połączona. Sprawdź ustawienia wtyczki.",
+			"timeout": "UniFi Protect nie odpowiedział na czas.",
+			"adoption": "Nie udało się dodać wybranych urządzeń.",
+			"adoptionTimeout": "Brak odpowiedzi na czas. Urządzenie mogło zostać dodane; Ponów sprawdzi to jeszcze raz.",
+			"adoptionUnknown": "Odpowiedź została utracona. Urządzenie mogło już zostać dodane; Ponów sprawdzi to ponownie."
+		},
+		"actions": {
+			"refresh": "Skanuj ponownie",
+			"openConfig": "Otwórz ustawienia"
+		}
 	}
 }

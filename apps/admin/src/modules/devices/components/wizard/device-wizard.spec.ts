@@ -664,4 +664,81 @@ describe('DeviceWizard', () => {
 		expect(wrapper.find('[data-test-id="wizard-step-results"]').exists()).toBe(true);
 		expect(steps()[0].attributes('aria-disabled')).toBe('true');
 	});
+
+	describe('row options', () => {
+		const optionRow = () =>
+			row({
+				options: [
+					{ kind: 'switch', key: 'streamEnabled', label: 'Stream', default: true },
+					{
+						kind: 'select',
+						key: 'streamQuality',
+						label: 'Quality',
+						default: 'medium',
+						choices: [
+							{ value: 'low', label: 'Low' },
+							{ value: 'medium', label: 'Medium' },
+						],
+						visibleWhen: { key: 'streamEnabled', equals: true },
+					},
+				],
+			});
+		const SWITCH_INPUT = '[data-test-id="wizard-step-confirm"] [data-test-id="wizard-row-option-streamEnabled"] input';
+
+		it('passes the confirmed options to adopt and to a retry', async () => {
+			const failed: IWizardResult[] = [
+				{ key: 'shelly-1.local', name: 'Living room switch', identifier: 'shelly-1.local', status: 'failed', error: 'Timeout' },
+			];
+			const adoptFn = vi.fn().mockResolvedValueOnce(failed).mockResolvedValueOnce([]);
+			const wrapper = mountWizard(buildAdapter({ rows: computed(() => [optionRow()]), results: computed(() => failed), adopt: adoptFn }));
+			await flushPromises();
+			await toConfirm(wrapper);
+			await wrapper.get(SWITCH_INPUT).setValue(false);
+			await adopt(wrapper);
+
+			expect(adoptFn.mock.calls[0][0][0].options).toEqual({ streamEnabled: false });
+
+			await click(wrapper, '[data-test-id="wizard-result-retry"]');
+
+			expect(adoptFn).toHaveBeenCalledTimes(2);
+			expect(adoptFn.mock.calls[1][0][0].options).toEqual({ streamEnabled: false });
+		});
+
+		it('clears option values when the adapter reports a new session', async () => {
+			const sessionKey = ref<string | null>('session-1');
+			const wrapper = mountWizard(buildAdapter({ rows: computed(() => [optionRow()]), sessionKey: computed(() => sessionKey.value) }));
+			await flushPromises();
+			await toConfirm(wrapper);
+			await wrapper.get(SWITCH_INPUT).setValue(false);
+
+			sessionKey.value = 'session-2';
+			await flushPromises();
+
+			// The rows never change, so the reset leaves the selection empty and Confirm falls back to Select.
+			await toSelect(wrapper).catch(() => undefined);
+			await wrapper.get('[data-test-id="wizard-step-select"] tbody input[type="checkbox"]').setValue(true);
+			await click(wrapper, NEXT);
+
+			expect(wrapper.get<HTMLInputElement>(SWITCH_INPUT).element.checked).toBe(true);
+		});
+
+		it('marks the flow dirty when an option changes', async () => {
+			const wrapper = mountWizard(buildAdapter({ rows: computed(() => [optionRow()]) }));
+			await flushPromises();
+			await toConfirm(wrapper);
+
+			const leave = () => {
+				const event = new Event('beforeunload', { cancelable: true });
+				window.dispatchEvent(event);
+
+				return event.defaultPrevented;
+			};
+
+			expect(leave()).toBe(false);
+
+			await wrapper.get(SWITCH_INPUT).setValue(false);
+
+			expect(leave()).toBe(true);
+		});
+	});
 });

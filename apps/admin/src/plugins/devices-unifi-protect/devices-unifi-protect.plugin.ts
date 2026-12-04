@@ -19,8 +19,10 @@ import {
 	type IDevicePluginsComponents,
 	type IDevicePluginsSchemas,
 } from '../../modules/devices';
+import DeviceWizard from '../../modules/devices/components/wizard/device-wizard.vue';
 
 import { ProtectConfigForm } from './components/components';
+import { useDevicesWizard } from './composables/composables';
 import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME, DEVICES_UNIFI_PROTECT_TYPE } from './devices-unifi-protect.constants';
 import { locales } from './locales';
 import { ProtectConfigEditFormSchema } from './schemas/config.schemas';
@@ -32,8 +34,9 @@ import {
 import { ProtectChannelCreateReqSchema, ProtectChannelSchema, ProtectChannelUpdateReqSchema } from './store/channels.store.schemas';
 import { ProtectConfigSchema, ProtectConfigUpdateReqSchema } from './store/config.store.schemas';
 import { ProtectDeviceCreateReqSchema, ProtectDeviceSchema, ProtectDeviceUpdateReqSchema } from './store/devices.store.schemas';
-import { protectDiscoveryStoreKey, protectStatusStoreKey } from './store/keys';
+import { protectDiscoveryStoreKey, protectInventoryStoreKey, protectStatusStoreKey } from './store/keys';
 import { registerProtectDiscoveryStore } from './store/protect-discovery.store';
+import { registerProtectInventoryStore } from './store/protect-inventory.store';
 import { registerProtectStatusStore } from './store/protect-status.store';
 
 export const devicesUnifiProtectPluginKey: PluginInjectionKey<
@@ -56,10 +59,13 @@ export default {
 
 		const statusStore = registerProtectStatusStore(options.store);
 		const discoveryStore = registerProtectDiscoveryStore(options.store);
+		const inventoryStore = registerProtectInventoryStore(options.store);
 		app.provide(protectStatusStoreKey, statusStore);
 		app.provide(protectDiscoveryStoreKey, discoveryStore);
+		app.provide(protectInventoryStoreKey, inventoryStore);
 		storesManager.addStore(protectStatusStoreKey, statusStore);
 		storesManager.addStore(protectDiscoveryStoreKey, discoveryStore);
+		storesManager.addStore(protectInventoryStoreKey, inventoryStore);
 
 		pluginsManager.addPlugin(devicesUnifiProtectPluginKey, {
 			type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
@@ -83,8 +89,20 @@ export default {
 					modules: [CONFIG_MODULE_NAME],
 				},
 				{
-					// No deviceWizard yet: adoption arrives with the wizard adapter (part 2 of #1188).
 					type: DEVICES_UNIFI_PROTECT_TYPE,
+					components: {
+						deviceWizard: {
+							selection: {
+								kind: 'integration',
+								icon: 'mdi:cctv',
+								order: 45,
+								description: 'devicesUnifiProtectPlugin.wizard.selection.description',
+							},
+							component: DeviceWizard,
+							props: { adapterFactory: useDevicesWizard },
+							capabilities: { discovery: true, batch: true },
+						},
+					},
 					schemas: {
 						deviceSchema: ProtectDeviceSchema,
 						deviceCreateReqSchema: ProtectDeviceCreateReqSchema,

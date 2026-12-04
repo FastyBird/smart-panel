@@ -2,7 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ProtectValidationException } from '../devices-unifi-protect.exceptions';
 
-import { transformProtectDiscovery, transformProtectProbe, transformProtectStatus, transformProtectTestConnection } from './protect.transformers';
+import {
+	transformProtectAdoptionResult,
+	transformProtectDiscovery,
+	transformProtectInventoryDevice,
+	transformProtectMappingPreview,
+	transformProtectProbe,
+	transformProtectStatus,
+	transformProtectTestConnection,
+} from './protect.transformers';
 
 vi.mock('../../../common', async () => {
 	const actual = await vi.importActual('../../../common');
@@ -109,5 +117,78 @@ describe('Protect transformers', () => {
 
 	it('rejects an unknown enum value', () => {
 		expect(() => transformProtectProbe({ host: 'h', port: 1, status: 'mystery', protect: 'present' } as never)).toThrow(ProtectValidationException);
+	});
+
+	describe('inventory and adoption', () => {
+		const device = {
+			id: 'cam1',
+			model_key: 'camera',
+			name: 'Front door',
+			model: null,
+			mac: null,
+			state: 'CONNECTED',
+			connected: true,
+			supported: true,
+			mapping_name: null,
+			suggested_category: null,
+			identifier: 'aa:bb:cc:dd:ee:ff:cam1',
+			adopted: false,
+			adopted_device_id: null,
+		};
+
+		it('parses an inventory device, a preview and an adoption result with nulls', () => {
+			expect(transformProtectInventoryDevice(device as never)).toEqual(
+				expect.objectContaining({ modelKey: 'camera', model: null, mac: null, mappingName: null, suggestedCategory: null, adoptedDeviceId: null })
+			);
+
+			const preview = transformProtectMappingPreview({
+				device: { id: 'cam1', model_key: 'camera', name: 'Front door', model: null, state: 'CONNECTED' },
+				identifier: 'aa:bb:cc:dd:ee:ff:cam1',
+				category: 'camera',
+				mapping_name: 'camera',
+				channels: [{ identifier: 'camera', category: 'camera', name: 'Camera', mapping_name: 'c', properties: [{ identifier: 'url', value: null }] }],
+				warnings: [{ code: 'stream_not_enabled', severity: 'warning', identifier: null }],
+				stream: { enabled_qualities: null, default_quality: 'high', package_camera: false },
+				ready_to_adopt: true,
+				adopted: false,
+				adopted_device_id: null,
+			} as never);
+
+			expect(preview.channels[0].properties).toEqual([{ identifier: 'url' }]);
+			expect(preview.warnings[0]).toEqual({ code: 'stream_not_enabled', severity: 'warning', identifier: null });
+			expect(preview.stream).toEqual({ enabledQualities: null, defaultQuality: 'high', packageCamera: false });
+			expect(preview.readyToAdopt).toBe(true);
+
+			const result = transformProtectAdoptionResult({
+				device_id: 'cam1',
+				model_key: 'camera',
+				status: 'failed',
+				panel_device_id: null,
+				failure_code: 'unavailable',
+				message: null,
+				warnings: [],
+				stream: null,
+			} as never);
+
+			expect(result).toEqual(
+				expect.objectContaining({ status: 'failed', failureCode: 'unavailable', panelDeviceId: null, message: null, stream: null })
+			);
+
+			const camera = transformProtectAdoptionResult({
+				device_id: 'cam1',
+				model_key: 'camera',
+				status: 'created',
+				panel_device_id: '1f0f3c5e-8d3f-4a6b-9a52-0d9f4c9b7e11',
+				warnings: ['values_incomplete'],
+				stream: { status: 'enabled', quality: 'high', enabled_qualities: ['high', 'package'], failure_category: null },
+			} as never);
+
+			expect(camera.stream).toEqual({ status: 'enabled', quality: 'high', enabledQualities: ['high', 'package'], failureCategory: null });
+			expect(camera.failureCode).toBeNull();
+		});
+
+		it('rejects an unknown model key', () => {
+			expect(() => transformProtectInventoryDevice({ ...device, model_key: 'chime' } as never)).toThrow(ProtectValidationException);
+		});
 	});
 });
