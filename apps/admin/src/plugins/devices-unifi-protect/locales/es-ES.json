@@ -219,5 +219,81 @@
 			"updated": "Se guardó la configuración de UniFi Protect.",
 			"updateFailed": "No se pudo guardar la configuración de UniFi Protect."
 		}
+	},
+	"wizard": {
+		"title": "Adoptar desde UniFi Protect",
+		"subtitle": "Añade cámaras, timbres, sensores y luces desde tu consola UniFi Protect",
+		"breadcrumb": "Adoptar desde UniFi Protect",
+		"selection": {
+			"description": "Cámaras, timbres, sensores y luces de una consola UniFi Protect"
+		},
+		"columns": {
+			"identifier": "ID de Protect",
+			"kind": "Tipo",
+			"mapping": "Asignación",
+			"streams": "Streams de la consola",
+			"stream": "Streams",
+			"notes": "Notas"
+		},
+		"kinds": {
+			"camera": "Cámara",
+			"sensor": "Sensor",
+			"light": "Luz"
+		},
+		"statuses": {
+			"previewFailed": "Vista previa fallida",
+			"notReady": "Asignación incompleta",
+			"offline": "Sin conexión"
+		},
+		"values": {
+			"warnings": "Sin advertencias | 1 advertencia | {count} advertencias",
+			"streamsNone": "No habilitado",
+			"streamsUnknown": "Desconocido",
+			"incomplete": "Incompleto"
+		},
+		"warnings": {
+			"stream_not_enabled": "Los streams aún no están habilitados en la consola.",
+			"hevc_codec": "La cámara graba en HEVC; no todos los navegadores pueden reproducirlo.",
+			"third_party_camera": "Cámara de terceros: sin detecciones inteligentes.",
+			"device_disconnected": "El dispositivo está sin conexión en la consola.",
+			"unsupported_detection_type": "Algunos tipos de detección no son compatibles.",
+			"stream_state_unknown": "No se pudo leer el estado de los streams de la consola.",
+			"spec_validation_failed": "El dispositivo asignado no supera la validación."
+		},
+		"options": {
+			"streamEnabled": "Habilitar los streams en la consola",
+			"streamUnchanged": "Desactivado: los streams ya habilitados en la consola se quedan como están.",
+			"streamQuality": "Calidad"
+		},
+		"streamOutcomes": {
+			"enabled": "Habilitado ({quality})",
+			"already_enabled": "Ya habilitado",
+			"not_requested": "Sin cambios",
+			"failed": "No habilitado"
+		},
+		"adoptionWarnings": {
+			"values_incomplete": "Algunos valores no se escribieron. Al adoptar el dispositivo de nuevo se completan.",
+			"structure_incomplete": "No se pudo eliminar un canal antiguo. Al adoptar el dispositivo de nuevo se elimina."
+		},
+		"failures": {
+			"unavailable": "La consola no está conectada.",
+			"device_not_found": "El dispositivo ya no está en la consola.",
+			"unsupported_mapping": "El dispositivo no tiene una asignación compatible.",
+			"not_ready": "El dispositivo asignado no supera la validación.",
+			"persistence_failed": "No se pudo guardar el dispositivo.",
+			"rollback_failed": "No se pudo guardar el dispositivo y no se pudo deshacer el cambio parcial.",
+			"unknown": "No se pudo adoptar el dispositivo."
+		},
+		"errors": {
+			"inventory": "No se pudieron cargar los dispositivos de UniFi Protect.",
+			"consoleUnavailable": "La consola UniFi Protect no está conectada. Revisa los ajustes del plugin.",
+			"timeout": "UniFi Protect no respondió a tiempo.",
+			"adoption": "No se pudieron adoptar los dispositivos seleccionados.",
+			"adoptionTimeout": "Sin respuesta a tiempo. Puede que el dispositivo se haya añadido; Reintentar lo comprueba de nuevo."
+		},
+		"actions": {
+			"refresh": "Buscar de nuevo",
+			"openConfig": "Abrir ajustes"
+		}
 	}
 }

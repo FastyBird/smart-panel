@@ -219,5 +219,81 @@
 			"updated": "UniFi Protect settings were saved.",
 			"updateFailed": "UniFi Protect settings could not be saved."
 		}
+	},
+	"wizard": {
+		"title": "Adopt from UniFi Protect",
+		"subtitle": "Add cameras, doorbells, sensors and lights from your UniFi Protect console",
+		"breadcrumb": "Adopt from UniFi Protect",
+		"selection": {
+			"description": "Cameras, doorbells, sensors and lights from a UniFi Protect console"
+		},
+		"columns": {
+			"identifier": "Protect ID",
+			"kind": "Type",
+			"mapping": "Mapping",
+			"streams": "Console streams",
+			"stream": "Streams",
+			"notes": "Notes"
+		},
+		"kinds": {
+			"camera": "Camera",
+			"sensor": "Sensor",
+			"light": "Light"
+		},
+		"statuses": {
+			"previewFailed": "Preview failed",
+			"notReady": "Mapping incomplete",
+			"offline": "Offline"
+		},
+		"values": {
+			"warnings": "No warnings | 1 warning | {count} warnings",
+			"streamsNone": "Not enabled",
+			"streamsUnknown": "Unknown",
+			"incomplete": "Incomplete"
+		},
+		"warnings": {
+			"stream_not_enabled": "Streams are not enabled on the console yet.",
+			"hevc_codec": "The camera records in HEVC; not every browser can play it.",
+			"third_party_camera": "Third-party camera: no smart detections.",
+			"device_disconnected": "The device is offline on the console.",
+			"unsupported_detection_type": "Some detection types are not supported.",
+			"stream_state_unknown": "The console's stream state could not be read.",
+			"spec_validation_failed": "The mapped device does not pass validation."
+		},
+		"options": {
+			"streamEnabled": "Enable streams on the console",
+			"streamUnchanged": "Off: streams already enabled on the console stay as they are.",
+			"streamQuality": "Quality"
+		},
+		"streamOutcomes": {
+			"enabled": "Enabled ({quality})",
+			"already_enabled": "Already enabled",
+			"not_requested": "Left unchanged",
+			"failed": "Not enabled"
+		},
+		"adoptionWarnings": {
+			"values_incomplete": "Some values were not written. Adopting the device again completes them.",
+			"structure_incomplete": "An old channel could not be removed. Adopting the device again removes it."
+		},
+		"failures": {
+			"unavailable": "The console is not connected.",
+			"device_not_found": "The device is no longer on the console.",
+			"unsupported_mapping": "The device has no supported mapping.",
+			"not_ready": "The mapped device does not pass validation.",
+			"persistence_failed": "The device could not be saved.",
+			"rollback_failed": "The device could not be saved and the partial change could not be undone.",
+			"unknown": "The device could not be adopted."
+		},
+		"errors": {
+			"inventory": "The UniFi Protect devices could not be loaded.",
+			"consoleUnavailable": "The UniFi Protect console is not connected. Check the plugin settings.",
+			"timeout": "UniFi Protect did not answer in time.",
+			"adoption": "The selected devices could not be adopted.",
+			"adoptionTimeout": "No answer in time. The device may have been added; Retry checks it again."
+		},
+		"actions": {
+			"refresh": "Scan again",
+			"openConfig": "Open settings"
+		}
 	}
 }

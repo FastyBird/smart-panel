@@ -219,5 +219,81 @@
 			"updated": "Nastavenia UniFi Protect boli uložené.",
 			"updateFailed": "Nastavenia UniFi Protect sa nepodarilo uložiť."
 		}
+	},
+	"wizard": {
+		"title": "Pridať z UniFi Protect",
+		"subtitle": "Pridajte kamery, zvončeky, senzory a svetlá z konzoly UniFi Protect",
+		"breadcrumb": "Pridať z UniFi Protect",
+		"selection": {
+			"description": "Kamery, zvončeky, senzory a svetlá z konzoly UniFi Protect"
+		},
+		"columns": {
+			"identifier": "ID v Protect",
+			"kind": "Typ",
+			"mapping": "Mapovanie",
+			"streams": "Streamy konzoly",
+			"stream": "Streamy",
+			"notes": "Poznámky"
+		},
+		"kinds": {
+			"camera": "Kamera",
+			"sensor": "Senzor",
+			"light": "Svetlo"
+		},
+		"statuses": {
+			"previewFailed": "Náhľad zlyhal",
+			"notReady": "Mapovanie je neúplné",
+			"offline": "Offline"
+		},
+		"values": {
+			"warnings": "Bez upozornení | 1 upozornenie | {count} upozornení",
+			"streamsNone": "Nepovolené",
+			"streamsUnknown": "Neznáme",
+			"incomplete": "Neúplné"
+		},
+		"warnings": {
+			"stream_not_enabled": "Streamy zatiaľ nie sú na konzole povolené.",
+			"hevc_codec": "Kamera nahráva v HEVC; nie každý prehliadač ho vie prehrať.",
+			"third_party_camera": "Kamera tretej strany: bez inteligentných detekcií.",
+			"device_disconnected": "Zariadenie je na konzole offline.",
+			"unsupported_detection_type": "Niektoré typy detekcie nie sú podporované.",
+			"stream_state_unknown": "Stav streamov konzoly sa nepodarilo prečítať.",
+			"spec_validation_failed": "Namapované zariadenie neprešlo kontrolou."
+		},
+		"options": {
+			"streamEnabled": "Povoliť streamy na konzole",
+			"streamUnchanged": "Vypnuté: streamy, ktoré sú už na konzole povolené, zostanú bez zmeny.",
+			"streamQuality": "Kvalita"
+		},
+		"streamOutcomes": {
+			"enabled": "Povolené ({quality})",
+			"already_enabled": "Už povolené",
+			"not_requested": "Bez zmeny",
+			"failed": "Nepovolené"
+		},
+		"adoptionWarnings": {
+			"values_incomplete": "Niektoré hodnoty sa nezapísali. Opätovným pridaním zariadenia ich doplníte.",
+			"structure_incomplete": "Starý kanál sa nepodarilo odstrániť. Opätovným pridaním zariadenia ho odstránite."
+		},
+		"failures": {
+			"unavailable": "Konzola nie je pripojená.",
+			"device_not_found": "Zariadenie už na konzole nie je.",
+			"unsupported_mapping": "Zariadenie nemá podporované mapovanie.",
+			"not_ready": "Namapované zariadenie neprešlo kontrolou.",
+			"persistence_failed": "Zariadenie sa nepodarilo uložiť.",
+			"rollback_failed": "Zariadenie sa nepodarilo uložiť a čiastočnú zmenu sa nepodarilo vrátiť späť.",
+			"unknown": "Zariadenie sa nepodarilo pridať."
+		},
+		"errors": {
+			"inventory": "Zariadenia UniFi Protect sa nepodarilo načítať.",
+			"consoleUnavailable": "Konzola UniFi Protect nie je pripojená. Skontrolujte nastavenia pluginu.",
+			"timeout": "UniFi Protect neodpovedal včas.",
+			"adoption": "Vybrané zariadenia sa nepodarilo pridať.",
+			"adoptionTimeout": "Odpoveď neprišla včas. Zariadenie mohlo byť pridané; Opakovať to znova skontroluje."
+		},
+		"actions": {
+			"refresh": "Prehľadať znova",
+			"openConfig": "Otvoriť nastavenia"
+		}
 	}
 }
