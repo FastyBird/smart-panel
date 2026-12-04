@@ -314,8 +314,9 @@ secret means the stored one. The backend reads the stored secret from `ConfigSer
 `@fastybird/smart-panel-backend`) and sends it only to the stored address, never to an address from the request.
 Limit the route to admins with `@Roles(UserRole.OWNER, UserRole.ADMIN)`, and check the destination before the request
 leaves the backend. The example allows LAN and internet addresses and refuses loopback, link-local (cloud metadata
-included), unspecified, multicast and broadcast ones, and the same IPv4 destinations reached through IPv4-mapped,
-NAT64 (`64:ff9b::/96`, and the network's own prefixes, which it discovers as RFC 7050 describes; while it cannot learn them, it refuses IPv6 destinations it cannot check) or 6to4 addresses. It checks every address DNS returns, at connect time, does not follow
+included), unspecified, multicast and broadcast ones. It connects over IPv4 only: through a NAT64 translator an
+IPv6 address can reach any IPv4 host, and the backend cannot always know the translator's prefix, so every IPv6
+address is refused. It checks every address DNS returns, at connect time, does not follow
 redirects, and sends a secret only over HTTPS (`packages/example-extension/src/connection-test.ts`). Give
 `<test-connection>` a `key` that changes whenever a tested field changes, so a result never shows next to values it did not test, and also after a
 save that changes the stored values a test uses:
