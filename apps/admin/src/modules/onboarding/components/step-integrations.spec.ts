@@ -25,6 +25,8 @@ const VIRTUAL_DEVICE_TYPE = 'virtual';
 const OTHER_PLUGIN_TYPE = 'devices-other-plugin';
 const OTHER_DEVICE_TYPE = 'devices-other';
 
+const { mockGetByName, flashError } = vi.hoisted(() => ({ mockGetByName: vi.fn(), flashError: vi.fn() }));
+
 const mockRemove = vi.fn().mockResolvedValue(true);
 
 const mockExtensionsStore = {
@@ -52,6 +54,7 @@ vi.mock('../../../common', async () => {
 
 	return {
 		...actual,
+		useFlashMessage: () => ({ error: flashError }),
 		injectStoresManager: () => ({
 			getStore: (key: unknown) => {
 				if (key === extensionsStoreKey) return mockExtensionsStore;
@@ -66,7 +69,7 @@ vi.mock('../../../common', async () => {
 
 vi.mock('../../../modules/config/composables/usePlugins', () => ({
 	usePlugins: () => ({
-		getByName: () => undefined,
+		getByName: mockGetByName,
 	}),
 }));
 
@@ -120,6 +123,7 @@ describe('StepIntegrations.vue', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 
+		mockGetByName.mockReturnValue(undefined);
 		mockExtensionsStore.data = {};
 		mockDevicesStore.findAll.mockReturnValue([]);
 		mockDevicesStore.fetch.mockResolvedValue([]);
@@ -264,6 +268,185 @@ describe('StepIntegrations.vue', () => {
 			const wrapper = await mountProtect({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, enabled: true, host: '192.168.1.1', apiKeyConfigured: true });
 
 			expect(wrapper.text()).not.toContain('onboardingModule.integrations.configRequired');
+		});
+	});
+
+	describe('suggestions', () => {
+		const REASON = { reasonKey: 'k.found', reasonParams: { host: '192.168.1.10' } };
+
+		const registryWith = (suggest: () => Promise<unknown>, type = DEVICES_UNIFI_PROTECT_PLUGIN_NAME) => {
+			mockGetByName.mockImplementation((requested: string) =>
+				requested === type ? { type, elements: [{ type: 'config', onboarding: { suggest } }] } : undefined
+			);
+		};
+
+		const mountSuggested = async (overrides: Partial<IExtension> = {}) => {
+			mockExtensionsStore.data = {
+				[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]: buildExtension({
+					type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
+					name: 'UniFi Protect',
+					enabled: false,
+					...overrides,
+				}),
+			};
+
+			const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
+
+			await flushPromises();
+
+			return wrapper;
+		};
+
+		const deferred = () => {
+			let resolve!: (value: unknown) => void;
+			const promise = new Promise((r) => {
+				resolve = r;
+			});
+
+			return { promise, resolve };
+		};
+
+		it('pre-ticks a suggested plugin with its reason and enables nothing', async () => {
+			registryWith(vi.fn().mockResolvedValue(REASON));
+
+			const wrapper = await mountSuggested();
+
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(true);
+			expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').text()).toBe('k.found({"host":"192.168.1.10"})');
+			expect(wrapper.text()).toContain('onboardingModule.integrations.suggestedHint');
+			expect(mockExtensionsStore.update).not.toHaveBeenCalled();
+		});
+
+		it('drops the suggestion without a request when the switch is turned off', async () => {
+			registryWith(vi.fn().mockResolvedValue(REASON));
+
+			const wrapper = await mountSuggested();
+
+			wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', false);
+			await flushPromises();
+
+			expect(mockExtensionsStore.update).not.toHaveBeenCalled();
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
+			expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+		});
+
+		it.each([
+			['returns null', () => Promise.resolve(null)],
+			['rejects', () => Promise.reject(new Error('console unreachable'))],
+		])('shows no suggestion when the hook %s', async (_label, suggest) => {
+			registryWith(suggest);
+
+			const wrapper = await mountSuggested();
+
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
+			expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+			expect(wrapper.text()).not.toContain('console unreachable');
+		});
+
+		it('does not call the hook for a plugin that is already enabled', async () => {
+			const suggest = vi.fn().mockResolvedValue(REASON);
+			registryWith(suggest);
+
+			await mountSuggested({ enabled: true });
+
+			expect(suggest).not.toHaveBeenCalled();
+		});
+
+		it('does not call the hook for a configured plugin', async () => {
+			const suggest = vi.fn().mockResolvedValue(REASON);
+			registryWith(suggest);
+			mockConfigPluginsStore.get.mockResolvedValue({ host: 'h', apiKeyConfigured: true });
+
+			await mountSuggested();
+
+			expect(suggest).not.toHaveBeenCalled();
+		});
+
+		it('renders the list while the hook is still pending', async () => {
+			registryWith(() => new Promise(() => {}));
+
+			const wrapper = await mountSuggested();
+
+			expect(wrapper.text()).toContain('UniFi Protect');
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
+		});
+
+		it('commit enables the pending plugin and resolves true', async () => {
+			registryWith(vi.fn().mockResolvedValue(REASON));
+			mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
+				mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
+			});
+
+			const wrapper = await mountSuggested();
+			const result = await (wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit();
+
+			expect(result).toBe(true);
+			expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
+			expect(mockExtensionsStore.update).toHaveBeenCalledWith({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, data: { enabled: true } });
+			expect(flashError).not.toHaveBeenCalled();
+		});
+
+		it('commit resolves false and shows the generic enableFailed flash while the plugin stays disabled', async () => {
+			registryWith(vi.fn().mockResolvedValue(REASON));
+			mockExtensionsStore.update.mockRejectedValue(new Error('backend said no: secret detail'));
+
+			const wrapper = await mountSuggested();
+			const result = await (wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit();
+
+			expect(result).toBe(false);
+			expect(flashError).toHaveBeenCalledTimes(1);
+			expect(flashError).toHaveBeenCalledWith('onboardingModule.integrations.enableFailed');
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(true);
+		});
+
+		it('discards a suggestion that resolves after the row was switched on and off', async () => {
+			const pending = deferred();
+			registryWith(() => pending.promise);
+
+			const wrapper = await mountSuggested();
+			const toggle = wrapper.findComponent({ name: 'ElSwitch' });
+
+			toggle.vm.$emit('update:model-value', true);
+			await flushPromises();
+			toggle.vm.$emit('update:model-value', false);
+			await flushPromises();
+			mockExtensionsStore.update.mockClear();
+
+			pending.resolve(REASON);
+			await flushPromises();
+
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
+			expect(await (wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit()).toBe(true);
+			expect(mockExtensionsStore.update).not.toHaveBeenCalled();
+		});
+
+		it('keeps a suggestion that resolves for an untouched row', async () => {
+			const pending = deferred();
+			registryWith(() => pending.promise);
+			mockExtensionsStore.data = {
+				[OTHER_PLUGIN_TYPE]: buildExtension({ type: OTHER_PLUGIN_TYPE, name: 'Other', enabled: false }),
+				[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]: buildExtension({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, name: 'UniFi Protect', enabled: false }),
+			};
+
+			const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
+
+			await flushPromises();
+
+			// Rows are sorted by name, so the first switch is the other plugin's
+			wrapper.findAllComponents({ name: 'ElSwitch' })[0].vm.$emit('update:model-value', true);
+			await flushPromises();
+
+			pending.resolve(REASON);
+			await flushPromises();
+
+			expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(true);
+		});
+
+		it('commit resolves true and sends nothing when nothing is pending', async () => {
+			const wrapper = await mountSuggested();
+
+			expect(await (wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit()).toBe(true);
+			expect(mockExtensionsStore.update).not.toHaveBeenCalled();
 		});
 	});
 

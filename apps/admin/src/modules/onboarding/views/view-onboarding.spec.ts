@@ -11,7 +11,7 @@ import ViewOnboarding from './view-onboarding.vue';
 
 enableAutoUnmount(afterEach);
 
-const { nextStep, prevStep, createAccount, completeOnboarding, reset, push, success } = vi.hoisted(() => ({
+const { nextStep, prevStep, createAccount, completeOnboarding, reset, push, success, commit } = vi.hoisted(() => ({
 	nextStep: vi.fn(),
 	prevStep: vi.fn(),
 	createAccount: vi.fn(),
@@ -19,6 +19,7 @@ const { nextStep, prevStep, createAccount, completeOnboarding, reset, push, succ
 	reset: vi.fn(),
 	push: vi.fn(),
 	success: vi.fn(),
+	commit: vi.fn(),
 }));
 
 // Read by the composable mock only when the view mounts
@@ -70,7 +71,7 @@ vi.mock('../components/components', () => {
 		StepWelcome: stub('StepWelcome'),
 		StepAccount: stub('StepAccount'),
 		StepLocation: stub('StepLocation'),
-		StepIntegrations: stub('StepIntegrations'),
+		StepIntegrations: { ...stub('StepIntegrations'), methods: { commit } },
 		StepSpaces: stub('StepSpaces'),
 		StepComplete: stub('StepComplete'),
 	};
@@ -155,5 +156,35 @@ describe('ViewOnboarding', () => {
 		expect(completeOnboarding).toHaveBeenCalledTimes(1);
 		expect(push).toHaveBeenCalledTimes(1);
 		expect(reset).toHaveBeenCalledTimes(1);
+	});
+
+	it('enables the pending integrations on Next and moves on only when they were enabled', async () => {
+		step.value = OnboardingStep.INTEGRATIONS;
+		const shell = render().findComponent(WizardShell);
+
+		commit.mockResolvedValueOnce(false);
+		shell.vm.$emit('next');
+		await flushPromises();
+
+		expect(commit).toHaveBeenCalledTimes(1);
+		expect(nextStep).not.toHaveBeenCalled();
+
+		commit.mockResolvedValueOnce(true);
+		shell.vm.$emit('next');
+		await flushPromises();
+
+		expect(commit).toHaveBeenCalledTimes(2);
+		expect(nextStep).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not apply the pending integrations on Skip', async () => {
+		step.value = OnboardingStep.INTEGRATIONS;
+		const shell = render().findComponent(WizardShell);
+
+		shell.vm.$emit('skip');
+		await flushPromises();
+
+		expect(commit).not.toHaveBeenCalled();
+		expect(nextStep).toHaveBeenCalledTimes(1);
 	});
 });

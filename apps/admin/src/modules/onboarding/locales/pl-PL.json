@@ -154,6 +154,8 @@
 		"configure": "Skonfiguruj",
 		"configRequired": "Wymagana konfiguracja połączenia",
 		"setupNow": "Skonfiguruj teraz",
+		"suggestedHint": "Zostanie włączona po naciśnięciu Dalej. Wyłącz przełącznik, aby ją pominąć.",
+		"enableFailed": "Nie udało się włączyć integracji. Spróbuj ponownie lub wyłącz ją, aby ją pominąć.",
 		"stopScan": "Zatrzymaj",
 		"summary": "Włączono {count} integrację | Włączono {count} integrację | Włączono {count} integracji",
 		"totalDevices": "Znaleziono {count} urządzenie | Znaleziono {count} urządzenie | Znaleziono {count} urządzeń",

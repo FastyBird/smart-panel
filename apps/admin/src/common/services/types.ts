@@ -117,6 +117,15 @@ export interface IRouterGuards {
 
 export type RouteGuard = (appUser: IAppUser | undefined, route: RouteRecordRaw) => Error | boolean | RouteLocationRaw;
 
+export interface IPluginOnboardingSuggestion {
+	reasonKey: string;
+	reasonParams?: Record<string, string>;
+}
+
+export interface IPluginOnboarding {
+	suggest: () => Promise<IPluginOnboardingSuggestion | null>;
+}
+
 export interface IPluginElement<Components = {}, Schemas = {}> {
 	type: string;
 	name?: string;
@@ -124,6 +133,7 @@ export interface IPluginElement<Components = {}, Schemas = {}> {
 	components?: Components;
 	schemas?: Schemas;
 	modules?: string[];
+	onboarding?: IPluginOnboarding;
 }
 
 export interface IPlugin<Components = {}, Schemas = {}, Routes = {}> {

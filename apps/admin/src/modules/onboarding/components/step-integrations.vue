@@ -17,13 +17,13 @@
 					v-for="integration in devicePlugins"
 					:key="integration.type"
 					class="rounded-lg border transition-all duration-300"
-					:class="integration.enabled ? 'border-primary bg-primary-soft' : 'border-light'"
+					:class="isSelected(integration) ? 'border-primary bg-primary-soft' : 'border-light'"
 				>
 					<div class="flex items-center gap-4 p-3">
 						<el-icon
 							:size="32"
 							class="shrink-0"
-							:class="integration.enabled ? 'text-primary' : 'text-secondary'"
+							:class="isSelected(integration) ? 'text-primary' : 'text-secondary'"
 						>
 							<icon :icon="getPluginIcon(integration.type)" />
 						</el-icon>
@@ -37,10 +37,10 @@
 							</div>
 						</div>
 						<el-switch
-							:model-value="integration.enabled"
+							:model-value="isSelected(integration)"
 							:disabled="!integration.canToggleEnabled || isToggling(integration.type)"
 							:loading="isToggling(integration.type)"
-							@update:model-value="(val: string | number | boolean) => onToggle(integration.type, !!val)"
+							@update:model-value="(val: string | number | boolean) => onSwitch(integration.type, !!val)"
 						/>
 					</div>
 
@@ -113,6 +113,39 @@
 									{{ t('onboardingModule.integrations.enabled') }}
 								</span>
 							</template>
+						</div>
+						<el-button
+							v-if="hasConfigForm(integration.type)"
+							size="small"
+							text
+							type="primary"
+							@click="openConfigDialog(integration.type, integration.name)"
+						>
+							<el-icon
+								:size="14"
+								class="mr-1"
+							>
+								<icon icon="mdi:cog-outline" />
+							</el-icon>
+							{{ t('onboardingModule.integrations.configure') }}
+						</el-button>
+					</div>
+
+					<!-- Expanded section for a suggestion that is turned on when Next is pressed -->
+					<div
+						v-else-if="suggestions[integration.type]"
+						class="border-t border-primary-soft px-3 py-2 flex items-center justify-between gap-2"
+					>
+						<div class="flex flex-col min-w-0 text-[12px] leading-[16px]">
+							<span
+								class="text-primary"
+								data-test-id="integration-suggestion-reason"
+							>
+								{{ suggestionReason(integration.type) }}
+							</span>
+							<span class="text-secondary">
+								{{ t('onboardingModule.integrations.suggestedHint') }}
+							</span>
 						</div>
 						<el-button
 							v-if="hasConfigForm(integration.type)"
@@ -212,10 +245,9 @@ import { ElAlert, ElButton, ElIcon, ElScrollbar, ElSwitch, vLoading } from 'elem
 
 import { Icon } from '@iconify/vue';
 
-import { injectStoresManager } from '../../../common';
+import { type IPluginOnboardingSuggestion, injectStoresManager, useFlashMessage } from '../../../common';
 import { usePlugins } from '../../../modules/config/composables/usePlugins';
 import { CONFIG_MODULE_PLUGIN_TYPE } from '../../../modules/config/config.constants';
-import type { IPluginsComponents, IPluginsSchemas } from '../../../modules/config/config.types';
 import { configPluginsStoreKey } from '../../../modules/config/store/keys';
 import { useDevicesPlugins } from '../../../modules/devices/composables/useDevicesPlugins';
 import { DEVICES_MODULE_NAME } from '../../../modules/devices/devices.constants';
@@ -235,6 +267,7 @@ defineOptions({
 });
 
 const { t } = useI18n();
+const flashMessage = useFlashMessage();
 const storesManager = injectStoresManager();
 const extensionsStore = storesManager.getStore(extensionsStoreKey);
 const devicesStore = storesManager.getStore(devicesStoreKey);
@@ -290,7 +323,27 @@ const devicePlugins = computed(() => {
 		.sort((a, b) => a.name.localeCompare(b.name));
 });
 
-const enabledCount = computed(() => devicePlugins.value.filter((p) => p.enabled).length);
+// Plugins that offered to be turned on, ticked in the list until Next enables them or the user switches them off.
+const suggestions = reactive<Record<string, IPluginOnboardingSuggestion>>({});
+
+// Counts every user change of a row's switch, so a suggestion that resolves after the user touched the row is discarded.
+const interactions: Record<string, number> = {};
+
+let mounted = true;
+
+const isPending = (type: string): boolean => type in suggestions;
+
+const isSelected = (integration: { type: string; enabled: boolean }): boolean => integration.enabled || isPending(integration.type);
+
+const enabledCount = computed(() => devicePlugins.value.filter((p) => isSelected(p)).length);
+
+const suggestionReason = (type: string): string => {
+	const suggestion = suggestions[type];
+
+	if (!suggestion) return '';
+
+	return suggestion.reasonParams ? t(suggestion.reasonKey, suggestion.reasonParams) : t(suggestion.reasonKey);
+};
 
 /**
  * Resolves the device type string(s) a plugin's own devices are stored under, by reading the
@@ -341,16 +394,9 @@ const discoveryFinished = (type: string): boolean => discoveredPlugins.has(type)
 
 const getDeviceCount = (type: string): number => deviceCountsByPlugin.value[type] ?? 0;
 
-const hasConfigForm = (type: string): boolean => {
-	const plugin = getByName(type);
-	if (!plugin) return false;
+const getConfigElement = (type: string) => getByName(type)?.elements?.find((el) => el.type === CONFIG_MODULE_PLUGIN_TYPE);
 
-	const element = plugin.elements?.find(
-		(el: { type: string; components?: IPluginsComponents; schemas?: IPluginsSchemas }) => el.type === CONFIG_MODULE_PLUGIN_TYPE
-	);
-
-	return !!element?.components?.pluginConfigEditForm;
-};
+const hasConfigForm = (type: string): boolean => !!getConfigElement(type)?.components?.pluginConfigEditForm;
 
 const requiresConfiguration = (type: string): boolean => !!pluginsRequiringConfig[type];
 
@@ -515,6 +561,19 @@ const removePluginDevices = async (type: string): Promise<void> => {
 	}
 };
 
+const onSwitch = async (type: string, enabled: boolean): Promise<void> => {
+	interactions[type] = (interactions[type] ?? 0) + 1;
+
+	// A pending suggestion has not been sent anywhere, so switching it off only forgets it.
+	if (!enabled && isPending(type)) {
+		delete suggestions[type];
+
+		return;
+	}
+
+	await onToggle(type, enabled);
+};
+
 const onToggle = async (type: string, enabled: boolean): Promise<void> => {
 	togglingPlugins.add(type);
 
@@ -606,6 +665,60 @@ const initializeEnabledPlugins = async (): Promise<void> => {
 	}
 };
 
+const loadSuggestion = async (type: string): Promise<void> => {
+	const onboarding = getConfigElement(type)?.onboarding;
+
+	if (!onboarding) return;
+
+	const seen = interactions[type] ?? 0;
+
+	if (requiresConfiguration(type)) {
+		await checkPluginConfig(type);
+
+		if (isConfigured(type)) return;
+	}
+
+	let suggestion: IPluginOnboardingSuggestion | null = null;
+
+	try {
+		suggestion = await onboarding.suggest();
+	} catch {
+		// A failed suggestion is shown as no suggestion.
+	}
+
+	const stillDisabled = !extensionsStore.data[type]?.enabled;
+
+	if (suggestion && stillDisabled && mounted && (interactions[type] ?? 0) === seen) {
+		suggestions[type] = suggestion;
+	}
+};
+
+const loadSuggestions = async (): Promise<void> => {
+	await Promise.all(devicePlugins.value.filter((plugin) => !plugin.enabled).map((plugin) => loadSuggestion(plugin.type)));
+};
+
+/**
+ * Turns on every suggestion that is still ticked. Resolves true when none is left pending.
+ * `onToggle` swallows store errors, so a generic message here is the only feedback for a failed enable.
+ */
+const commit = async (): Promise<boolean> => {
+	for (const type of Object.keys(suggestions)) {
+		await onToggle(type, true);
+
+		if (extensionsStore.data[type]?.enabled) delete suggestions[type];
+	}
+
+	if (Object.keys(suggestions).length > 0) {
+		flashMessage.error(t('onboardingModule.integrations.enableFailed'));
+
+		return false;
+	}
+
+	return true;
+};
+
+defineExpose({ commit });
+
 onBeforeMount(async () => {
 	isFetching.value = true;
 
@@ -617,10 +730,16 @@ onBeforeMount(async () => {
 		isFetching.value = false;
 	}
 
-	await initializeEnabledPlugins();
+	const initialized = initializeEnabledPlugins();
+
+	void loadSuggestions();
+
+	await initialized;
 });
 
 onBeforeUnmount(() => {
+	mounted = false;
+
 	// Clear all countdown timers
 	for (const type of Object.keys(discoveryTimers)) {
 		if (discoveryTimers[type]) {

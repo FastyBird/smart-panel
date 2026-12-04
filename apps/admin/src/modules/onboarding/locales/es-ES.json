@@ -154,6 +154,8 @@
 		"configure": "Configurar",
 		"configRequired": "Se requiere configuración para conectar",
 		"setupNow": "Configurar ahora",
+		"suggestedHint": "Se activa al pulsar Siguiente. Desactívala para omitirla.",
+		"enableFailed": "No se pudo activar la integración. Inténtalo de nuevo o desactívala para omitirla.",
 		"stopScan": "Detener",
 		"summary": "{count} integración habilitada | {count} integración habilitada | {count} integraciones habilitadas",
 		"totalDevices": "{count} dispositivo encontrado | {count} dispositivo encontrado | {count} dispositivos encontrados",

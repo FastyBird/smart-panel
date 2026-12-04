@@ -154,6 +154,8 @@
 		"configure": "Konfigurieren",
 		"configRequired": "Konfiguration erforderlich zum Verbinden",
 		"setupNow": "Jetzt einrichten",
+		"suggestedHint": "Sie wird eingeschaltet, wenn Sie auf Weiter klicken. Schalten Sie sie aus, um sie zu überspringen.",
+		"enableFailed": "Die Integration konnte nicht eingeschaltet werden. Versuchen Sie es erneut oder schalten Sie sie aus, um sie zu überspringen.",
 		"stopScan": "Stoppen",
 		"summary": "{count} Integration aktiviert | {count} Integration aktiviert | {count} Integrationen aktiviert",
 		"totalDevices": "{count} Gerät gefunden | {count} Gerät gefunden | {count} Geräte gefunden",
