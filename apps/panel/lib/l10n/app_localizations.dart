@@ -3565,7 +3565,7 @@ abstract class AppLocalizations {
   /// Title for house modes section in entry overview
   ///
   /// In en, this message translates to:
-  /// **'House Modes'**
+  /// **'House modes'**
   String get entry_house_modes;
 
   /// Label for home mode
@@ -3609,12 +3609,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Locks'**
   String get entry_locks;
-
-  /// Label for alarm in security section
-  ///
-  /// In en, this message translates to:
-  /// **'Alarm'**
-  String get entry_alarm;
 
   /// Label for cameras in security section
   ///
@@ -6565,7 +6559,7 @@ abstract class AppLocalizations {
   /// Tab label for the entry points section on the security screen
   ///
   /// In en, this message translates to:
-  /// **'Entry Points'**
+  /// **'Entry points'**
   String get security_tab_entry_points;
 
   /// Tab label for the alerts section on the security screen
@@ -6580,185 +6574,11 @@ abstract class AppLocalizations {
   /// **'Events'**
   String get security_tab_events;
 
-  /// Header title for the recent events card on the security screen
-  ///
-  /// In en, this message translates to:
-  /// **'Recent Events'**
-  String get security_header_recent_events;
-
-  /// Status ring label when the alarm is in triggered/critical state
-  ///
-  /// In en, this message translates to:
-  /// **'Triggered'**
-  String get security_status_triggered;
-
-  /// Status ring label when there are warning-level alerts
-  ///
-  /// In en, this message translates to:
-  /// **'Warning'**
-  String get security_status_warning;
-
-  /// Status ring label when everything is secure
-  ///
-  /// In en, this message translates to:
-  /// **'Secure'**
-  String get security_status_secure;
-
-  /// Armed state label when the system is disarmed
-  ///
-  /// In en, this message translates to:
-  /// **'Disarmed'**
-  String get security_armed_disarmed;
-
-  /// Armed state label when the system is armed in home mode
-  ///
-  /// In en, this message translates to:
-  /// **'Armed Home'**
-  String get security_armed_home;
-
-  /// Armed state label when the system is armed in away mode
-  ///
-  /// In en, this message translates to:
-  /// **'Armed Away'**
-  String get security_armed_away;
-
-  /// Armed state label when the system is armed in night mode
-  ///
-  /// In en, this message translates to:
-  /// **'Armed Night'**
-  String get security_armed_night;
-
-  /// Armed state label when the armed state is unknown
-  ///
-  /// In en, this message translates to:
-  /// **'Unknown'**
-  String get security_armed_unknown;
-
-  /// Alarm state label when the alarm is idle
-  ///
-  /// In en, this message translates to:
-  /// **'Idle'**
-  String get security_alarm_idle;
-
-  /// Alarm state label when the alarm is pending
-  ///
-  /// In en, this message translates to:
-  /// **'Pending'**
-  String get security_alarm_pending;
-
-  /// Alarm state label when the alarm is triggered
-  ///
-  /// In en, this message translates to:
-  /// **'Triggered'**
-  String get security_alarm_triggered;
-
-  /// Alarm state label when the alarm is silenced
-  ///
-  /// In en, this message translates to:
-  /// **'Silenced'**
-  String get security_alarm_silenced;
-
-  /// Alarm state label when the alarm state is unknown
-  ///
-  /// In en, this message translates to:
-  /// **'Unknown'**
-  String get security_alarm_unknown;
-
-  /// Badge label showing how many entry points are open
-  ///
-  /// In en, this message translates to:
-  /// **'{count} Open'**
-  String security_entry_open_count(int count);
-
-  /// Badge label when all entry points are secure
-  ///
-  /// In en, this message translates to:
-  /// **'All Secure'**
-  String get security_entry_all_secure;
-
-  /// Entry point status when a breach is detected
-  ///
-  /// In en, this message translates to:
-  /// **'Breach'**
-  String get security_entry_status_breach;
-
-  /// Entry point status when the entry point is open
-  ///
-  /// In en, this message translates to:
-  /// **'Open'**
-  String get security_entry_status_open;
-
-  /// Entry point status when the state is unknown
-  ///
-  /// In en, this message translates to:
-  /// **'Unknown'**
-  String get security_entry_status_unknown;
-
-  /// Entry point status when the entry point is closed
-  ///
-  /// In en, this message translates to:
-  /// **'Closed'**
-  String get security_entry_status_closed;
-
-  /// Status summary when there are no alerts and all entry points are secure
-  ///
-  /// In en, this message translates to:
-  /// **'All clear · {count} entry points secured'**
-  String security_summary_all_clear(int count);
-
-  /// Status summary part showing the number of active alerts
-  ///
-  /// In en, this message translates to:
-  /// **'{count} alerts'**
-  String security_summary_alerts(int count);
-
-  /// Short label for the alerts summary pill
-  ///
-  /// In en, this message translates to:
-  /// **'Alerts'**
-  String get security_summary_alerts_label;
-
-  /// Status summary part showing the number of open entry points
-  ///
-  /// In en, this message translates to:
-  /// **'{count} entry points open'**
-  String security_summary_entry_points_open(int count);
-
-  /// Short label for the open entry points summary pill
-  ///
-  /// In en, this message translates to:
-  /// **'Open'**
-  String get security_summary_open_label;
-
-  /// Message displayed when there are no active security alerts
-  ///
-  /// In en, this message translates to:
-  /// **'No active alerts'**
-  String get security_no_active_alerts;
-
-  /// Button label to acknowledge all alerts
-  ///
-  /// In en, this message translates to:
-  /// **'Ack All'**
-  String get security_ack_all;
-
-  /// Message displayed when there are no recent security events
-  ///
-  /// In en, this message translates to:
-  /// **'No recent events'**
-  String get security_no_recent_events;
-
   /// Error message when security events fail to load
   ///
   /// In en, this message translates to:
   /// **'Failed to load events'**
   String get security_events_load_failed;
-
-  /// Button label to retry loading security events
-  ///
-  /// In en, this message translates to:
-  /// **'Retry'**
-  String get security_retry;
 
   /// Alert type label for intrusion detection
   ///
@@ -6885,12 +6705,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{from} → {to}'**
   String security_state_transition(String from, String to);
-
-  /// Label for an unknown state in state transitions
-  ///
-  /// In en, this message translates to:
-  /// **'unknown'**
-  String get security_state_unknown;
 
   /// Overlay title when the alarm is triggered but there is no top alert
   ///
@@ -7107,36 +6921,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not configured'**
   String get weather_tile_not_configured;
-
-  /// Error message when security data fails to load
-  ///
-  /// In en, this message translates to:
-  /// **'Failed to load security data'**
-  String get entry_error_load_security_data;
-
-  /// Status when all locks are locked
-  ///
-  /// In en, this message translates to:
-  /// **'All locked'**
-  String get entry_locks_all_locked;
-
-  /// Status when some locks are locked
-  ///
-  /// In en, this message translates to:
-  /// **'{locked}/{total} locked'**
-  String entry_locks_status_partial(int locked, int total);
-
-  /// Status when alarm is armed
-  ///
-  /// In en, this message translates to:
-  /// **'Armed'**
-  String get entry_alarm_armed;
-
-  /// Status when alarm is disarmed
-  ///
-  /// In en, this message translates to:
-  /// **'Disarmed'**
-  String get entry_alarm_disarmed;
 
   /// Status showing active camera count
   ///
@@ -9765,6 +9549,198 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Dismiss'**
   String get suggestion_dismiss;
+
+  /// Alarm status ring: the alarm sounds
+  ///
+  /// In en, this message translates to:
+  /// **'Alarm'**
+  String get security_ring_alarm;
+
+  /// Alarm status ring: the entry delay runs
+  ///
+  /// In en, this message translates to:
+  /// **'Entry delay'**
+  String get security_ring_entry_delay;
+
+  /// Alarm status ring: the alarm was silenced
+  ///
+  /// In en, this message translates to:
+  /// **'Alarm silenced'**
+  String get security_ring_silenced;
+
+  /// Alarm status ring: armed in home mode
+  ///
+  /// In en, this message translates to:
+  /// **'Armed home'**
+  String get security_ring_armed_home;
+
+  /// Alarm status ring: armed in away mode
+  ///
+  /// In en, this message translates to:
+  /// **'Armed away'**
+  String get security_ring_armed_away;
+
+  /// Alarm status ring: armed in night mode
+  ///
+  /// In en, this message translates to:
+  /// **'Armed night'**
+  String get security_ring_armed_night;
+
+  /// Alarm status ring: disarmed
+  ///
+  /// In en, this message translates to:
+  /// **'Disarmed'**
+  String get security_ring_disarmed;
+
+  /// Alarm status ring: the arming state is not known
+  ///
+  /// In en, this message translates to:
+  /// **'No data'**
+  String get security_ring_no_data;
+
+  /// Line under the alarm state: how many entry points are open
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 entry point is open} other{{count} entry points are open}}'**
+  String security_ring_points_open(int count);
+
+  /// Line under the alarm state: every entry point is closed
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{The entry point is closed} other{All {count} entry points closed}}'**
+  String security_ring_points_closed(int count);
+
+  /// Screen reader label of the Alerts tab with its count of new alerts
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Alerts, 1 new} other{Alerts, {count} new}}'**
+  String security_tab_alerts_count(int count);
+
+  /// Entry point status: open
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get security_point_open;
+
+  /// Entry point status: closed
+  ///
+  /// In en, this message translates to:
+  /// **'Closed'**
+  String get security_point_closed;
+
+  /// Entry point or lock status: locked
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get security_point_locked;
+
+  /// Lock status: unlocked
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked'**
+  String get security_point_unlocked;
+
+  /// Entry point or lock status: the device does not report
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get security_point_offline;
+
+  /// Entry point status: the contact sends no reading yet
+  ///
+  /// In en, this message translates to:
+  /// **'No data'**
+  String get security_point_no_data;
+
+  /// Entry points list empty: title
+  ///
+  /// In en, this message translates to:
+  /// **'No doors or windows here'**
+  String get security_points_empty_title;
+
+  /// Entry points list empty: line
+  ///
+  /// In en, this message translates to:
+  /// **'Entry points appear when this space has door or window sensors.'**
+  String get security_points_empty_message;
+
+  /// Alerts list empty: title
+  ///
+  /// In en, this message translates to:
+  /// **'No alerts'**
+  String get security_alerts_empty_title;
+
+  /// Alerts list empty: line
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing needs your attention.'**
+  String get security_alerts_empty_message;
+
+  /// Events list empty: title
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has happened yet'**
+  String get security_events_empty_title;
+
+  /// Events list empty: line
+  ///
+  /// In en, this message translates to:
+  /// **'Arming changes, alarms and alerts are listed here.'**
+  String get security_events_empty_message;
+
+  /// A security list did not load: title
+  ///
+  /// In en, this message translates to:
+  /// **'This list did not load'**
+  String get security_list_failed_title;
+
+  /// Button that acknowledges one alert
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledge'**
+  String get security_acknowledge;
+
+  /// Button that acknowledges every alert
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledge all'**
+  String get security_acknowledge_all;
+
+  /// An alert that was acknowledged
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledged'**
+  String get security_acknowledged;
+
+  /// Screen reader label of the button that acknowledges one alert
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledge {alert}'**
+  String security_acknowledge_alert(String alert);
+
+  /// Screen reader label of the header button that reloads events
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh events'**
+  String get security_events_refresh;
+
+  /// Screen reader label of the square header button that shows the alarm card again
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the alarm status'**
+  String get security_back_to_alarm;
+
+  /// Entry header badge: how many locks are locked
+  ///
+  /// In en, this message translates to:
+  /// **'{locked} of {total} locked'**
+  String entry_locks_count(int locked, int total);
+
+  /// Entry header badge: no house mode scenes exist
+  ///
+  /// In en, this message translates to:
+  /// **'House modes: set up in admin'**
+  String get entry_house_modes_not_set;
 }
 
 class _AppLocalizationsDelegate
