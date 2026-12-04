@@ -254,18 +254,25 @@ void main() {
       );
     }
 
-    void failedAnswer() {
+    /// The answer of the one command sent. A reset the command started
+    /// names its [operation]; a refusal names none.
+    void answer({required bool ok, String? operation}) {
       socket.acks.single(
-        SocketCommandResponseModel(status: false, message: 'failed'),
+        SocketCommandResponseModel(
+          status: ok,
+          message: ok ? 'ok' : 'failed',
+          data: operation != null ? {'operation_id': operation} : null,
+        ),
       );
     }
 
-    test('whose reset handler fails ends with the failed answer alone', () {
+    void failedAnswer({String? operation}) =>
+        answer(ok: false, operation: operation);
+
+    test('whose error event is lost ends with its failed answer', () {
       final result = module.factoryResetDevice();
-      // The backend says processing, then a handler fails and it answers
-      // the command with a failure and no error event.
-      processing();
-      failedAnswer();
+      processing(operation: 'reset-1');
+      failedAnswer(operation: 'reset-1');
 
       expect(result, completion(isFalse));
       expect(errors.map(target), [SystemActionTarget.allInOne]);
@@ -311,11 +318,11 @@ void main() {
         'sending a second command', () {
       final first = module.factoryResetDevice();
       final second = module.factoryResetDevice();
-      processing();
+      processing(operation: 'reset-1');
 
       expect(socket.acks, hasLength(1));
 
-      failedAnswer();
+      failedAnswer(operation: 'reset-1');
 
       expect(first, completion(isFalse));
       expect(second, completion(isFalse));
@@ -527,15 +534,93 @@ void main() {
       final result = module.factoryResetDevice();
       processing(operation: 'reset-1');
 
-      socket.acks.single(
-        SocketCommandResponseModel(status: true, message: 'ok'),
-      );
+      answer(ok: true, operation: 'reset-1');
 
       expect(result, completion(isTrue));
       expect(module.processingFactoryReset, isFalse);
       expect(resets.map((e) => e.target), [SystemActionTarget.allInOne]);
       // The reset erased this panel's registration.
       verify(() => startup.resetToDiscovery()).called(1);
+    });
+
+    test('refused while the reset it timed out before runs stays joined to '
+        'that reset', () {
+      fakeAsync((async) {
+        bool? first;
+        module.factoryResetDevice().then((result) => first = result);
+        async.elapse(SystemModuleService.factoryResetAnswerTimeout);
+        expect(first, isFalse);
+
+        // The first reset starts only now, and a second request is
+        // refused: one runs already.
+        processing(operation: 'reset-1');
+        bool? second;
+        module.factoryResetDevice().then((result) => second = result);
+        socket.acks.last(
+          SocketCommandResponseModel(
+            status: false,
+            message: 'A factory reset is already running',
+          ),
+        );
+        async.flushMicrotasks();
+
+        expect(second, isNull);
+        expect(errors, isEmpty);
+        expect(module.processingFactoryReset, isTrue);
+
+        // The reset that runs ends both, and goes back to discovery.
+        module.handleSocketEvent(
+          SystemModuleConstants.systemFactoryResetEvent,
+          {'status': 'ok', 'triggered_by': 'this-panel', 'operation_id': 'reset-1'},
+        );
+        async.flushMicrotasks();
+
+        expect(second, isTrue);
+        expect(resets, hasLength(1));
+        verify(() => startup.resetToDiscovery()).called(1);
+      });
+    });
+
+    test('done while its processing event was lost goes back to discovery '
+        'with its answer', () {
+      final result = module.factoryResetDevice();
+      // Neither its 'processing' nor its result came.
+      answer(ok: true, operation: 'reset-1');
+
+      expect(result, completion(isTrue));
+      expect(resets.map((e) => e.target), [SystemActionTarget.allInOne]);
+      verify(() => startup.resetToDiscovery()).called(1);
+    });
+
+    test('done and seen to end is not reported again by its answer', () {
+      final result = module.factoryResetDevice();
+      processing(operation: 'reset-1');
+      module.handleSocketEvent(
+        SystemModuleConstants.systemFactoryResetEvent,
+        {'status': 'ok', 'triggered_by': 'this-panel', 'operation_id': 'reset-1'},
+      );
+      answer(ok: true, operation: 'reset-1');
+
+      expect(result, completion(isTrue));
+      expect(resets, hasLength(1));
+      verify(() => startup.resetToDiscovery()).called(1);
+    });
+
+    test('done after it expired goes back to discovery with its late answer',
+        () {
+      fakeAsync((async) {
+        bool? result;
+        module.factoryResetDevice().then((value) => result = value);
+        processing(operation: 'reset-1');
+        async.elapse(SystemModuleService.factoryResetResultTimeout);
+        expect(result, isFalse);
+        expect(resets, isEmpty);
+
+        answer(ok: true, operation: 'reset-1');
+
+        expect(resets, hasLength(1));
+        verify(() => startup.resetToDiscovery()).called(1);
+      });
     });
 
     test('unanswered when the module is disposed fails its callers', () {

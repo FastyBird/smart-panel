@@ -49,11 +49,18 @@ class SystemModuleService {
   String? _factoryResetBy;
   Timer? _factoryResetExpiry;
 
+  /// The operation of the last factory reset whose result this display
+  /// showed, so its answer that comes after does not show it again.
+  String? _factoryResetReported;
+
   /// This display's factory reset request that has no answer yet. Another
   /// request meanwhile joins it instead of sending a second command. It
   /// ends with its answer, with the end of the reset this display started,
   /// or after [factoryResetAnswerTimeout] when that reset is not known to
-  /// run; an answer that comes after that is ignored.
+  /// run. An answer that started no reset (it names no operation, as when
+  /// the backend refuses a second one) leaves it to the end of the reset
+  /// this display started, when one runs. An answer that comes after the
+  /// request ended only reports a reset this display did not see end.
   Completer<bool>? _factoryResetRequest;
   Timer? _factoryResetRequestTimer;
 
@@ -379,19 +386,32 @@ class SystemModuleService {
           );
         }
 
-        // An answer to a request that already ended belongs to nothing
-        // that runs now.
-        if (!identical(_factoryResetRequest, request)) return;
+        // The answer of a reset this command started names its operation
+        // and comes at that reset's end, after its result event.
+        final operation = _payloadString(result?.data ?? const {}, 'operation_id');
 
-        // The reset already said 'processing' and its result event did
-        // not come (it is sent before the answer, but it can be lost): the
-        // answer ends it, so its running screen does not stay up, and a
-        // reset that is done still goes back to discovery. Only the reset
-        // this display started ends.
-        if (_ownFactoryResetRuns) {
-          _endSystemFactoryReset(ok: success, target: SystemActionTarget.allInOne);
+        if (operation != null) {
+          final tracked = _factoryResetRuns &&
+              (_factoryResetOperation != null ? _factoryResetOperation == operation : _ownFactoryResetRuns);
+
+          if (tracked) {
+            // Its result event did not come (it can be lost): the answer
+            // ends it, so its running screen does not stay up, and a reset
+            // that is done still goes back to discovery.
+            _endSystemFactoryReset(ok: success, target: SystemActionTarget.allInOne);
+          } else if (success && operation != _factoryResetReported) {
+            // Its 'processing' did not come either, or it expired: it
+            // still erased this display's registration.
+            _reportUnseenFactoryReset(operation);
+          }
+        } else if (_ownFactoryResetRuns) {
+          // The command started nothing (refused while a reset runs, or
+          // not sent): the reset this display started runs, and its end
+          // is this request's too.
+          return;
         }
 
+        // An answer to a request that already ended has no caller left.
         _endFactoryResetRequest(request, success);
       },
     );
@@ -677,6 +697,8 @@ class SystemModuleService {
   void _endSystemFactoryReset({required bool ok, required SystemActionTarget target, bool report = true}) {
     final mine = _ownFactoryResetRuns;
 
+    if (report) _factoryResetReported = _factoryResetOperation;
+
     _factoryResetRuns = false;
     _factoryResetOperation = null;
     _factoryResetBy = null;
@@ -695,6 +717,18 @@ class SystemModuleService {
     );
 
     if (ok && !_isGatewayMode) _resetToDiscovery();
+  }
+
+  /// This display's factory reset [operation] is done, but this display
+  /// did not see it run (its 'processing' was lost) or gave up on it: only
+  /// its successful answer came. It erased this display's registration all
+  /// the same, so its result shows and the display goes back to discovery.
+  void _reportUnseenFactoryReset(String operation) {
+    _factoryResetReported = operation;
+
+    _eventBus.fire(FactoryResetDoneEvent(target: SystemActionTarget.allInOne));
+
+    _resetToDiscovery();
   }
 
   void _resetToDiscovery() {
