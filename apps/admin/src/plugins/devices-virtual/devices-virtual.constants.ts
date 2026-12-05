@@ -43,3 +43,6 @@ export const RouteNames = {
 	THERMOSTAT_WIZARD: 'devices_virtual-thermostat_wizard',
 	LIGHT_GROUP_WIZARD: 'devices_virtual-light_group_wizard',
 };
+
+// Own deadline of a light group property command; also its per-request timeout, so the default request timeout cannot cut it short.
+export const LIGHT_GROUP_COMMAND_TIMEOUT_MS = 35_000;

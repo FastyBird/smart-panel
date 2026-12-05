@@ -180,6 +180,7 @@ describe('Services Store', () => {
 
 		expect(backendClient.POST).toHaveBeenCalledWith(path, {
 			signal: expect.any(AbortSignal),
+			requestTimeoutMs: 60_000,
 			params: {
 				path: {
 					extensionKind: ExtensionsModuleServiceOwnerKind.plugin,
