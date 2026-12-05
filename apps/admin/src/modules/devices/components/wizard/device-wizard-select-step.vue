@@ -16,20 +16,26 @@
 			:visible-count="filteredRows.length"
 		/>
 
+		<!-- The table fits the card: low-priority columns drop out when it is narrow, and what is still too wide scrolls
+		     inside the card with the selection and name pinned -->
 		<div
+			ref="tableBox"
 			data-test-id="wizard-select-table-scroll"
-			class="min-h-0 flex-1 overflow-x-auto overscroll-x-contain"
+			class="min-h-0 min-w-0 flex-1"
 		>
 			<el-table
 				:data="pageRows"
 				class="h-full w-full"
-				:style="{ minWidth: `${tableMinWidth}px` }"
 				table-layout="fixed"
+				scrollbar-always-on
 				:empty-text="t('devicesModule.wizard.texts.noSelection')"
 				:default-sort="{ prop: 'name', order: 'ascending' }"
 				@sort-change="onSortChange"
 			>
-				<el-table-column width="60">
+				<el-table-column
+					:width="CHECKBOX_WIDTH"
+					fixed="left"
+				>
 					<template #header>
 						<el-checkbox
 							:model-value="allFilteredSelected"
@@ -56,29 +62,40 @@
 				<el-table-column
 					prop="name"
 					:label="t('devicesModule.wizard.columns.name')"
-					min-width="220"
+					:min-width="NAME_WIDTH"
+					fixed="left"
 					sortable="custom"
 				>
 					<template #default="{ row }: { row: IWizardRow }">
-						<span class="font-medium">{{ nameByKey[row.key] ?? row.suggestedName }}</span>
+						<div class="flex flex-col min-w-0">
+							<span class="font-medium">{{ nameByKey[row.key] ?? row.suggestedName }}</span>
+							<code
+								v-if="fit.identifierInline"
+								class="text-help truncate"
+								data-test-id="wizard-select-inline-identifier"
+							>
+								{{ row.identifier }}
+							</code>
+						</div>
 					</template>
 				</el-table-column>
 
 				<el-table-column
+					v-if="!fit.identifierInline"
 					prop="identifier"
 					:label="identifierLabel"
-					min-width="150"
+					:min-width="IDENTIFIER_WIDTH"
 					sortable="custom"
 				>
 					<template #default="{ row }: { row: IWizardRow }">
-						<code class="text-sm">{{ row.identifier }}</code>
+						<code class="text-sm break-all">{{ row.identifier }}</code>
 					</template>
 				</el-table-column>
 
 				<el-table-column
 					prop="change"
 					:label="t('devicesModule.wizard.columns.change')"
-					width="170"
+					:width="CHANGE_WIDTH"
 					sortable="custom"
 				>
 					<template #default="{ row }: { row: IWizardRow }">
@@ -92,7 +109,7 @@
 				<el-table-column
 					prop="category"
 					:label="t('devicesModule.wizard.columns.category')"
-					min-width="240"
+					:min-width="CATEGORY_WIDTH"
 					sortable="custom"
 				>
 					<template #default="{ row }: { row: IWizardRow }">
@@ -101,7 +118,7 @@
 				</el-table-column>
 
 				<el-table-column
-					v-for="column in extraColumns"
+					v-for="column in fit.columns"
 					:key="column.key"
 					:prop="column.key"
 					:label="column.label"
@@ -130,7 +147,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElCheckbox, ElInput, ElPagination, ElTable, ElTableColumn } from 'element-plus';
@@ -139,6 +156,7 @@ import { StatusTag } from '../../../../common';
 import type { DevicesModuleDeviceCategory } from '../../../../openapi.constants';
 
 import DeviceWizardCell from './device-wizard-cell.vue';
+import { useWizardTableFit } from './device-wizard-columns';
 import DeviceWizardInventorySummary from './device-wizard-inventory-summary.vue';
 import { compareLocale } from './device-wizard.sort';
 import type { IWizardColumn, IWizardRow } from './device-wizard.types';
@@ -155,6 +173,7 @@ interface IProps {
 	nameByKey: Record<string, string>;
 	categoryByKey: Record<string, DevicesModuleDeviceCategory | null>;
 	identifierLabel: string;
+	identifierPriority?: 'low';
 }
 
 const props = defineProps<IProps>();
@@ -167,6 +186,12 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const PAGE_SIZE = 25;
+
+const CHECKBOX_WIDTH = 56;
+const NAME_WIDTH = 200;
+const IDENTIFIER_WIDTH = 150;
+const CHANGE_WIDTH = 150;
+const CATEGORY_WIDTH = 200;
 
 const search = ref<string>('');
 const currentPage = ref<number>(1);
@@ -211,7 +236,12 @@ const extraColumns = computed<IWizardColumn[]>(() =>
 	props.columns.filter((column) => column.steps.includes('select') || column.steps.includes('confirm'))
 );
 
-const tableMinWidth = computed<number>(() => extraColumns.value.reduce((width, column) => width + (column.width ?? column.minWidth ?? 150), 900));
+const fit = useWizardTableFit(useTemplateRef<HTMLElement>('tableBox'), {
+	baseWidth: CHECKBOX_WIDTH + NAME_WIDTH + CHANGE_WIDTH + CATEGORY_WIDTH,
+	identifierWidth: IDENTIFIER_WIDTH,
+	identifierPriority: () => props.identifierPriority,
+	columns: extraColumns,
+});
 
 // `prop`-based sorting can't reach into the parent-owned name / category records, so each
 // editable column gets a comparator that reads the current value rather than the row field.

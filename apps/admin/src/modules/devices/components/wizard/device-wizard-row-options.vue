@@ -12,13 +12,13 @@
 				class="flex flex-col gap-1"
 				:data-test-id="`wizard-row-option-${option.key}`"
 			>
-				<div class="flex items-center gap-2">
+				<div class="flex items-center gap-2 min-w-0">
 					<el-switch
 						:model-value="rowOptionValue(option, props.values) === true"
 						:aria-label="option.label"
 						@update:model-value="(value: string | number | boolean) => emit('update', option.key, value === true)"
 					/>
-					<span class="text-body">{{ option.label }}</span>
+					<span class="text-body min-w-0 whitespace-normal break-words">{{ option.label }}</span>
 				</div>
 				<span
 					v-if="option.offHint && rowOptionValue(option, props.values) !== true"

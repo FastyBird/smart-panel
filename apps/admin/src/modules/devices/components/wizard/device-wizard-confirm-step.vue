@@ -7,6 +7,11 @@
 	>
 		<p class="m-0 text-help">{{ t('devicesModule.wizard.texts.confirmHint') }}</p>
 
+		<device-wizard-adoption-progress
+			v-if="props.progress"
+			:progress="props.progress"
+		/>
+
 		<!-- Tablet portrait and phone: one card per device -->
 		<ul
 			v-if="asCards"
@@ -84,22 +89,24 @@
 			</li>
 		</ul>
 
-		<!-- Tablet landscape and up: a table -->
+		<!-- Tablet landscape and up: a table that fits the card, scrolling inside it with the name pinned when it cannot -->
 		<div
 			v-else
-			class="overflow-x-auto overscroll-x-contain"
+			ref="tableBox"
+			class="min-w-0"
 			data-test-id="wizard-confirm-table-scroll"
 		>
 			<el-table
 				:data="sortedRows"
-				:style="{ minWidth: tableMinWidth }"
 				table-layout="fixed"
+				scrollbar-always-on
 				class="w-full"
 				data-test-id="wizard-confirm-table"
 			>
 				<el-table-column
 					:label="t('devicesModule.wizard.columns.name')"
-					min-width="220"
+					:min-width="NAME_WIDTH"
+					fixed="left"
 				>
 					<template #default="{ row }: { row: IWizardRow }">
 						<el-form-item
@@ -120,21 +127,29 @@
 						>
 							{{ nameFor(row) }}
 						</span>
+						<code
+							v-if="fit.identifierInline"
+							class="block text-help truncate"
+							data-test-id="wizard-confirm-inline-identifier"
+						>
+							{{ row.identifier }}
+						</code>
 					</template>
 				</el-table-column>
 
 				<el-table-column
+					v-if="!fit.identifierInline"
 					:label="props.identifierLabel"
-					min-width="150"
+					:min-width="IDENTIFIER_WIDTH"
 				>
 					<template #default="{ row }: { row: IWizardRow }">
-						<code class="text-sm">{{ row.identifier }}</code>
+						<code class="text-sm break-all">{{ row.identifier }}</code>
 					</template>
 				</el-table-column>
 
 				<el-table-column
 					:label="t('devicesModule.wizard.columns.change')"
-					width="150"
+					:width="CHANGE_WIDTH"
 				>
 					<template #default="{ row }: { row: IWizardRow }">
 						<status-tag
@@ -146,7 +161,7 @@
 
 				<el-table-column
 					:label="t('devicesModule.wizard.columns.category')"
-					min-width="220"
+					:min-width="CATEGORY_WIDTH"
 				>
 					<template #default="{ row }: { row: IWizardRow }">
 						<el-form-item
@@ -176,7 +191,7 @@
 				<el-table-column
 					v-if="anyOptions"
 					:label="t('devicesModule.wizard.columns.options')"
-					min-width="260"
+					:min-width="OPTIONS_WIDTH"
 				>
 					<template #default="{ row }: { row: IWizardRow }">
 						<device-wizard-row-options
@@ -194,7 +209,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElTable, ElTableColumn } from 'element-plus';
@@ -202,9 +217,11 @@ import { ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElTable, ElTableColumn
 import { StatusTag, useSizeClass } from '../../../../common';
 import type { DevicesModuleDeviceCategory } from '../../../../openapi.constants';
 
+import DeviceWizardAdoptionProgress from './device-wizard-adoption-progress.vue';
+import { useWizardTableFit } from './device-wizard-columns';
 import DeviceWizardRowOptions from './device-wizard-row-options.vue';
 import { compareLocale } from './device-wizard.sort';
-import type { IWizardOptionValue, IWizardRow } from './device-wizard.types';
+import type { IWizardAdoptionProgress, IWizardOptionValue, IWizardRow } from './device-wizard.types';
 import { useWizardFieldError } from './use-wizard-validation';
 
 defineOptions({
@@ -219,9 +236,12 @@ interface IProps {
 	optionsByKey: Record<string, Record<string, IWizardOptionValue>>;
 	identifierLabel: string;
 	confirmationMode: 'editable' | 'selection-only';
+	identifierPriority?: 'low';
+	/** A running adoption, device by device */
+	progress?: IWizardAdoptionProgress | null;
 }
 
-const props = defineProps<IProps>();
+const props = withDefaults(defineProps<IProps>(), { identifierPriority: undefined, progress: null });
 
 const emit = defineEmits<{
 	(e: 'update-name', key: string, value: string): void;
@@ -240,8 +260,19 @@ const hasOptions = (row: IWizardRow): boolean => (row.options?.length ?? 0) > 0;
 
 const anyOptions = computed<boolean>(() => props.rows.some(hasOptions));
 
-// The options column needs more room than the three base columns
-const tableMinWidth = computed<string>(() => (anyOptions.value ? '960px' : '720px'));
+const NAME_WIDTH = 220;
+const IDENTIFIER_WIDTH = 150;
+const CHANGE_WIDTH = 150;
+const CATEGORY_WIDTH = 220;
+const OPTIONS_WIDTH = 260;
+
+// The options column needs more room than the base columns, so a long identifier folds under the name to make space
+const fit = useWizardTableFit(useTemplateRef<HTMLElement>('tableBox'), {
+	baseWidth: () => NAME_WIDTH + CHANGE_WIDTH + CATEGORY_WIDTH + (anyOptions.value ? OPTIONS_WIDTH : 0),
+	identifierWidth: IDENTIFIER_WIDTH,
+	identifierPriority: () => props.identifierPriority,
+	columns: [],
+});
 
 const nameFor = (row: IWizardRow): string => props.nameByKey[row.key] || row.suggestedName;
 

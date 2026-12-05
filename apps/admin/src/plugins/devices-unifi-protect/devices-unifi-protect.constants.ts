@@ -37,9 +37,11 @@ export const STATUS_POLL_MS = 5_000;
 
 // Inventory and adoption. PROTECT_ADOPT_BATCH_MAX mirrors the backend limit in dto/protect-adoption.dto.ts; the client
 // sends smaller chunks so one request stays well inside its deadline and a failure keeps the earlier chunks' results.
+// The backend adopts a batch one device after another, so one device per request costs no speed and lets the wizard
+// report progress device by device (a camera can take more than 20 s).
 export const PROTECT_ADOPT_BATCH_MAX = 50;
 
-export const PROTECT_ADOPT_CHUNK_SIZE = 10;
+export const PROTECT_ADOPT_CHUNK_SIZE = 1;
 
 export const PROTECT_PREVIEW_CONCURRENCY = 4;
 

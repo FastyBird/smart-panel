@@ -1060,7 +1060,10 @@
 			"noSelection": "Es wurden keine Geräte ausgewählt",
 			"resultsSuccess": "Alle ausgewählten Geräte wurden erfolgreich hinzugefügt",
 			"resultsFailed": "Einige Geräte konnten nicht hinzugefügt werden",
-			"confirmHint": "Prüfen Sie vor dem Hinzufügen Name und Kategorie jedes Geräts."
+			"confirmHint": "Prüfen Sie vor dem Hinzufügen Name und Kategorie jedes Geräts.",
+			"adoptingDevice": "{position} von {total} wird hinzugefügt: {name}",
+			"adoptingCount": "{done} von {total} hinzugefügt",
+			"adoptingHint": "Jedes Gerät kann bis zu einer halben Minute dauern. Lassen Sie diese Seite geöffnet."
 		},
 		"loadFailed": "Plugins konnten nicht geladen werden.",
 		"retry": "Erneut versuchen",

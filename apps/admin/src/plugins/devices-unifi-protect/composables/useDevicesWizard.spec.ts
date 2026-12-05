@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { reactive, ref } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -137,6 +137,74 @@ describe('Protect useDevicesWizard', () => {
 		expect(inventory.preview).toHaveBeenCalledTimes(9);
 		expect(adapter.rows.value).toHaveLength(10);
 		expect(adapter.ready.value).toBe(true);
+	});
+
+	it('requests the inventory without waiting for the panel devices', async () => {
+		let releaseDevices!: () => void;
+		devicesStore.fetch.mockReturnValue(new Promise<void>((resolve) => (releaseDevices = resolve)));
+
+		const adapter = useDevicesWizard();
+		const started = adapter.start();
+
+		expect(inventory.fetch).toHaveBeenCalledTimes(1);
+		expect(devicesStore.fetch).toHaveBeenCalledTimes(1);
+
+		releaseDevices();
+		await started;
+
+		expect(adapter.rows.value).toHaveLength(1);
+	});
+
+	it('still lists the inventory when the panel devices fail to load', async () => {
+		devicesStore.fetch.mockRejectedValue(new Error('offline'));
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		expect(adapter.rows.value).toHaveLength(1);
+		expect(adapter.controls.value.some((control) => control.type === 'banner')).toBe(false);
+	});
+
+	it('reports adoption progress device by device', async () => {
+		const live = reactive(inventory);
+		stores.splice(0, stores.length, devicesStore, live);
+		setInventory([device('a'), device('b')]);
+
+		const snapshots: unknown[] = [];
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		inventory.adoptBatch.mockImplementation(async () => {
+			live.adoptionResults = [];
+			snapshots.push(adapter.adoptionProgress?.value);
+			live.adoptionResults = [adopted('a')];
+			snapshots.push(adapter.adoptionProgress?.value);
+			live.adoptionResults = [adopted('a'), adopted('b')];
+			snapshots.push(adapter.adoptionProgress?.value);
+
+			return live.adoptionResults;
+		});
+
+		expect(adapter.adoptionProgress?.value).toBeNull();
+
+		await adapter.adopt([
+			{ key: 'a', name: 'Front door', category: 'camera' as never },
+			{ key: 'b', name: 'Garden', category: 'camera' as never },
+		]);
+
+		expect(snapshots).toEqual([
+			{ total: 2, completed: 0, current: 'Front door' },
+			{ total: 2, completed: 1, current: 'Garden' },
+			{ total: 2, completed: 2, current: null },
+		]);
+		expect(adapter.adoptionProgress?.value).toBeNull();
+	});
+
+	it('folds the Protect ID under the name and drops the type first when the table is narrow', () => {
+		const adapter = useDevicesWizard();
+
+		expect(adapter.identifierPriority).toBe('low');
+		expect(adapter.columns.filter((column) => column.priority === 'low').map((column) => column.key)).toEqual(['kind']);
 	});
 
 	it('isolates a failed preview to its device', async () => {

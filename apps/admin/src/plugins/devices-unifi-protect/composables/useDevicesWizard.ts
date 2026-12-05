@@ -3,10 +3,17 @@ import { useI18n } from 'vue-i18n';
 
 import { orderBy } from 'natural-orderby';
 
-import { injectStoresManager, useFlashMessage } from '../../../common';
+import { injectStoresManager, logger, useFlashMessage } from '../../../common';
 import { RouteNames as ConfigRouteNames } from '../../../modules/config';
 import { devicesStoreKey } from '../../../modules/devices';
-import type { IDeviceWizardAdapter, IWizardAdoptSelection, IWizardControl, IWizardResult, IWizardRow } from '../../../modules/devices';
+import type {
+	IDeviceWizardAdapter,
+	IWizardAdoptSelection,
+	IWizardAdoptionProgress,
+	IWizardControl,
+	IWizardResult,
+	IWizardRow,
+} from '../../../modules/devices';
 import { SpaceType } from '../../../modules/spaces/spaces.constants';
 import { spacesStoreKey } from '../../../modules/spaces/store/keys';
 import {
@@ -52,6 +59,8 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	const previewStates = ref<Record<string, IProtectPreviewState>>({});
 	const results = ref<IWizardResult[]>([]);
 	const sessionGeneration = ref(0);
+	// The devices of the adoption in flight, in the order the store sends them; null while none runs
+	const adoptingItems = ref<{ key: string; name: string }[] | null>(null);
 	let loadController: AbortController | null = null;
 	let spacesController: AbortController | null = null;
 	const adoptionControllers = new Set<AbortController>();
@@ -230,16 +239,24 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		results.value = [];
 		inventory.adoptionResults = [];
 
+		// The panel devices only name the rows that are already adopted, so they load beside the inventory instead of
+		// ahead of it, and a failure leaves those rows on their Protect name rather than failing discovery
+		const panelDevices = devicesStore.fetch().then(
+			() => undefined,
+			(caught: unknown) => logger.warn('UniFi Protect wizard could not load the panel devices', caught)
+		);
+
 		try {
-			await devicesStore.fetch();
-			signal.throwIfAborted();
 			// The room lookup runs beside the inventory; rows gain their rooms when it lands and never wait for it past its deadline.
 			void loadSpaces(signal);
 			const devices = await inventory.fetch(signal);
-			const states = await previewAll(
-				devices.filter((device) => device.supported),
-				signal
-			);
+			const [states] = await Promise.all([
+				previewAll(
+					devices.filter((device) => device.supported),
+					signal
+				),
+				panelDevices,
+			]);
 			signal.throwIfAborted();
 
 			previewStates.value = states;
@@ -311,6 +328,8 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				}
 			}
 
+			adoptingItems.value = items.map((item) => ({ key: item.deviceId, name: nameOf(item.deviceId) }));
+
 			const adoption = items.length > 0 ? await inventory.adoptBatch(items, controller.signal) : [];
 			controller.signal.throwIfAborted();
 
@@ -347,8 +366,21 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		} finally {
 			adoptionControllers.delete(controller);
 			adopting.value = false;
+			adoptingItems.value = null;
 		}
 	};
+
+	// The store publishes its results after every request, one device each, so the count of results is the count of
+	// devices done and the next item in line is the one being added
+	const adoptionProgress = computed<IWizardAdoptionProgress | null>(() => {
+		const items = adoptingItems.value;
+
+		if (items === null || items.length === 0) return null;
+
+		const completed = Math.min(inventory.adoptionResults.length, items.length);
+
+		return { total: items.length, completed, current: items[completed]?.name ?? null };
+	});
 
 	return {
 		title: t(`${NS}wizard.title`),
@@ -356,17 +388,19 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		breadcrumbLabel: t(`${NS}wizard.breadcrumb`),
 		pluginType: DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
 		identifierLabel: t(`${NS}wizard.columns.identifier`),
+		identifierPriority: 'low',
 		confirmationMode: 'selection-only',
 		rows,
 		results: computed(() => results.value),
 		columns: [
-			{ key: 'kind', label: t(`${NS}wizard.columns.kind`), steps: ['discover', 'select'], width: 120 },
+			{ key: 'kind', label: t(`${NS}wizard.columns.kind`), steps: ['discover', 'select'], width: 120, priority: 'low' },
 			{ key: 'mapping', label: t(`${NS}wizard.columns.mapping`), steps: ['select'], minWidth: 140 },
 			{ key: 'streams', label: t(`${NS}wizard.columns.streams`), steps: ['select'], minWidth: 160 },
 			{ key: 'stream', label: t(`${NS}wizard.columns.stream`), steps: ['results'], minWidth: 160 },
 			{ key: 'notes', label: t(`${NS}wizard.columns.notes`), steps: ['results'], minWidth: 140 },
 		],
 		controls,
+		adoptionProgress,
 		sessionKey: computed(() => (sessionGeneration.value === 0 ? null : `protect-session-${sessionGeneration.value}`)),
 		ready: computed(() => previewsReady.value || loadFailed.value),
 		busy: computed(() => loading.value || adopting.value || inventory.fetching || inventory.adopting),

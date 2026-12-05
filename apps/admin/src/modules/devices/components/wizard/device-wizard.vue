@@ -18,6 +18,7 @@
 		:name-by-key="nameByKey"
 		:category-by-key="categoryByKey"
 		:identifier-label="adapter.identifierLabel"
+		:identifier-priority="adapter.identifierPriority"
 		@toggle-row="onToggleRow"
 		@toggle-rows="onToggleRows"
 	/>
@@ -29,7 +30,9 @@
 		:category-by-key="categoryByKey"
 		:options-by-key="optionsByKey"
 		:identifier-label="adapter.identifierLabel"
+		:identifier-priority="adapter.identifierPriority"
 		:confirmation-mode="adapter.confirmationMode ?? 'editable'"
+		:progress="adopting ? (adapter.adoptionProgress?.value ?? null) : null"
 		@update-name="onUpdateName"
 		@update-category="onUpdateCategory"
 		@update-option="onUpdateOption"
@@ -40,6 +43,7 @@
 		:results="shownResults"
 		:columns="adapter.columns"
 		:identifier-label="adapter.identifierLabel"
+		:identifier-priority="adapter.identifierPriority"
 		:retrying="adopting"
 		@retry="(key: string) => onRetry([key])"
 	/>
