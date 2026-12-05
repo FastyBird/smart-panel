@@ -26,6 +26,28 @@ const isSessionRejection = async (response: Response): Promise<boolean> => {
 	}
 };
 
+// Waits for a promise without owning it: when the request's signal aborts, only this wait ends
+// (with the signal's reason), while the shared promise keeps running for the other waiters.
+const waitUnlessAborted = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> =>
+	new Promise<T>((resolve, reject) => {
+		if (signal.aborted) {
+			reject(signal.reason);
+			return;
+		}
+		const onAbort = (): void => reject(signal.reason);
+		signal.addEventListener('abort', onAbort, { once: true });
+		promise.then(
+			(value) => {
+				signal.removeEventListener('abort', onAbort);
+				resolve(value);
+			},
+			(error: unknown) => {
+				signal.removeEventListener('abort', onAbort);
+				reject(error);
+			}
+		);
+	});
+
 export const createSessionMiddleware = (sessionStore: SessionStore, onSessionExpired?: () => void): Middleware => {
 	// Fetch consumes POST bodies, including catalog and draft-preview requests. Keep a replay
 	// before sending so a rejected authentication can be retried with the identical body once.
@@ -44,7 +66,7 @@ export const createSessionMiddleware = (sessionStore: SessionStore, onSessionExp
 			if (schemaPath === REFRESH_PATH) return request;
 			const generation = sessionStore.sessionGeneration;
 			if (sessionStore.tokenPair !== null && sessionStore.isExpired()) {
-				if (!(await sessionStore.refresh()) && generation === sessionStore.sessionGeneration) expireSession();
+				if (!(await waitUnlessAborted(sessionStore.refresh(), request.signal)) && generation === sessionStore.sessionGeneration) expireSession();
 			}
 			if (generation !== sessionStore.sessionGeneration) return Response.json({ message: 'Authentication required' }, { status: 401 });
 			if (sessionStore.tokenPair !== null) {
@@ -72,7 +94,7 @@ export const createSessionMiddleware = (sessionStore: SessionStore, onSessionExp
 			// A concurrent request may already have refreshed the rejected token. Use the newer
 			// token rather than rotating it again and invalidating the other request's retry.
 			if (!tokenChanged || sessionStore.isExpired()) {
-				if (!(await sessionStore.refresh())) {
+				if (!(await waitUnlessAborted(sessionStore.refresh(), request.signal))) {
 					if (replay.generation === sessionStore.sessionGeneration && sessionStore.tokenPair === pair) expireSession();
 					return;
 				}

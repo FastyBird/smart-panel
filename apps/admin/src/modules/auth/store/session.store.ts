@@ -9,7 +9,13 @@ import { MODULES_PREFIX } from '../../../app.constants';
 import { getErrorReason, useBackend, useLogger } from '../../../common';
 import type { AuthModuleGetProfileOperation, AuthModuleRegisterOperation, UsersModuleUpdateUserOperation } from '../../../openapi.constants';
 import { type IUser, USERS_MODULE_PREFIX, transformUserResponse } from '../../users';
-import { ACCESS_TOKEN_COOKIE_NAME, AUTH_MODULE_PREFIX, AccessTokenType, REFRESH_TOKEN_COOKIE_NAME } from '../auth.constants';
+import {
+	ACCESS_TOKEN_COOKIE_NAME,
+	AUTH_MODULE_PREFIX,
+	AccessTokenType,
+	REFRESH_TOKEN_COOKIE_NAME,
+	SESSION_REFRESH_TIMEOUT_MS,
+} from '../auth.constants';
 import { AuthApiException, AuthException, AuthLoginException } from '../auth.exceptions';
 
 import { TokenPairSchema } from './session.store.schemas';
@@ -375,6 +381,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 							token: refreshToken,
 						},
 					},
+					requestTimeoutMs: SESSION_REFRESH_TIMEOUT_MS,
 				});
 
 				if (generation !== sessionGeneration.value) return false;

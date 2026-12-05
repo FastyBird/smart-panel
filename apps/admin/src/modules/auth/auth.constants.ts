@@ -6,6 +6,9 @@ export enum AccessTokenType {
 	BEARER = 'Bearer',
 }
 
+// Every request behind an expired token waits for this one POST, so it is bound tighter than the default.
+export const SESSION_REFRESH_TIMEOUT_MS = 10_000;
+
 export const ACCESS_TOKEN_COOKIE_NAME = 'token';
 
 export const REFRESH_TOKEN_COOKIE_NAME = 'refresh_token';

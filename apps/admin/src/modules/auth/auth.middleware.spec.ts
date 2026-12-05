@@ -1,3 +1,6 @@
+/*
+eslint-disable vue/one-component-per-file
+*/
 import { createApp } from 'vue';
 
 import { createPinia, setActivePinia } from 'pinia';
@@ -6,8 +9,10 @@ import { createConsola } from 'consola';
 import createClient from 'openapi-fetch';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { provideBackendClient } from '../../common/services/backend';
+import { API_REQUEST_TIMEOUT_MS } from '../../common/common.constants';
+import { createBackendClient, provideBackendClient } from '../../common/services/backend';
 import { provideLogger } from '../../common/services/logger';
+import { isApiRequestTimeout } from '../../common/services/request-timeout';
 import {
 	ExtensionsModuleServiceState,
 	type OpenApiPaths,
@@ -18,7 +23,7 @@ import {
 } from '../../openapi.constants';
 import { resolveTailscaleProviderActions } from '../../plugins/remote-access-tailscale/utils/provider-actions';
 
-import { ACCESS_TOKEN_COOKIE_NAME, AccessTokenType, REFRESH_TOKEN_COOKIE_NAME } from './auth.constants';
+import { ACCESS_TOKEN_COOKIE_NAME, AccessTokenType, REFRESH_TOKEN_COOKIE_NAME, SESSION_REFRESH_TIMEOUT_MS } from './auth.constants';
 import { createSessionMiddleware } from './auth.middleware';
 import { useSession } from './store/session.store';
 
@@ -44,6 +49,16 @@ const BASE_URL = 'http://localhost/api/v1';
 const jwt = (expiration: number): string =>
 	`${btoa(JSON.stringify({ alg: 'none' }))}.${btoa(JSON.stringify({ exp: expiration, sub: 'owner' }))}.signature`;
 
+// A barrier that, like a real transport, gives up with the request's abort reason.
+const barrierOrAbort = (barrier: Promise<void> | undefined, signal: AbortSignal): Promise<void> | undefined => {
+	if (barrier === undefined) return undefined;
+	return new Promise<void>((resolve, reject) => {
+		if (signal.aborted) return reject(signal.reason);
+		signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+		void barrier.then(resolve, reject);
+	});
+};
+
 const jsonResponse = (data: unknown, status = 200): Response =>
 	new Response(JSON.stringify({ data }), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -64,6 +79,8 @@ describe('session middleware with the real session store and HTTP client', () =>
 	let deviceBarrier: Promise<void> | undefined;
 	let profileBarrier: Promise<void> | undefined;
 	let onDeviceRequest: (() => void) | undefined;
+	let retryBarrier: Promise<void> | undefined;
+	let fetchMock: (request: Request) => Promise<Response>;
 
 	const refreshRequests = (): Request[] => requests.filter((request) => request.url === BASE_URL + REFRESH_PATH);
 	const deviceRequests = (): Request[] => requests.filter((request) => request.url === BASE_URL + DEVICES_PATH);
@@ -95,6 +112,7 @@ describe('session middleware with the real session store and HTTP client', () =>
 		onSessionExpired = vi.fn<() => void>();
 		refreshBarrier = undefined;
 		deviceBarrier = undefined;
+		retryBarrier = undefined;
 		profileBarrier = undefined;
 		onDeviceRequest = undefined;
 		cookieJar.clear();
@@ -104,11 +122,11 @@ describe('session middleware with the real session store and HTTP client', () =>
 		cookieJar.set(ACCESS_TOKEN_COOKIE_NAME, accessToken);
 		cookieJar.set(REFRESH_TOKEN_COOKIE_NAME, refreshToken);
 
-		const fetchMock = vi.fn(async (request: Request): Promise<Response> => {
+		fetchMock = vi.fn(async (request: Request): Promise<Response> => {
 			requests.push(request);
 
 			if (request.url === BASE_URL + REFRESH_PATH || request.url === BASE_URL + LOGIN_PATH) {
-				if (request.url === BASE_URL + REFRESH_PATH) await refreshBarrier;
+				if (request.url === BASE_URL + REFRESH_PATH) await barrierOrAbort(refreshBarrier, request.signal);
 
 				return jsonResponse(
 					{
@@ -137,7 +155,8 @@ describe('session middleware with the real session store and HTTP client', () =>
 
 			expect([BASE_URL + DEVICES_PATH, BASE_URL + CATALOG_PATH]).toContain(request.url);
 			if (request.url === BASE_URL + CATALOG_PATH) catalogBodies.push(await request.json());
-			await deviceBarrier;
+			await barrierOrAbort(deviceBarrier, request.signal);
+			if (request.headers.has('X-Retried')) await barrierOrAbort(retryBarrier, request.signal);
 			onDeviceRequest?.();
 			if (rejectAllTokens || (rejectedAccessToken && request.headers.get('Authorization') === `Bearer ${rejectedAccessToken}`)) {
 				return Response.json({ statusCode: 401, message: 'Token not found', error: 'Unauthorized' }, { status: 401 });
@@ -427,8 +446,109 @@ describe('session middleware with the real session store and HTTP client', () =>
 		await vi.waitFor(() => expect(refreshRequests()).toHaveLength(1));
 		controller.abort();
 		release();
-		await pending;
+		await expect(pending).rejects.toBeDefined();
 		expect(deviceRequests()).toHaveLength(1);
 		expect(onSessionExpired).not.toHaveBeenCalled();
+	});
+	describe('with the request timeout middleware', () => {
+		const hang = (): Promise<void> => new Promise<void>(() => undefined);
+
+		beforeEach(async () => {
+			const app = createApp({});
+			const pinia = createPinia();
+			setActivePinia(pinia);
+			client = createBackendClient({ baseUrl: BASE_URL, fetch: fetchMock });
+			provideBackendClient(app, client);
+			provideLogger(app, createConsola({ level: 0 }));
+			session = app.runWithContext(() => useSession(pinia));
+			client.use(createSessionMiddleware(session, onSessionExpired));
+			await session.initialize();
+			expect(session.isSignedIn()).toBe(true);
+			requests = [];
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it('stops waiting for a refresh when the caller aborts, while the refresh finishes for the other requests', async () => {
+			expireSession();
+			let release!: () => void;
+			refreshBarrier = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			const controller = new AbortController();
+			const reason = new Error('caller left');
+			const a = client.GET(DEVICES_PATH, { signal: controller.signal });
+			const aOutcome = a.catch((error: unknown) => error);
+			const b = client.GET(DEVICES_PATH);
+			await vi.waitFor(() => expect(refreshRequests()).toHaveLength(1));
+			controller.abort(reason);
+			expect(await aOutcome).toBe(reason);
+			release();
+			const result = await b;
+			expect(result.response.status).toBe(200);
+			expect(deviceRequests()).toHaveLength(1);
+			expect(deviceRequests()[0].headers.get('Authorization')).toBe(`Bearer ${refreshedAccessToken}`);
+			expect(refreshRequests()).toHaveLength(1);
+			expect(onSessionExpired).not.toHaveBeenCalled();
+			expect(session.isSignedIn()).toBe(true);
+		});
+
+		it('rejects with ApiRequestTimeoutError when the default timeout passes while waiting for a refresh', async () => {
+			expireSession();
+			let release!: () => void;
+			refreshBarrier = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			const pending = client.GET(DEVICES_PATH, { requestTimeoutMs: 5_000 });
+			const outcome = pending.catch((error: unknown) => error);
+			await vi.waitFor(() => expect(refreshRequests()).toHaveLength(1));
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(isApiRequestTimeout(await outcome)).toBe(true);
+			expect(deviceRequests()).toHaveLength(0);
+			release();
+			await vi.waitFor(() => expect(session.tokenPair?.accessToken).toBe(refreshedAccessToken));
+			expect(onSessionExpired).not.toHaveBeenCalled();
+		});
+
+		it('bounds a hung refresh, keeps the session and refreshes again on the next request', async () => {
+			expireSession();
+			refreshBarrier = hang();
+			const pending = client.GET(DEVICES_PATH);
+			const outcome = pending.catch((error: unknown) => error);
+			await vi.waitFor(() => expect(refreshRequests()).toHaveLength(1));
+			await vi.advanceTimersByTimeAsync(SESSION_REFRESH_TIMEOUT_MS);
+			expect(isApiRequestTimeout(await outcome)).toBe(true);
+			expect(session.tokenPair).not.toBeNull();
+			expect(onSessionExpired).not.toHaveBeenCalled();
+			refreshBarrier = undefined;
+			const result = await client.GET(DEVICES_PATH);
+			expect(result.response.status).toBe(200);
+			expect(refreshRequests()).toHaveLength(2);
+		});
+
+		it('stops waiting for a 401-triggered refresh when the caller aborts', async () => {
+			rejectedAccessToken = accessToken;
+			refreshBarrier = hang();
+			const controller = new AbortController();
+			const reason = new Error('caller left');
+			const outcome = client.GET(DEVICES_PATH, { signal: controller.signal }).catch((error: unknown) => error);
+			await vi.waitFor(() => expect(refreshRequests()).toHaveLength(1));
+			controller.abort(reason);
+			expect(await outcome).toBe(reason);
+			expect(deviceRequests()).toHaveLength(1);
+		});
+
+		it('bounds the replay of a request whose token was rejected', async () => {
+			rejectedAccessToken = accessToken;
+			retryBarrier = hang();
+			const outcome = client.GET(DEVICES_PATH).catch((error: unknown) => error);
+			await vi.waitFor(() => expect(deviceRequests()).toHaveLength(2));
+			await vi.advanceTimersByTimeAsync(API_REQUEST_TIMEOUT_MS);
+			expect(isApiRequestTimeout(await outcome)).toBe(true);
+			expect(deviceRequests()).toHaveLength(2);
+		});
 	});
 });
