@@ -136,6 +136,15 @@ export class ProtectDiscoveryService implements OnModuleDestroy {
 		return this.last;
 	}
 
+	/** Whether a scan could open a socket on some interface. Opens nothing; `false` when listing interfaces fails. */
+	hasUsableInterface(): boolean {
+		try {
+			return selectScanInterfaces(this.env.networkInterfaces()).length > 0;
+		} catch {
+			return false;
+		}
+	}
+
 	/** Concurrent calls share one scan. Never rejects. */
 	scan(): Promise<ProtectDiscoveryScan> {
 		if (this.running === null) {
