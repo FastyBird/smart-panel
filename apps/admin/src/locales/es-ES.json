@@ -72,6 +72,11 @@
 			"back": "Atrás",
 			"close": "Cerrar"
 		},
+		"a11y": {
+			"skipToContent": "Saltar al contenido principal",
+			"scrollableTable": "Tabla desplazable",
+			"scrollableRegion": "Contenido desplazable"
+		},
 		"testConnection": {
 			"button": "Probar conexión",
 			"running": "Probando…",

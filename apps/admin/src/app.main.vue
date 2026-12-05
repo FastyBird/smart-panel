@@ -12,7 +12,8 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeMount, onBeforeUnmount, ref } from 'vue';
+import { onBeforeMount, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 
 import { ElConfigProvider, vLoading } from 'element-plus';
@@ -21,12 +22,16 @@ import { description } from './../package.json';
 import { useEventBus } from './common';
 import { useDarkMode } from './common/composables/useDarkMode';
 import { useSizeClass } from './common/composables/useSizeClass';
+import { installEscapeRelay } from './common/utils/escape-relay.utils';
+import { installScrollRegionFocus } from './common/utils/scroll-region.utils';
 
 defineOptions({
 	name: 'AppMain',
 });
 
 const eventBus = useEventBus();
+
+const { t } = useI18n();
 
 const { isTouch } = useSizeClass();
 
@@ -68,8 +73,25 @@ onBeforeMount((): void => {
 	eventBus.register('loadingOverlay', overlayLoadingListener);
 });
 
+// Keyboard access for the whole app (docs/admin-ui-design-spec.md, section 6): Escape reaches the open drawer or dialog
+// from every field, and a scrolling region with nothing focusable inside joins the Tab order
+let uninstallKeyboard: (() => void)[] = [];
+
+onMounted((): void => {
+	uninstallKeyboard = [
+		installEscapeRelay(),
+		installScrollRegionFocus([
+			{ selector: 'main' },
+			{ selector: '.el-table .el-scrollbar__wrap', label: (): string => t('application.a11y.scrollableTable') },
+			{ selector: 'main .el-scrollbar__wrap, .el-drawer__body .el-scrollbar__wrap', label: (): string => t('application.a11y.scrollableRegion') },
+		]),
+	];
+});
+
 onBeforeUnmount((): void => {
 	eventBus.unregister('loadingOverlay', overlayLoadingListener);
+
+	uninstallKeyboard.forEach((uninstall) => uninstall());
 
 	window.clearTimeout(overlayTimer);
 });

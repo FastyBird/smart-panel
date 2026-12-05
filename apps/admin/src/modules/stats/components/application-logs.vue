@@ -89,38 +89,45 @@
 			:title="t('statsModule.texts.noLogs')"
 		/>
 
-		<ul
+		<!-- The lines scroll and hold nothing focusable, so the list is a Tab stop of its own (spec section 6) -->
+		<div
 			v-else
-			class="application-logs__list m-0 p-0 list-none max-h-[350px] overflow-auto rounded bg-fill-light"
+			:aria-label="t('statsModule.headings.logs')"
+			role="region"
+			tabindex="0"
+			class="max-h-[350px] overflow-auto rounded bg-fill-light"
+			data-test-id="application-logs-list"
 		>
-			<li
-				v-for="(line, i) in props.systemLogs"
-				:key="i"
-				class="grid grid-cols-[96px_88px_1fr] gap-x-3 items-center px-3 py-1.5 text-help"
-			>
-				<el-tooltip
-					:content="formatFull(line.ts)"
-					placement="top-start"
+			<ul class="application-logs__list m-0 p-0 list-none">
+				<li
+					v-for="(line, i) in props.systemLogs"
+					:key="i"
+					class="grid grid-cols-[96px_88px_1fr] gap-x-3 items-center px-3 py-1.5 text-help"
 				>
-					<span class="truncate">{{ formatRelative(line.ts) }}</span>
-				</el-tooltip>
-
-				<status-tag
-					:status="levelStatus(line.type)"
-					:label="t(`systemModule.levels.${line.type}`)"
-				/>
-
-				<span class="truncate text-body">
-					<span
-						v-if="line.tag"
-						class="text-secondary"
+					<el-tooltip
+						:content="formatFull(line.ts)"
+						placement="top-start"
 					>
-						[{{ line.tag }}]
+						<span class="truncate">{{ formatRelative(line.ts) }}</span>
+					</el-tooltip>
+
+					<status-tag
+						:status="levelStatus(line.type)"
+						:label="t(`systemModule.levels.${line.type}`)"
+					/>
+
+					<span class="truncate text-body">
+						<span
+							v-if="line.tag"
+							class="text-secondary"
+						>
+							[{{ line.tag }}]
+						</span>
+						{{ line.message }}
 					</span>
-					{{ line.message }}
-				</span>
-			</li>
-		</ul>
+				</li>
+			</ul>
+		</div>
 	</el-card>
 </template>
 

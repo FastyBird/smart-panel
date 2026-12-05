@@ -210,4 +210,43 @@ describe('LayoutDefault', () => {
 
 		expect(find(wrapper, 'layout-menu-drawer').exists()).toBe(false);
 	});
+	describe('skip link', () => {
+		const mountAttached = () => {
+			const router = createRouter({
+				history: createWebHistory(),
+				routes: [{ path: '/', name: RouteNames.ROOT, component: { template: '<div />' } }],
+			});
+
+			return mount(LayoutDefault, { attachTo: document.body, global: { plugins: [router], stubs: { ElDrawer: true } } });
+		};
+
+		it('is the first focusable element and points at the main content', () => {
+			const wrapper = mountAttached();
+
+			const first = (wrapper.element as HTMLElement).querySelector('a[href], button, input, [tabindex]');
+
+			expect(first?.getAttribute('data-test-id')).toBe('layout-skip-link');
+			expect(first?.getAttribute('href')).toBe('#main-content');
+			expect(first?.textContent?.trim()).toBe('application.a11y.skipToContent');
+			expect(wrapper.find('main#main-content').exists()).toBe(true);
+
+			wrapper.unmount();
+		});
+
+		it('moves the focus to the main content, which then gives up its temporary Tab index', async () => {
+			const wrapper = mountAttached();
+			const main = wrapper.find('main').element as HTMLElement;
+
+			await find(wrapper, 'layout-skip-link').trigger('click');
+
+			expect(document.activeElement).toBe(main);
+			expect(main.getAttribute('tabindex')).toBe('-1');
+
+			main.blur();
+
+			expect(main.hasAttribute('tabindex')).toBe(false);
+
+			wrapper.unmount();
+		});
+	});
 });

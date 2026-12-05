@@ -1,0 +1,50 @@
+/*
+ * Focus helpers for drawers and other containers (docs/admin-ui-design-spec.md, section 6).
+ */
+
+const TABBABLE_SELECTOR = [
+	'a[href]',
+	'button:not([disabled])',
+	'input:not([disabled]):not([type="hidden"])',
+	'select:not([disabled])',
+	'textarea:not([disabled])',
+	'[contenteditable="true"]',
+	'[tabindex]',
+].join(',');
+
+const isVisible = (element: HTMLElement): boolean => {
+	if (element.closest('[hidden], [aria-hidden="true"], [inert]') !== null) {
+		return false;
+	}
+
+	const style = getComputedStyle(element);
+
+	if (style.visibility === 'hidden') {
+		return false;
+	}
+
+	for (let node: HTMLElement | null = element; node !== null; node = node.parentElement) {
+		if (getComputedStyle(node).display === 'none') {
+			return false;
+		}
+	}
+
+	return true;
+};
+
+/** The controls in a container that Tab reaches, in document order */
+export const getTabbableElements = (container: HTMLElement): HTMLElement[] =>
+	Array.from(container.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)).filter((element) => element.tabIndex >= 0 && isVisible(element));
+
+/** Focuses the first control in a container; false when it has none */
+export const focusFirstTabbable = (container: HTMLElement): boolean => {
+	for (const element of getTabbableElements(container)) {
+		element.focus({ preventScroll: false });
+
+		if (document.activeElement === element) {
+			return true;
+		}
+	}
+
+	return false;
+};

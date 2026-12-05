@@ -72,6 +72,11 @@
 			"back": "Wstecz",
 			"close": "Zamknij"
 		},
+		"a11y": {
+			"skipToContent": "Przejdź do treści głównej",
+			"scrollableTable": "Przewijana tabela",
+			"scrollableRegion": "Przewijana zawartość"
+		},
 		"testConnection": {
 			"button": "Testuj połączenie",
 			"running": "Testowanie…",

@@ -12,6 +12,13 @@ vi.mock('vue-meta', () => ({
 	useMeta: () => undefined,
 }));
 
+// The shell names the scroll regions it makes focusable
+vi.mock('vue-i18n', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('vue-i18n')>();
+
+	return { ...actual, useI18n: () => ({ t: (key: string): string => key }) };
+});
+
 // `app.main.vue` imports `vLoading` directly (`import { vLoading } from 'element-plus'`), so
 // `<script setup>` binds `v-loading` to that local import at compile time and never goes through
 // runtime directive resolution — a `global.directives` stub on `mount()` would never be consulted.

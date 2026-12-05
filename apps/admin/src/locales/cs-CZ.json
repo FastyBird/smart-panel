@@ -72,6 +72,11 @@
 			"back": "Zpět",
 			"close": "Zavřít"
 		},
+		"a11y": {
+			"skipToContent": "Přejít na hlavní obsah",
+			"scrollableTable": "Posuvná tabulka",
+			"scrollableRegion": "Posuvný obsah"
+		},
 		"testConnection": {
 			"button": "Otestovat připojení",
 			"running": "Testuji…",
