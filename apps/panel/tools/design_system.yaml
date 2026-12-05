@@ -85,6 +85,11 @@ strict:
   # the lists they share.
   - lib/modules/security/presentation/
   - lib/plugins/spaces-synthetic-entry/
+  # DR-15: the one thermostat layout, with the plain and native thermostats.
+  # The virtual thermostat follows in the second DR-15 PR.
+  - lib/modules/devices/presentation/widgets/thermostat/
+  - lib/modules/devices/presentation/device_details/thermostat.dart
+  - lib/modules/devices/presentation/device_details/native_thermostat.dart
 
 # Generated code is never checked.
 exclude:

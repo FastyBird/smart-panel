@@ -8644,150 +8644,6 @@ abstract class AppLocalizations {
   /// **'This automation no longer exists.'**
   String get space_automations_toggle_not_found;
 
-  /// No description provided for @native_thermostat_title.
-  ///
-  /// In en, this message translates to:
-  /// **'Native thermostat'**
-  String get native_thermostat_title;
-
-  /// No description provided for @native_thermostat_explanation.
-  ///
-  /// In en, this message translates to:
-  /// **'The physical unit regulates temperature. External sensor substitution and protective guards are not provided by this strategy. Temperatures are in °C.'**
-  String get native_thermostat_explanation;
-
-  /// No description provided for @native_thermostat_binding.
-  ///
-  /// In en, this message translates to:
-  /// **'Binding'**
-  String get native_thermostat_binding;
-
-  /// No description provided for @native_thermostat_requested_mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Requested mode'**
-  String get native_thermostat_requested_mode;
-
-  /// No description provided for @native_thermostat_requested_heat.
-  ///
-  /// In en, this message translates to:
-  /// **'Requested heating target'**
-  String get native_thermostat_requested_heat;
-
-  /// No description provided for @native_thermostat_requested_cool.
-  ///
-  /// In en, this message translates to:
-  /// **'Requested cooling target'**
-  String get native_thermostat_requested_cool;
-
-  /// No description provided for @native_thermostat_observed_temperature.
-  ///
-  /// In en, this message translates to:
-  /// **'Observed temperature'**
-  String get native_thermostat_observed_temperature;
-
-  /// No description provided for @native_thermostat_observed_mode.
-  ///
-  /// In en, this message translates to:
-  /// **'Observed mode'**
-  String get native_thermostat_observed_mode;
-
-  /// No description provided for @native_thermostat_observed_heat.
-  ///
-  /// In en, this message translates to:
-  /// **'Observed heating target'**
-  String get native_thermostat_observed_heat;
-
-  /// No description provided for @native_thermostat_observed_cool.
-  ///
-  /// In en, this message translates to:
-  /// **'Observed cooling target'**
-  String get native_thermostat_observed_cool;
-
-  /// No description provided for @native_thermostat_activity.
-  ///
-  /// In en, this message translates to:
-  /// **'Observed activity'**
-  String get native_thermostat_activity;
-
-  /// No description provided for @native_thermostat_observed_at.
-  ///
-  /// In en, this message translates to:
-  /// **'Observation time'**
-  String get native_thermostat_observed_at;
-
-  /// No description provided for @native_thermostat_drift.
-  ///
-  /// In en, this message translates to:
-  /// **'External changes'**
-  String get native_thermostat_drift;
-
-  /// No description provided for @native_thermostat_accepted.
-  ///
-  /// In en, this message translates to:
-  /// **'Accepted / unconfirmed'**
-  String get native_thermostat_accepted;
-
-  /// No description provided for @native_thermostat_refused.
-  ///
-  /// In en, this message translates to:
-  /// **'Refused'**
-  String get native_thermostat_refused;
-
-  /// No description provided for @native_thermostat_unknown.
-  ///
-  /// In en, this message translates to:
-  /// **'Unknown outcome — refresh before another request'**
-  String get native_thermostat_unknown;
-
-  /// No description provided for @native_thermostat_stale.
-  ///
-  /// In en, this message translates to:
-  /// **'Current state unavailable — controls disabled'**
-  String get native_thermostat_stale;
-
-  /// No description provided for @native_thermostat_auto.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply auto with both entered targets'**
-  String get native_thermostat_auto;
-
-  /// No description provided for @native_thermostat_refresh.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh state'**
-  String get native_thermostat_refresh;
-
-  /// No description provided for @native_thermostat_decrease.
-  ///
-  /// In en, this message translates to:
-  /// **'Decrease target'**
-  String get native_thermostat_decrease;
-
-  /// No description provided for @native_thermostat_increase.
-  ///
-  /// In en, this message translates to:
-  /// **'Increase target'**
-  String get native_thermostat_increase;
-
-  /// No description provided for @native_thermostat_draft.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter target (°C)'**
-  String get native_thermostat_draft;
-
-  /// No description provided for @native_thermostat_apply.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply target'**
-  String get native_thermostat_apply;
-
-  /// No description provided for @native_thermostat_request_state.
-  ///
-  /// In en, this message translates to:
-  /// **'Request state'**
-  String get native_thermostat_request_state;
-
   /// Screen readers hear this while a page or hero loads (docs/display-ui-design-spec.md §7)
   ///
   /// In en, this message translates to:
@@ -9741,6 +9597,366 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'House modes: set up in admin'**
   String get entry_house_modes_not_set;
+
+  /// Thermostat: the Details layer (header button and panel)
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get thermostat_details;
+
+  /// Thermostat: screen reader label of the header button that opens the Details layer
+  ///
+  /// In en, this message translates to:
+  /// **'Show details'**
+  String get thermostat_details_show;
+
+  /// Thermostat: screen reader label of the header button that closes the Details layer
+  ///
+  /// In en, this message translates to:
+  /// **'Hide details'**
+  String get thermostat_details_hide;
+
+  /// Thermostat Details: section with what happens now
+  ///
+  /// In en, this message translates to:
+  /// **'Now'**
+  String get thermostat_details_now;
+
+  /// Thermostat Details: section with the last command sent
+  ///
+  /// In en, this message translates to:
+  /// **'Last command'**
+  String get thermostat_details_last_command;
+
+  /// Thermostat Details: section for installers
+  ///
+  /// In en, this message translates to:
+  /// **'For installers'**
+  String get thermostat_details_installers;
+
+  /// Thermostat Details row: what the thermostat is doing
+  ///
+  /// In en, this message translates to:
+  /// **'Doing'**
+  String get thermostat_details_doing;
+
+  /// Thermostat Details row: the target temperature
+  ///
+  /// In en, this message translates to:
+  /// **'Target'**
+  String get thermostat_details_target;
+
+  /// Thermostat Details row: the mode
+  ///
+  /// In en, this message translates to:
+  /// **'Mode'**
+  String get thermostat_details_mode;
+
+  /// Thermostat Details row: the room temperature
+  ///
+  /// In en, this message translates to:
+  /// **'Room temperature'**
+  String get thermostat_details_room;
+
+  /// Thermostat Details row: the mode the thermostat unit reports
+  ///
+  /// In en, this message translates to:
+  /// **'Mode on the thermostat'**
+  String get thermostat_details_reported_mode;
+
+  /// Thermostat Details row: the heating target the thermostat unit reports
+  ///
+  /// In en, this message translates to:
+  /// **'Heating target on the thermostat'**
+  String get thermostat_details_reported_heating;
+
+  /// Thermostat Details row: the cooling target the thermostat unit reports
+  ///
+  /// In en, this message translates to:
+  /// **'Cooling target on the thermostat'**
+  String get thermostat_details_reported_cooling;
+
+  /// Thermostat Details row: when the thermostat last reported
+  ///
+  /// In en, this message translates to:
+  /// **'Last report'**
+  String get thermostat_details_last_report;
+
+  /// Thermostat Details row: the state of the last request
+  ///
+  /// In en, this message translates to:
+  /// **'Request'**
+  String get thermostat_details_request;
+
+  /// Thermostat Details row: whether the thermostat is linked to its unit
+  ///
+  /// In en, this message translates to:
+  /// **'Link'**
+  String get thermostat_details_link;
+
+  /// Thermostat Details row: the integration the thermostat comes from
+  ///
+  /// In en, this message translates to:
+  /// **'Integration'**
+  String get thermostat_details_integration;
+
+  /// Thermostat Details row: what regulates the temperature
+  ///
+  /// In en, this message translates to:
+  /// **'Regulation'**
+  String get thermostat_details_regulation;
+
+  /// Thermostat Details row: a reason code the thermostat reports
+  ///
+  /// In en, this message translates to:
+  /// **'Reported'**
+  String get thermostat_details_reported;
+
+  /// Thermostat Details value: the thermostat unit regulates by itself, in Celsius
+  ///
+  /// In en, this message translates to:
+  /// **'By the thermostat itself, in °C'**
+  String get thermostat_regulation_native;
+
+  /// Thermostat Details value: linked to its unit
+  ///
+  /// In en, this message translates to:
+  /// **'Linked'**
+  String get thermostat_link_bound;
+
+  /// Thermostat Details value: the link to its unit is being released
+  ///
+  /// In en, this message translates to:
+  /// **'Being released'**
+  String get thermostat_link_releasing;
+
+  /// Thermostat Details value: the link to its unit was released
+  ///
+  /// In en, this message translates to:
+  /// **'Released'**
+  String get thermostat_link_released;
+
+  /// Thermostat Details value: the last request was answered
+  ///
+  /// In en, this message translates to:
+  /// **'Answered'**
+  String get thermostat_request_answered;
+
+  /// Thermostat Details value: the last request was interrupted
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupted'**
+  String get thermostat_request_interrupted;
+
+  /// Thermostat Details value: the thermostat accepted the command (not yet confirmed)
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted'**
+  String get thermostat_answer_accepted;
+
+  /// Thermostat Details value: the thermostat did not answer the command
+  ///
+  /// In en, this message translates to:
+  /// **'No answer'**
+  String get thermostat_answer_unknown;
+
+  /// Thermostat: the heating target
+  ///
+  /// In en, this message translates to:
+  /// **'Heating target'**
+  String get thermostat_heating_target;
+
+  /// Thermostat: the cooling target
+  ///
+  /// In en, this message translates to:
+  /// **'Cooling target'**
+  String get thermostat_cooling_target;
+
+  /// Thermostat: doing nothing (spec §8, "Idle")
+  ///
+  /// In en, this message translates to:
+  /// **'Idle'**
+  String get thermostat_activity_idle;
+
+  /// Thermostat status line in Auto: the room is inside the range
+  ///
+  /// In en, this message translates to:
+  /// **'Inside the range · nothing to do'**
+  String get thermostat_inside_range;
+
+  /// Thermostat header line in Auto: the range kept
+  ///
+  /// In en, this message translates to:
+  /// **'Keeping {low}–{high}'**
+  String thermostat_keeping_range(String low, String high);
+
+  /// Thermostat status: the request was sent and the thermostat has not confirmed it (spec §7)
+  ///
+  /// In en, this message translates to:
+  /// **'Sent · waiting for the thermostat'**
+  String get thermostat_sent_waiting;
+
+  /// Thermostat status: the result of the last request is not known
+  ///
+  /// In en, this message translates to:
+  /// **'Result unknown'**
+  String get thermostat_result_unknown;
+
+  /// Thermostat note: no current data, controls paused
+  ///
+  /// In en, this message translates to:
+  /// **'No data from the thermostat. Controls are paused.'**
+  String get thermostat_note_stale;
+
+  /// Thermostat note: the last request got no answer
+  ///
+  /// In en, this message translates to:
+  /// **'The thermostat did not answer. The change may or may not be set.'**
+  String get thermostat_note_unknown;
+
+  /// Thermostat note: the thermostat refused the last request
+  ///
+  /// In en, this message translates to:
+  /// **'The thermostat refused the change.'**
+  String get thermostat_note_refused;
+
+  /// Thermostat note: the unit reports settings that differ from the last request
+  ///
+  /// In en, this message translates to:
+  /// **'Changed outside the panel'**
+  String get thermostat_note_changed;
+
+  /// Note in Auto when the heating target is at or above the cooling target
+  ///
+  /// In en, this message translates to:
+  /// **'The heating target needs to be below the cooling target. Change it to set a range.'**
+  String get thermostat_note_crossed;
+
+  /// Details: a reported reason, the unit is offline
+  ///
+  /// In en, this message translates to:
+  /// **'The thermostat is offline'**
+  String get thermostat_reason_offline;
+
+  /// Details: a reported reason, the binding to the unit is not ready
+  ///
+  /// In en, this message translates to:
+  /// **'The link to the unit is not ready'**
+  String get thermostat_reason_link;
+
+  /// Details: a reported reason, the last report is too old
+  ///
+  /// In en, this message translates to:
+  /// **'Its last report is too old'**
+  String get thermostat_reason_stale;
+
+  /// Details: a reported reason, no data from the unit
+  ///
+  /// In en, this message translates to:
+  /// **'The thermostat sends no data'**
+  String get thermostat_reason_no_data;
+
+  /// Details: a reported reason, an earlier command still runs
+  ///
+  /// In en, this message translates to:
+  /// **'An earlier command is still running'**
+  String get thermostat_reason_busy;
+
+  /// Thermostat note: the thermostat is not linked to its unit
+  ///
+  /// In en, this message translates to:
+  /// **'This thermostat is not linked to its unit. Check it in the admin.'**
+  String get thermostat_note_unlinked;
+
+  /// Thermostat note button: read the thermostat again
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get thermostat_check_again;
+
+  /// Thermostat note button: clears an off latch
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get thermostat_turn_on;
+
+  /// Thermostat note: it was turned off on the panel and stays off
+  ///
+  /// In en, this message translates to:
+  /// **'Turned off here at {time}. Stays off until someone turns it on.'**
+  String thermostat_off_latch(String time);
+
+  /// Thermostat: the comfort preset selector
+  ///
+  /// In en, this message translates to:
+  /// **'Comfort preset'**
+  String get thermostat_presets_label;
+
+  /// Thermostat: the temporary override
+  ///
+  /// In en, this message translates to:
+  /// **'Override'**
+  String get thermostat_override_label;
+
+  /// Thermostat override row: the target held and when it ends
+  ///
+  /// In en, this message translates to:
+  /// **'Holding {temperature} until {time}'**
+  String thermostat_override_holding(String temperature, String time);
+
+  /// Thermostat override row: screen reader label of the text that opens the duration picker
+  ///
+  /// In en, this message translates to:
+  /// **'{label}. Change duration'**
+  String thermostat_override_change(String label);
+
+  /// Thermostat duration picker title
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {temperature} for'**
+  String thermostat_keep_for(String temperature);
+
+  /// Thermostat duration picker: a duration in minutes
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 minute} other{{count} minutes}}'**
+  String thermostat_duration_minutes(int count);
+
+  /// Thermostat duration picker: a duration in hours
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 hour} other{{count} hours}}'**
+  String thermostat_duration_hours(int count);
+
+  /// Thermostat duration picker: a duration and the time it ends
+  ///
+  /// In en, this message translates to:
+  /// **'{duration} · until {time}'**
+  String thermostat_duration_until(String duration, String time);
+
+  /// Thermostat duration picker: go back without keeping
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get thermostat_back;
+
+  /// Thermostat duration picker: keep the target for the chosen time
+  ///
+  /// In en, this message translates to:
+  /// **'Keep'**
+  String get thermostat_keep;
+
+  /// Thermostat square rail: screen reader label of the mode button
+  ///
+  /// In en, this message translates to:
+  /// **'Mode: {mode}'**
+  String thermostat_rail_mode(String mode);
+
+  /// Thermostat header: screen reader label of the child lock button
+  ///
+  /// In en, this message translates to:
+  /// **'Child lock: {state}'**
+  String thermostat_child_lock_state(String state);
 }
 
 class _AppLocalizationsDelegate

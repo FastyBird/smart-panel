@@ -4803,82 +4803,6 @@ class AppLocalizationsCs extends AppLocalizations {
       'Tato automatizace už neexistuje.';
 
   @override
-  String get native_thermostat_title => 'Nativní termostat';
-
-  @override
-  String get native_thermostat_explanation =>
-      'Teplotu reguluje fyzická jednotka. Tato strategie neposkytuje náhradu externího čidla ani ochranné mechanismy. Teploty jsou v °C.';
-
-  @override
-  String get native_thermostat_binding => 'Vazba';
-
-  @override
-  String get native_thermostat_requested_mode => 'Požadovaný režim';
-
-  @override
-  String get native_thermostat_requested_heat => 'Požadovaná teplota vytápění';
-
-  @override
-  String get native_thermostat_requested_cool => 'Požadovaná teplota chlazení';
-
-  @override
-  String get native_thermostat_observed_temperature => 'Pozorovaná teplota';
-
-  @override
-  String get native_thermostat_observed_mode => 'Pozorovaný režim';
-
-  @override
-  String get native_thermostat_observed_heat => 'Pozorovaná teplota vytápění';
-
-  @override
-  String get native_thermostat_observed_cool => 'Pozorovaná teplota chlazení';
-
-  @override
-  String get native_thermostat_activity => 'Pozorovaná aktivita';
-
-  @override
-  String get native_thermostat_observed_at => 'Čas pozorování';
-
-  @override
-  String get native_thermostat_drift => 'Externí změny';
-
-  @override
-  String get native_thermostat_accepted => 'Přijato / nepotvrzeno';
-
-  @override
-  String get native_thermostat_refused => 'Odmítnuto';
-
-  @override
-  String get native_thermostat_unknown =>
-      'Neznámý výsledek — před dalším požadavkem obnovte stav';
-
-  @override
-  String get native_thermostat_stale =>
-      'Aktuální stav není dostupný — ovládání je zakázáno';
-
-  @override
-  String get native_thermostat_auto =>
-      'Použít automatický režim s oběma zadanými teplotami';
-
-  @override
-  String get native_thermostat_refresh => 'Obnovit stav';
-
-  @override
-  String get native_thermostat_decrease => 'Snížit teplotu';
-
-  @override
-  String get native_thermostat_increase => 'Zvýšit teplotu';
-
-  @override
-  String get native_thermostat_draft => 'Zadejte teplotu (°C)';
-
-  @override
-  String get native_thermostat_apply => 'Použít teplotu';
-
-  @override
-  String get native_thermostat_request_state => 'Stav požadavku';
-
-  @override
   String get state_loading => 'Načítání';
 
   @override
@@ -5474,4 +5398,223 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get entry_house_modes_not_set =>
       'Režimy domu: nastavte v administraci';
+
+  @override
+  String get thermostat_details => 'Podrobnosti';
+
+  @override
+  String get thermostat_details_show => 'Zobrazit podrobnosti';
+
+  @override
+  String get thermostat_details_hide => 'Skrýt podrobnosti';
+
+  @override
+  String get thermostat_details_now => 'Teď';
+
+  @override
+  String get thermostat_details_last_command => 'Poslední příkaz';
+
+  @override
+  String get thermostat_details_installers => 'Pro instalátory';
+
+  @override
+  String get thermostat_details_doing => 'Činnost';
+
+  @override
+  String get thermostat_details_target => 'Cíl';
+
+  @override
+  String get thermostat_details_mode => 'Režim';
+
+  @override
+  String get thermostat_details_room => 'Teplota v místnosti';
+
+  @override
+  String get thermostat_details_reported_mode => 'Režim na termostatu';
+
+  @override
+  String get thermostat_details_reported_heating => 'Cíl topení na termostatu';
+
+  @override
+  String get thermostat_details_reported_cooling =>
+      'Cíl chlazení na termostatu';
+
+  @override
+  String get thermostat_details_last_report => 'Poslední hlášení';
+
+  @override
+  String get thermostat_details_request => 'Požadavek';
+
+  @override
+  String get thermostat_details_link => 'Propojení';
+
+  @override
+  String get thermostat_details_integration => 'Integrace';
+
+  @override
+  String get thermostat_details_regulation => 'Regulace';
+
+  @override
+  String get thermostat_details_reported => 'Hlášeno';
+
+  @override
+  String get thermostat_regulation_native => 'Samotným termostatem, v °C';
+
+  @override
+  String get thermostat_link_bound => 'Propojeno';
+
+  @override
+  String get thermostat_link_releasing => 'Uvolňuje se';
+
+  @override
+  String get thermostat_link_released => 'Uvolněno';
+
+  @override
+  String get thermostat_request_answered => 'Zodpovězeno';
+
+  @override
+  String get thermostat_request_interrupted => 'Přerušeno';
+
+  @override
+  String get thermostat_answer_accepted => 'Přijato';
+
+  @override
+  String get thermostat_answer_unknown => 'Bez odpovědi';
+
+  @override
+  String get thermostat_heating_target => 'Cíl topení';
+
+  @override
+  String get thermostat_cooling_target => 'Cíl chlazení';
+
+  @override
+  String get thermostat_activity_idle => 'Nečinný';
+
+  @override
+  String get thermostat_inside_range => 'V rozsahu · není co dělat';
+
+  @override
+  String thermostat_keeping_range(String low, String high) {
+    return 'Udržuje $low–$high';
+  }
+
+  @override
+  String get thermostat_sent_waiting => 'Odesláno · čeká se na termostat';
+
+  @override
+  String get thermostat_result_unknown => 'Výsledek neznámý';
+
+  @override
+  String get thermostat_note_stale =>
+      'Termostat neposílá data. Ovládání je pozastavené.';
+
+  @override
+  String get thermostat_note_unknown =>
+      'Termostat neodpověděl. Změna se možná neprovedla.';
+
+  @override
+  String get thermostat_note_refused => 'Termostat změnu odmítl.';
+
+  @override
+  String get thermostat_note_changed => 'Změněno mimo panel';
+
+  @override
+  String get thermostat_note_crossed =>
+      'Cíl topení musí být pod cílem chlazení. Změňte ho a nastavte rozsah.';
+
+  @override
+  String get thermostat_reason_offline => 'Termostat je offline';
+
+  @override
+  String get thermostat_reason_link => 'Propojení s jednotkou není připravené';
+
+  @override
+  String get thermostat_reason_stale => 'Poslední hlášení je příliš staré';
+
+  @override
+  String get thermostat_reason_no_data => 'Termostat neposílá data';
+
+  @override
+  String get thermostat_reason_busy => 'Předchozí příkaz ještě běží';
+
+  @override
+  String get thermostat_note_unlinked =>
+      'Termostat není propojený se svou jednotkou. Zkontrolujte ho v administraci.';
+
+  @override
+  String get thermostat_check_again => 'Zkontrolovat znovu';
+
+  @override
+  String get thermostat_turn_on => 'Zapnout';
+
+  @override
+  String thermostat_off_latch(String time) {
+    return 'Vypnuto zde v $time. Zůstane vypnuté, dokud ho někdo nezapne.';
+  }
+
+  @override
+  String get thermostat_presets_label => 'Předvolba komfortu';
+
+  @override
+  String get thermostat_override_label => 'Dočasná změna';
+
+  @override
+  String thermostat_override_holding(String temperature, String time) {
+    return 'Drží $temperature do $time';
+  }
+
+  @override
+  String thermostat_override_change(String label) {
+    return '$label. Změnit dobu';
+  }
+
+  @override
+  String thermostat_keep_for(String temperature) {
+    return 'Držet $temperature po dobu';
+  }
+
+  @override
+  String thermostat_duration_minutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minut',
+      few: '$count minuty',
+      one: '1 minuta',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String thermostat_duration_hours(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hodin',
+      few: '$count hodiny',
+      one: '1 hodina',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String thermostat_duration_until(String duration, String time) {
+    return '$duration · do $time';
+  }
+
+  @override
+  String get thermostat_back => 'Zpět';
+
+  @override
+  String get thermostat_keep => 'Držet';
+
+  @override
+  String thermostat_rail_mode(String mode) {
+    return 'Režim: $mode';
+  }
+
+  @override
+  String thermostat_child_lock_state(String state) {
+    return 'Dětský zámek: $state';
+  }
 }
