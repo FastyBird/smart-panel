@@ -207,7 +207,7 @@ describe('ProtectStartupDiscoveryService', () => {
 			service.onApplicationBootstrap();
 			await jest.advanceTimersByTimeAsync(options.delayMs);
 
-			expect(text('log')).toContain('1');
+			expect(text('log')).toContain('completed: 1 console(s)');
 
 			for (const value of ['192.168.1.10', 'Dream-Machine-Pro', 'aa:bb:cc:00:00:01', 'UNVR']) {
 				expect(text()).not.toContain(value);
