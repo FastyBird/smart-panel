@@ -65,7 +65,25 @@
 				</div>
 			</template>
 
+			<state-view
+				v-if="loadFailed"
+				kind="error"
+				:title="t('devicesModule.messages.channelsProperties.notLoadedForChannel')"
+				data-test-id="channel-properties-error"
+			>
+				<template #action>
+					<el-button
+						size="small"
+						data-test-id="channel-properties-retry"
+						@click="loadProperties"
+					>
+						{{ t('devicesModule.buttons.retry.title') }}
+					</el-button>
+				</template>
+			</state-view>
+
 			<channels-properties-table
+				v-else
 				v-model:filters="filters"
 				v-model:sort-by="sortBy"
 				v-model:sort-dir="sortDir"
@@ -107,6 +125,7 @@ import { ElAvatar, ElButton, ElCard, ElText } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
+import { StateView } from '../../../../common';
 import { DevicesModuleChannelCategory } from '../../../../openapi.constants';
 import { useChannelSpecification, useChannelsPropertiesDataSource } from '../../composables/composables';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
@@ -140,10 +159,11 @@ const isInputChannel = computed<boolean>(() => {
 	);
 });
 
-const { properties, totalRows, sortBy, sortDir, filters, filtersActive, fetchProperties, areLoading, resetFilter } = useChannelsPropertiesDataSource({
-	channelId: props.channel.id,
-	key: `channel-detail-${props.channel.id}`,
-});
+const { properties, totalRows, sortBy, sortDir, filters, filtersActive, loadProperties, loadFailed, areLoading, resetFilter } =
+	useChannelsPropertiesDataSource({
+		channelId: props.channel.id,
+		key: `channel-detail-${props.channel.id}`,
+	});
 const { canAddAnotherProperty } = useChannelSpecification({ id: props.channel.id });
 
 const onResetFilters = (): void => {
@@ -151,8 +171,8 @@ const onResetFilters = (): void => {
 };
 
 onMounted(() => {
-	fetchProperties().catch((): void => {
-		// Could be ignored
-	});
+	// Only channels whose properties did not come with the channel list are fetched, so a device
+	// page no longer sends one request per channel
+	void loadProperties();
 });
 </script>

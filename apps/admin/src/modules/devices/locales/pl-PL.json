@@ -160,6 +160,7 @@
 		"channelsProperties": {
 			"notFound": "Właściwość kanału, której szukasz, nie istnieje lub mogła zostać usunięta.",
 			"notLoadedForChannel": "Nie udało się wczytać właściwości dla tego kanału.",
+			"notLoadedForDevice": "Nie udało się wczytać właściwości kanałów tego urządzenia.",
 			"created": "Nowa właściwość kanału została pomyślnie dodana.",
 			"notCreated": "Coś poszło nie tak. Nie udało się utworzyć właściwości kanału.",
 			"edited": "Zmiany zapisane! Właściwość kanału: {property} została zaktualizowana.",
@@ -319,7 +320,8 @@
 				"enum": "Wartość wyliczona wybrana z predefiniowanego zestawu.",
 				"unknown": "Nieznany lub nieokreślony typ danych."
 			},
-			"editValue": "Ręczna zmiana tej wartości jest dozwolona, ale może zostać automatycznie nadpisana, jeśli ta właściwość jest zmapowana na urządzenie. Używaj ostrożnie."
+			"editValue": "Ręczna zmiana tej wartości jest dozwolona, ale może zostać automatycznie nadpisana, jeśli ta właściwość jest zmapowana na urządzenie. Używaj ostrożnie.",
+			"unknownCategory": "Nieznana właściwość"
 		},
 		"misc": {
 			"notSet": "Nie ustawiono",
@@ -708,6 +710,9 @@
 		},
 		"manual": {
 			"title": "Konfiguracja ręczna"
+		},
+		"retry": {
+			"title": "Spróbuj ponownie"
 		}
 	},
 	"sections": {

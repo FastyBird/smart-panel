@@ -54,7 +54,7 @@ import {
 	DevicesModuleChannelPropertyCategory,
 	DevicesModuleDeviceConnectionStatus,
 } from '../../../../openapi.constants';
-import { useChannels, useChannelsProperties, useDeviceIcon, useDevicesPlugin } from '../../composables/composables';
+import { useChannelPropertyLabel, useChannels, useChannelsProperties, useDeviceIcon, useDevicesPlugin } from '../../composables/composables';
 import { deviceStatusTag } from '../../devices.status';
 import type { IChannel } from '../../store/channels.store.types';
 
@@ -67,6 +67,7 @@ defineOptions({
 const props = defineProps<IDeviceDetailProps>();
 
 const { t } = useI18n();
+const { categoryLabel } = useChannelPropertyLabel();
 
 const { icon: deviceIcon } = useDeviceIcon({ id: props.device.id });
 
@@ -108,7 +109,7 @@ const items = computed<KvGridItem[]>((): KvGridItem[] => [
 		.filter((property) => !hiddenCategories.includes(property.category))
 		.map(
 			(property): KvGridItem => ({
-				label: t(`devicesModule.categories.channelsProperties.${property.category}`),
+				label: categoryLabel(property.category),
 				value: propertyValue(property.value),
 			})
 		),

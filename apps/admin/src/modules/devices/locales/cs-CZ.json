@@ -160,6 +160,7 @@
 		"channelsProperties": {
 			"notFound": "Vlastnost kanálu, kterou hledáte, neexistuje nebo byla odebrána.",
 			"notLoadedForChannel": "Nepodařilo se načíst vlastnosti pro tento kanál.",
+			"notLoadedForDevice": "Nepodařilo se načíst vlastnosti kanálů tohoto zařízení.",
 			"created": "Nová vlastnost kanálu byla úspěšně přidána.",
 			"notCreated": "Něco se pokazilo. Vlastnost kanálu se nepodařilo vytvořit.",
 			"edited": "Změny uloženy! Vlastnost kanálu: {property} byla aktualizována.",
@@ -319,7 +320,8 @@
 				"enum": "Výčtová hodnota vybraná z předdefinované množiny.",
 				"unknown": "Neznámý nebo nespecifikovaný datový typ."
 			},
-			"editValue": "Ruční změna této hodnoty je povolena, ale může být automaticky přepsána, pokud je tato vlastnost mapována na zařízení. Používejte s opatrností."
+			"editValue": "Ruční změna této hodnoty je povolena, ale může být automaticky přepsána, pokud je tato vlastnost mapována na zařízení. Používejte s opatrností.",
+			"unknownCategory": "Neznámá vlastnost"
 		},
 		"misc": {
 			"notSet": "Nenastaveno",
@@ -708,6 +710,9 @@
 		},
 		"manual": {
 			"title": "Ruční konfigurace"
+		},
+		"retry": {
+			"title": "Zkusit znovu"
 		}
 	},
 	"sections": {

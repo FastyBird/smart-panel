@@ -50,6 +50,10 @@ import {
 } from './channels.properties.transformers';
 import type { IChannel } from './channels.store.types';
 
+// Device pages load the properties of every channel at once. More requests than this in flight
+// trip the backend rate limit (HTTP 429), so the rest wait for a free slot
+export const MAX_CONCURRENT_PROPERTIES_FETCHES = 3;
+
 const defaultSemaphore: IChannelsPropertiesStateSemaphore = {
 	fetching: {
 		items: [],
@@ -90,6 +94,35 @@ export const useChannelsProperties = defineStore<'devices_module-channels_proper
 		const pendingGetPromises: Record<string, Promise<IChannelProperty>> = {};
 
 		const pendingFetchPromises: Record<string, Promise<IChannelProperty[]>> = {};
+
+		let activeFetches = 0;
+		const fetchSlotWaiters: (() => void)[] = [];
+
+		const tryAcquireFetchSlot = (): boolean => {
+			if (activeFetches < MAX_CONCURRENT_PROPERTIES_FETCHES) {
+				activeFetches++;
+
+				return true;
+			}
+
+			return false;
+		};
+
+		// The releasing request hands its slot straight over, so the count stays the same
+		const waitForFetchSlot = (): Promise<void> =>
+			new Promise<void>((resolve): void => {
+				fetchSlotWaiters.push(resolve);
+			});
+
+		const releaseFetchSlot = (): void => {
+			const next = fetchSlotWaiters.shift();
+
+			if (next) {
+				next();
+			} else {
+				activeFetches--;
+			}
+		};
 
 		// Writes (including deletion tombstones) fence snapshots requested before them.
 		let mutationToken = 0;
@@ -283,15 +316,24 @@ export const useChannelsProperties = defineStore<'devices_module-channels_proper
 				firstLoad.value = [...new Set(firstLoad.value)];
 
 				try {
-					const {
-						data: responseData,
-						error,
-						response,
-					} = await backend.client.GET(`/${MODULES_PREFIX}/${DEVICES_MODULE_PREFIX}/channels/{channelId}/properties`, {
-						params: {
-							path: { channelId: payload.channelId },
-						},
-					});
+					// A free slot is taken synchronously, so a lone request still goes out right away
+					if (!tryAcquireFetchSlot()) {
+						await waitForFetchSlot();
+					}
+
+					let apiResponse;
+
+					try {
+						apiResponse = await backend.client.GET(`/${MODULES_PREFIX}/${DEVICES_MODULE_PREFIX}/channels/{channelId}/properties`, {
+							params: {
+								path: { channelId: payload.channelId },
+							},
+						});
+					} finally {
+						releaseFetchSlot();
+					}
+
+					const { data: responseData, error, response } = apiResponse;
 
 					if (typeof responseData !== 'undefined') {
 						firstLoad.value.push(payload.channelId);

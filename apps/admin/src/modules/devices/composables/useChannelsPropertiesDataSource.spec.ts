@@ -102,6 +102,42 @@ describe('useChannelsPropertiesDataSource', () => {
 		expect(mockStore.fetch).toHaveBeenCalledWith({ channelId: 'channel-1' });
 	});
 
+	it('skips loading properties the channel list already delivered', async () => {
+		mockStore.firstLoad.value = ['channel-1'];
+
+		const { loadProperties, loadFailed } = useChannelsPropertiesDataSource({ channelId: 'channel-1' });
+
+		await loadProperties();
+
+		expect(mockStore.fetch).not.toHaveBeenCalled();
+		expect(loadFailed.value).toBe(false);
+	});
+
+	it('loads properties of a channel that has none yet', async () => {
+		const { loadProperties, loadFailed } = useChannelsPropertiesDataSource({ channelId: 'channel-1' });
+
+		await loadProperties();
+
+		expect(mockStore.fetch).toHaveBeenCalledWith({ channelId: 'channel-1' });
+		expect(loadFailed.value).toBe(false);
+	});
+
+	it('keeps a failed load as an inline error instead of rejecting, and clears it on a successful retry', async () => {
+		mockStore.fetch.mockRejectedValueOnce(new Error('Too many requests'));
+
+		const { loadProperties, loadFailed } = useChannelsPropertiesDataSource({ channelId: 'channel-1' });
+
+		await expect(loadProperties()).resolves.toBeUndefined();
+		expect(loadFailed.value).toBe(true);
+
+		mockStore.fetch.mockResolvedValueOnce([]);
+
+		await loadProperties();
+
+		expect(mockStore.fetch).toHaveBeenCalledTimes(2);
+		expect(loadFailed.value).toBe(false);
+	});
+
 	it('returns non-draft properties', () => {
 		const { properties } = useChannelsPropertiesDataSource({ channelId: 'channel-1' });
 

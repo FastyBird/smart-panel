@@ -42,7 +42,7 @@
 							:key="property.id"
 						>
 							<el-form-item
-								:label="property.name ?? t(`devicesModule.categories.channelsProperties.${property.category}`)"
+								:label="propertyLabel(property)"
 								class="mb-4"
 							>
 								<!-- Boolean: Switch -->
@@ -169,6 +169,7 @@ import { Icon } from '@iconify/vue';
 
 import { IconWithChild } from '../../../../common';
 import { DevicesModuleChannelPropertyDataType } from '../../../../openapi.constants';
+import { useChannelPropertyLabel } from '../../composables/composables';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
 
@@ -181,6 +182,7 @@ defineOptions({
 const props = defineProps<IDeviceControlFormProps>();
 
 const { t } = useI18n();
+const { propertyLabel } = useChannelPropertyLabel();
 
 const {
 	controllableChannels,

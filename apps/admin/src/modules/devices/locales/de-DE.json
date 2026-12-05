@@ -160,6 +160,7 @@
 		"channelsProperties": {
 			"notFound": "Die gesuchte Kanaleigenschaft existiert nicht oder wurde entfernt.",
 			"notLoadedForChannel": "Eigenschaften für diesen Kanal konnten nicht geladen werden.",
+			"notLoadedForDevice": "Die Eigenschaften der Kanäle dieses Geräts konnten nicht geladen werden.",
 			"created": "Neue Kanaleigenschaft erfolgreich hinzugefügt.",
 			"notCreated": "Etwas ist schiefgelaufen. Die Kanaleigenschaft konnte nicht erstellt werden.",
 			"edited": "Änderungen gespeichert! Die Kanaleigenschaft: {property} wurde aktualisiert.",
@@ -319,7 +320,8 @@
 				"enum": "Aufzählungswert, der aus einem vordefinierten Satz ausgewählt wurde.",
 				"unknown": "Unbekannter oder nicht spezifizierter Datentyp."
 			},
-			"editValue": "Das manuelle Ändern dieses Werts ist erlaubt, aber er kann automatisch überschrieben werden, wenn diese Eigenschaft einem Gerät zugeordnet ist. Mit Vorsicht verwenden."
+			"editValue": "Das manuelle Ändern dieses Werts ist erlaubt, aber er kann automatisch überschrieben werden, wenn diese Eigenschaft einem Gerät zugeordnet ist. Mit Vorsicht verwenden.",
+			"unknownCategory": "Unbekannte Eigenschaft"
 		},
 		"misc": {
 			"notSet": "Nicht gesetzt",
@@ -708,6 +710,9 @@
 		},
 		"manual": {
 			"title": "Manuelle Konfiguration"
+		},
+		"retry": {
+			"title": "Erneut versuchen"
 		}
 	},
 	"sections": {

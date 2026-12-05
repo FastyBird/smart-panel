@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue';
+import { type Ref, computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import { storeToRefs } from 'pinia';
 
@@ -249,12 +249,21 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 		await channelsStore.fetch({ deviceId: id });
 	};
 
-	const fetchProperties = async (): Promise<void> => {
-		const channelsList = Object.values(channelsData.value).filter((channel) => channel.device === id);
+	const propertiesLoadFailed = ref<boolean>(false);
 
-		for (const channel of channelsList) {
-			await channelsPropertiesStore.fetch({ channelId: channel.id });
-		}
+	// The channels response already carries each channel's properties, so only channels without them
+	// are fetched (the store caps how many go out at once). A failure is kept for the view to show
+	// inline with a retry instead of rejecting
+	const fetchProperties = async (): Promise<void> => {
+		const channelsList = Object.values(channelsData.value).filter(
+			(channel) => channel.device === id && !propertiesFirstLoad.value.includes(channel.id)
+		);
+
+		propertiesLoadFailed.value = false;
+
+		const results = await Promise.allSettled(channelsList.map((channel) => channelsPropertiesStore.fetch({ channelId: channel.id })));
+
+		propertiesLoadFailed.value = results.some((result) => result.status === 'rejected');
 	};
 
 	const isLoading = computed<boolean>((): boolean => {
@@ -357,6 +366,7 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 		isLoading,
 		areChannelsLoaded,
 		arePropertiesLoaded,
+		propertiesLoadFailed,
 		fetchDevice,
 		fetchChannels,
 		fetchProperties,

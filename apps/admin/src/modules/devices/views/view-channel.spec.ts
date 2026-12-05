@@ -87,6 +87,7 @@ vi.mock('../composables/composables', async () => {
 			paginateSize: ref(10),
 			paginatePage: ref(1),
 			areLoading: ref(false),
+			loaded: ref(false),
 			fetchProperties: vi.fn(() => Promise.resolve()),
 			resetFilter: vi.fn(),
 		}),
