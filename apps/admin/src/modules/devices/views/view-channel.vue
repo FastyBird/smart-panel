@@ -31,6 +31,7 @@
 					</el-button>
 
 					<el-button
+						:aria-label="t('application.aria.edit', { name: channel?.name })"
 						plain
 						class="ml-2!"
 						@click="onChannelEdit"

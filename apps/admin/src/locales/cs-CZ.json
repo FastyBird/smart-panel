@@ -70,7 +70,27 @@
 		},
 		"appBar": {
 			"back": "Zpět",
-			"close": "Zavřít"
+			"close": "Zavřít",
+			"darkMode": "Tmavý režim"
+		},
+		"table": {
+			"selectAll": "Vybrat vše",
+			"selectRow": "Vybrat {name}"
+		},
+		"pagination": {
+			"pageSize": "Položek na stránku"
+		},
+		"aria": {
+			"edit": "Upravit {name}",
+			"remove": "Odebrat {name}",
+			"more": "Další akce pro {name}",
+			"details": "Podrobnosti: {name}",
+			"copy": "Kopírovat {name}",
+			"clear": "Vymazat {name}",
+			"refresh": "Obnovit",
+			"rename": "Přejmenovat {name}",
+			"resetFilters": "Zrušit filtry",
+			"enable": "Povolit {name}"
 		},
 		"testConnection": {
 			"button": "Otestovat připojení",

@@ -35,7 +35,10 @@
 			trigger="click"
 		>
 			<template #reference>
-				<el-button link>
+				<el-button
+					link
+					:aria-label="t('application.aria.details', { name: t(`devicesModule.dataTypes.${props.property.dataType}`) })"
+				>
 					<icon
 						icon="mdi:information-outline"
 						class="font-size-base"
@@ -66,7 +69,10 @@
 			placement="left"
 		>
 			<template #reference>
-				<el-button link>
+				<el-button
+					link
+					:aria-label="t('application.aria.details', { name: t(`devicesModule.dataTypes.${props.property.dataType}`) })"
+				>
 					<icon
 						icon="mdi:information-outline"
 						class="font-size-base"

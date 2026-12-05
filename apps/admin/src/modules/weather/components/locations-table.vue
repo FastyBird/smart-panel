@@ -22,10 +22,10 @@
 			/>
 		</template>
 
-		<el-table-column
-			type="selection"
+		<table-selection-column
 			fixed="left"
 			:width="40"
+			:item-name="selectionName"
 			:selectable="isSelectable"
 		/>
 
@@ -129,7 +129,7 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { StatusTag, useSizeClass } from '../../../common';
+import { StatusTag, TableSelectionColumn, useSizeClass } from '../../../common';
 import type { IWeatherLocationsFilter } from '../composables/types';
 import type { IWeatherLocation } from '../store/locations.store.types';
 
@@ -190,4 +190,7 @@ const clearSelection = (): void => {
 };
 
 defineExpose({ clearSelection });
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: IWeatherLocation): string => row.name;
 </script>

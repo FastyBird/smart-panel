@@ -70,7 +70,27 @@
 		},
 		"appBar": {
 			"back": "Wstecz",
-			"close": "Zamknij"
+			"close": "Zamknij",
+			"darkMode": "Tryb ciemny"
+		},
+		"table": {
+			"selectAll": "Zaznacz wszystko",
+			"selectRow": "Zaznacz {name}"
+		},
+		"pagination": {
+			"pageSize": "Elementów na stronę"
+		},
+		"aria": {
+			"edit": "Edytuj {name}",
+			"remove": "Usuń {name}",
+			"more": "Więcej akcji dla {name}",
+			"details": "Szczegóły: {name}",
+			"copy": "Kopiuj {name}",
+			"clear": "Wyczyść {name}",
+			"refresh": "Odśwież",
+			"rename": "Zmień nazwę {name}",
+			"resetFilters": "Resetuj filtry",
+			"enable": "Włącz {name}"
 		},
 		"testConnection": {
 			"button": "Testuj połączenie",

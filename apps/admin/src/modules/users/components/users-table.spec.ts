@@ -211,7 +211,7 @@ describe('UsersTable', (): void => {
 		const selectableFor = (props: Partial<IUsersTableProps> = {}): ((row: IUser) => boolean) => {
 			createWrapper(props);
 
-			const column = wrapper.findAllComponents(ElTableColumn).find((c) => c.props('type') === 'selection');
+			const column = wrapper.findComponent({ name: 'TableSelectionColumn' });
 
 			return column!.props('selectable') as (row: IUser) => boolean;
 		};
