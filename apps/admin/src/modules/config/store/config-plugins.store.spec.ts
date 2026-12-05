@@ -542,6 +542,47 @@ describe('ConfigPlugin Store', () => {
 		expect(store.data[mockPlugin.type]).toEqual(mockPlugin);
 	});
 
+	it('lets a list refresh issued during a failed rollback read replace the restored entry', async () => {
+		store.data = { [mockPlugin.type]: { ...mockPlugin } };
+
+		let rejectRollback!: (reason: unknown) => void;
+		let resolveList!: (value: unknown) => void;
+
+		(backendClient.PATCH as Mock).mockResolvedValueOnce({
+			data: undefined,
+			error: new Error('Patch error'),
+			response: { status: 500 },
+		});
+
+		(backendClient.GET as Mock).mockImplementation((url: string) =>
+			url.endsWith('/config/plugins')
+				? new Promise((resolve) => {
+						resolveList = resolve;
+					})
+				: new Promise((_resolve, reject) => {
+						rejectRollback = reject;
+					})
+		);
+
+		const edit = store.edit({ data: { ...mockPlugin, mockValue: 'optimistic value' } } as IConfigPluginsEditActionPayload).catch((e: unknown) => e);
+
+		await vi.waitFor(() => expect(rejectRollback).toBeDefined());
+
+		const refresh = store.fetch();
+
+		await vi.waitFor(() => expect(resolveList).toBeDefined());
+
+		rejectRollback(new ConfigApiException('Plugin config read timed out.', null));
+		await edit;
+
+		expect(store.data[mockPlugin.type]).toEqual(mockPlugin);
+
+		resolveList({ data: { data: [{ ...mockPluginRes, mockValue: 'server value' }] }, error: undefined, response: { status: 200 } });
+		await refresh;
+
+		expect((store.data[mockPlugin.type] as ICustomPluginConfig).mockValue).toBe('server value');
+	});
+
 	// A read issued while an edit is in flight cannot be trusted to include it: the server may not
 	// have committed the write when it answered. So for as long as the write is outstanding the
 	// entry is held, and a refresh landing inside that window is dropped rather than applied.

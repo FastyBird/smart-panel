@@ -539,9 +539,10 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 				}
 
 				// The read could not say what the server holds. Put back what was there before the edit,
-				// unless something has written the entry since, which then knows better.
-				if (!rollbackRead && preEditConfig && appliedSequence[payload.data.type] === optimisticAt) {
-					commit(preEditConfig);
+				// unless something has written the entry since, which then knows better. It keeps the edit's
+				// number, so a refresh issued after the edit still replaces it when it lands.
+				if (!rollbackRead && preEditConfig && optimisticAt !== undefined && appliedSequence[payload.data.type] === optimisticAt) {
+					commit(preEditConfig, optimisticAt);
 				}
 
 				let errorReason: string | null = 'Failed to update plugin config.';
