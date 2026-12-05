@@ -1060,7 +1060,10 @@
 			"noSelection": "Nie wybrano żadnych urządzeń",
 			"resultsSuccess": "Wszystkie wybrane urządzenia zostały pomyślnie dodane",
 			"resultsFailed": "Niektórych urządzeń nie udało się dodać",
-			"confirmHint": "Przed dodaniem sprawdź nazwę i kategorię każdego urządzenia."
+			"confirmHint": "Przed dodaniem sprawdź nazwę i kategorię każdego urządzenia.",
+			"adoptingDevice": "Dodawanie {position} z {total}: {name}",
+			"adoptingCount": "Dodano {done} z {total}",
+			"adoptingHint": "Każde urządzenie może zająć do pół minuty. Nie zamykaj tej strony."
 		},
 		"loadFailed": "Nie udało się wczytać wtyczek.",
 		"retry": "Spróbuj ponownie",

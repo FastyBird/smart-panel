@@ -8,6 +8,15 @@ import { DevicesModuleDeviceCategory } from '../../../../openapi.constants';
 import DeviceWizardSelectStep from './device-wizard-select-step.vue';
 import type { IWizardColumn, IWizardRow } from './device-wizard.types';
 
+const elementWidth = vi.hoisted(() => ({ value: 0 }));
+
+vi.mock('@vueuse/core', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('@vueuse/core')>();
+	const { ref } = await import('vue');
+
+	return { ...actual, useElementSize: () => ({ width: ref(elementWidth.value), height: ref(0), stop: () => undefined }) };
+});
+
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
 	useI18n: () => ({
@@ -282,7 +291,7 @@ describe('DeviceWizardSelectStep', () => {
 		expect(wrapper.find('[data-test-id="wizard-inventory-visible"]').text()).toBe('devicesModule.wizard.totals.visible:1');
 	});
 
-	it('keeps a large confirmation inventory inside a mobile horizontal scroller', async () => {
+	it('keeps a large confirmation inventory inside the card with the name pinned', async () => {
 		const rows = Array.from({ length: 100 }, (_, index) => row({ key: `device-${index}`, identifier: `device-${index}`, label: `Device ${index}` }));
 		const wrapper = mountStep(rows, { columns: [{ key: 'channels', label: 'Channels', steps: ['confirm'], width: 130 }] });
 
@@ -292,9 +301,51 @@ describe('DeviceWizardSelectStep', () => {
 		expect(wrapper.find('[data-test-id="wizard-inventory-visible"]').text()).toBe('devicesModule.wizard.totals.visible:100');
 		expect(wrapper.findAll('tbody tr')).toHaveLength(25);
 		expect(wrapper.find('[data-test-id="wizard-select-pagination"]').exists()).toBe(true);
-		expect(wrapper.find('[data-test-id="wizard-select-table-scroll"]').classes()).toEqual(
-			expect.arrayContaining(['min-h-0', 'overflow-x-auto', 'overscroll-x-contain'])
-		);
-		expect(wrapper.find('[data-test-id="wizard-select-table-scroll"] .el-table').attributes('style')).toContain('min-width: 1030px');
+		expect(wrapper.find('[data-test-id="wizard-select-table-scroll"]').classes()).toEqual(expect.arrayContaining(['min-h-0', 'min-w-0']));
+		expect(wrapper.find('[data-test-id="wizard-select-table-scroll"] .el-table').attributes('style') ?? '').not.toContain('min-width');
+		expect(wrapper.find('thead .el-table-fixed-column--left').exists()).toBe(true);
+	});
+
+	it('drops low-priority columns and folds a low-priority identifier under the name when the card is narrow', async () => {
+		elementWidth.value = 800;
+
+		try {
+			const wrapper = mountStep([row()], {
+				identifierPriority: 'low',
+				columns: [
+					{ key: 'kind', label: 'Type', steps: ['select'], width: 120, priority: 'low' },
+					{ key: 'mapping', label: 'Mapping', steps: ['select'], minWidth: 140 },
+				],
+			});
+
+			await flushPromises();
+
+			const head = wrapper.find('thead').text();
+			expect(head).toContain('Mapping');
+			expect(head).not.toContain('Type');
+			expect(head).not.toContain('Hostname');
+			expect(wrapper.find('[data-test-id="wizard-select-inline-identifier"]').text()).toBe('shelly-1.local');
+		} finally {
+			elementWidth.value = 0;
+		}
+	});
+
+	it('keeps every column when the card is wide enough', async () => {
+		elementWidth.value = 2000;
+
+		try {
+			const wrapper = mountStep([row()], {
+				identifierPriority: 'low',
+				columns: [{ key: 'kind', label: 'Type', steps: ['select'], width: 120, priority: 'low' }],
+			});
+
+			await flushPromises();
+
+			expect(wrapper.find('thead').text()).toContain('Type');
+			expect(wrapper.find('thead').text()).toContain('Hostname');
+			expect(wrapper.find('[data-test-id="wizard-select-inline-identifier"]').exists()).toBe(false);
+		} finally {
+			elementWidth.value = 0;
+		}
 	});
 });

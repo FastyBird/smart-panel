@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PROTECT_ADOPT_DEADLINE_PER_DEVICE_MS, PROTECT_INVENTORY_DEADLINE_MS } from '../devices-unifi-protect.constants';
+import { PROTECT_ADOPT_CHUNK_SIZE, PROTECT_ADOPT_DEADLINE_PER_DEVICE_MS, PROTECT_INVENTORY_DEADLINE_MS } from '../devices-unifi-protect.constants';
 import { ProtectApiException, ProtectTimeoutException } from '../devices-unifi-protect.exceptions';
 
 import { useProtectInventory } from './protect-inventory.store';
@@ -143,14 +143,10 @@ describe('useProtectInventory', () => {
 			{ deviceId: 'sen', modelKey: 'sensor' as never },
 		]);
 
-		expect(post.mock.calls[0][1].body).toEqual({
-			data: {
-				devices: [
-					{ device_id: 'cam', model_key: 'camera', stream: { enabled: false } },
-					{ device_id: 'sen', model_key: 'sensor' },
-				],
-			},
-		});
+		expect(post.mock.calls.flatMap((call) => call[1].body.data.devices)).toEqual([
+			{ device_id: 'cam', model_key: 'camera', stream: { enabled: false } },
+			{ device_id: 'sen', model_key: 'sensor' },
+		]);
 	});
 
 	it('sends the quality of an enabled stream', async () => {
@@ -161,14 +157,17 @@ describe('useProtectInventory', () => {
 		expect(post.mock.calls[0][1].body.data.devices[0].stream).toEqual({ enabled: true, quality: 'medium' });
 	});
 
-	it('splits 21 items into requests of 10, 10 and 1 and keeps the order', async () => {
+	it('splits the items into requests of PROTECT_ADOPT_CHUNK_SIZE and keeps the order', async () => {
 		post.mockImplementation(answerBatch);
 
 		const store = useProtectInventory();
 		const results = await store.adoptBatch(items(21) as never);
 
-		expect(post).toHaveBeenCalledTimes(3);
-		expect(post.mock.calls.map((call) => call[1].body.data.devices.length)).toEqual([10, 10, 1]);
+		const sizes = Array.from({ length: Math.ceil(21 / PROTECT_ADOPT_CHUNK_SIZE) }, (_, index) =>
+			Math.min(PROTECT_ADOPT_CHUNK_SIZE, 21 - index * PROTECT_ADOPT_CHUNK_SIZE)
+		);
+
+		expect(post.mock.calls.map((call) => call[1].body.data.devices.length)).toEqual(sizes);
 		expect(results.map((result) => result.deviceId)).toEqual(items(21).map((item) => item.deviceId));
 		expect(store.adoptionResults).toEqual(results);
 		expect(store.adopting).toBe(false);
@@ -179,10 +178,13 @@ describe('useProtectInventory', () => {
 
 		const store = useProtectInventory();
 
-		await expect(store.adoptBatch(items(11) as never)).rejects.toMatchObject({ constructor: ProtectApiException, code: 503 });
+		await expect(store.adoptBatch(items(PROTECT_ADOPT_CHUNK_SIZE + 1) as never)).rejects.toMatchObject({
+			constructor: ProtectApiException,
+			code: 503,
+		});
 
-		expect(store.adoptionResults).toHaveLength(10);
-		expect(store.adoptionResults.map((result) => result.deviceId)).toEqual(items(10).map((item) => item.deviceId));
+		expect(store.adoptionResults).toHaveLength(PROTECT_ADOPT_CHUNK_SIZE);
+		expect(store.adoptionResults.map((result) => result.deviceId)).toEqual(items(PROTECT_ADOPT_CHUNK_SIZE).map((item) => item.deviceId));
 		expect(store.adopting).toBe(false);
 	});
 
@@ -219,7 +221,7 @@ describe('useProtectInventory', () => {
 
 		const store = useProtectInventory();
 
-		await expect(store.adoptBatch(items(11) as never, controller.signal)).rejects.toBeDefined();
+		await expect(store.adoptBatch(items(PROTECT_ADOPT_CHUNK_SIZE + 1) as never, controller.signal)).rejects.toBeDefined();
 
 		expect(post).toHaveBeenCalledTimes(1);
 		expect(store.adoptionResults).toEqual([]);

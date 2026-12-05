@@ -20,6 +20,8 @@ export interface IWizardColumn {
 	width?: number;
 	minWidth?: number;
 	sortable?: boolean;
+	/** `low` hides the column when the step card is narrower than the whole table needs. */
+	priority?: 'low';
 }
 
 export type IWizardOptionValue = string | boolean;
@@ -140,6 +142,14 @@ export interface IWizardResult {
 	cells?: Record<string, IWizardCell>;
 }
 
+/** Adoption in flight, reported device by device. */
+export interface IWizardAdoptionProgress {
+	total: number;
+	completed: number;
+	/** The device being added now, already translated; null between devices. */
+	current: string | null;
+}
+
 export type IDeviceWizardCapabilities = { addMore: true } | { addMore: false };
 
 interface IDeviceWizardAdapterBase {
@@ -150,6 +160,11 @@ interface IDeviceWizardAdapterBase {
 	/** Breadcrumb route param, e.g. 'devices-shelly-ng-plugin'. */
 	pluginType: string;
 	identifierLabel: string;
+	/**
+	 * `low` folds the identifier column into a second line under the name when the step card is narrower than the
+	 * table needs, e.g. a long opaque ID nobody reads at a glance.
+	 */
+	identifierPriority?: 'low';
 	/** Defaults to editable. Selection-only keeps automatic names/categories read-only. */
 	confirmationMode?: 'editable' | 'selection-only';
 
@@ -157,6 +172,8 @@ interface IDeviceWizardAdapterBase {
 	results: ComputedRef<IWizardResult[]>;
 	columns: IWizardColumn[];
 	controls: ComputedRef<IWizardControl[]>;
+	/** Progress of a running adoption; null while none runs. Without it the confirm step shows a plain spinner. */
+	adoptionProgress?: ComputedRef<IWizardAdoptionProgress | null>;
 
 	/**
 	 * Identifies the discovery session the current rows belong to. The shell resets its

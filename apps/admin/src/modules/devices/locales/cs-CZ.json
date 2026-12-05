@@ -1060,7 +1060,10 @@
 			"noSelection": "Nebyla vybrána žádná zařízení",
 			"resultsSuccess": "Všechna vybraná zařízení byla úspěšně přidána",
 			"resultsFailed": "Některá zařízení se nepodařilo přidat",
-			"confirmHint": "Před přidáním zkontrolujte název a kategorii každého zařízení."
+			"confirmHint": "Před přidáním zkontrolujte název a kategorii každého zařízení.",
+			"adoptingDevice": "Přidávání {position} z {total}: {name}",
+			"adoptingCount": "Přidáno {done} z {total}",
+			"adoptingHint": "Každé zařízení může trvat až půl minuty. Nechte tuto stránku otevřenou."
 		},
 		"loadFailed": "Načtení pluginů se nezdařilo.",
 		"retry": "Zkusit znovu",

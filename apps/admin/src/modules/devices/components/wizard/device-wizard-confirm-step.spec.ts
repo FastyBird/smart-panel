@@ -13,9 +13,18 @@ import type { IWizardRow, IWizardRowOption } from './device-wizard.types';
 
 const sizeClass = ref<SizeClass>('dt');
 
+const elementWidth = vi.hoisted(() => ({ value: 0 }));
+
+vi.mock('@vueuse/core', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('@vueuse/core')>();
+	const { ref } = await import('vue');
+
+	return { ...actual, useElementSize: () => ({ width: ref(elementWidth.value), height: ref(0), stop: () => undefined }) };
+});
+
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
-	useI18n: () => ({ t: (key: string) => key }),
+	useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key) }),
 }));
 
 vi.mock('../../../../common', async () => ({
@@ -147,7 +156,6 @@ describe('DeviceWizardConfirmStep', () => {
 		await flushPromises();
 
 		expect(wrapper.find('thead').text()).not.toContain('devicesModule.wizard.columns.options');
-		expect(wrapper.find('[data-test-id="wizard-confirm-table"]').attributes('style')).toContain('min-width: 720px');
 	});
 
 	it.each<SizeClass>(['dt', 'tp'])('renders a row switch and its dependent select on %s', async (size) => {
@@ -161,7 +169,6 @@ describe('DeviceWizardConfirmStep', () => {
 
 		if (size === 'dt') {
 			expect(wrapper.find('thead').text()).toContain('devicesModule.wizard.columns.options');
-			expect(wrapper.find('[data-test-id="wizard-confirm-table"]').attributes('style')).toContain('min-width: 960px');
 		}
 	});
 
@@ -190,5 +197,35 @@ describe('DeviceWizardConfirmStep', () => {
 
 		expect(wrapper.get('[data-test-id="wizard-row-option-streamEnabled"] input').attributes('disabled')).toBeUndefined();
 		expect(wrapper.find('input[placeholder="devicesModule.fields.devices.name.placeholder"]').exists()).toBe(false);
+	});
+
+	it('shows which device is being added while an adoption runs', async () => {
+		const wrapper = mountStep([row()], { progress: { total: 2, completed: 1, current: 'Garden' } });
+		await flushPromises();
+
+		expect(wrapper.get('[data-test-id="wizard-adoption-progress-label"]').text()).toBe(
+			'devicesModule.wizard.texts.adoptingDevice:{"position":2,"total":2,"name":"Garden"}'
+		);
+	});
+
+	it('shows no progress while no adoption runs', async () => {
+		const wrapper = mountStep();
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="wizard-adoption-progress"]').exists()).toBe(false);
+	});
+
+	it('folds a low-priority identifier under the name when the options column does not leave room for it', async () => {
+		elementWidth.value = 900;
+
+		try {
+			const wrapper = mountStep([row({ options: streamOptions })], { identifierPriority: 'low' });
+			await flushPromises();
+
+			expect(wrapper.find('thead').text()).not.toContain('Hostname');
+			expect(wrapper.get('[data-test-id="wizard-confirm-inline-identifier"]').text()).toBe(wrapper.get('tbody code').text());
+		} finally {
+			elementWidth.value = 0;
+		}
 	});
 });

@@ -1060,7 +1060,10 @@
 			"noSelection": "No devices were selected",
 			"resultsSuccess": "All selected devices were added successfully",
 			"resultsFailed": "Some devices could not be added",
-			"confirmHint": "Check the name and category of each device before it is added."
+			"confirmHint": "Check the name and category of each device before it is added.",
+			"adoptingDevice": "Adding {position} of {total}: {name}",
+			"adoptingCount": "Added {done} of {total}",
+			"adoptingHint": "Each device can take up to half a minute. Keep this page open."
 		},
 		"loadFailed": "Could not load plugins.",
 		"retry": "Try again",
