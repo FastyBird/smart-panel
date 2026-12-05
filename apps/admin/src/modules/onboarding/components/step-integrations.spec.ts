@@ -537,11 +537,53 @@ describe('StepIntegrations.vue', () => {
 			await flushPromises();
 			expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
 
+			const configReads = mockConfigPluginsStore.get.mock.calls.length;
+
 			wrapper.unmount();
 			pending.resolve(undefined);
 			await committing;
+			await flushPromises();
 
 			expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
+			expect(flashError).not.toHaveBeenCalled();
+			// The interrupted enable neither reads the configuration nor starts discovery after the cleanup
+			expect(mockConfigPluginsStore.get).toHaveBeenCalledTimes(configReads);
+		});
+
+		it('skips a suggestion switched off while an earlier one is being enabled', async () => {
+			const first = deferred();
+			mockGetByName.mockImplementation((requested: string) => ({
+				type: requested,
+				elements: [{ type: 'config', onboarding: { suggest: () => Promise.resolve(REASON) } }],
+			}));
+			mockExtensionsStore.data = {
+				[OTHER_PLUGIN_TYPE]: buildExtension({ type: OTHER_PLUGIN_TYPE, name: 'Other', enabled: false }),
+				[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]: buildExtension({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, name: 'UniFi Protect', enabled: false }),
+			};
+			mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
+				await first.promise;
+				mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
+			});
+
+			const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
+
+			await flushPromises();
+
+			const committing = (wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit();
+
+			await flushPromises();
+			expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
+
+			// Rows are sorted by name: the first switch is the other plugin's, the second Protect's
+			const enabling = mockExtensionsStore.update.mock.calls[0][0].type;
+			wrapper.findAllComponents({ name: 'ElSwitch' })[enabling === OTHER_PLUGIN_TYPE ? 1 : 0].vm.$emit('update:model-value', false);
+			await flushPromises();
+
+			first.resolve(undefined);
+
+			expect(await committing).toBe(true);
+			expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
+			expect(mockExtensionsStore.update).toHaveBeenCalledWith({ type: enabling, data: { enabled: true } });
 			expect(flashError).not.toHaveBeenCalled();
 		});
 

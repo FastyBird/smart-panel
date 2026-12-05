@@ -596,7 +596,12 @@ const onToggle = async (type: string, enabled: boolean): Promise<void> => {
 		});
 
 		if (enabled) {
+			// The step may have unmounted while the request ran; its cleanup already ran, so start nothing new.
+			if (!mounted) return;
+
 			await checkPluginConfig(type);
+
+			if (!mounted) return;
 
 			if (!requiresConfiguration(type) || isConfigured(type)) startDiscovery(type);
 		} else {
@@ -747,6 +752,9 @@ const commit = async (): Promise<boolean> => {
 	try {
 		for (const type of Object.keys(suggestions)) {
 			if (!mounted) return false;
+
+			// Switched off while an earlier enable was running
+			if (!(type in suggestions)) continue;
 
 			await onToggle(type, true);
 
