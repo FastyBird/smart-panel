@@ -985,7 +985,15 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           SelectionOption(value: mode, label: _modeLabel(localizations, mode)),
       ],
     );
-    if (mode == null || !mounted || deviceId != _device.id) return;
+    // Checked again on the unit as it is now: it may have gone offline or
+    // lost the heater or cooler while the dialog was open.
+    if (mode == null ||
+        !mounted ||
+        deviceId != _device.id ||
+        !_device.isOnline ||
+        !_modes.contains(mode)) {
+      return;
+    }
     if (mode != _currentMode) _onModeChanged(mode);
   }
 

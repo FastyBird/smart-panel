@@ -913,10 +913,17 @@ class _NativeThermostatDeviceDetailState
         ? null
         : _snap(capabilities['cooling'], secondMaximum) ?? secondMaximum;
 
-    // A new dial when the thumbs change branch or an edit was not sent: an
-    // edit still waiting is dropped, never sent to the other target.
+    // A new dial when the screen shows another unit, the thumbs change
+    // branch or an edit was not sent: an edit still waiting is dropped,
+    // never sent to the other unit or target.
     return KeyedSubtree(
-      key: ValueKey(('thermostat-dial-branch', branch, two, _dialReset)),
+      key: ValueKey((
+        'thermostat-dial-branch',
+        widget.device.id,
+        branch,
+        two,
+        _dialReset,
+      )),
       child: CircularControlDial(
         key: const ValueKey('thermostat-dial'),
         value: value,

@@ -507,6 +507,31 @@ void main() {
     expect(batches, isEmpty);
   });
 
+  for (final (change, next) in [
+    ('loses its cooler', () => _device(cooler: false)),
+    ('goes offline', () => _device(online: false)),
+  ]) {
+    testWidgets('a mode picked after the unit $change is dropped', (
+      tester,
+    ) async {
+      await mount(tester, _device(), size: const Size(240, 240));
+      await tester.tap(find.byKey(const ValueKey('thermostat-rail-mode')));
+      await tester.pumpAndSettle();
+      // The service reports the change while the dialog is open.
+      current = next();
+      for (final listener in listeners.toList()) {
+        listener();
+      }
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.text('Cool').last);
+      await tester.pumpAndSettle();
+      expect(batches, isEmpty);
+      expect(writes, isEmpty);
+    });
+  }
+
   testWidgets('a waiting edit is dropped when the unit is turned off', (
     tester,
   ) async {

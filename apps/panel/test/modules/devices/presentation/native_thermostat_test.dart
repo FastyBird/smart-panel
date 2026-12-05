@@ -1070,6 +1070,32 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a waiting dial edit is never sent to the next unit', (
+    tester,
+  ) async {
+    await size(tester);
+    final paths = <String>[];
+    serve((options) {
+      if (options.method == 'POST') paths.add(options.path);
+      final id = options.path.split('/')[6];
+      final data = snapshot(id, mode: 'heat');
+      data['drift'] = <String>[];
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    // Plus waits for the dial's debounce; the screen moves to a unit with
+    // the same mode and target meanwhile.
+    await tester.tap(plus);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(detail('two'));
+    await settle(tester);
+    await tester.pump(const Duration(milliseconds: 600));
+    await settle(tester);
+    expect(paths, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a mode chosen for one unit is never sent to the next', (
     tester,
   ) async {
