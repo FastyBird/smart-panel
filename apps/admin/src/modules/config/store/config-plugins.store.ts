@@ -463,7 +463,13 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 
 			semaphore.value.updating.push(payload.data.type);
 
+			const preEditConfig = data.value[payload.data.type];
+
 			commit(parsedEditedConfig.data);
+
+			// What this edit's optimistic write was numbered. While the entry still carries it, nothing
+			// has written the entry since, so the edit still owns it.
+			const optimisticAt = appliedSequence[payload.data.type];
 
 			// Drawn as the request goes out, and so after the optimistic write above, which it is
 			// meant to confirm. What comes back describes the configuration as of the moment the
@@ -524,7 +530,19 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 				// be allowed to join a request that went out before that optimistic write: its
 				// answer carries a lower number and would be dropped, leaving the value the failed
 				// edit put there in place.
-				await get({ type: payload.data.type, force: true });
+				let rollbackRead = true;
+
+				try {
+					await get({ type: payload.data.type, force: true });
+				} catch {
+					rollbackRead = false;
+				}
+
+				// The read could not say what the server holds. Put back what was there before the edit,
+				// unless something has written the entry since, which then knows better.
+				if (!rollbackRead && preEditConfig && appliedSequence[payload.data.type] === optimisticAt) {
+					commit(preEditConfig);
+				}
 
 				let errorReason: string | null = 'Failed to update plugin config.';
 

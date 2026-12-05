@@ -245,6 +245,9 @@ describe('ConfigPlugin Store', () => {
 			const hungOutcome = hungGet.catch((error: unknown) => error);
 			const forcedGet = store.get({ type: 'custom-plugin', force: true });
 
+			// The forced read is queued behind the hung one and has not gone out yet.
+			expect(backendClient.GET).toHaveBeenCalledTimes(1);
+
 			await vi.advanceTimersByTimeAsync(CONFIG_PLUGIN_READ_TIMEOUT_MS);
 
 			const hungError = await hungOutcome;
@@ -517,6 +520,26 @@ describe('ConfigPlugin Store', () => {
 		await pendingGet;
 
 		expect((store.data[mockPlugin.type] as ICustomPluginConfig).mockValue).toBe('server value');
+	});
+
+	it('restores the pre-edit entry and throws the PATCH error when the rollback read fails', async () => {
+		store.data = { [mockPlugin.type]: { ...mockPlugin } };
+
+		(backendClient.PATCH as Mock).mockResolvedValueOnce({
+			data: undefined,
+			error: new Error('Patch error'),
+			response: { status: 500 },
+		});
+
+		(backendClient.GET as Mock).mockRejectedValueOnce(new ConfigApiException('Plugin config read timed out.', null));
+
+		const failure = await store
+			.edit({ data: { ...mockPlugin, mockValue: 'optimistic value' } } as IConfigPluginsEditActionPayload)
+			.catch((e: unknown) => e);
+
+		expect(failure).toBeInstanceOf(ConfigApiException);
+		expect((failure as ConfigApiException).code).toBe(500);
+		expect(store.data[mockPlugin.type]).toEqual(mockPlugin);
 	});
 
 	// A read issued while an edit is in flight cannot be trusted to include it: the server may not
