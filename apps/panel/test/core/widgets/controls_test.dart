@@ -1498,6 +1498,7 @@ void main() {
       double? secondStep,
       double? stepOrigin,
       double? secondStepOrigin,
+      double? thumbMin,
       double? thumbMax,
       double? secondMin,
       bool showButtons = true,
@@ -1507,6 +1508,7 @@ void main() {
       secondStep: secondStep,
       stepOrigin: stepOrigin,
       secondStepOrigin: secondStepOrigin,
+      thumbMinValue: thumbMin,
       thumbMaxValue: thumbMax,
       secondMinValue: secondMin,
       currentValue: 21.4,
@@ -1931,6 +1933,16 @@ void main() {
       await tester.tapAt(onArc(tester, 10.5, max: 10.5));
       await tester.pump();
       expect(reported, [10]);
+    });
+
+    testWidgets('a one-point range at the top of the arc stays on it', (tester) async {
+      final reported = <double>[];
+      // 10 to 30, with the thumb's own range 30 to 30.
+      await _pump(tester, dial(value: 30, min: 10, max: 30, thumbMin: 30, thumbMax: 30, onChanged: reported.add));
+
+      await tester.tapAt(onArc(tester, 20, min: 10, max: 30));
+      await tester.pump();
+      expect(reported, [30]);
     });
 
     testWidgets('disabled mid-drag: the drag ends without reporting', (tester) async {

@@ -1005,20 +1005,20 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
 
     // In Auto the arc spans both units: each thumb keeps to its own unit's
     // bounds, on the dial's grid, so the dial never shows a target the
-    // unit cannot take.
+    // unit cannot take. A range with no grid point keeps the unit's own
+    // ends, so both stay reachable.
     (double, double)? bounds(double? minimum, double? maximum) {
       if (!two || minimum == null || maximum == null) return null;
       if (minimum >= maximum) return null;
       final low = UnitConverter.convertTemperature(minimum, tempUnit);
       final high = UnitConverter.convertTemperature(maximum, tempUnit);
+      final gridLow = (low / dial.step - 1e-9).ceil() * dial.step;
+      final gridHigh = (high / dial.step + 1e-9).floor() * dial.step;
+      final onGrid = gridLow <= gridHigh;
 
       return (
-        ((low / dial.step - 1e-9).ceil() * dial.step)
-            .clamp(dial.min, dial.max)
-            .toDouble(),
-        ((high / dial.step + 1e-9).floor() * dial.step)
-            .clamp(dial.min, dial.max)
-            .toDouble(),
+        (onGrid ? gridLow : low).clamp(dial.min, dial.max).toDouble(),
+        (onGrid ? gridHigh : high).clamp(dial.min, dial.max).toDouble(),
       );
     }
 

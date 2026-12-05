@@ -439,13 +439,14 @@ class _CircularControlDialState extends State<CircularControlDial> {
     return thumb == 1 && _twoThumbs ? widget.secondStepOrigin ?? first : first;
   }
 
-  /// [thumb]'s own lowest value: its bounds, inside the arc.
+  /// [thumb]'s own lowest value: its bounds, inside the arc. It may be the
+  /// arc's maximum (a one-point range at the top).
   double _lo(int thumb) {
     final own = thumb == 1 && _twoThumbs
         ? widget.secondMinValue
         : widget.thumbMinValue;
 
-    return own == null || own < widget.minValue || own >= widget.maxValue
+    return own == null || own < widget.minValue || own > widget.maxValue
         ? widget.minValue
         : own;
   }

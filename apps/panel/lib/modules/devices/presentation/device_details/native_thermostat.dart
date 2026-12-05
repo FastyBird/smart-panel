@@ -290,6 +290,13 @@ class _NativeThermostatDeviceDetailState
       if (mounted && scope == _scope) {
         setState(() {
           _busy = false;
+          // An answer that does not hold the targets sent (refused, unknown
+          // or changed) puts the dial back, also when the requested target
+          // it shows did not change between two builds.
+          if (_unlike(_heatDraft, _requested('heating')) ||
+              _unlike(_coolDraft, _requested('cooling'))) {
+            _dialReset++;
+          }
           _heatDraft = null;
           _coolDraft = null;
         });
@@ -342,6 +349,10 @@ class _NativeThermostatDeviceDetailState
   /// observation.
   double? _requested(String branch) =>
       _number(_map(_snapshot?['requested'])['${branch}Setpoint']);
+
+  /// A target was sent ([sent]) and the unit does not hold it.
+  static bool _unlike(double? sent, double? held) =>
+      sent != null && (held == null || (sent - held).abs() > 1e-9);
 
   /// One combined Auto range request, only with qualified ordered bounds.
   Map<String, dynamic>? _rangeAction(

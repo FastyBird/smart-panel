@@ -689,6 +689,53 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a refused edit puts the dial back on the requested target', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (options.method == 'POST') {
+            writes.add(options.data as Map);
+            handler.reject(
+              DioException(
+                requestOptions: options,
+                type: DioExceptionType.badResponse,
+                response: Response(requestOptions: options, statusCode: 409),
+              ),
+            );
+            return;
+          }
+          final data = snapshot('one', mode: 'heat');
+          data['drift'] = <String>[];
+          handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: {'data': data},
+            ),
+          );
+        },
+      ),
+    );
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    // The refusal and the read after it land before the next frame, so the
+    // requested target never changes between two builds.
+    await raise(tester);
+    expect(writes.single, containsPair('heating_setpoint', 20.5));
+    expect(dialShows('20.5'), findsNothing);
+    expect(dialShows('20'), findsOneWidget);
+
+    // The next plus starts from the requested 20, not the refused 20.5.
+    await raise(tester);
+    expect(writes, hasLength(2));
+    expect(writes.last, containsPair('heating_setpoint', 20.5));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('plus from an off-grid requested target lands on the grid', (
     tester,
   ) async {

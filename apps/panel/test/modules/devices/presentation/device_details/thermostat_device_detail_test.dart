@@ -592,6 +592,32 @@ void main() {
     expect((shown.secondMinValue, shown.secondMaxValue), (18.0, 30.0));
   });
 
+  testWidgets('an Auto unit range between two grid points keeps its ends', (
+    tester,
+  ) async {
+    // The heater takes 20.2 to 20.3: no half-degree grid point falls in it,
+    // so its thumb keeps the unit's own ends instead of an inverted range.
+    await mount(
+      tester,
+      _device(
+        coolerOn: true,
+        heatTarget: 20.3,
+        coolTarget: 24,
+        heatMin: 20.2,
+        heatMax: 20.3,
+      ),
+    );
+    final shown = dial(tester);
+    expect((shown.thumbMinValue, shown.thumbMaxValue), (20.2, 20.3));
+    expect((shown.secondMinValue, shown.secondMaxValue), (10.0, 30.0));
+
+    await tester.tap(find.byIcon(MdiIcons.minus));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, [('heater-target', 20.2)]);
+    await settleCommands(tester);
+  });
+
   testWidgets('crossed Auto targets under the heater\'s lowest set cooling', (
     tester,
   ) async {
