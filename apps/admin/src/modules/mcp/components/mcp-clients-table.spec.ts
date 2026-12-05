@@ -14,6 +14,7 @@ vi.mock('vue-i18n', () => ({
 }));
 
 vi.mock('../../../common', () => ({
+	TableSelectionColumn: { name: 'TableSelectionColumn', props: ['itemName', 'fixed', 'width'], template: '<div />' },
 	useSizeClass: () => ({ isTabletPortrait: ref(false) }),
 	StatusTag: { name: 'StatusTag', props: ['status', 'label'], template: '<span />' },
 	StateView: { name: 'StateView', props: ['kind', 'title', 'icon'], template: '<div />' },

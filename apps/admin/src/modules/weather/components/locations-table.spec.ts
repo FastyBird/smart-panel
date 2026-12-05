@@ -1,10 +1,10 @@
 import { type ComponentPublicInstance } from 'vue';
 
-import { ElTableColumn } from 'element-plus';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { VueWrapper, mount } from '@vue/test-utils';
 
+import { TableSelectionColumn } from '../../../common';
 import type { IWeatherLocation } from '../store/locations.store.types';
 
 import type { ILocationsTableProps } from './locations-table.types';
@@ -81,7 +81,7 @@ describe('LocationsTable', (): void => {
 	};
 
 	const selectablePredicate = (): ((row: IWeatherLocation) => boolean) => {
-		const column = wrapper.findAllComponents(ElTableColumn).find((c) => c.props('type') === 'selection');
+		const column = wrapper.findComponent(TableSelectionColumn);
 
 		return column!.props('selectable') as (row: IWeatherLocation) => boolean;
 	};

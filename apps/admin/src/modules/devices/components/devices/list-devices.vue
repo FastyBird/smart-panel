@@ -93,6 +93,7 @@
 			<el-pagination
 				v-model:current-page="paginatePage"
 				v-model:page-size="paginateSize"
+				v-pagination-sizes-label="t('application.pagination.pageSize')"
 				:layout="isPhone ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
 				:total="props.allItems.length"
 				@size-change="onPaginatePageSize"
@@ -110,7 +111,14 @@ import { ElButton, ElCard, ElPagination, ElSwitch } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { type IBulkAction, ListFilterBar, type ListFilterBarQuickFilter, useBreakpoints, useSizeClass } from '../../../../common';
+import {
+	type IBulkAction,
+	ListFilterBar,
+	type ListFilterBarQuickFilter,
+	useBreakpoints,
+	useSizeClass,
+	vPaginationSizesLabel,
+} from '../../../../common';
 import type { IDevicesFilter } from '../../composables/types';
 import type { IDevice } from '../../store/devices.store.types';
 

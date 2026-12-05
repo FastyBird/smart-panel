@@ -82,6 +82,7 @@
 						<div class="flex items-center gap-2">
 							<span class="text-lg font-mono font-bold">{{ store.status.pincode }}</span>
 							<el-button
+								:aria-label="t('application.aria.copy', { name: t('devicesHomeKitPlugin.fields.config.pinCode.title') })"
 								size="small"
 								circle
 								@click="copyPinCode"
@@ -192,6 +193,7 @@
 						<template #suffix>
 							<el-tooltip :content="t('devicesHomeKitPlugin.buttons.generatePin')">
 								<el-button
+									:aria-label="t('devicesHomeKitPlugin.buttons.generatePin')"
 									link
 									:disabled="isOutOfSync"
 									class="px-1!"

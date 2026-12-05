@@ -38,6 +38,7 @@
 				>
 					<template #header>
 						<el-checkbox
+							:aria-label="t('application.table.selectAll')"
 							:model-value="allFilteredSelected"
 							:indeterminate="someFilteredSelected && !allFilteredSelected"
 							:disabled="filteredRows.length === 0"
@@ -53,6 +54,7 @@
 					</template>
 					<template #default="{ row }: { row: IWizardRow }">
 						<el-checkbox
+							:aria-label="t('application.table.selectRow', { name: row.label })"
 							:model-value="selected[row.key] === true"
 							@change="(value: boolean | string | number) => emit('toggle-row', row.key, value === true)"
 						/>

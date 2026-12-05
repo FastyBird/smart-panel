@@ -46,6 +46,7 @@
 				<div class="flex gap-2 w-full">
 					<el-autocomplete
 						v-model="model.hostname"
+						v-autocomplete-active-descendant
 						:fetch-suggestions="querySearch"
 						:placeholder="t('devicesHomeAssistantPlugin.fields.config.hostname.placeholder')"
 						:loading="isLoadingInstances"
@@ -70,6 +71,7 @@
 						placement="top"
 					>
 						<el-button
+							:aria-label="t('devicesHomeAssistantPlugin.buttons.refreshDiscovery')"
 							:loading="isLoadingInstances"
 							@click="onRefreshClick"
 						>
@@ -100,7 +102,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElAutocomplete, ElButton, ElForm, ElFormItem, ElTooltip, type FormRules } from 'element-plus';
 
-import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
+import { PluginFormSection, SecretInput, type SecretInputExpose, vAutocompleteActiveDescendant } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import { useDiscoveredInstances } from '../composables/useDiscoveredInstances';
 import type { IHomeAssistantConfigEditForm } from '../schemas/config.types';

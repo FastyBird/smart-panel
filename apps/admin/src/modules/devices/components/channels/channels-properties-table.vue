@@ -95,10 +95,10 @@
 			</div>
 		</template>
 
-		<el-table-column
+		<table-selection-column
 			v-if="isMDDevice"
-			type="selection"
 			:width="30"
+			:item-name="selectionName"
 		/>
 
 		<el-table-column
@@ -274,6 +274,7 @@
 		>
 			<template #default="scope">
 				<el-button
+					:aria-label="t('application.aria.edit', { name: selectionName(scope.row) })"
 					size="small"
 					plain
 					data-test-id="edit-property"
@@ -284,6 +285,7 @@
 					</template>
 				</el-button>
 				<el-button
+					:aria-label="t('application.aria.remove', { name: selectionName(scope.row) })"
 					size="small"
 					type="warning"
 					data-test-id="remove-property"
@@ -309,7 +311,7 @@ import { ElButton, ElDivider, ElIcon, ElLink, ElResult, ElSpace, ElTable, ElTabl
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { IconWithChild, useBreakpoints } from '../../../../common';
+import { IconWithChild, TableSelectionColumn, useBreakpoints } from '../../../../common';
 import {
 	DevicesModuleChannelPropertyCategory,
 	type DevicesModuleChannelPropertyDataType,
@@ -409,4 +411,7 @@ const onFilterBy = (column: string, data: string, add?: boolean): void => {
 		innerFilters.value.dataTypes = Array.from(new Set(filteredDataTypes));
 	}
 };
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: IChannelProperty): string => row.name || categoryLabel(row.category);
 </script>

@@ -20,6 +20,7 @@
 
 		<el-button
 			v-if="props.filtersActive"
+			:aria-label="t('application.aria.resetFilters')"
 			plain
 			class="px-2! mt-1 mr-1"
 			@click="emit('reset-filters')"
@@ -28,6 +29,7 @@
 		</el-button>
 
 		<el-button
+			:aria-label="t('devicesModule.headings.channelsProperties.adjustFilters')"
 			plain
 			class="px-2! mt-1 mr-1"
 			@click="emit('adjust-list')"

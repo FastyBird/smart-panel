@@ -123,6 +123,7 @@
 												<!-- Boolean switch -->
 												<el-switch
 													v-else-if="param.type === 'boolean'"
+													:aria-label="param.label"
 													:model-value="getBooleanModel(action.id, param.name)"
 													@update:model-value="setBooleanModel(action.id, param.name, Boolean($event))"
 												/>

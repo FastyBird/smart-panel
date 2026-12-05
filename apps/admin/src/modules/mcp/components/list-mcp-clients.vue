@@ -101,6 +101,7 @@
 			<el-pagination
 				v-model:current-page="paginatePage"
 				v-model:page-size="paginateSize"
+				v-pagination-sizes-label="t('application.pagination.pageSize')"
 				:layout="isPhone ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
 				:total="props.totalRows"
 				@size-change="onPaginatePageSize"
@@ -118,7 +119,7 @@ import { ElButton, ElCard, ElOption, ElPagination, ElSelect } from 'element-plus
 
 import { useVModel } from '@vueuse/core';
 
-import { ListFilterBar, type ListFilterBarQuickFilter, useSizeClass } from '../../../common';
+import { ListFilterBar, type ListFilterBarQuickFilter, useSizeClass, vPaginationSizesLabel } from '../../../common';
 import type { IMcpClientsFilter, IMcpClientsSortBy } from '../composables/types';
 import { McpCapability } from '../mcp.constants';
 import type { IMcpClient } from '../schemas/client.types';

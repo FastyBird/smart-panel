@@ -148,6 +148,7 @@
 								<span class="font-medium">{{ t('spacesModule.fields.spaces.statusWidgets.energy.title') }}</span>
 							</div>
 							<el-switch
+								:aria-label="t('spacesModule.fields.spaces.statusWidgets.energy.title')"
 								:model-value="isEnergyWidgetEnabled"
 								@change="onEnergyWidgetToggle"
 							/>

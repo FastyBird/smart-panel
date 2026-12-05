@@ -28,6 +28,7 @@
 						{{ t('devicesModule.buttons.addChannel.title') }}
 					</el-button>
 					<el-button
+						:aria-label="t('application.aria.edit', { name: device?.name })"
 						plain
 						class="ml-2!"
 						@click="onDeviceEdit"
@@ -37,6 +38,7 @@
 						</template>
 					</el-button>
 					<el-button
+						:aria-label="t('devicesModule.headings.devices.control', { device: device?.name })"
 						plain
 						class="ml-2!"
 						@click="onDeviceControl"
@@ -51,6 +53,7 @@
 						trigger="click"
 					>
 						<el-button
+							:aria-label="t('application.aria.more', { name: device?.name })"
 							plain
 							class="ml-2!"
 						>

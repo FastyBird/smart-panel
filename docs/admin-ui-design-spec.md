@@ -181,12 +181,14 @@ Element Plus directly. Props are the minimum the designs need.
 | `type-picker` | `options: {id, icon, name, description, badge?, disabled?}[]`, `modelValue` · dialog, skipped when there is one option | the six plugin-type pickers |
 | `wizard-shell` | `steps: {id, label}[]`, `current`, `canContinue`, `selectedCount?`, `skippable?` · default slot = step body · emits `back`, `next`, `cancel` | per-wizard steppers and footers |
 | `domain-icon` | `domain: 'lights' \| 'climate' \| 'covers' \| 'media' \| 'sensors' \| 'energy' \| 'cameras'`, `size` | ad-hoc domain icons in spaces, scenes, automations |
+| `table-selection-column` | `itemName: (row) => string`, `selectable?` · checkboxes named "Select all" and "Select <name>" | `el-table-column type="selection"` (its checkboxes all read "Select this row") |
 
 Plugins also get `plugin-form-section` and `test-connection` (section 7).
 
 Rules: one primary button per region, rightmost. Icon-only buttons only for edit, delete, refresh, copy and more,
-always with `aria-label` and a tooltip. Destructive actions live in the ⋯ menu and confirm in a dialog whose button
-repeats the verb and object ("Delete 3 devices").
+always with `aria-label` (naming the row's item: "Edit Attic") and a tooltip. Destructive actions live in the ⋯ menu
+and confirm in a dialog whose button repeats the verb and object ("Delete 3 devices"). Every control has a name: list
+tables select rows with `table-selection-column`, and `el-pagination` takes `v-pagination-sizes-label`.
 
 ## 5. Page templates
 
