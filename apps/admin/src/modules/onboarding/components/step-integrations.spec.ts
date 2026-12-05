@@ -1069,6 +1069,48 @@ describe('StepIntegrations.vue', () => {
 			});
 		});
 
+		describe('switching a plugin off by hand', () => {
+			it('does not remove the plugin devices when the step is unmounted during the disable', async () => {
+				mockExtensionsStore.update.mockImplementation(
+					(_payload: unknown, options?: { signal?: AbortSignal }) =>
+						new Promise((_resolve, reject) => {
+							options?.signal?.addEventListener('abort', () => reject(options.signal?.reason));
+						})
+				);
+				// Even when the re-read shows the plugin disabled, nothing may be removed from a step that is gone
+				mockExtensionsStore.get.mockImplementation(async ({ type }: { type: string }) => {
+					mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: false };
+				});
+				mockExtensionsStore.data = {
+					[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]: buildExtension({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, name: 'UniFi Protect', enabled: true }),
+				};
+
+				const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
+				await flushPromises();
+
+				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
+
+				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', false);
+				await flushPromises();
+
+				const signal: AbortSignal = mockExtensionsStore.update.mock.lastCall?.[1]?.signal;
+
+				expect(mockExtensionsStore.update).toHaveBeenCalledWith(
+					{ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, data: { enabled: false } },
+					expect.anything()
+				);
+				expect(signal.aborted).toBe(false);
+
+				wrapper.unmount();
+				await flushPromises();
+
+				expect(signal.aborted).toBe(true);
+				expect(mockExtensionsStore.get).toHaveBeenCalledWith({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME });
+				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
+				expect(mockDevicesStore.remove).not.toHaveBeenCalled();
+			});
+		});
+
 		it('discards a suggestion that resolves after the deadline', async () => {
 			vi.useFakeTimers();
 

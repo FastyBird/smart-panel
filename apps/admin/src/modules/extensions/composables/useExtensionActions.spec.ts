@@ -7,6 +7,7 @@ import { useExtensionActions } from './useExtensionActions';
 
 const mockExtensionsStore = {
 	update: vi.fn(),
+	get: vi.fn().mockResolvedValue(undefined),
 };
 
 const mockServicesStore = {
@@ -128,6 +129,24 @@ describe('useExtensionActions', () => {
 			expect(mockFlashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
 		});
 
+		it('re-reads the extension after a timeout, because the backend may still have applied the change', async () => {
+			mockExtensionsStore.update.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+
+			const { toggleEnabled } = useExtensionActions();
+
+			expect(await toggleEnabled('test-module', true)).toBe(false);
+			expect(mockExtensionsStore.get).toHaveBeenCalledWith({ type: 'test-module' });
+		});
+
+		it('survives a failing re-read after a timeout', async () => {
+			mockExtensionsStore.update.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+			mockExtensionsStore.get.mockRejectedValue(new Error('still down'));
+
+			const { toggleEnabled } = useExtensionActions();
+
+			expect(await toggleEnabled('test-module', true)).toBe(false);
+		});
+
 		it('keeps the generic update error for other failures', async () => {
 			mockExtensionsStore.update.mockRejectedValue(new Error('Plain failure'));
 
@@ -138,6 +157,7 @@ describe('useExtensionActions', () => {
 			expect(result).toBe(false);
 			expect(mockFlashMessage.error).toHaveBeenCalledWith('extensionsModule.messages.updateError');
 			expect(mockFlashMessage.error).not.toHaveBeenCalledWith('application.messages.requestTimedOut');
+			expect(mockExtensionsStore.get).not.toHaveBeenCalled();
 		});
 	});
 });

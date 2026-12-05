@@ -804,7 +804,7 @@ const commit = async (): Promise<boolean> => {
 
 			clearTimeout(timer);
 
-			// The row stays ticked and keeps loading while its request runs on
+			// The request was aborted at the deadline; the row stays ticked and keeps loading until the plugin re-read settles
 			if (outcome === 'timeout') {
 				if (!mounted) return false;
 

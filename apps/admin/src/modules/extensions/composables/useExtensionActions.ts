@@ -55,6 +55,9 @@ export const useExtensionActions = (): IUseExtensionActions => {
 		} catch (error: unknown) {
 			if (isApiRequestTimeout(error)) {
 				flashMessage.error(t('application.messages.requestTimedOut'));
+
+				// The backend may still have applied the change: best-effort re-read so the switch shows the real state
+				await extensionsStore.get({ type }).catch(() => undefined);
 			} else if (error instanceof ExtensionsApiException) {
 				if (error.code === 400) {
 					flashMessage.error(t('extensionsModule.messages.notConfigurableError'));
