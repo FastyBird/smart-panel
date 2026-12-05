@@ -139,13 +139,13 @@
 							/>
 						</el-icon>
 
-						{{ t(`devicesModule.categories.channelsProperties.${scope.row.category}`) }}
+						{{ categoryLabel(scope.row.category) }}
 					</el-link>
 					<el-text
 						v-else
 						class="font-400! block! leading-4"
 					>
-						{{ t(`devicesModule.categories.channelsProperties.${scope.row.category}`) }}
+						{{ categoryLabel(scope.row.category) }}
 					</el-text>
 				</template>
 				<template v-else>
@@ -167,13 +167,13 @@
 							/>
 						</el-icon>
 
-						{{ t(`devicesModule.categories.channelsProperties.${scope.row.category}`) }}
+						{{ categoryLabel(scope.row.category) }}
 					</el-link>
 					<el-text
 						v-else
 						class="font-400!"
 					>
-						{{ t(`devicesModule.categories.channelsProperties.${scope.row.category}`) }}
+						{{ categoryLabel(scope.row.category) }}
 					</el-text>
 				</template>
 			</template>
@@ -315,6 +315,7 @@ import {
 	type DevicesModuleChannelPropertyDataType,
 	DevicesModuleChannelPropertyPermissions,
 } from '../../../../openapi.constants';
+import { useChannelPropertyLabel } from '../../composables/composables';
 import type { IChannelsPropertiesFilter } from '../../composables/types';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
@@ -346,6 +347,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const { categoryLabel } = useChannelPropertyLabel();
 
 const { isMDDevice } = useBreakpoints();
 

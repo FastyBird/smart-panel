@@ -160,6 +160,7 @@
 		"channelsProperties": {
 			"notFound": "The channel property you are looking for doesn’t exist or may have been removed.",
 			"notLoadedForChannel": "Failed to load properties for this channel.",
+			"notLoadedForDevice": "Failed to load the properties of this device's channels.",
 			"created": "New channel property added successfully.",
 			"notCreated": "Something went wrong. Unable to create the channel property.",
 			"edited": "Changes saved! The channel property: {property} has been updated.",
@@ -319,7 +320,8 @@
 				"enum": "Enumerated value selected from a predefined set.",
 				"unknown": "Unknown or unspecified data type."
 			},
-			"editValue": "Changing this value manually is allowed, but it may be automatically overwritten if this property is mapped to a device. Use with caution."
+			"editValue": "Changing this value manually is allowed, but it may be automatically overwritten if this property is mapped to a device. Use with caution.",
+			"unknownCategory": "Unknown property"
 		},
 		"misc": {
 			"notSet": "Not set",
@@ -708,6 +710,9 @@
 		},
 		"manual": {
 			"title": "Manual configuration"
+		},
+		"retry": {
+			"title": "Retry"
 		}
 	},
 	"sections": {

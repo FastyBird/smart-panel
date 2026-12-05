@@ -1,7 +1,7 @@
 <template>
 	<view-header
-		:title="property?.name ?? t(`devicesModule.categories.channelsProperties.${property?.category}`)"
-		:subtitle="property?.name !== null ? t(`devicesModule.categories.channelsProperties.${property?.category}`) : undefined"
+		:title="propertyLabel(property)"
+		:subtitle="property?.name ? categoryLabel(property.category) : undefined"
 		:icon="propertyIcon"
 		left="close"
 		:primary="{ label: t('devicesModule.buttons.save.title'), handler: onSubmit }"
@@ -106,7 +106,13 @@ import {
 	useUuid,
 } from '../../../common';
 import { ChannelPropertyEditForm } from '../components/components';
-import { useChannel, useChannelProperty, useChannelPropertyIcon, useChannelsPropertiesPlugins } from '../composables/composables';
+import {
+	useChannel,
+	useChannelProperty,
+	useChannelPropertyIcon,
+	useChannelPropertyLabel,
+	useChannelsPropertiesPlugins,
+} from '../composables/composables';
 import { FormResult, type FormResultType, RouteNames } from '../devices.constants';
 import { DevicesApiException, DevicesException } from '../devices.exceptions';
 import type { IChannelPropertyPluginsComponents, IChannelPropertyPluginsSchemas } from '../devices.types';
@@ -128,6 +134,7 @@ const emit = defineEmits<{
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
+const { propertyLabel, categoryLabel } = useChannelPropertyLabel();
 const { meta } = useMeta({});
 const flashMessage = useFlashMessage();
 
@@ -400,7 +407,7 @@ watch(
 			wasPropertyLoaded.value = true;
 			meta.title = t('devicesModule.meta.channelsProperties.edit.title', {
 				channel: channel.value?.name,
-				property: property.value?.name ?? t(`devicesModule.categories.channelsProperties.${property.value?.category}`),
+				property: propertyLabel(property.value),
 			});
 		} else if (wasPropertyLoaded.value && !isLoading.value) {
 			// Property was previously loaded but is now null - it was deleted

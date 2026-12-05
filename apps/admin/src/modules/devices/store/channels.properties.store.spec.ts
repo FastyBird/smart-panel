@@ -23,9 +23,9 @@ import {
 	VirtualChannelPropertySchema,
 	VirtualChannelPropertyUpdateReqSchema,
 } from '../../../plugins/devices-virtual/store/channels.properties.store.schemas';
-import { DevicesValidationException } from '../devices.exceptions';
+import { DevicesApiException, DevicesValidationException } from '../devices.exceptions';
 
-import { useChannelsProperties } from './channels.properties.store';
+import { MAX_CONCURRENT_PROPERTIES_FETCHES, useChannelsProperties } from './channels.properties.store';
 import { ChannelPropertySchema } from './channels.properties.store.schemas';
 import type {
 	IChannelPropertyRes,
@@ -161,6 +161,7 @@ describe('ChannelsProperties Store', () => {
 	});
 });
 
+const flushPromises = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 const response = (data: unknown) => ({ data: { data }, response: { status: 200 } });
 const deferred = () => {
 	let resolve!: (value: ReturnType<typeof response>) => void;
@@ -312,6 +313,90 @@ describe('Channel property PATCH requests and snapshots', () => {
 		older.resolve(response([rawResponse()]));
 		await fetched;
 		expect(store.findById(propertyId)?.name).toBe('New read');
+	});
+
+	it('keeps at most MAX_CONCURRENT_PROPERTIES_FETCHES property lists in flight', async () => {
+		const channelIds = Array.from({ length: MAX_CONCURRENT_PROPERTIES_FETCHES + 2 }, () => uuid());
+		const requests = channelIds.map(() => deferred());
+		let call = 0;
+		backendClient.GET.mockImplementation(() => requests[call++].promise);
+
+		const fetched = channelIds.map((id) => store.fetch({ channelId: id }));
+		await flushPromises();
+
+		expect(backendClient.GET).toHaveBeenCalledTimes(MAX_CONCURRENT_PROPERTIES_FETCHES);
+		// Every channel counts as loading while it waits for a slot
+		expect(channelIds.every((id) => store.fetching(id))).toBe(true);
+
+		requests[0].resolve(response([]));
+		await flushPromises();
+
+		expect(backendClient.GET).toHaveBeenCalledTimes(MAX_CONCURRENT_PROPERTIES_FETCHES + 1);
+
+		requests.slice(1).forEach((request) => request.resolve(response([])));
+		await Promise.all(fetched);
+
+		expect(backendClient.GET).toHaveBeenCalledTimes(channelIds.length);
+		expect(channelIds.every((id) => store.firstLoadFinished(id))).toBe(true);
+	});
+
+	it('frees the slot of a failed property list request', async () => {
+		const channelIds = Array.from({ length: MAX_CONCURRENT_PROPERTIES_FETCHES + 1 }, () => uuid());
+		const requests = channelIds.map(() => deferred());
+		let call = 0;
+		backendClient.GET.mockImplementation(() => requests[call++].promise);
+
+		const fetched = channelIds.map((id) => store.fetch({ channelId: id }).catch((error: unknown) => error));
+		await flushPromises();
+
+		requests[0].resolve({ data: undefined, error: { message: 'Too many requests' }, response: { status: 429 } } as unknown as ReturnType<
+			typeof response
+		>);
+		await flushPromises();
+
+		expect(backendClient.GET).toHaveBeenCalledTimes(channelIds.length);
+
+		requests.slice(1).forEach((request) => request.resolve(response([])));
+		const results = await Promise.all(fetched);
+
+		expect(results[0]).toBeInstanceOf(DevicesApiException);
+		expect((results[0] as DevicesApiException).code).toBe(429);
+		expect(store.firstLoadFinished(channelIds[0])).toBe(false);
+	});
+
+	it('fences a queued property list request from the moment it is sent, not from when it was queued', async () => {
+		const blockers = Array.from({ length: MAX_CONCURRENT_PROPERTIES_FETCHES }, () => deferred());
+		const queued = deferred();
+		const requests = [...blockers, queued];
+		let call = 0;
+		backendClient.GET.mockImplementation(() => requests[call++].promise);
+
+		const blocking = blockers.map(() => store.fetch({ channelId: uuid() }));
+		const fetched = store.fetch({ channelId });
+		await flushPromises();
+
+		// A websocket update lands while the request waits for a slot
+		store.onEvent({ id: propertyId, type: 'some-property', data: rawResponse({ name: 'Socket title' }) });
+
+		blockers[0].resolve(response([]));
+		await flushPromises();
+		expect(backendClient.GET).toHaveBeenCalledTimes(MAX_CONCURRENT_PROPERTIES_FETCHES + 1);
+
+		// The request went out after the update, so its response is the newer state
+		queued.resolve(response([rawResponse({ name: 'Fresh read' })]));
+		await fetched;
+		blockers.slice(1).forEach((request) => request.resolve(response([])));
+		await Promise.all(blocking);
+
+		expect(store.findById(propertyId)?.name).toBe('Fresh read');
+	});
+
+	it('does not mark a channel loaded when its property list fails validation', async () => {
+		backendClient.GET.mockResolvedValue(response([rawResponse({ data_type: 'not-a-data-type' } as unknown as Partial<IChannelPropertyRes>)]));
+
+		await expect(store.fetch({ channelId })).rejects.toThrow(DevicesValidationException);
+
+		expect(store.firstLoadFinished(channelId)).toBe(false);
 	});
 });
 

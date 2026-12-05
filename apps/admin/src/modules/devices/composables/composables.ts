@@ -13,6 +13,7 @@ export * from './useChannelsProperties';
 export * from './useChannelsPropertiesDataSource';
 export * from './useChannelsPropertiesActions';
 export * from './useChannelPropertyIcon';
+export * from './useChannelPropertyLabel';
 export * from './useChannelPropertyAddForm';
 export * from './useChannelPropertyEditForm';
 export * from './useChannelsPropertiesPlugin';

@@ -82,7 +82,7 @@ export const useChannelsPropertiesDataSource = ({
 
 	const sortBy = ref<'name' | 'category' | undefined>(sort.value.length > 0 ? (sort.value[0]?.by as 'name' | 'category') : undefined);
 
-	const sortDir = ref<'asc' | 'desc' | null>(sort.value.length > 0 ? sort.value[0]?.dir ?? null : null);
+	const sortDir = ref<'asc' | 'desc' | null>(sort.value.length > 0 ? (sort.value[0]?.dir ?? null) : null);
 
 	const properties = computed<IChannelProperty[]>((): IChannelProperty[] => {
 		return orderBy<IChannelProperty>(
@@ -114,6 +114,28 @@ export const useChannelsPropertiesDataSource = ({
 
 	const fetchProperties = async (): Promise<void> => {
 		await propertiesStore.fetch({ channelId });
+	};
+
+	const lastLoadFailed = ref<boolean>(false);
+
+	// Derived from the loaded state, so a channel that a later request (a channel refresh, say) loads
+	// stops showing as failed without a retry
+	const loadFailed = computed<boolean>((): boolean => lastLoadFailed.value && !firstLoad.value.includes(channelId));
+
+	// Channel lists already carry their properties, so a channel that came with them is not asked
+	// again. A failure is kept for the caller to show inline instead of rejecting
+	const loadProperties = async (): Promise<void> => {
+		lastLoadFailed.value = false;
+
+		if (firstLoad.value.includes(channelId)) {
+			return;
+		}
+
+		try {
+			await propertiesStore.fetch({ channelId });
+		} catch {
+			lastLoadFailed.value = true;
+		}
 	};
 
 	const areLoading = computed<boolean>((): boolean => {
@@ -201,7 +223,9 @@ export const useChannelsPropertiesDataSource = ({
 		totalRows,
 		areLoading,
 		loaded,
+		loadFailed,
 		fetchProperties,
+		loadProperties,
 		filters,
 		filtersActive,
 		paginateSize,

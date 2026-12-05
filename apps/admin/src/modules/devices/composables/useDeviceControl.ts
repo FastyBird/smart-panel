@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue';
+import { type Ref, computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import { storeToRefs } from 'pinia';
 
@@ -249,12 +249,29 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 		await channelsStore.fetch({ deviceId: id });
 	};
 
-	const fetchProperties = async (): Promise<void> => {
-		const channelsList = Object.values(channelsData.value).filter((channel) => channel.device === id);
+	const failedChannelIds = ref<IChannel['id'][]>([]);
 
-		for (const channel of channelsList) {
-			await channelsPropertiesStore.fetch({ channelId: channel.id });
-		}
+	// Only the channels the control form shows count, and the failure is derived from the loaded state,
+	// so a channel that another request loads meanwhile or later stops blocking the form
+	const propertiesLoadFailed = computed<boolean>((): boolean =>
+		failedChannelIds.value.some(
+			(channelId) => channels.value.some((channel) => channel.id === channelId) && !propertiesFirstLoad.value.includes(channelId)
+		)
+	);
+
+	// The channels response already carries each channel's properties, so only channels without them
+	// are fetched (the store caps how many go out at once). A failure is kept for the view to show
+	// inline with a retry instead of rejecting
+	const fetchProperties = async (): Promise<void> => {
+		const channelsList = Object.values(channelsData.value).filter(
+			(channel) => channel.device === id && !propertiesFirstLoad.value.includes(channel.id)
+		);
+
+		failedChannelIds.value = [];
+
+		const results = await Promise.allSettled(channelsList.map((channel) => channelsPropertiesStore.fetch({ channelId: channel.id })));
+
+		failedChannelIds.value = channelsList.filter((_channel, index) => results[index].status === 'rejected').map((channel) => channel.id);
 	};
 
 	const isLoading = computed<boolean>((): boolean => {
@@ -357,6 +374,7 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 		isLoading,
 		areChannelsLoaded,
 		arePropertiesLoaded,
+		propertiesLoadFailed,
 		fetchDevice,
 		fetchChannels,
 		fetchProperties,

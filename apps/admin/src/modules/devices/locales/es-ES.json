@@ -160,6 +160,7 @@
 		"channelsProperties": {
 			"notFound": "La propiedad del canal que busca no existe o pudo haber sido eliminada.",
 			"notLoadedForChannel": "Error al cargar las propiedades de este canal.",
+			"notLoadedForDevice": "No se pudieron cargar las propiedades de los canales de este dispositivo.",
 			"created": "Nueva propiedad del canal añadida correctamente.",
 			"notCreated": "Algo salió mal. No se pudo crear la propiedad del canal.",
 			"edited": "¡Cambios guardados! La propiedad del canal: {property} ha sido actualizada.",
@@ -319,7 +320,8 @@
 				"enum": "Valor enumerado seleccionado de un conjunto predefinido.",
 				"unknown": "Tipo de dato desconocido o no especificado."
 			},
-			"editValue": "Se permite cambiar este valor manualmente, pero puede ser sobrescrito automáticamente si esta propiedad está asignada a un dispositivo. Utilice con precaución."
+			"editValue": "Se permite cambiar este valor manualmente, pero puede ser sobrescrito automáticamente si esta propiedad está asignada a un dispositivo. Utilice con precaución.",
+			"unknownCategory": "Propiedad desconocida"
 		},
 		"misc": {
 			"notSet": "No establecido",
@@ -708,6 +710,9 @@
 		},
 		"manual": {
 			"title": "Configuración manual"
+		},
+		"retry": {
+			"title": "Reintentar"
 		}
 	},
 	"sections": {

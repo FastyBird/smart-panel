@@ -9,6 +9,7 @@ import type { IChannelProperty } from '../store/channels.properties.store.types'
 import type { IChannel } from '../store/channels.store.types';
 import type { IDevice } from '../store/devices.store.types';
 import { channelsPropertiesStoreKey, channelsStoreKey, devicesStoreKey } from '../store/keys';
+
 import { useDeviceControl } from './useDeviceControl';
 
 const mockChannels: Record<string, IChannel> = {
@@ -118,14 +119,20 @@ const useMockChannelsStore = defineStore('channels-mock-store', () => ({
 	firstLoad: ref(true),
 }));
 
+const propertiesStoreState = {
+	firstLoad: [] as string[],
+	fetch: vi.fn(),
+};
+
 const useMockChannelsPropertiesStore = defineStore('channels-properties-mock-store', () => ({
 	semaphore: ref({
 		fetching: {
 			items: false,
 		},
 	}),
-	firstLoad: ref(true),
+	firstLoad: ref<string[]>([...propertiesStoreState.firstLoad]),
 	findForChannel: (channelId: string) => mockProperties[channelId] ?? [],
+	fetch: propertiesStoreState.fetch,
 }));
 
 vi.mock('../../../common', async () => {
@@ -156,6 +163,9 @@ vi.mock('../../../common', async () => {
 describe('useDeviceControl', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia());
+
+		propertiesStoreState.firstLoad = [];
+		propertiesStoreState.fetch = vi.fn().mockResolvedValue([]);
 	});
 
 	it('excludes hardware input channels (button, binary_input, analog_input) from controllable channels', () => {
@@ -164,5 +174,107 @@ describe('useDeviceControl', () => {
 		expect(hasControllableProperties.value).toBe(true);
 		expect(controllableChannels.value).toHaveLength(1);
 		expect(controllableChannels.value[0].id).toBe('ch-light');
+	});
+
+	it('fetches properties only for channels the channel list did not deliver them for', async () => {
+		propertiesStoreState.firstLoad = ['ch-light', 'ch-btn'];
+
+		const { fetchProperties, propertiesLoadFailed } = useDeviceControl({ id: 'dev-1' });
+
+		await fetchProperties();
+
+		expect(propertiesStoreState.fetch).toHaveBeenCalledTimes(2);
+		expect(propertiesStoreState.fetch).toHaveBeenCalledWith({ channelId: 'ch-bin' });
+		expect(propertiesStoreState.fetch).toHaveBeenCalledWith({ channelId: 'ch-analog' });
+		expect(propertiesLoadFailed.value).toBe(false);
+	});
+
+	it('sends no property request when every channel already has its properties', async () => {
+		propertiesStoreState.firstLoad = Object.keys(mockChannels);
+
+		const { fetchProperties } = useDeviceControl({ id: 'dev-1' });
+
+		await fetchProperties();
+
+		expect(propertiesStoreState.fetch).not.toHaveBeenCalled();
+	});
+
+	it('reports a failed property fetch as state instead of rejecting', async () => {
+		propertiesStoreState.fetch = vi.fn((payload: { channelId: string }) =>
+			payload.channelId === 'ch-bin' ? Promise.reject(new Error('Failed to fetch channel properties.')) : Promise.resolve([])
+		);
+
+		const { fetchProperties, propertiesLoadFailed } = useDeviceControl({ id: 'dev-1' });
+
+		await expect(fetchProperties()).resolves.toBeUndefined();
+
+		// The other channels were still asked for
+		expect(propertiesStoreState.fetch).toHaveBeenCalledTimes(Object.keys(mockChannels).length);
+		expect(propertiesLoadFailed.value).toBe(true);
+
+		propertiesStoreState.fetch.mockImplementation(() => Promise.resolve([]));
+
+		await fetchProperties();
+
+		expect(propertiesLoadFailed.value).toBe(false);
+	});
+
+	it('ignores a failed property fetch for a channel that got its properties meanwhile', async () => {
+		propertiesStoreState.fetch = vi.fn((payload: { channelId: string }) => {
+			if (payload.channelId === 'ch-bin') {
+				// A channels refresh delivered the properties while this request was pending
+				useMockChannelsPropertiesStore().firstLoad.push('ch-bin');
+
+				return Promise.reject(new Error('Failed to fetch channel properties.'));
+			}
+
+			return Promise.resolve([]);
+		});
+
+		const { fetchProperties, propertiesLoadFailed } = useDeviceControl({ id: 'dev-1' });
+
+		await fetchProperties();
+
+		expect(propertiesLoadFailed.value).toBe(false);
+	});
+
+	it('does not block the form when only a device information channel fails to load', async () => {
+		useMockChannelsStore().data = {
+			...mockChannels,
+			'ch-info': {
+				...mockChannels['ch-light'],
+				id: 'ch-info',
+				category: DevicesModuleChannelCategory.device_information,
+				name: 'Device information',
+				identifier: 'device_information',
+			},
+		};
+		propertiesStoreState.fetch = vi.fn((payload: { channelId: string }) =>
+			payload.channelId === 'ch-info' ? Promise.reject(new Error('Failed to fetch channel properties.')) : Promise.resolve([])
+		);
+
+		const { fetchProperties, propertiesLoadFailed } = useDeviceControl({ id: 'dev-1' });
+
+		await fetchProperties();
+
+		expect(propertiesStoreState.fetch).toHaveBeenCalledWith({ channelId: 'ch-info' });
+		expect(propertiesLoadFailed.value).toBe(false);
+	});
+
+	it('clears a failure once another request loads the channel', async () => {
+		propertiesStoreState.fetch = vi.fn((payload: { channelId: string }) =>
+			payload.channelId === 'ch-bin' ? Promise.reject(new Error('Failed to fetch channel properties.')) : Promise.resolve([])
+		);
+
+		const { fetchProperties, propertiesLoadFailed } = useDeviceControl({ id: 'dev-1' });
+
+		await fetchProperties();
+
+		expect(propertiesLoadFailed.value).toBe(true);
+
+		// A later channels refresh delivers the properties
+		useMockChannelsPropertiesStore().firstLoad.push('ch-bin');
+
+		expect(propertiesLoadFailed.value).toBe(false);
 	});
 });

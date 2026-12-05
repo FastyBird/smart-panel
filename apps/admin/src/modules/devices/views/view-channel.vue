@@ -193,6 +193,7 @@ const {
 	paginateSize,
 	paginatePage,
 	areLoading,
+	loaded: arePropertiesLoaded,
 	fetchProperties,
 	resetFilter,
 } = useChannelsPropertiesDataSource({ channelId: props.id });
@@ -432,9 +433,12 @@ onBeforeMount((): void => {
 				wasChannelLoaded.value = true;
 			}
 
-			fetchProperties().catch((): void => {
-				flashMessage.error(t('devicesModule.messages.channelsProperties.notLoadedForChannel'));
-			});
+			// The channel response already carries its properties, so they are only asked for when it did not
+			if (!arePropertiesLoaded.value) {
+				fetchProperties().catch((): void => {
+					flashMessage.error(t('devicesModule.messages.channelsProperties.notLoadedForChannel'));
+				});
+			}
 		})
 		.catch((error: unknown): void => {
 			if (error instanceof DevicesApiException && error.code === 404) {

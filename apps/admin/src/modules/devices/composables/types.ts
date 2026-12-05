@@ -137,7 +137,9 @@ export interface IUseChannelsPropertiesDataSource {
 	totalRows: ComputedRef<number>;
 	areLoading: ComputedRef<boolean>;
 	loaded: ComputedRef<boolean>;
+	loadFailed: ComputedRef<boolean>;
 	fetchProperties: () => Promise<void>;
+	loadProperties: () => Promise<void>;
 	filters: Ref<IChannelsPropertiesFilter>;
 	filtersActive: ComputedRef<boolean>;
 	paginateSize: Ref<number>;
@@ -297,6 +299,7 @@ export interface IUseDeviceControl {
 	isLoading: ComputedRef<boolean>;
 	areChannelsLoaded: ComputedRef<boolean>;
 	arePropertiesLoaded: ComputedRef<boolean>;
+	propertiesLoadFailed: ComputedRef<boolean>;
 	fetchDevice: () => Promise<void>;
 	fetchChannels: () => Promise<void>;
 	fetchProperties: () => Promise<void>;

@@ -13,8 +13,25 @@
 		:element-loading-text="t('devicesModule.texts.devices.loadingDevice')"
 		class="flex flex-col overflow-hidden h-full"
 	>
+		<state-view
+			v-if="device !== null && (channelsLoadFailed || propertiesLoadFailed)"
+			kind="error"
+			:title="t('devicesModule.messages.channelsProperties.notLoadedForDevice')"
+			data-test-id="device-control-load-error"
+		>
+			<template #action>
+				<el-button
+					:loading="isLoading"
+					data-test-id="device-control-retry"
+					@click="loadChannelsAndProperties"
+				>
+					{{ t('devicesModule.buttons.retry.title') }}
+				</el-button>
+			</template>
+		</state-view>
+
 		<device-control-form
-			v-if="device !== null && arePropertiesLoaded"
+			v-else-if="device !== null && arePropertiesLoaded"
 			:device-control="deviceControl"
 		/>
 
@@ -44,7 +61,7 @@ import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-rout
 
 import { ElButton, vLoading } from 'element-plus';
 
-import { AppBreadcrumbs, ViewHeader, useEditDrawer, useFlashMessage, useUuid } from '../../../common';
+import { AppBreadcrumbs, StateView, ViewHeader, useEditDrawer, useFlashMessage, useUuid } from '../../../common';
 import { DeviceControlForm } from '../components/components';
 import { useDeviceControl, useDeviceIcon } from '../composables/composables';
 import { RouteNames } from '../devices.constants';
@@ -70,11 +87,29 @@ const { validate: validateUuid } = useUuid();
 const { inDrawer } = useEditDrawer();
 
 const deviceControl = useDeviceControl({ id: props.id });
-const { device, isLoading, arePropertiesLoaded, fetchDevice, fetchChannels, fetchProperties } = deviceControl;
+const { device, isLoading, arePropertiesLoaded, propertiesLoadFailed, fetchDevice, fetchChannels, fetchProperties } = deviceControl;
 const { icon: deviceIcon } = useDeviceIcon({ id: props.id });
 
 // Track if device was previously loaded to detect deletion
 const wasDeviceLoaded = ref<boolean>(false);
+
+const channelsLoadFailed = ref<boolean>(false);
+
+// Channel and property failures (a rate-limited request, say) stay on the page as an inline error
+// with a retry, never as an unhandled rejection
+const loadChannelsAndProperties = async (): Promise<void> => {
+	channelsLoadFailed.value = false;
+
+	try {
+		await fetchChannels();
+	} catch {
+		channelsLoadFailed.value = true;
+
+		return;
+	}
+
+	await fetchProperties();
+};
 
 if (!validateUuid(props.id)) {
 	throw new Error('Device identifier is not valid');
@@ -144,8 +179,7 @@ onBeforeMount(async (): Promise<void> => {
 			}
 
 			// Fetch channels and their properties
-			await fetchChannels();
-			await fetchProperties();
+			await loadChannelsAndProperties();
 		})
 		.catch((error: unknown): void => {
 			const err = error as Error;
