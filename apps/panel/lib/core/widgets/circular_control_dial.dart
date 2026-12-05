@@ -148,7 +148,10 @@ class CircularControlDial extends StatefulWidget {
   final double? secondStep;
 
   /// Where the heat thumb's step grid starts, when it is not [minValue]
-  /// (one arc over two branches with different minima).
+  /// (one arc over two branches with different minima). A thumb with a
+  /// declared origin keeps to its grid: minus and plus move an off-grid
+  /// value to the next grid point. Without one, a value the parent gave
+  /// off the grid keeps its offset.
   final double? stepOrigin;
 
   /// Where the cool thumb's step grid starts; defaults to [stepOrigin].
@@ -447,14 +450,15 @@ class _CircularControlDialState extends State<CircularControlDial> {
         : own;
   }
 
-  /// [thumb]'s own highest value: its bounds, inside the arc.
+  /// [thumb]'s own highest value: its bounds, inside the arc. It may equal
+  /// the lowest (a range shorter than its step has one grid point).
   double _hi(int thumb) {
     final own = thumb == 1 && _twoThumbs
         ? widget.secondMaxValue
         : widget.thumbMaxValue;
     final lo = _lo(thumb);
 
-    return own == null || own > widget.maxValue || own <= lo
+    return own == null || own > widget.maxValue || own < lo
         ? widget.maxValue
         : own;
   }
@@ -692,12 +696,25 @@ class _CircularControlDialState extends State<CircularControlDial> {
   bool _canLowerThumb(int thumb) =>
       _interactive && _thumbValue(thumb) > _thumbMin(thumb);
 
-  /// [thumb]'s value one full step up (1) or down (-1), within its bounds.
-  /// An off-grid value keeps its offset.
-  double _stepped(int thumb, int direction) =>
-      (_thumbValue(thumb) + direction * _stepOf(thumb))
-          .clamp(_thumbMin(thumb), _thumbMax(thumb))
-          .toDouble();
+  /// [thumb] has a declared grid origin: its values stay on its grid.
+  bool _ownGrid(int thumb) => thumb == 1 && _twoThumbs
+      ? (widget.secondStepOrigin ?? widget.stepOrigin) != null
+      : widget.stepOrigin != null;
+
+  /// [thumb]'s value one step up (1) or down (-1), within its bounds. On a
+  /// declared grid an off-grid value moves to the next grid point; else it
+  /// keeps its offset.
+  double _stepped(int thumb, int direction) {
+    final value = _thumbValue(thumb);
+    final step = _stepOf(thumb);
+    final next = !_ownGrid(thumb)
+        ? value + direction * step
+        : direction > 0
+        ? _gridFloor(thumb, value) + step
+        : _gridCeil(thumb, value) - step;
+
+    return next.clamp(_thumbMin(thumb), _thumbMax(thumb)).toDouble();
+  }
 
   /// The thumb plus moves: the active one, or cool when heat is held at
   /// cool by two coincident thumbs.

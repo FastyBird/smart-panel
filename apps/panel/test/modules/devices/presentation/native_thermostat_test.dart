@@ -689,6 +689,27 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('plus from an off-grid requested target lands on the grid', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      // Set to 20.3 outside the panel, off the half-degree grid.
+      final data = snapshot('one', mode: 'heat', heating: 20.3);
+      data['drift'] = <String>[];
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    await raise(tester);
+    // The next grid point, not 20.8 snapped on to 21.
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('heating_setpoint', 20.5));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('each thumb tops out at the last point of its own grid', (
     tester,
   ) async {

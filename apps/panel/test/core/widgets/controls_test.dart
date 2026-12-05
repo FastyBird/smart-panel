@@ -1911,6 +1911,28 @@ void main() {
       expect(reported, [31.25]);
     });
 
+    testWidgets('on a declared grid, plus and minus move an off-grid value to the next grid point', (tester) async {
+      final reported = <double>[];
+      await _pump(tester, dial(value: 20.3, step: 0.5, stepOrigin: 10, onChanged: reported.add));
+
+      await tester.tap(find.byIcon(MdiIcons.plus));
+      await tester.pump(const Duration(milliseconds: 600));
+      await _pump(tester, dial(value: 20.3, step: 0.5, stepOrigin: 10, onChanged: reported.add));
+      await tester.tap(find.byIcon(MdiIcons.minus));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(reported, [20.5, 20]);
+    });
+
+    testWidgets('a thumb whose range holds one grid point stays on it', (tester) async {
+      final reported = <double>[];
+      // 10 to 10.5 at step 1: 10 is the only grid point.
+      await _pump(tester, dial(value: 10, min: 10, max: 10.5, step: 1, thumbMax: 10, onChanged: reported.add));
+
+      await tester.tapAt(onArc(tester, 10.5, max: 10.5));
+      await tester.pump();
+      expect(reported, [10]);
+    });
+
     testWidgets('disabled mid-drag: the drag ends without reporting', (tester) async {
       final reported = <double>[];
       final swipe = <bool>[];
