@@ -66,6 +66,9 @@ const resolveTimeoutMs = (requested: unknown, defaultTimeoutMs: number): number 
 /**
  * Bounds every request. The timer is not cleared on a response: the body is read after onResponse, so a stalled body stays
  * bounded too, and aborting a finished request is a no-op.
+ *
+ * The returned Request is a copy, so custom per-request keys such as `requestTimeoutMs` are not visible to middlewares
+ * registered after this one; they must rely on `request.signal`.
  */
 export const createRequestTimeoutMiddleware = (defaultTimeoutMs: number = API_REQUEST_TIMEOUT_MS): Middleware => ({
 	onRequest({ request }) {

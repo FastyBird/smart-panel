@@ -5,7 +5,7 @@ import { jwtDecode } from 'jwt-decode';
 
 import * as Sentry from '@sentry/vue';
 
-import { type IStoresManager } from '../../../../common';
+import { type IStoresManager, isApiRequestTimeout } from '../../../../common';
 import { sessionStoreKey } from '../../store/keys';
 import type { ITokenPayload } from '../../store/session.store.types';
 
@@ -57,6 +57,13 @@ const sessionHook = async (storesManager: IStoresManager, logger: ConsolaInstanc
 					return;
 				}
 			} catch (error: unknown) {
+				// A timed-out refresh says nothing about the tokens: keep the session, later requests refresh again
+				if (isApiRequestTimeout(error)) {
+					logger.debug('ROUTE GUARD: Session refresh timed out');
+
+					return;
+				}
+
 				// Session refreshing failed
 				sessionStore.clear();
 
@@ -110,6 +117,13 @@ const sessionHook = async (storesManager: IStoresManager, logger: ConsolaInstanc
 				return;
 			}
 		} catch (error: unknown) {
+			// A timed-out refresh says nothing about the tokens: keep the session, later requests refresh again
+			if (isApiRequestTimeout(error)) {
+				logger.debug('ROUTE GUARD: Session refresh timed out');
+
+				return;
+			}
+
 			// Session refreshing failed
 			sessionStore.clear();
 

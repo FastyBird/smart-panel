@@ -529,6 +529,15 @@ describe('session middleware with the real session store and HTTP client', () =>
 			expect(refreshRequests()).toHaveLength(2);
 		});
 
+		it('does not start a refresh for a request whose signal is already aborted', async () => {
+			expireSession();
+			const reason = new Error('caller left before sending');
+			const outcome = await client.GET(DEVICES_PATH, { signal: AbortSignal.abort(reason) }).catch((error: unknown) => error);
+			expect(outcome).toBe(reason);
+			expect(refreshRequests()).toHaveLength(0);
+			expect(deviceRequests()).toHaveLength(0);
+		});
+
 		it('stops waiting for a 401-triggered refresh when the caller aborts', async () => {
 			rejectedAccessToken = accessToken;
 			refreshBarrier = hang();

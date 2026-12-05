@@ -31,6 +31,8 @@ const isSessionRejection = async (response: Response): Promise<boolean> => {
 const waitUnlessAborted = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> =>
 	new Promise<T>((resolve, reject) => {
 		if (signal.aborted) {
+			// The promise is not awaited here; keep a later rejection of it from going unhandled.
+			promise.catch(() => undefined);
 			reject(signal.reason);
 			return;
 		}
@@ -66,6 +68,8 @@ export const createSessionMiddleware = (sessionStore: SessionStore, onSessionExp
 			if (schemaPath === REFRESH_PATH) return request;
 			const generation = sessionStore.sessionGeneration;
 			if (sessionStore.tokenPair !== null && sessionStore.isExpired()) {
+				// Do not rotate the token for a request nobody waits for any more.
+				if (request.signal.aborted) throw request.signal.reason;
 				if (!(await waitUnlessAborted(sessionStore.refresh(), request.signal)) && generation === sessionStore.sessionGeneration) expireSession();
 			}
 			if (generation !== sessionStore.sessionGeneration) return Response.json({ message: 'Authentication required' }, { status: 401 });
@@ -94,6 +98,7 @@ export const createSessionMiddleware = (sessionStore: SessionStore, onSessionExp
 			// A concurrent request may already have refreshed the rejected token. Use the newer
 			// token rather than rotating it again and invalidating the other request's retry.
 			if (!tokenChanged || sessionStore.isExpired()) {
+				if (request.signal.aborted) throw request.signal.reason;
 				if (!(await waitUnlessAborted(sessionStore.refresh(), request.signal))) {
 					if (replay.generation === sessionStore.sessionGeneration && sessionStore.tokenPair === pair) expireSession();
 					return;

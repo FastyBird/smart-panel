@@ -4,7 +4,8 @@ import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vite
 
 import * as Sentry from '@sentry/vue';
 
-import type { IStoresManager } from '../../../../common';
+import { ApiRequestTimeoutError, type IStoresManager } from '../../../../common';
+import { SESSION_REFRESH_TIMEOUT_MS } from '../../auth.constants';
 import type { SessionStore } from '../../store/session.store.types';
 
 import sessionHook from './session.hook';
@@ -184,5 +185,45 @@ describe('sessionHook', (): void => {
 		expect(mockSessionStore.clear).toHaveBeenCalled();
 
 		expect(Sentry.captureException).toHaveBeenCalledWith(new Error('Refresh failed'));
+	});
+
+	describe.each([
+		['access token expired', 'expired_access_token'],
+		['access token missing', null],
+	])('refresh timeout (%s)', (_name, accessToken): void => {
+		const arrange = (): void => {
+			(mockSessionStore.accessToken as Mock).mockReturnValue(accessToken);
+			(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
+
+			vi.mocked(jwtDecode).mockImplementation(
+				(token) =>
+					token === 'expired_access_token'
+						? { exp: Math.floor(Date.now() / 1000) - 1000 } // Expired
+						: { exp: Math.floor(Date.now() / 1000) + 1000 } // Valid
+			);
+		};
+
+		it('keeps the session when the refresh times out', async (): Promise<void> => {
+			import.meta.env.PROD = true;
+
+			arrange();
+
+			(mockSessionStore.refresh as Mock).mockRejectedValue(new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS));
+
+			expect(await sessionHook(mockStoresManager, mockLogger)).toBeUndefined();
+
+			expect(mockSessionStore.clear).not.toHaveBeenCalled();
+			expect(Sentry.captureException).not.toHaveBeenCalled();
+		});
+
+		it('still clears the session when the refresh fails with another error', async (): Promise<void> => {
+			arrange();
+
+			(mockSessionStore.refresh as Mock).mockRejectedValue(new Error('Refresh failed'));
+
+			expect(await sessionHook(mockStoresManager, mockLogger)).toBeUndefined();
+
+			expect(mockSessionStore.clear).toHaveBeenCalled();
+		});
 	});
 });

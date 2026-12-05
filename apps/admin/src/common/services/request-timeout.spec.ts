@@ -142,6 +142,32 @@ describe('createRequestTimeoutMiddleware', () => {
 		expect(await request.json()).toEqual({ refresh_token: 'abc' });
 	});
 
+	it('still rejects with ApiRequestTimeoutError when the response headers arrive but the body never finishes', async () => {
+		// Like a real fetch, the body stream errors with the request signal's reason when the request is aborted
+		const stalledBody = (request: Request): Promise<Response> =>
+			Promise.resolve(
+				new Response(
+					new ReadableStream({
+						start(controller) {
+							request.signal.addEventListener('abort', () => controller.error(request.signal.reason));
+						},
+					}),
+					{ status: 200, headers: { 'Content-Type': 'application/json' } }
+				)
+			);
+
+		const client = buildClient(stalledBody);
+
+		const state = track(client.GET('/modules/system/backups'));
+
+		await vi.advanceTimersByTimeAsync(API_REQUEST_TIMEOUT_MS - 1);
+		expect(state.settled).toBe(false);
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(state.settled).toBe(true);
+		expect(isApiRequestTimeout(state.error)).toBe(true);
+	});
+
 	it('resolves normally when the answer comes in time', async () => {
 		const client = buildClient(async () => Response.json({ data: [] }));
 
@@ -188,5 +214,22 @@ describe('combineAbortSignals', () => {
 		const combined = combineAbortSignals(new AbortController().signal, new AbortController().signal);
 
 		expect(combined.aborted).toBe(false);
+	});
+
+	it('removes its listeners from the other inputs once one has aborted', () => {
+		const first = new AbortController();
+		const second = new AbortController();
+		const removeFromSecond = vi.spyOn(second.signal, 'removeEventListener');
+		const combined = combineAbortSignals(first.signal, second.signal);
+
+		first.abort(new Error('first'));
+
+		expect(removeFromSecond).toHaveBeenCalledWith('abort', expect.any(Function));
+
+		const reason = combined.reason;
+
+		second.abort(new Error('second'));
+
+		expect(combined.reason).toBe(reason);
 	});
 });
