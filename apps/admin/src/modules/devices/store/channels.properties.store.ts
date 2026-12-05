@@ -302,9 +302,6 @@ export const useChannelsProperties = defineStore<'devices_module-channels_proper
 				return existingPromise;
 			}
 
-			const requestedAt = mutationToken;
-			const generation = ++requestGeneration;
-
 			const fetchPromise = (async (): Promise<IChannelProperty[]> => {
 				if (semaphore.value.fetching.items.includes(payload.channelId)) {
 					throw new DevicesApiException('Already fetching properties.');
@@ -321,6 +318,11 @@ export const useChannelsProperties = defineStore<'devices_module-channels_proper
 						await waitForFetchSlot();
 					}
 
+					// Taken once the slot is held, so a refresh or write made while this request waited does
+					// not outrank a response that was requested after it
+					const requestedAt = mutationToken;
+					const generation = ++requestGeneration;
+
 					let apiResponse;
 
 					try {
@@ -336,13 +338,15 @@ export const useChannelsProperties = defineStore<'devices_module-channels_proper
 					const { data: responseData, error, response } = apiResponse;
 
 					if (typeof responseData !== 'undefined') {
-						firstLoad.value.push(payload.channelId);
-						firstLoad.value = [...new Set(firstLoad.value)];
-
-						for (const property of responseData.data) {
+						// Every property is validated before any is stored, and the channel only counts as
+						// loaded once the whole response went in, so an invalid response stays a failure
+						const transformedItems = responseData.data.map((property): IChannelProperty => {
 							const element = getPluginElement(property.type);
-							const transformed = transformChannelPropertyResponse(property, element?.schemas?.channelPropertySchema || ChannelPropertySchema);
 
+							return transformChannelPropertyResponse(property, element?.schemas?.channelPropertySchema || ChannelPropertySchema);
+						});
+
+						for (const transformed of transformedItems) {
 							if (!canApplyRead(transformed, requestedAt, generation)) {
 								continue;
 							}
@@ -350,6 +354,8 @@ export const useChannelsProperties = defineStore<'devices_module-channels_proper
 							readGenerationById[transformed.id] = generation;
 							data.value[transformed.id] = transformed;
 						}
+
+						firstLoad.value = [...new Set([...firstLoad.value, payload.channelId])];
 
 						return Object.values(data.value);
 					}

@@ -137,7 +137,7 @@ export interface IUseChannelsPropertiesDataSource {
 	totalRows: ComputedRef<number>;
 	areLoading: ComputedRef<boolean>;
 	loaded: ComputedRef<boolean>;
-	loadFailed: Ref<boolean>;
+	loadFailed: ComputedRef<boolean>;
 	fetchProperties: () => Promise<void>;
 	loadProperties: () => Promise<void>;
 	filters: Ref<IChannelsPropertiesFilter>;
@@ -299,7 +299,7 @@ export interface IUseDeviceControl {
 	isLoading: ComputedRef<boolean>;
 	areChannelsLoaded: ComputedRef<boolean>;
 	arePropertiesLoaded: ComputedRef<boolean>;
-	propertiesLoadFailed: Ref<boolean>;
+	propertiesLoadFailed: ComputedRef<boolean>;
 	fetchDevice: () => Promise<void>;
 	fetchChannels: () => Promise<void>;
 	fetchProperties: () => Promise<void>;

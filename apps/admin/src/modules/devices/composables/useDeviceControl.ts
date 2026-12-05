@@ -249,7 +249,15 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 		await channelsStore.fetch({ deviceId: id });
 	};
 
-	const propertiesLoadFailed = ref<boolean>(false);
+	const failedChannelIds = ref<IChannel['id'][]>([]);
+
+	// Only the channels the control form shows count, and the failure is derived from the loaded state,
+	// so a channel that another request loads meanwhile or later stops blocking the form
+	const propertiesLoadFailed = computed<boolean>((): boolean =>
+		failedChannelIds.value.some(
+			(channelId) => channels.value.some((channel) => channel.id === channelId) && !propertiesFirstLoad.value.includes(channelId)
+		)
+	);
 
 	// The channels response already carries each channel's properties, so only channels without them
 	// are fetched (the store caps how many go out at once). A failure is kept for the view to show
@@ -259,14 +267,11 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 			(channel) => channel.device === id && !propertiesFirstLoad.value.includes(channel.id)
 		);
 
-		propertiesLoadFailed.value = false;
+		failedChannelIds.value = [];
 
 		const results = await Promise.allSettled(channelsList.map((channel) => channelsPropertiesStore.fetch({ channelId: channel.id })));
 
-		// A channel loaded meanwhile (e.g. by a channels refresh) is not a failure even if its own request rejected
-		propertiesLoadFailed.value = results.some(
-			(result, index) => result.status === 'rejected' && !propertiesFirstLoad.value.includes(channelsList[index].id)
-		);
+		failedChannelIds.value = channelsList.filter((_channel, index) => results[index].status === 'rejected').map((channel) => channel.id);
 	};
 
 	const isLoading = computed<boolean>((): boolean => {

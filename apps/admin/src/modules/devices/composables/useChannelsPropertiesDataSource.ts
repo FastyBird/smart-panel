@@ -116,23 +116,25 @@ export const useChannelsPropertiesDataSource = ({
 		await propertiesStore.fetch({ channelId });
 	};
 
-	const loadFailed = ref<boolean>(false);
+	const lastLoadFailed = ref<boolean>(false);
+
+	// Derived from the loaded state, so a channel that a later request (a channel refresh, say) loads
+	// stops showing as failed without a retry
+	const loadFailed = computed<boolean>((): boolean => lastLoadFailed.value && !firstLoad.value.includes(channelId));
 
 	// Channel lists already carry their properties, so a channel that came with them is not asked
 	// again. A failure is kept for the caller to show inline instead of rejecting
 	const loadProperties = async (): Promise<void> => {
-		if (firstLoad.value.includes(channelId)) {
-			loadFailed.value = false;
+		lastLoadFailed.value = false;
 
+		if (firstLoad.value.includes(channelId)) {
 			return;
 		}
-
-		loadFailed.value = false;
 
 		try {
 			await propertiesStore.fetch({ channelId });
 		} catch {
-			loadFailed.value = !firstLoad.value.includes(channelId);
+			lastLoadFailed.value = true;
 		}
 	};
 

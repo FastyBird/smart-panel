@@ -138,6 +138,22 @@ describe('useChannelsPropertiesDataSource', () => {
 		expect(loadFailed.value).toBe(false);
 	});
 
+	it('clears a failed load once another request loads the channel', async () => {
+		mockStore.fetch.mockRejectedValueOnce(new Error('Too many requests'));
+
+		const { loadProperties, loadFailed } = useChannelsPropertiesDataSource({ channelId: 'channel-1' });
+
+		await loadProperties();
+
+		expect(loadFailed.value).toBe(true);
+
+		// A later channels refresh delivers the properties
+		mockStore.firstLoad.value = [...mockStore.firstLoad.value, 'channel-1'];
+
+		expect(loadFailed.value).toBe(false);
+		expect(mockStore.fetch).toHaveBeenCalledTimes(1);
+	});
+
 	it('returns non-draft properties', () => {
 		const { properties } = useChannelsPropertiesDataSource({ channelId: 'channel-1' });
 
