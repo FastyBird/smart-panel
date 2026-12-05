@@ -18,6 +18,12 @@ export const isVisible = (element: HTMLElement): boolean => {
 		return false;
 	}
 
+	// The browser's own check also catches elements without a layout box, such as inside a `content-visibility: hidden`
+	// subtree; jsdom does not implement it, so the checks below still run there
+	if (typeof element.checkVisibility === 'function' && !element.checkVisibility()) {
+		return false;
+	}
+
 	const style = getComputedStyle(element);
 
 	if (style.visibility === 'hidden') {

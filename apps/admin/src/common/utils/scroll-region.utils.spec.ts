@@ -82,6 +82,17 @@ describe('syncScrollRegion', () => {
 		expect(region.getAttribute('tabindex')).toBe('0');
 	});
 
+	it('does not count controls the browser reports as unrendered, such as inside content-visibility: hidden', () => {
+		region.innerHTML = '<div style="content-visibility: hidden"><button>Skipped</button></div>';
+		// jsdom has no layout, so stand in for the browser's answer
+		(region.querySelector('button') as HTMLElement & { checkVisibility: () => boolean }).checkVisibility = () => false;
+		setSize(region, 600, 200);
+
+		syncScrollRegion(region, () => 'Scrollable content');
+
+		expect(region.getAttribute('tabindex')).toBe('0');
+	});
+
 	it('renames a region it labelled when the label changes', () => {
 		setSize(region, 600, 200);
 		syncScrollRegion(region, () => 'Scrollable table');
