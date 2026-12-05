@@ -598,16 +598,18 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     }
   }
 
-  /// Another command on the same property replaced [unsent]'s pending
-  /// entry: the newer command wins, and the older edit is not sent. An
-  /// entry that settled and cleared on its own replaces nothing.
+  /// [unsent]'s pending entry is no longer its own: another command on the
+  /// same property replaced it, or an earlier command's end cleared it and
+  /// the dial went back. The edit is not sent, so the unit never gets a
+  /// target the page no longer shows.
   bool _superseded((String, String, String, Object?)? unsent) {
     final controlState = _deviceControlStateService;
     if (unsent == null || controlState == null) return false;
     final (deviceId, channelId, propertyId, generation) = unsent;
+    if (generation == null) return false;
     final state = controlState.getState(deviceId, channelId, propertyId);
 
-    return state != null && !identical(state.generation, generation);
+    return state == null || !identical(state.generation, generation);
   }
 
   /// Clears the pending entry an unsent edit made, unless a newer command
@@ -620,6 +622,10 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     if (state == null || !identical(state.generation, generation)) return;
     controlState.clear(deviceId, channelId, propertyId);
   }
+
+  /// The child lock as shown: the value on its way while a command is out,
+  /// so the controls follow a tap at once and a second tap reverses it.
+  bool get _locked => _controller?.isLocked ?? _device.isThermostatLocked;
 
   void _setThermostatLocked(bool value) {
     final controller = _controller;
@@ -793,7 +799,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   }
 
   Widget _lockButton(AppLocalizations localizations) {
-    final locked = _device.isThermostatLocked;
+    final locked = _locked;
 
     return HeaderIconButton(
       key: const ValueKey('thermostat-child-lock'),
@@ -863,12 +869,11 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
                   child: ThermostatButton(
                     key: const ValueKey('thermostat-child-lock'),
                     label: localizations.thermostat_child_lock_state(
-                      _device.isThermostatLocked
+                      _locked
                           ? localizations.thermostat_lock_locked
                           : localizations.thermostat_lock_unlocked,
                     ),
-                    onTap: () =>
-                        _setThermostatLocked(!_device.isThermostatLocked),
+                    onTap: () => _setThermostatLocked(!_locked),
                     sizeClass: sizeClass,
                   ),
                 ),
@@ -1203,7 +1208,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           if (_device.hasThermostatLock)
             ThermostatDetailRow(
               label: localizations.device_child_lock,
-              value: _device.isThermostatLocked
+              value: _locked
                   ? localizations.thermostat_lock_locked
                   : localizations.thermostat_lock_unlocked,
             ),

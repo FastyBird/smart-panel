@@ -900,6 +900,34 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('crossed targets over the cooling top are put right on cooling', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      // Heating 30 over cooling 20, and cooling stops at 25: no cooling
+      // target fits above the heating one.
+      return autoRange(
+        30,
+        20,
+        coolingBounds: {'minimum': 10.0, 'maximum': 25.0, 'step': 0.5},
+      );
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(find.text(crossedNote), findsOneWidget);
+    // The dial shows cooling, so one press gives an ordered range.
+    expect(dialOf(tester).value, 20.0);
+    await raise(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('mode', 'auto'));
+    expect(writes.single, containsPair('cooling_setpoint', 20.5));
+    expect(writes.single, containsPair('heating_setpoint', 20.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a crossed-range edit stays in Auto when Heat is offered too', (
     tester,
   ) async {

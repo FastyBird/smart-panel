@@ -804,12 +804,6 @@ class _NativeThermostatDeviceDetailState
         reqHeat != null &&
         reqCool != null &&
         reqHeat < reqCool;
-    final branch = two
-        ? 'heating'
-        : (requestedMode == 'cool' && coolRange) || !heatRange
-        ? 'cooling'
-        : 'heating';
-
     // In Auto with both branches, every edit is a range edit, also from
     // crossed targets shown on one thumb: it repairs the range and never
     // leaves Auto for a heat- or cool-only command.
@@ -818,6 +812,26 @@ class _NativeThermostatDeviceDetailState
         heatRange &&
         coolRange &&
         capabilities['supportsCompound'] == true;
+
+    // Crossed targets show the thumb that can put the range right one step
+    // at a time: cooling, when no cooling target fits above the heating one
+    // (heat 30 over a cooling top of 25) but a heating target fits below
+    // cooling.
+    final repairOnCooling =
+        rangeEdits &&
+        !two &&
+        reqHeat != null &&
+        reqCool != null &&
+        reqHeat >= reqCool &&
+        _past('cooling', reqHeat, capabilities) == null &&
+        _past('heating', reqCool, capabilities) != null;
+    final branch = two
+        ? 'heating'
+        : repairOnCooling ||
+              (requestedMode == 'cool' && coolRange) ||
+              !heatRange
+        ? 'cooling'
+        : 'heating';
 
     final range = _map(capabilities[branch]);
     final other = _map(capabilities['cooling']);

@@ -378,6 +378,25 @@ void main() {
   });
 
   testWidgets(
+    'the child lock shows a tap at once and a second tap reverses it',
+    (tester) async {
+      await mount(tester, _device());
+      final lock = find.byKey(const ValueKey('thermostat-child-lock'));
+      await tester.tap(lock);
+      await tester.pump();
+      // No device update yet: the button already shows the lock on.
+      expect(
+        find.descendant(of: lock, matching: find.byIcon(MdiIcons.lock)),
+        findsOneWidget,
+      );
+      await tester.tap(lock);
+      await tester.pump();
+      expect(writes, [('locked', true), ('locked', false)]);
+      await settleCommands(tester);
+    },
+  );
+
+  testWidgets(
     'crossed Auto targets show one thumb and a note, never a made-up range',
     (tester) async {
       await mount(
@@ -549,6 +568,22 @@ void main() {
     expect(controlState.getDesiredValue(_id, 'heater', 'heater-target'), 23.0);
     await settleCommands(tester);
   });
+
+  testWidgets(
+    'a waiting edit whose entry an earlier command cleared is not sent',
+    (tester) async {
+      await mount(tester, _device());
+      dial(tester).onChanged!(22.0);
+      await tester.pump();
+      // An earlier command on the same target ends inside the debounce and
+      // clears the entry: the dial goes back to the reported 21.5.
+      final controlState = locator<DeviceControlStateService>();
+      controlState.clear(_id, 'heater', 'heater-target');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(writes, isEmpty);
+      await settleCommands(tester);
+    },
+  );
 
   testWidgets('the dial and the overlay follow the unit going offline', (
     tester,
