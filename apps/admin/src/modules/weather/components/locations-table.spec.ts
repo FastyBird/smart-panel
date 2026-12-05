@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { VueWrapper, mount } from '@vue/test-utils';
 
-import { TableSelectionColumn } from '../../../common';
 import type { IWeatherLocation } from '../store/locations.store.types';
 
 import type { ILocationsTableProps } from './locations-table.types';
@@ -81,7 +80,7 @@ describe('LocationsTable', (): void => {
 	};
 
 	const selectablePredicate = (): ((row: IWeatherLocation) => boolean) => {
-		const column = wrapper.findComponent(TableSelectionColumn);
+		const column = wrapper.findComponent({ name: 'TableSelectionColumn' });
 
 		return column!.props('selectable') as (row: IWeatherLocation) => boolean;
 	};

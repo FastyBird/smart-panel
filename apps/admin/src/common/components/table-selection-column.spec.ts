@@ -29,7 +29,7 @@ const render = async (selectable?: (row: Row) => boolean) => {
 
 			return () =>
 				h(ElTable, { ref: table, data: ROWS, rowKey: 'id', onSelectionChange: (rows: Row[]) => selections.push(rows) }, () => [
-					h(TableSelectionColumn, { itemName: (row: Row) => row.name, selectable }),
+					h(TableSelectionColumn<Row>, { itemName: (row: Row) => row.name, selectable }),
 					h(ElTableColumn, { prop: 'name', label: 'Name' }),
 				]);
 		},

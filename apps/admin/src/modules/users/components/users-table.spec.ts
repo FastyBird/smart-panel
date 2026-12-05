@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
-import { TableSelectionColumn } from '../../../common';
 import { UsersModuleUserRole } from '../../../openapi.constants';
 import type { IUser } from '../store/users.store.types';
 
@@ -212,7 +211,7 @@ describe('UsersTable', (): void => {
 		const selectableFor = (props: Partial<IUsersTableProps> = {}): ((row: IUser) => boolean) => {
 			createWrapper(props);
 
-			const column = wrapper.findComponent(TableSelectionColumn);
+			const column = wrapper.findComponent({ name: 'TableSelectionColumn' });
 
 			return column!.props('selectable') as (row: IUser) => boolean;
 		};
