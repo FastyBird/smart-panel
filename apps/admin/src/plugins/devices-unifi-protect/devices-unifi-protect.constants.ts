@@ -51,8 +51,16 @@ export const PROTECT_INVENTORY_DEADLINE_MS = 35_000;
 // A device read (30 s) plus a stream read (8 s).
 export const PROTECT_PREVIEW_DEADLINE_MS = 45_000;
 
+// The room lookup is optional, so it gets a short deadline and never holds the wizard back.
+export const PROTECT_SPACES_DEADLINE_MS = 10_000;
+
 export const PROTECT_ADOPT_DEADLINE_PER_DEVICE_MS = 75_000;
 
 export const PROTECT_STREAM_ENABLED_OPTION = 'streamEnabled';
 
 export const PROTECT_STREAM_QUALITY_OPTION = 'streamQuality';
+
+export const PROTECT_SPACE_OPTION = 'spaceId';
+
+// The wizard's "leave the space as it is" choice. Never a uuid, so it cannot collide with a room id.
+export const PROTECT_SPACE_KEEP_VALUE = 'keep';

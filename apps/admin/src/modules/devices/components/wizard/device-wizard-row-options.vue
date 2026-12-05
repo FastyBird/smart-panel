@@ -41,6 +41,7 @@
 				<el-select
 					:model-value="String(rowOptionValue(option, props.values))"
 					:aria-label="option.label"
+					:filterable="option.filterable === true"
 					@update:model-value="(value: string) => emit('update', option.key, value)"
 				>
 					<el-option

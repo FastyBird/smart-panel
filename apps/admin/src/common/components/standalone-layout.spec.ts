@@ -1,7 +1,7 @@
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { mount } from '@vue/test-utils';
 
@@ -64,6 +64,22 @@ describe('StandaloneLayout.vue', () => {
 		expect(links.every((link) => link.attributes('rel') === 'noopener noreferrer')).toBe(true);
 		expect(footer.text()).toContain('©');
 		expect(footer.find('[data-test-id="author-link"]').attributes('href')).toBe('https://smart-panel.fastybird.com');
+	});
+
+	it('shows the copyright years up to the current year', () => {
+		vi.useFakeTimers();
+
+		try {
+			vi.setSystemTime(new Date('2027-03-01T12:00:00Z'));
+
+			expect(render({ title: 'Sign in' }).find('[data-test-id="copyright-years"]').text()).toBe('2024–2027');
+
+			vi.setSystemTime(new Date('2024-06-01T12:00:00Z'));
+
+			expect(render({ title: 'Sign in' }).find('[data-test-id="copyright-years"]').text()).toBe('2024');
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('can leave the links out', () => {

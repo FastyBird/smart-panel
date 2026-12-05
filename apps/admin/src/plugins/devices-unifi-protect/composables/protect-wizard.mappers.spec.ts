@@ -9,6 +9,7 @@ import {
 	buildProtectRow,
 	protectRequestErrorMessage,
 	protectRowStatus,
+	protectSpaceOption,
 	protectStreamOptions,
 } from './protect-wizard.mappers';
 
@@ -114,7 +115,7 @@ describe('protectStreamOptions', () => {
 
 describe('buildProtectRow', () => {
 	it('builds the row identity, name and the single mapping category', () => {
-		const row = buildProtectRow(t, device(), { preview: preview({ category: 'doorbell' }) }, 'Front');
+		const row = buildProtectRow(t, device(), { preview: preview({ category: 'doorbell' }) }, 'Front', [], null);
 
 		expect(row).toMatchObject({
 			key: 'cam',
@@ -129,7 +130,7 @@ describe('buildProtectRow', () => {
 	});
 
 	it('never offers a category other than the mapping category', () => {
-		const row = buildProtectRow(t, device(), { preview: preview({ category: 'doorbell' }) }, null);
+		const row = buildProtectRow(t, device(), { preview: preview({ category: 'doorbell' }) }, null, [], null);
 
 		expect(row.categoryOptions.map((o) => o.value)).toEqual(['doorbell']);
 		expect(row.categoryOptions[0].label).toBe('devicesModule.categories.devices.doorbell');
@@ -137,7 +138,7 @@ describe('buildProtectRow', () => {
 	});
 
 	it('falls back to the suggested category and has no options without a preview', () => {
-		const row = buildProtectRow(t, device({ model: null, mac: null, adopted: true }), null, null);
+		const row = buildProtectRow(t, device({ model: null, mac: null, adopted: true }), null, null, [], null);
 
 		expect(row.suggestedCategory).toBe('camera');
 		expect(row.subLabel).toBeNull();
@@ -145,17 +146,18 @@ describe('buildProtectRow', () => {
 		expect(row.options ?? []).toEqual([]);
 	});
 
-	it('gives sensors and lights no options and no streams cell', () => {
-		const row = buildProtectRow(t, device({ modelKey: 'sensor' } as never), { preview: preview({ stream: null }) }, null);
+	it('gives sensors and lights only the space option and no streams cell', () => {
+		const row = buildProtectRow(t, device({ modelKey: 'sensor' } as never), { preview: preview({ stream: null }) }, null, [], null);
 
-		expect(row.options ?? []).toEqual([]);
+		expect(row.options?.map((option) => option.key)).toEqual(['spaceId']);
 		expect(row.cells?.streams).toBeUndefined();
 		expect(row.cells?.kind).toEqual({ render: 'text', value: `${P}wizard.kinds.sensor` });
 	});
 
 	it('summarises warnings by their highest severity with translated tooltips', () => {
 		const warn = (code: string, severity: string) => ({ code, severity, identifier: null });
-		const cells = (warnings: unknown[]) => buildProtectRow(t, device(), { preview: preview({ warnings: warnings as never }) }, null).cells!.mapping;
+		const cells = (warnings: unknown[]) =>
+			buildProtectRow(t, device(), { preview: preview({ warnings: warnings as never }) }, null, [], null).cells!.mapping;
 
 		expect(cells([])).toMatchObject({ render: 'tag', variant: 'success', value: `${P}wizard.values.warnings:{"count":0}` });
 		expect(cells([warn('hevc_codec', 'info')])).toMatchObject({ variant: 'info' });
@@ -171,7 +173,8 @@ describe('buildProtectRow', () => {
 	});
 
 	it('shows the console streams of a camera', () => {
-		const streams = (stream: unknown) => buildProtectRow(t, device(), { preview: preview({ stream: stream as never }) }, null).cells!.streams;
+		const streams = (stream: unknown) =>
+			buildProtectRow(t, device(), { preview: preview({ stream: stream as never }) }, null, [], null).cells!.streams;
 
 		expect(streams({ enabledQualities: ['high', 'low'], defaultQuality: 'high', packageCamera: false })).toEqual({
 			render: 'text',
@@ -190,6 +193,68 @@ describe('buildProtectRow', () => {
 			value: `${P}wizard.values.streamsUnknown`,
 			muted: true,
 		});
+	});
+});
+
+const ROOM = '0b1b7c52-3a1f-4a3c-9c58-0d2f2f1c7a11';
+const rooms = [
+	{ id: ROOM, name: 'Kitchen' },
+	{ id: '5f0f6d1e-8a2b-4d0e-b5a4-6a3f9e3b2c10', name: 'Hall' },
+];
+
+describe('protect space option', () => {
+	it('puts the space select first on a camera and alone on a sensor', () => {
+		const cam = buildProtectRow(t, device(), { preview: preview() }, null, rooms, null);
+		const sen = buildProtectRow(t, device({ modelKey: 'sensor' } as never), { preview: preview({ stream: null }) }, null, rooms, null);
+
+		expect(cam.options?.map((o) => o.key)).toEqual(['spaceId', 'streamEnabled', 'streamQuality']);
+		expect(sen.options?.map((o) => o.key)).toEqual(['spaceId']);
+	});
+
+	it('labels the keep choice "No space" for a new device and keeps the current room name for an adopted one', () => {
+		expect(protectSpaceOption(t, rooms, false, null).choices[0]).toEqual({ value: 'keep', label: `${P}wizard.options.spaceNone` });
+		expect(protectSpaceOption(t, rooms, true, rooms[0]!).choices[0]).toEqual({
+			value: 'keep',
+			label: `${P}wizard.options.spaceKeep:${JSON.stringify({ space: 'Kitchen' })}`,
+		});
+		expect(protectSpaceOption(t, rooms, true, null).choices[0]).toEqual({ value: 'keep', label: `${P}wizard.options.spaceKeepNone` });
+		expect(protectSpaceOption(t, rooms, true, 'unresolved').choices[0]).toEqual({ value: 'keep', label: `${P}wizard.options.spaceKeepUnknown` });
+	});
+
+	it('lists the given rooms after the keep choice and defaults to the keep choice', () => {
+		const option = protectSpaceOption(t, rooms, false, null);
+
+		expect(option).toMatchObject({ kind: 'select', key: 'spaceId', label: `${P}wizard.options.space`, filterable: true, default: 'keep' });
+		expect(option.choices.map((choice) => choice.value)).toEqual(['keep', ...rooms.map((room) => room.id)]);
+		expect(option.choices.slice(1).map((choice) => choice.label)).toEqual(['Kitchen', 'Hall']);
+	});
+
+	it('has no options for a row without a preview', () => {
+		expect(buildProtectRow(t, device(), null, null, rooms, null).options ?? []).toEqual([]);
+	});
+
+	it('sends no space_id for the keep choice and the chosen room id otherwise', () => {
+		const sensor = device({ id: 'a', modelKey: 'sensor' } as never);
+		const base = { key: 'a', name: 'n', category: 'sensor' as never };
+
+		expect(buildProtectAdoptItem({ ...base, options: { spaceId: 'keep' } }, sensor)).toEqual({ deviceId: 'a', modelKey: 'sensor' });
+		expect(buildProtectAdoptItem({ ...base, options: { spaceId: ROOM } }, sensor)).toEqual({ deviceId: 'a', modelKey: 'sensor', spaceId: ROOM });
+	});
+
+	it('keeps the stream block for a camera together with the space', () => {
+		expect(buildProtectAdoptItem(sel({ spaceId: ROOM, streamEnabled: false }), device({ id: 'cam' }))).toEqual({
+			deviceId: 'cam',
+			modelKey: 'camera',
+			spaceId: ROOM,
+			stream: { enabled: false },
+		});
+	});
+
+	it('shows the translated invalid_space sentence and never the backend message', () => {
+		const r = buildProtectResult(t, result({ status: 'failed', failureCode: 'invalid_space', message: 'space 0b1b not found' } as never), 'Door');
+
+		expect(r.error).toBe(`${P}wizard.failures.invalid_space`);
+		expect(JSON.stringify(r)).not.toContain('not found');
 	});
 });
 

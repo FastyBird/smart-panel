@@ -70,7 +70,13 @@
 			"availability": "Dostupnosť"
 		},
 		"available": "Dostupný",
-		"unavailable": "Nedostupný"
+		"unavailable": "Nedostupný",
+		"names": {
+			"high": "Vysoká kvalita",
+			"medium": "Stredná kvalita",
+			"low": "Nízka kvalita",
+			"package": "Kamera na balíky"
+		}
 	},
 	"section": {
 		"heading": "Kamera",

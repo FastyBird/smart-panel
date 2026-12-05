@@ -87,7 +87,7 @@
 				>
 					FastyBird Team
 				</a>
-				2024
+				<span data-test-id="copyright-years">{{ COPYRIGHT_YEARS }}</span>
 			</span>
 		</footer>
 	</div>
@@ -117,6 +117,11 @@ const props = withDefaults(defineProps<StandaloneLayoutProps>(), {
 const { t } = useI18n();
 
 const titleId = `standalone-layout-title-${useId()}`;
+
+// The project started in 2024, the range ends at the year the screen is shown in
+const FIRST_YEAR = 2024;
+const currentYear = new Date().getFullYear();
+const COPYRIGHT_YEARS = currentYear > FIRST_YEAR ? `${FIRST_YEAR}–${currentYear}` : `${FIRST_YEAR}`;
 
 // The project's own channels: names of products, so they are not translated
 const LINKS: { href: string; icon: string; label: string }[] = [

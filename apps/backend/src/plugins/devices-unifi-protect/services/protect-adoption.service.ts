@@ -6,6 +6,7 @@ import { Injectable } from '@nestjs/common';
 import { createExtensionLogger } from '../../../common/logger';
 import { ConfigService } from '../../../modules/config/services/config.service';
 import { ChannelCategory, ConnectionState } from '../../../modules/devices/devices.constants';
+import { DevicesNotFoundException, DevicesValidationException } from '../../../modules/devices/devices.exceptions';
 import { PropertyValueState } from '../../../modules/devices/models/property-value-state.model';
 import { ChannelsPropertiesService } from '../../../modules/devices/services/channels.properties.service';
 import { ChannelsService } from '../../../modules/devices/services/channels.service';
@@ -70,6 +71,7 @@ const FAILURE_MESSAGES: Record<ProtectAdoptionFailureCode, string> = {
 	[ProtectAdoptionFailureCode.NOT_READY]: 'The device mapping does not satisfy the device specification',
 	[ProtectAdoptionFailureCode.PERSISTENCE_FAILED]: 'The device could not be saved; no change was kept',
 	[ProtectAdoptionFailureCode.ROLLBACK_FAILED]: 'The device could not be saved and some changes could not be undone',
+	[ProtectAdoptionFailureCode.INVALID_SPACE]: 'The selected space does not exist or is not a room',
 };
 
 type UndoOperation = () => Promise<void>;
@@ -173,6 +175,10 @@ export class ProtectAdoptionService {
 			return this.failure(selection, ProtectAdoptionFailureCode.NOT_READY);
 		}
 
+		if (!(await this.checkSpace(selection))) {
+			return this.failure(selection, ProtectAdoptionFailureCode.INVALID_SPACE);
+		}
+
 		const device = prepared.device;
 		const existing = await this.devicesService.findOneBy<ProtectDeviceEntity>(
 			'identifier',
@@ -217,6 +223,25 @@ export class ProtectAdoptionService {
 		return this.finishWithStreams(selection, prepared, ProtectAdoptionStatus.CREATED, plan.dto.id, complete);
 	}
 
+	/** True when no space was requested or it is an assignable room; other errors surface to the caller. */
+	private async checkSpace(selection: ProtectAdoptDeviceDto): Promise<boolean> {
+		if (selection.spaceId === undefined) {
+			return true;
+		}
+
+		try {
+			await this.devicesService.validateRoomAssignment(selection.spaceId);
+
+			return true;
+		} catch (error) {
+			if (error instanceof DevicesNotFoundException || error instanceof DevicesValidationException) {
+				return false;
+			}
+
+			throw error;
+		}
+	}
+
 	private async reconcileExisting(
 		selection: ProtectAdoptDeviceDto,
 		prepared: ProtectPreparedMapping,
@@ -240,6 +265,11 @@ export class ProtectAdoptionService {
 
 					if (lockedDevice === null) {
 						throw new Error('The device is unavailable during reconciliation');
+					}
+
+					// A hidden device's placement is locked, so a different room cannot be applied: fail before any write.
+					if (lockedDevice.hidden && selection.spaceId !== undefined && selection.spaceId !== lockedDevice.roomId) {
+						return this.failure(selection, ProtectAdoptionFailureCode.INVALID_SPACE);
 					}
 
 					// The identity columns are written by creation only; a disagreement is never repaired.
@@ -268,18 +298,23 @@ export class ProtectAdoptionService {
 					// No column records the last console name, so a Smart Panel rename survives re-adoption.
 					const desiredName = selection.name ?? lockedDevice.name;
 
-					if (lockedDevice.name !== desiredName || lockedDevice.category !== device.category) {
+					const desiredRoom = selection.spaceId ?? lockedDevice.roomId;
+					const roomChanged = lockedDevice.roomId !== desiredRoom;
+
+					if (lockedDevice.name !== desiredName || lockedDevice.category !== device.category || roomChanged) {
 						const previous: UpdateProtectDeviceDto = {
 							type: DEVICES_UNIFI_PROTECT_TYPE,
 							name: lockedDevice.name,
 							category: lockedDevice.category,
 							identifier: lockedDevice.identifier,
+							...(roomChanged ? { room_id: lockedDevice.roomId } : {}),
 						};
 						const desired: UpdateProtectDeviceDto = {
 							type: DEVICES_UNIFI_PROTECT_TYPE,
 							name: desiredName,
 							category: device.category,
 							identifier: device.identifier,
+							...(roomChanged ? { room_id: desiredRoom } : {}),
 						};
 
 						journal.push(() => this.restoreDeviceMetadata(existing.id, desired, previous));
@@ -603,6 +638,7 @@ export class ProtectAdoptionService {
 			protectNvrId: device.protectNvrId,
 			protectDeviceId: device.protectDeviceId,
 			protectModelKey: device.protectModelKey,
+			...(selection.spaceId !== undefined ? { room_id: selection.spaceId } : {}),
 			channels,
 		} as unknown as CreateProtectDeviceDto;
 
@@ -661,7 +697,8 @@ export class ProtectAdoptionService {
 			current !== null &&
 			current.identifier === expected.identifier &&
 			current.name === expected.name &&
-			current.category === expected.category
+			current.category === expected.category &&
+			(expected.room_id === undefined || current.roomId === expected.room_id)
 		) {
 			await this.devicesService.update(deviceId, previous);
 		}

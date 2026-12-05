@@ -1866,6 +1866,17 @@ describe('DevicesService', () => {
 		});
 	});
 
+	describe('validateRoomAssignment', () => {
+		it.each([null, undefined, ''])('rejects the empty room id %p without querying a space', async (roomId) => {
+			const findOne = jest.spyOn(spaceRepository, 'findOne');
+
+			await expect(service.validateRoomAssignment(roomId as unknown as string)).rejects.toBeInstanceOf(
+				DevicesValidationException,
+			);
+			expect(findOne).not.toHaveBeenCalled();
+		});
+	});
+
 	describe('rollbackUnannouncedCreate', () => {
 		it('cleans an unannounced hierarchy without emitting a device deletion', async () => {
 			const target = toInstance(MockDevice, mockDevice);
