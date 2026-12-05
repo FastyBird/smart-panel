@@ -60,7 +60,7 @@ import { onBeforeUnmount, ref, watch } from 'vue';
 import { ElDrawer } from 'element-plus';
 
 import { EDIT_DRAWER_WIDTH, type EditDrawerMode, useEditDrawer } from '../composables/useEditDrawer';
-import { fieldUsesEscape } from '../utils/escape-relay.utils';
+import { OVERLAY_SELECTOR, fieldUsesEscape } from '../utils/escape-relay.utils';
 import { focusFirstTabbable } from '../utils/focus.utils';
 
 import AppBarScope from './app-bar-scope.vue';
@@ -98,6 +98,13 @@ const onDockedKeydown = (event: KeyboardEvent): void => {
 	}
 
 	if (event.target instanceof HTMLElement && fieldUsesEscape(event.target)) {
+		return;
+	}
+
+	// A dialog opened from the form and rendered inside it (no `append-to-body`) closes on its own Escape
+	const dialog = event.target instanceof HTMLElement ? event.target.closest(OVERLAY_SELECTOR) : null;
+
+	if (dialog !== null && dockedEl.value?.contains(dialog)) {
 		return;
 	}
 

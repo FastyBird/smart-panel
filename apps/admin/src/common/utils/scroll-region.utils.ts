@@ -4,6 +4,8 @@
  * a region with links, buttons or fields inside does not, since tabbing through them scrolls it already.
  */
 
+import { isVisible } from './focus.utils';
+
 /** A region the watcher looks after, and the name it gets when it has to join the Tab order */
 export type ScrollRegionTarget = {
 	selector: string;
@@ -18,8 +20,11 @@ const FOCUSABLE_SELECTOR = [
 	'select:not([disabled])',
 	'textarea:not([disabled])',
 	'[contenteditable="true"]',
-	'[tabindex]:not([tabindex="-1"])',
+	'[tabindex]:not([tabindex="-1"]):not([disabled])',
 ].join(',');
+
+/** Attributes that change whether a region scrolls or what inside it Tab reaches: `class` and `style` cover `v-show` */
+const WATCHED_ATTRIBUTES = ['class', 'style', 'hidden', 'inert', 'aria-hidden', 'disabled', 'tabindex', 'contenteditable', 'href', 'type'];
 
 /** Marks the attributes the watcher added, so it only ever takes back its own */
 const MARK = 'data-fb-scroll-focus';
@@ -33,8 +38,9 @@ const scrolls = (element: HTMLElement): boolean => {
 	return scrollsY || scrollsX;
 };
 
+// Only what is rendered counts: a region holding nothing but hidden controls still needs a Tab stop of its own
 const hasFocusableContent = (element: HTMLElement): boolean =>
-	Array.from(element.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).some((child) => child.getAttribute(MARK) === null);
+	Array.from(element.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).some((child) => child.getAttribute(MARK) === null && isVisible(child));
 
 const release = (element: HTMLElement): void => {
 	const added = element.getAttribute(MARK);
@@ -69,6 +75,15 @@ export const syncScrollRegion = (element: HTMLElement, label?: () => string): vo
 	}
 
 	if (owned) {
+		// The name follows the language
+		if (element.getAttribute(MARK) === 'labelled' && label !== undefined) {
+			const name = label();
+
+			if (element.getAttribute('aria-label') !== name) {
+				element.setAttribute('aria-label', name);
+			}
+		}
+
 		return;
 	}
 
@@ -83,20 +98,17 @@ export const syncScrollRegion = (element: HTMLElement, label?: () => string): vo
 	}
 };
 
+/** The installed watcher: `refresh` syncs the regions again, for a change it cannot see, such as the language */
+export type ScrollRegionFocus = {
+	refresh: () => void;
+	uninstall: () => void;
+};
+
 /**
- * Watches the document for the given regions and keeps their Tab stops right as content and window size change.
- * Returns the uninstaller.
+ * Watches the document for the given regions and keeps their Tab stops right as content, attributes and sizes change.
  */
-export const installScrollRegionFocus = (targets: ScrollRegionTarget[], root: HTMLElement = document.body): (() => void) => {
+export const installScrollRegionFocus = (targets: ScrollRegionTarget[], root: HTMLElement = document.body): ScrollRegionFocus => {
 	let frame: number | null = null;
-
-	const sync = (): void => {
-		frame = null;
-
-		for (const target of targets) {
-			root.querySelectorAll<HTMLElement>(target.selector).forEach((element) => syncScrollRegion(element, target.label));
-		}
-	};
 
 	const schedule = (): void => {
 		if (frame === null) {
@@ -106,17 +118,62 @@ export const installScrollRegionFocus = (targets: ScrollRegionTarget[], root: HT
 
 	const observer = new MutationObserver(schedule);
 
-	observer.observe(root, { childList: true, subtree: true });
+	// A region can start or stop scrolling with no change in the document: a container resizing, for one
+	const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+	let observed = new Set<HTMLElement>();
+
+	function sync(): void {
+		frame = null;
+
+		const regions = new Set<HTMLElement>();
+
+		for (const target of targets) {
+			root.querySelectorAll<HTMLElement>(target.selector).forEach((element) => {
+				regions.add(element);
+
+				syncScrollRegion(element, target.label);
+			});
+		}
+
+		if (resizeObserver !== null) {
+			observed.forEach((element) => {
+				if (!regions.has(element)) {
+					resizeObserver.unobserve(element);
+				}
+			});
+
+			regions.forEach((element) => {
+				if (!observed.has(element)) {
+					resizeObserver.observe(element);
+				}
+			});
+		}
+
+		observed = regions;
+
+		// What the sync just wrote is no news to it
+		observer.takeRecords();
+	}
+
+	observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: WATCHED_ATTRIBUTES });
 	window.addEventListener('resize', schedule);
+	root.addEventListener('transitionend', schedule);
 
 	schedule();
 
-	return (): void => {
-		observer.disconnect();
-		window.removeEventListener('resize', schedule);
+	return {
+		refresh: schedule,
+		uninstall: (): void => {
+			observer.disconnect();
+			resizeObserver?.disconnect();
+			window.removeEventListener('resize', schedule);
+			root.removeEventListener('transitionend', schedule);
 
-		if (frame !== null) {
-			window.cancelAnimationFrame(frame);
-		}
+			if (frame !== null) {
+				window.cancelAnimationFrame(frame);
+
+				frame = null;
+			}
+		},
 	};
 };

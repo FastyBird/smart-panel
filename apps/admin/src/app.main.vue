@@ -12,7 +12,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeMount, onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeMount, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 
@@ -23,7 +23,7 @@ import { useEventBus } from './common';
 import { useDarkMode } from './common/composables/useDarkMode';
 import { useSizeClass } from './common/composables/useSizeClass';
 import { installEscapeRelay } from './common/utils/escape-relay.utils';
-import { installScrollRegionFocus } from './common/utils/scroll-region.utils';
+import { type ScrollRegionFocus, installScrollRegionFocus } from './common/utils/scroll-region.utils';
 
 defineOptions({
 	name: 'AppMain',
@@ -31,7 +31,7 @@ defineOptions({
 
 const eventBus = useEventBus();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const { isTouch } = useSizeClass();
 
@@ -76,16 +76,23 @@ onBeforeMount((): void => {
 // Keyboard access for the whole app (docs/admin-ui-design-spec.md, section 6): Escape reaches the open drawer or dialog
 // from every field, and a scrolling region with nothing focusable inside joins the Tab order
 let uninstallKeyboard: (() => void)[] = [];
+let scrollRegions: ScrollRegionFocus | null = null;
 
 onMounted((): void => {
-	uninstallKeyboard = [
-		installEscapeRelay(),
-		installScrollRegionFocus([
-			{ selector: 'main' },
-			{ selector: '.el-table .el-scrollbar__wrap', label: (): string => t('application.a11y.scrollableTable') },
-			{ selector: 'main .el-scrollbar__wrap, .el-drawer__body .el-scrollbar__wrap', label: (): string => t('application.a11y.scrollableRegion') },
-		]),
-	];
+	scrollRegions = installScrollRegionFocus([
+		{ selector: 'main' },
+		// A region a component names itself, such as the application logs
+		{ selector: '[data-scroll-region]' },
+		{ selector: '.el-table .el-scrollbar__wrap', label: (): string => t('application.a11y.scrollableTable') },
+		{ selector: 'main .el-scrollbar__wrap, .el-drawer__body .el-scrollbar__wrap', label: (): string => t('application.a11y.scrollableRegion') },
+	]);
+
+	uninstallKeyboard = [installEscapeRelay(), scrollRegions.uninstall];
+});
+
+// The regions the watcher named take the new language
+watch(locale, (): void => {
+	scrollRegions?.refresh();
 });
 
 onBeforeUnmount((): void => {

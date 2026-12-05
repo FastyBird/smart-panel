@@ -51,6 +51,16 @@ describe('installEscapeRelay', () => {
 		expect(documentEscapes).toBe(1);
 	});
 
+	it('drops a relay still queued when it is uninstalled', () => {
+		field.addEventListener('keydown', (event) => event.stopPropagation());
+
+		field.dispatchEvent(escape());
+		uninstall();
+		vi.runAllTimers();
+
+		expect(documentEscapes).toBe(0);
+	});
+
 	it('leaves an Escape that reached the document alone', () => {
 		field.dispatchEvent(escape());
 		vi.runAllTimers();

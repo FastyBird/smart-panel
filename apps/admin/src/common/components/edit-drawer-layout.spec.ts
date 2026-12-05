@@ -226,6 +226,23 @@ describe('EditDrawerLayout.vue', () => {
 			wrapper.unmount();
 		});
 
+		it('leaves Escape to a dialog opened inside the docked form', async () => {
+			sizeClass.value = 'wd';
+
+			const beforeClose = vi.fn();
+			const wrapper = render(
+				{ open: true, beforeClose },
+				'<div><input data-test-id="first" /><div role="dialog" aria-modal="true"><button data-test-id="dialog-ok">OK</button></div></div>'
+			);
+
+			await wrapper.find('[data-test-id="dialog-ok"]').trigger('keydown', { key: 'Escape' });
+
+			expect(beforeClose).not.toHaveBeenCalled();
+			expect(wrapper.emitted('close')).toBeUndefined();
+
+			wrapper.unmount();
+		});
+
 		it('leaves Escape to a field with an open popup', async () => {
 			sizeClass.value = 'wd';
 

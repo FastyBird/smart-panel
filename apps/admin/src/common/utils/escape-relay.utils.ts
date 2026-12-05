@@ -9,7 +9,7 @@
  */
 
 /** The overlays Element Plus closes on Escape: drawers, dialogs and message boxes all render `role="dialog"` */
-const OVERLAY_SELECTOR = '[role="dialog"][aria-modal="true"]';
+export const OVERLAY_SELECTOR = '[role="dialog"][aria-modal="true"]';
 
 type PendingEscape = {
 	event: KeyboardEvent;
@@ -33,6 +33,8 @@ export const fieldUsesEscape = (target: HTMLElement): boolean => {
 export const installEscapeRelay = (doc: Document = document): (() => void) => {
 	let pending: PendingEscape | null = null;
 	let relaying = false;
+	// Relays queued for the next task, cancelled on uninstall so none fires once the relay is gone
+	const timers = new Set<ReturnType<typeof setTimeout>>();
 
 	const onCapture = (event: KeyboardEvent): void => {
 		if (relaying || !isEscape(event) || event.isComposing) {
@@ -50,7 +52,9 @@ export const installEscapeRelay = (doc: Document = document): (() => void) => {
 		pending = entry;
 
 		// A task, not a microtask: microtasks run between the listeners of an event the user typed
-		setTimeout((): void => {
+		const timer = setTimeout((): void => {
+			timers.delete(timer);
+
 			if (pending === entry) {
 				pending = null;
 			}
@@ -67,6 +71,8 @@ export const installEscapeRelay = (doc: Document = document): (() => void) => {
 				relaying = false;
 			}
 		}, 0);
+
+		timers.add(timer);
 	};
 
 	const onBubble = (event: KeyboardEvent): void => {
@@ -81,5 +87,9 @@ export const installEscapeRelay = (doc: Document = document): (() => void) => {
 	return (): void => {
 		doc.removeEventListener('keydown', onCapture, true);
 		doc.removeEventListener('keydown', onBubble);
+
+		timers.forEach((timer) => clearTimeout(timer));
+		timers.clear();
+		pending = null;
 	};
 };

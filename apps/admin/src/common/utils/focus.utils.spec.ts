@@ -10,6 +10,7 @@ describe('focus utils', () => {
 		container.innerHTML = `
 			<span tabindex="-1" id="start"></span>
 			<button disabled id="disabled">Disabled</button>
+			<button disabled tabindex="0" id="disabled-with-tabindex">Disabled</button>
 			<div style="display: none"><input id="hidden" /></div>
 			<input type="hidden" id="hidden-input" />
 			<input id="name" />

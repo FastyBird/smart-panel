@@ -9,10 +9,11 @@ const TABBABLE_SELECTOR = [
 	'select:not([disabled])',
 	'textarea:not([disabled])',
 	'[contenteditable="true"]',
-	'[tabindex]',
+	'[tabindex]:not([disabled])',
 ].join(',');
 
-const isVisible = (element: HTMLElement): boolean => {
+/** The element is rendered and not hidden from the user or from assistive technology */
+export const isVisible = (element: HTMLElement): boolean => {
 	if (element.closest('[hidden], [aria-hidden="true"], [inert]') !== null) {
 		return false;
 	}

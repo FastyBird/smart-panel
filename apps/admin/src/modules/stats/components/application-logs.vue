@@ -89,12 +89,13 @@
 			:title="t('statsModule.texts.noLogs')"
 		/>
 
-		<!-- The lines scroll and hold nothing focusable, so the list is a Tab stop of its own (spec section 6) -->
+		<!-- The lines hold nothing focusable, so once they overflow the list is a Tab stop of its own: the app's scroll
+		     region watcher adds it and takes it back as the lines change (spec section 6) -->
 		<div
 			v-else
 			:aria-label="t('statsModule.headings.logs')"
 			role="region"
-			tabindex="0"
+			data-scroll-region
 			class="max-h-[350px] overflow-auto rounded bg-fill-light"
 			data-test-id="application-logs-list"
 		>

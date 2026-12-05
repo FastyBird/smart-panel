@@ -261,8 +261,8 @@ design rule refers to 768, 992 or 1200.
   - *Scroll regions.* A region that scrolls with nothing focusable inside is a Tab stop of its own, with
     `role="region"` and a name, so arrow keys scroll it. The app watches `main`, table bodies and scrollbars in
     `main` and drawers (`common/utils/scroll-region.utils.ts`) and adds the Tab stop only while it is needed; a list
-    that always scrolls without controls, such as the Overview logs, sets `tabindex="0"`, `role="region"` and
-    `aria-label` itself.
+    with no controls of its own, such as the Overview logs, sets `role="region"`, `aria-label` and
+    `data-scroll-region`, and the watcher gives it the Tab stop while it overflows.
 
 ## 7. Plugin slot contract
 

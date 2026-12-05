@@ -15,8 +15,9 @@ vi.mock('vue-meta', () => ({
 // The shell names the scroll regions it makes focusable
 vi.mock('vue-i18n', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('vue-i18n')>();
+	const { ref } = await import('vue');
 
-	return { ...actual, useI18n: () => ({ t: (key: string): string => key }) };
+	return { ...actual, useI18n: () => ({ t: (key: string): string => key, locale: ref('en-US') }) };
 });
 
 // `app.main.vue` imports `vLoading` directly (`import { vLoading } from 'element-plus'`), so
