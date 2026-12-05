@@ -92,3 +92,7 @@ export enum ProtectInterfaceErrorCode {
 }
 
 export const PROTECT_DISCOVERY_ENVIRONMENT = Symbol('PROTECT_DISCOVERY_ENVIRONMENT');
+
+export const PROTECT_STARTUP_DISCOVERY_OPTIONS = Symbol('PROTECT_STARTUP_DISCOVERY_OPTIONS');
+/** Delay before the startup scan, so it does not compete with application startup or a DHCP lease still pending. */
+export const PROTECT_STARTUP_DISCOVERY_DELAY_MS = 10_000;

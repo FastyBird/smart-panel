@@ -1,4 +1,5 @@
 import { Module, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConfigModule as NestConfigModule, ConfigService as NestConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../common/logger/extension-logger.service';
@@ -64,7 +65,11 @@ import { ProtectConnectionTestService } from './services/protect-connection-test
 import { ProtectConnectorService } from './services/protect-connector.service';
 import { ProtectDiscoveryProbeService } from './services/protect-discovery-probe.service';
 import { NodeProtectProbeTransport } from './services/protect-discovery-probe.transport';
-import { PROTECT_DISCOVERY_ENVIRONMENT, PROTECT_PROBE_TRANSPORT } from './services/protect-discovery.constants';
+import {
+	PROTECT_DISCOVERY_ENVIRONMENT,
+	PROTECT_PROBE_TRANSPORT,
+	PROTECT_STARTUP_DISCOVERY_OPTIONS,
+} from './services/protect-discovery.constants';
 import { ProtectDiscoveryService, createNodeDiscoveryEnvironment } from './services/protect-discovery.service';
 import { ProtectInventoryService } from './services/protect-inventory.service';
 import { ProtectMappingPreviewService } from './services/protect-mapping-preview.service';
@@ -73,6 +78,10 @@ import {
 	PROTECT_REALTIME_TIMINGS,
 	ProtectRealtimeService,
 } from './services/protect-realtime.service';
+import {
+	ProtectStartupDiscoveryService,
+	createProtectStartupDiscoveryOptions,
+} from './services/protect-startup-discovery.service';
 import { ProtectStreamAvailabilityService } from './services/protect-stream-availability.service';
 import { ProtectStreamAvailabilityStore } from './services/protect-stream-availability.store';
 import { ProtectStreamBridgeService } from './services/protect-stream-bridge.service';
@@ -89,6 +98,8 @@ import { ProtectSynchronizerService } from './services/protect-synchronizer.serv
 		TypeOrmModule.forFeature([ProtectDeviceEntity, ProtectChannelEntity, ProtectChannelPropertyEntity]),
 		DevicesModule,
 		ConfigModule,
+		// Reads the startup discovery switches from the environment.
+		NestConfigModule,
 		ExtensionsModule,
 		SwaggerModule,
 		// Provides the relay state (`Go2rtcService`) to the stream bridge.
@@ -120,6 +131,12 @@ import { ProtectSynchronizerService } from './services/protect-synchronizer.serv
 		ProtectDiscoveryProbeService,
 		{ provide: PROTECT_PROBE_TRANSPORT, useFactory: () => new NodeProtectProbeTransport() },
 		{ provide: PROTECT_DISCOVERY_ENVIRONMENT, useFactory: createNodeDiscoveryEnvironment },
+		ProtectStartupDiscoveryService,
+		{
+			provide: PROTECT_STARTUP_DISCOVERY_OPTIONS,
+			useFactory: createProtectStartupDiscoveryOptions,
+			inject: [NestConfigService],
+		},
 	],
 	controllers: [
 		ProtectStatusController,
