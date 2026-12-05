@@ -11,7 +11,7 @@ import ViewOnboarding from './view-onboarding.vue';
 
 enableAutoUnmount(afterEach);
 
-const { nextStep, prevStep, createAccount, completeOnboarding, reset, push, success } = vi.hoisted(() => ({
+const { nextStep, prevStep, createAccount, completeOnboarding, reset, push, success, commit } = vi.hoisted(() => ({
 	nextStep: vi.fn(),
 	prevStep: vi.fn(),
 	createAccount: vi.fn(),
@@ -19,12 +19,14 @@ const { nextStep, prevStep, createAccount, completeOnboarding, reset, push, succ
 	reset: vi.fn(),
 	push: vi.fn(),
 	success: vi.fn(),
+	commit: vi.fn(),
 }));
 
 // Read by the composable mock only when the view mounts
 const step = ref<number>(0);
 const loading = ref<boolean>(false);
 const created = ref<boolean>(false);
+const suggestionsLoading = ref<boolean>(false);
 const location = reactive<{ city: string; latitude: number | null; longitude: number | null }>({ city: '', latitude: null, longitude: null });
 
 vi.mock('vue-i18n', () => ({
@@ -70,7 +72,10 @@ vi.mock('../components/components', () => {
 		StepWelcome: stub('StepWelcome'),
 		StepAccount: stub('StepAccount'),
 		StepLocation: stub('StepLocation'),
-		StepIntegrations: stub('StepIntegrations'),
+		StepIntegrations: {
+			...stub('StepIntegrations'),
+			setup: (_props: unknown, { expose }: { expose: (exposed: Record<string, unknown>) => void }) => expose({ commit, suggestionsLoading }),
+		},
 		StepSpaces: stub('StepSpaces'),
 		StepComplete: stub('StepComplete'),
 	};
@@ -84,6 +89,7 @@ describe('ViewOnboarding', () => {
 		step.value = OnboardingStep.WELCOME;
 		loading.value = false;
 		created.value = false;
+		suggestionsLoading.value = false;
 		location.city = '';
 		location.latitude = null;
 		location.longitude = null;
@@ -155,5 +161,55 @@ describe('ViewOnboarding', () => {
 		expect(completeOnboarding).toHaveBeenCalledTimes(1);
 		expect(push).toHaveBeenCalledTimes(1);
 		expect(reset).toHaveBeenCalledTimes(1);
+	});
+
+	it('enables the pending integrations on Next and moves on only when they were enabled', async () => {
+		step.value = OnboardingStep.INTEGRATIONS;
+		const shell = render().findComponent(WizardShell);
+
+		commit.mockResolvedValueOnce(false);
+		shell.vm.$emit('next');
+		await flushPromises();
+
+		expect(commit).toHaveBeenCalledTimes(1);
+		expect(nextStep).not.toHaveBeenCalled();
+
+		commit.mockResolvedValueOnce(true);
+		shell.vm.$emit('next');
+		await flushPromises();
+
+		expect(commit).toHaveBeenCalledTimes(2);
+		expect(nextStep).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not apply the pending integrations on Skip', async () => {
+		step.value = OnboardingStep.INTEGRATIONS;
+		const shell = render().findComponent(WizardShell);
+
+		shell.vm.$emit('skip');
+		await flushPromises();
+
+		expect(commit).not.toHaveBeenCalled();
+		expect(nextStep).toHaveBeenCalledTimes(1);
+	});
+
+	it('holds Next, but not Skip, while the integration suggestions are loading', async () => {
+		step.value = OnboardingStep.INTEGRATIONS;
+		suggestionsLoading.value = true;
+		const shell = render().findComponent(WizardShell);
+		await flushPromises();
+
+		expect(shell.props('canContinue')).toBe(false);
+		expect(shell.props('busy')).toBe(false);
+		expect(shell.props('skippable')).toBe(true);
+
+		shell.vm.$emit('skip');
+
+		expect(nextStep).toHaveBeenCalledTimes(1);
+
+		suggestionsLoading.value = false;
+		await flushPromises();
+
+		expect(shell.props('canContinue')).toBe(true);
 	});
 });

@@ -304,5 +304,8 @@
 			"refresh": "Skanuj ponownie",
 			"openConfig": "Otwórz ustawienia"
 		}
+	},
+	"onboarding": {
+		"consoleFound": "Konsola UniFi Protect została znaleziona pod adresem {host}."
 	}
 }

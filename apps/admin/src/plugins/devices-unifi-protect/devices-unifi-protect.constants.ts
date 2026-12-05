@@ -20,6 +20,9 @@ export const MAX_PROTECT_POLL_INTERVAL_MS = 600_000;
 // Client-side request deadlines. A deadline expiring is not a failure of the backend operation.
 export const PROTECT_STATUS_DEADLINE_MS = 8_000;
 
+// The onboarding suggestion only peeks at the cached discovery, so it gives up quickly and suggests nothing.
+export const PROTECT_ONBOARDING_DISCOVERY_DEADLINE_MS = 3_000;
+
 export const PROTECT_PROBE_DEADLINE_MS = 15_000;
 
 export const PROTECT_TEST_CONNECTION_DEADLINE_MS = 20_000;
