@@ -70,7 +70,13 @@
 			"availability": "Dostępność"
 		},
 		"available": "Dostępny",
-		"unavailable": "Niedostępny"
+		"unavailable": "Niedostępny",
+		"names": {
+			"high": "Wysoka jakość",
+			"medium": "Średnia jakość",
+			"low": "Niska jakość",
+			"package": "Kamera paczek"
+		}
 	},
 	"section": {
 		"heading": "Kamera",

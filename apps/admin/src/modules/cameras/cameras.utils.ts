@@ -79,9 +79,21 @@ export const isModuleDisabledException = (error: unknown): boolean =>
 export const isLiveViewAvailable = (camera: ICamera | null | undefined): boolean =>
 	!!camera && camera.liveView && camera.profiles.some((profile) => profile.available);
 
-/** The readable name of a stream profile: its resolution when known, its id otherwise. */
-export const cameraProfileLabel = (profile: ICameraProfile): string =>
-	profile.width != null && profile.height != null ? `${profile.width}\u00d7${profile.height}` : profile.id;
+/** Stream profile ids the admin has a translated name for; any other id is shown as the provider sent it. */
+export const KNOWN_CAMERA_PROFILES = ['high', 'medium', 'low', 'package'] as const;
+
+type Translate = (key: string) => string;
+
+/** The translated name of a stream profile ("High quality"), or its id when the id is not a known one. */
+export const cameraProfileName = (profile: Pick<ICameraProfile, 'id'>, t: Translate): string =>
+	(KNOWN_CAMERA_PROFILES as readonly string[]).includes(profile.id) ? t(`camerasModule.profiles.names.${profile.id}`) : profile.id;
+
+/** The readable label of a stream profile: its translated name, followed by its resolution when known. */
+export const cameraProfileLabel = (profile: ICameraProfile, t: Translate): string => {
+	const name = cameraProfileName(profile, t);
+
+	return profile.width != null && profile.height != null ? `${name} \u00b7 ${profile.width}\u00d7${profile.height}` : name;
+};
 
 /**
  * `null` when the device or its connection status is unknown, so callers can tell "offline" from "no idea".

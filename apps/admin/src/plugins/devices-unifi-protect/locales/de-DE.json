@@ -264,6 +264,11 @@
 		"options": {
 			"streamEnabled": "Streams auf der Konsole aktivieren",
 			"streamUnchanged": "Aus: Streams, die auf der Konsole bereits aktiviert sind, bleiben unverändert.",
+			"space": "Raum",
+			"spaceNone": "Kein Raum",
+			"spaceKeep": "Aktuellen Raum beibehalten ({space})",
+			"spaceKeepNone": "Aktuellen Raum beibehalten (keiner)",
+			"spaceKeepUnknown": "Aktuellen Raum beibehalten",
 			"streamQuality": "Qualität"
 		},
 		"streamOutcomes": {
@@ -279,6 +284,7 @@
 		"failures": {
 			"unavailable": "Die Konsole ist nicht verbunden.",
 			"device_not_found": "Das Gerät ist nicht mehr auf der Konsole.",
+			"invalid_space": "Der gewählte Raum ist nicht verfügbar. Starten Sie den Assistenten neu, um einen anderen Raum zu wählen.",
 			"unsupported_mapping": "Das Gerät hat keine unterstützte Zuordnung.",
 			"not_ready": "Das zugeordnete Gerät besteht die Prüfung nicht.",
 			"persistence_failed": "Das Gerät konnte nicht gespeichert werden.",
@@ -287,6 +293,7 @@
 		},
 		"errors": {
 			"inventory": "Die UniFi-Protect-Geräte konnten nicht geladen werden.",
+			"roomsUnavailable": "Die Räume konnten nicht geladen werden. Die Geräte behalten ihren aktuellen Raum; scannen Sie erneut, um es noch einmal zu versuchen.",
 			"consoleUnavailable": "Die UniFi-Protect-Konsole ist nicht verbunden. Prüfen Sie die Plugin-Einstellungen.",
 			"timeout": "UniFi Protect hat nicht rechtzeitig geantwortet.",
 			"adoption": "Die ausgewählten Geräte konnten nicht übernommen werden.",

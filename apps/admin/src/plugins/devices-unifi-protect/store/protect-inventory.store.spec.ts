@@ -153,6 +153,20 @@ describe('useProtectInventory', () => {
 		});
 	});
 
+	it('sends space_id in the batch request only for items that carry one', async () => {
+		post.mockImplementation(answerBatch);
+
+		await useProtectInventory().adoptBatch([
+			{ deviceId: 'sen', modelKey: 'sensor' as never, spaceId: '0b1b7c52-3a1f-4a3c-9c58-0d2f2f1c7a11' },
+			{ deviceId: 'lig', modelKey: 'light' as never },
+		]);
+
+		expect(post.mock.calls[0][1].body.data.devices).toEqual([
+			{ device_id: 'sen', model_key: 'sensor', space_id: '0b1b7c52-3a1f-4a3c-9c58-0d2f2f1c7a11' },
+			{ device_id: 'lig', model_key: 'light' },
+		]);
+	});
+
 	it('sends the quality of an enabled stream', async () => {
 		post.mockImplementation(answerBatch);
 

@@ -32,6 +32,8 @@ export type IProtectAdoptionResult = z.infer<typeof ProtectAdoptionResultSchema>
 export interface IProtectAdoptItem {
 	deviceId: string;
 	modelKey: DevicesUnifiProtectPluginModelKey;
+	/** The room to put a new device in or move an adopted one to; omitted keeps the device's current space. */
+	spaceId?: string;
 	stream?: { enabled: false } | { enabled: true; quality: DevicesUnifiProtectPluginStreamQuality };
 }
 

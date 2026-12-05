@@ -67,6 +67,18 @@ describe('DeviceWizardRowOptions', () => {
 		]);
 	});
 
+	it('passes filterable to the select option control', () => {
+		expect(mountOptions({}).findComponent(ElSelect).props('filterable')).toBe(false);
+
+		const filterableRow: IWizardRow = {
+			...row,
+			options: [{ kind: 'select', key: 'spaceId', label: 'Space', default: 'keep', filterable: true, choices: [{ value: 'keep', label: 'Keep' }] }],
+		};
+		const wrapper = mount(DeviceWizardRowOptions, { props: { row: filterableRow, values: {}, layout: 'table' } });
+
+		expect(wrapper.findComponent(ElSelect).props('filterable')).toBe(true);
+	});
+
 	it('shows the select label in both the card and the table layout', () => {
 		expect(mountOptions({}, 'card').get('[data-test-id="wizard-row-option-streamQuality"]').text()).toContain('Quality');
 		expect(mountOptions({}, 'table').get('[data-test-id="wizard-row-option-streamQuality"]').text()).toContain('Quality');
