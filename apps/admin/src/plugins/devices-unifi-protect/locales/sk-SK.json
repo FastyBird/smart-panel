@@ -268,6 +268,7 @@
 			"spaceNone": "Bez miestnosti",
 			"spaceKeep": "Ponechať súčasnú miestnosť ({space})",
 			"spaceKeepNone": "Ponechať súčasnú miestnosť (žiadna)",
+			"spaceKeepUnknown": "Ponechať súčasnú miestnosť",
 			"streamQuality": "Kvalita"
 		},
 		"streamOutcomes": {

@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { orderBy } from 'natural-orderby';
@@ -21,6 +21,7 @@ import { startProtectDeadline } from '../store/protect.deadline';
 import type { IProtectAdoptItem, IProtectAdoptionResult, IProtectInventoryDevice } from '../store/protect.types';
 
 import {
+	type IProtectCurrentRoom,
 	type IProtectPreviewState,
 	type IProtectRoom,
 	buildProtectAdoptItem,
@@ -45,8 +46,9 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	const previewsReady = ref(false);
 	const loadFailed = ref(false);
 	const loadError = ref<unknown>(null);
-	// A failed spaces fetch only removes the rooms from the selects; the rest of the wizard keeps working.
-	const spacesUnavailable = ref(false);
+	// Rooms are offered only once this session's own lookup has succeeded: a cached list can be stale, and choices offered while the
+	// lookup runs could vanish after one was picked. A failed lookup leaves keep-only selects; the rest of the wizard keeps working.
+	const roomsLoaded = ref(false);
 	const previewStates = ref<Record<string, IProtectPreviewState>>({});
 	const results = ref<IWizardResult[]>([]);
 	const sessionGeneration = ref(0);
@@ -66,7 +68,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			['asc', 'asc']
 		);
 
-		const rooms: IProtectRoom[] = spacesUnavailable.value
+		const rooms: IProtectRoom[] = !roomsLoaded.value
 			? []
 			: spacesStore
 					.findAll()
@@ -76,7 +78,12 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		return ordered.map((device) => {
 			const panelDevice = device.adoptedDeviceId ? devicesStore.findById(device.adoptedDeviceId) : null;
 			const currentSpace = panelDevice?.roomId ? spacesStore.findById(panelDevice.roomId) : null;
-			const currentRoom = currentSpace ? { id: currentSpace.id, name: currentSpace.name } : null;
+			// A room whose name is not loaded is still a room: the keep label must not call it absent.
+			const currentRoom: IProtectCurrentRoom = currentSpace
+				? { id: currentSpace.id, name: currentSpace.name }
+				: panelDevice?.roomId
+					? 'unresolved'
+					: null;
 
 			// A hidden device's placement is locked, so it is offered no rooms to move to.
 			const offeredRooms = panelDevice?.hidden === true ? [] : rooms;
@@ -140,6 +147,40 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		return states;
 	};
 
+	/** Resolves once no spaces fetch is running, or when the signal aborts. */
+	const whenSpacesIdle = (signal: AbortSignal): Promise<void> =>
+		new Promise((resolve) => {
+			if (!spacesStore.fetching() || signal.aborted) {
+				resolve();
+
+				return;
+			}
+
+			const done = (): void => {
+				stop();
+				signal.removeEventListener('abort', done);
+				resolve();
+			};
+			const stop = watch(
+				() => spacesStore.fetching(),
+				(busy) => {
+					if (!busy) done();
+				}
+			);
+
+			signal.addEventListener('abort', done, { once: true });
+		});
+
+	/** A fresh read of the spaces. The store answers from its cache while another fetch runs, so that one is waited out first. */
+	const fetchSpaces = async (signal: AbortSignal): Promise<void> => {
+		while (spacesStore.fetching()) {
+			await whenSpacesIdle(signal);
+			signal.throwIfAborted();
+		}
+
+		await spacesStore.fetch();
+	};
+
 	/** Never rejects. A failure or an expired deadline warns once and leaves keep-only choices; an abort stops quietly. */
 	async function loadSpaces(loadSignal: AbortSignal): Promise<void> {
 		// The lookup outlives the load that started it, so dispose and a newer lookup abort it through its own controller.
@@ -149,21 +190,22 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		spacesController = controller;
 		loadSignal.addEventListener('abort', () => controller.abort(), { once: true });
 
+		roomsLoaded.value = false;
+
 		const deadline = startProtectDeadline(PROTECT_SPACES_DEADLINE_MS, signal);
 
 		try {
 			await Promise.race([
-				spacesStore.fetch(),
+				fetchSpaces(deadline.signal),
 				new Promise<never>((_resolve, reject) => deadline.signal.addEventListener('abort', () => reject(deadline.signal.reason), { once: true })),
 			]);
 
 			if (signal.aborted) return;
 
-			spacesUnavailable.value = false;
+			roomsLoaded.value = true;
 		} catch {
 			if (signal.aborted) return;
 
-			spacesUnavailable.value = true;
 			flashMessage.warning(t(`${NS}wizard.errors.roomsUnavailable`));
 		} finally {
 			deadline.clear();

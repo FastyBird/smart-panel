@@ -218,6 +218,7 @@ describe('protect space option', () => {
 			label: `${P}wizard.options.spaceKeep:${JSON.stringify({ space: 'Kitchen' })}`,
 		});
 		expect(protectSpaceOption(t, rooms, true, null).choices[0]).toEqual({ value: 'keep', label: `${P}wizard.options.spaceKeepNone` });
+		expect(protectSpaceOption(t, rooms, true, 'unresolved').choices[0]).toEqual({ value: 'keep', label: `${P}wizard.options.spaceKeepUnknown` });
 	});
 
 	it('lists the given rooms after the keep choice and defaults to the keep choice', () => {

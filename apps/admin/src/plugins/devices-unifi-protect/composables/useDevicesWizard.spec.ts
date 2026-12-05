@@ -1,3 +1,5 @@
+import { ref } from 'vue';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PROTECT_PREVIEW_CONCURRENCY, PROTECT_SPACES_DEADLINE_MS } from '../devices-unifi-protect.constants';
@@ -21,7 +23,8 @@ const inventory = {
 	adoptBatch: vi.fn(),
 };
 const devicesStore = { findById: vi.fn(), fetch: vi.fn() };
-const spacesStore = { findAll: vi.fn(), findById: vi.fn(), fetch: vi.fn() };
+const spacesBusy = ref(false);
+const spacesStore = { findAll: vi.fn(), findById: vi.fn(), fetch: vi.fn(), fetching: vi.fn(() => spacesBusy.value) };
 const stores: unknown[] = [];
 
 vi.mock('vue-i18n', () => ({
@@ -85,6 +88,12 @@ const setInventory = (devices: IProtectInventoryDevice[]) => {
 	inventory.fetch.mockResolvedValue(devices);
 };
 
+const spaceChoices = (adapter: ReturnType<typeof useDevicesWizard>): string[] => {
+	const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
+
+	return space?.kind === 'select' ? space.choices.map((choice) => String(choice.value)) : [];
+};
+
 const selectionOf = (ids: string[]) => ids.map((key) => ({ key, name: `Device ${key}`, category: 'camera' as never }));
 
 describe('Protect useDevicesWizard', () => {
@@ -94,6 +103,7 @@ describe('Protect useDevicesWizard', () => {
 		spacesStore.findAll.mockReturnValue([]);
 		spacesStore.findById.mockReturnValue(null);
 		spacesStore.fetch.mockResolvedValue([]);
+		spacesBusy.value = false;
 		inventory.adoptionResults = [];
 		inventory.previews = {};
 		setInventory([device('a')]);
@@ -309,6 +319,64 @@ describe('Protect useDevicesWizard', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	it('offers no cached rooms until the room lookup lands', async () => {
+		spacesStore.findAll.mockReturnValue([{ id: 'r1', name: 'Kitchen', type: 'room' }]);
+		let land: (value: unknown[]) => void = () => undefined;
+		spacesStore.fetch.mockReturnValue(new Promise((resolve) => (land = resolve)));
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		expect(spaceChoices(adapter)).toEqual(['keep']);
+
+		land([]);
+		await vi.waitFor(() => expect(spaceChoices(adapter)).toEqual(['keep', 'r1']));
+	});
+
+	it('waits out a spaces fetch already running and then makes its own request', async () => {
+		spacesStore.findAll.mockReturnValue([{ id: 'r1', name: 'Kitchen', type: 'room' }]);
+		spacesBusy.value = true;
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		expect(spacesStore.fetch).not.toHaveBeenCalled();
+		expect(spaceChoices(adapter)).toEqual(['keep']);
+
+		spacesBusy.value = false;
+		await vi.waitFor(() => expect(spaceChoices(adapter)).toEqual(['keep', 'r1']));
+		expect(spacesStore.fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('warns when a spaces fetch already running outlasts the deadline', async () => {
+		vi.useFakeTimers();
+		try {
+			spacesBusy.value = true;
+
+			const adapter = useDevicesWizard();
+			await adapter.start();
+			await vi.advanceTimersByTimeAsync(PROTECT_SPACES_DEADLINE_MS);
+
+			expect(flashMessage.warning).toHaveBeenCalledWith(`${P}wizard.errors.roomsUnavailable`);
+			expect(spacesStore.fetch).not.toHaveBeenCalled();
+			expect(spaceChoices(adapter)).toEqual(['keep']);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('does not call an unresolved current room absent', async () => {
+		setInventory([device('a', { adopted: true, adoptedDeviceId: 'p1' })]);
+		devicesStore.findById.mockReturnValue({ name: 'Panel cam', roomId: 'r1' });
+		spacesStore.fetch.mockRejectedValue(new Error('spaces down'));
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
+		expect(space?.kind === 'select' && space.choices[0]?.label).toBe(`${P}wizard.options.spaceKeepUnknown`);
 	});
 
 	it('offers a hidden adopted device only the keep choice', async () => {

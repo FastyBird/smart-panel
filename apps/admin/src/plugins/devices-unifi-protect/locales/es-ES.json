@@ -268,6 +268,7 @@
 			"spaceNone": "Sin habitación",
 			"spaceKeep": "Mantener la habitación actual ({space})",
 			"spaceKeepNone": "Mantener la habitación actual (ninguna)",
+			"spaceKeepUnknown": "Mantener la habitación actual",
 			"streamQuality": "Calidad"
 		},
 		"streamOutcomes": {

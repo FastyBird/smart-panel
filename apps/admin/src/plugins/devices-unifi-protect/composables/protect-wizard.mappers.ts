@@ -78,17 +78,22 @@ export interface IProtectRoom {
 	name: string;
 }
 
+/** An adopted device's room: the room when known, null when it has none, 'unresolved' when it has one whose name is not loaded. */
+export type IProtectCurrentRoom = IProtectRoom | null | 'unresolved';
+
 export const protectSpaceOption = (
 	t: ComposerTranslation,
 	rooms: IProtectRoom[],
 	adopted: boolean,
-	currentRoom: IProtectRoom | null
+	currentRoom: IProtectCurrentRoom
 ): IWizardSelectOption => {
 	const keepLabel = !adopted
 		? t(`${NS}wizard.options.spaceNone`)
-		: currentRoom !== null
-			? t(`${NS}wizard.options.spaceKeep`, { space: currentRoom.name })
-			: t(`${NS}wizard.options.spaceKeepNone`);
+		: currentRoom === 'unresolved'
+			? t(`${NS}wizard.options.spaceKeepUnknown`)
+			: currentRoom !== null
+				? t(`${NS}wizard.options.spaceKeep`, { space: currentRoom.name })
+				: t(`${NS}wizard.options.spaceKeepNone`);
 
 	return {
 		kind: 'select',
@@ -171,7 +176,7 @@ export const buildProtectRow = (
 	state: IProtectPreviewState,
 	panelName: string | null,
 	rooms: IProtectRoom[],
-	currentRoom: IProtectRoom | null
+	currentRoom: IProtectCurrentRoom
 ): IWizardRow => {
 	const preview = previewOf(state);
 	const { status, statusLabelKey, adoptable } = protectRowStatus(device, state);
