@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Icon } from '@iconify/vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
+import { isApiRequestTimeout } from '../../../common';
 import {
 	DevicesModuleDevicesHiddenFilter,
 	DevicesUnifiProtectPluginDiscoveryStatus,
@@ -41,6 +42,7 @@ const mockExtensionsStore = {
 	data: {} as Record<string, IExtension>,
 	fetch: vi.fn().mockResolvedValue(undefined),
 	update: vi.fn().mockResolvedValue(undefined),
+	get: vi.fn().mockResolvedValue(undefined),
 };
 
 const mockDevicesStore = {
@@ -137,6 +139,7 @@ describe('StepIntegrations.vue', () => {
 		mockDevicesStore.fetch.mockResolvedValue([]);
 		mockExtensionsStore.fetch.mockResolvedValue(undefined);
 		mockExtensionsStore.update.mockResolvedValue(undefined);
+		mockExtensionsStore.get.mockResolvedValue(undefined);
 		mockConfigPluginsStore.get.mockResolvedValue(null);
 		mockRemove.mockResolvedValue(true);
 	});
@@ -390,7 +393,7 @@ describe('StepIntegrations.vue', () => {
 
 			expect(result).toBe(true);
 			expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
-			expect(mockExtensionsStore.update).toHaveBeenCalledWith({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, data: { enabled: true } });
+			expect(mockExtensionsStore.update.mock.lastCall?.[0]).toEqual({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, data: { enabled: true } });
 			expect(flashError).not.toHaveBeenCalled();
 		});
 
@@ -584,7 +587,7 @@ describe('StepIntegrations.vue', () => {
 
 			expect(await committing).toBe(true);
 			expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
-			expect(mockExtensionsStore.update).toHaveBeenCalledWith({ type: enabling, data: { enabled: true } });
+			expect(mockExtensionsStore.update.mock.lastCall?.[0]).toEqual({ type: enabling, data: { enabled: true } });
 			expect(flashError).not.toHaveBeenCalled();
 		});
 
@@ -867,7 +870,7 @@ describe('StepIntegrations.vue', () => {
 					wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:modelValue', false);
 					await flushPromises();
 
-					expect(mockExtensionsStore.update).toHaveBeenLastCalledWith({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, data: { enabled: false } });
+					expect(mockExtensionsStore.update.mock.lastCall?.[0]).toEqual({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, data: { enabled: false } });
 				} finally {
 					vi.useRealTimers();
 				}
@@ -895,6 +898,174 @@ describe('StepIntegrations.vue', () => {
 				} finally {
 					vi.useRealTimers();
 				}
+			});
+		});
+
+		describe('cancelling an enable', () => {
+			const commitOf = (wrapper: Awaited<ReturnType<typeof mountSuggested>>) =>
+				(wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit();
+
+			// The update honours its signal, like the real client does
+			const updateHonouringSignal = () =>
+				mockExtensionsStore.update.mockImplementation(
+					(_payload: unknown, options?: { signal?: AbortSignal }) =>
+						new Promise((_resolve, reject) => {
+							options?.signal?.addEventListener('abort', () => reject(options.signal?.reason));
+						})
+				);
+
+			const lastSignal = (): AbortSignal => mockExtensionsStore.update.mock.lastCall?.[1]?.signal;
+
+			it('passes a signal to every enable', async () => {
+				registryWith(vi.fn().mockResolvedValue(REASON));
+				mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
+					mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
+				});
+
+				const wrapper = await mountSuggested();
+				await commitOf(wrapper);
+
+				expect(mockExtensionsStore.update).toHaveBeenCalledWith(
+					{ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, data: { enabled: true } },
+					expect.objectContaining({ signal: expect.any(AbortSignal) })
+				);
+			});
+
+			describe('at the deadline', () => {
+				const runToDeadline = async (afterAbort?: () => void) => {
+					registryWith(vi.fn().mockResolvedValue(REASON));
+					updateHonouringSignal();
+					afterAbort?.();
+
+					const wrapper = await mountSuggested();
+					const first = commitOf(wrapper);
+					const configReads = mockConfigPluginsStore.get.mock.calls.length;
+
+					await vi.advanceTimersByTimeAsync(ONBOARDING_ENABLE_DEADLINE_MS);
+
+					return { wrapper, first, configReads };
+				};
+
+				beforeEach(() => {
+					vi.useFakeTimers();
+				});
+
+				afterEach(() => {
+					vi.useRealTimers();
+				});
+
+				it('aborts the enable with ApiRequestTimeoutError and re-reads the plugin', async () => {
+					const { first } = await runToDeadline();
+
+					expect(await first).toBe(false);
+					expect(flashError).toHaveBeenCalledTimes(1);
+					expect(flashError).toHaveBeenCalledWith('onboardingModule.integrations.enableFailed');
+					expect(lastSignal().aborted).toBe(true);
+					expect(isApiRequestTimeout(lastSignal().reason)).toBe(true);
+					expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
+					expect(mockExtensionsStore.get).toHaveBeenCalledWith({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME });
+				});
+
+				it('drops the suggestion and starts discovery when the re-read shows the plugin enabled', async () => {
+					mockExtensionsStore.get.mockImplementation(async ({ type }: { type: string }) => {
+						mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
+					});
+
+					const { wrapper, first, configReads } = await runToDeadline();
+					await first;
+					await flushPromises();
+
+					expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
+					// The configuration is read as after a success
+					expect(mockConfigPluginsStore.get.mock.calls.length).toBeGreaterThan(configReads);
+				});
+
+				it('keeps the row ticked, and no longer loading, when the re-read shows it still disabled', async () => {
+					const { wrapper, first } = await runToDeadline();
+					await first;
+					await flushPromises();
+
+					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(true);
+					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
+
+					const second = commitOf(wrapper);
+					await vi.advanceTimersByTimeAsync(ONBOARDING_ENABLE_DEADLINE_MS);
+					await second;
+
+					expect(mockExtensionsStore.update).toHaveBeenCalledTimes(2);
+				});
+
+				it('keeps the row loading until the re-read settles', async () => {
+					const reread = deferred();
+					mockExtensionsStore.get.mockReturnValue(reread.promise);
+
+					const { wrapper, first } = await runToDeadline();
+					await first;
+					await flushPromises();
+
+					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(true);
+
+					expect(await commitOf(wrapper)).toBe(false);
+					expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
+
+					reread.resolve(undefined);
+					await flushPromises();
+
+					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
+				});
+			});
+
+			it('aborts a running enable when the step is unmounted and re-reads the plugin without starting anything', async () => {
+				registryWith(vi.fn().mockResolvedValue(REASON));
+				updateHonouringSignal();
+				mockExtensionsStore.get.mockImplementation(async ({ type }: { type: string }) => {
+					mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
+				});
+
+				const wrapper = await mountSuggested();
+				const committing = commitOf(wrapper);
+
+				await flushPromises();
+				expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
+
+				const configReads = mockConfigPluginsStore.get.mock.calls.length;
+				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
+				const signal = lastSignal();
+
+				wrapper.unmount();
+
+				expect(signal.aborted).toBe(true);
+
+				await committing;
+				await flushPromises();
+
+				expect(mockExtensionsStore.get).toHaveBeenCalledWith({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME });
+				expect(flashError).not.toHaveBeenCalled();
+				expect(mockConfigPluginsStore.get).toHaveBeenCalledTimes(configReads);
+				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
+			});
+
+			it('aborts a manual toggle when the step is unmounted', async () => {
+				updateHonouringSignal();
+				mockExtensionsStore.data = {
+					[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]: buildExtension({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, name: 'UniFi Protect', enabled: false }),
+				};
+
+				const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
+				await flushPromises();
+
+				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', true);
+				await flushPromises();
+
+				const signal = lastSignal();
+				expect(signal.aborted).toBe(false);
+
+				wrapper.unmount();
+				await flushPromises();
+
+				expect(signal.aborted).toBe(true);
+				expect(mockExtensionsStore.get).toHaveBeenCalledWith({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME });
 			});
 		});
 
@@ -1171,7 +1342,7 @@ describe('StepIntegrations.vue', () => {
 		await toggle.vm.$emit('update:model-value', false);
 		await flushPromises();
 
-		expect(mockExtensionsStore.update).toHaveBeenCalledWith({ type: VIRTUAL_PLUGIN_TYPE, data: { enabled: false } });
+		expect(mockExtensionsStore.update.mock.lastCall?.[0]).toEqual({ type: VIRTUAL_PLUGIN_TYPE, data: { enabled: false } });
 		expect(mockRemove).not.toHaveBeenCalled();
 	});
 

@@ -245,7 +245,7 @@ import { ElAlert, ElButton, ElIcon, ElScrollbar, ElSwitch, vLoading } from 'elem
 
 import { Icon } from '@iconify/vue';
 
-import { type IPluginOnboardingSuggestion, injectStoresManager, useFlashMessage } from '../../../common';
+import { ApiRequestTimeoutError, type IPluginOnboardingSuggestion, combineAbortSignals, injectStoresManager, useFlashMessage } from '../../../common';
 import { usePlugins } from '../../../modules/config/composables/usePlugins';
 import { CONFIG_MODULE_PLUGIN_TYPE } from '../../../modules/config/config.constants';
 import { ConfigApiException } from '../../../modules/config/config.exceptions';
@@ -332,6 +332,9 @@ const suggestions = reactive<Record<string, IPluginOnboardingSuggestion>>({});
 const interactions: Record<string, number> = {};
 
 let mounted = true;
+
+// Aborted when the step unmounts (Skip and leaving the step take the same path), so no enable outlives it
+const stepAbort = new AbortController();
 
 // Set while commit() runs, so a late suggestion cannot add a row it would then report as a failed enable.
 let committing = false;
@@ -588,43 +591,55 @@ const onSwitch = async (type: string, enabled: boolean): Promise<void> => {
 	await onToggle(type, enabled);
 };
 
-const onToggle = async (type: string, enabled: boolean): Promise<void> => {
+// What follows a toggle that took effect, whether the request answered or a re-read showed it applied
+const afterToggle = async (type: string, enabled: boolean): Promise<void> => {
+	if (enabled) {
+		// The step may have unmounted while the request ran; its cleanup already ran, so start nothing new.
+		if (!mounted) return;
+
+		await checkPluginConfig(type);
+
+		if (!mounted) return;
+
+		if (!requiresConfiguration(type) || isConfigured(type)) startDiscovery(type);
+	} else {
+		// Clean up state when disabled. Reset generation so any in-flight
+		// discovery from the previous enable cycle discards its results.
+		discoveryGeneration[type] = 0;
+		discoveringPlugins.delete(type);
+		discoveredPlugins.delete(type);
+		configuredPlugins.delete(type);
+
+		// Clear the countdown timer for this plugin
+		if (discoveryTimers[type]) {
+			clearInterval(discoveryTimers[type]!);
+			discoveryTimers[type] = null;
+		}
+
+		discoveryRemaining[type] = 0;
+
+		// Remove discovered devices belonging to this plugin
+		await removePluginDevices(type);
+	}
+};
+
+const onToggle = async (type: string, enabled: boolean, signal: AbortSignal = stepAbort.signal): Promise<void> => {
 	togglingPlugins.add(type);
 
 	try {
-		await extensionsStore.update({
-			type,
-			data: { enabled },
-		});
+		try {
+			await extensionsStore.update({ type, data: { enabled } }, { signal });
+		} catch (error: unknown) {
+			if (!signal.aborted) throw error;
 
-		if (enabled) {
-			// The step may have unmounted while the request ran; its cleanup already ran, so start nothing new.
-			if (!mounted) return;
+			// The backend may still have applied the change, so read the plugin again. This is not tied to the step's
+			// signal: the shared store has to end up right even after the step is gone.
+			await extensionsStore.get({ type }).catch(() => undefined);
 
-			await checkPluginConfig(type);
-
-			if (!mounted) return;
-
-			if (!requiresConfiguration(type) || isConfigured(type)) startDiscovery(type);
-		} else {
-			// Clean up state when disabled. Reset generation so any in-flight
-			// discovery from the previous enable cycle discards its results.
-			discoveryGeneration[type] = 0;
-			discoveringPlugins.delete(type);
-			discoveredPlugins.delete(type);
-			configuredPlugins.delete(type);
-
-			// Clear the countdown timer for this plugin
-			if (discoveryTimers[type]) {
-				clearInterval(discoveryTimers[type]!);
-				discoveryTimers[type] = null;
-			}
-
-			discoveryRemaining[type] = 0;
-
-			// Remove discovered devices belonging to this plugin
-			await removePluginDevices(type);
+			if (!mounted || extensionsStore.data[type]?.enabled !== enabled) return;
 		}
+
+		await afterToggle(type, enabled);
 	} catch {
 		// Store handles errors internally
 	} finally {
@@ -768,7 +783,9 @@ const commit = async (): Promise<boolean> => {
 			// An earlier enable of this row is still running; it is not done, and a second request would only race it
 			if (togglingPlugins.has(type)) continue;
 
-			const enable = onToggle(type, true).then((): 'done' => {
+			const deadline = new AbortController();
+
+			const enable = onToggle(type, true, combineAbortSignals(stepAbort.signal, deadline.signal)).then((): 'done' => {
 				// Also after a timeout: a late success leaves an enabled plugin, not a pending suggestion, so its switch disables it
 				if (extensionsStore.data[type]?.enabled) delete suggestions[type];
 
@@ -778,7 +795,10 @@ const commit = async (): Promise<boolean> => {
 			const outcome = await Promise.race([
 				enable,
 				new Promise<'timeout'>((resolve) => {
-					timer = setTimeout(() => resolve('timeout'), ONBOARDING_ENABLE_DEADLINE_MS);
+					timer = setTimeout(() => {
+						deadline.abort(new ApiRequestTimeoutError(ONBOARDING_ENABLE_DEADLINE_MS));
+						resolve('timeout');
+					}, ONBOARDING_ENABLE_DEADLINE_MS);
 				}),
 			]);
 
@@ -852,6 +872,8 @@ onBeforeMount(async () => {
 
 onBeforeUnmount(() => {
 	mounted = false;
+
+	stepAbort.abort();
 
 	releaseListHold();
 
