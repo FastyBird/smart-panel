@@ -2,6 +2,35 @@
 @use 'element-plus/theme-chalk/src/mixins/var' as *;
 
 @include b(app-layout-default) {
+	// Off screen until it takes the focus, then a pill over the top-left corner (spec section 6)
+	@include e(skip-link) {
+		position: fixed;
+		top: 8px;
+		left: 8px;
+		z-index: 3000;
+		padding: 8px 16px;
+		border-radius: var(--el-border-radius-base);
+		background: var(--el-bg-color-overlay);
+		box-shadow: var(--fb-shadow-overlay);
+		color: var(--fb-primary-text);
+		font-weight: 500;
+		text-decoration: none;
+		transform: translateY(calc(-100% - 16px));
+
+		&:focus-visible,
+		&:focus {
+			transform: none;
+			outline: var(--fb-focus-ring-width) solid var(--fb-focus-ring-color);
+			outline-offset: var(--fb-focus-ring-offset);
+		}
+	}
+
+	// The skip link's target: it takes the focus without drawing a ring around the whole page
+	.el-main:focus:not(:focus-visible),
+	.el-main[tabindex='-1']:focus {
+		outline: none;
+	}
+
 	@include e(aside) {
 		@include set-css-var-value(('aside', 'width'), '220px');
 

@@ -209,7 +209,7 @@ Every screen is one of ten templates; a new module picks one and fills its slots
 Page padding is 12 px on phone, 16 px from tablet portrait, 24 px from desktop (`page-pad`); card gap 16 px. Long
 lists keep pagination; only chronological feeds (notifications, run history, chat) use "Load more".
 
-## 6. Screen sizes and touch
+## 6. Screen sizes, touch and keyboard
 
 The main target is a large desktop monitor; tablets come second (people configure the house while walking around
 it); phones are for checking and quick fixes. Five size classes are the only widths any layout rule may use. The
@@ -242,6 +242,27 @@ design rule refers to 768, 992 or 1200.
 - **Automation editor** is editable on tablets. Landscape narrows the palette to 208 px and keeps the inspector at
   340 px. Portrait hides the palette behind an "Add block" button (bottom sheet) and opens the inspector as a
   drawer over the canvas. Drag and drop uses a 400 ms long press on touch.
+- **Keyboard.** Every screen works without a pointer.
+  - *Skip link.* The first Tab stop on every page of the app layout is "Skip to main content"
+    (`application.a11y.skipToContent`). It sits off screen until it has the focus, then shows as a pill in the
+    top-left corner, and moves the focus to `main#main-content`, so the next Tab is the page's first control.
+  - *Focus ring.* Every control shows the same ring on keyboard focus: `--fb-focus-ring-width` (2 px) solid
+    `--fb-focus-ring-color` (the primary token), offset `--fb-focus-ring-offset` (1 px). Element Plus draws it on
+    buttons, links and switches; `base.scss` adds it to checkboxes, radios, inputs, textareas and selects. Text
+    fields show it after a click as well, as browsers treat them. Custom controls use the same tokens on
+    `:focus-visible`, never `outline: none` without a replacement.
+  - *Drawers and dialogs.* Opening one moves the focus inside, Tab stays inside, Escape closes it and the focus goes
+    back to the control that opened it. `el-drawer` and `el-dialog` trap and restore the focus;
+    `edit-drawer-layout` puts the focus on the form's first field rather than on the drawer's bar, and gives the
+    docked form on wide screens (no trap, as the list beside it stays usable) Escape and the focus return.
+    Element Plus selects swallow Escape even with their list closed, so an app-wide relay
+    (`common/utils/escape-relay.utils.ts`) passes it on to the drawer or dialog; a field with an open popup or a
+    typed filter keeps its Escape.
+  - *Scroll regions.* A region that scrolls with nothing focusable inside is a Tab stop of its own, with
+    `role="region"` and a name, so arrow keys scroll it. The app watches `main`, table bodies and scrollbars in
+    `main` and drawers (`common/utils/scroll-region.utils.ts`) and adds the Tab stop only while it is needed; a list
+    with no controls of its own, such as the Overview logs, sets `role="region"`, `aria-label` and
+    `data-scroll-region`, and the watcher gives it the Tab stop while it overflows.
 
 ## 7. Plugin slot contract
 

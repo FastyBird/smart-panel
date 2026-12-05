@@ -30,10 +30,11 @@ vi.mock('../composables/useSizeClass', () => ({
 const i18n = createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } });
 const router = createRouter({ history: createWebHistory(), routes: [{ path: '/', component: { template: '<div />' } }] });
 
-const render = (props: EditDrawerLayoutProps) =>
+const render = (props: EditDrawerLayoutProps, form = '<div data-test-id="form" />') =>
 	mount(EditDrawerLayout, {
 		props,
-		slots: { default: '<div data-test-id="list" />', form: '<div data-test-id="form" />' },
+		slots: { default: '<div data-test-id="list" />', form },
+		attachTo: document.body,
 		global: {
 			plugins: [i18n, router],
 			stubs: {
@@ -181,5 +182,100 @@ describe('EditDrawerLayout.vue', () => {
 
 		expect(mounts).toBe(1);
 		expect((wrapper.find('[data-test-id="name"]').element as HTMLInputElement).value).toBe('Kitchen lamp');
+	});
+	describe('keyboard focus', () => {
+		const FORM = '<div data-test-id="form"><input data-test-id="first" /><button data-test-id="save">Save</button></div>';
+
+		// The form takes the focus a frame or two after it opens
+		const frames = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 100));
+
+		it.each<SizeClass>(['dt', 'wd'])('puts the focus on the first field when the form opens (%s)', async (size) => {
+			sizeClass.value = size;
+
+			const wrapper = render({ open: true }, FORM);
+
+			await frames();
+
+			expect(document.activeElement).toBe(wrapper.find('[data-test-id="first"]').element);
+
+			wrapper.unmount();
+		});
+
+		it('hands Escape in the docked form to the unsaved-changes guard', async () => {
+			sizeClass.value = 'wd';
+
+			const beforeClose = vi.fn();
+			const wrapper = render({ open: true, beforeClose }, FORM);
+
+			await wrapper.find('[data-test-id="first"]').trigger('keydown', { key: 'Escape' });
+
+			expect(beforeClose).toHaveBeenCalledTimes(1);
+
+			wrapper.unmount();
+		});
+
+		it('closes the docked form on Escape without a guard', async () => {
+			sizeClass.value = 'wd';
+
+			const wrapper = render({ open: true }, FORM);
+
+			await wrapper.find('[data-test-id="first"]').trigger('keydown', { key: 'Escape' });
+
+			expect(wrapper.emitted('close')).toHaveLength(1);
+
+			wrapper.unmount();
+		});
+
+		it('leaves Escape to a dialog opened inside the docked form', async () => {
+			sizeClass.value = 'wd';
+
+			const beforeClose = vi.fn();
+			const wrapper = render(
+				{ open: true, beforeClose },
+				'<div><input data-test-id="first" /><div role="dialog" aria-modal="true"><button data-test-id="dialog-ok">OK</button></div></div>'
+			);
+
+			await wrapper.find('[data-test-id="dialog-ok"]').trigger('keydown', { key: 'Escape' });
+
+			expect(beforeClose).not.toHaveBeenCalled();
+			expect(wrapper.emitted('close')).toBeUndefined();
+
+			wrapper.unmount();
+		});
+
+		it('leaves Escape to a field with an open popup', async () => {
+			sizeClass.value = 'wd';
+
+			const wrapper = render({ open: true }, '<div><input data-test-id="first" aria-expanded="true" /></div>');
+
+			await wrapper.find('[data-test-id="first"]').trigger('keydown', { key: 'Escape' });
+
+			expect(wrapper.emitted('close')).toBeUndefined();
+
+			wrapper.unmount();
+		});
+
+		it('gives the focus back to the opener when the docked form closes', async () => {
+			sizeClass.value = 'wd';
+
+			const opener = document.createElement('button');
+			document.body.appendChild(opener);
+			opener.focus();
+
+			const wrapper = render({ open: false }, FORM);
+
+			await wrapper.setProps({ open: true });
+			await frames();
+
+			expect(document.activeElement).toBe(wrapper.find('[data-test-id="first"]').element);
+
+			await wrapper.setProps({ open: false });
+			await frames();
+
+			expect(document.activeElement).toBe(opener);
+
+			wrapper.unmount();
+			opener.remove();
+		});
 	});
 });

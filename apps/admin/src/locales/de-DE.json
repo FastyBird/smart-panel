@@ -72,6 +72,11 @@
 			"back": "Zurück",
 			"close": "Schließen"
 		},
+		"a11y": {
+			"skipToContent": "Zum Hauptinhalt springen",
+			"scrollableTable": "Scrollbare Tabelle",
+			"scrollableRegion": "Scrollbarer Inhalt"
+		},
 		"testConnection": {
 			"button": "Verbindung testen",
 			"running": "Wird getestet…",
