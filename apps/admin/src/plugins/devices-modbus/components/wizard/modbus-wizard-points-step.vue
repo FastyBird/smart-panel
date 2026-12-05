@@ -345,7 +345,7 @@
 				<template #default="{ row }">
 					<span
 						v-if="live.results.value[row.key]?.error"
-						class="text-[var(--el-color-danger)]"
+						class="text-danger"
 					>
 						{{ t(explainProbeError(live.results.value[row.key].error!)) }}
 					</span>
