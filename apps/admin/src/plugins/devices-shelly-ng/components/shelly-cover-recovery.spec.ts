@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises, mount } from '@vue/test-utils';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import { backendKey } from '../../../common/services/backend';
 
 import ShellyCoverRecoverySection from './shelly-cover-recovery-section.vue';
@@ -218,6 +219,21 @@ describe('explicit operator cover ordering recovery', () => {
 		await flushPromises();
 		expect(wrapper.text()).not.toContain('token');
 		expect(client.POST).not.toHaveBeenCalled();
+	});
+	it('shows only the translated timeout message when the context read or the recovery times out', async () => {
+		client.GET.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		const wrapper = setup();
+		await load(wrapper);
+		expect(wrapper.text()).toContain('application.messages.requestTimedOut');
+		expect(wrapper.text()).not.toContain('The request timed out.');
+
+		await load(wrapper);
+		await acknowledge(wrapper);
+		client.POST.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		await button(wrapper, 'recovery-submit').trigger('click');
+		await flushPromises();
+		expect(wrapper.text()).toContain('application.messages.requestTimedOut');
+		expect(wrapper.text()).not.toContain('The request timed out.');
 	});
 	it('offers the explicit maintenance action from a canonical physical cover detail without guessing other channel categories', async () => {
 		const wrapper = mount(ShellyCoverRecoverySection, {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import { DevicesHomeyPluginAdoptionStatus, DevicesHomeyPluginSupportState, DevicesModuleDeviceCategory } from '../../../openapi.constants';
 import { MAX_HOMEY_CONCURRENT_PREVIEWS, MAX_HOMEY_DEVICE_NAME_LENGTH } from '../devices-homey.constants';
 import type { IHomeyAdoptSelection, IHomeyAdoptionResult, IHomeyInventoryDevice } from '../store/homey.types';
@@ -578,5 +579,24 @@ describe('Homey useDevicesWizard', () => {
 
 		await expect(adapter.adopt([{ key: 'homey-light', name: 'Desk light', category: DevicesModuleDeviceCategory.lighting }])).rejects.toBe(failure);
 		expect(flashMessage.error).toHaveBeenCalledWith('Homey is offline');
+	});
+
+	it('shows the translated timeout message, not the English one, when the inventory load times out', async () => {
+		inventory.fetch.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		const adapter = useDevicesWizard();
+
+		await adapter.start();
+
+		const banner = adapter.controls.value.find((control) => control.type === 'banner');
+		expect(banner).toEqual(expect.objectContaining({ message: 'application.messages.requestTimedOut' }));
+	});
+
+	it('flashes the translated timeout message when an adoption request times out', async () => {
+		const timeout = new ApiRequestTimeoutError(30_000);
+		inventory.adoptBatch.mockRejectedValue(timeout);
+		const adapter = useDevicesWizard();
+
+		await expect(adapter.adopt([{ key: 'homey-light', name: 'Desk light', category: DevicesModuleDeviceCategory.lighting }])).rejects.toBe(timeout);
+		expect(flashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
 	});
 });
