@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError, DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import {
 	DevicesModbusPluginByteOrder,
 	DevicesModbusPluginDataType,
@@ -126,6 +127,7 @@ describe('useModbusProbe', () => {
 
 		expect(post).toHaveBeenLastCalledWith('/plugins/devices-modbus/probe/read', {
 			body: { data: { endpoint_id: 'e1', unit_id: 3, register_type: 'holding_register', address: 7, count: 2 } },
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 
 		const unsaved = {
@@ -140,6 +142,7 @@ describe('useModbusProbe', () => {
 
 		expect(post).toHaveBeenLastCalledWith('/plugins/devices-modbus/probe/read', {
 			body: { data: { ...unsaved, unit_id: 1, register_type: 'coil', address: 0, count: 1 } },
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 	});
 
@@ -209,6 +212,7 @@ describe('useModbusProbe', () => {
 					points: [{ key: 'k1', binding: { register_type: 'holding_register', address: 4, data_type: 'uint16' } }],
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 		expect(result.points[0]).toEqual({ key: 'k1', raw: [1], value: 1, error: null });
 	});
@@ -285,7 +289,35 @@ describe('useModbusProbe', () => {
 					word_order: 'big',
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 		expect(result).toEqual({ ok: true, error: null, durationMs: 2 });
+	});
+
+	it('gives every probe kind the device operation request time limit', async () => {
+		post.mockResolvedValue({ data: { data: { ok: true, values: [], points: [], error: null, duration_ms: 1 } }, response: { status: 200 } });
+
+		const probe = useModbusProbe();
+		const binding = coil(1);
+
+		await probe.read({ endpoint_id: 'e1' }, 1, DevicesModbusPluginRegisterType.coil, 0, 1);
+		await probe.readPoints({ endpoint_id: 'e1' }, 1, [{ key: 'k', read: binding }], orders);
+		await probe.write({ endpoint_id: 'e1' }, 1, binding, true, orders);
+
+		expect(post.mock.calls.map((call) => call[0])).toEqual([
+			'/plugins/devices-modbus/probe/read',
+			'/plugins/devices-modbus/probe/points',
+			'/plugins/devices-modbus/probe/write',
+		]);
+		expect(post.mock.calls.map((call) => call[1].requestTimeoutMs)).toEqual(Array(3).fill(DEVICE_OPERATION_REQUEST_TIMEOUT_MS));
+	});
+
+	it('reports a timed-out probe without the English timeout message', async () => {
+		post.mockRejectedValue(new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS));
+
+		const result = await useModbusProbe().read({ endpoint_id: 'e1' }, 1, DevicesModbusPluginRegisterType.coil, 0, 1);
+
+		expect(result.error?.kind).toBe('request_timeout');
+		expect(JSON.stringify(result)).not.toContain('The request timed out.');
 	});
 });

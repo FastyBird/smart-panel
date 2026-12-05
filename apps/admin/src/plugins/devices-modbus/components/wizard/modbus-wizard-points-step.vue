@@ -145,7 +145,10 @@
 			show-icon
 			:title="t(explainProbeError(live.error.value))"
 		>
-			<div class="text-xs">
+			<div
+				v-if="live.error.value.message"
+				class="text-xs"
+			>
 				{{ live.error.value.message }}
 			</div>
 		</el-alert>

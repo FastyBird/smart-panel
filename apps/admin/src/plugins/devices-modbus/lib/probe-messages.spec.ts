@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { explainProbeError } from './probe-messages';
 
+const A = 'application.messages.requestTimedOut';
 const P = 'devicesModbusPlugin.wizard.probe.errors.';
 
 describe('explainProbeError', () => {
@@ -21,5 +22,9 @@ describe('explainProbeError', () => {
 		['whatever', null, 'generic'],
 	])('maps %s / %s to %s', (kind, exceptionCode, key) => {
 		expect(explainProbeError({ kind, exceptionCode })).toBe(`${P}${key}`);
+	});
+
+	it('maps a request timeout to the shared translated message', () => {
+		expect(explainProbeError({ kind: 'request_timeout', exceptionCode: null })).toBe(A);
 	});
 });

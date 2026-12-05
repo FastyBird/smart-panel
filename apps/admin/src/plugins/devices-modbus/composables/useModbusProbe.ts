@@ -1,5 +1,5 @@
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, snakeToCamel, useBackend } from '../../../common';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, isApiRequestTimeout, snakeToCamel, useBackend } from '../../../common';
 import type {
 	DevicesModbusPluginByteOrder,
 	DevicesModbusPluginFraming,
@@ -100,6 +100,9 @@ export interface IUseModbusProbe {
 	) => Promise<IModbusProbeWriteResult>;
 }
 
+/** Error kind of a probe request that outlasted its time limit (unlike `timeout`, which the device did not answer). */
+export const REQUEST_TIMEOUT_KIND = 'request_timeout';
+
 const BUSY_MESSAGE = 'Another probe to this endpoint is still running.';
 const RATE_LIMITED_MESSAGE = 'Too many probe requests.';
 
@@ -126,10 +129,15 @@ export const useModbusProbe = (): IUseModbusProbe => {
 			outcome = await (
 				backend.client.POST as unknown as (
 					path: string,
-					options: { body: unknown }
+					options: { body: unknown; requestTimeoutMs?: number }
 				) => Promise<{ data?: { data: unknown }; error?: unknown; response: Response }>
-			)(`${BASE}/${path}`, { body: { data } });
+			)(`${BASE}/${path}`, { body: { data }, requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS });
 		} catch (caught: unknown) {
+			// A timeout carries no detail text: the panel explains it through the translated hint of its kind.
+			if (isApiRequestTimeout(caught)) {
+				return onFailure(REQUEST_TIMEOUT_KIND, '');
+			}
+
 			// A network failure must not escape: an unhandled rejection would leave the caller without a result.
 			return onFailure('request', caught instanceof Error && caught.message !== '' ? caught.message : fallback);
 		}
