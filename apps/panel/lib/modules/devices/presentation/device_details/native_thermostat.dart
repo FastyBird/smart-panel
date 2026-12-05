@@ -350,6 +350,22 @@ class _NativeThermostatDeviceDetailState
   double? _requested(String branch) =>
       _number(_map(_snapshot?['requested'])['${branch}Setpoint']);
 
+  /// The target the unit reports for [branch], on fresh data from an
+  /// available unit, put on the branch's grid.
+  double? _observedTarget(String branch, Map<String, dynamic> capabilities) {
+    if (!_fresh) return null;
+    final observed = _map(_snapshot?['observed']);
+    if (observed['available'] != true) return null;
+    final value = _number(observed['${branch}Setpoint']);
+
+    return value == null ? null : _snap(capabilities[branch], value);
+  }
+
+  /// The target a range edit keeps for [branch]: the requested one, or,
+  /// without one, the one the unit reports. The panel never makes one up.
+  double? _heldTarget(String branch, Map<String, dynamic> capabilities) =>
+      _requested(branch) ?? _observedTarget(branch, capabilities);
+
   /// A target was sent ([sent]) and the unit does not hold it.
   static bool _unlike(double? sent, double? held) =>
       sent != null && (held == null || (sent - held).abs() > 1e-9);
@@ -447,7 +463,7 @@ class _NativeThermostatDeviceDetailState
   ) {
     final heating = branch == 'heating';
     final otherBranch = heating ? 'cooling' : 'heating';
-    var other = _requested(otherBranch);
+    var other = _heldTarget(otherBranch, capabilities);
     if (other != null && (heating ? other <= target : other >= target)) {
       other = _past(otherBranch, target, capabilities);
     }
@@ -833,9 +849,12 @@ class _NativeThermostatDeviceDetailState
         reqHeat >= reqCool &&
         _past('cooling', reqHeat, capabilities) == null &&
         _past('heating', reqCool, capabilities) != null;
+    // In Auto with only a cooling target requested, the dial sets cooling.
+    final coolOnly = rangeEdits && reqHeat == null && reqCool != null;
     final branch = two
         ? 'heating'
         : repairOnCooling ||
+              coolOnly ||
               (requestedMode == 'cool' && coolRange) ||
               !heatRange
         ? 'cooling'
@@ -943,13 +962,15 @@ class _NativeThermostatDeviceDetailState
         accentType: accent,
         isActive: !off,
         // Never step from a value the panel did not request; a range edit
-        // needs both requested targets.
+        // needs a target for the other branch too, requested or reported.
         enabled:
             enabled &&
             validRange &&
             qualified &&
             requestedValue != null &&
-            (!rangeEdits || (reqHeat != null && reqCool != null)),
+            (!rangeEdits ||
+                (_heldTarget('heating', capabilities) != null &&
+                    _heldTarget('cooling', capabilities) != null)),
         modeLabel: off ? l.thermostat_mode_off : _activityLabel(l, activity),
         displayFormat: DialDisplayFormat.temperature,
         temperatureUnitSymbol: '°C',

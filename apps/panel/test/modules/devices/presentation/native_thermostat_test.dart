@@ -783,19 +783,67 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('an Auto dial stays off without a requested cooling target', (
+  testWidgets('an Auto dial stays off without any cooling target', (
     tester,
   ) async {
     await size(tester);
     serve((_) {
       final data = autoRange(20, 25);
-      // Auto merged over an earlier heating setpoint: no cooling target.
+      // Auto merged over an earlier heating setpoint: no cooling target,
+      // and the unit reports none either.
       data['requested'] = {'mode': 'auto', 'heatingSetpoint': 20.0};
+      (data['observed'] as Map).remove('coolingSetpoint');
       return data;
     });
     await tester.pumpWidget(detail('one'));
     await settle(tester);
     expect(dialOf(tester).enabled, isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'a missing requested Auto target takes the one the unit reports',
+    (tester) async {
+      await size(tester);
+      final writes = <Map>[];
+      serve((options) {
+        if (options.method == 'POST') writes.add(options.data as Map);
+        final data = autoRange(20, 25, modes: ['off', 'auto']);
+        // An Auto-only unit with no requested cooling target; it reports 26.
+        data['requested'] = {'mode': 'auto', 'heatingSetpoint': 20.0};
+        return data;
+      });
+      await tester.pumpWidget(detail('one'));
+      await settle(tester);
+      expect(dialOf(tester).enabled, isTrue);
+      await raise(tester);
+      expect(writes, hasLength(1));
+      expect(writes.single, containsPair('mode', 'auto'));
+      expect(writes.single, containsPair('heating_setpoint', 20.5));
+      expect(writes.single, containsPair('cooling_setpoint', 26.0));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('with only a cooling target requested the dial sets cooling', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      final data = autoRange(20, 25, modes: ['off', 'auto']);
+      // No requested heating target; the unit reports 18.
+      data['requested'] = {'mode': 'auto', 'coolingSetpoint': 25.0};
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(dialOf(tester).value, 25.0);
+    await raise(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('cooling_setpoint', 25.5));
+    expect(writes.single, containsPair('heating_setpoint', 18.0));
     await tester.pumpWidget(const SizedBox());
   });
 

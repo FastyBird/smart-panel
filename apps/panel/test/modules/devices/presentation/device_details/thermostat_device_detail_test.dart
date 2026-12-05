@@ -631,6 +631,48 @@ void main() {
     expect(find.byType(DeviceOfflineState), findsOneWidget);
   });
 
+  testWidgets('the header lock is paused while the unit is offline', (
+    tester,
+  ) async {
+    await mount(tester, _device());
+    current = _device(online: false);
+    for (final listener in listeners.toList()) {
+      listener();
+    }
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    await tester.pump();
+    final lock = find.byKey(const ValueKey('thermostat-child-lock'));
+    expect(tester.widget<HeaderIconButton>(lock).onTap, isNull);
+    await tester.tap(lock, warnIfMissed: false);
+    await tester.pump();
+    expect(writes, isEmpty);
+  });
+
+  testWidgets('a device update during an edit is taken in once it is sent', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      _device(coolerOn: true, heatTarget: 20, coolTarget: 24),
+    );
+    dial(tester).onChanged!(22.0);
+    await tester.pump();
+    // The unit reports a new cooling target while the heat edit waits.
+    current = _device(coolerOn: true, heatTarget: 20, coolTarget: 27);
+    for (final listener in listeners.toList()) {
+      listener();
+    }
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tester.pump();
+    expect(writes, [('heater-target', 22.0)]);
+    expect(dial(tester).secondValue, 27.0);
+    await settleCommands(tester);
+  });
+
   testWidgets('each Auto thumb keeps to its own unit\'s bounds', (
     tester,
   ) async {

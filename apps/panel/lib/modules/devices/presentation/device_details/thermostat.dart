@@ -91,6 +91,10 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
 
   bool _isDragging = false;
 
+  /// A device update came in while an edit was waiting: it is taken in
+  /// once the last edit is sent or dropped.
+  bool _missedUpdate = false;
+
   /// The Details layer is open in place of the controls.
   bool _showDetails = false;
 
@@ -170,7 +174,11 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   }
 
   void _onDeviceChanged() {
-    if (!mounted || _isDragging) return;
+    if (!mounted) return;
+    if (_isDragging) {
+      _missedUpdate = true;
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_isDragging) {
         _checkConvergence();
@@ -560,7 +568,18 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
         case _Branch.cool:
           controller.setCoolingTemperature(clampedValue);
       }
+      _catchUp();
     });
+  }
+
+  /// Takes in a device update that came while edits were waiting, once the
+  /// last one is sent or dropped, so the controller never keeps the channels
+  /// it had before the update.
+  void _catchUp() {
+    if (_isDragging || !_missedUpdate || !mounted) return;
+    _missedUpdate = false;
+    _onDeviceChanged();
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// The current mode drives [branch]: heat in Heat or Auto, cool in Cool
@@ -601,6 +620,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     final unsent = _unsentSetpoints.remove(branch);
     if (unsent != null) _clearUnsent(unsent);
     _isDragging = _setpointTimers.isNotEmpty;
+    _catchUp();
     if (!rebuild) {
       _dialReset++;
     } else if (mounted) {
@@ -639,7 +659,8 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
 
   void _setThermostatLocked(bool value) {
     final controller = _controller;
-    if (controller == null) return;
+    // Paused with the other controls while the unit is offline.
+    if (controller == null || !_device.isOnline) return;
 
     controller.setLocked(value);
     setState(() {});
@@ -820,7 +841,9 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
             ? localizations.thermostat_lock_locked
             : localizations.thermostat_lock_unlocked,
       ),
-      onTap: () => _setThermostatLocked(!locked),
+      // The offline overlay covers only the body: the header button is
+      // paused here with the other controls.
+      onTap: _device.isOnline ? () => _setThermostatLocked(!locked) : null,
     );
   }
 
