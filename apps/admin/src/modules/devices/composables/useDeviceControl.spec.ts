@@ -218,4 +218,23 @@ describe('useDeviceControl', () => {
 
 		expect(propertiesLoadFailed.value).toBe(false);
 	});
+
+	it('ignores a failed property fetch for a channel that got its properties meanwhile', async () => {
+		propertiesStoreState.fetch = vi.fn((payload: { channelId: string }) => {
+			if (payload.channelId === 'ch-bin') {
+				// A channels refresh delivered the properties while this request was pending
+				useMockChannelsPropertiesStore().firstLoad.push('ch-bin');
+
+				return Promise.reject(new Error('Failed to fetch channel properties.'));
+			}
+
+			return Promise.resolve([]);
+		});
+
+		const { fetchProperties, propertiesLoadFailed } = useDeviceControl({ id: 'dev-1' });
+
+		await fetchProperties();
+
+		expect(propertiesLoadFailed.value).toBe(false);
+	});
 });

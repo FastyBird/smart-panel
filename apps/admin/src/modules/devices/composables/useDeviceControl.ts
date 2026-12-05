@@ -263,7 +263,10 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 
 		const results = await Promise.allSettled(channelsList.map((channel) => channelsPropertiesStore.fetch({ channelId: channel.id })));
 
-		propertiesLoadFailed.value = results.some((result) => result.status === 'rejected');
+		// A channel loaded meanwhile (e.g. by a channels refresh) is not a failure even if its own request rejected
+		propertiesLoadFailed.value = results.some(
+			(result, index) => result.status === 'rejected' && !propertiesFirstLoad.value.includes(channelsList[index].id)
+		);
 	};
 
 	const isLoading = computed<boolean>((): boolean => {
