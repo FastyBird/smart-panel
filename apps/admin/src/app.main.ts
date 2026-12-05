@@ -6,7 +6,6 @@ import { createPinia } from 'pinia';
 
 import mitt, { type Emitter } from 'mitt';
 import 'nprogress/nprogress.css';
-import createClient from 'openapi-fetch';
 import 'virtual:uno.css';
 
 import { extensions as staticExtensions } from '@root-config/extensions';
@@ -23,6 +22,7 @@ import {
 	SocketsPlugin,
 	StoresManager,
 	buildApiBase,
+	createBackendClient,
 	injectAccountManager,
 	logger,
 	provideBackendClient,
@@ -63,7 +63,6 @@ import { StorageModule } from './modules/storage';
 import { SystemModule } from './modules/system';
 import { UsersModule } from './modules/users';
 import { WeatherModule } from './modules/weather';
-import type { OpenApiPaths } from './openapi.constants';
 import { BuddyClaudePlugin } from './plugins/buddy-claude';
 import { BuddyClaudeSetupTokenPlugin } from './plugins/buddy-claude-setup-token';
 import { BuddyDiscordPlugin } from './plugins/buddy-discord';
@@ -160,7 +159,7 @@ provideDataRefreshRegistry(app, dataRefreshRegistry);
 const ingressBase = resolveIngressBase(window.location.pathname);
 
 // Backend
-const backendClient = createClient<OpenApiPaths>({
+const backendClient = createBackendClient({
 	baseUrl: buildApiBase(window.location),
 });
 app.config.globalProperties['backend'] = backendClient;

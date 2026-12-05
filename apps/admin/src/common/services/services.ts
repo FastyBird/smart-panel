@@ -6,6 +6,7 @@ export * from './event-bus';
 export * from './logger';
 export * from './modules';
 export * from './plugins';
+export * from './request-timeout';
 export * from './socket-connection';
 export * from './sockets';
 export * from './store';

@@ -11,3 +11,14 @@ export const SIZE_CLASS_BREAKPOINTS = {
 	dt: 1280,
 	wd: 1600,
 } as const;
+
+/**
+ * Default limit for one backend request made through the admin's API client. A request that has not answered by then is
+ * aborted with an ApiRequestTimeoutError. A call that is known to run longer opts in with `requestTimeoutMs`.
+ */
+export const API_REQUEST_TIMEOUT_MS = 30_000;
+
+/** Upper bound for a per-request `requestTimeoutMs`, so that every request stays bounded. */
+export const API_REQUEST_TIMEOUT_MAX_MS = 900_000;
+
+export const API_REQUEST_TIMEOUT_ERROR_CODE = 'request_timeout';
