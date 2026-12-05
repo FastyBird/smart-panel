@@ -70,7 +70,13 @@
 			"availability": "Verfügbarkeit"
 		},
 		"available": "Verfügbar",
-		"unavailable": "Nicht verfügbar"
+		"unavailable": "Nicht verfügbar",
+		"names": {
+			"high": "Hohe Qualität",
+			"medium": "Mittlere Qualität",
+			"low": "Niedrige Qualität",
+			"package": "Paketkamera"
+		}
 	},
 	"section": {
 		"heading": "Kamera",

@@ -20,7 +20,7 @@
 						v-for="item in availableProfiles"
 						:key="item.id"
 						:value="item.id"
-						:label="cameraProfileLabel(item)"
+						:label="cameraProfileLabel(item, t)"
 					/>
 				</el-select>
 			</div>

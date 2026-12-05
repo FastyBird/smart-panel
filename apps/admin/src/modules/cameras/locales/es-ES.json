@@ -70,7 +70,13 @@
 			"availability": "Disponibilidad"
 		},
 		"available": "Disponible",
-		"unavailable": "No disponible"
+		"unavailable": "No disponible",
+		"names": {
+			"high": "Calidad alta",
+			"medium": "Calidad media",
+			"low": "Calidad baja",
+			"package": "Cámara de paquetes"
+		}
 	},
 	"section": {
 		"heading": "Cámara",

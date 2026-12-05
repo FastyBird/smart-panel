@@ -142,12 +142,15 @@ describe('CameraDeviceSection', () => {
 		expect((await mountSection()).find('[data-test-id="profiles-table"]').exists()).toBe(true);
 	});
 
-	it('labels the profiles by resolution like the live dialog', async () => {
+	it('labels the profiles by translated name and resolution like the live dialog', async () => {
 		mocks.cameras['cam-1'] = camera({ profiles: [profile('high'), { ...profile('medium'), width: null, height: null }] });
 
 		const wrapper = await mountSection();
 
-		expect(wrapper.findAll('[data-test-id="profile-option"]').map((option) => option.attributes('title'))).toEqual(['1280\u00d7720', 'medium']);
+		expect(wrapper.findAll('[data-test-id="profile-option"]').map((option) => option.attributes('title'))).toEqual([
+			'camerasModule.profiles.names.high \u00b7 1280\u00d7720',
+			'camerasModule.profiles.names.medium',
+		]);
 	});
 
 	it.each([

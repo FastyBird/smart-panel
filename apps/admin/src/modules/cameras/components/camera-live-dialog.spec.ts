@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 	fullscreen: vi.fn(() => Promise.resolve()),
 	playerProps: [] as Record<string, unknown>[],
 	emitMime: undefined as unknown as (mime: string | null) => void,
+	emitState: undefined as unknown as (state: string) => void,
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -36,9 +37,10 @@ vi.mock('./camera-player.vue', async () => {
 		default: define({
 			name: 'CameraPlayer',
 			props: { deviceId: String, profile: String, variant: String, autoStart: Boolean, muted: Boolean },
-			emits: ['mime-change'],
+			emits: ['mime-change', 'state-change'],
 			setup(props, { expose, emit }) {
 				mocks.emitMime = (mime: string | null) => emit('mime-change', mime);
+				mocks.emitState = (state: string) => emit('state-change', state);
 				mocks.playerProps.push(props);
 				expose({ stop: mocks.stop });
 
@@ -222,6 +224,7 @@ describe('CameraLiveDialog', () => {
 	it('builds the transport line from the mime type and the profile', async () => {
 		const wrapper = mountDialog();
 
+		mocks.emitState('playing');
 		mocks.emitMime('video/mp4; codecs="avc1.640029,mp4a.40.2"');
 		await flushPromises();
 
@@ -233,6 +236,7 @@ describe('CameraLiveDialog', () => {
 	it('transport line omits unknown parts', async () => {
 		const wrapper = mountDialog();
 
+		mocks.emitState('playing');
 		await wrapper.find('[data-test-id="profile-medium"]').trigger('click');
 
 		expect(wrapper.find('[data-test-id="camera-live-dialog-transport"]').text()).toBe('MSE');
@@ -352,11 +356,48 @@ describe('CameraLiveDialog', () => {
 		click.mockRestore();
 	});
 
-	it('labels profiles with their resolution, falling back to the id', () => {
+	it('labels profiles with their translated name and resolution', () => {
 		const wrapper = mountDialog();
 
-		expect(wrapper.find('[data-test-id="profile-high"]').attributes('title')).toBe('1280\u00d7720');
-		expect(wrapper.find('[data-test-id="profile-medium"]').attributes('title')).toBe('medium');
+		expect(wrapper.find('[data-test-id="profile-high"]').attributes('title')).toBe('camerasModule.profiles.names.high \u00b7 1280\u00d7720');
+		expect(wrapper.find('[data-test-id="profile-medium"]').attributes('title')).toBe('camerasModule.profiles.names.medium');
+	});
+
+	it('keeps mute disabled and the transport line hidden until a stream is playing', async () => {
+		const wrapper = mountDialog();
+		const mute = (): ReturnType<VueWrapper['find']> => wrapper.find('[data-test-id="camera-live-dialog-mute"]');
+		const transport = (): ReturnType<VueWrapper['find']> => wrapper.find('[data-test-id="camera-live-dialog-transport"]');
+
+		expect(mute().attributes('disabled')).toBeDefined();
+		expect(transport().exists()).toBe(false);
+
+		mocks.emitState('connecting');
+		await flushPromises();
+
+		expect(mute().attributes('disabled')).toBeDefined();
+		expect(transport().exists()).toBe(false);
+
+		mocks.emitState('playing');
+		await flushPromises();
+
+		expect(mute().attributes('disabled')).toBeUndefined();
+		expect(transport().text()).toBe('MSE · 1280×720 · camerasModule.dialog.fps|{"fps":25}');
+
+		mocks.emitState('error');
+		await flushPromises();
+
+		expect(mute().attributes('disabled')).toBeDefined();
+		expect(transport().exists()).toBe(false);
+	});
+
+	it('resets the playing state when switching camera', async () => {
+		const wrapper = mountDialog();
+
+		mocks.emitState('playing');
+		await flushPromises();
+		await wrapper.setProps({ modelValue: 'cam-2' });
+
+		expect(wrapper.find('[data-test-id="camera-live-dialog-transport"]').exists()).toBe(false);
 	});
 
 	it('clears the model when the open camera disappears', async () => {
@@ -370,6 +411,8 @@ describe('CameraLiveDialog', () => {
 	it('toggles mute and requests full screen on the player element', async () => {
 		const wrapper = mountDialog();
 
+		mocks.emitState('playing');
+		await flushPromises();
 		await wrapper.find('[data-test-id="camera-live-dialog-mute"]').trigger('click');
 
 		expect(wrapper.findComponent({ name: 'CameraPlayer' }).props('muted')).toBe(false);
