@@ -70,7 +70,13 @@
 			"availability": "Availability"
 		},
 		"available": "Available",
-		"unavailable": "Unavailable"
+		"unavailable": "Unavailable",
+		"names": {
+			"high": "High quality",
+			"medium": "Medium quality",
+			"low": "Low quality",
+			"package": "Package camera"
+		}
 	},
 	"section": {
 		"heading": "Camera",

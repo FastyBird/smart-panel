@@ -449,6 +449,16 @@ describe('CameraPlayer', () => {
 		expect(text).not.toContain('{"max"');
 	});
 
+	it('draws the settings link in the light scrim style, not as a primary link', () => {
+		setState('relay_unavailable');
+
+		const link = find(mountPlayer(), 'camera-player-settings');
+
+		// Primary blue on the dark scrim is about 1.7:1; the scrim link is white on its own dark backing.
+		expect(link.classes()).toContain('camera-player__settings-link');
+		expect(link.classes()).not.toContain('el-link--primary');
+	});
+
 	it('shows the module turned off state with the settings link for an owner', () => {
 		setState('module_disabled');
 		mocks.role.value = UsersModuleUserRole.owner;

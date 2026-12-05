@@ -33,6 +33,7 @@
 					</el-button>
 
 					<el-button
+						:disabled="!isPlaying"
 						data-test-id="camera-live-dialog-mute"
 						@click="muted = !muted"
 					>
@@ -79,10 +80,12 @@
 				variant="large"
 				auto-start
 				:muted="muted"
+				@state-change="playerState = $event"
 				@mime-change="mime = $event"
 			/>
 
 			<p
+				v-if="isPlaying"
 				class="camera-live-dialog__transport"
 				data-test-id="camera-live-dialog-transport"
 			>
@@ -104,6 +107,7 @@ import { useFlashMessage } from '../../../common';
 import { cameraProfileLabel } from '../cameras.utils';
 import { useCameraSnapshot } from '../composables/useCameraSnapshot';
 import { describeMime } from '../live/codecs';
+import type { LiveViewState } from '../live/live-view-machine';
 import type { ICamera, ICameraProfile } from '../store';
 
 import type { ICameraLiveDialogProps } from './camera-live-dialog.types';
@@ -126,6 +130,7 @@ const player = ref<InstanceType<typeof CameraPlayer> | null>(null);
 const selectedProfile = ref<string | null>(null);
 const muted = ref(true);
 const mime = ref<string | null>(null);
+const playerState = ref<LiveViewState | null>(null);
 const isTabletLandscape = ref(false);
 
 const camera = computed<ICamera | null>(() => props.cameras.find((item) => item.deviceId === props.modelValue) ?? null);
@@ -134,10 +139,13 @@ const availableProfiles = computed<ICameraProfile[]>(() => camera.value?.profile
 
 const profileOptions = computed(() =>
 	availableProfiles.value.map((profile) => ({
-		label: cameraProfileLabel(profile),
+		label: cameraProfileLabel(profile, t),
 		value: profile.id,
 	}))
 );
+
+// Mute and the transport line describe a running stream, so they wait until one is playing.
+const isPlaying = computed<boolean>(() => playerState.value === 'playing');
 
 // The switcher lists every camera, the open one too, so its selected value has a name; with no other camera it is hidden.
 const hasOtherCameras = computed<boolean>(() => props.cameras.some((item) => item.deviceId !== props.modelValue));
@@ -233,6 +241,7 @@ watch(
 
 		if (next?.deviceId !== previous?.deviceId) {
 			mime.value = null;
+			playerState.value = null;
 		}
 
 		if (!next?.profiles.some((profile) => profile.available && profile.id === selectedProfile.value)) {

@@ -166,8 +166,8 @@
 					:to="settingsRoute"
 				>
 					<el-link
-						type="primary"
-						:underline="'never'"
+						:underline="'always'"
+						class="camera-player__settings-link"
 						data-test-id="camera-player-settings"
 					>
 						{{ t('camerasModule.buttons.openSettings') }}
@@ -421,6 +421,15 @@ defineExpose({ start: startLive, stop, retry, video });
 	display: flex;
 	align-items: center;
 	gap: 12px;
+}
+
+/* The scrim sits over an arbitrary snapshot, so the link is white on its own dark backing to keep 4.5:1 or more. */
+.camera-player__settings-link {
+	--el-link-text-color: var(--el-color-white);
+	--el-link-hover-text-color: var(--el-color-white);
+	padding: 2px 8px;
+	background-color: var(--el-overlay-color-light);
+	border-radius: var(--el-border-radius-small);
 }
 
 .camera-player__live {

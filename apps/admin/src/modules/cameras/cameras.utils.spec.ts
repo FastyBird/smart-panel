@@ -7,6 +7,7 @@ import { CamerasApiException, CamerasException } from './cameras.exceptions';
 import {
 	buildLiveSocketUrl,
 	cameraProfileLabel,
+	cameraProfileName,
 	isCameraCategory,
 	isDeviceOffline,
 	isLiveViewAvailable,
@@ -158,13 +159,33 @@ describe('cameras.utils', (): void => {
 		});
 	});
 
-	describe('cameraProfileLabel', (): void => {
-		it('uses the resolution when known and the id otherwise', (): void => {
-			const base = { id: 'medium', channelId: null, fps: null, videoCodec: 'h264', audioCodec: null, available: true, unavailableReason: null };
+	describe('cameraProfileName', (): void => {
+		const t = (key: string): string => `t:${key}`;
 
-			expect(cameraProfileLabel({ ...base, width: 1280, height: 720 })).toBe('1280\u00d7720');
-			expect(cameraProfileLabel({ ...base, width: 1280, height: null })).toBe('medium');
-			expect(cameraProfileLabel({ ...base, width: null, height: null })).toBe('medium');
+		it.each(['high', 'medium', 'low', 'package'])('translates the known profile %s', (id): void => {
+			expect(cameraProfileName({ id }, t)).toBe(`t:camerasModule.profiles.names.${id}`);
+		});
+
+		it('keeps an unknown profile id as the provider sent it', (): void => {
+			expect(cameraProfileName({ id: 'main' }, t)).toBe('main');
+		});
+	});
+
+	describe('cameraProfileLabel', (): void => {
+		const t = (key: string): string => `t:${key}`;
+		const base = { id: 'medium', channelId: null, fps: null, videoCodec: 'h264', audioCodec: null, available: true, unavailableReason: null };
+
+		it('adds the resolution to the translated name when it is known', (): void => {
+			expect(cameraProfileLabel({ ...base, width: 1280, height: 720 }, t)).toBe('t:camerasModule.profiles.names.medium \u00b7 1280\u00d7720');
+		});
+
+		it('uses the translated name alone when the resolution is not known', (): void => {
+			expect(cameraProfileLabel({ ...base, width: 1280, height: null }, t)).toBe('t:camerasModule.profiles.names.medium');
+			expect(cameraProfileLabel({ ...base, width: null, height: null }, t)).toBe('t:camerasModule.profiles.names.medium');
+		});
+
+		it('falls back to the raw id for an unknown profile', (): void => {
+			expect(cameraProfileLabel({ ...base, id: 'main', width: 640, height: 360 }, t)).toBe('main \u00b7 640\u00d7360');
 		});
 	});
 });

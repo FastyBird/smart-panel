@@ -40,7 +40,7 @@ describe('CameraProfilesTable', () => {
 	it('renders resolution and codecs', async () => {
 		const text = await tableText(camera([{ id: 'high' }]));
 
-		expect(text).toContain('high');
+		expect(text).toContain('camerasModule.profiles.names.high');
 		expect(text).toContain('1280 × 720');
 		expect(text).toContain('25');
 		expect(text).toContain('h264');

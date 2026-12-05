@@ -6,10 +6,13 @@
 		data-test-id="camera-profiles-table"
 	>
 		<el-table-column
-			prop="id"
 			:label="t('camerasModule.profiles.columns.name')"
 			min-width="110"
-		/>
+		>
+			<template #default="{ row }">
+				{{ cameraProfileName(row, t) }}
+			</template>
+		</el-table-column>
 
 		<el-table-column
 			:label="t('camerasModule.profiles.columns.resolution')"
@@ -75,6 +78,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElTable, ElTableColumn, ElTag } from 'element-plus';
 
+import { cameraProfileName } from '../cameras.utils';
 import type { ICameraProfile } from '../store';
 
 import type { ICameraProfilesTableProps } from './camera-profiles-table.types';
