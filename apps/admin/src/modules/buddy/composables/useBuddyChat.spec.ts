@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
+import { BUDDY_REPLY_REQUEST_TIMEOUT_MS } from '../buddy.constants';
 import type { IConversation, IMessage } from '../buddy.types';
 
 import { type IUseBuddyChat, useBuddyChat } from './useBuddyChat';
@@ -210,6 +211,33 @@ describe('useBuddyChat', () => {
 			expect(AudioMock).not.toHaveBeenCalled();
 			expect(chat.playingMessageId.value).toBeNull();
 		});
+	});
+
+	it('gives a message reply and its audio up to BUDDY_REPLY_REQUEST_TIMEOUT_MS', async () => {
+		mocks.GET.mockResolvedValueOnce({ data: { data: [message('m-1', 'c-1')] }, error: undefined, response: { status: 200 } });
+
+		const chat = setup();
+
+		await chat.selectConversation('c-1');
+
+		mocks.POST.mockResolvedValueOnce({ data: undefined, error: undefined, response: { status: 201 } });
+		mocks.GET.mockResolvedValueOnce({ data: { data: [message('m-1', 'c-1')] }, error: undefined, response: { status: 200 } });
+
+		await chat.sendMessage('Hello');
+
+		expect(mocks.POST).toHaveBeenCalledWith(
+			expect.stringContaining('/conversations/{id}/messages'),
+			expect.objectContaining({ requestTimeoutMs: BUDDY_REPLY_REQUEST_TIMEOUT_MS })
+		);
+
+		mocks.GET.mockResolvedValueOnce({ data: new Blob(['audio']), error: undefined });
+
+		await chat.playMessageAudio('m-1');
+
+		expect(mocks.GET).toHaveBeenLastCalledWith(
+			expect.stringContaining('/audio'),
+			expect.objectContaining({ requestTimeoutMs: BUDDY_REPLY_REQUEST_TIMEOUT_MS })
+		);
 	});
 
 	it('removes a deleted conversation with its draft, and closes it when it was open', async () => {

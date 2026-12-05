@@ -6,7 +6,7 @@ import { orderBy } from 'natural-orderby';
 import { useNow } from '@vueuse/core';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, injectStoresManager, useBackend, useFlashMessage } from '../../../common';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, injectStoresManager, useBackend, useFlashMessage } from '../../../common';
 import {
 	FormResult,
 	type FormResultType,
@@ -257,7 +257,9 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		let started;
 
 		try {
-			started = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_SHELLY_NG_PLUGIN_PREFIX}/devices/discovery`);
+			started = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_SHELLY_NG_PLUGIN_PREFIX}/devices/discovery`, {
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+			});
 		} catch (transportError: unknown) {
 			// `openapi-fetch` rethrows a transport failure rather than returning `{ error, response }`,
 			// so this path never reaches the recovery below. Without it the wizard is left behind a
@@ -379,6 +381,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 					id: session.value.id,
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			body: {
 				data: transformDeviceInfoRequest({
 					hostname,
@@ -528,6 +531,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 					response,
 				} = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_SHELLY_NG_PLUGIN_PREFIX}/devices/adopt`, {
 					body: { data: { devices: payload } },
+					requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 				});
 
 				if (typeof responseBody === 'undefined' || !response.ok) {

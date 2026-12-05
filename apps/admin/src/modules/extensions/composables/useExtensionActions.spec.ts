@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import { ExtensionsApiException } from '../extensions.exceptions';
 
 import { useExtensionActions } from './useExtensionActions';
@@ -32,7 +33,8 @@ vi.mock('../store/keys', () => ({
 	servicesStoreKey: 'services',
 }));
 
-vi.mock('../../../common', () => ({
+vi.mock('../../../common', async () => ({
+	...(await vi.importActual('../../../common')),
 	injectStoresManager: vi.fn(() => ({
 		getStore: vi.fn((key: string) => {
 			if (key === 'services') {
@@ -112,6 +114,30 @@ describe('useExtensionActions', () => {
 
 			expect(result).toBe(false);
 			expect(mockFlashMessage.error).toHaveBeenCalledWith('extensionsModule.messages.updateError');
+		});
+
+		it('shows the translated timeout message when enabling a plugin times out', async () => {
+			mockExtensionsStore.update.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+
+			const { toggleEnabled } = useExtensionActions();
+
+			const result = await toggleEnabled('test-module', true);
+
+			expect(result).toBe(false);
+			expect(mockFlashMessage.error).toHaveBeenCalledTimes(1);
+			expect(mockFlashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
+		});
+
+		it('keeps the generic update error for other failures', async () => {
+			mockExtensionsStore.update.mockRejectedValue(new Error('Plain failure'));
+
+			const { toggleEnabled } = useExtensionActions();
+
+			const result = await toggleEnabled('test-module', true);
+
+			expect(result).toBe(false);
+			expect(mockFlashMessage.error).toHaveBeenCalledWith('extensionsModule.messages.updateError');
+			expect(mockFlashMessage.error).not.toHaveBeenCalledWith('application.messages.requestTimedOut');
 		});
 	});
 });

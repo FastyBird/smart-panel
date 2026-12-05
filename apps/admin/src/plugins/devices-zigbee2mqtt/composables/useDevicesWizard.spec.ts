@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import type { IWizardActionControl, IWizardBannerControl, IWizardProgressControl } from '../../../modules/devices';
 import { DevicesModuleDeviceCategory } from '../../../openapi.constants';
 import { DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX } from '../devices-zigbee2mqtt.constants';
@@ -324,6 +325,7 @@ describe('useDevicesWizard', () => {
 					id: 'session-1',
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 	});
 
@@ -489,6 +491,7 @@ describe('useDevicesWizard', () => {
 					],
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 
 		expect(results).toEqual([

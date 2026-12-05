@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MAX_HOMEY_ADOPTION_BATCH_SIZE } from '../devices-homey.constants';
+import { HOMEY_BATCH_ADOPTION_TIMEOUT_MS, MAX_HOMEY_ADOPTION_BATCH_SIZE } from '../devices-homey.constants';
 
 import { useHomeyInventory } from './homey-inventory.store';
 
@@ -57,6 +57,18 @@ describe('Homey inventory store batch adoption', () => {
 		expect(post.mock.calls[1]?.[1].body.devices).toHaveLength(18);
 		expect(results.map(({ deviceId }) => deviceId)).toEqual(selections.map(({ deviceId }) => deviceId));
 		expect(store.adoptionResults).toEqual(results);
+	});
+
+	it('gives a batch adoption up to HOMEY_BATCH_ADOPTION_TIMEOUT_MS', async () => {
+		post.mockResolvedValueOnce(adoptionResponse(['homey-light']));
+		const store = useHomeyInventory();
+
+		await store.adoptBatch([{ deviceId: 'homey-light' }]);
+
+		expect(post).toHaveBeenCalledWith(
+			'/plugins/devices-homey/adopt/batch',
+			expect.objectContaining({ requestTimeoutMs: HOMEY_BATCH_ADOPTION_TIMEOUT_MS })
+		);
 	});
 
 	it('retains completed per-device results when a later chunk fails', async () => {

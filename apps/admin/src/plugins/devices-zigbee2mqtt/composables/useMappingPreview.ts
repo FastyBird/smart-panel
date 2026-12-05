@@ -1,12 +1,16 @@
-import { ref, type Ref } from 'vue';
+import { type Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useBackend, useFlashMessage, useLogger } from '../../../common';
 import { PLUGINS_PREFIX } from '../../../app.constants';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, useBackend, useFlashMessage, useLogger } from '../../../common';
 import { DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX } from '../devices-zigbee2mqtt.constants';
 import { DevicesZigbee2mqttApiException, DevicesZigbee2mqttValidationException } from '../devices-zigbee2mqtt.exceptions';
 import type { IMappingPreviewRequest, IMappingPreviewResponse } from '../schemas/mapping-preview.types';
-import { type ApiMappingPreviewResponse, transformMappingPreviewRequest, transformMappingPreviewResponse } from '../utils/mapping-preview.transformers';
+import {
+	type ApiMappingPreviewResponse,
+	transformMappingPreviewRequest,
+	transformMappingPreviewResponse,
+} from '../utils/mapping-preview.transformers';
 
 export interface IUseMappingPreview {
 	preview: Ref<IMappingPreviewResponse | null>;
@@ -43,15 +47,13 @@ export const useMappingPreview = (): IUseMappingPreview => {
 				data: responseData,
 				error: apiError,
 				response,
-			} = await backend.client.POST(
-				`/${PLUGINS_PREFIX}/${DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX}/discovered-devices/{ieeeAddress}/preview-mapping`,
-				{
-					params: {
-						path: { ieeeAddress },
-					},
-					body: requestBody as never,
-				}
-			);
+			} = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX}/discovered-devices/{ieeeAddress}/preview-mapping`, {
+				params: {
+					path: { ieeeAddress },
+				},
+				body: requestBody as never,
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+			});
 
 			// Sequence guard: ignore response if this request is no longer the current one
 			if (requestId !== currentRequestId) {

@@ -3,6 +3,7 @@ import { type EffectScope, effectScope } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { emitUpdateEvent } from '../services/update-events.service';
+import { UPDATE_REQUEST_TIMEOUT_MS } from '../system.constants';
 
 import { useUpdateStatus } from './useUpdateStatus';
 
@@ -57,6 +58,25 @@ describe('useUpdateStatus', () => {
 
 		expect(vi.getTimerCount()).toBe(0);
 		vi.useRealTimers();
+	});
+
+	it('gives the update check and install up to UPDATE_REQUEST_TIMEOUT_MS', async () => {
+		const { api } = consumer();
+
+		await api.checkForUpdates();
+
+		expect(mockPost).toHaveBeenCalledWith(
+			expect.stringContaining('/check'),
+			expect.objectContaining({ requestTimeoutMs: UPDATE_REQUEST_TIMEOUT_MS })
+		);
+
+		mockPost.mockClear();
+		await api.installUpdate();
+
+		expect(mockPost).toHaveBeenCalledWith(
+			expect.stringContaining('/install'),
+			expect.objectContaining({ requestTimeoutMs: UPDATE_REQUEST_TIMEOUT_MS })
+		);
 	});
 
 	it('recovers authoritative completion after more than five minutes offline', async () => {

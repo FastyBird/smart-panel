@@ -11,7 +11,7 @@ import type {
 	DevicesHomeyPluginGetDevicesOperation,
 	DevicesHomeyPluginPreviewMappingOperation,
 } from '../../../openapi.constants';
-import { DEVICES_HOMEY_PLUGIN_PREFIX, MAX_HOMEY_ADOPTION_BATCH_SIZE } from '../devices-homey.constants';
+import { DEVICES_HOMEY_PLUGIN_PREFIX, HOMEY_BATCH_ADOPTION_TIMEOUT_MS, MAX_HOMEY_ADOPTION_BATCH_SIZE } from '../devices-homey.constants';
 import { DevicesHomeyApiException } from '../devices-homey.exceptions';
 
 import { transformHomeyAdoptionResult, transformHomeyInventoryDevice, transformHomeyMappingPreview } from './homey.transformers';
@@ -179,6 +179,7 @@ export const useHomeyInventory = defineStore('devices_homey_plugin-inventory', (
 						})),
 					},
 					signal,
+					requestTimeoutMs: HOMEY_BATCH_ADOPTION_TIMEOUT_MS,
 				});
 
 				signal?.throwIfAborted();

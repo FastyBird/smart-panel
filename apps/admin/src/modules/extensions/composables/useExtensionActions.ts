@@ -1,7 +1,8 @@
-import { ElMessageBox } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 
-import { injectStoresManager, useFlashMessage } from '../../../common';
+import { ElMessageBox } from 'element-plus';
+
+import { injectStoresManager, isApiRequestTimeout, useFlashMessage } from '../../../common';
 import { ExtensionsApiException } from '../extensions.exceptions';
 import type { IExtension } from '../store/extensions.store.types';
 import { extensionsStoreKey, servicesStoreKey } from '../store/keys';
@@ -52,7 +53,9 @@ export const useExtensionActions = (): IUseExtensionActions => {
 
 			return true;
 		} catch (error: unknown) {
-			if (error instanceof ExtensionsApiException) {
+			if (isApiRequestTimeout(error)) {
+				flashMessage.error(t('application.messages.requestTimedOut'));
+			} else if (error instanceof ExtensionsApiException) {
 				if (error.code === 400) {
 					flashMessage.error(t('extensionsModule.messages.notConfigurableError'));
 				} else {

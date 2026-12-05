@@ -8,7 +8,16 @@ import { orderBy } from 'natural-orderby';
 import { tryOnMounted } from '@vueuse/core';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { deepClone, getErrorReason, getSchemaDefaults, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../common';
+import {
+	DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+	deepClone,
+	getErrorReason,
+	getSchemaDefaults,
+	injectStoresManager,
+	useBackend,
+	useFlashMessage,
+	useLogger,
+} from '../../../common';
 import { DevicesApiException, FormResult, type FormResultType, type IDevice, devicesStoreKey } from '../../../modules/devices';
 import type { DevicesShellyV1PluginCreateDeviceInfoOperation } from '../../../openapi.constants';
 import { DevicesModuleDeviceCategory } from '../../../openapi.constants';
@@ -151,6 +160,7 @@ export const useDeviceAddForm = ({ id }: IUseDeviceAddFormProps): IUseDeviceAddF
 						password: model.password,
 					}),
 				},
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 
 			if (typeof responseData !== 'undefined') {

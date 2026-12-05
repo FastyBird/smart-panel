@@ -57,3 +57,9 @@ export type LayoutType = Layout.DEFAULT | Layout.PHONE;
 
 export const DEFAULT_PAGE = 1;
 export const DEFAULT_PAGE_SIZE = 10;
+
+/** Limit for a backup create or restore. The backend runs both inline. */
+export const BACKUP_REQUEST_TIMEOUT_MS = 600_000;
+
+/** Limit for an update check or install request. The check reaches the release server. */
+export const UPDATE_REQUEST_TIMEOUT_MS = 60_000;

@@ -5,7 +5,7 @@ import { tryOnScopeDispose } from '@vueuse/core';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { useBackend } from '../../../common';
 import { onUpdateEvent } from '../services/update-events.service';
-import { SYSTEM_MODULE_PREFIX } from '../system.constants';
+import { SYSTEM_MODULE_PREFIX, UPDATE_REQUEST_TIMEOUT_MS } from '../system.constants';
 
 import type { IUseUpdateStatus } from './types';
 
@@ -280,7 +280,7 @@ export const useUpdateStatus = (): IUseUpdateStatus => {
 		loading.value = true;
 
 		try {
-			const { data: responseData } = await backend.client.POST(UPDATE_CHECK_PATH);
+			const { data: responseData } = await backend.client.POST(UPDATE_CHECK_PATH, { requestTimeoutMs: UPDATE_REQUEST_TIMEOUT_MS });
 
 			if (!isCurrent()) {
 				return;
@@ -423,6 +423,7 @@ export const useUpdateStatus = (): IUseUpdateStatus => {
 		try {
 			const { error: responseError } = await backend.client.POST(UPDATE_INSTALL_PATH, {
 				body: { allow_major: allowMajor },
+				requestTimeoutMs: UPDATE_REQUEST_TIMEOUT_MS,
 			});
 
 			if (generation !== observerGeneration) {

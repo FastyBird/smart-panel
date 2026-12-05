@@ -26,3 +26,6 @@ export const RouteNames = {
 export const DEFAULT_PAGE = 1;
 export const DEFAULT_PAGE_SIZE = 10;
 export const DEFAULT_VIEW_MODE = 'table' as const;
+
+/** Limit for an extension-defined action. Each extension defines its own actions, so this is a generous shared value. */
+export const EXTENSION_ACTION_TIMEOUT_MS = 120_000;

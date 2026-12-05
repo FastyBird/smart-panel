@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import type { IWizardActionControl, IWizardFormControl, IWizardProgressControl } from '../../../modules/devices';
 import { DevicesModuleDeviceCategory } from '../../../openapi.constants';
 import { DEVICES_SHELLY_NG_PLUGIN_PREFIX } from '../devices-shelly-ng.constants';
@@ -140,7 +141,9 @@ describe('useDevicesWizard', () => {
 
 		await adapter.start();
 
-		expect(backendClient.POST).toHaveBeenCalledWith(`/plugins/${DEVICES_SHELLY_NG_PLUGIN_PREFIX}/devices/discovery`);
+		expect(backendClient.POST).toHaveBeenCalledWith(`/plugins/${DEVICES_SHELLY_NG_PLUGIN_PREFIX}/devices/discovery`, {
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+		});
 
 		const [row] = adapter.rows.value;
 
@@ -324,6 +327,7 @@ describe('useDevicesWizard', () => {
 					password: 'secret',
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 		expect(adapter.rows.value).toHaveLength(1);
 	});
@@ -403,18 +407,18 @@ describe('useDevicesWizard', () => {
 		backendClient.POST.mockResolvedValueOnce({
 			data: { data: emptySession },
 			response: { status: 200 },
-		}).mockResolvedValueOnce({
-			data: { data: discoverySession },
-			response: { status: 200 },
-		})	.mockResolvedValueOnce({
-			data: {
-				data: [
-					{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' },
-				],
-			},
-			error: undefined,
-			response: { ok: true, status: 200 },
-		});
+		})
+			.mockResolvedValueOnce({
+				data: { data: discoverySession },
+				response: { status: 200 },
+			})
+			.mockResolvedValueOnce({
+				data: {
+					data: [{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' }],
+				},
+				error: undefined,
+				response: { ok: true, status: 200 },
+			});
 		backendClient.GET.mockResolvedValue({
 			data: { data: discoverySession },
 			response: { status: 200 },
@@ -431,9 +435,7 @@ describe('useDevicesWizard', () => {
 			body: { data: { devices: Record<string, unknown>[] } };
 		};
 
-		expect(adopted.body.data.devices[0]).toEqual(
-			expect.objectContaining({ password: 'secret', hostname: '192.168.1.10' })
-		);
+		expect(adopted.body.data.devices[0]).toEqual(expect.objectContaining({ password: 'secret', hostname: '192.168.1.10' }));
 	});
 
 	it('drops a manually entered password when the user rescans', async () => {
@@ -448,15 +450,14 @@ describe('useDevicesWizard', () => {
 			.mockResolvedValueOnce({
 				data: { data: discoverySession },
 				response: { status: 200 },
-			})		.mockResolvedValueOnce({
-			data: {
-				data: [
-					{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' },
-				],
-			},
-			error: undefined,
-			response: { ok: true, status: 200 },
-		});
+			})
+			.mockResolvedValueOnce({
+				data: {
+					data: [{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' }],
+				},
+				error: undefined,
+				response: { ok: true, status: 200 },
+			});
 		backendClient.GET.mockResolvedValue({
 			data: { data: discoverySession },
 			response: { status: 200 },
@@ -898,10 +899,19 @@ describe('useDevicesWizard', () => {
 			body: { data: { devices: Record<string, unknown>[] } };
 		};
 
+	it('gives the adopt request up to DEVICE_OPERATION_REQUEST_TIMEOUT_MS', async () => {
+		arrangeAdoption([]);
+
+		const adapter = useDevicesWizard();
+
+		await adapter.start();
+		await adapter.adopt([{ key: '192.168.1.10', name: 'Device', category: DevicesModuleDeviceCategory.lighting }]);
+
+		expect(adoptCall()).toEqual(expect.objectContaining({ requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS }));
+	});
+
 	it('adopts the whole selection in a single request', async () => {
-		arrangeAdoption([
-			{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' },
-		]);
+		arrangeAdoption([{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' }]);
 
 		const adapter = useDevicesWizard();
 
@@ -964,9 +974,7 @@ describe('useDevicesWizard', () => {
 	});
 
 	it('adopts with the name and category the shell hands over, not the discovered ones', async () => {
-		arrangeAdoption([
-			{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' },
-		]);
+		arrangeAdoption([{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' }]);
 
 		const adapter = useDevicesWizard();
 
@@ -979,9 +987,7 @@ describe('useDevicesWizard', () => {
 	});
 
 	it('falls back to the suggested name when the shell hands over a blank one', async () => {
-		arrangeAdoption([
-			{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' },
-		]);
+		arrangeAdoption([{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' }]);
 
 		const adapter = useDevicesWizard();
 
@@ -994,9 +1000,7 @@ describe('useDevicesWizard', () => {
 	// The backend decides this, but the wizard still has to show it: a device the
 	// connector had already registered comes back as an update, not a failure.
 	it('reports back whatever outcome the backend returned for each device', async () => {
-		arrangeAdoption([
-			{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'updated', error: null, device_id: 'dev-1' },
-		]);
+		arrangeAdoption([{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'updated', error: null, device_id: 'dev-1' }]);
 
 		const adapter = useDevicesWizard();
 
@@ -1008,9 +1012,7 @@ describe('useDevicesWizard', () => {
 	});
 
 	it('surfaces a per-device refusal without failing the rest', async () => {
-		arrangeAdoption([
-			{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'failed', error: 'Device is unreachable', device_id: null },
-		]);
+		arrangeAdoption([{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'failed', error: 'Device is unreachable', device_id: null }]);
 
 		const adapter = useDevicesWizard();
 
@@ -1050,9 +1052,7 @@ describe('useDevicesWizard', () => {
 			if (url.includes('/devices/adopt')) {
 				return Promise.resolve({
 					data: {
-						data: [
-							{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' },
-						],
+						data: [{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' }],
 					},
 					error: undefined,
 					response: { ok: true, status: 200 },

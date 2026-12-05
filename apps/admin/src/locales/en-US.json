@@ -17,7 +17,8 @@
 		},
 		"messages": {
 			"connectionRecoveryFailed": "Connection could not be restored. The displayed data may be out of date.",
-			"notFound": "The page you are looking for doesn't exist or may have been moved."
+			"notFound": "The page you are looking for doesn't exist or may have been moved.",
+			"requestTimedOut": "The server did not answer in time. Please try again."
 		},
 		"subHeadings": {
 			"home": "Smart Panel display administration"

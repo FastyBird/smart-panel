@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import { DevicesModuleDeviceCategory, DevicesWledPluginAdoptDeviceCategory } from '../../../openapi.constants';
 import { DEVICES_WLED_PLUGIN_PREFIX } from '../devices-wled.constants';
 
@@ -64,6 +65,7 @@ describe('useDeviceAddForm', () => {
 					],
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 		expect(devicesStore.fetch).toHaveBeenCalledTimes(1);
 	});

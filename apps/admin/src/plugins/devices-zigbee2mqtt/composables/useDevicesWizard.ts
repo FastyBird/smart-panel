@@ -6,7 +6,7 @@ import { orderBy } from 'natural-orderby';
 import { useNow } from '@vueuse/core';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, useBackend, useFlashMessage, useLogger } from '../../../common';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, useBackend, useFlashMessage, useLogger } from '../../../common';
 import { RouteNames as ConfigRouteNames } from '../../../modules/config';
 import {
 	FormResult,
@@ -343,6 +343,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 					id: session.value.id,
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 
 		// Drop the response if endSession (or restart) ran during the await — otherwise
@@ -528,6 +529,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				},
 			},
 			body: transformWizardAdoptRequest(adoptDevices) as never,
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 
 		if (typeof responseData !== 'undefined') {

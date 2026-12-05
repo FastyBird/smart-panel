@@ -22,3 +22,9 @@ export const API_REQUEST_TIMEOUT_MS = 30_000;
 export const API_REQUEST_TIMEOUT_MAX_MS = 900_000;
 
 export const API_REQUEST_TIMEOUT_ERROR_CODE = 'request_timeout';
+
+/**
+ * Limit for a plugin's device discovery, probe or adoption request that has no deadline of its own. These calls await
+ * device or network work, so the 30 s default would cut some of them short.
+ */
+export const DEVICE_OPERATION_REQUEST_TIMEOUT_MS = 120_000;

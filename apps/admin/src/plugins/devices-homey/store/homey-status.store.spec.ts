@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DevicesHomeyPluginTestCandidateConnectionMode, DevicesHomeyPluginTestSavedConnectionMode } from '../../../openapi.constants';
+import { MAX_HOMEY_CONNECTION_TIMEOUT_MS } from '../devices-homey.constants';
 import { DevicesHomeyApiException } from '../devices-homey.exceptions';
 
 import { useHomeyStatus } from './homey-status.store';
@@ -100,8 +101,21 @@ describe('Homey status store', () => {
 
 		expect(post).toHaveBeenCalledWith('/plugins/devices-homey/test-connection', {
 			body: { data: { mode: 'saved' } },
+			requestTimeoutMs: MAX_HOMEY_CONNECTION_TIMEOUT_MS + 15_000,
 		});
 		expect(store.lastTest).toEqual(expect.objectContaining({ mode: 'saved', success: true }));
+	});
+
+	it('gives a connection test up to the longest Homey connection timeout plus 15 s', async () => {
+		post.mockResolvedValue(testResponse());
+		const store = useHomeyStatus();
+
+		await store.testConnection({ data: { mode: DevicesHomeyPluginTestSavedConnectionMode.saved } });
+
+		expect(post).toHaveBeenCalledWith(
+			'/plugins/devices-homey/test-connection',
+			expect.objectContaining({ requestTimeoutMs: MAX_HOMEY_CONNECTION_TIMEOUT_MS + 15_000 })
+		);
 	});
 
 	it('sends only the complete newly entered candidate identity and key', async () => {
@@ -117,7 +131,10 @@ describe('Homey status store', () => {
 
 		await store.testConnection(payload);
 
-		expect(post).toHaveBeenCalledWith('/plugins/devices-homey/test-connection', { body: payload });
+		expect(post).toHaveBeenCalledWith('/plugins/devices-homey/test-connection', {
+			body: payload,
+			requestTimeoutMs: MAX_HOMEY_CONNECTION_TIMEOUT_MS + 15_000,
+		});
 		expect(store.lastTest?.mode).toBe('candidate');
 	});
 
