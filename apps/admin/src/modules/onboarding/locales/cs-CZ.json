@@ -154,8 +154,10 @@
 		"configure": "Konfigurovat",
 		"configRequired": "Pro připojení je vyžadována konfigurace",
 		"setupNow": "Nastavit nyní",
+		"suggestedHint": "Zapne se po stisknutí Další. Vypněte přepínač, pokud ji chcete přeskočit.",
+		"enableFailed": "Integraci se nepodařilo zapnout. Zkuste to znovu nebo ji vypněte, pokud ji chcete přeskočit.",
 		"stopScan": "Zastavit",
-		"summary": "{count} integrace povolena | {count} integrace povolena | {count} integrací povoleno",
+		"summary": "{count} integrace vybrána | {count} integrace vybrána | {count} integrací vybráno",
 		"totalDevices": "{count} zařízení nalezeno | {count} zařízení nalezeno | {count} zařízení nalezeno",
 		"configDialog": {
 			"title": "Konfigurovat {name}",

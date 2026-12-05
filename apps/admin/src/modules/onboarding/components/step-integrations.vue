@@ -17,13 +17,13 @@
 					v-for="integration in devicePlugins"
 					:key="integration.type"
 					class="rounded-lg border transition-all duration-300"
-					:class="integration.enabled ? 'border-primary bg-primary-soft' : 'border-light'"
+					:class="isSelected(integration) ? 'border-primary bg-primary-soft' : 'border-light'"
 				>
 					<div class="flex items-center gap-4 p-3">
 						<el-icon
 							:size="32"
 							class="shrink-0"
-							:class="integration.enabled ? 'text-primary' : 'text-secondary'"
+							:class="isSelected(integration) ? 'text-primary' : 'text-secondary'"
 						>
 							<icon :icon="getPluginIcon(integration.type)" />
 						</el-icon>
@@ -38,10 +38,10 @@
 						</div>
 						<el-switch
 							:aria-label="t('application.aria.enable', { name: integration.name })"
-							:model-value="integration.enabled"
+							:model-value="isSelected(integration)"
 							:disabled="!integration.canToggleEnabled || isToggling(integration.type)"
 							:loading="isToggling(integration.type)"
-							@update:model-value="(val: string | number | boolean) => onToggle(integration.type, !!val)"
+							@update:model-value="(val: string | number | boolean) => onSwitch(integration.type, !!val)"
 						/>
 					</div>
 
@@ -114,6 +114,39 @@
 									{{ t('onboardingModule.integrations.enabled') }}
 								</span>
 							</template>
+						</div>
+						<el-button
+							v-if="hasConfigForm(integration.type)"
+							size="small"
+							text
+							type="primary"
+							@click="openConfigDialog(integration.type, integration.name)"
+						>
+							<el-icon
+								:size="14"
+								class="mr-1"
+							>
+								<icon icon="mdi:cog-outline" />
+							</el-icon>
+							{{ t('onboardingModule.integrations.configure') }}
+						</el-button>
+					</div>
+
+					<!-- Expanded section for a suggestion that is turned on when Next is pressed -->
+					<div
+						v-else-if="suggestions[integration.type]"
+						class="border-t border-primary-soft px-3 py-2 flex items-center justify-between gap-2"
+					>
+						<div class="flex flex-col min-w-0 text-[12px] leading-[16px]">
+							<span
+								class="text-primary"
+								data-test-id="integration-suggestion-reason"
+							>
+								{{ suggestionReason(integration.type) }}
+							</span>
+							<span class="text-secondary">
+								{{ t('onboardingModule.integrations.suggestedHint') }}
+							</span>
 						</div>
 						<el-button
 							v-if="hasConfigForm(integration.type)"
@@ -213,10 +246,10 @@ import { ElAlert, ElButton, ElIcon, ElScrollbar, ElSwitch, vLoading } from 'elem
 
 import { Icon } from '@iconify/vue';
 
-import { injectStoresManager } from '../../../common';
+import { type IPluginOnboardingSuggestion, injectStoresManager, useFlashMessage } from '../../../common';
 import { usePlugins } from '../../../modules/config/composables/usePlugins';
 import { CONFIG_MODULE_PLUGIN_TYPE } from '../../../modules/config/config.constants';
-import type { IPluginsComponents, IPluginsSchemas } from '../../../modules/config/config.types';
+import { ConfigApiException } from '../../../modules/config/config.exceptions';
 import { configPluginsStoreKey } from '../../../modules/config/store/keys';
 import { useDevicesPlugins } from '../../../modules/devices/composables/useDevicesPlugins';
 import { DEVICES_MODULE_NAME } from '../../../modules/devices/devices.constants';
@@ -228,6 +261,7 @@ import { DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
 import { DEVICES_HOMEY_PLUGIN_NAME } from '../../../plugins/devices-homey/devices-homey.constants';
 import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME } from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
 import { DEVICES_VIRTUAL_PLUGIN_NAME } from '../../../plugins/devices-virtual/devices-virtual.constants';
+import { ONBOARDING_ENABLE_DEADLINE_MS, ONBOARDING_SUGGESTION_DEADLINE_MS } from '../onboarding.constants';
 
 import IntegrationConfigDialog from './integration-config-dialog.vue';
 
@@ -236,6 +270,7 @@ defineOptions({
 });
 
 const { t } = useI18n();
+const flashMessage = useFlashMessage();
 const storesManager = injectStoresManager();
 const extensionsStore = storesManager.getStore(extensionsStoreKey);
 const devicesStore = storesManager.getStore(devicesStoreKey);
@@ -291,7 +326,35 @@ const devicePlugins = computed(() => {
 		.sort((a, b) => a.name.localeCompare(b.name));
 });
 
-const enabledCount = computed(() => devicePlugins.value.filter((p) => p.enabled).length);
+// Plugins that offered to be turned on, ticked in the list until Next enables them or the user switches them off.
+const suggestions = reactive<Record<string, IPluginOnboardingSuggestion>>({});
+
+// Counts every user change of a row's switch, so a suggestion that resolves after the user touched the row is discarded.
+const interactions: Record<string, number> = {};
+
+let mounted = true;
+
+// Set while commit() runs, so a late suggestion cannot add a row it would then report as a failed enable.
+let committing = false;
+
+// Lookups that have not finished yet; the wizard holds Next while any is running
+const suggestionsPending = ref(0);
+
+const suggestionsLoading = computed<boolean>((): boolean => suggestionsPending.value > 0);
+
+const isPending = (type: string): boolean => type in suggestions;
+
+const isSelected = (integration: { type: string; enabled: boolean }): boolean => integration.enabled || isPending(integration.type);
+
+const enabledCount = computed(() => devicePlugins.value.filter((p) => isSelected(p)).length);
+
+const suggestionReason = (type: string): string => {
+	const suggestion = suggestions[type];
+
+	if (!suggestion) return '';
+
+	return suggestion.reasonParams ? t(suggestion.reasonKey, suggestion.reasonParams) : t(suggestion.reasonKey);
+};
 
 /**
  * Resolves the device type string(s) a plugin's own devices are stored under, by reading the
@@ -342,16 +405,9 @@ const discoveryFinished = (type: string): boolean => discoveredPlugins.has(type)
 
 const getDeviceCount = (type: string): number => deviceCountsByPlugin.value[type] ?? 0;
 
-const hasConfigForm = (type: string): boolean => {
-	const plugin = getByName(type);
-	if (!plugin) return false;
+const getConfigElement = (type: string) => getByName(type)?.elements?.find((el) => el.type === CONFIG_MODULE_PLUGIN_TYPE);
 
-	const element = plugin.elements?.find(
-		(el: { type: string; components?: IPluginsComponents; schemas?: IPluginsSchemas }) => el.type === CONFIG_MODULE_PLUGIN_TYPE
-	);
-
-	return !!element?.components?.pluginConfigEditForm;
-};
+const hasConfigForm = (type: string): boolean => !!getConfigElement(type)?.components?.pluginConfigEditForm;
 
 const requiresConfiguration = (type: string): boolean => !!pluginsRequiringConfig[type];
 
@@ -366,7 +422,11 @@ const openConfigDialog = (type: string, name: string): void => {
 const onConfigSaved = async (): Promise<void> => {
 	const type = configDialogPluginType.value;
 
-	await checkPluginConfig(type);
+	// The configuration could not be confirmed, so what is known about the row and its discovery stays as it was.
+	if (!(await checkPluginConfig(type))) return;
+
+	// A pending (still disabled) row has nothing to discover; enabling it on Next starts discovery.
+	if (!extensionsStore.data[type]?.enabled) return;
 
 	if (!requiresConfiguration(type) || isConfigured(type)) startDiscovery(type);
 	else stopDiscoveryForPlugin(type);
@@ -516,6 +576,19 @@ const removePluginDevices = async (type: string): Promise<void> => {
 	}
 };
 
+const onSwitch = async (type: string, enabled: boolean): Promise<void> => {
+	interactions[type] = (interactions[type] ?? 0) + 1;
+
+	// A pending suggestion has not been sent anywhere, so switching it off only forgets it.
+	if (!enabled && isPending(type)) {
+		delete suggestions[type];
+
+		return;
+	}
+
+	await onToggle(type, enabled);
+};
+
 const onToggle = async (type: string, enabled: boolean): Promise<void> => {
 	togglingPlugins.add(type);
 
@@ -526,7 +599,12 @@ const onToggle = async (type: string, enabled: boolean): Promise<void> => {
 		});
 
 		if (enabled) {
+			// The step may have unmounted while the request ran; its cleanup already ran, so start nothing new.
+			if (!mounted) return;
+
 			await checkPluginConfig(type);
+
+			if (!mounted) return;
 
 			if (!requiresConfiguration(type) || isConfigured(type)) startDiscovery(type);
 		} else {
@@ -555,7 +633,9 @@ const onToggle = async (type: string, enabled: boolean): Promise<void> => {
 	}
 };
 
-const checkPluginConfig = async (type: string): Promise<void> => {
+// Resolves false when the configuration could not be read, so a suggestion can tell that from an incomplete one.
+// The store bounds every read. A 404 is an answer (no configuration exists) and clears the state; any other failure keeps it.
+const checkPluginConfig = async (type: string): Promise<boolean> => {
 	try {
 		const config = await configPluginsStore.get({ type });
 
@@ -567,7 +647,7 @@ const checkPluginConfig = async (type: string): Promise<void> => {
 				if (complete) configuredPlugins.add(type);
 				else configuredPlugins.delete(type);
 
-				return;
+				return true;
 			}
 
 			if (type === DEVICES_UNIFI_PROTECT_PLUGIN_NAME) {
@@ -577,7 +657,7 @@ const checkPluginConfig = async (type: string): Promise<void> => {
 				if (complete) configuredPlugins.add(type);
 				else configuredPlugins.delete(type);
 
-				return;
+				return true;
 			}
 
 			// Check if meaningful config values are set (beyond just 'type' and 'enabled')
@@ -591,8 +671,16 @@ const checkPluginConfig = async (type: string): Promise<void> => {
 		} else {
 			configuredPlugins.delete(type);
 		}
-	} catch {
-		configuredPlugins.delete(type);
+
+		return true;
+	} catch (error: unknown) {
+		if (error instanceof ConfigApiException && error.code === 404) {
+			configuredPlugins.delete(type);
+
+			return true;
+		}
+
+		return false;
 	}
 };
 
@@ -607,7 +695,143 @@ const initializeEnabledPlugins = async (): Promise<void> => {
 	}
 };
 
+// The lookup of one plugin: null when it is configured, its configuration cannot be read, or the hook has nothing to suggest
+const findSuggestion = async (
+	type: string,
+	suggest: () => Promise<IPluginOnboardingSuggestion | null>
+): Promise<IPluginOnboardingSuggestion | null> => {
+	if (requiresConfiguration(type)) {
+		const read = await checkPluginConfig(type);
+
+		// An unreadable configuration is not an unconfigured one: it may belong to a plugin that was set up on purpose
+		if (!read || isConfigured(type)) return null;
+	}
+
+	try {
+		return await suggest();
+	} catch {
+		// A failed suggestion is shown as no suggestion.
+		return null;
+	}
+};
+
+const loadSuggestion = async (type: string): Promise<void> => {
+	const onboarding = getConfigElement(type)?.onboarding;
+
+	if (!onboarding) return;
+
+	const seen = interactions[type] ?? 0;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	suggestionsPending.value++;
+
+	try {
+		// Next waits for this, so a hung hook or configuration read must not hold it past the deadline
+		const suggestion = await Promise.race([
+			findSuggestion(type, () => onboarding.suggest()),
+			new Promise<null>((resolve) => {
+				timer = setTimeout(() => resolve(null), ONBOARDING_SUGGESTION_DEADLINE_MS);
+			}),
+		]);
+
+		const stillDisabled = !extensionsStore.data[type]?.enabled;
+
+		if (suggestion && stillDisabled && mounted && !committing && !isConfigured(type) && (interactions[type] ?? 0) === seen) {
+			suggestions[type] = suggestion;
+		}
+	} finally {
+		clearTimeout(timer);
+
+		suggestionsPending.value--;
+	}
+};
+
+const loadSuggestions = async (): Promise<void> => {
+	await Promise.all(devicePlugins.value.filter((plugin) => !plugin.enabled && plugin.canToggleEnabled).map((plugin) => loadSuggestion(plugin.type)));
+};
+
+/**
+ * Turns on every suggestion that is still ticked. Resolves true when none is left pending.
+ * `onToggle` swallows store errors, so a generic message here is the only feedback for a failed enable.
+ */
+const commit = async (): Promise<boolean> => {
+	committing = true;
+
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	try {
+		for (const type of Object.keys(suggestions)) {
+			if (!mounted) return false;
+
+			// Switched off while an earlier enable was running
+			if (!(type in suggestions)) continue;
+
+			// An earlier enable of this row is still running; it is not done, and a second request would only race it
+			if (togglingPlugins.has(type)) continue;
+
+			const enable = onToggle(type, true).then((): 'done' => {
+				// Also after a timeout: a late success leaves an enabled plugin, not a pending suggestion, so its switch disables it
+				if (extensionsStore.data[type]?.enabled) delete suggestions[type];
+
+				return 'done';
+			});
+
+			const outcome = await Promise.race([
+				enable,
+				new Promise<'timeout'>((resolve) => {
+					timer = setTimeout(() => resolve('timeout'), ONBOARDING_ENABLE_DEADLINE_MS);
+				}),
+			]);
+
+			clearTimeout(timer);
+
+			// The row stays ticked and keeps loading while its request runs on
+			if (outcome === 'timeout') {
+				if (!mounted) return false;
+
+				flashMessage.error(t('onboardingModule.integrations.enableFailed'));
+
+				return false;
+			}
+		}
+
+		if (!mounted) return false;
+
+		if (Object.keys(suggestions).length > 0) {
+			flashMessage.error(t('onboardingModule.integrations.enableFailed'));
+
+			return false;
+		}
+
+		return true;
+	} finally {
+		clearTimeout(timer);
+
+		committing = false;
+	}
+};
+
+defineExpose({ commit, suggestionsLoading });
+
+// Holds Next from the first moment, so it is not enabled while the list loads. The hold is released once the lookups have
+// taken over the counter, and by a timer so a hung list never holds Next past the deadline.
+let releaseListHold: () => void = () => {};
+
 onBeforeMount(async () => {
+	let released = false;
+
+	releaseListHold = (): void => {
+		if (released) return;
+
+		released = true;
+		clearTimeout(holdTimer);
+		suggestionsPending.value--;
+	};
+
+	suggestionsPending.value++;
+
+	const holdTimer = setTimeout(releaseListHold, ONBOARDING_SUGGESTION_DEADLINE_MS);
+
 	isFetching.value = true;
 
 	try {
@@ -618,10 +842,20 @@ onBeforeMount(async () => {
 		isFetching.value = false;
 	}
 
-	await initializeEnabledPlugins();
+	const initialized = initializeEnabledPlugins();
+
+	// Each lookup counts itself in before its first await, so Next stays held without a gap
+	void loadSuggestions();
+	releaseListHold();
+
+	await initialized;
 });
 
 onBeforeUnmount(() => {
+	mounted = false;
+
+	releaseListHold();
+
 	// Clear all countdown timers
 	for (const type of Object.keys(discoveryTimers)) {
 		if (discoveryTimers[type]) {

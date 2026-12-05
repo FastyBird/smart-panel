@@ -304,5 +304,8 @@
 			"refresh": "Scan again",
 			"openConfig": "Open settings"
 		}
+	},
+	"onboarding": {
+		"consoleFound": "A UniFi Protect console was found at {host}."
 	}
 }
