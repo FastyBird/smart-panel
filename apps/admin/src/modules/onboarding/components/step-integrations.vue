@@ -248,6 +248,7 @@ import { Icon } from '@iconify/vue';
 import { type IPluginOnboardingSuggestion, injectStoresManager, useFlashMessage } from '../../../common';
 import { usePlugins } from '../../../modules/config/composables/usePlugins';
 import { CONFIG_MODULE_PLUGIN_TYPE } from '../../../modules/config/config.constants';
+import { ConfigApiException } from '../../../modules/config/config.exceptions';
 import { configPluginsStoreKey } from '../../../modules/config/store/keys';
 import { useDevicesPlugins } from '../../../modules/devices/composables/useDevicesPlugins';
 import { DEVICES_MODULE_NAME } from '../../../modules/devices/devices.constants';
@@ -259,7 +260,7 @@ import { DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
 import { DEVICES_HOMEY_PLUGIN_NAME } from '../../../plugins/devices-homey/devices-homey.constants';
 import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME } from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
 import { DEVICES_VIRTUAL_PLUGIN_NAME } from '../../../plugins/devices-virtual/devices-virtual.constants';
-import { ONBOARDING_CONFIG_READ_DEADLINE_MS, ONBOARDING_SUGGESTION_DEADLINE_MS } from '../onboarding.constants';
+import { ONBOARDING_ENABLE_DEADLINE_MS, ONBOARDING_SUGGESTION_DEADLINE_MS } from '../onboarding.constants';
 
 import IntegrationConfigDialog from './integration-config-dialog.vue';
 
@@ -420,7 +421,8 @@ const openConfigDialog = (type: string, name: string): void => {
 const onConfigSaved = async (): Promise<void> => {
 	const type = configDialogPluginType.value;
 
-	await checkPluginConfig(type);
+	// The configuration could not be confirmed, so what is known about the row and its discovery stays as it was.
+	if (!(await checkPluginConfig(type))) return;
 
 	// A pending (still disabled) row has nothing to discover; enabling it on Next starts discovery.
 	if (!extensionsStore.data[type]?.enabled) return;
@@ -630,18 +632,11 @@ const onToggle = async (type: string, enabled: boolean): Promise<void> => {
 	}
 };
 
-// Resolves false when the configuration could not be read in time, so a suggestion can tell that from an incomplete one.
-// The store shares one hung request between callers, so the wait is bounded here instead of in the store.
+// Resolves false when the configuration could not be read, so a suggestion can tell that from an incomplete one.
+// The store bounds every read. A failed read keeps the last confirmed state; only a 404 (no configuration exists) clears it.
 const checkPluginConfig = async (type: string): Promise<boolean> => {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-
 	try {
-		const config = await Promise.race([
-			configPluginsStore.get({ type }),
-			new Promise<never>((_resolve, reject) => {
-				timer = setTimeout(() => reject(new Error('Plugin configuration read timed out')), ONBOARDING_CONFIG_READ_DEADLINE_MS);
-			}),
-		]);
+		const config = await configPluginsStore.get({ type });
 
 		if (config) {
 			if (type === DEVICES_HOMEY_PLUGIN_NAME) {
@@ -677,12 +672,12 @@ const checkPluginConfig = async (type: string): Promise<boolean> => {
 		}
 
 		return true;
-	} catch {
-		configuredPlugins.delete(type);
+	} catch (error: unknown) {
+		if (error instanceof ConfigApiException && error.code === 404) {
+			configuredPlugins.delete(type);
+		}
 
 		return false;
-	} finally {
-		clearTimeout(timer);
 	}
 };
 
@@ -738,7 +733,7 @@ const loadSuggestion = async (type: string): Promise<void> => {
 
 		const stillDisabled = !extensionsStore.data[type]?.enabled;
 
-		if (suggestion && stillDisabled && mounted && !committing && (interactions[type] ?? 0) === seen) {
+		if (suggestion && stillDisabled && mounted && !committing && !isConfigured(type) && (interactions[type] ?? 0) === seen) {
 			suggestions[type] = suggestion;
 		}
 	} finally {
@@ -759,6 +754,8 @@ const loadSuggestions = async (): Promise<void> => {
 const commit = async (): Promise<boolean> => {
 	committing = true;
 
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
 	try {
 		for (const type of Object.keys(suggestions)) {
 			if (!mounted) return false;
@@ -766,7 +763,26 @@ const commit = async (): Promise<boolean> => {
 			// Switched off while an earlier enable was running
 			if (!(type in suggestions)) continue;
 
-			await onToggle(type, true);
+			// An earlier enable of this row is still running; it is not done, and a second request would only race it
+			if (togglingPlugins.has(type)) continue;
+
+			const outcome = await Promise.race([
+				onToggle(type, true).then((): 'done' => 'done'),
+				new Promise<'timeout'>((resolve) => {
+					timer = setTimeout(() => resolve('timeout'), ONBOARDING_ENABLE_DEADLINE_MS);
+				}),
+			]);
+
+			clearTimeout(timer);
+
+			// The row stays ticked and keeps loading while its request runs on
+			if (outcome === 'timeout') {
+				if (!mounted) return false;
+
+				flashMessage.error(t('onboardingModule.integrations.enableFailed'));
+
+				return false;
+			}
 
 			if (extensionsStore.data[type]?.enabled) delete suggestions[type];
 		}
@@ -781,6 +797,8 @@ const commit = async (): Promise<boolean> => {
 
 		return true;
 	} finally {
+		clearTimeout(timer);
+
 		committing = false;
 	}
 };

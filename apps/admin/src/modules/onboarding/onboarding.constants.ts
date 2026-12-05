@@ -18,5 +18,5 @@ export enum OnboardingStep {
 // Longest the integrations step holds Next for a plugin's suggestion lookup, so a hung hook or read cannot block the wizard
 export const ONBOARDING_SUGGESTION_DEADLINE_MS = 5_000;
 
-// How long a plugin configuration read may take before it counts as failed, because the store shares a hung request between callers
-export const ONBOARDING_CONFIG_READ_DEADLINE_MS = 5_000;
+// Longest the integrations step waits for one enable request before Next gives up on it; the request itself keeps running
+export const ONBOARDING_ENABLE_DEADLINE_MS = 15_000;

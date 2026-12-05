@@ -157,7 +157,7 @@
 		"suggestedHint": "It is turned on when you press Next. Switch it off to skip it.",
 		"enableFailed": "The integration could not be turned on. Try again, or switch it off to skip it.",
 		"stopScan": "Stop",
-		"summary": "{count} integration enabled | {count} integration enabled | {count} integrations enabled",
+		"summary": "{count} integration selected | {count} integration selected | {count} integrations selected",
 		"totalDevices": "{count} device found | {count} device found | {count} devices found",
 		"configDialog": {
 			"title": "Configure {name}",

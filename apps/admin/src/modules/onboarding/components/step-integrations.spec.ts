@@ -12,12 +12,13 @@ import { DEVICES_HOMEY_PLUGIN_NAME } from '../../../plugins/devices-homey/device
 import { suggestProtectInOnboarding } from '../../../plugins/devices-unifi-protect/composables/protect-onboarding';
 import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME } from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
 import type { IProtectDiscoveredConsole, IProtectDiscovery } from '../../../plugins/devices-unifi-protect/store/protect.types';
+import { ConfigApiException } from '../../config/config.exceptions';
 import { configPluginsStoreKey } from '../../config/store/keys';
 import { devicesStoreKey } from '../../devices/store/keys';
 import { ExtensionKind } from '../../extensions/extensions.constants';
 import type { IExtension } from '../../extensions/store/extensions.store.types';
 import { extensionsStoreKey } from '../../extensions/store/keys';
-import { ONBOARDING_CONFIG_READ_DEADLINE_MS, ONBOARDING_SUGGESTION_DEADLINE_MS } from '../onboarding.constants';
+import { ONBOARDING_ENABLE_DEADLINE_MS, ONBOARDING_SUGGESTION_DEADLINE_MS } from '../onboarding.constants';
 
 import StepIntegrations from './step-integrations.vue';
 
@@ -695,29 +696,174 @@ describe('StepIntegrations.vue', () => {
 			}
 		});
 
-		it('stops waiting for a hung configuration read when the user enables the plugin by hand', async () => {
+		it('stops loading and starts no discovery when the configuration read fails after a manual enable', async () => {
 			vi.useFakeTimers();
 
 			try {
 				mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
 					mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
 				});
-				mockConfigPluginsStore.get.mockReturnValue(new Promise(() => {}));
+				mockConfigPluginsStore.get.mockRejectedValue(new ConfigApiException('Plugin config read timed out.', null));
 
 				const wrapper = await mountSuggested();
 
 				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', true);
 				await flushPromises();
 
-				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(true);
-
-				await vi.advanceTimersByTimeAsync(ONBOARDING_CONFIG_READ_DEADLINE_MS);
-
 				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
+
+				await vi.advanceTimersByTimeAsync(35_000);
+
 				expect(mockDevicesStore.fetch).not.toHaveBeenCalled();
+				expect(wrapper.text()).not.toContain('onboardingModule.integrations.searching');
 			} finally {
 				vi.useRealTimers();
 			}
+		});
+
+		describe('after the configuration dialog saves', () => {
+			const registryWithForm = (suggest: () => Promise<unknown> = vi.fn().mockResolvedValue(null)) => {
+				mockGetByName.mockImplementation((requested: string) =>
+					requested === DEVICES_UNIFI_PROTECT_PLUGIN_NAME
+						? {
+								type: requested,
+								elements: [{ type: 'config', components: { pluginConfigEditForm: {} }, onboarding: { suggest } }],
+							}
+						: undefined
+				);
+			};
+
+			const configuredProtect = { type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, host: '192.168.1.10', apiKeyConfigured: true };
+
+			const saveDialog = async (wrapper: Awaited<ReturnType<typeof mountSuggested>>) => {
+				const configure = wrapper
+					.findAllComponents({ name: 'ElButton' })
+					.find((button) => button.text().includes('onboardingModule.integrations.configure'));
+
+				await configure!.trigger('click');
+				wrapper.findComponent({ name: 'IntegrationConfigDialog' }).vm.$emit('saved');
+				await flushPromises();
+			};
+
+			it('keeps the configured state and the running discovery when the confirmation read fails', async () => {
+				vi.useFakeTimers();
+
+				try {
+					registryWithForm();
+					mockConfigPluginsStore.get.mockResolvedValue(configuredProtect);
+
+					const wrapper = await mountSuggested({ enabled: true });
+
+					expect(wrapper.text()).toContain('onboardingModule.integrations.searching');
+
+					mockConfigPluginsStore.get.mockRejectedValue(new ConfigApiException('Plugin config read timed out.', null));
+					await saveDialog(wrapper);
+
+					expect(wrapper.text()).toContain('onboardingModule.integrations.searching');
+					expect(wrapper.text()).not.toContain('onboardingModule.integrations.configRequired');
+				} finally {
+					vi.useRealTimers();
+				}
+			});
+
+			it('clears the configured state when the read answers 404', async () => {
+				vi.useFakeTimers();
+
+				try {
+					registryWithForm();
+					mockConfigPluginsStore.get.mockResolvedValue(configuredProtect);
+
+					const wrapper = await mountSuggested({ enabled: true });
+
+					expect(wrapper.text()).not.toContain('onboardingModule.integrations.configRequired');
+
+					mockConfigPluginsStore.get.mockRejectedValue(new ConfigApiException('Not found', 404));
+					await saveDialog(wrapper);
+
+					expect(wrapper.text()).toContain('onboardingModule.integrations.configRequired');
+				} finally {
+					vi.useRealTimers();
+				}
+			});
+
+			it('does not pre-tick a suggestion for a plugin configured while its hook was pending', async () => {
+				const pending = deferred();
+				registryWithForm(() => pending.promise);
+
+				const wrapper = await mountSuggested();
+
+				(wrapper.vm as unknown as { openConfigDialog: (type: string, name: string) => void }).openConfigDialog(
+					DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
+					'UniFi Protect'
+				);
+				mockConfigPluginsStore.get.mockResolvedValue(configuredProtect);
+				wrapper.findComponent({ name: 'IntegrationConfigDialog' }).vm.$emit('saved');
+				await flushPromises();
+
+				pending.resolve(REASON);
+				await flushPromises();
+
+				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(false);
+				expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+			});
+		});
+
+		describe('enable deadline', () => {
+			const commitOf = (wrapper: Awaited<ReturnType<typeof mountSuggested>>) =>
+				(wrapper.vm as unknown as { commit: () => Promise<boolean> }).commit();
+
+			it('resolves false with the flash when an enable never finishes, and keeps the row ticked and loading', async () => {
+				vi.useFakeTimers();
+
+				try {
+					registryWith(vi.fn().mockResolvedValue(REASON));
+					mockExtensionsStore.update.mockReturnValue(new Promise(() => {}));
+
+					const wrapper = await mountSuggested();
+
+					let result: boolean | undefined;
+					void commitOf(wrapper).then((value) => (result = value));
+
+					await vi.advanceTimersByTimeAsync(ONBOARDING_ENABLE_DEADLINE_MS - 1);
+
+					expect(result).toBeUndefined();
+					expect(flashError).not.toHaveBeenCalled();
+
+					await vi.advanceTimersByTimeAsync(1);
+
+					expect(result).toBe(false);
+					expect(flashError).toHaveBeenCalledTimes(1);
+					expect(flashError).toHaveBeenCalledWith('onboardingModule.integrations.enableFailed');
+					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(true);
+					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(true);
+				} finally {
+					vi.useRealTimers();
+				}
+			});
+
+			it('starts no second request when commit runs again while the first enable is still running', async () => {
+				vi.useFakeTimers();
+
+				try {
+					registryWith(vi.fn().mockResolvedValue(REASON));
+					mockExtensionsStore.update.mockReturnValue(new Promise(() => {}));
+
+					const wrapper = await mountSuggested();
+
+					const first = commitOf(wrapper);
+
+					await vi.advanceTimersByTimeAsync(ONBOARDING_ENABLE_DEADLINE_MS);
+					expect(await first).toBe(false);
+
+					flashError.mockClear();
+
+					expect(await commitOf(wrapper)).toBe(false);
+					expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
+					expect(flashError).toHaveBeenCalledWith('onboardingModule.integrations.enableFailed');
+				} finally {
+					vi.useRealTimers();
+				}
+			});
 		});
 
 		it('discards a suggestion that resolves after the deadline', async () => {

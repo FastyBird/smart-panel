@@ -157,7 +157,7 @@
 		"suggestedHint": "Zapne sa po stlačení Ďalej. Vypnite prepínač, ak ju chcete preskočiť.",
 		"enableFailed": "Integráciu sa nepodarilo zapnúť. Skúste to znova alebo ju vypnite, ak ju chcete preskočiť.",
 		"stopScan": "Zastaviť",
-		"summary": "{count} integrácia povolená | {count} integrácia povolená | {count} integrácií povolených",
+		"summary": "{count} integrácia vybraná | {count} integrácia vybraná | {count} integrácií vybraných",
 		"totalDevices": "{count} zariadenie nájdené | {count} zariadenie nájdené | {count} zariadení nájdených",
 		"configDialog": {
 			"title": "Konfigurovať {name}",

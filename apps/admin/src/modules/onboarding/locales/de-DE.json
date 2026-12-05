@@ -157,7 +157,7 @@
 		"suggestedHint": "Sie wird eingeschaltet, wenn Sie auf Weiter klicken. Schalten Sie sie aus, um sie zu überspringen.",
 		"enableFailed": "Die Integration konnte nicht eingeschaltet werden. Versuchen Sie es erneut oder schalten Sie sie aus, um sie zu überspringen.",
 		"stopScan": "Stoppen",
-		"summary": "{count} Integration aktiviert | {count} Integration aktiviert | {count} Integrationen aktiviert",
+		"summary": "{count} Integration ausgewählt | {count} Integration ausgewählt | {count} Integrationen ausgewählt",
 		"totalDevices": "{count} Gerät gefunden | {count} Gerät gefunden | {count} Geräte gefunden",
 		"configDialog": {
 			"title": "{name} konfigurieren",
