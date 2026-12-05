@@ -93,7 +93,7 @@
 
 				<p
 					v-if="probeErrors[protectProbeKey(entry.host)]"
-					class="mt-1 text-xs text-[var(--el-color-danger)]"
+					class="mt-1 text-xs text-danger"
 				>
 					{{ t(`devicesUnifiProtectPlugin.discovery.${probeErrors[protectProbeKey(entry.host)]}`) }}
 				</p>
@@ -127,7 +127,7 @@
 
 		<p
 			v-if="typedHost !== null && probeErrors[protectProbeKey(typedHost, port)]"
-			class="mt-1 text-xs text-[var(--el-color-danger)]"
+			class="mt-1 text-xs text-danger"
 			data-test-id="protect-host-probe-error"
 		>
 			{{ t(`devicesUnifiProtectPlugin.discovery.${probeErrors[protectProbeKey(typedHost, port)]}`) }}

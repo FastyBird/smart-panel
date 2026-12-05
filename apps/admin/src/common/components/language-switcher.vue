@@ -65,7 +65,7 @@ const onLanguageChange = (locale: AppLocale): void => {
 }
 
 .is-active {
-	color: var(--el-color-primary);
+	color: var(--fb-primary-text);
 	font-weight: 600;
 }
 </style>
