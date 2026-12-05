@@ -83,6 +83,7 @@ and the backend handlers of the candidates. These calls get `requestTimeoutMs` (
 | Homey batch adoption `POST …/adopt/batch` (`plugins/devices-homey/store/homey-inventory.store.ts:173`) | none. Up to 100 devices (`ArrayMaxSize(100)`). | `HOMEY_BATCH_ADOPTION_TIMEOUT_MS = 120_000` (`devices-homey.constants.ts`) |
 | Homey test connection `POST …/test-connection` (`plugins/devices-homey/store/homey-status.store.ts:49`) | none. The backend connection timeout is configurable up to 60 s. | `MAX_HOMEY_CONNECTION_TIMEOUT_MS + 15_000` |
 | Extension-defined action `POST /modules/extensions/extensions/{type}/actions/{actionId}` (`modules/extensions/composables/useActions.ts:145`) | none. Each extension defines its own actions. | `EXTENSION_ACTION_TIMEOUT_MS = 120_000` (`modules/extensions/extensions.constants.ts`) |
+| Plugin device discovery and adoption without an own deadline: WLED rescan, probe and adopt (`plugins/devices-wled/composables/useDevicesWizard.ts`, `useDeviceAddForm.ts`); Shelly NG and Shelly v1 discovery start, manual add and adopt (`plugins/devices-shelly-*/composables/useDevicesWizard.ts`); Home Assistant adopt and mapping preview (`plugins/devices-home-assistant/composables/useDeviceAdoption.ts`, `useDevicesWizard.ts`, `useMappingPreview.ts`); Zigbee2MQTT permit-join, adopt and mapping preview (`plugins/devices-zigbee2mqtt/composables/*`); HomeKit bridge candidate mapping (`plugins/devices-homekit/store/homekit-bridge.store.ts`) | none. Their handlers await device or network work (probes, broker round trips, device reads), and none was measured. | `DEVICE_OPERATION_REQUEST_TIMEOUT_MS = 120_000` (`common/common.constants.ts`), shared by these calls (ruling on the plan PR: a regression from a new 30 s cut is worse than a 120 s wait) |
 | Session refresh `POST /modules/auth/auth/refresh` (`session.store.ts:372`) | none | `SESSION_REFRESH_TIMEOUT_MS = 10_000` (shorter, Q9) |
 
 These were checked and keep the default:
@@ -98,10 +99,9 @@ These were checked and keep the default:
 
 ## Open questions
 
-1. **Plugin endpoints that were not timed keep the 30 s default:** WLED rescan/probe/adopt, Shelly discovery start
-   and adopt, Home Assistant and Zigbee2MQTT adopt, HomeKit candidate mapping. Their handlers await device or network
-   work, but no evidence shows they exceed 30 s. If one does, add a row to the table (one line plus one assertion).
-   Cost if wrong: a timeout error on that action until it is added.
+1. **Settled on the plan PR:** the plugin discovery and adoption endpoints that were not timed (WLED, Shelly NG/v1,
+   Home Assistant, Zigbee2MQTT, HomeKit) get `DEVICE_OPERATION_REQUEST_TIMEOUT_MS` (120 s) instead of the 30 s default,
+   because nothing shows they stay under 30 s and a new timeout there would be a regression. See the inventory row and Task 4.
 2. **`EXTENSION_ACTION_TIMEOUT_MS` (120 s) is a guess.** Extension actions are defined by each plugin. A known slow
    action (for example a firmware flash) would need a per-action value.
 3. **A timed-out refresh whose rotation the backend did apply** leaves the old refresh token revoked. The next refresh
@@ -270,7 +270,7 @@ Where a spec asserts the options object exactly (`toHaveBeenCalledWith(path, { s
 ### Task 4: Limits for the unbounded long operations and the translated timeout message
 
 **Files:**
-- Modify: `modules/system/system.constants.ts` (`BACKUP_REQUEST_TIMEOUT_MS = 600_000`, `UPDATE_REQUEST_TIMEOUT_MS = 60_000`), `modules/system/composables/useBackups.ts`, `modules/system/composables/useUpdateStatus.ts`, `modules/buddy/buddy.constants.ts` (`BUDDY_REPLY_REQUEST_TIMEOUT_MS = 180_000`), `modules/buddy/composables/useBuddyChat.ts`, `plugins/devices-homey/devices-homey.constants.ts` (`HOMEY_BATCH_ADOPTION_TIMEOUT_MS = 120_000`), `plugins/devices-homey/store/homey-inventory.store.ts`, `plugins/devices-homey/store/homey-status.store.ts`, `modules/extensions/extensions.constants.ts` (`EXTENSION_ACTION_TIMEOUT_MS = 120_000`), `modules/extensions/composables/useActions.ts`, `modules/extensions/composables/useExtensionActions.ts`, `src/locales/*.json` ×6 (`application.messages.requestTimedOut`)
+- Modify: `modules/system/system.constants.ts` (`BACKUP_REQUEST_TIMEOUT_MS = 600_000`, `UPDATE_REQUEST_TIMEOUT_MS = 60_000`), `modules/system/composables/useBackups.ts`, `modules/system/composables/useUpdateStatus.ts`, `modules/buddy/buddy.constants.ts` (`BUDDY_REPLY_REQUEST_TIMEOUT_MS = 180_000`), `modules/buddy/composables/useBuddyChat.ts`, `plugins/devices-homey/devices-homey.constants.ts` (`HOMEY_BATCH_ADOPTION_TIMEOUT_MS = 120_000`), `plugins/devices-homey/store/homey-inventory.store.ts`, `plugins/devices-homey/store/homey-status.store.ts`, `modules/extensions/extensions.constants.ts` (`EXTENSION_ACTION_TIMEOUT_MS = 120_000`), `modules/extensions/composables/useActions.ts`, `modules/extensions/composables/useExtensionActions.ts`, `src/locales/*.json` ×6 (`application.messages.requestTimedOut`), `common/common.constants.ts` (`DEVICE_OPERATION_REQUEST_TIMEOUT_MS = 120_000`) and every plugin call in the inventory row "Plugin device discovery and adoption"
 - Create: `modules/system/composables/useBackups.spec.ts`, `modules/extensions/composables/useActions.spec.ts` (neither exists). Each holds only the assertions below. Mock `useBackend` the way `useUpdateStatus.spec.ts` does.
 - Test: `useUpdateStatus.spec.ts`, `useBuddyChat.spec.ts`, `homey-inventory.store.spec.ts`, `homey-status.store.spec.ts`, `useExtensionActions.spec.ts`
 
@@ -295,10 +295,12 @@ it('gives an extension action up to EXTENSION_ACTION_TIMEOUT_MS', ...);
 // useExtensionActions.spec.ts
 it('shows the translated timeout message when enabling a plugin times out', ...);
   // extensionsStore.update rejects new ApiRequestTimeoutError(30_000) → flashMessage.error('application.messages.requestTimedOut'), returns false
-it('keeps the generic update error for other failures', ...);                         // plain Error → 'extensionsModule.messages.updateError'
+it('keeps the generic update error for other failures', ...);
+// one assertion per plugin call in the inventory row, in the existing spec of each composable or store (create the spec only when none exists)
+it('gives <plugin> <operation> up to DEVICE_OPERATION_REQUEST_TIMEOUT_MS', ...);      // POST called with objectContaining({ requestTimeoutMs: 120_000 })                         // plain Error → 'extensionsModule.messages.updateError'
 ```
 
-- [ ] **Step 2: Run** `pnpm --filter ./apps/admin exec vitest run src/modules/system/composables src/modules/buddy/composables/useBuddyChat.spec.ts src/plugins/devices-homey/store src/modules/extensions/composables`. Expected: FAIL.
+- [ ] **Step 2: Run** `pnpm --filter ./apps/admin exec vitest run src/modules/system/composables src/modules/buddy/composables/useBuddyChat.spec.ts src/plugins/devices-homey/store src/modules/extensions/composables src/plugins/devices-wled src/plugins/devices-shelly-ng src/plugins/devices-shelly-v1 src/plugins/devices-home-assistant src/plugins/devices-zigbee2mqtt src/plugins/devices-homekit`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Add the constants and the `requestTimeoutMs` options. In `toggleEnabled`, check `isApiRequestTimeout(error)` first in the `catch`. Add the locale key ×6. The buddy audio call's existing `as never` cast stays. Put the new key inside its options object.
 - [ ] **Step 4: Run** the same command. Expected: PASS. There is no locale-parity spec for `src/locales`, so check by hand that the key exists in all six files and that the JSON is valid (`type-check` fails on invalid JSON). Then run `type-check`, eslint and prettier.
 - [ ] **Step 5: Commit** `fix(admin): give long-running operations their own request time limits`
