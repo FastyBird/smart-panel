@@ -653,6 +653,27 @@ void main() {
     await settleCommands(tester);
   });
 
+  testWidgets('crossed Auto targets are put right one step at a time', (
+    tester,
+  ) async {
+    // Auto with heating at 25 over cooling at 20.
+    await mount(
+      tester,
+      _device(coolerOn: true, heatTarget: 25, coolTarget: 20),
+    );
+    expect(dial(tester).secondValue, isNull);
+    // An edit that takes heating further over cooling is not sent.
+    dial(tester).onChanged!(25.5);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, isEmpty);
+
+    // Minus brings heating closer to a range, and is sent.
+    dial(tester).onChanged!(24.5);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, [('heater-target', 24.5)]);
+    await settleCommands(tester);
+  });
+
   testWidgets('crossed Auto targets under the heater\'s lowest set cooling', (
     tester,
   ) async {

@@ -758,16 +758,24 @@ class _NativeThermostatDeviceDetailState
                           ),
                       ],
                     );
+                    // Checked against the data read while the dialog was
+                    // open: a mode the unit no longer offers, or already
+                    // holds, is not sent.
+                    final latest = _map(_snapshot?['capabilities']);
+                    final offered = latest['modes'] is List
+                        ? latest['modes'] as List
+                        : const [];
                     if (!mounted ||
                         widget.device.id != id ||
                         mode == null ||
-                        mode == requestedMode) {
+                        !offered.contains(mode) ||
+                        mode == _map(_snapshot?['requested'])['mode']) {
                       return;
                     }
                     final range = _rangeAction(
                       _requested('heating'),
                       _requested('cooling'),
-                      _map(_snapshot?['capabilities']),
+                      latest,
                     );
                     if (mode == 'auto') {
                       if (range != null) unawaited(_request(range));

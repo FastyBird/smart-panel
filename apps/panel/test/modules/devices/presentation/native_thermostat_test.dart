@@ -1093,6 +1093,33 @@ void main() {
   });
 
   testWidgets(
+    'a mode the unit stops offering while the dialog is open is not sent',
+    (tester) async {
+      await square(tester);
+      final writes = <Map>[];
+      var modes = ['off', 'heat', 'cool'];
+      serve((options) {
+        if (options.method == 'POST') writes.add(options.data as Map);
+        final data = snapshot('one', mode: 'heat');
+        (data['capabilities'] as Map)['modes'] = modes;
+        return data;
+      });
+      await tester.pumpWidget(detail('one'));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('thermostat-rail-mode')));
+      await tester.pumpAndSettle();
+      // The next read, while the dialog is open, no longer offers Cool.
+      modes = ['off', 'heat'];
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+      await tester.tap(find.text('Cool').last);
+      await tester.pumpAndSettle();
+      expect(writes, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'network failure never probes guarded; only initial native 404 falls back',
     (tester) async {
       await size(tester);

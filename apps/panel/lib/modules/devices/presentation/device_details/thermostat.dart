@@ -574,14 +574,24 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
 
   /// [celsius] for [branch] keeps an Auto range ordered: heating strictly
   /// below cooling, against both the shown and the reported other target,
-  /// so a failed or unconfirmed write cannot leave them crossed. Outside
-  /// Auto with both units there is nothing to keep.
+  /// so a failed or unconfirmed write cannot leave them crossed. Targets
+  /// already crossed are put right one step at a time: an edit that moves
+  /// its target toward a range (heating down, cooling up from what the unit
+  /// holds) is kept, one that makes it worse is not. Outside Auto with both
+  /// units there is nothing to keep.
   bool _keepsOrder(_Branch branch, double celsius) {
     if (!_autoWithBoth) return true;
+    final heat = branch == _Branch.heat;
+    if (heat ? celsius < _coolLow - 1e-9 : celsius > _heatHigh + 1e-9) {
+      return true;
+    }
+    if (_rangeOrdered) return false;
+    final held = heat
+        ? _device.heaterChannel?.temperature
+        : _device.coolerChannel?.temperature;
+    if (held == null) return false;
 
-    return branch == _Branch.heat
-        ? celsius < _coolLow - 1e-9
-        : celsius > _heatHigh + 1e-9;
+    return heat ? celsius < held - 1e-9 : celsius > held + 1e-9;
   }
 
   /// Drops [branch]'s edit that was not sent: its timer stops, its pending
