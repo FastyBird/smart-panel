@@ -4,15 +4,15 @@ import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { isUndefined, omitBy } from 'lodash';
 
-import { getErrorReason, useBackend, useLogger } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
+import { getErrorReason, useBackend, useLogger } from '../../../common';
 import type {
-	ConfigModuleGetConfigPluginOperation,
 	ConfigModuleGetConfigOperation,
+	ConfigModuleGetConfigPluginOperation,
 	ConfigModuleUpdateConfigPluginOperation,
 } from '../../../openapi.constants';
 import { usePlugins } from '../composables/usePlugins';
-import { CONFIG_MODULE_PREFIX } from '../config.constants';
+import { CONFIG_MODULE_PREFIX, CONFIG_PLUGIN_READ_TIMEOUT_MS } from '../config.constants';
 import { ConfigApiException, ConfigException, ConfigValidationException } from '../config.exceptions';
 
 import { ConfigPluginSchema, ConfigPluginUpdateReqSchema, ConfigPluginsEditActionPayloadSchema } from './config-plugins.store.schemas';
@@ -81,35 +81,35 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 
 		const appliedSequence: Record<IConfigPlugin['type'], number> = {};
 
-	// Types whose write is in flight. A read issued after that write went out is *not*
-	// guaranteed to include it - the server may not have committed it yet - so for as long as
-	// one is outstanding no read may speak for the entry, however new its number looks. Without
-	// this, a list read issued mid-edit lands with the pre-edit value, takes the higher number,
-	// and then rejects the edit's own confirmation as the older story.
-	const pendingWrites: Record<IConfigPlugin['type'], number> = {};
+		// Types whose write is in flight. A read issued after that write went out is *not*
+		// guaranteed to include it - the server may not have committed it yet - so for as long as
+		// one is outstanding no read may speak for the entry, however new its number looks. Without
+		// this, a list read issued mid-edit lands with the pre-edit value, takes the higher number,
+		// and then rejects the edit's own confirmation as the older story.
+		const pendingWrites: Record<IConfigPlugin['type'], number> = {};
 
-	const beginWrite = (type: IConfigPlugin['type']): void => {
-		pendingWrites[type] = (pendingWrites[type] ?? 0) + 1;
-	};
+		const beginWrite = (type: IConfigPlugin['type']): void => {
+			pendingWrites[type] = (pendingWrites[type] ?? 0) + 1;
+		};
 
-	const endWrite = (type: IConfigPlugin['type']): void => {
-		const remaining = (pendingWrites[type] ?? 1) - 1;
+		const endWrite = (type: IConfigPlugin['type']): void => {
+			const remaining = (pendingWrites[type] ?? 1) - 1;
 
-		if (remaining > 0) {
-			pendingWrites[type] = remaining;
-		} else {
-			delete pendingWrites[type];
-		}
-	};
+			if (remaining > 0) {
+				pendingWrites[type] = remaining;
+			} else {
+				delete pendingWrites[type];
+			}
+		};
 
-	const writePending = (type: IConfigPlugin['type']): boolean => (pendingWrites[type] ?? 0) > 0;
+		const writePending = (type: IConfigPlugin['type']): boolean => (pendingWrites[type] ?? 0) > 0;
 
-	// Change-driven reads that were dropped for overlapping a write. The write's own answer
-	// settles the entry, but the event that prompted the read was the backend announcing that
-	// *something* changed - it does not say whose change, and it may well be another client's.
-	// Dropping the read silently would lose that until something else happened to refresh, so it
-	// is asked again once the write is out of the way, where the answer cannot predate it.
-	const refreshAfterWrite = new Set<IConfigPlugin['type']>();
+		// Change-driven reads that were dropped for overlapping a write. The write's own answer
+		// settles the entry, but the event that prompted the read was the backend announcing that
+		// *something* changed - it does not say whose change, and it may well be another client's.
+		// Dropping the read silently would lose that until something else happened to refresh, so it
+		// is asked again once the write is out of the way, where the answer cannot predate it.
+		const refreshAfterWrite = new Set<IConfigPlugin['type']>();
 
 		// The one way an entry is written outside `fetch()`. Every direct `data.value[...] = ...`
 		// write below goes through it, which is what keeps the sequence complete. `at` places the
@@ -203,18 +203,31 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 				// it lands, and however new its number looks.
 				const overlapsWrite = writePending(payload.type);
 
+				// Every reader of this type waits on this request, a forced one included, so it must not hang
+				const timeout = new AbortController();
+				const timer = setTimeout(() => timeout.abort(), CONFIG_PLUGIN_READ_TIMEOUT_MS);
+
 				try {
 					const {
 						data: responseData,
 						error,
 						response,
-					} = await backend.client.GET(`/${MODULES_PREFIX}/${CONFIG_MODULE_PREFIX}/config/plugin/{plugin}`, {
-						params: {
-							path: {
-								plugin: payload.type,
+					} = await backend.client
+						.GET(`/${MODULES_PREFIX}/${CONFIG_MODULE_PREFIX}/config/plugin/{plugin}`, {
+							params: {
+								path: {
+									plugin: payload.type,
+								},
 							},
-						},
-					});
+							signal: timeout.signal,
+						})
+						.catch((caught: unknown): never => {
+							if (timeout.signal.aborted) {
+								throw new ConfigApiException('Plugin config read timed out.', null, caught instanceof Error ? caught : null);
+							}
+
+							throw caught;
+						});
 
 					if (typeof responseData !== 'undefined') {
 						const element = getPluginElement(responseData.data.type);
@@ -260,6 +273,7 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 
 					throw new ConfigApiException(errorReason, response.status);
 				} finally {
+					clearTimeout(timer);
 					semaphore.value.fetching.item = semaphore.value.fetching.item.filter((item) => item !== payload.type);
 				}
 			})();
@@ -280,26 +294,26 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 		};
 
 		// Re-issues a read that had to be dropped for overlapping a write. Dropping one silently would
-	// lose whatever prompted it - another client's change, most often - so it is asked again once
-	// the write is out of the way, where the answer cannot predate it.
-	const reReadAfterWrite = (type: IConfigPlugin['type']): void => {
-		if (writePending(type)) {
-			refreshAfterWrite.add(type);
+		// lose whatever prompted it - another client's change, most often - so it is asked again once
+		// the write is out of the way, where the answer cannot predate it.
+		const reReadAfterWrite = (type: IConfigPlugin['type']): void => {
+			if (writePending(type)) {
+				refreshAfterWrite.add(type);
 
-			return;
-		}
-
-		void get({ type, force: true }).catch((error: unknown): void => {
-			// A 404 is an answer, not a failure: the configuration was deleted, and the read has dropped it
-			if (error instanceof ConfigApiException && error.code === 404) {
 				return;
 			}
 
-			logger.error('Failed to re-read plugin config after a write settled', error);
-		});
-	};
+			void get({ type, force: true }).catch((error: unknown): void => {
+				// A 404 is an answer, not a failure: the configuration was deleted, and the read has dropped it
+				if (error instanceof ConfigApiException && error.code === 404) {
+					return;
+				}
 
-	const fetch = async (): Promise<IConfigPlugin[]> => {
+				logger.error('Failed to re-read plugin config after a write settled', error);
+			});
+		};
+
+		const fetch = async (): Promise<IConfigPlugin[]> => {
 			if ('all' in pendingFetchPromises) {
 				return pendingFetchPromises['all'];
 			}
@@ -540,18 +554,15 @@ export const useConfigPlugin = defineStore<'config-module_config_plugin', Config
 				return { valid: false, errors: [{ message: 'Local schema validation failed' }] };
 			}
 
-			const { data: responseData, error } = await backend.client.POST(
-				`/${MODULES_PREFIX}/${CONFIG_MODULE_PREFIX}/config/plugin/{plugin}/validate`,
-				{
-					params: { path: { plugin: payload.data.type } },
-					body: {
-						data: transformConfigPluginUpdateRequest<IConfigPluginUpdateReq>(
-							parsedConfig.data,
-							element?.schemas?.pluginConfigUpdateReqSchema || ConfigPluginUpdateReqSchema,
-						),
-					},
+			const { data: responseData, error } = await backend.client.POST(`/${MODULES_PREFIX}/${CONFIG_MODULE_PREFIX}/config/plugin/{plugin}/validate`, {
+				params: { path: { plugin: payload.data.type } },
+				body: {
+					data: transformConfigPluginUpdateRequest<IConfigPluginUpdateReq>(
+						parsedConfig.data,
+						element?.schemas?.pluginConfigUpdateReqSchema || ConfigPluginUpdateReqSchema
+					),
 				},
-			);
+			});
 
 			if (responseData) {
 				const result = responseData as { data: IConfigPluginValidationResult };

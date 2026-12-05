@@ -4,7 +4,7 @@ import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import type { IPlugin } from '../../../common';
-import { CONFIG_MODULE_NAME, CONFIG_MODULE_PLUGIN_TYPE } from '../config.constants';
+import { CONFIG_MODULE_NAME, CONFIG_MODULE_PLUGIN_TYPE, CONFIG_PLUGIN_READ_TIMEOUT_MS } from '../config.constants';
 import { ConfigApiException, ConfigValidationException } from '../config.exceptions';
 import type { IPluginsComponents, IPluginsSchemas } from '../config.types';
 
@@ -226,6 +226,38 @@ describe('ConfigPlugin Store', () => {
 	// The other race: a change event calling `get({ force: true })` while an earlier `get()` for the
 	// same type is still in flight must not just hand back that older request's answer. It should wait
 	// for it to settle, then issue a genuinely new request.
+	it('times out a hung read so a forced get() queued behind it makes its own request', async () => {
+		vi.useFakeTimers();
+
+		try {
+			(backendClient.GET as Mock)
+				.mockImplementationOnce(
+					(_url: string, init: { signal: AbortSignal }) =>
+						new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true }))
+				)
+				.mockResolvedValueOnce({
+					data: { data: { ...mockPluginRes, mockValue: 'forced value' } },
+					error: undefined,
+					response: { status: 200 },
+				});
+
+			const hungGet = store.get({ type: 'custom-plugin' });
+			const hungOutcome = hungGet.catch((error: unknown) => error);
+			const forcedGet = store.get({ type: 'custom-plugin', force: true });
+
+			await vi.advanceTimersByTimeAsync(CONFIG_PLUGIN_READ_TIMEOUT_MS);
+
+			const hungError = await hungOutcome;
+
+			expect(hungError).toBeInstanceOf(ConfigApiException);
+			expect((hungError as ConfigApiException).code).toBeNull();
+			expect(((await forcedGet) as ICustomPluginConfig).mockValue).toBe('forced value');
+			expect(backendClient.GET).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('issues a new request for a forced get() instead of reusing an in-flight one', async () => {
 		let resolveFirst!: (value: unknown) => void;
 
