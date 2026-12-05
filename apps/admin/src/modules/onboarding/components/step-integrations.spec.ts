@@ -17,7 +17,7 @@ import { devicesStoreKey } from '../../devices/store/keys';
 import { ExtensionKind } from '../../extensions/extensions.constants';
 import type { IExtension } from '../../extensions/store/extensions.store.types';
 import { extensionsStoreKey } from '../../extensions/store/keys';
-import { ONBOARDING_SUGGESTION_DEADLINE_MS } from '../onboarding.constants';
+import { ONBOARDING_CONFIG_READ_DEADLINE_MS, ONBOARDING_SUGGESTION_DEADLINE_MS } from '../onboarding.constants';
 
 import StepIntegrations from './step-integrations.vue';
 
@@ -649,6 +649,72 @@ describe('StepIntegrations.vue', () => {
 
 				expect(loadingOf(wrapper)).toBe(false);
 				expect(suggest).not.toHaveBeenCalled();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('holds the wait while the integrations list is still loading, and frees it once the lookups finish', async () => {
+			const list = deferred();
+			mockExtensionsStore.fetch.mockReturnValue(list.promise);
+			registryWith(vi.fn().mockResolvedValue(null));
+
+			mockExtensionsStore.data = {
+				[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]: buildExtension({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, name: 'UniFi Protect', enabled: false }),
+			};
+
+			const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
+
+			await flushPromises();
+
+			expect(loadingOf(wrapper)).toBe(true);
+
+			list.resolve(undefined);
+			await flushPromises();
+
+			expect(loadingOf(wrapper)).toBe(false);
+		});
+
+		it('frees the wait after the deadline when the integrations list never loads', async () => {
+			vi.useFakeTimers();
+
+			try {
+				mockExtensionsStore.fetch.mockReturnValue(new Promise(() => {}));
+
+				const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
+
+				await vi.advanceTimersByTimeAsync(ONBOARDING_SUGGESTION_DEADLINE_MS - 1);
+
+				expect(loadingOf(wrapper)).toBe(true);
+
+				await vi.advanceTimersByTimeAsync(1);
+
+				expect(loadingOf(wrapper)).toBe(false);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('stops waiting for a hung configuration read when the user enables the plugin by hand', async () => {
+			vi.useFakeTimers();
+
+			try {
+				mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
+					mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
+				});
+				mockConfigPluginsStore.get.mockReturnValue(new Promise(() => {}));
+
+				const wrapper = await mountSuggested();
+
+				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', true);
+				await flushPromises();
+
+				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(true);
+
+				await vi.advanceTimersByTimeAsync(ONBOARDING_CONFIG_READ_DEADLINE_MS);
+
+				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
+				expect(mockDevicesStore.fetch).not.toHaveBeenCalled();
 			} finally {
 				vi.useRealTimers();
 			}

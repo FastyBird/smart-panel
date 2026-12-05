@@ -259,7 +259,7 @@ import { DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
 import { DEVICES_HOMEY_PLUGIN_NAME } from '../../../plugins/devices-homey/devices-homey.constants';
 import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME } from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
 import { DEVICES_VIRTUAL_PLUGIN_NAME } from '../../../plugins/devices-virtual/devices-virtual.constants';
-import { ONBOARDING_SUGGESTION_DEADLINE_MS } from '../onboarding.constants';
+import { ONBOARDING_CONFIG_READ_DEADLINE_MS, ONBOARDING_SUGGESTION_DEADLINE_MS } from '../onboarding.constants';
 
 import IntegrationConfigDialog from './integration-config-dialog.vue';
 
@@ -630,10 +630,18 @@ const onToggle = async (type: string, enabled: boolean): Promise<void> => {
 	}
 };
 
-// Resolves false when the configuration could not be read, so a suggestion can tell that from an incomplete one
+// Resolves false when the configuration could not be read in time, so a suggestion can tell that from an incomplete one.
+// The store shares one hung request between callers, so the wait is bounded here instead of in the store.
 const checkPluginConfig = async (type: string): Promise<boolean> => {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
 	try {
-		const config = await configPluginsStore.get({ type });
+		const config = await Promise.race([
+			configPluginsStore.get({ type }),
+			new Promise<never>((_resolve, reject) => {
+				timer = setTimeout(() => reject(new Error('Plugin configuration read timed out')), ONBOARDING_CONFIG_READ_DEADLINE_MS);
+			}),
+		]);
 
 		if (config) {
 			if (type === DEVICES_HOMEY_PLUGIN_NAME) {
@@ -673,6 +681,8 @@ const checkPluginConfig = async (type: string): Promise<boolean> => {
 		configuredPlugins.delete(type);
 
 		return false;
+	} finally {
+		clearTimeout(timer);
 	}
 };
 
@@ -777,7 +787,25 @@ const commit = async (): Promise<boolean> => {
 
 defineExpose({ commit, suggestionsLoading });
 
+// Holds Next from the first moment, so it is not enabled while the list loads. The hold is released once the lookups have
+// taken over the counter, and by a timer so a hung list never holds Next past the deadline.
+let releaseListHold: () => void = () => {};
+
 onBeforeMount(async () => {
+	let released = false;
+
+	releaseListHold = (): void => {
+		if (released) return;
+
+		released = true;
+		clearTimeout(holdTimer);
+		suggestionsPending.value--;
+	};
+
+	suggestionsPending.value++;
+
+	const holdTimer = setTimeout(releaseListHold, ONBOARDING_SUGGESTION_DEADLINE_MS);
+
 	isFetching.value = true;
 
 	try {
@@ -790,13 +818,17 @@ onBeforeMount(async () => {
 
 	const initialized = initializeEnabledPlugins();
 
+	// Each lookup counts itself in before its first await, so Next stays held without a gap
 	void loadSuggestions();
+	releaseListHold();
 
 	await initialized;
 });
 
 onBeforeUnmount(() => {
 	mounted = false;
+
+	releaseListHold();
 
 	// Clear all countdown timers
 	for (const type of Object.keys(discoveryTimers)) {
