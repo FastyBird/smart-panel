@@ -3,8 +3,9 @@
 	<article
 		:aria-labelledby="titleId"
 		:class="[
-			'flex flex-col h-full box-border bg-surface border border-solid rounded-lg overflow-hidden',
-			props.extension.enabled ? 'border-light' : 'border-light opacity-80',
+			'flex flex-col h-full box-border border border-solid border-light rounded-lg overflow-hidden',
+			// A disabled extension sits on the lighter fill instead of fading: opacity pulled its text below 4.5:1
+			props.extension.enabled ? 'bg-surface' : 'bg-fill-light',
 		]"
 		:data-extension="props.extension.type"
 		data-test-id="extension-card"
