@@ -633,7 +633,7 @@ const onToggle = async (type: string, enabled: boolean): Promise<void> => {
 };
 
 // Resolves false when the configuration could not be read, so a suggestion can tell that from an incomplete one.
-// The store bounds every read. A failed read keeps the last confirmed state; only a 404 (no configuration exists) clears it.
+// The store bounds every read. A 404 is an answer (no configuration exists) and clears the state; any other failure keeps it.
 const checkPluginConfig = async (type: string): Promise<boolean> => {
 	try {
 		const config = await configPluginsStore.get({ type });
@@ -675,6 +675,8 @@ const checkPluginConfig = async (type: string): Promise<boolean> => {
 	} catch (error: unknown) {
 		if (error instanceof ConfigApiException && error.code === 404) {
 			configuredPlugins.delete(type);
+
+			return true;
 		}
 
 		return false;
@@ -766,8 +768,15 @@ const commit = async (): Promise<boolean> => {
 			// An earlier enable of this row is still running; it is not done, and a second request would only race it
 			if (togglingPlugins.has(type)) continue;
 
+			const enable = onToggle(type, true).then((): 'done' => {
+				// Also after a timeout: a late success leaves an enabled plugin, not a pending suggestion, so its switch disables it
+				if (extensionsStore.data[type]?.enabled) delete suggestions[type];
+
+				return 'done';
+			});
+
 			const outcome = await Promise.race([
-				onToggle(type, true).then((): 'done' => 'done'),
+				enable,
 				new Promise<'timeout'>((resolve) => {
 					timer = setTimeout(() => resolve('timeout'), ONBOARDING_ENABLE_DEADLINE_MS);
 				}),
@@ -783,8 +792,6 @@ const commit = async (): Promise<boolean> => {
 
 				return false;
 			}
-
-			if (extensionsStore.data[type]?.enabled) delete suggestions[type];
 		}
 
 		if (!mounted) return false;

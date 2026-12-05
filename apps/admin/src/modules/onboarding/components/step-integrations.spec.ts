@@ -841,6 +841,38 @@ describe('StepIntegrations.vue', () => {
 				}
 			});
 
+			it('drops the suggestion when a timed-out enable succeeds later, so switching off disables the plugin', async () => {
+				vi.useFakeTimers();
+
+				try {
+					registryWith(vi.fn().mockResolvedValue(REASON));
+					const late = deferred();
+					mockExtensionsStore.update.mockImplementationOnce(async ({ type }: { type: string }) => {
+						await late.promise;
+						mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
+					});
+
+					const wrapper = await mountSuggested();
+					const first = commitOf(wrapper);
+
+					await vi.advanceTimersByTimeAsync(ONBOARDING_ENABLE_DEADLINE_MS);
+					expect(await first).toBe(false);
+
+					late.resolve(undefined);
+					await flushPromises();
+
+					expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+
+					mockExtensionsStore.update.mockResolvedValue(undefined);
+					wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:modelValue', false);
+					await flushPromises();
+
+					expect(mockExtensionsStore.update).toHaveBeenLastCalledWith({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, data: { enabled: false } });
+				} finally {
+					vi.useRealTimers();
+				}
+			});
+
 			it('starts no second request when commit runs again while the first enable is still running', async () => {
 				vi.useFakeTimers();
 
@@ -905,6 +937,18 @@ describe('StepIntegrations.vue', () => {
 			} finally {
 				vi.useRealTimers();
 			}
+		});
+
+		it('pre-ticks a plugin whose configuration does not exist yet (404)', async () => {
+			const suggest = vi.fn().mockResolvedValue(REASON);
+			registryWith(suggest);
+			mockConfigPluginsStore.get.mockRejectedValue(new ConfigApiException('Not found', 404));
+
+			const wrapper = await mountSuggested();
+
+			expect(suggest).toHaveBeenCalledTimes(1);
+			expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(true);
+			expect(mockExtensionsStore.update).not.toHaveBeenCalled();
 		});
 
 		it('shows no suggestion when the configuration read fails, even though the hook would find a console', async () => {
