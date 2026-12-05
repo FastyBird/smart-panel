@@ -264,6 +264,11 @@
 		"options": {
 			"streamEnabled": "Povolit streamy na konzoli",
 			"streamUnchanged": "Vypnuto: streamy, které už jsou na konzoli povoleny, zůstanou beze změny.",
+			"space": "Místnost",
+			"spaceNone": "Bez místnosti",
+			"spaceKeep": "Ponechat současnou místnost ({space})",
+			"spaceKeepNone": "Ponechat současnou místnost (žádná)",
+			"spaceKeepUnknown": "Ponechat současnou místnost",
 			"streamQuality": "Kvalita"
 		},
 		"streamOutcomes": {
@@ -279,6 +284,7 @@
 		"failures": {
 			"unavailable": "Konzole není připojena.",
 			"device_not_found": "Zařízení už na konzoli není.",
+			"invalid_space": "Vybraná místnost není k dispozici. Spusťte průvodce znovu a vyberte jinou místnost.",
 			"unsupported_mapping": "Zařízení nemá podporované mapování.",
 			"not_ready": "Namapované zařízení neprošlo kontrolou.",
 			"persistence_failed": "Zařízení se nepodařilo uložit.",
@@ -287,6 +293,7 @@
 		},
 		"errors": {
 			"inventory": "Zařízení UniFi Protect se nepodařilo načíst.",
+			"roomsUnavailable": "Místnosti se nepodařilo načíst. Zařízení si ponechají současnou místnost; zkuste to znovu opětovným vyhledáním.",
 			"consoleUnavailable": "Konzole UniFi Protect není připojena. Zkontrolujte nastavení pluginu.",
 			"timeout": "UniFi Protect neodpověděl včas.",
 			"adoption": "Vybraná zařízení se nepodařilo přidat.",

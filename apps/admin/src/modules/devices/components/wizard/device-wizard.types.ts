@@ -43,6 +43,8 @@ export interface IWizardSwitchOption extends IWizardRowOptionBase {
 export interface IWizardSelectOption extends IWizardRowOptionBase {
 	kind: 'select';
 	default: string;
+	/** Lets the user type to narrow a long list of choices. */
+	filterable?: boolean;
 	choices: { value: string; label: string }[];
 }
 

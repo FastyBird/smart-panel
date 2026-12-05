@@ -65,7 +65,7 @@ export class ProtectAdoptionController {
 		tags: [DEVICES_UNIFI_PROTECT_PLUGIN_API_TAG_NAME],
 		summary: 'Adopt a UniFi Protect device',
 		description:
-			'Creates or reconciles the Smart Panel device for one UniFi Protect device. Adoption is idempotent: an adopted device is updated in place and keeps its identifiers. The response is always 200 with the outcome in the result.',
+			'Creates or reconciles the Smart Panel device for one UniFi Protect device. Adoption is idempotent: an adopted device is updated in place and keeps its identifiers. An optional space_id places the device in a room; a re-adoption without it keeps the current room, and a space that is missing or not a room fails the device with failure code invalid_space. The response is always 200 with the outcome in the result.',
 		operationId: 'create-devices-unifi-protect-plugin-adoption',
 	})
 	@ApiBody({ type: ProtectReqAdoptDeviceDto })
@@ -86,7 +86,7 @@ export class ProtectAdoptionController {
 		tags: [DEVICES_UNIFI_PROTECT_PLUGIN_API_TAG_NAME],
 		summary: 'Adopt several UniFi Protect devices',
 		description:
-			'Adopts up to 50 devices one after another in request order. A failing device does not stop the others; every device has its own outcome in the 200 response.',
+			'Adopts up to 50 devices one after another in request order. Each device may carry an optional space_id; one with a missing or non-room space fails with failure code invalid_space. A failing device does not stop the others; every device has its own outcome in the 200 response.',
 		operationId: 'create-devices-unifi-protect-plugin-batch-adoption',
 	})
 	@ApiBody({ type: ProtectReqBatchAdoptDevicesDto })

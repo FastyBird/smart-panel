@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { orderBy } from 'natural-orderby';
@@ -7,18 +7,23 @@ import { injectStoresManager, useFlashMessage } from '../../../common';
 import { RouteNames as ConfigRouteNames } from '../../../modules/config';
 import { devicesStoreKey } from '../../../modules/devices';
 import type { IDeviceWizardAdapter, IWizardAdoptSelection, IWizardControl, IWizardResult, IWizardRow } from '../../../modules/devices';
+import { SpaceType } from '../../../modules/spaces/spaces.constants';
+import { spacesStoreKey } from '../../../modules/spaces/store/keys';
 import {
 	DevicesUnifiProtectPluginAdoptionFailureCode,
 	DevicesUnifiProtectPluginAdoptionStatus,
 	DevicesUnifiProtectPluginModelKey,
 } from '../../../openapi.constants';
-import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME, PROTECT_PREVIEW_CONCURRENCY } from '../devices-unifi-protect.constants';
+import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME, PROTECT_PREVIEW_CONCURRENCY, PROTECT_SPACES_DEADLINE_MS } from '../devices-unifi-protect.constants';
 import { ProtectApiException, ProtectTimeoutException } from '../devices-unifi-protect.exceptions';
 import { protectInventoryStoreKey } from '../store/keys';
+import { startProtectDeadline } from '../store/protect.deadline';
 import type { IProtectAdoptItem, IProtectAdoptionResult, IProtectInventoryDevice } from '../store/protect.types';
 
 import {
+	type IProtectCurrentRoom,
 	type IProtectPreviewState,
+	type IProtectRoom,
 	buildProtectAdoptItem,
 	buildProtectResult,
 	buildProtectRow,
@@ -34,16 +39,21 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	const storesManager = injectStoresManager();
 	const devicesStore = storesManager.getStore(devicesStoreKey);
 	const inventory = storesManager.getStore(protectInventoryStoreKey);
+	const spacesStore = storesManager.getStore(spacesStoreKey);
 
 	const loading = ref(false);
 	const adopting = ref(false);
 	const previewsReady = ref(false);
 	const loadFailed = ref(false);
 	const loadError = ref<unknown>(null);
+	// Rooms are offered only once this session's own lookup has succeeded: a cached list can be stale, and choices offered while the
+	// lookup runs could vanish after one was picked. A failed lookup leaves keep-only selects; the rest of the wizard keeps working.
+	const roomsLoaded = ref(false);
 	const previewStates = ref<Record<string, IProtectPreviewState>>({});
 	const results = ref<IWizardResult[]>([]);
 	const sessionGeneration = ref(0);
 	let loadController: AbortController | null = null;
+	let spacesController: AbortController | null = null;
 	const adoptionControllers = new Set<AbortController>();
 	let disposed = false;
 
@@ -58,10 +68,27 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			['asc', 'asc']
 		);
 
-		return ordered.map((device) => {
-			const panelName = device.adoptedDeviceId ? (devicesStore.findById(device.adoptedDeviceId)?.name ?? null) : null;
+		const rooms: IProtectRoom[] = !roomsLoaded.value
+			? []
+			: spacesStore
+					.findAll()
+					.filter((space) => space.type === SpaceType.ROOM)
+					.map((space) => ({ id: space.id, name: space.name }));
 
-			return buildProtectRow(t, device, stateOf(device), panelName);
+		return ordered.map((device) => {
+			const panelDevice = device.adoptedDeviceId ? devicesStore.findById(device.adoptedDeviceId) : null;
+			const currentSpace = panelDevice?.roomId ? spacesStore.findById(panelDevice.roomId) : null;
+			// A room whose name is not loaded is still a room: the keep label must not call it absent.
+			const currentRoom: IProtectCurrentRoom = currentSpace
+				? { id: currentSpace.id, name: currentSpace.name }
+				: panelDevice?.roomId
+					? 'unresolved'
+					: null;
+
+			// A hidden device's placement is locked, so it is offered no rooms to move to.
+			const offeredRooms = panelDevice?.hidden === true ? [] : rooms;
+
+			return buildProtectRow(t, device, stateOf(device), panelDevice?.name ?? null, offeredRooms, currentRoom);
 		});
 	});
 
@@ -120,6 +147,72 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		return states;
 	};
 
+	/** Resolves once no spaces fetch is running, or when the signal aborts. */
+	const whenSpacesIdle = (signal: AbortSignal): Promise<void> =>
+		new Promise((resolve) => {
+			if (!spacesStore.fetching() || signal.aborted) {
+				resolve();
+
+				return;
+			}
+
+			const done = (): void => {
+				stop();
+				signal.removeEventListener('abort', done);
+				resolve();
+			};
+			const stop = watch(
+				() => spacesStore.fetching(),
+				(busy) => {
+					if (!busy) done();
+				}
+			);
+
+			signal.addEventListener('abort', done, { once: true });
+		});
+
+	/** A fresh read of the spaces. The store answers from its cache while another fetch runs, so that one is waited out first. */
+	const fetchSpaces = async (signal: AbortSignal): Promise<void> => {
+		while (spacesStore.fetching()) {
+			await whenSpacesIdle(signal);
+			signal.throwIfAborted();
+		}
+
+		await spacesStore.fetch();
+	};
+
+	/** Never rejects. A failure or an expired deadline warns once and leaves keep-only choices; an abort stops quietly. */
+	async function loadSpaces(loadSignal: AbortSignal): Promise<void> {
+		// The lookup outlives the load that started it, so dispose and a newer lookup abort it through its own controller.
+		spacesController?.abort();
+		const controller = new AbortController();
+		const { signal } = controller;
+		spacesController = controller;
+		loadSignal.addEventListener('abort', () => controller.abort(), { once: true });
+
+		roomsLoaded.value = false;
+
+		const deadline = startProtectDeadline(PROTECT_SPACES_DEADLINE_MS, signal);
+
+		try {
+			await Promise.race([
+				fetchSpaces(deadline.signal),
+				new Promise<never>((_resolve, reject) => deadline.signal.addEventListener('abort', () => reject(deadline.signal.reason), { once: true })),
+			]);
+
+			if (signal.aborted) return;
+
+			roomsLoaded.value = true;
+		} catch {
+			if (signal.aborted) return;
+
+			flashMessage.warning(t(`${NS}wizard.errors.roomsUnavailable`));
+		} finally {
+			deadline.clear();
+			if (spacesController === controller) spacesController = null;
+		}
+	}
+
 	/** Starts a new load. The previous one and its in-flight previews are aborted, so only the latest load publishes rows. */
 	async function load(): Promise<void> {
 		if (disposed) return;
@@ -140,6 +233,8 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		try {
 			await devicesStore.fetch();
 			signal.throwIfAborted();
+			// The room lookup runs beside the inventory; rows gain their rooms when it lands and never wait for it past its deadline.
+			void loadSpaces(signal);
 			const devices = await inventory.fetch(signal);
 			const states = await previewAll(
 				devices.filter((device) => device.supported),
@@ -170,6 +265,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	async function dispose(): Promise<void> {
 		disposed = true;
 		loadController?.abort();
+		spacesController?.abort();
 		for (const controller of adoptionControllers) controller.abort();
 	}
 

@@ -1,6 +1,8 @@
+import { ref } from 'vue';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PROTECT_PREVIEW_CONCURRENCY } from '../devices-unifi-protect.constants';
+import { PROTECT_PREVIEW_CONCURRENCY, PROTECT_SPACES_DEADLINE_MS } from '../devices-unifi-protect.constants';
 import { ProtectApiException, ProtectTimeoutException, ProtectValidationException } from '../devices-unifi-protect.exceptions';
 import type { IProtectAdoptionResult, IProtectInventoryDevice, IProtectMappingPreview } from '../store/protect.types';
 
@@ -21,6 +23,8 @@ const inventory = {
 	adoptBatch: vi.fn(),
 };
 const devicesStore = { findById: vi.fn(), fetch: vi.fn() };
+const spacesBusy = ref(false);
+const spacesStore = { findAll: vi.fn(), findById: vi.fn(), fetch: vi.fn(), fetching: vi.fn(() => spacesBusy.value) };
 const stores: unknown[] = [];
 
 vi.mock('vue-i18n', () => ({
@@ -84,12 +88,22 @@ const setInventory = (devices: IProtectInventoryDevice[]) => {
 	inventory.fetch.mockResolvedValue(devices);
 };
 
+const spaceChoices = (adapter: ReturnType<typeof useDevicesWizard>): string[] => {
+	const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
+
+	return space?.kind === 'select' ? space.choices.map((choice) => String(choice.value)) : [];
+};
+
 const selectionOf = (ids: string[]) => ids.map((key) => ({ key, name: `Device ${key}`, category: 'camera' as never }));
 
 describe('Protect useDevicesWizard', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		stores.splice(0, stores.length, devicesStore, inventory);
+		stores.splice(0, stores.length, devicesStore, inventory, spacesStore);
+		spacesStore.findAll.mockReturnValue([]);
+		spacesStore.findById.mockReturnValue(null);
+		spacesStore.fetch.mockResolvedValue([]);
+		spacesBusy.value = false;
 		inventory.adoptionResults = [];
 		inventory.previews = {};
 		setInventory([device('a')]);
@@ -209,6 +223,185 @@ describe('Protect useDevicesWizard', () => {
 		expect(inventory.adoptBatch.mock.calls[0]?.[1]).toBeInstanceOf(AbortSignal);
 	});
 
+	it('loads the spaces with the devices and offers rooms only', async () => {
+		spacesStore.findAll.mockReturnValue([
+			{ id: 'r1', name: 'Kitchen', type: 'room' },
+			{ id: 'z1', name: 'Upstairs', type: 'zone' },
+			{ id: 'r2', name: 'Hall', type: 'room' },
+		]);
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		expect(spacesStore.fetch).toHaveBeenCalledTimes(1);
+		const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
+		expect(space?.kind === 'select' && space.choices.map((choice) => choice.value)).toEqual(['keep', 'r1', 'r2']);
+	});
+
+	it('gives an adopted row its current room name in the keep label', async () => {
+		setInventory([device('a', { adopted: true, adoptedDeviceId: 'p1' })]);
+		devicesStore.findById.mockReturnValue({ name: 'Panel cam', roomId: 'r1' });
+		spacesStore.findById.mockImplementation((id: string) => (id === 'r1' ? { id: 'r1', name: 'Kitchen', type: 'room' } : null));
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
+		expect(space?.kind === 'select' && space.choices[0]?.label).toBe(`${P}wizard.options.spaceKeep:${JSON.stringify({ space: 'Kitchen' })}`);
+	});
+
+	it('still loads the rows with only the keep choice when the spaces fetch fails', async () => {
+		spacesStore.findAll.mockReturnValue([{ id: 'r1', name: 'Kitchen', type: 'room' }]);
+		spacesStore.fetch.mockRejectedValue(new Error('spaces down'));
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		expect(adapter.controls.value.some((control) => control.type === 'banner')).toBe(false);
+		expect(adapter.rows.value).toHaveLength(1);
+		const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
+		expect(space?.kind === 'select' && space.choices.map((choice) => choice.value)).toEqual(['keep']);
+	});
+
+	it('warns once that the rooms are unavailable and offers them again after a successful rescan', async () => {
+		spacesStore.findAll.mockReturnValue([{ id: 'r1', name: 'Kitchen', type: 'room' }]);
+		spacesStore.fetch.mockRejectedValueOnce(new Error('spaces down'));
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+		await vi.waitFor(() => expect(flashMessage.warning).toHaveBeenCalledTimes(1));
+
+		expect(flashMessage.warning).toHaveBeenCalledWith(`${P}wizard.errors.roomsUnavailable`);
+		const choices = () => {
+			const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
+			return space?.kind === 'select' ? space.choices.map((choice) => choice.value) : [];
+		};
+		expect(choices()).toEqual(['keep']);
+
+		await adapter.restart!();
+		await vi.waitFor(() => expect(choices()).toEqual(['keep', 'r1']));
+		expect(flashMessage.warning).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not wait for a stalled spaces fetch and warns when its deadline expires', async () => {
+		vi.useFakeTimers();
+		try {
+			spacesStore.fetch.mockReturnValue(new Promise(() => undefined));
+
+			const adapter = useDevicesWizard();
+			await adapter.start();
+
+			expect(adapter.rows.value).toHaveLength(1);
+			expect(adapter.ready.value).toBe(true);
+			expect(flashMessage.warning).not.toHaveBeenCalled();
+
+			await vi.advanceTimersByTimeAsync(PROTECT_SPACES_DEADLINE_MS);
+
+			expect(flashMessage.warning).toHaveBeenCalledTimes(1);
+			expect(flashMessage.warning).toHaveBeenCalledWith(`${P}wizard.errors.roomsUnavailable`);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('stops quietly when dispose aborts a pending spaces fetch', async () => {
+		vi.useFakeTimers();
+		try {
+			spacesStore.fetch.mockReturnValue(new Promise(() => undefined));
+
+			const adapter = useDevicesWizard();
+			await adapter.start();
+			await adapter.dispose!();
+			await vi.advanceTimersByTimeAsync(PROTECT_SPACES_DEADLINE_MS * 2);
+
+			expect(flashMessage.warning).not.toHaveBeenCalled();
+			expect(flashMessage.error).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('offers no cached rooms until the room lookup lands', async () => {
+		spacesStore.findAll.mockReturnValue([{ id: 'r1', name: 'Kitchen', type: 'room' }]);
+		let land: (value: unknown[]) => void = () => undefined;
+		spacesStore.fetch.mockReturnValue(new Promise((resolve) => (land = resolve)));
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		expect(spaceChoices(adapter)).toEqual(['keep']);
+
+		land([]);
+		await vi.waitFor(() => expect(spaceChoices(adapter)).toEqual(['keep', 'r1']));
+	});
+
+	it('waits out a spaces fetch already running and then makes its own request', async () => {
+		spacesStore.findAll.mockReturnValue([{ id: 'r1', name: 'Kitchen', type: 'room' }]);
+		spacesBusy.value = true;
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		expect(spacesStore.fetch).not.toHaveBeenCalled();
+		expect(spaceChoices(adapter)).toEqual(['keep']);
+
+		spacesBusy.value = false;
+		await vi.waitFor(() => expect(spaceChoices(adapter)).toEqual(['keep', 'r1']));
+		expect(spacesStore.fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('warns when a spaces fetch already running outlasts the deadline', async () => {
+		vi.useFakeTimers();
+		try {
+			spacesBusy.value = true;
+
+			const adapter = useDevicesWizard();
+			await adapter.start();
+			await vi.advanceTimersByTimeAsync(PROTECT_SPACES_DEADLINE_MS);
+
+			expect(flashMessage.warning).toHaveBeenCalledWith(`${P}wizard.errors.roomsUnavailable`);
+			expect(spacesStore.fetch).not.toHaveBeenCalled();
+			expect(spaceChoices(adapter)).toEqual(['keep']);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('does not call an unresolved current room absent', async () => {
+		setInventory([device('a', { adopted: true, adoptedDeviceId: 'p1' })]);
+		devicesStore.findById.mockReturnValue({ name: 'Panel cam', roomId: 'r1' });
+		spacesStore.fetch.mockRejectedValue(new Error('spaces down'));
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
+		expect(space?.kind === 'select' && space.choices[0]?.label).toBe(`${P}wizard.options.spaceKeepUnknown`);
+	});
+
+	it('offers a hidden adopted device only the keep choice', async () => {
+		setInventory([device('a', { adopted: true, adoptedDeviceId: 'p1' })]);
+		devicesStore.findById.mockReturnValue({ name: 'Panel cam', roomId: null, hidden: true });
+		spacesStore.findAll.mockReturnValue([{ id: 'r1', name: 'Kitchen', type: 'room' }]);
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		const space = adapter.rows.value[0]?.options?.find((option) => option.key === 'spaceId');
+		expect(space?.kind === 'select' && space.choices.map((choice) => choice.value)).toEqual(['keep']);
+	});
+
+	it('passes the chosen space to the store in the adopt call', async () => {
+		setInventory([device('sens', { modelKey: 'sensor' as never })]);
+		inventory.adoptBatch.mockResolvedValue([adopted('sens')]);
+
+		const adapter = useDevicesWizard();
+		await adapter.start();
+		await adapter.adopt([{ key: 'sens', name: 'Device sens', category: 'sensor' as never, options: { spaceId: 'r1' } }]);
+
+		expect(inventory.adoptBatch.mock.calls[0]?.[0]).toEqual([{ deviceId: 'sens', modelKey: 'sensor', spaceId: 'r1' }]);
+	});
+
 	it('keeps the first chunk results and fails the rest when a later chunk fails', async () => {
 		const ids = Array.from({ length: 11 }, (_, index) => `d${index}`);
 		setInventory(ids.map((id) => device(id)));
@@ -320,6 +513,7 @@ describe('Protect useDevicesWizard', () => {
 		void adapter.start();
 		void adapter.adopt(selectionOf(['a']));
 		await vi.waitFor(() => expect(adoptSignal).toBeDefined());
+		await vi.waitFor(() => expect(loadSignal).toBeDefined());
 		await adapter.dispose!();
 
 		expect(loadSignal?.aborted).toBe(true);

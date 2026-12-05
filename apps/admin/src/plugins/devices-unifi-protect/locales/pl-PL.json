@@ -264,6 +264,11 @@
 		"options": {
 			"streamEnabled": "Włącz strumienie na konsoli",
 			"streamUnchanged": "Wyłączone: strumienie już włączone na konsoli pozostają bez zmian.",
+			"space": "Pokój",
+			"spaceNone": "Brak pokoju",
+			"spaceKeep": "Zachowaj obecny pokój ({space})",
+			"spaceKeepNone": "Zachowaj obecny pokój (brak)",
+			"spaceKeepUnknown": "Zachowaj obecny pokój",
 			"streamQuality": "Jakość"
 		},
 		"streamOutcomes": {
@@ -279,6 +284,7 @@
 		"failures": {
 			"unavailable": "Konsola nie jest połączona.",
 			"device_not_found": "Urządzenia nie ma już na konsoli.",
+			"invalid_space": "Wybrany pokój jest niedostępny. Uruchom kreator ponownie, aby wybrać inny pokój.",
 			"unsupported_mapping": "Urządzenie nie ma obsługiwanego mapowania.",
 			"not_ready": "Zmapowane urządzenie nie przechodzi walidacji.",
 			"persistence_failed": "Nie udało się zapisać urządzenia.",
@@ -287,6 +293,7 @@
 		},
 		"errors": {
 			"inventory": "Nie udało się wczytać urządzeń UniFi Protect.",
+			"roomsUnavailable": "Nie udało się wczytać pokoi. Urządzenia zachowają obecny pokój; wyszukaj ponownie, aby spróbować jeszcze raz.",
 			"consoleUnavailable": "Konsola UniFi Protect nie jest połączona. Sprawdź ustawienia wtyczki.",
 			"timeout": "UniFi Protect nie odpowiedział na czas.",
 			"adoption": "Nie udało się dodać wybranych urządzeń.",

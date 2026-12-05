@@ -264,6 +264,11 @@
 		"options": {
 			"streamEnabled": "Enable streams on the console",
 			"streamUnchanged": "Off: streams already enabled on the console stay as they are.",
+			"space": "Room",
+			"spaceNone": "No room",
+			"spaceKeep": "Keep current room ({space})",
+			"spaceKeepNone": "Keep current room (none)",
+			"spaceKeepUnknown": "Keep current room",
 			"streamQuality": "Quality"
 		},
 		"streamOutcomes": {
@@ -279,6 +284,7 @@
 		"failures": {
 			"unavailable": "The console is not connected.",
 			"device_not_found": "The device is no longer on the console.",
+			"invalid_space": "The selected room is not available. Restart the wizard to choose another room.",
 			"unsupported_mapping": "The device has no supported mapping.",
 			"not_ready": "The mapped device does not pass validation.",
 			"persistence_failed": "The device could not be saved.",
@@ -287,6 +293,7 @@
 		},
 		"errors": {
 			"inventory": "The UniFi Protect devices could not be loaded.",
+			"roomsUnavailable": "Rooms could not be loaded. Devices keep their current room; scan again to retry.",
 			"consoleUnavailable": "The UniFi Protect console is not connected. Check the plugin settings.",
 			"timeout": "UniFi Protect did not answer in time.",
 			"adoption": "The selected devices could not be adopted.",

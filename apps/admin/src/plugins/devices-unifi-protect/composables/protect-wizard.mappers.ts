@@ -1,6 +1,14 @@
 import type { ComposerTranslation } from 'vue-i18n';
 
-import type { IWizardAdoptSelection, IWizardCell, IWizardResult, IWizardRow, IWizardRowOption, IWizardRowStatus } from '../../../modules/devices';
+import type {
+	IWizardAdoptSelection,
+	IWizardCell,
+	IWizardResult,
+	IWizardRow,
+	IWizardRowOption,
+	IWizardRowStatus,
+	IWizardSelectOption,
+} from '../../../modules/devices';
 import {
 	DevicesUnifiProtectPluginAdoptionStatus,
 	DevicesUnifiProtectPluginModelKey,
@@ -9,7 +17,12 @@ import {
 	DevicesUnifiProtectPluginStreamQuality,
 } from '../../../openapi.constants';
 import type { DevicesModuleDeviceCategory } from '../../../openapi.constants';
-import { PROTECT_STREAM_ENABLED_OPTION, PROTECT_STREAM_QUALITY_OPTION } from '../devices-unifi-protect.constants';
+import {
+	PROTECT_SPACE_KEEP_VALUE,
+	PROTECT_SPACE_OPTION,
+	PROTECT_STREAM_ENABLED_OPTION,
+	PROTECT_STREAM_QUALITY_OPTION,
+} from '../devices-unifi-protect.constants';
 import { ProtectApiException, ProtectTimeoutException } from '../devices-unifi-protect.exceptions';
 import type { IProtectAdoptItem, IProtectAdoptionResult, IProtectInventoryDevice, IProtectMappingPreview } from '../store/protect.types';
 
@@ -57,6 +70,39 @@ export const protectRowStatus = (
 	}
 
 	return { status: 'ready', adoptable: true };
+};
+
+/** A room the adopted device can be placed in. */
+export interface IProtectRoom {
+	id: string;
+	name: string;
+}
+
+/** An adopted device's room: the room when known, null when it has none, 'unresolved' when it has one whose name is not loaded. */
+export type IProtectCurrentRoom = IProtectRoom | null | 'unresolved';
+
+export const protectSpaceOption = (
+	t: ComposerTranslation,
+	rooms: IProtectRoom[],
+	adopted: boolean,
+	currentRoom: IProtectCurrentRoom
+): IWizardSelectOption => {
+	const keepLabel = !adopted
+		? t(`${NS}wizard.options.spaceNone`)
+		: currentRoom === 'unresolved'
+			? t(`${NS}wizard.options.spaceKeepUnknown`)
+			: currentRoom !== null
+				? t(`${NS}wizard.options.spaceKeep`, { space: currentRoom.name })
+				: t(`${NS}wizard.options.spaceKeepNone`);
+
+	return {
+		kind: 'select',
+		key: PROTECT_SPACE_OPTION,
+		label: t(`${NS}wizard.options.space`),
+		filterable: true,
+		default: PROTECT_SPACE_KEEP_VALUE,
+		choices: [{ value: PROTECT_SPACE_KEEP_VALUE, label: keepLabel }, ...rooms.map((room) => ({ value: room.id, label: room.name }))],
+	};
 };
 
 export const protectStreamOptions = (t: ComposerTranslation, preview: IProtectMappingPreview): IWizardRowOption[] => {
@@ -117,7 +163,10 @@ const streamsCell = (t: ComposerTranslation, stream: NonNullable<IProtectMapping
 
 	return {
 		render: 'text',
-		value: stream.enabledQualities.length === 0 ? t(`${NS}wizard.values.streamsNone`) : stream.enabledQualities.map((quality) => streamQualityLabel(t, quality)).join(', '),
+		value:
+			stream.enabledQualities.length === 0
+				? t(`${NS}wizard.values.streamsNone`)
+				: stream.enabledQualities.map((quality) => streamQualityLabel(t, quality)).join(', '),
 	};
 };
 
@@ -125,7 +174,9 @@ export const buildProtectRow = (
 	t: ComposerTranslation,
 	device: IProtectInventoryDevice,
 	state: IProtectPreviewState,
-	panelName: string | null
+	panelName: string | null,
+	rooms: IProtectRoom[],
+	currentRoom: IProtectCurrentRoom
 ): IWizardRow => {
 	const preview = previewOf(state);
 	const { status, statusLabelKey, adoptable } = protectRowStatus(device, state);
@@ -156,12 +207,24 @@ export const buildProtectRow = (
 		suggestedCategory: category,
 		categoryOptions: category ? [{ value: category, label: t(`devicesModule.categories.devices.${category}`) }] : [],
 		cells,
-		...(preview !== null && device.modelKey === DevicesUnifiProtectPluginModelKey.camera ? { options: protectStreamOptions(t, preview) } : {}),
+		...(preview !== null
+			? {
+					options: [
+						protectSpaceOption(t, rooms, device.adopted, currentRoom),
+						...(device.modelKey === DevicesUnifiProtectPluginModelKey.camera ? protectStreamOptions(t, preview) : []),
+					],
+				}
+			: {}),
 	};
 };
 
 export const buildProtectAdoptItem = (selection: IWizardAdoptSelection, device: IProtectInventoryDevice): IProtectAdoptItem => {
-	const item: IProtectAdoptItem = { deviceId: device.id, modelKey: device.modelKey };
+	const space = selection.options?.[PROTECT_SPACE_OPTION];
+	const item: IProtectAdoptItem = {
+		deviceId: device.id,
+		modelKey: device.modelKey,
+		...(typeof space === 'string' && space !== PROTECT_SPACE_KEEP_VALUE ? { spaceId: space } : {}),
+	};
 
 	if (device.modelKey !== DevicesUnifiProtectPluginModelKey.camera) {
 		return item;

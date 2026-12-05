@@ -5,6 +5,7 @@ import { join } from 'path';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { inspect } from 'util';
+import { v4 as uuid } from 'uuid';
 
 import { Logger, ValidationPipe, VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -29,6 +30,8 @@ import {
 	PROTECT_TRUSTED_CA,
 } from '../src/plugins/devices-unifi-protect/devices-unifi-protect.constants';
 import { DevicesUnifiProtectPlugin } from '../src/plugins/devices-unifi-protect/devices-unifi-protect.plugin';
+import { RoomSpaceEntity } from '../src/plugins/spaces-home-control/entities/room-space.entity';
+import { ZoneSpaceEntity } from '../src/plugins/spaces-home-control/entities/zone-space.entity';
 
 import { FAKE_PROTECT_ALIAS, FAKE_PROTECT_API_KEY, FakeProtectServer } from './support/fake-protect-server';
 import { PROTECT_TEST_TLS } from './support/protect-tls';
@@ -49,6 +52,7 @@ interface AdoptionResult {
 	status: string;
 	panel_device_id: string | null;
 	failure_code: string | null;
+	message: string | null;
 	warnings: string[];
 	stream: {
 		status: string;
@@ -612,6 +616,44 @@ describe('UniFi Protect adoption (e2e)', () => {
 
 		expect(results[0]).toMatchObject({ status: 'failed', failure_code: 'device_not_found' });
 		expect(results[1]).toMatchObject({ status: 'skipped' });
+	});
+
+	it('assigns a room on adoption, fails a zone or unknown space per item and keeps the room on re-adoption', async () => {
+		const room = { id: uuid() };
+		const zone = { id: uuid() };
+
+		await app.get(DataSource).manager.insert(RoomSpaceEntity, { id: room.id, name: 'Adoption room' });
+		await app.get(DataSource).manager.insert(ZoneSpaceEntity, { id: zone.id, name: 'Adoption zone' });
+
+		const roomOf = async (id: string): Promise<string | null> =>
+			((await get(`${api}/modules/devices/devices/${id}`, ownerToken)).body as { data: { room_id: string | null } })
+				.data.room_id;
+
+		// The sensor was adopted by an earlier test; remove it so the room is assigned on creation.
+		await app.get(DevicesService).remove(adopted.get(SENSOR));
+
+		const results = await adoptBatch([
+			{ device_id: SENSOR, model_key: 'sensor', space_id: room.id },
+			{ device_id: FLOODLIGHT, model_key: 'light', space_id: zone.id },
+			{ device_id: GARAGE, model_key: 'camera', space_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' },
+		]);
+
+		expect(results.map((result) => [result.status, result.failure_code])).toEqual([
+			['created', null],
+			['failed', 'invalid_space'],
+			['failed', 'invalid_space'],
+		]);
+		results.slice(1).forEach((result) => expect(result.panel_device_id).toBeNull());
+		adopted.set(SENSOR, results[0].panel_device_id);
+		expect(await roomOf(adopted.get(SENSOR))).toBe(room.id);
+		expect(await roomOf(adopted.get(FLOODLIGHT))).toBeNull();
+
+		expect((await adoptOne({ device_id: SENSOR, model_key: 'sensor' })).status).toBe('skipped');
+		expect(await roomOf(adopted.get(SENSOR))).toBe(room.id);
+
+		const same = await adoptOne({ device_id: SENSOR, model_key: 'sensor', space_id: room.id });
+
+		expect(same.status).toBe('skipped');
 	});
 
 	it.each([
