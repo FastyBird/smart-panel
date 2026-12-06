@@ -1,7 +1,7 @@
 import { validate } from 'class-validator';
 import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, LessThan, Repository } from 'typeorm';
 
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -111,6 +111,81 @@ export class TokensService {
 			.where('owner.id = :ownerId', { ownerId })
 			.andWhere('token.hashedToken = :hashedToken', { hashedToken })
 			.getOne();
+	}
+
+	/** Looks a refresh token up by its stored hash, with its owner and parent access token. */
+	async findRefreshTokenByHash(hashedToken: string): Promise<RefreshTokenEntity | null> {
+		return this.dataSource
+			.getRepository(RefreshTokenEntity)
+			.createQueryBuilder('token')
+			.leftJoinAndSelect('token.owner', 'owner')
+			.leftJoinAndSelect('token.parent', 'parent')
+			.where('token.hashedToken = :hashedToken', { hashedToken })
+			.getOne();
+	}
+
+	/**
+	 * Atomically marks a refresh token as rotated and links its successor, then revokes its parent access token.
+	 * Returns false when the token was already revoked or rotated, so exactly one concurrent caller wins.
+	 */
+	async claimRefreshRotation(claim: {
+		refreshTokenId: string;
+		parentAccessTokenId: string | null;
+		successorId: string;
+		rotatedAt: Date;
+	}): Promise<boolean> {
+		const claimed = await this.dataSource.transaction(async (manager) => {
+			const result = await manager
+				.getRepository(RefreshTokenEntity)
+				.update(
+					{ id: claim.refreshTokenId, revoked: false },
+					{ revoked: true, rotatedAt: claim.rotatedAt, successorId: claim.successorId },
+				);
+
+			if (result.affected !== 1) {
+				return false;
+			}
+
+			if (claim.parentAccessTokenId) {
+				await manager.getRepository(AccessTokenEntity).update({ id: claim.parentAccessTokenId }, { revoked: true });
+			}
+
+			return true;
+		});
+
+		this.logger.debug(`Refresh token id=${claim.refreshTokenId} rotation ${claimed ? 'claimed' : 'not claimed'}`);
+
+		return claimed;
+	}
+
+	/**
+	 * Removes an owner's refresh tokens rotated before the cut-off, through their parent access tokens.
+	 * Lookup errors propagate; a failing row is logged and skipped. Returns the number of rows removed.
+	 */
+	async removeRotatedRefreshTokens(ownerId: string, rotatedBefore: Date): Promise<number> {
+		const rotated = await this.dataSource
+			.getRepository(RefreshTokenEntity)
+			.find({ where: { ownerId, rotatedAt: LessThan(rotatedBefore) } });
+
+		let removed = 0;
+
+		for (const token of rotated) {
+			try {
+				await this.remove(token.parentId ?? token.id);
+
+				removed++;
+			} catch (error) {
+				const err = error as Error;
+
+				this.logger.warn(`Failed to remove rotated refresh token id=${token.id} userId=${ownerId}`, {
+					message: err.message,
+				});
+			}
+		}
+
+		this.logger.debug(`Removed ${removed} rotated refresh tokens for userId=${ownerId}`);
+
+		return removed;
 	}
 
 	async findAllByOwnerType(ownerType: TokenOwnerType): Promise<LongLiveTokenEntity[]> {
