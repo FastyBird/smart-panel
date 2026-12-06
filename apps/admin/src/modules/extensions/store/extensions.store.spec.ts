@@ -515,4 +515,69 @@ describe('Extensions Store', () => {
 			expect(store.getting('devices-module')).toBe(false);
 		});
 	});
+
+	describe('applyEnabled', () => {
+		const entry = {
+			type: 'devices-shelly-ng-plugin',
+			kind: ExtensionKind.plugin,
+			name: 'Shelly NG',
+			description: 'Shelly devices',
+			version: '1.2.3',
+			author: 'FastyBird',
+			enabled: true,
+			isCore: false,
+			canToggleEnabled: true,
+		};
+
+		it('applyEnabled sets enabled on the entry it holds and keeps every other field', () => {
+			store.set({ type: entry.type, data: entry });
+
+			const result = store.applyEnabled({ type: entry.type, enabled: false });
+
+			expect(result).toEqual({ ...entry, enabled: false });
+			expect(store.findByType(entry.type)).toEqual({ ...entry, enabled: false });
+		});
+
+		it('applyEnabled inserts nothing and returns null for a type it does not hold', () => {
+			expect(store.applyEnabled({ type: 'unknown-plugin', enabled: true })).toBeNull();
+			expect(store.findAll()).toHaveLength(0);
+		});
+
+		it('applyEnabled applies while an update of the same type is in flight', () => {
+			store.set({ type: entry.type, data: entry });
+			store.semaphore.updating.push(entry.type);
+
+			store.applyEnabled({ type: entry.type, enabled: false });
+
+			expect(store.findByType(entry.type)?.enabled).toBe(false);
+		});
+	});
+
+	describe('refresh contract', () => {
+		it('isLoaded is false before any read and true after fetch', async () => {
+			expect(store.isLoaded()).toBe(false);
+
+			(backendClient.GET as Mock).mockResolvedValue({
+				data: { data: [mockExtensionRes] },
+				error: undefined,
+				response: { status: 200 },
+			});
+
+			await store.fetch();
+
+			expect(store.isLoaded()).toBe(true);
+		});
+
+		it('refresh re-reads the list', async () => {
+			(backendClient.GET as Mock).mockResolvedValue({
+				data: { data: [mockExtensionRes] },
+				error: undefined,
+				response: { status: 200 },
+			});
+
+			await store.refresh();
+
+			expect(backendClient.GET).toHaveBeenCalledWith(`/${MODULES_PREFIX}/${EXTENSIONS_MODULE_PREFIX}/extensions`);
+		});
+	});
 });

@@ -8,6 +8,10 @@ export const EXTENSIONS_MODULE_NAME = 'extensions-module';
 
 export const EXTENSIONS_MODULE_EVENT_PREFIX = 'ExtensionsModule.';
 
+export enum EventType {
+	EXTENSION_UPDATED = 'ExtensionsModule.Extension.Updated',
+}
+
 export enum FormResult {
 	NONE = 'none',
 	WORKING = 'working',

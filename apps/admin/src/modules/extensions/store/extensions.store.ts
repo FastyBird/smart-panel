@@ -15,6 +15,7 @@ import { ExtensionSchema, ExtensionsBulkResultSchema, ExtensionsUpdateActionPayl
 import type {
 	ExtensionsStoreSetup,
 	IExtension,
+	IExtensionsApplyEnabledActionPayload,
 	IExtensionsBulkResult,
 	IExtensionsBulkSetEnabledActionPayload,
 	IExtensionsFetchActionPayload,
@@ -86,6 +87,31 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 			}
 
 			data.value = data.value ?? {};
+
+			return (data.value[parsed.data.type] = parsed.data);
+		};
+
+		/**
+		 * Applies an enabled state announced by the backend (websocket event).
+		 *
+		 * Only an entry the store already holds is changed: the event lacks the fields needed to build a new one, and
+		 * the next list read brings it in. Deliberately ignores `semaphore.updating` - an in-flight update ends with
+		 * the server's own answer, which carries the same or a later committed value.
+		 */
+		const applyEnabled = (payload: IExtensionsApplyEnabledActionPayload): IExtension | null => {
+			const existing = data.value[payload.type];
+
+			if (typeof existing === 'undefined') {
+				return null;
+			}
+
+			const parsed = ExtensionSchema.safeParse({ ...existing, enabled: payload.enabled });
+
+			if (!parsed.success) {
+				logger.error('Schema validation failed with:', parsed.error);
+
+				return null;
+			}
 
 			return (data.value[parsed.data.type] = parsed.data);
 		};
@@ -306,6 +332,11 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 			}
 		};
 
+		// Reconnect refresh contract: the store says whether it holds anything worth re-reading.
+		const isLoaded = (): boolean => firstLoadFinished() || findAll().length > 0;
+
+		const refresh = (): Promise<unknown> => fetch();
+
 		return {
 			semaphore,
 			firstLoad,
@@ -317,10 +348,13 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 			findByKind,
 			findByType,
 			set,
+			applyEnabled,
 			get,
 			fetch,
 			update,
 			bulkSetEnabled,
+			isLoaded,
+			refresh,
 		};
 	}
 );
