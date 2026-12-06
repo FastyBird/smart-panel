@@ -494,7 +494,7 @@ describe('useDevicesWizard', () => {
 
 			const adoption = adapter.adopt([{ key: '0x00158d0001a2b3c4', name: 'Kitchen PIR', category: DevicesModuleDeviceCategory.sensor }]);
 
-			await adapter.dispose();
+			await adapter.dispose?.();
 
 			outcome(rejectAdopt, resolveAdopt);
 
