@@ -318,6 +318,8 @@ describe('sessionHook', (): void => {
 		it('continues when the session is still signed in', async (): Promise<void> => {
 			arrangeInitializationTimeout();
 			(mockSessionStore.isSignedIn as Mock).mockReturnValue(true);
+			(mockSessionStore.accessToken as Mock).mockReturnValue('valid_access_token');
+			vi.mocked(jwtDecode).mockImplementation(() => ({ exp: Math.floor(Date.now() / 1000) + 1000 }));
 
 			const nav = navigation('current');
 
@@ -338,6 +340,47 @@ describe('sessionHook', (): void => {
 
 			expect(nav.onTimeout).toHaveBeenCalledTimes(1);
 			expect(mockSessionStore.clear).not.toHaveBeenCalled();
+		});
+
+		describe('refresh timeout of a signed-in session whose access token has expired', (): void => {
+			const arrangeExpiredSessionRefreshTimeout = (): void => {
+				(mockSessionStore.accessToken as Mock).mockReturnValue('expired_access_token');
+				(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
+				vi.mocked(jwtDecode).mockImplementation(
+					(token: string) =>
+						token === 'expired_access_token'
+							? { exp: Math.floor(Date.now() / 1000) - 1000 } // Expired
+							: { exp: Math.floor(Date.now() / 1000) + 1000 } // Valid
+				);
+				(mockSessionStore.refresh as Mock).mockRejectedValueOnce(new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS));
+				// A token pair and a profile are loaded, but the access token can no longer be used
+				(mockSessionStore.isSignedIn as Mock).mockReturnValue(true);
+			};
+
+			it('stays on the current route and reports the timeout', async (): Promise<void> => {
+				arrangeExpiredSessionRefreshTimeout();
+
+				const nav = navigation('current');
+
+				expect(await sessionHook(mockStoresManager, mockLogger, nav)).toBe(false);
+
+				expect(nav.onTimeout).toHaveBeenCalledTimes(1);
+				expect(mockSessionStore.clear).not.toHaveBeenCalled();
+			});
+
+			it('sends the first navigation to sign-in with the destination preserved', async (): Promise<void> => {
+				arrangeExpiredSessionRefreshTimeout();
+
+				const nav = navigation('initial');
+
+				expect(await sessionHook(mockStoresManager, mockLogger, nav)).toEqual({
+					name: RouteNames.SIGN_IN,
+					query: { redirect: '/devices/abc?tab=channels' },
+				});
+
+				expect(nav.onTimeout).toHaveBeenCalledTimes(1);
+				expect(mockSessionStore.clear).not.toHaveBeenCalled();
+			});
 		});
 
 		it('keeps the session when loading the profile times out', async (): Promise<void> => {

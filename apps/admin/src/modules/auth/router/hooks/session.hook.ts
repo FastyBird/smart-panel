@@ -19,11 +19,27 @@ export interface ISessionHookNavigation {
 	onTimeout: () => void;
 }
 
+const isTokenExpired = (token: string): boolean => {
+	try {
+		return new Date().getTime() / 1000 >= jwtDecode<ITokenPayload>(token).exp;
+	} catch {
+		return true;
+	}
+};
+
+// Signed in with an access token that can still be used for requests
+const hasUsableSession = (sessionStore: SessionStore): boolean => {
+	const accessToken = sessionStore.accessToken();
+
+	return sessionStore.isSignedIn() && accessToken !== null && !isTokenExpired(accessToken);
+};
+
 /**
  * A timed-out request says nothing about the tokens, so the session (and its refresh cookie) is kept.
- * When it left no usable session for a route that needs one, the authenticated guard must not treat the
- * user as signed out: stay on the current route, or - on the very first navigation, when there is no
- * route to stay on - open sign-in with the destination preserved. The next navigation initializes again.
+ * When it left no usable session for a route that needs one - nothing loaded, or a loaded session whose
+ * access token has expired - the authenticated guard must not let the user through: stay on the current
+ * route, or - on the very first navigation, when there is no route to stay on - open sign-in with the
+ * destination preserved. The next navigation initializes again.
  */
 const timedOut = (
 	sessionStore: SessionStore,
@@ -33,7 +49,7 @@ const timedOut = (
 ): false | RouteLocationRaw | undefined => {
 	logger.debug(`ROUTE GUARD: ${stage} timed out`);
 
-	if (typeof navigation === 'undefined' || sessionStore.isSignedIn() || !routeRequiresAuthentication(navigation.to)) {
+	if (typeof navigation === 'undefined' || hasUsableSession(sessionStore) || !routeRequiresAuthentication(navigation.to)) {
 		return;
 	}
 
