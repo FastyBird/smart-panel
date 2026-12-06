@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
+import { ApiRequestTimeoutError, DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import { type IWizardBannerControl, type IWizardFormControl } from '../../../modules/devices';
 import { DevicesModuleDeviceCategory, DevicesWledPluginAdoptDeviceCategory } from '../../../openapi.constants';
 import { DEVICES_WLED_PLUGIN_PREFIX } from '../devices-wled.constants';
@@ -672,5 +672,40 @@ describe('useDevicesWizard', () => {
 		expect(results[0]).toEqual(expect.objectContaining({ key: 'mac:aabbccddeeff', status: 'created' }));
 		expect(adapter.busy.value).toBe(false);
 		await adapter.dispose?.();
+	});
+
+	describe('when a WLED request times out', () => {
+		const timeoutMessage = 'application.messages.requestTimedOut';
+		const timeout = (): ApiRequestTimeoutError => new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS);
+
+		it.each(['discovery', 'rescan', 'probe', 'adopt'])('shows the translated timeout message when the WLED %s request times out', async (step) => {
+			const adapter = useDevicesWizard();
+			let thrown: unknown;
+
+			if (step === 'discovery') {
+				backendClient.GET.mockRejectedValueOnce(timeout());
+				thrown = await adapter.start().catch((error: unknown) => error);
+			} else {
+				await adapter.start();
+				backendClient.POST.mockRejectedValueOnce(timeout());
+
+				if (step === 'rescan') {
+					const action = adapter.controls.value.find((control) => control.type === 'action');
+					if (action?.type !== 'action') throw new Error('Rescan action not found');
+					thrown = await Promise.resolve(action.handler()).catch((error: unknown) => error);
+				} else if (step === 'probe') {
+					const form = adapter.controls.value.find((control) => control.type === 'form') as IWizardFormControl;
+					thrown = await Promise.resolve(form.handler({ host: '192.168.1.100' })).catch((error: unknown) => error);
+				} else {
+					thrown = await adapter
+						.adopt([{ key: 'mac:aabbccddeeff', name: 'Strip', category: DevicesModuleDeviceCategory.lighting }])
+						.catch((error: unknown) => error);
+				}
+			}
+
+			expect(flashMessage.error).toHaveBeenCalledWith(timeoutMessage);
+			expect(thrown).toBeDefined();
+			await adapter.dispose?.();
+		});
 	});
 });

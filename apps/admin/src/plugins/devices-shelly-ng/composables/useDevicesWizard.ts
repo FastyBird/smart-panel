@@ -9,6 +9,7 @@ import { PLUGINS_PREFIX } from '../../../app.constants';
 import {
 	DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 	getErrorReason,
+	getRequestErrorMessage,
 	injectStoresManager,
 	isApiRequestTimeout,
 	useBackend,
@@ -591,7 +592,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 
 				await devicesStore.fetch();
 			} catch (error: unknown) {
-				const reason = error instanceof Error ? error.message : t('devicesShellyNgPlugin.messages.wizard.adoptionNotCreated');
+				const reason = getRequestErrorMessage(error, t('devicesShellyNgPlugin.messages.wizard.adoptionNotCreated'), t);
 
 				for (const item of payload) {
 					outcomes.push({ hostname: item.hostname, name: item.name, status: 'failed', error: reason });
