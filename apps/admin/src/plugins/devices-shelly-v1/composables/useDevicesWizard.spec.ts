@@ -363,6 +363,44 @@ describe('useDevicesWizard', () => {
 		expect(flashMessage.error).not.toHaveBeenCalledWith('network down');
 	});
 
+	describe.each([
+		['a timeout', (reject: (reason: unknown) => void) => reject(new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS))],
+		[
+			'an error answer',
+			(_reject: (reason: unknown) => void, resolve: (value: unknown) => void) =>
+				resolve({ data: undefined, error: { error: 'unreachable' }, response: { status: 422 } }),
+		],
+	])('when the wizard is closed while a manual add is in flight', (_name, outcome) => {
+		it(`ignores ${_name} from the closed wizard`, async () => {
+			let rejectAdd: (reason: unknown) => void = () => undefined;
+			let resolveAdd: (value: unknown) => void = () => undefined;
+
+			backendClient.POST.mockResolvedValueOnce({
+				data: { data: emptySession },
+				response: { status: 200 },
+			}).mockReturnValueOnce(
+				new Promise((resolve, reject) => {
+					resolveAdd = resolve;
+					rejectAdd = reject;
+				})
+			);
+
+			const adapter = useDevicesWizard();
+
+			await adapter.start();
+
+			const adding = findControl<IWizardFormControl>(adapter.controls.value, 'manual').handler({ hostname: '192.168.1.10', password: 'secret' });
+
+			await adapter.dispose?.();
+
+			outcome(rejectAdd, resolveAdd);
+
+			await expect(adding).resolves.toBeUndefined();
+
+			expect(flashMessage.error).not.toHaveBeenCalled();
+		});
+	});
+
 	it('trims the manual hostname and treats a blank password as absent', async () => {
 		backendClient.POST.mockResolvedValueOnce({
 			data: { data: emptySession },

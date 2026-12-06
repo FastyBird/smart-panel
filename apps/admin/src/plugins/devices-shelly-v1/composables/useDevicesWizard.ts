@@ -377,6 +377,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		}
 
 		formResult.value = FormResult.WORKING;
+		const requestGeneration = sessionGeneration;
 
 		let added;
 
@@ -396,6 +397,11 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				},
 			});
 		} catch (transportError: unknown) {
+			// The wizard was closed or rescanned meanwhile: its state is no longer this request's to change
+			if (sessionGeneration !== requestGeneration) {
+				return;
+			}
+
 			// `openapi-fetch` rethrows a transport failure, the client's request timeout included, instead of returning
 			// `{ error, response }`. Release the form so the user can try again
 			const errorReason = isApiRequestTimeout(transportError)
@@ -409,6 +415,11 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		}
 
 		const { data: responseData, error, response } = added;
+
+		// Same as discovery: an answer for a session that was closed or replaced is stale
+		if (sessionGeneration !== requestGeneration) {
+			return;
+		}
 
 		if (typeof responseData !== 'undefined') {
 			const nextSession = transformDiscoverySessionResponse(responseData.data);
