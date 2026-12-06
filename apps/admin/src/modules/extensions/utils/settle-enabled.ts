@@ -26,7 +26,8 @@ export const readExtensionEnabled = async (store: ISettleEnabledStore, type: str
  * Waits for the store to show the requested state of an extension after an enable or disable whose outcome is unknown. The
  * store learns a late commit from the extension event (or a reconnect re-read), so this resolves `true` as soon as it shows the
  * state, and `false` when a newer update of the same extension starts. When the timeout passes it makes one final read and
- * resolves that result. The watcher and the timer are disposed on every outcome.
+ * resolves that result, unless a newer update of the extension started in the meantime (the watcher stays active during the
+ * read). The watcher and the timer are disposed on every outcome.
  */
 export const waitForExtensionEnabled = (
 	store: ISettleEnabledStore,
@@ -77,11 +78,10 @@ export const waitForExtensionEnabled = (
 		timer = setTimeout(() => {
 			timer = undefined;
 
-			scope.stop();
-
+			// The watcher stays alive during the final read, so a newer update of the extension that starts meanwhile wins with
+			// `false`; the scope is disposed in finish() on every outcome.
 			void readExtensionEnabled(store, type, enabled).then((result) => {
-				settled = true;
-				resolve(result);
+				finish(result && !store.semaphore.updating.includes(type));
 			});
 		}, timeoutMs);
 	});

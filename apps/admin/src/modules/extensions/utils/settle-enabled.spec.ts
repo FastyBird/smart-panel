@@ -110,6 +110,67 @@ describe('settle-enabled', () => {
 		expect(store.get).toHaveBeenCalledTimes(1);
 	});
 
+	it('waitForExtensionEnabled resolves false when a newer update starts during the final read', async () => {
+		const store = createStore(true);
+
+		let resolveRead: () => void = () => undefined;
+
+		store.get.mockImplementation(
+			() =>
+				new Promise<void>((resolve) => {
+					resolveRead = resolve;
+				})
+		);
+
+		const waiting = waitForExtensionEnabled(store, 'p', false);
+
+		await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_SETTLE_TIMEOUT_MS);
+
+		expect(store.get).toHaveBeenCalledTimes(1);
+
+		store.semaphore.updating.push('p');
+
+		store.data.p = { enabled: false };
+		resolveRead();
+
+		expect(await waiting).toBe(false);
+	});
+
+	it('waitForExtensionEnabled stays false when the newer update ends again before the final read resolves', async () => {
+		const store = createStore(true);
+
+		let resolveRead: () => void = () => undefined;
+
+		store.get.mockImplementation(
+			() =>
+				new Promise<void>((resolve) => {
+					resolveRead = resolve;
+				})
+		);
+
+		const waiting = waitForExtensionEnabled(store, 'p', false);
+
+		await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_SETTLE_TIMEOUT_MS);
+
+		store.semaphore.updating.push('p');
+		store.semaphore.updating.splice(0, store.semaphore.updating.length);
+
+		store.data.p = { enabled: false };
+		resolveRead();
+
+		expect(await waiting).toBe(false);
+	});
+
+	it('waitForExtensionEnabled resolves false at once when a newer update is running although the store shows the state', async () => {
+		const store = createStore(false);
+
+		store.semaphore.updating.push('p');
+
+		expect(await waitForExtensionEnabled(store, 'p', false)).toBe(false);
+		expect(store.get).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
 	it('waitForExtensionEnabled stops watching and reading once settled', async () => {
 		const store = createStore(true);
 

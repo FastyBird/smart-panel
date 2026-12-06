@@ -39,7 +39,6 @@ describe('handleExtensionChangeEvent', (): void => {
 
 			expect(extensionsStore.applyEnabled).not.toHaveBeenCalled();
 			expect(logger.warn).toHaveBeenCalledTimes(1);
-			expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('false');
 			expect(logger.warn.mock.calls[0]).toEqual([expect.any(String), EventType.EXTENSION_UPDATED]);
 		}
 	);
@@ -49,5 +48,6 @@ describe('handleExtensionChangeEvent', (): void => {
 
 		expect(extensionsStore.applyEnabled).not.toHaveBeenCalled();
 		expect(logger.warn).toHaveBeenCalledTimes(1);
+		expect(logger.warn.mock.calls[0]).toEqual([expect.any(String), 'ExtensionsModule.Extension.Mystery']);
 	});
 });

@@ -13,7 +13,10 @@ import {
 } from '../../../openapi.constants';
 import { DEVICES_HOMEY_PLUGIN_NAME } from '../../../plugins/devices-homey/devices-homey.constants';
 import { suggestProtectInOnboarding } from '../../../plugins/devices-unifi-protect/composables/protect-onboarding';
-import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME } from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
+import {
+	DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
+	DEVICES_UNIFI_PROTECT_TYPE,
+} from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
 import type { IProtectDiscoveredConsole, IProtectDiscovery } from '../../../plugins/devices-unifi-protect/store/protect.types';
 import { ConfigApiException } from '../../config/config.exceptions';
 import { configPluginsStoreKey } from '../../config/store/keys';
@@ -103,6 +106,13 @@ vi.mock('../../../modules/devices/composables/useDevicesPlugins', () => ({
 				return {
 					type: OTHER_PLUGIN_TYPE,
 					elements: [{ type: OTHER_DEVICE_TYPE, modules: ['devices-module'] }],
+				};
+			}
+
+			if (type === DEVICES_UNIFI_PROTECT_PLUGIN_NAME) {
+				return {
+					type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
+					elements: [{ type: DEVICES_UNIFI_PROTECT_TYPE, modules: ['devices-module'] }],
 				};
 			}
 
@@ -1125,6 +1135,14 @@ describe('StepIntegrations.vue', () => {
 
 			it('removes the plugin devices when a disable commits after the read', async () => {
 				readsReporting(true);
+				mockDevicesStore.fetch.mockImplementation(async (payload?: { hidden?: unknown }) =>
+					payload?.hidden === DevicesModuleDevicesHiddenFilter.all
+						? [
+								{ id: 'protect-device-1', type: DEVICES_UNIFI_PROTECT_TYPE },
+								{ id: 'protect-device-2', type: DEVICES_UNIFI_PROTECT_TYPE },
+							]
+						: []
+				);
 
 				const wrapper = await mountWith(true);
 				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
@@ -1133,6 +1151,7 @@ describe('StepIntegrations.vue', () => {
 				await flushPromises();
 
 				// The read still saw the plugin enabled: the row is released and the follow-up waits for the commit
+				expect(mockRemove).not.toHaveBeenCalled();
 				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
 				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
 				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
@@ -1142,6 +1161,9 @@ describe('StepIntegrations.vue', () => {
 
 				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
 				expect(mockDevicesStore.fetch).toHaveBeenCalledWith({ hidden: DevicesModuleDevicesHiddenFilter.all });
+				expect(mockRemove).toHaveBeenCalledTimes(2);
+				expect(mockRemove).toHaveBeenCalledWith({ id: 'protect-device-1' });
+				expect(mockRemove).toHaveBeenCalledWith({ id: 'protect-device-2' });
 			});
 
 			it('removes nothing when the plugin is switched on again before a late disable commits', async () => {
@@ -1166,6 +1188,7 @@ describe('StepIntegrations.vue', () => {
 				mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = false;
 				await flushPromises();
 
+				expect(mockExtensionsStore.update).toHaveBeenCalledTimes(2);
 				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
 				expect(mockRemove).not.toHaveBeenCalled();
 			});
