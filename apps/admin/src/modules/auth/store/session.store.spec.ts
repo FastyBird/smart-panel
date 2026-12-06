@@ -143,6 +143,21 @@ describe('Session Store', (): void => {
 		expect(sessionStore.tokenPair).toBeNull();
 	});
 
+	it('propagates a timeout while loading the profile during initialization without signing out', async (): Promise<void> => {
+		cookiesMock.get.mockImplementation((name: string) => (name === ACCESS_TOKEN_COOKIE_NAME ? 'mockAccessToken' : 'mockRefreshToken'));
+
+		(jwtDecode as Mock).mockReturnValue({ exp: Math.floor(Date.now() / 1000) - 60 });
+
+		const timeout = new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS);
+
+		(backendMock.client.GET as Mock).mockRejectedValue(timeout);
+
+		await expect(sessionStore.initialize()).rejects.toBe(timeout);
+
+		expect(cookiesMock.remove).not.toHaveBeenCalled();
+		expect(sessionStore.profile).toBeNull();
+	});
+
 	it('still signs out when the initialization refresh fails with another error', async (): Promise<void> => {
 		cookiesMock.get.mockImplementation((name: string) => (name === REFRESH_TOKEN_COOKIE_NAME ? 'mockRefreshToken' : undefined));
 

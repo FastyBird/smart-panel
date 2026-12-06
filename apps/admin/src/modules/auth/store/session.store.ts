@@ -141,7 +141,9 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 			return generation === sessionGeneration.value;
 		} catch (error: unknown) {
 			if (generation !== sessionGeneration.value) return false;
-			if (error instanceof AuthApiException) {
+
+			// A timeout (also of a refresh the auth middleware ran for this request) says nothing about the tokens: keep them
+			if (isApiRequestTimeout(error) || error instanceof AuthApiException) {
 				throw error;
 			}
 
