@@ -1,9 +1,17 @@
 import { type ComputedRef, type Ref, computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { v4 as uuid } from 'uuid';
+
 import { MODULES_PREFIX } from '../../../app.constants';
 import { isApiRequestTimeout, useBackend, useFlashMessage } from '../../../common';
-import { BUDDY_MODULE_PREFIX, BUDDY_REPLY_REQUEST_TIMEOUT_MS } from '../buddy.constants';
+import {
+	BUDDY_MODULE_PREFIX,
+	BUDDY_REPLY_POLL_INTERVAL_MS,
+	BUDDY_REPLY_REQUEST_TIMEOUT_MS,
+	BUDDY_REPLY_SETTLE_DEADLINE_MS,
+	BUDDY_UNSETTLED_SEND_REUSE_MS,
+} from '../buddy.constants';
 import type { IConversation, IMessage } from '../buddy.types';
 
 import { type IProviderStatus, useBuddyProviders } from './useBuddyProviders';
@@ -28,6 +36,8 @@ export interface IUseBuddyChat {
 	/** Unsent messages by conversation, kept while the chat's layout changes or another conversation is open */
 	drafts: Ref<Record<string, string>>;
 	isSending: Ref<boolean>;
+	/** True from the first "still running" answer or reply timeout until the send settles */
+	isAwaitingReply: Ref<boolean>;
 	isProviderNotConfigured: ComputedRef<boolean>;
 	providerStatuses: Ref<IProviderStatus[]>;
 	selectedProviderStatus: ComputedRef<IProviderStatus | undefined>;
@@ -66,6 +76,29 @@ export const useBuddyChat = (): IUseBuddyChat => {
 	const conversationsFetchFailed = ref<boolean>(false);
 	const drafts = ref<Record<string, string>>({});
 	const isSending = ref<boolean>(false);
+	const isAwaitingReply = ref<boolean>(false);
+
+	// A send that did not settle keeps its key, so sending the same text again asks for the same reply
+	const unsettledSends = new Map<string, { content: string; key: string; at: number }>();
+	let disposed = false;
+	let waitTimer: ReturnType<typeof setTimeout> | null = null;
+	let waitDone: (() => void) | null = null;
+
+	const wait = (ms: number): Promise<void> =>
+		new Promise<void>((resolve) => {
+			if (disposed) {
+				resolve();
+
+				return;
+			}
+
+			waitDone = resolve;
+			waitTimer = setTimeout(() => {
+				waitTimer = null;
+				waitDone = null;
+				resolve();
+			}, ms);
+		});
 
 	const selectedProviderStatus = computed<IProviderStatus | undefined>(() => {
 		return providerStatuses.value.find((p) => p.selected);
@@ -248,14 +281,24 @@ export const useBuddyChat = (): IUseBuddyChat => {
 		}
 
 		const conversationId = activeConversationId.value;
+		const text = content.trim();
 		const pendingId = `pending_${Date.now()}`;
+		const startedAt = Date.now();
+
+		const remembered = unsettledSends.get(conversationId);
+		const reuse = remembered !== undefined && remembered.content === text && startedAt - remembered.at < BUDDY_UNSETTLED_SEND_REUSE_MS;
+		const key = reuse ? remembered.key : uuid();
+
+		// Kept until the send settles or the backend answers with an error: a send that stops waiting or fails on the
+		// network may still be running, and sending the same text again must not run it twice
+		unsettledSends.set(conversationId, { content: text, key, at: reuse ? remembered.at : startedAt });
 
 		// Optimistic: add user message immediately
 		const userMessage: IMessage = {
 			id: pendingId,
 			conversation_id: conversationId,
 			role: 'user',
-			content: content.trim(),
+			content: text,
 			created_at: new Date().toISOString(),
 		};
 
@@ -264,22 +307,82 @@ export const useBuddyChat = (): IUseBuddyChat => {
 
 		await nextTick();
 
+		const deadline = startedAt + BUDDY_REPLY_SETTLE_DEADLINE_MS;
+
 		try {
-			const { error: apiError, response: res } = await backend.client.POST(`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations/{id}/messages`, {
-				params: {
-					path: { id: conversationId },
-				},
-				body: { data: { content: content.trim() } },
-				requestTimeoutMs: BUDDY_REPLY_REQUEST_TIMEOUT_MS,
-			});
+			for (;;) {
+				const remaining = deadline - Date.now();
 
-			if (apiError) {
-				// Remove optimistic message on error
-				messages.value = messages.value.filter((m) => m.id !== pendingId);
+				if (remaining <= 0) {
+					// The backend may still answer and store both messages. Show what it has stored instead of guessing, and
+					// keep sending blocked until that read settles
+					if (activeConversationId.value === conversationId) {
+						await fetchMessagesQuiet(conversationId);
+					}
 
-				flashMessage.error(res?.status === 503 ? t('buddyModule.messages.errors.providerUnavailable') : t('buddyModule.messages.errors.sendMessage'));
+					messages.value = messages.value.filter((m) => m.id !== pendingId);
 
-				return;
+					flashMessage.error(t('buddyModule.messages.errors.replyTimedOut'));
+
+					return;
+				}
+
+				let result: { error?: unknown; response?: Response } | undefined;
+
+				try {
+					result = await backend.client.POST(`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations/{id}/messages`, {
+						params: {
+							path: { id: conversationId },
+						},
+						body: { data: { content: text, idempotency_key: key } },
+						requestTimeoutMs: Math.min(BUDDY_REPLY_REQUEST_TIMEOUT_MS, remaining),
+					});
+				} catch (err: unknown) {
+					if (!isApiRequestTimeout(err)) {
+						throw err;
+					}
+				}
+
+				if (disposed) {
+					return;
+				}
+
+				if (result === undefined) {
+					// The reply did not arrive in time: ask for it again with the same key
+					isAwaitingReply.value = true;
+
+					continue;
+				}
+
+				if (result.error) {
+					if (result.response?.status === 409) {
+						// The backend still runs this send
+						isAwaitingReply.value = true;
+
+						await wait(Math.min(BUDDY_REPLY_POLL_INTERVAL_MS, Math.max(deadline - Date.now(), 0)));
+
+						if (disposed) {
+							return;
+						}
+
+						continue;
+					}
+
+					unsettledSends.delete(conversationId);
+
+					// Remove optimistic message on error
+					messages.value = messages.value.filter((m) => m.id !== pendingId);
+
+					flashMessage.error(
+						result.response?.status === 503 ? t('buddyModule.messages.errors.providerUnavailable') : t('buddyModule.messages.errors.sendMessage')
+					);
+
+					return;
+				}
+
+				unsettledSends.delete(conversationId);
+
+				break;
 			}
 
 			// Re-fetch messages to get the real IDs and assistant response.
@@ -297,26 +400,13 @@ export const useBuddyChat = (): IUseBuddyChat => {
 				conversations.value.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
 			}
 		} catch (err: unknown) {
-			if (isApiRequestTimeout(err)) {
-				// The backend may still answer and store both messages. Show what it has stored instead of guessing, and keep
-				// sending blocked until that read settles so the message is not sent twice
-				if (activeConversationId.value === conversationId) {
-					await fetchMessagesQuiet(conversationId);
-				}
-
-				messages.value = messages.value.filter((m) => m.id !== pendingId);
-
-				flashMessage.error(t('buddyModule.messages.errors.replyTimedOut'));
-
-				return;
-			}
-
 			// Remove optimistic message on error
 			messages.value = messages.value.filter((m) => m.id !== pendingId);
 
 			flashMessage.error(err instanceof Error ? err.message : t('buddyModule.messages.errors.sendMessage'));
 		} finally {
 			isSending.value = false;
+			isAwaitingReply.value = false;
 		}
 	};
 
@@ -465,6 +555,16 @@ export const useBuddyChat = (): IUseBuddyChat => {
 	};
 
 	onBeforeUnmount(() => {
+		disposed = true;
+
+		if (waitTimer) {
+			clearTimeout(waitTimer);
+			waitTimer = null;
+		}
+
+		waitDone?.();
+		waitDone = null;
+
 		stopAudio();
 	});
 
@@ -482,6 +582,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 		providerFetchFailed,
 		drafts,
 		isSending,
+		isAwaitingReply,
 		isProviderNotConfigured,
 		providerStatuses,
 		selectedProviderStatus,

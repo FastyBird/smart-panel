@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
 import { ApiRequestTimeoutError } from '../../../common/services/request-timeout';
-import { BUDDY_REPLY_REQUEST_TIMEOUT_MS } from '../buddy.constants';
+import {
+	BUDDY_REPLY_POLL_INTERVAL_MS,
+	BUDDY_REPLY_REQUEST_TIMEOUT_MS,
+	BUDDY_REPLY_SETTLE_DEADLINE_MS,
+	BUDDY_UNSETTLED_SEND_REUSE_MS,
+} from '../buddy.constants';
 import type { IConversation, IMessage } from '../buddy.types';
 
 import { type IUseBuddyChat, useBuddyChat } from './useBuddyChat';
@@ -246,54 +251,318 @@ describe('useBuddyChat', () => {
 		);
 	});
 
-	it('reloads the conversation after a reply timeout and keeps sending blocked until the reload settles', async () => {
-		mocks.GET.mockResolvedValueOnce({ data: { data: [message('m-1', 'c-1')] }, error: undefined, response: { status: 200 } });
+	describe('idempotent sends', () => {
+		const POST_URL = expect.stringContaining('/conversations/{id}/messages');
+		const ok = { data: undefined, error: undefined, response: { status: 201 } };
+		const busy = { data: undefined, error: {}, response: { status: 409 } };
+		const list = (...ids: string[]): unknown => ({
+			data: { data: ids.map((id) => message(id, 'c-1')) },
+			error: undefined,
+			response: { status: 200 },
+		});
 
-		const chat = setup();
+		const keyOf = (n: number): string => (mocks.POST.mock.calls[n][1] as { body: { data: { idempotency_key: string } } }).body.data.idempotency_key;
+		const optionsOf = (n: number): { requestTimeoutMs: number } => mocks.POST.mock.calls[n][1] as { requestTimeoutMs: number };
 
-		await chat.selectConversation('c-1');
+		const open = async (): Promise<IUseBuddyChat> => {
+			mocks.GET.mockResolvedValueOnce(list('m-1'));
 
-		mocks.POST.mockRejectedValueOnce(new ApiRequestTimeoutError(BUDDY_REPLY_REQUEST_TIMEOUT_MS));
+			const chat = setup();
 
-		const reload = deferred<unknown>();
+			await chat.selectConversation('c-1');
 
-		mocks.GET.mockReturnValueOnce(reload.promise);
+			return chat;
+		};
 
-		const sending = chat.sendMessage('Hello');
+		// Every post answers after this long, as a request that runs into its limit does
+		const postsTakeUntilTimeout = (): void => {
+			mocks.POST.mockImplementation(() => {
+				vi.setSystemTime(Date.now() + BUDDY_REPLY_REQUEST_TIMEOUT_MS);
 
-		await flushPromises();
+				return Promise.reject(new ApiRequestTimeoutError(BUDDY_REPLY_REQUEST_TIMEOUT_MS));
+			});
+		};
 
-		// The original request may still be answered: nothing can be sent until the reload shows what the backend stored
-		expect(chat.isSending.value).toBe(true);
-		expect(mocks.GET).toHaveBeenLastCalledWith(expect.stringContaining('/conversations/{id}/messages'), expect.anything());
+		// Gives up on a send that never settles and resolves once the chat is free again
+		const giveUp = async (chat: IUseBuddyChat, text: string): Promise<string> => {
+			mocks.POST.mockResolvedValue(busy);
+			mocks.GET.mockResolvedValue(list('m-1'));
 
-		const stored = [message('m-1', 'c-1'), { ...message('m-2', 'c-1'), role: 'user' as const, content: 'Hello' }, message('m-3', 'c-1')];
+			const sending = chat.sendMessage(text);
 
-		reload.resolve({ data: { data: stored }, error: undefined, response: { status: 200 } });
+			await vi.advanceTimersByTimeAsync(BUDDY_REPLY_SETTLE_DEADLINE_MS + BUDDY_REPLY_POLL_INTERVAL_MS);
+			await sending;
 
-		await sending;
+			const key = keyOf(0);
 
-		expect(chat.isSending.value).toBe(false);
-		expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', 'm-3']);
-		expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.replyTimedOut');
-	});
+			mocks.POST.mockReset();
 
-	it('drops the optimistic message when the reload after a reply timeout fails', async () => {
-		mocks.GET.mockResolvedValueOnce({ data: { data: [message('m-1', 'c-1')] }, error: undefined, response: { status: 200 } });
+			return key;
+		};
 
-		const chat = setup();
+		beforeEach(() => {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+		});
 
-		await chat.selectConversation('c-1');
+		afterEach(() => {
+			vi.useRealTimers();
+		});
 
-		mocks.POST.mockRejectedValueOnce(new ApiRequestTimeoutError(BUDDY_REPLY_REQUEST_TIMEOUT_MS));
-		mocks.GET.mockRejectedValueOnce(new TypeError('network down'));
+		it('sends a new UUID v4 idempotency key with each new message', async () => {
+			const chat = await open();
 
-		await chat.sendMessage('Hello');
+			mocks.POST.mockResolvedValue(ok);
+			mocks.GET.mockResolvedValue(list('m-1'));
 
-		expect(chat.isSending.value).toBe(false);
-		expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1']);
-		expect(mocks.flashError).toHaveBeenCalledTimes(1);
-		expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.replyTimedOut');
+			await chat.sendMessage('One');
+			await chat.sendMessage('Two');
+
+			expect(keyOf(0)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+			expect(keyOf(1)).not.toBe(keyOf(0));
+		});
+
+		it('uses a new key for the same text after the first send settled', async () => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValue(ok);
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			await chat.sendMessage('Same');
+			await chat.sendMessage('Same');
+
+			expect(keyOf(1)).not.toBe(keyOf(0));
+		});
+
+		it('posts the same key again every BUDDY_REPLY_POLL_INTERVAL_MS while the backend answers 409, and shows it is still working', async () => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValueOnce(busy).mockResolvedValueOnce(ok);
+			mocks.GET.mockResolvedValue(list('m-1', 'm-2', 'm-3'));
+
+			const sending = chat.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(chat.isAwaitingReply.value).toBe(true);
+			expect(chat.isSending.value).toBe(true);
+			expect(mocks.flashError).not.toHaveBeenCalled();
+
+			await vi.advanceTimersByTimeAsync(BUDDY_REPLY_POLL_INTERVAL_MS - 1);
+
+			expect(mocks.POST).toHaveBeenCalledTimes(1);
+
+			await vi.advanceTimersByTimeAsync(1);
+			await sending;
+
+			expect(mocks.POST).toHaveBeenCalledTimes(2);
+			expect(keyOf(1)).toBe(keyOf(0));
+			expect(chat.isAwaitingReply.value).toBe(false);
+			expect(chat.isSending.value).toBe(false);
+			expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', 'm-3']);
+			expect(mocks.POST).toHaveBeenCalledWith(POST_URL, expect.anything());
+		});
+
+		it('posts the same key again right after a reply timeout', async () => {
+			const chat = await open();
+
+			mocks.POST.mockRejectedValueOnce(new ApiRequestTimeoutError(BUDDY_REPLY_REQUEST_TIMEOUT_MS)).mockResolvedValueOnce(ok);
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			await chat.sendMessage('Hello');
+
+			expect(mocks.POST).toHaveBeenCalledTimes(2);
+			expect(keyOf(1)).toBe(keyOf(0));
+			expect(mocks.flashError).not.toHaveBeenCalled();
+		});
+
+		it('bounds each post by the time left before BUDDY_REPLY_SETTLE_DEADLINE_MS', async () => {
+			const chat = await open();
+
+			mocks.GET.mockResolvedValue(list('m-1'));
+			mocks.POST.mockImplementationOnce(() => {
+				vi.setSystemTime(Date.now() + BUDDY_REPLY_SETTLE_DEADLINE_MS - 1_000);
+
+				return Promise.reject(new ApiRequestTimeoutError(BUDDY_REPLY_REQUEST_TIMEOUT_MS));
+			}).mockResolvedValue(ok);
+
+			await chat.sendMessage('Hello');
+
+			expect(optionsOf(0).requestTimeoutMs).toBe(BUDDY_REPLY_REQUEST_TIMEOUT_MS);
+			expect(optionsOf(1).requestTimeoutMs).toBeLessThanOrEqual(1_000);
+		});
+
+		it('gives up at BUDDY_REPLY_SETTLE_DEADLINE_MS, reloads the conversation and flashes replyTimedOut once', async () => {
+			const chat = await open();
+
+			postsTakeUntilTimeout();
+
+			const reload = deferred<unknown>();
+
+			mocks.GET.mockReturnValueOnce(reload.promise);
+
+			const sending = chat.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			// The reload shows what the backend stored; nothing can be sent until it settles
+			expect(chat.isSending.value).toBe(true);
+			expect(mocks.GET).toHaveBeenLastCalledWith(expect.stringContaining('/conversations/{id}/messages'), expect.anything());
+
+			reload.resolve(list('m-1', 'm-2', 'm-3'));
+
+			await sending;
+
+			expect(chat.isSending.value).toBe(false);
+			expect(chat.isAwaitingReply.value).toBe(false);
+			expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', 'm-3']);
+			expect(mocks.flashError).toHaveBeenCalledTimes(1);
+			expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.replyTimedOut');
+		});
+
+		it('drops the optimistic message when the reload after giving up fails', async () => {
+			const chat = await open();
+
+			postsTakeUntilTimeout();
+			mocks.GET.mockRejectedValueOnce(new TypeError('network down'));
+
+			await chat.sendMessage('Hello');
+
+			expect(chat.isSending.value).toBe(false);
+			expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1']);
+			expect(mocks.flashError).toHaveBeenCalledTimes(1);
+			expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.replyTimedOut');
+		});
+
+		it('reuses the key when the same text is sent again after giving up', async () => {
+			const chat = await open();
+
+			const firstKey = await giveUp(chat, 'Hello');
+
+			mocks.POST.mockResolvedValue(ok);
+
+			await chat.sendMessage('Hello');
+
+			expect(keyOf(0)).toBe(firstKey);
+		});
+
+		it('reuses the key after a network error', async () => {
+			const chat = await open();
+
+			mocks.POST.mockRejectedValueOnce(new TypeError('network down')).mockResolvedValueOnce(ok);
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			await chat.sendMessage('Hello');
+			await chat.sendMessage('Hello');
+
+			expect(keyOf(1)).toBe(keyOf(0));
+		});
+
+		it('uses a new key for the same text after BUDDY_UNSETTLED_SEND_REUSE_MS', async () => {
+			const chat = await open();
+
+			mocks.POST.mockRejectedValueOnce(new TypeError('network down')).mockResolvedValueOnce(ok);
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			await chat.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(BUDDY_UNSETTLED_SEND_REUSE_MS);
+
+			await chat.sendMessage('Hello');
+
+			expect(keyOf(1)).not.toBe(keyOf(0));
+		});
+
+		it('uses a new key for different text after a send that did not settle', async () => {
+			const chat = await open();
+
+			mocks.POST.mockRejectedValueOnce(new TypeError('network down')).mockResolvedValueOnce(ok);
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			await chat.sendMessage('Hello');
+			await chat.sendMessage('Hello there');
+
+			expect(keyOf(1)).not.toBe(keyOf(0));
+		});
+
+		it('drops the remembered key after an API error answer and flashes sendMessage', async () => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValueOnce({ data: undefined, error: {}, response: { status: 500 } }).mockResolvedValueOnce(ok);
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			await chat.sendMessage('Hello');
+
+			expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.sendMessage');
+			expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1']);
+
+			await chat.sendMessage('Hello');
+
+			expect(keyOf(1)).not.toBe(keyOf(0));
+		});
+
+		it('keeps the providerUnavailable message for a 503', async () => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValueOnce({ data: undefined, error: {}, response: { status: 503 } });
+
+			await chat.sendMessage('Hello');
+
+			expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.providerUnavailable');
+		});
+
+		it('stops posting when the chat is unmounted while it waits', async () => {
+			let chat!: IUseBuddyChat;
+
+			mocks.GET.mockResolvedValueOnce(list('m-1'));
+
+			const wrapper = mount(
+				defineComponent({
+					setup() {
+						chat = useBuddyChat();
+
+						return () => null;
+					},
+				})
+			);
+
+			await chat.selectConversation('c-1');
+
+			mocks.POST.mockResolvedValue(busy);
+
+			const sending = chat.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(mocks.POST).toHaveBeenCalledTimes(1);
+
+			wrapper.unmount();
+
+			await vi.advanceTimersByTimeAsync(60_000);
+			await sending;
+
+			expect(mocks.POST).toHaveBeenCalledTimes(1);
+		});
+
+		it('does not write the messages of a conversation that is no longer open when its send settles', async () => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValueOnce(busy).mockResolvedValueOnce(ok);
+
+			const sending = chat.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			mocks.GET.mockResolvedValueOnce({ data: { data: [message('m-9', 'c-2')] }, error: undefined, response: { status: 200 } });
+
+			await chat.selectConversation('c-2');
+
+			await vi.advanceTimersByTimeAsync(BUDDY_REPLY_POLL_INTERVAL_MS);
+			await sending;
+
+			expect(mocks.POST).toHaveBeenCalledTimes(2);
+			expect(chat.messages.value.map((item) => item.id)).toEqual(['m-9']);
+			expect(mocks.GET).toHaveBeenCalledTimes(2);
+		});
 	});
 
 	it('removes a deleted conversation with its draft, and closes it when it was open', async () => {
