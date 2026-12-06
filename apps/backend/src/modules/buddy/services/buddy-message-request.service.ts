@@ -124,6 +124,11 @@ export class BuddyMessageRequestService implements OnApplicationBootstrap {
 	}
 
 	async onApplicationBootstrap(): Promise<void> {
+		// A CLI process (openapi generation, migrations) is not the running backend: it must not end its sends.
+		if (process.env.FB_CLI === 'on') {
+			return;
+		}
+
 		const count = await this.failInterrupted();
 
 		this.logger.debug(`Marked ${count} interrupted message request(s) as failed`);

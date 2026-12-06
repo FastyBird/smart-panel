@@ -156,6 +156,20 @@ describe('BuddyMessageRequestService', () => {
 		await expect(service.claim('c-1', 'k-1', 'a')).resolves.toEqual({ kind: 'failed', status: 500 });
 	});
 
+	it('leaves pending rows alone on bootstrap inside a CLI process', async () => {
+		await service.claim('c-1', 'k-1', 'a');
+
+		process.env.FB_CLI = 'on';
+
+		try {
+			await service.onApplicationBootstrap();
+		} finally {
+			delete process.env.FB_CLI;
+		}
+
+		await expect(service.claim('c-1', 'k-1', 'a')).resolves.toEqual({ kind: 'pending' });
+	});
+
 	it('rethrows a database error that is not a unique violation', async () => {
 		const error = new QueryFailedError('INSERT', [], Object.assign(new Error('busy'), { code: 'SQLITE_BUSY' }));
 
