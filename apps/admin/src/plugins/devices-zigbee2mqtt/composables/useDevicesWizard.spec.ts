@@ -509,6 +509,32 @@ describe('useDevicesWizard', () => {
 			expect(flashMessage.error).not.toHaveBeenCalled();
 		});
 
+		it('ignores a successful answer from the old session, leaving the restarted session without results', async () => {
+			let resolveOld: (value: unknown) => void = () => undefined;
+
+			const { adapter, adoption } = await adoptAfterDispose((_reject, resolve) => {
+				resolveOld = resolve;
+			});
+
+			backendClient.POST.mockResolvedValueOnce({ data: { data: { ...wizardSession, id: 'session-2' } }, response: { status: 200 } });
+
+			await adapter.start();
+
+			resolveOld({
+				data: {
+					data: {
+						results: [{ ieeeAddress: '0x00158d0001a2b3c4', name: 'Kitchen PIR', status: 'created', error: null }],
+					},
+				},
+				response: { status: 200 },
+			});
+
+			await expect(adoption).resolves.toEqual([]);
+
+			expect(adapter.results.value).toEqual([]);
+			expect(adapter.busy.value).toBe(false);
+		});
+
 		it('ignores an error answer from the old session', async () => {
 			const { adoption } = await adoptAfterDispose((_reject, resolve) =>
 				resolve({ data: undefined, error: { error: 'bridge unavailable' }, response: { status: 503 } })

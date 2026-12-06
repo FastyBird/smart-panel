@@ -584,6 +584,11 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			throw transportFailure(transportError, t('devicesZigbee2mqttPlugin.messages.wizard.adoptionFailed'));
 		}
 
+		// An answer for the old session, success or failure, must not change the current one's results or state
+		if (sessionGeneration !== requestGeneration) {
+			return [];
+		}
+
 		const { data: responseData, error, response } = adopted;
 
 		if (typeof responseData !== 'undefined') {
@@ -591,11 +596,6 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			formResult.value = adoptionResults.value.some((result) => result.status === 'failed') ? FormResult.ERROR : FormResult.OK;
 
 			return results.value;
-		}
-
-		// A failure of the old session must not mark the current one as failed
-		if (sessionGeneration !== requestGeneration) {
-			return [];
 		}
 
 		const fallback = t('devicesZigbee2mqttPlugin.messages.wizard.adoptionFailed');
