@@ -29,3 +29,9 @@ export const DEFAULT_VIEW_MODE = 'table' as const;
 
 /** Limit for an extension-defined action. Each extension defines its own actions, so this is a generous shared value. */
 export const EXTENSION_ACTION_TIMEOUT_MS = 120_000;
+
+/**
+ * After an enable or disable timed out or was given up on, a read straight away can still see the old state while the
+ * request commits on the backend; the extension is read once more after this delay.
+ */
+export const EXTENSION_TOGGLE_RECONCILE_DELAY_MS = 5_000;
