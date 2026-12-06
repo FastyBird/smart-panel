@@ -2,7 +2,14 @@ import { effectScope, nextTick, ref } from 'vue';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError } from '../../../common';
+
 import { useThermostatMemberContext } from './use-thermostat-member-context';
+
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
+}));
 
 const deferred = <T>() => {
 	let resolve!: (result: T) => void;
@@ -12,6 +19,13 @@ const deferred = <T>() => {
 	return { promise, resolve };
 };
 describe('member source and profile generations', () => {
+	it('sets the error to the translated timeout message when the context read times out', async () => {
+		const scope = effectScope();
+		const state = scope.run(() => useThermostatMemberContext(ref('a'), vi.fn().mockRejectedValue(new ApiRequestTimeoutError(30_000))))!;
+		await state.reload();
+		expect(state.error.value).toBe('application.messages.requestTimedOut');
+		scope.stop();
+	});
 	it('rejects an old source response, clears context after refusal/disconnect and fences unmount', async () => {
 		const first = deferred<string>(),
 			second = deferred<string>(),

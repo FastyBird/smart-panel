@@ -892,7 +892,7 @@ import {
 } from 'element-plus';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, injectSockets, injectStoresManager, useBackend } from '../../../common';
+import { getErrorReason, getRequestTimeoutMessage, injectSockets, injectStoresManager, useBackend } from '../../../common';
 import { useSession } from '../../../modules/auth/composables/useSession';
 import DeviceWizardSteps from '../../../modules/devices/components/wizard/device-wizard-steps.vue';
 import type { IWizardAction } from '../../../modules/devices/components/wizard/device-wizard.types';
@@ -1210,7 +1210,7 @@ const reload = async (): Promise<void> => {
 			draft.value = draftFromConfiguration(data.data);
 		} else loadError.value = getErrorReason<operations['get-devices-virtual-plugin-thermostat-configuration']>(error, tt('loadFailed'));
 	} catch (error) {
-		if (sequence === requestSequence) loadError.value = String(error);
+		if (sequence === requestSequence) loadError.value = getRequestTimeoutMessage(error, t) ?? String(error);
 	} finally {
 		if (sequence === requestSequence) loading.value = false;
 	}

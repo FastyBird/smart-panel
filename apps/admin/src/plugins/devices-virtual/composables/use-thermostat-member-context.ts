@@ -1,7 +1,11 @@
 import { type Ref, onScopeDispose, ref, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { getRequestTimeoutMessage } from '../../../common';
 
 /** A source/profile change or disposal revokes every earlier read; a failed read never leaves usable cached context. */
 export function useThermostatMemberContext<T>(key: Ref<string>, read: (key: string, signal: AbortSignal) => Promise<T>) {
+	const { t } = useI18n();
 	const value = shallowRef<T | null>(null),
 		error = ref<string | null>(null),
 		loading = ref(false);
@@ -30,7 +34,7 @@ export function useThermostatMemberContext<T>(key: Ref<string>, read: (key: stri
 			const result = await read(identity, reader.signal);
 			if (!disposed && ticket === generation && identity === key.value) value.value = result;
 		} catch (cause) {
-			if (!disposed && ticket === generation) error.value = String(cause);
+			if (!disposed && ticket === generation) error.value = getRequestTimeoutMessage(cause, t) ?? String(cause);
 		} finally {
 			if (ticket === generation) loading.value = false;
 		}
