@@ -1172,44 +1172,93 @@ describe('StepIntegrations.vue', () => {
 		});
 
 		describe('switching a plugin off by hand', () => {
-			it('does not remove the plugin devices when the step is unmounted during the disable', async () => {
+			// A disable whose request the unmount aborts, and re-reads that report the given states in turn
+			const disableThenUnmount = async (...states: boolean[]): Promise<void> => {
 				mockExtensionsStore.update.mockImplementation(
 					(_payload: unknown, options?: { signal?: AbortSignal }) =>
 						new Promise((_resolve, reject) => {
 							options?.signal?.addEventListener('abort', () => reject(options.signal?.reason));
 						})
 				);
-				// Even when the re-read shows the plugin disabled, nothing may be removed from a step that is gone
 				mockExtensionsStore.get.mockImplementation(async ({ type }: { type: string }) => {
-					mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: false };
+					const state = states.shift();
+
+					if (state === undefined) throw new Error('read failed');
+
+					mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: state };
 				});
 				mockExtensionsStore.data = {
-					[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]: buildExtension({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, name: 'UniFi Protect', enabled: true }),
+					[OTHER_PLUGIN_TYPE]: buildExtension({ type: OTHER_PLUGIN_TYPE, name: 'Other Devices', enabled: true }),
 				};
+				mockDevicesStore.fetch.mockResolvedValue([{ id: 'other-device-1', type: OTHER_DEVICE_TYPE }]);
 
 				const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
 				await flushPromises();
-
-				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
 
 				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', false);
 				await flushPromises();
 
 				const signal: AbortSignal = mockExtensionsStore.update.mock.lastCall?.[1]?.signal;
 
-				expect(mockExtensionsStore.update).toHaveBeenCalledWith(
-					{ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, data: { enabled: false } },
-					expect.anything()
-				);
+				expect(mockExtensionsStore.update).toHaveBeenCalledWith({ type: OTHER_PLUGIN_TYPE, data: { enabled: false } }, expect.anything());
 				expect(signal.aborted).toBe(false);
 
 				wrapper.unmount();
 				await flushPromises();
 
 				expect(signal.aborted).toBe(true);
-				expect(mockExtensionsStore.get).toHaveBeenCalledWith({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME });
+			};
+
+			beforeEach(() => {
+				vi.useFakeTimers();
+			});
+
+			afterEach(() => {
+				vi.useRealTimers();
+			});
+
+			it('removes the plugin devices when the step is unmounted during a disable the re-read confirms', async () => {
+				await disableThenUnmount(false);
+
+				expect(mockExtensionsStore.get).toHaveBeenCalledWith({ type: OTHER_PLUGIN_TYPE });
+				expect(mockDevicesStore.fetch).toHaveBeenCalledWith({ hidden: DevicesModuleDevicesHiddenFilter.all });
+				expect(mockRemove).toHaveBeenCalledWith({ id: 'other-device-1' });
+			});
+
+			it('removes the plugin devices when a disable aborted by the unmount commits before the delayed re-read', async () => {
+				await disableThenUnmount(true, false);
+
+				expect(mockRemove).not.toHaveBeenCalled();
+
+				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_RECONCILE_DELAY_MS);
+				await flushPromises();
+
+				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(2);
+				expect(mockRemove).toHaveBeenCalledWith({ id: 'other-device-1' });
+			});
+
+			it('removes nothing when the re-reads after the unmount still show the plugin enabled', async () => {
+				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
+
+				await disableThenUnmount(true, true);
+				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_RECONCILE_DELAY_MS);
+				await flushPromises();
+
+				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(2);
 				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
-				expect(mockDevicesStore.remove).not.toHaveBeenCalled();
+				expect(mockRemove).not.toHaveBeenCalled();
+			});
+
+			it('removes nothing when the re-reads after the unmount cannot tell', async () => {
+				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
+
+				await disableThenUnmount();
+				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_RECONCILE_DELAY_MS);
+				await flushPromises();
+
+				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(2);
+				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
+				expect(mockRemove).not.toHaveBeenCalled();
 			});
 		});
 

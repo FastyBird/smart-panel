@@ -651,7 +651,9 @@ const onToggle = async (type: string, enabled: boolean, signal: AbortSignal = st
 			// even after the step is gone.
 			const applied = await reconcileExtensionEnabled(extensionsStore, type, enabled);
 
-			if (!mounted || !applied) return;
+			// A confirmed disable still removes the plugin's devices after the step is gone; `afterToggle` keeps the
+			// enable follow-up (configuration check, discovery) behind the mounted guard.
+			if (!applied) return;
 		}
 
 		await afterToggle(type, enabled);
