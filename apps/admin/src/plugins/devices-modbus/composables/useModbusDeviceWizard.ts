@@ -1,7 +1,8 @@
 import { type ComputedRef, type Ref, computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, injectStoresManager, useBackend } from '../../../common';
+import { getErrorReason, getRequestErrorMessage, injectStoresManager, useBackend } from '../../../common';
 import { configPluginsStoreKey } from '../../../modules/config';
 import { useDeviceWizardData } from '../../../modules/devices/components/wizard/device-wizard-flow';
 import { channelsPropertiesStoreKey, channelsStoreKey, devicesStoreKey } from '../../../modules/devices/store/keys';
@@ -164,6 +165,8 @@ export const useModbusDeviceWizard = (): IUseModbusDeviceWizard => {
 	const propertiesStore = storesManager.getStore(channelsPropertiesStoreKey);
 
 	const backend = useBackend();
+	const { t } = useI18n();
+
 	const endpointForm = useModbusEndpointForm();
 
 	const initialState = (): IModbusWizardState => ({
@@ -456,7 +459,7 @@ export const useModbusDeviceWizard = (): IUseModbusDeviceWizard => {
 				maxReadGap: state.templateDevice?.maxReadGap,
 			});
 		} catch (error: unknown) {
-			createError.value = error instanceof Error ? error.message : fallback;
+			createError.value = getRequestErrorMessage(error, fallback, t);
 			submitState.value = 'error';
 
 			return Promise.reject(error);
@@ -488,7 +491,7 @@ export const useModbusDeviceWizard = (): IUseModbusDeviceWizard => {
 				return responseData.data.id;
 			} catch (error: unknown) {
 				if (current()) {
-					createError.value = error instanceof Error ? error.message : fallback;
+					createError.value = getRequestErrorMessage(error, fallback, t);
 					submitState.value = 'error';
 				}
 
@@ -553,7 +556,7 @@ export const useModbusDeviceWizard = (): IUseModbusDeviceWizard => {
 				points: state.points,
 			});
 		} catch (error: unknown) {
-			createError.value = error instanceof Error ? error.message : fallback;
+			createError.value = getRequestErrorMessage(error, fallback, t);
 			submitState.value = 'error';
 
 			return Promise.reject(error);
@@ -596,7 +599,7 @@ export const useModbusDeviceWizard = (): IUseModbusDeviceWizard => {
 				return edit.deviceId;
 			} catch (error: unknown) {
 				if (current()) {
-					createError.value = error instanceof Error ? error.message : fallback;
+					createError.value = getRequestErrorMessage(error, fallback, t);
 					submitState.value = 'error';
 				}
 
@@ -734,7 +737,7 @@ export const useModbusDeviceWizard = (): IUseModbusDeviceWizard => {
 
 			state.edit = null;
 			state.points = [];
-			loadError.value = error instanceof Error && error.message !== '' ? error.message : fallback;
+			loadError.value = getRequestErrorMessage(error, fallback, t);
 		} finally {
 			if (token === loadToken) {
 				loading.value = false;

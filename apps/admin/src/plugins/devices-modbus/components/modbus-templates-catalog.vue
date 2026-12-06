@@ -125,7 +125,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElButton, ElTable, ElTableColumn, ElTag, ElText, vLoading } from 'element-plus';
 
-import { injectStoresManager, useFlashMessage, useLogger } from '../../../common';
+import { getRequestErrorMessage, injectStoresManager, useFlashMessage, useLogger } from '../../../common';
 import { modbusTemplatesStoreKey } from '../store/keys';
 import type { IModbusTemplateSummary } from '../store/templates.types';
 
@@ -146,8 +146,6 @@ const loadError = ref<string | null>(null);
 const sourceLabel = (source: string): string =>
 	source === 'builtin' || source === 'user' ? t(`devicesModbusPlugin.catalog.source.${source}`) : source;
 
-const errorMessage = (error: unknown, fallback: string): string => (error instanceof Error && error.message !== '' ? error.message : fallback);
-
 onMounted(async (): Promise<void> => {
 	loading.value = true;
 
@@ -156,7 +154,7 @@ onMounted(async (): Promise<void> => {
 	} catch (error: unknown) {
 		logger.error('Failed to load the Modbus device templates', error);
 
-		loadError.value = errorMessage(error, t('devicesModbusPlugin.catalog.loadFailed'));
+		loadError.value = getRequestErrorMessage(error, t('devicesModbusPlugin.catalog.loadFailed'), t);
 	} finally {
 		loading.value = false;
 	}
@@ -187,7 +185,7 @@ const onReload = async (): Promise<void> => {
 	} catch (error: unknown) {
 		logger.error('Failed to reload the Modbus device templates', error);
 
-		flashMessage.error(errorMessage(error, t('devicesModbusPlugin.catalog.reloadFailed')));
+		flashMessage.error(getRequestErrorMessage(error, t('devicesModbusPlugin.catalog.reloadFailed'), t));
 	} finally {
 		reloading.value = false;
 	}

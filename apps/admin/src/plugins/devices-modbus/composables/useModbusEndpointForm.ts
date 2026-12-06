@@ -1,6 +1,7 @@
 import { type ComputedRef, type Ref, computed, reactive, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-import { injectStoresManager } from '../../../common';
+import { getRequestTimeoutMessage, injectStoresManager } from '../../../common';
 import { configPluginsStoreKey } from '../../../modules/config';
 import { DevicesModbusPluginFraming } from '../../../openapi.constants';
 import { DEVICES_MODBUS_PLUGIN_NAME } from '../devices-modbus.constants';
@@ -52,6 +53,7 @@ export interface IUseModbusEndpointForm {
 }
 
 export const useModbusEndpointForm = (endpoint?: IModbusEndpoint): IUseModbusEndpointForm => {
+	const { t } = useI18n();
 	const storesManager = injectStoresManager();
 	const endpointsStore = storesManager.getStore(modbusEndpointsStoreKey);
 	const config = storesManager.getStore(configPluginsStoreKey).findByType(DEVICES_MODBUS_PLUGIN_NAME) as
@@ -137,7 +139,7 @@ export const useModbusEndpointForm = (endpoint?: IModbusEndpoint): IUseModbusEnd
 			}
 
 			if (!matched) {
-				formAlert.value = error instanceof Error ? error.message : String(error);
+				formAlert.value = getRequestTimeoutMessage(error, t) ?? (error instanceof Error ? error.message : String(error));
 			}
 
 			throw error;
