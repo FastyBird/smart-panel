@@ -38,6 +38,9 @@ export interface LoginContext {
 /** Short snake_case token for `data.reason` on a `login-failed` event - never user input. */
 type FailedLoginReason = 'user_not_found' | 'inactive' | 'wrong_password';
 
+/** Why a replay of an already rotated refresh token was not answered. Logged as a code, never a value. */
+type RotatedTokenRejection = 'grace_expired' | 'successor_invalid' | 'successor_rotated' | 'reissue_mismatch';
+
 /**
  * Hard bound on {@link AuthService.failedLoginCounts} so a flood of distinct usernames or IPs
  * cannot grow it without limit - see {@link AuthService.pruneFailedLoginCounts}.
@@ -299,25 +302,53 @@ export class AuthService {
 		return this.buildRefreshModel(pair);
 	}
 
-	/** Answers a presented token that was already rotated with the pair its successor row stands for. */
+	/**
+	 * Answers a presented token that was already rotated with the pair its successor row stands for, or rejects it.
+	 * Checks run in this order, so the logged reason is stable: grace, successor validity, successor rotated, re-sign.
+	 * A rotated successor is itself revoked (and so is its access token), so "rotated" is tested before "revoked".
+	 */
 	private async answerRotatedToken(row: RefreshTokenEntity, user: UserEntity): Promise<RefreshTokenModel> {
-		if (!row.successorId) {
+		const reject = (reason: RotatedTokenRejection): never => {
+			this.logger.warn('Rotated refresh token rejected', { tokenId: row.id, userId: user.id, reason });
+
 			throw new AuthUnauthorizedException('Invalid or expired token');
+		};
+
+		// Inclusive boundary: a replay is accepted while now <= rotatedAt + grace.
+		if (!row.rotatedAt || Date.now() > row.rotatedAt.getTime() + REFRESH_TOKEN_REUSE_GRACE_MS) {
+			return reject('grace_expired');
 		}
 
-		const successor = await this.tokensService.findOne(row.successorId, RefreshTokenEntity);
+		const successor = row.successorId ? await this.tokensService.findOne(row.successorId, RefreshTokenEntity) : null;
+		const parent = successor?.parent;
+		const ownerId = row.owner?.id ?? row.ownerId;
 
-		if (!successor) {
-			throw new AuthUnauthorizedException('Invalid or expired token');
+		if (
+			!successor ||
+			!successor.owner ||
+			successor.owner.id !== ownerId ||
+			!parent ||
+			!successor.expiresAt ||
+			successor.expiresAt < new Date()
+		) {
+			return reject('successor_invalid');
+		}
+
+		if (successor.rotatedAt) {
+			return reject('successor_rotated');
+		}
+
+		if (successor.revoked || parent.revoked || !parent.expiresAt || parent.expiresAt < new Date()) {
+			return reject('successor_invalid');
 		}
 
 		const pair = this.tokenPairService.reissue(user, successor);
 
 		if (!pair) {
-			throw new AuthUnauthorizedException('Invalid or expired token');
+			return reject('reissue_mismatch');
 		}
 
-		this.logger.debug(`Answered replay of rotated refresh token id=${row.id} userId=${user.id}`);
+		this.logger.debug('Rotated refresh token replayed within its grace period', { tokenId: row.id, userId: user.id });
 
 		return this.buildRefreshModel(pair);
 	}

@@ -4,8 +4,8 @@ import { DEFAULT_TOKEN_EXPIRATION } from '../../../app.constants';
 import { SqliteDataSource } from '../../../common/database/sqlite-data-source';
 import { UserEntity } from '../../users/entities/users.entity';
 import { UserRole } from '../../users/users.constants';
-import { REFRESH_TOKEN_REUSE_GRACE_MS, TokenType } from '../auth.constants';
-import { AuthUnauthorizedException } from '../auth.exceptions';
+import { REFRESH_TOKEN_REUSE_GRACE_MS, TokenOwnerType, TokenType } from '../auth.constants';
+import { AuthException, AuthUnauthorizedException } from '../auth.exceptions';
 import { CreateAccessTokenDto, CreateRefreshTokenDto } from '../dto/create-token.dto';
 import { UpdateAccessTokenDto, UpdateRefreshTokenDto } from '../dto/update-token.dto';
 import { AccessTokenEntity, LongLiveTokenEntity, RefreshTokenEntity, TokenEntity } from '../entities/auth.entity';
@@ -18,6 +18,11 @@ import { TokenPairService } from './token-pair.service';
 import { TokenUsageService } from './token-usage.service';
 import { TokensTypeMapperService } from './tokens-type-mapper.service';
 import { TokensService } from './tokens.service';
+
+type SpyableLogger = Record<string, (...args: unknown[]) => void>;
+
+/** The private `logger` of a service, so a spec can spy on it. */
+const loggerOf = (service: object): SpyableLogger => (service as unknown as { logger: SpyableLogger }).logger;
 
 jest.mock('bcrypt', () => ({ __esModule: true, default: { compare: jest.fn().mockResolvedValue(true) } }));
 
@@ -178,21 +183,339 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 		expect(await database.getRepository(AccessTokenEntity).findOneBy({ id: firstRow?.parent.id })).toBeNull();
 	});
 
-	it('rejects a long-lived token, an unknown token and a token whose subject is not the row owner', async () => {
+	describe('rejecting a presented token', () => {
+		it('rejects an access token that is not a refresh token row', async () => {
+			const first = await signIn();
+
+			await expect(authService.refreshAccessToken(first.accessToken)).rejects.toBeInstanceOf(AuthUnauthorizedException);
+		});
+
+		it('rejects a long-lived token row whose hash matches the presented token', async () => {
+			const first = await signIn();
+			const longLived = jwt.sign({ sub: user.id, role: user.role }, { expiresIn: '1d' });
+
+			await database
+				.createQueryBuilder()
+				.insert()
+				.into(LongLiveTokenEntity)
+				.values({
+					id: 'long-lived-row',
+					hashedToken: hashToken(longLived),
+					expiresAt: new Date(Date.now() + 86_400_000),
+					revoked: false,
+					ownerType: TokenOwnerType.USER,
+					tokenOwnerId: user.id,
+					name: 'long',
+				} as never)
+				.callListeners(false)
+				.execute();
+
+			expect(await tokens.findRefreshTokenByHash(hashToken(longLived))).toBeNull();
+			await expect(authService.refreshAccessToken(longLived)).rejects.toBeInstanceOf(AuthUnauthorizedException);
+			// the real refresh token of the session is untouched
+			await expect(authService.refreshAccessToken(first.refreshToken)).resolves.toBeDefined();
+		});
+
+		it('rejects a token that is not stored at all', async () => {
+			await signIn();
+
+			const unknown = jwt.sign({ sub: user.id, role: user.role }, { expiresIn: '1d' });
+
+			await expect(authService.refreshAccessToken(unknown)).rejects.toBeInstanceOf(AuthUnauthorizedException);
+		});
+
+		it('rejects a string that is not a JWT', async () => {
+			await expect(authService.refreshAccessToken('not-a-jwt')).rejects.toBeInstanceOf(AuthUnauthorizedException);
+		});
+
+		it('rejects a stored refresh token whose subject is not the row owner', async () => {
+			await signIn();
+
+			const other = await database.getRepository(UserEntity).save({ username: 'other', role: UserRole.USER });
+			// Valid signature, stored hash, but signed for another subject than the row's owner.
+			const foreign = jwt.sign({ sub: other.id, role: other.role }, { expiresIn: '1d' });
+			const row = (await refreshRows())[0];
+
+			await database
+				.createQueryBuilder()
+				.update(RefreshTokenEntity)
+				.set({ hashedToken: hashToken(foreign) })
+				.where('id = :id', { id: row.id })
+				.callListeners(false)
+				.execute();
+
+			expect((await tokens.findRefreshTokenByHash(hashToken(foreign)))?.owner.id).toBe(user.id);
+			await expect(authService.refreshAccessToken(foreign)).rejects.toBeInstanceOf(AuthUnauthorizedException);
+			expect((await database.getRepository(RefreshTokenEntity).findOneByOrFail({ id: row.id })).revoked).toBe(false);
+		});
+	});
+
+	it('throws AuthException and removes the new pair when the rotation claim fails', async () => {
 		const first = await signIn();
-		const other = await database.getRepository(UserEntity).save({ username: 'other', role: UserRole.USER });
-		const foreign = jwt.sign({ sub: other.id, role: other.role });
 
-		await expect(authService.refreshAccessToken(first.accessToken)).rejects.toBeInstanceOf(AuthUnauthorizedException);
-		await expect(authService.refreshAccessToken(foreign)).rejects.toBeInstanceOf(AuthUnauthorizedException);
-		await expect(authService.refreshAccessToken('not-a-jwt')).rejects.toBeInstanceOf(AuthUnauthorizedException);
+		jest.spyOn(tokens, 'claimRefreshRotation').mockRejectedValueOnce(new Error('database is locked'));
 
-		// A valid refresh token presented with a different subject: re-sign the same row's owner mismatch.
+		await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(AuthException);
+
 		const row = await tokens.findRefreshTokenByHash(hashToken(first.refreshToken));
 
-		await database.getRepository(RefreshTokenEntity).update({ id: row?.id }, { ownerId: other.id });
+		expect(row?.revoked).toBe(false);
+		expect(row?.rotatedAt).toBeNull();
+		expect(row?.successorId).toBeNull();
+		expect(await database.getRepository(RefreshTokenEntity).count()).toBe(1);
+		expect(await database.getRepository(AccessTokenEntity).count()).toBe(1);
+		expect(await database.getRepository(AccessTokenEntity).count({ where: { revoked: false } })).toBe(1);
+	});
 
-		await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(AuthUnauthorizedException);
+	describe('grace period', () => {
+		const backdate = async (token: string, rotatedAt: Date) => {
+			const row = await tokens.findRefreshTokenByHash(hashToken(token));
+
+			await database
+				.createQueryBuilder()
+				.update(RefreshTokenEntity)
+				.set({ rotatedAt })
+				.where('id = :id', { id: row?.id })
+				.callListeners(false)
+				.execute();
+		};
+
+		const snapshot = async () =>
+			(await database.getRepository(TokenEntity).find({ order: { id: 'ASC' } })).map((row) => ({
+				id: row.id,
+				revoked: row.revoked,
+				rotatedAt: (row as RefreshTokenEntity).rotatedAt ?? null,
+				successorId: (row as RefreshTokenEntity).successorId ?? null,
+			}));
+
+		const rejectionOf = async (reason: string, presentedToken: string) => {
+			const presentedId = (await tokens.findRefreshTokenByHash(hashToken(presentedToken)))?.id;
+
+			expect(warnSpy).toHaveBeenCalledTimes(1);
+			expect(warnSpy.mock.calls[0][0]).toBe('Rotated refresh token rejected');
+			expect(warnSpy.mock.calls[0][1]).toEqual({ tokenId: presentedId, userId: user.id, reason });
+		};
+
+		let warnSpy: jest.SpiedFunction<SpyableLogger['warn']>;
+
+		beforeEach(() => {
+			warnSpy = jest.spyOn(loggerOf(authService), 'warn');
+		});
+
+		it('returns the same pair for the rotated token inside the grace period and writes nothing', async () => {
+			const first = await signIn();
+			const second = await authService.refreshAccessToken(first.refreshToken);
+			const before = await snapshot();
+			const replay = await authService.refreshAccessToken(first.refreshToken);
+
+			expect(replay).toEqual(second);
+			expect(await snapshot()).toEqual(before);
+			expect(warnSpy).not.toHaveBeenCalled();
+		});
+
+		it('accepts a replay 1 s before the grace period ends', async () => {
+			const first = await signIn();
+			const second = await authService.refreshAccessToken(first.refreshToken);
+
+			await backdate(first.refreshToken, new Date(Date.now() - REFRESH_TOKEN_REUSE_GRACE_MS + 1000));
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).resolves.toEqual(second);
+		});
+
+		it('rejects a replay after the grace period and keeps the successor working', async () => {
+			const first = await signIn();
+			const second = await authService.refreshAccessToken(first.refreshToken);
+
+			await backdate(first.refreshToken, new Date(Date.now() - REFRESH_TOKEN_REUSE_GRACE_MS - 1000));
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			await rejectionOf('grace_expired', first.refreshToken);
+			await expect(authService.refreshAccessToken(second.refreshToken)).resolves.toBeDefined();
+		});
+
+		it('rejects a replay after the successor was rotated', async () => {
+			const first = await signIn();
+			const second = await authService.refreshAccessToken(first.refreshToken);
+
+			await authService.refreshAccessToken(second.refreshToken);
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			await rejectionOf('successor_rotated', first.refreshToken);
+		});
+
+		it('rejects a replay after the user credentials were revoked', async () => {
+			const first = await signIn();
+
+			await authService.refreshAccessToken(first.refreshToken);
+			await tokens.revokeUserCredentials(user.id);
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			await rejectionOf('successor_invalid', first.refreshToken);
+		});
+
+		it('rejects a replay after only the successor access token was revoked', async () => {
+			const first = await signIn();
+			const second = await authService.refreshAccessToken(first.refreshToken);
+			const successor = await tokens.findRefreshTokenByHash(hashToken(second.refreshToken));
+
+			await database.getRepository(AccessTokenEntity).update({ id: successor?.parent.id }, { revoked: true });
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			await rejectionOf('successor_invalid', first.refreshToken);
+		});
+
+		it('rejects a replay after the successor access token expired', async () => {
+			const first = await signIn();
+			const second = await authService.refreshAccessToken(first.refreshToken);
+			const successor = await tokens.findRefreshTokenByHash(hashToken(second.refreshToken));
+
+			await database
+				.createQueryBuilder()
+				.update(AccessTokenEntity)
+				.set({ expiresAt: new Date(Date.now() - 1000) })
+				.where('id = :id', { id: successor?.parent.id })
+				.callListeners(false)
+				.execute();
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			await rejectionOf('successor_invalid', first.refreshToken);
+		});
+
+		it('rejects a replay after the successor refresh token expired', async () => {
+			const first = await signIn();
+			const second = await authService.refreshAccessToken(first.refreshToken);
+
+			await database
+				.createQueryBuilder()
+				.update(RefreshTokenEntity)
+				.set({ expiresAt: new Date(Date.now() - 1000) })
+				.where('hashedToken = :hash', { hash: hashToken(second.refreshToken) })
+				.callListeners(false)
+				.execute();
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			await rejectionOf('successor_invalid', first.refreshToken);
+		});
+
+		it('rejects a replay when the row has no successor', async () => {
+			const first = await signIn();
+
+			await authService.refreshAccessToken(first.refreshToken);
+			await database
+				.createQueryBuilder()
+				.update(RefreshTokenEntity)
+				.set({ successorId: null })
+				.where('hashedToken = :hash', { hash: hashToken(first.refreshToken) })
+				.callListeners(false)
+				.execute();
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			await rejectionOf('successor_invalid', first.refreshToken);
+		});
+
+		it('rejects a replay after the successor session was deleted', async () => {
+			const first = await signIn();
+			const second = await authService.refreshAccessToken(first.refreshToken);
+			const successor = await tokens.findRefreshTokenByHash(hashToken(second.refreshToken));
+
+			await tokens.remove(successor?.parent.id);
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			await rejectionOf('successor_invalid', first.refreshToken);
+		});
+
+		it('rejects a replay when the user role changed', async () => {
+			const first = await signIn();
+
+			await authService.refreshAccessToken(first.refreshToken);
+			await database.getRepository(UserEntity).update({ id: user.id }, { role: UserRole.USER });
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			await rejectionOf('reissue_mismatch', first.refreshToken);
+		});
+
+		it('never logs a token value', async () => {
+			const loggers = [authService, tokens, pairs].map(loggerOf);
+			const spies = loggers.flatMap((logger) =>
+				['log', 'debug', 'warn', 'error', 'verbose', 'fatal']
+					.filter((method) => typeof logger[method] === 'function')
+					.map((method) => jest.spyOn(logger, method)),
+			);
+			const issued: string[] = [];
+
+			const first = await signIn();
+
+			issued.push(first.accessToken, first.refreshToken);
+
+			const second = await authService.refreshAccessToken(first.refreshToken);
+
+			issued.push(second.accessToken, second.refreshToken);
+
+			const replay = await authService.refreshAccessToken(first.refreshToken);
+
+			issued.push(replay.accessToken, replay.refreshToken);
+
+			// lost claim: a competing refresh of the same token wins first
+			const third = await authService.refreshAccessToken(second.refreshToken);
+			// eslint-disable-next-line @typescript-eslint/unbound-method
+			const original = TokensService.prototype.claimRefreshRotation;
+
+			jest.spyOn(tokens, 'claimRefreshRotation').mockImplementationOnce(async (claim) => {
+				const competitor = await authService.refreshAccessToken(third.refreshToken);
+
+				issued.push(competitor.accessToken, competitor.refreshToken);
+
+				return original.call(tokens, claim) as Promise<boolean>;
+			});
+
+			const loser = await authService.refreshAccessToken(third.refreshToken);
+
+			issued.push(third.accessToken, third.refreshToken, loser.accessToken, loser.refreshToken);
+
+			// rejected replay
+			await backdate(first.refreshToken, new Date(Date.now() - REFRESH_TOKEN_REUSE_GRACE_MS - 1000));
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			await expect(authService.refreshAccessToken(second.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			// failed claim
+			jest.spyOn(tokens, 'claimRefreshRotation').mockRejectedValueOnce(new Error('database is locked'));
+			await expect(authService.refreshAccessToken(loser.refreshToken)).rejects.toBeInstanceOf(AuthException);
+
+			const forbidden = [...new Set(issued)].flatMap((token) => [token, hashToken(token)]);
+			const calls = spies.flatMap((spy) => spy.mock.calls);
+
+			expect(calls.length).toBeGreaterThan(0);
+			expect(warnSpy).toHaveBeenCalled();
+
+			for (const call of calls) {
+				const text = JSON.stringify(call);
+
+				for (const value of forbidden) {
+					expect(text).not.toContain(value);
+				}
+			}
+		});
 	});
 
 	it('rejects a token that was revoked without rotation', async () => {
