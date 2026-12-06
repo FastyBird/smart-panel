@@ -21,14 +21,14 @@ import {
 } from '../auth.exceptions';
 import { CheckEmailDto } from '../dto/check-email.dto';
 import { CheckUsernameDto } from '../dto/check-username.dto';
-import { CreateAccessTokenDto, CreateRefreshTokenDto } from '../dto/create-token.dto';
 import { LoginDto } from '../dto/login.dto';
 import { RegisterDto } from '../dto/register.dto';
 import { UpdateRefreshTokenDto } from '../dto/update-token.dto';
-import { AccessTokenEntity, RefreshTokenEntity } from '../entities/auth.entity';
+import { RefreshTokenEntity } from '../entities/auth.entity';
 import { CheckModel, LoggedInModel, RefreshTokenModel } from '../models/auth.model';
 import { hashToken } from '../utils/token.utils';
 
+import { TokenPairService } from './token-pair.service';
 import { TokensService } from './tokens.service';
 
 /** Caller-supplied request context `login()` needs only to report a failed attempt. */
@@ -61,6 +61,7 @@ export class AuthService {
 		private readonly tokensService: TokensService,
 		private readonly jwtService: JwtService,
 		private readonly notifications: NotificationsService,
+		private readonly tokenPairService: TokenPairService,
 	) {}
 
 	generateToken(user: UserEntity, role?: UserRole, options?: JwtSignOptions): string {
@@ -156,7 +157,8 @@ export class AuthService {
 			throw new AuthNotFoundException('Invalid email or password');
 		}
 
-		const tokens = await this.createTokenPair(account);
+		const { accessToken, refreshToken } = await this.tokenPairService.issue(account);
+		const tokens = { accessToken, refreshToken };
 
 		this.logger.debug(`Successful login for user=${account.id}`);
 
@@ -262,7 +264,8 @@ export class AuthService {
 			throw new AuthException('Something went wrong. Token can not be refreshed.');
 		}
 
-		const tokens = await this.createTokenPair(user);
+		const { accessToken, refreshToken } = await this.tokenPairService.issue(user);
+		const tokens = { accessToken, refreshToken };
 
 		if (existingRefreshToken.parent) {
 			try {
@@ -283,51 +286,6 @@ export class AuthService {
 			type: ACCESS_TOKEN_TYPE,
 			expiration: accessTokenExpiresAt,
 		});
-	}
-
-	private async createTokenPair(user: UserEntity): Promise<{ accessToken: string; refreshToken: string }> {
-		const accessToken = this.generateToken(user);
-		const accessTokenExpiresAt = this.getExpiryDate(accessToken) || new Date();
-
-		let accessTokenEntity: AccessTokenEntity;
-
-		try {
-			// Pass user entity directly to ensure relation is properly set
-			accessTokenEntity = await this.tokensService.create<AccessTokenEntity, CreateAccessTokenDto>({
-				token: accessToken,
-				type: TokenType.ACCESS,
-				owner: user,
-				expiresAt: accessTokenExpiresAt,
-			});
-		} catch (error) {
-			const err = error as Error;
-
-			this.logger.error('Failed to create access token', { message: err.message, stack: err.stack });
-
-			throw new AuthException('Access token can not be saved');
-		}
-
-		const refreshToken = this.generateToken(user, user.role, { expiresIn: '30d' });
-		const refreshTokenExpiresAt = this.getExpiryDate(refreshToken) || new Date();
-
-		try {
-			// Pass user entity and parent token entity directly to ensure relations are properly set
-			await this.tokensService.create<RefreshTokenEntity, CreateRefreshTokenDto>({
-				token: refreshToken,
-				type: TokenType.REFRESH,
-				owner: user,
-				parent: accessTokenEntity,
-				expiresAt: refreshTokenExpiresAt,
-			});
-		} catch (error) {
-			const err = error as Error;
-
-			this.logger.error('Failed to create refresh token', { message: err.message, stack: err.stack });
-
-			throw new AuthException('Refresh token can not be saved');
-		}
-
-		return { accessToken, refreshToken };
 	}
 
 	private async validateDto<T extends object>(DtoClass: new () => T, dto: any): Promise<T> {

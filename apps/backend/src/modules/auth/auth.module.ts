@@ -35,6 +35,7 @@ import { AuthConfigModel } from './models/config.model';
 import { AuthService } from './services/auth.service';
 import { CryptoService } from './services/crypto.service';
 import { TokenMetadataService } from './services/token-metadata.service';
+import { TokenPairService } from './services/token-pair.service';
 import { TokenUsageService } from './services/token-usage.service';
 import { TokensTypeMapperService } from './services/tokens-type-mapper.service';
 import { TokensService } from './services/tokens.service';
@@ -88,6 +89,7 @@ import { TokensService } from './services/tokens.service';
 	providers: [
 		AuthService,
 		TokensService,
+		TokenPairService,
 		TokenUsageService,
 		TokenMetadataService,
 		CryptoService,
