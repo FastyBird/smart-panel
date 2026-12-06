@@ -2,7 +2,14 @@ import { type Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, useBackend, useFlashMessage, useLogger } from '../../../common';
+import {
+	DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+	getErrorReason,
+	getRequestTimeoutMessage,
+	useBackend,
+	useFlashMessage,
+	useLogger,
+} from '../../../common';
 import type {
 	DevicesHomeAssistantPluginPreviewDeviceMappingOperation,
 	DevicesHomeAssistantPluginPreviewHelperMappingOperation,
@@ -166,9 +173,16 @@ export const useMappingPreview = (): IUseMappingPreview => {
 					flashMessage.error(errorObj.message);
 				}
 			} else {
-				error.value = errorObj;
-				logger.error('Failed to fetch mapping preview:', errorObj);
-				flashMessage.error(t('devicesHomeAssistantPlugin.messages.mapping.previewError'));
+				const timeoutMessage = getRequestTimeoutMessage(errorObj, t);
+
+				if (timeoutMessage !== null) {
+					error.value = new Error(timeoutMessage, { cause: errorObj });
+					flashMessage.error(timeoutMessage);
+				} else {
+					error.value = errorObj;
+					logger.error('Failed to fetch mapping preview:', errorObj);
+					flashMessage.error(t('devicesHomeAssistantPlugin.messages.mapping.previewError'));
+				}
 			}
 
 			throw errorObj;

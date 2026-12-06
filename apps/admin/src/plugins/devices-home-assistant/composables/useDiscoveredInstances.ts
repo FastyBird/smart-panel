@@ -2,7 +2,7 @@ import { type Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, useBackend } from '../../../common';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getRequestErrorMessage, useBackend } from '../../../common';
 import { DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX } from '../devices-home-assistant.constants';
 
 export interface IDiscoveredInstance {
@@ -73,7 +73,7 @@ export const useDiscoveredInstances = (): IUseDiscoveredInstances => {
 				error.value = t('devicesHomeAssistantPlugin.messages.discovery.fetchFailed');
 			}
 		} catch (err) {
-			error.value = err instanceof Error ? err.message : t('devicesHomeAssistantPlugin.messages.discovery.fetchFailed');
+			error.value = getRequestErrorMessage(err, t('devicesHomeAssistantPlugin.messages.discovery.fetchFailed'), t);
 		} finally {
 			isLoading.value = false;
 		}
@@ -98,7 +98,7 @@ export const useDiscoveredInstances = (): IUseDiscoveredInstances => {
 				error.value = t('devicesHomeAssistantPlugin.messages.discovery.refreshFailed');
 			}
 		} catch (err) {
-			error.value = err instanceof Error ? err.message : t('devicesHomeAssistantPlugin.messages.discovery.refreshFailed');
+			error.value = getRequestErrorMessage(err, t('devicesHomeAssistantPlugin.messages.discovery.refreshFailed'), t);
 		} finally {
 			isLoading.value = false;
 		}

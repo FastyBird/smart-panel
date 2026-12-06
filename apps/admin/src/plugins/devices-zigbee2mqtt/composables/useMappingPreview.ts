@@ -2,7 +2,7 @@ import { type Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, useBackend, useFlashMessage, useLogger } from '../../../common';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getRequestTimeoutMessage, useBackend, useFlashMessage, useLogger } from '../../../common';
 import { DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX } from '../devices-zigbee2mqtt.constants';
 import { DevicesZigbee2mqttApiException, DevicesZigbee2mqttValidationException } from '../devices-zigbee2mqtt.exceptions';
 import type { IMappingPreviewRequest, IMappingPreviewResponse } from '../schemas/mapping-preview.types';
@@ -99,9 +99,16 @@ export const useMappingPreview = (): IUseMappingPreview => {
 					flashMessage.error(errorObj.message);
 				}
 			} else {
-				error.value = errorObj;
-				logger.error('Failed to fetch mapping preview:', errorObj);
-				flashMessage.error(t('devicesZigbee2mqttPlugin.messages.mapping.previewError'));
+				const timeoutMessage = getRequestTimeoutMessage(errorObj, t);
+
+				if (timeoutMessage !== null) {
+					error.value = new Error(timeoutMessage, { cause: errorObj });
+					flashMessage.error(timeoutMessage);
+				} else {
+					error.value = errorObj;
+					logger.error('Failed to fetch mapping preview:', errorObj);
+					flashMessage.error(t('devicesZigbee2mqttPlugin.messages.mapping.previewError'));
+				}
 			}
 
 			throw errorObj;
