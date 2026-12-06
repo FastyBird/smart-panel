@@ -1,10 +1,13 @@
 import {
 	BadRequestException,
+	ConflictException,
 	GatewayTimeoutException,
+	HttpException,
 	InternalServerErrorException,
 	NotFoundException,
 	PayloadTooLargeException,
 	ServiceUnavailableException,
+	UnprocessableEntityException,
 	UnsupportedMediaTypeException,
 } from '@nestjs/common';
 
@@ -101,5 +104,23 @@ export class BuddyTtsProviderErrorException extends InternalServerErrorException
 export class BuddyTtsProviderTimeoutException extends GatewayTimeoutException {
 	constructor() {
 		super('TTS provider timeout. The provider did not respond in time.');
+	}
+}
+
+export class BuddyMessageInProgressException extends ConflictException {
+	constructor() {
+		super('This message is still being processed.');
+	}
+}
+
+export class BuddyIdempotencyKeyReusedException extends UnprocessableEntityException {
+	constructor() {
+		super('The idempotency key was already used for a different message.');
+	}
+}
+
+export class BuddyMessageRequestFailedException extends HttpException {
+	constructor(status: number) {
+		super('The original request with this idempotency key failed. Send the message again with a new key.', status);
 	}
 }

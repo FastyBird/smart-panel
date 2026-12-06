@@ -1,4 +1,4 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
 
 import { BuddyMessageRequestStatus } from '../buddy.constants';
 
@@ -25,6 +25,7 @@ export class BuddyMessageRequestEntity {
 	@Column({ type: 'integer', nullable: true, default: null })
 	errorStatus: number | null;
 
+	@Index('IDX_buddy_module_message_requests_expiresAt')
 	@Column({ type: 'integer' })
 	expiresAt: number;
 }
