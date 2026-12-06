@@ -133,6 +133,7 @@
 			"checkFailed": "Nepodařilo se zkontrolovat aktualizace. Zkuste to prosím znovu později.",
 			"installFailed": "Nepodařilo se spustit aktualizaci. Zkuste to prosím znovu později.",
 			"installUnconfirmed": "Server včas nepotvrdil spuštění aktualizace. Stav aktualizace se sleduje, dokud nebude znám výsledek.",
+			"installNotStarted": "Aktualizace se nespustila: server stále nehlásí žádnou probíhající aktualizaci. Můžete ji spustit znovu.",
 			"channelNotChanged": "Kanál aktualizací se nepodařilo změnit. Zkuste to prosím znovu později."
 		},
 		"systemLogs": {

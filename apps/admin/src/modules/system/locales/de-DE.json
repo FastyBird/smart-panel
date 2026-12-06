@@ -133,6 +133,7 @@
 			"checkFailed": "Prüfung auf Updates fehlgeschlagen. Bitte versuchen Sie es später erneut.",
 			"installFailed": "Start der Aktualisierung fehlgeschlagen. Bitte versuchen Sie es später erneut.",
 			"installUnconfirmed": "Der Server hat den Start des Updates nicht rechtzeitig bestätigt. Der Update-Status wird beobachtet, bis ein Ergebnis vorliegt.",
+			"installNotStarted": "Das Update wurde nicht gestartet: Der Server meldet weiterhin kein laufendes Update. Sie können es erneut starten.",
 			"channelNotChanged": "Der Update-Kanal konnte nicht geändert werden. Bitte versuchen Sie es später erneut."
 		},
 		"systemLogs": {
