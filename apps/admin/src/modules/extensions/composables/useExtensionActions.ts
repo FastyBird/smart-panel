@@ -6,7 +6,7 @@ import { injectStoresManager, isApiRequestTimeout, useFlashMessage } from '../..
 import { ExtensionsApiException } from '../extensions.exceptions';
 import type { IExtension } from '../store/extensions.store.types';
 import { extensionsStoreKey, servicesStoreKey } from '../store/keys';
-import { reconcileExtensionEnabled } from '../utils/reconcile-enabled';
+import { readExtensionEnabled, waitForExtensionEnabled } from '../utils/settle-enabled';
 
 interface IUseExtensionActions {
 	toggleEnabled: (type: IExtension['type'], enabled: boolean) => Promise<boolean>;
@@ -57,9 +57,12 @@ export const useExtensionActions = (): IUseExtensionActions => {
 			if (isApiRequestTimeout(error)) {
 				flashMessage.error(t('application.messages.requestTimedOut'));
 
-				// The backend may still apply the change after the client gave up: read it until it shows the requested state or the
-				// delayed second read has settled, so the switch ends on what the backend reports
-				await reconcileExtensionEnabled(extensionsStore, type, enabled);
+				// The backend may still apply the change after the client gave up. Read it once now; when it does not show the
+				// requested state yet, the store learns a late commit from the extension event, and the wait only adds one final
+				// read for a socket that never delivered it
+				if (!(await readExtensionEnabled(extensionsStore, type, enabled))) {
+					void waitForExtensionEnabled(extensionsStore, type, enabled);
+				}
 			} else if (error instanceof ExtensionsApiException) {
 				if (error.code === 400) {
 					flashMessage.error(t('extensionsModule.messages.notConfigurableError'));

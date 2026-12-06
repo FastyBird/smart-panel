@@ -39,3 +39,10 @@ export const EXTENSION_ACTION_TIMEOUT_MS = 120_000;
  * request commits on the backend; the extension is read once more after this delay.
  */
 export const EXTENSION_TOGGLE_RECONCILE_DELAY_MS = 5_000;
+
+/**
+ * How long an enable or disable whose outcome is unknown (timed out or aborted) is awaited for the extension event before one
+ * final read. It is longer than the 30 s admin request limit, so a request still running on the backend when the admin gave up
+ * has committed or failed by then.
+ */
+export const EXTENSION_TOGGLE_SETTLE_TIMEOUT_MS = 60_000;

@@ -1,16 +1,27 @@
+import { reactive } from 'vue';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiRequestTimeoutError } from '../../../common';
-import { EXTENSION_TOGGLE_RECONCILE_DELAY_MS } from '../extensions.constants';
+import { EXTENSION_TOGGLE_SETTLE_TIMEOUT_MS } from '../extensions.constants';
 import { ExtensionsApiException } from '../extensions.exceptions';
 
 import { useExtensionActions } from './useExtensionActions';
 
-const mockExtensionsStore = {
+const mockExtensionsStore = reactive({
 	update: vi.fn(),
 	get: vi.fn().mockResolvedValue(undefined),
 	data: {} as Record<string, { enabled: boolean } | undefined>,
-};
+	semaphore: { updating: [] as string[] },
+	applyEnabled: (payload: { type: string; enabled: boolean }): void => {
+		const entry = mockExtensionsStore.data[payload.type];
+
+		if (entry) {
+			entry.enabled = payload.enabled;
+		}
+	},
+	findByType: (type: string): { enabled: boolean } | null => mockExtensionsStore.data[type] ?? null,
+});
 
 const mockServicesStore = {
 	fetch: vi.fn().mockResolvedValue(undefined),
@@ -145,45 +156,30 @@ describe('useExtensionActions', () => {
 				vi.useRealTimers();
 			});
 
-			it('re-reads the extension, because the backend may still have applied the change', async () => {
+			it('after a timeout reads the extension once and returns without waiting for a delay', async () => {
 				mockExtensionsStore.update.mockRejectedValue(new ApiRequestTimeoutError(30_000));
-				mockExtensionsStore.get.mockImplementation(async ({ type }: { type: string }) => {
-					mockExtensionsStore.data[type] = { enabled: true };
-				});
+				mockExtensionsStore.data['test-module'] = { enabled: false };
 
 				const { toggleEnabled } = useExtensionActions();
 
 				expect(await toggleEnabled('test-module', true)).toBe(false);
 				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
 				expect(mockExtensionsStore.get).toHaveBeenCalledWith({ type: 'test-module' });
+				expect(mockFlashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
 			});
 
-			it('reads the extension once more after a delay when the first re-read still shows the old state', async () => {
+			it('after a timeout a later event shows the change in the store without another read', async () => {
 				mockExtensionsStore.update.mockRejectedValue(new ApiRequestTimeoutError(30_000));
-
-				const states = [false, true];
-
-				mockExtensionsStore.get.mockImplementation(async ({ type }: { type: string }) => {
-					mockExtensionsStore.data[type] = { enabled: states.shift() ?? false };
-				});
+				mockExtensionsStore.data['test-module'] = { enabled: false };
 
 				const { toggleEnabled } = useExtensionActions();
 
-				let settled = false;
+				expect(await toggleEnabled('test-module', true)).toBe(false);
 
-				const toggling = toggleEnabled('test-module', true).finally(() => {
-					settled = true;
-				});
+				mockExtensionsStore.applyEnabled({ type: 'test-module', enabled: true });
 
-				await vi.advanceTimersByTimeAsync(0);
+				expect(mockExtensionsStore.findByType('test-module')?.enabled).toBe(true);
 				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
-				expect(settled).toBe(false);
-
-				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_RECONCILE_DELAY_MS);
-
-				expect(await toggling).toBe(false);
-				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(2);
-				expect(mockExtensionsStore.data['test-module']?.enabled).toBe(true);
 			});
 
 			it('survives failing re-reads', async () => {
@@ -194,9 +190,9 @@ describe('useExtensionActions', () => {
 
 				const toggling = toggleEnabled('test-module', true);
 
-				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_RECONCILE_DELAY_MS);
-
 				expect(await toggling).toBe(false);
+
+				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_SETTLE_TIMEOUT_MS);
 			});
 		});
 
