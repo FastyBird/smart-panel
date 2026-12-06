@@ -1,12 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import type { components } from '../../../openapi';
 
 import { useLightGroupAuthoring } from './useLightGroupAuthoring';
 
 const client = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
-vi.mock('../../../common', () => ({ useBackend: () => ({ client }) }));
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock('../../../common', async () => ({
+	...(await vi.importActual<object>('../../../common')),
+	useBackend: () => ({ client }),
+}));
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
+}));
 const draft = (ids: string[]) => ({ members: ids.map((id) => ({ source_channel: id })) });
 const response = (revision: number) => ({
 	data: { data: { graph_revision: revision, common_capabilities: [], unavailable_capabilities: [], members: [] } },
@@ -83,5 +90,15 @@ describe('light group preview admission', () => {
 		expect(authoring.error.value).toBeNull();
 		expect(authoring.preview.value?.graph_revision).toBe(5);
 		expect(authoring.repairConflict.value).toBe(false);
+	});
+	it('sets the error to the translated timeout message when a preview or save times out', async () => {
+		client.POST.mockReset().mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		const authoring = useLightGroupAuthoring();
+		expect(await authoring.previewDraft(draft(['a', 'b']))).toBeNull();
+		expect(authoring.error.value).toBe('application.messages.requestTimedOut');
+		client.POST.mockReset().mockResolvedValueOnce(response(5)).mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		await authoring.previewDraft(draft(['a', 'b']));
+		expect(await authoring.create({ ...draft(['a', 'b']), device: { name: 'Group' } })).toBeNull();
+		expect(authoring.error.value).toBe('application.messages.requestTimedOut');
 	});
 });

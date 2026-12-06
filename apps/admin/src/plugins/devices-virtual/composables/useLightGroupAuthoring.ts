@@ -1,7 +1,7 @@
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useBackend } from '../../../common';
+import { getRequestTimeoutMessage, useBackend } from '../../../common';
 import type { components } from '../../../openapi';
 
 type GroupConfiguration = components['schemas']['DevicesVirtualPluginDataLightGroupConfiguration'];
@@ -22,6 +22,8 @@ export const useLightGroupAuthoring = () => {
 	let previewKey: string | null = null;
 
 	const describeError = (value: unknown): string => {
+		const timeout = getRequestTimeoutMessage(value, t);
+		if (timeout) return timeout;
 		if (value instanceof Error) return value.message;
 		if (typeof value === 'object' && value !== null && 'message' in value && typeof value.message === 'string') return value.message;
 		return t('devicesVirtualPlugin.lightGroup.loadFailed');

@@ -32,7 +32,8 @@ vi.mock('../../../modules/devices/store/keys', () => ({
 	channelsPropertiesStoreKey: 'properties',
 }));
 vi.mock('../../../modules/spaces/store/keys', () => ({ spacesStoreKey: 'spaces' }));
-vi.mock('../../../common', () => ({
+vi.mock('../../../common', async () => ({
+	...(await vi.importActual<object>('../../../common/utils/api-error.utils')),
 	useFlashMessage: () => ({ error: mocks.flashError }),
 	useBackend: () => ({ client: mocks }),
 	injectStoresManager: () => ({ getStore: (key: string) => stores[key] }),
