@@ -132,6 +132,7 @@
       "updateFailed": "Update failed. Please check the system logs for details.",
       "checkFailed": "Failed to check for updates. Please try again later.",
       "installFailed": "Failed to start the update. Please try again later.",
+      "installUnconfirmed": "The server did not confirm the start of the update in time. The update status is being watched until it reports a result.",
       "channelNotChanged": "Failed to change the update channel. Please try again later."
     },
     "systemLogs": {

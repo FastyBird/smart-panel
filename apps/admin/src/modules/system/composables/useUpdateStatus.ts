@@ -3,7 +3,7 @@ import { computed, getCurrentScope, ref } from 'vue';
 import { tryOnScopeDispose } from '@vueuse/core';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { useBackend } from '../../../common';
+import { isApiRequestTimeout, useBackend } from '../../../common';
 import { onUpdateEvent } from '../services/update-events.service';
 import { SYSTEM_MODULE_PREFIX, UPDATE_REQUEST_TIMEOUT_MS } from '../system.constants';
 
@@ -444,6 +444,15 @@ export const useUpdateStatus = (): IUseUpdateStatus => {
 		} catch (err) {
 			if (generation !== observerGeneration) {
 				return;
+			}
+
+			// The backend may have started the update and only the answer is late or lost: an unconfirmed start. Keep the
+			// update shown as running, so no second install is offered, and observe the status until the backend reports a
+			// result. The caller still learns that the start was not confirmed
+			if (isApiRequestTimeout(err)) {
+				startReconnectPoll();
+
+				throw err;
 			}
 
 			stopReconnectPoll();

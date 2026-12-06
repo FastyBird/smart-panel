@@ -2,6 +2,7 @@ import { type EffectScope, effectScope } from 'vue';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError, isApiRequestTimeout } from '../../../common';
 import { emitUpdateEvent } from '../services/update-events.service';
 import { UPDATE_REQUEST_TIMEOUT_MS } from '../system.constants';
 
@@ -77,6 +78,50 @@ describe('useUpdateStatus', () => {
 			expect.stringContaining('/install'),
 			expect.objectContaining({ requestTimeoutMs: UPDATE_REQUEST_TIMEOUT_MS })
 		);
+	});
+
+	it('treats a timed-out install request as an unconfirmed start and keeps observing until the backend reports a result', async () => {
+		mockPost.mockRejectedValueOnce(new ApiRequestTimeoutError(UPDATE_REQUEST_TIMEOUT_MS));
+		mockGet.mockResolvedValue(response({ status: 'installing', progress_percent: 45, error: null }));
+		const { api } = consumer();
+
+		let failure: unknown;
+
+		await api.installUpdate().catch((err: unknown) => {
+			failure = err;
+		});
+
+		// The caller learns the start is unconfirmed, but nothing is marked failed and no second install is offered
+		expect(isApiRequestTimeout(failure)).toBe(true);
+		expect(api.status.value).toBe('downloading');
+		expect(api.installing.value).toBe(true);
+		expect(api.isUpdating.value).toBe(true);
+		expect(api.error.value).toBeNull();
+
+		await vi.advanceTimersByTimeAsync(4_000);
+
+		expect(mockGet).toHaveBeenCalledTimes(1);
+		expect(api.status.value).toBe('installing');
+
+		mockGet.mockResolvedValue(completed);
+		await vi.advanceTimersByTimeAsync(4_000);
+
+		expect(api.status.value).toBe('complete');
+		expect(api.installing.value).toBe(false);
+	});
+
+	it('still marks the install failed when the request fails with another error', async () => {
+		mockPost.mockRejectedValueOnce(new TypeError('network down'));
+		const { api } = consumer();
+
+		await expect(api.installUpdate()).rejects.toThrow('network down');
+
+		expect(api.status.value).toBe('failed');
+		expect(api.installing.value).toBe(false);
+		expect(api.error.value).toBe('systemModule.messages.update.installFailed');
+
+		await vi.advanceTimersByTimeAsync(4_000);
+		expect(mockGet).not.toHaveBeenCalled();
 	});
 
 	it('recovers authoritative completion after more than five minutes offline', async () => {
