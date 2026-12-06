@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiRequestTimeoutError } from '../../../common';
-import { DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
-
 import { SpaceType } from '../../../modules/spaces/spaces.constants';
+import { DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
 
 import { useSpacesWizard } from './useSpacesWizard';
 

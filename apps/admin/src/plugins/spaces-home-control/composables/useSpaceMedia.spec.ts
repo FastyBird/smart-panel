@@ -515,19 +515,11 @@ describe('useSpaceMedia', () => {
 			['fetchEndpoints', (media) => media.fetchEndpoints(), (media) => media.endpointsError.value],
 			['fetchBindings', (media) => media.fetchBindings(), (media) => media.bindingsError.value],
 			['saveBinding', (media) => media.saveBinding('binding-1', payload).catch(() => undefined), (media) => media.saveError.value],
-			[
-				'createBinding',
-				(media) => media.createBinding(MediaActivityKey.watch, payload).catch(() => undefined),
-				(media) => media.saveError.value,
-			],
+			['createBinding', (media) => media.createBinding(MediaActivityKey.watch, payload).catch(() => undefined), (media) => media.saveError.value],
 			['deleteBinding', (media) => media.deleteBinding('binding-1').catch(() => undefined), (media) => media.saveError.value],
 			['applyDefaults', (media) => media.applyDefaults().catch(() => undefined), (media) => media.bindingsError.value],
 			['fetchActiveState', (media) => media.fetchActiveState(), (media) => media.activationError.value],
-			[
-				'activate',
-				(media) => media.activate(MediaActivityKey.watch).catch(() => undefined),
-				(media) => media.activationError.value,
-			],
+			['activate', (media) => media.activate(MediaActivityKey.watch).catch(() => undefined), (media) => media.activationError.value],
 			['deactivate', (media) => media.deactivate().catch(() => undefined), (media) => media.activationError.value],
 		];
 
