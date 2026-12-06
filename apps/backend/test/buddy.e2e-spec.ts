@@ -256,11 +256,18 @@ describe('Buddy module (e2e)', () => {
 				};
 			});
 
+			const callsBefore = llmSendMessage.mock.calls.length;
+
 			const firstPromise = authPost(`/modules/buddy/conversations/${id}/messages`)
 				.send({ data: { content: 'Slow', idempotency_key: idempotencyKey } })
 				.then((res) => res);
 
-			await new Promise((resolve) => setTimeout(resolve, 200));
+			// The first send is running once it has reached the LLM
+			for (let i = 0; i < 100 && llmSendMessage.mock.calls.length <= callsBefore; i++) {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+
+			expect(llmSendMessage.mock.calls.length).toBeGreaterThan(callsBefore);
 
 			await authPost(`/modules/buddy/conversations/${id}/messages`)
 				.send({ data: { content: 'Slow', idempotency_key: idempotencyKey } })

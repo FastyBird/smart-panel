@@ -183,7 +183,9 @@ export class BuddyConversationService {
 		} catch (error) {
 			const status = error instanceof HttpException ? error.getStatus() : 500;
 
-			await this.messageRequests.fail(conversation.id, idempotencyKey, status).catch(() => undefined);
+			await this.messageRequests.fail(conversation.id, idempotencyKey, status).catch(() => {
+				this.logger.warn(`Could not mark the message request failed in conversation id=${conversation.id}`);
+			});
 
 			throw error;
 		}

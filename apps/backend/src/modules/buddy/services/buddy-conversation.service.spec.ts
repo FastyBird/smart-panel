@@ -1313,7 +1313,20 @@ describe('BuddyConversationService', () => {
 			llmProvider.sendMessage.mockRejectedValue(failure);
 			messageRequests.fail.mockRejectedValue(new Error('ledger down'));
 
+			const warn = jest
+				.spyOn((service as unknown as { logger: { warn: (message: string) => void } }).logger, 'warn')
+				.mockImplementation();
+
 			await expect(service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY })).rejects.toBe(failure);
+
+			expect(warn).toHaveBeenCalledTimes(1);
+
+			const logged = String(warn.mock.calls[0][0]);
+
+			expect(logged).toContain('conv-1');
+			expect(logged).not.toContain(KEY);
+			expect(logged).not.toContain('ledger down');
+			expect(logged).not.toContain('Hello');
 		});
 
 		it('does not claim a key for a conversation that does not exist', async () => {

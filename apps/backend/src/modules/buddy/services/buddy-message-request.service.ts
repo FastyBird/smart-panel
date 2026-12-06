@@ -100,7 +100,7 @@ export class BuddyMessageRequestService implements OnApplicationBootstrap {
 
 	async fail(conversationId: string, idempotencyKey: string, status: number): Promise<void> {
 		await this.repository.update(
-			{ conversationId, idempotencyKey },
+			{ conversationId, idempotencyKey, status: BuddyMessageRequestStatus.PENDING },
 			{ status: BuddyMessageRequestStatus.FAILED, errorStatus: status },
 		);
 	}

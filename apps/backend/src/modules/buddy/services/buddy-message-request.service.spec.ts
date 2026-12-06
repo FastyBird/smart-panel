@@ -67,6 +67,17 @@ describe('BuddyMessageRequestService', () => {
 		});
 	});
 
+	it('does not overwrite a completed row when fail arrives late', async () => {
+		await service.claim('c-1', 'k-1', 'hello');
+		await service.complete(dataSource.manager, 'c-1', 'k-1', 'm-2');
+		await service.fail('c-1', 'k-1', 500);
+
+		await expect(service.claim('c-1', 'k-1', 'hello')).resolves.toEqual({
+			kind: 'completed',
+			assistantMessageId: 'm-2',
+		});
+	});
+
 	it('replays the status of a failed key', async () => {
 		await service.claim('c-1', 'k-1', 'hello');
 		await service.fail('c-1', 'k-1', 504);
