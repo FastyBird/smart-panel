@@ -475,6 +475,51 @@ describe('useDevicesWizard', () => {
 		});
 	});
 
+	describe('when the session ends while adoption is in flight', () => {
+		const adoptAfterDispose = async (outcome: (reject: (reason: unknown) => void, resolve: (value: unknown) => void) => void) => {
+			let rejectAdopt: (reason: unknown) => void = () => undefined;
+			let resolveAdopt: (value: unknown) => void = () => undefined;
+
+			backendClient.POST.mockResolvedValueOnce({ data: { data: wizardSession }, response: { status: 200 } }).mockReturnValueOnce(
+				new Promise((resolve, reject) => {
+					resolveAdopt = resolve;
+					rejectAdopt = reject;
+				})
+			);
+			backendClient.DELETE.mockResolvedValue({ data: undefined, error: undefined, response: { status: 204 } });
+
+			const adapter = useDevicesWizard();
+
+			await adapter.start();
+
+			const adoption = adapter.adopt([{ key: '0x00158d0001a2b3c4', name: 'Kitchen PIR', category: DevicesModuleDeviceCategory.sensor }]);
+
+			await adapter.dispose();
+
+			outcome(rejectAdopt, resolveAdopt);
+
+			return { adapter, adoption };
+		};
+
+		it('ignores a transport failure from the old session', async () => {
+			const { adoption } = await adoptAfterDispose((reject) => reject(new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS)));
+
+			await expect(adoption).resolves.toEqual([]);
+
+			expect(flashMessage.error).not.toHaveBeenCalled();
+		});
+
+		it('ignores an error answer from the old session', async () => {
+			const { adoption } = await adoptAfterDispose((_reject, resolve) =>
+				resolve({ data: undefined, error: { error: 'bridge unavailable' }, response: { status: 503 } })
+			);
+
+			await expect(adoption).resolves.toEqual([]);
+
+			expect(flashMessage.error).not.toHaveBeenCalled();
+		});
+	});
+
 	it('ticks the pairing countdown between backend polls', async () => {
 		// 133.5 s before the pairing window closes, so a sub-second tick still crosses a
 		// whole-second boundary and proves the countdown is driven locally.

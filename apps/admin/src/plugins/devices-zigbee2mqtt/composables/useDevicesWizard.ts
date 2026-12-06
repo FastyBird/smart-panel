@@ -549,6 +549,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		}
 
 		formResult.value = FormResult.WORKING;
+		const requestGeneration = sessionGeneration;
 
 		const adoptDevices = selection.map((item) => {
 			const device = session.value?.devices.find((candidate) => candidate.ieeeAddress === item.key);
@@ -575,6 +576,11 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 		} catch (transportError: unknown) {
+			// The session was ended or restarted meanwhile: its state is no longer this request's to change
+			if (sessionGeneration !== requestGeneration) {
+				return [];
+			}
+
 			throw transportFailure(transportError, t('devicesZigbee2mqttPlugin.messages.wizard.adoptionFailed'));
 		}
 
@@ -585,6 +591,11 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			formResult.value = adoptionResults.value.some((result) => result.status === 'failed') ? FormResult.ERROR : FormResult.OK;
 
 			return results.value;
+		}
+
+		// A failure of the old session must not mark the current one as failed
+		if (sessionGeneration !== requestGeneration) {
+			return [];
 		}
 
 		const fallback = t('devicesZigbee2mqttPlugin.messages.wizard.adoptionFailed');
