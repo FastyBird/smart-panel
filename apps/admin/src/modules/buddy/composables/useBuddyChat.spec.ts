@@ -97,10 +97,10 @@ const conversation = (id: string): IConversation => ({
 type GetOptions = { params: { path: { id: string; messageId?: string } }; signal?: AbortSignal };
 
 // The composable registers an unmount hook, so it runs inside a component as it does in the chat view
-const setup = (): IUseBuddyChat => {
+const setupMounted = (): { chat: IUseBuddyChat; wrapper: ReturnType<typeof mount> } => {
 	let chat!: IUseBuddyChat;
 
-	mount(
+	const wrapper = mount(
 		defineComponent({
 			setup() {
 				chat = useBuddyChat();
@@ -110,8 +110,10 @@ const setup = (): IUseBuddyChat => {
 		})
 	);
 
-	return chat;
+	return { chat, wrapper };
 };
+
+const setup = (): IUseBuddyChat => setupMounted().chat;
 
 const audio = { play: vi.fn(), pause: vi.fn(), onended: null as unknown, onerror: null as unknown };
 const AudioMock = vi.fn(() => audio);
@@ -511,19 +513,9 @@ describe('useBuddyChat', () => {
 		});
 
 		it('stops posting when the chat is unmounted while it waits', async () => {
-			let chat!: IUseBuddyChat;
-
 			mocks.GET.mockResolvedValueOnce(list('m-1'));
 
-			const wrapper = mount(
-				defineComponent({
-					setup() {
-						chat = useBuddyChat();
-
-						return () => null;
-					},
-				})
-			);
+			const { chat, wrapper } = setupMounted();
 
 			await chat.selectConversation('c-1');
 
@@ -599,19 +591,9 @@ describe('useBuddyChat', () => {
 		});
 
 		it('stops every loop and clears every timer when unmounted with two sends in flight', async () => {
-			let chat!: IUseBuddyChat;
-
 			mocks.GET.mockResolvedValue({ data: { data: [] }, error: undefined, response: { status: 200 } });
 
-			const wrapper = mount(
-				defineComponent({
-					setup() {
-						chat = useBuddyChat();
-
-						return () => null;
-					},
-				})
-			);
+			const { chat, wrapper } = setupMounted();
 
 			mocks.POST.mockResolvedValue(busy);
 
@@ -638,19 +620,9 @@ describe('useBuddyChat', () => {
 		});
 
 		it('does not flash an error for a send that fails after the chat is unmounted', async () => {
-			let chat!: IUseBuddyChat;
-
 			mocks.GET.mockResolvedValueOnce(list('m-1'));
 
-			const wrapper = mount(
-				defineComponent({
-					setup() {
-						chat = useBuddyChat();
-
-						return () => null;
-					},
-				})
-			);
+			const { chat, wrapper } = setupMounted();
 
 			await chat.selectConversation('c-1');
 
