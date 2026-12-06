@@ -6,7 +6,7 @@ import { type Pinia, defineStore } from 'pinia';
 import { jwtDecode } from 'jwt-decode';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { getErrorReason, useBackend, useLogger } from '../../../common';
+import { getErrorReason, isApiRequestTimeout, useBackend, useLogger } from '../../../common';
 import type { AuthModuleGetProfileOperation, AuthModuleRegisterOperation, UsersModuleUpdateUserOperation } from '../../../openapi.constants';
 import { type IUser, USERS_MODULE_PREFIX, transformUserResponse } from '../../users';
 import {
@@ -118,6 +118,12 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 				}
 			} catch (error: unknown) {
 				if (generation !== sessionGeneration.value) return false;
+
+				// A timed-out refresh says nothing about the tokens: keep the refresh token so a later attempt can use it
+				if (isApiRequestTimeout(error)) {
+					throw error;
+				}
+
 				clear();
 
 				if (error instanceof AuthApiException) {

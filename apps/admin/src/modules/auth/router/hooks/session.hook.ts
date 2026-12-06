@@ -15,6 +15,13 @@ const sessionHook = async (storesManager: IStoresManager, logger: ConsolaInstanc
 	try {
 		await sessionStore.initialize();
 	} catch (error: unknown) {
+		// A timed-out refresh says nothing about the tokens: keep the session, the next navigation initializes again
+		if (isApiRequestTimeout(error)) {
+			logger.debug('ROUTE GUARD: Session initialization timed out');
+
+			return;
+		}
+
 		sessionStore.clear();
 
 		if (import.meta.env.PROD) {

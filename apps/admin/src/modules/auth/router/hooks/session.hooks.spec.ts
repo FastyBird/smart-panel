@@ -226,4 +226,25 @@ describe('sessionHook', (): void => {
 			expect(mockSessionStore.clear).toHaveBeenCalled();
 		});
 	});
+	describe('initialization timeout', (): void => {
+		it('keeps the session when initialization times out', async (): Promise<void> => {
+			import.meta.env.PROD = true;
+
+			(mockSessionStore.initialize as Mock).mockRejectedValue(new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS));
+
+			expect(await sessionHook(mockStoresManager, mockLogger)).toBeUndefined();
+
+			expect(mockSessionStore.clear).not.toHaveBeenCalled();
+			expect(mockSessionStore.refresh).not.toHaveBeenCalled();
+			expect(Sentry.captureException).not.toHaveBeenCalled();
+		});
+
+		it('still clears the session when initialization fails with another error', async (): Promise<void> => {
+			(mockSessionStore.initialize as Mock).mockRejectedValue(new Error('Initialization failed'));
+
+			expect(await sessionHook(mockStoresManager, mockLogger)).toBeUndefined();
+
+			expect(mockSessionStore.clear).toHaveBeenCalled();
+		});
+	});
 });

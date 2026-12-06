@@ -6,9 +6,9 @@ import { jwtDecode } from 'jwt-decode';
 import { v4 as uuid } from 'uuid';
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type IUseBackend, getErrorReason, useBackend } from '../../../common';
+import { ApiRequestTimeoutError, type IUseBackend, getErrorReason, useBackend } from '../../../common';
 import { UsersModuleUserRole } from '../../../openapi.constants';
-import { ACCESS_TOKEN_COOKIE_NAME, REFRESH_TOKEN_COOKIE_NAME } from '../auth.constants';
+import { ACCESS_TOKEN_COOKIE_NAME, REFRESH_TOKEN_COOKIE_NAME, SESSION_REFRESH_TIMEOUT_MS } from '../auth.constants';
 import { AuthException, AuthLoginException } from '../auth.exceptions';
 
 import { useSession } from './session.store';
@@ -128,6 +128,29 @@ describe('Session Store', (): void => {
 		(backendMock.client.GET as Mock).mockResolvedValue({ error: new Error('Failed to initialize session.') });
 
 		await expect(sessionStore.initialize()).rejects.toThrow(AuthException);
+	});
+
+	it('propagates a refresh timeout during initialization without signing out', async (): Promise<void> => {
+		cookiesMock.get.mockImplementation((name: string) => (name === REFRESH_TOKEN_COOKIE_NAME ? 'mockRefreshToken' : undefined));
+
+		const timeout = new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS);
+
+		(backendMock.client.POST as Mock).mockRejectedValue(timeout);
+
+		await expect(sessionStore.initialize()).rejects.toBe(timeout);
+
+		expect(cookiesMock.remove).not.toHaveBeenCalledWith(REFRESH_TOKEN_COOKIE_NAME);
+		expect(sessionStore.tokenPair).toBeNull();
+	});
+
+	it('still signs out when the initialization refresh fails with another error', async (): Promise<void> => {
+		cookiesMock.get.mockImplementation((name: string) => (name === REFRESH_TOKEN_COOKIE_NAME ? 'mockRefreshToken' : undefined));
+
+		(backendMock.client.POST as Mock).mockRejectedValue(new TypeError('network down'));
+
+		await expect(sessionStore.initialize()).rejects.toThrow(AuthException);
+
+		expect(cookiesMock.remove).toHaveBeenCalledWith(REFRESH_TOKEN_COOKIE_NAME);
 	});
 
 	it('should create a session on login', async (): Promise<void> => {
