@@ -781,6 +781,46 @@ describe('useDevicesWizard', () => {
 		expect(backendClient.GET.mock.calls.length - afterRecovery).toBeGreaterThanOrEqual(8);
 	});
 
+	describe('when the discovery request fails in transport', () => {
+		it.each([
+			['times out', new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS), 'application.messages.requestTimedOut'],
+			['cannot reach the backend', new TypeError('network down'), 'devicesShellyNgPlugin.messages.wizard.discoveryNotStarted'],
+		])('shows a translated message when it %s', async (_case, transportError, message) => {
+			backendClient.POST.mockRejectedValueOnce(transportError);
+
+			const adapter = useDevicesWizard();
+
+			await expect(adapter.start()).rejects.toBe(transportError);
+
+			expect(flashMessage.error).toHaveBeenCalledTimes(1);
+			expect(flashMessage.error).toHaveBeenCalledWith(message);
+			expect(flashMessage.error).not.toHaveBeenCalledWith('network down');
+			expect(adapter.busy.value).toBe(false);
+		});
+
+		it('shows nothing for a scan the wizard has already left', async () => {
+			let rejectStart: (reason: unknown) => void = () => undefined;
+
+			backendClient.POST.mockReturnValueOnce(
+				new Promise((_resolve, reject) => {
+					rejectStart = reject;
+				})
+			);
+
+			const adapter = useDevicesWizard();
+
+			const started = adapter.start();
+
+			await adapter.dispose?.();
+
+			rejectStart(new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS));
+
+			await expect(started).rejects.toBeInstanceOf(ApiRequestTimeoutError);
+
+			expect(flashMessage.error).not.toHaveBeenCalled();
+		});
+	});
+
 	it('restores polling and clears the busy flag when the rescan request rejects outright', async () => {
 		// `openapi-fetch` rethrows a transport failure rather than returning `{ error, response }`,
 		// so execution leaves `startDiscovery` at the await. The interval was already stopped and

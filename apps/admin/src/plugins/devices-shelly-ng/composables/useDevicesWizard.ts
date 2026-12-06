@@ -272,6 +272,13 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			// so this path never reaches the recovery below. Without it the wizard is left behind a
 			// spinner that never resolves, with the retained session no longer polling.
 			if (sessionGeneration === startGeneration) {
+				// No caller shows it: the shell, the rescan and the manual-add form all leave the message to the adapter
+				flashMessage.error(
+					isApiRequestTimeout(transportError)
+						? t('application.messages.requestTimedOut')
+						: t('devicesShellyNgPlugin.messages.wizard.discoveryNotStarted')
+				);
+
 				formResult.value = FormResult.ERROR;
 				resumeRetainedPolling();
 			}
