@@ -6,7 +6,7 @@ import { type Pinia, defineStore } from 'pinia';
 import { jwtDecode } from 'jwt-decode';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { getErrorReason, isApiRequestTimeout, useBackend, useLogger } from '../../../common';
+import { ApiRequestTimeoutError, getErrorReason, isApiRequestTimeout, useBackend, useLogger } from '../../../common';
 import type { AuthModuleGetProfileOperation, AuthModuleRegisterOperation, UsersModuleUpdateUserOperation } from '../../../openapi.constants';
 import { type IUser, USERS_MODULE_PREFIX, transformUserResponse } from '../../users';
 import {
@@ -359,9 +359,32 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		}
 	};
 
+	/**
+	 * Each caller gives up on a refresh after SESSION_REFRESH_TIMEOUT_MS; the request itself does not. The backend revokes the
+	 * presented refresh token before it issues the new pair, so aborting the request could lose a refresh the server already
+	 * completed and leave only a revoked refresh cookie behind.
+	 */
+	const withRefreshDeadline = (request: Promise<boolean>): Promise<boolean> =>
+		new Promise<boolean>((resolve, reject) => {
+			const timer = setTimeout(() => reject(new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS)), SESSION_REFRESH_TIMEOUT_MS);
+
+			request.then(
+				(refreshed) => {
+					clearTimeout(timer);
+					resolve(refreshed);
+				},
+				(error: unknown) => {
+					clearTimeout(timer);
+					reject(error);
+				}
+			);
+		});
+
 	const refresh = async (): Promise<boolean> => {
+		// A refresh still running - also one its earlier callers gave up on - is joined, never sent again: its refresh token
+		// may already be rotated, and presenting it again would only be rejected.
 		if (typeof pendingRefreshPromise !== 'undefined') {
-			return pendingRefreshPromise;
+			return withRefreshDeadline(pendingRefreshPromise);
 		}
 
 		const generation = sessionGeneration.value;
@@ -389,7 +412,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 							token: refreshToken,
 						},
 					},
-					requestTimeoutMs: SESSION_REFRESH_TIMEOUT_MS,
+					// No tighter limit than the client's default: a late answer still has to be saved (see `withRefreshDeadline`)
 				});
 
 				if (generation !== sessionGeneration.value) return false;
@@ -413,11 +436,15 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 		pendingRefreshPromise = refreshPromise;
 
-		try {
-			return await refreshPromise;
-		} finally {
+		// Kept until the request itself settles, not until its callers give up. The handlers also keep a failure nobody waits
+		// for any more from surfacing as an unhandled rejection.
+		const settle = (): void => {
 			if (pendingRefreshPromise === refreshPromise) pendingRefreshPromise = undefined;
-		}
+		};
+
+		refreshPromise.then(settle, settle);
+
+		return withRefreshDeadline(refreshPromise);
 	};
 
 	const readCookie = (name: string): string | null => {

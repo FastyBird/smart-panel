@@ -513,7 +513,7 @@ describe('session middleware with the real session store and HTTP client', () =>
 			expect(onSessionExpired).not.toHaveBeenCalled();
 		});
 
-		it('bounds a hung refresh, keeps the session and refreshes again on the next request', async () => {
+		it('bounds a hung refresh, keeps the session and refreshes again once the transport limit ends it', async () => {
 			expireSession();
 			refreshBarrier = hang();
 			const pending = client.GET(DEVICES_PATH);
@@ -523,10 +523,37 @@ describe('session middleware with the real session store and HTTP client', () =>
 			expect(isApiRequestTimeout(await outcome)).toBe(true);
 			expect(session.tokenPair).not.toBeNull();
 			expect(onSessionExpired).not.toHaveBeenCalled();
+			// The refresh request keeps running, because the backend may already have rotated the token: a request meanwhile
+			// joins it instead of presenting the old refresh token again
+			const joined = client.GET(DEVICES_PATH).catch((error: unknown) => error);
+			await vi.advanceTimersByTimeAsync(SESSION_REFRESH_TIMEOUT_MS);
+			expect(isApiRequestTimeout(await joined)).toBe(true);
+			expect(refreshRequests()).toHaveLength(1);
+			// The client's default limit ends the hung refresh request
+			await vi.advanceTimersByTimeAsync(API_REQUEST_TIMEOUT_MS - 2 * SESSION_REFRESH_TIMEOUT_MS);
 			refreshBarrier = undefined;
 			const result = await client.GET(DEVICES_PATH);
 			expect(result.response.status).toBe(200);
 			expect(refreshRequests()).toHaveLength(2);
+			expect(onSessionExpired).not.toHaveBeenCalled();
+		});
+
+		it('saves a refresh that answers after its callers gave up', async () => {
+			expireSession();
+			let release!: () => void;
+			refreshBarrier = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			const outcome = client.GET(DEVICES_PATH).catch((error: unknown) => error);
+			await vi.waitFor(() => expect(refreshRequests()).toHaveLength(1));
+			await vi.advanceTimersByTimeAsync(SESSION_REFRESH_TIMEOUT_MS);
+			expect(isApiRequestTimeout(await outcome)).toBe(true);
+			release();
+			await vi.waitFor(() => expect(session.tokenPair?.accessToken).toBe(refreshedAccessToken));
+			const result = await client.GET(DEVICES_PATH);
+			expect(result.response.status).toBe(200);
+			expect(refreshRequests()).toHaveLength(1);
+			expect(onSessionExpired).not.toHaveBeenCalled();
 		});
 
 		it('does not start a refresh for a request whose signal is already aborted', async () => {
