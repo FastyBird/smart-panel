@@ -47,6 +47,7 @@ describe('useSpacesWizard', () => {
 			params: { query: { hidden: DevicesModuleDevicesHiddenFilter.false } },
 		});
 	});
+
 	const failingActions: [string, (wizard: ReturnType<typeof useSpacesWizard>) => Promise<unknown>][] = [
 		['fetchProposedSpaces', (wizard) => wizard.fetchProposedSpaces()],
 		['fetchDevices', (wizard) => wizard.fetchDevices()],

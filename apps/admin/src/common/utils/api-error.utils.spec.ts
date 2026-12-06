@@ -118,6 +118,16 @@ describe('getRequestTimeoutMessage', () => {
 		expect(getRequestTimeoutMessage(error, t)).toBe('t:application.messages.requestTimedOut');
 	});
 
+	it('returns null for an error whose cause is a non-timeout error', () => {
+		expect(getRequestTimeoutMessage(new Error('x', { cause: new Error('other') }), t)).toBeNull();
+	});
+
+	it('returns null for an error whose exception field wraps a non-timeout error', () => {
+		const error = Object.assign(new Error('x'), { exception: new Error('other') });
+
+		expect(getRequestTimeoutMessage(error, t)).toBeNull();
+	});
+
 	it.each([new Error('boom'), new DOMException('aborted', 'AbortError'), 'text', null, undefined, { message: 'x' }])(
 		'returns null for %s',
 		(error) => {

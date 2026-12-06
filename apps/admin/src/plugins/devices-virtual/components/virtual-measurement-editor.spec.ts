@@ -24,10 +24,14 @@ const mocks = vi.hoisted(() => ({
 	devices: [] as unknown[],
 	channels: [] as unknown[],
 	reads: { properties: 0, devices: 0, channels: 0 },
+	translationPrefix: '',
 }));
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
-	useI18n: () => ({ t: (key: string, params?: unknown) => `${key}${params ? JSON.stringify(params) : ''}`, te: () => true }),
+	useI18n: () => ({
+		t: (key: string, params?: unknown) => `${mocks.translationPrefix}${key}${params ? JSON.stringify(params) : ''}`,
+		te: () => true,
+	}),
 }));
 vi.mock('../../../modules/devices/store/keys', () => ({
 	devicesStoreKey: 'devices',
@@ -119,6 +123,7 @@ const mountEditor = async (outputId?: string, wizard = false) => {
 beforeEach(() => {
 	vi.resetAllMocks();
 	mocks.reads = { properties: 0, devices: 0, channels: 0 };
+	mocks.translationPrefix = '';
 	mocks.properties = [];
 	mocks.devices = [];
 	mocks.channels = [];
@@ -862,6 +867,8 @@ describe('measurement wizard automatic review', () => {
 		wrapper.unmount();
 	});
 	it('reports a timed out save as the translated timeout message', async () => {
+		// mark translated output so an untranslated raw key cannot pass as the translated message
+		mocks.translationPrefix = 't:';
 		mocks.POST.mockResolvedValueOnce({ data: { data: wizardSnapshot(new Date(Date.now() + 10000).toISOString()) } });
 		const wrapper = await mountEditor(undefined, true);
 		await enterWizardReview(wrapper);
@@ -869,7 +876,7 @@ describe('measurement wizard automatic review', () => {
 		await wrapper.get('[data-test-id="wizard-action-create"]').trigger('click');
 		await flushPromises();
 		expect(wrapper.emitted('created')).toBeUndefined();
-		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
+		expect(mocks.flashError).toHaveBeenCalledWith('t:application.messages.requestTimedOut');
 		wrapper.unmount();
 	});
 	it.each([409, 503])('keeps the snapshot and reports a %s save failure as a notification', async (status) => {

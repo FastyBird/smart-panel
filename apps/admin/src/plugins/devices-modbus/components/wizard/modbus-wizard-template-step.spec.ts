@@ -64,7 +64,7 @@ describe('optional Modbus template catalog', () => {
 
 	it('shows the translated timeout message when loading templates times out', async () => {
 		templatesStore.catalog = null;
-		templatesStore.fetch.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		templatesStore.fetch.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
 
 		const wrapper = render();
 		await flushPromises();
@@ -74,7 +74,7 @@ describe('optional Modbus template catalog', () => {
 	});
 
 	it('flashes the translated timeout message when applying a template times out', async () => {
-		apply.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		apply.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
 
 		const wrapper = render();
 		await wrapper.get('[data-test-id="template-browse"]').trigger('click');

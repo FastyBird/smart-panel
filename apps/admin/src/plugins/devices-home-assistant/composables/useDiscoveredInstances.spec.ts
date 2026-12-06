@@ -37,6 +37,7 @@ describe('useDiscoveredInstances', () => {
 			expect.objectContaining({ requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS })
 		);
 	});
+
 	it('sets the error to the translated timeout message when fetching instances times out', async () => {
 		backendClient.GET.mockRejectedValue(new ApiRequestTimeoutError(30_000));
 		const instances = useDiscoveredInstances();

@@ -47,6 +47,7 @@ describe('useMappingPreview', () => {
 			expect.objectContaining({ requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS })
 		);
 	});
+
 	it('flashes and stores the translated timeout message when the preview times out', async () => {
 		backendClient.POST.mockRejectedValue(new ApiRequestTimeoutError(30_000));
 		const mappingPreview = useMappingPreview();

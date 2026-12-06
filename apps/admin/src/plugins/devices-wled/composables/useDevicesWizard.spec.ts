@@ -4,6 +4,7 @@ import { ApiRequestTimeoutError, DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../
 import { type IWizardBannerControl, type IWizardFormControl } from '../../../modules/devices';
 import { DevicesModuleDeviceCategory, DevicesWledPluginAdoptDeviceCategory } from '../../../openapi.constants';
 import { DEVICES_WLED_PLUGIN_PREFIX } from '../devices-wled.constants';
+import { DevicesWledApiException } from '../devices-wled.exceptions';
 
 import { useDevicesWizard } from './useDevicesWizard';
 
@@ -704,7 +705,12 @@ describe('useDevicesWizard', () => {
 			}
 
 			expect(flashMessage.error).toHaveBeenCalledWith(timeoutMessage);
-			expect(thrown).toBeDefined();
+			if (step === 'discovery') {
+				expect(thrown).toBeInstanceOf(ApiRequestTimeoutError);
+			} else {
+				expect(thrown).toBeInstanceOf(DevicesWledApiException);
+				expect((thrown as DevicesWledApiException).message).toBe(timeoutMessage);
+			}
 			await adapter.dispose?.();
 		});
 	});

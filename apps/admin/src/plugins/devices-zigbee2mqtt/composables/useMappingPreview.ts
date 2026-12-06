@@ -103,6 +103,7 @@ export const useMappingPreview = (): IUseMappingPreview => {
 
 				if (timeoutMessage !== null) {
 					error.value = new Error(timeoutMessage, { cause: errorObj });
+					logger.error('Failed to fetch mapping preview:', errorObj);
 					flashMessage.error(timeoutMessage);
 				} else {
 					error.value = errorObj;

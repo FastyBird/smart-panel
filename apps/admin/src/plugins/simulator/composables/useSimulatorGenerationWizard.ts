@@ -208,7 +208,7 @@ export const useSimulatorGenerationWizard = (): IUseSimulatorGenerationWizard =>
 					await devicesStore.fetch();
 				} catch (error: unknown) {
 					logger.warn('Simulator devices were generated, but the device store could not be refreshed', {
-						message: getRequestErrorMessage(error, 'Unknown device store refresh error', t),
+						message: error instanceof Error ? error.message : 'Unknown device store refresh error',
 					});
 				}
 			}
