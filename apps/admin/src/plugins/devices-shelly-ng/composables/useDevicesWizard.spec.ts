@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError, DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import type { IWizardActionControl, IWizardFormControl, IWizardProgressControl } from '../../../modules/devices';
 import { DevicesModuleDeviceCategory } from '../../../openapi.constants';
 import { DEVICES_SHELLY_NG_PLUGIN_PREFIX } from '../devices-shelly-ng.constants';
@@ -140,7 +141,9 @@ describe('useDevicesWizard', () => {
 
 		await adapter.start();
 
-		expect(backendClient.POST).toHaveBeenCalledWith(`/plugins/${DEVICES_SHELLY_NG_PLUGIN_PREFIX}/devices/discovery`);
+		expect(backendClient.POST).toHaveBeenCalledWith(`/plugins/${DEVICES_SHELLY_NG_PLUGIN_PREFIX}/devices/discovery`, {
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+		});
 
 		const [row] = adapter.rows.value;
 
@@ -324,8 +327,71 @@ describe('useDevicesWizard', () => {
 					password: 'secret',
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 		expect(adapter.rows.value).toHaveLength(1);
+	});
+
+	it.each([
+		['the request timed out', new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS), 'application.messages.requestTimedOut'],
+		['the transport failed', new TypeError('network down'), 'devicesShellyNgPlugin.messages.wizard.manualNotAdded'],
+	])('releases the manual form when %s, so the user can retry', async (_name, failure, message) => {
+		backendClient.POST.mockResolvedValueOnce({
+			data: { data: emptySession },
+			response: { status: 200 },
+		}).mockRejectedValueOnce(failure);
+
+		const adapter = useDevicesWizard();
+
+		await adapter.start();
+
+		await expect(
+			findControl<IWizardFormControl>(adapter.controls.value, 'manual').handler({ hostname: '192.168.1.10', password: 'secret' })
+		).rejects.toThrow();
+
+		expect(adapter.busy.value).toBe(false);
+		expect(findControl<IWizardFormControl>(adapter.controls.value, 'manual').loading).toBe(false);
+		expect(findControl<IWizardFormControl>(adapter.controls.value, 'manual').submitDisabled).toBe(false);
+		expect(flashMessage.error).toHaveBeenCalledWith(message);
+		expect(flashMessage.error).not.toHaveBeenCalledWith('network down');
+	});
+
+	describe.each([
+		['a timeout', (reject: (reason: unknown) => void) => reject(new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS))],
+		[
+			'an error answer',
+			(_reject: (reason: unknown) => void, resolve: (value: unknown) => void) =>
+				resolve({ data: undefined, error: { error: 'unreachable' }, response: { status: 422 } }),
+		],
+	])('when the wizard is closed while a manual add is in flight', (_name, outcome) => {
+		it(`ignores ${_name} from the closed wizard`, async () => {
+			let rejectAdd: (reason: unknown) => void = () => undefined;
+			let resolveAdd: (value: unknown) => void = () => undefined;
+
+			backendClient.POST.mockResolvedValueOnce({
+				data: { data: emptySession },
+				response: { status: 200 },
+			}).mockReturnValueOnce(
+				new Promise((resolve, reject) => {
+					resolveAdd = resolve;
+					rejectAdd = reject;
+				})
+			);
+
+			const adapter = useDevicesWizard();
+
+			await adapter.start();
+
+			const adding = findControl<IWizardFormControl>(adapter.controls.value, 'manual').handler({ hostname: '192.168.1.10', password: 'secret' });
+
+			await adapter.dispose?.();
+
+			outcome(rejectAdd, resolveAdd);
+
+			await expect(adding).resolves.toBeUndefined();
+
+			expect(flashMessage.error).not.toHaveBeenCalled();
+		});
 	});
 
 	it('trims the manual hostname and treats a blank password as absent', async () => {
@@ -403,18 +469,18 @@ describe('useDevicesWizard', () => {
 		backendClient.POST.mockResolvedValueOnce({
 			data: { data: emptySession },
 			response: { status: 200 },
-		}).mockResolvedValueOnce({
-			data: { data: discoverySession },
-			response: { status: 200 },
-		})	.mockResolvedValueOnce({
-			data: {
-				data: [
-					{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' },
-				],
-			},
-			error: undefined,
-			response: { ok: true, status: 200 },
-		});
+		})
+			.mockResolvedValueOnce({
+				data: { data: discoverySession },
+				response: { status: 200 },
+			})
+			.mockResolvedValueOnce({
+				data: {
+					data: [{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' }],
+				},
+				error: undefined,
+				response: { ok: true, status: 200 },
+			});
 		backendClient.GET.mockResolvedValue({
 			data: { data: discoverySession },
 			response: { status: 200 },
@@ -431,9 +497,7 @@ describe('useDevicesWizard', () => {
 			body: { data: { devices: Record<string, unknown>[] } };
 		};
 
-		expect(adopted.body.data.devices[0]).toEqual(
-			expect.objectContaining({ password: 'secret', hostname: '192.168.1.10' })
-		);
+		expect(adopted.body.data.devices[0]).toEqual(expect.objectContaining({ password: 'secret', hostname: '192.168.1.10' }));
 	});
 
 	it('drops a manually entered password when the user rescans', async () => {
@@ -448,15 +512,14 @@ describe('useDevicesWizard', () => {
 			.mockResolvedValueOnce({
 				data: { data: discoverySession },
 				response: { status: 200 },
-			})		.mockResolvedValueOnce({
-			data: {
-				data: [
-					{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' },
-				],
-			},
-			error: undefined,
-			response: { ok: true, status: 200 },
-		});
+			})
+			.mockResolvedValueOnce({
+				data: {
+					data: [{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' }],
+				},
+				error: undefined,
+				response: { ok: true, status: 200 },
+			});
 		backendClient.GET.mockResolvedValue({
 			data: { data: discoverySession },
 			response: { status: 200 },
@@ -718,6 +781,46 @@ describe('useDevicesWizard', () => {
 		expect(backendClient.GET.mock.calls.length - afterRecovery).toBeGreaterThanOrEqual(8);
 	});
 
+	describe('when the discovery request fails in transport', () => {
+		it.each([
+			['times out', new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS), 'application.messages.requestTimedOut'],
+			['cannot reach the backend', new TypeError('network down'), 'devicesShellyNgPlugin.messages.wizard.discoveryNotStarted'],
+		])('shows a translated message when it %s', async (_case, transportError, message) => {
+			backendClient.POST.mockRejectedValueOnce(transportError);
+
+			const adapter = useDevicesWizard();
+
+			await expect(adapter.start()).rejects.toBe(transportError);
+
+			expect(flashMessage.error).toHaveBeenCalledTimes(1);
+			expect(flashMessage.error).toHaveBeenCalledWith(message);
+			expect(flashMessage.error).not.toHaveBeenCalledWith('network down');
+			expect(adapter.busy.value).toBe(false);
+		});
+
+		it('shows nothing for a scan the wizard has already left', async () => {
+			let rejectStart: (reason: unknown) => void = () => undefined;
+
+			backendClient.POST.mockReturnValueOnce(
+				new Promise((_resolve, reject) => {
+					rejectStart = reject;
+				})
+			);
+
+			const adapter = useDevicesWizard();
+
+			const started = adapter.start();
+
+			await adapter.dispose?.();
+
+			rejectStart(new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS));
+
+			await expect(started).rejects.toBeInstanceOf(ApiRequestTimeoutError);
+
+			expect(flashMessage.error).not.toHaveBeenCalled();
+		});
+	});
+
 	it('restores polling and clears the busy flag when the rescan request rejects outright', async () => {
 		// `openapi-fetch` rethrows a transport failure rather than returning `{ error, response }`,
 		// so execution leaves `startDiscovery` at the await. The interval was already stopped and
@@ -898,10 +1001,19 @@ describe('useDevicesWizard', () => {
 			body: { data: { devices: Record<string, unknown>[] } };
 		};
 
+	it('gives the adopt request up to DEVICE_OPERATION_REQUEST_TIMEOUT_MS', async () => {
+		arrangeAdoption([]);
+
+		const adapter = useDevicesWizard();
+
+		await adapter.start();
+		await adapter.adopt([{ key: '192.168.1.10', name: 'Device', category: DevicesModuleDeviceCategory.lighting }]);
+
+		expect(adoptCall()).toEqual(expect.objectContaining({ requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS }));
+	});
+
 	it('adopts the whole selection in a single request', async () => {
-		arrangeAdoption([
-			{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' },
-		]);
+		arrangeAdoption([{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' }]);
 
 		const adapter = useDevicesWizard();
 
@@ -964,9 +1076,7 @@ describe('useDevicesWizard', () => {
 	});
 
 	it('adopts with the name and category the shell hands over, not the discovered ones', async () => {
-		arrangeAdoption([
-			{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' },
-		]);
+		arrangeAdoption([{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' }]);
 
 		const adapter = useDevicesWizard();
 
@@ -979,9 +1089,7 @@ describe('useDevicesWizard', () => {
 	});
 
 	it('falls back to the suggested name when the shell hands over a blank one', async () => {
-		arrangeAdoption([
-			{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' },
-		]);
+		arrangeAdoption([{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' }]);
 
 		const adapter = useDevicesWizard();
 
@@ -994,9 +1102,7 @@ describe('useDevicesWizard', () => {
 	// The backend decides this, but the wizard still has to show it: a device the
 	// connector had already registered comes back as an update, not a failure.
 	it('reports back whatever outcome the backend returned for each device', async () => {
-		arrangeAdoption([
-			{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'updated', error: null, device_id: 'dev-1' },
-		]);
+		arrangeAdoption([{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'updated', error: null, device_id: 'dev-1' }]);
 
 		const adapter = useDevicesWizard();
 
@@ -1008,9 +1114,7 @@ describe('useDevicesWizard', () => {
 	});
 
 	it('surfaces a per-device refusal without failing the rest', async () => {
-		arrangeAdoption([
-			{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'failed', error: 'Device is unreachable', device_id: null },
-		]);
+		arrangeAdoption([{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'failed', error: 'Device is unreachable', device_id: null }]);
 
 		const adapter = useDevicesWizard();
 
@@ -1050,9 +1154,7 @@ describe('useDevicesWizard', () => {
 			if (url.includes('/devices/adopt')) {
 				return Promise.resolve({
 					data: {
-						data: [
-							{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' },
-						],
+						data: [{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null, device_id: 'dev-1' }],
 					},
 					error: undefined,
 					response: { ok: true, status: 200 },

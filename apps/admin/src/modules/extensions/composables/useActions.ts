@@ -1,6 +1,7 @@
 import { type InjectionKey, type Ref, inject, provide, ref } from 'vue';
 
 import { useBackend } from '../../../common';
+import { EXTENSION_ACTION_TIMEOUT_MS } from '../extensions.constants';
 
 /**
  * Action parameter option (for select/multi_select).
@@ -105,10 +106,9 @@ export const useActions = (): IUseActions => {
 		isLoading.value = true;
 
 		try {
-			const { data: responseData } = await backend.client.GET(
-				'/modules/extensions/extensions/{type}/actions',
-				{ params: { path: { type: extensionType } } },
-			);
+			const { data: responseData } = await backend.client.GET('/modules/extensions/extensions/{type}/actions', {
+				params: { path: { type: extensionType } },
+			});
 
 			// Discard stale responses from earlier navigations
 			if (thisSequence !== fetchSequence) {
@@ -133,26 +133,20 @@ export const useActions = (): IUseActions => {
 		}
 	};
 
-	const executeAction = async (
-		extensionType: string,
-		actionId: string,
-		params?: Record<string, unknown>,
-	): Promise<IActionResult> => {
+	const executeAction = async (extensionType: string, actionId: string, params?: Record<string, unknown>): Promise<IActionResult> => {
 		const count = executingActions.value.get(actionId) ?? 0;
 		executingActions.value.set(actionId, count + 1);
 
 		try {
-			const { data: responseData, error } = await backend.client.POST(
-				'/modules/extensions/extensions/{type}/actions/{actionId}',
-				{
-					params: { path: { type: extensionType, actionId } },
-					body: {
-						data: {
-							params: params ?? {},
-						},
+			const { data: responseData, error } = await backend.client.POST('/modules/extensions/extensions/{type}/actions/{actionId}', {
+				params: { path: { type: extensionType, actionId } },
+				body: {
+					data: {
+						params: params ?? {},
 					},
 				},
-			);
+				requestTimeoutMs: EXTENSION_ACTION_TIMEOUT_MS,
+			});
 
 			if (responseData?.data) {
 				return responseData.data;
@@ -180,10 +174,9 @@ export const useActions = (): IUseActions => {
 
 	const fetchActionHistory = async (extensionType: string, actionId: string): Promise<IActionHistoryRecord[]> => {
 		try {
-			const { data: responseData } = await backend.client.GET(
-				'/modules/extensions/extensions/{type}/actions/{actionId}/history',
-				{ params: { path: { type: extensionType, actionId } } },
-			);
+			const { data: responseData } = await backend.client.GET('/modules/extensions/extensions/{type}/actions/{actionId}/history', {
+				params: { path: { type: extensionType, actionId } },
+			});
 
 			if (responseData?.data) {
 				return responseData.data as IActionHistoryRecord[];

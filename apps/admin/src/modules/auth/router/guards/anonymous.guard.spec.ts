@@ -51,6 +51,19 @@ describe('anonymousGuard', (): void => {
 		);
 	});
 
+	it('resumes a preserved destination inside the app but never an external one', (): void => {
+		(mockSessionStore.isSignedIn as Mock).mockReturnValue(true);
+		const route = (redirect: string): RouteRecordRaw =>
+			({
+				query: { redirect },
+				meta: { guards: ['anonymous'] },
+			}) as unknown as RouteRecordRaw;
+
+		expect(anonymousGuard(mockStoresManager, route('/devices/abc?tab=channels'))).toBe('/devices/abc?tab=channels');
+		expect(anonymousGuard(mockStoresManager, route('https://attacker.example/'))).toEqual({ name: AppRouteNames.ROOT });
+		expect(anonymousGuard(mockStoresManager, route('//attacker.example/'))).toEqual({ name: AppRouteNames.ROOT });
+	});
+
 	it('should allow navigation if user is signed in but route does not have an anonymous guard', (): void => {
 		(mockSessionStore.isSignedIn as Mock).mockReturnValue(true);
 

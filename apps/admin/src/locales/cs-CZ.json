@@ -17,7 +17,8 @@
 		},
 		"messages": {
 			"connectionRecoveryFailed": "Připojení se nepodařilo obnovit. Zobrazená data mohou být neaktuální.",
-			"notFound": "Stránka, kterou hledáte, neexistuje nebo byla přesunuta."
+			"notFound": "Stránka, kterou hledáte, neexistuje nebo byla přesunuta.",
+			"requestTimedOut": "Server neodpověděl včas. Zkuste to prosím znovu."
 		},
 		"subHeadings": {
 			"home": "Administrace displeje Smart Panel"

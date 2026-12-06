@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import type { IWizardBannerControl } from '../../../modules/devices';
 import {
 	DevicesHomeAssistantPluginDataWizardCandidateKind,
@@ -153,6 +154,7 @@ describe('useDevicesWizard', () => {
 		expect(backendClient.POST).toHaveBeenLastCalledWith(`/plugins/${DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX}/wizard/{id}/adopt`, {
 			params: { path: { id: 'session-1' } },
 			body: { data: { keys: ['device:ha-device-1'] } },
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 		expect(results).toEqual([
 			{

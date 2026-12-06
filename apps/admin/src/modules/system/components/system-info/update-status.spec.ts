@@ -1,9 +1,11 @@
 import { computed, ref } from 'vue';
 
-import { ElDialog } from 'element-plus';
+import { ElDialog, ElNotification } from 'element-plus';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
+
+import { ApiRequestTimeoutError } from '../../../../common';
 
 import UpdateStatus from './update-status.vue';
 
@@ -147,5 +149,20 @@ describe('UpdateStatus', () => {
 
 		expect(dialog.props('modelValue')).toBe(true);
 		expect(reload).not.toHaveBeenCalled();
+	});
+	it('tells an unconfirmed start apart from a failed one when the install request times out', async () => {
+		const warning = vi.spyOn(ElNotification, 'warning').mockImplementation(() => ({ close: vi.fn() }));
+		const failure = vi.spyOn(ElNotification, 'error').mockImplementation(() => ({ close: vi.fn() }));
+
+		installUpdate.mockRejectedValueOnce(new ApiRequestTimeoutError(60_000));
+
+		const buttons = wrapper.findAll('.el-dialog__footer button');
+
+		await buttons[buttons.length - 1]!.trigger('click');
+		await flushPromises();
+
+		expect(installUpdate).toHaveBeenCalledTimes(1);
+		expect(warning).toHaveBeenCalledWith('systemModule.messages.update.installUnconfirmed');
+		expect(failure).not.toHaveBeenCalled();
 	});
 });

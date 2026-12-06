@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { type Pinia, defineStore } from 'pinia';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, useBackend } from '../../../common';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, useBackend } from '../../../common';
 import type {
 	DevicesHomeKitPluginGetBridgeStatusOperation,
 	DevicesHomeKitPluginGetCandidatesOperation,
@@ -86,6 +86,7 @@ export const useHomeKitBridge = defineStore('devices_homekit_plugin-bridge', () 
 						device_ids: deviceIds,
 					},
 				},
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 
 			if (data) {

@@ -132,6 +132,8 @@
 			"updateFailed": "Aktualizácia zlyhala. Skontrolujte systémové logy pre detaily.",
 			"checkFailed": "Nepodarilo sa skontrolovať aktualizácie. Skúste to prosím neskôr.",
 			"installFailed": "Nepodarilo sa spustiť aktualizáciu. Skúste to prosím neskôr.",
+			"installUnconfirmed": "Server včas nepotvrdil spustenie aktualizácie. Stav aktualizácie sa sleduje, kým nebude známy výsledok.",
+			"installNotStarted": "Aktualizácia sa nespustila: server stále nehlási žiadnu prebiehajúcu aktualizáciu. Môžete ju spustiť znova.",
 			"channelNotChanged": "Kanál aktualizácií sa nepodarilo zmeniť. Skúste to prosím znovu neskôr."
 		},
 		"systemLogs": {

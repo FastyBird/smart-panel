@@ -57,3 +57,17 @@ export type LayoutType = Layout.DEFAULT | Layout.PHONE;
 
 export const DEFAULT_PAGE = 1;
 export const DEFAULT_PAGE_SIZE = 10;
+
+/** Limit for a backup create or restore. The backend runs both inline. */
+export const BACKUP_REQUEST_TIMEOUT_MS = 600_000;
+
+/** Limit for an update check or install request. The check reaches the release server. */
+export const UPDATE_REQUEST_TIMEOUT_MS = 60_000;
+
+/**
+ * After an install request timed out, how long a status that stays idle on the old version still counts as a start on its way.
+ * Before it reports `downloading`, the backend's install handler only runs bounded release lookups (a 30 s GitHub budget, then
+ * 15 s per release request), so a start that happened is reported within about a minute of the client giving up at
+ * UPDATE_REQUEST_TIMEOUT_MS. Two minutes leave room for a slow backend; an idle status past them means the start did not happen.
+ */
+export const UPDATE_UNCONFIRMED_START_WINDOW_MS = 120_000;

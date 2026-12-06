@@ -1,10 +1,18 @@
-import { ref, type Ref } from 'vue';
+import { type Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { getErrorReason, injectStoresManager, snakeToCamel, useBackend, useFlashMessage, useLogger } from '../../../common';
 import { PLUGINS_PREFIX } from '../../../app.constants';
+import {
+	DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+	getErrorReason,
+	injectStoresManager,
+	snakeToCamel,
+	useBackend,
+	useFlashMessage,
+	useLogger,
+} from '../../../common';
+import { type IDevice, devicesStoreKey } from '../../../modules/devices';
 import type { DevicesZigbee2mqttPluginAdoptDeviceOperation } from '../../../openapi.constants';
-import { devicesStoreKey, type IDevice } from '../../../modules/devices';
 import { DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX, DEVICES_ZIGBEE2MQTT_TYPE } from '../devices-zigbee2mqtt.constants';
 import { DevicesZigbee2mqttApiException, DevicesZigbee2mqttValidationException } from '../devices-zigbee2mqtt.exceptions';
 import type { IAdoptDeviceRequest } from '../schemas/mapping-preview.types';
@@ -43,6 +51,7 @@ export const useDeviceAdoption = (): IUseDeviceAdoption => {
 				response,
 			} = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX}/discovered-devices/adopt`, {
 				body: requestBody as never,
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 
 			if (typeof responseData !== 'undefined' && responseData.data) {

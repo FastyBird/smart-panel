@@ -105,7 +105,7 @@ describe('Tailscale status store', () => {
 		});
 		const store = useTailscaleStatusStore();
 		await store[action]();
-		expect(post).toHaveBeenCalledWith(`/plugins/remote-access-tailscale/${action}`, { signal: expect.any(AbortSignal) });
+		expect(post).toHaveBeenCalledWith(`/plugins/remote-access-tailscale/${action}`, { signal: expect.any(AbortSignal), requestTimeoutMs: 45_000 });
 		expect(store.data?.state).toBe(state);
 		expect(store.data?.control?.authentication).toBe('authenticated');
 		expect(store.semaphore.connecting).toBe(false);
@@ -296,6 +296,7 @@ describe('Tailscale status store', () => {
 			expect(post).toHaveBeenCalledWith('/plugins/remote-access-tailscale/login', {
 				body: { auth_key: 'tskey-auth-secret' },
 				signal: expect.any(AbortSignal),
+				requestTimeoutMs: 150_000,
 			});
 			expect(result.state).toBe('connected');
 			expect(JSON.stringify(store.$state)).not.toContain('tskey-auth-secret');
@@ -311,7 +312,11 @@ describe('Tailscale status store', () => {
 
 			await store.login();
 
-			expect(post).toHaveBeenCalledWith('/plugins/remote-access-tailscale/login', { body: {}, signal: expect.any(AbortSignal) });
+			expect(post).toHaveBeenCalledWith('/plugins/remote-access-tailscale/login', {
+				body: {},
+				signal: expect.any(AbortSignal),
+				requestTimeoutMs: 45_000,
+			});
 		});
 
 		it('merges the login result into an already-loaded status without touching endpoints/requirements', async () => {
@@ -344,7 +349,7 @@ describe('Tailscale status store', () => {
 
 			const status = await store.logout();
 
-			expect(post).toHaveBeenCalledWith('/plugins/remote-access-tailscale/logout', { signal: expect.any(AbortSignal) });
+			expect(post).toHaveBeenCalledWith('/plugins/remote-access-tailscale/logout', { signal: expect.any(AbortSignal), requestTimeoutMs: 45_000 });
 			expect(status.state).toBe('setup-required');
 			expect(store.data).toEqual(status);
 		});
@@ -355,7 +360,10 @@ describe('Tailscale status store', () => {
 
 			const status = await store.resetPreferences();
 
-			expect(post).toHaveBeenCalledWith('/plugins/remote-access-tailscale/reset-preferences', { signal: expect.any(AbortSignal) });
+			expect(post).toHaveBeenCalledWith('/plugins/remote-access-tailscale/reset-preferences', {
+				signal: expect.any(AbortSignal),
+				requestTimeoutMs: 45_000,
+			});
 			expect(status.state).toBe('connected');
 		});
 	});

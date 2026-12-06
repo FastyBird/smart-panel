@@ -132,6 +132,8 @@
 			"updateFailed": "Aktualizacja nie powiodła się. Sprawdź logi systemowe, aby uzyskać szczegóły.",
 			"checkFailed": "Nie udało się sprawdzić aktualizacji. Spróbuj ponownie później.",
 			"installFailed": "Nie udało się rozpocząć aktualizacji. Spróbuj ponownie później.",
+			"installUnconfirmed": "Serwer nie potwierdził na czas rozpoczęcia aktualizacji. Stan aktualizacji jest obserwowany, dopóki nie pojawi się wynik.",
+			"installNotStarted": "Aktualizacja nie została uruchomiona: serwer nadal nie zgłasza żadnej trwającej aktualizacji. Możesz uruchomić ją ponownie.",
 			"channelNotChanged": "Nie udało się zmienić kanału aktualizacji. Spróbuj ponownie później."
 		},
 		"systemLogs": {

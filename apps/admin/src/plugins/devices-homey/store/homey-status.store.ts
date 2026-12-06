@@ -9,7 +9,7 @@ import type {
 	DevicesHomeyPluginTestConnectionOperation,
 	DevicesHomeyPluginTestConnectionRequestSchema,
 } from '../../../openapi.constants';
-import { DEVICES_HOMEY_PLUGIN_PREFIX } from '../devices-homey.constants';
+import { DEVICES_HOMEY_PLUGIN_PREFIX, MAX_HOMEY_CONNECTION_TIMEOUT_MS } from '../devices-homey.constants';
 import { DevicesHomeyApiException } from '../devices-homey.exceptions';
 
 import { transformHomeyStatus, transformHomeyTestConnection } from './homey.transformers';
@@ -48,6 +48,7 @@ export const useHomeyStatus = defineStore('devices_homey_plugin-status', () => {
 		try {
 			const { data, error, response } = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_HOMEY_PLUGIN_PREFIX}/test-connection`, {
 				body: payload,
+				requestTimeoutMs: MAX_HOMEY_CONNECTION_TIMEOUT_MS + 15_000,
 			});
 
 			if (data) {

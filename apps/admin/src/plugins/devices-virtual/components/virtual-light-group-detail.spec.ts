@@ -140,6 +140,7 @@ describe('light group actual state and command detail', () => {
 		expect(wrapper.text()).toContain('devicesVirtualPlugin.lightGroup.commandUncertain');
 		expect(mocks.POST).toHaveBeenCalledTimes(1);
 		expect(mocks.POST.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+		expect(mocks.POST.mock.calls[0][1].requestTimeoutMs).toBe(35_000);
 		wrapper.unmount();
 		expect(mocks.off).toHaveBeenCalledWith('event', expect.any(Function));
 	});

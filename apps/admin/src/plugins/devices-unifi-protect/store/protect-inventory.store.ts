@@ -80,7 +80,14 @@ export const useProtectInventory = defineStore('devices_unifi_protect_plugin-inv
 
 		try {
 			const devices = await withDeadline(PROTECT_INVENTORY_DEADLINE_MS, 'UniFi Protect did not answer in time.', signal, async (requestSignal) => {
-				const { data: responseData, error, response } = await backend.client.GET(`${BASE}/devices`, { signal: requestSignal });
+				const {
+					data: responseData,
+					error,
+					response,
+				} = await backend.client.GET(`${BASE}/devices`, {
+					signal: requestSignal,
+					requestTimeoutMs: PROTECT_INVENTORY_DEADLINE_MS,
+				});
 
 				if (!responseData) {
 					throw new ProtectApiException(
@@ -114,6 +121,7 @@ export const useProtectInventory = defineStore('devices_unifi_protect_plugin-inv
 				} = await backend.client.POST(`${BASE}/mapping-preview`, {
 					body: { data: { device_id: device.id, model_key: device.modelKey } },
 					signal: requestSignal,
+					requestTimeoutMs: PROTECT_PREVIEW_DEADLINE_MS,
 				});
 
 				if (!responseData) {
@@ -160,6 +168,7 @@ export const useProtectInventory = defineStore('devices_unifi_protect_plugin-inv
 						} = await backend.client.POST(`${BASE}/adopt/batch`, {
 							body: { data: { devices: chunk.map(toRequestDevice) } },
 							signal: requestSignal,
+							requestTimeoutMs: PROTECT_ADOPT_DEADLINE_PER_DEVICE_MS * chunk.length,
 						});
 
 						if (!responseData) {

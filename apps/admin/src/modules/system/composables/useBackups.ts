@@ -1,11 +1,11 @@
 import { type Ref, ref } from 'vue';
 import { useCookies } from 'vue3-cookies';
 
+import { MODULES_PREFIX } from '../../../app.constants';
 import { useBackend } from '../../../common';
 import type { components } from '../../../openapi';
-import { MODULES_PREFIX } from '../../../app.constants';
 import { ACCESS_TOKEN_COOKIE_NAME } from '../../auth/auth.constants';
-import { SYSTEM_MODULE_PREFIX } from '../system.constants';
+import { BACKUP_REQUEST_TIMEOUT_MS, SYSTEM_MODULE_PREFIX } from '../system.constants';
 
 // Detect Home Assistant ingress prefix so direct fetch() calls resolve behind
 // a path-prefixed reverse proxy
@@ -70,7 +70,10 @@ export const useBackups = (): IUseBackups => {
 		try {
 			const body = name ? { data: { name } } : undefined;
 
-			const { data: responseData, error } = await backend.client.POST('/modules/system/backups', { body });
+			const { data: responseData, error } = await backend.client.POST('/modules/system/backups', {
+				body,
+				requestTimeoutMs: BACKUP_REQUEST_TIMEOUT_MS,
+			});
 
 			if (error || !responseData?.data) {
 				return null;
@@ -114,6 +117,7 @@ export const useBackups = (): IUseBackups => {
 			// silently reporting success on 4xx/5xx responses
 			const { error } = await backend.client.POST('/modules/system/backups/{id}/restore', {
 				params: { path: { id } },
+				requestTimeoutMs: BACKUP_REQUEST_TIMEOUT_MS,
 			});
 
 			if (error) {

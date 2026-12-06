@@ -7,6 +7,8 @@ export function explainProbeError(error: { kind: string; exceptionCode: number |
 			return `${PREFIX}connection`;
 		case 'timeout':
 			return `${PREFIX}timeout`;
+		case 'request_timeout':
+			return 'application.messages.requestTimedOut';
 		case 'busy':
 			return `${PREFIX}busy`;
 		case 'rate_limited':

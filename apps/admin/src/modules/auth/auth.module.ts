@@ -1,5 +1,5 @@
 import { type App, computed, ref, watch } from 'vue';
-import type { RouteLocation, RouteRecordRaw } from 'vue-router';
+import type { RouteLocationRaw, RouteRecordRaw } from 'vue-router';
 
 import { defaultsDeep } from 'lodash';
 
@@ -82,8 +82,14 @@ export default {
 		});
 
 		// Register router guards
-		options.router.beforeEach(async (): Promise<boolean | RouteLocation | undefined> => {
-			return await sessionGuard(storesManager, logger);
+		options.router.beforeEach(async (to, from): Promise<boolean | RouteLocationRaw | undefined> => {
+			return await sessionGuard(storesManager, logger, {
+				to,
+				from,
+				onTimeout: (): void => {
+					flashMessage.error(i18n.global.t('application.messages.requestTimedOut'));
+				},
+			});
 		});
 		options.router.beforeEach((): boolean | { name: string } | undefined => {
 			return profileGuard(storesManager);

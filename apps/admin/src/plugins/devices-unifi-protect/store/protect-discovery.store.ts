@@ -266,7 +266,10 @@ export const useProtectDiscovery = defineStore('devices_unifi_protect_plugin-dis
 		const deadline = startProtectDeadline(PROTECT_DISCOVERY_SCAN_DEADLINE_MS);
 
 		try {
-			const { data, error, response } = await backend.client.POST(`${BASE}/scan`, { signal: deadline.signal });
+			const { data, error, response } = await backend.client.POST(`${BASE}/scan`, {
+				signal: deadline.signal,
+				requestTimeoutMs: PROTECT_DISCOVERY_SCAN_DEADLINE_MS,
+			});
 
 			if (data) {
 				return transformProtectDiscovery(data.data);

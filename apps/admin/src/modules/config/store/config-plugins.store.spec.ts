@@ -4,6 +4,9 @@ import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import type { IPlugin } from '../../../common';
+import { createBackendClient } from '../../../common/services/backend';
+import { createSessionMiddleware } from '../../auth/auth.middleware';
+import type { SessionStore } from '../../auth/store/session.store.types';
 import { CONFIG_MODULE_NAME, CONFIG_MODULE_PLUGIN_TYPE, CONFIG_PLUGIN_READ_TIMEOUT_MS } from '../config.constants';
 import { ConfigApiException, ConfigValidationException } from '../config.exceptions';
 import type { IPluginsComponents, IPluginsSchemas } from '../config.types';
@@ -257,6 +260,48 @@ describe('ConfigPlugin Store', () => {
 			expect(((await forcedGet) as ICustomPluginConfig).mockValue).toBe('forced value');
 			expect(backendClient.GET).toHaveBeenCalledTimes(2);
 		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('ends a plugin config read stuck behind a hung session refresh at its own timeout', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		try {
+			const isExpired = vi.fn(() => true);
+			const session = {
+				tokenPair: { accessToken: 'test-token' },
+				isExpired,
+				refresh: vi.fn(() => new Promise<boolean>(() => undefined)),
+				clear: vi.fn(),
+			} as unknown as SessionStore;
+			const transport = vi.fn(async (request: Request) => {
+				request.signal.throwIfAborted();
+				return Response.json({ data: mockPluginRes });
+			});
+			const client = createBackendClient({ baseUrl: 'http://backend.test', fetch: transport });
+			client.use(createSessionMiddleware(session));
+			(backendClient.GET as Mock).mockImplementation(client.GET as never);
+
+			const hungOutcome = store.get({ type: 'custom-plugin' }).catch((error: unknown) => error);
+			const forcedGet = store.get({ type: 'custom-plugin', force: true });
+
+			// The hung read is already waiting on the refresh; the forced one has not gone out yet.
+			await vi.advanceTimersByTimeAsync(0);
+			expect(session.refresh).toHaveBeenCalledTimes(1);
+			isExpired.mockReturnValue(false);
+
+			await vi.advanceTimersByTimeAsync(CONFIG_PLUGIN_READ_TIMEOUT_MS);
+
+			const hungError = await hungOutcome;
+
+			expect(hungError).toBeInstanceOf(ConfigApiException);
+			expect((hungError as ConfigApiException).message).toBe('Plugin config read timed out.');
+
+			await forcedGet;
+			expect(transport).toHaveBeenCalledTimes(1);
+		} finally {
+			(backendClient.GET as Mock).mockReset();
 			vi.useRealTimers();
 		}
 	});

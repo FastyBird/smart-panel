@@ -11,11 +11,7 @@ import type {
 import { ExtensionKind } from '../extensions.constants';
 import { ExtensionsApiException, ExtensionsValidationException } from '../extensions.exceptions';
 
-import {
-	ExtensionsBulkResultSchema,
-	ExtensionSchema,
-	ExtensionsUpdateActionPayloadSchema,
-} from './extensions.store.schemas';
+import { ExtensionSchema, ExtensionsBulkResultSchema, ExtensionsUpdateActionPayloadSchema } from './extensions.store.schemas';
 import type {
 	ExtensionsStoreSetup,
 	IExtension,
@@ -27,6 +23,7 @@ import type {
 	IExtensionsStateSemaphore,
 	IExtensionsStoreActions,
 	IExtensionsStoreState,
+	IExtensionsUpdateActionOptions,
 	IExtensionsUpdateActionPayload,
 } from './extensions.store.types';
 import { transformExtensionResponse, transformExtensionUpdateRequest } from './extensions.transformers';
@@ -208,7 +205,7 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 			}
 		};
 
-		const update = async (payload: IExtensionsUpdateActionPayload): Promise<IExtension> => {
+		const update = async (payload: IExtensionsUpdateActionPayload, options?: IExtensionsUpdateActionOptions): Promise<IExtension> => {
 			const parsedPayload = ExtensionsUpdateActionPayloadSchema.safeParse(payload);
 
 			if (!parsedPayload.success) {
@@ -237,6 +234,7 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 					body: {
 						data: transformExtensionUpdateRequest(parsedPayload.data.data),
 					},
+					signal: options?.signal,
 				});
 
 				if (typeof responseData !== 'undefined') {
@@ -280,10 +278,9 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 			semaphore.value.updating.push(...types);
 
 			try {
-				const { data: responseBody, error } = await backend.client.POST(
-					'/modules/extensions/extensions/bulk-update',
-					{ body: { data: { types, enabled: payload.enabled } } }
-				);
+				const { data: responseBody, error } = await backend.client.POST('/modules/extensions/extensions/bulk-update', {
+					body: { data: { types, enabled: payload.enabled } },
+				});
 
 				if (typeof error !== 'undefined' || typeof responseBody === 'undefined') {
 					throw new ExtensionsApiException('Received unexpected response.');
