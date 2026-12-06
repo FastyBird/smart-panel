@@ -22,11 +22,13 @@ export class ApiRequestTimeoutError extends Error {
 export const isApiRequestTimeout = (error: unknown): error is ApiRequestTimeoutError =>
 	error instanceof ApiRequestTimeoutError || (error instanceof Error && error.name === 'ApiRequestTimeoutError');
 
-/**
- * Combines signals without AbortSignal.any (Chrome 116, Firefox 124, Safari 17.4). The result aborts with the reason of the
- * first input that aborts, and the listeners are removed from every input once it has.
- */
-export const combineAbortSignals = (...signals: AbortSignal[]): AbortSignal => {
+interface ICombinedAbortSignal {
+	signal: AbortSignal;
+	/** Removes the listeners from every input without aborting the combined signal. */
+	dispose: () => void;
+}
+
+const combine = (signals: AbortSignal[]): ICombinedAbortSignal => {
 	const controller = new AbortController();
 
 	const aborted = signals.find((signal) => signal.aborted);
@@ -34,20 +36,22 @@ export const combineAbortSignals = (...signals: AbortSignal[]): AbortSignal => {
 	if (aborted) {
 		controller.abort(aborted.reason);
 
-		return controller.signal;
+		return { signal: controller.signal, dispose: (): void => undefined };
 	}
 
 	const listeners: Array<[AbortSignal, () => void]> = [];
 
-	const cleanup = (): void => {
+	const dispose = (): void => {
 		for (const [signal, listener] of listeners) {
 			signal.removeEventListener('abort', listener);
 		}
+
+		listeners.length = 0;
 	};
 
 	for (const signal of signals) {
 		const listener = (): void => {
-			cleanup();
+			dispose();
 			controller.abort(signal.reason);
 		};
 
@@ -55,8 +59,14 @@ export const combineAbortSignals = (...signals: AbortSignal[]): AbortSignal => {
 		listeners.push([signal, listener]);
 	}
 
-	return controller.signal;
+	return { signal: controller.signal, dispose };
 };
+
+/**
+ * Combines signals without AbortSignal.any (Chrome 116, Firefox 124, Safari 17.4). The result aborts with the reason of the
+ * first input that aborts, and the listeners are removed from every input once it has.
+ */
+export const combineAbortSignals = (...signals: AbortSignal[]): AbortSignal => combine(signals).signal;
 
 const resolveTimeoutMs = (requested: unknown, defaultTimeoutMs: number): number =>
 	typeof requested === 'number' && Number.isFinite(requested) && requested > 0 && requested <= API_REQUEST_TIMEOUT_MAX_MS
@@ -64,20 +74,97 @@ const resolveTimeoutMs = (requested: unknown, defaultTimeoutMs: number): number 
 		: defaultTimeoutMs;
 
 /**
- * Bounds every request. The timer is not cleared on a response: the body is read after onResponse, so a stalled body stays
- * bounded too, and aborting a finished request is a no-op.
+ * Passes the body through unchanged and calls `release` once it has been read to the end, has failed or has been cancelled.
+ * A pull-based copy instead of a TransformStream, whose cancel hook older browsers do not call.
+ */
+const releaseWhenConsumed = (body: ReadableStream<Uint8Array>, release: () => void): ReadableStream<Uint8Array> => {
+	const reader = body.getReader();
+
+	return new ReadableStream<Uint8Array>({
+		async pull(controller): Promise<void> {
+			try {
+				const { done, value } = await reader.read();
+
+				if (done) {
+					release();
+					controller.close();
+
+					return;
+				}
+
+				controller.enqueue(value);
+			} catch (error) {
+				release();
+				controller.error(error);
+			}
+		},
+		async cancel(reason): Promise<void> {
+			release();
+
+			await reader.cancel(reason);
+		},
+	});
+};
+
+/**
+ * Bounds every request. The timer keeps running after the response headers arrive, so a stalled body stays bounded too; it
+ * is cleared, and the signal listeners removed, once the body has been read to the end or cancelled, the request has failed,
+ * or the caller has aborted it.
  *
  * The returned Request is a copy, so custom per-request keys such as `requestTimeoutMs` are not visible to middlewares
  * registered after this one; they must rely on `request.signal`.
  */
-export const createRequestTimeoutMiddleware = (defaultTimeoutMs: number = API_REQUEST_TIMEOUT_MS): Middleware => ({
-	onRequest({ request }) {
-		const timeoutMs = resolveTimeoutMs((request as Request & IRequestTimeoutOption).requestTimeoutMs, defaultTimeoutMs);
+export const createRequestTimeoutMiddleware = (defaultTimeoutMs: number = API_REQUEST_TIMEOUT_MS): Middleware => {
+	// Request id -> releases that request's timer and listeners
+	const pending = new Map<string, () => void>();
 
-		const controller = new AbortController();
+	return {
+		onRequest({ request, id }) {
+			const timeoutMs = resolveTimeoutMs((request as Request & IRequestTimeoutOption).requestTimeoutMs, defaultTimeoutMs);
 
-		setTimeout(() => controller.abort(new ApiRequestTimeoutError(timeoutMs)), timeoutMs);
+			const controller = new AbortController();
 
-		return new Request(request, { signal: combineAbortSignals(request.signal, controller.signal) });
-	},
-});
+			const combined = combine([request.signal, controller.signal]);
+
+			const releaseRequest = (): void => {
+				clearTimeout(timer);
+				combined.dispose();
+				combined.signal.removeEventListener('abort', releaseRequest);
+				pending.delete(id);
+			};
+
+			const timer = setTimeout(() => controller.abort(new ApiRequestTimeoutError(timeoutMs)), timeoutMs);
+
+			// Timed out or cancelled by the caller: nothing is left to bound
+			combined.signal.addEventListener('abort', releaseRequest, { once: true });
+
+			pending.set(id, releaseRequest);
+
+			return new Request(request, { signal: combined.signal });
+		},
+		onResponse({ response, id }) {
+			const releaseRequest = pending.get(id);
+
+			if (releaseRequest === undefined) {
+				return undefined;
+			}
+
+			if (response.body === null) {
+				releaseRequest();
+
+				return undefined;
+			}
+
+			return new Response(releaseWhenConsumed(response.body, releaseRequest), {
+				status: response.status,
+				statusText: response.statusText,
+				headers: response.headers,
+			});
+		},
+		onError({ id }) {
+			pending.get(id)?.();
+
+			return undefined;
+		},
+	};
+};

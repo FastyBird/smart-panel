@@ -179,6 +179,116 @@ describe('createRequestTimeoutMiddleware', () => {
 	});
 });
 
+describe('createRequestTimeoutMiddleware resource release', () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('clears the timer once a JSON body has been read', async () => {
+		const client = buildClient(async () => Response.json({ data: [] }));
+
+		const result = await client.GET('/modules/system/backups');
+
+		expect(result.data).toEqual({ data: [] });
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('removes its listener from the incoming request signal once the body has been read', async () => {
+		const middleware = createRequestTimeoutMiddleware();
+		const request = new Request('http://backend.test/modules/system/backups');
+		const removeListener = vi.spyOn(request.signal, 'removeEventListener');
+		const middlewareArgs = { schemaPath: '/modules/system/backups', params: {}, options: {} as never, id: 'req-1' };
+
+		const bounded = (await middleware.onRequest?.({ ...middlewareArgs, request })) as Request;
+		const response = (await middleware.onResponse?.({ ...middlewareArgs, request: bounded, response: Response.json({ ok: true }) })) as Response;
+
+		expect(removeListener).not.toHaveBeenCalled();
+
+		expect(await response.json()).toEqual({ ok: true });
+		expect(removeListener).toHaveBeenCalledWith('abort', expect.any(Function));
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('clears the timer for a 204 response without a body', async () => {
+		const client = buildClient(async () => new Response(null, { status: 204 }));
+
+		const result = await client.DELETE('/modules/system/backups/{id}', { params: { path: { id: 'a' } } });
+
+		expect(result.response.status).toBe(204);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('clears the timer once an error body has been read and keeps status and headers', async () => {
+		const client = buildClient(async () =>
+			Response.json({ message: 'nope' }, { status: 422, statusText: 'Unprocessable', headers: { 'X-Test': 'kept' } })
+		);
+
+		const result = await client.GET('/modules/system/backups');
+
+		expect(result.error).toEqual({ message: 'nope' });
+		expect(result.response.status).toBe(422);
+		expect(result.response.statusText).toBe('Unprocessable');
+		expect(result.response.headers.get('X-Test')).toBe('kept');
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('passes a blob body through unchanged and clears the timer', async () => {
+		const bytes = new Uint8Array([1, 2, 3, 250]);
+		const client = buildClient(async () => new Response(bytes, { status: 200, headers: { 'Content-Type': 'application/octet-stream' } }));
+
+		const result = await client.GET('/modules/system/backups', { parseAs: 'arrayBuffer' });
+
+		expect(new Uint8Array(result.data as unknown as ArrayBuffer)).toEqual(bytes);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('keeps the timer while the body is unread and clears it when the body is cancelled', async () => {
+		const client = buildClient(async () => new Response(new ReadableStream({ pull: () => new Promise(() => undefined) }), { status: 200 }));
+
+		const result = await client.GET('/modules/system/backups', { parseAs: 'stream' });
+
+		expect(vi.getTimerCount()).toBe(1);
+
+		await (result.data as unknown as ReadableStream).cancel();
+
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('clears the timer when the transport fails', async () => {
+		const client = buildClient(async () => {
+			throw new TypeError('network down');
+		});
+
+		const state = track(client.GET('/modules/system/backups'));
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(state.error).toBeInstanceOf(TypeError);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('clears the timer when the caller aborts', async () => {
+		const client = buildClient(hangingTransport());
+		const caller = new AbortController();
+
+		const state = track(client.GET('/modules/system/backups', { signal: caller.signal }));
+
+		await vi.advanceTimersByTimeAsync(0);
+		expect(vi.getTimerCount()).toBe(1);
+
+		caller.abort(new Error('gave up'));
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(state.settled).toBe(true);
+		expect(isApiRequestTimeout(state.error)).toBe(false);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+});
+
 describe('combineAbortSignals', () => {
 	it('aborts with the reason of the first input that aborts', () => {
 		const first = new AbortController();
