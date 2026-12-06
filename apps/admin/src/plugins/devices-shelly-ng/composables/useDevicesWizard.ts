@@ -6,7 +6,14 @@ import { orderBy } from 'natural-orderby';
 import { useNow } from '@vueuse/core';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, injectStoresManager, useBackend, useFlashMessage } from '../../../common';
+import {
+	DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+	getErrorReason,
+	injectStoresManager,
+	isApiRequestTimeout,
+	useBackend,
+	useFlashMessage,
+} from '../../../common';
 import {
 	FormResult,
 	type FormResultType,
@@ -371,24 +378,37 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 
 		formResult.value = FormResult.WORKING;
 
-		const {
-			data: responseData,
-			error,
-			response,
-		} = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_SHELLY_NG_PLUGIN_PREFIX}/devices/discovery/{id}/manual`, {
-			params: {
-				path: {
-					id: session.value.id,
+		let added;
+
+		try {
+			added = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_SHELLY_NG_PLUGIN_PREFIX}/devices/discovery/{id}/manual`, {
+				params: {
+					path: {
+						id: session.value.id,
+					},
 				},
-			},
-			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
-			body: {
-				data: transformDeviceInfoRequest({
-					hostname,
-					password,
-				}),
-			},
-		});
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+				body: {
+					data: transformDeviceInfoRequest({
+						hostname,
+						password,
+					}),
+				},
+			});
+		} catch (transportError: unknown) {
+			// `openapi-fetch` rethrows a transport failure, the client's request timeout included, instead of returning
+			// `{ error, response }`. Release the form so the user can try again
+			const errorReason = isApiRequestTimeout(transportError)
+				? t('application.messages.requestTimedOut')
+				: t('devicesShellyNgPlugin.messages.wizard.manualNotAdded');
+
+			formResult.value = FormResult.ERROR;
+			flashMessage.error(errorReason);
+
+			throw new DevicesShellyNgApiException(errorReason, null, transportError instanceof Error ? transportError : null);
+		}
+
+		const { data: responseData, error, response } = added;
 
 		if (typeof responseData !== 'undefined') {
 			passwordByHostname[hostname] = password;

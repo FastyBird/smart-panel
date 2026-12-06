@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
+import { ApiRequestTimeoutError, DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import type { IWizardActionControl, IWizardFormControl, IWizardProgressControl } from '../../../modules/devices';
 import { DevicesModuleDeviceCategory } from '../../../openapi.constants';
 import { DEVICES_SHELLY_NG_PLUGIN_PREFIX } from '../devices-shelly-ng.constants';
@@ -330,6 +330,30 @@ describe('useDevicesWizard', () => {
 			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 		expect(adapter.rows.value).toHaveLength(1);
+	});
+
+	it.each([
+		['the request timed out', new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS), 'application.messages.requestTimedOut'],
+		['the transport failed', new TypeError('network down'), 'devicesShellyNgPlugin.messages.wizard.manualNotAdded'],
+	])('releases the manual form when %s, so the user can retry', async (_name, failure, message) => {
+		backendClient.POST.mockResolvedValueOnce({
+			data: { data: emptySession },
+			response: { status: 200 },
+		}).mockRejectedValueOnce(failure);
+
+		const adapter = useDevicesWizard();
+
+		await adapter.start();
+
+		await expect(
+			findControl<IWizardFormControl>(adapter.controls.value, 'manual').handler({ hostname: '192.168.1.10', password: 'secret' })
+		).rejects.toThrow();
+
+		expect(adapter.busy.value).toBe(false);
+		expect(findControl<IWizardFormControl>(adapter.controls.value, 'manual').loading).toBe(false);
+		expect(findControl<IWizardFormControl>(adapter.controls.value, 'manual').submitDisabled).toBe(false);
+		expect(flashMessage.error).toHaveBeenCalledWith(message);
+		expect(flashMessage.error).not.toHaveBeenCalledWith('network down');
 	});
 
 	it('trims the manual hostname and treats a blank password as absent', async () => {
