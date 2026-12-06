@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:fastybird_smart_panel/modules/buddy/constants.dart';
 import 'package:fastybird_smart_panel/modules/buddy/models/conversation.dart';
@@ -27,6 +28,9 @@ enum BuddyErrorType {
 /// WebSocket events for real-time updates.
 class BuddyRepository extends ChangeNotifier {
 	final Dio _dio;
+
+	/// Creates the idempotency key for one sendMessage call.
+	final String Function() _idempotencyKeyFactory;
 
 	/// Callback invoked when a new suggestion arrives via WebSocket.
 	/// Used by the notification service to show toast notifications.
@@ -69,7 +73,9 @@ class BuddyRepository extends ChangeNotifier {
 
 	BuddyRepository({
 		required Dio dio,
-	}) : _dio = dio;
+		String Function()? idempotencyKeyFactory,
+	}) : _dio = dio,
+		_idempotencyKeyFactory = idempotencyKeyFactory ?? (() => const Uuid().v4());
 
 	/// Get the current Bearer token from Dio's default headers.
 	///
@@ -286,12 +292,11 @@ class BuddyRepository extends ChangeNotifier {
 		notifyListeners();
 
 		try {
-			final response = await _dio.post(
-				'${BuddyModuleConstants.conversationsPath}/$conversationId/messages',
-				data: {
-					'data': {'content': content},
-				},
-			);
+			// One key per message: a resend of the same request (by the retry
+			// interceptor or the 409 wait below) carries the same key, so the
+			// backend never runs the message twice.
+			final idempotencyKey = _idempotencyKeyFactory();
+			final response = await _postMessage(conversationId, content, idempotencyKey);
 
 			if ((response.statusCode == 200 || response.statusCode == 201) &&
 				response.data != null) {
@@ -363,6 +368,49 @@ class BuddyRepository extends ChangeNotifier {
 		}
 
 		return null;
+	}
+
+	/// Posts a message and, while the backend answers 409 (the first send with
+	/// this key is still running), waits [BuddyModuleConstants.replyPollInterval]
+	/// and posts again with the same key, up to
+	/// [BuddyModuleConstants.replySettleDeadline]. The deadline surfaces as a
+	/// receive timeout, which maps to [BuddyErrorType.requestTimeout].
+	///
+	/// The wait is measured by summing the poll intervals, so it does not
+	/// depend on a wall clock.
+	Future<Response<dynamic>> _postMessage(
+		String conversationId,
+		String content,
+		String idempotencyKey,
+	) async {
+		Duration waited = Duration.zero;
+
+		while (true) {
+			try {
+				return await _dio.post(
+					'${BuddyModuleConstants.conversationsPath}/$conversationId/messages',
+					data: {
+						'data': {'content': content, 'idempotency_key': idempotencyKey},
+					},
+				);
+			} on DioException catch (e) {
+				if (e.response?.statusCode != 409) {
+					rethrow;
+				}
+
+				if (waited >= BuddyModuleConstants.replySettleDeadline) {
+					throw DioException(
+						requestOptions: e.requestOptions,
+						response: e.response,
+						type: DioExceptionType.receiveTimeout,
+						error: e.error,
+					);
+				}
+
+				await Future.delayed(BuddyModuleConstants.replyPollInterval);
+				waited += BuddyModuleConstants.replyPollInterval;
+			}
+		}
 	}
 
 	/// Send an audio message — uploads audio, backend transcribes and responds.
