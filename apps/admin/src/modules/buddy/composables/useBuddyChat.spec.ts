@@ -543,6 +543,134 @@ describe('useBuddyChat', () => {
 			expect(mocks.POST).toHaveBeenCalledTimes(1);
 		});
 
+		it('keeps the sending state to the conversation that sends, so another conversation can send on its own', async () => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValue(busy);
+
+			const sendingA = chat.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(chat.isSending.value).toBe(true);
+			expect(chat.isAwaitingReply.value).toBe(true);
+
+			mocks.GET.mockResolvedValueOnce({ data: { data: [] }, error: undefined, response: { status: 200 } });
+
+			await chat.selectConversation('c-2');
+
+			expect(chat.isSending.value).toBe(false);
+			expect(chat.isAwaitingReply.value).toBe(false);
+
+			mocks.POST.mockResolvedValue(ok);
+			mocks.GET.mockResolvedValue({ data: { data: [message('m-5', 'c-2')] }, error: undefined, response: { status: 200 } });
+
+			await chat.sendMessage('Hi there');
+
+			const keyB = (mocks.POST.mock.calls.at(-1)![1] as { body: { data: { idempotency_key: string } } }).body.data.idempotency_key;
+
+			expect(keyB).not.toBe(keyOf(0));
+			expect(chat.isSending.value).toBe(false);
+
+			// Back in the first conversation its send is still running, with its own message shown
+			mocks.GET.mockResolvedValueOnce({ data: { data: [message('m-1', 'c-1')] }, error: undefined, response: { status: 200 } });
+
+			await chat.selectConversation('c-1');
+
+			expect(chat.isSending.value).toBe(true);
+			expect(chat.isAwaitingReply.value).toBe(true);
+			expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', expect.stringMatching(/^pending_/)]);
+
+			// A second send in the same conversation is refused
+			const postsBefore = mocks.POST.mock.calls.length;
+
+			await chat.sendMessage('Again');
+
+			expect(mocks.POST).toHaveBeenCalledTimes(postsBefore);
+
+			mocks.POST.mockResolvedValue(ok);
+			mocks.GET.mockResolvedValue(list('m-1', 'm-2', 'm-3'));
+
+			await vi.advanceTimersByTimeAsync(BUDDY_REPLY_POLL_INTERVAL_MS);
+			await sendingA;
+
+			expect(chat.isSending.value).toBe(false);
+			expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', 'm-3']);
+		});
+
+		it('stops every loop and clears every timer when unmounted with two sends in flight', async () => {
+			let chat!: IUseBuddyChat;
+
+			mocks.GET.mockResolvedValue({ data: { data: [] }, error: undefined, response: { status: 200 } });
+
+			const wrapper = mount(
+				defineComponent({
+					setup() {
+						chat = useBuddyChat();
+
+						return () => null;
+					},
+				})
+			);
+
+			mocks.POST.mockResolvedValue(busy);
+
+			await chat.selectConversation('c-1');
+
+			const first = chat.sendMessage('One');
+
+			await vi.advanceTimersByTimeAsync(0);
+			await chat.selectConversation('c-2');
+
+			const second = chat.sendMessage('Two');
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(mocks.POST).toHaveBeenCalledTimes(2);
+
+			wrapper.unmount();
+
+			await vi.advanceTimersByTimeAsync(60_000);
+			await Promise.all([first, second]);
+
+			expect(mocks.POST).toHaveBeenCalledTimes(2);
+			expect(vi.getTimerCount()).toBe(0);
+		});
+
+		it('does not flash an error for a send that fails after the chat is unmounted', async () => {
+			let chat!: IUseBuddyChat;
+
+			mocks.GET.mockResolvedValueOnce(list('m-1'));
+
+			const wrapper = mount(
+				defineComponent({
+					setup() {
+						chat = useBuddyChat();
+
+						return () => null;
+					},
+				})
+			);
+
+			await chat.selectConversation('c-1');
+
+			const post = deferred<unknown>();
+
+			mocks.POST.mockReturnValueOnce(post.promise);
+
+			const sending = chat.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			wrapper.unmount();
+
+			post.resolve(Promise.reject(new TypeError('network down')));
+
+			await sending;
+
+			expect(mocks.flashError).not.toHaveBeenCalled();
+		});
+
 		it('does not write the messages of a conversation that is no longer open when its send settles', async () => {
 			const chat = await open();
 

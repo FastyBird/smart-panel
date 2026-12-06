@@ -27,7 +27,7 @@
 			"loadMessages": "Failed to load messages",
 			"providerUnavailable": "The AI provider is temporarily unavailable. Please try again later.",
 			"sendMessage": "Failed to send message",
-			"replyTimedOut": "The assistant did not answer in time. The conversation now shows what was saved. Sending the same message again will not repeat it.",
+			"replyTimedOut": "The assistant did not answer in time. The conversation now shows what was saved. Sending the same message again from this page within an hour will not repeat it.",
 			"deleteConversation": "Failed to delete conversation",
 			"audioPlayback": "Failed to play audio",
 			"loadPersonality": "Failed to load personality",

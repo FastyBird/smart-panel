@@ -27,7 +27,7 @@
 			"loadMessages": "Nachrichten konnten nicht geladen werden",
 			"providerUnavailable": "Der KI-Anbieter ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut.",
 			"sendMessage": "Nachricht konnte nicht gesendet werden",
-			"replyTimedOut": "Der Assistent hat nicht rechtzeitig geantwortet. Die Unterhaltung zeigt jetzt, was gespeichert wurde. Wenn Sie dieselbe Nachricht erneut senden, wird sie nicht wiederholt.",
+			"replyTimedOut": "Der Assistent hat nicht rechtzeitig geantwortet. Die Unterhaltung zeigt jetzt, was gespeichert wurde. Wenn Sie dieselbe Nachricht innerhalb einer Stunde erneut von dieser Seite senden, wird sie nicht wiederholt.",
 			"deleteConversation": "Konversation konnte nicht gelöscht werden",
 			"audioPlayback": "Audiowiedergabe fehlgeschlagen",
 			"loadPersonality": "Persönlichkeit konnte nicht geladen werden",

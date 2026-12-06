@@ -35,9 +35,10 @@ export interface IUseBuddyChat {
 	providerFetchFailed: Ref<boolean>;
 	/** Unsent messages by conversation, kept while the chat's layout changes or another conversation is open */
 	drafts: Ref<Record<string, string>>;
-	isSending: Ref<boolean>;
-	/** True from the first "still running" answer or reply timeout until the send settles */
-	isAwaitingReply: Ref<boolean>;
+	/** A send of the open conversation is running; other conversations send independently */
+	isSending: ComputedRef<boolean>;
+	/** True from the first "still running" answer or reply timeout until the send of the open conversation settles */
+	isAwaitingReply: ComputedRef<boolean>;
 	isProviderNotConfigured: ComputedRef<boolean>;
 	providerStatuses: Ref<IProviderStatus[]>;
 	selectedProviderStatus: ComputedRef<IProviderStatus | undefined>;
@@ -75,14 +76,19 @@ export const useBuddyChat = (): IUseBuddyChat => {
 	const messagesFailedFor = ref<string | null>(null);
 	const conversationsFetchFailed = ref<boolean>(false);
 	const drafts = ref<Record<string, string>>({});
-	const isSending = ref<boolean>(false);
-	const isAwaitingReply = ref<boolean>(false);
+	// Sends in flight by conversation id: every conversation sends, waits and settles on its own
+	const sendStates = ref<Record<string, 'sending' | 'awaiting'>>({});
+	// The optimistic user message of each send in flight, shown again when its conversation is reopened
+	const pendingMessages = ref<Record<string, IMessage>>({});
+
+	const isSending = computed<boolean>(() => activeConversationId.value !== null && sendStates.value[activeConversationId.value] !== undefined);
+	const isAwaitingReply = computed<boolean>(() => activeConversationId.value !== null && sendStates.value[activeConversationId.value] === 'awaiting');
 
 	// A send that did not settle keeps its key, so sending the same text again asks for the same reply
 	const unsettledSends = new Map<string, { content: string; key: string; at: number }>();
 	let disposed = false;
-	let waitTimer: ReturnType<typeof setTimeout> | null = null;
-	let waitDone: (() => void) | null = null;
+	// Every loop in flight owns one wait at a time; unmount ends all of them
+	const waits = new Set<{ timer: ReturnType<typeof setTimeout>; done: () => void }>();
 
 	const wait = (ms: number): Promise<void> =>
 		new Promise<void>((resolve) => {
@@ -92,12 +98,15 @@ export const useBuddyChat = (): IUseBuddyChat => {
 				return;
 			}
 
-			waitDone = resolve;
-			waitTimer = setTimeout(() => {
-				waitTimer = null;
-				waitDone = null;
-				resolve();
-			}, ms);
+			const entry = {
+				timer: setTimeout(() => {
+					waits.delete(entry);
+					resolve();
+				}, ms),
+				done: resolve,
+			};
+
+			waits.add(entry);
 		});
 
 	const selectedProviderStatus = computed<IProviderStatus | undefined>(() => {
@@ -239,6 +248,13 @@ export const useBuddyChat = (): IUseBuddyChat => {
 			if (activeConversationId.value === conversationId) {
 				messages.value = responseData.data as IMessage[];
 				messagesLoadedFor.value = conversationId;
+
+				// A send still in flight shows its message until the stored ones include it
+				const pending = pendingMessages.value[conversationId];
+
+				if (pending) {
+					messages.value.push(pending);
+				}
 			}
 		} catch (err: unknown) {
 			if (!quiet) {
@@ -272,11 +288,17 @@ export const useBuddyChat = (): IUseBuddyChat => {
 
 		activeConversationId.value = id;
 
+		const pending = pendingMessages.value[id];
+
+		if (pending && !messages.value.some((m) => m.id === pending.id)) {
+			messages.value.push(pending);
+		}
+
 		await fetchMessages(id);
 	};
 
 	const sendMessage = async (content: string): Promise<void> => {
-		if (!activeConversationId.value || !content.trim()) {
+		if (!activeConversationId.value || !content.trim() || sendStates.value[activeConversationId.value] !== undefined) {
 			return;
 		}
 
@@ -303,7 +325,15 @@ export const useBuddyChat = (): IUseBuddyChat => {
 		};
 
 		messages.value.push(userMessage);
-		isSending.value = true;
+		pendingMessages.value[conversationId] = userMessage;
+		sendStates.value[conversationId] = 'sending';
+
+		// The placeholder goes away from the open messages and from what a reopened conversation shows
+		const dropPending = (): void => {
+			delete pendingMessages.value[conversationId];
+
+			messages.value = messages.value.filter((m) => m.id !== pendingId);
+		};
 
 		await nextTick();
 
@@ -316,11 +346,13 @@ export const useBuddyChat = (): IUseBuddyChat => {
 				if (remaining <= 0) {
 					// The backend may still answer and store both messages. Show what it has stored instead of guessing, and
 					// keep sending blocked until that read settles
+					delete pendingMessages.value[conversationId];
+
 					if (activeConversationId.value === conversationId) {
 						await fetchMessagesQuiet(conversationId);
 					}
 
-					messages.value = messages.value.filter((m) => m.id !== pendingId);
+					dropPending();
 
 					flashMessage.error(t('buddyModule.messages.errors.replyTimedOut'));
 
@@ -349,7 +381,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 
 				if (result === undefined) {
 					// The reply did not arrive in time: ask for it again with the same key
-					isAwaitingReply.value = true;
+					sendStates.value[conversationId] = 'awaiting';
 
 					continue;
 				}
@@ -357,7 +389,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 				if (result.error) {
 					if (result.response?.status === 409) {
 						// The backend still runs this send
-						isAwaitingReply.value = true;
+						sendStates.value[conversationId] = 'awaiting';
 
 						await wait(Math.min(BUDDY_REPLY_POLL_INTERVAL_MS, Math.max(deadline - Date.now(), 0)));
 
@@ -371,7 +403,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 					unsettledSends.delete(conversationId);
 
 					// Remove optimistic message on error
-					messages.value = messages.value.filter((m) => m.id !== pendingId);
+					dropPending();
 
 					flashMessage.error(
 						result.response?.status === 503 ? t('buddyModule.messages.errors.providerUnavailable') : t('buddyModule.messages.errors.sendMessage')
@@ -387,6 +419,8 @@ export const useBuddyChat = (): IUseBuddyChat => {
 
 			// Re-fetch messages to get the real IDs and assistant response.
 			// If fetchMessages fails silently, clean up the pending placeholder.
+			delete pendingMessages.value[conversationId];
+
 			if (activeConversationId.value === conversationId) {
 				await fetchMessages(conversationId);
 				messages.value = messages.value.filter((m) => m.id !== pendingId);
@@ -401,12 +435,16 @@ export const useBuddyChat = (): IUseBuddyChat => {
 			}
 		} catch (err: unknown) {
 			// Remove optimistic message on error
-			messages.value = messages.value.filter((m) => m.id !== pendingId);
+			dropPending();
+
+			// The chat is gone: nobody is left to read an error
+			if (disposed) {
+				return;
+			}
 
 			flashMessage.error(err instanceof Error ? err.message : t('buddyModule.messages.errors.sendMessage'));
 		} finally {
-			isSending.value = false;
-			isAwaitingReply.value = false;
+			delete sendStates.value[conversationId];
 		}
 	};
 
@@ -428,6 +466,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 			conversations.value = conversations.value.filter((c) => c.id !== id);
 
 			delete drafts.value[id];
+			delete pendingMessages.value[id];
 
 			if (activeConversationId.value === id) {
 				activeConversationId.value = null;
@@ -557,13 +596,12 @@ export const useBuddyChat = (): IUseBuddyChat => {
 	onBeforeUnmount(() => {
 		disposed = true;
 
-		if (waitTimer) {
-			clearTimeout(waitTimer);
-			waitTimer = null;
+		for (const entry of waits) {
+			clearTimeout(entry.timer);
+			entry.done();
 		}
 
-		waitDone?.();
-		waitDone = null;
+		waits.clear();
 
 		stopAudio();
 	});
