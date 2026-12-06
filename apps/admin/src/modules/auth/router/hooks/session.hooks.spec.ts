@@ -5,10 +5,10 @@ import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vite
 import * as Sentry from '@sentry/vue';
 
 import { ApiRequestTimeoutError, type IStoresManager } from '../../../../common';
-import { SESSION_REFRESH_TIMEOUT_MS } from '../../auth.constants';
+import { RouteNames, SESSION_REFRESH_TIMEOUT_MS } from '../../auth.constants';
 import type { SessionStore } from '../../store/session.store.types';
 
-import sessionHook from './session.hook';
+import sessionHook, { type ISessionHookNavigation } from './session.hook';
 
 vi.mock('jwt-decode', () => ({
 	jwtDecode: vi.fn(),
@@ -29,6 +29,7 @@ describe('sessionHook', (): void => {
 		clear: vi.fn(),
 		refresh: vi.fn(),
 		get: vi.fn(),
+		isSignedIn: vi.fn().mockReturnValue(false),
 		profile: null,
 	} as SessionStore;
 
@@ -245,6 +246,114 @@ describe('sessionHook', (): void => {
 			expect(await sessionHook(mockStoresManager, mockLogger)).toBeUndefined();
 
 			expect(mockSessionStore.clear).toHaveBeenCalled();
+		});
+	});
+
+	describe('navigation after a timeout leaves no usable session', (): void => {
+		const protectedRoute = {
+			fullPath: '/devices/abc?tab=channels',
+			meta: { guards: ['authenticated'] },
+		};
+
+		const navigation = (from: 'current' | 'initial', to: object = protectedRoute): ISessionHookNavigation => ({
+			to: to as ISessionHookNavigation['to'],
+			from: { fullPath: from === 'current' ? '/spaces' : '/', matched: from === 'current' ? [{}] : [] } as unknown as ISessionHookNavigation['from'],
+			onTimeout: vi.fn(),
+		});
+
+		beforeEach((): void => {
+			// Earlier cases leave a rejecting implementation behind
+			(mockSessionStore.initialize as Mock).mockResolvedValue(true);
+		});
+
+		const arrangeInitializationTimeout = (): void => {
+			(mockSessionStore.initialize as Mock).mockRejectedValueOnce(new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS));
+			(mockSessionStore.isSignedIn as Mock).mockReturnValue(false);
+		};
+
+		it('stays on the current route and reports the timeout', async (): Promise<void> => {
+			arrangeInitializationTimeout();
+
+			const nav = navigation('current');
+
+			expect(await sessionHook(mockStoresManager, mockLogger, nav)).toBe(false);
+
+			expect(nav.onTimeout).toHaveBeenCalledTimes(1);
+			expect(mockSessionStore.clear).not.toHaveBeenCalled();
+		});
+
+		it('sends the first navigation to sign-in with the destination preserved, keeping the refresh token', async (): Promise<void> => {
+			arrangeInitializationTimeout();
+
+			const nav = navigation('initial');
+
+			expect(await sessionHook(mockStoresManager, mockLogger, nav)).toEqual({
+				name: RouteNames.SIGN_IN,
+				query: { redirect: '/devices/abc?tab=channels' },
+			});
+
+			expect(nav.onTimeout).toHaveBeenCalledTimes(1);
+			expect(mockSessionStore.clear).not.toHaveBeenCalled();
+		});
+
+		it('drops a destination that is not a path inside the app', async (): Promise<void> => {
+			arrangeInitializationTimeout();
+
+			const nav = navigation('initial', { fullPath: '//attacker.example/', meta: { guards: ['authenticated'] } });
+
+			expect(await sessionHook(mockStoresManager, mockLogger, nav)).toEqual({ name: RouteNames.SIGN_IN });
+		});
+
+		it('continues to a route that does not require a session', async (): Promise<void> => {
+			arrangeInitializationTimeout();
+
+			const nav = navigation('initial', { fullPath: '/sign/in', meta: { guards: ['anonymous'] } });
+
+			expect(await sessionHook(mockStoresManager, mockLogger, nav)).toBeUndefined();
+
+			expect(nav.onTimeout).not.toHaveBeenCalled();
+			expect(mockSessionStore.clear).not.toHaveBeenCalled();
+		});
+
+		it('continues when the session is still signed in', async (): Promise<void> => {
+			arrangeInitializationTimeout();
+			(mockSessionStore.isSignedIn as Mock).mockReturnValue(true);
+
+			const nav = navigation('current');
+
+			expect(await sessionHook(mockStoresManager, mockLogger, nav)).toBeUndefined();
+
+			expect(nav.onTimeout).not.toHaveBeenCalled();
+		});
+
+		it('handles a refresh timeout with only the refresh token the same way', async (): Promise<void> => {
+			(mockSessionStore.accessToken as Mock).mockReturnValue(null);
+			(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
+			(mockSessionStore.refresh as Mock).mockRejectedValueOnce(new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS));
+			(mockSessionStore.isSignedIn as Mock).mockReturnValue(false);
+
+			const nav = navigation('current');
+
+			expect(await sessionHook(mockStoresManager, mockLogger, nav)).toBe(false);
+
+			expect(nav.onTimeout).toHaveBeenCalledTimes(1);
+			expect(mockSessionStore.clear).not.toHaveBeenCalled();
+		});
+
+		it('keeps the session when loading the profile times out', async (): Promise<void> => {
+			(mockSessionStore.accessToken as Mock).mockReturnValue('valid_access_token');
+			(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
+			vi.mocked(jwtDecode).mockImplementation(() => ({ exp: Math.floor(Date.now() / 1000) + 1000 }));
+			mockSessionStore.profile = null;
+			(mockSessionStore.get as Mock).mockRejectedValueOnce(new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS));
+			(mockSessionStore.isSignedIn as Mock).mockReturnValue(false);
+
+			const nav = navigation('current');
+
+			expect(await sessionHook(mockStoresManager, mockLogger, nav)).toBe(false);
+
+			expect(nav.onTimeout).toHaveBeenCalledTimes(1);
+			expect(mockSessionStore.clear).not.toHaveBeenCalled();
 		});
 	});
 });

@@ -1,4 +1,4 @@
-import { type RouteLocation } from 'vue-router';
+import { type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router';
 
 import { type ConsolaInstance } from 'consola';
 import { jwtDecode } from 'jwt-decode';
@@ -6,20 +6,60 @@ import { jwtDecode } from 'jwt-decode';
 import * as Sentry from '@sentry/vue';
 
 import { type IStoresManager, isApiRequestTimeout } from '../../../../common';
+import { RouteNames } from '../../auth.constants';
 import { sessionStoreKey } from '../../store/keys';
-import type { ITokenPayload } from '../../store/session.store.types';
+import type { ITokenPayload, SessionStore } from '../../store/session.store.types';
+import { resolveSignInRedirect } from '../../utils/sign-in-redirect';
+import { routeRequiresAuthentication } from '../guards/authenticated.guard';
 
-const sessionHook = async (storesManager: IStoresManager, logger: ConsolaInstance): Promise<boolean | RouteLocation | undefined> => {
+export interface ISessionHookNavigation {
+	to: RouteLocationNormalized;
+	from: RouteLocationNormalized;
+	// Tell the user the server did not answer in time (translated message)
+	onTimeout: () => void;
+}
+
+/**
+ * A timed-out request says nothing about the tokens, so the session (and its refresh cookie) is kept.
+ * When it left no usable session for a route that needs one, the authenticated guard must not treat the
+ * user as signed out: stay on the current route, or - on the very first navigation, when there is no
+ * route to stay on - open sign-in with the destination preserved. The next navigation initializes again.
+ */
+const timedOut = (
+	sessionStore: SessionStore,
+	logger: ConsolaInstance,
+	stage: string,
+	navigation: ISessionHookNavigation | undefined
+): false | RouteLocationRaw | undefined => {
+	logger.debug(`ROUTE GUARD: ${stage} timed out`);
+
+	if (typeof navigation === 'undefined' || sessionStore.isSignedIn() || !routeRequiresAuthentication(navigation.to)) {
+		return;
+	}
+
+	navigation.onTimeout();
+
+	if (navigation.from.matched.length > 0) {
+		return false;
+	}
+
+	const redirect = resolveSignInRedirect(navigation.to.fullPath);
+
+	return { name: RouteNames.SIGN_IN, ...(redirect !== null ? { query: { redirect } } : {}) };
+};
+
+const sessionHook = async (
+	storesManager: IStoresManager,
+	logger: ConsolaInstance,
+	navigation?: ISessionHookNavigation
+): Promise<boolean | RouteLocationRaw | undefined> => {
 	const sessionStore = storesManager.getStore(sessionStoreKey);
 
 	try {
 		await sessionStore.initialize();
 	} catch (error: unknown) {
-		// A timed-out refresh says nothing about the tokens: keep the session, the next navigation initializes again
 		if (isApiRequestTimeout(error)) {
-			logger.debug('ROUTE GUARD: Session initialization timed out');
-
-			return;
+			return timedOut(sessionStore, logger, 'Session initialization', navigation);
 		}
 
 		sessionStore.clear();
@@ -64,11 +104,8 @@ const sessionHook = async (storesManager: IStoresManager, logger: ConsolaInstanc
 					return;
 				}
 			} catch (error: unknown) {
-				// A timed-out refresh says nothing about the tokens: keep the session, later requests refresh again
 				if (isApiRequestTimeout(error)) {
-					logger.debug('ROUTE GUARD: Session refresh timed out');
-
-					return;
+					return timedOut(sessionStore, logger, 'Session refresh', navigation);
 				}
 
 				// Session refreshing failed
@@ -99,6 +136,10 @@ const sessionHook = async (storesManager: IStoresManager, logger: ConsolaInstanc
 					return;
 				}
 			} catch (error: unknown) {
+				if (isApiRequestTimeout(error)) {
+					return timedOut(sessionStore, logger, 'User fetch', navigation);
+				}
+
 				// Fetching user failed
 				sessionStore.clear();
 
@@ -124,11 +165,8 @@ const sessionHook = async (storesManager: IStoresManager, logger: ConsolaInstanc
 				return;
 			}
 		} catch (error: unknown) {
-			// A timed-out refresh says nothing about the tokens: keep the session, later requests refresh again
 			if (isApiRequestTimeout(error)) {
-				logger.debug('ROUTE GUARD: Session refresh timed out');
-
-				return;
+				return timedOut(sessionStore, logger, 'Session refresh', navigation);
 			}
 
 			// Session refreshing failed

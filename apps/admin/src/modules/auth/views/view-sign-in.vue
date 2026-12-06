@@ -12,6 +12,7 @@ import { RouteNames as AppRouteNames } from '../../../app.constants';
 import { useEventBus } from '../../../common';
 import { FormResult, type FormResultType } from '../auth.constants';
 import { SignInForm } from '../components/components';
+import { resolveSignInRedirect } from '../utils/sign-in-redirect';
 
 defineOptions({
 	name: 'ViewSignIn',
@@ -34,9 +35,7 @@ watch(
 			eventBus.emit('loadingOverlay', false);
 
 			if (state === FormResult.OK) {
-				const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : null;
-
-				router.push(redirect?.startsWith('/mcp-oauth-consent?') ? redirect : { name: AppRouteNames.ROOT });
+				router.push(resolveSignInRedirect(route.query.redirect) ?? { name: AppRouteNames.ROOT });
 			}
 		}
 	}
