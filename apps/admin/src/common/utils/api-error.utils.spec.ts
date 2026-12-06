@@ -1,7 +1,9 @@
 import type { ErrorResponse, MediaType, ResponseObjectMap } from 'openapi-typescript-helpers';
 import { describe, expect, it } from 'vitest';
 
-import { getErrorCode, getErrorReason } from './api-error.utils';
+import { ApiRequestTimeoutError } from '../services/request-timeout';
+
+import { getErrorCode, getErrorReason, getRequestErrorMessage, getRequestTimeoutMessage } from './api-error.utils';
 
 // A minimal fake operation shape - just enough of `{ responses: ... }` for `ResponseObjectMap<T>`
 // to resolve to a real record instead of `unknown` (which would fail `ErrorResponse`'s own
@@ -96,5 +98,48 @@ describe('getErrorCode', () => {
 
 	it('skips null and primitive entries in an array details payload instead of throwing', () => {
 		expect(code(withDetails([null, 'a string entry', 42, { code: 'daemon-not-active' }]))).toBe('daemon-not-active');
+	});
+});
+
+describe('getRequestTimeoutMessage', () => {
+	const t = (key: string): string => `t:${key}`;
+
+	it('returns the translated timeout message for ApiRequestTimeoutError', () => {
+		expect(getRequestTimeoutMessage(new ApiRequestTimeoutError(30_000), t)).toBe('t:application.messages.requestTimedOut');
+	});
+
+	it('returns it for an error whose cause is a timeout', () => {
+		expect(getRequestTimeoutMessage(new Error('x', { cause: new ApiRequestTimeoutError(30_000) }), t)).toBe('t:application.messages.requestTimedOut');
+	});
+
+	it('returns it for an error whose exception field wraps a timeout', () => {
+		const error = Object.assign(new Error('x'), { exception: new ApiRequestTimeoutError(30_000) });
+
+		expect(getRequestTimeoutMessage(error, t)).toBe('t:application.messages.requestTimedOut');
+	});
+
+	it.each([new Error('boom'), new DOMException('aborted', 'AbortError'), 'text', null, undefined, { message: 'x' }])(
+		'returns null for %s',
+		(error) => {
+			expect(getRequestTimeoutMessage(error, t)).toBeNull();
+		}
+	);
+});
+
+describe('getRequestErrorMessage', () => {
+	const t = (key: string): string => `t:${key}`;
+
+	it('prefers the timeout message over the error message', () => {
+		expect(getRequestErrorMessage(new ApiRequestTimeoutError(30_000), 'fallback', t)).toBe('t:application.messages.requestTimedOut');
+	});
+
+	it('returns the error message for another error', () => {
+		expect(getRequestErrorMessage(new Error('boom'), 'fallback', t)).toBe('boom');
+	});
+
+	it('returns the fallback for an empty message or a non-Error', () => {
+		expect(getRequestErrorMessage(new Error(''), 'fallback', t)).toBe('fallback');
+		expect(getRequestErrorMessage('text', 'fallback', t)).toBe('fallback');
+		expect(getRequestErrorMessage(null, 'fallback', t)).toBe('fallback');
 	});
 });
