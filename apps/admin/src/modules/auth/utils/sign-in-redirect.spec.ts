@@ -26,4 +26,11 @@ describe('resolveSignInRedirect', (): void => {
 		expect(resolveSignInRedirect('/sign/in?redirect=/devices')).toBeNull();
 		expect(resolveSignInRedirect('/signals')).toBe('/signals');
 	});
+
+	it('rejects the sign routes in any letter case, as the router matches them case-insensitively', (): void => {
+		expect(resolveSignInRedirect('/SIGN')).toBeNull();
+		expect(resolveSignInRedirect('/SIGN/in?redirect=/devices')).toBeNull();
+		expect(resolveSignInRedirect('/Sign/Up')).toBeNull();
+		expect(resolveSignInRedirect('/SIGNALS')).toBe('/SIGNALS');
+	});
 });
