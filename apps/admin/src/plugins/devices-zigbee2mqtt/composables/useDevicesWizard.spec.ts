@@ -2,7 +2,7 @@ import { computed, ref } from 'vue';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
+import { ApiRequestTimeoutError, DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import type { IWizardActionControl, IWizardBannerControl, IWizardProgressControl } from '../../../modules/devices';
 import { DevicesModuleDeviceCategory } from '../../../openapi.constants';
 import { DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX } from '../devices-zigbee2mqtt.constants';
@@ -414,6 +414,65 @@ describe('useDevicesWizard', () => {
 
 		expect(flashMessage.error).toHaveBeenCalled();
 		expect(findControl<IWizardActionControl>(adapter.controls.value, 'permit-join').loading).toBe(false);
+	});
+
+	describe('when a request fails before an answer arrives', () => {
+		const timeout = (): ApiRequestTimeoutError => new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS);
+
+		it('releases the wizard and shows the translated message when enabling pairing times out', async () => {
+			backendClient.POST.mockResolvedValueOnce({ data: { data: wizardSession }, response: { status: 200 } }).mockRejectedValueOnce(timeout());
+
+			const adapter = useDevicesWizard();
+
+			await adapter.start();
+
+			await findControl<IWizardActionControl>(adapter.controls.value, 'permit-join').handler();
+
+			expect(adapter.busy.value).toBe(false);
+			expect(findControl<IWizardActionControl>(adapter.controls.value, 'permit-join').loading).toBe(false);
+			expect(flashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
+		});
+
+		it('releases the wizard and shows the translated message when closing pairing times out', async () => {
+			backendClient.POST.mockResolvedValueOnce({ data: { data: pairingSession }, response: { status: 200 } });
+			backendClient.DELETE.mockRejectedValueOnce(timeout());
+
+			const adapter = useDevicesWizard();
+
+			await adapter.start();
+
+			await findControl<IWizardActionControl>(adapter.controls.value, 'permit-join').handler();
+
+			expect(adapter.busy.value).toBe(false);
+			expect(flashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
+		});
+
+		it('releases the wizard with the translated reason when the session cannot be started', async () => {
+			backendClient.POST.mockRejectedValueOnce(new TypeError('network down'));
+
+			const adapter = useDevicesWizard();
+
+			await expect(adapter.start()).rejects.toThrow();
+
+			expect(adapter.busy.value).toBe(false);
+			expect(flashMessage.error).toHaveBeenCalledWith('devicesZigbee2mqttPlugin.messages.wizard.sessionNotStarted');
+			expect(flashMessage.error).not.toHaveBeenCalledWith('network down');
+		});
+
+		it('releases the wizard and shows the translated message when adoption times out', async () => {
+			backendClient.POST.mockResolvedValueOnce({ data: { data: wizardSession }, response: { status: 200 } }).mockRejectedValueOnce(timeout());
+
+			const adapter = useDevicesWizard();
+
+			await adapter.start();
+
+			await expect(
+				adapter.adopt([{ key: '0x00158d0001a2b3c4', name: 'Kitchen PIR', category: DevicesModuleDeviceCategory.sensor }])
+			).rejects.toThrow();
+
+			expect(adapter.busy.value).toBe(false);
+			expect(flashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
+		});
 	});
 
 	it('ticks the pairing countdown between backend polls', async () => {
