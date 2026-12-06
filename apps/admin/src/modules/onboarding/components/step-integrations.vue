@@ -245,7 +245,14 @@ import { ElAlert, ElButton, ElIcon, ElScrollbar, ElSwitch, vLoading } from 'elem
 
 import { Icon } from '@iconify/vue';
 
-import { ApiRequestTimeoutError, type IPluginOnboardingSuggestion, combineAbortSignals, injectStoresManager, useFlashMessage } from '../../../common';
+import {
+	ApiRequestTimeoutError,
+	type IPluginOnboardingSuggestion,
+	combineAbortSignals,
+	injectStoresManager,
+	isApiRequestTimeout,
+	useFlashMessage,
+} from '../../../common';
 import { usePlugins } from '../../../modules/config/composables/usePlugins';
 import { CONFIG_MODULE_PLUGIN_TYPE } from '../../../modules/config/config.constants';
 import { ConfigApiException } from '../../../modules/config/config.exceptions';
@@ -256,6 +263,7 @@ import type { IDevice } from '../../../modules/devices/store/devices.store.types
 import { devicesStoreKey } from '../../../modules/devices/store/keys';
 import { ExtensionKind } from '../../../modules/extensions/extensions.constants';
 import { extensionsStoreKey } from '../../../modules/extensions/store/keys';
+import { reconcileExtensionEnabled } from '../../../modules/extensions/utils/reconcile-enabled';
 import { DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
 import { DEVICES_HOMEY_PLUGIN_NAME } from '../../../plugins/devices-homey/devices-homey.constants';
 import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME } from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
@@ -630,13 +638,20 @@ const onToggle = async (type: string, enabled: boolean, signal: AbortSignal = st
 		try {
 			await extensionsStore.update({ type, data: { enabled } }, { signal });
 		} catch (error: unknown) {
-			if (!signal.aborted) throw error;
+			const timedOut = isApiRequestTimeout(error);
 
-			// The backend may still have applied the change, so read the plugin again. This is not tied to the step's
-			// signal: the shared store has to end up right even after the step is gone.
-			await extensionsStore.get({ type }).catch(() => undefined);
+			// Aborted by the step or its deadline, or past the client's own request limit: the outcome is unknown either way
+			if (!signal.aborted && !timedOut) throw error;
 
-			if (!mounted || extensionsStore.data[type]?.enabled !== enabled) return;
+			// A manual toggle has no deadline message of its own
+			if (timedOut && !signal.aborted) flashMessage.error(t('application.messages.requestTimedOut'));
+
+			// The backend may still apply the change, also after a first read: read the plugin until it shows the change or a
+			// delayed second read has settled. This is not tied to the step's signal: the shared store has to end up right
+			// even after the step is gone.
+			const applied = await reconcileExtensionEnabled(extensionsStore, type, enabled);
+
+			if (!mounted || !applied) return;
 		}
 
 		await afterToggle(type, enabled);
