@@ -526,8 +526,9 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		// Snapshot the descriptors BEFORE refreshing. The shell already captured the user's
 		// intent (name / category) in `selection`, but the refresh below can drop a device from
 		// the live list entirely, and we still need its identifier to adopt the device the user
-		// chose.
+		// chose. The passwords go with them: a rescan during the refresh clears them.
 		const snapshot = devices.value.slice();
+		const passwordSnapshot: Record<string, string | null> = { ...passwordByHostname };
 
 		if (session.value !== null) {
 			try {
@@ -546,9 +547,13 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			password?: string | null;
 		}[] = [];
 
+		// After a close or rescan during the refresh, the live list belongs to the new session and may hold another
+		// device at the same hostname. The request is still sent, but only for what the user chose in this session.
+		const liveDevices = sessionGeneration === requestGeneration ? devices.value : [];
+
 		for (const item of selection) {
 			const device =
-				devices.value.find((candidate) => candidate.hostname === item.key) ?? snapshot.find((candidate) => candidate.hostname === item.key);
+				liveDevices.find((candidate) => candidate.hostname === item.key) ?? snapshot.find((candidate) => candidate.hostname === item.key);
 
 			if (device === undefined || device.identifier === null) {
 				outcomes.push({
@@ -568,7 +573,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				// the backend — fall back to the same chain that seeded the field.
 				name: item.name.trim() || suggestedNameFor(device),
 				category: item.category,
-				password: passwordByHostname[device.hostname] ?? null,
+				password: passwordSnapshot[device.hostname] ?? null,
 			});
 		}
 

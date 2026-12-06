@@ -1075,6 +1075,47 @@ describe('useDevicesWizard', () => {
 		});
 	});
 
+	it('keeps the result a rescanned session published when the old session answer settles later', async () => {
+		const settleA = arrangeSettledAdoption();
+		const answerB: TAdoptionAnswer = {
+			data: { data: [{ hostname: '192.168.1.10', name: 'Hallway relay', status: 'updated', error: null }] },
+			error: undefined,
+			response: { ok: true, status: 200 },
+		};
+		const answerA = backendClient.POST.getMockImplementation()!;
+
+		backendClient.POST.mockImplementation((url: string, ...rest: unknown[]) =>
+			url.includes('/devices/adopt') && adoptRequests().length > 1 ? Promise.resolve(answerB) : answerA(url, ...rest)
+		);
+
+		const adapter = useDevicesWizard();
+
+		await adapter.start();
+
+		const adoptingA = adapter.adopt(selection);
+
+		await vi.advanceTimersByTimeAsync(0);
+		expect(adoptRequests()).toHaveLength(1);
+
+		await adapter.start();
+
+		const expectedB = [{ key: '192.168.1.10', name: 'Hallway relay', identifier: '192.168.1.10', status: 'updated', error: null }];
+
+		await expect(adapter.adopt([{ ...selection[0]!, name: 'Hallway relay' }])).resolves.toEqual(expectedB);
+		expect(adapter.results.value).toEqual(expectedB);
+
+		const busyBefore = adapter.busy.value;
+
+		mockFetch.mockClear();
+		settleA.resolve(adoptionSuccess);
+
+		// Only A's answer is dropped: the result B already published stays on screen untouched.
+		await expect(adoptingA).resolves.toEqual([]);
+		expect(adapter.results.value).toEqual(expectedB);
+		expect(adapter.busy.value).toBe(busyBefore);
+		expect(mockFetch).not.toHaveBeenCalled();
+	});
+
 	it.each(leaveWizard)('drops the answer when the wizard is %s during the pre-adopt refresh', async (_name, leave) => {
 		const settle = arrangeSettledAdoption();
 		const adapter = useDevicesWizard();
@@ -1111,6 +1152,62 @@ describe('useDevicesWizard', () => {
 		expect(mockFetch).not.toHaveBeenCalled();
 		expect(flashMessage.error).not.toHaveBeenCalled();
 	});
+
+	it.each(leaveWizard)(
+		'adopts the device and password chosen in the old session when the wizard is %s during the pre-adopt refresh',
+		async (_name, leave) => {
+			const settle = arrangeSettledAdoption();
+			const answer = backendClient.POST.getMockImplementation()!;
+			// The new scan finds a different device answering at the same hostname.
+			const replacementSession = {
+				...discoverySession,
+				id: 'session-2',
+				devices: [{ ...discoverySession.devices[0]!, identifier: 'shellyplus1-ddeeff' }],
+			};
+			let rescanned = false;
+
+			backendClient.POST.mockImplementation((url: string, ...rest: unknown[]) =>
+				rescanned && url.endsWith('/devices/discovery')
+					? Promise.resolve({ data: { data: replacementSession }, response: { ok: true, status: 200 } })
+					: answer(url, ...rest)
+			);
+
+			const adapter = useDevicesWizard();
+
+			await adapter.start();
+			await findControl<IWizardFormControl>(adapter.controls.value, 'manual').handler({ hostname: '192.168.1.10', password: 'secret' });
+
+			let resolveRefresh: (() => void) | undefined;
+
+			backendClient.GET.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						resolveRefresh = (): void => resolve({ data: { data: discoverySession }, response: { status: 200 } });
+					})
+			);
+
+			const adopting = adapter.adopt(selection);
+
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(typeof resolveRefresh).toBe('function');
+
+			rescanned = true;
+			await leave(adapter);
+
+			resolveRefresh?.();
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(adoptRequests()).toHaveLength(1);
+			expect(adoptCall().body.data.devices).toEqual([
+				expect.objectContaining({ identifier: 'shellyplus1-aabbcc', hostname: '192.168.1.10', name: 'Kitchen relay', password: 'secret' }),
+			]);
+
+			settle.resolve(adoptionSuccess);
+
+			await expect(adopting).resolves.toEqual([]);
+			expect(adapter.results.value).toEqual([]);
+		}
+	);
 
 	it('drops the failed outcomes when the wizard is rescanned during a pre-adopt refresh and no request is sent', async () => {
 		arrangeSettledAdoption();
