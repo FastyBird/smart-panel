@@ -1112,6 +1112,40 @@ describe('useDevicesWizard', () => {
 		expect(flashMessage.error).not.toHaveBeenCalled();
 	});
 
+	it('drops the failed outcomes when the wizard is rescanned during a pre-adopt refresh and no request is sent', async () => {
+		arrangeSettledAdoption();
+
+		const adapter = useDevicesWizard();
+
+		await adapter.start();
+
+		let resolveRefresh: (() => void) | undefined;
+
+		backendClient.GET.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					resolveRefresh = (): void => resolve({ data: { data: discoverySession }, response: { status: 200 } });
+				})
+		);
+
+		// The device is in neither the live list nor the snapshot, so nothing is left to send.
+		const adopting = adapter.adopt([{ ...selection[0]!, key: 'unknown-device.local' }]);
+
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(typeof resolveRefresh).toBe('function');
+
+		await adapter.start();
+
+		const busyBefore = adapter.busy.value;
+
+		resolveRefresh?.();
+
+		await expect(adopting).resolves.toEqual([]);
+		expect(adoptRequests()).toHaveLength(0);
+		expect(adapter.results.value).toEqual([]);
+		expect(adapter.busy.value).toBe(busyBefore);
+	});
+
 	it('drops a success when the wizard is rescanned while devicesStore.fetch() is pending', async () => {
 		const settle = arrangeSettledAdoption();
 		const adapter = useDevicesWizard();
@@ -1149,9 +1183,13 @@ describe('useDevicesWizard', () => {
 
 		await adapter.start();
 
+		const getsBefore = backendClient.GET.mock.calls.length;
 		const adopting = adapter.adopt(selection);
 
 		await vi.advanceTimersByTimeAsync(1_000);
+
+		// The pre-adopt refresh plus the poll that ran while the adoption was in flight.
+		expect(backendClient.GET.mock.calls.length - getsBefore).toBe(2);
 
 		mockFetch.mockClear();
 		settle.resolve(adoptionSuccess);

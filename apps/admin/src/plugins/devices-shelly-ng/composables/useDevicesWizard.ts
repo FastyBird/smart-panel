@@ -616,6 +616,11 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			}
 		}
 
+		// Same again: with no request sent, the lookup failures above belong to a session that was closed or rescanned during the refresh
+		if (sessionGeneration !== requestGeneration) {
+			return [];
+		}
+
 		adoptionResults.value = outcomes;
 		formResult.value = outcomes.some((result) => result.status === 'failed') ? FormResult.ERROR : FormResult.OK;
 
