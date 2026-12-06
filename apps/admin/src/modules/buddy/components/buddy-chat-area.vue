@@ -82,7 +82,7 @@
 								<el-icon class="is-loading">
 									<icon icon="mdi:loading" />
 								</el-icon>
-								{{ t('buddyModule.texts.thinking') }}
+								{{ props.isAwaitingReply ? t('buddyModule.texts.stillWorking') : t('buddyModule.texts.thinking') }}
 							</div>
 						</div>
 					</div>
@@ -149,6 +149,8 @@ const props = withDefaults(
 	defineProps<{
 		messages: IMessage[];
 		isSending: boolean;
+		/** The reply is taking long (a repeat answered 409 or the wait timed out); the send is still settling */
+		isAwaitingReply?: boolean;
 		/** The conversation's messages have been read once; until then the chat waits */
 		loaded: boolean;
 		/** Reading the conversation's messages failed; the chat offers to read them again */
@@ -160,6 +162,7 @@ const props = withDefaults(
 		audioLoading?: boolean;
 	}>(),
 	{
+		isAwaitingReply: false,
 		failed: false,
 		draft: '',
 		isTtsConfigured: false,
