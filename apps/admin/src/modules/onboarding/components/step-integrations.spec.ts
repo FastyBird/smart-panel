@@ -40,6 +40,7 @@ const mockRemove = vi.fn().mockResolvedValue(true);
 
 const mockExtensionsStore = {
 	data: {} as Record<string, IExtension>,
+	semaphore: { updating: [] as string[] },
 	fetch: vi.fn().mockResolvedValue(undefined),
 	update: vi.fn().mockResolvedValue(undefined),
 	get: vi.fn().mockResolvedValue(undefined),
@@ -135,10 +136,14 @@ describe('StepIntegrations.vue', () => {
 
 		mockGetByName.mockReturnValue(undefined);
 		mockExtensionsStore.data = {};
+		mockExtensionsStore.semaphore.updating = [];
 		mockDevicesStore.findAll.mockReturnValue([]);
 		mockDevicesStore.fetch.mockResolvedValue([]);
 		mockExtensionsStore.fetch.mockResolvedValue(undefined);
-		mockExtensionsStore.update.mockResolvedValue(undefined);
+		// Like the real store, an answered update leaves the shared record with the state the backend reported
+		mockExtensionsStore.update.mockImplementation(async ({ type, data }: { type: string; data: Partial<IExtension> }) => {
+			if (mockExtensionsStore.data[type]) mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], ...data };
+		});
 		mockExtensionsStore.get.mockResolvedValue(undefined);
 		mockConfigPluginsStore.get.mockResolvedValue(null);
 		mockRemove.mockResolvedValue(true);
@@ -1190,7 +1195,6 @@ describe('StepIntegrations.vue', () => {
 				mockExtensionsStore.data = {
 					[OTHER_PLUGIN_TYPE]: buildExtension({ type: OTHER_PLUGIN_TYPE, name: 'Other Devices', enabled: true }),
 				};
-				mockDevicesStore.fetch.mockResolvedValue([{ id: 'other-device-1', type: OTHER_DEVICE_TYPE }]);
 
 				const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
 				await flushPromises();
@@ -1209,12 +1213,66 @@ describe('StepIntegrations.vue', () => {
 				expect(signal.aborted).toBe(true);
 			};
 
+			const otherDevices = [
+				{ id: 'other-device-1', type: OTHER_DEVICE_TYPE },
+				{ id: 'other-device-2', type: OTHER_DEVICE_TYPE },
+			];
+
+			// What the cleanup's own device list request answers, after `onListed` ran
+			const cleanupListing = (onListed: () => void = () => {}): void => {
+				mockDevicesStore.fetch.mockImplementation(async (payload?: { hidden?: unknown }) => {
+					if (payload?.hidden !== DevicesModuleDevicesHiddenFilter.all) return [];
+
+					onListed();
+
+					return otherDevices;
+				});
+			};
+
 			beforeEach(() => {
 				vi.useFakeTimers();
+				cleanupListing();
 			});
 
 			afterEach(() => {
 				vi.useRealTimers();
+			});
+
+			it('removes nothing when the plugin is enabled again before the cleanup deletes a device', async () => {
+				// A later step instance or the extensions page enables the plugin while the cleanup lists its devices
+				cleanupListing(() => {
+					mockExtensionsStore.data[OTHER_PLUGIN_TYPE] = { ...mockExtensionsStore.data[OTHER_PLUGIN_TYPE]!, enabled: true };
+				});
+
+				await disableThenUnmount(false);
+
+				expect(mockDevicesStore.fetch).toHaveBeenCalledWith({ hidden: DevicesModuleDevicesHiddenFilter.all });
+				expect(mockRemove).not.toHaveBeenCalled();
+			});
+
+			it('removes nothing while an enable of the plugin is still in flight', async () => {
+				cleanupListing(() => {
+					mockExtensionsStore.semaphore.updating = [OTHER_PLUGIN_TYPE];
+				});
+
+				await disableThenUnmount(false);
+
+				expect(mockDevicesStore.fetch).toHaveBeenCalledWith({ hidden: DevicesModuleDevicesHiddenFilter.all });
+				expect(mockRemove).not.toHaveBeenCalled();
+			});
+
+			it('stops removing devices once the plugin is enabled again during the cleanup', async () => {
+				mockRemove.mockImplementation(async () => {
+					mockExtensionsStore.data[OTHER_PLUGIN_TYPE] = { ...mockExtensionsStore.data[OTHER_PLUGIN_TYPE]!, enabled: true };
+
+					return true;
+				});
+
+				await disableThenUnmount(false);
+
+				expect(mockRemove).toHaveBeenCalledTimes(1);
+				expect(mockRemove).toHaveBeenCalledWith({ id: 'other-device-1' });
+				expect(mockRemove).not.toHaveBeenCalledWith({ id: 'other-device-2' });
 			});
 
 			it('removes the plugin devices when the step is unmounted during a disable the re-read confirms', async () => {

@@ -544,6 +544,11 @@ const startDiscovery = async (type: string): Promise<void> => {
  */
 const NON_DISCOVERABLE_PLUGINS: readonly string[] = [DEVICES_VIRTUAL_PLUGIN_NAME];
 
+// A confirmed disable can clean up after the step is gone, while the plugin is switched back on elsewhere - by a later
+// step instance or the extensions page. Its devices then belong to the running plugin again, so the cleanup stops as
+// soon as the shared store shows the plugin enabled or an update of it in flight.
+const isPluginBackOn = (type: string): boolean => extensionsStore.data[type]?.enabled === true || extensionsStore.semaphore.updating.includes(type);
+
 const removePluginDevices = async (type: string): Promise<void> => {
 	if (NON_DISCOVERABLE_PLUGINS.includes(type)) {
 		return;
@@ -573,6 +578,9 @@ const removePluginDevices = async (type: string): Promise<void> => {
 	const pluginDevices = known.filter((d) => deviceTypes.includes(d.type));
 
 	for (const device of pluginDevices) {
+		// Checked before every deletion: the plugin can be enabled again while the list loads or a deletion runs
+		if (isPluginBackOn(type)) return;
+
 		try {
 			// Seeded first, because a superseded response is not in the store and `remove()` treats a row
 			// it does not hold as already gone. The row is real — the server had just reported it — and
