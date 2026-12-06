@@ -414,6 +414,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		'RemoteAccessModule.', // Provider/URL/setup state is owner/admin-only, never for USER sockets or displays
 		'DevicesHomeKitPlugin.', // HomeKit pairing credentials/status are owner/admin-only
 		'AutomationsModule.', // Automations are owner/admin-only, like their REST API
+		'ExtensionsModule.', // Extensions are owner/admin-only, like their REST API
 	];
 
 	private static readonly SENSITIVE_PAYLOAD_KEYS = new Set([

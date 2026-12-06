@@ -16,6 +16,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ClientAddressService } from '../../api/services/client-address.service';
 import { TrustedProxyRegistryService } from '../../api/services/trusted-proxy-registry.service';
 import { TokenOwnerType } from '../../auth/auth.constants';
+import { EventType as ExtensionsEventType } from '../../extensions/extensions.constants';
 import { UserRole } from '../../users/users.constants';
 import { ClientUserDto } from '../dto/client-user.dto';
 import { CommandMessageDto } from '../dto/command-message.dto';
@@ -551,6 +552,21 @@ describe('WebsocketGateway', () => {
 			expect(adminSocket.emit).toHaveBeenCalledTimes(1);
 			// The REST API is owner/admin-only, so the bus event must not hand the same
 			// automation to a USER-role socket or a display either.
+			expect(userSocket.emit).not.toHaveBeenCalled();
+			expect(displaySocket.emit).not.toHaveBeenCalled();
+		});
+
+		it('delivers an ExtensionsModule event to an owner socket and an admin socket only', () => {
+			emitBusEvent(ExtensionsEventType.EXTENSION_UPDATED, {
+				type: 'devices-shelly-ng-plugin',
+				kind: 'plugin',
+				enabled: false,
+			});
+
+			expect(ownerSocket.emit).toHaveBeenCalledTimes(1);
+			expect(adminSocket.emit).toHaveBeenCalledTimes(1);
+			// The extensions REST API is owner/admin-only, so the bus event must not reach a
+			// USER-role socket or a display either.
 			expect(userSocket.emit).not.toHaveBeenCalled();
 			expect(displaySocket.emit).not.toHaveBeenCalled();
 		});
