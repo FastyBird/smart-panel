@@ -108,7 +108,10 @@
 			show-icon
 			:title="t(explainProbeError(result.error))"
 		>
-			<div class="text-xs">
+			<div
+				v-if="result.error.message"
+				class="text-xs"
+			>
 				{{ result.error.message }}
 			</div>
 		</el-alert>

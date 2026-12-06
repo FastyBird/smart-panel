@@ -214,7 +214,10 @@ describe('Protect discovery store', () => {
 
 		await store.scan();
 
-		expect(post).toHaveBeenCalledWith('/plugins/devices-unifi-protect/discovery/scan', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+		expect(post).toHaveBeenCalledWith(
+			'/plugins/devices-unifi-protect/discovery/scan',
+			expect.objectContaining({ signal: expect.any(AbortSignal), requestTimeoutMs: PROTECT_DISCOVERY_SCAN_DEADLINE_MS })
+		);
 		expect(store.discovery?.status).toBe('completed');
 		expect(store.discovery?.otherUnifiDevices).toBe(2);
 		expect(store.scanning).toBe(false);

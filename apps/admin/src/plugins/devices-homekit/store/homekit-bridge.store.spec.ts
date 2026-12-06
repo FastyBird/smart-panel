@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import { DevicesHomeKitApiException } from '../devices-homekit.exceptions';
 
 import { useHomeKitBridge } from './homekit-bridge.store';
@@ -123,6 +124,18 @@ describe('HomeKit Bridge Store', () => {
 			})
 		);
 		expect(result).toHaveLength(2);
+	});
+
+	it('gives the candidate mapping up to DEVICE_OPERATION_REQUEST_TIMEOUT_MS', async () => {
+		post.mockResolvedValueOnce(mockCandidatesResponse);
+		const store = useHomeKitBridge();
+
+		await store.mapDevices(['d290f1ee-6c54-4b01-90e6-d701748f0851']);
+
+		expect(post).toHaveBeenCalledWith(
+			'/plugins/devices-homekit/bridge/candidates/map',
+			expect.objectContaining({ requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS })
+		);
 	});
 
 	it('resets pairing successfully', async () => {

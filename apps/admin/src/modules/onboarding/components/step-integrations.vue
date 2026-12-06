@@ -245,7 +245,14 @@ import { ElAlert, ElButton, ElIcon, ElScrollbar, ElSwitch, vLoading } from 'elem
 
 import { Icon } from '@iconify/vue';
 
-import { type IPluginOnboardingSuggestion, injectStoresManager, useFlashMessage } from '../../../common';
+import {
+	ApiRequestTimeoutError,
+	type IPluginOnboardingSuggestion,
+	combineAbortSignals,
+	injectStoresManager,
+	isApiRequestTimeout,
+	useFlashMessage,
+} from '../../../common';
 import { usePlugins } from '../../../modules/config/composables/usePlugins';
 import { CONFIG_MODULE_PLUGIN_TYPE } from '../../../modules/config/config.constants';
 import { ConfigApiException } from '../../../modules/config/config.exceptions';
@@ -256,6 +263,7 @@ import type { IDevice } from '../../../modules/devices/store/devices.store.types
 import { devicesStoreKey } from '../../../modules/devices/store/keys';
 import { ExtensionKind } from '../../../modules/extensions/extensions.constants';
 import { extensionsStoreKey } from '../../../modules/extensions/store/keys';
+import { reconcileExtensionEnabled } from '../../../modules/extensions/utils/reconcile-enabled';
 import { DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
 import { DEVICES_HOMEY_PLUGIN_NAME } from '../../../plugins/devices-homey/devices-homey.constants';
 import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME } from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
@@ -332,6 +340,9 @@ const suggestions = reactive<Record<string, IPluginOnboardingSuggestion>>({});
 const interactions: Record<string, number> = {};
 
 let mounted = true;
+
+// Aborted when the step unmounts (Skip and leaving the step take the same path), so no enable outlives it
+const stepAbort = new AbortController();
 
 // Set while commit() runs, so a late suggestion cannot add a row it would then report as a failed enable.
 let committing = false;
@@ -533,6 +544,11 @@ const startDiscovery = async (type: string): Promise<void> => {
  */
 const NON_DISCOVERABLE_PLUGINS: readonly string[] = [DEVICES_VIRTUAL_PLUGIN_NAME];
 
+// A confirmed disable can clean up after the step is gone, while the plugin is switched back on elsewhere - by a later
+// step instance or the extensions page. Its devices then belong to the running plugin again, so the cleanup stops as
+// soon as the shared store shows the plugin enabled or an update of it in flight.
+const isPluginBackOn = (type: string): boolean => extensionsStore.data[type]?.enabled === true || extensionsStore.semaphore.updating.includes(type);
+
 const removePluginDevices = async (type: string): Promise<void> => {
 	if (NON_DISCOVERABLE_PLUGINS.includes(type)) {
 		return;
@@ -562,6 +578,9 @@ const removePluginDevices = async (type: string): Promise<void> => {
 	const pluginDevices = known.filter((d) => deviceTypes.includes(d.type));
 
 	for (const device of pluginDevices) {
+		// Checked before every deletion: the plugin can be enabled again while the list loads or a deletion runs
+		if (isPluginBackOn(type)) return;
+
 		try {
 			// Seeded first, because a superseded response is not in the store and `remove()` treats a row
 			// it does not hold as already gone. The row is real — the server had just reported it — and
@@ -588,43 +607,64 @@ const onSwitch = async (type: string, enabled: boolean): Promise<void> => {
 	await onToggle(type, enabled);
 };
 
-const onToggle = async (type: string, enabled: boolean): Promise<void> => {
+// What follows a toggle that took effect, whether the request answered or a re-read showed it applied
+const afterToggle = async (type: string, enabled: boolean): Promise<void> => {
+	if (enabled) {
+		// The step may have unmounted while the request ran; its cleanup already ran, so start nothing new.
+		if (!mounted) return;
+
+		await checkPluginConfig(type);
+
+		if (!mounted) return;
+
+		if (!requiresConfiguration(type) || isConfigured(type)) startDiscovery(type);
+	} else {
+		// Clean up state when disabled. Reset generation so any in-flight
+		// discovery from the previous enable cycle discards its results.
+		discoveryGeneration[type] = 0;
+		discoveringPlugins.delete(type);
+		discoveredPlugins.delete(type);
+		configuredPlugins.delete(type);
+
+		// Clear the countdown timer for this plugin
+		if (discoveryTimers[type]) {
+			clearInterval(discoveryTimers[type]!);
+			discoveryTimers[type] = null;
+		}
+
+		discoveryRemaining[type] = 0;
+
+		// Remove discovered devices belonging to this plugin
+		await removePluginDevices(type);
+	}
+};
+
+const onToggle = async (type: string, enabled: boolean, signal: AbortSignal = stepAbort.signal): Promise<void> => {
 	togglingPlugins.add(type);
 
 	try {
-		await extensionsStore.update({
-			type,
-			data: { enabled },
-		});
+		try {
+			await extensionsStore.update({ type, data: { enabled } }, { signal });
+		} catch (error: unknown) {
+			const timedOut = isApiRequestTimeout(error);
 
-		if (enabled) {
-			// The step may have unmounted while the request ran; its cleanup already ran, so start nothing new.
-			if (!mounted) return;
+			// Aborted by the step or its deadline, or past the client's own request limit: the outcome is unknown either way
+			if (!signal.aborted && !timedOut) throw error;
 
-			await checkPluginConfig(type);
+			// A manual toggle has no deadline message of its own
+			if (timedOut && !signal.aborted) flashMessage.error(t('application.messages.requestTimedOut'));
 
-			if (!mounted) return;
+			// The backend may still apply the change, also after a first read: read the plugin until it shows the change or a
+			// delayed second read has settled. This is not tied to the step's signal: the shared store has to end up right
+			// even after the step is gone.
+			const applied = await reconcileExtensionEnabled(extensionsStore, type, enabled);
 
-			if (!requiresConfiguration(type) || isConfigured(type)) startDiscovery(type);
-		} else {
-			// Clean up state when disabled. Reset generation so any in-flight
-			// discovery from the previous enable cycle discards its results.
-			discoveryGeneration[type] = 0;
-			discoveringPlugins.delete(type);
-			discoveredPlugins.delete(type);
-			configuredPlugins.delete(type);
-
-			// Clear the countdown timer for this plugin
-			if (discoveryTimers[type]) {
-				clearInterval(discoveryTimers[type]!);
-				discoveryTimers[type] = null;
-			}
-
-			discoveryRemaining[type] = 0;
-
-			// Remove discovered devices belonging to this plugin
-			await removePluginDevices(type);
+			// A confirmed disable still removes the plugin's devices after the step is gone; `afterToggle` keeps the
+			// enable follow-up (configuration check, discovery) behind the mounted guard.
+			if (!applied) return;
 		}
+
+		await afterToggle(type, enabled);
 	} catch {
 		// Store handles errors internally
 	} finally {
@@ -768,7 +808,9 @@ const commit = async (): Promise<boolean> => {
 			// An earlier enable of this row is still running; it is not done, and a second request would only race it
 			if (togglingPlugins.has(type)) continue;
 
-			const enable = onToggle(type, true).then((): 'done' => {
+			const deadline = new AbortController();
+
+			const enable = onToggle(type, true, combineAbortSignals(stepAbort.signal, deadline.signal)).then((): 'done' => {
 				// Also after a timeout: a late success leaves an enabled plugin, not a pending suggestion, so its switch disables it
 				if (extensionsStore.data[type]?.enabled) delete suggestions[type];
 
@@ -778,13 +820,16 @@ const commit = async (): Promise<boolean> => {
 			const outcome = await Promise.race([
 				enable,
 				new Promise<'timeout'>((resolve) => {
-					timer = setTimeout(() => resolve('timeout'), ONBOARDING_ENABLE_DEADLINE_MS);
+					timer = setTimeout(() => {
+						deadline.abort(new ApiRequestTimeoutError(ONBOARDING_ENABLE_DEADLINE_MS));
+						resolve('timeout');
+					}, ONBOARDING_ENABLE_DEADLINE_MS);
 				}),
 			]);
 
 			clearTimeout(timer);
 
-			// The row stays ticked and keeps loading while its request runs on
+			// The request was aborted at the deadline; the row stays ticked and keeps loading until the plugin re-read settles
 			if (outcome === 'timeout') {
 				if (!mounted) return false;
 
@@ -852,6 +897,8 @@ onBeforeMount(async () => {
 
 onBeforeUnmount(() => {
 	mounted = false;
+
+	stepAbort.abort();
 
 	releaseListHold();
 

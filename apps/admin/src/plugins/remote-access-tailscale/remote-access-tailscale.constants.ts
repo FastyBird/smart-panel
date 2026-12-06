@@ -26,3 +26,7 @@ export const TAILSCALE_LOGIN_POLL_TIMEOUT_MS = 10 * 60 * 1000;
 // is `running` - a fallback to the `RemoteAccessModule.Setup.Progress` websocket event so a lost
 // websocket or a page reload never strands the wizard's spinner. Same interval as the sign-in poll.
 export const TAILSCALE_SETUP_POLL_INTERVAL_MS = 3_000;
+
+// Own deadline of every Tailscale action call (connect, disconnect, logout, reset preferences, and login without an auth key); also the
+// per-request timeout, so the default request timeout cannot cut the call short.
+export const TAILSCALE_ACTION_TIMEOUT_MS = 45_000;

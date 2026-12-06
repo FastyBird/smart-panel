@@ -6,7 +6,7 @@ import { orderBy } from 'natural-orderby';
 import { useNow } from '@vueuse/core';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, useBackend, useFlashMessage, useLogger } from '../../../common';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, isApiRequestTimeout, useBackend, useFlashMessage, useLogger } from '../../../common';
 import { RouteNames as ConfigRouteNames } from '../../../modules/config';
 import {
 	FormResult,
@@ -215,6 +215,17 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		adoptionResults.value = [];
 	};
 
+	// `openapi-fetch` rethrows a transport failure, the client's request timeout included, instead of returning
+	// `{ error, response }`. Release the wizard so the user can try again, and show a translated reason, never the raw error
+	const transportFailure = (caught: unknown, fallback: string): DevicesZigbee2mqttApiException => {
+		const errorReason = isApiRequestTimeout(caught) ? t('application.messages.requestTimedOut') : fallback;
+
+		formResult.value = FormResult.ERROR;
+		flashMessage.error(errorReason);
+
+		return new DevicesZigbee2mqttApiException(errorReason, 0);
+	};
+
 	const startSession = async (): Promise<void> => {
 		// Recommendations only: the wizard works the same without them.
 		void bridgeStatus.fetchStatus();
@@ -222,7 +233,22 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		sessionGeneration += 1;
 		const startGeneration = sessionGeneration;
 
-		const { data: responseData, error, response } = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX}/wizard`);
+		let started;
+
+		try {
+			started = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX}/wizard`);
+		} catch (transportError: unknown) {
+			// A newer start or an end owns the wizard state now
+			if (sessionGeneration !== startGeneration) {
+				return;
+			}
+
+			logger.error('Failed to start z2m wizard session');
+
+			throw transportFailure(transportError, t('devicesZigbee2mqttPlugin.messages.wizard.sessionNotStarted'));
+		}
+
+		const { data: responseData, error, response } = started;
 
 		// If endSession (or another startSession) raced ahead while POST was in-flight,
 		// drop this response so we don't resurrect a session the caller has already torn down.
@@ -333,17 +359,27 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		formResult.value = FormResult.WORKING;
 		const requestGeneration = sessionGeneration;
 
-		const {
-			data: responseData,
-			error,
-			response,
-		} = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX}/wizard/{id}/permit-join`, {
-			params: {
-				path: {
-					id: session.value.id,
+		let enabled;
+
+		try {
+			enabled = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX}/wizard/{id}/permit-join`, {
+				params: {
+					path: {
+						id: session.value.id,
+					},
 				},
-			},
-		});
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+			});
+		} catch (transportError: unknown) {
+			// The session was ended or restarted meanwhile: its state is no longer this request's to change
+			if (sessionGeneration !== requestGeneration) {
+				return;
+			}
+
+			throw transportFailure(transportError, t('devicesZigbee2mqttPlugin.messages.wizard.permitJoinNotEnabled'));
+		}
+
+		const { data: responseData, error, response } = enabled;
 
 		// Drop the response if endSession (or restart) ran during the await — otherwise
 		// applySession would resurrect the deleted session and trigger a 404 polling loop.
@@ -375,17 +411,26 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		formResult.value = FormResult.WORKING;
 		const requestGeneration = sessionGeneration;
 
-		const {
-			data: responseData,
-			error,
-			response,
-		} = await backend.client.DELETE(`/${PLUGINS_PREFIX}/${DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX}/wizard/{id}/permit-join`, {
-			params: {
-				path: {
-					id: session.value.id,
+		let disabled;
+
+		try {
+			disabled = await backend.client.DELETE(`/${PLUGINS_PREFIX}/${DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX}/wizard/{id}/permit-join`, {
+				params: {
+					path: {
+						id: session.value.id,
+					},
 				},
-			},
-		});
+			});
+		} catch (transportError: unknown) {
+			// The session was ended or restarted meanwhile: its state is no longer this request's to change
+			if (sessionGeneration !== requestGeneration) {
+				return;
+			}
+
+			throw transportFailure(transportError, t('devicesZigbee2mqttPlugin.messages.wizard.permitJoinNotDisabled'));
+		}
+
+		const { data: responseData, error, response } = disabled;
 
 		// Drop the response if endSession (or restart) ran during the await — otherwise
 		// applySession would resurrect the deleted session and trigger a 404 polling loop.
@@ -504,6 +549,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		}
 
 		formResult.value = FormResult.WORKING;
+		const requestGeneration = sessionGeneration;
 
 		const adoptDevices = selection.map((item) => {
 			const device = session.value?.devices.find((candidate) => candidate.ieeeAddress === item.key);
@@ -517,18 +563,33 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			};
 		});
 
-		const {
-			data: responseData,
-			error,
-			response,
-		} = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX}/wizard/{id}/adopt`, {
-			params: {
-				path: {
-					id: session.value.id,
+		let adopted;
+
+		try {
+			adopted = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX}/wizard/{id}/adopt`, {
+				params: {
+					path: {
+						id: session.value.id,
+					},
 				},
-			},
-			body: transformWizardAdoptRequest(adoptDevices) as never,
-		});
+				body: transformWizardAdoptRequest(adoptDevices) as never,
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+			});
+		} catch (transportError: unknown) {
+			// The session was ended or restarted meanwhile: its state is no longer this request's to change
+			if (sessionGeneration !== requestGeneration) {
+				return [];
+			}
+
+			throw transportFailure(transportError, t('devicesZigbee2mqttPlugin.messages.wizard.adoptionFailed'));
+		}
+
+		// An answer for the old session, success or failure, must not change the current one's results or state
+		if (sessionGeneration !== requestGeneration) {
+			return [];
+		}
+
+		const { data: responseData, error, response } = adopted;
 
 		if (typeof responseData !== 'undefined') {
 			adoptionResults.value = transformWizardAdoptionResponse((responseData as { data: ApiWizardAdoption }).data);

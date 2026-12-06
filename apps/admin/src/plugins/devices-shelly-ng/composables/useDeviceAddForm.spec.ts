@@ -6,9 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises } from '@vue/test-utils';
 
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import { FormResult } from '../../../modules/devices';
 import { DevicesModuleDeviceCategory } from '../../../openapi.constants';
-import { DEVICES_SHELLY_NG_TYPE } from '../devices-shelly-ng.constants';
+import { DEVICES_SHELLY_NG_PLUGIN_PREFIX, DEVICES_SHELLY_NG_TYPE } from '../devices-shelly-ng.constants';
 
 import { useDeviceAddForm } from './useDeviceAddForm';
 
@@ -144,6 +145,19 @@ describe('useDeviceAddForm', () => {
 		expect(backendClient.POST).toHaveBeenCalledTimes(1);
 		expect(form.deviceInfo.value?.model).toBe('SNSW-001X16EU');
 		expect(mockAdd).toHaveBeenCalledTimes(1);
+	});
+
+	it('gives the device probe up to DEVICE_OPERATION_REQUEST_TIMEOUT_MS', async () => {
+		backendClient.POST.mockResolvedValueOnce({ data: { data: DEVICE_INFO_RESPONSE }, error: undefined, response: { status: 200 } });
+		form.model.name = 'New Device';
+		form.model.hostname = '192.168.0.1';
+
+		await form.submit();
+
+		expect(backendClient.POST).toHaveBeenCalledWith(
+			`/plugins/${DEVICES_SHELLY_NG_PLUGIN_PREFIX}/devices/info`,
+			expect.objectContaining({ requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS })
+		);
 	});
 
 	it('adds nothing when the device cannot be read', async () => {

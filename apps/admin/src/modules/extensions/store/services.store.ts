@@ -37,11 +37,7 @@ const SERVICE_ACTION_TIMEOUT_MS = 60_000;
 
 // A signal alone cannot release requests blocked in openapi-fetch's asynchronous auth middleware.
 // Race the whole client call, and abort so a late middleware continuation cannot send the request.
-const withServiceRequestDeadline = async <T>(
-	request: (signal: AbortSignal) => Promise<T>,
-	timeoutMs: number,
-	message: string,
-): Promise<T> => {
+const withServiceRequestDeadline = async <T>(request: (signal: AbortSignal) => Promise<T>, timeoutMs: number, message: string): Promise<T> => {
 	const controller = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const deadline = new Promise<never>((_resolve, reject) => {
@@ -59,370 +55,368 @@ const withServiceRequestDeadline = async <T>(
 	}
 };
 
-export const useServices = defineStore<'extensions_module-services', ServicesStoreSetup>(
-	'extensions_module-services',
-	(): ServicesStoreSetup => {
-		const backend = useBackend();
-		const logger = useLogger();
+export const useServices = defineStore<'extensions_module-services', ServicesStoreSetup>('extensions_module-services', (): ServicesStoreSetup => {
+	const backend = useBackend();
+	const logger = useLogger();
 
-		const semaphore = ref<IServicesStateSemaphore>({
-			fetching: { items: false, item: [] },
-			acting: [],
-		});
+	const semaphore = ref<IServicesStateSemaphore>({
+		fetching: { items: false, item: [] },
+		acting: [],
+	});
 
-		const firstLoad = ref<boolean>(false);
+	const firstLoad = ref<boolean>(false);
 
-		const data = ref<{ [key: string]: IService }>({});
+	const data = ref<{ [key: string]: IService }>({});
 
-		const pendingGetPromises: Record<string, Promise<IService>> = {};
+	const pendingGetPromises: Record<string, Promise<IService>> = {};
 
-		const pendingFetchPromises: Record<string, Promise<IService[]>> = {};
+	const pendingFetchPromises: Record<string, Promise<IService[]>> = {};
 
-		const firstLoadFinished = (): boolean => firstLoad.value;
+	const firstLoadFinished = (): boolean => firstLoad.value;
 
-		const getting = (extensionKind: IService['extensionKind'], extensionType: string, serviceId: string): boolean =>
-			semaphore.value.fetching.item.includes(getServiceKey(extensionKind, extensionType, serviceId));
+	const getting = (extensionKind: IService['extensionKind'], extensionType: string, serviceId: string): boolean =>
+		semaphore.value.fetching.item.includes(getServiceKey(extensionKind, extensionType, serviceId));
 
-		const fetching = (): boolean => semaphore.value.fetching.items;
+	const fetching = (): boolean => semaphore.value.fetching.items;
 
-		const acting = (extensionKind: IService['extensionKind'], extensionType: string, serviceId: string): boolean =>
-			semaphore.value.acting.includes(getServiceKey(extensionKind, extensionType, serviceId));
+	const acting = (extensionKind: IService['extensionKind'], extensionType: string, serviceId: string): boolean =>
+		semaphore.value.acting.includes(getServiceKey(extensionKind, extensionType, serviceId));
 
-		const findAll = (): IService[] => Object.values(data.value);
+	const findAll = (): IService[] => Object.values(data.value);
 
-		const findByKey = (extensionKind: IService['extensionKind'], extensionType: string, serviceId: string): IService | null => {
-			const key = getServiceKey(extensionKind, extensionType, serviceId);
-			return data.value[key] ?? null;
-		};
+	const findByKey = (extensionKind: IService['extensionKind'], extensionType: string, serviceId: string): IService | null => {
+		const key = getServiceKey(extensionKind, extensionType, serviceId);
+		return data.value[key] ?? null;
+	};
 
-		const set = (payload: IServicesSetActionPayload): IService => {
-			const key = getServiceKey(payload.extensionKind, payload.extensionType, payload.serviceId);
+	const set = (payload: IServicesSetActionPayload): IService => {
+		const key = getServiceKey(payload.extensionKind, payload.extensionType, payload.serviceId);
 
-			if (key in data.value) {
-				const parsed = ServiceSchema.safeParse({ ...data.value[key], ...payload.data });
-
-				if (!parsed.success) {
-					logger.error('Schema validation failed with:', parsed.error);
-
-					throw new ExtensionsValidationException('Failed to update service.');
-				}
-
-				return (data.value[key] = parsed.data);
-			}
-
-			const parsed = ServiceSchema.safeParse(payload.data);
+		if (key in data.value) {
+			const parsed = ServiceSchema.safeParse({ ...data.value[key], ...payload.data });
 
 			if (!parsed.success) {
 				logger.error('Schema validation failed with:', parsed.error);
 
-				throw new ExtensionsValidationException('Failed to insert service.');
+				throw new ExtensionsValidationException('Failed to update service.');
 			}
-
-			data.value = data.value ?? {};
 
 			return (data.value[key] = parsed.data);
-		};
+		}
 
-		const get = async (payload: IServicesGetActionPayload): Promise<IService> => {
-			const key = getServiceKey(payload.extensionKind, payload.extensionType, payload.serviceId);
+		const parsed = ServiceSchema.safeParse(payload.data);
 
-			const existingPromise = pendingGetPromises[key];
-			if (existingPromise) {
-				return existingPromise;
+		if (!parsed.success) {
+			logger.error('Schema validation failed with:', parsed.error);
+
+			throw new ExtensionsValidationException('Failed to insert service.');
+		}
+
+		data.value = data.value ?? {};
+
+		return (data.value[key] = parsed.data);
+	};
+
+	const get = async (payload: IServicesGetActionPayload): Promise<IService> => {
+		const key = getServiceKey(payload.extensionKind, payload.extensionType, payload.serviceId);
+
+		const existingPromise = pendingGetPromises[key];
+		if (existingPromise) {
+			return existingPromise;
+		}
+
+		const getPromise = (async (): Promise<IService> => {
+			if (semaphore.value.fetching.item.includes(key)) {
+				throw new ExtensionsApiException('Already fetching service.');
 			}
 
-			const getPromise = (async (): Promise<IService> => {
-				if (semaphore.value.fetching.item.includes(key)) {
-					throw new ExtensionsApiException('Already fetching service.');
+			semaphore.value.fetching.item.push(key);
+
+			try {
+				const {
+					data: responseData,
+					error,
+					response,
+				} = await withServiceRequestDeadline(
+					(signal) =>
+						backend.client.GET('/modules/extensions/services/{extensionKind}/{extensionType}/{serviceId}', {
+							signal,
+							params: {
+								path: {
+									extensionKind: payload.extensionKind,
+									extensionType: payload.extensionType,
+									serviceId: payload.serviceId,
+								},
+							},
+						}),
+					SERVICE_STATUS_TIMEOUT_MS,
+					'Service status request timed out.'
+				);
+
+				if (typeof responseData !== 'undefined') {
+					const service = transformServiceResponse(responseData.data);
+
+					data.value[key] = service;
+
+					return service;
 				}
 
-				semaphore.value.fetching.item.push(key);
+				let errorReason: string | null = 'Failed to fetch service.';
 
-				try {
-					const {
-						data: responseData,
-						error,
-						response,
-					} = await withServiceRequestDeadline(
-						(signal) =>
-							backend.client.GET('/modules/extensions/services/{extensionKind}/{extensionType}/{serviceId}', {
-								signal,
-								params: {
-									path: {
-										extensionKind: payload.extensionKind,
-										extensionType: payload.extensionType,
-										serviceId: payload.serviceId,
-									},
-								},
-							}),
-						SERVICE_STATUS_TIMEOUT_MS,
-						'Service status request timed out.',
-					);
+				if (error) {
+					errorReason = getErrorReason<ExtensionsModuleGetServiceOperation>(error, errorReason);
+				}
 
-					if (typeof responseData !== 'undefined') {
-						const service = transformServiceResponse(responseData.data);
+				throw new ExtensionsApiException(errorReason, response.status);
+			} finally {
+				semaphore.value.fetching.item = semaphore.value.fetching.item.filter((item) => item !== key);
+			}
+		})();
 
+		pendingGetPromises[key] = getPromise;
+
+		try {
+			return await getPromise;
+		} finally {
+			delete pendingGetPromises[key];
+		}
+	};
+
+	const fetch = async (): Promise<IService[]> => {
+		const cacheKey = 'all';
+
+		if (cacheKey in pendingFetchPromises) {
+			return pendingFetchPromises[cacheKey];
+		}
+
+		const fetchPromise = (async (): Promise<IService[]> => {
+			if (semaphore.value.fetching.items) {
+				throw new ExtensionsApiException('Already fetching services.');
+			}
+
+			semaphore.value.fetching.items = true;
+
+			try {
+				const {
+					data: responseData,
+					error,
+					response,
+				} = await withServiceRequestDeadline(
+					(signal) =>
+						backend.client.GET('/modules/extensions/services', {
+							signal,
+						}),
+					SERVICE_STATUS_TIMEOUT_MS,
+					'Service status request timed out.'
+				);
+
+				if (responseData?.data) {
+					const services = responseData.data.map((svc) => transformServiceResponse(svc));
+
+					// Update store data
+					for (const service of services) {
+						const key = getServiceKey(service.extensionKind, service.extensionType, service.serviceId);
 						data.value[key] = service;
-
-						return service;
 					}
 
-					let errorReason: string | null = 'Failed to fetch service.';
+					firstLoad.value = true;
 
-					if (error) {
-						errorReason = getErrorReason<ExtensionsModuleGetServiceOperation>(error, errorReason);
-					}
-
-					throw new ExtensionsApiException(errorReason, response.status);
-				} finally {
-					semaphore.value.fetching.item = semaphore.value.fetching.item.filter((item) => item !== key);
-				}
-			})();
-
-			pendingGetPromises[key] = getPromise;
-
-			try {
-				return await getPromise;
-			} finally {
-				delete pendingGetPromises[key];
-			}
-		};
-
-		const fetch = async (): Promise<IService[]> => {
-			const cacheKey = 'all';
-
-			if (cacheKey in pendingFetchPromises) {
-				return pendingFetchPromises[cacheKey];
-			}
-
-			const fetchPromise = (async (): Promise<IService[]> => {
-				if (semaphore.value.fetching.items) {
-					throw new ExtensionsApiException('Already fetching services.');
+					return services;
 				}
 
-				semaphore.value.fetching.items = true;
-
-				try {
-					const {
-						data: responseData,
-						error,
-						response,
-					} = await withServiceRequestDeadline(
-						(signal) =>
-							backend.client.GET('/modules/extensions/services', {
-								signal,
-							}),
-						SERVICE_STATUS_TIMEOUT_MS,
-						'Service status request timed out.',
-					);
-
-					if (responseData?.data) {
-						const services = responseData.data.map((svc) => transformServiceResponse(svc));
-
-						// Update store data
-						for (const service of services) {
-							const key = getServiceKey(service.extensionKind, service.extensionType, service.serviceId);
-							data.value[key] = service;
-						}
-
-						firstLoad.value = true;
-
-						return services;
-					}
-
-					let errorReason: string | null = 'Failed to fetch services.';
-
-					if (error) {
-						errorReason = getErrorReason<ExtensionsModuleGetServicesOperation>(error, errorReason);
-					}
-
-					throw new ExtensionsApiException(errorReason, response?.status);
-				} finally {
-					semaphore.value.fetching.items = false;
-				}
-			})();
-
-			pendingFetchPromises[cacheKey] = fetchPromise;
-
-			try {
-				return await fetchPromise;
-			} finally {
-				delete pendingFetchPromises[cacheKey];
-			}
-		};
-
-		const start = async (payload: IServicesStartActionPayload): Promise<IService> => {
-			const key = getServiceKey(payload.extensionKind, payload.extensionType, payload.serviceId);
-
-			if (semaphore.value.acting.includes(key)) {
-				throw new ExtensionsApiException('Action is already in progress for this service.');
-			}
-
-			semaphore.value.acting.push(key);
-
-			try {
-				const {
-					data: responseData,
-					error,
-					response,
-				} = await withServiceRequestDeadline(
-					(signal) =>
-						backend.client.POST('/modules/extensions/services/{extensionKind}/{extensionType}/{serviceId}/start', {
-							signal,
-							params: {
-								path: {
-									extensionKind: payload.extensionKind,
-									extensionType: payload.extensionType,
-									serviceId: payload.serviceId,
-								},
-							},
-						}),
-					SERVICE_ACTION_TIMEOUT_MS,
-					'Service action request timed out.',
-				);
-
-				if (typeof responseData !== 'undefined') {
-					const service = transformServiceResponse(responseData.data);
-
-					data.value[key] = service;
-
-					return service;
-				}
-
-				let errorReason: string | null = 'Failed to start service.';
+				let errorReason: string | null = 'Failed to fetch services.';
 
 				if (error) {
-					errorReason = getErrorReason<ExtensionsModuleStartServiceOperation>(error, errorReason);
+					errorReason = getErrorReason<ExtensionsModuleGetServicesOperation>(error, errorReason);
 				}
 
-				throw new ExtensionsApiException(errorReason, response.status);
+				throw new ExtensionsApiException(errorReason, response?.status);
 			} finally {
-				semaphore.value.acting = semaphore.value.acting.filter((item) => item !== key);
+				semaphore.value.fetching.items = false;
 			}
-		};
+		})();
 
-		const stop = async (payload: IServicesStopActionPayload): Promise<IService> => {
-			const key = getServiceKey(payload.extensionKind, payload.extensionType, payload.serviceId);
+		pendingFetchPromises[cacheKey] = fetchPromise;
 
-			if (semaphore.value.acting.includes(key)) {
-				throw new ExtensionsApiException('Action is already in progress for this service.');
-			}
+		try {
+			return await fetchPromise;
+		} finally {
+			delete pendingFetchPromises[cacheKey];
+		}
+	};
 
-			semaphore.value.acting.push(key);
+	const start = async (payload: IServicesStartActionPayload): Promise<IService> => {
+		const key = getServiceKey(payload.extensionKind, payload.extensionType, payload.serviceId);
 
-			try {
-				const {
-					data: responseData,
-					error,
-					response,
-				} = await withServiceRequestDeadline(
-					(signal) =>
-						backend.client.POST('/modules/extensions/services/{extensionKind}/{extensionType}/{serviceId}/stop', {
-							signal,
-							params: {
-								path: {
-									extensionKind: payload.extensionKind,
-									extensionType: payload.extensionType,
-									serviceId: payload.serviceId,
-								},
+		if (semaphore.value.acting.includes(key)) {
+			throw new ExtensionsApiException('Action is already in progress for this service.');
+		}
+
+		semaphore.value.acting.push(key);
+
+		try {
+			const {
+				data: responseData,
+				error,
+				response,
+			} = await withServiceRequestDeadline(
+				(signal) =>
+					backend.client.POST('/modules/extensions/services/{extensionKind}/{extensionType}/{serviceId}/start', {
+						signal,
+						requestTimeoutMs: SERVICE_ACTION_TIMEOUT_MS,
+						params: {
+							path: {
+								extensionKind: payload.extensionKind,
+								extensionType: payload.extensionType,
+								serviceId: payload.serviceId,
 							},
-						}),
-					SERVICE_ACTION_TIMEOUT_MS,
-					'Service action request timed out.',
-				);
+						},
+					}),
+				SERVICE_ACTION_TIMEOUT_MS,
+				'Service action request timed out.'
+			);
 
-				if (typeof responseData !== 'undefined') {
-					const service = transformServiceResponse(responseData.data);
+			if (typeof responseData !== 'undefined') {
+				const service = transformServiceResponse(responseData.data);
 
-					data.value[key] = service;
+				data.value[key] = service;
 
-					return service;
-				}
-
-				let errorReason: string | null = 'Failed to stop service.';
-
-				if (error) {
-					errorReason = getErrorReason<ExtensionsModuleStopServiceOperation>(error, errorReason);
-				}
-
-				throw new ExtensionsApiException(errorReason, response.status);
-			} finally {
-				semaphore.value.acting = semaphore.value.acting.filter((item) => item !== key);
-			}
-		};
-
-		const restart = async (payload: IServicesRestartActionPayload): Promise<IService> => {
-			const key = getServiceKey(payload.extensionKind, payload.extensionType, payload.serviceId);
-
-			if (semaphore.value.acting.includes(key)) {
-				throw new ExtensionsApiException('Action is already in progress for this service.');
+				return service;
 			}
 
-			semaphore.value.acting.push(key);
+			let errorReason: string | null = 'Failed to start service.';
 
-			try {
-				const {
-					data: responseData,
-					error,
-					response,
-				} = await withServiceRequestDeadline(
-					(signal) =>
-						backend.client.POST('/modules/extensions/services/{extensionKind}/{extensionType}/{serviceId}/restart', {
-							signal,
-							params: {
-								path: {
-									extensionKind: payload.extensionKind,
-									extensionType: payload.extensionType,
-									serviceId: payload.serviceId,
-								},
+			if (error) {
+				errorReason = getErrorReason<ExtensionsModuleStartServiceOperation>(error, errorReason);
+			}
+
+			throw new ExtensionsApiException(errorReason, response.status);
+		} finally {
+			semaphore.value.acting = semaphore.value.acting.filter((item) => item !== key);
+		}
+	};
+
+	const stop = async (payload: IServicesStopActionPayload): Promise<IService> => {
+		const key = getServiceKey(payload.extensionKind, payload.extensionType, payload.serviceId);
+
+		if (semaphore.value.acting.includes(key)) {
+			throw new ExtensionsApiException('Action is already in progress for this service.');
+		}
+
+		semaphore.value.acting.push(key);
+
+		try {
+			const {
+				data: responseData,
+				error,
+				response,
+			} = await withServiceRequestDeadline(
+				(signal) =>
+					backend.client.POST('/modules/extensions/services/{extensionKind}/{extensionType}/{serviceId}/stop', {
+						signal,
+						requestTimeoutMs: SERVICE_ACTION_TIMEOUT_MS,
+						params: {
+							path: {
+								extensionKind: payload.extensionKind,
+								extensionType: payload.extensionType,
+								serviceId: payload.serviceId,
 							},
-						}),
-					SERVICE_ACTION_TIMEOUT_MS,
-					'Service action request timed out.',
-				);
+						},
+					}),
+				SERVICE_ACTION_TIMEOUT_MS,
+				'Service action request timed out.'
+			);
 
-				if (typeof responseData !== 'undefined') {
-					const service = transformServiceResponse(responseData.data);
+			if (typeof responseData !== 'undefined') {
+				const service = transformServiceResponse(responseData.data);
 
-					data.value[key] = service;
+				data.value[key] = service;
 
-					return service;
-				}
-
-				let errorReason: string | null = 'Failed to restart service.';
-
-				if (error) {
-					errorReason = getErrorReason<ExtensionsModuleRestartServiceOperation>(error, errorReason);
-				}
-
-				throw new ExtensionsApiException(errorReason, response.status);
-			} finally {
-				semaphore.value.acting = semaphore.value.acting.filter((item) => item !== key);
+				return service;
 			}
-		};
 
-		return {
-			semaphore,
-			firstLoad,
-			data,
-			firstLoadFinished,
-			getting,
-			fetching,
-			acting,
-			findAll,
-			findByKey,
-			set,
-			get,
-			fetch,
-			start,
-			stop,
-			restart,
-		};
-	}
-);
+			let errorReason: string | null = 'Failed to stop service.';
 
-export const registerServicesStore = (
-	pinia: Pinia
-): Store<'extensions_module-services', IServicesStoreState, object, IServicesStoreActions> => {
+			if (error) {
+				errorReason = getErrorReason<ExtensionsModuleStopServiceOperation>(error, errorReason);
+			}
+
+			throw new ExtensionsApiException(errorReason, response.status);
+		} finally {
+			semaphore.value.acting = semaphore.value.acting.filter((item) => item !== key);
+		}
+	};
+
+	const restart = async (payload: IServicesRestartActionPayload): Promise<IService> => {
+		const key = getServiceKey(payload.extensionKind, payload.extensionType, payload.serviceId);
+
+		if (semaphore.value.acting.includes(key)) {
+			throw new ExtensionsApiException('Action is already in progress for this service.');
+		}
+
+		semaphore.value.acting.push(key);
+
+		try {
+			const {
+				data: responseData,
+				error,
+				response,
+			} = await withServiceRequestDeadline(
+				(signal) =>
+					backend.client.POST('/modules/extensions/services/{extensionKind}/{extensionType}/{serviceId}/restart', {
+						signal,
+						requestTimeoutMs: SERVICE_ACTION_TIMEOUT_MS,
+						params: {
+							path: {
+								extensionKind: payload.extensionKind,
+								extensionType: payload.extensionType,
+								serviceId: payload.serviceId,
+							},
+						},
+					}),
+				SERVICE_ACTION_TIMEOUT_MS,
+				'Service action request timed out.'
+			);
+
+			if (typeof responseData !== 'undefined') {
+				const service = transformServiceResponse(responseData.data);
+
+				data.value[key] = service;
+
+				return service;
+			}
+
+			let errorReason: string | null = 'Failed to restart service.';
+
+			if (error) {
+				errorReason = getErrorReason<ExtensionsModuleRestartServiceOperation>(error, errorReason);
+			}
+
+			throw new ExtensionsApiException(errorReason, response.status);
+		} finally {
+			semaphore.value.acting = semaphore.value.acting.filter((item) => item !== key);
+		}
+	};
+
+	return {
+		semaphore,
+		firstLoad,
+		data,
+		firstLoadFinished,
+		getting,
+		fetching,
+		acting,
+		findAll,
+		findByKey,
+		set,
+		get,
+		fetch,
+		start,
+		stop,
+		restart,
+	};
+});
+
+export const registerServicesStore = (pinia: Pinia): Store<'extensions_module-services', IServicesStoreState, object, IServicesStoreActions> => {
 	return useServices(pinia);
 };

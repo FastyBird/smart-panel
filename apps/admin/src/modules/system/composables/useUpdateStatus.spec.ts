@@ -2,7 +2,9 @@ import { type EffectScope, effectScope } from 'vue';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError, isApiRequestTimeout } from '../../../common';
 import { emitUpdateEvent } from '../services/update-events.service';
+import { UPDATE_REQUEST_TIMEOUT_MS, UPDATE_UNCONFIRMED_START_WINDOW_MS } from '../system.constants';
 
 import { useUpdateStatus } from './useUpdateStatus';
 
@@ -57,6 +59,158 @@ describe('useUpdateStatus', () => {
 
 		expect(vi.getTimerCount()).toBe(0);
 		vi.useRealTimers();
+	});
+
+	it('gives the update check and install up to UPDATE_REQUEST_TIMEOUT_MS', async () => {
+		const { api } = consumer();
+
+		await api.checkForUpdates();
+
+		expect(mockPost).toHaveBeenCalledWith(
+			expect.stringContaining('/check'),
+			expect.objectContaining({ requestTimeoutMs: UPDATE_REQUEST_TIMEOUT_MS })
+		);
+
+		mockPost.mockClear();
+		await api.installUpdate();
+
+		expect(mockPost).toHaveBeenCalledWith(
+			expect.stringContaining('/install'),
+			expect.objectContaining({ requestTimeoutMs: UPDATE_REQUEST_TIMEOUT_MS })
+		);
+	});
+
+	it('treats a timed-out install request as an unconfirmed start and keeps observing until the backend reports a result', async () => {
+		mockPost.mockRejectedValueOnce(new ApiRequestTimeoutError(UPDATE_REQUEST_TIMEOUT_MS));
+		mockGet.mockResolvedValue(response({ status: 'installing', progress_percent: 45, error: null }));
+		const { api } = consumer();
+
+		let failure: unknown;
+
+		await api.installUpdate().catch((err: unknown) => {
+			failure = err;
+		});
+
+		// The caller learns the start is unconfirmed, but nothing is marked failed and no second install is offered
+		expect(isApiRequestTimeout(failure)).toBe(true);
+		expect(api.status.value).toBe('downloading');
+		expect(api.installing.value).toBe(true);
+		expect(api.isUpdating.value).toBe(true);
+		expect(api.error.value).toBeNull();
+
+		await vi.advanceTimersByTimeAsync(4_000);
+
+		expect(mockGet).toHaveBeenCalledTimes(1);
+		expect(api.status.value).toBe('installing');
+
+		mockGet.mockResolvedValue(completed);
+		await vi.advanceTimersByTimeAsync(4_000);
+
+		expect(api.status.value).toBe('complete');
+		expect(api.installing.value).toBe(false);
+	});
+
+	describe('an unconfirmed start', () => {
+		const idleOnOldVersion = response({ status: 'idle', current_version: '1.1.0-alpha.56', phase: null, progress_percent: null, error: null });
+
+		const timedOutInstall = async (api: ReturnType<typeof useUpdateStatus>): Promise<void> => {
+			mockPost.mockRejectedValueOnce(new ApiRequestTimeoutError(UPDATE_REQUEST_TIMEOUT_MS));
+
+			await api.installUpdate().catch(() => undefined);
+		};
+
+		it('stops counting as running when the status stays idle on the old version for the whole window', async () => {
+			mockGet.mockResolvedValue(idleOnOldVersion);
+			const { api } = consumer();
+
+			await timedOutInstall(api);
+
+			// Inside the window the start may still be on its way: no second install is offered
+			await vi.advanceTimersByTimeAsync(UPDATE_UNCONFIRMED_START_WINDOW_MS - 1_000);
+
+			expect(mockGet).toHaveBeenCalled();
+			expect(api.isUpdating.value).toBe(true);
+			expect(api.installing.value).toBe(true);
+			expect(api.error.value).toBeNull();
+
+			// Past the window (plus the longest poll interval) the backend has long reported the start it never made
+			await vi.advanceTimersByTimeAsync(31_000);
+
+			expect(api.status.value).toBe('idle');
+			expect(api.isUpdating.value).toBe(false);
+			expect(api.installing.value).toBe(false);
+			expect(api.waitingForRestart.value).toBe(false);
+			expect(api.error.value).toBe('systemModule.messages.update.installNotStarted');
+
+			// Observation has ended and the install may be started again
+			const reads = mockGet.mock.calls.length;
+
+			await vi.advanceTimersByTimeAsync(60_000);
+
+			expect(mockGet).toHaveBeenCalledTimes(reads);
+
+			mockPost.mockClear();
+			await api.installUpdate();
+
+			expect(mockPost).toHaveBeenCalledWith(expect.stringContaining('/install'), expect.anything());
+			expect(api.error.value).toBeNull();
+		});
+
+		it('keeps observing past the window once the status reported the update running', async () => {
+			mockGet.mockResolvedValueOnce(response({ status: 'installing', progress_percent: 45, error: null }));
+			mockGet.mockResolvedValue(idleOnOldVersion);
+			const { api } = consumer();
+
+			await timedOutInstall(api);
+
+			await vi.advanceTimersByTimeAsync(4_000);
+
+			expect(api.status.value).toBe('installing');
+
+			// A restart can leave the status idle on the old version for a while: that is not a start that never happened
+			await vi.advanceTimersByTimeAsync(UPDATE_UNCONFIRMED_START_WINDOW_MS + 60_000);
+
+			expect(api.isUpdating.value).toBe(true);
+			expect(api.waitingForRestart.value).toBe(true);
+			expect(api.error.value).toBeNull();
+
+			mockGet.mockResolvedValue(completed);
+			await vi.advanceTimersByTimeAsync(30_000);
+
+			expect(api.status.value).toBe('complete');
+		});
+
+		it('keeps observing while the backend cannot be reached, and decides on the first idle answer after the window', async () => {
+			mockGet.mockRejectedValue(new Error('Backend offline'));
+			const { api } = consumer();
+
+			await timedOutInstall(api);
+
+			await vi.advanceTimersByTimeAsync(UPDATE_UNCONFIRMED_START_WINDOW_MS + 60_000);
+
+			expect(api.isUpdating.value).toBe(true);
+			expect(api.error.value).toBeNull();
+
+			mockGet.mockResolvedValue(idleOnOldVersion);
+			await vi.advanceTimersByTimeAsync(30_000);
+
+			expect(api.isUpdating.value).toBe(false);
+			expect(api.error.value).toBe('systemModule.messages.update.installNotStarted');
+		});
+	});
+
+	it('still marks the install failed when the request fails with another error', async () => {
+		mockPost.mockRejectedValueOnce(new TypeError('network down'));
+		const { api } = consumer();
+
+		await expect(api.installUpdate()).rejects.toThrow('network down');
+
+		expect(api.status.value).toBe('failed');
+		expect(api.installing.value).toBe(false);
+		expect(api.error.value).toBe('systemModule.messages.update.installFailed');
+
+		await vi.advanceTimersByTimeAsync(4_000);
+		expect(mockGet).not.toHaveBeenCalled();
 	});
 
 	it('recovers authoritative completion after more than five minutes offline', async () => {

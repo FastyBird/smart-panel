@@ -54,6 +54,10 @@ export interface IExtensionsSetActionPayload {
 	data: IExtension;
 }
 
+export interface IExtensionsUpdateActionOptions {
+	signal?: AbortSignal;
+}
+
 export interface IExtensionsUpdateActionPayload {
 	type: IExtension['type'];
 	data: {
@@ -83,7 +87,7 @@ export interface IExtensionsStoreActions {
 	set: (payload: IExtensionsSetActionPayload) => IExtension;
 	get: (payload: IExtensionsGetActionPayload) => Promise<IExtension>;
 	fetch: (payload?: IExtensionsFetchActionPayload) => Promise<IExtension[]>;
-	update: (payload: IExtensionsUpdateActionPayload) => Promise<IExtension>;
+	update: (payload: IExtensionsUpdateActionPayload, options?: IExtensionsUpdateActionOptions) => Promise<IExtension>;
 	bulkSetEnabled: (payload: IExtensionsBulkSetEnabledActionPayload) => Promise<IExtensionsBulkResult>;
 }
 

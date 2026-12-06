@@ -11,7 +11,7 @@ import type {
 	RemoteAccessCloudflareTunnelPluginCreateResetOperation,
 	RemoteAccessCloudflareTunnelPluginGetStatusOperation,
 } from '../../../openapi.constants';
-import { REMOTE_ACCESS_CLOUDFLARE_TUNNEL_PLUGIN_PREFIX } from '../remote-access-cloudflare-tunnel.constants';
+import { CLOUDFLARE_TUNNEL_RESET_TIMEOUT_MS, REMOTE_ACCESS_CLOUDFLARE_TUNNEL_PLUGIN_PREFIX } from '../remote-access-cloudflare-tunnel.constants';
 import { RemoteAccessCloudflareTunnelApiException } from '../remote-access-cloudflare-tunnel.exceptions';
 
 import type {
@@ -174,10 +174,17 @@ export const useCloudflareTunnelStatusStore = defineStore<'remote_access_cloudfl
 			const ticket = order.request();
 			semaphore.value.resetting = true;
 			const controller = new AbortController();
-			const timeout = setTimeout(() => controller.abort(new Error('Cloudflare Tunnel reset request timed out.')), 45_000);
+			const timeout = setTimeout(() => controller.abort(new Error('Cloudflare Tunnel reset request timed out.')), CLOUDFLARE_TUNNEL_RESET_TIMEOUT_MS);
 
 			try {
-				const { data: responseData, error, response } = await backend.client.POST(CLOUDFLARE_TUNNEL_RESET_PATH, { signal: controller.signal });
+				const {
+					data: responseData,
+					error,
+					response,
+				} = await backend.client.POST(CLOUDFLARE_TUNNEL_RESET_PATH, {
+					signal: controller.signal,
+					requestTimeoutMs: CLOUDFLARE_TUNNEL_RESET_TIMEOUT_MS,
+				});
 
 				if (typeof responseData !== 'undefined') {
 					return acceptStatus(transformCloudflareTunnelStatusResponse(responseData.data), ticket);

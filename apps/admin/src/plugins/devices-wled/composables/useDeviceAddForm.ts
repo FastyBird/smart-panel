@@ -6,7 +6,16 @@ import { isEqual } from 'lodash';
 import { orderBy } from 'natural-orderby';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { deepClone, getErrorReason, getSchemaDefaults, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../common';
+import {
+	DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+	deepClone,
+	getErrorReason,
+	getSchemaDefaults,
+	injectStoresManager,
+	useBackend,
+	useFlashMessage,
+	useLogger,
+} from '../../../common';
 import { FormResult, type FormResultType, type IDevice, devicesStoreKey } from '../../../modules/devices';
 import {
 	DevicesModuleDeviceCategory,
@@ -102,6 +111,7 @@ export const useDeviceAddForm = ({ id }: IUseDeviceAddFormProps): IUseDeviceAddF
 						],
 					},
 				},
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 
 			if (typeof data === 'undefined') {

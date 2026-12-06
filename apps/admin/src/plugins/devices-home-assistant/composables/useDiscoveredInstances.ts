@@ -2,7 +2,7 @@ import { type Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { useBackend } from '../../../common';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, useBackend } from '../../../common';
 import { DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX } from '../devices-home-assistant.constants';
 
 export interface IDiscoveredInstance {
@@ -65,9 +65,7 @@ export const useDiscoveredInstances = (): IUseDiscoveredInstances => {
 		error.value = null;
 
 		try {
-			const { data, error: apiError } = await backend.client.GET(
-				`/${PLUGINS_PREFIX}/${DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX}/discovery`,
-			);
+			const { data, error: apiError } = await backend.client.GET(`/${PLUGINS_PREFIX}/${DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX}/discovery`);
 
 			if (!apiError) {
 				parseResponse(data);
@@ -90,9 +88,9 @@ export const useDiscoveredInstances = (): IUseDiscoveredInstances => {
 		error.value = null;
 
 		try {
-			const { data, error: apiError } = await backend.client.POST(
-				`/${PLUGINS_PREFIX}/${DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX}/discovery/refresh`,
-			);
+			const { data, error: apiError } = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX}/discovery/refresh`, {
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+			});
 
 			if (!apiError) {
 				parseResponse(data);

@@ -11,7 +11,7 @@ import type {
 	DevicesHomeyPluginGetDevicesOperation,
 	DevicesHomeyPluginPreviewMappingOperation,
 } from '../../../openapi.constants';
-import { DEVICES_HOMEY_PLUGIN_PREFIX, MAX_HOMEY_ADOPTION_BATCH_SIZE } from '../devices-homey.constants';
+import { DEVICES_HOMEY_PLUGIN_PREFIX, HOMEY_ADOPTION_DEADLINE_PER_DEVICE_MS, HOMEY_ADOPTION_REQUEST_CHUNK_SIZE } from '../devices-homey.constants';
 import { DevicesHomeyApiException } from '../devices-homey.exceptions';
 
 import { transformHomeyAdoptionResult, transformHomeyInventoryDevice, transformHomeyMappingPreview } from './homey.transformers';
@@ -163,9 +163,10 @@ export const useHomeyInventory = defineStore('devices_homey_plugin-inventory', (
 		const results: IHomeyAdoptionResult[] = [];
 
 		try {
-			for (let offset = 0; offset < selections.length; offset += MAX_HOMEY_ADOPTION_BATCH_SIZE) {
+			// The backend adopts a chunk's devices one after another, so each request's limit scales with its size
+			for (let offset = 0; offset < selections.length; offset += HOMEY_ADOPTION_REQUEST_CHUNK_SIZE) {
 				signal?.throwIfAborted();
-				const chunk = selections.slice(offset, offset + MAX_HOMEY_ADOPTION_BATCH_SIZE);
+				const chunk = selections.slice(offset, offset + HOMEY_ADOPTION_REQUEST_CHUNK_SIZE);
 				const {
 					data: responseData,
 					error,
@@ -179,6 +180,7 @@ export const useHomeyInventory = defineStore('devices_homey_plugin-inventory', (
 						})),
 					},
 					signal,
+					requestTimeoutMs: HOMEY_ADOPTION_DEADLINE_PER_DEVICE_MS * chunk.length,
 				});
 
 				signal?.throwIfAborted();

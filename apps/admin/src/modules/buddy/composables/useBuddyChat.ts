@@ -1,9 +1,9 @@
 import { type ComputedRef, type Ref, computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useBackend, useFlashMessage } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
-import { BUDDY_MODULE_PREFIX } from '../buddy.constants';
+import { isApiRequestTimeout, useBackend, useFlashMessage } from '../../../common';
+import { BUDDY_MODULE_PREFIX, BUDDY_REPLY_REQUEST_TIMEOUT_MS } from '../buddy.constants';
 import type { IConversation, IMessage } from '../buddy.types';
 
 import { type IProviderStatus, useBuddyProviders } from './useBuddyProviders';
@@ -103,9 +103,11 @@ export const useBuddyChat = (): IUseBuddyChat => {
 		conversationsFetchFailed.value = false;
 
 		try {
-			const { data: responseData, error: apiError, response: res } = await backend.client.GET(
-				`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations`,
-			);
+			const {
+				data: responseData,
+				error: apiError,
+				response: res,
+			} = await backend.client.GET(`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations`);
 
 			if (apiError || !responseData) {
 				if (res?.status !== 503) {
@@ -129,12 +131,13 @@ export const useBuddyChat = (): IUseBuddyChat => {
 
 	const createConversation = async (title?: string): Promise<IConversation | undefined> => {
 		try {
-			const { data: responseData, error: apiError, response: res } = await backend.client.POST(
-				`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations`,
-				{
-					body: { data: { title: title ?? undefined } },
-				},
-			);
+			const {
+				data: responseData,
+				error: apiError,
+				response: res,
+			} = await backend.client.POST(`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations`, {
+				body: { data: { title: title ?? undefined } },
+			});
 
 			if (apiError || !responseData) {
 				if (res?.status !== 503) {
@@ -180,14 +183,15 @@ export const useBuddyChat = (): IUseBuddyChat => {
 		};
 
 		try {
-			const { data: responseData, error: apiError, response: res } = await backend.client.GET(
-				`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations/{id}/messages`,
-				{
-					params: {
-						path: { id: conversationId },
-					},
+			const {
+				data: responseData,
+				error: apiError,
+				response: res,
+			} = await backend.client.GET(`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations/{id}/messages`, {
+				params: {
+					path: { id: conversationId },
 				},
-			);
+			});
 
 			if (apiError || !responseData) {
 				if (!quiet && res?.status !== 503) {
@@ -261,23 +265,19 @@ export const useBuddyChat = (): IUseBuddyChat => {
 		await nextTick();
 
 		try {
-			const { error: apiError, response: res } = await backend.client.POST(
-				`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations/{id}/messages`,
-				{
-					params: {
-						path: { id: conversationId },
-					},
-					body: { data: { content: content.trim() } },
+			const { error: apiError, response: res } = await backend.client.POST(`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations/{id}/messages`, {
+				params: {
+					path: { id: conversationId },
 				},
-			);
+				body: { data: { content: content.trim() } },
+				requestTimeoutMs: BUDDY_REPLY_REQUEST_TIMEOUT_MS,
+			});
 
 			if (apiError) {
 				// Remove optimistic message on error
 				messages.value = messages.value.filter((m) => m.id !== pendingId);
 
-				flashMessage.error(
-					res?.status === 503 ? t('buddyModule.messages.errors.providerUnavailable') : t('buddyModule.messages.errors.sendMessage'),
-				);
+				flashMessage.error(res?.status === 503 ? t('buddyModule.messages.errors.providerUnavailable') : t('buddyModule.messages.errors.sendMessage'));
 
 				return;
 			}
@@ -297,6 +297,20 @@ export const useBuddyChat = (): IUseBuddyChat => {
 				conversations.value.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
 			}
 		} catch (err: unknown) {
+			if (isApiRequestTimeout(err)) {
+				// The backend may still answer and store both messages. Show what it has stored instead of guessing, and keep
+				// sending blocked until that read settles so the message is not sent twice
+				if (activeConversationId.value === conversationId) {
+					await fetchMessagesQuiet(conversationId);
+				}
+
+				messages.value = messages.value.filter((m) => m.id !== pendingId);
+
+				flashMessage.error(t('buddyModule.messages.errors.replyTimedOut'));
+
+				return;
+			}
+
 			// Remove optimistic message on error
 			messages.value = messages.value.filter((m) => m.id !== pendingId);
 
@@ -309,14 +323,11 @@ export const useBuddyChat = (): IUseBuddyChat => {
 	// The chat view decides what opens next: the conversation is a route
 	const deleteConversation = async (id: string): Promise<boolean> => {
 		try {
-			const { error: apiError } = await backend.client.DELETE(
-				`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations/{id}`,
-				{
-					params: {
-						path: { id },
-					},
+			const { error: apiError } = await backend.client.DELETE(`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations/{id}`, {
+				params: {
+					path: { id },
 				},
-			);
+			});
 
 			if (apiError) {
 				flashMessage.error(t('buddyModule.messages.errors.deleteConversation'));
@@ -417,7 +428,8 @@ export const useBuddyChat = (): IUseBuddyChat => {
 					params: { path: { id: conversationId, messageId } },
 					signal: abortController.signal,
 					parseAs: 'blob',
-				} as never,
+					requestTimeoutMs: BUDDY_REPLY_REQUEST_TIMEOUT_MS,
+				} as never
 			)) as { data?: Blob; error?: unknown };
 
 			// Discard if a newer request has been started

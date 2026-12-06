@@ -180,6 +180,7 @@ describe('Services Store', () => {
 
 		expect(backendClient.POST).toHaveBeenCalledWith(path, {
 			signal: expect.any(AbortSignal),
+			requestTimeoutMs: 60_000,
 			params: {
 				path: {
 					extensionKind: ExtensionsModuleServiceOwnerKind.plugin,
@@ -335,7 +336,8 @@ describe('Services Store', () => {
 			expect(sent).toHaveBeenCalledTimes(1);
 			releaseRefresh(true);
 			await vi.advanceTimersByTimeAsync(0);
-			expect(transport).toHaveBeenCalledTimes(2);
+			// The timed-out request stopped waiting for the refresh, so it never reaches the transport once the refresh completes.
+			expect(transport).toHaveBeenCalledTimes(1);
 			expect(sent).toHaveBeenCalledTimes(1);
 			expect(store.data).toEqual(recoveredData);
 		}

@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError, DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import type { IWizardActionControl, IWizardBannerControl, IWizardProgressControl } from '../../../modules/devices';
 import { DevicesModuleDeviceCategory } from '../../../openapi.constants';
 import { DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX } from '../devices-zigbee2mqtt.constants';
@@ -324,6 +325,7 @@ describe('useDevicesWizard', () => {
 					id: 'session-1',
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 	});
 
@@ -414,6 +416,136 @@ describe('useDevicesWizard', () => {
 		expect(findControl<IWizardActionControl>(adapter.controls.value, 'permit-join').loading).toBe(false);
 	});
 
+	describe('when a request fails before an answer arrives', () => {
+		const timeout = (): ApiRequestTimeoutError => new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS);
+
+		it('releases the wizard and shows the translated message when enabling pairing times out', async () => {
+			backendClient.POST.mockResolvedValueOnce({ data: { data: wizardSession }, response: { status: 200 } }).mockRejectedValueOnce(timeout());
+
+			const adapter = useDevicesWizard();
+
+			await adapter.start();
+
+			await findControl<IWizardActionControl>(adapter.controls.value, 'permit-join').handler();
+
+			expect(adapter.busy.value).toBe(false);
+			expect(findControl<IWizardActionControl>(adapter.controls.value, 'permit-join').loading).toBe(false);
+			expect(flashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
+		});
+
+		it('releases the wizard and shows the translated message when closing pairing times out', async () => {
+			backendClient.POST.mockResolvedValueOnce({ data: { data: pairingSession }, response: { status: 200 } });
+			backendClient.DELETE.mockRejectedValueOnce(timeout());
+
+			const adapter = useDevicesWizard();
+
+			await adapter.start();
+
+			await findControl<IWizardActionControl>(adapter.controls.value, 'permit-join').handler();
+
+			expect(adapter.busy.value).toBe(false);
+			expect(flashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
+		});
+
+		it('releases the wizard with the translated reason when the session cannot be started', async () => {
+			backendClient.POST.mockRejectedValueOnce(new TypeError('network down'));
+
+			const adapter = useDevicesWizard();
+
+			await expect(adapter.start()).rejects.toThrow();
+
+			expect(adapter.busy.value).toBe(false);
+			expect(flashMessage.error).toHaveBeenCalledWith('devicesZigbee2mqttPlugin.messages.wizard.sessionNotStarted');
+			expect(flashMessage.error).not.toHaveBeenCalledWith('network down');
+		});
+
+		it('releases the wizard and shows the translated message when adoption times out', async () => {
+			backendClient.POST.mockResolvedValueOnce({ data: { data: wizardSession }, response: { status: 200 } }).mockRejectedValueOnce(timeout());
+
+			const adapter = useDevicesWizard();
+
+			await adapter.start();
+
+			await expect(
+				adapter.adopt([{ key: '0x00158d0001a2b3c4', name: 'Kitchen PIR', category: DevicesModuleDeviceCategory.sensor }])
+			).rejects.toThrow();
+
+			expect(adapter.busy.value).toBe(false);
+			expect(flashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
+		});
+	});
+
+	describe('when the session ends while adoption is in flight', () => {
+		const adoptAfterDispose = async (outcome: (reject: (reason: unknown) => void, resolve: (value: unknown) => void) => void) => {
+			let rejectAdopt: (reason: unknown) => void = () => undefined;
+			let resolveAdopt: (value: unknown) => void = () => undefined;
+
+			backendClient.POST.mockResolvedValueOnce({ data: { data: wizardSession }, response: { status: 200 } }).mockReturnValueOnce(
+				new Promise((resolve, reject) => {
+					resolveAdopt = resolve;
+					rejectAdopt = reject;
+				})
+			);
+			backendClient.DELETE.mockResolvedValue({ data: undefined, error: undefined, response: { status: 204 } });
+
+			const adapter = useDevicesWizard();
+
+			await adapter.start();
+
+			const adoption = adapter.adopt([{ key: '0x00158d0001a2b3c4', name: 'Kitchen PIR', category: DevicesModuleDeviceCategory.sensor }]);
+
+			await adapter.dispose?.();
+
+			outcome(rejectAdopt, resolveAdopt);
+
+			return { adapter, adoption };
+		};
+
+		it('ignores a transport failure from the old session', async () => {
+			const { adoption } = await adoptAfterDispose((reject) => reject(new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS)));
+
+			await expect(adoption).resolves.toEqual([]);
+
+			expect(flashMessage.error).not.toHaveBeenCalled();
+		});
+
+		it('ignores a successful answer from the old session, leaving the restarted session without results', async () => {
+			let resolveOld: (value: unknown) => void = () => undefined;
+
+			const { adapter, adoption } = await adoptAfterDispose((_reject, resolve) => {
+				resolveOld = resolve;
+			});
+
+			backendClient.POST.mockResolvedValueOnce({ data: { data: { ...wizardSession, id: 'session-2' } }, response: { status: 200 } });
+
+			await adapter.start();
+
+			resolveOld({
+				data: {
+					data: {
+						results: [{ ieeeAddress: '0x00158d0001a2b3c4', name: 'Kitchen PIR', status: 'created', error: null }],
+					},
+				},
+				response: { status: 200 },
+			});
+
+			await expect(adoption).resolves.toEqual([]);
+
+			expect(adapter.results.value).toEqual([]);
+			expect(adapter.busy.value).toBe(false);
+		});
+
+		it('ignores an error answer from the old session', async () => {
+			const { adoption } = await adoptAfterDispose((_reject, resolve) =>
+				resolve({ data: undefined, error: { error: 'bridge unavailable' }, response: { status: 503 } })
+			);
+
+			await expect(adoption).resolves.toEqual([]);
+
+			expect(flashMessage.error).not.toHaveBeenCalled();
+		});
+	});
+
 	it('ticks the pairing countdown between backend polls', async () => {
 		// 133.5 s before the pairing window closes, so a sub-second tick still crosses a
 		// whole-second boundary and proves the countdown is driven locally.
@@ -489,6 +621,7 @@ describe('useDevicesWizard', () => {
 					],
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 
 		expect(results).toEqual([

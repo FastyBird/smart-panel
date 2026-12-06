@@ -2,12 +2,9 @@ import { type Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../common';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../common';
 import { DeviceSchema, type IDevice, devicesStoreKey, transformDeviceResponse, useDevicesPlugins } from '../../../modules/devices';
-import type {
-	DevicesHomeAssistantPluginAdoptDeviceOperation,
-	DevicesHomeAssistantPluginAdoptHelperOperation,
-} from '../../../openapi.constants';
+import type { DevicesHomeAssistantPluginAdoptDeviceOperation, DevicesHomeAssistantPluginAdoptHelperOperation } from '../../../openapi.constants';
 import { DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX } from '../devices-home-assistant.constants';
 import { DevicesHomeAssistantApiException, DevicesHomeAssistantValidationException } from '../devices-home-assistant.exceptions';
 import type { IAdoptDeviceRequest } from '../schemas/mapping-preview.types';
@@ -55,6 +52,7 @@ export const useDeviceAdoption = (): IUseDeviceAdoption => {
 
 				const result = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX}/discovered-helpers/adopt`, {
 					body: requestBody,
+					requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 				});
 
 				responseData = result.data;
@@ -66,6 +64,7 @@ export const useDeviceAdoption = (): IUseDeviceAdoption => {
 
 				const result = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX}/discovered-devices/adopt`, {
 					body: requestBody,
+					requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 				});
 
 				responseData = result.data;
@@ -81,7 +80,7 @@ export const useDeviceAdoption = (): IUseDeviceAdoption => {
 					// Cast needed: apiError is `unknown` because it merges two different branch results
 					errorReason = getErrorReason<DevicesHomeAssistantPluginAdoptDeviceOperation | DevicesHomeAssistantPluginAdoptHelperOperation>(
 						apiError as never,
-						errorReason,
+						errorReason
 					);
 				}
 
