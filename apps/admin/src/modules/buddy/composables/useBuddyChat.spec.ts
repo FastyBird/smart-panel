@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
+import { ApiRequestTimeoutError } from '../../../common/services/request-timeout';
 import { BUDDY_REPLY_REQUEST_TIMEOUT_MS } from '../buddy.constants';
 import type { IConversation, IMessage } from '../buddy.types';
 
@@ -22,10 +23,15 @@ vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock('../../../common', () => ({
-	useBackend: () => ({ client: { GET: mocks.GET, POST: mocks.POST, DELETE: mocks.DELETE } }),
-	useFlashMessage: () => ({ error: mocks.flashError, success: vi.fn(), info: vi.fn() }),
-}));
+vi.mock('../../../common', async () => {
+	const { isApiRequestTimeout } = await import('../../../common/services/request-timeout');
+
+	return {
+		isApiRequestTimeout,
+		useBackend: () => ({ client: { GET: mocks.GET, POST: mocks.POST, DELETE: mocks.DELETE } }),
+		useFlashMessage: () => ({ error: mocks.flashError, success: vi.fn(), info: vi.fn() }),
+	};
+});
 
 vi.mock('./useBuddyProviders', async () => {
 	const { ref } = await import('vue');
@@ -238,6 +244,56 @@ describe('useBuddyChat', () => {
 			expect.stringContaining('/audio'),
 			expect.objectContaining({ requestTimeoutMs: BUDDY_REPLY_REQUEST_TIMEOUT_MS })
 		);
+	});
+
+	it('reloads the conversation after a reply timeout and keeps sending blocked until the reload settles', async () => {
+		mocks.GET.mockResolvedValueOnce({ data: { data: [message('m-1', 'c-1')] }, error: undefined, response: { status: 200 } });
+
+		const chat = setup();
+
+		await chat.selectConversation('c-1');
+
+		mocks.POST.mockRejectedValueOnce(new ApiRequestTimeoutError(BUDDY_REPLY_REQUEST_TIMEOUT_MS));
+
+		const reload = deferred<unknown>();
+
+		mocks.GET.mockReturnValueOnce(reload.promise);
+
+		const sending = chat.sendMessage('Hello');
+
+		await flushPromises();
+
+		// The original request may still be answered: nothing can be sent until the reload shows what the backend stored
+		expect(chat.isSending.value).toBe(true);
+		expect(mocks.GET).toHaveBeenLastCalledWith(expect.stringContaining('/conversations/{id}/messages'), expect.anything());
+
+		const stored = [message('m-1', 'c-1'), { ...message('m-2', 'c-1'), role: 'user' as const, content: 'Hello' }, message('m-3', 'c-1')];
+
+		reload.resolve({ data: { data: stored }, error: undefined, response: { status: 200 } });
+
+		await sending;
+
+		expect(chat.isSending.value).toBe(false);
+		expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', 'm-3']);
+		expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.replyTimedOut');
+	});
+
+	it('drops the optimistic message when the reload after a reply timeout fails', async () => {
+		mocks.GET.mockResolvedValueOnce({ data: { data: [message('m-1', 'c-1')] }, error: undefined, response: { status: 200 } });
+
+		const chat = setup();
+
+		await chat.selectConversation('c-1');
+
+		mocks.POST.mockRejectedValueOnce(new ApiRequestTimeoutError(BUDDY_REPLY_REQUEST_TIMEOUT_MS));
+		mocks.GET.mockRejectedValueOnce(new TypeError('network down'));
+
+		await chat.sendMessage('Hello');
+
+		expect(chat.isSending.value).toBe(false);
+		expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1']);
+		expect(mocks.flashError).toHaveBeenCalledTimes(1);
+		expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.replyTimedOut');
 	});
 
 	it('removes a deleted conversation with its draft, and closes it when it was open', async () => {

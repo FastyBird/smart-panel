@@ -27,6 +27,7 @@
 			"loadMessages": "Nie udało się wczytać wiadomości",
 			"providerUnavailable": "Dostawca AI jest tymczasowo niedostępny. Spróbuj ponownie później.",
 			"sendMessage": "Nie udało się wysłać wiadomości",
+			"replyTimedOut": "Asystent nie odpowiedział na czas. Rozmowa pokazuje teraz, co zostało zapisane; sprawdź ją przed ponownym wysłaniem.",
 			"deleteConversation": "Nie udało się usunąć konwersacji",
 			"audioPlayback": "Nie udało się odtworzyć audio",
 			"loadPersonality": "Nie udało się wczytać osobowości",

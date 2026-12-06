@@ -2,7 +2,7 @@ import { type ComputedRef, type Ref, computed, nextTick, onBeforeUnmount, ref } 
 import { useI18n } from 'vue-i18n';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { useBackend, useFlashMessage } from '../../../common';
+import { isApiRequestTimeout, useBackend, useFlashMessage } from '../../../common';
 import { BUDDY_MODULE_PREFIX, BUDDY_REPLY_REQUEST_TIMEOUT_MS } from '../buddy.constants';
 import type { IConversation, IMessage } from '../buddy.types';
 
@@ -297,6 +297,20 @@ export const useBuddyChat = (): IUseBuddyChat => {
 				conversations.value.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
 			}
 		} catch (err: unknown) {
+			if (isApiRequestTimeout(err)) {
+				// The backend may still answer and store both messages. Show what it has stored instead of guessing, and keep
+				// sending blocked until that read settles so the message is not sent twice
+				if (activeConversationId.value === conversationId) {
+					await fetchMessagesQuiet(conversationId);
+				}
+
+				messages.value = messages.value.filter((m) => m.id !== pendingId);
+
+				flashMessage.error(t('buddyModule.messages.errors.replyTimedOut'));
+
+				return;
+			}
+
 			// Remove optimistic message on error
 			messages.value = messages.value.filter((m) => m.id !== pendingId);
 
