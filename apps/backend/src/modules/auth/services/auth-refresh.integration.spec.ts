@@ -267,6 +267,105 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 		expect(await database.getRepository(AccessTokenEntity).count({ where: { revoked: false } })).toBe(1);
 	});
 
+	it('rejects without the theft-signal log when the presented row is revoked without rotation during a lost claim', async () => {
+		const first = await signIn();
+		// eslint-disable-next-line @typescript-eslint/unbound-method
+		const original = TokensService.prototype.claimRefreshRotation;
+		const warn = jest.spyOn(loggerOf(authService), 'warn');
+
+		jest.spyOn(tokens, 'claimRefreshRotation').mockImplementationOnce(async (claim) => {
+			await tokens.revokeUserCredentials(user.id);
+
+			return original.call(tokens, claim) as Promise<boolean>;
+		});
+
+		await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(AuthUnauthorizedException);
+
+		expect(
+			warn.mock.calls.some(([message]) => String(message as string).includes('Rotated refresh token rejected')),
+		).toBe(false);
+		// only the original pair remains; the request's own new pair is gone
+		expect(await database.getRepository(RefreshTokenEntity).count()).toBe(1);
+		expect(await database.getRepository(AccessTokenEntity).count()).toBe(1);
+	});
+
+	it('revokes the loser pair when removing it fails on a lost claim', async () => {
+		const first = await signIn();
+		// eslint-disable-next-line @typescript-eslint/unbound-method
+		const original = TokensService.prototype.claimRefreshRotation;
+		let competitor: RefreshTokenModel | undefined;
+
+		jest.spyOn(tokens, 'claimRefreshRotation').mockImplementationOnce(async (claim) => {
+			competitor = await authService.refreshAccessToken(first.refreshToken);
+
+			return original.call(tokens, claim) as Promise<boolean>;
+		});
+		jest.spyOn(tokens, 'remove').mockRejectedValueOnce(new Error('disk I/O error'));
+
+		const loser = await authService.refreshAccessToken(first.refreshToken);
+
+		expect(loser).toEqual(competitor);
+		expect(await liveRefreshRows()).toHaveLength(1);
+		expect(await database.getRepository(AccessTokenEntity).find({ where: { revoked: false } })).toHaveLength(1);
+		// the loser's pair stays as revoked rows
+		expect(await database.getRepository(RefreshTokenEntity).count()).toBe(3);
+		expect(await database.getRepository(AccessTokenEntity).count()).toBe(3);
+	});
+
+	it('returns the new pair when the claim committed but the call threw', async () => {
+		const first = await signIn();
+		// eslint-disable-next-line @typescript-eslint/unbound-method
+		const original = TokensService.prototype.claimRefreshRotation;
+
+		jest.spyOn(tokens, 'claimRefreshRotation').mockImplementationOnce(async (claim) => {
+			await original.call(tokens, claim);
+
+			throw new Error('connection lost after commit');
+		});
+
+		const result = await authService.refreshAccessToken(first.refreshToken);
+
+		const oldRow = await tokens.findRefreshTokenByHash(hashToken(first.refreshToken));
+		const newRow = await tokens.findRefreshTokenByHash(hashToken(result.refreshToken));
+
+		expect(newRow?.revoked).toBe(false);
+		expect(oldRow?.rotatedAt).toBeInstanceOf(Date);
+		expect(oldRow?.successorId).toBe(newRow?.id);
+		expect(await liveRefreshRows()).toHaveLength(1);
+		expect(await database.getRepository(AccessTokenEntity).find({ where: { revoked: false } })).toHaveLength(1);
+	});
+
+	it('still returns the pair and logs ids only when cleaning up rotated tokens fails', async () => {
+		const first = await signIn();
+		const warn = jest.spyOn(loggerOf(authService), 'warn');
+
+		jest.spyOn(tokens, 'removeRotatedRefreshTokens').mockRejectedValueOnce(new Error('cleanup failed'));
+
+		const result = await authService.refreshAccessToken(first.refreshToken);
+
+		expect(result.refreshToken).not.toBe(first.refreshToken);
+		expect(await liveRefreshRows()).toHaveLength(1);
+
+		const text = JSON.stringify(warn.mock.calls);
+
+		expect(text).toContain(user.id);
+		for (const value of [first.accessToken, first.refreshToken, result.accessToken, result.refreshToken]) {
+			expect(text).not.toContain(value);
+		}
+	});
+
+	it('does not log the token value when validating a token fails', async () => {
+		const secret = 'secret-token-value-123';
+		const error = jest.spyOn(loggerOf(tokens), 'error');
+
+		await expect(tokens.create({ type: TokenType.ACCESS, token: secret, bogus: 'x' } as never)).rejects.toBeInstanceOf(
+			Error,
+		);
+
+		expect(error).toHaveBeenCalled();
+		expect(JSON.stringify(error.mock.calls)).not.toContain(secret);
+	});
+
 	describe('grace period', () => {
 		const backdate = async (token: string, rotatedAt: Date) => {
 			const row = await tokens.findRefreshTokenByHash(hashToken(token));

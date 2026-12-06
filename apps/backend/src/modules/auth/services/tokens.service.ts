@@ -15,6 +15,7 @@ import { CreateTokenDto } from '../dto/create-token.dto';
 import { UpdateTokenDto } from '../dto/update-token.dto';
 import { AccessTokenEntity, LongLiveTokenEntity, RefreshTokenEntity, TokenEntity } from '../entities/auth.entity';
 import { hashToken } from '../utils/token.utils';
+import { describeValidationErrors } from '../utils/validation-errors.utils';
 
 import { AuthenticationAccessToken, AuthenticationToken, TokenMetadataService } from './token-metadata.service';
 import { TokenUsageService } from './token-usage.service';
@@ -156,6 +157,14 @@ export class TokensService {
 		this.logger.debug(`Refresh token id=${claim.refreshTokenId} rotation ${claimed ? 'claimed' : 'not claimed'}`);
 
 		return claimed;
+	}
+
+	/** Revokes a just-issued access and refresh pair by id, in one transaction. */
+	async revokeIssuedPair(accessTokenId: string, refreshTokenId: string): Promise<void> {
+		await this.dataSource.transaction(async (manager) => {
+			await manager.getRepository(AccessTokenEntity).update({ id: accessTokenId }, { revoked: true });
+			await manager.getRepository(RefreshTokenEntity).update({ id: refreshTokenId }, { revoked: true });
+		});
 	}
 
 	/**
@@ -571,7 +580,7 @@ export class TokensService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed: ${describeValidationErrors(errors)}`);
 
 			throw new AuthValidationException('Provided token data are invalid.');
 		}

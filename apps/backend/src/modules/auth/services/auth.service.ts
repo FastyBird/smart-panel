@@ -26,6 +26,7 @@ import { RegisterDto } from '../dto/register.dto';
 import { RefreshTokenEntity } from '../entities/auth.entity';
 import { CheckModel, LoggedInModel, RefreshTokenModel } from '../models/auth.model';
 import { hashToken } from '../utils/token.utils';
+import { describeValidationErrors } from '../utils/validation-errors.utils';
 
 import { IssuedTokenPair, TokenPairService } from './token-pair.service';
 import { TokensService } from './tokens.service';
@@ -269,20 +270,28 @@ export class AuthService {
 				stack: err.stack,
 			});
 
-			await this.discardIssuedPair(pair.accessTokenId, row.id);
+			// The claim may have committed before the error surfaced; keep the pair if the row points at it.
+			if (!(await this.isClaimCommitted(row.id, pair.refreshTokenId))) {
+				await this.discardIssuedPair(pair, row.id);
 
-			throw new AuthException('Something went wrong. Token can not be refreshed.');
+				throw new AuthException('Something went wrong. Token can not be refreshed.');
+			}
+
+			this.logger.warn(`Rotation claim of refresh token id=${row.id} committed despite an error`);
+
+			claimed = true;
 		}
 
 		if (!claimed) {
 			// A concurrent request rotated the token first: drop our pair and answer like a replay.
 			this.logger.debug(`Lost the rotation claim for refresh token id=${row.id} userId=${user.id}`);
 
-			await this.discardIssuedPair(pair.accessTokenId, row.id);
+			await this.discardIssuedPair(pair, row.id);
 
 			const current = await this.tokensService.findOne(row.id, RefreshTokenEntity);
 
-			if (!current) {
+			// Revoked without rotation in the meantime (password reset, admin revoke): final, not a replay.
+			if (!current || !current.rotatedAt) {
 				throw new AuthUnauthorizedException('Invalid or expired token');
 			}
 
@@ -364,15 +373,48 @@ export class AuthService {
 		});
 	}
 
-	/** Removes a pair issued by a request that lost or failed its claim. Failure is logged (ids only), never thrown. */
-	private async discardIssuedPair(accessTokenId: string, presentedRefreshId: string): Promise<void> {
+	/** True when the presented row is linked to the successor this request issued. A failing re-read counts as no. */
+	private async isClaimCommitted(presentedRefreshId: string, successorId: string): Promise<boolean> {
 		try {
-			await this.tokensService.remove(accessTokenId);
+			const current = await this.tokensService.findOne(presentedRefreshId, RefreshTokenEntity);
+
+			return current?.successorId === successorId;
+		} catch (error) {
+			const err = error as Error;
+
+			this.logger.error(`Failed to re-read refresh token id=${presentedRefreshId} after a failed claim`, {
+				message: err.message,
+			});
+
+			return false;
+		}
+	}
+
+	/**
+	 * Removes a pair issued by a request that lost or failed its claim. If removal fails the pair is revoked instead,
+	 * so no live orphan remains. Failures are logged (ids only), never thrown.
+	 */
+	private async discardIssuedPair(pair: IssuedTokenPair, presentedRefreshId: string): Promise<void> {
+		try {
+			await this.tokensService.remove(pair.accessTokenId);
+
+			return;
 		} catch (error) {
 			const err = error as Error;
 
 			this.logger.error(
-				`Failed to remove unused access token id=${accessTokenId} after refresh token id=${presentedRefreshId}`,
+				`Failed to remove unused access token id=${pair.accessTokenId} after refresh token id=${presentedRefreshId}`,
+				{ message: err.message },
+			);
+		}
+
+		try {
+			await this.tokensService.revokeIssuedPair(pair.accessTokenId, pair.refreshTokenId);
+		} catch (error) {
+			const err = error as Error;
+
+			this.logger.error(
+				`Failed to revoke unused pair access id=${pair.accessTokenId} refresh id=${pair.refreshTokenId}`,
 				{ message: err.message },
 			);
 		}
@@ -392,7 +434,7 @@ export class AuthService {
 		});
 
 		if (errors.length) {
-			this.logger.error(`Validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed: ${describeValidationErrors(errors)}`);
 
 			throw new AuthValidationException('Provided user data are invalid.');
 		}
