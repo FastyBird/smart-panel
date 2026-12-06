@@ -5,6 +5,7 @@ import { BuddyConversationEntity } from '../entities/buddy-conversation.entity';
 import { BuddyMessageEntity } from '../entities/buddy-message.entity';
 import { BuddySuggestionEntity } from '../entities/buddy-suggestion.entity';
 
+import { BuddyMessageRequestService } from './buddy-message-request.service';
 import { BuddyModuleResetService } from './module-reset.service';
 
 describe('BuddyModuleResetService scoped references', () => {
@@ -18,6 +19,7 @@ describe('BuddyModuleResetService scoped references', () => {
 			conversations as unknown as Repository<BuddyConversationEntity>,
 			suggestions as unknown as Repository<BuddySuggestionEntity>,
 			shortIdMapping as unknown as ShortIdMappingService,
+			{ clear: jest.fn() } as unknown as BuddyMessageRequestService,
 		);
 
 		await expect(service.reset()).resolves.toEqual({ success: true });
@@ -33,9 +35,27 @@ describe('BuddyModuleResetService scoped references', () => {
 			{ clear: jest.fn() } as unknown as Repository<BuddyConversationEntity>,
 			{ clear: jest.fn() } as unknown as Repository<BuddySuggestionEntity>,
 			shortIdMapping as unknown as ShortIdMappingService,
+			{ clear: jest.fn() } as unknown as BuddyMessageRequestService,
 		);
 
 		await expect(service.reset()).resolves.toEqual({ success: false, reason: resetFailure.message });
 		expect(shortIdMapping.clearAllScopes).toHaveBeenCalledTimes(1);
+	});
+
+	it('clears the message request ledger before the messages', async () => {
+		const order: string[] = [];
+		const messageRequests = { clear: jest.fn(() => Promise.resolve(void order.push('requests'))) };
+		const messages = { clear: jest.fn(() => Promise.resolve(void order.push('messages'))) };
+		const service = new BuddyModuleResetService(
+			messages as unknown as Repository<BuddyMessageEntity>,
+			{ clear: jest.fn() } as unknown as Repository<BuddyConversationEntity>,
+			{ clear: jest.fn() } as unknown as Repository<BuddySuggestionEntity>,
+			{ clearAllScopes: jest.fn() } as unknown as ShortIdMappingService,
+			messageRequests as unknown as BuddyMessageRequestService,
+		);
+
+		await service.reset();
+
+		expect(order).toEqual(['requests', 'messages']);
 	});
 });

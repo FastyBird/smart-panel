@@ -10,6 +10,8 @@ import { BuddyConversationEntity } from '../entities/buddy-conversation.entity';
 import { BuddyMessageEntity } from '../entities/buddy-message.entity';
 import { BuddySuggestionEntity } from '../entities/buddy-suggestion.entity';
 
+import { BuddyMessageRequestService } from './buddy-message-request.service';
+
 @Injectable()
 export class BuddyModuleResetService {
 	private readonly logger = createExtensionLogger(BUDDY_MODULE_NAME, 'BuddyModuleResetService');
@@ -22,6 +24,7 @@ export class BuddyModuleResetService {
 		@InjectRepository(BuddySuggestionEntity)
 		private readonly suggestionsRepository: Repository<BuddySuggestionEntity>,
 		private readonly shortIdMapping: ShortIdMappingService,
+		private readonly messageRequests: BuddyMessageRequestService,
 	) {}
 
 	async reset(): Promise<{ success: boolean; reason?: string }> {
@@ -31,6 +34,7 @@ export class BuddyModuleResetService {
 		this.shortIdMapping.clearAllScopes();
 
 		try {
+			await this.messageRequests.clear();
 			// Delete messages first (foreign key to conversations)
 			await this.messagesRepository.clear();
 			await this.conversationsRepository.clear();
