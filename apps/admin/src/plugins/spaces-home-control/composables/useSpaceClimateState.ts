@@ -1,6 +1,7 @@
 import { ref, computed, type ComputedRef, type Ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-import { useBackend } from '../../../common';
+import { getRequestErrorMessage, useBackend } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { SPACES_MODULE_PREFIX } from '../../../modules/spaces/spaces.constants';
 import type { ISpace } from '../../../modules/spaces/store';
@@ -110,6 +111,7 @@ const transformClimateState = (data: ClimateStateData): IClimateState => {
  * ```
  */
 export const useSpaceClimateState = (spaceId: Ref<ISpace['id'] | undefined>): IUseSpaceClimateState => {
+	const { t } = useI18n();
 	const backend = useBackend();
 
 	const climateStateData = ref<IClimateState | null>(null);
@@ -163,7 +165,7 @@ export const useSpaceClimateState = (spaceId: Ref<ISpace['id'] | undefined>): IU
 		} catch (e) {
 			// Only update error if this request is still current
 			if (spaceId.value === currentSpaceId && spaceGeneration === requestGeneration) {
-				error.value = e instanceof Error ? e.message : 'Unknown error';
+				error.value = getRequestErrorMessage(e, 'Unknown error', t);
 			}
 			return null;
 		} finally {

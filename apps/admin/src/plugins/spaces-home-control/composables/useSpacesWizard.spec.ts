@@ -1,11 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import { DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
+
+import { SpaceType } from '../../../modules/spaces/spaces.constants';
 
 import { useSpacesWizard } from './useSpacesWizard';
 
 const mockGet = vi.fn();
 const mockPost = vi.fn();
+
+const TIMEOUT_TEXT = 'application.messages.requestTimedOut';
+
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
+}));
 
 vi.mock('../../../common', async () => {
 	const actual = await vi.importActual('../../../common');
@@ -37,5 +47,63 @@ describe('useSpacesWizard', () => {
 		expect(mockGet).toHaveBeenCalledWith('/modules/devices/devices', {
 			params: { query: { hidden: DevicesModuleDevicesHiddenFilter.false } },
 		});
+	});
+	const failingActions: [string, (wizard: ReturnType<typeof useSpacesWizard>) => Promise<unknown>][] = [
+		['fetchProposedSpaces', (wizard) => wizard.fetchProposedSpaces()],
+		['fetchDevices', (wizard) => wizard.fetchDevices()],
+		['fetchDisplays', (wizard) => wizard.fetchDisplays()],
+		['fetchExistingSpaces', (wizard) => wizard.fetchExistingSpaces()],
+		[
+			'createSpace',
+			(wizard) =>
+				wizard.createSpace({
+					name: 'Kitchen',
+					description: null,
+					type: SpaceType.ROOM,
+					category: null,
+					icon: null,
+					displayOrder: 0,
+				} as never),
+		],
+		[
+			'createSpacesFromProposals',
+			(wizard) => {
+				wizard.addManualSpace('Kitchen');
+				wizard.createDraftSpacesFromProposals();
+
+				return wizard.createSpacesFromProposals();
+			},
+		],
+		[
+			'applyAssignments',
+			(wizard) => {
+				wizard.setDeviceAssignment('device-1', 'space-1');
+
+				return wizard.applyAssignments();
+			},
+		],
+	];
+
+	it.each(failingActions)('sets state.error to the translated timeout message when %s times out', async (_name, run) => {
+		const timeout = new ApiRequestTimeoutError(30_000);
+
+		mockGet.mockRejectedValue(timeout);
+		mockPost.mockRejectedValue(timeout);
+
+		const wizard = useSpacesWizard();
+
+		await expect(run(wizard)).rejects.toBe(timeout);
+
+		expect(wizard.error.value).toBe(TIMEOUT_TEXT);
+	});
+
+	it('keeps the error text of other failures', async () => {
+		mockGet.mockRejectedValue(new Error('boom'));
+
+		const wizard = useSpacesWizard();
+
+		await expect(wizard.fetchDevices()).rejects.toThrow('boom');
+
+		expect(wizard.error.value).toBe('boom');
 	});
 });

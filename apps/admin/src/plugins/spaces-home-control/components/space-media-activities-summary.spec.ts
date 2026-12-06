@@ -3,6 +3,7 @@ import { defineComponent, h, ref } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import { MediaActivityKey, type IMediaActiveState, type IMediaStepFailure } from '../composables/useSpaceMedia';
 
 import SpaceMediaActivitiesSummary from './space-media-activities-summary.vue';
@@ -14,12 +15,17 @@ vi.mock('vue-i18n', () => ({
 	}),
 }));
 
-vi.mock('../../../common', () => ({
-	useFlashMessage: () => ({
-		success: vi.fn(),
-		error: vi.fn(),
-	}),
-}));
+vi.mock('../../../common', async () => {
+	const actual = await vi.importActual('../../../common');
+
+	return {
+		...actual,
+		useFlashMessage: () => ({
+			success: vi.fn(),
+			error: vi.fn(),
+		}),
+	};
+});
 
 const mockEndpoints = ref<{ endpointId: string; deviceId: string; name: string; type: string; capabilities: Record<string, boolean> }[]>([]);
 const mockActiveState = ref<IMediaActiveState | null>(null);
@@ -329,5 +335,41 @@ describe('SpaceMediaActivitiesSummary', () => {
 		// Should resolve device ID to name
 		expect(html).toContain('Living Room TV');
 		expect(html).toContain('Connection refused');
+	});
+
+	describe('preview errors', () => {
+		const mountWithBinding = async (): Promise<void> => {
+			mockFindBindingByActivity.mockReturnValue({
+				activityKey: MediaActivityKey.watch,
+				displayEndpointId: 'space-1:display:dev-1',
+				audioEndpointId: null,
+				sourceEndpointId: null,
+				remoteEndpointId: null,
+			});
+
+			wrapper = mount(SpaceMediaActivitiesSummary, {
+				props: { space: { id: 'space-1' } as never },
+				...mountOpts,
+			});
+			await flushPromises();
+
+			await openPreviewDialog(wrapper);
+		};
+
+		it('sets the error to the translated timeout message when the preview times out', async () => {
+			mockPreview.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+			await mountWithBinding();
+
+			expect(wrapper.html()).toContain('application.messages.requestTimedOut');
+		});
+
+		it('keeps the error text of other failures', async () => {
+			mockPreview.mockRejectedValueOnce(new Error('boom'));
+
+			await mountWithBinding();
+
+			expect(wrapper.html()).toContain('boom');
+		});
 	});
 });

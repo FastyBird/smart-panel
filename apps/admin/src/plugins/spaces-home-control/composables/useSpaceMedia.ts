@@ -1,10 +1,11 @@
 import { computed, ref, type ComputedRef, type Ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import {
 	type SpacesModuleMediaEndpointType,
 	SpacesModuleMediaActivityKey,
 } from '../../../openapi.constants';
-import { useBackend } from '../../../common';
+import { getRequestErrorMessage, useBackend } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { SPACES_MODULE_PREFIX } from '../../../modules/spaces/spaces.constants';
 
@@ -381,6 +382,7 @@ export const getActivityIcon = (key: string): string => {
 };
 
 export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia => {
+	const { t } = useI18n();
 	const backend = useBackend();
 
 	const endpointsData = ref<IDerivedMediaEndpoint[]>([]);
@@ -423,7 +425,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			const rawEndpoints = ((result as Record<string, unknown>).endpoints ?? []) as Record<string, unknown>[];
 			endpointsData.value = rawEndpoints.map(transformEndpoint);
 		} catch (e: unknown) {
-			endpointsError.value = e instanceof Error ? e.message : 'Unknown error';
+			endpointsError.value = getRequestErrorMessage(e, 'Unknown error', t);
 		} finally {
 			fetchingEndpoints.value = false;
 		}
@@ -448,7 +450,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			const rawBindings = responseData.data ?? [];
 			bindingsData.value = (rawBindings as Record<string, unknown>[]).map(transformBinding);
 		} catch (e: unknown) {
-			bindingsError.value = e instanceof Error ? e.message : 'Unknown error';
+			bindingsError.value = getRequestErrorMessage(e, 'Unknown error', t);
 		} finally {
 			fetchingBindings.value = false;
 		}
@@ -496,7 +498,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 
 			return updated;
 		} catch (e: unknown) {
-			saveError.value = e instanceof Error ? e.message : 'Unknown error';
+			saveError.value = getRequestErrorMessage(e, 'Unknown error', t);
 			throw e;
 		} finally {
 			savingBinding.value = false;
@@ -546,7 +548,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 
 			return created;
 		} catch (e: unknown) {
-			saveError.value = e instanceof Error ? e.message : 'Unknown error';
+			saveError.value = getRequestErrorMessage(e, 'Unknown error', t);
 			throw e;
 		} finally {
 			savingBinding.value = false;
@@ -575,7 +577,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 
 			bindingsData.value = bindingsData.value.filter((b) => b.id !== bindingId);
 		} catch (e: unknown) {
-			saveError.value = e instanceof Error ? e.message : 'Unknown error';
+			saveError.value = getRequestErrorMessage(e, 'Unknown error', t);
 			throw e;
 		} finally {
 			savingBinding.value = false;
@@ -600,7 +602,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			const rawBindings = responseData.data ?? [];
 			bindingsData.value = (rawBindings as Record<string, unknown>[]).map(transformBinding);
 		} catch (e: unknown) {
-			bindingsError.value = e instanceof Error ? e.message : 'Unknown error';
+			bindingsError.value = getRequestErrorMessage(e, 'Unknown error', t);
 			throw e;
 		} finally {
 			applyingDefaults.value = false;
@@ -626,7 +628,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 
 			activeState.value = responseData.data ? transformActiveEntity(responseData.data as Record<string, unknown>) : null;
 		} catch (e: unknown) {
-			activationError.value = e instanceof Error ? e.message : 'Unknown error';
+			activationError.value = getRequestErrorMessage(e, 'Unknown error', t);
 			activationErrorSource.value = 'fetch';
 		} finally {
 			fetchingActiveState.value = false;
@@ -711,7 +713,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 
 			return activeState.value ?? result;
 		} catch (e: unknown) {
-			activationError.value = e instanceof Error ? e.message : 'Unknown error';
+			activationError.value = getRequestErrorMessage(e, 'Unknown error', t);
 			activationErrorSource.value = 'activate';
 			activeState.value = {
 				activityKey,
@@ -749,7 +751,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 
 			return result;
 		} catch (e: unknown) {
-			activationError.value = e instanceof Error ? e.message : 'Unknown error';
+			activationError.value = getRequestErrorMessage(e, 'Unknown error', t);
 			activationErrorSource.value = 'deactivate';
 			throw e;
 		} finally {

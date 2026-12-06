@@ -1,6 +1,7 @@
 import { computed, reactive } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-import { injectBackendClient, useUuid } from '../../../common';
+import { getRequestErrorMessage, injectBackendClient, useUuid } from '../../../common';
 import { DevicesModuleDevicesHiddenFilter, SpacesModuleCreateSpaceCategory } from '../../../openapi.constants';
 import {
 	ASSIGNABLE_ZONE_CATEGORIES,
@@ -97,6 +98,7 @@ const spaceCategoryToApiCategory = (category: SpaceRoomCategory | SpaceZoneCateg
 };
 
 export const useSpacesWizard = () => {
+	const { t } = useI18n();
 	const backendClient = injectBackendClient();
 	const { generate: uuid } = useUuid();
 
@@ -233,7 +235,7 @@ export const useSpacesWizard = () => {
 			// Only store unmatched proposals in proposedSpaces
 			state.proposedSpaces = unmatchedProposals;
 		} catch (err) {
-			state.error = err instanceof Error ? err.message : 'Unknown error';
+			state.error = getRequestErrorMessage(err, 'Unknown error', t);
 			throw err;
 		} finally {
 			state.isLoading = false;
@@ -418,7 +420,7 @@ export const useSpacesWizard = () => {
 
 			return createdSpaces;
 		} catch (err) {
-			state.error = err instanceof Error ? err.message : 'Unknown error';
+			state.error = getRequestErrorMessage(err, 'Unknown error', t);
 			throw err;
 		} finally {
 			state.isLoading = false;
@@ -453,7 +455,7 @@ export const useSpacesWizard = () => {
 
 			return space;
 		} catch (err) {
-			state.error = err instanceof Error ? err.message : 'Unknown error';
+			state.error = getRequestErrorMessage(err, 'Unknown error', t);
 			throw err;
 		} finally {
 			state.isLoading = false;
@@ -537,7 +539,7 @@ export const useSpacesWizard = () => {
 
 			return { devicesAssigned: totalDevicesAssigned, displaysAssigned: totalDisplaysAssigned, zonesAssigned: totalZonesAssigned };
 		} catch (err) {
-			state.error = err instanceof Error ? err.message : 'Unknown error';
+			state.error = getRequestErrorMessage(err, 'Unknown error', t);
 			throw err;
 		} finally {
 			state.isLoading = false;
@@ -911,7 +913,7 @@ export const useSpacesWizard = () => {
 				spaceId: d.room_id ?? null,
 			}));
 		} catch (err) {
-			state.error = err instanceof Error ? err.message : 'Unknown error';
+			state.error = getRequestErrorMessage(err, 'Unknown error', t);
 			throw err;
 		} finally {
 			state.isLoading = false;
@@ -936,7 +938,7 @@ export const useSpacesWizard = () => {
 				spaceId: d.space_id ?? null,
 			}));
 		} catch (err) {
-			state.error = err instanceof Error ? err.message : 'Unknown error';
+			state.error = getRequestErrorMessage(err, 'Unknown error', t);
 			throw err;
 		} finally {
 			state.isLoading = false;
@@ -960,7 +962,7 @@ export const useSpacesWizard = () => {
 
 			return spaces;
 		} catch (err) {
-			state.error = err instanceof Error ? err.message : 'Unknown error';
+			state.error = getRequestErrorMessage(err, 'Unknown error', t);
 			throw err;
 		} finally {
 			state.isLoading = false;

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import { SpaceType } from '../../../modules/spaces/spaces.constants';
 import type { IDerivedMediaEndpoint, IMediaActivityBinding } from '../composables/useSpaceMedia';
 
@@ -19,6 +20,7 @@ const state: {
 const mockFetchEndpoints = vi.fn().mockResolvedValue(undefined);
 const mockFetchBindings = vi.fn().mockResolvedValue(undefined);
 const mockFetchActiveState = vi.fn().mockResolvedValue(undefined);
+const mockSaveBinding = vi.fn().mockResolvedValue({});
 
 vi.mock('../composables/useSpaceMedia', async () => {
 	const { computed, ref } = await import('vue');
@@ -37,7 +39,7 @@ vi.mock('../composables/useSpaceMedia', async () => {
 			fetchBindings: mockFetchBindings,
 			fetchActiveState: mockFetchActiveState,
 			activate: vi.fn().mockResolvedValue({}),
-			saveBinding: vi.fn().mockResolvedValue({}),
+			saveBinding: mockSaveBinding,
 			createBinding: vi.fn().mockResolvedValue({}),
 			deleteBinding: vi.fn().mockResolvedValue(undefined),
 			applyDefaults: vi.fn().mockResolvedValue(undefined),
@@ -77,14 +79,19 @@ vi.mock('vue-i18n', () => ({
 	}),
 }));
 
-vi.mock('../../../common', () => ({
-	useFlashMessage: () => ({
-		success: vi.fn(),
-		error: vi.fn(),
-		info: vi.fn(),
-		warning: vi.fn(),
-	}),
-}));
+vi.mock('../../../common', async () => {
+	const actual = await vi.importActual('../../../common');
+
+	return {
+		...actual,
+		useFlashMessage: () => ({
+			success: vi.fn(),
+			error: vi.fn(),
+			info: vi.fn(),
+			warning: vi.fn(),
+		}),
+	};
+});
 
 import SpaceMediaActivitiesDialog from './space-media-activities-dialog.vue';
 
@@ -292,6 +299,7 @@ describe('SpaceMediaActivitiesDialog', () => {
 		mockFetchEndpoints.mockResolvedValue(undefined);
 		mockFetchBindings.mockResolvedValue(undefined);
 		mockFetchActiveState.mockResolvedValue(undefined);
+		mockSaveBinding.mockResolvedValue({});
 	});
 
 	afterEach(() => {
@@ -394,6 +402,31 @@ describe('SpaceMediaActivitiesDialog', () => {
 
 			expect(gamingPanel.findAll('.option-stub')).toHaveLength(4);
 			expect(backgroundPanel.findAll('.option-stub')).toHaveLength(4);
+		});
+	});
+
+	describe('auto-save errors', () => {
+		const autoSaveWatch = async (): Promise<void> => {
+			await createWrapper();
+
+			await (wrapper.vm as unknown as { performAutoSave: (key: string) => Promise<void> }).performAutoSave('watch');
+			await flushPromises();
+		};
+
+		it('sets the error to the translated timeout message when saving an activity times out', async () => {
+			mockSaveBinding.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+			await autoSaveWatch();
+
+			expect(findCollapseItemByName('watch').text()).toContain('application.messages.requestTimedOut');
+		});
+
+		it('keeps the error text of other failures', async () => {
+			mockSaveBinding.mockRejectedValueOnce(new Error('boom'));
+
+			await autoSaveWatch();
+
+			expect(findCollapseItemByName('watch').text()).toContain('boom');
 		});
 	});
 });
