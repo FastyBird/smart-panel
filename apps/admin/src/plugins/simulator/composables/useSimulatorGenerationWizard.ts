@@ -1,7 +1,8 @@
 import { type Ref, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, injectStoresManager, useBackend, useLogger } from '../../../common';
+import { getErrorReason, getRequestErrorMessage, injectStoresManager, useBackend, useLogger } from '../../../common';
 import { devicesStoreKey } from '../../../modules/devices';
 import type { SchemaSimulatorPluginDataDeviceCategory, operations } from '../../../openapi';
 import { type DevicesModuleDeviceCategory, SimulatorPluginBehaviorMode } from '../../../openapi.constants';
@@ -51,15 +52,8 @@ export interface IUseSimulatorGenerationWizard {
 const MAX_COUNT = 20;
 const MAX_CONCURRENCY = 3;
 
-const errorMessage = (error: unknown, fallback: string): string => {
-	if (error instanceof Error) {
-		return error.message;
-	}
-
-	return fallback;
-};
-
 export const useSimulatorGenerationWizard = (): IUseSimulatorGenerationWizard => {
+	const { t } = useI18n();
 	const backend = useBackend();
 	const logger = useLogger();
 	const storesManager = injectStoresManager();
@@ -103,7 +97,7 @@ export const useSimulatorGenerationWizard = (): IUseSimulatorGenerationWizard =>
 				}));
 				categoriesLoaded = true;
 			} catch (error: unknown) {
-				categoriesError.value = errorMessage(error, 'Failed to load simulator device categories');
+				categoriesError.value = getRequestErrorMessage(error, 'Failed to load simulator device categories', t);
 				throw error;
 			} finally {
 				loadingCategories.value = false;
@@ -148,7 +142,7 @@ export const useSimulatorGenerationWizard = (): IUseSimulatorGenerationWizard =>
 		try {
 			namePrefix = validateOptions(options);
 		} catch (error: unknown) {
-			generationError.value = errorMessage(error, 'Invalid simulator generation options');
+			generationError.value = getRequestErrorMessage(error, 'Invalid simulator generation options', t);
 			throw error;
 		}
 
@@ -199,7 +193,7 @@ export const useSimulatorGenerationWizard = (): IUseSimulatorGenerationWizard =>
 					generatedResults[index] = {
 						name,
 						success: false,
-						error: errorMessage(error, `Failed to generate ${name}`),
+						error: getRequestErrorMessage(error, `Failed to generate ${name}`, t),
 					};
 				}
 			}
@@ -214,7 +208,7 @@ export const useSimulatorGenerationWizard = (): IUseSimulatorGenerationWizard =>
 					await devicesStore.fetch();
 				} catch (error: unknown) {
 					logger.warn('Simulator devices were generated, but the device store could not be refreshed', {
-						message: errorMessage(error, 'Unknown device store refresh error'),
+						message: getRequestErrorMessage(error, 'Unknown device store refresh error', t),
 					});
 				}
 			}
