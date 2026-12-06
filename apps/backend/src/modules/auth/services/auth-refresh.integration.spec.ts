@@ -1,8 +1,7 @@
-import { DataSource } from 'typeorm';
-
 import { JwtService } from '@nestjs/jwt';
 
 import { DEFAULT_TOKEN_EXPIRATION } from '../../../app.constants';
+import { SqliteDataSource } from '../../../common/database/sqlite-data-source';
 import { UserEntity } from '../../users/entities/users.entity';
 import { UserRole } from '../../users/users.constants';
 import { REFRESH_TOKEN_REUSE_GRACE_MS, TokenType } from '../auth.constants';
@@ -23,7 +22,7 @@ import { TokensService } from './tokens.service';
 jest.mock('bcrypt', () => ({ __esModule: true, default: { compare: jest.fn().mockResolvedValue(true) } }));
 
 describe('AuthService.refreshAccessToken with real SQLite and JwtService', () => {
-	let database: DataSource;
+	let database: SqliteDataSource;
 	let tokens: TokensService;
 	let jwt: JwtService;
 	let pairs: TokenPairService;
@@ -40,7 +39,7 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 	};
 
 	beforeEach(async () => {
-		database = await new DataSource({
+		database = await new SqliteDataSource({
 			type: 'sqlite',
 			database: ':memory:',
 			synchronize: true,

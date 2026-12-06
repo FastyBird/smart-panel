@@ -1,8 +1,7 @@
-import { DataSource } from 'typeorm';
-
 import { JwtService } from '@nestjs/jwt';
 
 import { DEFAULT_TOKEN_EXPIRATION } from '../../../app.constants';
+import { SqliteDataSource } from '../../../common/database/sqlite-data-source';
 import { UserEntity } from '../../users/entities/users.entity';
 import { UserRole } from '../../users/users.constants';
 import { REFRESH_TOKEN_LIFETIME_SECONDS, TokenType } from '../auth.constants';
@@ -18,14 +17,14 @@ import { TokensTypeMapperService } from './tokens-type-mapper.service';
 import { TokensService } from './tokens.service';
 
 describe('TokenPairService with real SQLite and JwtService', () => {
-	let database: DataSource;
+	let database: SqliteDataSource;
 	let tokens: TokensService;
 	let jwt: JwtService;
 	let service: TokenPairService;
 	let user: UserEntity;
 
 	beforeEach(async () => {
-		database = await new DataSource({
+		database = await new SqliteDataSource({
 			type: 'sqlite',
 			database: ':memory:',
 			synchronize: true,

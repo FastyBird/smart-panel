@@ -24,9 +24,6 @@ import { TokensTypeMapperService } from './tokens-type-mapper.service';
 export class TokensService {
 	private readonly logger = createExtensionLogger(AUTH_MODULE_NAME, 'TokensService');
 
-	/** Tail of the queue that serialises rotation claims: SQLite has one connection and cannot nest transactions. */
-	private rotationClaimQueue: Promise<unknown> = Promise.resolve();
-
 	constructor(
 		@InjectRepository(TokenEntity)
 		private readonly repository: Repository<TokenEntity>,
@@ -137,25 +134,7 @@ export class TokensService {
 		successorId: string;
 		rotatedAt: Date;
 	}): Promise<boolean> {
-		// Concurrent claims run one after another; the first one wins, the others see `revoked = true`.
-		const run = this.rotationClaimQueue.then(() => this.runRotationClaim(claim));
-
-		this.rotationClaimQueue = run.catch(() => undefined);
-
-		const claimed = await run;
-
-		this.logger.debug(`Refresh token id=${claim.refreshTokenId} rotation ${claimed ? 'claimed' : 'not claimed'}`);
-
-		return claimed;
-	}
-
-	private async runRotationClaim(claim: {
-		refreshTokenId: string;
-		parentAccessTokenId: string | null;
-		successorId: string;
-		rotatedAt: Date;
-	}): Promise<boolean> {
-		return this.dataSource.transaction(async (manager) => {
+		const claimed = await this.dataSource.transaction(async (manager) => {
 			const result = await manager
 				.getRepository(RefreshTokenEntity)
 				.update(
@@ -173,6 +152,10 @@ export class TokensService {
 
 			return true;
 		});
+
+		this.logger.debug(`Refresh token id=${claim.refreshTokenId} rotation ${claimed ? 'claimed' : 'not claimed'}`);
+
+		return claimed;
 	}
 
 	/**

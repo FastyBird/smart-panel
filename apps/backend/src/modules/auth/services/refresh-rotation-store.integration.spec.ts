@@ -1,6 +1,6 @@
-import { DataSource } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 
+import { SqliteDataSource } from '../../../common/database/sqlite-data-source';
 import { UserEntity } from '../../users/entities/users.entity';
 import { AccessTokenEntity, LongLiveTokenEntity, RefreshTokenEntity, TokenEntity } from '../entities/auth.entity';
 import { hashToken } from '../utils/token.utils';
@@ -10,7 +10,7 @@ import { TokenUsageService } from './token-usage.service';
 import { TokensService } from './tokens.service';
 
 describe('Refresh rotation store operations with real SQLite', () => {
-	let database: DataSource;
+	let database: SqliteDataSource;
 	let metadata: TokenMetadataService;
 	let service: TokensService;
 	let owner: UserEntity;
@@ -47,7 +47,7 @@ describe('Refresh rotation store operations with real SQLite', () => {
 		(await database.getRepository(type).findOneBy({ id })) !== null;
 
 	beforeEach(async () => {
-		database = await new DataSource({
+		database = await new SqliteDataSource({
 			type: 'sqlite',
 			database: ':memory:',
 			synchronize: true,
