@@ -2,7 +2,8 @@ import { createPinia, setActivePinia } from 'pinia';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { HOMEY_BATCH_ADOPTION_TIMEOUT_MS, MAX_HOMEY_ADOPTION_BATCH_SIZE } from '../devices-homey.constants';
+import { API_REQUEST_TIMEOUT_MAX_MS } from '../../../common/common.constants';
+import { HOMEY_ADOPTION_DEADLINE_PER_DEVICE_MS, HOMEY_ADOPTION_REQUEST_CHUNK_SIZE, MAX_HOMEY_ADOPTION_BATCH_SIZE } from '../devices-homey.constants';
 
 import { useHomeyInventory } from './homey-inventory.store';
 
@@ -38,53 +39,70 @@ describe('Homey inventory store batch adoption', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia());
 		vi.clearAllMocks();
+		post.mockReset();
+		get.mockReset();
 	});
 
-	it('splits large selections into backend-sized requests and preserves result order', async () => {
-		const selections = Array.from({ length: MAX_HOMEY_ADOPTION_BATCH_SIZE + 18 }, (_, index) => ({
+	// The answer the backend would give for whatever chunk it was sent
+	const answerEachChunk = () =>
+		post.mockImplementation(async (_path: string, request: { body: { devices: Array<{ device_id: string }> } }) =>
+			adoptionResponse(request.body.devices.map(({ device_id }) => device_id))
+		);
+
+	it('sends requests the backend accepts whose scaled limit stays within the client maximum', () => {
+		expect(HOMEY_ADOPTION_REQUEST_CHUNK_SIZE).toBeGreaterThan(0);
+		expect(HOMEY_ADOPTION_REQUEST_CHUNK_SIZE).toBeLessThanOrEqual(MAX_HOMEY_ADOPTION_BATCH_SIZE);
+		expect(HOMEY_ADOPTION_DEADLINE_PER_DEVICE_MS * HOMEY_ADOPTION_REQUEST_CHUNK_SIZE).toBeLessThanOrEqual(API_REQUEST_TIMEOUT_MAX_MS);
+	});
+
+	it('splits large selections into chunks and preserves result order', async () => {
+		const selections = Array.from({ length: HOMEY_ADOPTION_REQUEST_CHUNK_SIZE * 2 + 3 }, (_, index) => ({
 			deviceId: `homey-device-${index}`,
 		}));
-		post
-			.mockResolvedValueOnce(adoptionResponse(selections.slice(0, MAX_HOMEY_ADOPTION_BATCH_SIZE).map(({ deviceId }) => deviceId)))
-			.mockResolvedValueOnce(adoptionResponse(selections.slice(MAX_HOMEY_ADOPTION_BATCH_SIZE).map(({ deviceId }) => deviceId)));
+		answerEachChunk();
 		const store = useHomeyInventory();
 
 		const results = await store.adoptBatch(selections);
 
-		expect(post).toHaveBeenCalledTimes(2);
-		expect(post.mock.calls.map(([, request]) => request.body.devices)).toHaveLength(2);
-		expect(post.mock.calls[0]?.[1].body.devices).toHaveLength(MAX_HOMEY_ADOPTION_BATCH_SIZE);
-		expect(post.mock.calls[1]?.[1].body.devices).toHaveLength(18);
+		expect(post).toHaveBeenCalledTimes(3);
+		expect(post.mock.calls.map(([, request]) => request.body.devices.length)).toEqual([
+			HOMEY_ADOPTION_REQUEST_CHUNK_SIZE,
+			HOMEY_ADOPTION_REQUEST_CHUNK_SIZE,
+			3,
+		]);
 		expect(results.map(({ deviceId }) => deviceId)).toEqual(selections.map(({ deviceId }) => deviceId));
 		expect(store.adoptionResults).toEqual(results);
 	});
 
-	it('gives a batch adoption up to HOMEY_BATCH_ADOPTION_TIMEOUT_MS', async () => {
-		post.mockResolvedValueOnce(adoptionResponse(['homey-light']));
+	it('gives each request HOMEY_ADOPTION_DEADLINE_PER_DEVICE_MS per device it carries', async () => {
+		const selections = Array.from({ length: HOMEY_ADOPTION_REQUEST_CHUNK_SIZE + 2 }, (_, index) => ({
+			deviceId: `homey-device-${index}`,
+		}));
+		answerEachChunk();
 		const store = useHomeyInventory();
 
-		await store.adoptBatch([{ deviceId: 'homey-light' }]);
+		await store.adoptBatch(selections);
 
-		expect(post).toHaveBeenCalledWith(
-			'/plugins/devices-homey/adopt/batch',
-			expect.objectContaining({ requestTimeoutMs: HOMEY_BATCH_ADOPTION_TIMEOUT_MS })
-		);
+		expect(post.mock.calls.map(([path, request]) => [path, request.requestTimeoutMs])).toEqual([
+			['/plugins/devices-homey/adopt/batch', HOMEY_ADOPTION_DEADLINE_PER_DEVICE_MS * HOMEY_ADOPTION_REQUEST_CHUNK_SIZE],
+			['/plugins/devices-homey/adopt/batch', HOMEY_ADOPTION_DEADLINE_PER_DEVICE_MS * 2],
+		]);
 	});
 
 	it('retains completed per-device results when a later chunk fails', async () => {
-		const selections = Array.from({ length: MAX_HOMEY_ADOPTION_BATCH_SIZE + 1 }, (_, index) => ({
+		const selections = Array.from({ length: HOMEY_ADOPTION_REQUEST_CHUNK_SIZE + 1 }, (_, index) => ({
 			deviceId: `homey-device-${index}`,
 		}));
 		post
-			.mockResolvedValueOnce(adoptionResponse(selections.slice(0, MAX_HOMEY_ADOPTION_BATCH_SIZE).map(({ deviceId }) => deviceId)))
+			.mockResolvedValueOnce(adoptionResponse(selections.slice(0, HOMEY_ADOPTION_REQUEST_CHUNK_SIZE).map(({ deviceId }) => deviceId)))
 			.mockResolvedValueOnce({ error: new Error('Homey is offline'), response: { status: 503 } });
 		const store = useHomeyInventory();
 
 		await expect(store.adoptBatch(selections)).rejects.toThrow('Homey adoption failed');
 
-		expect(store.adoptionResults).toHaveLength(MAX_HOMEY_ADOPTION_BATCH_SIZE);
+		expect(store.adoptionResults).toHaveLength(HOMEY_ADOPTION_REQUEST_CHUNK_SIZE);
 		expect(store.adoptionResults.map(({ deviceId }) => deviceId)).toEqual(
-			selections.slice(0, MAX_HOMEY_ADOPTION_BATCH_SIZE).map(({ deviceId }) => deviceId)
+			selections.slice(0, HOMEY_ADOPTION_REQUEST_CHUNK_SIZE).map(({ deviceId }) => deviceId)
 		);
 		expect(store.adopting).toBe(false);
 	});
