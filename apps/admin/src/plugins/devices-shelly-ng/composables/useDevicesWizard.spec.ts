@@ -1001,6 +1001,168 @@ describe('useDevicesWizard', () => {
 			body: { data: { devices: Record<string, unknown>[] } };
 		};
 
+	// An adoption answer that arrives after the wizard was closed or rescanned belongs to a
+	// session the user already left, so it must not write into the new one.
+	type TAdoptionAnswer = { data: unknown; error: unknown; response: { ok: boolean; status: number } };
+
+	const adoptionSuccess: TAdoptionAnswer = {
+		data: { data: [{ hostname: '192.168.1.10', name: 'Kitchen relay', status: 'created', error: null }] },
+		error: undefined,
+		response: { ok: true, status: 200 },
+	};
+
+	const arrangeSettledAdoption = (): { resolve: (value: TAdoptionAnswer) => void; reject: (reason: unknown) => void } => {
+		const settle = {} as { resolve: (value: TAdoptionAnswer) => void; reject: (reason: unknown) => void };
+		const pending = new Promise<TAdoptionAnswer>((resolve, reject) => {
+			settle.resolve = resolve;
+			settle.reject = reject;
+		});
+
+		backendClient.GET.mockResolvedValue({
+			data: { data: discoverySession },
+			response: { status: 200 },
+		});
+		backendClient.POST.mockImplementation((url: string) => {
+			if (url.includes('/devices/adopt')) {
+				return pending;
+			}
+
+			return Promise.resolve({ data: { data: discoverySession }, response: { ok: true, status: 200 } });
+		});
+
+		return settle;
+	};
+
+	const adoptRequests = (): unknown[][] => backendClient.POST.mock.calls.filter((call: unknown[]) => String(call[0]).includes('/devices/adopt'));
+
+	const selection = [{ key: '192.168.1.10', name: 'Kitchen relay', category: DevicesModuleDeviceCategory.lighting }];
+
+	const leaveWizard: [string, (adapter: ReturnType<typeof useDevicesWizard>) => Promise<unknown>][] = [
+		['closed', async (adapter) => adapter.dispose?.()],
+		['rescanned', async (adapter) => adapter.start()],
+	];
+
+	describe.each(leaveWizard)('when the wizard is %s while an adoption is in flight', (_name, leave) => {
+		const outcomes: [string, (settle: ReturnType<typeof arrangeSettledAdoption>) => void][] = [
+			['a success', (settle) => settle.resolve(adoptionSuccess)],
+			['an error answer', (settle) => settle.resolve({ data: undefined, error: { detail: 'boom' }, response: { ok: false, status: 500 } })],
+			['a timeout', (settle) => settle.reject(new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS))],
+		];
+
+		it.each(outcomes)('ignores %s from the old session', async (_outcome, answer) => {
+			const settle = arrangeSettledAdoption();
+			const adapter = useDevicesWizard();
+
+			await adapter.start();
+
+			const adopting = adapter.adopt(selection);
+
+			await vi.advanceTimersByTimeAsync(0);
+			expect(adoptRequests()).toHaveLength(1);
+
+			await leave(adapter);
+
+			const busyBefore = adapter.busy.value;
+
+			mockFetch.mockClear();
+			answer(settle);
+
+			await expect(adopting).resolves.toEqual([]);
+			expect(adapter.results.value).toEqual([]);
+			expect(adapter.busy.value).toBe(busyBefore);
+			expect(mockFetch).not.toHaveBeenCalled();
+			expect(flashMessage.error).not.toHaveBeenCalled();
+		});
+	});
+
+	it.each(leaveWizard)('drops the answer when the wizard is %s during the pre-adopt refresh', async (_name, leave) => {
+		const settle = arrangeSettledAdoption();
+		const adapter = useDevicesWizard();
+
+		await adapter.start();
+
+		let resolveRefresh: (() => void) | undefined;
+
+		backendClient.GET.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					resolveRefresh = (): void => resolve({ data: { data: discoverySession }, response: { status: 200 } });
+				})
+		);
+
+		const adopting = adapter.adopt(selection);
+
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(typeof resolveRefresh).toBe('function');
+
+		await leave(adapter);
+
+		mockFetch.mockClear();
+		resolveRefresh?.();
+		await vi.advanceTimersByTimeAsync(0);
+
+		// The request is still sent; only its answer is dropped.
+		expect(adoptRequests()).toHaveLength(1);
+
+		settle.resolve(adoptionSuccess);
+
+		await expect(adopting).resolves.toEqual([]);
+		expect(adapter.results.value).toEqual([]);
+		expect(mockFetch).not.toHaveBeenCalled();
+		expect(flashMessage.error).not.toHaveBeenCalled();
+	});
+
+	it('drops a success when the wizard is rescanned while devicesStore.fetch() is pending', async () => {
+		const settle = arrangeSettledAdoption();
+		const adapter = useDevicesWizard();
+
+		await adapter.start();
+
+		let resolveFetch: (() => void) | undefined;
+
+		mockFetch.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					resolveFetch = resolve;
+				})
+		);
+
+		const adopting = adapter.adopt(selection);
+
+		await vi.advanceTimersByTimeAsync(0);
+		settle.resolve(adoptionSuccess);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(typeof resolveFetch).toBe('function');
+
+		await adapter.start();
+
+		resolveFetch?.();
+
+		await expect(adopting).resolves.toEqual([]);
+		expect(adapter.results.value).toEqual([]);
+		expect(adapter.busy.value).toBe(false);
+	});
+
+	it('applies the adoption answer when only a poll ran while it was in flight', async () => {
+		const settle = arrangeSettledAdoption();
+		const adapter = useDevicesWizard();
+
+		await adapter.start();
+
+		const adopting = adapter.adopt(selection);
+
+		await vi.advanceTimersByTimeAsync(1_000);
+
+		mockFetch.mockClear();
+		settle.resolve(adoptionSuccess);
+
+		const expected = [{ key: '192.168.1.10', name: 'Kitchen relay', identifier: '192.168.1.10', status: 'created', error: null }];
+
+		await expect(adopting).resolves.toEqual(expected);
+		expect(adapter.results.value).toEqual(expected);
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+	});
+
 	it('gives the adopt request up to DEVICE_OPERATION_REQUEST_TIMEOUT_MS', async () => {
 		arrangeAdoption([]);
 

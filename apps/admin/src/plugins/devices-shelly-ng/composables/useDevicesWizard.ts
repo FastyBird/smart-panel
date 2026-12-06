@@ -508,6 +508,8 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	const adopt = async (selection: IWizardAdoptSelection[]): Promise<IWizardResult[]> => {
 		formResult.value = FormResult.WORKING;
 
+		const requestGeneration = sessionGeneration;
+
 		// Snapshot the descriptors BEFORE refreshing. The shell already captured the user's
 		// intent (name / category) in `selection`, but the refresh below can drop a device from
 		// the live list entirely, and we still need its identifier to adopt the device the user
@@ -572,6 +574,11 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 					requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 				});
 
+				// The wizard was closed or rescanned meanwhile: its state is no longer this request's to change
+				if (sessionGeneration !== requestGeneration) {
+					return [];
+				}
+
 				if (typeof responseBody === 'undefined' || !response.ok) {
 					const errorReason = error
 						? getErrorReason<DevicesShellyNgPluginCreateAdoptOperation>(error, t('devicesShellyNgPlugin.messages.wizard.adoptionNotCreated'))
@@ -590,7 +597,17 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				}
 
 				await devicesStore.fetch();
+
+				// Same again: the wizard may have been closed or rescanned while the devices list was refreshing
+				if (sessionGeneration !== requestGeneration) {
+					return [];
+				}
 			} catch (error: unknown) {
+				// Same again: a failure of a request from a session that was closed or replaced is stale too
+				if (sessionGeneration !== requestGeneration) {
+					return [];
+				}
+
 				const reason = error instanceof Error ? error.message : t('devicesShellyNgPlugin.messages.wizard.adoptionNotCreated');
 
 				for (const item of payload) {
