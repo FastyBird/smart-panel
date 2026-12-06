@@ -8,8 +8,8 @@ failure) that arrives after the wizard was closed or rescanned, so it cannot cha
 form state (#1840, follow-up of the DiffNode review of #1835).
 
 **Architecture:** the same session generation guard that discovery and manual add already use in these composables.
-`adopt()` captures `sessionGeneration` right before the adoption `POST`, and compares it as soon as the request
-resolves or throws, before any success or failure handling. A stale answer returns `[]` and touches nothing. The
+`adopt()` captures `sessionGeneration` at its start, before the pre-adopt refresh, and compares it as soon as the
+request resolves or throws, before any success or failure handling, and again after `devicesStore.fetch()` resolves. A stale answer returns `[]` and touches nothing. The
 reference is the Zigbee2MQTT wizard's `adopt()` (`apps/admin/src/plugins/devices-zigbee2mqtt/composables/useDevicesWizard.ts`).
 
 **Tech Stack:** Vue 3 composables, `openapi-fetch` client, Vitest (jsdom, fake timers).
@@ -42,10 +42,10 @@ paths of the WLED, Homey and Home Assistant wizards (see Open questions).
 
 | # | Decision | Why |
 |---|---|---|
-| Q1 | **Capture `const requestGeneration = sessionGeneration;` immediately before the adoption `POST`** (after the pre-adopt refresh and payload build). | The issue asks for it, and it matches manual add. The pre-adopt refresh has its own guard (fact 1). |
-| Q2 | **Two checks, `if (sessionGeneration !== requestGeneration) { return []; }`:** the first statement after the `await backend.client.POST(...)` resolves (inside the existing `try`, before the `response.ok` check), and the first statement of the existing `catch`. Nothing else in the `try`/`catch` changes. | Covers success, error answer and transport failure (timeout included) before any of them is handled, with the smallest diff. The `catch` check also drops a failure of `devicesStore.fetch()` that lands after the wizard was left, which is harmless: that session is gone. |
+| Q1 | **Capture `const requestGeneration = sessionGeneration;` at the start of `adopt()`, before `await refreshDiscovery()`.** | A close or rescan during the pre-adopt refresh bumps the generation; capturing after the refresh would let that session's answer pass every check and write into the new session (CodeRabbit, #1841). Polls do not bump it (fact 1), so a refresh alone never invalidates the capture. |
+| Q2 | **Three checks, `if (sessionGeneration !== requestGeneration) { return []; }`:** (a) the first statement after the `await backend.client.POST(...)` resolves (inside the existing `try`, before the `response.ok` check); (b) the first statement after `await devicesStore.fetch()` resolves on the success path, before `outcomes` are written to `adoptionResults`/`formResult`; (c) the first statement of the existing `catch`. Nothing else in the `try`/`catch` changes. | (a) and (c) cover success, error answer and transport failure (timeout included) before any of them is handled. (b) covers a close or rescan that starts while the post-adopt `devicesStore.fetch()` is pending (CodeRabbit, #1841). (c) also drops a failure of that fetch after the wizard was left. |
 | Q3 | **A stale answer returns `[]` and leaves `adoptionResults`, `formResult`, `devicesStore` and flash messages untouched.** It does not call `devicesStore.fetch()`. | Acceptance 1 and 2. Same return as Zigbee2MQTT. The shell handles `[]` (fact 4), and adopted devices still reach the list through websocket events (fact 5). |
-| Q4 | **The adoption request is still sent if the wizard is closed during the pre-adopt refresh.** No check before the `POST`. | The user confirmed the adoption; not sending it would be a behaviour change outside #1840. Only the answer is dropped. |
+| Q4 | **The adoption request is still sent if the wizard is closed or rescanned during the pre-adopt refresh.** No check before the `POST`; because the generation was captured before the refresh (Q1), the answer of that request is dropped. | The user confirmed the adoption; not sending it would be a behaviour change outside #1840. Only the answer is dropped. |
 | Q5 | **The failure reason text stays as it is** (`error.message`, or the plugin's `adoptionNotCreated`). | Mapping a timeout to `application.messages.requestTimedOut` is #1838's scope (see Open question 5). |
 | Q6 | **One task per wizard (NG, then v1), each failing-first in its existing `useDevicesWizard.spec.ts`.** The two files are near copies, so Task 2 repeats Task 1 with the v1 names. | A reviewer can accept one wizard and reject the other. |
 
@@ -90,9 +90,11 @@ paths of the WLED, Homey and Home Assistant wizards (see Open questions).
 
 ## Review Focus
 
-1. **A check placed after the answer is handled.** If the check sits after `devicesStore.fetch()` or after the
-   `response.ok` branch, a stale success still refreshes the store and a stale error answer is still turned into
-   outcomes. The tests assert `mockFetch` is not called for a stale success.
+1. **A check placed after the answer is handled, or the generation captured too late.** If check (a) sits after
+   `devicesStore.fetch()` or after the `response.ok` branch, a stale success still refreshes the store and a stale error
+   answer is still turned into outcomes. If the capture sits after `refreshDiscovery()`, a close or rescan during the
+   pre-adopt refresh is missed. If check (b) is missing, a rescan during the post-adopt fetch writes old outcomes into
+   the new session. The tests cover all three windows.
 2. **Only the transport path or only the answer path guarded.** A timeout lands in the `catch`, an error answer in the
    `try`. The tests cover both, plus a success.
 3. **The rescan case.** Most stale tests only dispose. A rescan clears `adoptionResults` and sets `formResult` to `NONE`,
@@ -141,6 +143,20 @@ describe.each([
 	});
 });
 
+it.each([
+	['closed', (adapter: ReturnType<typeof useDevicesWizard>) => adapter.dispose?.()],
+	['rescanned', (adapter: ReturnType<typeof useDevicesWizard>) => adapter.start()],
+])('drops the answer when the wizard is %s during the pre-adopt refresh', async (_name, leave) => {
+	// defer the pre-adopt discovery GET; adopting = adapter.adopt([...]); await leave(adapter);
+	// resolve the GET, then settle the adopt POST with a success
+	// → the POST is still sent; resolves []; results [] ; mockFetch not called
+});
+
+it('drops a success when the wizard is rescanned while devicesStore.fetch() is pending', async () => {
+	// settle the POST with a success; defer mockFetch; await adapter.start(); resolve mockFetch
+	// → resolves []; results stay []; busy stays false (formResult NONE)
+});
+
 it('applies the adoption answer when only a poll ran while it was in flight', async () => {
 	// start(); adopting = adapter.adopt([...]); await vi.advanceTimersByTimeAsync(1_000) (one poll);
 	// settle with the success above
@@ -150,11 +166,12 @@ it('applies the adoption answer when only a poll ran while it was in flight', as
 ```
 
 - [ ] **Step 2: Run** `pnpm --filter ./apps/admin exec vitest run src/plugins/devices-shelly-ng/composables/useDevicesWizard.spec.ts`.
-  Expected: the six `ignores … from the old session` cases FAIL (results not empty, or `mockFetch` called); the poll
-  test and all existing tests PASS.
-- [ ] **Step 3: Implement** Q1–Q3 in `adopt()`: capture `requestGeneration` right before the `POST`, and add
-  `if (sessionGeneration !== requestGeneration) { return []; }` as the first statement after the `POST` resolves and as
-  the first statement of the `catch`, each with a one-line comment in the style of the manual-add guard.
+  Expected: the six `ignores … from the old session` cases, the two pre-adopt refresh cases and the pending-fetch case
+  FAIL (results not empty, or `mockFetch` called); the poll test and all existing tests PASS.
+- [ ] **Step 3: Implement** Q1–Q3 in `adopt()`: capture `requestGeneration` at the start, before
+  `await refreshDiscovery()`, and add `if (sessionGeneration !== requestGeneration) { return []; }` as the first
+  statement after the `POST` resolves, after `await devicesStore.fetch()` resolves, and as the first statement of the
+  `catch`, each with a one-line comment in the style of the manual-add guard.
 - [ ] **Step 4: Run** the same command. Expected: PASS. Then `type-check`, and eslint and prettier on the two files.
 - [ ] **Step 5: Commit** `fix(admin): ignore a shelly ng adoption answer from a closed wizard session`
 
@@ -170,11 +187,11 @@ it('applies the adoption answer when only a poll ran while it was in flight', as
   `devicesShellyV1Plugin.messages.wizard.adoptionNotCreated`).
 - Produces: nothing.
 
-- [ ] **Step 1: Write the failing tests:** the same `describe.each` / `it.each` matrix and the poll test as Task 1,
-  against the v1 fixtures in this spec file.
+- [ ] **Step 1: Write the failing tests:** the same `describe.each` / `it.each` matrix, the pre-adopt refresh cases,
+  the pending-fetch case and the poll test as Task 1, against the v1 fixtures in this spec file.
 - [ ] **Step 2: Run** `pnpm --filter ./apps/admin exec vitest run src/plugins/devices-shelly-v1/composables/useDevicesWizard.spec.ts`.
-  Expected: the six stale cases FAIL, everything else PASSES.
-- [ ] **Step 3: Implement** the same two checks as Task 1 Step 3 in the v1 `adopt()`.
+  Expected: the nine stale cases FAIL, everything else PASSES.
+- [ ] **Step 3: Implement** the same capture and three checks as Task 1 Step 3 in the v1 `adopt()`.
 - [ ] **Step 4: Run** the same command. Expected: PASS. Then `type-check`, eslint and prettier on the two files, and
   `pnpm --filter ./apps/admin run test:unit` (whole admin suite).
 - [ ] **Step 5: Commit** `fix(admin): ignore a shelly v1 adoption answer from a closed wizard session`
@@ -183,7 +200,7 @@ it('applies the adoption answer when only a poll ran while it was in flight', as
 
 | #1840 acceptance | Tests |
 |---|---|
-| A late successful adoption answer from a closed or rescanned session does not change the current session's results or form state | Tasks 1–2: `ignores a success from the old session` × closed / rescanned (results `[]`, `busy` unchanged, no `devicesStore.fetch()`) |
+| A late successful adoption answer from a closed or rescanned session does not change the current session's results or form state | Tasks 1–2: `ignores a success from the old session` × closed / rescanned (results `[]`, `busy` unchanged, no `devicesStore.fetch()`); `drops the answer when the wizard is … during the pre-adopt refresh`; `drops a success when the wizard is rescanned while devicesStore.fetch() is pending` |
 | A late failure from such a session shows no error | Tasks 1–2: `ignores an error answer …` and `ignores a timeout …` × closed / rescanned (no flash, no failed rows, resolves `[]`) |
 | An answer for the current session is handled as before | Tasks 1–2: `applies the adoption answer when only a poll ran while it was in flight`, plus the unchanged existing adoption tests |
 | Specs cover both wizards (NG and v1) | Task 1 (NG), Task 2 (v1) |
