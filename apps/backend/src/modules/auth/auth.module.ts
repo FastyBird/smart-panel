@@ -159,7 +159,7 @@ Handles user authentication, JWT issuing and session management for the Smart Pa
 
 ## Features
 
-- **JWT authentication** — signed access tokens with configurable expiration; rotated automatically on every \`/auth/refresh\`
+- **JWT authentication** — signed access tokens with configurable expiration; rotated automatically on every \`/auth/refresh\`; a lost refresh response can be recovered by presenting the same refresh token again within 60 s
 - **Refresh tokens** — long-lived tokens stored hashed in the database; used to silently renew access tokens without prompting the user
 - **Long-live (personal) tokens** — non-expiring tokens for automation, scripts and external integrations, individually revocable from the admin UI or the API
 - **Display registration tokens** — short-lived credentials issued during display pairing so a panel can authenticate without a user account
@@ -172,7 +172,7 @@ Handles user authentication, JWT issuing and session management for the Smart Pa
 
 - \`POST /api/v1/modules/auth/login\` — exchange username + password for an access / refresh token pair
 - \`POST /api/v1/modules/auth/register\` — register a new user (subject to module configuration)
-- \`POST /api/v1/modules/auth/refresh\` — issue a fresh access token from a refresh token
+- \`POST /api/v1/modules/auth/refresh\` — rotate a refresh token into a new access / refresh token pair; presenting the same refresh token again within 60 s returns that pair
 - \`POST /api/v1/modules/auth/check/username\` / \`check/email\` — availability lookups for the sign-up form
 - \`GET /api/v1/modules/auth/profile\` — return the authenticated user's profile
 - \`GET|POST|PATCH|DELETE /api/v1/modules/auth/tokens\` — list, create, edit and revoke long-live tokens
