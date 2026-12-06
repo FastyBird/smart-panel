@@ -263,7 +263,7 @@ import type { IDevice } from '../../../modules/devices/store/devices.store.types
 import { devicesStoreKey } from '../../../modules/devices/store/keys';
 import { ExtensionKind } from '../../../modules/extensions/extensions.constants';
 import { extensionsStoreKey } from '../../../modules/extensions/store/keys';
-import { reconcileExtensionEnabled } from '../../../modules/extensions/utils/reconcile-enabled';
+import { readExtensionEnabled, waitForExtensionEnabled } from '../../../modules/extensions/utils/settle-enabled';
 import { DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
 import { DEVICES_HOMEY_PLUGIN_NAME } from '../../../plugins/devices-homey/devices-homey.constants';
 import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME } from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
@@ -654,14 +654,29 @@ const onToggle = async (type: string, enabled: boolean, signal: AbortSignal = st
 			// A manual toggle has no deadline message of its own
 			if (timedOut && !signal.aborted) flashMessage.error(t('application.messages.requestTimedOut'));
 
-			// The backend may still apply the change, also after a first read: read the plugin until it shows the change or a
-			// delayed second read has settled. This is not tied to the step's signal: the shared store has to end up right
-			// even after the step is gone.
-			const applied = await reconcileExtensionEnabled(extensionsStore, type, enabled);
+			// The backend may still apply the change: read the plugin once. This is not tied to the step's signal: the shared
+			// store has to end up right even after the step is gone.
+			const applied = await readExtensionEnabled(extensionsStore, type, enabled);
 
-			// A confirmed disable still removes the plugin's devices after the step is gone; `afterToggle` keeps the
-			// enable follow-up (configuration check, discovery) behind the mounted guard.
-			if (!applied) return;
+			if (!applied) {
+				// The row is released now and shows what the backend last reported. A late commit reaches the store through the
+				// extension event, and the follow-up then runs as after a success. A newer toggle of the plugin ends the wait. A
+				// confirmed disable still removes the plugin's devices after the step is gone; `afterToggle` keeps the enable
+				// follow-up (configuration check, discovery) behind the mounted guard.
+				void waitForExtensionEnabled(extensionsStore, type, enabled).then(async (lateApplied) => {
+					if (!lateApplied) return;
+
+					if (enabled) delete suggestions[type];
+
+					try {
+						await afterToggle(type, enabled);
+					} catch {
+						// Best effort, as in `onToggle`
+					}
+				});
+
+				return;
+			}
 		}
 
 		await afterToggle(type, enabled);
