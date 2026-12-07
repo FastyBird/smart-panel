@@ -879,15 +879,16 @@ class _NativeThermostatDeviceDetailState
     final requestedMode = _map(_snapshot?['requested'])['mode'];
     final reqHeat = _requested('heating');
     final reqCool = _requested('cooling');
-    // Two thumbs for an ordered requested range: crossed targets are never
-    // drawn as a range the unit does not hold.
+    // Two thumbs for an ordered requested range that can be sent as it is:
+    // crossed targets are never drawn as a range the unit does not hold, and
+    // a target off the grid or out of bounds is set again on its own thumb.
     final twoHeld =
         requestedMode == 'auto' &&
         heatRange &&
         coolRange &&
-        reqHeat != null &&
-        reqCool != null &&
-        reqHeat < reqCool;
+        _validTarget(capabilities['heating'], reqHeat) &&
+        _validTarget(capabilities['cooling'], reqCool) &&
+        reqHeat! < reqCool!;
     // In Auto with both branches, every edit is a range edit, also from
     // crossed targets shown on one thumb: it repairs the range and never
     // leaves Auto for a heat- or cool-only command. An Auto-only unit takes
@@ -919,8 +920,16 @@ class _NativeThermostatDeviceDetailState
           ? null
           : _past('heating', coolTop, capabilities);
     }
+    // Cooling starts where it would on its own (its request or report on the
+    // grid, or the room temperature) when that is above heating, otherwise
+    // one step above heating.
+    final coolFrom = startHeat == null
+        ? null
+        : _startFor('cooling', capabilities, ordered: false);
     final startCool = startHeat == null
         ? null
+        : coolFrom != null && coolFrom > startHeat
+        ? coolFrom
         : _past('cooling', startHeat, capabilities);
     final starting = startHeat != null && startCool != null;
     final two = twoHeld || starting;
@@ -1008,7 +1017,9 @@ class _NativeThermostatDeviceDetailState
         .clamp(minimum, maximum)
         .toDouble();
     final second = two
-        ? (_coolDraft ?? reqCool ?? startCool)!.clamp(value, maximum).toDouble()
+        ? (_coolDraft ?? (starting ? startCool : reqCool))!
+              .clamp(value, maximum)
+              .toDouble()
         : null;
 
     final activity = available ? observed['activity'] : null;

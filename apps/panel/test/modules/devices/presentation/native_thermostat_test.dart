@@ -925,6 +925,55 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('an ordered Auto range with an off-grid target shows that one', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      // Ordered, but cooling 25.3 is off the 0.5 grid.
+      return autoRange(20, 25.3);
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    // One thumb, on cooling, on the grid: no heating edit is refused unseen.
+    expect(dialOf(tester).secondValue, isNull);
+    expect(dialOf(tester).value, 25.5);
+    await raise(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('heating_setpoint', 20.0));
+    expect(writes.single, containsPair('cooling_setpoint', 26.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a range started from an off-grid target shows what it sends', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      final data = autoRange(20, 25, modes: ['off', 'auto']);
+      // No heating target anywhere, and cooling 25.3 is off the grid.
+      data['requested'] = {'mode': 'auto', 'coolingSetpoint': 25.3};
+      (data['observed'] as Map)
+        ..remove('heatingSetpoint')
+        ..remove('coolingSetpoint');
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(dialOf(tester).value, 19.0);
+    expect(dialOf(tester).secondValue, 25.5);
+    dialOf(tester).onChanged!(20.0);
+    await settle(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('heating_setpoint', 20.0));
+    expect(writes.single, containsPair('cooling_setpoint', 25.5));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a Heat unit with no target starts at the room temperature', (
     tester,
   ) async {
