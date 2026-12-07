@@ -129,12 +129,25 @@ const onUserInput = (): void => {
 	cancelFocus();
 };
 
-// The same once the focus leaves the form's panel by other means, such as another part of the app focusing a
-// control. Moves inside the panel are the drawer's own focus trap settling in, and leave the attempt running
+// The same once the focus moves anywhere but the form by other means, such as another part of the app focusing a
+// control, in the drawer's bar as much as outside the drawer. The one move that leaves the attempt running is the
+// drawer's focus trap settling in: it focuses its own container or a hidden start element, neither of them in the
+// Tab order (`tabindex="-1"`)
 const onFocusIn = (event: FocusEvent): void => {
-	const panel = dockedEl.value ?? rootEl.value?.querySelector<HTMLElement>('[data-test-id="edit-drawer"]') ?? null;
+	if (!(event.target instanceof HTMLElement)) {
+		return;
+	}
 
-	if (panel !== null && event.target instanceof Node && !panel.contains(event.target)) {
+	const form = formContainer();
+
+	if (form !== null && form.contains(event.target)) {
+		return;
+	}
+
+	const panel = dockedEl.value ?? rootEl.value?.querySelector<HTMLElement>('[data-test-id="edit-drawer"]') ?? null;
+	const trapSettling = panel !== null && panel.contains(event.target) && event.target.tabIndex < 0;
+
+	if (!trapSettling) {
 		cancelFocus();
 	}
 };
@@ -205,7 +218,7 @@ function tryFocusForm(): void {
 /**
  * Puts the focus on the form's first control, so Tab goes on through the form rather than around the drawer's bar.
  * Leaves it alone once the user has moved it into the form, pressed a key or the pointer while the form loads, or
- * the focus has left the form's panel.
+ * the focus has gone anywhere else but the drawer's own start.
  */
 const focusForm = (): void => {
 	cancelFocus();

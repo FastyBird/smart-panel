@@ -268,6 +268,54 @@ describe('EditDrawerLayout.vue', () => {
 			elsewhere.remove();
 		});
 
+		it.each<SizeClass>(['dt', 'wd'])('leaves the focus on a control the app focused inside the panel while the form loaded (%s)', async (size) => {
+			sizeClass.value = size;
+
+			// A control of the panel's own, outside the form: the drawer's bar
+			const wrapper = render({ open: true }, '<div><button data-test-id="bar-button">Close</button><div data-test-id="form" /></div>');
+			const barButton = wrapper.find('[data-test-id="bar-button"]').element as HTMLElement;
+			const form = wrapper.find('[data-test-id="form"]').element as HTMLElement;
+
+			// The slot sits inside the form container: narrow it to the inner part, so the button stands in for the bar
+			form.setAttribute('data-edit-drawer-form', '');
+			form.parentElement?.closest('[data-edit-drawer-form]')?.removeAttribute('data-edit-drawer-form');
+
+			await frames();
+
+			barButton.focus();
+
+			form.appendChild(document.createElement('input'));
+
+			await frames();
+
+			expect(document.activeElement).toBe(barButton);
+
+			wrapper.unmount();
+		});
+
+		it('keeps waiting for the form while the drawer settles its focus on its own start', async () => {
+			sizeClass.value = 'dt';
+
+			const wrapper = render({ open: true }, '<div data-test-id="form" />');
+
+			await frames();
+
+			// The drawer's hidden focus start, out of the Tab order
+			const start = document.createElement('span');
+			start.tabIndex = -1;
+			wrapper.find('[data-test-id="edit-drawer"]').element.appendChild(start);
+			start.focus();
+
+			const field = document.createElement('input');
+			wrapper.find('[data-test-id="form"]').element.appendChild(field);
+
+			await frames();
+
+			expect(document.activeElement).toBe(field);
+
+			wrapper.unmount();
+		});
+
 		it('hands Escape in the docked form to the unsaved-changes guard', async () => {
 			sizeClass.value = 'wd';
 
