@@ -884,11 +884,12 @@ void main() {
   /// button debounce runs out after the poll is in.
   Future<List<Map>> raiseAcrossPoll(
     WidgetTester tester,
-    Map<String, dynamic> Function() polled,
-  ) async {
+    Map<String, dynamic> Function() polled, {
+    Map<String, dynamic>? initial,
+  }) async {
     await size(tester);
     final writes = <Map>[];
-    var state = snapshot('one', mode: 'heat');
+    var state = initial ?? snapshot('one', mode: 'heat');
     serve((options) {
       if (options.method == 'POST') writes.add(options.data as Map);
       return state;
@@ -920,6 +921,42 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  /// Auto with a requested heating target only: the unit's reported
+  /// cooling target is the other end of the range.
+  Map<String, dynamic> reportedCooling(double cooling) {
+    final data = autoRange(20, 25);
+    data['requested'] = {'mode': 'auto', 'heatingSetpoint': 20.0};
+    (data['observed'] as Map)['coolingSetpoint'] = cooling;
+    return data;
+  }
+
+  testWidgets(
+    'a waiting edit is dropped when the reported other target moves',
+    (tester) async {
+      final writes = await raiseAcrossPoll(
+        tester,
+        () => reportedCooling(27),
+        initial: reportedCooling(26),
+      );
+      // Sent now it would carry 27, a cooling target the dial never showed.
+      expect(writes, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('a waiting range edit is sent over an unchanged report', (
+    tester,
+  ) async {
+    final writes = await raiseAcrossPoll(
+      tester,
+      () => reportedCooling(26),
+      initial: reportedCooling(26),
+    );
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('cooling_setpoint', 26.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a waiting edit is sent over a poll with the same request', (
     tester,
   ) async {
@@ -930,6 +967,35 @@ void main() {
     expect(writes, hasLength(1));
     expect(writes.single, containsPair('heating_setpoint', 20.5));
     expect(writes.single, containsPair('expected_revision', 7));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an Auto unit without range writes sets each target alone', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      final data = snapshot('one', mode: 'auto');
+      (data['capabilities'] as Map)['modes'] = ['off', 'heat', 'cool', 'auto'];
+      data['drift'] = <String>[];
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(dialOf(tester).onSecondChanged, isNotNull);
+    dialOf(tester).onSecondChanged!(26.0);
+    await settle(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('cooling_setpoint', 26.0));
+    expect(writes.single.containsKey('heating_setpoint'), isFalse);
+    // Onto the other target: refused, never sent as a crossed pair.
+    dialOf(tester).onChanged!(25.0);
+    await settle(tester);
+    dialOf(tester).onSecondChanged!(20.0);
+    await settle(tester);
+    expect(writes, hasLength(1));
     await tester.pumpWidget(const SizedBox());
   });
 

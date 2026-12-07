@@ -65,7 +65,8 @@ class _NativeThermostatDeviceDetailState
   /// The unit state the held target was chosen in: [_startKey] then.
   String? _chosenFor;
 
-  /// The request state of the last snapshot taken: [_requestKey] then.
+  /// The state the dial's edits were made against: [_editKey] of the last
+  /// snapshot taken.
   String? _seenRequest;
   Timer? _poll;
   Timer? _clock;
@@ -168,13 +169,28 @@ class _NativeThermostatDeviceDetailState
     _dialReset++;
   }
 
-  /// A read whose request state is not the one before it (another
-  /// revision, mode, target or capabilities, set elsewhere) puts the dial
-  /// back: an edit still being dragged or waiting on the button debounce
-  /// was made against the old state and is dropped, never sent with the
-  /// new revision. Called with each read snapshot, inside its setState.
+  /// What a dial edit is made against: the request state and, for a
+  /// branch with no requested target, the target the unit reports, which
+  /// the dial then shows and a range edit sends along.
+  String _editKey() {
+    final observed = _map(_snapshot?['observed']);
+
+    return jsonEncode([
+      _requestKey(),
+      observed['available'],
+      if (_requested('heating') == null) observed['heatingSetpoint'],
+      if (_requested('cooling') == null) observed['coolingSetpoint'],
+    ]);
+  }
+
+  /// A read whose edit state is not the one before it (another revision,
+  /// mode, target or capabilities, set elsewhere, or a new report of a
+  /// target the panel holds no request for) puts the dial back: an edit
+  /// still being dragged or waiting on the button debounce was made against
+  /// the old state and is dropped, never sent with the new one. Called with
+  /// each read snapshot, inside its setState.
   void _fenceStaleEdit() {
-    final key = _requestKey();
+    final key = _editKey();
     if (_seenRequest != null && _seenRequest != key) _dialReset++;
     _seenRequest = key;
   }
@@ -340,8 +356,8 @@ class _NativeThermostatDeviceDetailState
       setState(() {
         _snapshot = snapshot;
         _dropStaleChoice();
-        // The panel's own request: the answer is the new request state.
-        _seenRequest = _requestKey();
+        // The panel's own request: the answer is the new state.
+        _seenRequest = _editKey();
         _age = Duration.zero;
         _receivedAt = _stopwatch.elapsed;
         _failed = false;
@@ -585,6 +601,22 @@ class _NativeThermostatDeviceDetailState
       return null;
     }
     return {'mode': 'auto', 'heating_setpoint': heat, 'cooling_setpoint': cool};
+  }
+
+  /// One target of an Auto range on a unit without range writes: sent on
+  /// its own, and only while it stays apart from the other requested
+  /// target. An edit onto or past it is refused, never sent.
+  Map<String, dynamic>? _pairedTarget(
+    String branch,
+    double? target,
+    Map<String, dynamic> capabilities,
+  ) {
+    final heating = branch == 'heating';
+    final other = _requested(heating ? 'cooling' : 'heating');
+    if (target == null || other == null) return null;
+    if (heating ? target >= other : target <= other) return null;
+
+    return _targetAction(branch, target, capabilities);
   }
 
   Map<String, dynamic>? _targetAction(
@@ -1206,17 +1238,25 @@ class _NativeThermostatDeviceDetailState
             : _sendSetpoint(
                 rangeEdits
                     ? _rangeWith(branch, snapped(branch, v), capabilities)
+                    : two
+                    ? _pairedTarget(branch, snapped(branch, v), capabilities)
                     : _targetAction(branch, snapped(branch, v), capabilities),
               ),
         onSecondChanged: two
             ? (v) => starting
                   ? _chooseStart('cooling', snapped('cooling', v), capabilities)
                   : _sendSetpoint(
-                      _rangeWith(
-                        'cooling',
-                        snapped('cooling', v),
-                        capabilities,
-                      ),
+                      rangeEdits
+                          ? _rangeWith(
+                              'cooling',
+                              snapped('cooling', v),
+                              capabilities,
+                            )
+                          : _pairedTarget(
+                              'cooling',
+                              snapped('cooling', v),
+                              capabilities,
+                            ),
                     )
             : null,
       ),
