@@ -106,6 +106,25 @@ describe('installEscapeRelay', () => {
 		expect(documentEscapes).toBe(1);
 	});
 
+	it.each([
+		['an open popup', 'true', ''],
+		['a typed filter', 'false', 'kitch'],
+	])('lets a multiple cascader keep the Escape from its search input with %s', (_case, expanded, typed) => {
+		const cascader = document.createElement('div');
+		cascader.className = 'el-cascader';
+		cascader.innerHTML = `<input aria-expanded="${expanded}" />`;
+		dialog.appendChild(cascader);
+		field.className = 'el-cascader__search-input';
+		field.value = typed;
+		cascader.appendChild(field);
+		field.addEventListener('keydown', (event) => event.stopPropagation());
+
+		field.dispatchEvent(escape());
+		vi.runAllTimers();
+
+		expect(documentEscapes).toBe(0);
+	});
+
 	it('does nothing outside a dialog or drawer', () => {
 		const outside = document.createElement('input');
 		document.body.appendChild(outside);

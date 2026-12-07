@@ -20,12 +20,23 @@ const isEscape = (event: KeyboardEvent): boolean => event.key === 'Escape' || ev
 
 /**
  * The field had something of its own for Escape to do: an open popup, or a typed filter to clear.
- * A select's input holds only what was typed (the chosen value shows beside it). A cascader's input holds the chosen
- * label too, and its filter opens a popup, so only the popup counts there.
+ * A select's input holds only what was typed (the chosen value shows beside it). A cascader's main input holds the
+ * chosen label, so only its popup counts there; a multiple cascader filters in a separate search input, which holds
+ * only what was typed, while `aria-expanded` stays on the main input beside it.
  */
 export const fieldUsesEscape = (target: HTMLElement): boolean => {
 	if (target.closest('[aria-expanded="true"]') !== null) {
 		return true;
+	}
+
+	const cascader = target.closest('.el-cascader');
+
+	if (cascader !== null) {
+		if (cascader.querySelector('[aria-expanded="true"]') !== null) {
+			return true;
+		}
+
+		return target instanceof HTMLInputElement && target.value !== '' && target.classList.contains('el-cascader__search-input');
 	}
 
 	return target instanceof HTMLInputElement && target.value !== '' && target.closest('.el-select, .el-select-v2') !== null;
