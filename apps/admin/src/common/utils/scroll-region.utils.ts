@@ -3,7 +3,6 @@
  * `scrollable-region-focusable`). A region that scrolls and holds nothing focusable joins the Tab order, with a name;
  * a region with links, buttons or fields inside does not, since tabbing through them scrolls it already.
  */
-
 import { isVisible } from './focus.utils';
 
 /** A region the watcher looks after, and the name it gets when it has to join the Tab order */
@@ -38,9 +37,12 @@ const scrolls = (element: HTMLElement): boolean => {
 	return scrollsY || scrollsX;
 };
 
-// Only what is rendered counts: a region holding nothing but hidden controls still needs a Tab stop of its own
+// Only what Tab reaches counts: a region holding nothing but hidden controls, or controls taken out of the Tab order
+// with a negative tab index, still needs a Tab stop of its own
 const hasFocusableContent = (element: HTMLElement): boolean =>
-	Array.from(element.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).some((child) => child.getAttribute(MARK) === null && isVisible(child));
+	Array.from(element.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).some(
+		(child) => child.getAttribute(MARK) === null && child.tabIndex >= 0 && isVisible(child)
+	);
 
 const release = (element: HTMLElement): void => {
 	const added = element.getAttribute(MARK);
@@ -106,6 +108,7 @@ export type ScrollRegionFocus = {
 
 /**
  * Watches the document for the given regions and keeps their Tab stops right as content, attributes and sizes change.
+ * A region several targets match is synced once, by the first of them.
  */
 export const installScrollRegionFocus = (targets: ScrollRegionTarget[], root: HTMLElement = document.body): ScrollRegionFocus => {
 	let frame: number | null = null;
@@ -129,6 +132,11 @@ export const installScrollRegionFocus = (targets: ScrollRegionTarget[], root: HT
 
 		for (const target of targets) {
 			root.querySelectorAll<HTMLElement>(target.selector).forEach((element) => {
+				// The first target that matches a region names it, so list the specific ones before the generic ones
+				if (regions.has(element)) {
+					return;
+				}
+
 				regions.add(element);
 
 				syncScrollRegion(element, target.label);

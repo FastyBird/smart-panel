@@ -73,6 +73,15 @@ describe('syncScrollRegion', () => {
 		expect(region.hasAttribute('aria-label')).toBe(false);
 	});
 
+	it('does not count controls with a negative tab index as focusable content', () => {
+		region.innerHTML = '<button tabindex="-1">Skipped</button><input tabindex="-1" />';
+		setSize(region, 600, 200);
+
+		syncScrollRegion(region, () => 'Scrollable content');
+
+		expect(region.getAttribute('tabindex')).toBe('0');
+	});
+
 	it('counts only rendered controls as focusable content', () => {
 		region.innerHTML = '<div style="display: none"><button>Hidden</button></div><button style="visibility: hidden">Invisible</button>';
 		setSize(region, 600, 200);
@@ -193,6 +202,26 @@ describe('installScrollRegionFocus', () => {
 		await frame();
 
 		expect(region.getAttribute('tabindex')).toBe('0');
+	});
+
+	it('names a region several targets match by the first of them', async () => {
+		region.innerHTML = '<p>Line</p>';
+
+		watcher = installScrollRegionFocus(
+			[
+				{ selector: '.wrap .region', label: () => 'Scrollable table' },
+				{ selector: '.region', label: () => 'Scrollable content' },
+			],
+			root
+		);
+		await frame();
+
+		expect(region.getAttribute('aria-label')).toBe('Scrollable table');
+
+		watcher.refresh();
+		await frame();
+
+		expect(region.getAttribute('aria-label')).toBe('Scrollable table');
 	});
 
 	it('renames its regions on refresh, as when the language changes', async () => {

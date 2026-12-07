@@ -83,6 +83,7 @@ onMounted((): void => {
 		{ selector: 'main' },
 		// A region a component names itself, such as the application logs
 		{ selector: '[data-scroll-region]' },
+		// Tables first: a table inside main or a drawer also matches the generic selector below, and the first match names it
 		{ selector: '.el-table .el-scrollbar__wrap', label: (): string => t('application.a11y.scrollableTable') },
 		{ selector: 'main .el-scrollbar__wrap, .el-drawer__body .el-scrollbar__wrap', label: (): string => t('application.a11y.scrollableRegion') },
 	]);
