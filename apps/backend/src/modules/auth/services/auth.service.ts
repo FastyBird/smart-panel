@@ -296,7 +296,10 @@ export class AuthService {
 				throw new AuthUnauthorizedException('Invalid or expired token');
 			}
 
-			return this.answerRotatedToken(current, user);
+			// Reload the owner, as the replay path does, so a role change committed meanwhile is not answered.
+			const rotatedOwner = await this.usersService.getOneOrThrow(user.id);
+
+			return this.answerRotatedToken(current, rotatedOwner);
 		}
 
 		this.logger.debug(`Rotated refresh token id=${row.id} userId=${user.id}`);

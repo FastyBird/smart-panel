@@ -156,6 +156,26 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 		expect(await database.getRepository(RefreshTokenEntity).count()).toBe(2);
 	});
 
+	it('rejects a lost claim when the user role changed after the winner rotated', async () => {
+		const first = await signIn();
+		// eslint-disable-next-line @typescript-eslint/unbound-method
+		const original = TokensService.prototype.claimRefreshRotation;
+		const warn = jest.spyOn(loggerOf(authService), 'warn');
+
+		jest.spyOn(tokens, 'claimRefreshRotation').mockImplementationOnce(async (claim) => {
+			await authService.refreshAccessToken(first.refreshToken);
+			await database.getRepository(UserEntity).update({ id: user.id }, { role: UserRole.USER });
+
+			return original.call(tokens, claim) as Promise<boolean>;
+		});
+
+		await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(AuthUnauthorizedException);
+		expect(warn).toHaveBeenCalledWith(
+			'Rotated refresh token rejected',
+			expect.objectContaining({ reason: 'reissue_mismatch' }),
+		);
+	});
+
 	it('keeps one live pair when two refreshes run at once', async () => {
 		const first = await signIn();
 		const [a, b] = await Promise.all([
