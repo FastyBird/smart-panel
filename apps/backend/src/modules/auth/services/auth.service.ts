@@ -271,7 +271,17 @@ export class AuthService {
 			});
 
 			// The claim may have committed before the error surfaced; keep the pair if the row points at it.
-			if (!(await this.isClaimCommitted(row.id, pair.refreshTokenId))) {
+			const outcome = await this.claimOutcome(row.id, pair.refreshTokenId);
+
+			if (outcome === 'unknown') {
+				// Keep the pair: if the claim committed, a retry within the grace period recovers it; if not, the
+				// presented token is still unrotated and a retry claims it again. The kept pair was never sent.
+				this.logger.warn(`Rotation claim of refresh token id=${row.id} has an unknown outcome; issued pair kept`);
+
+				throw new AuthException('Something went wrong. Token can not be refreshed.');
+			}
+
+			if (outcome === 'not_committed') {
 				await this.discardIssuedPair(pair, row.id);
 
 				throw new AuthException('Something went wrong. Token can not be refreshed.');
@@ -376,12 +386,15 @@ export class AuthService {
 		});
 	}
 
-	/** True when the presented row is linked to the successor this request issued. A failing re-read counts as no. */
-	private async isClaimCommitted(presentedRefreshId: string, successorId: string): Promise<boolean> {
+	/** Whether the presented row is linked to the successor this request issued; 'unknown' when the re-read fails. */
+	private async claimOutcome(
+		presentedRefreshId: string,
+		successorId: string,
+	): Promise<'committed' | 'not_committed' | 'unknown'> {
 		try {
 			const current = await this.tokensService.findOne(presentedRefreshId, RefreshTokenEntity);
 
-			return current?.successorId === successorId;
+			return current?.successorId === successorId ? 'committed' : 'not_committed';
 		} catch (error) {
 			const err = error as Error;
 
@@ -389,7 +402,7 @@ export class AuthService {
 				message: err.message,
 			});
 
-			return false;
+			return 'unknown';
 		}
 	}
 

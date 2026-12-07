@@ -368,6 +368,56 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 		expect(await database.getRepository(AccessTokenEntity).count()).toBe(3);
 	});
 
+	describe('when both the claim and the confirming re-read fail', () => {
+		const failClaim = (commit: boolean) => {
+			// eslint-disable-next-line @typescript-eslint/unbound-method
+			const original = TokensService.prototype.claimRefreshRotation;
+
+			jest.spyOn(tokens, 'claimRefreshRotation').mockImplementationOnce(async (claim) => {
+				if (commit) {
+					await original.call(tokens, claim);
+				}
+
+				jest.spyOn(tokens, 'findOne').mockRejectedValueOnce(new Error('disk I/O error'));
+
+				throw new Error('connection lost');
+			});
+		};
+
+		it('keeps the issued pair so a retry of a committed claim recovers it', async () => {
+			const first = await signIn();
+
+			failClaim(true);
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(AuthException);
+
+			const presented = await tokens.findRefreshTokenByHash(hashToken(first.refreshToken));
+			const retry = await authService.refreshAccessToken(first.refreshToken);
+
+			expect((await tokens.findRefreshTokenByHash(hashToken(retry.refreshToken)))?.id).toBe(presented?.successorId);
+			expect(await liveRefreshRows()).toHaveLength(1);
+		});
+
+		it('leaves an uncommitted claim retryable', async () => {
+			const first = await signIn();
+
+			failClaim(false);
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(AuthException);
+
+			const presented = await tokens.findRefreshTokenByHash(hashToken(first.refreshToken));
+
+			expect(presented?.revoked).toBe(false);
+			expect(presented?.rotatedAt).toBeNull();
+
+			const retry = await authService.refreshAccessToken(first.refreshToken);
+
+			expect((await tokens.findRefreshTokenByHash(hashToken(first.refreshToken)))?.successorId).toBe(
+				(await tokens.findRefreshTokenByHash(hashToken(retry.refreshToken)))?.id,
+			);
+		});
+	});
+
 	it('returns the new pair when the claim committed but the call threw', async () => {
 		const first = await signIn();
 		// eslint-disable-next-line @typescript-eslint/unbound-method
