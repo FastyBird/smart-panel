@@ -99,19 +99,19 @@ describe('Refresh rotation store operations with real SQLite', () => {
 	it('claims an unrotated refresh token once and revokes its access token in the same write', async () => {
 		const { accessId, refreshId } = await insertPair(owner.id, 'a');
 		const successorId = uuid();
-		const rotatedAt = new Date('2026-01-01T10:00:00.000Z');
+		const before = Date.now();
 
 		const claimed = await service.claimRefreshRotation({
 			refreshTokenId: refreshId,
 			parentAccessTokenId: accessId,
 			successorId,
-			rotatedAt,
 		});
 
 		expect(claimed).toBe(true);
 		const refresh = await database.getRepository(RefreshTokenEntity).findOneByOrFail({ id: refreshId });
 		expect(refresh.revoked).toBe(true);
-		expect(refresh.rotatedAt?.getTime()).toBe(rotatedAt.getTime());
+		expect(refresh.rotatedAt?.getTime()).toBeGreaterThanOrEqual(before);
+		expect(refresh.rotatedAt?.getTime()).toBeLessThanOrEqual(Date.now());
 		expect(refresh.successorId).toBe(successorId);
 		expect((await database.getRepository(AccessTokenEntity).findOneByOrFail({ id: accessId })).revoked).toBe(true);
 	});
@@ -119,15 +119,16 @@ describe('Refresh rotation store operations with real SQLite', () => {
 	it('refuses a second claim and leaves the first successor in place', async () => {
 		const { accessId, refreshId } = await insertPair(owner.id, 'a');
 		const first = uuid();
-		const rotatedAt = new Date('2026-01-01T10:00:00.000Z');
-		const claim = { refreshTokenId: refreshId, parentAccessTokenId: accessId, rotatedAt };
+		const claim = { refreshTokenId: refreshId, parentAccessTokenId: accessId };
 
 		expect(await service.claimRefreshRotation({ ...claim, successorId: first })).toBe(true);
-		expect(await service.claimRefreshRotation({ ...claim, successorId: uuid(), rotatedAt: new Date() })).toBe(false);
+		const rotatedAt = (await database.getRepository(RefreshTokenEntity).findOneByOrFail({ id: refreshId })).rotatedAt;
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(await service.claimRefreshRotation({ ...claim, successorId: uuid() })).toBe(false);
 
 		const refresh = await database.getRepository(RefreshTokenEntity).findOneByOrFail({ id: refreshId });
 		expect(refresh.successorId).toBe(first);
-		expect(refresh.rotatedAt?.getTime()).toBe(rotatedAt.getTime());
+		expect(refresh.rotatedAt?.getTime()).toBe(rotatedAt?.getTime());
 	});
 
 	it('refuses to claim a refresh token that was revoked without rotation', async () => {
@@ -138,7 +139,6 @@ describe('Refresh rotation store operations with real SQLite', () => {
 			refreshTokenId: refreshId,
 			parentAccessTokenId: accessId,
 			successorId: uuid(),
-			rotatedAt: new Date(),
 		});
 
 		expect(claimed).toBe(false);
@@ -157,7 +157,6 @@ describe('Refresh rotation store operations with real SQLite', () => {
 			refreshTokenId: refreshId,
 			parentAccessTokenId: accessId,
 			successorId: uuid(),
-			rotatedAt: new Date(),
 		});
 
 		expect(claimed).toBe(false);
@@ -179,7 +178,6 @@ describe('Refresh rotation store operations with real SQLite', () => {
 			refreshTokenId: refreshId,
 			parentAccessTokenId: accessId,
 			successorId: uuid(),
-			rotatedAt: new Date(),
 		});
 
 		expect((await service.findAuthenticationAccessToken(owner.id, accessHash))?.revoked).toBe(true);

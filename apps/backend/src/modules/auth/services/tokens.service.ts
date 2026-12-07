@@ -134,14 +134,15 @@ export class TokensService {
 		refreshTokenId: string;
 		parentAccessTokenId: string | null;
 		successorId: string;
-		rotatedAt: Date;
 	}): Promise<boolean> {
 		const claimed = await this.dataSource.transaction(async (manager) => {
+			// Stamped once the write is admitted, so a queued claim does not start its grace period early.
+			const rotatedAt = new Date();
 			const result = await manager
 				.getRepository(RefreshTokenEntity)
 				.update(
 					{ id: claim.refreshTokenId, revoked: false, rotatedAt: IsNull() },
-					{ revoked: true, rotatedAt: claim.rotatedAt, successorId: claim.successorId },
+					{ revoked: true, rotatedAt, successorId: claim.successorId },
 				);
 
 			if (result.affected !== 1) {

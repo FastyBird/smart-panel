@@ -1,3 +1,5 @@
+import { EntityManager } from 'typeorm';
+
 import { JwtService } from '@nestjs/jwt';
 
 import { DEFAULT_TOKEN_EXPIRATION } from '../../../app.constants';
@@ -186,6 +188,40 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 		expect(a).toEqual(b);
 		expect(await liveRefreshRows()).toHaveLength(1);
 		expect(await database.getRepository(RefreshTokenEntity).count()).toBe(2);
+	});
+
+	it('stamps rotatedAt inside the claim transaction, not before it is admitted', async () => {
+		const first = await signIn();
+		const original = database.transaction.bind(database) as (
+			callback: (manager: EntityManager) => Promise<unknown>,
+		) => Promise<unknown>;
+		const windows: { start: number; end: number }[] = [];
+
+		// Every transaction waits 50 ms for admission, as a queued SQLite writer would.
+		jest.spyOn(database, 'transaction').mockImplementation((async (
+			callback: (manager: EntityManager) => Promise<unknown>,
+		) => {
+			await new Promise((resolve) => setTimeout(resolve, 50));
+
+			return original(async (manager) => {
+				const window = { start: Date.now(), end: Number.POSITIVE_INFINITY };
+
+				windows.push(window);
+
+				try {
+					return await callback(manager);
+				} finally {
+					window.end = Date.now();
+				}
+			});
+		}) as never);
+
+		await authService.refreshAccessToken(first.refreshToken);
+
+		const rotatedAt = (await tokens.findRefreshTokenByHash(hashToken(first.refreshToken)))?.rotatedAt?.getTime();
+
+		expect(rotatedAt).toBeDefined();
+		expect(windows.some(({ start, end }) => rotatedAt >= start && rotatedAt <= end)).toBe(true);
 	});
 
 	it('removes rotated tokens whose grace has passed on the next rotation', async () => {

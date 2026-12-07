@@ -261,7 +261,6 @@ export class AuthService {
 				refreshTokenId: row.id,
 				parentAccessTokenId: row.parent?.id ?? null,
 				successorId: pair.refreshTokenId,
-				rotatedAt: new Date(),
 			});
 		} catch (error) {
 			const err = error as Error;
