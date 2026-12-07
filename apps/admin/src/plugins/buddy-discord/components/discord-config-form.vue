@@ -86,6 +86,7 @@
 							class="flex-1"
 						/>
 						<el-button
+							:aria-label="t('application.aria.remove', { name: `${t('buddyDiscordPlugin.fields.config.spaceChannelMappings.title')} ${index + 1}` })"
 							type="danger"
 							plain
 							@click="removeMapping(index)"

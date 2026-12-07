@@ -22,6 +22,7 @@
 							name="rows"
 						/>
 						<el-button
+							:aria-label="t('application.aria.clear', { name: t('pagesTilesPlugin.fields.rows.title') })"
 							plain
 							class="ml-2 px-3!"
 							@click="handleClearRows"
@@ -45,6 +46,7 @@
 							name="cols"
 						/>
 						<el-button
+							:aria-label="t('application.aria.clear', { name: t('pagesTilesPlugin.fields.cols.title') })"
 							plain
 							class="ml-2 px-3!"
 							@click="handleClearCols"
@@ -69,6 +71,7 @@
 						name="tileSize"
 					/>
 					<el-button
+						:aria-label="t('application.aria.clear', { name: t('pagesTilesPlugin.fields.tileSize.title') })"
 						plain
 						class="ml-2 px-3!"
 						@click="handleClearTileSize"

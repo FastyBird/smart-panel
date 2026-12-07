@@ -71,7 +71,27 @@
 		},
 		"appBar": {
 			"back": "Atrás",
-			"close": "Cerrar"
+			"close": "Cerrar",
+			"darkMode": "Modo oscuro"
+		},
+		"table": {
+			"selectAll": "Seleccionar todo",
+			"selectRow": "Seleccionar {name}"
+		},
+		"pagination": {
+			"pageSize": "Elementos por página"
+		},
+		"aria": {
+			"edit": "Editar {name}",
+			"remove": "Eliminar {name}",
+			"more": "Más acciones para {name}",
+			"details": "Detalles de {name}",
+			"copy": "Copiar {name}",
+			"clear": "Borrar {name}",
+			"refresh": "Actualizar",
+			"rename": "Renombrar {name}",
+			"resetFilters": "Restablecer filtros",
+			"enable": "Activar {name}"
 		},
 		"testConnection": {
 			"button": "Probar conexión",

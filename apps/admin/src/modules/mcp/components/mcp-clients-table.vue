@@ -28,10 +28,10 @@
 			/>
 		</template>
 
-		<el-table-column
-			type="selection"
+		<table-selection-column
 			fixed="left"
 			:width="40"
+			:item-name="selectionName"
 		/>
 
 		<el-table-column
@@ -144,7 +144,7 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { StatusTag, useSizeClass } from '../../../common';
+import { StatusTag, TableSelectionColumn, useSizeClass } from '../../../common';
 import { MCP_CLIENT_ICON } from '../mcp.constants';
 import { MCP_CLIENT_STATUS_TAGS, resolveMcpClientStatus } from '../mcp.utils';
 import type { IMcpClient } from '../schemas/client.types';
@@ -208,4 +208,7 @@ const clearSelection = (): void => {
 };
 
 defineExpose({ clearSelection });
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: IMcpClient): string => row.name;
 </script>

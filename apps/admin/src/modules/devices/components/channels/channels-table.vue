@@ -96,10 +96,10 @@
 			</div>
 		</template>
 
-		<el-table-column
+		<table-selection-column
 			v-if="isMDDevice"
-			type="selection"
 			:width="30"
+			:item-name="selectionName"
 		/>
 
 		<el-table-column
@@ -198,6 +198,7 @@
 					{{ t('devicesModule.buttons.detail.title') }}
 				</el-button>
 				<el-button
+					:aria-label="t('application.aria.edit', { name: scope.row.name })"
 					size="small"
 					plain
 					class="ml-1!"
@@ -209,6 +210,7 @@
 					</template>
 				</el-button>
 				<el-button
+					:aria-label="t('application.aria.remove', { name: scope.row.name })"
 					size="small"
 					type="warning"
 					plain
@@ -234,7 +236,7 @@ import { ElButton, ElIcon, ElLink, ElResult, ElTable, ElTableColumn, ElText, vLo
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { IconWithChild, useBreakpoints } from '../../../../common';
+import { IconWithChild, TableSelectionColumn, useBreakpoints } from '../../../../common';
 import { DevicesModuleChannelCategory } from '../../../../openapi.constants';
 import type { IChannelsFilter } from '../../composables/types';
 import type { IChannel } from '../../store/channels.store.types';
@@ -305,4 +307,7 @@ const onFilterBy = (column: string, data: string, add?: boolean): void => {
 		innerFilters.value.categories = Array.from(new Set(filteredCategories));
 	}
 };
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: IChannel): string => row.name;
 </script>

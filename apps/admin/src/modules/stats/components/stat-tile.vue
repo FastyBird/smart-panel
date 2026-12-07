@@ -67,6 +67,7 @@
 			:percentage="Math.max(0, Math.min(100, props.progress))"
 			:stroke-width="6"
 			:show-text="false"
+			:aria-label="props.label"
 			:color="[
 				{ color: 'var(--el-color-success)', percentage: 60 },
 				{ color: 'var(--el-color-warning)', percentage: 85 },

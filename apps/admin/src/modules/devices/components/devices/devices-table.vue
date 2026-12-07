@@ -52,10 +52,10 @@
 			/>
 		</template>
 
-		<el-table-column
-			type="selection"
+		<table-selection-column
 			fixed="left"
 			:width="40"
+			:item-name="selectionName"
 		/>
 
 		<el-table-column
@@ -235,6 +235,7 @@
 						{{ t('devicesModule.buttons.detail.title') }}
 					</el-button>
 					<el-button
+						:aria-label="t('application.aria.edit', { name: scope.row.name })"
 						size="small"
 						plain
 						class="ml-1!"
@@ -246,6 +247,7 @@
 						</template>
 					</el-button>
 					<el-button
+						:aria-label="t('application.aria.remove', { name: scope.row.name })"
 						size="small"
 						type="warning"
 						plain
@@ -272,7 +274,7 @@ import { ElButton, ElIcon, ElLink, ElTable, ElTableColumn, ElText, ElTooltip } f
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { type IPluginElement, StateView, StatusTag, useSizeClass } from '../../../../common';
+import { type IPluginElement, StateView, StatusTag, TableSelectionColumn, useSizeClass } from '../../../../common';
 import { type DevicesModuleDeviceCategory, DevicesModuleDeviceConnectionStatus } from '../../../../openapi.constants';
 import type { IDevicesFilter } from '../../composables/types';
 import { deviceStatusTag } from '../../devices.status';
@@ -382,4 +384,7 @@ const onFilterBy = (column: string, data: string, add?: boolean): void => {
 		}
 	}
 };
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: IDevice): string => row.name;
 </script>

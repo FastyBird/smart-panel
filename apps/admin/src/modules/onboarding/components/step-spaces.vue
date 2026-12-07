@@ -88,6 +88,7 @@
 						</el-tag>
 					</div>
 					<el-button
+						:aria-label="t('application.aria.remove', { name: space.name })"
 						text
 						type="danger"
 						size="small"
@@ -163,6 +164,7 @@
 							class="flex items-center gap-3 px-3 py-2"
 						>
 							<el-checkbox
+								:aria-label="t('application.table.selectRow', { name: device.name })"
 								:model-value="selectedDeviceIds.includes(device.id)"
 								@change="toggleDeviceSelection(device.id)"
 							/>
@@ -219,6 +221,7 @@
 							class="flex items-center gap-3 px-3 py-2"
 						>
 							<el-checkbox
+								:aria-label="t('application.table.selectRow', { name: device.name })"
 								:model-value="selectedDeviceIds.includes(device.id)"
 								@change="toggleDeviceSelection(device.id)"
 							/>

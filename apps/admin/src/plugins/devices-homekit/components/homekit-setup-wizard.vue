@@ -98,6 +98,7 @@
 						>
 							<template #header>
 								<el-checkbox
+									:aria-label="t('application.table.selectAll')"
 									:model-value="isAllSelected"
 									:indeterminate="isIndeterminate"
 									:disabled="filteredCompatibleCandidates.length === 0"
@@ -106,6 +107,7 @@
 							</template>
 							<template #default="{ row }">
 								<el-checkbox
+									:aria-label="t('application.table.selectRow', { name: row.name })"
 									:model-value="selectedDeviceIds.has(row.id)"
 									:disabled="!row.isCompatible && !selectedDeviceIds.has(row.id)"
 									@update:model-value="(val) => onToggleDevice(row.id, Boolean(val))"
@@ -251,6 +253,7 @@
 									{{ store.status?.pincode || '---' }}
 								</span>
 								<el-button
+									:aria-label="t('application.aria.copy', { name: t('devicesHomeKitPlugin.fields.config.pinCode.title') })"
 									size="small"
 									circle
 									@click="copyPinCode"

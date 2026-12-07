@@ -33,6 +33,7 @@
 			<div @click.stop="onSwitchTheme">
 				<el-switch
 					v-model="darkMode"
+					:aria-label="t('application.appBar.darkMode')"
 					:before-change="beforeThemeChange"
 				>
 					<template #active-action>

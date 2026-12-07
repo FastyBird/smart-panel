@@ -26,10 +26,10 @@
 			/>
 		</template>
 
-		<el-table-column
-			type="selection"
+		<table-selection-column
 			fixed="left"
 			:width="40"
+			:item-name="selectionName"
 		/>
 
 		<el-table-column
@@ -121,7 +121,7 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { useSizeClass } from '../../../common';
+import { TableSelectionColumn, useSizeClass } from '../../../common';
 import type { ISpacesFilter } from '../composables/types';
 import { SpaceType } from '../spaces.constants';
 import type { ISpace } from '../store/spaces.store.types';
@@ -179,4 +179,7 @@ const clearSelection = (): void => {
 };
 
 defineExpose({ clearSelection, spaceIcon });
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: ISpace): string => row.name;
 </script>

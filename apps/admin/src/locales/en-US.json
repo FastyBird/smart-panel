@@ -71,7 +71,27 @@
 		},
 		"appBar": {
 			"back": "Back",
-			"close": "Close"
+			"close": "Close",
+			"darkMode": "Dark mode"
+		},
+		"table": {
+			"selectAll": "Select all",
+			"selectRow": "Select {name}"
+		},
+		"pagination": {
+			"pageSize": "Items per page"
+		},
+		"aria": {
+			"edit": "Edit {name}",
+			"remove": "Remove {name}",
+			"more": "More actions for {name}",
+			"details": "Details of {name}",
+			"copy": "Copy {name}",
+			"clear": "Clear {name}",
+			"refresh": "Refresh",
+			"rename": "Rename {name}",
+			"resetFilters": "Reset filters",
+			"enable": "Enable {name}"
 		},
 		"testConnection": {
 			"button": "Test connection",

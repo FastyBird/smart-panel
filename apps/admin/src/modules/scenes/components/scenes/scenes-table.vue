@@ -26,10 +26,10 @@
 			/>
 		</template>
 
-		<el-table-column
-			type="selection"
+		<table-selection-column
 			fixed="left"
 			:width="40"
+			:item-name="selectionName"
 		/>
 
 		<el-table-column
@@ -143,7 +143,7 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { StatusTag, useSizeClass } from '../../../../common';
+import { StatusTag, TableSelectionColumn, useSizeClass } from '../../../../common';
 import type { IScenesFilter } from '../../composables/types';
 import type { IScene } from '../../store/scenes.store.types';
 
@@ -218,4 +218,7 @@ const clearSelection = (): void => {
 };
 
 defineExpose({ clearSelection, getSpaceName });
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: IScene): string => row.name;
 </script>
