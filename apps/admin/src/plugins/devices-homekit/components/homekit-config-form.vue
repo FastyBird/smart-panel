@@ -228,7 +228,7 @@ import { ElAlert, ElButton, ElForm, ElFormItem, ElIcon, ElInput, ElInputNumber, 
 
 import { Icon } from '@iconify/vue';
 
-import { PluginFormSection, StatusTag, injectStoresManager, useFlashMessage } from '../../../common';
+import { PluginFormSection, StatusTag, injectStoresManager, useClipboard, useFlashMessage } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
 import type { IConfigPlugin } from '../../../modules/config/store/config-plugins.store.types';
 import { configPluginsStoreKey } from '../../../modules/config/store/keys';
@@ -260,6 +260,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const flashMessage = useFlashMessage();
+const { copy } = useClipboard();
 const store = useHomeKitBridge();
 const storesManager = injectStoresManager();
 const configPluginsStore = storesManager.getStore(configPluginsStoreKey);
@@ -438,10 +439,9 @@ const onWizardCompleted = async (): Promise<void> => {
 const copyPinCode = async (): Promise<void> => {
 	if (!store.status?.pincode) return;
 
-	try {
-		await navigator.clipboard.writeText(store.status.pincode);
+	if (await copy(store.status.pincode)) {
 		flashMessage.success(t('devicesHomeKitPlugin.messages.pinCopied'));
-	} catch {
+	} else {
 		flashMessage.error(t('devicesHomeKitPlugin.messages.copyFailed'));
 	}
 };

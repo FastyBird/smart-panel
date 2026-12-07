@@ -1,5 +1,7 @@
 import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from 'vue';
 
+import { v4 as uuid } from 'uuid';
+
 import { useBackend } from '../../../common';
 import { getErrorReason } from '../../../common/utils/api-error.utils';
 import {
@@ -44,7 +46,7 @@ class MeasurementRequestError extends Error {
 /** Manages draft preview, revision conflicts and atomic measurement creation or configuration repair. */
 export function useMeasurementAuthoring(mode: MeasurementMode, outputId?: string) {
 	const backend = useBackend();
-	const ids = { device: crypto.randomUUID(), channel: crypto.randomUUID(), output: outputId ?? crypto.randomUUID() };
+	const ids = { device: uuid(), channel: uuid(), output: outputId ?? uuid() };
 	const model = reactive({
 		name: '',
 		roomId: null as string | null,

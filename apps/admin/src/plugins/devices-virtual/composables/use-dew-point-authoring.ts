@@ -1,5 +1,7 @@
 import { computed, onMounted, reactive, ref, toRaw, watch } from 'vue';
 
+import { v4 as uuid } from 'uuid';
+
 import { useBackend } from '../../../common';
 import { getErrorReason } from '../../../common/utils/api-error.utils';
 import {
@@ -24,7 +26,7 @@ class DewPointPreviewError extends Error {
 /** Revision/preview fencing and atomic authoring; no client value becomes protective evidence. */
 export function useDewPointAuthoring(outputId?: string) {
 	const backend = useBackend();
-	const ids = { output: outputId ?? crypto.randomUUID(), device: crypto.randomUUID(), channel: crypto.randomUUID() };
+	const ids = { output: outputId ?? uuid(), device: uuid(), channel: uuid() };
 	const model = reactive({
 		name: '',
 		roomId: null as string | null,

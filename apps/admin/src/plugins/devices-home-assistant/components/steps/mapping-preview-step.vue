@@ -127,7 +127,7 @@ import { ElAlert, ElButton, ElDialog, ElIcon, ElInput } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { useFlashMessage } from '../../../../common';
+import { useClipboard, useFlashMessage } from '../../../../common';
 import type { IMappingPreviewResponse } from '../../schemas/mapping-preview.types';
 import EntityMappingCard from '../mapping-preview/entity-mapping-card.vue';
 import MappingSummary from '../mapping-preview/mapping-summary.vue';
@@ -143,6 +143,7 @@ const props = defineProps<IMappingPreviewStepProps>();
 
 const { t } = useI18n();
 const flashMessage = useFlashMessage();
+const { copy } = useClipboard();
 
 const showDebugModal = ref(false);
 
@@ -176,10 +177,9 @@ const debugDataJson = computed(() => {
 });
 
 const copyDebugData = async () => {
-	try {
-		await navigator.clipboard.writeText(debugDataJson.value);
+	if (await copy(debugDataJson.value)) {
 		flashMessage.success(t('devicesHomeAssistantPlugin.messages.mapping.debugCopied'));
-	} catch {
+	} else {
 		flashMessage.error(t('devicesHomeAssistantPlugin.messages.mapping.debugCopyFailed'));
 	}
 };
