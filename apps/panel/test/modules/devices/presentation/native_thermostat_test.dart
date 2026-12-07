@@ -895,6 +895,36 @@ void main() {
     },
   );
 
+  testWidgets('an off-grid requested range target is set again on the dial', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      // An Auto-only unit that is off, with a requested cooling target of
+      // 25.3 on a 0.5 grid: no range with it can be sent.
+      final data = autoRange(
+        20,
+        25.3,
+        provider: 'home-assistant',
+        modes: ['off', 'auto'],
+      );
+      (data['requested'] as Map)['mode'] = 'off';
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    // The dial shows cooling on the grid, so the user sets it again.
+    expect(dialOf(tester).value, 25.5);
+    await raise(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('mode', 'auto'));
+    expect(writes.single, containsPair('heating_setpoint', 20.0));
+    expect(writes.single, containsPair('cooling_setpoint', 26.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a Heat unit with no target starts at the room temperature', (
     tester,
   ) async {

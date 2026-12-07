@@ -369,8 +369,9 @@ class _NativeThermostatDeviceDetailState
   }
 
   /// Where the dial starts for [branch] when the panel holds no target for
-  /// it that it can send unchanged: the unit's report put on the grid, the
-  /// first step past the other target, the room temperature on the grid, or
+  /// it that it can send unchanged: the requested target (or, without one,
+  /// the unit's report) put on the grid, the first step past the other
+  /// target, the room temperature on the grid, or
   /// the branch minimum. A range start keeps to the side of the other
   /// target ([ordered]); a single-branch one does not need to. Nothing is
   /// sent until the dial is moved, and then only the target it shows.
@@ -382,11 +383,11 @@ class _NativeThermostatDeviceDetailState
     final bounds = capabilities[branch];
     final heating = branch == 'heating';
     final other = ordered
-        ? _heldTarget(heating ? 'cooling' : 'heating', capabilities)
+        ? _rangeTarget(heating ? 'cooling' : 'heating', capabilities)
         : null;
     bool apart(double v) => other == null || (heating ? v < other : v > other);
 
-    final report = _reported('${branch}Setpoint');
+    final report = _requested(branch) ?? _reported('${branch}Setpoint');
     final snappedReport = report == null ? null : _snap(bounds, report);
     if (snappedReport != null && apart(snappedReport)) return snappedReport;
     if (other != null) {
@@ -412,10 +413,21 @@ class _NativeThermostatDeviceDetailState
         !modes.contains('cool');
   }
 
-  /// The target a range edit keeps for [branch]: the requested one, or,
-  /// without one, the one the unit reports. The panel never makes one up.
+  /// The target the dial holds for [branch]: the requested one, or, without
+  /// one, the one the unit reports. The panel never makes one up.
   double? _heldTarget(String branch, Map<String, dynamic> capabilities) =>
       _requested(branch) ?? _observedTarget(branch, capabilities);
+
+  /// The target a range edit keeps for [branch]: the held one, only when it
+  /// can be sent unchanged. A requested target off the grid or out of bounds
+  /// is not replaced by the report: it is unset, so the dial shows it to be
+  /// set again.
+  double? _rangeTarget(String branch, Map<String, dynamic> capabilities) {
+    final requested = _requested(branch);
+    if (requested == null) return _observedTarget(branch, capabilities);
+
+    return _validTarget(capabilities[branch], requested) ? requested : null;
+  }
 
   /// A target was sent ([sent]) and the unit does not hold it.
   static bool _unlike(double? sent, double? held) =>
@@ -514,7 +526,7 @@ class _NativeThermostatDeviceDetailState
     double? other,
   }) {
     final heating = branch == 'heating';
-    other ??= _heldTarget(heating ? 'cooling' : 'heating', capabilities);
+    other ??= _rangeTarget(heating ? 'cooling' : 'heating', capabilities);
 
     return heating
         ? _rangeAction(target, other, capabilities)
@@ -886,8 +898,8 @@ class _NativeThermostatDeviceDetailState
         ((requestedMode == 'auto' &&
                 capabilities['supportsCompound'] == true) ||
             _rangeOnly(capabilities));
-    final heldHeat = rangeEdits ? _heldTarget('heating', capabilities) : null;
-    final heldCool = rangeEdits ? _heldTarget('cooling', capabilities) : null;
+    final heldHeat = rangeEdits ? _rangeTarget('heating', capabilities) : null;
+    final heldCool = rangeEdits ? _rangeTarget('cooling', capabilities) : null;
     // With no range target at all, both thumbs show where they start
     // (heating, and cooling one step above it), so an edit sends only
     // targets the dial shows.
@@ -987,7 +999,9 @@ class _NativeThermostatDeviceDetailState
     // with no target can set one too.
     final requestedValue = starting
         ? startHeat
-        : _heldTarget(branch, capabilities) ??
+        : (rangeEdits
+                  ? _rangeTarget(branch, capabilities)
+                  : _heldTarget(branch, capabilities)) ??
               _startFor(branch, capabilities, ordered: rangeEdits);
     final draft = branch == 'heating' ? _heatDraft : _coolDraft;
     final value = (draft ?? requestedValue ?? minimum)
