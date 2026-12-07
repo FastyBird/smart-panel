@@ -822,6 +822,30 @@ void main() {
     expect(controlState.isLocked(_id, 'heater', 'heater-target'), isFalse);
   });
 
+  testWidgets('a dial press never reaches the next thermostat', (tester) async {
+    await mount(tester, _device());
+    // A press waits in the dial's own debounce ...
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('thermostat-dial')),
+        matching: find.byIcon(MdiIcons.plus),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    // ... when the same page shows another thermostat.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightThemeFor(AppAccent.blue),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ThermostatDeviceDetail(device: _device(id: 'thermostat-2')),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, isEmpty);
+  });
+
   testWidgets('heat and cool edits in Auto are both sent', (tester) async {
     await mount(tester, _device(coolerOn: true));
     dial(tester).onChanged!(22.0);

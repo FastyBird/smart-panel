@@ -497,21 +497,18 @@ class _NativeThermostatDeviceDetailState
     return value.clamp(minimum, maximum).toDouble();
   }
 
-  /// The ordered range with [branch] at [target]. The other target keeps
-  /// its held value, or moves to its first step past [target] when it would
-  /// cross or there is none, so an edit always gives a range the unit
-  /// accepts (also from crossed requested targets).
+  /// The range with [branch] at [target] and the other target kept as it
+  /// is: held, or [other] when the dial shows where it starts. An edit onto
+  /// or past the other target, or without one, is not sent: the panel never
+  /// changes a target the user did not set.
   Map<String, dynamic>? _rangeWith(
     String branch,
     double target,
-    Map<String, dynamic> capabilities,
-  ) {
+    Map<String, dynamic> capabilities, {
+    double? other,
+  }) {
     final heating = branch == 'heating';
-    final otherBranch = heating ? 'cooling' : 'heating';
-    var other = _heldTarget(otherBranch, capabilities);
-    if (other == null || (heating ? other <= target : other >= target)) {
-      other = _past(otherBranch, target, capabilities);
-    }
+    other ??= _heldTarget(heating ? 'cooling' : 'heating', capabilities);
 
     return heating
         ? _rangeAction(target, other, capabilities)
@@ -864,9 +861,9 @@ class _NativeThermostatDeviceDetailState
     final requestedMode = _map(_snapshot?['requested'])['mode'];
     final reqHeat = _requested('heating');
     final reqCool = _requested('cooling');
-    // Two thumbs only for an ordered range: crossed targets are never drawn
-    // as a range the unit does not hold.
-    final two =
+    // Two thumbs for an ordered requested range: crossed targets are never
+    // drawn as a range the unit does not hold.
+    final twoHeld =
         requestedMode == 'auto' &&
         heatRange &&
         coolRange &&
@@ -885,19 +882,30 @@ class _NativeThermostatDeviceDetailState
             _rangeOnly(capabilities));
     final heldHeat = rangeEdits ? _heldTarget('heating', capabilities) : null;
     final heldCool = rangeEdits ? _heldTarget('cooling', capabilities) : null;
+    // With no range target at all, both thumbs show where they start
+    // (heating, and cooling one step above it), so an edit sends only
+    // targets the dial shows.
+    final startHeat = rangeEdits && heldHeat == null && heldCool == null
+        ? _startFor('heating', capabilities)
+        : null;
+    final startCool = startHeat == null
+        ? null
+        : _past('cooling', startHeat, capabilities);
+    final starting = startHeat != null && startCool != null;
+    final two = twoHeld || starting;
 
-    // Crossed targets show the thumb that can put the range right one step
-    // at a time: cooling, when no cooling target fits above the heating one
-    // (heat 30 over a cooling top of 25) but a heating target fits below
-    // cooling.
+    // Crossed targets show the thumb that can put the range right while the
+    // other target stays as it is: heating below cooling, or cooling, when
+    // no heating target fits below cooling (a heating bottom of 21 under
+    // cooling 20) but a cooling target fits above heating.
     final repairOnCooling =
         rangeEdits &&
         !two &&
         reqHeat != null &&
         reqCool != null &&
         reqHeat >= reqCool &&
-        _past('cooling', reqHeat, capabilities) == null &&
-        _past('heating', reqCool, capabilities) != null;
+        _past('heating', reqCool, capabilities) == null &&
+        _past('cooling', reqHeat, capabilities) != null;
     // In Auto with only a cooling target requested, the dial sets cooling.
     final coolOnly = rangeEdits && reqHeat == null && reqCool != null;
     // A range target the panel cannot send unchanged (none, or reported off
@@ -964,7 +972,7 @@ class _NativeThermostatDeviceDetailState
         .clamp(minimum, maximum)
         .toDouble();
     final second = two
-        ? (_coolDraft ?? reqCool).clamp(value, maximum).toDouble()
+        ? (_coolDraft ?? reqCool ?? startCool)!.clamp(value, maximum).toDouble()
         : null;
 
     final activity = available ? observed['activity'] : null;
@@ -1035,12 +1043,22 @@ class _NativeThermostatDeviceDetailState
         sizeClass: sizeClass,
         onChanged: (v) => _sendSetpoint(
           rangeEdits
-              ? _rangeWith(branch, snapped(branch, v), capabilities)
+              ? _rangeWith(
+                  branch,
+                  snapped(branch, v),
+                  capabilities,
+                  other: starting ? startCool : null,
+                )
               : _targetAction(branch, snapped(branch, v), capabilities),
         ),
         onSecondChanged: two
             ? (v) => _sendSetpoint(
-                _rangeWith('cooling', snapped('cooling', v), capabilities),
+                _rangeWith(
+                  'cooling',
+                  snapped('cooling', v),
+                  capabilities,
+                  other: starting ? startHeat : null,
+                ),
               )
             : null,
       ),

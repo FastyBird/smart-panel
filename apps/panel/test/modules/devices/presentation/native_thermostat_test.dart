@@ -531,9 +531,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('an Auto edit onto the other target moves it one step on', (
-    tester,
-  ) async {
+  testWidgets('an Auto edit onto the other target is not sent', (tester) async {
     await size(tester);
     final writes = <Map>[];
     serve((options) {
@@ -542,11 +540,11 @@ void main() {
     });
     await tester.pumpWidget(detail('one'));
     await settle(tester);
+    // Heating onto cooling would need a cooling target nobody set.
     await raise(tester);
-    expect(writes, hasLength(1));
-    expect(writes.single, containsPair('mode', 'auto'));
-    expect(writes.single, containsPair('heating_setpoint', 20.5));
-    expect(writes.single, containsPair('cooling_setpoint', 21.0));
+    expect(writes, isEmpty);
+    expect(dialOf(tester).value, 20.0);
+    expect(dialOf(tester).secondValue, 20.5);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -832,7 +830,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('with no Auto target the dial starts at the room temperature', (
+  testWidgets('with no Auto target both thumbs show where they start', (
     tester,
   ) async {
     await size(tester);
@@ -848,13 +846,17 @@ void main() {
     });
     await tester.pumpWidget(detail('one'));
     await settle(tester);
+    // Heating at the room temperature, cooling one step above it: both are
+    // on the dial before anything is sent.
     expect(dialOf(tester).enabled, isTrue);
     expect(dialOf(tester).value, 19.0);
-    await raise(tester);
+    expect(dialOf(tester).secondValue, 19.5);
+    dialOf(tester).onSecondChanged!(23.0);
+    await settle(tester);
     expect(writes, hasLength(1));
     expect(writes.single, containsPair('mode', 'auto'));
-    expect(writes.single, containsPair('heating_setpoint', 19.5));
-    expect(writes.single, containsPair('cooling_setpoint', 20.0));
+    expect(writes.single, containsPair('heating_setpoint', 19.0));
+    expect(writes.single, containsPair('cooling_setpoint', 23.0));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -949,7 +951,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a pushed target lands strictly past the edit on a fine grid', (
+  testWidgets('an edit onto the other target on a fine grid is not sent', (
     tester,
   ) async {
     await size(tester);
@@ -971,11 +973,9 @@ void main() {
     await tester.pumpWidget(detail('one'));
     await settle(tester);
     // Heat onto cool at 10.2: (10.2 − 10) / 0.1 is just under 2 in floating
-    // point, and cooling still moves on to 10.3.
+    // point, and the edit still lands on cooling, so it is not sent.
     await raise(tester);
-    expect(writes, hasLength(1));
-    expect(writes.single['heating_setpoint'], closeTo(10.2, 1e-9));
-    expect(writes.single['cooling_setpoint'], closeTo(10.3, 1e-9));
+    expect(writes, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -997,23 +997,28 @@ void main() {
     await settle(tester);
     expect(dialOf(tester).secondValue, isNull);
     expect(find.text(crossedNote), findsOneWidget);
+    // Up from 24 still crosses cooling 22: not sent, and cooling is kept.
     await raise(tester);
+    expect(writes, isEmpty);
+    // Heating under cooling gives the range.
+    dialOf(tester).onChanged!(21.5);
+    await settle(tester);
     expect(writes, hasLength(1));
     expect(writes.single, containsPair('mode', 'auto'));
-    expect(writes.single, containsPair('heating_setpoint', 24.5));
-    expect(writes.single, containsPair('cooling_setpoint', 25.0));
+    expect(writes.single, containsPair('heating_setpoint', 21.5));
+    expect(writes.single, containsPair('cooling_setpoint', 22.0));
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('crossed targets over the cooling top are put right on cooling', (
+  testWidgets('crossed targets over the cooling top are put right on heating', (
     tester,
   ) async {
     await size(tester);
     final writes = <Map>[];
     serve((options) {
       if (options.method == 'POST') writes.add(options.data as Map);
-      // Heating 30 over cooling 20, and cooling stops at 25: no cooling
-      // target fits above the heating one.
+      // Heating 30 over cooling 20, and cooling stops at 25: only heating
+      // can go back under cooling.
       return autoRange(
         30,
         20,
@@ -1023,15 +1028,44 @@ void main() {
     await tester.pumpWidget(detail('one'));
     await settle(tester);
     expect(find.text(crossedNote), findsOneWidget);
-    // The dial shows cooling, so one press gives an ordered range.
-    expect(dialOf(tester).value, 20.0);
-    await raise(tester);
+    expect(dialOf(tester).value, 30.0);
+    dialOf(tester).onChanged!(19.5);
+    await settle(tester);
     expect(writes, hasLength(1));
     expect(writes.single, containsPair('mode', 'auto'));
-    expect(writes.single, containsPair('cooling_setpoint', 20.5));
-    expect(writes.single, containsPair('heating_setpoint', 20.0));
+    expect(writes.single, containsPair('heating_setpoint', 19.5));
+    expect(writes.single, containsPair('cooling_setpoint', 20.0));
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'crossed targets under the heating bottom are put right on cooling',
+    (tester) async {
+      await size(tester);
+      final writes = <Map>[];
+      serve((options) {
+        if (options.method == 'POST') writes.add(options.data as Map);
+        // Heating 24 over cooling 20, and heating starts at 21: no heating
+        // target fits under cooling, so the dial shows cooling.
+        final data = autoRange(24, 20);
+        (data['capabilities'] as Map)['heating'] = {
+          'minimum': 21.0,
+          'maximum': 30.0,
+          'step': 0.5,
+        };
+        return data;
+      });
+      await tester.pumpWidget(detail('one'));
+      await settle(tester);
+      expect(dialOf(tester).value, 20.0);
+      dialOf(tester).onChanged!(24.5);
+      await settle(tester);
+      expect(writes, hasLength(1));
+      expect(writes.single, containsPair('cooling_setpoint', 24.5));
+      expect(writes.single, containsPair('heating_setpoint', 24.0));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'crossed targets of an Auto-only unit that is off go on cooling',
@@ -1041,24 +1075,29 @@ void main() {
       serve((options) {
         if (options.method == 'POST') writes.add(options.data as Map);
         final data = autoRange(
-          30,
+          24,
           20,
           provider: 'home-assistant',
           modes: ['off', 'auto'],
-          coolingBounds: {'minimum': 10.0, 'maximum': 25.0, 'step': 0.5},
         );
         (data['requested'] as Map)['mode'] = 'off';
+        (data['capabilities'] as Map)['heating'] = {
+          'minimum': 21.0,
+          'maximum': 30.0,
+          'step': 0.5,
+        };
         return data;
       });
       await tester.pumpWidget(detail('one'));
       await settle(tester);
       // Off, the unit still takes only ranges: the dial shows cooling.
       expect(dialOf(tester).value, 20.0);
-      await raise(tester);
+      dialOf(tester).onChanged!(24.5);
+      await settle(tester);
       expect(writes, hasLength(1));
       expect(writes.single, containsPair('mode', 'auto'));
-      expect(writes.single, containsPair('cooling_setpoint', 20.5));
-      expect(writes.single, containsPair('heating_setpoint', 20.0));
+      expect(writes.single, containsPair('cooling_setpoint', 24.5));
+      expect(writes.single, containsPair('heating_setpoint', 24.0));
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -1079,11 +1118,12 @@ void main() {
     });
     await tester.pumpWidget(detail('one'));
     await settle(tester);
-    await raise(tester);
+    dialOf(tester).onChanged!(21.5);
+    await settle(tester);
     expect(writes, hasLength(1));
     expect(writes.single, containsPair('mode', 'auto'));
-    expect(writes.single, containsPair('heating_setpoint', 24.5));
-    expect(writes.single, containsPair('cooling_setpoint', 25.0));
+    expect(writes.single, containsPair('heating_setpoint', 21.5));
+    expect(writes.single, containsPair('cooling_setpoint', 22.0));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -1119,7 +1159,8 @@ void main() {
     await tester.pumpWidget(detail('one'));
     await settle(tester);
     expect(find.text(crossedNote), findsOneWidget);
-    await raise(tester);
+    dialOf(tester).onChanged!(21.5);
+    await settle(tester);
     expect(status('Setting'), findsOneWidget);
     expect(find.text(crossedNote), findsNothing);
     expect(tester.takeException(), isNull);

@@ -1090,10 +1090,17 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     final heatBounds = bounds(heater?.minTemperature, heater?.maxTemperature);
     final coolBounds = bounds(cooler?.minTemperature, cooler?.maxTemperature);
 
-    // A new dial when the thumbs change branch or an edit was dropped: an
-    // edit still waiting is dropped, never sent to the other target.
+    // A new dial when the screen shows another unit, the thumbs change
+    // branch or an edit was dropped: an edit still waiting is dropped, never
+    // sent to the other unit or target.
     return KeyedSubtree(
-      key: ValueKey(('thermostat-dial-branch', first, two, _dialReset)),
+      key: ValueKey((
+        'thermostat-dial-branch',
+        widget._device.id,
+        first,
+        two,
+        _dialReset,
+      )),
       child: CircularControlDial(
         key: const ValueKey('thermostat-dial'),
         value: dial.value,
