@@ -1,5 +1,6 @@
 import { EntityManager } from 'typeorm';
 
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 
 import { DEFAULT_TOKEN_EXPIRATION } from '../../../app.constants';
@@ -73,7 +74,7 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 			mapper,
 			database,
 			new TokenUsageService(database),
-			new TokenMetadataService(database),
+			new TokenMetadataService(database, new ConfigService({ FB_PROPERTY_VALUE_LOCKS_ENABLED: false })),
 		);
 		jwt = new JwtService({ secret: 'test-secret', signOptions: { expiresIn: DEFAULT_TOKEN_EXPIRATION } });
 		pairs = new TokenPairService(tokens, jwt);
@@ -128,7 +129,14 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 		const hash = hashToken(first.accessToken);
 
 		expect((await tokens.findAuthenticationAccessToken(user.id, hash))?.revoked).toBe(false);
+		// A second read is served from the shared cache, without touching SQLite.
+		const query = jest.spyOn(database.createQueryRunner(), 'query');
+		const repository = jest.spyOn(database, 'getRepository');
 		expect((await tokens.findAuthenticationAccessToken(user.id, hash))?.revoked).toBe(false);
+		expect(query).not.toHaveBeenCalled();
+		expect(repository).not.toHaveBeenCalled();
+		query.mockRestore();
+		repository.mockRestore();
 
 		await authService.refreshAccessToken(first.refreshToken);
 

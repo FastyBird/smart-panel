@@ -1,5 +1,7 @@
 import { v4 as uuid } from 'uuid';
 
+import { ConfigService } from '@nestjs/config';
+
 import { SqliteDataSource } from '../../../common/database/sqlite-data-source';
 import { UserEntity } from '../../users/entities/users.entity';
 import { AccessTokenEntity, LongLiveTokenEntity, RefreshTokenEntity, TokenEntity } from '../entities/auth.entity';
@@ -53,7 +55,7 @@ describe('Refresh rotation store operations with real SQLite', () => {
 			synchronize: true,
 			entities: [UserEntity, TokenEntity, AccessTokenEntity, RefreshTokenEntity, LongLiveTokenEntity],
 		}).initialize();
-		metadata = new TokenMetadataService(database);
+		metadata = new TokenMetadataService(database, new ConfigService({ FB_PROPERTY_VALUE_LOCKS_ENABLED: false }));
 		service = new TokensService(
 			database.getRepository(TokenEntity),
 			null as never,
@@ -171,8 +173,14 @@ describe('Refresh rotation store operations with real SQLite', () => {
 		const accessHash = hashToken('a-access');
 
 		expect((await service.findAuthenticationAccessToken(owner.id, accessHash))?.revoked).toBe(false);
-		// A second read is served from the shared cache.
+		// A second read is served from the shared cache, without touching SQLite.
+		const query = jest.spyOn(database.createQueryRunner(), 'query');
+		const repository = jest.spyOn(database, 'getRepository');
 		expect((await service.findAuthenticationAccessToken(owner.id, accessHash))?.revoked).toBe(false);
+		expect(query).not.toHaveBeenCalled();
+		expect(repository).not.toHaveBeenCalled();
+		query.mockRestore();
+		repository.mockRestore();
 
 		await service.claimRefreshRotation({
 			refreshTokenId: refreshId,
