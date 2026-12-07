@@ -604,17 +604,20 @@ class _NativeThermostatDeviceDetailState
   }
 
   /// One target of an Auto range on a unit without range writes: sent on
-  /// its own, and only while it stays apart from the other requested
-  /// target. An edit onto or past it is refused, never sent.
+  /// its own, and only while it stays apart from the other target the unit
+  /// holds (requested, or reported without a request). An edit onto or past
+  /// it is refused, never sent. With no other target, nothing is crossed.
   Map<String, dynamic>? _pairedTarget(
     String branch,
     double? target,
     Map<String, dynamic> capabilities,
   ) {
     final heating = branch == 'heating';
-    final other = _requested(heating ? 'cooling' : 'heating');
-    if (target == null || other == null) return null;
-    if (heating ? target >= other : target <= other) return null;
+    final other = _heldTarget(heating ? 'cooling' : 'heating', capabilities);
+    if (target == null) return null;
+    if (other != null && (heating ? target >= other : target <= other)) {
+      return null;
+    }
 
     return _targetAction(branch, target, capabilities);
   }
@@ -1049,11 +1052,12 @@ class _NativeThermostatDeviceDetailState
     final requestedMode = _map(_snapshot?['requested'])['mode'];
     final reqHeat = _requested('heating');
     final reqCool = _requested('cooling');
-    // Two thumbs for an ordered requested range that can be sent as it is:
-    // crossed targets are never drawn as a range the unit does not hold, and
-    // a target off the grid or out of bounds is set again on its own thumb.
+    // Two thumbs for an ordered requested range that can be sent as it is,
+    // in Auto or on an Auto-only unit in any mode: crossed targets are never
+    // drawn as a range the unit does not hold, and a target off the grid or
+    // out of bounds is set again on its own thumb.
     final twoHeld =
-        requestedMode == 'auto' &&
+        (requestedMode == 'auto' || _rangeOnly(capabilities)) &&
         heatRange &&
         coolRange &&
         _validTarget(capabilities['heating'], reqHeat) &&
@@ -1077,7 +1081,21 @@ class _NativeThermostatDeviceDetailState
     final startHeat = start == null ? null : _chosenHeat ?? start.$1;
     final startCool = start == null ? null : _chosenCool ?? start.$2;
     final starting = start != null;
-    final two = twoHeld || starting;
+    // Auto on a unit without range writes: each thumb sets its own target,
+    // so both are offered, a missing one where it would start. Crossed
+    // targets stay on one thumb, which puts them right.
+    final modes = capabilities['modes'] as List? ?? const [];
+    final paired =
+        !rangeEdits &&
+        requestedMode == 'auto' &&
+        heatRange &&
+        coolRange &&
+        modes.contains('auto');
+    final pairHeat = paired ? _heldTarget('heating', capabilities) : null;
+    final pairCool = paired ? _heldTarget('cooling', capabilities) : null;
+    final pairedTwo =
+        paired && (pairHeat == null || pairCool == null || pairHeat < pairCool);
+    final two = twoHeld || starting || pairedTwo;
 
     // Crossed targets show the thumb that can put the range right while the
     // other target stays as it is: heating below cooling, or cooling, when
@@ -1156,13 +1174,18 @@ class _NativeThermostatDeviceDetailState
         : (rangeEdits
                   ? _rangeTarget(branch, capabilities)
                   : _heldTarget(branch, capabilities)) ??
-              _startFor(branch, capabilities, ordered: rangeEdits);
+              _startFor(branch, capabilities, ordered: rangeEdits || paired);
     final draft = branch == 'heating' ? _heatDraft : _coolDraft;
     final value = (draft ?? requestedValue ?? minimum)
         .clamp(minimum, maximum)
         .toDouble();
     final second = two
-        ? (_coolDraft ?? (starting ? startCool : reqCool))!
+        ? (_coolDraft ??
+                  (starting
+                      ? startCool
+                      : _heldTarget('cooling', capabilities) ??
+                            _startFor('cooling', capabilities)) ??
+                  value)
               .clamp(value, maximum)
               .toDouble()
         : null;

@@ -999,6 +999,70 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('an Auto-only unit that is off shows both targets', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      final data = autoRange(
+        20,
+        25,
+        provider: 'home-assistant',
+        modes: ['off', 'auto'],
+      );
+      (data['requested'] as Map)['mode'] = 'off';
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(dialOf(tester).value, 20.0);
+    expect(dialOf(tester).secondValue, 25.0);
+    expect(dialOf(tester).onSecondChanged, isNotNull);
+    dialOf(tester).onSecondChanged!(26.0);
+    await settle(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('heating_setpoint', 20.0));
+    expect(writes.single, containsPair('cooling_setpoint', 26.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an Auto unit without range writes can set a missing target', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      final data = snapshot('one', mode: 'auto');
+      (data['capabilities'] as Map)['modes'] = ['off', 'heat', 'cool', 'auto'];
+      data['requested'] = {'mode': 'auto', 'heatingSetpoint': 20.0};
+      (data['observed'] as Map).remove('coolingSetpoint');
+      data['drift'] = <String>[];
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    // The missing cooling target starts one step above heating; nothing is
+    // sent for it until it is set.
+    expect(dialOf(tester).value, 20.0);
+    expect(dialOf(tester).secondValue, 20.5);
+    expect(writes, isEmpty);
+    dialOf(tester).onSecondChanged!(24.0);
+    await settle(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('cooling_setpoint', 24.0));
+    expect(writes.single.containsKey('heating_setpoint'), isFalse);
+    // With no cooling target held, heating is sent on its own too.
+    dialOf(tester).onChanged!(19.0);
+    await settle(tester);
+    expect(writes, hasLength(2));
+    expect(writes.last, containsPair('heating_setpoint', 19.0));
+    expect(writes.last.containsKey('cooling_setpoint'), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a held start target is dropped when the mode changes', (
     tester,
   ) async {
