@@ -76,6 +76,7 @@ vi.mock('../../../common', async () => {
 		PluginFormSection,
 		StatusTag,
 		useFlashMessage: () => flashMessageMock,
+		useClipboard: () => ({ copy: vi.fn().mockResolvedValue(true) }),
 		injectStoresManager: () => ({
 			getStore: vi.fn().mockReturnValue(mockConfigPluginsStore),
 		}),
