@@ -1063,6 +1063,70 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  /// Auto with crossed requested targets on a unit without range writes.
+  Map<String, dynamic> crossedSingle({double heatingMinimum = 10}) {
+    final data = snapshot('one', mode: 'auto', heating: 24, cooling: 20);
+    final capabilities = data['capabilities'] as Map;
+    capabilities['modes'] = ['off', 'heat', 'cool', 'auto'];
+    capabilities['heating'] = {
+      'minimum': heatingMinimum,
+      'maximum': 30.0,
+      'step': 0.5,
+    };
+    data['drift'] = <String>[];
+    return data;
+  }
+
+  testWidgets('crossed targets without range writes are put right alone', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      return crossedSingle();
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(find.text(crossedNote), findsOneWidget);
+    expect(dialOf(tester).onSecondChanged, isNull);
+    expect(dialOf(tester).value, 24.0);
+    // Still crossed: refused, never sent.
+    dialOf(tester).onChanged!(23.0);
+    await settle(tester);
+    expect(writes, isEmpty);
+    // Below cooling: heating is sent on its own.
+    dialOf(tester).onChanged!(19.5);
+    await settle(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('heating_setpoint', 19.5));
+    expect(writes.single.containsKey('cooling_setpoint'), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('crossed targets without range writes go on cooling when only '
+      'it can put them right', (tester) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      return crossedSingle(heatingMinimum: 21);
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    // No heating step fits below cooling 20: the dial sets cooling.
+    expect(dialOf(tester).value, 20.0);
+    dialOf(tester).onChanged!(22.0);
+    await settle(tester);
+    expect(writes, isEmpty);
+    dialOf(tester).onChanged!(24.5);
+    await settle(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('cooling_setpoint', 24.5));
+    expect(writes.single.containsKey('heating_setpoint'), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a held start target is dropped when the mode changes', (
     tester,
   ) async {

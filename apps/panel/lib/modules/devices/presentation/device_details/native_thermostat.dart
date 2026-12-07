@@ -1101,8 +1101,10 @@ class _NativeThermostatDeviceDetailState
     // other target stays as it is: heating below cooling, or cooling, when
     // no heating target fits below cooling (a heating bottom of 21 under
     // cooling 20) but a cooling target fits above heating.
+    // On an Auto unit without range writes the same holds: each target is
+    // set alone and kept apart from the other.
     final repairOnCooling =
-        rangeEdits &&
+        (rangeEdits || paired) &&
         !two &&
         reqHeat != null &&
         reqCool != null &&
@@ -1261,7 +1263,7 @@ class _NativeThermostatDeviceDetailState
             : _sendSetpoint(
                 rangeEdits
                     ? _rangeWith(branch, snapped(branch, v), capabilities)
-                    : two
+                    : two || paired
                     ? _pairedTarget(branch, snapped(branch, v), capabilities)
                     : _targetAction(branch, snapped(branch, v), capabilities),
               ),
