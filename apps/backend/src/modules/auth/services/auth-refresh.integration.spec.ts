@@ -673,6 +673,16 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 					.map((method) => jest.spyOn(logger, method)),
 			);
 			const issued: string[] = [];
+			const issue = pairs.issue.bind(pairs) as TokenPairService['issue'];
+
+			// Every pair the service issues, including candidates a lost or failed claim discards and never sends.
+			jest.spyOn(pairs, 'issue').mockImplementation(async (owner) => {
+				const pair = await issue(owner);
+
+				issued.push(pair.accessToken, pair.refreshToken);
+
+				return pair;
+			});
 
 			const first = await signIn();
 
@@ -713,6 +723,13 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 			);
 			// failed claim
 			jest.spyOn(tokens, 'claimRefreshRotation').mockRejectedValueOnce(new Error('database is locked'));
+			await expect(authService.refreshAccessToken(loser.refreshToken)).rejects.toBeInstanceOf(AuthException);
+			// claim with an unknown outcome: the claim and its confirming re-read both fail
+			jest.spyOn(tokens, 'claimRefreshRotation').mockImplementationOnce(() => {
+				jest.spyOn(tokens, 'findOne').mockRejectedValueOnce(new Error('disk I/O error'));
+
+				return Promise.reject(new Error('connection lost'));
+			});
 			await expect(authService.refreshAccessToken(loser.refreshToken)).rejects.toBeInstanceOf(AuthException);
 
 			const forbidden = [...new Set(issued)].flatMap((token) => [token, hashToken(token)]);
