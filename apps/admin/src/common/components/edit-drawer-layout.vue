@@ -129,6 +129,16 @@ const onUserInput = (): void => {
 	cancelFocus();
 };
 
+// The same once the focus leaves the form's panel by other means, such as another part of the app focusing a
+// control. Moves inside the panel are the drawer's own focus trap settling in, and leave the attempt running
+const onFocusIn = (event: FocusEvent): void => {
+	const panel = dockedEl.value ?? rootEl.value?.querySelector<HTMLElement>('[data-test-id="edit-drawer"]') ?? null;
+
+	if (panel !== null && event.target instanceof Node && !panel.contains(event.target)) {
+		cancelFocus();
+	}
+};
+
 function cancelFocus(): void {
 	if (focusFrame !== null) {
 		window.cancelAnimationFrame(focusFrame);
@@ -142,6 +152,7 @@ function cancelFocus(): void {
 
 	document.removeEventListener('keydown', onUserInput, true);
 	document.removeEventListener('pointerdown', onUserInput, true);
+	document.removeEventListener('focusin', onFocusIn, true);
 }
 
 const formContainer = (): HTMLElement | null => {
@@ -193,7 +204,8 @@ function tryFocusForm(): void {
 
 /**
  * Puts the focus on the form's first control, so Tab goes on through the form rather than around the drawer's bar.
- * Leaves it alone once the user has moved it into the form, or pressed a key or the pointer while the form loads.
+ * Leaves it alone once the user has moved it into the form, pressed a key or the pointer while the form loads, or
+ * the focus has left the form's panel.
  */
 const focusForm = (): void => {
 	cancelFocus();
@@ -202,6 +214,7 @@ const focusForm = (): void => {
 
 	document.addEventListener('keydown', onUserInput, true);
 	document.addEventListener('pointerdown', onUserInput, true);
+	document.addEventListener('focusin', onFocusIn, true);
 
 	observeForm();
 	tryFocusForm();

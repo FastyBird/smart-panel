@@ -244,6 +244,30 @@ describe('EditDrawerLayout.vue', () => {
 			elsewhere.remove();
 		});
 
+		it.each<SizeClass>(['dt', 'wd'])('leaves the focus where the app moved it outside the form while it was loading (%s)', async (size) => {
+			sizeClass.value = size;
+
+			const elsewhere = document.createElement('button');
+			document.body.appendChild(elsewhere);
+
+			const wrapper = render({ open: true }, '<div data-test-id="form" />');
+
+			await frames();
+
+			// No key or pointer: another part of the app takes the focus
+			elsewhere.focus();
+
+			const field = document.createElement('input');
+			wrapper.find('[data-test-id="form"]').element.appendChild(field);
+
+			await frames();
+
+			expect(document.activeElement).toBe(elsewhere);
+
+			wrapper.unmount();
+			elsewhere.remove();
+		});
+
 		it('hands Escape in the docked form to the unsaved-changes guard', async () => {
 			sizeClass.value = 'wd';
 
