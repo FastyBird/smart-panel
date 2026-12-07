@@ -5548,6 +5548,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Das Heizziel muss unter dem Kühlziel liegen. Ändern Sie es, um einen Bereich festzulegen.';
 
   @override
+  String get thermostat_note_start_range =>
+      'Stellen Sie das Heiz- und das Kühlziel ein, um einen Bereich festzulegen.';
+
+  @override
   String get thermostat_reason_offline => 'Der Thermostat ist offline';
 
   @override

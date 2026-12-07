@@ -164,6 +164,9 @@ Map<String, dynamic> autoRange(
   return data;
 }
 
+const startNote =
+    'Set both the heating and the cooling target to start a range.';
+
 const crossedNote =
     'The heating target needs to be below the cooling target. Change it to set a range.';
 
@@ -851,11 +854,18 @@ void main() {
     expect(dialOf(tester).enabled, isTrue);
     expect(dialOf(tester).value, 19.0);
     expect(dialOf(tester).secondValue, 19.5);
+    expect(find.text(startNote), findsOneWidget);
+    // One target set is held, not sent with a heating target nobody chose.
     dialOf(tester).onSecondChanged!(23.0);
+    await settle(tester);
+    expect(writes, isEmpty);
+    expect(dialOf(tester).secondValue, 23.0);
+    // Both set: the range goes out with the two chosen targets.
+    dialOf(tester).onChanged!(18.0);
     await settle(tester);
     expect(writes, hasLength(1));
     expect(writes.single, containsPair('mode', 'auto'));
-    expect(writes.single, containsPair('heating_setpoint', 19.0));
+    expect(writes.single, containsPair('heating_setpoint', 18.0));
     expect(writes.single, containsPair('cooling_setpoint', 23.0));
     await tester.pumpWidget(const SizedBox());
   });
@@ -887,6 +897,9 @@ void main() {
       expect(dialOf(tester).value, 24.5);
       expect(dialOf(tester).secondValue, 25.0);
       dialOf(tester).onChanged!(24.0);
+      await settle(tester);
+      expect(writes, isEmpty);
+      dialOf(tester).onSecondChanged!(25.0);
       await settle(tester);
       expect(writes, hasLength(1));
       expect(writes.single, containsPair('heating_setpoint', 24.0));
@@ -967,6 +980,9 @@ void main() {
     expect(dialOf(tester).value, 19.0);
     expect(dialOf(tester).secondValue, 25.5);
     dialOf(tester).onChanged!(20.0);
+    await settle(tester);
+    expect(writes, isEmpty);
+    dialOf(tester).onSecondChanged!(25.5);
     await settle(tester);
     expect(writes, hasLength(1));
     expect(writes.single, containsPair('heating_setpoint', 20.0));

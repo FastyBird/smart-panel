@@ -5484,6 +5484,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The heating target needs to be below the cooling target. Change it to set a range.';
 
   @override
+  String get thermostat_note_start_range =>
+      'Set both the heating and the cooling target to start a range.';
+
+  @override
   String get thermostat_reason_offline => 'The thermostat is offline';
 
   @override

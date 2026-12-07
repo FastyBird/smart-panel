@@ -9832,6 +9832,12 @@ abstract class AppLocalizations {
   /// **'The heating target needs to be below the cooling target. Change it to set a range.'**
   String get thermostat_note_crossed;
 
+  /// Note when an Auto range has no targets yet: both thumbs must be set before the range is sent
+  ///
+  /// In en, this message translates to:
+  /// **'Set both the heating and the cooling target to start a range.'**
+  String get thermostat_note_start_range;
+
   /// Details: a reported reason, the unit is offline
   ///
   /// In en, this message translates to:

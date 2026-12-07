@@ -55,6 +55,11 @@ class _NativeThermostatDeviceDetailState
 
   /// Bumped to put the dial back after an edit that was not sent.
   int _dialReset = 0;
+
+  /// Targets set on the dial while a range is started: held here, not sent,
+  /// until both are set.
+  double? _chosenHeat;
+  double? _chosenCool;
   Timer? _poll;
   Timer? _clock;
   SocketService? _socket;
@@ -113,6 +118,8 @@ class _NativeThermostatDeviceDetailState
     // become the base of the next edit.
     _heatDraft = null;
     _coolDraft = null;
+    _chosenHeat = null;
+    _chosenCool = null;
   }
 
   @override
@@ -413,6 +420,69 @@ class _NativeThermostatDeviceDetailState
         !modes.contains('cool');
   }
 
+  /// Every edit is a range edit: Auto with both branches and compound
+  /// writes, or an Auto-only unit in any mode.
+  bool _rangeEditsFor(Map<String, dynamic> capabilities) =>
+      capabilities['heating'] is Map &&
+      capabilities['cooling'] is Map &&
+      ((_map(_snapshot?['requested'])['mode'] == 'auto' &&
+              capabilities['supportsCompound'] == true) ||
+          _rangeOnly(capabilities));
+
+  /// Where both thumbs start when range edits hold no target at all:
+  /// heating from [_startFor], and cooling from its own start when that is
+  /// above heating, otherwise one step above heating. Null when a target is
+  /// held or no ordered pair fits.
+  (double, double)? _rangeStart(Map<String, dynamic> capabilities) {
+    if (!_rangeEditsFor(capabilities) ||
+        _rangeTarget('heating', capabilities) != null ||
+        _rangeTarget('cooling', capabilities) != null) {
+      return null;
+    }
+    var heat = _startFor('heating', capabilities);
+    // A heating start with no cooling step above it (a warm room against a
+    // cooling top of 25) moves down to the last heating step under the top
+    // cooling step, so both thumbs fit.
+    if (heat != null && _past('cooling', heat, capabilities) == null) {
+      final coolMaximum = _number(_map(capabilities['cooling'])['maximum']);
+      final coolTop = coolMaximum == null
+          ? null
+          : _snap(capabilities['cooling'], coolMaximum);
+      heat = coolTop == null ? null : _past('heating', coolTop, capabilities);
+    }
+    if (heat == null) return null;
+    final coolFrom = _startFor('cooling', capabilities, ordered: false);
+    final cool = coolFrom != null && coolFrom > heat
+        ? coolFrom
+        : _past('cooling', heat, capabilities);
+
+    return cool == null ? null : (heat, cool);
+  }
+
+  /// A thumb set while a range is started. The first one is held, not sent;
+  /// once the other is set too, the range goes out with both chosen
+  /// targets, so the panel never sends a target nobody picked.
+  void _chooseStart(
+    String branch,
+    double target,
+    Map<String, dynamic> capabilities,
+  ) {
+    final heating = branch == 'heating';
+    final heat = heating ? target : _chosenHeat;
+    final cool = heating ? _chosenCool : target;
+    if (heat == null || cool == null) {
+      setState(() {
+        if (heating) {
+          _chosenHeat = target;
+        } else {
+          _chosenCool = target;
+        }
+      });
+      return;
+    }
+    _sendSetpoint(_rangeAction(heat, cool, capabilities));
+  }
+
   /// The target the dial holds for [branch]: the requested one, or, without
   /// one, the one the unit reports. The panel never makes one up.
   double? _heldTarget(String branch, Map<String, dynamic> capabilities) =>
@@ -516,17 +586,15 @@ class _NativeThermostatDeviceDetailState
   }
 
   /// The range with [branch] at [target] and the other target kept as it
-  /// is: held, or [other] when the dial shows where it starts. An edit onto
-  /// or past the other target, or without one, is not sent: the panel never
-  /// changes a target the user did not set.
+  /// is. An edit onto or past the other target, or without one, is not
+  /// sent: the panel never changes a target the user did not set.
   Map<String, dynamic>? _rangeWith(
     String branch,
     double target,
-    Map<String, dynamic> capabilities, {
-    double? other,
-  }) {
+    Map<String, dynamic> capabilities,
+  ) {
     final heating = branch == 'heating';
-    other ??= _rangeTarget(heating ? 'cooling' : 'heating', capabilities);
+    final other = _rangeTarget(heating ? 'cooling' : 'heating', capabilities);
 
     return heating
         ? _rangeAction(target, other, capabilities)
@@ -537,6 +605,8 @@ class _NativeThermostatDeviceDetailState
   /// be sent puts the dial back: a new dial drops the local edit, so it never
   /// shows an unsent target or steps from one.
   void _sendSetpoint(Map<String, dynamic>? action) {
+    _chosenHeat = null;
+    _chosenCool = null;
     if (action == null || !_admissible) {
       setState(() => _dialReset++);
       return;
@@ -901,37 +971,12 @@ class _NativeThermostatDeviceDetailState
             _rangeOnly(capabilities));
     final heldHeat = rangeEdits ? _rangeTarget('heating', capabilities) : null;
     final heldCool = rangeEdits ? _rangeTarget('cooling', capabilities) : null;
-    // With no range target at all, both thumbs show where they start
-    // (heating, and cooling one step above it), so an edit sends only
-    // targets the dial shows.
-    var startHeat = rangeEdits && heldHeat == null && heldCool == null
-        ? _startFor('heating', capabilities)
-        : null;
-    // A heating start with no cooling step above it (a warm room against a
-    // cooling top of 25) moves down to the last heating step under the top
-    // cooling step, so both thumbs fit.
-    if (startHeat != null &&
-        _past('cooling', startHeat, capabilities) == null) {
-      final coolMaximum = _number(_map(capabilities['cooling'])['maximum']);
-      final coolTop = coolMaximum == null
-          ? null
-          : _snap(capabilities['cooling'], coolMaximum);
-      startHeat = coolTop == null
-          ? null
-          : _past('heating', coolTop, capabilities);
-    }
-    // Cooling starts where it would on its own (its request or report on the
-    // grid, or the room temperature) when that is above heating, otherwise
-    // one step above heating.
-    final coolFrom = startHeat == null
-        ? null
-        : _startFor('cooling', capabilities, ordered: false);
-    final startCool = startHeat == null
-        ? null
-        : coolFrom != null && coolFrom > startHeat
-        ? coolFrom
-        : _past('cooling', startHeat, capabilities);
-    final starting = startHeat != null && startCool != null;
+    // With no range target at all, both thumbs show where they start; a
+    // thumb the user set shows the chosen target.
+    final start = rangeEdits ? _rangeStart(capabilities) : null;
+    final startHeat = start == null ? null : _chosenHeat ?? start.$1;
+    final startCool = start == null ? null : _chosenCool ?? start.$2;
+    final starting = start != null;
     final two = twoHeld || starting;
 
     // Crossed targets show the thumb that can put the range right while the
@@ -1088,25 +1133,23 @@ class _NativeThermostatDeviceDetailState
             ? ControlState.unconfirmed
             : ControlState.idle,
         sizeClass: sizeClass,
-        onChanged: (v) => _sendSetpoint(
-          rangeEdits
-              ? _rangeWith(
-                  branch,
-                  snapped(branch, v),
-                  capabilities,
-                  other: starting ? startCool : null,
-                )
-              : _targetAction(branch, snapped(branch, v), capabilities),
-        ),
+        onChanged: (v) => starting
+            ? _chooseStart('heating', snapped('heating', v), capabilities)
+            : _sendSetpoint(
+                rangeEdits
+                    ? _rangeWith(branch, snapped(branch, v), capabilities)
+                    : _targetAction(branch, snapped(branch, v), capabilities),
+              ),
         onSecondChanged: two
-            ? (v) => _sendSetpoint(
-                _rangeWith(
-                  'cooling',
-                  snapped('cooling', v),
-                  capabilities,
-                  other: starting ? startHeat : null,
-                ),
-              )
+            ? (v) => starting
+                  ? _chooseStart('cooling', snapped('cooling', v), capabilities)
+                  : _sendSetpoint(
+                      _rangeWith(
+                        'cooling',
+                        snapped('cooling', v),
+                        capabilities,
+                      ),
+                    )
             : null,
       ),
     );
@@ -1197,6 +1240,13 @@ class _NativeThermostatDeviceDetailState
         key: const ValueKey('thermostat-note'),
         text: l.thermostat_note_crossed,
         tone: ThermostatNoteTone.warning,
+        sizeClass: sizeClass,
+      );
+    }
+    if (_rangeStart(capabilities) != null) {
+      return ThermostatNote(
+        key: const ValueKey('thermostat-note'),
+        text: l.thermostat_note_start_range,
         sizeClass: sizeClass,
       );
     }

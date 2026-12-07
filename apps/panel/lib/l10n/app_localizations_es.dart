@@ -5538,6 +5538,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'El objetivo de calefacción debe estar por debajo del de refrigeración. Cámbielo para fijar un rango.';
 
   @override
+  String get thermostat_note_start_range =>
+      'Fije el objetivo de calefacción y el de refrigeración para establecer un rango.';
+
+  @override
   String get thermostat_reason_offline => 'El termostato está desconectado';
 
   @override

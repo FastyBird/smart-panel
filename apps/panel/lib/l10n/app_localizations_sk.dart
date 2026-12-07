@@ -5535,6 +5535,10 @@ class AppLocalizationsSk extends AppLocalizations {
       'Cieľ kúrenia musí byť pod cieľom chladenia. Zmeňte ho a nastavte rozsah.';
 
   @override
+  String get thermostat_note_start_range =>
+      'Na nastavenie rozsahu nastavte cieľ kúrenia aj cieľ chladenia.';
+
+  @override
   String get thermostat_reason_offline => 'Termostat je offline';
 
   @override

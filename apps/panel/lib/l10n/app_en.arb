@@ -5903,6 +5903,10 @@
   "@thermostat_note_crossed": {
     "description": "Note in Auto when the heating target is at or above the cooling target"
   },
+  "thermostat_note_start_range": "Set both the heating and the cooling target to start a range.",
+  "@thermostat_note_start_range": {
+    "description": "Note when an Auto range has no targets yet: both thumbs must be set before the range is sent"
+  },
   "thermostat_reason_offline": "The thermostat is offline",
   "@thermostat_reason_offline": {
     "description": "Details: a reported reason, the unit is offline"
