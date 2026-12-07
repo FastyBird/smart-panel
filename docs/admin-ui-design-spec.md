@@ -54,15 +54,16 @@ Element Plus variables carry almost everything; `--fb-*` tokens cover the rest. 
 | --- | --- | --- | --- |
 | Primary (actions, focus, switches) | `--el-color-primary` | `#2563c9` | `#3570d8` |
 | Primary as text (links, active tab) | `--fb-primary-text` | `#2563c9` | `#8ab4f8` |
-| Success | `--el-color-success` | `#2e7d32` | `#2e7d32` (text `#6cc070`) |
-| Warning | `--el-color-warning` | `#b25e00` | `#b25e00` (text `#f0a742`) |
+| Success | `--el-color-success` | `#2a7530` | `#2a7530` (text `#6cc070`) |
+| Warning | `--el-color-warning` | `#a35600` | `#a35600` (text `#f0a742`) |
 | Danger / error | `--el-color-danger`, `--el-color-error` | `#c62828` | `#c62828` (text `#f2706b`) |
 | Info / neutral | `--el-color-info` | `#5b6675` | `#5b6675` (text `#a3acb9`) |
 | Text primary | `--el-text-color-primary` | `#1b1f26` | `#e9eaec` |
 | Text regular | `--el-text-color-regular` | `#343a45` | `#cfd2d6` |
 | Text secondary | `--el-text-color-secondary` | `#5b6270` | `#a2a7af` |
-| Text muted (captions) | `--fb-text-muted` | `#6e7581` | `#8a9099` |
-| Placeholder / disabled | `--el-text-color-placeholder` | `#8b919b` | `#6b7079` |
+| Text muted (captions) | `--fb-text-muted` | `#646b77` | `#959ba4` |
+| Placeholder / hint | `--el-text-color-placeholder` | `#707682` | `#8a9099` |
+| Disabled (exempt from AA) | `--el-text-color-disabled` | `#8b919b` | `#6b7079` |
 | Page background | `--el-bg-color-page` | `#f3f4f6` | `#121315` |
 | Surface (cards, tables) | `--el-bg-color` | `#ffffff` | `#1b1c1f` |
 | Overlay (popover, dialog) | `--el-bg-color-overlay` | `#ffffff` | `#232428` |
@@ -75,10 +76,18 @@ Element Plus variables carry almost everything; `--fb-*` tokens cover the rest. 
 | Sidebar text | `--fb-sidebar-text` | `#a1a3aa` | `#9a9ca3` |
 | Sidebar active item | `--fb-sidebar-active-bg` | `#2b2c31` | `#1e1f22` |
 
+**Contrast floor.** Every text token reaches 4.5:1 on every surface it sits on in its theme: the surface, the
+page, the overlay, fill and fill light, and the status soft colours. Muted text is 4.6:1 at its lowest in light
+(on fill) and 4.8:1 in dark (on fill dark). Placeholder text is meant for inputs, so it reaches 4.5:1 on the
+surface and the overlay only. Disabled text is exempt and stays lighter than placeholder text. Never fade text
+with `opacity`: a faded card or row drops its text below the floor, so show the state with a tag or a fill instead.
+
 **Status colours in dark mode.** Filled controls (buttons, badges, the filled critical tag) keep the base colour with
 white text. Anything that draws a status colour as text on a dark surface uses the lighter `--fb-status-*-text`
 shade: soft tags, alerts and their descriptions, messages, links, and plain, text and link buttons. This covers
-primary as well as success, warning, danger and info. Element Plus names red `danger` on tags, buttons and links
+primary as well as success, warning, danger and info, and `el-text` of every type. Element Plus parts that
+draw primary as text (checked radio and checkbox labels, the selected option, hovered dropdown items, the current
+page) use `--fb-primary-text` in dark mode. Element Plus names red `danger` on tags, buttons and links
 but `error` on alerts and messages, so `dark.scss` loops over the two name sets separately. Element Plus's
 automatic `--el-color-*-light-*` mixes stay untouched and only drive backgrounds and borders.
 

@@ -145,7 +145,10 @@
 			show-icon
 			:title="t(explainProbeError(live.error.value))"
 		>
-			<div class="text-xs">
+			<div
+				v-if="live.error.value.message"
+				class="text-xs"
+			>
 				{{ live.error.value.message }}
 			</div>
 		</el-alert>
@@ -345,7 +348,7 @@
 				<template #default="{ row }">
 					<span
 						v-if="live.results.value[row.key]?.error"
-						class="text-[var(--el-color-danger)]"
+						class="text-danger"
 					>
 						{{ t(explainProbeError(live.results.value[row.key].error!)) }}
 					</span>

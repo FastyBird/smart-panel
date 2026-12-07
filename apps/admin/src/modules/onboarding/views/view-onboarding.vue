@@ -25,7 +25,7 @@
 				:backable="currentStep > OnboardingStep.LOCATION"
 				:cancellable="false"
 				:navigable="false"
-				:busy="isLoading"
+				:busy="isLoading || committing"
 				:next-label="nextLabel"
 				class="flex-1"
 				@back="prevStep"
@@ -44,7 +44,10 @@
 
 					<step-location v-else-if="currentStep === OnboardingStep.LOCATION" />
 
-					<step-integrations v-else-if="currentStep === OnboardingStep.INTEGRATIONS" />
+					<step-integrations
+						v-else-if="currentStep === OnboardingStep.INTEGRATIONS"
+						ref="stepIntegrationsEl"
+					/>
 
 					<step-spaces v-else-if="currentStep === OnboardingStep.SPACES" />
 
@@ -81,6 +84,10 @@ const router = useRouter();
 const flashMessage = useFlashMessage();
 
 const stepAccountEl = ref<ComponentPublicInstance<{ validate: () => Promise<boolean> }> | null>(null);
+
+const stepIntegrationsEl = ref<ComponentPublicInstance<{ commit: () => Promise<boolean>; suggestionsLoading: boolean }> | null>(null);
+
+const committing = ref(false);
 
 const {
 	currentStep,
@@ -122,6 +129,11 @@ const skippable = computed<boolean>(
 const canContinue = computed<boolean>((): boolean => {
 	if (currentStep.value === OnboardingStep.LOCATION) {
 		return Boolean(locationData.city) || (locationData.latitude !== null && locationData.longitude !== null);
+	}
+
+	// Next waits for the integrations the wizard may pre-tick; Skip does not, since it applies none of them
+	if (currentStep.value === OnboardingStep.INTEGRATIONS) {
+		return !stepIntegrationsEl.value?.suggestionsLoading;
 	}
 
 	return true;
@@ -168,9 +180,26 @@ const handleFinish = async (): Promise<void> => {
 	}
 };
 
+// Skip does not come through here, so the integrations ticked for the user are only enabled by Next
+const handleIntegrationsNext = async (): Promise<void> => {
+	if (committing.value) return;
+
+	committing.value = true;
+
+	try {
+		if ((await stepIntegrationsEl.value?.commit()) ?? true) {
+			nextStep();
+		}
+	} finally {
+		committing.value = false;
+	}
+};
+
 const onNext = (): void => {
 	if (currentStep.value === OnboardingStep.ACCOUNT) {
 		void handleAccountNext();
+	} else if (currentStep.value === OnboardingStep.INTEGRATIONS) {
+		void handleIntegrationsNext();
 	} else if (isLastStep.value) {
 		void handleFinish();
 	} else {

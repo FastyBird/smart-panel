@@ -6,6 +6,7 @@ import {
 	PROTECT_DISCOVERY_FOLLOW_INTERVAL_MS,
 	PROTECT_DISCOVERY_FOLLOW_MS,
 	PROTECT_DISCOVERY_SCAN_DEADLINE_MS,
+	PROTECT_ONBOARDING_DISCOVERY_DEADLINE_MS,
 	PROTECT_PROBE_DEADLINE_MS,
 } from '../devices-unifi-protect.constants';
 import { ProtectApiException, ProtectScanStillRunningException, ProtectTimeoutException } from '../devices-unifi-protect.exceptions';
@@ -93,6 +94,60 @@ describe('Protect discovery store', () => {
 		vi.useRealTimers();
 	});
 
+	describe('peek', () => {
+		it('reads the cached discovery with a single GET and never starts a scan', async () => {
+			get.mockResolvedValue(discoveryBody());
+			const store = useProtectDiscovery();
+
+			const result = await store.peek();
+
+			expect(result.consoles).toHaveLength(1);
+			expect(get).toHaveBeenCalledTimes(1);
+			expect(post).not.toHaveBeenCalled();
+		});
+
+		it('does not touch the shown discovery or the scanning flag', async () => {
+			get.mockResolvedValue(discoveryBody());
+			const store = useProtectDiscovery();
+
+			await store.peek();
+
+			expect(store.discovery).toBeNull();
+			expect(store.scanning).toBe(false);
+		});
+
+		it('does not follow a scan reported in progress', async () => {
+			get.mockResolvedValue(discoveryBody({ status: 'scanning', consoles: [] }));
+			const store = useProtectDiscovery();
+
+			const result = await store.peek();
+
+			expect(result.status).toBe('scanning');
+			expect(get).toHaveBeenCalledTimes(1);
+			expect(post).not.toHaveBeenCalled();
+			expect(store.scanning).toBe(false);
+			expect(store.discovery).toBeNull();
+		});
+
+		it('reports a failed read as an api exception', async () => {
+			get.mockResolvedValue({ data: undefined, error: {}, response: { status: 500 } });
+			const store = useProtectDiscovery();
+
+			await expect(store.peek()).rejects.toBeInstanceOf(ProtectApiException);
+		});
+
+		it('reports a timeout at its deadline', async () => {
+			get.mockImplementation(hangUntilAborted);
+			const store = useProtectDiscovery();
+
+			const result = store.peek();
+			const assertion = expect(result).rejects.toBeInstanceOf(ProtectTimeoutException);
+
+			await vi.advanceTimersByTimeAsync(PROTECT_ONBOARDING_DISCOVERY_DEADLINE_MS);
+			await assertion;
+		});
+	});
+
 	it('loads the cached discovery', async () => {
 		get.mockResolvedValue(discoveryBody());
 		const store = useProtectDiscovery();
@@ -159,7 +214,10 @@ describe('Protect discovery store', () => {
 
 		await store.scan();
 
-		expect(post).toHaveBeenCalledWith('/plugins/devices-unifi-protect/discovery/scan', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+		expect(post).toHaveBeenCalledWith(
+			'/plugins/devices-unifi-protect/discovery/scan',
+			expect.objectContaining({ signal: expect.any(AbortSignal), requestTimeoutMs: PROTECT_DISCOVERY_SCAN_DEADLINE_MS })
+		);
 		expect(store.discovery?.status).toBe('completed');
 		expect(store.discovery?.otherUnifiDevices).toBe(2);
 		expect(store.scanning).toBe(false);

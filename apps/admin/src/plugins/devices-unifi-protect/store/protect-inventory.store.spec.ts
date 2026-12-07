@@ -2,7 +2,12 @@ import { createPinia, setActivePinia } from 'pinia';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PROTECT_ADOPT_CHUNK_SIZE, PROTECT_ADOPT_DEADLINE_PER_DEVICE_MS, PROTECT_INVENTORY_DEADLINE_MS } from '../devices-unifi-protect.constants';
+import {
+	PROTECT_ADOPT_CHUNK_SIZE,
+	PROTECT_ADOPT_DEADLINE_PER_DEVICE_MS,
+	PROTECT_INVENTORY_DEADLINE_MS,
+	PROTECT_PREVIEW_DEADLINE_MS,
+} from '../devices-unifi-protect.constants';
 import { ProtectApiException, ProtectTimeoutException } from '../devices-unifi-protect.exceptions';
 
 import { useProtectInventory } from './protect-inventory.store';
@@ -108,6 +113,7 @@ describe('useProtectInventory', () => {
 		expect(store.previews).toEqual({});
 		expect(store.fetching).toBe(false);
 		expect(get.mock.calls[0][0]).toBe('/plugins/devices-unifi-protect/devices');
+		expect(get.mock.calls[0][1]).toEqual(expect.objectContaining({ requestTimeoutMs: PROTECT_INVENTORY_DEADLINE_MS }));
 	});
 
 	it('throws the HTTP status of a failed load and clears the busy flag', async () => {
@@ -127,7 +133,7 @@ describe('useProtectInventory', () => {
 
 		expect(post).toHaveBeenCalledWith(
 			'/plugins/devices-unifi-protect/mapping-preview',
-			expect.objectContaining({ body: { data: { device_id: 'cam', model_key: 'camera' } } })
+			expect.objectContaining({ body: { data: { device_id: 'cam', model_key: 'camera' } }, requestTimeoutMs: PROTECT_PREVIEW_DEADLINE_MS })
 		);
 		expect(preview.readyToAdopt).toBe(true);
 		expect(store.previews.cam).toEqual(preview);
@@ -182,6 +188,7 @@ describe('useProtectInventory', () => {
 		);
 
 		expect(post.mock.calls.map((call) => call[1].body.data.devices.length)).toEqual(sizes);
+		expect(post.mock.calls.map((call) => call[1].requestTimeoutMs)).toEqual(sizes.map((size) => PROTECT_ADOPT_DEADLINE_PER_DEVICE_MS * size));
 		expect(results.map((result) => result.deviceId)).toEqual(items(21).map((item) => item.deviceId));
 		expect(store.adoptionResults).toEqual(results);
 		expect(store.adopting).toBe(false);

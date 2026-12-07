@@ -6,7 +6,14 @@ import { orderBy } from 'natural-orderby';
 import { useNow } from '@vueuse/core';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, injectStoresManager, useBackend, useFlashMessage } from '../../../common';
+import {
+	DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+	getErrorReason,
+	injectStoresManager,
+	isApiRequestTimeout,
+	useBackend,
+	useFlashMessage,
+} from '../../../common';
 import {
 	FormResult,
 	type FormResultType,
@@ -257,12 +264,21 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		let started;
 
 		try {
-			started = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_SHELLY_V1_PLUGIN_PREFIX}/devices/discovery`);
+			started = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_SHELLY_V1_PLUGIN_PREFIX}/devices/discovery`, {
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+			});
 		} catch (transportError: unknown) {
 			// `openapi-fetch` rethrows a transport failure rather than returning `{ error, response }`,
 			// so this path never reaches the recovery below. Without it the wizard is left behind a
 			// spinner that never resolves, with the retained session no longer polling.
 			if (sessionGeneration === startGeneration) {
+				// No caller shows it: the shell, the rescan and the manual-add form all leave the message to the adapter
+				flashMessage.error(
+					isApiRequestTimeout(transportError)
+						? t('application.messages.requestTimedOut')
+						: t('devicesShellyV1Plugin.messages.wizard.discoveryNotStarted')
+				);
+
 				formResult.value = FormResult.ERROR;
 				resumeRetainedPolling();
 			}
@@ -368,24 +384,49 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		}
 
 		formResult.value = FormResult.WORKING;
+		const requestGeneration = sessionGeneration;
 
-		const {
-			data: responseData,
-			error,
-			response,
-		} = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_SHELLY_V1_PLUGIN_PREFIX}/devices/discovery/{id}/manual`, {
-			params: {
-				path: {
-					id: session.value.id,
+		let added;
+
+		try {
+			added = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_SHELLY_V1_PLUGIN_PREFIX}/devices/discovery/{id}/manual`, {
+				params: {
+					path: {
+						id: session.value.id,
+					},
 				},
-			},
-			body: {
-				data: transformDeviceInfoRequest({
-					hostname,
-					password,
-				}),
-			},
-		});
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+				body: {
+					data: transformDeviceInfoRequest({
+						hostname,
+						password,
+					}),
+				},
+			});
+		} catch (transportError: unknown) {
+			// The wizard was closed or rescanned meanwhile: its state is no longer this request's to change
+			if (sessionGeneration !== requestGeneration) {
+				return;
+			}
+
+			// `openapi-fetch` rethrows a transport failure, the client's request timeout included, instead of returning
+			// `{ error, response }`. Release the form so the user can try again
+			const errorReason = isApiRequestTimeout(transportError)
+				? t('application.messages.requestTimedOut')
+				: t('devicesShellyV1Plugin.messages.wizard.manualNotAdded');
+
+			formResult.value = FormResult.ERROR;
+			flashMessage.error(errorReason);
+
+			throw new DevicesShellyV1ApiException(errorReason, null, transportError instanceof Error ? transportError : null);
+		}
+
+		const { data: responseData, error, response } = added;
+
+		// Same as discovery: an answer for a session that was closed or replaced is stale
+		if (sessionGeneration !== requestGeneration) {
+			return;
+		}
 
 		if (typeof responseData !== 'undefined') {
 			const nextSession = transformDiscoverySessionResponse(responseData.data);
@@ -480,11 +521,14 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	const adopt = async (selection: IWizardAdoptSelection[]): Promise<IWizardResult[]> => {
 		formResult.value = FormResult.WORKING;
 
+		const requestGeneration = sessionGeneration;
+
 		// Snapshot the descriptors BEFORE refreshing. The shell already captured the user's
 		// intent (name / category) in `selection`, but the refresh below can drop a device from
 		// the live list entirely, and we still need its identifier to adopt the device the user
-		// chose.
+		// chose. The passwords go with them: a rescan during the refresh clears them.
 		const snapshot = devices.value.slice();
+		const passwordSnapshot: Record<string, string | null> = { ...passwordByHostname };
 
 		if (session.value !== null) {
 			try {
@@ -503,9 +547,13 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			password?: string | null;
 		}[] = [];
 
+		// After a close or rescan during the refresh, the live list belongs to the new session and may hold another
+		// device at the same hostname. The request is still sent, but only for what the user chose in this session.
+		const liveDevices = sessionGeneration === requestGeneration ? devices.value : [];
+
 		for (const item of selection) {
 			const device =
-				devices.value.find((candidate) => candidate.hostname === item.key) ?? snapshot.find((candidate) => candidate.hostname === item.key);
+				liveDevices.find((candidate) => candidate.hostname === item.key) ?? snapshot.find((candidate) => candidate.hostname === item.key);
 
 			if (device === undefined || device.identifier === null) {
 				outcomes.push({
@@ -525,7 +573,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				// the backend — fall back to the same chain that seeded the field.
 				name: item.name.trim() || suggestedNameFor(device),
 				category: item.category,
-				password: passwordByHostname[device.hostname] ?? null,
+				password: passwordSnapshot[device.hostname] ?? null,
 			});
 		}
 
@@ -541,7 +589,13 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 					response,
 				} = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_SHELLY_V1_PLUGIN_PREFIX}/devices/adopt`, {
 					body: { data: { devices: payload } },
+					requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 				});
+
+				// The wizard was closed or rescanned meanwhile: its state is no longer this request's to change
+				if (sessionGeneration !== requestGeneration) {
+					return [];
+				}
 
 				if (typeof responseBody === 'undefined' || !response.ok) {
 					const errorReason = error
@@ -561,13 +615,28 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				}
 
 				await devicesStore.fetch();
+
+				// Same again: the wizard may have been closed or rescanned while the devices list was refreshing
+				if (sessionGeneration !== requestGeneration) {
+					return [];
+				}
 			} catch (error: unknown) {
+				// Same again: a failure of a request from a session that was closed or replaced is stale too
+				if (sessionGeneration !== requestGeneration) {
+					return [];
+				}
+
 				const reason = error instanceof Error ? error.message : t('devicesShellyV1Plugin.messages.wizard.adoptionNotCreated');
 
 				for (const item of payload) {
 					outcomes.push({ hostname: item.hostname, name: item.name, status: 'failed', error: reason });
 				}
 			}
+		}
+
+		// Same again: with no request sent, the lookup failures above belong to a session that was closed or rescanned during the refresh
+		if (sessionGeneration !== requestGeneration) {
+			return [];
 		}
 
 		adoptionResults.value = outcomes;

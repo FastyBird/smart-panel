@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n';
 
 import { orderBy } from 'natural-orderby';
 
-import { injectStoresManager, useFlashMessage } from '../../../common';
+import { injectStoresManager, isApiRequestTimeout, useFlashMessage } from '../../../common';
 import { RouteNames as ConfigRouteNames } from '../../../modules/config';
 import { devicesStoreKey } from '../../../modules/devices';
 import type {
@@ -48,6 +48,10 @@ const rowStatus = (device: IHomeyInventoryDevice, preview?: IHomeyMappingPreview
 
 export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	const { t } = useI18n();
+
+	// A timeout carries a fixed English message; show the translated one instead
+	const failureText = (caught: unknown, fallback: string): string =>
+		isApiRequestTimeout(caught) ? t('application.messages.requestTimedOut') : caught instanceof Error ? caught.message : fallback;
 	const flashMessage = useFlashMessage();
 	const storesManager = injectStoresManager();
 	const devicesStore = storesManager.getStore(devicesStoreKey);
@@ -207,7 +211,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				sessionGeneration.value += 1;
 			} catch (caught: unknown) {
 				if (!abortController.signal.aborted) {
-					error.value = caught instanceof Error ? caught.message : t('devicesHomeyPlugin.wizard.errors.inventory');
+					error.value = failureText(caught, t('devicesHomeyPlugin.wizard.errors.inventory'));
 				}
 			} finally {
 				loading.value = false;
@@ -295,7 +299,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 						failure: {
 							deviceId: item.key,
 							status: DevicesHomeyPluginAdoptionStatus.failed,
-							message: caught instanceof Error ? caught.message : t('devicesHomeyPlugin.wizard.errors.adoption'),
+							message: failureText(caught, t('devicesHomeyPlugin.wizard.errors.adoption')),
 						} satisfies IHomeyAdoptionResult,
 					};
 				}
@@ -314,7 +318,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		} catch (caught: unknown) {
 			if (abortController.signal.aborted) return [];
 
-			const failureMessage = caught instanceof Error ? caught.message : t('devicesHomeyPlugin.wizard.errors.adoption');
+			const failureMessage = failureText(caught, t('devicesHomeyPlugin.wizard.errors.adoption'));
 			flashMessage.error(failureMessage);
 			if (inventory.adoptionResults.length > 0 || preflightFailures.length > 0) {
 				const completed = new Map([...inventory.adoptionResults, ...preflightFailures].map((result) => [result.deviceId, result]));

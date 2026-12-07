@@ -1,5 +1,8 @@
 export const CONFIG_MODULE_PREFIX = 'config';
 
+// Longest a plugin configuration read may run. Readers of one type share a request, so a hung one would otherwise block them all
+export const CONFIG_PLUGIN_READ_TIMEOUT_MS = 10_000;
+
 export const CONFIG_MODULE_NAME = 'config-module';
 
 export const CONFIG_MODULE_PLUGIN_TYPE = 'config';

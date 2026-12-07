@@ -2,7 +2,7 @@ import { type Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, useBackend, useFlashMessage, useLogger } from '../../../common';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, useBackend, useFlashMessage, useLogger } from '../../../common';
 import type {
 	DevicesHomeAssistantPluginPreviewDeviceMappingOperation,
 	DevicesHomeAssistantPluginPreviewHelperMappingOperation,
@@ -76,6 +76,7 @@ export const useMappingPreview = (): IUseMappingPreview => {
 					},
 					// Cast needed: helperRequestBody is a locally built object literal, not the specific OpenAPI schema type
 					body: helperRequestBody as never,
+					requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 				});
 
 				// Sequence guard: ignore response if this request is no longer the current one
@@ -112,6 +113,7 @@ export const useMappingPreview = (): IUseMappingPreview => {
 					},
 					// Cast needed: transformer returns generic `object`, not the specific OpenAPI schema type
 					body: requestBody as never,
+					requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 				});
 
 				// Sequence guard: ignore response if this request is no longer the current one

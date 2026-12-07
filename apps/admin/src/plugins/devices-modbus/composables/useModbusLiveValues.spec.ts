@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mount } from '@vue/test-utils';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import { DevicesModbusPluginDataType, DevicesModbusPluginRegisterType } from '../../../openapi.constants';
 import { type ModbusPoint, type ModbusPointBinding } from '../lib/points';
 
@@ -231,6 +232,16 @@ describe('useModbusLiveValues', () => {
 
 		expect(live.results.value).toEqual({});
 		expect(live.error.value?.kind).toBe('timeout');
+	});
+
+	it('reports a timed-out read without the English timeout message', async () => {
+		const readFn = vi.fn().mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		const { live } = host([point('a', binding(0))], readFn);
+
+		await live.readNow();
+
+		expect(live.error.value?.kind).toBe('request_timeout');
+		expect(JSON.stringify(live.error.value)).not.toContain('The request timed out.');
 	});
 
 	it('stops auto refresh on unmount and never overlaps', async () => {

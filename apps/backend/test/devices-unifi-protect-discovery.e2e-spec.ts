@@ -26,6 +26,8 @@ import {
 	PROTECT_DISCOVERY_ENVIRONMENT,
 	PROTECT_DISCOVERY_REQUEST_V1,
 	PROTECT_PROBE_TRANSPORT,
+	PROTECT_STARTUP_DISCOVERY_DELAY_MS,
+	PROTECT_STARTUP_DISCOVERY_OPTIONS,
 } from '../src/plugins/devices-unifi-protect/services/protect-discovery.constants';
 
 import { FakeUdpSocket, createFakeDiscoveryEnvironment } from './support/fake-udp-socket';
@@ -261,6 +263,13 @@ describe('UniFi Protect discovery (e2e)', () => {
 		}
 
 		expect(httpsRequests).toBe(0);
+	});
+
+	it('disables the startup discovery scan under Jest', () => {
+		expect(app.get(PROTECT_STARTUP_DISCOVERY_OPTIONS, { strict: false })).toEqual({
+			enabled: false,
+			delayMs: PROTECT_STARTUP_DISCOVERY_DELAY_MS,
+		});
 	});
 
 	it('returns an idle scan before any scan ran', async () => {

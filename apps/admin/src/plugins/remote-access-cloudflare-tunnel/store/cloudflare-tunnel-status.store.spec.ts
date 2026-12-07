@@ -225,7 +225,10 @@ describe('Cloudflare Tunnel status store', () => {
 
 			const status = await store.reset();
 
-			expect(post).toHaveBeenCalledWith('/plugins/remote-access-cloudflare-tunnel/reset', { signal: expect.any(AbortSignal) });
+			expect(post).toHaveBeenCalledWith('/plugins/remote-access-cloudflare-tunnel/reset', {
+				signal: expect.any(AbortSignal),
+				requestTimeoutMs: 45_000,
+			});
 			expect(status.state).toBe('setup-required');
 			expect(store.data).toEqual(status);
 		});

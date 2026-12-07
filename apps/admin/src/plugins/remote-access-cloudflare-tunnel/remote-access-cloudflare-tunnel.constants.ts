@@ -17,3 +17,6 @@ export const REMOTE_ACCESS_CLOUDFLARE_TUNNEL_PLUGIN_PREFIX = 'remote-access-clou
 // a lost websocket or a page reload never strands the wizard's spinner. Mirrors
 // `TAILSCALE_SETUP_POLL_INTERVAL_MS`.
 export const CLOUDFLARE_TUNNEL_SETUP_POLL_INTERVAL_MS = 3_000;
+
+// Own deadline of the reset call; also its per-request timeout, so the default request timeout cannot cut it short.
+export const CLOUDFLARE_TUNNEL_RESET_TIMEOUT_MS = 45_000;

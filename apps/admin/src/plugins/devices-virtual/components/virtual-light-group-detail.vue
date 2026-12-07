@@ -254,6 +254,7 @@ import { useVirtualDeviceExtensions } from '../composables/use-virtual-device-ex
 import { type GroupProfile, useGroupCatalog } from '../composables/useGroupCatalog';
 import { useLightGroupAuthoring } from '../composables/useLightGroupAuthoring';
 import { useLightGroupCommandOutcomes } from '../composables/useLightGroupCommandOutcomes';
+import { LIGHT_GROUP_COMMAND_TIMEOUT_MS } from '../devices-virtual.constants';
 
 import VirtualLightGroupMembers from './virtual-light-group-members.vue';
 import VirtualLightGroupOutcomes from './virtual-light-group-outcomes.vue';
@@ -558,7 +559,8 @@ const command = async (targets: { category: string; value: number | boolean | st
 			return { device: props.device.id, channel: channelId, property: property.id, value: target.value };
 		});
 		const result = await backend.client.POST('/modules/devices/property-commands', {
-			signal: AbortSignal.timeout(35_000),
+			signal: AbortSignal.timeout(LIGHT_GROUP_COMMAND_TIMEOUT_MS),
+			requestTimeoutMs: LIGHT_GROUP_COMMAND_TIMEOUT_MS,
 			body: {
 				request_id: crypto.randomUUID(),
 				properties: commands,

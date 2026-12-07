@@ -135,6 +135,32 @@ describe('ProtectDiscoveryService', () => {
 		jest.restoreAllMocks();
 	});
 
+	it('hasUsableInterface is true with a usable interface and opens no socket', () => {
+		expect(service.hasUsableInterface()).toBe(true);
+		expect(sockets).toHaveLength(0);
+	});
+
+	it('hasUsableInterface is false without a usable interface', () => {
+		setup({ interfaces: {} });
+
+		expect(service.hasUsableInterface()).toBe(false);
+
+		setup({ interfaces: { lo0: [info('127.0.0.1', '255.0.0.0', { internal: true })] } });
+
+		expect(service.hasUsableInterface()).toBe(false);
+	});
+
+	it('hasUsableInterface is false when listing interfaces throws', () => {
+		const fake = createFakeDiscoveryEnvironment({ interfaces: EN0 });
+
+		fake.env.networkInterfaces = () => {
+			throw new Error('uv_interface_addresses failed');
+		};
+		service = new ProtectDiscoveryService(fake.env, probe as unknown as ProtectDiscoveryProbeService);
+
+		expect(service.hasUsableInterface()).toBe(false);
+	});
+
 	it('getLastScan is idle with empty lists before the first scan', () => {
 		expect(service.getLastScan()).toEqual({
 			status: 'idle',

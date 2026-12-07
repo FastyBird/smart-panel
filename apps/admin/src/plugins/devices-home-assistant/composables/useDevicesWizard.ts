@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { orderBy } from 'natural-orderby';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../common';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../common';
 import { RouteNames as ConfigRouteNames } from '../../../modules/config';
 import {
 	RouteNames as DevicesRouteNames,
@@ -297,6 +297,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			adopted = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX}/wizard/{id}/adopt`, {
 				params: { path: { id: session.value.id } },
 				body: transformWizardAdoptRequest(selection.map((item) => item.key)),
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 		} catch (transportError: unknown) {
 			const fallback = t('devicesHomeAssistantPlugin.wizard.messages.adoptionFailed');

@@ -135,7 +135,7 @@ import { ElAlert, ElButton, ElDialog, ElNotification, ElProgress, ElText } from 
 
 import { Icon } from '@iconify/vue';
 
-import { KvGrid, type KvGridItem, StatusTag, type StatusTagStatus } from '../../../../common';
+import { KvGrid, type KvGridItem, StatusTag, type StatusTagStatus, isApiRequestTimeout } from '../../../../common';
 import { useUpdateStatus } from '../../composables/composables';
 
 defineOptions({
@@ -239,7 +239,14 @@ const onInstallUpdate = async (): Promise<void> => {
 		await installUpdate(updateType.value === 'major');
 
 		ElNotification.success(t('systemModule.messages.update.updateStarted'));
-	} catch {
+	} catch (err: unknown) {
+		// The backend may have started the update; the dialog keeps showing it as running until the status reports a result
+		if (isApiRequestTimeout(err)) {
+			ElNotification.warning(t('systemModule.messages.update.installUnconfirmed'));
+
+			return;
+		}
+
 		ElNotification.error(t('systemModule.messages.update.installFailed'));
 	}
 };

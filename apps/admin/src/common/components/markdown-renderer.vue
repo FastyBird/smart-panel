@@ -158,7 +158,7 @@ const sanitizedHtml = computed<string>(() => {
 	}
 
 	:deep(a) {
-		color: var(--el-color-primary);
+		color: var(--fb-primary-text);
 		text-decoration: none;
 
 		&:hover {

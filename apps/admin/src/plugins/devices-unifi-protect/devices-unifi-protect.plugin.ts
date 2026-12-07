@@ -23,6 +23,7 @@ import DeviceWizard from '../../modules/devices/components/wizard/device-wizard.
 
 import { ProtectConfigForm } from './components/components';
 import { useDevicesWizard } from './composables/composables';
+import { suggestProtectInOnboarding } from './composables/protect-onboarding';
 import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME, DEVICES_UNIFI_PROTECT_TYPE } from './devices-unifi-protect.constants';
 import { locales } from './locales';
 import { ProtectConfigEditFormSchema } from './schemas/config.schemas';
@@ -87,6 +88,7 @@ export default {
 						pluginConfigUpdateReqSchema: ProtectConfigUpdateReqSchema,
 					},
 					modules: [CONFIG_MODULE_NAME],
+					onboarding: { suggest: () => suggestProtectInOnboarding(() => discoveryStore.peek()) },
 				},
 				{
 					type: DEVICES_UNIFI_PROTECT_TYPE,

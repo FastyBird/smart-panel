@@ -178,7 +178,10 @@ describe('Cloudflare card with the real status store and Extensions lifecycle', 
 		await mountCard();
 		card().vm.$emit('action', 'remove');
 		await flushPromises();
-		expect(fns.post).toHaveBeenCalledWith('/plugins/remote-access-cloudflare-tunnel/reset', { signal: expect.any(AbortSignal) });
+		expect(fns.post).toHaveBeenCalledWith('/plugins/remote-access-cloudflare-tunnel/reset', {
+			signal: expect.any(AbortSignal),
+			requestTimeoutMs: 45_000,
+		});
 		expect(store.data?.privilegedSetup?.available).toBe(true);
 		expect(primaryLabel()).toContain('buttons.configure');
 		expect(store.semaphore.resetting).toBe(false);

@@ -10,13 +10,13 @@
 		'primary': (
 				'base': #2563c9,
 			),
-		// white text 5.1:1
+		// white text 5.7:1; as text 5.0:1 on its light-9 tint (tags, alerts, plain buttons)
 		'success': (
-				'base': #2e7d32,
+				'base': #2a7530,
 			),
-		// white text 4.7:1
+		// white text 5.4:1; as text 4.7:1 on its light-9 tint (tags, alerts, plain buttons)
 		'warning': (
-				'base': #b25e00,
+				'base': #a35600,
 			),
 		// white text 5.6:1
 		'danger': (
@@ -35,8 +35,8 @@
 		'regular': #343a45,
 		// 6.1:1 on white
 		'secondary': #5b6270,
-		// placeholder and disabled only, never content
-		'placeholder': #8b919b,
+		// placeholder and hint text, 4.6:1 on white; disabled controls stay lighter (WCAG exempts them)
+		'placeholder': #707682,
 		'disabled': #8b919b,
 	),
 	$bg-color: (
@@ -243,7 +243,7 @@ body {
 	// Brand and shell
 	--fb-brand: #d9230f; // logo block, active nav marker, auth screens only
 	--fb-primary-text: var(--el-color-primary); // links, active tab label (dark mode lightens it)
-	--fb-text-muted: #6e7581; // captions, timestamps (4.7:1)
+	--fb-text-muted: #646b77; // captions, timestamps (>= 4.6:1 on white, page, fills and status soft colours)
 	--fb-sidebar-bg: #1b1c1f; // desktop sidebar, phone app bar, phone menu drawer
 	--fb-sidebar-text: #a1a3aa;
 	--fb-sidebar-section: #82858d;
@@ -262,7 +262,7 @@ body {
 	--fb-shadow-overlay: 0 6px 24px rgba(16, 24, 40, 0.12), 0 0 0 1px rgba(16, 24, 40, 0.04);
 
 	// Status: text, soft background, border (used by <status-tag>, alerts, graph nodes)
-	--fb-status-ok-text: #2e7d32;
+	--fb-status-ok-text: #2a7530;
 	--fb-status-ok-soft: #e8f3e9;
 	--fb-status-ok-border: #c5e1c7;
 	--fb-status-warn-text: #a35600;

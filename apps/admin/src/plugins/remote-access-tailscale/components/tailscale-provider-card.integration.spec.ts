@@ -182,7 +182,10 @@ describe('Tailscale card with the real status store and backend envelopes', () =
 		expect(primaryLabel()).toContain('buttons.resumeSignIn');
 		card().vm.$emit('action', 'disconnect');
 		await flushPromises();
-		expect(fns.post).toHaveBeenCalledWith('/plugins/remote-access-tailscale/disconnect', { signal: expect.any(AbortSignal) });
+		expect(fns.post).toHaveBeenCalledWith('/plugins/remote-access-tailscale/disconnect', {
+			signal: expect.any(AbortSignal),
+			requestTimeoutMs: 45_000,
+		});
 	});
 
 	it('reopens pending sign-in from its private status after reload without another login', async () => {

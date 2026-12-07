@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { orderBy } from 'natural-orderby';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../common';
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../common';
 import {
 	FormResult,
 	type FormResultType,
@@ -248,7 +248,9 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		formResult.value = FormResult.WORKING;
 		let rescanned;
 		try {
-			rescanned = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_WLED_PLUGIN_PREFIX}/discovery/rescan`);
+			rescanned = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_WLED_PLUGIN_PREFIX}/discovery/rescan`, {
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+			});
 		} catch (error: unknown) {
 			const reason = error instanceof Error ? error.message : t('devicesWledPlugin.wizard.messages.rescanFailed');
 			formResult.value = FormResult.ERROR;
@@ -293,6 +295,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		try {
 			probed = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_WLED_PLUGIN_PREFIX}/discovery/probe`, {
 				body: { data: { host } },
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 		} catch (error: unknown) {
 			const reason = error instanceof Error ? error.message : t('devicesWledPlugin.wizard.messages.probeFailed');
@@ -386,6 +389,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 						})),
 					},
 				},
+				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 		} catch (error: unknown) {
 			const reason = error instanceof Error ? error.message : t('devicesWledPlugin.wizard.messages.adoptionFailed');

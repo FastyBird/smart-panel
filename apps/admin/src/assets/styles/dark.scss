@@ -9,10 +9,10 @@
 			'base': #3570d8,
 		),
 		'success': (
-			'base': #2e7d32,
+			'base': #2a7530,
 		),
 		'warning': (
-			'base': #b25e00,
+			'base': #a35600,
 		),
 		'danger': (
 			'base': #c62828,
@@ -28,7 +28,8 @@
 		'primary': #e9eaec,
 		'regular': #cfd2d6,
 		'secondary': #a2a7af,
-		'placeholder': #6b7079,
+		// placeholder and hint text: >= 4.5:1 on surface, overlay and fill-light; disabled stays lighter (exempt)
+		'placeholder': #8a9099,
 		'disabled': #6b7079,
 	),
 	$bg-color: (
@@ -57,7 +58,7 @@
 
 html.dark {
 	--fb-primary-text: #8ab4f8;
-	--fb-text-muted: #8a9099;
+	--fb-text-muted: #959ba4; // >= 4.8:1 on every dark surface, fill and status soft colour
 	--fb-sidebar-bg: #0e0f10;
 	--fb-sidebar-text: #9a9ca3;
 	--fb-sidebar-active-bg: #1e1f22;
@@ -145,6 +146,31 @@ html.dark {
 			--el-link-text-color: var(--fb-status-#{$key}-text);
 			--el-link-hover-text-color: color-mix(in srgb, var(--fb-status-#{$key}-text) 80%, white);
 		}
+		// <el-text type="…"> draws the base colour as text (info #5b6675 is 2.9:1 on the surface).
+		.el-text.el-text--#{$type} {
+			--el-text-color: var(--fb-status-#{$key}-text);
+		}
+	}
+
+	// Element Plus parts that draw primary as text: checked radio and checkbox labels, the selected option,
+	// hovered dropdown items and the current page. #3570d8 is 2.9 to 3.9:1 on dark surfaces.
+	// Element Plus declares these variables on the component itself, so they are set there.
+	.el-checkbox {
+		--el-checkbox-checked-text-color: var(--fb-primary-text);
+	}
+
+	.el-dropdown,
+	.el-dropdown__popper {
+		--el-dropdown-menuItem-hover-color: var(--fb-primary-text);
+	}
+
+	.el-pagination {
+		--el-pagination-hover-color: var(--fb-primary-text);
+	}
+
+	.el-radio__input.is-checked + .el-radio__label,
+	.el-select-dropdown__item.is-selected {
+		color: var(--fb-primary-text);
 	}
 
 	@each $type, $key in $fb-feedback-types {

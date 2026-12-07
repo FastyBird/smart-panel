@@ -1,9 +1,10 @@
 import { type MaybeRefOrGetter, type Ref, onScopeDispose, ref, toValue, watch } from 'vue';
 
+import { isApiRequestTimeout } from '../../../common';
 import { MODBUS_PROBE_MAX_POINTS } from '../devices-modbus.constants';
 import type { ModbusPoint, ModbusPointBinding } from '../lib/points';
 
-import type { IModbusProbeError, IModbusProbePointResult, IModbusProbePointsResult } from './useModbusProbe';
+import { type IModbusProbeError, type IModbusProbePointResult, type IModbusProbePointsResult, REQUEST_TIMEOUT_KIND } from './useModbusProbe';
 
 export interface IModbusLiveReadInput {
 	key: string;
@@ -94,7 +95,9 @@ export const useModbusLiveValues = (
 		} catch (caught: unknown) {
 			if (!disposed) {
 				show([], new Map());
-				error.value = { kind: 'request', exceptionCode: null, message: caught instanceof Error ? caught.message : String(caught) };
+				error.value = isApiRequestTimeout(caught)
+					? { kind: REQUEST_TIMEOUT_KIND, exceptionCode: null, message: '' }
+					: { kind: 'request', exceptionCode: null, message: caught instanceof Error ? caught.message : String(caught) };
 			}
 		} finally {
 			reading.value = false;

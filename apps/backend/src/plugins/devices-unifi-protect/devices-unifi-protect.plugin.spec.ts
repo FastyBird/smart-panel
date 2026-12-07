@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
 import { Logger } from '@nestjs/common';
+import { ConfigModule as NestConfigModule, ConfigService as NestConfigService } from '@nestjs/config';
 
 import { CamerasModule } from '../../modules/cameras/cameras.module';
 import { ICameraStreamProvider } from '../../modules/cameras/platforms/camera-stream.provider';
@@ -68,6 +69,7 @@ import { ProtectConfigValidatorService } from './services/protect-config-validat
 import { ProtectConnectionTestService } from './services/protect-connection-test.service';
 import { ProtectConnectorService } from './services/protect-connector.service';
 import { ProtectDiscoveryProbeService } from './services/protect-discovery-probe.service';
+import { PROTECT_STARTUP_DISCOVERY_OPTIONS } from './services/protect-discovery.constants';
 import { ProtectDiscoveryService } from './services/protect-discovery.service';
 import { ProtectInventoryService } from './services/protect-inventory.service';
 import {
@@ -75,6 +77,10 @@ import {
 	PROTECT_REALTIME_TIMINGS,
 	ProtectRealtimeService,
 } from './services/protect-realtime.service';
+import {
+	ProtectStartupDiscoveryService,
+	createProtectStartupDiscoveryOptions,
+} from './services/protect-startup-discovery.service';
 import { ProtectStreamAvailabilityService } from './services/protect-stream-availability.service';
 import { ProtectStreamAvailabilityStore } from './services/protect-stream-availability.store';
 import { ProtectStreamBridgeService } from './services/protect-stream-bridge.service';
@@ -239,6 +245,21 @@ describe('DevicesUnifiProtectPlugin', () => {
 		plugin.onModuleInit();
 
 		await expect(runFactoryReset()).resolves.toEqual({ success: false, reason: 'stop failed' });
+	});
+
+	it('provides the startup discovery scan with options read from the environment', () => {
+		const providers = Reflect.getMetadata('providers', DevicesUnifiProtectPlugin) as unknown[];
+		const imports = Reflect.getMetadata('imports', DevicesUnifiProtectPlugin) as unknown[];
+		const exported = Reflect.getMetadata('exports', DevicesUnifiProtectPlugin) as unknown[];
+
+		expect(imports).toContain(NestConfigModule);
+		expect(providers).toContain(ProtectStartupDiscoveryService);
+		expect(providers).toContainEqual({
+			provide: PROTECT_STARTUP_DISCOVERY_OPTIONS,
+			useFactory: createProtectStartupDiscoveryOptions,
+			inject: [NestConfigService],
+		});
+		expect(exported).not.toContain(ProtectStartupDiscoveryService);
 	});
 
 	it('provides and exports the connector and serves the status, test-connection and discovery controllers', () => {
@@ -426,7 +447,7 @@ describe('DevicesUnifiProtectPlugin', () => {
 				UnifiProtectStreamProvider,
 			]),
 		);
-		expect(imports).toHaveLength(6);
+		expect(imports).toHaveLength(7);
 		// The stream bridge needs the relay's state (`Go2rtcService`), which the cameras module exports.
 		expect(imports).toContain(CamerasModule);
 	});

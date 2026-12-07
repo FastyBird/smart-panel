@@ -304,5 +304,8 @@
 			"refresh": "Prehľadať znova",
 			"openConfig": "Otvoriť nastavenia"
 		}
+	},
+	"onboarding": {
+		"consoleFound": "Na adrese {host} bola nájdená konzola UniFi Protect."
 	}
 }

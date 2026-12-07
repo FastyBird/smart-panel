@@ -304,5 +304,8 @@
 			"refresh": "Buscar de nuevo",
 			"openConfig": "Abrir ajustes"
 		}
+	},
+	"onboarding": {
+		"consoleFound": "Se ha encontrado una consola UniFi Protect en {host}."
 	}
 }

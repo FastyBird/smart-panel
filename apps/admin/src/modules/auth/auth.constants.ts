@@ -6,6 +6,10 @@ export enum AccessTokenType {
 	BEARER = 'Bearer',
 }
 
+// Every request behind an expired token waits for the refresh, so its callers give up sooner than the default request limit.
+// The refresh request itself keeps the default limit, so a late answer with the rotated tokens is still saved.
+export const SESSION_REFRESH_TIMEOUT_MS = 10_000;
+
 export const ACCESS_TOKEN_COOKIE_NAME = 'token';
 
 export const REFRESH_TOKEN_COOKIE_NAME = 'refresh_token';

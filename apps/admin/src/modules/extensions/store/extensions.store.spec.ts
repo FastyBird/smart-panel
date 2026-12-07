@@ -3,11 +3,11 @@ import { createPinia, setActivePinia } from 'pinia';
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { ExtensionKind, EXTENSIONS_MODULE_PREFIX } from '../extensions.constants';
+import { EXTENSIONS_MODULE_PREFIX, ExtensionKind } from '../extensions.constants';
 import { ExtensionsApiException, ExtensionsValidationException } from '../extensions.exceptions';
 
-import type { IExtensionRes } from './extensions.store.types';
 import { useExtensions } from './extensions.store';
+import type { IExtensionRes } from './extensions.store.types';
 
 const mockExtensionRes: IExtensionRes = {
 	type: 'devices-module',
@@ -426,6 +426,53 @@ describe('Extensions Store', () => {
 					data: { enabled: false },
 				})
 			).rejects.toThrow(ExtensionsApiException);
+		});
+	});
+
+	describe('update with a signal', () => {
+		it('passes the caller signal to the update request', async () => {
+			const controller = new AbortController();
+
+			(backendClient.PATCH as Mock).mockResolvedValue({
+				data: { data: { ...mockExtensionRes, enabled: false } },
+				error: undefined,
+				response: { status: 200 },
+			});
+
+			await store.update({ type: 'devices-module', data: { enabled: false } }, { signal: controller.signal });
+
+			expect(backendClient.PATCH).toHaveBeenCalledWith(
+				'/modules/extensions/extensions/{type}',
+				expect.objectContaining({ signal: controller.signal })
+			);
+		});
+
+		it('rethrows an aborted update unchanged, releases the updating flag and does not re-read', async () => {
+			const controller = new AbortController();
+			const reason = new Error('aborted by the caller');
+
+			(backendClient.PATCH as Mock).mockImplementation(
+				(_path: string, options: { signal?: AbortSignal }) =>
+					new Promise((_resolve, reject) => {
+						options.signal?.addEventListener('abort', () => reject(options.signal?.reason));
+					})
+			);
+
+			const pending = store.update({ type: 'devices-module', data: { enabled: false } }, { signal: controller.signal });
+
+			controller.abort(reason);
+
+			await expect(pending).rejects.toBe(reason);
+
+			expect(backendClient.GET).not.toHaveBeenCalled();
+
+			(backendClient.PATCH as Mock).mockResolvedValue({
+				data: { data: { ...mockExtensionRes, enabled: false } },
+				error: undefined,
+				response: { status: 200 },
+			});
+
+			await expect(store.update({ type: 'devices-module', data: { enabled: false } })).resolves.toBeDefined();
 		});
 	});
 

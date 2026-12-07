@@ -115,7 +115,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, ElInputNumber, ElOption, ElSelect } from 'element-plus';
 
-import { useBackend } from '../../../common';
+import { isApiRequestTimeout, useBackend } from '../../../common';
 import VirtualWizardRemoveButton from '../../devices-virtual/components/virtual-wizard-remove-button.vue';
 import { useThermostatMemberContext } from '../../devices-virtual/composables/use-thermostat-member-context';
 import { useVirtualWizardError } from '../../devices-virtual/composables/use-virtual-wizard-error';
@@ -202,7 +202,7 @@ const stage = async () => {
 		await state.reload();
 	} catch (cause) {
 		if (alive && identity === key.value) {
-			error.value = String(cause);
+			error.value = isApiRequestTimeout(cause) ? t('application.messages.requestTimedOut') : String(cause);
 			state.invalidate();
 			void state.reload();
 		}

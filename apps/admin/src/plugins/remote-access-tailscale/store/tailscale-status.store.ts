@@ -15,7 +15,7 @@ import type {
 	RemoteAccessTailscalePluginCreateResetPreferencesOperation,
 	RemoteAccessTailscalePluginGetStatusOperation,
 } from '../../../openapi.constants';
-import { REMOTE_ACCESS_TAILSCALE_PLUGIN_PREFIX } from '../remote-access-tailscale.constants';
+import { REMOTE_ACCESS_TAILSCALE_PLUGIN_PREFIX, TAILSCALE_ACTION_TIMEOUT_MS } from '../remote-access-tailscale.constants';
 import { RemoteAccessTailscaleApiException } from '../remote-access-tailscale.exceptions';
 
 import { TailscaleLoginRequestSchema } from './tailscale-status.store.schemas';
@@ -191,14 +191,19 @@ export const useTailscaleStatusStore = defineStore<'remote_access_tailscale_plug
 			const sequence = order.action();
 			semaphore.value.loggingIn = true;
 			const controller = new AbortController();
-			const deadline = setTimeout(() => controller.abort(), authKey ? 150_000 : 45_000);
+			const loginTimeoutMs = authKey ? 150_000 : TAILSCALE_ACTION_TIMEOUT_MS;
+			const deadline = setTimeout(() => controller.abort(), loginTimeoutMs);
 
 			try {
 				// `authKey` is forwarded straight into the request body and never assigned to a ref or
 				// store field - see `TailscaleLoginRequestSchema`.
 				const body = TailscaleLoginRequestSchema.parse(typeof authKey === 'undefined' ? {} : { auth_key: authKey });
 
-				const { data: responseData, error, response } = await backend.client.POST(TAILSCALE_LOGIN_PATH, { body, signal: controller.signal });
+				const {
+					data: responseData,
+					error,
+					response,
+				} = await backend.client.POST(TAILSCALE_LOGIN_PATH, { body, signal: controller.signal, requestTimeoutMs: loginTimeoutMs });
 
 				if (typeof responseData !== 'undefined') {
 					const result = transformTailscaleLoginResponse(responseData.data);
@@ -247,13 +252,16 @@ export const useTailscaleStatusStore = defineStore<'remote_access_tailscale_plug
 			const ticket = order.request();
 			semaphore.value[flag] = true;
 			const controller = new AbortController();
-			const deadline = setTimeout(() => controller.abort(), 45_000);
+			const deadline = setTimeout(() => controller.abort(), TAILSCALE_ACTION_TIMEOUT_MS);
 			try {
 				const {
 					data: responseData,
 					error,
 					response,
-				} = await backend.client.POST(action === 'connect' ? TAILSCALE_CONNECT_PATH : TAILSCALE_DISCONNECT_PATH, { signal: controller.signal });
+				} = await backend.client.POST(action === 'connect' ? TAILSCALE_CONNECT_PATH : TAILSCALE_DISCONNECT_PATH, {
+					signal: controller.signal,
+					requestTimeoutMs: TAILSCALE_ACTION_TIMEOUT_MS,
+				});
 				if (typeof responseData !== 'undefined') {
 					return acceptStatus(transformTailscaleStatusResponse(responseData.data), ticket);
 				}
@@ -280,10 +288,17 @@ export const useTailscaleStatusStore = defineStore<'remote_access_tailscale_plug
 			const ticket = order.request();
 			semaphore.value.loggingOut = true;
 			const controller = new AbortController();
-			const deadline = setTimeout(() => controller.abort(), 45_000);
+			const deadline = setTimeout(() => controller.abort(), TAILSCALE_ACTION_TIMEOUT_MS);
 
 			try {
-				const { data: responseData, error, response } = await backend.client.POST(TAILSCALE_LOGOUT_PATH, { signal: controller.signal });
+				const {
+					data: responseData,
+					error,
+					response,
+				} = await backend.client.POST(TAILSCALE_LOGOUT_PATH, {
+					signal: controller.signal,
+					requestTimeoutMs: TAILSCALE_ACTION_TIMEOUT_MS,
+				});
 
 				if (typeof responseData !== 'undefined') {
 					return acceptStatus(transformTailscaleStatusResponse(responseData.data), ticket);
@@ -308,10 +323,17 @@ export const useTailscaleStatusStore = defineStore<'remote_access_tailscale_plug
 			const ticket = order.request();
 			semaphore.value.resettingPreferences = true;
 			const controller = new AbortController();
-			const deadline = setTimeout(() => controller.abort(), 45_000);
+			const deadline = setTimeout(() => controller.abort(), TAILSCALE_ACTION_TIMEOUT_MS);
 
 			try {
-				const { data: responseData, error, response } = await backend.client.POST(TAILSCALE_RESET_PREFERENCES_PATH, { signal: controller.signal });
+				const {
+					data: responseData,
+					error,
+					response,
+				} = await backend.client.POST(TAILSCALE_RESET_PREFERENCES_PATH, {
+					signal: controller.signal,
+					requestTimeoutMs: TAILSCALE_ACTION_TIMEOUT_MS,
+				});
 
 				if (typeof responseData !== 'undefined') {
 					return acceptStatus(transformTailscaleStatusResponse(responseData.data), ticket);

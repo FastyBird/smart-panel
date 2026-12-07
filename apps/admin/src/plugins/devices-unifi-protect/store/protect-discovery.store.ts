@@ -16,6 +16,7 @@ import {
 	PROTECT_DISCOVERY_FOLLOW_INTERVAL_MS,
 	PROTECT_DISCOVERY_FOLLOW_MS,
 	PROTECT_DISCOVERY_SCAN_DEADLINE_MS,
+	PROTECT_ONBOARDING_DISCOVERY_DEADLINE_MS,
 	PROTECT_PROBE_DEADLINE_MS,
 	PROTECT_STATUS_DEADLINE_MS,
 } from '../devices-unifi-protect.constants';
@@ -81,28 +82,15 @@ export const useProtectDiscovery = defineStore('devices_unifi_protect_plugin-dis
 		}
 	};
 
-	/**
-	 * Reads the cached discovery and applies it unless a newer result was applied while it ran. `value` is what the store
-	 * holds afterwards; `applied` is the generation this read's own answer produced, taken with the apply itself, or null
-	 * when the answer was dropped as older.
-	 */
-	const read = async (deadlineMs: number = PROTECT_STATUS_DEADLINE_MS): Promise<{ value: IProtectDiscovery; applied: number | null }> => {
-		const startedAt = generation;
+	/** One GET of the cached discovery under a client deadline; changes no store state. */
+	const requestDiscovery = async (deadlineMs: number): Promise<IProtectDiscovery> => {
 		const deadline = startProtectDeadline(deadlineMs);
 
 		try {
 			const { data, error, response } = await backend.client.GET(BASE, { signal: deadline.signal });
 
 			if (data) {
-				const value = transformProtectDiscovery(data.data);
-
-				if (startedAt !== generation) {
-					return { value: discovery.value ?? value, applied: null };
-				}
-
-				apply(value);
-
-				return { value: discovery.value ?? value, applied: generation };
+				return transformProtectDiscovery(data.data);
 			}
 
 			throw new ProtectApiException(
@@ -118,6 +106,24 @@ export const useProtectDiscovery = defineStore('devices_unifi_protect_plugin-dis
 		} finally {
 			deadline.clear();
 		}
+	};
+
+	/**
+	 * Reads the cached discovery and applies it unless a newer result was applied while it ran. `value` is what the store
+	 * holds afterwards; `applied` is the generation this read's own answer produced, taken with the apply itself, or null
+	 * when the answer was dropped as older.
+	 */
+	const read = async (deadlineMs: number = PROTECT_STATUS_DEADLINE_MS): Promise<{ value: IProtectDiscovery; applied: number | null }> => {
+		const startedAt = generation;
+		const value = await requestDiscovery(deadlineMs);
+
+		if (startedAt !== generation) {
+			return { value: discovery.value ?? value, applied: null };
+		}
+
+		apply(value);
+
+		return { value: discovery.value ?? value, applied: generation };
 	};
 
 	/**
@@ -248,12 +254,22 @@ export const useProtectDiscovery = defineStore('devices_unifi_protect_plugin-dis
 		return request;
 	};
 
+	/**
+	 * Reads the cached discovery once and hands it back without keeping it: the shown discovery, `scanning` and the
+	 * generation stay as they are, a scan in progress is not followed and nothing is ever started. For callers that only
+	 * look, such as the onboarding suggestion.
+	 */
+	const peek = (deadlineMs: number = PROTECT_ONBOARDING_DISCOVERY_DEADLINE_MS): Promise<IProtectDiscovery> => requestDiscovery(deadlineMs);
+
 	/** Asks the backend to scan; a client timeout comes out as `ProtectTimeoutException`. */
 	const requestScan = async (): Promise<IProtectDiscovery> => {
 		const deadline = startProtectDeadline(PROTECT_DISCOVERY_SCAN_DEADLINE_MS);
 
 		try {
-			const { data, error, response } = await backend.client.POST(`${BASE}/scan`, { signal: deadline.signal });
+			const { data, error, response } = await backend.client.POST(`${BASE}/scan`, {
+				signal: deadline.signal,
+				requestTimeoutMs: PROTECT_DISCOVERY_SCAN_DEADLINE_MS,
+			});
 
 			if (data) {
 				return transformProtectDiscovery(data.data);
@@ -355,7 +371,7 @@ export const useProtectDiscovery = defineStore('devices_unifi_protect_plugin-dis
 		}
 	};
 
-	return { discovery, probes, scanning, isProbing, fetch, scan, probe };
+	return { discovery, probes, scanning, isProbing, fetch, peek, scan, probe };
 });
 
 export const registerProtectDiscoveryStore = (pinia: Pinia): ReturnType<typeof useProtectDiscovery> => useProtectDiscovery(pinia);

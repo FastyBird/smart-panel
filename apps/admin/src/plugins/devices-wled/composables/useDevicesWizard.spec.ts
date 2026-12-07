@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import { type IWizardBannerControl, type IWizardFormControl } from '../../../modules/devices';
 import { DevicesModuleDeviceCategory, DevicesWledPluginAdoptDeviceCategory } from '../../../openapi.constants';
 import { DEVICES_WLED_PLUGIN_PREFIX } from '../devices-wled.constants';
@@ -105,6 +106,7 @@ describe('useDevicesWizard', () => {
 
 		expect(backendClient.POST).toHaveBeenCalledWith(`/plugins/${DEVICES_WLED_PLUGIN_PREFIX}/discovery/probe`, {
 			body: { data: { host: '192.168.1.100' } },
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 		expect(adapter.rows.value[0]).toEqual(expect.objectContaining({ label: 'Living room strip', adoptable: true }));
 		await adapter.dispose?.();
@@ -127,7 +129,9 @@ describe('useDevicesWizard', () => {
 		expect(action.disabled).toBe(false);
 		await action.handler();
 
-		expect(backendClient.POST).toHaveBeenCalledWith(`/plugins/${DEVICES_WLED_PLUGIN_PREFIX}/discovery/rescan`);
+		expect(backendClient.POST).toHaveBeenCalledWith(`/plugins/${DEVICES_WLED_PLUGIN_PREFIX}/discovery/rescan`, {
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+		});
 		expect(adapter.rows.value).toHaveLength(0);
 		await adapter.dispose?.();
 	});
@@ -154,6 +158,7 @@ describe('useDevicesWizard', () => {
 					],
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 		expect(results[0]).toEqual(expect.objectContaining({ key: 'mac:aabbccddeeff', status: 'created' }));
 		expect(devicesStore.fetch).toHaveBeenCalledTimes(1);
@@ -439,6 +444,7 @@ describe('useDevicesWizard', () => {
 					],
 				},
 			},
+			requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 		});
 		await adapter.dispose?.();
 	});

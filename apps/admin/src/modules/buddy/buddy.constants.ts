@@ -23,3 +23,6 @@ export const LLM_PROVIDER_NONE = 'none';
 export const TTS_PLUGIN_NONE = 'none';
 
 export const STT_PLUGIN_NONE = 'none';
+
+/** Limit for a reply to a message and its audio: the backend LLM timeout is up to 120 s, plus tool rounds and speech. */
+export const BUDDY_REPLY_REQUEST_TIMEOUT_MS = 180_000;

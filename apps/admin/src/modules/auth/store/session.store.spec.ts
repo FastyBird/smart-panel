@@ -4,11 +4,11 @@ import { createPinia, setActivePinia } from 'pinia';
 
 import { jwtDecode } from 'jwt-decode';
 import { v4 as uuid } from 'uuid';
-import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type IUseBackend, getErrorReason, useBackend } from '../../../common';
+import { API_REQUEST_TIMEOUT_MS, ApiRequestTimeoutError, type IUseBackend, getErrorReason, isApiRequestTimeout, useBackend } from '../../../common';
 import { UsersModuleUserRole } from '../../../openapi.constants';
-import { ACCESS_TOKEN_COOKIE_NAME, REFRESH_TOKEN_COOKIE_NAME } from '../auth.constants';
+import { ACCESS_TOKEN_COOKIE_NAME, REFRESH_TOKEN_COOKIE_NAME, SESSION_REFRESH_TIMEOUT_MS } from '../auth.constants';
 import { AuthException, AuthLoginException } from '../auth.exceptions';
 
 import { useSession } from './session.store';
@@ -128,6 +128,44 @@ describe('Session Store', (): void => {
 		(backendMock.client.GET as Mock).mockResolvedValue({ error: new Error('Failed to initialize session.') });
 
 		await expect(sessionStore.initialize()).rejects.toThrow(AuthException);
+	});
+
+	it('propagates a refresh timeout during initialization without signing out', async (): Promise<void> => {
+		cookiesMock.get.mockImplementation((name: string) => (name === REFRESH_TOKEN_COOKIE_NAME ? 'mockRefreshToken' : undefined));
+
+		const timeout = new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS);
+
+		(backendMock.client.POST as Mock).mockRejectedValue(timeout);
+
+		await expect(sessionStore.initialize()).rejects.toBe(timeout);
+
+		expect(cookiesMock.remove).not.toHaveBeenCalledWith(REFRESH_TOKEN_COOKIE_NAME);
+		expect(sessionStore.tokenPair).toBeNull();
+	});
+
+	it('propagates a timeout while loading the profile during initialization without signing out', async (): Promise<void> => {
+		cookiesMock.get.mockImplementation((name: string) => (name === ACCESS_TOKEN_COOKIE_NAME ? 'mockAccessToken' : 'mockRefreshToken'));
+
+		(jwtDecode as Mock).mockReturnValue({ exp: Math.floor(Date.now() / 1000) - 60 });
+
+		const timeout = new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS);
+
+		(backendMock.client.GET as Mock).mockRejectedValue(timeout);
+
+		await expect(sessionStore.initialize()).rejects.toBe(timeout);
+
+		expect(cookiesMock.remove).not.toHaveBeenCalled();
+		expect(sessionStore.profile).toBeNull();
+	});
+
+	it('still signs out when the initialization refresh fails with another error', async (): Promise<void> => {
+		cookiesMock.get.mockImplementation((name: string) => (name === REFRESH_TOKEN_COOKIE_NAME ? 'mockRefreshToken' : undefined));
+
+		(backendMock.client.POST as Mock).mockRejectedValue(new TypeError('network down'));
+
+		await expect(sessionStore.initialize()).rejects.toThrow(AuthException);
+
+		expect(cookiesMock.remove).toHaveBeenCalledWith(REFRESH_TOKEN_COOKIE_NAME);
 	});
 
 	it('should create a session on login', async (): Promise<void> => {
@@ -266,5 +304,109 @@ describe('Session Store', (): void => {
 		(backendMock.client.POST as Mock).mockResolvedValue({ error: new Error('Refresh session failed.') });
 
 		await expect(sessionStore.refresh()).resolves.toBe(false);
+	});
+
+	// The backend revokes the presented refresh token before it issues the new pair, so a refresh that completed on the
+	// server must still be saved when its answer arrives after the caller gave up.
+	describe('a refresh that answers after its callers gave up', (): void => {
+		const refreshedPair = {
+			data: {
+				data: {
+					access_token: 'mockNewAccessToken',
+					refresh_token: 'mockNewRefreshToken',
+					type: 'Bearer',
+					expiration: Math.floor(Date.now() / 1000) + 3600,
+				},
+			},
+		};
+
+		let answer: (value: unknown) => void;
+
+		beforeEach((): void => {
+			vi.useFakeTimers();
+
+			cookiesMock.get.mockReturnValue('mockRefreshToken');
+			(jwtDecode as Mock).mockReturnValue({ exp: Math.floor(Date.now() / 1000) + 3600 });
+
+			(backendMock.client.POST as Mock).mockReturnValue(
+				new Promise((resolve) => {
+					answer = resolve;
+				})
+			);
+		});
+
+		afterEach((): void => {
+			vi.useRealTimers();
+		});
+
+		const refreshThatTimesOut = async (): Promise<void> => {
+			const outcome = sessionStore.refresh().catch((error: unknown) => error);
+
+			await vi.advanceTimersByTimeAsync(SESSION_REFRESH_TIMEOUT_MS);
+
+			const error = await outcome;
+
+			expect(isApiRequestTimeout(error)).toBe(true);
+			expect((error as ApiRequestTimeoutError).timeoutMs).toBe(SESSION_REFRESH_TIMEOUT_MS);
+		};
+
+		it('reports the timeout to the caller but keeps the request running under the default transport limit', async (): Promise<void> => {
+			await refreshThatTimesOut();
+
+			const options = (backendMock.client.POST as Mock).mock.lastCall?.[1] as { requestTimeoutMs?: number };
+
+			expect(options.requestTimeoutMs ?? API_REQUEST_TIMEOUT_MS).toBe(API_REQUEST_TIMEOUT_MS);
+		});
+
+		it('saves the token pair and cookies of a late successful answer', async (): Promise<void> => {
+			await refreshThatTimesOut();
+
+			expect(cookiesMock.set).not.toHaveBeenCalled();
+
+			answer(refreshedPair);
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(sessionStore.tokenPair?.accessToken).toBe('mockNewAccessToken');
+			expect(sessionStore.tokenPair?.refreshToken).toBe('mockNewRefreshToken');
+			expect(cookiesMock.set).toHaveBeenCalledWith(ACCESS_TOKEN_COOKIE_NAME, 'mockNewAccessToken', expect.any(String), '/');
+			expect(cookiesMock.set).toHaveBeenCalledWith(REFRESH_TOKEN_COOKIE_NAME, 'mockNewRefreshToken', expect.any(String), '/');
+		});
+
+		it('joins the pending request instead of presenting the rotated refresh token again', async (): Promise<void> => {
+			await refreshThatTimesOut();
+
+			const joined = sessionStore.refresh();
+
+			answer(refreshedPair);
+
+			await expect(joined).resolves.toBe(true);
+
+			expect(backendMock.client.POST).toHaveBeenCalledTimes(1);
+			expect(sessionStore.tokenPair?.accessToken).toBe('mockNewAccessToken');
+		});
+
+		it('also bounds a caller that joins the pending request', async (): Promise<void> => {
+			await refreshThatTimesOut();
+
+			const joined = sessionStore.refresh().catch((error: unknown) => error);
+
+			await vi.advanceTimersByTimeAsync(SESSION_REFRESH_TIMEOUT_MS);
+
+			expect(isApiRequestTimeout(await joined)).toBe(true);
+			expect(backendMock.client.POST).toHaveBeenCalledTimes(1);
+		});
+
+		it('discards a late answer once the session has changed', async (): Promise<void> => {
+			await refreshThatTimesOut();
+
+			sessionStore.clear();
+			cookiesMock.set.mockClear();
+
+			answer(refreshedPair);
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(cookiesMock.set).not.toHaveBeenCalled();
+		});
 	});
 });

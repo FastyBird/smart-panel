@@ -19,6 +19,7 @@ import { AccessTokenEntity, RefreshTokenEntity } from '../entities/auth.entity';
 import { CheckModel, LoggedInModel } from '../models/auth.model';
 
 import { AuthService } from './auth.service';
+import { TokenPairService } from './token-pair.service';
 import { TokensService } from './tokens.service';
 
 jest.mock('bcrypt', () => ({
@@ -58,6 +59,7 @@ describe('AuthService', () => {
 		module = await Test.createTestingModule({
 			providers: [
 				AuthService,
+				TokenPairService,
 				{
 					provide: UsersService,
 					useValue: {

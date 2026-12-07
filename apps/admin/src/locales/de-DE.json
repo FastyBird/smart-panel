@@ -17,7 +17,8 @@
 		},
 		"messages": {
 			"connectionRecoveryFailed": "Die Verbindung konnte nicht wiederhergestellt werden. Die angezeigten Daten sind möglicherweise veraltet.",
-			"notFound": "Die gesuchte Seite existiert nicht oder wurde verschoben."
+			"notFound": "Die gesuchte Seite existiert nicht oder wurde verschoben.",
+			"requestTimedOut": "Der Server hat nicht rechtzeitig geantwortet. Bitte versuchen Sie es erneut."
 		},
 		"subHeadings": {
 			"home": "Smart Panel Display-Verwaltung"

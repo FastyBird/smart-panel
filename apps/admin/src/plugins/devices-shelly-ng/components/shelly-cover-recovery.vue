@@ -69,7 +69,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElButton, ElCard, ElCheckbox, ElInput } from 'element-plus';
 
-import { useBackend } from '../../../common';
+import { isApiRequestTimeout, useBackend } from '../../../common';
 import { useSession } from '../../../modules/auth/composables/useSession';
 import type { components } from '../../../openapi';
 
@@ -136,6 +136,7 @@ const ready = computed(
 );
 const path = () => ({ deviceId: props.deviceId, channelId: props.channelId, propertyId: props.propertyId });
 const message = (cause: unknown): string => {
+	if (isApiRequestTimeout(cause)) return t('application.messages.requestTimedOut');
 	if (cause && typeof cause === 'object') {
 		if ('error' in cause && cause.error && typeof cause.error === 'object' && 'message' in cause.error) return String(cause.error.message);
 		if ('message' in cause) return String(cause.message);

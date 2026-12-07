@@ -3,9 +3,9 @@ import { computed, getCurrentScope, ref } from 'vue';
 import { tryOnScopeDispose } from '@vueuse/core';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { useBackend } from '../../../common';
+import { isApiRequestTimeout, useBackend } from '../../../common';
 import { onUpdateEvent } from '../services/update-events.service';
-import { SYSTEM_MODULE_PREFIX } from '../system.constants';
+import { SYSTEM_MODULE_PREFIX, UPDATE_REQUEST_TIMEOUT_MS, UPDATE_UNCONFIRMED_START_WINDOW_MS } from '../system.constants';
 
 import type { IUseUpdateStatus } from './types';
 
@@ -49,6 +49,17 @@ let activeConsumers = 0;
 const RECONNECT_POLL_INTERVAL_MS = 4_000;
 const RECONNECT_POLL_MAX_INTERVAL_MS = 30_000;
 const RECONNECT_REQUEST_TIMEOUT_MS = 10_000;
+
+// Set when an install request timed out: until then an idle status on the old version may still be a start on its way.
+// Any status that shows the update running confirms the start and clears it. Survives the observer stopping and starting
+// again, so a consumer that returns later still applies it.
+let unconfirmedStartDeadline: number | null = null;
+
+const confirmStartIfRunning = (reportedStatus: unknown): void => {
+	if (typeof reportedStatus === 'string' && reportedStatus !== 'idle') {
+		unconfirmedStartDeadline = null;
+	}
+};
 
 // Simulated progress remains below completion while status is unconfirmed.
 let progressTickTimer: ReturnType<typeof setInterval> | null = null;
@@ -122,6 +133,7 @@ const applyInfoResponse = (data: Record<string, unknown>): void => {
 	// Apply process status fields if present in the response
 	if (data.status !== undefined) {
 		status.value = data.status as string;
+		confirmStartIfRunning(data.status);
 	}
 
 	if (data.phase !== undefined) {
@@ -161,6 +173,7 @@ const applyStatusEvent = (payload: Record<string, unknown>): void => {
 
 	if (payload.status !== undefined) {
 		status.value = payload.status as string;
+		confirmStartIfRunning(payload.status);
 	}
 
 	if (payload.phase !== undefined) {
@@ -280,7 +293,7 @@ export const useUpdateStatus = (): IUseUpdateStatus => {
 		loading.value = true;
 
 		try {
-			const { data: responseData } = await backend.client.POST(UPDATE_CHECK_PATH);
+			const { data: responseData } = await backend.client.POST(UPDATE_CHECK_PATH, { requestTimeoutMs: UPDATE_REQUEST_TIMEOUT_MS });
 
 			if (!isCurrent()) {
 				return;
@@ -342,6 +355,22 @@ export const useUpdateStatus = (): IUseUpdateStatus => {
 				// A cleared status only confirms completion when the installed version
 				// matches the target. Otherwise retain the pending state and retry.
 				if (isUnconfirmedClearedStatus(typedData, targetVersion)) {
+					// A start the install request could not confirm, and still idle once the window is over: it never happened.
+					// Stop showing it as running and allow the install again
+					if (unconfirmedStartDeadline !== null && Date.now() >= unconfirmedStartDeadline) {
+						unconfirmedStartDeadline = null;
+						applyInfoResponse(typedData);
+						status.value = 'idle';
+						phase.value = null;
+						progressPercent.value = null;
+						installing.value = false;
+						waitingForRestart.value = false;
+						error.value = 'systemModule.messages.update.installNotStarted';
+						stopReconnectPoll();
+
+						return;
+					}
+
 					throw new Error('Update result unconfirmed');
 				}
 
@@ -413,6 +442,7 @@ export const useUpdateStatus = (): IUseUpdateStatus => {
 
 	const installUpdate = async (allowMajor: boolean = false): Promise<void> => {
 		stopReconnectPoll();
+		unconfirmedStartDeadline = null;
 		monitoring = true;
 		const generation = observerGeneration;
 		installing.value = true;
@@ -423,6 +453,7 @@ export const useUpdateStatus = (): IUseUpdateStatus => {
 		try {
 			const { error: responseError } = await backend.client.POST(UPDATE_INSTALL_PATH, {
 				body: { allow_major: allowMajor },
+				requestTimeoutMs: UPDATE_REQUEST_TIMEOUT_MS,
 			});
 
 			if (generation !== observerGeneration) {
@@ -443,6 +474,17 @@ export const useUpdateStatus = (): IUseUpdateStatus => {
 		} catch (err) {
 			if (generation !== observerGeneration) {
 				return;
+			}
+
+			// The backend may have started the update and only the answer is late or lost: an unconfirmed start. Keep the
+			// update shown as running, so no second install is offered, and observe the status until the backend reports a
+			// result. The caller still learns that the start was not confirmed
+			// The observation is bounded: a status that stays idle on the old version past the window ends it
+			if (isApiRequestTimeout(err)) {
+				startReconnectPoll();
+				unconfirmedStartDeadline = Date.now() + UPDATE_UNCONFIRMED_START_WINDOW_MS;
+
+				throw err;
 			}
 
 			stopReconnectPoll();

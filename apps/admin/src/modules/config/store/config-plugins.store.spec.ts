@@ -4,7 +4,10 @@ import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import type { IPlugin } from '../../../common';
-import { CONFIG_MODULE_NAME, CONFIG_MODULE_PLUGIN_TYPE } from '../config.constants';
+import { createBackendClient } from '../../../common/services/backend';
+import { createSessionMiddleware } from '../../auth/auth.middleware';
+import type { SessionStore } from '../../auth/store/session.store.types';
+import { CONFIG_MODULE_NAME, CONFIG_MODULE_PLUGIN_TYPE, CONFIG_PLUGIN_READ_TIMEOUT_MS } from '../config.constants';
 import { ConfigApiException, ConfigValidationException } from '../config.exceptions';
 import type { IPluginsComponents, IPluginsSchemas } from '../config.types';
 
@@ -226,6 +229,83 @@ describe('ConfigPlugin Store', () => {
 	// The other race: a change event calling `get({ force: true })` while an earlier `get()` for the
 	// same type is still in flight must not just hand back that older request's answer. It should wait
 	// for it to settle, then issue a genuinely new request.
+	it('times out a hung read so a forced get() queued behind it makes its own request', async () => {
+		vi.useFakeTimers();
+
+		try {
+			(backendClient.GET as Mock)
+				.mockImplementationOnce(
+					(_url: string, init: { signal: AbortSignal }) =>
+						new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true }))
+				)
+				.mockResolvedValueOnce({
+					data: { data: { ...mockPluginRes, mockValue: 'forced value' } },
+					error: undefined,
+					response: { status: 200 },
+				});
+
+			const hungGet = store.get({ type: 'custom-plugin' });
+			const hungOutcome = hungGet.catch((error: unknown) => error);
+			const forcedGet = store.get({ type: 'custom-plugin', force: true });
+
+			// The forced read is queued behind the hung one and has not gone out yet.
+			expect(backendClient.GET).toHaveBeenCalledTimes(1);
+
+			await vi.advanceTimersByTimeAsync(CONFIG_PLUGIN_READ_TIMEOUT_MS);
+
+			const hungError = await hungOutcome;
+
+			expect(hungError).toBeInstanceOf(ConfigApiException);
+			expect((hungError as ConfigApiException).code).toBeNull();
+			expect(((await forcedGet) as ICustomPluginConfig).mockValue).toBe('forced value');
+			expect(backendClient.GET).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('ends a plugin config read stuck behind a hung session refresh at its own timeout', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		try {
+			const isExpired = vi.fn(() => true);
+			const session = {
+				tokenPair: { accessToken: 'test-token' },
+				isExpired,
+				refresh: vi.fn(() => new Promise<boolean>(() => undefined)),
+				clear: vi.fn(),
+			} as unknown as SessionStore;
+			const transport = vi.fn(async (request: Request) => {
+				request.signal.throwIfAborted();
+				return Response.json({ data: mockPluginRes });
+			});
+			const client = createBackendClient({ baseUrl: 'http://backend.test', fetch: transport });
+			client.use(createSessionMiddleware(session));
+			(backendClient.GET as Mock).mockImplementation(client.GET as never);
+
+			const hungOutcome = store.get({ type: 'custom-plugin' }).catch((error: unknown) => error);
+			const forcedGet = store.get({ type: 'custom-plugin', force: true });
+
+			// The hung read is already waiting on the refresh; the forced one has not gone out yet.
+			await vi.advanceTimersByTimeAsync(0);
+			expect(session.refresh).toHaveBeenCalledTimes(1);
+			isExpired.mockReturnValue(false);
+
+			await vi.advanceTimersByTimeAsync(CONFIG_PLUGIN_READ_TIMEOUT_MS);
+
+			const hungError = await hungOutcome;
+
+			expect(hungError).toBeInstanceOf(ConfigApiException);
+			expect((hungError as ConfigApiException).message).toBe('Plugin config read timed out.');
+
+			await forcedGet;
+			expect(transport).toHaveBeenCalledTimes(1);
+		} finally {
+			(backendClient.GET as Mock).mockReset();
+			vi.useRealTimers();
+		}
+	});
+
 	it('issues a new request for a forced get() instead of reusing an in-flight one', async () => {
 		let resolveFirst!: (value: unknown) => void;
 
@@ -483,6 +563,67 @@ describe('ConfigPlugin Store', () => {
 
 		await expect(failedEdit).rejects.toThrow(ConfigApiException);
 		await pendingGet;
+
+		expect((store.data[mockPlugin.type] as ICustomPluginConfig).mockValue).toBe('server value');
+	});
+
+	it('restores the pre-edit entry and throws the PATCH error when the rollback read fails', async () => {
+		store.data = { [mockPlugin.type]: { ...mockPlugin } };
+
+		(backendClient.PATCH as Mock).mockResolvedValueOnce({
+			data: undefined,
+			error: new Error('Patch error'),
+			response: { status: 500 },
+		});
+
+		(backendClient.GET as Mock).mockRejectedValueOnce(new ConfigApiException('Plugin config read timed out.', null));
+
+		const failure = await store
+			.edit({ data: { ...mockPlugin, mockValue: 'optimistic value' } } as IConfigPluginsEditActionPayload)
+			.catch((e: unknown) => e);
+
+		expect(failure).toBeInstanceOf(ConfigApiException);
+		expect((failure as ConfigApiException).code).toBe(500);
+		expect(store.data[mockPlugin.type]).toEqual(mockPlugin);
+	});
+
+	it('lets a list refresh issued during a failed rollback read replace the restored entry', async () => {
+		store.data = { [mockPlugin.type]: { ...mockPlugin } };
+
+		let rejectRollback!: (reason: unknown) => void;
+		let resolveList!: (value: unknown) => void;
+
+		(backendClient.PATCH as Mock).mockResolvedValueOnce({
+			data: undefined,
+			error: new Error('Patch error'),
+			response: { status: 500 },
+		});
+
+		(backendClient.GET as Mock).mockImplementation((url: string) =>
+			url.endsWith('/config/plugins')
+				? new Promise((resolve) => {
+						resolveList = resolve;
+					})
+				: new Promise((_resolve, reject) => {
+						rejectRollback = reject;
+					})
+		);
+
+		const edit = store.edit({ data: { ...mockPlugin, mockValue: 'optimistic value' } } as IConfigPluginsEditActionPayload).catch((e: unknown) => e);
+
+		await vi.waitFor(() => expect(rejectRollback).toBeDefined());
+
+		const refresh = store.fetch();
+
+		await vi.waitFor(() => expect(resolveList).toBeDefined());
+
+		rejectRollback(new ConfigApiException('Plugin config read timed out.', null));
+		await edit;
+
+		expect(store.data[mockPlugin.type]).toEqual(mockPlugin);
+
+		resolveList({ data: { data: [{ ...mockPluginRes, mockValue: 'server value' }] }, error: undefined, response: { status: 200 } });
+		await refresh;
 
 		expect((store.data[mockPlugin.type] as ICustomPluginConfig).mockValue).toBe('server value');
 	});

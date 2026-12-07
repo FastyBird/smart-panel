@@ -4,11 +4,13 @@ eslint-disable vue/one-component-per-file
 import { createApp, hasInjectionContext, inject } from 'vue';
 
 import type { Client } from 'openapi-fetch';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { OpenApiPaths } from '../../openapi.constants';
+import { API_REQUEST_TIMEOUT_MS } from '../common.constants';
 
-import { backendKey, injectBackendClient, provideBackendClient } from './backend';
+import { backendKey, createBackendClient, injectBackendClient, provideBackendClient } from './backend';
+import { isApiRequestTimeout } from './request-timeout';
 
 vi.mock('vue', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('vue')>();
@@ -63,5 +65,36 @@ describe('Backend Service', () => {
 		vi.mocked(inject).mockReturnValue(undefined);
 
 		expect(() => injectBackendClient()).toThrowError('A backend client has not been provided.');
+	});
+
+	describe('createBackendClient', () => {
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it('bounds what later middlewares see', async () => {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+			const transport = vi.fn(async () => Response.json({ data: [] }));
+			const client = createBackendClient({ baseUrl: 'http://backend.test', fetch: transport });
+
+			client.use({
+				onRequest: ({ request }) =>
+					new Promise((_, reject) => {
+						request.signal.addEventListener('abort', () => reject(request.signal.reason));
+					}),
+			});
+
+			let error: unknown;
+
+			client.GET('/modules/system/backups').catch((e: unknown) => {
+				error = e;
+			});
+
+			await vi.advanceTimersByTimeAsync(API_REQUEST_TIMEOUT_MS);
+
+			expect(isApiRequestTimeout(error)).toBe(true);
+			expect(transport).not.toHaveBeenCalled();
+		});
 	});
 });

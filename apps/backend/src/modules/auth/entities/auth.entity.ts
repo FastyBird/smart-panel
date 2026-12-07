@@ -1,4 +1,4 @@
-import { Expose, Transform, Type } from 'class-transformer';
+import { Exclude, Expose, Transform, Type } from 'class-transformer';
 import { IsBoolean, IsDate, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
 import {
 	BeforeInsert,
@@ -184,6 +184,14 @@ export class RefreshTokenEntity extends TokenEntity {
 	@ManyToOne(() => AccessTokenEntity, (token) => token.children, { onDelete: 'CASCADE' })
 	@JoinColumn({ name: 'parentId' })
 	parent: AccessTokenEntity;
+
+	@Exclude()
+	@Column({ type: 'datetime', nullable: true, default: null })
+	rotatedAt: Date | null;
+
+	@Exclude()
+	@Column({ type: 'varchar', nullable: true, default: null })
+	successorId: string | null;
 
 	@ApiProperty({
 		description: 'Token type',
