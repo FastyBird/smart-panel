@@ -116,11 +116,12 @@ const onDockedKeydown = (event: KeyboardEvent): void => {
 	onBeforeClose((): void => {});
 };
 
-// A form can render a moment after its drawer opens (a plugin's form loads on demand), so the first field is looked
-// for over a few frames
-const FOCUS_ATTEMPTS = 20;
-
+// A form can render a while after its drawer opens (a plugin's form loads on demand, through Suspense, at the speed of
+// the connection), so the first control is looked for again on every change in the layout until one turns up, the
+// user takes the focus elsewhere or the form closes
 let focusFrame: number | null = null;
+let focusObserver: MutationObserver | null = null;
+let focusPending = false;
 
 // Once the user presses a key or the pointer while the form is still loading, the focus is theirs: a field that
 // appears later must not take it from wherever they moved it
@@ -135,6 +136,10 @@ function cancelFocus(): void {
 		focusFrame = null;
 	}
 
+	focusObserver?.disconnect();
+	focusObserver = null;
+	focusPending = false;
+
 	document.removeEventListener('keydown', onUserInput, true);
 	document.removeEventListener('pointerdown', onUserInput, true);
 }
@@ -147,39 +152,59 @@ const formContainer = (): HTMLElement | null => {
 	return rootEl.value?.querySelector<HTMLElement>('[data-test-id="edit-drawer"] [data-edit-drawer-form]') ?? null;
 };
 
-/**
- * Puts the focus on the form's first field, so Tab goes on through the form rather than around the drawer's bar.
- * Leaves it alone once the user has moved it into the form, or pressed a key or the pointer while the form loads.
- */
-const focusForm = (attempt = 0): void => {
-	if (attempt === 0) {
-		document.addEventListener('keydown', onUserInput, true);
-		document.addEventListener('pointerdown', onUserInput, true);
+// Watches the layout for the form to appear; the layout itself is not there yet when the form opens with it
+const observeForm = (): void => {
+	if (focusObserver !== null || !rootEl.value) {
+		return;
+	}
+
+	// `disabled` and the like: a form can render its fields first and enable them once its data is in
+	focusObserver = new MutationObserver(tryFocusForm);
+	focusObserver.observe(rootEl.value, {
+		childList: true,
+		subtree: true,
+		attributes: true,
+		attributeFilter: ['disabled', 'hidden', 'inert', 'style', 'class', 'tabindex'],
+	});
+};
+
+/** One attempt on the next frame */
+function tryFocusForm(): void {
+	if (!focusPending || focusFrame !== null) {
+		return;
 	}
 
 	focusFrame = window.requestAnimationFrame((): void => {
 		focusFrame = null;
 
+		observeForm();
+
 		const form = formContainer();
 
-		if (form !== null && document.activeElement instanceof Node && form.contains(document.activeElement)) {
-			cancelFocus();
-
+		if (form === null) {
 			return;
 		}
 
-		if (form !== null && focusFirstTabbable(form)) {
-			cancelFocus();
-
-			return;
-		}
-
-		if (attempt < FOCUS_ATTEMPTS) {
-			focusForm(attempt + 1);
-		} else {
+		if ((document.activeElement instanceof Node && form.contains(document.activeElement)) || focusFirstTabbable(form)) {
 			cancelFocus();
 		}
 	});
+}
+
+/**
+ * Puts the focus on the form's first control, so Tab goes on through the form rather than around the drawer's bar.
+ * Leaves it alone once the user has moved it into the form, or pressed a key or the pointer while the form loads.
+ */
+const focusForm = (): void => {
+	cancelFocus();
+
+	focusPending = true;
+
+	document.addEventListener('keydown', onUserInput, true);
+	document.addEventListener('pointerdown', onUserInput, true);
+
+	observeForm();
+	tryFocusForm();
 };
 
 // What had the focus when a docked form opened, to give it back on close

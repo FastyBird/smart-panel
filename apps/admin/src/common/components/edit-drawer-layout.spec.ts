@@ -201,6 +201,24 @@ describe('EditDrawerLayout.vue', () => {
 			wrapper.unmount();
 		});
 
+		it.each<SizeClass>(['dt', 'wd'])('puts the focus on the first field of a form that loads slowly (%s)', async (size) => {
+			sizeClass.value = size;
+
+			const wrapper = render({ open: true }, '<div data-test-id="form" />');
+
+			// Well past any fixed number of frames
+			await new Promise((resolve) => setTimeout(resolve, 600));
+
+			const field = document.createElement('input');
+			wrapper.find('[data-test-id="form"]').element.appendChild(field);
+
+			await frames();
+
+			expect(document.activeElement).toBe(field);
+
+			wrapper.unmount();
+		});
+
 		it.each<SizeClass>(['dt', 'wd'])('leaves the focus where the user moved it while the form was loading (%s)', async (size) => {
 			sizeClass.value = size;
 
