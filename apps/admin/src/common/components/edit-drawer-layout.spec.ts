@@ -201,6 +201,31 @@ describe('EditDrawerLayout.vue', () => {
 			wrapper.unmount();
 		});
 
+		it.each<SizeClass>(['dt', 'wd'])('leaves the focus where the user moved it while the form was loading (%s)', async (size) => {
+			sizeClass.value = size;
+
+			const elsewhere = document.createElement('button');
+			document.body.appendChild(elsewhere);
+
+			// The form has no field yet, as one that loads on demand
+			const wrapper = render({ open: true }, '<div data-test-id="form" />');
+
+			await frames();
+
+			document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+			elsewhere.focus();
+
+			const field = document.createElement('input');
+			wrapper.find('[data-test-id="form"]').element.appendChild(field);
+
+			await frames();
+
+			expect(document.activeElement).toBe(elsewhere);
+
+			wrapper.unmount();
+			elsewhere.remove();
+		});
+
 		it('hands Escape in the docked form to the unsaved-changes guard', async () => {
 			sizeClass.value = 'wd';
 

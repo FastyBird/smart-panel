@@ -118,13 +118,22 @@ const FOCUS_ATTEMPTS = 20;
 
 let focusFrame: number | null = null;
 
-const cancelFocus = (): void => {
+// Once the user presses a key or the pointer while the form is still loading, the focus is theirs: a field that
+// appears later must not take it from wherever they moved it
+const onUserInput = (): void => {
+	cancelFocus();
+};
+
+function cancelFocus(): void {
 	if (focusFrame !== null) {
 		window.cancelAnimationFrame(focusFrame);
 
 		focusFrame = null;
 	}
-};
+
+	document.removeEventListener('keydown', onUserInput, true);
+	document.removeEventListener('pointerdown', onUserInput, true);
+}
 
 const formContainer = (): HTMLElement | null => {
 	if (dockedEl.value) {
@@ -136,24 +145,35 @@ const formContainer = (): HTMLElement | null => {
 
 /**
  * Puts the focus on the form's first field, so Tab goes on through the form rather than around the drawer's bar.
- * Leaves it alone once the user has moved it into the form.
+ * Leaves it alone once the user has moved it into the form, or pressed a key or the pointer while the form loads.
  */
 const focusForm = (attempt = 0): void => {
+	if (attempt === 0) {
+		document.addEventListener('keydown', onUserInput, true);
+		document.addEventListener('pointerdown', onUserInput, true);
+	}
+
 	focusFrame = window.requestAnimationFrame((): void => {
 		focusFrame = null;
 
 		const form = formContainer();
 
 		if (form !== null && document.activeElement instanceof Node && form.contains(document.activeElement)) {
+			cancelFocus();
+
 			return;
 		}
 
 		if (form !== null && focusFirstTabbable(form)) {
+			cancelFocus();
+
 			return;
 		}
 
 		if (attempt < FOCUS_ATTEMPTS) {
 			focusForm(attempt + 1);
+		} else {
+			cancelFocus();
 		}
 	});
 };
