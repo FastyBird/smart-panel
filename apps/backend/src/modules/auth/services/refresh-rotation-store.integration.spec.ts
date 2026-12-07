@@ -1,3 +1,4 @@
+import { ObjectLiteral, Repository, UpdateResult } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 
 import { ConfigService } from '@nestjs/config';
@@ -131,6 +132,47 @@ describe('Refresh rotation store operations with real SQLite', () => {
 		const refresh = await database.getRepository(RefreshTokenEntity).findOneByOrFail({ id: refreshId });
 		expect(refresh.successorId).toBe(first);
 		expect(refresh.rotatedAt?.getTime()).toBe(rotatedAt?.getTime());
+	});
+
+	it('rolls the refresh update back when revoking the parent access token fails', async () => {
+		const { accessId, refreshId } = await insertPair(owner.id, 'a');
+		// eslint-disable-next-line @typescript-eslint/unbound-method
+		const originalUpdate = Repository.prototype.update;
+		const refreshUpdated = jest.fn();
+
+		const update = jest.spyOn(Repository.prototype, 'update').mockImplementation(function (
+			this: Repository<ObjectLiteral>,
+			...args: Parameters<Repository<ObjectLiteral>['update']>
+		) {
+			if (this.target === AccessTokenEntity) {
+				return Promise.reject(new Error('disk I/O error'));
+			}
+
+			refreshUpdated();
+
+			return originalUpdate.apply(this, args) as Promise<UpdateResult>;
+		});
+
+		await expect(
+			service.claimRefreshRotation({ refreshTokenId: refreshId, parentAccessTokenId: accessId, successorId: uuid() }),
+		).rejects.toThrow('disk I/O error');
+		expect(refreshUpdated).toHaveBeenCalledTimes(1);
+
+		update.mockRestore();
+
+		const refresh = await database.getRepository(RefreshTokenEntity).findOneByOrFail({ id: refreshId });
+		expect(refresh.revoked).toBe(false);
+		expect(refresh.rotatedAt).toBeNull();
+		expect(refresh.successorId).toBeNull();
+		expect((await database.getRepository(AccessTokenEntity).findOneByOrFail({ id: accessId })).revoked).toBe(false);
+
+		const successorId = uuid();
+		expect(
+			await service.claimRefreshRotation({ refreshTokenId: refreshId, parentAccessTokenId: accessId, successorId }),
+		).toBe(true);
+		expect((await database.getRepository(RefreshTokenEntity).findOneByOrFail({ id: refreshId })).successorId).toBe(
+			successorId,
+		);
 	});
 
 	it('refuses to claim a refresh token that was revoked without rotation', async () => {
