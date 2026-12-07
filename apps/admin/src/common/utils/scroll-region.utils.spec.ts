@@ -224,6 +224,21 @@ describe('installScrollRegionFocus', () => {
 		expect(region.getAttribute('aria-label')).toBe('Scrollable table');
 	});
 
+	it('syncs again when only the text inside a region changes', async () => {
+		region.innerHTML = '<p>Line</p>';
+		setSize(region, 200, 200);
+
+		watcher = installScrollRegionFocus([{ selector: '.region' }], root);
+		await frame();
+		expect(region.hasAttribute('tabindex')).toBe(false);
+
+		setScrollHeight(region, 600);
+		(region.querySelector('p')?.firstChild as Text).data = 'A much longer line';
+		await frame();
+
+		expect(region.getAttribute('tabindex')).toBe('0');
+	});
+
 	it('renames its regions on refresh, as when the language changes', async () => {
 		let name = 'Scrollable content';
 

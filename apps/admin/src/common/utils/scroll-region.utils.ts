@@ -163,7 +163,8 @@ export const installScrollRegionFocus = (targets: ScrollRegionTarget[], root: HT
 		observer.takeRecords();
 	}
 
-	observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: WATCHED_ATTRIBUTES });
+	// `characterData`: a text node that grows can make a fixed-height region overflow with no other change
+	observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: WATCHED_ATTRIBUTES });
 	window.addEventListener('resize', schedule);
 	root.addEventListener('transitionend', schedule);
 

@@ -239,6 +239,24 @@ describe('EditDrawerLayout.vue', () => {
 			wrapper.unmount();
 		});
 
+		it('keeps the Escape that reaches the guard from going on to the document', async () => {
+			sizeClass.value = 'wd';
+
+			const documentEscapes = vi.fn();
+			document.addEventListener('keydown', documentEscapes);
+
+			const beforeClose = vi.fn();
+			const wrapper = render({ open: true, beforeClose }, FORM);
+
+			wrapper.find('[data-test-id="first"]').element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+			expect(beforeClose).toHaveBeenCalledTimes(1);
+			expect(documentEscapes).not.toHaveBeenCalled();
+
+			document.removeEventListener('keydown', documentEscapes);
+			wrapper.unmount();
+		});
+
 		it('closes the docked form on Escape without a guard', async () => {
 			sizeClass.value = 'wd';
 

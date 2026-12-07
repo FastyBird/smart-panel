@@ -18,13 +18,17 @@ type PendingEscape = {
 
 const isEscape = (event: KeyboardEvent): boolean => event.key === 'Escape' || event.code === 'Escape';
 
-/** The field had something of its own for Escape to do: an open popup, or a typed filter to clear */
+/**
+ * The field had something of its own for Escape to do: an open popup, or a typed filter to clear.
+ * A select's input holds only what was typed (the chosen value shows beside it). A cascader's input holds the chosen
+ * label too, and its filter opens a popup, so only the popup counts there.
+ */
 export const fieldUsesEscape = (target: HTMLElement): boolean => {
 	if (target.closest('[aria-expanded="true"]') !== null) {
 		return true;
 	}
 
-	return target instanceof HTMLInputElement && target.value !== '' && target.closest('.el-select, .el-select-v2, .el-cascader') !== null;
+	return target instanceof HTMLInputElement && target.value !== '' && target.closest('.el-select, .el-select-v2') !== null;
 };
 
 /**

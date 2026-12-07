@@ -264,13 +264,18 @@ design rule refers to 768, 992 or 1200.
     `:focus-visible`, never `outline: none` without a replacement.
   - *Drawers and dialogs.* Opening one moves the focus inside, Tab stays inside, Escape closes it and the focus goes
     back to the control that opened it. `el-drawer` and `el-dialog` trap and restore the focus;
-    `edit-drawer-layout` puts the focus on the form's first field rather than on the drawer's bar, and gives the
-    docked form on wide screens (no trap, as the list beside it stays usable) Escape and the focus return.
+    `edit-drawer-layout` puts the focus on the form's first tabbable control (usually its first field; a form that
+    starts with a button, such as a copy button above the fields, starts there) rather than on the drawer's bar, and
+    gives the docked form on wide screens (no trap, as the list beside it stays usable) Escape and the focus return.
+    Two kinds of dialog keep Escape on purpose (`close-on-press-escape` false): one that shows a secret only once,
+    such as a new token, and one that is busy with an operation that must not be abandoned halfway. They close from
+    their own button instead.
     Element Plus selects swallow Escape even with their list closed, so an app-wide relay
     (`common/utils/escape-relay.utils.ts`) passes it on to the drawer or dialog; a field with an open popup or a
     typed filter keeps its Escape.
   - *Scroll regions.* A region that scrolls with nothing focusable inside is a Tab stop of its own, with
-    `role="region"` and a name, so arrow keys scroll it. The app watches `main`, table bodies and scrollbars in
+    `role="region"` and a name, so arrow keys scroll it. `main` is the exception: it is a landmark already, so it
+    gets only the Tab stop, without a role or name of its own. The app watches `main`, table bodies and scrollbars in
     `main` and drawers (`common/utils/scroll-region.utils.ts`) and adds the Tab stop only while it is needed; a list
     with no controls of its own, such as the Overview logs, sets `role="region"`, `aria-label` and
     `data-scroll-region`, and the watcher gives it the Tab stop while it overflows.

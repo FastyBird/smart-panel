@@ -108,6 +108,10 @@ const onDockedKeydown = (event: KeyboardEvent): void => {
 		return;
 	}
 
+	// This Escape is spent: if the guard opens a discard prompt, the same key must not reach the prompt's own Escape
+	// listener on `document` and cancel it at once
+	event.stopPropagation();
+
 	// Docked there is no drawer for `done` to hide: the host's close handler leaves the form itself
 	onBeforeClose((): void => {});
 };

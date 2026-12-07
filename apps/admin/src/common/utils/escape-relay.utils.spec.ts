@@ -92,6 +92,20 @@ describe('installEscapeRelay', () => {
 		expect(documentEscapes).toBe(0);
 	});
 
+	it('passes on the Escape a cascader swallows when it only shows its chosen label', () => {
+		const cascader = document.createElement('div');
+		cascader.className = 'el-cascader';
+		dialog.appendChild(cascader);
+		cascader.appendChild(field);
+		field.value = 'Kitchen / Lamp';
+		field.addEventListener('keydown', (event) => event.stopPropagation());
+
+		field.dispatchEvent(escape());
+		vi.runAllTimers();
+
+		expect(documentEscapes).toBe(1);
+	});
+
 	it('does nothing outside a dialog or drawer', () => {
 		const outside = document.createElement('input');
 		document.body.appendChild(outside);
