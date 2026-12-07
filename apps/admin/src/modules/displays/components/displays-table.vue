@@ -26,10 +26,10 @@
 			/>
 		</template>
 
-		<el-table-column
-			type="selection"
+		<table-selection-column
 			fixed="left"
 			:width="40"
+			:item-name="selectionName"
 		/>
 
 		<el-table-column
@@ -216,7 +216,7 @@ import { ElTable, ElTableColumn, ElTooltip, vLoading } from 'element-plus';
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { StatusTag, useSizeClass } from '../../../common';
+import { StatusTag, TableSelectionColumn, useSizeClass } from '../../../common';
 import type { IDisplaysFilter } from '../composables/types';
 import type { IDisplay } from '../store/displays.store.types';
 
@@ -273,4 +273,7 @@ const clearSelection = (): void => {
 };
 
 defineExpose({ clearSelection });
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: IDisplay): string => row.name || row.macAddress;
 </script>

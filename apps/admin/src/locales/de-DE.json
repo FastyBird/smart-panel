@@ -71,7 +71,27 @@
 		},
 		"appBar": {
 			"back": "Zurück",
-			"close": "Schließen"
+			"close": "Schließen",
+			"darkMode": "Dunkelmodus"
+		},
+		"table": {
+			"selectAll": "Alle auswählen",
+			"selectRow": "{name} auswählen"
+		},
+		"pagination": {
+			"pageSize": "Einträge pro Seite"
+		},
+		"aria": {
+			"edit": "{name} bearbeiten",
+			"remove": "{name} entfernen",
+			"more": "Weitere Aktionen für {name}",
+			"details": "Details zu {name}",
+			"copy": "{name} kopieren",
+			"clear": "{name} leeren",
+			"refresh": "Aktualisieren",
+			"rename": "{name} umbenennen",
+			"resetFilters": "Filter zurücksetzen",
+			"enable": "{name} aktivieren"
 		},
 		"a11y": {
 			"skipToContent": "Zum Hauptinhalt springen",

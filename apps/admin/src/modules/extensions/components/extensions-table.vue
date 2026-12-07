@@ -26,10 +26,10 @@
 			/>
 		</template>
 
-		<el-table-column
-			type="selection"
+		<table-selection-column
 			fixed="left"
 			:width="40"
+			:item-name="selectionName"
 		/>
 
 		<el-table-column
@@ -165,7 +165,7 @@ import { ElButton, ElSwitch, ElTable, ElTableColumn, vLoading } from 'element-pl
 
 import { Icon } from '@iconify/vue';
 
-import { useSizeClass } from '../../../common';
+import { TableSelectionColumn, useSizeClass } from '../../../common';
 import { ExtensionKind } from '../extensions.constants';
 import type { IExtension } from '../store/extensions.store.types';
 
@@ -225,4 +225,7 @@ const clearSelection = (): void => {
 };
 
 defineExpose({ clearSelection });
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: IExtension): string => row.name;
 </script>

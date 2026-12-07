@@ -90,6 +90,7 @@
 			<el-pagination
 				v-model:current-page="paginatePage"
 				v-model:page-size="paginateSize"
+				v-pagination-sizes-label="t('application.pagination.pageSize')"
 				:layout="isPhone ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
 				:total="props.allItems.length"
 				@size-change="(size: number) => emit('update:paginate-size', size)"
@@ -108,7 +109,7 @@ import { ElButton, ElCard, ElCheckbox, ElCheckboxGroup, ElPagination } from 'ele
 
 import { useVModel } from '@vueuse/core';
 
-import { ListFilterBar, type ListFilterBarQuickFilter, useSizeClass } from '../../../common';
+import { ListFilterBar, type ListFilterBarQuickFilter, useSizeClass, vPaginationSizesLabel } from '../../../common';
 import { useSpacesPlugins } from '../composables';
 import type { ISpacesFilter } from '../composables/types';
 import type { ISpace } from '../store/spaces.store.types';

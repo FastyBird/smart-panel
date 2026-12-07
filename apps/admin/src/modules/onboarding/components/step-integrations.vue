@@ -37,6 +37,7 @@
 							</div>
 						</div>
 						<el-switch
+							:aria-label="t('application.aria.enable', { name: integration.name })"
 							:model-value="isSelected(integration)"
 							:disabled="!integration.canToggleEnabled || isToggling(integration.type)"
 							:loading="isToggling(integration.type)"

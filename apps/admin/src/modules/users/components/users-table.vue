@@ -22,10 +22,10 @@
 			/>
 		</template>
 
-		<el-table-column
-			type="selection"
+		<table-selection-column
 			fixed="left"
 			:width="40"
+			:item-name="selectionName"
 			:selectable="isSelectable"
 		/>
 
@@ -133,7 +133,7 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { StatusTag, UserAvatar, useSizeClass } from '../../../common';
+import { StatusTag, TableSelectionColumn, UserAvatar, useSizeClass } from '../../../common';
 import type { IUsersFilter } from '../composables/types';
 import type { IUser } from '../store/users.store.types';
 
@@ -194,4 +194,7 @@ const clearSelection = (): void => {
 };
 
 defineExpose({ clearSelection });
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: IUser): string => row.username;
 </script>

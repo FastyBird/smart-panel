@@ -17,6 +17,7 @@
 				<div class="flex flex-row items-center gap-2 w-full">
 					<el-autocomplete
 						v-model="searchQuery"
+						v-autocomplete-active-descendant
 						:fetch-suggestions="handleCitySearch"
 						:placeholder="t('onboardingModule.location.placeholders.citySearch')"
 						:loading="isSearching"
@@ -117,7 +118,7 @@ import { Icon } from '@iconify/vue';
 import 'leaflet/dist/leaflet.css';
 import { LMap, LMarker, LTileLayer } from '@vue-leaflet/vue-leaflet';
 
-import { useFlashMessage } from '../../../common';
+import { useFlashMessage, vAutocompleteActiveDescendant } from '../../../common';
 import { type IGeolocationCity, useGeolocation } from '../../../plugins/weather-open-meteo/composables/useGeolocation';
 import { useAppOnboarding } from '../composables/composables';
 

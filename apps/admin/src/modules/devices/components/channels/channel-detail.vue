@@ -39,6 +39,7 @@
 							{{ t('devicesModule.buttons.addProperty.title') }}
 						</el-button>
 						<el-button
+							:aria-label="t('application.aria.edit', { name: props.channel.name })"
 							plain
 							class="ml-2!"
 							size="small"
@@ -50,6 +51,7 @@
 							</template>
 						</el-button>
 						<el-button
+							:aria-label="t('application.aria.remove', { name: props.channel.name })"
 							type="warning"
 							plain
 							class="ml-2!"
