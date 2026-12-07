@@ -110,7 +110,10 @@ CURRENT_PHASE="preparing"
 SERVICE_NAME="smart-panel"
 SERVICE_UNIT="${SERVICE_UNIT:-${SERVICE_NAME}.service}"
 QUIESCENCE_TIMEOUT_SECONDS="${QUIESCENCE_TIMEOUT_SECONDS:-30}"
-START_TIMEOUT_SECONDS="${START_TIMEOUT_SECONDS:-60}"
+# The restarted backend answers health only after every module and plugin has initialised. A Raspberry Pi on an SD
+# card with many devices took 62 s for alpha.72, past the earlier 60 s, so a working update was reported as failed and
+# held for recovery. Five minutes stays far inside the update job's runtime limit (UPDATE_WORKER_TIMEOUT_MS).
+START_TIMEOUT_SECONDS="${START_TIMEOUT_SECONDS:-300}"
 GO2RTC_INSTALL_TIMEOUT_SECONDS="${GO2RTC_INSTALL_TIMEOUT_SECONDS:-960}"
 CAPTURED_SERVICE_CGROUP_PROCS=""
 CAPTURED_SERVICE_CGROUP_DIR=""
