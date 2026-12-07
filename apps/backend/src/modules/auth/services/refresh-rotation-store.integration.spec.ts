@@ -148,6 +148,25 @@ describe('Refresh rotation store operations with real SQLite', () => {
 		expect((await database.getRepository(AccessTokenEntity).findOneByOrFail({ id: accessId })).revoked).toBe(false);
 	});
 
+	it('refuses to claim a rotated refresh token whose revoked flag was cleared', async () => {
+		const { accessId, refreshId } = await insertPair(owner.id, 'a', new Date('2026-01-01T10:00:00.000Z'));
+		const before = await database.getRepository(RefreshTokenEntity).findOneByOrFail({ id: refreshId });
+		await database.getRepository(RefreshTokenEntity).update(refreshId, { revoked: false });
+
+		const claimed = await service.claimRefreshRotation({
+			refreshTokenId: refreshId,
+			parentAccessTokenId: accessId,
+			successorId: uuid(),
+			rotatedAt: new Date(),
+		});
+
+		expect(claimed).toBe(false);
+		const refresh = await database.getRepository(RefreshTokenEntity).findOneByOrFail({ id: refreshId });
+		expect(refresh.successorId).toBe(before.successorId);
+		expect(refresh.rotatedAt?.getTime()).toBe(before.rotatedAt?.getTime());
+		expect((await database.getRepository(AccessTokenEntity).findOneByOrFail({ id: accessId })).revoked).toBe(false);
+	});
+
 	it('marks the old access token revoked for authentication after a claim, also when it was cached', async () => {
 		const { accessId, refreshId } = await insertPair(owner.id, 'a');
 		const accessHash = hashToken('a-access');

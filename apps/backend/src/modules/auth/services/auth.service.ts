@@ -239,7 +239,8 @@ export class AuthService {
 			throw new AuthUnauthorizedException('Invalid or expired token');
 		}
 
-		if (row.revoked) {
+		// A rotated token is always answered as a replay, even if its revoked flag was cleared since.
+		if (row.revoked || row.rotatedAt) {
 			// Only a rotated token can be answered again; a token revoked any other way is final.
 			if (!row.rotatedAt) {
 				throw new AuthUnauthorizedException('Invalid or expired token');

@@ -626,4 +626,35 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 		await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(AuthUnauthorizedException);
 		expect(await database.getRepository(RefreshTokenEntity).count()).toBe(1);
 	});
+
+	it('answers a rotated token whose revoked flag was cleared as a replay and never rotates it again', async () => {
+		const first = await signIn();
+		const second = await authService.refreshAccessToken(first.refreshToken);
+		const row = await tokens.findRefreshTokenByHash(hashToken(first.refreshToken));
+		const warn = jest.spyOn(loggerOf(authService), 'warn');
+
+		// An administrator PATCHes the retained rotated row with revoked=false; rotatedAt and successorId stay.
+		await tokens.update<RefreshTokenEntity, UpdateRefreshTokenDto>(row.id, { type: TokenType.REFRESH, revoked: false });
+
+		await expect(authService.refreshAccessToken(first.refreshToken)).resolves.toEqual(second);
+		expect((await tokens.findOne<RefreshTokenEntity>(row.id, RefreshTokenEntity))?.successorId).toBe(row.successorId);
+		expect(await database.getRepository(RefreshTokenEntity).count()).toBe(2);
+
+		await database
+			.createQueryBuilder()
+			.update(RefreshTokenEntity)
+			.set({ rotatedAt: new Date(Date.now() - REFRESH_TOKEN_REUSE_GRACE_MS - 1000) })
+			.where('id = :id', { id: row.id })
+			.callListeners(false)
+			.execute();
+
+		await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(AuthUnauthorizedException);
+		expect(warn).toHaveBeenCalledWith('Rotated refresh token rejected', {
+			tokenId: row.id,
+			userId: user.id,
+			reason: 'grace_expired',
+		});
+		expect(await database.getRepository(RefreshTokenEntity).count()).toBe(2);
+		await expect(authService.refreshAccessToken(second.refreshToken)).resolves.toBeDefined();
+	});
 });

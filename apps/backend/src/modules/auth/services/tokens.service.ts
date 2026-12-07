@@ -1,7 +1,7 @@
 import { validate } from 'class-validator';
 import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
-import { DataSource, EntityManager, LessThan, Repository } from 'typeorm';
+import { DataSource, EntityManager, IsNull, LessThan, Repository } from 'typeorm';
 
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -127,7 +127,8 @@ export class TokensService {
 
 	/**
 	 * Atomically marks a refresh token as rotated and links its successor, then revokes its parent access token.
-	 * Returns false when the token was already revoked or rotated, so exactly one concurrent caller wins.
+	 * Returns false when the token was already revoked or rotated, so exactly one concurrent caller wins. A rotated row
+	 * is never claimed again, even if its revoked flag was cleared later.
 	 */
 	async claimRefreshRotation(claim: {
 		refreshTokenId: string;
@@ -139,7 +140,7 @@ export class TokensService {
 			const result = await manager
 				.getRepository(RefreshTokenEntity)
 				.update(
-					{ id: claim.refreshTokenId, revoked: false },
+					{ id: claim.refreshTokenId, revoked: false, rotatedAt: IsNull() },
 					{ revoked: true, rotatedAt: claim.rotatedAt, successorId: claim.successorId },
 				);
 
