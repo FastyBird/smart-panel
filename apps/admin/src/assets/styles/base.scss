@@ -368,13 +368,19 @@ $fb-interaction-types: primary, success, warning, danger, info;
 // inputs and selects only change a border colour, or draw nothing inside a table. Text fields match :focus-visible
 // on every focus, as browsers treat them, so they show the ring after a click too.
 .el-checkbox__input .el-checkbox__original:focus-visible + .el-checkbox__inner,
-.el-radio__input .el-radio__original:focus-visible + .el-radio__inner,
+.el-radio__input .el-radio__original:focus-visible + .el-radio__inner {
+	outline: var(--fb-focus-ring-width) solid var(--fb-focus-ring-color);
+	outline-offset: var(--fb-focus-ring-offset);
+}
+
+// Text fields and selects draw it over their own border, inside their box: a full-width field sits flush with the
+// edge of a scrolling form or card, which would cut a ring drawn outside it
 .el-input__wrapper:has(.el-input__inner:focus-visible),
 .el-textarea__inner:focus-visible,
 .el-select__wrapper:has(.el-select__input:focus-visible),
 .el-select__wrapper:focus-visible {
 	outline: var(--fb-focus-ring-width) solid var(--fb-focus-ring-color);
-	outline-offset: var(--fb-focus-ring-offset);
+	outline-offset: calc(-1 * var(--fb-focus-ring-width));
 }
 
 // A scrolling region in the Tab order (main, wide tables, log lists) shows the ring inside its own edge
