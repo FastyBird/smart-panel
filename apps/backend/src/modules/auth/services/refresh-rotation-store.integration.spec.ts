@@ -1,4 +1,4 @@
-import { ObjectLiteral, Repository, UpdateResult } from 'typeorm';
+import { ObjectLiteral, QueryRunner, Repository, UpdateResult } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 
 import { ConfigService } from '@nestjs/config';
@@ -216,7 +216,8 @@ describe('Refresh rotation store operations with real SQLite', () => {
 
 		expect((await service.findAuthenticationAccessToken(owner.id, accessHash))?.revoked).toBe(false);
 		// A second read is served from the shared cache, without touching SQLite.
-		const query = jest.spyOn(database.createQueryRunner(), 'query');
+		// Every runner shares this prototype; createQueryRunner() returns a new runner per call.
+		const query = jest.spyOn(Object.getPrototypeOf(database.createQueryRunner()) as QueryRunner, 'query');
 		const repository = jest.spyOn(database, 'getRepository');
 		expect((await service.findAuthenticationAccessToken(owner.id, accessHash))?.revoked).toBe(false);
 		expect(query).not.toHaveBeenCalled();

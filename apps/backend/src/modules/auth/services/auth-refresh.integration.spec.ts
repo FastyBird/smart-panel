@@ -1,4 +1,4 @@
-import { EntityManager } from 'typeorm';
+import { EntityManager, QueryRunner } from 'typeorm';
 
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -130,7 +130,8 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 
 		expect((await tokens.findAuthenticationAccessToken(user.id, hash))?.revoked).toBe(false);
 		// A second read is served from the shared cache, without touching SQLite.
-		const query = jest.spyOn(database.createQueryRunner(), 'query');
+		// Every runner shares this prototype; createQueryRunner() returns a new runner per call.
+		const query = jest.spyOn(Object.getPrototypeOf(database.createQueryRunner()) as QueryRunner, 'query');
 		const repository = jest.spyOn(database, 'getRepository');
 		expect((await tokens.findAuthenticationAccessToken(user.id, hash))?.revoked).toBe(false);
 		expect(query).not.toHaveBeenCalled();
@@ -417,6 +418,8 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 
 			expect(presented?.revoked).toBe(false);
 			expect(presented?.rotatedAt).toBeNull();
+			// The kept pair was never sent (only its hashes are stored); it stays until it expires.
+			expect(await database.getRepository(RefreshTokenEntity).count()).toBe(2);
 
 			const retry = await authService.refreshAccessToken(first.refreshToken);
 
