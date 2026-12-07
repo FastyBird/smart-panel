@@ -371,18 +371,24 @@ class _NativeThermostatDeviceDetailState
   /// Where the dial starts for [branch] when the panel holds no target for
   /// it that it can send unchanged: the unit's report put on the grid, the
   /// first step past the other target, the room temperature on the grid, or
-  /// the branch minimum. Nothing is sent until the dial is moved, and then
-  /// only the target it shows.
-  double? _startFor(String branch, Map<String, dynamic> capabilities) {
+  /// the branch minimum. A range start keeps to the side of the other
+  /// target ([ordered]); a single-branch one does not need to. Nothing is
+  /// sent until the dial is moved, and then only the target it shows.
+  double? _startFor(
+    String branch,
+    Map<String, dynamic> capabilities, {
+    bool ordered = true,
+  }) {
     final bounds = capabilities[branch];
     final heating = branch == 'heating';
-    final other = _heldTarget(heating ? 'cooling' : 'heating', capabilities);
-    bool ordered(double v) =>
-        other == null || (heating ? v < other : v > other);
+    final other = ordered
+        ? _heldTarget(heating ? 'cooling' : 'heating', capabilities)
+        : null;
+    bool apart(double v) => other == null || (heating ? v < other : v > other);
 
     final report = _reported('${branch}Setpoint');
     final snappedReport = report == null ? null : _snap(bounds, report);
-    if (snappedReport != null && ordered(snappedReport)) return snappedReport;
+    if (snappedReport != null && apart(snappedReport)) return snappedReport;
     if (other != null) {
       final past = _past(branch, other, capabilities);
       if (past != null) return past;
@@ -885,9 +891,22 @@ class _NativeThermostatDeviceDetailState
     // With no range target at all, both thumbs show where they start
     // (heating, and cooling one step above it), so an edit sends only
     // targets the dial shows.
-    final startHeat = rangeEdits && heldHeat == null && heldCool == null
+    var startHeat = rangeEdits && heldHeat == null && heldCool == null
         ? _startFor('heating', capabilities)
         : null;
+    // A heating start with no cooling step above it (a warm room against a
+    // cooling top of 25) moves down to the last heating step under the top
+    // cooling step, so both thumbs fit.
+    if (startHeat != null &&
+        _past('cooling', startHeat, capabilities) == null) {
+      final coolMaximum = _number(_map(capabilities['cooling'])['maximum']);
+      final coolTop = coolMaximum == null
+          ? null
+          : _snap(capabilities['cooling'], coolMaximum);
+      startHeat = coolTop == null
+          ? null
+          : _past('heating', coolTop, capabilities);
+    }
     final startCool = startHeat == null
         ? null
         : _past('cooling', startHeat, capabilities);
@@ -964,9 +983,12 @@ class _NativeThermostatDeviceDetailState
       maximum = 30;
     }
 
-    final requestedValue = !rangeEdits
-        ? (branch == 'heating' ? reqHeat : reqCool)
-        : _heldTarget(branch, capabilities) ?? _startFor(branch, capabilities);
+    // The held target, or where a missing one starts: a single-branch unit
+    // with no target can set one too.
+    final requestedValue = starting
+        ? startHeat
+        : _heldTarget(branch, capabilities) ??
+              _startFor(branch, capabilities, ordered: rangeEdits);
     final draft = branch == 'heating' ? _heatDraft : _coolDraft;
     final value = (draft ?? requestedValue ?? minimum)
         .clamp(minimum, maximum)
@@ -1029,8 +1051,8 @@ class _NativeThermostatDeviceDetailState
         size: size,
         accentType: accent,
         isActive: !off,
-        // Never step from a value the panel did not request; a range edit
-        // steps from the held target, or from where a missing one starts.
+        // The dial steps from the held target, or from where a missing one
+        // starts; it never sends a target it does not show.
         enabled: enabled && validRange && qualified && requestedValue != null,
         modeLabel: off ? l.thermostat_mode_off : _activityLabel(l, activity),
         displayFormat: DialDisplayFormat.temperature,
