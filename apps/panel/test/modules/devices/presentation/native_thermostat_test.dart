@@ -870,6 +870,108 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  Map<String, dynamic> emptyAuto({String mode = 'auto', double room = 19}) {
+    final data = autoRange(20, 25, modes: ['off', 'heat', 'auto']);
+    data['requested'] = {'mode': mode};
+    (data['observed'] as Map)
+      ..remove('heatingSetpoint')
+      ..remove('coolingSetpoint')
+      ..['temperature'] = room;
+    return data;
+  }
+
+  testWidgets('a held start target is dropped when the mode changes', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    var state = emptyAuto();
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      return state;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    dialOf(tester).onChanged!(18.0);
+    await settle(tester);
+    expect(writes, isEmpty);
+    expect(dialOf(tester).value, 18.0);
+    // Heat, set elsewhere, then back to an empty Auto range.
+    state = emptyAuto(mode: 'heat')..['revision'] = 8;
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    state = emptyAuto()..['revision'] = 9;
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    expect(find.text(startNote), findsOneWidget);
+    expect(dialOf(tester).value, 19.0);
+    // The old heating choice is gone: one cooling target is held, not sent
+    // with it.
+    dialOf(tester).onSecondChanged!(23.0);
+    await settle(tester);
+    expect(writes, isEmpty);
+    dialOf(tester).onChanged!(17.0);
+    await settle(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('heating_setpoint', 17.0));
+    expect(writes.single, containsPair('cooling_setpoint', 23.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a held start target is dropped when the limits change', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    var state = emptyAuto();
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      return state;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    dialOf(tester).onChanged!(18.0);
+    await settle(tester);
+    state = emptyAuto();
+    (state['capabilities'] as Map)['heating'] = {
+      'minimum': 16.0,
+      'maximum': 30.0,
+      'step': 1.0,
+    };
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    dialOf(tester).onSecondChanged!(23.0);
+    await settle(tester);
+    expect(writes, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a held start target stays over a new room temperature', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    var state = emptyAuto();
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      return state;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    dialOf(tester).onChanged!(18.0);
+    await settle(tester);
+    state = emptyAuto(room: 20.5);
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    expect(dialOf(tester).value, 18.0);
+    dialOf(tester).onSecondChanged!(23.0);
+    await settle(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('heating_setpoint', 18.0));
+    expect(writes.single, containsPair('cooling_setpoint', 23.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'an empty Auto range in a warm room starts under the cooling top',
     (tester) async {

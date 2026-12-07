@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
@@ -60,6 +61,9 @@ class _NativeThermostatDeviceDetailState
   /// until both are set.
   double? _chosenHeat;
   double? _chosenCool;
+
+  /// The unit state the held target was chosen in: [_startKey] then.
+  String? _chosenFor;
   Timer? _poll;
   Timer? _clock;
   SocketService? _socket;
@@ -120,6 +124,30 @@ class _NativeThermostatDeviceDetailState
     _coolDraft = null;
     _chosenHeat = null;
     _chosenCool = null;
+    _chosenFor = null;
+  }
+
+  /// What a held range target was chosen against: the request revision,
+  /// the requested state, the capabilities and the provider. Readings left
+  /// out, so a poll with a new room temperature keeps it.
+  String _startKey() => jsonEncode([
+    _snapshot?['revision'],
+    _snapshot?['provider'],
+    _snapshot?['requested'],
+    _snapshot?['capabilities'],
+  ]);
+
+  /// Drops a held range target once the unit state it was chosen in is
+  /// gone (a new request, mode, target or capabilities), so a range is
+  /// only sent with two targets chosen against the same state. Called with
+  /// each new snapshot, inside its setState.
+  void _dropStaleChoice() {
+    if (_chosenHeat == null && _chosenCool == null) return;
+    if (_snapshot == null || _chosenFor == _startKey()) return;
+    _chosenHeat = null;
+    _chosenCool = null;
+    _chosenFor = null;
+    _dialReset++;
   }
 
   @override
@@ -201,6 +229,7 @@ class _NativeThermostatDeviceDetailState
       final snapshot = _decode(response, id);
       setState(() {
         _snapshot = snapshot;
+        _dropStaleChoice();
         _knownNative = true;
         _failed = false;
         _uncertain = false;
@@ -249,6 +278,10 @@ class _NativeThermostatDeviceDetailState
     setState(() {
       _busy = true;
       _refused = false;
+      // Any request (a range, a mode) ends a range being started.
+      _chosenHeat = null;
+      _chosenCool = null;
+      _chosenFor = null;
       // The dial shows the targets being sent until the answer.
       _heatDraft = _number(patch['heating_setpoint']);
       _coolDraft = _number(patch['cooling_setpoint']);
@@ -276,6 +309,7 @@ class _NativeThermostatDeviceDetailState
       final snapshot = _decode(response, id);
       setState(() {
         _snapshot = snapshot;
+        _dropStaleChoice();
         _age = Duration.zero;
         _receivedAt = _stopwatch.elapsed;
         _failed = false;
@@ -472,6 +506,7 @@ class _NativeThermostatDeviceDetailState
     final cool = heating ? _chosenCool : target;
     if (heat == null || cool == null) {
       setState(() {
+        _chosenFor = _startKey();
         if (heating) {
           _chosenHeat = target;
         } else {
@@ -607,6 +642,7 @@ class _NativeThermostatDeviceDetailState
   void _sendSetpoint(Map<String, dynamic>? action) {
     _chosenHeat = null;
     _chosenCool = null;
+    _chosenFor = null;
     if (action == null || !_admissible) {
       setState(() => _dialReset++);
       return;
