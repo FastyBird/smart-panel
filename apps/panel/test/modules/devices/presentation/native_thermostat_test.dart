@@ -783,12 +783,12 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('an Auto dial stays off without any cooling target', (
-    tester,
-  ) async {
+  testWidgets('a missing Auto target is set on the dial first', (tester) async {
     await size(tester);
-    serve((_) {
-      final data = autoRange(20, 25);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      final data = autoRange(20, 25, modes: ['off', 'auto']);
       // Auto merged over an earlier heating setpoint: no cooling target,
       // and the unit reports none either.
       data['requested'] = {'mode': 'auto', 'heatingSetpoint': 20.0};
@@ -797,7 +797,64 @@ void main() {
     });
     await tester.pumpWidget(detail('one'));
     await settle(tester);
-    expect(dialOf(tester).enabled, isFalse);
+    // The dial sets cooling, starting one step past heating.
+    expect(dialOf(tester).enabled, isTrue);
+    expect(dialOf(tester).value, 20.5);
+    await raise(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('mode', 'auto'));
+    expect(writes.single, containsPair('heating_setpoint', 20.0));
+    expect(writes.single, containsPair('cooling_setpoint', 21.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an off-grid reported target is set on the dial, never moved', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      final data = autoRange(20, 25, modes: ['off', 'auto']);
+      // No requested cooling target; the unit reports 25.3 on a 0.5 grid.
+      data['requested'] = {'mode': 'auto', 'heatingSetpoint': 20.0};
+      (data['observed'] as Map)['coolingSetpoint'] = 25.3;
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    // The dial shows cooling on the grid, so what is sent is what it shows.
+    expect(dialOf(tester).value, 25.5);
+    await raise(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('heating_setpoint', 20.0));
+    expect(writes.single, containsPair('cooling_setpoint', 26.0));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('with no Auto target the dial starts at the room temperature', (
+    tester,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      final data = autoRange(20, 25, modes: ['off', 'auto']);
+      data['requested'] = {'mode': 'auto'};
+      (data['observed'] as Map)
+        ..remove('heatingSetpoint')
+        ..remove('coolingSetpoint');
+      return data;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    expect(dialOf(tester).enabled, isTrue);
+    expect(dialOf(tester).value, 19.0);
+    await raise(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('mode', 'auto'));
+    expect(writes.single, containsPair('heating_setpoint', 19.5));
+    expect(writes.single, containsPair('cooling_setpoint', 20.0));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -975,6 +1032,36 @@ void main() {
     expect(writes.single, containsPair('heating_setpoint', 20.0));
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'crossed targets of an Auto-only unit that is off go on cooling',
+    (tester) async {
+      await size(tester);
+      final writes = <Map>[];
+      serve((options) {
+        if (options.method == 'POST') writes.add(options.data as Map);
+        final data = autoRange(
+          30,
+          20,
+          provider: 'home-assistant',
+          modes: ['off', 'auto'],
+          coolingBounds: {'minimum': 10.0, 'maximum': 25.0, 'step': 0.5},
+        );
+        (data['requested'] as Map)['mode'] = 'off';
+        return data;
+      });
+      await tester.pumpWidget(detail('one'));
+      await settle(tester);
+      // Off, the unit still takes only ranges: the dial shows cooling.
+      expect(dialOf(tester).value, 20.0);
+      await raise(tester);
+      expect(writes, hasLength(1));
+      expect(writes.single, containsPair('mode', 'auto'));
+      expect(writes.single, containsPair('cooling_setpoint', 20.5));
+      expect(writes.single, containsPair('heating_setpoint', 20.0));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('a crossed-range edit stays in Auto when Heat is offered too', (
     tester,

@@ -180,11 +180,15 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_isDragging) {
-        _checkConvergence();
-        _initController();
-        setState(() {});
+      if (!mounted) return;
+      // An edit that started before this frame holds the update back too.
+      if (_isDragging) {
+        _missedUpdate = true;
+        return;
       }
+      _checkConvergence();
+      _initController();
+      setState(() {});
     });
   }
 
@@ -548,10 +552,11 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     _setpointTimers[branch] = Timer(_setpointDebounceDuration, () {
       if (!mounted) return;
       // Checked again when it is sent: the unit may have gone offline, the
-      // mode may have changed, or a failed write may have put the other
-      // target back.
+      // mode may have changed, a failed write may have put the other target
+      // back, or the branch's channel may have been replaced or removed.
       if (deviceId != _device.id ||
           !_device.isOnline ||
+          _setpointIds(branch) != (channelId, setpointProp.id) ||
           !_branchActive(branch) ||
           !_keepsOrder(branch, clampedValue) ||
           _superseded(_unsentSetpoints[branch])) {
@@ -581,6 +586,18 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     _onDeviceChanged();
     WidgetsBinding.instance.scheduleFrame();
   }
+
+  /// [branch]'s channel and setpoint property on the device as it is now.
+  (String?, String?) _setpointIds(_Branch branch) => switch (branch) {
+    _Branch.heat => (
+      _device.heaterChannel?.id,
+      _device.heaterChannel?.temperatureProp.id,
+    ),
+    _Branch.cool => (
+      _device.coolerChannel?.id,
+      _device.coolerChannel?.temperatureProp.id,
+    ),
+  };
 
   /// The current mode drives [branch]: heat in Heat or Auto, cool in Cool
   /// or Auto.

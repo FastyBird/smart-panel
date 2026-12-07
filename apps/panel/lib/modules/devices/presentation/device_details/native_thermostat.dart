@@ -350,15 +350,60 @@ class _NativeThermostatDeviceDetailState
   double? _requested(String branch) =>
       _number(_map(_snapshot?['requested'])['${branch}Setpoint']);
 
-  /// The target the unit reports for [branch], on fresh data from an
-  /// available unit, put on the branch's grid.
-  double? _observedTarget(String branch, Map<String, dynamic> capabilities) {
+  /// A reading of the unit on fresh data from an available unit.
+  double? _reported(String key) {
     if (!_fresh) return null;
     final observed = _map(_snapshot?['observed']);
     if (observed['available'] != true) return null;
-    final value = _number(observed['${branch}Setpoint']);
 
-    return value == null ? null : _snap(capabilities[branch], value);
+    return _number(observed[key]);
+  }
+
+  /// The target the unit reports for [branch], only when it can be sent
+  /// unchanged: on the branch's grid and inside its bounds. An off-grid
+  /// report is never moved onto the grid behind the user's back.
+  double? _observedTarget(String branch, Map<String, dynamic> capabilities) {
+    final value = _reported('${branch}Setpoint');
+
+    return _validTarget(capabilities[branch], value) ? value : null;
+  }
+
+  /// Where the dial starts for [branch] when the panel holds no target for
+  /// it that it can send unchanged: the unit's report put on the grid, the
+  /// first step past the other target, the room temperature on the grid, or
+  /// the branch minimum. Nothing is sent until the dial is moved, and then
+  /// only the target it shows.
+  double? _startFor(String branch, Map<String, dynamic> capabilities) {
+    final bounds = capabilities[branch];
+    final heating = branch == 'heating';
+    final other = _heldTarget(heating ? 'cooling' : 'heating', capabilities);
+    bool ordered(double v) =>
+        other == null || (heating ? v < other : v > other);
+
+    final report = _reported('${branch}Setpoint');
+    final snappedReport = report == null ? null : _snap(bounds, report);
+    if (snappedReport != null && ordered(snappedReport)) return snappedReport;
+    if (other != null) {
+      final past = _past(branch, other, capabilities);
+      if (past != null) return past;
+    }
+    final start = _reported('temperature') ?? _number(_map(bounds)['minimum']);
+
+    return start == null ? null : _snap(bounds, start);
+  }
+
+  /// An Auto-only Home Assistant unit: every target edit is a range, also
+  /// while it is off.
+  bool _rangeOnly(Map<String, dynamic> capabilities) {
+    final modes = capabilities['modes'] as List? ?? const [];
+
+    return _snapshot?['provider'] == 'home-assistant' &&
+        capabilities['supportsCompound'] == true &&
+        capabilities['heating'] is Map &&
+        capabilities['cooling'] is Map &&
+        modes.contains('auto') &&
+        !modes.contains('heat') &&
+        !modes.contains('cool');
   }
 
   /// The target a range edit keeps for [branch]: the requested one, or,
@@ -453,9 +498,9 @@ class _NativeThermostatDeviceDetailState
   }
 
   /// The ordered range with [branch] at [target]. The other target keeps
-  /// its requested value, or moves to its first step past [target] when it
-  /// would cross, so an edit always gives a range the unit accepts (also
-  /// from crossed requested targets).
+  /// its held value, or moves to its first step past [target] when it would
+  /// cross or there is none, so an edit always gives a range the unit
+  /// accepts (also from crossed requested targets).
   Map<String, dynamic>? _rangeWith(
     String branch,
     double target,
@@ -464,7 +509,7 @@ class _NativeThermostatDeviceDetailState
     final heating = branch == 'heating';
     final otherBranch = heating ? 'cooling' : 'heating';
     var other = _heldTarget(otherBranch, capabilities);
-    if (other != null && (heating ? other <= target : other >= target)) {
+    if (other == null || (heating ? other <= target : other >= target)) {
       other = _past(otherBranch, target, capabilities);
     }
 
@@ -830,12 +875,16 @@ class _NativeThermostatDeviceDetailState
         reqHeat < reqCool;
     // In Auto with both branches, every edit is a range edit, also from
     // crossed targets shown on one thumb: it repairs the range and never
-    // leaves Auto for a heat- or cool-only command.
+    // leaves Auto for a heat- or cool-only command. An Auto-only unit takes
+    // ranges in every mode.
     final rangeEdits =
-        requestedMode == 'auto' &&
         heatRange &&
         coolRange &&
-        capabilities['supportsCompound'] == true;
+        ((requestedMode == 'auto' &&
+                capabilities['supportsCompound'] == true) ||
+            _rangeOnly(capabilities));
+    final heldHeat = rangeEdits ? _heldTarget('heating', capabilities) : null;
+    final heldCool = rangeEdits ? _heldTarget('cooling', capabilities) : null;
 
     // Crossed targets show the thumb that can put the range right one step
     // at a time: cooling, when no cooling target fits above the heating one
@@ -851,7 +900,16 @@ class _NativeThermostatDeviceDetailState
         _past('heating', reqCool, capabilities) != null;
     // In Auto with only a cooling target requested, the dial sets cooling.
     final coolOnly = rangeEdits && reqHeat == null && reqCool != null;
+    // A range target the panel cannot send unchanged (none, or reported off
+    // the grid) is set on the dial first, so a range edit never sends a
+    // target the dial does not show.
+    final unsetCool = rangeEdits && heldHeat != null && heldCool == null;
+    final unsetHeat = rangeEdits && heldCool != null && heldHeat == null;
     final branch = two
+        ? 'heating'
+        : unsetCool
+        ? 'cooling'
+        : unsetHeat
         ? 'heating'
         : repairOnCooling ||
               coolOnly ||
@@ -898,7 +956,9 @@ class _NativeThermostatDeviceDetailState
       maximum = 30;
     }
 
-    final requestedValue = branch == 'heating' ? reqHeat : reqCool;
+    final requestedValue = !rangeEdits
+        ? (branch == 'heating' ? reqHeat : reqCool)
+        : _heldTarget(branch, capabilities) ?? _startFor(branch, capabilities);
     final draft = branch == 'heating' ? _heatDraft : _coolDraft;
     final value = (draft ?? requestedValue ?? minimum)
         .clamp(minimum, maximum)
@@ -962,15 +1022,8 @@ class _NativeThermostatDeviceDetailState
         accentType: accent,
         isActive: !off,
         // Never step from a value the panel did not request; a range edit
-        // needs a target for the other branch too, requested or reported.
-        enabled:
-            enabled &&
-            validRange &&
-            qualified &&
-            requestedValue != null &&
-            (!rangeEdits ||
-                (_heldTarget('heating', capabilities) != null &&
-                    _heldTarget('cooling', capabilities) != null)),
+        // steps from the held target, or from where a missing one starts.
+        enabled: enabled && validRange && qualified && requestedValue != null,
         modeLabel: off ? l.thermostat_mode_off : _activityLabel(l, activity),
         displayFormat: DialDisplayFormat.temperature,
         temperatureUnitSymbol: '°C',

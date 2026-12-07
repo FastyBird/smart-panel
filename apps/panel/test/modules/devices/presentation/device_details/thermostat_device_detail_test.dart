@@ -83,6 +83,7 @@ ThermostatDeviceView _device({
   double coolMin = 10.0,
   double coolMax = 30.0,
   bool online = true,
+  String heaterTargetId = 'heater-target',
 }) => ThermostatDeviceView(
   id: id,
   type: 'thermostat',
@@ -140,7 +141,7 @@ ThermostatDeviceView _device({
             valueState: PropertyValueState(value: BooleanValueType(heaterOn)),
           ),
           _temperature(
-            'heater-target',
+            heaterTargetId,
             'heater',
             heatTarget,
             minimum: heatMin,
@@ -664,6 +665,47 @@ void main() {
       listener();
     }
     tester.binding.scheduleFrame();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tester.pump();
+    expect(writes, [('heater-target', 22.0)]);
+    expect(dial(tester).secondValue, 27.0);
+    await settleCommands(tester);
+  });
+
+  testWidgets('a waiting edit is dropped when its target is replaced', (
+    tester,
+  ) async {
+    await mount(tester, _device());
+    dial(tester).onChanged!(22.0);
+    await tester.pump();
+    // The heater's setpoint property is replaced inside the debounce.
+    current = _device(heaterTargetId: 'heater-target-2');
+    for (final listener in listeners.toList()) {
+      listener();
+    }
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(writes, isEmpty);
+    final controlState = locator<DeviceControlStateService>();
+    expect(controlState.isLocked(_id, 'heater', 'heater-target'), isFalse);
+    await settleCommands(tester);
+  });
+
+  testWidgets('an update due before an edit starts is taken in after it', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      _device(coolerOn: true, heatTarget: 20, coolTarget: 24),
+    );
+    // The update comes in and waits for the next frame ...
+    current = _device(coolerOn: true, heatTarget: 20, coolTarget: 27);
+    for (final listener in listeners.toList()) {
+      listener();
+    }
+    // ... and an edit starts before that frame.
+    dial(tester).onChanged!(22.0);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
