@@ -260,7 +260,9 @@ design rule refers to 768, 992 or 1200.
   - *Focus ring.* Every control shows the same ring on keyboard focus: `--fb-focus-ring-width` (2 px) solid
     `--fb-focus-ring-color` (the primary token), offset `--fb-focus-ring-offset` (1 px). Element Plus draws it on
     buttons, links and switches; `base.scss` adds it to checkboxes, radios, inputs, textareas and selects. Text
-    fields show it after a click as well, as browsers treat them. Custom controls use the same tokens on
+    fields show it after a click as well, as browsers treat them. Text fields and selects draw it inside their own
+    box, over the border (offset minus the width), because a full-width field sits flush with a scrolling container
+    that would cut a ring drawn outside. Custom controls use the same tokens on
     `:focus-visible`, never `outline: none` without a replacement.
   - *Drawers and dialogs.* Opening one moves the focus inside, Tab stays inside, Escape closes it and the focus goes
     back to the control that opened it. `el-drawer` and `el-dialog` trap and restore the focus;
