@@ -42,6 +42,15 @@ describe('ApplicationLogs', () => {
 		expect(wrapper.text()).toContain('Broken');
 	});
 
+	it('leaves the Tab stop of the list to the scroll region watcher, so a short list gets none', () => {
+		const wrapper = render({ systemLogs: [line(SystemModuleLogEntryType.info, 'Note')] });
+		const list = wrapper.find('[data-test-id="application-logs-list"]');
+
+		expect(list.attributes('tabindex')).toBeUndefined();
+		expect(list.attributes('data-scroll-region')).toBeDefined();
+		expect(list.attributes('aria-label')).toBe('statsModule.headings.logs');
+	});
+
 	it('says when there are no lines, and offers to reset an active filter', async () => {
 		expect(render().get('[data-kind="empty"]').text()).toContain('statsModule.texts.noLogs');
 

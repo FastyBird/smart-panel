@@ -93,6 +93,11 @@
 			"resetFilters": "Reset filters",
 			"enable": "Enable {name}"
 		},
+		"a11y": {
+			"skipToContent": "Skip to main content",
+			"scrollableTable": "Scrollable table",
+			"scrollableRegion": "Scrollable content"
+		},
 		"testConnection": {
 			"button": "Test connection",
 			"running": "Testing…",

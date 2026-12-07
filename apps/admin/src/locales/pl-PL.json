@@ -93,6 +93,11 @@
 			"resetFilters": "Resetuj filtry",
 			"enable": "Włącz {name}"
 		},
+		"a11y": {
+			"skipToContent": "Przejdź do treści głównej",
+			"scrollableTable": "Przewijana tabela",
+			"scrollableRegion": "Przewijana zawartość"
+		},
 		"testConnection": {
 			"button": "Testuj połączenie",
 			"running": "Testowanie…",

@@ -250,6 +250,11 @@ body {
 	--fb-sidebar-active-bg: #2b2c31;
 	--fb-sidebar-active-text: #ffffff;
 
+	// Keyboard focus: one ring for every control (spec section 6). The colour is the primary token, not a new one
+	--fb-focus-ring-color: var(--el-color-primary);
+	--fb-focus-ring-width: 2px;
+	--fb-focus-ring-offset: 1px;
+
 	// Shape and elevation
 	--fb-radius-card: 8px;
 	--fb-radius-dialog: 12px;
@@ -357,4 +362,24 @@ $fb-interaction-types: primary, success, warning, danger, info;
 	.hover-reveal {
 		opacity: 1;
 	}
+}
+
+// Keyboard focus ring (spec section 6). Element Plus buttons, links and switches draw it already; checkboxes, radios,
+// inputs and selects only change a border colour, or draw nothing inside a table. Text fields match :focus-visible
+// on every focus, as browsers treat them, so they show the ring after a click too.
+.el-checkbox__input .el-checkbox__original:focus-visible + .el-checkbox__inner,
+.el-radio__input .el-radio__original:focus-visible + .el-radio__inner,
+.el-input__wrapper:has(.el-input__inner:focus-visible),
+.el-textarea__inner:focus-visible,
+.el-select__wrapper:has(.el-select__input:focus-visible),
+.el-select__wrapper:focus-visible {
+	outline: var(--fb-focus-ring-width) solid var(--fb-focus-ring-color);
+	outline-offset: var(--fb-focus-ring-offset);
+}
+
+// A scrolling region in the Tab order (main, wide tables, log lists) shows the ring inside its own edge
+[data-fb-scroll-focus]:focus-visible,
+[role='region'][tabindex='0']:focus-visible {
+	outline: var(--fb-focus-ring-width) solid var(--fb-focus-ring-color);
+	outline-offset: calc(-1 * var(--fb-focus-ring-width));
 }
