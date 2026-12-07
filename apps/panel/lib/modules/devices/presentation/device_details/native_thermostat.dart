@@ -64,6 +64,9 @@ class _NativeThermostatDeviceDetailState
 
   /// The unit state the held target was chosen in: [_startKey] then.
   String? _chosenFor;
+
+  /// The request state of the last snapshot taken: [_requestKey] then.
+  String? _seenRequest;
   Timer? _poll;
   Timer? _clock;
   SocketService? _socket;
@@ -125,17 +128,32 @@ class _NativeThermostatDeviceDetailState
     _chosenHeat = null;
     _chosenCool = null;
     _chosenFor = null;
+    _seenRequest = null;
   }
 
-  /// What a held range target was chosen against: the request revision,
-  /// the requested state, the capabilities and the provider. Readings left
-  /// out, so a poll with a new room temperature keeps it.
-  String _startKey() => jsonEncode([
+  /// The request state a dial edit is made against: the request revision,
+  /// the provider, the requested state and the capabilities.
+  String _requestKey() => jsonEncode([
     _snapshot?['revision'],
     _snapshot?['provider'],
     _snapshot?['requested'],
     _snapshot?['capabilities'],
   ]);
+
+  /// What a held range target was chosen against: the request state and
+  /// the targets the unit reports, which decide whether the range is still
+  /// being started. The room temperature is left out, so a poll with a new
+  /// one keeps it.
+  String _startKey() {
+    final observed = _map(_snapshot?['observed']);
+
+    return jsonEncode([
+      _requestKey(),
+      observed['available'],
+      observed['heatingSetpoint'],
+      observed['coolingSetpoint'],
+    ]);
+  }
 
   /// Drops a held range target once the unit state it was chosen in is
   /// gone (a new request, mode, target or capabilities), so a range is
@@ -148,6 +166,17 @@ class _NativeThermostatDeviceDetailState
     _chosenCool = null;
     _chosenFor = null;
     _dialReset++;
+  }
+
+  /// A read whose request state is not the one before it (another
+  /// revision, mode, target or capabilities, set elsewhere) puts the dial
+  /// back: an edit still being dragged or waiting on the button debounce
+  /// was made against the old state and is dropped, never sent with the
+  /// new revision. Called with each read snapshot, inside its setState.
+  void _fenceStaleEdit() {
+    final key = _requestKey();
+    if (_seenRequest != null && _seenRequest != key) _dialReset++;
+    _seenRequest = key;
   }
 
   @override
@@ -230,6 +259,7 @@ class _NativeThermostatDeviceDetailState
       setState(() {
         _snapshot = snapshot;
         _dropStaleChoice();
+        _fenceStaleEdit();
         _knownNative = true;
         _failed = false;
         _uncertain = false;
@@ -310,6 +340,8 @@ class _NativeThermostatDeviceDetailState
       setState(() {
         _snapshot = snapshot;
         _dropStaleChoice();
+        // The panel's own request: the answer is the new request state.
+        _seenRequest = _requestKey();
         _age = Duration.zero;
         _receivedAt = _stopwatch.elapsed;
         _failed = false;

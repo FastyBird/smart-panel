@@ -880,6 +880,59 @@ void main() {
     return data;
   }
 
+  /// Plus in Heat just before a poll whose answer is [polled]; the
+  /// button debounce runs out after the poll is in.
+  Future<List<Map>> raiseAcrossPoll(
+    WidgetTester tester,
+    Map<String, dynamic> Function() polled,
+  ) async {
+    await size(tester);
+    final writes = <Map>[];
+    var state = snapshot('one', mode: 'heat');
+    serve((options) {
+      if (options.method == 'POST') writes.add(options.data as Map);
+      return state;
+    });
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    await tester.pump(const Duration(milliseconds: 4700));
+    await tester.tap(plus);
+    await tester.pump(const Duration(milliseconds: 100));
+    state = polled();
+    await tester.pump(const Duration(milliseconds: 300));
+    await settle(tester);
+    await tester.pump(const Duration(milliseconds: 600));
+    await settle(tester);
+    return writes;
+  }
+
+  testWidgets('a waiting edit is dropped when the request changes elsewhere', (
+    tester,
+  ) async {
+    // Another revision with only the cooling target changed: the heating
+    // target shown stays, but the edit was made against the old request.
+    final writes = await raiseAcrossPoll(
+      tester,
+      () => snapshot('one', mode: 'heat', cooling: 26)..['revision'] = 8,
+    );
+    expect(writes, isEmpty);
+    expect(dialOf(tester).value, 20.0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a waiting edit is sent over a poll with the same request', (
+    tester,
+  ) async {
+    final writes = await raiseAcrossPoll(
+      tester,
+      () => snapshot('one', mode: 'heat'),
+    );
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('heating_setpoint', 20.5));
+    expect(writes.single, containsPair('expected_revision', 7));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a held start target is dropped when the mode changes', (
     tester,
   ) async {
@@ -945,6 +998,37 @@ void main() {
     expect(writes, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'a held start target is dropped when a reported one comes and goes',
+    (tester) async {
+      await size(tester);
+      final writes = <Map>[];
+      var state = emptyAuto();
+      serve((options) {
+        if (options.method == 'POST') writes.add(options.data as Map);
+        return state;
+      });
+      await tester.pumpWidget(detail('one'));
+      await settle(tester);
+      dialOf(tester).onChanged!(18.0);
+      await settle(tester);
+      // The unit reports a heating target, then drops it again.
+      state = emptyAuto();
+      (state['observed'] as Map)['heatingSetpoint'] = 20.0;
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+      state = emptyAuto();
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+      expect(find.text(startNote), findsOneWidget);
+      expect(dialOf(tester).value, 19.0);
+      dialOf(tester).onSecondChanged!(23.0);
+      await settle(tester);
+      expect(writes, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('a held start target stays over a new room temperature', (
     tester,
