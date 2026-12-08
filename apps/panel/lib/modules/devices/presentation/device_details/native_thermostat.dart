@@ -65,6 +65,9 @@ class _NativeThermostatDeviceDetailState
   /// The unit state the held target was chosen in: [_startKey] then.
   String? _chosenFor;
 
+  /// The data was fresh at the last clock tick.
+  bool _seenFresh = false;
+
   /// The state the dial's edits were made against: [_editKey] of the last
   /// snapshot taken.
   String? _seenRequest;
@@ -108,7 +111,12 @@ class _NativeThermostatDeviceDetailState
     });
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && !_guarded) {
-        setState(() => _age += const Duration(seconds: 1));
+        setState(() {
+          _age += const Duration(seconds: 1);
+          // Also data that went stale while the timers did not run.
+          if (_seenFresh && !_fresh) _dropUnknown();
+          _seenFresh = _fresh;
+        });
       }
     });
   }
@@ -163,6 +171,18 @@ class _NativeThermostatDeviceDetailState
   void _dropStaleChoice() {
     if (_chosenHeat == null && _chosenCool == null) return;
     if (_snapshot == null || _chosenFor == _startKey()) return;
+    _chosenHeat = null;
+    _chosenCool = null;
+    _chosenFor = null;
+    _dialReset++;
+  }
+
+  /// The unit state became unknown (a failed read, or data that is no
+  /// longer fresh): a held range target and an edit still dragged or
+  /// waiting on the button debounce were made before it and are dropped,
+  /// so nothing is sent across a time the panel did not know the unit.
+  /// Called inside a setState.
+  void _dropUnknown() {
     _chosenHeat = null;
     _chosenCool = null;
     _chosenFor = null;
@@ -286,6 +306,7 @@ class _NativeThermostatDeviceDetailState
       if (!mounted || scope != _scope || generation != _readGeneration) return;
       setState(() {
         _snapshot = null;
+        _dropUnknown();
         if (!_knownNative &&
             error is DioException &&
             error.response?.statusCode == 404) {

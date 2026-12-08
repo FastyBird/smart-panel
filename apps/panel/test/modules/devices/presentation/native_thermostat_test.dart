@@ -1224,6 +1224,85 @@ void main() {
     },
   );
 
+  /// An empty Auto range whose reads can fail ([failing]) or never answer
+  /// ([hanging]); writes are recorded.
+  ({List<Map> writes, void Function(String) set}) unreliable() {
+    final writes = <Map>[];
+    var how = 'ok';
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (options.method == 'POST') writes.add(options.data as Map);
+          if (options.method == 'GET' && how == 'failing') {
+            handler.reject(
+              DioException(
+                requestOptions: options,
+                type: DioExceptionType.connectionError,
+              ),
+            );
+            return;
+          }
+          if (options.method == 'GET' && how == 'hanging') return;
+          handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: {'data': emptyAuto()},
+            ),
+          );
+        },
+      ),
+    );
+    return (writes: writes, set: (value) => how = value);
+  }
+
+  testWidgets('a held start target is dropped when a read fails', (
+    tester,
+  ) async {
+    await size(tester);
+    final server = unreliable();
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    dialOf(tester).onChanged!(18.0);
+    await settle(tester);
+    expect(dialOf(tester).value, 18.0);
+    server.set('failing');
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    // The same state read again: the choice made before the gap is gone.
+    server.set('ok');
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    expect(find.text(startNote), findsOneWidget);
+    expect(dialOf(tester).value, 19.0);
+    dialOf(tester).onSecondChanged!(23.0);
+    await settle(tester);
+    expect(server.writes, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a held start target is dropped when the data goes stale', (
+    tester,
+  ) async {
+    await size(tester);
+    final server = unreliable();
+    await tester.pumpWidget(detail('one'));
+    await settle(tester);
+    dialOf(tester).onChanged!(18.0);
+    await settle(tester);
+    server.set('hanging');
+    await tester.pump(const Duration(seconds: 15));
+    await settle(tester);
+    server.set('ok');
+    await tester.pump(const Duration(seconds: 5));
+    await settle(tester);
+    expect(dialOf(tester).value, 19.0);
+    dialOf(tester).onSecondChanged!(23.0);
+    await settle(tester);
+    expect(server.writes, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a held start target stays over a new room temperature', (
     tester,
   ) async {
