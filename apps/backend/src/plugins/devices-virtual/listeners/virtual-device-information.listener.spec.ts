@@ -651,11 +651,13 @@ describe('VirtualDeviceInformationListener', () => {
 	describe('startup backfill', () => {
 		it('ensures the device information of every existing virtual device, without recomputing status', async () => {
 			const recompute = jest.fn().mockResolvedValue(undefined);
+			const devices = [
+				{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE, category: DeviceCategory.LIGHTING },
+				{ id: 'device-b', type: DEVICES_VIRTUAL_TYPE, category: DeviceCategory.SENSOR },
+			];
 			const devicesService = {
-				findAll: jest.fn().mockResolvedValue([
-					{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE, category: DeviceCategory.LIGHTING },
-					{ id: 'device-b', type: DEVICES_VIRTUAL_TYPE, category: DeviceCategory.SENSOR },
-				]),
+				findAll: jest.fn().mockResolvedValue(devices),
+				findOne: jest.fn((id: string) => Promise.resolve(devices.find((device) => device.id === id) ?? null)),
 			};
 
 			listener = new VirtualDeviceInformationListener(
@@ -691,6 +693,7 @@ describe('VirtualDeviceInformationListener', () => {
 		it('creates the properties of a device that is missing them', async () => {
 			const devicesService = {
 				findAll: jest.fn().mockResolvedValue([{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE }]),
+				findOne: jest.fn().mockResolvedValue({ id: 'device-a', type: DEVICES_VIRTUAL_TYPE }),
 			};
 
 			listener = new VirtualDeviceInformationListener(
@@ -711,11 +714,13 @@ describe('VirtualDeviceInformationListener', () => {
 		});
 
 		it('keeps going past a device that fails, and never rejects', async () => {
+			const devices = [
+				{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE },
+				{ id: 'device-b', type: DEVICES_VIRTUAL_TYPE },
+			];
 			const devicesService = {
-				findAll: jest.fn().mockResolvedValue([
-					{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE },
-					{ id: 'device-b', type: DEVICES_VIRTUAL_TYPE },
-				]),
+				findAll: jest.fn().mockResolvedValue(devices),
+				findOne: jest.fn((id: string) => Promise.resolve(devices.find((device) => device.id === id) ?? null)),
 			};
 
 			listener = new VirtualDeviceInformationListener(
@@ -734,6 +739,98 @@ describe('VirtualDeviceInformationListener', () => {
 			expect(channelsPropertiesService.create).toHaveBeenCalledWith(
 				'info-channel',
 				expect.objectContaining({ category: PropertyCategory.SERIAL_NUMBER, value: 'device-b' }),
+			);
+		});
+
+		it('derives the values from the device as it is when its turn comes, not from the startup snapshot', async () => {
+			const devicesService = {
+				findAll: jest
+					.fn()
+					.mockResolvedValue([{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE, category: DeviceCategory.LIGHTING }]),
+				findOne: jest.fn().mockResolvedValue({
+					id: 'device-a',
+					type: DEVICES_VIRTUAL_TYPE,
+					category: DeviceCategory.SENSOR,
+					mode: VirtualDeviceMode.SENSOR_AGGREGATE,
+				}),
+			};
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+			channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+				Promise.resolve({ id: `${category}-id`, type: DEVICES_VIRTUAL_TYPE, category }),
+			);
+
+			await listener.onApplicationBootstrap();
+
+			expect(devicesService.findOne).toHaveBeenCalledWith('device-a', DEVICES_VIRTUAL_TYPE);
+			expect(channelsPropertiesService.update).toHaveBeenCalledWith('model-id', {
+				type: DEVICES_VIRTUAL_TYPE,
+				value: 'Virtual Sensor Aggregate',
+			});
+			expect(channelsPropertiesService.update).not.toHaveBeenCalledWith('model-id', {
+				type: DEVICES_VIRTUAL_TYPE,
+				value: 'Virtual Light',
+			});
+		});
+
+		it('writes nothing for a device deleted before its turn came, and still backfills the rest', async () => {
+			const devicesService = {
+				findAll: jest.fn().mockResolvedValue([
+					{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE },
+					{ id: 'device-b', type: DEVICES_VIRTUAL_TYPE },
+				]),
+				findOne: jest.fn((id: string) =>
+					Promise.resolve(id === 'device-a' ? null : { id, type: DEVICES_VIRTUAL_TYPE }),
+				),
+			};
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+
+			await listener.onApplicationBootstrap();
+
+			expect(channelsService.findOneBy).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), 'device-a');
+			expect(channelsPropertiesService.create).toHaveBeenCalledTimes(3);
+			expect(channelsPropertiesService.create).not.toHaveBeenCalledWith(
+				expect.anything(),
+				expect.objectContaining({ value: 'device-a' }),
+			);
+			expect(channelsPropertiesService.create).toHaveBeenCalledWith(
+				'info-channel',
+				expect.objectContaining({ category: PropertyCategory.SERIAL_NUMBER, value: 'device-b' }),
+			);
+		});
+
+		it('falls back to the startup snapshot when the device cannot be reloaded', async () => {
+			const devicesService = {
+				findAll: jest.fn().mockResolvedValue([{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE }]),
+				findOne: jest.fn().mockRejectedValue(new Error('boom')),
+			};
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+
+			await expect(listener.onApplicationBootstrap()).resolves.toBeUndefined();
+
+			expect(channelsPropertiesService.create).toHaveBeenCalledWith(
+				'info-channel',
+				expect.objectContaining({ category: PropertyCategory.SERIAL_NUMBER, value: 'device-a' }),
 			);
 		});
 

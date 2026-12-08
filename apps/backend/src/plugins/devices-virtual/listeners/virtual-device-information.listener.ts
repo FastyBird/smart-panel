@@ -239,13 +239,28 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 		}
 	}
 
-	/** Ensures one virtual device's information channel and its three owned properties, with values. */
+	/**
+	 * Ensures one virtual device's information channel and its three owned properties, with values.
+	 *
+	 * The device passed in is a snapshot from the bootstrap's findAll(), and the devices are queued one
+	 * at a time, so an update that lands before this device's turn would otherwise be overwritten with
+	 * the older snapshot. Like handleDeviceUpdated(), it re-reads the device once its turn comes and
+	 * skips a device deleted meanwhile.
+	 */
 	async backfillDeviceInformation(device: DeviceEntity): Promise<void> {
 		if (device.type !== DEVICES_VIRTUAL_TYPE) {
 			return;
 		}
 
-		await this.serializeForDevice(device.id, () => this.reassertDeviceInformation(device, false));
+		await this.serializeForDevice(device.id, async () => {
+			const current = await this.currentDevice(device);
+
+			if (!current) {
+				return;
+			}
+
+			await this.reassertDeviceInformation(current, false);
+		});
 	}
 
 	/**
@@ -282,7 +297,7 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 
 	/**
 	 * The device as it is now, for a reassertion that waited its turn in serializeForDevice(). Null when
-	 * the device was deleted meanwhile. Falls back to the event's snapshot when the device cannot be
+	 * the device was deleted meanwhile. Falls back to the event's (or bootstrap's) snapshot when the device cannot be
 	 * loaded, which is no worse than not re-reading at all.
 	 */
 	private async currentDevice(snapshot: DeviceEntity): Promise<DeviceEntity | null> {
