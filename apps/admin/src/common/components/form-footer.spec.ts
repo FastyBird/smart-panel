@@ -40,7 +40,32 @@ describe('FormFooter.vue', () => {
 		const buttons = render({ dirty: true }).findAll('button');
 
 		expect(buttons.at(-1)?.attributes('data-test-id')).toBe('form-footer-save');
-		expect(buttons.filter((node) => node.classes().includes('el-button--primary'))).toHaveLength(1);
+		expect(buttons.filter((node) => node.classes().includes('el-button--primary') && !node.classes().includes('is-text'))).toHaveLength(1);
+	});
+
+	it('pads the bar 20 px and makes Discard a text button', () => {
+		const wrapper = render({ dirty: true });
+
+		expect(wrapper.classes()).toContain('px-5');
+		expect(button(wrapper, 'discard').classes()).toContain('is-text');
+		expect(button(render(), 'close').classes()).not.toContain('is-text');
+	});
+
+	it('shows "Unsaved changes" on the left while dirty', () => {
+		const status = render({ dirty: true }).find('[data-test-id="form-footer-status"]');
+
+		expect(status.text()).toBe('Unsaved changes');
+		expect(status.classes()).toContain('text-warning');
+	});
+
+	it('shows no status while clean unless asked to confirm the saved state', () => {
+		expect(render().find('[data-test-id="form-footer-status"]').exists()).toBe(false);
+
+		const saved = render({ showSaved: true }).find('[data-test-id="form-footer-status"]');
+
+		expect(saved.text()).toBe('All changes saved');
+		expect(saved.classes()).not.toContain('text-warning');
+		expect(render({ dirty: true, showSaved: true }).find('[data-test-id="form-footer-status"]').text()).toBe('Unsaved changes');
 	});
 
 	it('emits save, discard and close', async () => {

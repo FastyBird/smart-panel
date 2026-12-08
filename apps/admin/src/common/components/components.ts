@@ -13,6 +13,7 @@ export { default as FormFooter } from './form-footer.vue';
 export { default as IconPicker } from './icon-picker.vue';
 export { default as IconWithChild } from './icon-with-child.vue';
 export { default as KvGrid } from './kv-grid.vue';
+export { default as KvGridRow } from './kv-grid-row.vue';
 export { default as LanguageSwitcher } from './language-switcher.vue';
 export { default as ListFilterBar } from './list-filter-bar.vue';
 export { default as MarkdownRenderer } from './markdown-renderer.vue';

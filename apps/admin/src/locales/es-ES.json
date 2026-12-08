@@ -44,7 +44,9 @@
 		"formFooter": {
 			"save": "Guardar",
 			"discard": "Descartar",
-			"close": "Cerrar"
+			"close": "Cerrar",
+			"unsaved": "Cambios sin guardar",
+			"saved": "Todos los cambios guardados"
 		},
 		"secretInput": {
 			"saved": "Guardado",
@@ -142,6 +144,7 @@
 		},
 		"navigation": {
 			"label": "Principal",
+			"unread": "{count} sin leer",
 			"groups": {
 				"home": "Inicio",
 				"wallDisplays": "Pantallas de pared",

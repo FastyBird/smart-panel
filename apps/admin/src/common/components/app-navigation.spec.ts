@@ -1,7 +1,8 @@
+import { ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { createRouter, createWebHistory } from 'vue-router';
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises, mount } from '@vue/test-utils';
 
@@ -20,6 +21,11 @@ vi.mock('../composables/useMenu', async () => {
 			mainMenuItems: {
 				overview: { name: 'overview', meta: { title: 'Overview', icon: 'mdi:monitor-dashboard' }, children: {} },
 				devices: { name: 'devices', meta: { title: 'Devices', icon: 'mdi:devices', menuGroup: 'home' }, children: {} },
+				notifications: {
+					name: 'notifications_module-notifications',
+					meta: { title: 'Notifications', icon: 'mdi:bell-outline', menuGroup: 'system' },
+					children: {},
+				},
 				flagged: {
 					name: 'flagged',
 					meta: { title: 'Flagged', icon: 'mdi:flag', menuGroup: 'integrations', module: 'mcp-module', moduleFlag: 'oauthEnabled' },
@@ -48,6 +54,12 @@ vi.mock('../../modules/config/composables/useConfigModules', () => ({
 	})),
 }));
 
+const unreadCount = ref(0);
+
+vi.mock('../../modules/notifications/composables/useNotifications', () => ({
+	useNotifications: vi.fn(() => ({ unreadCount })),
+}));
+
 vi.mock('../services/account-manager', () => ({
 	injectAccountManager: vi.fn().mockReturnValue({
 		signOut: vi.fn(),
@@ -61,6 +73,7 @@ const render = async (props: AppNavigationProps = {}, path = '/devices') => {
 		routes: [
 			{ path: '/', name: 'overview', component: {} },
 			{ path: '/devices', name: 'devices', component: {} },
+			{ path: '/notifications', name: 'notifications_module-notifications', component: {} },
 			{ path: '/sign-in', name: 'sign-in', component: {} },
 			{
 				path: '/settings',
@@ -89,6 +102,10 @@ const render = async (props: AppNavigationProps = {}, path = '/devices') => {
 const item = (wrapper: Awaited<ReturnType<typeof render>>['wrapper'], name: string) => wrapper.find(`[data-test-id="navigation-item-${name}"]`);
 
 describe('AppNavigation', () => {
+	beforeEach(() => {
+		unreadCount.value = 0;
+	});
+
 	it('renders the sidebar sections in order, with ungrouped items first', async () => {
 		const { wrapper } = await render();
 
@@ -96,7 +113,7 @@ describe('AppNavigation', () => {
 
 		const order = wrapper.findAll('a').map((node) => node.text());
 
-		expect(order).toEqual(['Overview', 'Devices', 'Configuration', 'Modules', 'Plugins']);
+		expect(order).toEqual(['Overview', 'Devices', 'Notifications', 'Configuration', 'Modules', 'Plugins']);
 	});
 
 	it('hides a menu item whose module flag is off, and its empty section', async () => {
@@ -155,5 +172,42 @@ describe('AppNavigation', () => {
 		await phone.find('[data-test-id="navigation-sign-out"]').trigger('click');
 
 		expect(injectAccountManager()?.signOut).toHaveBeenCalled();
+	});
+
+	it('shows no unread badge while every notification is read', async () => {
+		const { wrapper } = await render();
+
+		expect(wrapper.find('[data-test-id="navigation-badge"]').exists()).toBe(false);
+		expect(item(wrapper, 'notifications_module-notifications').attributes('aria-label')).toBeUndefined();
+	});
+
+	it('shows the unread count on the Notifications item', async () => {
+		unreadCount.value = 3;
+
+		const { wrapper } = await render();
+
+		const badge = item(wrapper, 'notifications_module-notifications').find('[data-test-id="navigation-badge"]');
+
+		expect(badge.text()).toBe('3');
+		expect(item(wrapper, 'notifications_module-notifications').attributes('aria-label')).toBe('Notifications, 3 unread');
+		expect(item(wrapper, 'devices').find('[data-test-id="navigation-badge"]').exists()).toBe(false);
+	});
+
+	it('caps the unread count at 99+', async () => {
+		unreadCount.value = 120;
+
+		const { wrapper } = await render();
+
+		expect(wrapper.find('[data-test-id="navigation-badge"]').text()).toBe('99+');
+	});
+
+	it('shows an unread dot instead of the count in the rail', async () => {
+		unreadCount.value = 3;
+
+		const { wrapper } = await render({ collapsed: true });
+
+		expect(wrapper.find('[data-test-id="navigation-badge"]').exists()).toBe(false);
+		expect(item(wrapper, 'notifications_module-notifications').find('[data-test-id="navigation-badge-dot"]').exists()).toBe(true);
+		expect(item(wrapper, 'notifications_module-notifications').attributes('aria-label')).toBe('Notifications, 3 unread');
 	});
 });
