@@ -121,6 +121,16 @@
 		@choose="onWizardChoose"
 	/>
 
+	<!-- A plugin's own delete dialog, for devices that need a preparation step before they can be deleted -->
+	<component
+		:is="removeDialog.component"
+		v-if="removeDialog"
+		:key="removeDialog.device.id"
+		:device="removeDialog.device"
+		@removed="removeDialog = null"
+		@close="removeDialog = null"
+	/>
+
 	<router-view
 		v-if="isWizardRoute || (!isDevicesListRoute && !inDrawer)"
 		:key="props.id"
@@ -131,7 +141,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, onMounted, ref, watch } from 'vue';
+import { type Component as VueComponent, computed, onBeforeMount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationRaw, type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
@@ -184,7 +194,7 @@ const {
 } = useDevicesDataSource();
 const deviceActions = useDevicesActions();
 const { fetchValidation } = useDevicesValidation();
-const { wizardOptions } = useDevicesPlugins();
+const { wizardOptions, getElement } = useDevicesPlugins();
 const enabledWizardOptions = computed(() => wizardOptions.value.filter((item) => !item.disabled));
 
 const mounted = ref<boolean>(false);
@@ -336,7 +346,18 @@ const onDeviceEdit = async (id: IDevice['id']): Promise<void> => {
 	}
 };
 
+const removeDialog = shallowRef<{ component: VueComponent; device: IDevice } | null>(null);
+
 const onDeviceRemove = (id: IDevice['id']): void => {
+	const device = devices.value.find((item) => item.id === id);
+	const dialog = device ? getElement(device.type)?.components?.deviceRemoveDialog : undefined;
+
+	if (device && dialog && (!dialog.applies || dialog.applies(device))) {
+		removeDialog.value = { component: dialog.component, device };
+
+		return;
+	}
+
 	deviceActions.remove(id);
 };
 

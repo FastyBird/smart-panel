@@ -18,6 +18,9 @@ const mocks = vi.hoisted(() => ({
 	fetchValidation: vi.fn(),
 	flashError: vi.fn(),
 	wizardOptions: [] as { value: string; label: string; description: string; disabled: boolean }[],
+	removeDevice: vi.fn(),
+	devices: [] as { id: string; type: string; name: string; category: string }[],
+	getElement: vi.fn((): unknown => undefined),
 	isLGDevice: false,
 	// Read once per `useBreakpoints()` call, like `isLGDevice` above: set it before `mountView()`.
 	isMDDevice: true,
@@ -129,7 +132,7 @@ vi.mock('../components/components', async () => {
 vi.mock('../composables/composables', () => ({
 	useDiscardGuard: () => ({ confirmDiscard: mocks.confirmDiscard }),
 	useDevicesActions: () => ({
-		remove: vi.fn(),
+		remove: mocks.removeDevice,
 		bulkRemove: vi.fn(),
 		bulkEnable: vi.fn(),
 		bulkDisable: vi.fn(),
@@ -139,7 +142,7 @@ vi.mock('../composables/composables', () => ({
 
 		return {
 			fetchDevices: mocks.fetchDevices,
-			devices: ref([]),
+			devices: ref(mocks.devices),
 			devicesPaginated: ref([]),
 			totalRows: ref(0),
 			filters: ref({ types: [] }),
@@ -155,6 +158,7 @@ vi.mock('../composables/composables', () => ({
 	},
 	useDevicesPlugins: () => ({
 		wizardOptions: computed(() => mocks.wizardOptions),
+		getElement: mocks.getElement,
 	}),
 	useDevicesValidation: () => ({
 		fetchValidation: mocks.fetchValidation,
@@ -217,6 +221,8 @@ describe('ViewDevices', () => {
 		mocks.fetchDevices.mockResolvedValue(undefined);
 		mocks.fetchValidation.mockResolvedValue(undefined);
 		mocks.wizardOptions = [];
+		mocks.devices = [];
+		mocks.getElement.mockReturnValue(undefined);
 		mocks.isLGDevice = false;
 		mocks.isMDDevice = true;
 		mocks.route = {
@@ -471,6 +477,67 @@ describe('ViewDevices', () => {
 
 			expect(mocks.confirmDiscard).not.toHaveBeenCalled();
 			expect(mocks.routerReplace).toHaveBeenCalled();
+		});
+	});
+	describe('device removal', () => {
+		const thermostat = { id: 'thermostat-id', type: 'virtual', name: 'Living room', category: 'thermostat' };
+
+		const RemoveDialog = defineComponent({
+			name: 'PluginRemoveDialog',
+			props: { device: { type: Object, required: true } },
+			emits: ['removed', 'close'],
+			template: '<div data-test-id="plugin-remove-dialog">{{ device.name }}</div>',
+		});
+
+		it('uses the generic confirmation when the plugin has no delete dialog', async () => {
+			mocks.devices = [thermostat];
+
+			const wrapper = mountView();
+			const vm = wrapper.vm as unknown as { onDeviceRemove: (id: string) => void };
+
+			vm.onDeviceRemove('thermostat-id');
+			await flushPromises();
+
+			expect(mocks.removeDevice).toHaveBeenCalledWith('thermostat-id');
+			expect(wrapper.find('[data-test-id="plugin-remove-dialog"]').exists()).toBe(false);
+		});
+
+		it("opens the plugin's delete dialog instead, and closes it once the device is removed", async () => {
+			mocks.devices = [thermostat];
+			mocks.getElement.mockReturnValue({
+				components: { deviceRemoveDialog: { component: RemoveDialog, applies: (device: { category: string }) => device.category === 'thermostat' } },
+			});
+
+			const wrapper = mountView();
+			const vm = wrapper.vm as unknown as { onDeviceRemove: (id: string) => void };
+
+			vm.onDeviceRemove('thermostat-id');
+			await flushPromises();
+
+			expect(mocks.getElement).toHaveBeenCalledWith('virtual');
+			expect(mocks.removeDevice).not.toHaveBeenCalled();
+			expect(wrapper.find('[data-test-id="plugin-remove-dialog"]').text()).toBe('Living room');
+
+			wrapper.findComponent({ name: 'PluginRemoveDialog' }).vm.$emit('removed');
+			await flushPromises();
+
+			expect(wrapper.find('[data-test-id="plugin-remove-dialog"]').exists()).toBe(false);
+		});
+
+		it("keeps the generic confirmation for devices the plugin's dialog does not apply to", async () => {
+			mocks.devices = [{ ...thermostat, category: 'lighting' }];
+			mocks.getElement.mockReturnValue({
+				components: { deviceRemoveDialog: { component: RemoveDialog, applies: (device: { category: string }) => device.category === 'thermostat' } },
+			});
+
+			const wrapper = mountView();
+			const vm = wrapper.vm as unknown as { onDeviceRemove: (id: string) => void };
+
+			vm.onDeviceRemove('thermostat-id');
+			await flushPromises();
+
+			expect(mocks.removeDevice).toHaveBeenCalledWith('thermostat-id');
+			expect(wrapper.find('[data-test-id="plugin-remove-dialog"]').exists()).toBe(false);
 		});
 	});
 });

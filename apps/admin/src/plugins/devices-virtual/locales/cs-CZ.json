@@ -950,5 +950,34 @@
 			"title": "Čidlo v místnosti hlásí pro detekci okna příliš zřídka",
 			"message": "Hlásí zhruba každých {typical} a detekce potřebuje hodnotu alespoň každých {required}. Čidla, která hlásí při změně, při poklesu teploty zrychlí, ale málokdy tolik. Bez dostatku hodnot detekce termostat nikdy nepozastaví, jen přehlédne otevřené okno. Pro spolehlivou detekci přidejte okenní kontakt."
 		}
+	},
+	"thermostatRemoval": {
+		"title": "Smazat {device}",
+		"confirm": "Smazat termostat {device}? Tuto akci nelze vrátit.",
+		"explain": "Tento termostat stále rezervuje své výstupy topení nebo chlazení ({count}). Před smazáním je panel vypne, počká, až nebude čekat žádný příkaz ZAP, a ověří, že každý výstup hlásí VYP. Termostat se smaže, jakmile je to prokázáno.",
+		"releasing": "Uvolňování výstupů. Čeká se, až každý výstup nahlásí VYP; termostat se smaže, jakmile je uvolnění prokázáno.",
+		"deleting": "Mazání termostatu…",
+		"actuators": "Rezervované výstupy",
+		"roles": {
+			"heating": "Topení",
+			"cooling": "Chlazení"
+		},
+		"states": {
+			"reserved": "Rezervováno",
+			"releasing": "Vypínání",
+			"suspended": "Pozastaveno",
+			"missing": "Koncový bod chybí",
+			"released": "Uvolněno"
+		},
+		"missing": "Zařízení jednoho výstupu už není známé, takže nemůže potvrdit VYP. Nejprve obnovte stejný spínač na stránce termostatu; do té doby termostat nelze smazat.",
+		"reservedAgain": "Termostat znovu rezervoval své výstupy dříve, než uvolnění skončilo, například protože byla uložena jeho konfigurace. Pro smazání je uvolněte znovu.",
+		"slow": "Stále se čeká. Každý výstup musí být online a hlásit VYP. Zkontrolujte, že jsou spínače připojené.",
+		"failed": "Požadavek selhal. Zkuste to prosím znovu.",
+		"delete": "Smazat termostat",
+		"releaseAndDelete": "Uvolnit a smazat",
+		"retry": "Zkusit znovu",
+		"close": "Zavřít",
+		"removed": "Termostat {device} byl smazán.",
+		"continues": "Výstupy termostatu {device} se dál uvolňují na pozadí. Až budou uvolněné, smažte termostat znovu."
 	}
 }

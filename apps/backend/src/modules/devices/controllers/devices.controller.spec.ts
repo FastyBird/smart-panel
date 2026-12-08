@@ -14,7 +14,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { toInstance } from '../../../common/utils/transform.utils';
 import { DEVICES_MODULE_PREFIX } from '../devices.constants';
 import { ConnectionState, DeviceCategory, DeviceHiddenFilter } from '../devices.constants';
-import { DevicesNotAllowedException } from '../devices.exceptions';
+import { DevicesNotAllowedException, DevicesValidationException } from '../devices.exceptions';
 import { CreateDeviceDto } from '../dto/create-device.dto';
 import { UpdateDeviceDto } from '../dto/update-device.dto';
 import { DeviceEntity } from '../entities/devices.entity';
@@ -265,6 +265,27 @@ describe('DevicesController', () => {
 
 			expect(result).toBeUndefined();
 			expect(service.remove).toHaveBeenCalledWith(mockDevice.id);
+		});
+
+		// A thermostat that still reserves actuators is refused by a persistence guard; the refusal
+		// must reach the admin as a 422 with its reason rather than a generic 500.
+		it('surfaces a refused deletion with its reason', async () => {
+			jest
+				.spyOn(service, 'remove')
+				.mockRejectedValue(new DevicesValidationException('Thermostat actuator is reserved: request release.'));
+
+			const result = controller.remove(mockDevice.id);
+
+			await expect(result).rejects.toBeInstanceOf(UnprocessableEntityException);
+			await expect(result).rejects.toThrow('Thermostat actuator is reserved: request release.');
+		});
+
+		it('rethrows an unexpected deletion failure unchanged', async () => {
+			const failure = new Error('disk full');
+
+			jest.spyOn(service, 'remove').mockRejectedValue(failure);
+
+			await expect(controller.remove(mockDevice.id)).rejects.toBe(failure);
 		});
 	});
 

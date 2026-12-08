@@ -16,6 +16,7 @@ import {
 	type IDevicePluginsComponents,
 	type IDevicePluginsSchemas,
 } from '../../modules/devices';
+import { DevicesModuleDeviceCategory } from '../../openapi.constants';
 
 import { VirtualDeviceAddForm, VirtualDeviceEditForm } from './components/components';
 import VirtualDeviceSources from './components/virtual-device-sources.vue';
@@ -78,6 +79,12 @@ export default {
 						deviceDetailTabs: [
 							{ id: 'virtual', label: 'devicesVirtualPlugin.detailTab', icon: 'mdi:source-branch', component: VirtualDeviceSources },
 						],
+						// A thermostat keeps its actuators reserved until the runtime proves them OFF, and the backend refuses
+						// to delete it before that. This dialog requests the release and deletes once it is proven.
+						deviceRemoveDialog: {
+							component: defineAsyncComponent(() => import('./components/virtual-thermostat-remove-dialog.vue')),
+							applies: (device) => device.category === DevicesModuleDeviceCategory.thermostat,
+						},
 						deviceWizard: {
 							selection: {
 								kind: 'section',
