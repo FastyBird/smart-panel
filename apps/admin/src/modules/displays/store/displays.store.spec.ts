@@ -21,11 +21,15 @@ vi.mock('../../../common', async (importOriginal) => ({
 
 const ID = '00000000-0000-4000-8000-00000000d001';
 
-const seed = (store: ReturnType<typeof useDisplays>): void => {
-	store.set({
-		id: ID,
-		data: { id: ID, macAddress: 'aa:bb:cc:dd:ee:ff', name: 'Kitchen', version: '1.0.0', createdAt: '2026-12-01T10:00:00Z', updatedAt: null },
+// Loads the display the way the detail page does
+const seed = async (store: ReturnType<typeof useDisplays>): Promise<void> => {
+	mockBackendClient.GET.mockResolvedValueOnce({
+		data: { data: { id: ID, mac_address: 'aa:bb:cc:dd:ee:ff', name: 'Kitchen', version: '1.0.0', created_at: '2026-12-01T10:00:00Z' } },
+		error: undefined,
+		response: { status: 200 },
 	});
+
+	await store.get({ id: ID });
 };
 
 describe('Displays store remove', () => {
@@ -37,7 +41,7 @@ describe('Displays store remove', () => {
 	it('puts the display back when the delete request gets no response and the refresh fails too', async () => {
 		const store = useDisplays();
 
-		seed(store);
+		await seed(store);
 
 		mockBackendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
@@ -50,7 +54,7 @@ describe('Displays store remove', () => {
 	it('puts the display back when the delete request fails with an error response and the refresh fails', async () => {
 		const store = useDisplays();
 
-		seed(store);
+		await seed(store);
 
 		mockBackendClient.DELETE.mockResolvedValueOnce({ error: { message: 'boom' }, response: { status: 500 } });
 		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
@@ -63,7 +67,7 @@ describe('Displays store remove', () => {
 	it('drops the display when the refresh after a failed delete says it is gone', async () => {
 		const store = useDisplays();
 
-		seed(store);
+		await seed(store);
 
 		mockBackendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 		mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
