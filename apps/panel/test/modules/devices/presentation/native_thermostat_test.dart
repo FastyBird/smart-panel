@@ -1256,6 +1256,32 @@ void main() {
     return (writes: writes, set: (value) => how = value);
   }
 
+  /// Reads answer again: pumps until a read is in, past the deadline of
+  /// one left hanging, and the dial takes edits.
+  Future<void> recover(WidgetTester tester, void Function(String) set) async {
+    set('ok');
+    for (var i = 0; i < 30 && !dialOf(tester).enabled; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+    }
+    expect(dialOf(tester).enabled, isTrue);
+  }
+
+  /// The range started again from scratch: one cooling edit is held, and
+  /// the heating edit sends both chosen targets, not the old choice.
+  Future<void> startsAgain(WidgetTester tester, List<Map> writes) async {
+    expect(find.text(startNote), findsOneWidget);
+    expect(dialOf(tester).value, 19.0);
+    dialOf(tester).onSecondChanged!(23.0);
+    await settle(tester);
+    expect(writes, isEmpty);
+    dialOf(tester).onChanged!(17.0);
+    await settle(tester);
+    expect(writes, hasLength(1));
+    expect(writes.single, containsPair('heating_setpoint', 17.0));
+    expect(writes.single, containsPair('cooling_setpoint', 23.0));
+  }
+
   testWidgets('a held start target is dropped when a read fails', (
     tester,
   ) async {
@@ -1270,14 +1296,8 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await settle(tester);
     // The same state read again: the choice made before the gap is gone.
-    server.set('ok');
-    await tester.pump(const Duration(seconds: 5));
-    await settle(tester);
-    expect(find.text(startNote), findsOneWidget);
-    expect(dialOf(tester).value, 19.0);
-    dialOf(tester).onSecondChanged!(23.0);
-    await settle(tester);
-    expect(server.writes, isEmpty);
+    await recover(tester, server.set);
+    await startsAgain(tester, server.writes);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -1293,13 +1313,9 @@ void main() {
     server.set('hanging');
     await tester.pump(const Duration(seconds: 15));
     await settle(tester);
-    server.set('ok');
-    await tester.pump(const Duration(seconds: 5));
-    await settle(tester);
-    expect(dialOf(tester).value, 19.0);
-    dialOf(tester).onSecondChanged!(23.0);
-    await settle(tester);
-    expect(server.writes, isEmpty);
+    expect(dialOf(tester).enabled, isFalse);
+    await recover(tester, server.set);
+    await startsAgain(tester, server.writes);
     await tester.pumpWidget(const SizedBox());
   });
 
