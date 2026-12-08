@@ -494,6 +494,23 @@ describe('ViewDevices', () => {
 			expect(vm.remoteFormChanged).toBe(true);
 		});
 
+		it('asks before the Channels command leaves a changed form, and stays when the answer is no', async () => {
+			mocks.confirmDiscard.mockResolvedValueOnce(false);
+
+			const vm = (await openForm(true)) as unknown as { onHeaderCommand: (command: 'channels' | 'refresh') => Promise<void> };
+
+			await vm.onHeaderCommand('channels');
+
+			expect(mocks.confirmDiscard).toHaveBeenCalledTimes(1);
+			expect(mocks.routerPush).not.toHaveBeenCalled();
+
+			mocks.confirmDiscard.mockResolvedValueOnce(true);
+
+			await vm.onHeaderCommand('channels');
+
+			expect(mocks.routerPush).toHaveBeenCalledWith({ name: 'channels' });
+		});
+
 		it('replaces an untouched form without asking', async () => {
 			const vm = await openForm(false);
 

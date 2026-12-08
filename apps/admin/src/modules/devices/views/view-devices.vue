@@ -458,8 +458,13 @@ const onWizard = async (): Promise<void> => {
 };
 
 // The header's more menu: the secondary actions next to Wizard and Add device
-const onHeaderCommand = (command: 'channels' | 'refresh'): void => {
+const onHeaderCommand = async (command: 'channels' | 'refresh'): Promise<void> => {
 	if (command === 'channels') {
+		// Leaving for the channels list destroys a docked form, so a changed one asks first
+		if (!(await canReplaceOpenForm())) {
+			return;
+		}
+
 		void router.push({ name: RouteNames.CHANNELS });
 	} else {
 		refreshList();

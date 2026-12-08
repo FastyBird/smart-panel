@@ -227,7 +227,7 @@ import { useI18n } from 'vue-i18n';
 import { ElButton, ElIcon, ElLink, ElTable, ElTableColumn, ElText, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
-import { useVModel } from '@vueuse/core';
+import { useNow, useVModel } from '@vueuse/core';
 
 import { type IPluginElement, StateView, StatusTag, TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../../common';
 import { type DevicesModuleDeviceCategory, DevicesModuleDeviceConnectionStatus } from '../../../../openapi.constants';
@@ -346,6 +346,9 @@ const onFilterBy = (column: string, data: string, add?: boolean): void => {
 	}
 };
 
+// The relative Last seen times move on while the list stays open
+const now = useNow({ interval: 30_000 });
+
 // Last seen: now while online, otherwise when the connection state last changed (spec: Devices list)
 const lastSeen = (device: IDevice): string => {
 	const seen = deviceLastSeen(device);
@@ -354,7 +357,7 @@ const lastSeen = (device: IDevice): string => {
 		return t('devicesModule.table.devices.columns.lastSeen.now');
 	}
 
-	return seen === null ? '—' : formatRelativeTime(seen, locale.value);
+	return seen === null ? '—' : formatRelativeTime(seen, locale.value, now.value);
 };
 
 // The row checkbox reads "Select <name>"

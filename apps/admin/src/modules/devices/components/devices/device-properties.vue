@@ -50,7 +50,11 @@ import { storeToRefs } from 'pinia';
 import { orderBy } from 'natural-orderby';
 
 import { StateView, injectStoresManager } from '../../../../common';
-import { defaultChannelsPropertiesFilter, defaultChannelsPropertiesSort } from '../../composables/useChannelsPropertiesDataSource';
+import {
+	channelPropertySortValue,
+	defaultChannelsPropertiesFilter,
+	defaultChannelsPropertiesSort,
+} from '../../composables/useChannelsPropertiesDataSource';
 import type { IChannelsPropertiesFilter } from '../../composables/types';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
@@ -91,20 +95,29 @@ const properties = computed<IChannelProperty[]>((): IChannelProperty[] => {
 		return items;
 	}
 
-	return orderBy<IChannelProperty>(items, [(property: IChannelProperty) => property[sortBy.value as keyof IChannelProperty] ?? ''], [sortDir.value]);
+	return orderBy<IChannelProperty>(items, [(property: IChannelProperty) => channelPropertySortValue(property, sortBy.value)], [sortDir.value]);
 });
 
 const areLoading = computed<boolean>((): boolean => props.channels.some((channel) => semaphore.value.fetching.items.includes(channel.id)));
 
 const loadFailed = ref<boolean>(false);
 
+// Each load supersedes the one before: a slower answer for an older channel list must not set the current state
+let loadGeneration = 0;
+
 // Channel lists already carry their properties: only channels that came without them are asked for
 const loadProperties = async (): Promise<void> => {
+	const generation = ++loadGeneration;
+
 	loadFailed.value = false;
 
 	const missing = props.channels.filter((channel) => !firstLoad.value.includes(channel.id));
 
 	const results = await Promise.allSettled(missing.map((channel) => propertiesStore.fetch({ channelId: channel.id })));
+
+	if (generation !== loadGeneration) {
+		return;
+	}
 
 	loadFailed.value = results.some((result) => result.status === 'rejected');
 };
