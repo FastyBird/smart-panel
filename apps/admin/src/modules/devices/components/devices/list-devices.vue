@@ -118,6 +118,7 @@ import {
 	type ListFilterBarQuickFilter,
 	type ListFilterBarQuickFilterOption,
 	useBreakpoints,
+	useFlashMessage,
 	useSizeClass,
 	vPaginationSizesLabel,
 } from '../../../../common';
@@ -151,6 +152,8 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+
+const flashMessage = useFlashMessage();
 const { isMDDevice } = useBreakpoints();
 const { isPhone } = useSizeClass();
 const { spaces, firstLoadFinished: spacesLoaded, fetchSpaces } = useSpaces();
@@ -246,7 +249,16 @@ const focusSearch = (): void => {
 	filterBar.value?.focusSearch();
 };
 
-defineExpose({ focusSearch });
+// A failed load leaves the Space filter with only No space, so it says so; the header Refresh calls this again
+const loadSpaces = async (): Promise<void> => {
+	try {
+		await fetchSpaces();
+	} catch {
+		flashMessage.error(t('devicesModule.messages.devices.spacesNotLoaded'));
+	}
+};
+
+defineExpose({ focusSearch, loadSpaces });
 
 const bulkActions = computed<IBulkAction[]>((): IBulkAction[] => [
 	{
@@ -327,11 +339,9 @@ watch(wrapper, (element, previous): void => {
 onMounted((): void => {
 	updateHeight();
 
-	// The Space quick filter needs the spaces; a failed load only leaves its menu with No space
+	// The Space quick filter needs the spaces
 	if (!spacesLoaded.value) {
-		fetchSpaces().catch((): void => {
-			// Non-critical
-		});
+		void loadSpaces();
 	}
 });
 

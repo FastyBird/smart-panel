@@ -141,7 +141,8 @@
 			"notLoaded": "Nepodařilo se načíst zařízení. Zkuste to prosím později.",
 			"unhidden": "Zařízení {device} je opět viditelné",
 			"notUnhidden": "Zařízení {device} se nepodařilo zobrazit",
-			"hiddenNotLoaded": "Skryté zařízení se nepodařilo načíst. Zkuste to prosím později."
+			"hiddenNotLoaded": "Skryté zařízení se nepodařilo načíst. Zkuste to prosím později.",
+			"spacesNotLoaded": "Prostory se nepodařilo načíst, filtr Prostor proto nabízí jen Bez prostoru. Zkuste to znovu přes Obnovit."
 		},
 		"channels": {
 			"notFound": "Kanál, který hledáte, neexistuje nebo byl odebrán.",

@@ -3,7 +3,7 @@ import { computed, defineComponent, ref } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 
 import type { SizeClass } from '../../../../common/composables/types';
 import { DevicesModuleDeviceCategory } from '../../../../openapi.constants';
@@ -17,6 +17,7 @@ const sizeClass = ref<SizeClass>('dt');
 const clearSelection = vi.fn();
 const focusSearch = vi.fn();
 const fetchSpaces = vi.fn(() => Promise.resolve([]));
+const flashError = vi.fn();
 const spacesLoaded = ref<boolean>(true);
 const spaces = ref([
 	{ id: 'space-kitchen', name: 'Kitchen' },
@@ -46,6 +47,7 @@ vi.mock('../../../../common', async () => {
 			isTouch: computed(() => false),
 		}),
 		useBreakpoints: () => ({ isMDDevice: computed(() => sizeClass.value !== 'phone') }),
+		useFlashMessage: () => ({ success: vi.fn(), info: vi.fn(), warning: vi.fn(), error: flashError }),
 		// Renders the slots and re-emits, so the wiring between the list and its bar can be checked
 		ListFilterBar: defineComponent({
 			name: 'ListFilterBar',
@@ -177,6 +179,22 @@ describe('ListDevices', () => {
 		render();
 
 		expect(fetchSpaces).toHaveBeenCalledTimes(1);
+	});
+
+	// A failed load leaves the Space filter with only No space, so the list says so, and the header Refresh retries it
+	it('says when the spaces fail to load, and loads them again when asked', async () => {
+		spacesLoaded.value = false;
+		fetchSpaces.mockRejectedValueOnce(new Error('offline'));
+
+		const wrapper = render();
+		await flushPromises();
+
+		expect(flashError).toHaveBeenCalledWith('devicesModule.messages.devices.spacesNotLoaded');
+
+		await (wrapper.vm as unknown as { loadSpaces: () => Promise<void> }).loadSpaces();
+
+		expect(fetchSpaces).toHaveBeenCalledTimes(2);
+		expect(flashError).toHaveBeenCalledTimes(1);
 	});
 
 	it('counts the active filters without the search', () => {

@@ -43,6 +43,10 @@ export const defaultDevicesSort: ISortEntry = {
 	dir: 'asc',
 };
 
+// The State column reads Disabled for a disabled device whatever its connection status, so it sorts as one group
+export const deviceStateSortValue = (device: IDevice): string =>
+	device.enabled ? String(device.status?.status ?? DevicesModuleDeviceConnectionStatus.unknown) : 'disabled';
+
 export const useDevicesDataSource = (): IUseDevicesDataSource => {
 	const storesManager = injectStoresManager();
 
@@ -154,7 +158,7 @@ export const useDevicesDataSource = (): IUseDevicesDataSource => {
 			[
 				(device: IDevice) =>
 					sortBy.value === 'state'
-						? (device.status?.status ?? DevicesModuleDeviceConnectionStatus.unknown)
+						? deviceStateSortValue(device)
 						: (device[sortBy.value as keyof IDevice] ?? ''),
 			],
 			[sortDir.value === 'asc' ? 'asc' : 'desc']

@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 	routerResolve: vi.fn((route) => route),
 	fetchDevices: vi.fn(),
 	fetchValidation: vi.fn(),
+	loadSpaces: vi.fn(),
 	flashError: vi.fn(),
 	wizardOptions: [] as { value: string; label: string; description: string; disabled: boolean }[],
 	removeDevice: vi.fn(),
@@ -115,6 +116,7 @@ vi.mock('../components/components', async () => {
 
 	return {
 		ListDevices: defineVueComponent({
+			setup: (_, { expose }) => expose({ focusSearch: vi.fn(), loadSpaces: mocks.loadSpaces }),
 			template: '<div />',
 		}),
 		ListDevicesAdjust: defineVueComponent({
@@ -405,6 +407,8 @@ describe('ViewDevices', () => {
 		more.vm.$emit('command', 'refresh');
 		await flushPromises();
 		expect(mocks.fetchDevices).toHaveBeenCalledTimes(1);
+		// Refresh also retries the spaces behind the Space quick filter
+		expect(mocks.loadSpaces).toHaveBeenCalledTimes(1);
 	});
 
 	it('opens the wizard picker over the list and starts the wizard chosen in it', async () => {

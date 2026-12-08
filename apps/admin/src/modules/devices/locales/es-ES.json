@@ -141,7 +141,8 @@
 			"notLoaded": "Error al cargar el dispositivo. Por favor inténtelo de nuevo más tarde.",
 			"unhidden": "El dispositivo {device} vuelve a ser visible",
 			"notUnhidden": "No se pudo mostrar el dispositivo {device}",
-			"hiddenNotLoaded": "No se han podido cargar los dispositivos ocultos. Inténtalo de nuevo más tarde."
+			"hiddenNotLoaded": "No se han podido cargar los dispositivos ocultos. Inténtalo de nuevo más tarde.",
+			"spacesNotLoaded": "No se han podido cargar los espacios, así que el filtro Espacio solo ofrece Sin espacio. Usa Actualizar para volver a intentarlo."
 		},
 		"channels": {
 			"notFound": "El canal que busca no existe o pudo haber sido eliminado.",

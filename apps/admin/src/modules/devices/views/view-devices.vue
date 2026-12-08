@@ -468,6 +468,9 @@ const onHeaderCommand = async (command: 'channels' | 'refresh'): Promise<void> =
 		void router.push({ name: RouteNames.CHANNELS });
 	} else {
 		refreshList();
+
+		// Also retries the spaces behind the Space quick filter, whose first load may have failed
+		void list.value?.loadSpaces();
 	}
 };
 

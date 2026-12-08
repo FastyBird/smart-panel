@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { deepClone, injectStoresManager, useListQuery } from '../../../common';
-import { DevicesModuleDeviceCategory, DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
+import { DevicesModuleDeviceCategory, DevicesModuleDeviceConnectionStatus, DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
 import { RouteNames } from '../devices.constants';
 import type { IDevice } from '../store/devices.store.types';
 
@@ -183,6 +183,25 @@ describe('useDevicesDataSource', () => {
 		const { devices } = useDevicesDataSource();
 
 		expect(devices.value.map((d) => d.name)).toEqual(['Light', 'Plug']);
+	});
+
+	// The State cell reads Disabled for any disabled device, so the state sort must keep them together
+	it('sorts disabled devices together by state, whatever their connection status', () => {
+		mockDevices.splice(
+			0,
+			mockDevices.length,
+			{ id: 'a', name: 'A', enabled: true, draft: false, status: { status: DevicesModuleDeviceConnectionStatus.connected } } as unknown as IDevice,
+			{ id: 'b', name: 'B', enabled: false, draft: false, status: { status: DevicesModuleDeviceConnectionStatus.connected } } as unknown as IDevice,
+			{ id: 'c', name: 'C', enabled: true, draft: false, status: { status: DevicesModuleDeviceConnectionStatus.disconnected } } as unknown as IDevice,
+			{ id: 'd', name: 'D', enabled: false, draft: false, status: { status: DevicesModuleDeviceConnectionStatus.unknown } } as unknown as IDevice
+		);
+
+		const { devices, sortBy, sortDir } = useDevicesDataSource();
+
+		sortBy.value = 'state';
+		sortDir.value = 'asc';
+
+		expect(devices.value.map((d) => d.name)).toEqual(['A', 'B', 'D', 'C']);
 	});
 
 	it('paginates devices', () => {

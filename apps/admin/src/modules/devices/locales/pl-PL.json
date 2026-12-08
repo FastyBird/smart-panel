@@ -141,7 +141,8 @@
 			"notLoaded": "Nie udało się wczytać urządzenia. Spróbuj ponownie później.",
 			"unhidden": "Urządzenie {device} jest znowu widoczne",
 			"notUnhidden": "Nie udało się pokazać urządzenia {device}",
-			"hiddenNotLoaded": "Nie udało się wczytać ukrytych urządzeń. Spróbuj ponownie później."
+			"hiddenNotLoaded": "Nie udało się wczytać ukrytych urządzeń. Spróbuj ponownie później.",
+			"spacesNotLoaded": "Nie udało się wczytać przestrzeni, więc filtr Przestrzeń pokazuje tylko Bez przestrzeni. Użyj Odśwież, aby spróbować ponownie."
 		},
 		"channels": {
 			"notFound": "Kanał, którego szukasz, nie istnieje lub mógł zostać usunięty.",
