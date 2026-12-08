@@ -68,6 +68,8 @@
 				:loading="props.loading"
 				:filters-active="props.filtersActive"
 				:table-height="tableHeight"
+				:reorderable="reorderable"
+				@reorder="(id: IPage['id'], targetId: IPage['id']) => emit('reorder', id, targetId)"
 				@configure="(to: string | RouteLocationRaw) => emit('configure', to)"
 				@detail="(id: IPage['id']) => emit('detail', id)"
 				@edit="(id: IPage['id']) => emit('edit', id)"
@@ -101,6 +103,7 @@ import { ElButton, ElCard, ElPagination } from 'element-plus';
 import { useVModel } from '@vueuse/core';
 
 import { ListFilterBar, type ListFilterBarQuickFilter, useSizeClass, vPaginationSizesLabel } from '../../../../common';
+import { useDisplays } from '../../../displays';
 import type { IPagesFilter } from '../../composables/types';
 import { usePagesPlugins } from '../../composables/usePagesPlugins';
 import type { IPage } from '../../store/pages.store.types';
@@ -128,12 +131,14 @@ const emit = defineEmits<{
 	(e: 'update:sort-by', by: 'title' | 'type' | 'order' | undefined): void;
 	(e: 'update:sort-dir', dir: 'asc' | 'desc' | null): void;
 	(e: 'bulk-action', action: string, items: IPage[]): void;
+	(e: 'reorder', id: IPage['id'], targetId: IPage['id']): void;
 }>();
 
 const { t } = useI18n();
 const { isPhone } = useSizeClass();
 
 const { options: typesOptions } = usePagesPlugins();
+const { options: displaysOptions } = useDisplays();
 
 const innerFilters = useVModel(props, 'filters', emit);
 
@@ -157,7 +162,7 @@ const search = computed<string>({
 	},
 });
 
-// The bar keeps one quick filter, the page type; the displays a page shows on live in the filters drawer
+// The bar keeps two quick filters, the page type and the display; picking several of either lives in the filters drawer
 const quickFilters = computed<ListFilterBarQuickFilter[]>((): ListFilterBarQuickFilter[] => [
 	{
 		id: 'type',
@@ -166,7 +171,16 @@ const quickFilters = computed<ListFilterBarQuickFilter[]>((): ListFilterBarQuick
 		// Several types picked in the drawer read as All here; the count still shows them
 		value: innerFilters.value.types.length === 1 ? innerFilters.value.types[0] : null,
 	},
+	{
+		id: 'display',
+		label: t('dashboardModule.filters.pages.display.title'),
+		options: displaysOptions.value.map((option) => ({ value: option.value, label: option.label })),
+		value: innerFilters.value.displays.length === 1 ? innerFilters.value.displays[0] : null,
+	},
 ]);
+
+// The swipe order can be changed by dragging only while the table shows every page in that order
+const reorderable = computed<boolean>((): boolean => sortBy.value === 'order' && sortDir.value === 'asc' && !props.filtersActive);
 
 // Active filters, the search excluded: it is visible in the bar on its own
 const activeCount = computed<number>((): number => (innerFilters.value.types.length > 0 ? 1 : 0) + (innerFilters.value.displays.length > 0 ? 1 : 0));
@@ -174,6 +188,8 @@ const activeCount = computed<number>((): number => (innerFilters.value.types.len
 const onQuickFilter = (id: string, value: string | null): void => {
 	if (id === 'type') {
 		innerFilters.value.types = value === null ? [] : [value];
+	} else if (id === 'display') {
+		innerFilters.value.displays = value === null ? [] : [value];
 	}
 };
 

@@ -124,7 +124,8 @@
       "deletedWhileEditing": "Ta strona została usunięta i nie jest już dostępna.",
       "bulkRemoved": "{count} stron zostało pomyślnie usuniętych.",
       "bulkRemoveFailed": "Nie udało się usunąć {count} stron.",
-      "bulkRemoveCanceled": "Masowe usuwanie stron zostało anulowane."
+      "bulkRemoveCanceled": "Masowe usuwanie stron zostało anulowane.",
+      "notReordered": "Coś poszło nie tak. Nowa kolejność strony {page} nie została zapisana."
     },
     "tiles": {
       "notFound": "Kafelek, którego szukasz, nie istnieje lub mógł zostać usunięty.",
@@ -293,21 +294,32 @@
     "pages": {
       "columns": {
         "title": {
-          "title": "Tytuł"
+          "title": "Strona"
         },
         "type": {
           "title": "Typ"
         },
         "display": {
-          "title": "Wyświetlacze",
-          "all": "Wszystkie wyświetlacze"
+          "title": "Wyświetlana na",
+          "all": "Wszystkie wyświetlacze",
+          "none": "Żadnym"
         },
         "order": {
           "title": "Kolejność"
         },
         "showTopBar": {
           "title": "Pokaż górny pasek"
+        },
+        "state": {
+          "title": "Stan",
+          "shown": "Wyświetlana",
+          "hidden": "Niewyświetlana"
         }
+      },
+      "reorder": {
+        "hint": "Przeciągnij lub użyj strzałek po zaznaczeniu, aby zmienić kolejność przewijania",
+        "disabled": "Posortuj według kolejności i wyczyść filtry, aby zmienić kolejność przewijania",
+        "handle": "Przenieś {page}, pozycja {order}"
       }
     },
     "tiles": {
@@ -350,6 +362,9 @@
       },
       "type": {
         "title": "Typ"
+      },
+      "display": {
+        "title": "Wyświetlacz"
       }
     },
     "tiles": {

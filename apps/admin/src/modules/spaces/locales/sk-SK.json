@@ -83,9 +83,15 @@
 			"category": "Kategória",
 			"order": "Poradie",
 			"devices": "Zariadenia",
-			"displays": "Displeje"
+			"displays": "Displeje",
+			"space": "Priestor",
+			"parentZone": "Nadradená zóna"
 		},
-		"empty": "Neboli nájdené žiadne priestory. Vytvorte svoj prvý priestor."
+		"empty": "Neboli nájdené žiadne priestory. Vytvorte svoj prvý priestor.",
+		"groups": {
+			"noZone": "Mimo zóny",
+			"rooms": "miestnosti: {count}"
+		}
 	},
 	"fields": {
 		"search": {
@@ -451,5 +457,10 @@
 	"aria": {
 		"edit": "Upraviť {space}",
 		"more": "Ďalšie akcie pre {space}"
+	},
+	"viewMode": {
+		"title": "Zobrazenie zoznamu",
+		"zones": "Podľa zón",
+		"flat": "Plochý zoznam"
 	}
 }

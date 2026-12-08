@@ -1,6 +1,7 @@
 import { useI18n } from 'vue-i18n';
 
 import { ElMessageBox } from 'element-plus';
+import { orderBy } from 'natural-orderby';
 
 import { injectStoresManager, useFlashMessage } from '../../../common';
 import { DashboardApiException, DashboardException } from '../dashboard.exceptions';
@@ -106,8 +107,52 @@ export const usePagesActions = (): IUsePagesActions => {
 		}
 	};
 
+	/*
+	 * Move a page to where another one is (above it when moving up, below it when moving down), then renumber the
+	 * pages 1..n in that order, the order the display swipes through them. Only the pages whose order changed are
+	 * saved, one by one through the page update; a failed save stops there and the store reloads that page.
+	 */
+	const reorder = async (id: IPage['id'], targetId: IPage['id']): Promise<void> => {
+		if (id === targetId) {
+			return;
+		}
+
+		const ordered = orderBy<IPage>(
+			pagesStore.findAll().filter((page) => !page.draft),
+			[(page: IPage) => page.order, (page: IPage) => page.title],
+			['asc', 'asc']
+		);
+
+		const from = ordered.findIndex((page) => page.id === id);
+		const to = ordered.findIndex((page) => page.id === targetId);
+
+		// A page removed meanwhile (another tab, the websocket) leaves nothing to move
+		if (from === -1 || to === -1) {
+			return;
+		}
+
+		const [moved] = ordered.splice(from, 1);
+
+		ordered.splice(to, 0, moved!);
+
+		try {
+			for (const [index, page] of ordered.entries()) {
+				if (page.order !== index + 1) {
+					await pagesStore.edit({ id: page.id, data: { type: page.type, order: index + 1 } });
+				}
+			}
+		} catch (error: unknown) {
+			if (error instanceof DashboardApiException && error.code === 422) {
+				flashMessage.error(error.message);
+			} else {
+				flashMessage.error(t('dashboardModule.messages.pages.notReordered', { page: moved!.title }));
+			}
+		}
+	};
+
 	return {
 		remove,
 		bulkRemove,
+		reorder,
 	};
 };

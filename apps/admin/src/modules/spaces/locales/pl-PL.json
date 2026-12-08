@@ -83,9 +83,15 @@
 			"category": "Kategoria",
 			"order": "Kolejnosc",
 			"devices": "Urzadzenia",
-			"displays": "Wyswietlacze"
+			"displays": "Wyswietlacze",
+			"space": "Przestrzen",
+			"parentZone": "Strefa nadrzedna"
 		},
-		"empty": "Nie znaleziono przestrzeni. Utworz pierwsza przestrzen, aby rozpoczac."
+		"empty": "Nie znaleziono przestrzeni. Utworz pierwsza przestrzen, aby rozpoczac.",
+		"groups": {
+			"noZone": "Poza strefa",
+			"rooms": "pomieszczenia: {count}"
+		}
 	},
 	"fields": {
 		"search": {
@@ -451,5 +457,10 @@
 	"aria": {
 		"edit": "Edytuj {space}",
 		"more": "Więcej akcji dla {space}"
+	},
+	"viewMode": {
+		"title": "Widok listy",
+		"zones": "Wedlug stref",
+		"flat": "Plaska lista"
 	}
 }

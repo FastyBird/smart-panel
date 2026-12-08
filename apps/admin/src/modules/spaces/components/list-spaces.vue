@@ -33,6 +33,26 @@
 				</div>
 			</template>
 
+			<!-- By zone groups the rooms under their zone; Flat is one list, sortable by order. Phone keeps one list -->
+			<template
+				v-if="!isPhone"
+				#end
+			>
+				<el-radio-group
+					:model-value="props.viewMode"
+					:aria-label="t('spacesModule.viewMode.title')"
+					data-test-id="spaces-view-mode"
+					@update:model-value="(mode) => emit('update:view-mode', mode as SpacesViewMode)"
+				>
+					<el-radio-button value="zones">
+						{{ t('spacesModule.viewMode.zones') }}
+					</el-radio-button>
+					<el-radio-button value="flat">
+						{{ t('spacesModule.viewMode.flat') }}
+					</el-radio-button>
+				</el-radio-group>
+			</template>
+
 			<template #bulk>
 				<el-button
 					type="danger"
@@ -54,6 +74,7 @@
 		>
 			<spaces-row-list
 				:items="props.items"
+				:groups="props.viewMode === 'zones' ? props.groups : []"
 				:loading="props.loading"
 				:filters-active="props.filtersActive"
 				@edit="(id: ISpace['id']) => emit('edit', id)"
@@ -74,6 +95,7 @@
 				v-model:sort-by="sortBy"
 				v-model:sort-dir="sortDir"
 				:items="props.items"
+				:groups="props.viewMode === 'zones' ? props.groups : []"
 				:total-rows="props.totalRows"
 				:loading="props.loading"
 				:filters-active="props.filtersActive"
@@ -105,13 +127,13 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
 
-import { ElButton, ElCard, ElCheckbox, ElCheckboxGroup, ElPagination } from 'element-plus';
+import { ElButton, ElCard, ElCheckbox, ElCheckboxGroup, ElPagination, ElRadioButton, ElRadioGroup } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
 import { ListFilterBar, type ListFilterBarQuickFilter, useSizeClass, vPaginationSizesLabel } from '../../../common';
 import { useSpacesPlugins } from '../composables';
-import type { ISpacesFilter } from '../composables/types';
+import type { ISpacesFilter, SpacesViewMode } from '../composables/types';
 import type { ISpace } from '../store/spaces.store.types';
 
 import { type IListSpacesProps } from './list-spaces.types';
@@ -135,6 +157,7 @@ const emit = defineEmits<{
 	(e: 'update:sort-by', by: 'name' | 'type' | 'displayOrder' | undefined): void;
 	(e: 'update:sort-dir', dir: 'asc' | 'desc' | null): void;
 	(e: 'bulk-action', action: string, items: ISpace[]): void;
+	(e: 'update:view-mode', mode: SpacesViewMode): void;
 }>();
 
 const { t } = useI18n();

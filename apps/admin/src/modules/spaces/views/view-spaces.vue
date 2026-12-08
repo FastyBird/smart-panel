@@ -79,8 +79,10 @@
 				v-model:sort-dir="sortDir"
 				v-model:paginate-size="paginateSize"
 				v-model:paginate-page="paginatePage"
+				v-model:view-mode="viewMode"
 				:items="spacesPaginated"
 				:all-items="spaces"
+				:groups="spaceGroups"
 				:total-rows="totalRows"
 				:loading="areLoading"
 				:filters-active="filtersActive"
@@ -157,10 +159,11 @@ import {
 	ViewHeader,
 	provideEditDrawer,
 	useFlashMessage,
+	useLogger,
 	useSizeClass,
 } from '../../../common';
 import { ListSpaces } from '../components/components';
-import { useSpacesActions, useSpacesDataSource, useSpacesPlugins } from '../composables';
+import { useSpacesActions, useSpacesDataSource, useSpacesListCounts, useSpacesPlugins } from '../composables';
 import { RouteNames } from '../spaces.constants';
 import type { ISpace } from '../store/spaces.store.types';
 
@@ -172,6 +175,7 @@ const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 const flashMessage = useFlashMessage();
+const logger = useLogger();
 
 useMeta({
 	title: t('spacesModule.meta.spaces.list.title'),
@@ -183,6 +187,8 @@ const {
 	fetchSpaces,
 	spaces,
 	spacesPaginated,
+	spaceGroups,
+	viewMode,
 	totalRows,
 	filters,
 	filtersActive,
@@ -194,6 +200,7 @@ const {
 	resetFilter,
 } = useSpacesDataSource();
 const spacesActions = useSpacesActions();
+const { fetchCounts } = useSpacesListCounts();
 const { wizardOptions } = useSpacesPlugins();
 const enabledWizardOptions = computed(() => wizardOptions.value.filter((item) => !item.disabled));
 
@@ -389,6 +396,11 @@ const onStartWizard = (type: string): void => {
 onBeforeMount((): void => {
 	fetchSpaces().catch((): void => {
 		flashMessage.error(t('spacesModule.messages.loadError'));
+	});
+
+	// The Devices and Displays columns stay a dash when these fail; the list itself still works
+	fetchCounts().catch((error: unknown): void => {
+		logger.warn('[SPACES] Failed to load devices or displays for the spaces list counts', error);
 	});
 
 	showDrawer.value = route.matched.find((matched) => matched.name === RouteNames.SPACES_ADD || matched.name === RouteNames.SPACES_EDIT) !== undefined;

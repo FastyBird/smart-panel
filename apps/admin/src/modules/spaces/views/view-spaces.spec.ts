@@ -67,6 +67,7 @@ vi.mock('../../../common', async () => {
 				),
 		}),
 		provideEditDrawer: () => ({ inDrawer: vueRef(false) }),
+		useLogger: () => ({ warn: vi.fn() }),
 		useSizeClass: () => ({ isPhone: vueRef(false) }),
 		useFlashMessage: () => ({
 			error: vi.fn(),
@@ -87,6 +88,7 @@ vi.mock('../components/components', async () => {
 });
 
 vi.mock('../composables', () => ({
+	useSpacesListCounts: () => ({ fetchCounts: vi.fn().mockResolvedValue(undefined) }),
 	useSpacesActions: () => ({
 		remove: vi.fn(),
 		bulkRemove: vi.fn(),

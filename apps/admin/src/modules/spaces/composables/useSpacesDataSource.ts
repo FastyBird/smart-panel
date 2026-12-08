@@ -7,11 +7,12 @@ import { orderBy } from 'natural-orderby';
 
 import { type ISortEntry, injectStoresManager, useListQuery } from '../../../common';
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE, SPACES_MODULE_NAME } from '../spaces.constants';
-import type { ISpace } from '../store/spaces.store.types';
+import { type ISpacesZoneGroup, groupSpacesByZone } from '../spaces.utils';
 import { spacesStoreKey } from '../store/keys';
+import type { ISpace } from '../store/spaces.store.types';
 
 import { SpacesFilterSchema } from './schemas';
-import type { ISpacesFilter, IUseSpacesDataSource } from './types';
+import type { ISpacesFilter, IUseSpacesDataSource, SpacesViewMode } from './types';
 
 export const defaultSpacesFilter: ISpacesFilter = {
 	search: undefined,
@@ -22,6 +23,9 @@ export const defaultSpacesSort: ISortEntry = {
 	by: 'name',
 	dir: 'asc',
 };
+
+// The list groups rooms under their zone unless the viewer picked the flat list
+export const DEFAULT_SPACES_VIEW_MODE: SpacesViewMode = 'zones';
 
 export const useSpacesDataSource = (): IUseSpacesDataSource => {
 	const storesManager = injectStoresManager();
@@ -34,8 +38,9 @@ export const useSpacesDataSource = (): IUseSpacesDataSource => {
 		filters,
 		sort,
 		pagination,
+		viewMode: rawViewMode,
 		reset: resetFilter,
-	} = useListQuery<typeof SpacesFilterSchema>({
+	} = useListQuery<typeof SpacesFilterSchema, SpacesViewMode>({
 		key: `${SPACES_MODULE_NAME}:spaces:list`,
 		filters: {
 			schema: SpacesFilterSchema,
@@ -50,6 +55,11 @@ export const useSpacesDataSource = (): IUseSpacesDataSource => {
 				size: DEFAULT_PAGE_SIZE,
 			},
 		},
+		// By zone or Flat, remembered per viewer with the rest of the list state
+		viewMode: {
+			options: ['zones', 'flat'],
+			default: DEFAULT_SPACES_VIEW_MODE,
+		},
 		syncQuery: true,
 		// Bumped from 1 → 2: the filter schema's `type: SpaceType | 'all'` was
 		// replaced with `types: string[]`. Without bumping the version, existing
@@ -59,11 +69,15 @@ export const useSpacesDataSource = (): IUseSpacesDataSource => {
 		version: 2,
 	});
 
+	const viewMode = computed<SpacesViewMode>({
+		get: (): SpacesViewMode => rawViewMode.value ?? DEFAULT_SPACES_VIEW_MODE,
+		set: (val: SpacesViewMode): void => {
+			rawViewMode.value = val;
+		},
+	});
+
 	const filtersActive = computed<boolean>((): boolean => {
-		return (
-			filters.value.search !== defaultSpacesFilter.search ||
-			!isEqual(filters.value.types, defaultSpacesFilter.types)
-		);
+		return filters.value.search !== defaultSpacesFilter.search || !isEqual(filters.value.types, defaultSpacesFilter.types);
 	});
 
 	const paginateSize = ref<number>(pagination.value.size || DEFAULT_PAGE_SIZE);
@@ -74,9 +88,9 @@ export const useSpacesDataSource = (): IUseSpacesDataSource => {
 		sort.value.length > 0 ? (sort.value[0]?.by as 'name' | 'type' | 'displayOrder') : undefined
 	);
 
-	const sortDir = ref<'asc' | 'desc' | null>(sort.value.length > 0 ? sort.value[0]?.dir ?? null : null);
+	const sortDir = ref<'asc' | 'desc' | null>(sort.value.length > 0 ? (sort.value[0]?.dir ?? null) : null);
 
-	const spaces = computed<ISpace[]>((): ISpace[] => {
+	const spacesSorted = computed<ISpace[]>((): ISpace[] => {
 		return orderBy<ISpace>(
 			spacesStore
 				.findAll()
@@ -106,6 +120,15 @@ export const useSpacesDataSource = (): IUseSpacesDataSource => {
 			[sortDir.value ?? 'asc']
 		);
 	});
+
+	const grouped = computed<{ spaces: ISpace[]; groups: ISpacesZoneGroup[] } | null>(() =>
+		viewMode.value === 'zones' ? groupSpacesByZone(spacesSorted.value, spacesStore.findAll()) : null
+	);
+
+	// By zone keeps each zone's rooms together before the list is cut into pages, so a page shows whole groups
+	const spaces = computed<ISpace[]>((): ISpace[] => grouped.value?.spaces ?? spacesSorted.value);
+
+	const spaceGroups = computed<ISpacesZoneGroup[]>((): ISpacesZoneGroup[] => grouped.value?.groups ?? []);
 
 	const spacesPaginated = computed<ISpace[]>((): ISpace[] => {
 		const start = (paginatePage.value - 1) * paginateSize.value;
@@ -194,6 +217,8 @@ export const useSpacesDataSource = (): IUseSpacesDataSource => {
 	return {
 		spaces,
 		spacesPaginated,
+		spaceGroups,
+		viewMode,
 		totalRows,
 		areLoading,
 		loaded,

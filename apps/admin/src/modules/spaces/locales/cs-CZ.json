@@ -83,9 +83,15 @@
 			"category": "Kategorie",
 			"order": "Pořadí",
 			"devices": "Zařízení",
-			"displays": "Displeje"
+			"displays": "Displeje",
+			"space": "Prostor",
+			"parentZone": "Nadřazená zóna"
 		},
-		"empty": "Nebyly nalezeny žádné prostory. Vytvořte svůj první prostor a začněte."
+		"empty": "Nebyly nalezeny žádné prostory. Vytvořte svůj první prostor a začněte.",
+		"groups": {
+			"noZone": "Mimo zónu",
+			"rooms": "místnosti: {count}"
+		}
 	},
 	"fields": {
 		"search": {
@@ -451,5 +457,10 @@
 	"aria": {
 		"edit": "Upravit {space}",
 		"more": "Další akce pro {space}"
+	},
+	"viewMode": {
+		"title": "Zobrazení seznamu",
+		"zones": "Podle zón",
+		"flat": "Plochý seznam"
 	}
 }

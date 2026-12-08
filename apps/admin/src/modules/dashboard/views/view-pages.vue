@@ -53,6 +53,7 @@
 				@detail="onPageDetail"
 				@edit="onPageEdit"
 				@remove="onPageRemove"
+				@reorder="onPageReorder"
 				@reset-filters="onResetFilters"
 				@bulk-action="onBulkAction"
 			/>
@@ -232,6 +233,10 @@ const onPageCreate = async (): Promise<void> => {
 	}
 
 	navigate({ name: RouteNames.PAGES_ADD });
+};
+
+const onPageReorder = (id: IPage['id'], targetId: IPage['id']): void => {
+	pageActions.reorder(id, targetId);
 };
 
 const onPageRemove = (id: IPage['id']): void => {

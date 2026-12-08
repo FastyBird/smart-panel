@@ -83,9 +83,15 @@
 			"category": "Category",
 			"order": "Order",
 			"devices": "Devices",
-			"displays": "Displays"
+			"displays": "Displays",
+			"space": "Space",
+			"parentZone": "Parent zone"
 		},
-		"empty": "No spaces found. Create your first space to get started."
+		"empty": "No spaces found. Create your first space to get started.",
+		"groups": {
+			"noZone": "Not in a zone",
+			"rooms": "{count} rooms | {count} room | {count} rooms"
+		}
 	},
 	"fields": {
 		"search": {
@@ -451,5 +457,10 @@
 	"aria": {
 		"edit": "Edit {space}",
 		"more": "More actions for {space}"
+	},
+	"viewMode": {
+		"title": "List view",
+		"zones": "By zone",
+		"flat": "Flat"
 	}
 }

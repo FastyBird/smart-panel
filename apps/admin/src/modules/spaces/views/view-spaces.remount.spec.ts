@@ -43,6 +43,7 @@ vi.mock('../../../common', async () => {
 		EditDrawerLayout: Passthrough,
 		TypePicker: Passthrough,
 		provideEditDrawer: () => ({ inDrawer: vueRef(true) }),
+		useLogger: () => ({ warn: vi.fn() }),
 		useSizeClass: () => ({ isPhone: vueRef(false) }),
 		useFlashMessage: () => ({ error: vi.fn() }),
 	};
@@ -51,6 +52,7 @@ vi.mock('../../../common', async () => {
 vi.mock('../components/components', () => ({ ListSpaces: { name: 'ListSpaces', template: '<div />' } }));
 
 vi.mock('../composables', () => ({
+	useSpacesListCounts: () => ({ fetchCounts: vi.fn().mockResolvedValue(undefined) }),
 	useSpacesActions: () => ({ remove: vi.fn(), bulkRemove: vi.fn() }),
 	useSpacesDataSource: () => ({
 		fetchSpaces: vi.fn().mockResolvedValue(undefined),

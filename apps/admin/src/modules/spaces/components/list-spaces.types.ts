@@ -1,4 +1,5 @@
-import type { ISpacesFilter } from '../composables/types';
+import type { ISpacesFilter, SpacesViewMode } from '../composables/types';
+import type { ISpacesZoneGroup } from '../spaces.utils';
 import type { ISpace } from '../store/spaces.store.types';
 
 export interface IListSpacesProps {
@@ -12,4 +13,7 @@ export interface IListSpacesProps {
 	paginateSize: number;
 	sortBy?: 'name' | 'type' | 'displayOrder';
 	sortDir?: 'asc' | 'desc' | null;
+	viewMode: SpacesViewMode;
+	// The By zone groups of `allItems`; the table puts a header row above each
+	groups: ISpacesZoneGroup[];
 }

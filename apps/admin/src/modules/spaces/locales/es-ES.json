@@ -83,9 +83,15 @@
 			"category": "Categoría",
 			"order": "Orden",
 			"devices": "Dispositivos",
-			"displays": "Pantallas"
+			"displays": "Pantallas",
+			"space": "Espacio",
+			"parentZone": "Zona superior"
 		},
-		"empty": "No se encontraron espacios. Cree su primer espacio para comenzar."
+		"empty": "No se encontraron espacios. Cree su primer espacio para comenzar.",
+		"groups": {
+			"noZone": "Sin zona",
+			"rooms": "{count} habitaciones | {count} habitación | {count} habitaciones"
+		}
 	},
 	"fields": {
 		"search": {
@@ -451,5 +457,10 @@
 	"aria": {
 		"edit": "Editar {space}",
 		"more": "Más acciones para {space}"
+	},
+	"viewMode": {
+		"title": "Vista de la lista",
+		"zones": "Por zona",
+		"flat": "Plana"
 	}
 }

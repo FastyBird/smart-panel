@@ -124,7 +124,8 @@
       "deletedWhileEditing": "Tato stránka byla smazána a již není dostupná.",
       "bulkRemoved": "{count} stránek bylo úspěšně odebráno.",
       "bulkRemoveFailed": "Nepodařilo se odebrat {count} stránek.",
-      "bulkRemoveCanceled": "Hromadné odebrání stránek bylo zrušeno."
+      "bulkRemoveCanceled": "Hromadné odebrání stránek bylo zrušeno.",
+      "notReordered": "Něco se pokazilo. Nové pořadí stránky {page} nebylo uloženo."
     },
     "tiles": {
       "notFound": "Dlaždice, kterou hledáte, neexistuje nebo byla odebrána.",
@@ -293,21 +294,32 @@
     "pages": {
       "columns": {
         "title": {
-          "title": "Název"
+          "title": "Stránka"
         },
         "type": {
           "title": "Typ"
         },
         "display": {
-          "title": "Displeje",
-          "all": "Všechny displeje"
+          "title": "Zobrazeno na",
+          "all": "Všechny displeje",
+          "none": "Žádný"
         },
         "order": {
           "title": "Pořadí"
         },
         "showTopBar": {
           "title": "Zobrazit horní lištu"
+        },
+        "state": {
+          "title": "Stav",
+          "shown": "Zobrazena",
+          "hidden": "Nezobrazena"
         }
+      },
+      "reorder": {
+        "hint": "Přetažením, nebo šipkami po zaměření, změníte pořadí listování",
+        "disabled": "Pro změnu pořadí listování seřaďte podle pořadí a zrušte filtry",
+        "handle": "Přesunout {page}, pozice {order}"
       }
     },
     "tiles": {
@@ -350,6 +362,9 @@
       },
       "type": {
         "title": "Typ"
+      },
+      "display": {
+        "title": "Displej"
       }
     },
     "tiles": {

@@ -83,9 +83,15 @@
 			"category": "Kategorie",
 			"order": "Reihenfolge",
 			"devices": "Geräte",
-			"displays": "Zeigt an"
+			"displays": "Zeigt an",
+			"space": "Bereich",
+			"parentZone": "Übergeordnete Zone"
 		},
-		"empty": "Keine Bereiche gefunden. Erstellen Sie Ihren ersten Bereich, um zu beginnen."
+		"empty": "Keine Bereiche gefunden. Erstellen Sie Ihren ersten Bereich, um zu beginnen.",
+		"groups": {
+			"noZone": "Keiner Zone zugeordnet",
+			"rooms": "{count} Räume | {count} Raum | {count} Räume"
+		}
 	},
 	"fields": {
 		"search": {
@@ -451,5 +457,10 @@
 	"aria": {
 		"edit": "{space} bearbeiten",
 		"more": "Weitere Aktionen für {space}"
+	},
+	"viewMode": {
+		"title": "Listenansicht",
+		"zones": "Nach Zone",
+		"flat": "Flach"
 	}
 }

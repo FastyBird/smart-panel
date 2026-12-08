@@ -180,7 +180,7 @@ Element Plus directly. Props are the minimum the designs need.
 | --- | --- | --- |
 | `view-header` (update) | `icon`, `title`, `subtitle`, `back?: RouteLocation` · slots `actions`, `tags` | current `view-header.vue`; also the phone app-bar teleport (one source for both) |
 | `app-bar` (update) | `title`, `subtitle`, `left: 'menu' \| 'back' \| 'close'`, `actions: {icon, label, handler}[]` (max 2) or `primaryLabel` · dark sidebar colour, sentence case | red app bar with uppercase buttons |
-| `list-filter-bar` | `search`, `quickFilters`, `activeCount` · slots `filters` (drawer body), `bulk` · emits `reset` | per-module filter cards and bulk toolbars |
+| `list-filter-bar` | `search`, `quickFilters`, `activeCount` · slots `filters` (drawer body), `bulk`, `end` (a list-wide control such as a view toggle) · emits `reset` | per-module filter cards and bulk toolbars |
 | `state-view` | `kind: 'empty' \| 'loading' \| 'error' \| 'not-found'`, `icon`, `title`, `description` · slot `action` | `el-result` (about 50 uses), `empty-state`, `entity-not-found`, ad-hoc grey text |
 | `status-tag` | `status: 'ok' \| 'warn' \| 'danger' \| 'info' \| 'critical' \| 'primary'`, `label` · always a dot plus text | coloured text and raw `el-tag` types |
 | `kv-grid` | `items: {label, value, mono?, href?}[]`, `cols` (2–4) | `el-descriptions`, hand-made info grids |

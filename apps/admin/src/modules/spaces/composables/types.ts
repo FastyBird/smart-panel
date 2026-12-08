@@ -1,10 +1,11 @@
-import type { ComputedRef, Reactive, Ref } from 'vue';
+import type { ComputedRef, Reactive, Ref, WritableComputedRef } from 'vue';
 
 import type { FormInstance } from 'element-plus';
 
 import type { IPlugin, IPluginElement } from '../../../common';
 import type { FormResultType } from '../spaces.constants';
 import type { ISpacePluginRoutes, ISpacePluginsComponents, ISpacePluginsSchemas } from '../spaces.types';
+import type { ISpacesZoneGroup } from '../spaces.utils';
 import type { ISpace, ISpaceEditData } from '../store/spaces.store.types';
 
 import type { SpaceAddFormSchemaType, SpaceEditFormSchemaType } from './schemas';
@@ -14,9 +15,14 @@ export interface ISpacesFilter {
 	types: string[];
 }
 
+export type SpacesViewMode = 'zones' | 'flat';
+
 export interface IUseSpacesDataSource {
 	spaces: ComputedRef<ISpace[]>;
 	spacesPaginated: ComputedRef<ISpace[]>;
+	// The By zone groups of the listed spaces; empty in the flat view
+	spaceGroups: ComputedRef<ISpacesZoneGroup[]>;
+	viewMode: WritableComputedRef<SpacesViewMode>;
 	totalRows: ComputedRef<number>;
 	areLoading: ComputedRef<boolean>;
 	loaded: ComputedRef<boolean>;
@@ -91,4 +97,12 @@ export interface IUseSpacesPlugins {
 export interface IUseSpacesPlugin {
 	plugin: ComputedRef<IPlugin<ISpacePluginsComponents, ISpacePluginsSchemas, ISpacePluginRoutes> | undefined>;
 	element: ComputedRef<IPluginElement<ISpacePluginsComponents, ISpacePluginsSchemas> | undefined>;
+}
+
+export interface IUseSpacesListCounts {
+	// Devices in the space, or null while the devices are loading or when the space type has no device placement
+	deviceCount: (space: ISpace) => number | null;
+	// Displays assigned to the space, or null while the displays are loading
+	displayCount: (space: ISpace) => number | null;
+	fetchCounts: () => Promise<void>;
 }

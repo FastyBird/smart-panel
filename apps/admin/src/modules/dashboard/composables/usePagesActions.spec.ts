@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DashboardException } from '../dashboard.exceptions';
 
@@ -13,6 +13,9 @@ const mockFindById = vi.fn((id: string) => {
 });
 
 const mockRemove = vi.fn();
+
+const mockFindAll = vi.fn((): unknown[] => []);
+const mockEdit = vi.fn();
 
 const mockSuccess = vi.fn();
 const mockError = vi.fn();
@@ -44,6 +47,8 @@ vi.mock('../../../common', async () => {
 		injectStoresManager: () => ({
 			getStore: () => ({
 				findById: mockFindById,
+				findAll: mockFindAll,
+				edit: mockEdit,
 				remove: mockRemove,
 			}),
 		}),
@@ -68,5 +73,51 @@ describe('usePagesActions', () => {
 		await remove('2');
 
 		expect(mockRemove).toHaveBeenCalledWith({ id: '2' });
+	});
+
+	describe('reorder', () => {
+		const pages = [
+			{ id: 'a', type: 'tiles', title: 'Home', order: 1, draft: false },
+			{ id: 'b', type: 'cards', title: 'Climate', order: 2, draft: false },
+			{ id: 'c', type: 'tiles', title: 'Energy', order: 3, draft: false },
+			{ id: 'draft', type: 'tiles', title: 'New', order: 0, draft: true },
+		];
+
+		beforeEach(() => {
+			mockEdit.mockReset();
+			mockError.mockReset();
+			mockFindAll.mockReturnValue(pages);
+		});
+
+		it('moves a page down to another page and saves only the pages whose order changed', async () => {
+			await usePagesActions().reorder('a', 'c');
+
+			expect(mockEdit.mock.calls).toEqual([
+				[{ id: 'b', data: { type: 'cards', order: 1 } }],
+				[{ id: 'c', data: { type: 'tiles', order: 2 } }],
+				[{ id: 'a', data: { type: 'tiles', order: 3 } }],
+			]);
+		});
+
+		it('moves a page up above another page', async () => {
+			await usePagesActions().reorder('c', 'b');
+
+			expect(mockEdit.mock.calls).toEqual([[{ id: 'c', data: { type: 'tiles', order: 2 } }], [{ id: 'b', data: { type: 'cards', order: 3 } }]]);
+		});
+
+		it('stops and says so when a save fails', async () => {
+			mockEdit.mockRejectedValueOnce(new Error('offline'));
+
+			await usePagesActions().reorder('a', 'c');
+
+			expect(mockEdit).toHaveBeenCalledTimes(1);
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.notReordered');
+		});
+
+		it('does nothing for a page that is gone', async () => {
+			await usePagesActions().reorder('gone', 'a');
+
+			expect(mockEdit).not.toHaveBeenCalled();
+		});
 	});
 });
