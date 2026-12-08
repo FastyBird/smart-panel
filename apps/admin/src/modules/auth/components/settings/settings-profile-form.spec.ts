@@ -150,4 +150,19 @@ describe('SettingsProfileForm', (): void => {
 		await flushPromises();
 		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
 	});
+	it('follows a profile saved after the form was built, keeping fields edited since', async (): Promise<void> => {
+		await wrapper.find('input[name="lastName"]').setValue('Smith');
+
+		// A save started on the other tab settles and replaces the profile this form was built from
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Jane', email: 'jane@example.com' } });
+		await flushPromises();
+
+		expect((wrapper.find('input[name="firstName"]').element as HTMLInputElement).value).toBe('Jane');
+		expect((wrapper.find('input[name="email"]').element as HTMLInputElement).value).toBe('jane@example.com');
+		expect((wrapper.find('input[name="lastName"]').element as HTMLInputElement).value).toBe('Smith');
+
+		await wrapper.find('input[name="lastName"]').setValue('Doe');
+
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
+	});
 });

@@ -136,6 +136,33 @@ const formChanged = computed<boolean>(
 		(profileForm.language ?? null) !== langToLocale(props.profile.language ?? null)
 );
 
+// A save can settle after this form was built from the profile it replaces (switching tabs while it runs remounts the
+// form). Fields still showing that older profile follow the saved one; fields edited since keep the newer input
+watch(
+	(): SettingsProfileFormProps['profile'] => props.profile,
+	(val: SettingsProfileFormProps['profile'], oldVal: SettingsProfileFormProps['profile']): void => {
+		if (val === oldVal) {
+			return;
+		}
+
+		if (profileForm.email === (oldVal.email ?? '@')) {
+			profileForm.email = val.email ?? '@';
+		}
+
+		if ((profileForm.firstName ?? '') === (oldVal.firstName ?? '')) {
+			profileForm.firstName = val.firstName;
+		}
+
+		if ((profileForm.lastName ?? '') === (oldVal.lastName ?? '')) {
+			profileForm.lastName = val.lastName;
+		}
+
+		if ((profileForm.language ?? null) === langToLocale(oldVal.language ?? null)) {
+			profileForm.language = langToLocale(val.language ?? null);
+		}
+	}
+);
+
 watch(
 	formChanged,
 	(val: boolean): void => {

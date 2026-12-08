@@ -164,19 +164,23 @@ watch(
 
 					emit('update:remoteFormResult', FormResult.OK);
 
-					// The new password is saved; the typed passwords do not stay on screen. Fields typed into while the request
-					// ran hold newer, unsaved input, so they are kept and the form stays changed
-					const untouched =
-						passwordForm.currentPassword === submitted.currentPassword &&
-						passwordForm.newPassword === submitted.newPassword &&
-						passwordForm.repeatPassword === submitted.repeatPassword;
-
-					if (untouched) {
-						passwordFormEl.value?.resetFields();
-
+					// The new password is saved; the typed passwords do not stay on screen. A field typed into while the request
+					// ran holds newer, unsaved input and is kept; the others are cleared, including the current password, which
+					// the change has just made stale
+					if (passwordForm.currentPassword === submitted.currentPassword) {
 						passwordForm.currentPassword = '';
+					}
+
+					if (passwordForm.newPassword === submitted.newPassword) {
 						passwordForm.newPassword = '';
+					}
+
+					if (passwordForm.repeatPassword === submitted.repeatPassword) {
 						passwordForm.repeatPassword = '';
+					}
+
+					if (!formChanged.value) {
+						passwordFormEl.value?.resetFields();
 					}
 
 					flashMessage.success(t('authModule.messages.passwordEdited'));

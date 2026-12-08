@@ -50,12 +50,14 @@ vi.mock('../../../common', async () => {
 			getStore: vi.fn(() => reactiveSessionStore),
 		})),
 		useBreakpoints: vi.fn(() => ({
-			isMDDevice: computed<boolean>(() => true),
+			isMDDevice: computed<boolean>(() => breakpoints.isMDDevice),
 		})),
 	};
 });
 
 const reactiveSessionStore = reactive(sessionStore);
+
+const breakpoints = reactive({ isMDDevice: true });
 
 describe('LayoutProfile.vue', (): void => {
 	let wrapper: VueWrapper<LayoutProfileInstance>;
@@ -65,6 +67,7 @@ describe('LayoutProfile.vue', (): void => {
 		vi.clearAllMocks();
 
 		reactiveSessionStore.semaphore.updating = false;
+		breakpoints.isMDDevice = true;
 
 		router = createRouter({
 			history: createMemoryHistory(),
@@ -176,6 +179,16 @@ describe('LayoutProfile.vue', (): void => {
 		expect(content.exists()).toBe(true);
 		expect(content.findComponent(ElTabs).exists()).toBe(true);
 		expect(content.find('[data-test-id="form-footer"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test-id="form-footer"]').exists()).toBe(true);
+	});
+
+	it('leaves the phone page scroll to the main area, so the sticky footer stays attached to it', async (): Promise<void> => {
+		expect(wrapper.find('[data-test-id="profile-column"]').classes()).toContain('overflow-hidden');
+
+		breakpoints.isMDDevice = false;
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="profile-column"]').classes()).not.toContain('overflow-hidden');
 		expect(wrapper.find('[data-test-id="form-footer"]').exists()).toBe(true);
 	});
 

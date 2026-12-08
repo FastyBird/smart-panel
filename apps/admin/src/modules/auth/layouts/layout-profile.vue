@@ -40,8 +40,12 @@
 		</template>
 	</view-header>
 
-	<!-- The tabs scroll on their own, so the footer stays visible below them at any window height -->
-	<div class="flex flex-col flex-1 min-h-0 overflow-hidden">
+	<!-- The tabs scroll on their own, so the footer stays visible below them at any window height. On phones the main area
+	scrolls the whole page, so this column sets no overflow boundary and the sticky footer stays attached to it -->
+	<div
+		:class="isMDDevice ? 'flex flex-col flex-1 min-h-0 overflow-hidden' : 'flex flex-col'"
+		data-test-id="profile-column"
+	>
 		<el-scrollbar
 			class="flex-1"
 			data-test-id="profile-content"
