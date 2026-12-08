@@ -1,9 +1,9 @@
 <template>
 	<el-header
 		:class="ns.b()"
-		class="flex flex-row items-center justify-between px-2 h-[56px]"
+		class="flex flex-row items-center justify-between gap-2 h-[56px]"
 	>
-		<div class="flex flex-row items-center gap-5">
+		<div class="flex flex-row items-center gap-2 min-w-0">
 			<el-tooltip
 				:content="menuButtonLabel"
 				placement="bottom"
@@ -25,7 +25,7 @@
 			<div :id="BREADCRUMBS_TARGET" />
 		</div>
 
-		<div class="flex flex-row items-center gap-5">
+		<div class="flex flex-row items-center gap-2 shrink-0">
 			<notification-bell />
 
 			<language-switcher />
@@ -52,15 +52,21 @@
 			</div>
 
 			<el-dropdown trigger="click">
-				<div class="flex items-center cursor-pointer">
-					<user-avatar
-						:size="32"
-						:email="accountManager?.details.value?.email"
-						class="w-[32px] rounded-[50%]"
-					/>
+				<button
+					:class="ns.e('account')"
+					type="button"
+					data-test-id="top-bar-account"
+				>
+					<span
+						:class="ns.e('initials')"
+						aria-hidden="true"
+						data-test-id="top-bar-account-initials"
+					>
+						{{ accountInitials }}
+					</span>
 
-					<span class="text-14px pl-[5px]">{{ accountManager?.details.value?.name }}</span>
-				</div>
+					<span>{{ accountName }}</span>
+				</button>
 
 				<template #dropdown>
 					<el-dropdown-menu>
@@ -123,7 +129,6 @@ import { injectAccountManager } from '../services/account-manager';
 
 import { type AppTopBarProps, BREADCRUMBS_TARGET } from './app-top-bar.types';
 import LanguageSwitcher from './language-switcher.vue';
-import UserAvatar from './user-avatar.vue';
 
 defineOptions({
 	name: 'TopBar',
@@ -148,6 +153,15 @@ const { isDark, toggleDark } = useDarkMode();
 const accountManager = injectAccountManager();
 
 const darkMode = ref<boolean>(isDark.value);
+
+// The account chip shows the first letter of the name (the canvas draws initials, not a Gravatar)
+const accountName = computed<string>((): string => {
+	const details = accountManager?.details.value;
+
+	return (details?.name ?? '').trim() || (details?.username ?? '').trim();
+});
+
+const accountInitials = computed<string>((): string => accountName.value.charAt(0).toLocaleUpperCase());
 
 let resolveFn: (value: boolean | PromiseLike<boolean>) => void;
 

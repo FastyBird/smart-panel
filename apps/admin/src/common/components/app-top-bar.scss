@@ -5,11 +5,50 @@
 @use 'element-plus/theme-chalk/src/common/var' as *;
 
 @include b(app-top-bar) {
-	@include set-css-var-value(('header', 'padding'), '0.25rem 0.5rem');
+	@include set-css-var-value(('header', 'padding'), '0 16px');
 	@include set-css-var-value(('header', 'height'), '44px');
 
 	background-color: var(--el-bg-color);
 	border-bottom: 1px solid var(--el-border-color);
+
+	// Account chip: 28 px initials avatar plus the name
+	@include e(account) {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 36px;
+		padding: 0 8px 0 4px;
+		border: 0;
+		border-radius: 18px;
+		background: transparent;
+		color: var(--el-text-color-primary);
+		font: inherit;
+		font-size: 13.5px;
+		cursor: pointer;
+
+		&:hover {
+			background: var(--el-fill-color-light);
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--el-color-primary);
+			outline-offset: 2px;
+		}
+	}
+
+	@include e(initials) {
+		display: flex;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		height: 28px;
+		border-radius: 50%;
+		background: var(--el-fill-color);
+		color: var(--el-text-color-regular);
+		font-size: 12px;
+		font-weight: 600;
+	}
 }
 
 :deep(.el-switch__core) {

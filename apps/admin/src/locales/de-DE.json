@@ -142,6 +142,7 @@
 		},
 		"navigation": {
 			"label": "Hauptmenü",
+			"unread": "{count} ungelesen",
 			"groups": {
 				"home": "Zuhause",
 				"wallDisplays": "Wanddisplays",

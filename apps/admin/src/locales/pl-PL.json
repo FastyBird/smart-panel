@@ -142,6 +142,7 @@
 		},
 		"navigation": {
 			"label": "Główne",
+			"unread": "{count} nieprzeczytane",
 			"groups": {
 				"home": "Dom",
 				"wallDisplays": "Wyświetlacze ścienne",

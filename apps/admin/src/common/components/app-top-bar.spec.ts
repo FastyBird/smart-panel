@@ -92,6 +92,12 @@ describe('AppTopBar.vue', () => {
 		expect(wrapper.text()).toContain('John Doe');
 	});
 
+	it('shows the account chip as initials plus the name, without a Gravatar', () => {
+		expect(wrapper.find('[data-test-id="top-bar-account-initials"]').text()).toBe('J');
+		expect(wrapper.find('[data-test-id="top-bar-account"]').text()).toContain('John Doe');
+		expect(wrapper.find('img').exists()).toBe(false);
+	});
+
 	it('switches theme when clicking switch', async () => {
 		await wrapper.findComponent(ElSwitch).trigger('click');
 		await nextTick();

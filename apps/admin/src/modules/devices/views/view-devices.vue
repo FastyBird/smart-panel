@@ -47,7 +47,7 @@
 	-->
 	<div
 		v-if="!isMDDevice && isDevicesListRoute && !isWizardRoute && enabledWizardOptions.length > 0"
-		class="flex gap-2 lt-sm:mx-1 sm:mx-2 mt-2"
+		class="flex gap-2 px-3 pt-3"
 	>
 		<el-button
 			v-if="enabledWizardOptions.length > 0"
@@ -62,7 +62,7 @@
 
 	<div
 		v-if="(isDevicesListRoute || inDrawer) && !isWizardRoute"
-		class="grow-1 flex flex-col lt-sm:mx-1 sm:mx-2 lt-sm:mb-1 sm:mb-2 overflow-hidden mt-2"
+		class="page-pad grow-1 flex flex-col box-border overflow-hidden"
 	>
 		<edit-drawer-layout
 			:open="showDrawer"

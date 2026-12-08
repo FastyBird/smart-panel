@@ -142,6 +142,7 @@
 		},
 		"navigation": {
 			"label": "Principal",
+			"unread": "{count} sin leer",
 			"groups": {
 				"home": "Inicio",
 				"wallDisplays": "Pantallas de pared",

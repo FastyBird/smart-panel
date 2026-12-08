@@ -142,6 +142,7 @@
 		},
 		"navigation": {
 			"label": "Main",
+			"unread": "{count} unread",
 			"groups": {
 				"home": "Home",
 				"wallDisplays": "Wall displays",

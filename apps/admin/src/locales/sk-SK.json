@@ -142,6 +142,7 @@
 		},
 		"navigation": {
 			"label": "Hlavné",
+			"unread": "{count} neprečítané",
 			"groups": {
 				"home": "Domov",
 				"wallDisplays": "Nástenné displeje",

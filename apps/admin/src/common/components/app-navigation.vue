@@ -35,7 +35,7 @@
 					>
 						<router-link
 							:to="{ name: entry.name }"
-							:aria-label="props.collapsed ? entry.title : undefined"
+							:aria-label="ariaLabelOf(entry)"
 							:aria-current="entry.name === activeName ? 'page' : undefined"
 							:class="[ns.e('item'), ns.is('active', entry.name === activeName), ns.is('nested', entry.nested)]"
 							:data-test-id="`navigation-item-${entry.name}`"
@@ -53,6 +53,22 @@
 							>
 								{{ entry.title }}
 							</span>
+							<template v-if="badgeOf(entry) > 0">
+								<span
+									v-if="props.collapsed"
+									:class="ns.e('dot')"
+									aria-hidden="true"
+									data-test-id="navigation-badge-dot"
+								/>
+								<span
+									v-else
+									:class="ns.e('badge')"
+									aria-hidden="true"
+									data-test-id="navigation-badge"
+								>
+									{{ badgeOf(entry) > 99 ? '99+' : badgeOf(entry) }}
+								</span>
+							</template>
 						</router-link>
 					</el-tooltip>
 				</template>
@@ -137,6 +153,9 @@ import { ElScrollbar, ElTooltip, useNamespace } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { useConfigModules } from '../../modules/config/composables/useConfigModules';
+// Imported from their own files, not the module's barrels, for the reason given in `app-top-bar.vue`
+import { useNotifications } from '../../modules/notifications/composables/useNotifications';
+import { RouteNames as NotificationsRouteNames } from '../../modules/notifications/notifications.constants';
 import { type IMenuSection, type MenuGroup, type RouteRecord, groupMenuItems, useMenu } from '../composables/useMenu';
 import { injectAccountManager } from '../services/account-manager';
 
@@ -172,6 +191,9 @@ const { mainMenuItems } = useMenu();
 const { configModules, enabled: isModuleEnabled, loaded: modulesLoaded, fetchConfigModules } = useConfigModules();
 
 const accountManager = injectAccountManager();
+
+// The Notifications item carries the unread count, the same number as the top-bar bell (canvas Sidebar board)
+const { unreadCount } = useNotifications();
 
 const configFetchFailed = ref(false);
 
@@ -253,6 +275,19 @@ const activeName = computed<string | undefined>((): string | undefined => {
 
 	return undefined;
 });
+
+const badgeOf = (entry: INavigationEntry): number => (entry.name === NotificationsRouteNames.NOTIFICATIONS ? unreadCount.value : 0);
+
+// The rail shows icons only, so its items carry their title; an item with a badge adds the count to it in both modes
+const ariaLabelOf = (entry: INavigationEntry): string | undefined => {
+	const count = badgeOf(entry);
+
+	if (count > 0) {
+		return `${entry.title}, ${t('application.navigation.unread', { count })}`;
+	}
+
+	return props.collapsed ? entry.title : undefined;
+};
 
 const onLock = (): void => {
 	if (accountManager) {
