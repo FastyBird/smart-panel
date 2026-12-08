@@ -97,10 +97,18 @@ describe('DeviceFormFrame', () => {
 		expect(render({ identifier: 'readonly' }).wrapper.get('input[name="identifier"]').attributes('readonly')).toBeDefined();
 	});
 
+	it('shows the device ID as a copy field', () => {
+		const field = render().wrapper.get('[data-test-id="device-form-id"]');
+
+		expect(field.get('[data-test-id="copy-field-value"]').text()).toBe('device-1');
+		expect(field.find('[data-test-id="copy-field-button"]').exists()).toBe(true);
+		expect(render().wrapper.find('input[name="id"]').exists()).toBe(false);
+	});
+
 	it('leaves Identifiers out when it has nothing to show', () => {
 		const { wrapper } = render({ showId: false });
 
 		expect(wrapper.find('[data-test-id="device-form-identifiers"]').exists()).toBe(false);
-		expect(wrapper.find('input[name="id"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test-id="device-form-id"]').exists()).toBe(false);
 	});
 });

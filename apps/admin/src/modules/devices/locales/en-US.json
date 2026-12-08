@@ -236,7 +236,9 @@
 				"noLogsDescription": "No logs have been recorded for this device yet",
 				"noMessage": "(no message)",
 				"noMoreEntries": "No more log entries"
-			}
+			},
+			"overviewEmpty": "Nothing needs attention",
+			"overviewEmptyHint": "Channels, properties and logs have their own tabs."
 		},
 		"channels": {
 			"noChannels": "You don't have configured any device channel",
@@ -557,6 +559,13 @@
 				},
 				"validation": {
 					"title": "Validation"
+				},
+				"integration": {
+					"title": "Integration"
+				},
+				"lastSeen": {
+					"title": "Last seen",
+					"now": "Now"
 				}
 			}
 		},
@@ -642,6 +651,10 @@
 			"permission": {
 				"title": "Filter by property permission"
 			}
+		},
+		"space": {
+			"title": "Space",
+			"none": "No space"
 		}
 	},
 	"buttons": {
@@ -713,6 +726,12 @@
 		},
 		"retry": {
 			"title": "Retry"
+		},
+		"more": {
+			"title": "More actions"
+		},
+		"showChannels": {
+			"title": "Show channels"
 		}
 	},
 	"sections": {
@@ -724,7 +743,9 @@
 		"paused": "Paused",
 		"overview": "Overview",
 		"validation": "Validation",
-		"logs": "Logs"
+		"logs": "Logs",
+		"channelsCount": "Channels · {count}",
+		"properties": "Properties"
 	},
 	"states": {
 		"online": "Online",

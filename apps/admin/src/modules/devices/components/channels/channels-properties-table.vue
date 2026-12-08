@@ -271,34 +271,16 @@
 		</el-table-column>
 
 		<el-table-column
-			:width="100"
+			:width="90"
 			align="right"
 		>
 			<template #default="scope">
-				<el-button
-					:aria-label="t('application.aria.edit', { name: selectionName(scope.row) })"
-					size="small"
-					plain
-					data-test-id="edit-property"
-					@click.stop="emit('edit', scope.row.id)"
-				>
-					<template #icon>
-						<icon icon="mdi:pencil" />
-					</template>
-				</el-button>
-				<el-button
-					:aria-label="t('application.aria.remove', { name: selectionName(scope.row) })"
-					size="small"
-					type="warning"
-					data-test-id="remove-property"
-					plain
-					class="ml-1!"
-					@click.stop="emit('remove', scope.row.id)"
-				>
-					<template #icon>
-						<icon icon="mdi:trash" />
-					</template>
-				</el-button>
+				<devices-row-actions
+					kind="property"
+					:name="selectionName(scope.row)"
+					@edit="emit('edit', scope.row.id)"
+					@remove="emit('remove', scope.row.id)"
+				/>
 			</template>
 		</el-table-column>
 	</el-table>
@@ -324,6 +306,8 @@ import type { IChannelsPropertiesFilter } from '../../composables/types';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
 import type { IDevice } from '../../store/devices.store.types';
+
+import DevicesRowActions from '../devices-row-actions.vue';
 
 import ChannelsPropertiesTableColumnChannel from './channels-properties-table-column-channel.vue';
 import ChannelsPropertiesTableColumnDataType from './channels-properties-table-column-data-type.vue';

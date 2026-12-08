@@ -182,47 +182,18 @@
 		</el-table-column>
 
 		<el-table-column
-			:width="190"
+			:width="90"
 			align="right"
 		>
 			<template #default="scope">
-				<el-button
-					size="small"
-					plain
-					data-test-id="detail-channel"
-					@click.stop="emit('detail', scope.row.id)"
-				>
-					<template #icon>
-						<icon icon="mdi:file-search-outline" />
-					</template>
-
-					{{ t('devicesModule.buttons.detail.title') }}
-				</el-button>
-				<el-button
-					:aria-label="t('application.aria.edit', { name: scope.row.name })"
-					size="small"
-					plain
-					class="ml-1!"
-					data-test-id="edit-channel"
-					@click.stop="emit('edit', scope.row.id)"
-				>
-					<template #icon>
-						<icon icon="mdi:pencil" />
-					</template>
-				</el-button>
-				<el-button
-					:aria-label="t('application.aria.remove', { name: scope.row.name })"
-					size="small"
-					type="warning"
-					plain
-					class="ml-1!"
-					data-test-id="remove-channel"
-					@click.stop="emit('remove', scope.row.id)"
-				>
-					<template #icon>
-						<icon icon="mdi:trash" />
-					</template>
-				</el-button>
+				<devices-row-actions
+					kind="channel"
+					:name="scope.row.name"
+					with-detail
+					@detail="emit('detail', scope.row.id)"
+					@edit="emit('edit', scope.row.id)"
+					@remove="emit('remove', scope.row.id)"
+				/>
 			</template>
 		</el-table-column>
 	</el-table>
@@ -242,6 +213,8 @@ import { DevicesModuleChannelCategory } from '../../../../openapi.constants';
 import type { IChannelsFilter } from '../../composables/types';
 import type { IChannel } from '../../store/channels.store.types';
 import type { IDevice } from '../../store/devices.store.types';
+
+import DevicesRowActions from '../devices-row-actions.vue';
 
 import ChannelsTableColumnDevice from './channels-table-column-device.vue';
 import ChannelsTableColumnIcon from './channels-table-column-icon.vue';

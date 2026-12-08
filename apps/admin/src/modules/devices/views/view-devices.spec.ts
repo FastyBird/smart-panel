@@ -172,6 +172,7 @@ vi.mock('../devices.constants', () => ({
 		DEVICES_EDIT: 'devices-edit',
 		DEVICES_WIZARD: 'devices-wizard',
 		DEVICES_WIZARD_SELECT: 'devices-wizard-select',
+		CHANNELS: 'channels',
 	},
 }));
 
@@ -186,7 +187,8 @@ const mountView = (props: Record<string, unknown> = {}, router?: Router) =>
 			plugins: router ? [router] : [],
 			stubs: {
 				ElButton: defineComponent({
-					template: '<button type="button" @click="$emit(\'click\')"><slot /><slot name="icon" /></button>',
+					props: { type: { type: String, default: undefined } },
+					template: '<button type="button" :data-type="type" @click="$emit(\'click\')"><slot /><slot name="icon" /></button>',
 				}),
 				ElCard: defineComponent({
 					template: '<div @click="$emit(\'click\')"><slot /></div>',
@@ -383,6 +385,28 @@ describe('ViewDevices', () => {
 		// The restoration is not a fresh request: the store already holds what the previous filter read.
 		expect(mocks.fetchDevices).toHaveBeenCalledTimes(1);
 	});
+	it('puts Wizard, the primary Add device rightmost, and the more menu in the header', async () => {
+		mocks.wizardOptions = [{ value: 'devices-virtual', label: 'Virtual', description: '', disabled: false }];
+		const wrapper = mountView();
+		const ids = wrapper
+			.findAll('button')
+			.map((button) => button.attributes('data-test-id'))
+			.filter((id) => id === 'devices-wizard' || id === 'devices-add' || id === 'devices-more');
+		expect(ids).toEqual(['devices-wizard', 'devices-add', 'devices-more']);
+		expect(wrapper.get('[data-test-id="devices-add"]').attributes('data-type')).toBe('primary');
+		expect(wrapper.get('[data-test-id="devices-wizard"]').attributes('data-type')).toBeUndefined();
+
+		const more = wrapper.findAllComponents({ name: 'ElDropdown' }).at(0)!;
+		more.vm.$emit('command', 'channels');
+		await flushPromises();
+		expect(mocks.routerPush).toHaveBeenCalledWith({ name: 'channels' });
+
+		mocks.fetchDevices.mockClear();
+		more.vm.$emit('command', 'refresh');
+		await flushPromises();
+		expect(mocks.fetchDevices).toHaveBeenCalledTimes(1);
+	});
+
 	it('opens the wizard picker over the list and starts the wizard chosen in it', async () => {
 		mocks.wizardOptions = [{ value: 'devices-virtual', label: 'Virtual', description: '', disabled: false }];
 		const wrapper = mountView();

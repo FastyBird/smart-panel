@@ -9,7 +9,7 @@ import { DevicesModuleDeviceCategory, DevicesModuleDevicesHiddenFilter } from '.
 import { RouteNames } from '../devices.constants';
 import type { IDevice } from '../store/devices.store.types';
 
-import { defaultDevicesFilter, useDevicesDataSource } from './useDevicesDataSource';
+import { defaultDevicesFilter, matchesDeviceSpace, useDevicesDataSource } from './useDevicesDataSource';
 
 vi.mock('../../../common', async () => {
 	const actual = await vi.importActual('../../../common');
@@ -232,5 +232,27 @@ describe('useDevicesDataSource', () => {
 		const { totalRows } = useDevicesDataSource();
 
 		expect(totalRows.value).toBe(2);
+	});
+});
+
+describe('matchesDeviceSpace', () => {
+	const kitchen = { roomId: 'room-kitchen', zoneIds: ['zone-ground'] };
+	const nowhere = { roomId: null, zoneIds: [] };
+
+	it('matches every device without a space filter', () => {
+		expect(matchesDeviceSpace(kitchen, undefined)).toBe(true);
+		expect(matchesDeviceSpace(nowhere, undefined)).toBe(true);
+	});
+
+	it('matches the device room and its zones', () => {
+		expect(matchesDeviceSpace(kitchen, 'room-kitchen')).toBe(true);
+		expect(matchesDeviceSpace(kitchen, 'zone-ground')).toBe(true);
+		expect(matchesDeviceSpace(kitchen, 'room-attic')).toBe(false);
+	});
+
+	it('matches only devices in no space for none', () => {
+		expect(matchesDeviceSpace(nowhere, 'none')).toBe(true);
+		expect(matchesDeviceSpace(kitchen, 'none')).toBe(false);
+		expect(matchesDeviceSpace({ roomId: null, zoneIds: ['zone-ground'] }, 'none')).toBe(false);
 	});
 });

@@ -110,15 +110,18 @@ import { useI18n } from 'vue-i18n';
 import { ElButton, ElCard, ElPagination, ElSwitch } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
+import { orderBy } from 'natural-orderby';
 
 import {
 	type IBulkAction,
 	ListFilterBar,
 	type ListFilterBarQuickFilter,
+	type ListFilterBarQuickFilterOption,
 	useBreakpoints,
 	useSizeClass,
 	vPaginationSizesLabel,
 } from '../../../../common';
+import { useSpaces } from '../../../spaces/composables/useSpaces';
 import type { IDevicesFilter } from '../../composables/types';
 import type { IDevice } from '../../store/devices.store.types';
 
@@ -150,6 +153,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const { isMDDevice } = useBreakpoints();
 const { isPhone } = useSizeClass();
+const { spaces, firstLoadFinished: spacesLoaded, fetchSpaces } = useSpaces();
 
 let observer: ResizeObserver | null = null;
 
@@ -183,7 +187,14 @@ const search = computed<string>({
 	},
 });
 
-// The design keeps one quick filter in the bar, the connection state; the rest live in the filters drawer
+// Spaces for the Space quick filter, by name
+const spaceOptions = computed<ListFilterBarQuickFilterOption[]>((): ListFilterBarQuickFilterOption[] => [
+	...orderBy(spaces.value, [(space) => space.name], ['asc']).map((space) => ({ value: space.id, label: space.name })),
+	{ value: 'none', label: t('devicesModule.filters.space.none') },
+]);
+
+// The bar keeps two quick filters, the connection state and the space (canvas DevicesList); the integration and the
+// rest live in the filters drawer
 const quickFilters = computed<ListFilterBarQuickFilter[]>((): ListFilterBarQuickFilter[] => [
 	{
 		id: 'state',
@@ -193,6 +204,12 @@ const quickFilters = computed<ListFilterBarQuickFilter[]>((): ListFilterBarQuick
 			{ value: 'offline', label: t('devicesModule.states.offline') },
 		],
 		value: innerFilters.value.state === 'all' ? null : innerFilters.value.state,
+	},
+	{
+		id: 'space',
+		label: t('devicesModule.filters.space.title'),
+		options: spaceOptions.value,
+		value: innerFilters.value.space ?? null,
 	},
 ]);
 
@@ -206,13 +223,16 @@ const activeCount = computed<number>((): number => {
 		(filters.states.length > 0 ? 1 : 0) +
 		(filters.categories.length > 0 ? 1 : 0) +
 		(filters.enabled !== 'all' ? 1 : 0) +
-		(filters.validation !== 'all' ? 1 : 0)
+		(filters.validation !== 'all' ? 1 : 0) +
+		(typeof filters.space !== 'undefined' ? 1 : 0)
 	);
 });
 
 const onQuickFilter = (id: string, value: string | null): void => {
 	if (id === 'state') {
 		innerFilters.value.state = (value ?? 'all') as 'all' | 'online' | 'offline';
+	} else if (id === 'space') {
+		innerFilters.value.space = value ?? undefined;
 	}
 };
 
@@ -306,6 +326,13 @@ watch(wrapper, (element, previous): void => {
 
 onMounted((): void => {
 	updateHeight();
+
+	// The Space quick filter needs the spaces; a failed load only leaves its menu with No space
+	if (!spacesLoaded.value) {
+		fetchSpaces().catch((): void => {
+			// Non-critical
+		});
+	}
 });
 
 onBeforeUnmount((): void => {

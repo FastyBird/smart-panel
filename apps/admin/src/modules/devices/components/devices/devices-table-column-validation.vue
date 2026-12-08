@@ -1,6 +1,6 @@
 <template>
 	<el-tag
-		v-if="isLoading"
+		v-if="isLoading && !props.issuesOnly"
 		size="small"
 		type="info"
 	>
@@ -10,7 +10,7 @@
 		/>
 	</el-tag>
 	<el-tag
-		v-else-if="isValid === true"
+		v-else-if="isValid === true && !props.issuesOnly"
 		size="small"
 		type="success"
 	>
@@ -74,7 +74,7 @@
 		</div>
 	</el-popover>
 	<el-tag
-		v-else
+		v-else-if="!props.issuesOnly"
 		size="small"
 		type="info"
 	>

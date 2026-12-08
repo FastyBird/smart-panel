@@ -22,6 +22,20 @@ export const defaultDevicesFilter: IDevicesFilter = {
 	categories: [],
 	enabled: 'all',
 	validation: 'all',
+	space: undefined,
+};
+
+/** The Space quick filter: no filter, devices in no space (`none`), or devices whose room or one of whose zones it is */
+export const matchesDeviceSpace = (device: Pick<IDevice, 'roomId' | 'zoneIds'>, space: string | undefined): boolean => {
+	if (!space) {
+		return true;
+	}
+
+	if (space === 'none') {
+		return device.roomId === null && (device.zoneIds ?? []).length === 0;
+	}
+
+	return device.roomId === space || (device.zoneIds ?? []).includes(space);
 };
 
 export const defaultDevicesSort: ISortEntry = {
@@ -70,7 +84,8 @@ export const useDevicesDataSource = (): IUseDevicesDataSource => {
 			!isEqual(filters.value.states, defaultDevicesFilter.states) ||
 			!isEqual(filters.value.categories, defaultDevicesFilter.categories) ||
 			!isEqual(filters.value.enabled, defaultDevicesFilter.enabled) ||
-			filters.value.validation !== defaultDevicesFilter.validation
+			filters.value.validation !== defaultDevicesFilter.validation ||
+			filters.value.space !== defaultDevicesFilter.space
 		);
 	});
 
@@ -133,7 +148,8 @@ export const useDevicesDataSource = (): IUseDevicesDataSource => {
 							].includes(device.status.status))) &&
 					(filters.value.validation === 'all' ||
 						(filters.value.validation === 'valid' && isDeviceValid(device.id) === true) ||
-						(filters.value.validation === 'invalid' && isDeviceValid(device.id) === false))
+						(filters.value.validation === 'invalid' && isDeviceValid(device.id) === false)) &&
+					matchesDeviceSpace(device, filters.value.space)
 			),
 			[
 				(device: IDevice) =>

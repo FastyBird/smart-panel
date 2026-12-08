@@ -236,7 +236,9 @@
 				"noMessage": "(žádná zpráva)",
 				"noMoreEntries": "Žádné další záznamy protokolu",
 				"detail": "Podrobnosti protokolu"
-			}
+			},
+			"overviewEmpty": "Nic nevyžaduje pozornost",
+			"overviewEmptyHint": "Kanály, vlastnosti a logy mají vlastní záložky."
 		},
 		"channels": {
 			"noChannels": "Nemáte nakonfigurovaný žádný kanál zařízení",
@@ -557,6 +559,13 @@
 				},
 				"validation": {
 					"title": "Validace"
+				},
+				"integration": {
+					"title": "Integrace"
+				},
+				"lastSeen": {
+					"title": "Naposledy viděno",
+					"now": "Teď"
 				}
 			}
 		},
@@ -642,6 +651,10 @@
 			"permission": {
 				"title": "Filtrovat podle oprávnění vlastnosti"
 			}
+		},
+		"space": {
+			"title": "Prostor",
+			"none": "Bez prostoru"
 		}
 	},
 	"buttons": {
@@ -713,6 +726,12 @@
 		},
 		"retry": {
 			"title": "Zkusit znovu"
+		},
+		"more": {
+			"title": "Další akce"
+		},
+		"showChannels": {
+			"title": "Zobrazit kanály"
 		}
 	},
 	"sections": {
@@ -724,7 +743,9 @@
 		"paused": "Pozastaveno",
 		"overview": "Přehled",
 		"validation": "Validace",
-		"logs": "Protokoly"
+		"logs": "Protokoly",
+		"channelsCount": "Kanály · {count}",
+		"properties": "Vlastnosti"
 	},
 	"states": {
 		"online": "Online",

@@ -236,7 +236,9 @@
 				"noMessage": "(brak wiadomości)",
 				"noMoreEntries": "Brak więcej wpisów w logach",
 				"detail": "Szczegóły dziennika"
-			}
+			},
+			"overviewEmpty": "Nic nie wymaga uwagi",
+			"overviewEmptyHint": "Kanały, właściwości i dzienniki mają własne karty."
 		},
 		"channels": {
 			"noChannels": "Nie masz skonfigurowanych żadnych kanałów urządzeń",
@@ -557,6 +559,13 @@
 				},
 				"validation": {
 					"title": "Walidacja"
+				},
+				"integration": {
+					"title": "Integracja"
+				},
+				"lastSeen": {
+					"title": "Ostatnio widziane",
+					"now": "Teraz"
 				}
 			}
 		},
@@ -642,6 +651,10 @@
 			"permission": {
 				"title": "Filtruj według uprawnień właściwości"
 			}
+		},
+		"space": {
+			"title": "Przestrzeń",
+			"none": "Bez przestrzeni"
 		}
 	},
 	"buttons": {
@@ -713,6 +726,12 @@
 		},
 		"retry": {
 			"title": "Spróbuj ponownie"
+		},
+		"more": {
+			"title": "Więcej akcji"
+		},
+		"showChannels": {
+			"title": "Pokaż kanały"
 		}
 	},
 	"sections": {
@@ -724,7 +743,9 @@
 		"paused": "Wstrzymane",
 		"overview": "Przegląd",
 		"validation": "Walidacja",
-		"logs": "Dzienniki"
+		"logs": "Dzienniki",
+		"channelsCount": "Kanały · {count}",
+		"properties": "Właściwości"
 	},
 	"states": {
 		"online": "W Internecie",
