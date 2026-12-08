@@ -15,9 +15,7 @@
   "headings": {
     "list": "Rozšíření",
     "detail": "Detail rozšíření",
-    "adjustFilters": "Upravit filtry",
-    "bulkEnable": "Povolit rozšíření",
-    "bulkDisable": "Zakázat rozšíření"
+    "adjustFilters": "Upravit filtry"
   },
   "subHeadings": {
     "list": "Spravujte moduly a pluginy aplikace",
@@ -77,28 +75,6 @@
   "states": {
     "all": "Vše"
   },
-  "table": {
-    "columns": {
-      "name": {
-        "title": "Název"
-      },
-      "type": {
-        "title": "Typ"
-      },
-      "kind": {
-        "title": "Druh"
-      },
-      "version": {
-        "title": "Verze"
-      },
-      "core": {
-        "title": "Jádro"
-      },
-      "enabled": {
-        "title": "Povoleno"
-      }
-    }
-  },
   "texts": {
     "loadingExtensions": "Načítání rozšíření...",
     "noExtensions": "Žádná rozšíření nejsou nainstalována",
@@ -143,8 +119,6 @@
     "resetFilters": {
       "title": "Resetovat filtry"
     },
-    "yes": "Ano",
-    "no": "Ne",
     "more": {
       "title": "Další akce"
     }
@@ -165,17 +139,7 @@
     "coreExtensionError": "Rozšíření jádra nelze upravovat",
     "notConfigurableError": "Toto rozšíření nepodporuje povolení/zakázání",
     "loadError": "Nepodařilo se načíst rozšíření",
-    "noMatchingExtensions": "Žádná rozšíření neodpovídají vašim filtrům",
-    "confirmBulkEnable": "Opravdu chcete povolit {count} rozšíření?",
-    "confirmBulkDisable": "Opravdu chcete zakázat {count} rozšíření?",
-    "bulkEnabled": "{count} rozšíření bylo povoleno",
-    "bulkDisabled": "{count} rozšíření bylo zakázáno",
-    "bulkEnableFailed": "Nepodařilo se povolit {count} rozšíření",
-    "bulkDisableFailed": "Nepodařilo se zakázat {count} rozšíření",
-    "bulkEnableCanceled": "Hromadné povolení bylo zrušeno",
-    "bulkDisableCanceled": "Hromadné zakázání bylo zrušeno",
-    "noExtensionsToEnable": "Žádná rozšíření k povolení (všechna vybraná jsou již povolena nebo je nelze přepnout)",
-    "noExtensionsToDisable": "Žádná rozšíření k zakázání (všechna vybraná jsou již zakázána nebo je nelze přepnout)"
+    "noMatchingExtensions": "Žádná rozšíření neodpovídají vašim filtrům"
   },
   "actions": {
     "labels": {
@@ -273,11 +237,6 @@
       "extensionDisabled": "Rozšíření zakázáno",
       "alwaysActiveDescription": "Vždy aktivní služby zůstávají spuštěné i při zakázaném rozšíření, aby zůstalo dostupné vyhledávání a nastavení."
     }
-  },
-  "viewMode": {
-    "title": "Zobrazení",
-    "cards": "Karty",
-    "table": "Tabulka"
   },
   "aria": {
     "enable": "Zapnout {name}",

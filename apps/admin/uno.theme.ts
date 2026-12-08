@@ -92,7 +92,9 @@ export const fbShortcuts: Record<string, string> = {
 	'border-light': 'border-[var(--el-border-color-light)]',
 
 	// Layout
-	'page-pad': 'px-3 py-3 tp:px-4 tp:py-4 dt:px-6 dt:py-6', // 12 px phone, 16 px from tp, 24 px from dt
+	// Sides and bottom 12 px phone, 16 px from tp, 24 px from dt; the top is 12 px on every size, as the view-header above
+	// already ends in 8 px (canvas body: 12px 24px 24px on desktop, 12px 16px 16px on tablets)
+	'page-pad': 'px-3 pt-3 pb-3 tp:px-4 tp:pb-4 dt:px-6 dt:pb-6',
 	'card-grid': 'grid gap-4 grid-cols-[repeat(auto-fill,minmax(280px,1fr))]',
 	'tile-grid': 'grid gap-4 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]',
 };

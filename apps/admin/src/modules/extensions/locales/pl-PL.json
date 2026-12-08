@@ -15,9 +15,7 @@
   "headings": {
     "list": "Rozszerzenia",
     "detail": "Szczegóły rozszerzenia",
-    "adjustFilters": "Dostosuj filtry",
-    "bulkEnable": "Włącz rozszerzenia",
-    "bulkDisable": "Wyłącz rozszerzenia"
+    "adjustFilters": "Dostosuj filtry"
   },
   "subHeadings": {
     "list": "Zarządzaj modułami i wtyczkami aplikacji",
@@ -77,28 +75,6 @@
   "states": {
     "all": "Wszystkie"
   },
-  "table": {
-    "columns": {
-      "name": {
-        "title": "Nazwa"
-      },
-      "type": {
-        "title": "Typ"
-      },
-      "kind": {
-        "title": "Rodzaj"
-      },
-      "version": {
-        "title": "Wersja"
-      },
-      "core": {
-        "title": "Rdzeń"
-      },
-      "enabled": {
-        "title": "Włączony"
-      }
-    }
-  },
   "texts": {
     "loadingExtensions": "Ładowanie rozszerzeń...",
     "noExtensions": "Brak zainstalowanych rozszerzeń",
@@ -143,8 +119,6 @@
     "resetFilters": {
       "title": "Resetuj filtry"
     },
-    "yes": "Tak",
-    "no": "Nie",
     "more": {
       "title": "Więcej akcji"
     }
@@ -165,17 +139,7 @@
     "coreExtensionError": "Rozszerzenia rdzenne nie mogą być modyfikowane",
     "notConfigurableError": "To rozszerzenie nie obsługuje włączania/wyłączania",
     "loadError": "Nie udało się wczytać rozszerzeń",
-    "noMatchingExtensions": "Żadne rozszerzenia nie pasują do filtrów",
-    "confirmBulkEnable": "Czy na pewno chcesz włączyć {count} rozszerzeń?",
-    "confirmBulkDisable": "Czy na pewno chcesz wyłączyć {count} rozszerzeń?",
-    "bulkEnabled": "Włączono {count} rozszerzeń",
-    "bulkDisabled": "Wyłączono {count} rozszerzeń",
-    "bulkEnableFailed": "Nie udało się włączyć {count} rozszerzeń",
-    "bulkDisableFailed": "Nie udało się wyłączyć {count} rozszerzeń",
-    "bulkEnableCanceled": "Masowe włączanie zostało anulowane",
-    "bulkDisableCanceled": "Masowe wyłączanie zostało anulowane",
-    "noExtensionsToEnable": "Brak rozszerzeń do włączenia (wszystkie zaznaczone są już włączone lub nie można ich przełączyć)",
-    "noExtensionsToDisable": "Brak rozszerzeń do wyłączenia (wszystkie zaznaczone są już wyłączone lub nie można ich przełączyć)"
+    "noMatchingExtensions": "Żadne rozszerzenia nie pasują do filtrów"
   },
   "actions": {
     "labels": {
@@ -273,11 +237,6 @@
       "extensionDisabled": "Rozszerzenie wyłączone",
       "alwaysActiveDescription": "Usługi zawsze aktywne działają nadal, gdy ich rozszerzenie jest wyłączone, aby wykrywanie i konfiguracja pozostały dostępne."
     }
-  },
-  "viewMode": {
-    "title": "Widok",
-    "cards": "Karty",
-    "table": "Tabela"
   },
   "aria": {
     "enable": "Włącz {name}",

@@ -21,33 +21,31 @@
 			class="mb-4"
 		/>
 
-		<el-descriptions
+		<kv-grid
 			v-if="statusStore.status"
-			:border="true"
-			:column="2"
 			class="mb-4"
 		>
-			<el-descriptions-item :label="t('devicesHomeyPlugin.status.fields.connection')">
+			<kv-grid-row :label="t('devicesHomeyPlugin.status.fields.connection')">
 				<el-tag :type="statusTagType(statusStore.status.connectionState)">
 					{{ t(`devicesHomeyPlugin.status.states.${statusStore.status.connectionState}`) }}
 				</el-tag>
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesHomeyPlugin.status.fields.homey')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesHomeyPlugin.status.fields.homey')">
 				{{ formatHomeyIdentity(statusStore.status.homeyName, statusStore.status.homeyId) }}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesHomeyPlugin.status.fields.version')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesHomeyPlugin.status.fields.version')">
 				{{ statusStore.status.homeyVersion ?? notAvailable }}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesHomeyPlugin.status.fields.lastSync')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesHomeyPlugin.status.fields.lastSync')">
 				{{ formatTimestamp(statusStore.status.lastInventorySyncAt) }}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesHomeyPlugin.status.fields.lastEvent')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesHomeyPlugin.status.fields.lastEvent')">
 				{{ formatTimestamp(statusStore.status.lastEventAt) }}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesHomeyPlugin.status.fields.adoptedDevices')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesHomeyPlugin.status.fields.adoptedDevices')">
 				{{ statusStore.status.adoptedDeviceCount }}
-			</el-descriptions-item>
-		</el-descriptions>
+			</kv-grid-row>
+		</kv-grid>
 
 		<el-alert
 			v-if="statusStore.status?.lastError"
@@ -139,8 +137,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElTag } from 'element-plus';
+import { ElAlert, ElButton, ElTag } from 'element-plus';
 
+import KvGridRow from '../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../common/components/kv-grid.vue';
 import { useHomeyStatus } from '../store/homey-status.store';
 import type { IHomeyStatus } from '../store/homey.types';
 
