@@ -1,47 +1,69 @@
 <template>
-	<el-card
+	<div
 		v-loading="loading || supplementalLoading"
-		shadow="never"
-		class="m-2"
+		class="flex flex-col gap-4"
 	>
-		<template #header>
-			<h3 class="m-0">{{ text('title') }}</h3>
-		</template>
-		<p>{{ text('description') }}</p>
-		<p data-testid="occupancy-observed">
-			{{ text('status') }}: {{ text(props.supported !== false && state?.running ? (state.status ?? 'unknown') : 'unknown') }}
-		</p>
-		<p v-if="state?.manual_override">{{ text('manual') }}</p>
-		<el-button
-			v-if="state?.manual_override && canEdit"
-			:disabled="busy || loading || submitting || dirty || !configuration"
-			:loading="submitting"
-			data-testid="occupancy-resume"
-			@click="resume"
+		<p class="m-0 text-help">{{ text('description') }}</p>
+		<div
+			class="flex flex-wrap items-center gap-3"
+			data-testid="occupancy-observed"
 		>
-			{{ text('resume') }}
-		</el-button>
+			<span class="text-label">{{ text('status') }}</span>
+			<status-tag
+				:status="observedStatus"
+				:label="text(observed)"
+			/>
+		</div>
+		<el-alert
+			v-if="state?.manual_override"
+			:title="text('manual')"
+			type="info"
+			:closable="false"
+			show-icon
+		>
+			<el-button
+				v-if="canEdit"
+				size="small"
+				class="mt-2"
+				:disabled="busy || loading || submitting || dirty || !configuration"
+				:loading="submitting"
+				data-testid="occupancy-resume"
+				@click="resume"
+			>
+				{{ text('resume') }}
+			</el-button>
+		</el-alert>
 		<el-alert
 			v-if="error || supplementalError"
 			:title="text(error ?? 'supplementalFailed')"
 			type="warning"
 			:closable="false"
+			show-icon
 		/>
-		<el-button
-			:disabled="busy || loading || submitting || supplementalLoading"
-			data-testid="occupancy-refresh"
-			@click="refresh"
-		>
-			{{ text('refresh') }}
-		</el-button>
 		<template v-if="draft">
-			<p v-if="props.supported === false">{{ text('unsupportedSpace') }}</p>
-			<p v-else-if="!canEdit">{{ text('readOnly') }}</p>
+			<el-alert
+				v-if="props.supported === false"
+				:title="text('unsupportedSpace')"
+				type="warning"
+				:closable="false"
+				show-icon
+			/>
+			<el-alert
+				v-else-if="!canEdit"
+				:title="text('readOnly')"
+				type="info"
+				:closable="false"
+				show-icon
+			/>
 			<el-form
 				label-position="top"
 				:disabled="!canEdit || busy || loading || submitting"
+				class="grid gap-x-4 tp:grid-cols-2"
 			>
-				<el-form-item :label="text('enabled')">
+				<el-form-item
+					:label="text('enabled')"
+					class="tp:col-span-2"
+				>
 					<el-switch
 						v-model="draft.enabled"
 						data-testid="occupancy-enabled"
@@ -63,20 +85,6 @@
 						:max="1440"
 						data-testid="occupancy-maximum-age"
 					/>
-				</el-form-item>
-				<el-form-item :label="text('sensors')">
-					<el-checkbox-group
-						v-model="draft.sensor_property_ids"
-						data-testid="occupancy-sensors"
-					>
-						<el-checkbox
-							v-for="sensor in options"
-							:key="sensor.property_id"
-							:value="sensor.property_id"
-						>
-							{{ sensor.label }}
-						</el-checkbox>
-					</el-checkbox-group>
 				</el-form-item>
 				<el-form-item :label="text('whenOccupied')">
 					<el-select
@@ -123,36 +131,126 @@
 					</el-select>
 				</el-form-item>
 			</el-form>
+			<div class="flex flex-col gap-2">
+				<h3 class="m-0 text-card-title">{{ text('sensors') }}</h3>
+				<el-checkbox-group
+					v-model="draft.sensor_property_ids"
+					:disabled="!canEdit || busy || loading || submitting"
+					data-testid="occupancy-sensors"
+				>
+					<el-table
+						:data="options"
+						:aria-label="text('sensors')"
+						:empty-text="text('noSensors')"
+						row-key="property_id"
+						class="border border-solid border-light rounded-lg"
+					>
+						<el-table-column width="52">
+							<template #default="{ row }: { row: SensorOption }">
+								<el-checkbox
+									:value="row.property_id"
+									:aria-label="`${text('select')} ${row.label}`"
+								/>
+							</template>
+						</el-table-column>
+						<el-table-column
+							:label="text('sensor')"
+							min-width="200"
+						>
+							<template #default="{ row }: { row: SensorOption }">
+								{{ row.missing ? text('missingSensor') : row.label }}
+								<span
+									v-if="row.missing"
+									class="block text-caption text-muted text-mono"
+								>
+									{{ row.property_id }}
+								</span>
+							</template>
+						</el-table-column>
+						<el-table-column
+							:label="text('state')"
+							min-width="140"
+						>
+							<template #default="{ row }: { row: SensorOption }">
+								<status-tag
+									v-if="row.missing"
+									status="warn"
+									:label="text('missing')"
+								/>
+								<status-tag
+									v-else-if="draft.sensor_property_ids.includes(row.property_id)"
+									status="ok"
+									:label="text('selected')"
+								/>
+								<status-tag
+									v-else
+									status="info"
+									:label="text('notSelected')"
+								/>
+							</template>
+						</el-table-column>
+					</el-table>
+				</el-checkbox-group>
+			</div>
 			<el-alert
 				v-if="!valid"
 				:title="text('invalid')"
 				type="warning"
 				:closable="false"
+				show-icon
 			/>
 			<el-alert
 				v-if="dirty && configuration?.revision !== revision"
 				:title="text('conflictHelp')"
 				type="warning"
 				:closable="false"
+				show-icon
 			/>
-			<el-button
-				:disabled="!canSave"
-				:loading="busy"
-				data-testid="occupancy-save"
-				@click="submit"
-			>
-				{{ text('save') }}
-			</el-button>
-			<el-button
-				:disabled="busy || loading || submitting || !dirty || !configuration"
-				data-testid="occupancy-discard"
-				@click="discard"
-			>
-				{{ text('discard') }}
-			</el-button>
-			<p v-if="dirty">{{ text('unsaved') }}</p>
+			<el-alert
+				v-else-if="dirty"
+				:title="text('unsaved')"
+				type="info"
+				:closable="false"
+				show-icon
+			/>
 		</template>
-	</el-card>
+	</div>
+	<teleport
+		:to="props.footerTarget ?? 'body'"
+		:disabled="!props.footerTarget"
+	>
+		<div class="flex flex-wrap items-center gap-2">
+			<el-button
+				:disabled="busy || loading || submitting || supplementalLoading"
+				data-testid="occupancy-refresh"
+				@click="refresh"
+			>
+				<template #icon>
+					<icon icon="mdi:refresh" />
+				</template>
+				{{ text('refresh') }}
+			</el-button>
+			<div class="flex-1" />
+			<template v-if="draft">
+				<el-button
+					:disabled="busy || loading || submitting || !dirty || !configuration"
+					data-testid="occupancy-discard"
+					@click="discard"
+				>
+					{{ text('discard') }}
+				</el-button>
+				<el-button
+					type="primary"
+					:disabled="!canSave"
+					:loading="busy"
+					data-testid="occupancy-save"
+					@click="submit"
+				>
+					{{ text('save') }}
+				</el-button>
+			</template>
+		</div>
+	</teleport>
 </template>
 
 <script setup lang="ts">
@@ -162,7 +260,6 @@ import { useI18n } from 'vue-i18n';
 import {
 	ElAlert,
 	ElButton,
-	ElCard,
 	ElCheckbox,
 	ElCheckboxGroup,
 	ElForm,
@@ -171,18 +268,26 @@ import {
 	ElOption,
 	ElSelect,
 	ElSwitch,
+	ElTable,
+	ElTableColumn,
 	vLoading,
 } from 'element-plus';
 import { cloneDeep, isEqual } from 'lodash';
 
-import { useBackend } from '../../../common';
+import { Icon } from '@iconify/vue';
+
+import { StatusTag, type StatusTagStatus, useBackend } from '../../../common';
 import { useSession } from '../../../modules/auth/composables/useSession';
 import type { components } from '../../../openapi';
 import { UsersModuleUserRole } from '../../../openapi.constants';
 import { ActivityMode } from '../composables/useSpaceActivityModes';
 import { type OccupancyDraft, occupancyDraft, useSpaceOccupancy } from '../composables/useSpaceOccupancy';
 
-const props = withDefaults(defineProps<{ spaceId: string; supported?: boolean }>(), { supported: true });
+// footerTarget: the hosting dialog's footer; the actions render there, or inline when there is none
+const props = withDefaults(defineProps<{ spaceId: string; supported?: boolean; footerTarget?: HTMLElement | null }>(), {
+	supported: true,
+	footerTarget: null,
+});
 const { t } = useI18n();
 const text = (key: string) => t(`spacesHomeControlPlugin.occupancy.${key}`);
 const modeText = (mode: string) => t(`spacesHomeControlPlugin.activityModes.modes.${mode}`);
@@ -207,12 +312,15 @@ const submitting = ref(false);
 let disposed = false;
 let resumeController: AbortController | null = null;
 const modes = Object.values(ActivityMode);
-const options = computed(() => [
-	...sensors.value,
+type SensorOption = { property_id: string; label: string; missing: boolean };
+const options = computed<SensorOption[]>(() => [
+	...sensors.value.map((sensor) => ({ property_id: sensor.property_id, label: sensor.label, missing: false })),
 	...(draft.value?.sensor_property_ids ?? [])
 		.filter((id) => !sensors.value.some((sensor) => sensor.property_id === id))
-		.map((id) => ({ property_id: id, device_id: '', label: `${text('missingSensor')} (${id})` })),
+		.map((id) => ({ property_id: id, label: id, missing: true })),
 ]);
+const observed = computed(() => (props.supported !== false && state.value?.running ? (state.value.status ?? 'unknown') : 'unknown'));
+const observedStatus = computed<StatusTagStatus>(() => (observed.value === 'occupied' ? 'ok' : observed.value === 'vacant' ? 'info' : 'warn'));
 const timeoutMinutes = computed({
 	get: () => (draft.value?.vacancy_timeout_seconds ?? 900) / 60,
 	set: (value: number | undefined) => {

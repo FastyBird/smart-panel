@@ -1,33 +1,39 @@
 <template>
-	<el-card
+	<div
 		v-loading="loading"
-		shadow="never"
-		class="m-2"
+		class="flex flex-col gap-4"
 	>
-		<template #header>
-			<h3 class="m-0">{{ text('title') }}</h3>
-		</template>
-		<p>{{ text('description') }}</p>
+		<p class="m-0 text-help">{{ text('description') }}</p>
 		<el-alert
 			v-if="error"
 			:title="text(error)"
 			type="warning"
 			:closable="false"
 			show-icon
-		/>
-		<el-button
-			v-if="error === 'loadFailed' || error === 'conflict' || error === 'saveUnconfirmed'"
-			:disabled="busy || loading"
-			data-testid="schedule-refresh"
-			@click="load"
 		>
-			{{ text('refresh') }}
-		</el-button>
+			<el-button
+				v-if="error === 'loadFailed' || error === 'conflict' || error === 'saveUnconfirmed'"
+				size="small"
+				class="mt-2"
+				:disabled="busy || loading"
+				data-testid="schedule-refresh"
+				@click="load"
+			>
+				{{ text('refresh') }}
+			</el-button>
+		</el-alert>
 		<template v-if="draft">
-			<p v-if="!canEdit">{{ text('readOnly') }}</p>
+			<el-alert
+				v-if="!canEdit"
+				:title="text('readOnly')"
+				type="info"
+				:closable="false"
+				show-icon
+			/>
 			<el-form
 				label-position="top"
 				:disabled="!canEdit || busy || loading"
+				class="grid gap-x-4 tp:grid-cols-2"
 			>
 				<el-form-item :label="text('enabled')">
 					<el-switch
@@ -62,73 +68,119 @@
 					</el-select>
 				</el-form-item>
 			</el-form>
-			<p>{{ text('clockPolicy') }}</p>
-			<div class="overflow-x-auto">
-				<table
-					class="w-full border-collapse"
-					:aria-label="text('weeklyView')"
+			<el-table
+				:data="rows"
+				:aria-label="text('weeklyView')"
+				:empty-text="text('empty')"
+				row-key="id"
+				class="border border-solid border-light rounded-lg"
+				data-testid="schedule-table"
+			>
+				<el-table-column
+					:label="text('time')"
+					width="100"
 				>
-					<thead>
-						<tr>
-							<th
-								v-for="day in weekdays"
-								:key="day"
-								scope="col"
-								class="p-2"
+					<template #default="{ row }: { row: ScheduleEntry }">
+						<span class="text-mono">{{ row.time }}</span>
+					</template>
+				</el-table-column>
+				<el-table-column
+					:label="text('mode')"
+					min-width="140"
+				>
+					<template #default="{ row }: { row: ScheduleEntry }">
+						{{ modeText(row.mode) }}
+					</template>
+				</el-table-column>
+				<el-table-column
+					:label="text('daysLabel')"
+					min-width="180"
+				>
+					<template #default="{ row }: { row: ScheduleEntry }">
+						{{ daysText(row.days_of_week) }}
+					</template>
+				</el-table-column>
+				<el-table-column
+					:label="text('state')"
+					min-width="150"
+				>
+					<template #default="{ row }: { row: ScheduleEntry }">
+						<status-tag
+							v-if="overlapping.has(row.id)"
+							status="warn"
+							:label="text('overlap')"
+						/>
+						<status-tag
+							v-else
+							:status="row.enabled ? 'ok' : 'info'"
+							:label="text(row.enabled ? 'entryActive' : 'entryDisabled')"
+						/>
+					</template>
+				</el-table-column>
+				<el-table-column
+					width="64"
+					align="right"
+				>
+					<template #default="{ row }: { row: ScheduleEntry }">
+						<el-tooltip :content="text('editEntry')">
+							<el-button
+								:disabled="!canEdit || busy || loading"
+								:aria-label="`${text('editEntry')}: ${row.time} ${modeText(row.mode)}`"
+								link
+								data-testid="schedule-entry-edit"
+								@click="edit(row)"
 							>
-								{{ text(`days.${day}`) }}
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						<tr>
-							<td
-								v-for="day in weekdays"
-								:key="day"
-								class="align-top p-2"
-							>
-								<ul class="list-none p-0 m-0">
-									<li
-										v-for="item in entriesFor(day)"
-										:key="item.id"
-										class="mb-2"
-									>
-										<el-button
-											:disabled="!canEdit || busy || loading"
-											@click="edit(item)"
-										>
-											{{ item.time }} · {{ modeText(item.mode) }}
-										</el-button>
-										<span v-if="!item.enabled">{{ text('entryDisabled') }}</span>
-									</li>
-								</ul>
-							</td>
-						</tr>
-					</tbody>
-				</table>
-			</div>
-			<p v-if="!draft.entries.length">{{ text('empty') }}</p>
+								<template #icon>
+									<icon icon="mdi:pencil" />
+								</template>
+							</el-button>
+						</el-tooltip>
+					</template>
+				</el-table-column>
+			</el-table>
 			<el-alert
 				v-if="!valid"
 				:title="text('invalid')"
 				type="warning"
 				:closable="false"
+				show-icon
 			/>
+			<el-alert
+				v-if="error === 'conflict' || (dirty && configuration?.revision !== revision)"
+				:title="text('conflictHelp')"
+				type="warning"
+				:closable="false"
+				show-icon
+			/>
+			<el-alert
+				v-else-if="dirty"
+				:title="text('unsaved')"
+				type="info"
+				:closable="false"
+				show-icon
+			/>
+			<p class="m-0 text-help">{{ text('clockPolicy') }}</p>
+		</template>
+	</div>
+	<teleport
+		:to="props.footerTarget ?? 'body'"
+		:disabled="!props.footerTarget"
+	>
+		<div
+			v-if="draft"
+			class="flex flex-wrap items-center gap-2"
+		>
 			<el-button
 				:disabled="!canEdit || busy || loading || draft.entries.length >= 64"
 				data-testid="schedule-add"
 				@click="add"
 			>
+				<template #icon>
+					<icon icon="mdi:plus" />
+				</template>
 				{{ text('add') }}
 			</el-button>
-			<el-button
-				:disabled="!canSave"
-				:loading="busy"
-				data-testid="schedule-save"
-				@click="submit"
-			>
-				{{ text('save') }}
-			</el-button>
+			<div class="flex-1" />
 			<el-button
 				:disabled="busy || loading || !dirty || !configuration"
 				data-testid="schedule-discard"
@@ -136,14 +188,21 @@
 			>
 				{{ text('discard') }}
 			</el-button>
-			<p v-if="dirty">{{ text('unsaved') }}</p>
-			<p v-if="error === 'conflict' || (dirty && configuration?.revision !== revision)">{{ text('conflictHelp') }}</p>
-		</template>
-	</el-card>
+			<el-button
+				type="primary"
+				:disabled="!canSave"
+				:loading="busy"
+				data-testid="schedule-save"
+				@click="submit"
+			>
+				{{ text('save') }}
+			</el-button>
+		</div>
+	</teleport>
 	<el-dialog
 		v-model="editing"
 		:title="text('editEntry')"
-		width="min(520px, 94vw)"
+		width="min(600px, 94vw)"
 		:close-on-click-modal="false"
 		destroy-on-close
 	>
@@ -187,37 +246,45 @@
 				</el-select>
 			</el-form-item>
 			<el-form-item :label="text('daysLabel')">
-				<el-checkbox-group v-model="entry.days_of_week">
-					<el-checkbox
+				<el-checkbox-group
+					v-model="entry.days_of_week"
+					class="flex! flex-wrap gap-y-1"
+					data-testid="schedule-entry-days"
+				>
+					<el-checkbox-button
 						v-for="day in weekdays"
 						:key="day"
 						:value="day"
 					>
 						{{ text(`days.${day}`) }}
-					</el-checkbox>
+					</el-checkbox-button>
 				</el-checkbox-group>
 			</el-form-item>
 			<el-form-item :label="text('entryEnabled')"><el-switch v-model="entry.enabled" /></el-form-item>
 		</el-form>
 		<template #footer>
-			<el-button
-				v-if="entry && draft?.entries.some((item) => item.id === entry?.id)"
-				type="danger"
-				data-testid="schedule-entry-delete"
-				:disabled="!canEdit || busy"
-				@click="remove"
-			>
-				{{ text('remove') }}
-			</el-button>
-			<el-button @click="editing = false">{{ text('cancel') }}</el-button>
-			<el-button
-				type="primary"
-				data-testid="schedule-entry-apply"
-				:disabled="!entryValid || !canEdit || busy"
-				@click="apply"
-			>
-				{{ text('apply') }}
-			</el-button>
+			<div class="flex flex-wrap items-center gap-2">
+				<el-button
+					v-if="entry && draft?.entries.some((item) => item.id === entry?.id)"
+					type="danger"
+					plain
+					data-testid="schedule-entry-delete"
+					:disabled="!canEdit || busy"
+					@click="remove"
+				>
+					{{ text('remove') }}
+				</el-button>
+				<div class="flex-1" />
+				<el-button @click="editing = false">{{ text('cancel') }}</el-button>
+				<el-button
+					type="primary"
+					data-testid="schedule-entry-apply"
+					:disabled="!entryValid || !canEdit || busy"
+					@click="apply"
+				>
+					{{ text('apply') }}
+				</el-button>
+			</div>
 		</template>
 	</el-dialog>
 </template>
@@ -229,8 +296,7 @@ import { useI18n } from 'vue-i18n';
 import {
 	ElAlert,
 	ElButton,
-	ElCard,
-	ElCheckbox,
+	ElCheckboxButton,
 	ElCheckboxGroup,
 	ElDialog,
 	ElForm,
@@ -239,17 +305,24 @@ import {
 	ElOption,
 	ElSelect,
 	ElSwitch,
+	ElTable,
+	ElTableColumn,
+	ElTooltip,
 	vLoading,
 } from 'element-plus';
 import { cloneDeep, isEqual } from 'lodash';
 import { v4 as uuid } from 'uuid';
 
+import { Icon } from '@iconify/vue';
+
+import { StatusTag } from '../../../common';
 import { useSession } from '../../../modules/auth/composables/useSession';
 import { UsersModuleUserRole } from '../../../openapi.constants';
 import { ActivityMode } from '../composables/useSpaceActivityModes';
 import { type ScheduleDraft, type ScheduleEntry, scheduleDraft, useSpaceModeSchedule } from '../composables/useSpaceModeSchedule';
 
-const props = defineProps<{ spaceId: string }>();
+// footerTarget: the hosting dialog's footer; the actions render there, or inline when there is none
+const props = defineProps<{ spaceId: string; footerTarget?: HTMLElement | null }>();
 const { t } = useI18n();
 const text = (key: string) => t(`spacesHomeControlPlugin.schedules.${key}`);
 const modeText = (mode: string) => t(`spacesHomeControlPlugin.activityModes.modes.${mode}`);
@@ -266,6 +339,23 @@ const timezones = [...new Set(['UTC', ...(typeof Intl.supportedValuesOf === 'fun
 const editing = ref(false);
 const entry = ref<ScheduleEntry | null>(null);
 const entryValid = computed(() => !!entry.value && /^([01]\d|2[0-3]):[0-5]\d$/.test(entry.value.time) && entry.value.days_of_week.length > 0);
+// Enabled entries that share a day and time with another enabled entry; saving is blocked until they differ
+const overlapping = computed(() => {
+	const seen = new Map<string, string>();
+	const ids = new Set<string>();
+	for (const item of draft.value?.entries ?? []) {
+		if (!item.enabled) continue;
+		for (const day of item.days_of_week) {
+			const key = `${day}|${item.time}`;
+			const other = seen.get(key);
+			if (other !== undefined) {
+				ids.add(other);
+				ids.add(item.id);
+			} else seen.set(key, item.id);
+		}
+	}
+	return ids;
+});
 const valid = computed(() => {
 	if (!draft.value) return false;
 	if (draft.value.timezone && /^[+-]/.test(draft.value.timezone)) return false;
@@ -274,16 +364,7 @@ const valid = computed(() => {
 	} catch {
 		return false;
 	}
-	const occupied = new Set<string>();
-	for (const item of draft.value.entries) {
-		if (!item.enabled) continue;
-		for (const day of item.days_of_week) {
-			const key = `${day}|${item.time}`;
-			if (occupied.has(key)) return false;
-			occupied.add(key);
-		}
-	}
-	return true;
+	return overlapping.value.size === 0;
 });
 let submission: Promise<void> | null = null;
 defineExpose({
@@ -340,8 +421,19 @@ const discard = () => {
 	reset();
 	error.value = null;
 };
-const entriesFor = (day: number) =>
-	[...(draft.value?.entries ?? [])].filter((item) => item.days_of_week.includes(day)).sort((a, b) => a.time.localeCompare(b.time));
+const rows = computed(() => [...(draft.value?.entries ?? [])].sort((a, b) => a.time.localeCompare(b.time) || a.mode.localeCompare(b.mode)));
+const patternOf = (days: number[]) => {
+	const key = [...days].sort().join(',');
+	return key === '0,1,2,3,4,5,6' ? 'daily' : key === '1,2,3,4,5' ? 'weekdays' : key === '0,6' ? 'weekend' : 'custom';
+};
+const daysText = (days: number[]) => {
+	const value = patternOf(days);
+	if (value !== 'custom') return text(`patterns.${value}`);
+	return weekdays
+		.filter((day) => days.includes(day))
+		.map((day) => text(`days.${day}`))
+		.join(', ');
+};
 const add = () => {
 	entry.value = { id: uuid(), mode: modes[0]!, time: '08:00', days_of_week: [1, 2, 3, 4, 5], enabled: true };
 	editing.value = true;
@@ -350,10 +442,7 @@ const edit = (item: ScheduleEntry) => {
 	entry.value = cloneDeep(item);
 	editing.value = true;
 };
-const pattern = computed(() => {
-	const days = [...(entry.value?.days_of_week ?? [])].sort().join(',');
-	return days === '0,1,2,3,4,5,6' ? 'daily' : days === '1,2,3,4,5' ? 'weekdays' : days === '0,6' ? 'weekend' : 'custom';
-});
+const pattern = computed(() => patternOf(entry.value?.days_of_week ?? []));
 const setPattern = (value: string) => {
 	if (!entry.value || value === 'custom') return;
 	entry.value.days_of_week = value === 'daily' ? [0, 1, 2, 3, 4, 5, 6] : value === 'weekdays' ? [1, 2, 3, 4, 5] : [0, 6];

@@ -450,7 +450,11 @@
 		"invalid": "Check the settings before saving.",
 		"readOnly": "You do not have permission to edit activity modes.",
 		"refresh": "Refresh",
-		"previewDescription": "Checks the saved settings without changing them or controlling devices.",
+		"editTitle": "Edit modes",
+		"previewTitle": "Preview saved settings",
+		"close": "Close",
+		"switchTitle": "Unsaved changes",
+		"switchConfirm": "Opening another mode discards your unsaved changes to this one.",
 		"missing": "Not available",
 		"modes": {
 			"work": "Work",
@@ -508,6 +512,9 @@
 		"clockPolicy": "Missing daylight-saving times are skipped; repeated times run only on the first occurrence. Manual selection lasts until the next trigger. Missed changes are not replayed after restart.",
 		"weeklyView": "Weekly activity schedule",
 		"entryDisabled": "Disabled",
+		"entryActive": "Enabled",
+		"state": "State",
+		"overlap": "Overlapping time",
 		"empty": "No scheduled changes. Add an entry to begin.",
 		"add": "Add scheduled change",
 		"save": "Save schedule",
@@ -564,6 +571,13 @@
 		"restore": "Restore previous activity",
 		"noChange": "Keep the current activity",
 		"missingSensor": "Missing sensor",
+		"noSensors": "No motion or presence sensors are available in this space.",
+		"select": "Select",
+		"sensor": "Sensor",
+		"missing": "Missing",
+		"selected": "Selected",
+		"notSelected": "Not selected",
+		"state": "State",
 		"invalid": "Select a sensor and keep its freshness limit longer than the vacancy delay.",
 		"refresh": "Refresh",
 		"save": "Save occupancy settings",
@@ -698,6 +712,8 @@
 		"configure": "Configure",
 		"scheduleDescription": "Choose when space modes change automatically.",
 		"presenceTitle": "Based on presence",
-		"presenceDescription": "Choose how the space responds when people arrive or leave."
+		"presenceDescription": "Choose how the space responds when people arrive or leave.",
+		"loading": "Loading",
+		"unavailable": "Unavailable"
 	}
 }
