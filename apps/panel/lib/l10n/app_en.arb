@@ -4910,30 +4910,6 @@
   "space_automations_toggle_failed": "The automation could not be switched. Try again.",
   "space_automations_toggle_incomplete": "This automation is not complete and cannot be switched on.",
   "space_automations_toggle_not_found": "This automation no longer exists.",
-  "native_thermostat_title": "Native thermostat",
-  "native_thermostat_explanation": "The physical unit regulates temperature. External sensor substitution and protective guards are not provided by this strategy. Temperatures are in °C.",
-  "native_thermostat_binding": "Binding",
-  "native_thermostat_requested_mode": "Requested mode",
-  "native_thermostat_requested_heat": "Requested heating target",
-  "native_thermostat_requested_cool": "Requested cooling target",
-  "native_thermostat_observed_temperature": "Observed temperature",
-  "native_thermostat_observed_mode": "Observed mode",
-  "native_thermostat_observed_heat": "Observed heating target",
-  "native_thermostat_observed_cool": "Observed cooling target",
-  "native_thermostat_activity": "Observed activity",
-  "native_thermostat_observed_at": "Observation time",
-  "native_thermostat_drift": "External changes",
-  "native_thermostat_accepted": "Accepted / unconfirmed",
-  "native_thermostat_refused": "Refused",
-  "native_thermostat_unknown": "Unknown outcome — refresh before another request",
-  "native_thermostat_stale": "Current state unavailable — controls disabled",
-  "native_thermostat_auto": "Apply auto with both entered targets",
-  "native_thermostat_refresh": "Refresh state",
-  "native_thermostat_decrease": "Decrease target",
-  "native_thermostat_increase": "Increase target",
-  "native_thermostat_draft": "Enter target (°C)",
-  "native_thermostat_apply": "Apply target",
-  "native_thermostat_request_state": "Request state",
   "state_loading": "Loading",
   "@state_loading": {
     "description": "Screen readers hear this while a page or hero loads (docs/display-ui-design-spec.md §7)"
@@ -5762,5 +5738,308 @@
   "entry_house_modes_not_set": "House modes: set up in admin",
   "@entry_house_modes_not_set": {
     "description": "Entry header badge: no house mode scenes exist"
+  },
+  "thermostat_details": "Details",
+  "@thermostat_details": {
+    "description": "Thermostat: the Details layer (header button and panel)"
+  },
+  "thermostat_details_show": "Show details",
+  "@thermostat_details_show": {
+    "description": "Thermostat: screen reader label of the header button that opens the Details layer"
+  },
+  "thermostat_details_hide": "Hide details",
+  "@thermostat_details_hide": {
+    "description": "Thermostat: screen reader label of the header button that closes the Details layer"
+  },
+  "thermostat_details_now": "Now",
+  "@thermostat_details_now": {
+    "description": "Thermostat Details: section with what happens now"
+  },
+  "thermostat_details_last_command": "Last command",
+  "@thermostat_details_last_command": {
+    "description": "Thermostat Details: section with the last command sent"
+  },
+  "thermostat_details_installers": "For installers",
+  "@thermostat_details_installers": {
+    "description": "Thermostat Details: section for installers"
+  },
+  "thermostat_details_doing": "Doing",
+  "@thermostat_details_doing": {
+    "description": "Thermostat Details row: what the thermostat is doing"
+  },
+  "thermostat_details_target": "Target",
+  "@thermostat_details_target": {
+    "description": "Thermostat Details row: the target temperature"
+  },
+  "thermostat_details_mode": "Mode",
+  "@thermostat_details_mode": {
+    "description": "Thermostat Details row: the mode"
+  },
+  "thermostat_details_room": "Room temperature",
+  "@thermostat_details_room": {
+    "description": "Thermostat Details row: the room temperature"
+  },
+  "thermostat_details_reported_mode": "Mode on the thermostat",
+  "@thermostat_details_reported_mode": {
+    "description": "Thermostat Details row: the mode the thermostat unit reports"
+  },
+  "thermostat_details_reported_heating": "Heating target on the thermostat",
+  "@thermostat_details_reported_heating": {
+    "description": "Thermostat Details row: the heating target the thermostat unit reports"
+  },
+  "thermostat_details_reported_cooling": "Cooling target on the thermostat",
+  "@thermostat_details_reported_cooling": {
+    "description": "Thermostat Details row: the cooling target the thermostat unit reports"
+  },
+  "thermostat_details_last_report": "Last report",
+  "@thermostat_details_last_report": {
+    "description": "Thermostat Details row: when the thermostat last reported"
+  },
+  "thermostat_details_request": "Request",
+  "@thermostat_details_request": {
+    "description": "Thermostat Details row: the state of the last request"
+  },
+  "thermostat_details_link": "Link",
+  "@thermostat_details_link": {
+    "description": "Thermostat Details row: whether the thermostat is linked to its unit"
+  },
+  "thermostat_details_integration": "Integration",
+  "@thermostat_details_integration": {
+    "description": "Thermostat Details row: the integration the thermostat comes from"
+  },
+  "thermostat_details_regulation": "Regulation",
+  "@thermostat_details_regulation": {
+    "description": "Thermostat Details row: what regulates the temperature"
+  },
+  "thermostat_details_reported": "Reported",
+  "@thermostat_details_reported": {
+    "description": "Thermostat Details row: a reason code the thermostat reports"
+  },
+  "thermostat_regulation_native": "By the thermostat itself, in °C",
+  "@thermostat_regulation_native": {
+    "description": "Thermostat Details value: the thermostat unit regulates by itself, in Celsius"
+  },
+  "thermostat_link_bound": "Linked",
+  "@thermostat_link_bound": {
+    "description": "Thermostat Details value: linked to its unit"
+  },
+  "thermostat_link_releasing": "Being released",
+  "@thermostat_link_releasing": {
+    "description": "Thermostat Details value: the link to its unit is being released"
+  },
+  "thermostat_link_released": "Released",
+  "@thermostat_link_released": {
+    "description": "Thermostat Details value: the link to its unit was released"
+  },
+  "thermostat_request_answered": "Answered",
+  "@thermostat_request_answered": {
+    "description": "Thermostat Details value: the last request was answered"
+  },
+  "thermostat_request_interrupted": "Interrupted",
+  "@thermostat_request_interrupted": {
+    "description": "Thermostat Details value: the last request was interrupted"
+  },
+  "thermostat_answer_accepted": "Accepted",
+  "@thermostat_answer_accepted": {
+    "description": "Thermostat Details value: the thermostat accepted the command (not yet confirmed)"
+  },
+  "thermostat_answer_unknown": "No answer",
+  "@thermostat_answer_unknown": {
+    "description": "Thermostat Details value: the thermostat did not answer the command"
+  },
+  "thermostat_heating_target": "Heating target",
+  "@thermostat_heating_target": {
+    "description": "Thermostat: the heating target"
+  },
+  "thermostat_cooling_target": "Cooling target",
+  "@thermostat_cooling_target": {
+    "description": "Thermostat: the cooling target"
+  },
+  "thermostat_activity_idle": "Idle",
+  "@thermostat_activity_idle": {
+    "description": "Thermostat: doing nothing (spec §8, \"Idle\")"
+  },
+  "thermostat_inside_range": "Inside the range · nothing to do",
+  "@thermostat_inside_range": {
+    "description": "Thermostat status line in Auto: the room is inside the range"
+  },
+  "thermostat_keeping_range": "Keeping {low}–{high}",
+  "@thermostat_keeping_range": {
+    "description": "Thermostat header line in Auto: the range kept",
+    "placeholders": {
+      "low": {
+        "type": "String"
+      },
+      "high": {
+        "type": "String"
+      }
+    }
+  },
+  "thermostat_sent_waiting": "Sent · waiting for the thermostat",
+  "@thermostat_sent_waiting": {
+    "description": "Thermostat status: the request was sent and the thermostat has not confirmed it (spec §7)"
+  },
+  "thermostat_result_unknown": "Result unknown",
+  "@thermostat_result_unknown": {
+    "description": "Thermostat status: the result of the last request is not known"
+  },
+  "thermostat_note_stale": "No data from the thermostat. Controls are paused.",
+  "@thermostat_note_stale": {
+    "description": "Thermostat note: no current data, controls paused"
+  },
+  "thermostat_note_unknown": "The thermostat did not answer. The change may or may not be set.",
+  "@thermostat_note_unknown": {
+    "description": "Thermostat note: the last request got no answer"
+  },
+  "thermostat_note_refused": "The thermostat refused the change.",
+  "@thermostat_note_refused": {
+    "description": "Thermostat note: the thermostat refused the last request"
+  },
+  "thermostat_note_changed": "Changed outside the panel",
+  "@thermostat_note_changed": {
+    "description": "Thermostat note: the unit reports settings that differ from the last request"
+  },
+  "thermostat_note_crossed": "The heating target needs to be below the cooling target. Change it to set a range.",
+  "@thermostat_note_crossed": {
+    "description": "Note in Auto when the heating target is at or above the cooling target"
+  },
+  "thermostat_note_start_range": "Set both the heating and the cooling target to start a range.",
+  "@thermostat_note_start_range": {
+    "description": "Note when an Auto range has no targets yet: both thumbs must be set before the range is sent"
+  },
+  "thermostat_reason_offline": "The thermostat is offline",
+  "@thermostat_reason_offline": {
+    "description": "Details: a reported reason, the unit is offline"
+  },
+  "thermostat_reason_link": "The link to the unit is not ready",
+  "@thermostat_reason_link": {
+    "description": "Details: a reported reason, the binding to the unit is not ready"
+  },
+  "thermostat_reason_stale": "Its last report is too old",
+  "@thermostat_reason_stale": {
+    "description": "Details: a reported reason, the last report is too old"
+  },
+  "thermostat_reason_no_data": "The thermostat sends no data",
+  "@thermostat_reason_no_data": {
+    "description": "Details: a reported reason, no data from the unit"
+  },
+  "thermostat_reason_busy": "An earlier command is still running",
+  "@thermostat_reason_busy": {
+    "description": "Details: a reported reason, an earlier command still runs"
+  },
+  "thermostat_note_unlinked": "This thermostat is not linked to its unit. Check it in the admin.",
+  "@thermostat_note_unlinked": {
+    "description": "Thermostat note: the thermostat is not linked to its unit"
+  },
+  "thermostat_check_again": "Check again",
+  "@thermostat_check_again": {
+    "description": "Thermostat note button: read the thermostat again"
+  },
+  "thermostat_turn_on": "Turn on",
+  "@thermostat_turn_on": {
+    "description": "Thermostat note button: clears an off latch"
+  },
+  "thermostat_off_latch": "Turned off here at {time}. Stays off until someone turns it on.",
+  "@thermostat_off_latch": {
+    "description": "Thermostat note: it was turned off on the panel and stays off",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "thermostat_presets_label": "Comfort preset",
+  "@thermostat_presets_label": {
+    "description": "Thermostat: the comfort preset selector"
+  },
+  "thermostat_override_label": "Override",
+  "@thermostat_override_label": {
+    "description": "Thermostat: the temporary override"
+  },
+  "thermostat_override_holding": "Holding {temperature} until {time}",
+  "@thermostat_override_holding": {
+    "description": "Thermostat override row: the target held and when it ends",
+    "placeholders": {
+      "temperature": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "thermostat_override_change": "{label}. Change duration",
+  "@thermostat_override_change": {
+    "description": "Thermostat override row: screen reader label of the text that opens the duration picker",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "thermostat_keep_for": "Keep {temperature} for",
+  "@thermostat_keep_for": {
+    "description": "Thermostat duration picker title",
+    "placeholders": {
+      "temperature": {
+        "type": "String"
+      }
+    }
+  },
+  "thermostat_duration_minutes": "{count, plural, =1{1 minute} other{{count} minutes}}",
+  "@thermostat_duration_minutes": {
+    "description": "Thermostat duration picker: a duration in minutes",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "thermostat_duration_hours": "{count, plural, =1{1 hour} other{{count} hours}}",
+  "@thermostat_duration_hours": {
+    "description": "Thermostat duration picker: a duration in hours",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "thermostat_duration_until": "{duration} · until {time}",
+  "@thermostat_duration_until": {
+    "description": "Thermostat duration picker: a duration and the time it ends",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "thermostat_back": "Back",
+  "@thermostat_back": {
+    "description": "Thermostat duration picker: go back without keeping"
+  },
+  "thermostat_keep": "Keep",
+  "@thermostat_keep": {
+    "description": "Thermostat duration picker: keep the target for the chosen time"
+  },
+  "thermostat_rail_mode": "Mode: {mode}",
+  "@thermostat_rail_mode": {
+    "description": "Thermostat square rail: screen reader label of the mode button",
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "thermostat_child_lock_state": "Child lock: {state}",
+  "@thermostat_child_lock_state": {
+    "description": "Thermostat header: screen reader label of the child lock button",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
   }
 }
