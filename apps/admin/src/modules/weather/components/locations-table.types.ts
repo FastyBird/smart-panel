@@ -15,6 +15,8 @@ export interface ILocationsTableProps {
 	weatherByLocation: Record<string, ILocationWeatherData>;
 	temperatureUnit: 'celsius' | 'fahrenheit';
 	weatherFetchCompleted: boolean;
+	/** The last weather request failed; the weather shown is what loaded before it */
+	weatherFetchFailed?: boolean;
 	/** The provider's name for a location type */
 	providerName: (type: string) => string;
 }

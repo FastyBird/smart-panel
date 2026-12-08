@@ -228,7 +228,10 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 							})
 						);
 
-						data.value = { ...data.value, ...actions };
+						// The response is the scene's whole action list: drop its cached actions that are gone
+						const kept = Object.fromEntries(Object.entries(data.value ?? {}).filter(([, action]) => action.scene !== payload.sceneId));
+
+						data.value = { ...kept, ...actions };
 
 						return findForScene(payload.sceneId);
 					}

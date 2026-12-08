@@ -111,7 +111,26 @@ describe('ScenesTable', (): void => {
 
 		const subLines = wrapper.findAll('[data-test-id="scene-sub-line"]').map((cell) => cell.text());
 
-		expect(subLines[0]).toMatch(/^Wake up gently · scenes\.fields\.lastTriggeredAt \{"time":".+"\}$/);
+		expect(subLines[0]).toMatch(/^Wake up gently\s*· scenes\.fields\.lastTriggeredAt \{"time":".+"\}$/);
 		expect(subLines[1]).toBe('scenes.categories.entertainment');
+	});
+
+	it('keeps the last run whole when a long description is cut, and gives the full line as the title', async (): Promise<void> => {
+		findForScene.mockReturnValue([]);
+
+		createWrapper();
+		await flushPromises();
+
+		const subLine = wrapper.findAll('[data-test-id="scene-sub-line"]')[0];
+		const lastTriggered = subLine.find('[data-test-id="scene-last-triggered"]');
+
+		// Only the description truncates; the last run sits beside it and does not shrink
+		expect(lastTriggered.exists()).toBe(true);
+		expect(lastTriggered.classes()).toEqual(expect.arrayContaining(['shrink-0', 'whitespace-nowrap']));
+		expect(lastTriggered.element.closest('.truncate')).toBeNull();
+		expect(subLine.attributes('title')).toMatch(/^Wake up gently · scenes\.fields\.lastTriggeredAt \{"time":".+"\}$/);
+
+		// A scene that never ran has no last-run part
+		expect(wrapper.findAll('[data-test-id="scene-sub-line"]')[1].find('[data-test-id="scene-last-triggered"]').exists()).toBe(false);
 	});
 });

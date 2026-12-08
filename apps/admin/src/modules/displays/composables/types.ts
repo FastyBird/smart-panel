@@ -45,7 +45,8 @@ export interface IUseDisplaysDataSource {
 }
 
 export interface IUseDisplaysActions {
-	remove: (id: IDisplay['id']) => Promise<void>;
+	// onConfirmed runs once the user confirms, right before the display leaves the store
+	remove: (id: IDisplay['id'], options?: { onConfirmed?: () => void }) => Promise<void>;
 	bulkRemove: (displays: IDisplay[]) => Promise<void>;
 }
 

@@ -58,6 +58,32 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	const backend = useBackend();
 	const actionsStore = useScenesActionsStore();
 	const logger = useLogger();
+
+	// A scene response carries the scene's whole action list: store it, and drop the cached actions it no
+	// longer has, so a deletion missed while the socket was down does not linger in counts and lists
+	const syncSceneActions = (sceneId: IScene['id'], actionsData: ISceneActionRes[]): void => {
+		const returned = new Set<string>();
+
+		for (const actionData of actionsData) {
+			returned.add(actionData.id);
+
+			try {
+				const transformedAction = transformSceneActionResponse(actionData);
+				actionsStore.set({
+					id: transformedAction.id,
+					data: transformedAction,
+				});
+			} catch (e) {
+				logger.error('Failed to transform scene action:', e);
+			}
+		}
+
+		for (const cached of actionsStore.findForScene(sceneId)) {
+			if (!returned.has(cached.id)) {
+				actionsStore.unset({ id: cached.id });
+			}
+		}
+	};
 	const { sendCommand } = useSockets();
 
 	const semaphore = ref<IScenesStateSemaphore>(createDefaultSemaphore());
@@ -155,19 +181,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					data: transformed,
 				});
 
-				// Store actions in the actions store
 				if (sceneData.actions && Array.isArray(sceneData.actions)) {
-					for (const actionData of sceneData.actions as ISceneActionRes[]) {
-						try {
-							const transformedAction = transformSceneActionResponse(actionData);
-							actionsStore.set({
-								id: transformedAction.id,
-								data: transformedAction,
-							});
-						} catch (e) {
-							logger.error('Failed to transform scene action:', e);
-						}
-					}
+					syncSceneActions(transformed.id, sceneData.actions as ISceneActionRes[]);
 				}
 
 				return scene;
@@ -227,19 +242,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					fetched.add(transformed.id);
 					scenes.push(transformed);
 
-					// Store actions in the actions store
 					if (sceneData.actions && Array.isArray(sceneData.actions)) {
-						for (const actionData of sceneData.actions as ISceneActionRes[]) {
-							try {
-								const transformedAction = transformSceneActionResponse(actionData);
-								actionsStore.set({
-									id: transformedAction.id,
-									data: transformedAction,
-								});
-							} catch (e) {
-								logger.error('Failed to transform scene action:', e);
-							}
-						}
+						syncSceneActions(transformed.id, sceneData.actions as ISceneActionRes[]);
 					}
 				}
 
@@ -249,6 +253,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				for (const knownId of [...data.value.keys()]) {
 					if (!fetched.has(knownId)) {
 						data.value.delete(knownId);
+						actionsStore.unset({ sceneId: knownId });
 					}
 				}
 

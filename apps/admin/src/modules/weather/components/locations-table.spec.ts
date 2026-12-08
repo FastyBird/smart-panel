@@ -163,5 +163,25 @@ describe('LocationsTable', (): void => {
 			expect(tags[1]!.props('status')).toBe('danger');
 			expect(tags[1]!.props('label')).toBe('weatherModule.table.columns.weather.failed');
 		});
+
+		it('says failed, not updated, when the last refresh failed over weather loaded before it', async (): Promise<void> => {
+			createWrapper({
+				weatherByLocation: {
+					'primary-location': {
+						current: { dayTime: new Date(Date.now() - 10 * 60 * 1000) },
+						locationName: 'Prague',
+						country: null,
+					} as unknown as ILocationWeatherData,
+				},
+				weatherFetchFailed: true,
+			});
+			await flushPromises();
+
+			const tags = wrapper.findAllComponents({ name: 'StatusTag' });
+
+			expect(tags).toHaveLength(2);
+			expect(tags.map((tag) => tag.props('status'))).toEqual(['danger', 'danger']);
+			expect(tags[0]!.props('label')).toBe('weatherModule.table.columns.weather.failed');
+		});
 	});
 });

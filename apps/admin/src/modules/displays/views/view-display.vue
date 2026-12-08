@@ -220,7 +220,7 @@ const { fetchPages, loaded: pagesLoaded } = usePages();
 // Track if display was previously loaded to detect deletion
 const wasDisplayLoaded = ref<boolean>(false);
 
-// Set while this page removes the display itself: leaving for the list then is no surprise to warn about
+// Set once this page's removal is confirmed: leaving for the list then is no surprise to warn about
 const isRemoving = ref<boolean>(false);
 
 const remoteFormChanged = ref<boolean>(false);
@@ -347,10 +347,13 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 		return;
 	}
 
-	isRemoving.value = true;
-
-	// Confirms first; a cancel or a failure leaves the display in the store
-	await displayActions.remove(props.id);
+	// Confirms first; a cancel or a failure leaves the display in the store. The flag is set only once
+	// the user confirms, so a deletion from elsewhere while the dialog is open still warns
+	await displayActions.remove(props.id, {
+		onConfirmed: (): void => {
+			isRemoving.value = true;
+		},
+	});
 
 	if (display.value !== null) {
 		isRemoving.value = false;

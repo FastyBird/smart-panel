@@ -85,7 +85,7 @@
 			"confirmBulkRemove": "Opravdu chcete smazat {count} vybraných scén?",
 			"confirmBulkEnable": "Opravdu chcete povolit {count} vybraných scén?",
 			"confirmBulkDisable": "Opravdu chcete zakázat {count} vybraných scén?",
-			"actionsCount": "Žádné akce | {count} akce | {count} akcí",
+			"actionsCount": "Žádné akce | {count} akce | {count} akce | {count} akcí",
 			"lastTriggered": "Naposledy spuštěno",
 			"order": "#"
 		},

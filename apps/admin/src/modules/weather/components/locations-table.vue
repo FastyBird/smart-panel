@@ -97,8 +97,9 @@
 			:width="190"
 		>
 			<template #default="scope">
+				<!-- A failed refresh is not "Updated", even while the weather from before it is still shown -->
 				<status-tag
-					v-if="props.weatherByLocation[scope.row.id]"
+					v-if="props.weatherByLocation[scope.row.id] && !props.weatherFetchFailed"
 					status="ok"
 					:label="t('weatherModule.table.columns.state.updated', { time: updatedAgo(scope.row.id) })"
 				/>

@@ -85,7 +85,7 @@
 			"confirmBulkRemove": "Czy na pewno chcesz usunąć {count} wybranych scen?",
 			"confirmBulkEnable": "Czy na pewno chcesz włączyć {count} wybranych scen?",
 			"confirmBulkDisable": "Czy na pewno chcesz wyłączyć {count} wybranych scen?",
-			"actionsCount": "Brak akcji | {count} akcja | {count} akcji",
+			"actionsCount": "Brak akcji | {count} akcja | {count} akcje | {count} akcji",
 			"lastTriggered": "Ostatnio uruchomiona",
 			"order": "#"
 		},

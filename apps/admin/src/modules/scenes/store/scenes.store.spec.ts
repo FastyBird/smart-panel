@@ -1,0 +1,128 @@
+import { createPinia, setActivePinia } from 'pinia';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { SceneCategory } from '../../../openapi.constants';
+
+import { useScenesActionsStore } from './scenes.actions.store';
+import { useScenesStore } from './scenes.store';
+
+const mockBackendClient = {
+	GET: vi.fn(),
+	POST: vi.fn(),
+	PATCH: vi.fn(),
+	DELETE: vi.fn(),
+};
+
+vi.mock('../../../common', async (importOriginal) => ({
+	...(await importOriginal<Record<string, unknown>>()),
+	useBackend: vi.fn(() => ({ client: mockBackendClient })),
+	useLogger: vi.fn(() => ({ error: vi.fn(), warning: vi.fn(), info: vi.fn(), debug: vi.fn() })),
+	useSockets: vi.fn(() => ({ sendCommand: vi.fn() })),
+}));
+
+const SCENE_ID = '5f1c2a3b-4d5e-4f60-8a71-9b8c7d6e5f40';
+const GONE_SCENE_ID = '6a2d3b4c-5e6f-4a71-8b82-0c9d8e7f6a51';
+const KEPT_ACTION_ID = '7b3e4c5d-6f70-4b82-8c93-1d0e9f8a7b62';
+const DELETED_ACTION_ID = '8c4f5d6e-7081-4c93-8da4-2e1f0a9b8c73';
+const GONE_SCENE_ACTION_ID = '9d506e7f-8192-4da4-8eb5-3f201b0c9d84';
+
+const actionRes = (id: string, scene: string, order = 0) => ({
+	id,
+	type: 'local',
+	configuration: {},
+	order,
+	enabled: true,
+	scene,
+	created_at: '2026-12-01T10:00:00Z',
+	updated_at: null,
+});
+
+const sceneRes = (id: string, actions: ReturnType<typeof actionRes>[]) => ({
+	id,
+	primary_space_id: null,
+	category: SceneCategory.generic,
+	name: 'Morning',
+	description: null,
+	icon: null,
+	order: 0,
+	enabled: true,
+	triggerable: true,
+	editable: true,
+	last_triggered_at: null,
+	created_at: '2026-12-01T10:00:00Z',
+	updated_at: null,
+	actions,
+});
+
+describe('Scenes store', () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		vi.clearAllMocks();
+	});
+
+	it('drops cached actions the refetched scene no longer has', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: {
+				data: [
+					sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)]),
+					sceneRes(GONE_SCENE_ID, [actionRes(GONE_SCENE_ACTION_ID, GONE_SCENE_ID)]),
+				],
+			},
+		});
+
+		await scenesStore.fetch();
+
+		expect(actionsStore.findForScene(SCENE_ID)).toHaveLength(2);
+
+		// Another client deleted an action and a whole scene while this one missed the events
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: [sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)])] },
+		});
+
+		await scenesStore.fetch();
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID]);
+		expect(actionsStore.findForScene(GONE_SCENE_ID)).toEqual([]);
+	});
+
+	it('drops cached actions the single scene response no longer has', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)]) },
+		});
+
+		await scenesStore.get({ id: SCENE_ID });
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]) },
+		});
+
+		await scenesStore.get({ id: SCENE_ID });
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID]);
+	});
+
+	it('drops cached actions the scene actions response no longer has', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)] },
+		});
+
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] },
+		});
+
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID]);
+	});
+});

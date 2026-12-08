@@ -206,7 +206,8 @@ describe('ViewDisplay', () => {
 	});
 
 	it('removes the display from the more menu and goes back to the list without the deleted warning', async () => {
-		remove.mockImplementation(async () => {
+		remove.mockImplementation(async (_id: string, options?: { onConfirmed?: () => void }) => {
+			options?.onConfirmed?.();
 			displayRef.value = null;
 		});
 
@@ -217,7 +218,7 @@ describe('ViewDisplay', () => {
 		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
 		await flushPromises();
 
-		expect(remove).toHaveBeenCalledWith(ID);
+		expect(remove).toHaveBeenCalledWith(ID, expect.objectContaining({ onConfirmed: expect.any(Function) }));
 		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
 		expect(warning).not.toHaveBeenCalled();
 	});
@@ -237,5 +238,26 @@ describe('ViewDisplay', () => {
 		await flushPromises();
 
 		expect(warning).toHaveBeenCalledTimes(1);
+	});
+
+	it('still warns when the display is deleted elsewhere while the remove confirmation is open', async () => {
+		let resolveConfirm: () => void = () => {};
+
+		// The dialog stays open, then the user cancels: onConfirmed never runs
+		remove.mockImplementation(() => new Promise<void>((resolve) => (resolveConfirm = resolve)));
+
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		displayRef.value = null;
+		await flushPromises();
+
+		expect(warning).toHaveBeenCalledTimes(1);
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
+
+		resolveConfirm();
+		await flushPromises();
 	});
 });

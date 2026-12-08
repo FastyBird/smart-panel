@@ -16,7 +16,7 @@ export const useDisplaysActions = (): IUseDisplaysActions => {
 	const { t } = useI18n();
 	const flashMessage = useFlashMessage();
 
-	const remove = async (id: IDisplay['id']): Promise<void> => {
+	const remove = async (id: IDisplay['id'], options?: { onConfirmed?: () => void }): Promise<void> => {
 		const display = displaysStore?.findById(id);
 
 		if (!display) {
@@ -34,6 +34,8 @@ export const useDisplaysActions = (): IUseDisplaysActions => {
 					type: 'warning',
 				}
 			);
+
+			options?.onConfirmed?.();
 
 			await displaysStore.remove({ id });
 

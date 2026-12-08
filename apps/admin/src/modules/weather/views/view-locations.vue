@@ -48,6 +48,7 @@
 				:primary-location-id="primaryLocationId"
 				:weather-by-location="weatherByLocation"
 				:weather-fetch-completed="weatherFetchCompleted"
+				:weather-fetch-failed="weatherHasError"
 				:temperature-unit="temperatureUnit"
 				@detail="onLocationDetail"
 				@edit="onLocationEdit"
@@ -144,7 +145,7 @@ const {
 	primaryLocationId,
 } = useLocationsDataSource();
 const locationActions = useLocationsActions();
-const { weatherByLocation, fetchCompleted: weatherFetchCompleted, fetchLocationsWeather } = useLocationsWeather();
+const { weatherByLocation, hasError: weatherHasError, fetchCompleted: weatherFetchCompleted, fetchLocationsWeather } = useLocationsWeather();
 const { configModule: weatherConfig } = useConfigModule({ type: WEATHER_MODULE_NAME });
 
 const temperatureUnit = computed<'celsius' | 'fahrenheit'>((): 'celsius' | 'fahrenheit' => {

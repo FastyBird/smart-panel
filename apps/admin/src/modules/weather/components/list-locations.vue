@@ -74,6 +74,7 @@
 				:weather-by-location="props.weatherByLocation"
 				:temperature-unit="props.temperatureUnit"
 				:weather-fetch-completed="props.weatherFetchCompleted"
+				:weather-fetch-failed="props.weatherFetchFailed"
 				:provider-name="providerName"
 				@detail="(id: IWeatherLocation['id']) => emit('detail', id)"
 				@edit="(id: IWeatherLocation['id']) => emit('edit', id)"
