@@ -80,22 +80,13 @@ vi.mock('../composables/composables', async () => {
 	return {
 		useExtensionActions: () => ({
 			toggleEnabled: vi.fn(),
-			bulkEnable: vi.fn(),
-			bulkDisable: vi.fn(),
 		}),
 		useExtensionsDataSource: () => ({
 			extensions: ref([]),
-			extensionsPaginated: ref([]),
-			totalRows: ref(0),
 			areLoading: ref(false),
 			fetchExtensions: mocks.fetchExtensions,
 			filters: ref({}),
 			filtersActive: ref(false),
-			paginateSize: ref(10),
-			paginatePage: ref(1),
-			sortBy: ref(undefined),
-			sortDir: ref(null),
-			viewMode: ref('table'),
 			resetFilter: vi.fn(),
 		}),
 		useServiceActions: () => ({

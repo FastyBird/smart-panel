@@ -6,38 +6,7 @@
 		:subtitle="t('extensionsModule.subHeadings.list')"
 		icon="mdi:puzzle"
 		:actions="activeTab === 'extensions' ? [{ icon: 'mdi:magnify', label: t('extensionsModule.fields.search.placeholder'), handler: onSearch }] : []"
-	>
-		<!-- Cards or table; phone always shows the cards -->
-		<template
-			v-if="activeTab === 'extensions'"
-			#actions
-		>
-			<el-radio-group
-				v-model="viewMode"
-				:aria-label="t('extensionsModule.viewMode.title')"
-				data-test-id="extensions-view-mode"
-			>
-				<el-radio-button value="cards">
-					<span class="inline-flex items-center gap-1.5">
-						<icon
-							icon="mdi:view-grid-outline"
-							aria-hidden="true"
-						/>
-						{{ t('extensionsModule.viewMode.cards') }}
-					</span>
-				</el-radio-button>
-				<el-radio-button value="table">
-					<span class="inline-flex items-center gap-1.5">
-						<icon
-							icon="mdi:table"
-							aria-hidden="true"
-						/>
-						{{ t('extensionsModule.viewMode.table') }}
-					</span>
-				</el-radio-button>
-			</el-radio-group>
-		</template>
-	</view-header>
+	/>
 
 	<div class="page-pad flex flex-col flex-1 min-h-0 box-border">
 		<el-tabs
@@ -61,20 +30,12 @@
 				<list-extensions
 					ref="list"
 					v-model:filters="filters"
-					v-model:paginate-size="paginateSize"
-					v-model:paginate-page="paginatePage"
-					v-model:sort-by="sortBy"
-					v-model:sort-dir="sortDir"
-					:view-mode="viewMode"
-					:items="extensionsPaginated"
-					:all-items="extensions"
-					:total-rows="totalRows"
+					:items="extensions"
 					:loading="areLoading"
 					:filters-active="filtersActive"
 					@toggle-enabled="onToggleEnabled"
 					@detail="onExtensionDetail"
 					@reset-filters="onResetFilters"
-					@bulk-action="onBulkAction"
 				/>
 			</el-tab-pane>
 
@@ -113,7 +74,7 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
 
-import { ElRadioButton, ElRadioGroup, ElTabPane, ElTabs } from 'element-plus';
+import { ElTabPane, ElTabs } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
@@ -143,22 +104,8 @@ useMeta({
 	title: t('extensionsModule.meta.extensions.list.title'),
 });
 
-const {
-	extensions,
-	extensionsPaginated,
-	totalRows,
-	areLoading,
-	fetchExtensions,
-	filters,
-	filtersActive,
-	paginateSize,
-	paginatePage,
-	sortBy,
-	sortDir,
-	viewMode,
-	resetFilter,
-} = useExtensionsDataSource();
-const { toggleEnabled, bulkEnable, bulkDisable } = useExtensionActions();
+const { extensions, areLoading, fetchExtensions, filters, filtersActive, resetFilter } = useExtensionsDataSource();
+const { toggleEnabled } = useExtensionActions();
 
 // Services
 const { services, areLoading: areServicesLoading, fetchServices } = useServices();
@@ -258,17 +205,6 @@ const onToggleEnabled = async (type: IExtension['type'], enabled: boolean): Prom
 
 const onResetFilters = (): void => {
 	resetFilter();
-};
-
-const onBulkAction = (action: string, items: IExtension[]): void => {
-	switch (action) {
-		case 'enable':
-			bulkEnable(items);
-			break;
-		case 'disable':
-			bulkDisable(items);
-			break;
-	}
 };
 
 const onExtensionDetail = (type: IExtension['type']): void => {
