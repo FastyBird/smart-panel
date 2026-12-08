@@ -31,7 +31,13 @@
 		"unavailable": "Snapshot not available",
 		"failed": "Could not load the snapshot"
 	},
+	"snapshotInterval": {
+		"label": "Snapshot refresh interval",
+		"seconds": "Snapshots every {seconds} s",
+		"minute": "Snapshots every minute"
+	},
 	"buttons": {
+		"addCamera": "Add camera",
 		"retry": "Retry",
 		"openSettings": "Open Cameras settings",
 		"snapshot": "Snapshot",

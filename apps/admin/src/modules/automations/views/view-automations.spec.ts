@@ -184,6 +184,13 @@ describe('ViewAutomations', (): void => {
 		return wrapper;
 	};
 
+	// Import YAML is an entry of the header's more menu
+	const chooseImport = async (): Promise<void> => {
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'import');
+
+		await flushPromises();
+	};
+
 	afterEach((): void => {
 		wrapper.unmount();
 	});
@@ -478,6 +485,22 @@ describe('ViewAutomations', (): void => {
 		expect(mocks.exportAutomation).toHaveBeenCalledWith('automation-1');
 	});
 
+	it('puts New automation as the primary action after From template, and Import YAML in the more menu', async (): Promise<void> => {
+		await mountView();
+
+		const fromTemplate = wrapper.find('[data-test-id="automations-from-template"]');
+		const add = wrapper.find('[data-test-id="automations-add"]');
+		const more = wrapper.find('[data-test-id="automations-more"]');
+
+		expect(add.classes()).toContain('el-button--primary');
+		expect(fromTemplate.classes()).not.toContain('el-button--primary');
+		expect(more.attributes('aria-label')).toBe('automations.buttons.more.title');
+
+		// From template, then New automation, then the more menu
+		expect(fromTemplate.element.compareDocumentPosition(add.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(add.element.compareDocumentPosition(more.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
 	it('opens the import dialog and the editor of the automation it imported', async (): Promise<void> => {
 		await mountView();
 
@@ -485,7 +508,7 @@ describe('ViewAutomations', (): void => {
 
 		expect(dialog.props('visible')).toBe(false);
 
-		await wrapper.find('[data-test-id="automations-import"]').trigger('click');
+		await chooseImport();
 		await flushPromises();
 
 		expect(dialog.props('visible')).toBe(true);
@@ -590,13 +613,13 @@ describe('ViewAutomations', (): void => {
 
 			const dialog = wrapper.findComponent({ name: 'AutomationImportDialog' });
 
-			await wrapper.find('[data-test-id="automations-import"]').trigger('click');
+			await chooseImport();
 			await flushPromises();
 
 			expect(dialog.props('visible')).toBe(false);
 			expect(wrapper.findComponent(DetailView).props('remoteFormChanged')).toBe(true);
 
-			await wrapper.find('[data-test-id="automations-import"]').trigger('click');
+			await chooseImport();
 			await flushPromises();
 
 			expect(confirm).toHaveBeenCalledTimes(2);

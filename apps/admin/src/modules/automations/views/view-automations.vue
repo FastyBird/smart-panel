@@ -13,47 +13,63 @@
 		]"
 	>
 		<template #actions>
-			<div class="flex items-center">
+			<el-button
+				plain
+				data-test-id="automations-from-template"
+				@click="onAutomationFromTemplate"
+			>
+				<template #icon>
+					<icon icon="mdi:file-document-multiple-outline" />
+				</template>
+
+				{{ t('automations.buttons.fromTemplate.title') }}
+			</el-button>
+
+			<!-- The header's gap spaces the buttons; Element's own margin between two buttons would double it -->
+			<el-button
+				type="primary"
+				class="ml-0!"
+				data-test-id="automations-add"
+				@click="onAutomationCreate"
+			>
+				<template #icon>
+					<icon icon="mdi:plus" />
+				</template>
+
+				{{ t('automations.buttons.add.title') }}
+			</el-button>
+
+			<el-dropdown
+				trigger="click"
+				data-test-id="automations-more-menu"
+				@command="onMoreCommand"
+			>
 				<el-button
-					type="primary"
-					plain
-					class="ml-2!"
-					data-test-id="automations-add"
-					@click="onAutomationCreate"
+					:aria-label="t('automations.buttons.more.title')"
+					:title="t('automations.buttons.more.title')"
+					data-test-id="automations-more"
 				>
 					<template #icon>
-						<icon icon="mdi:plus" />
+						<icon icon="mdi:dots-horizontal" />
 					</template>
-
-					{{ t('automations.buttons.add.title') }}
 				</el-button>
 
-				<el-button
-					plain
-					class="ml-2!"
-					data-test-id="automations-from-template"
-					@click="onAutomationFromTemplate"
-				>
-					<template #icon>
-						<icon icon="mdi:file-document-multiple-outline" />
-					</template>
-
-					{{ t('automations.buttons.fromTemplate.title') }}
-				</el-button>
-
-				<el-button
-					plain
-					class="ml-2!"
-					data-test-id="automations-import"
-					@click="onAutomationImport"
-				>
-					<template #icon>
-						<icon icon="mdi:file-import-outline" />
-					</template>
-
-					{{ t('automations.buttons.importYaml.title') }}
-				</el-button>
-			</div>
+				<template #dropdown>
+					<el-dropdown-menu>
+						<el-dropdown-item
+							command="import"
+							data-test-id="automations-import"
+						>
+							<icon
+								icon="mdi:file-import-outline"
+								class="mr-2"
+								aria-hidden="true"
+							/>
+							{{ t('automations.buttons.importYaml.title') }}
+						</el-dropdown-item>
+					</el-dropdown-menu>
+				</template>
+			</el-dropdown>
 		</template>
 	</view-header>
 
@@ -151,7 +167,7 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
 
-import { ElButton, ElMessageBox } from 'element-plus';
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessageBox } from 'element-plus';
 import { v4 as uuid } from 'uuid';
 
 import { Icon } from '@iconify/vue';
@@ -423,6 +439,13 @@ const onAutomationImport = (): void => {
 			showImportDialog.value = true;
 		}
 	});
+};
+
+// The header's ⋯ menu: actions on the whole list that are not used every day
+const onMoreCommand = (command: string): void => {
+	if (command === 'import') {
+		onAutomationImport();
+	}
 };
 
 // The imported automation is created disabled; its flow opens in the editor to be checked before it is enabled
