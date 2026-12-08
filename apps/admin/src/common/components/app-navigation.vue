@@ -226,7 +226,7 @@ const titleOf = (item: RouteRecord): string => {
 
 const iconOf = (item: RouteRecord): string | undefined => (typeof item.meta?.icon === 'string' ? item.meta.icon : undefined);
 
-// A menu item with menu children (Configuration → Modules, Plugins) lists them indented below it
+// A menu item with menu children lists them indented below it
 const entriesOf = (items: RouteRecord[]): INavigationEntry[] =>
 	items.flatMap((item): INavigationEntry[] => [
 		{ name: String(item.name), title: titleOf(item), icon: iconOf(item), nested: false },
