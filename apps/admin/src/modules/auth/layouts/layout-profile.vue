@@ -40,75 +40,83 @@
 		</template>
 	</view-header>
 
-	<el-tabs
-		v-if="isMDDevice"
-		v-model="activeTab"
-		class="page-pad"
-		@tab-click="onTabClick"
-	>
-		<el-tab-pane
-			:label="t('authModule.tabs.general')"
-			:name="'general'"
+	<!-- The tabs scroll on their own, so the footer stays visible below them at any window height -->
+	<div class="flex flex-col flex-1 min-h-0 overflow-hidden">
+		<el-scrollbar
+			class="flex-1"
+			data-test-id="profile-content"
 		>
-			<template #label>
-				<span class="flex flex-row items-center gap-2">
-					<el-icon>
-						<icon icon="mdi:user-edit" />
-					</el-icon>
-					<span>{{ t('authModule.tabs.general') }}</span>
-				</span>
-			</template>
+			<el-tabs
+				v-if="isMDDevice"
+				v-model="activeTab"
+				class="page-pad"
+				@tab-click="onTabClick"
+			>
+				<el-tab-pane
+					:label="t('authModule.tabs.general')"
+					:name="'general'"
+				>
+					<template #label>
+						<span class="flex flex-row items-center gap-2">
+							<el-icon>
+								<icon icon="mdi:user-edit" />
+							</el-icon>
+							<span>{{ t('authModule.tabs.general') }}</span>
+						</span>
+					</template>
+
+					<router-view
+						v-if="route.name === RouteNames.PROFILE_GENERAL"
+						v-model:remote-form-submit="remoteFormSubmit"
+						v-model:remote-form-result="remoteFormResult"
+						v-model:remote-form-reset="remoteFormReset"
+						@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
+					/>
+				</el-tab-pane>
+
+				<el-tab-pane
+					:label="t('authModule.tabs.security')"
+					:name="'security'"
+				>
+					<template #label>
+						<span class="flex flex-row items-center gap-2">
+							<el-icon>
+								<icon icon="mdi:user-lock" />
+							</el-icon>
+							<span>{{ t('authModule.tabs.security') }}</span>
+						</span>
+					</template>
+
+					<router-view
+						v-if="route.name === RouteNames.PROFILE_SECURITY"
+						v-model:remote-form-submit="remoteFormSubmit"
+						v-model:remote-form-result="remoteFormResult"
+						v-model:remote-form-reset="remoteFormReset"
+						@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
+					/>
+				</el-tab-pane>
+			</el-tabs>
 
 			<router-view
-				v-if="route.name === RouteNames.PROFILE_GENERAL"
+				v-if="!isMDDevice"
 				v-model:remote-form-submit="remoteFormSubmit"
 				v-model:remote-form-result="remoteFormResult"
 				v-model:remote-form-reset="remoteFormReset"
+				class="p-2"
 				@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
 			/>
-		</el-tab-pane>
+		</el-scrollbar>
 
-		<el-tab-pane
-			:label="t('authModule.tabs.security')"
-			:name="'security'"
-		>
-			<template #label>
-				<span class="flex flex-row items-center gap-2">
-					<el-icon>
-						<icon icon="mdi:user-lock" />
-					</el-icon>
-					<span>{{ t('authModule.tabs.security') }}</span>
-				</span>
-			</template>
-
-			<router-view
-				v-if="route.name === RouteNames.PROFILE_SECURITY"
-				v-model:remote-form-submit="remoteFormSubmit"
-				v-model:remote-form-result="remoteFormResult"
-				v-model:remote-form-reset="remoteFormReset"
-				@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
-			/>
-		</el-tab-pane>
-	</el-tabs>
-
-	<router-view
-		v-if="!isMDDevice"
-		v-model:remote-form-submit="remoteFormSubmit"
-		v-model:remote-form-result="remoteFormResult"
-		v-model:remote-form-reset="remoteFormReset"
-		class="p-2"
-		@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
-	/>
-
-	<!-- Settings pages save from the shared sticky footer (spec section 4); it says whether everything is saved -->
-	<form-footer
-		:dirty="remoteFormChanged"
-		:saving="remoteFormResult === FormResult.WORKING"
-		show-saved
-		@save="onSave"
-		@discard="onDiscard"
-		@close="onClose"
-	/>
+		<!-- Settings pages save from the shared sticky footer (spec section 4); it says whether everything is saved -->
+		<form-footer
+			:dirty="remoteFormChanged"
+			:saving="saving"
+			show-saved
+			@save="onSave"
+			@discard="onDiscard"
+			@close="onClose"
+		/>
+	</div>
 </template>
 
 <script setup lang="ts">
@@ -116,7 +124,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { type RouteLocationRaw, type RouteRecordName, useRoute, useRouter } from 'vue-router';
 
-import { ElButton, ElIcon, ElTabPane, ElTabs, type TabsPaneContext } from 'element-plus';
+import { ElButton, ElIcon, ElScrollbar, ElTabPane, ElTabs, type TabsPaneContext } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
@@ -158,6 +166,10 @@ const remoteFormResult = ref<FormResult>(FormResult.NONE);
 const remoteFormReset = ref<boolean>(false);
 // The open tab's form differs from what is saved
 const remoteFormChanged = ref<boolean>(false);
+
+// A save started on the other tab keeps running after a tab change, and the session store refuses a second update
+// until it settles, so Save stays disabled for as long as the store is updating
+const saving = computed<boolean>((): boolean => remoteFormResult.value === FormResult.WORKING || sessionStore.semaphore.updating);
 
 const canLock = computed<boolean>((): boolean => typeof accountManager?.routes.lock === 'string');
 

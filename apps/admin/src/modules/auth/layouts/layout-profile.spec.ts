@@ -1,4 +1,4 @@
-import { type ComponentPublicInstance, computed } from 'vue';
+import { type ComponentPublicInstance, computed, reactive } from 'vue';
 import { type Router, createMemoryHistory, createRouter } from 'vue-router';
 
 import { ElTabPane, ElTabs } from 'element-plus';
@@ -18,6 +18,11 @@ type LayoutProfileInstance = ComponentPublicInstance<{
 	remoteFormChanged: boolean;
 	remoteFormResult: FormResult;
 }>;
+
+const sessionStore = vi.hoisted(() => ({
+	profile: { email: 'test@example.com', username: 'testuser' },
+	semaphore: { fetching: false, creating: false, updating: false, registering: false },
+}));
 
 const accountManager = vi.hoisted(() => ({
 	signOut: vi.fn(async (): Promise<boolean> => true),
@@ -42,9 +47,7 @@ vi.mock('../../../common', async () => {
 		UserAvatar: { template: '<div data-test-id="user-avatar"></div>' },
 		injectAccountManager: vi.fn(() => accountManager),
 		injectStoresManager: vi.fn(() => ({
-			getStore: vi.fn(() => ({
-				profile: { email: 'test@example.com', username: 'testuser' },
-			})),
+			getStore: vi.fn(() => reactiveSessionStore),
 		})),
 		useBreakpoints: vi.fn(() => ({
 			isMDDevice: computed<boolean>(() => true),
@@ -52,12 +55,16 @@ vi.mock('../../../common', async () => {
 	};
 });
 
+const reactiveSessionStore = reactive(sessionStore);
+
 describe('LayoutProfile.vue', (): void => {
 	let wrapper: VueWrapper<LayoutProfileInstance>;
 	let router: Router;
 
 	beforeEach(async (): Promise<void> => {
 		vi.clearAllMocks();
+
+		reactiveSessionStore.semaphore.updating = false;
 
 		router = createRouter({
 			history: createMemoryHistory(),
@@ -144,6 +151,32 @@ describe('LayoutProfile.vue', (): void => {
 		expect(wrapper.vm.remoteFormChanged).toBe(false);
 		expect(wrapper.find('[data-test-id="form-footer-save"]').classes()).not.toContain('is-loading');
 		expect(wrapper.find('[data-test-id="form-footer-close"]').attributes('disabled')).toBeUndefined();
+	});
+
+	it('keeps Save disabled after a tab switch until the previous save settles', async (): Promise<void> => {
+		wrapper.vm.remoteFormResult = FormResult.WORKING;
+		reactiveSessionStore.semaphore.updating = true;
+		await flushPromises();
+
+		await router.push({ name: RouteNames.PROFILE_SECURITY });
+		await flushPromises();
+
+		// The store still refuses a second update, so the new tab cannot start one yet
+		expect(wrapper.find('[data-test-id="form-footer-save"]').classes()).toContain('is-loading');
+
+		reactiveSessionStore.semaphore.updating = false;
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="form-footer-save"]').classes()).not.toContain('is-loading');
+	});
+
+	it('scrolls the profile content above the footer', (): void => {
+		const content = wrapper.find('[data-test-id="profile-content"]');
+
+		expect(content.exists()).toBe(true);
+		expect(content.findComponent(ElTabs).exists()).toBe(true);
+		expect(content.find('[data-test-id="form-footer"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test-id="form-footer"]').exists()).toBe(true);
 	});
 
 	it('switches tabs without adding history entries, so Close leaves the profile', async (): Promise<void> => {

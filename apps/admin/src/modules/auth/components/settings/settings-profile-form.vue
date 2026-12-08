@@ -130,9 +130,10 @@ const profileForm = reactive<SettingsProfileFormFields>({
 const formChanged = computed<boolean>(
 	(): boolean =>
 		profileForm.email !== (props.profile.email ?? '@') ||
-		profileForm.firstName !== props.profile.firstName ||
-		profileForm.lastName !== props.profile.lastName ||
-		profileForm.language !== langToLocale(props.profile.language ?? null)
+		(profileForm.firstName ?? '') !== (props.profile.firstName ?? '') ||
+		(profileForm.lastName ?? '') !== (props.profile.lastName ?? '') ||
+		// A cleared select holds undefined, the saved profile null: both mean no language
+		(profileForm.language ?? null) !== langToLocale(props.profile.language ?? null)
 );
 
 watch(

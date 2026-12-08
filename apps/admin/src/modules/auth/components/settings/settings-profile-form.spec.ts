@@ -1,6 +1,6 @@
 import { type ComponentPublicInstance } from 'vue';
 
-import { ElForm, ElFormItem } from 'element-plus';
+import { ElForm, ElFormItem, ElSelect } from 'element-plus';
 import { v4 as uuid } from 'uuid';
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -123,5 +123,31 @@ describe('SettingsProfileForm', (): void => {
 		const mockFlashMessage = useFlashMessage();
 
 		expect(mockFlashMessage.error).toHaveBeenCalledWith('authModule.messages.profileNotEdited');
+	});
+
+	it('treats a cleared name as the saved empty name', async (): Promise<void> => {
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: null, lastName: null } });
+
+		const firstNameInput = wrapper.find('input[name="firstName"]');
+
+		await firstNameInput.setValue('Jane');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+
+		await firstNameInput.setValue('');
+		await wrapper.find('input[name="lastName"]').setValue('');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
+	});
+
+	it('treats a cleared language as the saved empty language', async (): Promise<void> => {
+		const select = wrapper.findComponent(ElSelect);
+
+		select.vm.$emit('update:modelValue', 'cs-CZ');
+		await flushPromises();
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+
+		// Element Plus clears the select to undefined; the saved profile has null
+		select.vm.$emit('update:modelValue', undefined);
+		await flushPromises();
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
 	});
 });
