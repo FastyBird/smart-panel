@@ -252,4 +252,98 @@ describe('useThermostatRemoval', () => {
 		expect(api.read).toHaveBeenCalledTimes(2);
 		expect(api.remove).not.toHaveBeenCalled();
 	});
+
+	// A second click while the fresh read and the release request are in flight must not start a second
+	// read and release racing the first.
+	it('ignores a repeated click while the release is being prepared', async () => {
+		const reserved = configuration(4, [claim('a', 'reserved')]);
+		const api = transport([reserved]);
+		const removal = useThermostatRemoval({ deviceId: DEVICE_ID, transport: api });
+
+		await removal.load();
+
+		let resolveRelease!: (value: ThermostatRemovalConfiguration) => void;
+
+		api.release.mockImplementationOnce(
+			() =>
+				new Promise<ThermostatRemovalConfiguration>((resolve) => {
+					resolveRelease = resolve;
+				})
+		);
+
+		const first = removal.releaseAndDelete();
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(removal.preparing.value).toBe(true);
+
+		await removal.releaseAndDelete();
+		await removal.releaseAndDelete();
+
+		resolveRelease(configuration(5, [claim('a', 'releasing')]));
+		await first;
+
+		expect(api.read).toHaveBeenCalledTimes(2);
+		expect(api.release).toHaveBeenCalledTimes(1);
+		expect(removal.preparing.value).toBe(false);
+		expect(removal.phase.value).toBe('releasing');
+
+		removal.stop();
+	});
+
+	// Closing the dialog while the fresh read is pending must not delete the device once the read answers.
+	it('does not delete when dismissed while the fresh read is pending', async () => {
+		const api = transport([configuration(4, [claim('a', 'reserved')])]);
+		const removal = useThermostatRemoval({ deviceId: DEVICE_ID, transport: api });
+
+		await removal.load();
+
+		let resolveRead!: (value: ThermostatRemovalConfiguration) => void;
+
+		api.read.mockImplementationOnce(
+			() =>
+				new Promise<ThermostatRemovalConfiguration>((resolve) => {
+					resolveRead = resolve;
+				})
+		);
+
+		const pending = removal.releaseAndDelete();
+
+		removal.stop();
+		resolveRead(configuration(5, [claim('a', 'released')]));
+		await pending;
+
+		expect(api.release).not.toHaveBeenCalled();
+		expect(api.remove).not.toHaveBeenCalled();
+	});
+
+	// Closing the dialog while the release request is pending must not delete, nor start polling.
+	it('does not delete or poll when dismissed while the release request is pending', async () => {
+		const api = transport([configuration(4, [claim('a', 'reserved')])]);
+		const removal = useThermostatRemoval({ deviceId: DEVICE_ID, transport: api, pollMs: 500 });
+
+		await removal.load();
+
+		let resolveRelease!: (value: ThermostatRemovalConfiguration) => void;
+
+		api.release.mockImplementationOnce(
+			() =>
+				new Promise<ThermostatRemovalConfiguration>((resolve) => {
+					resolveRelease = resolve;
+				})
+		);
+
+		const pending = removal.releaseAndDelete();
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		removal.stop();
+		resolveRelease(configuration(5, []));
+		await pending;
+		await vi.advanceTimersByTimeAsync(5000);
+
+		expect(api.release).toHaveBeenCalledTimes(1);
+		expect(api.read).toHaveBeenCalledTimes(2);
+		expect(api.remove).not.toHaveBeenCalled();
+	});
 });

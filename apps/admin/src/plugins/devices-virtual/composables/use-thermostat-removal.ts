@@ -49,6 +49,8 @@ export interface UseThermostatRemoval {
 	hasMissing: Ref<boolean>;
 	/** A new configuration reserved the actuators again while the release was pending. */
 	reservedAgain: Ref<boolean>;
+	/** The fresh read and the release request behind "Release and delete" are in flight. */
+	preparing: Ref<boolean>;
 	load(): Promise<void>;
 	/** Requests release when needed, waits for proof, then deletes the device. */
 	releaseAndDelete(): Promise<void>;
@@ -77,6 +79,7 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 	const pollError = ref<string | null>(null);
 	const slow = ref<boolean>(false);
 	const reservedAgain = ref<boolean>(false);
+	const preparing = ref<boolean>(false);
 
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let releaseStartedAt = 0;
@@ -96,6 +99,10 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 
 	const deleteDevice = async (): Promise<void> => {
 		clearTimer();
+
+		if (stopped) {
+			return;
+		}
 		phase.value = 'deleting';
 		error.value = null;
 
@@ -192,19 +199,25 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 	};
 
 	const releaseAndDelete = async (): Promise<void> => {
-		if (phase.value !== 'release_required' && phase.value !== 'failed') {
+		// One preparation at a time: a second click would read and release again, racing the first.
+		if (preparing.value || stopped || (phase.value !== 'release_required' && phase.value !== 'failed')) {
 			return;
 		}
 
+		preparing.value = true;
 		error.value = null;
 		pollError.value = null;
 		slow.value = false;
 		reservedAgain.value = false;
-		stopped = false;
 
 		try {
 			// Read fresh: the revision fences the release request, and the reservations may have changed meanwhile.
 			const configuration = await options.transport.read(options.deviceId);
+
+			// Dismissed while reading: nothing is requested and nothing is deleted.
+			if (stopped) {
+				return;
+			}
 
 			claims.value = retained(configuration);
 
@@ -219,13 +232,25 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 			if (claims.value.some((claim) => claim.state === 'reserved' || claim.state === 'suspended')) {
 				const released = await options.transport.release(options.deviceId, configuration.revision);
 
+				// Dismissed while the release was being requested: the backend keeps the demand, but the device
+				// is only deleted when the user asks again.
+				if (stopped) {
+					return;
+				}
+
 				claims.value = retained(released);
 			}
 		} catch (failure: unknown) {
+			if (stopped) {
+				return;
+			}
+
 			phase.value = 'failed';
 			error.value = message(failure);
 
 			return;
+		} finally {
+			preparing.value = false;
 		}
 
 		releaseStartedAt = now();
@@ -241,7 +266,7 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 	};
 
 	const remove = async (): Promise<void> => {
-		if (phase.value !== 'confirm') {
+		if (stopped || phase.value !== 'confirm') {
 			return;
 		}
 
@@ -253,5 +278,5 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 		clearTimer();
 	};
 
-	return { phase, claims, error, pollError, slow, hasMissing, reservedAgain, load, releaseAndDelete, remove, stop };
+	return { phase, claims, error, pollError, slow, hasMissing, reservedAgain, preparing, load, releaseAndDelete, remove, stop };
 }

@@ -141,8 +141,8 @@
 			<el-button
 				v-else-if="phase !== 'loading'"
 				type="danger"
-				:loading="phase === 'releasing' || busy"
-				:disabled="phase === 'releasing' || busy"
+				:loading="phase === 'releasing' || preparing || busy"
+				:disabled="phase === 'releasing' || preparing || busy"
 				data-test-id="thermostat-remove-release"
 				@click="removal.releaseAndDelete"
 			>
@@ -223,7 +223,7 @@ const transport: ThermostatRemovalTransport = {
 };
 
 const removal = useThermostatRemoval({ deviceId: props.device.id, transport, fallbackError });
-const { phase, claims, error, pollError, slow, hasMissing, reservedAgain } = removal;
+const { phase, claims, error, pollError, slow, hasMissing, reservedAgain, preparing } = removal;
 
 const visible = ref<boolean>(true);
 

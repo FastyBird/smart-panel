@@ -687,9 +687,14 @@ export const useDevices = defineStore<'devices_module-devices', DevicesStoreSetu
 
 		forget(payload.id);
 
+		// The stamp `forget` just left. Anything that touches the row after it (an event, a refetch) is newer.
+		const forgottenAt = mutationTokenById[payload.id];
+
 		if (recordToRemove?.draft) {
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 		} else {
+			let removed = false;
+
 			try {
 				const { error, response } = await backend.client.DELETE(`/${MODULES_PREFIX}/${DEVICES_MODULE_PREFIX}/devices/{id}`, {
 					params: {
@@ -700,13 +705,23 @@ export const useDevices = defineStore<'devices_module-devices', DevicesStoreSetu
 				});
 
 				if (response.status === 204) {
+					removed = true;
+
 					purgeLocally(payload.id);
 
 					return true;
 				}
 
 				// Deleting record on api failed, we need to refresh the record
-				await get({ id: payload.id });
+				try {
+					await get({ id: payload.id });
+				} catch (refreshError: unknown) {
+					// The refresh is best effort; the row is put back below so it is not lost from the store,
+					// unless the backend says the device no longer exists.
+					if (refreshError instanceof DevicesApiException && refreshError.code === 404) {
+						removed = true;
+					}
+				}
 
 				let errorReason: string | null = 'Remove account failed.';
 
@@ -717,6 +732,13 @@ export const useDevices = defineStore<'devices_module-devices', DevicesStoreSetu
 				throw new DevicesApiException(errorReason, response.status);
 			} finally {
 				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
+
+				// The delete was not confirmed, so the device may still exist. Leaving it forgotten would make the
+				// next `remove` answer success without asking the backend. Put the row back unless something newer
+				// (a refetch, an event, a removal event) has already decided its fate.
+				if (!removed && recordToRemove && mutationTokenById[payload.id] === forgottenAt) {
+					commit(recordToRemove, { read: true });
+				}
 			}
 		}
 
