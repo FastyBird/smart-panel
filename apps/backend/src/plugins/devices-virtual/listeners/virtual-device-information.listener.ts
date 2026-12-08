@@ -186,10 +186,21 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 	 *   synthesis on DEVICE_CREATED then found the properties present and skipped them, so their value
 	 *   was never written at all.
 	 * - The values live in the time-series value store, not on the property row. The memory fallback
-	 *   loses them on every restart and evicts them after a few hours, and nothing ever wrote them again.
+	 *   loses them on every restart, and nothing ever wrote them again.
 	 *
 	 * The synthesis now asserts the value of a property that exists, so running it once per start for
-	 * every virtual device repairs both. It only ensures the channel and the three owned properties —
+	 * every virtual device repairs both.
+	 *
+	 * Once per start is enough, and no periodic reassert is needed, even though the memory store also
+	 * evicts points older than six hours. Every latest-value read — PropertyValueService.readLatest()
+	 * and readLatestManyStrict(), which back the API and the panel — answers from the service's own
+	 * process-local value cache before it queries storage, and that cache is never evicted by age; it is
+	 * dropped only when the property is deleted or a persisted read finds the series empty, which nothing
+	 * does for these properties. A value written here therefore stays readable for the life of the
+	 * process, and a restart, which is the one thing that empties that cache, runs this backfill again.
+	 * It is the same contract every plugin's static identification values already rely on (Modbus and
+	 * the Home Assistant helpers write them once, at creation); Shelly re-reports them on each connect
+	 * only because a physical device's model or firmware can actually change. It only ensures the channel and the three owned properties —
 	 * the connection state is left to VirtualIndexMaintenanceListener's own bootstrap pass, which
 	 * aggregates it once the index is hydrated; recomputing it here, before that, could aggregate an
 	 * empty index.
@@ -228,7 +239,12 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 			return;
 		}
 
-		const channel = await this.ensureDeviceInformationChannel(device);
+		await this.reassertDeviceInformation(device, false);
+	}
+
+	private async reassertDeviceInformation(device: DeviceEntity, ownChannel: boolean): Promise<void> {
+		let channel = await this.ensureDeviceInformationChannel(device);
+		if (ownChannel && channel) channel = ownControllerEffectValue(channel);
 
 		if (!channel) {
 			this.logger.warn(`Device information channel missing for virtual device id=${device.id}, cannot backfill it`);
@@ -316,6 +332,35 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 			// something any caller could observe. Matches VirtualIndexMaintenanceListener's own
 			// rationale for catching within the handler.
 			this.logger.warn(`Failed to synthesize device information for virtual device id=${device.id}: ${error}`);
+		}
+	}
+
+	/**
+	 * Reasserts the device information of a virtual device that was updated.
+	 *
+	 * The model is derived from the device's category and mode, and both can change through
+	 * UpdateVirtualDeviceDto, so a value asserted at creation or startup goes stale the moment either
+	 * does. Reasserting all three on every update keeps them derived rather than remembered: an unchanged
+	 * value is read back from the property value cache and not written again, so the many DEVICE_UPDATED
+	 * events that change neither field cost three lookups and no writes.
+	 *
+	 * Fire-and-forget like handleDeviceCreated(), and for the same reason it must not reject.
+	 */
+	@OnEvent(EventType.DEVICE_UPDATED)
+	async handleDeviceUpdated(device: DeviceEntity): Promise<void> {
+		if (device.type !== DEVICES_VIRTUAL_TYPE) {
+			return;
+		}
+
+		try {
+			const destinations = ControllerPublicationContext.current() ? this.captureDestinations() : undefined;
+			if (destinations) device = ownControllerEffectValue(device);
+			const reassert = () => this.reassertDeviceInformation(device, destinations !== undefined);
+			await ControllerPublicationContext.effect('virtual-device-information.reassert', () =>
+				destinations ? this.synthesis.run(destinations, reassert) : reassert(),
+			);
+		} catch (error) {
+			this.logger.warn(`Failed to reassert device information for virtual device id=${device.id}: ${error}`);
 		}
 	}
 
@@ -612,11 +657,25 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 	 *
 	 * A failed or unavailable read is treated as "missing": the write is a value-only report, and
 	 * PropertyValueService makes an unchanged one a no-op.
+	 *
+	 * Only a locally owned property is asserted. A property in this channel that projects (or derives
+	 * from) a source is somebody's deliberate mapping — claimDeviceInformationProperty() leaves it alone
+	 * for that reason — and PropertyValueService resolves a write to such a property to its *source*, so
+	 * asserting it here would overwrite the physical device's own manufacturer, model or serial number
+	 * with the virtual one. It keeps reporting what its source reports instead.
 	 */
 	private async ensureOwnedPropertyValue(
 		property: ChannelPropertyEntity,
 		definition: OwnedPropertyDefinition,
 	): Promise<void> {
+		if (property instanceof VirtualChannelPropertyEntity && property.valueOrigin !== VirtualValueOrigin.LOCAL) {
+			this.logger.debug(
+				`Leaving ${definition.identifier} of property id=${property.id} alone: it is not owned by its virtual device`,
+			);
+
+			return;
+		}
+
 		if (this.propertyValues) {
 			const current = await this.propertyValues.readLatest(property).catch((): null => null);
 
