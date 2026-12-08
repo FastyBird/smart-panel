@@ -997,8 +997,19 @@ async function verifyThermostatWire(
 				const information = result.device.channels.find(
 					(entry) => entry.category === (ChannelCategory.DEVICE_INFORMATION as string),
 				);
-				for (const category of [PropertyCategory.MANUFACTURER, PropertyCategory.MODEL, PropertyCategory.SERIAL_NUMBER])
-					expect(information.properties.find((entry) => entry.category === category).value).toBeNull();
+				// The slots are created unseeded inside the atomic creation and the DEVICE_CREATED synthesis fills
+				// them in one by one (#1867). The response snapshot can be taken part-way through that, so each slot
+				// is either still unseeded or already holds its derived value, never anything else. The filled-in
+				// end state is covered by the "unseeded device information" test.
+				const expectedIdentification: Record<string, string> = {
+					[PropertyCategory.MANUFACTURER]: 'FastyBird',
+					[PropertyCategory.MODEL]: 'Virtual Thermostat',
+					[PropertyCategory.SERIAL_NUMBER]: device.id,
+				};
+				for (const [category, expected] of Object.entries(expectedIdentification)) {
+					const value = information.properties.find((entry) => String(entry.category) === category).value;
+					expect([null, expected]).toContain(value?.value ?? null);
+				}
 			}
 			expect(catalogJobs).toBe(device.channels.reduce((count, entry) => count + entry.properties.length, 0));
 			expect(result.device.id).toBe(device.id);
@@ -3266,6 +3277,56 @@ describe('devices-virtual plugin (e2e)', () => {
 				await properties.update(status.id, { type: DEVICES_VIRTUAL_TYPE, name: 'Renamed status' });
 				expect(await graph.revision()).toBe(before + 1);
 			});
+		});
+	});
+
+	// #1867. The thermostat, light group and measurement wizards create device_information with all
+	// three identification properties inside their atomic creation, which refuses values. The synthesis
+	// on DEVICE_CREATED used to find them present and skip them, leaving the device without any.
+	describe('identification of a virtual device created with unseeded device information', () => {
+		it('fills in manufacturer, model and serial number after the creation commits', async () => {
+			const created = await authPost('/modules/devices/devices')
+				.send({
+					data: {
+						type: DEVICES_VIRTUAL_TYPE,
+						category: DeviceCategory.LIGHTING,
+						name: 'E2E Unseeded Identification Light',
+						channels: [
+							{
+								type: DEVICES_VIRTUAL_TYPE,
+								category: ChannelCategory.DEVICE_INFORMATION,
+								identifier: 'device_information',
+								name: 'Device Information',
+								properties: [PropertyCategory.MANUFACTURER, PropertyCategory.MODEL, PropertyCategory.SERIAL_NUMBER].map(
+									(category) => ({
+										type: DEVICES_VIRTUAL_TYPE,
+										category,
+										identifier: category,
+										name: category,
+										permissions: [PermissionType.READ_ONLY],
+										data_type: DataTypeType.STRING,
+										value_origin: 'local',
+									}),
+								),
+							},
+						],
+					},
+				})
+				.expect(201);
+			const deviceId = (created.body as { data: DeviceBody }).data.id;
+
+			await linkSetupCompletion.finish();
+
+			const channels = await authGet(`/modules/devices/devices/${deviceId}/channels`).expect(200);
+			const information = (channels.body as { data: ChannelBody[] }).data.find(
+				(channel) => channel.category === String(ChannelCategory.DEVICE_INFORMATION),
+			);
+			const valueOf = (category: PropertyCategory): unknown =>
+				information?.properties.find((property) => property.category === category)?.value?.value;
+
+			expect(valueOf(PropertyCategory.MANUFACTURER)).toBe('FastyBird');
+			expect(valueOf(PropertyCategory.MODEL)).toBe('Virtual Lighting');
+			expect(valueOf(PropertyCategory.SERIAL_NUMBER)).toBe(deviceId);
 		});
 	});
 

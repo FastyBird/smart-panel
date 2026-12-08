@@ -4,20 +4,28 @@ import {
 	ChannelCategory,
 	ConnectionState,
 	DataTypeType,
+	DeviceCategory,
 	PermissionType,
 	PropertyCategory,
 } from '../../../modules/devices/devices.constants';
+import { DevicesPreconditionFailedException } from '../../../modules/devices/devices.exceptions';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/entities/devices.entity';
 import { ChannelsPropertiesService } from '../../../modules/devices/services/channels.properties.service';
 import { ChannelsService } from '../../../modules/devices/services/channels.service';
 import { ControllerPublicationContext } from '../../../modules/devices/services/controller-publication-context';
 import { DeviceConnectionStateService } from '../../../modules/devices/services/device-connection-state.service';
 import { DeviceConnectivityService } from '../../../modules/devices/services/device-connectivity.service';
+import { DevicesService } from '../../../modules/devices/services/devices.service';
+import { PropertyValueService } from '../../../modules/devices/services/property-value.service';
 import { DEVICES_VIRTUAL_TYPE } from '../devices-virtual.constants';
-import { VirtualChannelPropertyEntity, VirtualValueOrigin } from '../entities/devices-virtual.entity';
+import {
+	VirtualChannelPropertyEntity,
+	VirtualDeviceMode,
+	VirtualValueOrigin,
+} from '../entities/devices-virtual.entity';
 import { VirtualPropertyIndexService, VirtualPropertyLink } from '../services/virtual-property-index.service';
 
-import { VirtualDeviceInformationListener } from './virtual-device-information.listener';
+import { VirtualDeviceInformationListener, virtualDeviceModel } from './virtual-device-information.listener';
 import { VirtualStatusListener } from './virtual-status.listener';
 
 describe('VirtualDeviceInformationListener', () => {
@@ -29,6 +37,10 @@ describe('VirtualDeviceInformationListener', () => {
 	let connectionState: { readLatest: jest.Mock };
 
 	const virtualDevice = { id: 'virtual-device', type: DEVICES_VIRTUAL_TYPE } as DeviceEntity;
+
+	// Every value assertion carries the ownership precondition ChannelsPropertiesService judges under
+	// its structure lock — see ensureOwnedPropertyValue().
+	const ownedValueWrite = { precondition: expect.any(Function) as unknown };
 	const infoChannel = { id: 'info-channel', type: DEVICES_VIRTUAL_TYPE } as ChannelEntity;
 
 	// A real entity, not a literal: `isProjecting` is a getter derived from `valueOrigin`, and the
@@ -265,7 +277,7 @@ describe('VirtualDeviceInformationListener', () => {
 			'info-channel',
 			expect.objectContaining({
 				category: PropertyCategory.MODEL,
-				value: 'Virtual Device',
+				value: 'Virtual Generic',
 				value_origin: VirtualValueOrigin.LOCAL,
 				permissions: [PermissionType.READ_ONLY],
 				data_type: DataTypeType.STRING,
@@ -320,6 +332,788 @@ describe('VirtualDeviceInformationListener', () => {
 		await listener.handleDeviceCreated(virtualDevice);
 
 		expect(channelsPropertiesService.create).not.toHaveBeenCalled();
+	});
+
+	// #1867: the thermostat, light group and measurement wizards create these three properties
+	// unseeded inside their atomic creation, which refuses values. Finding them is therefore the
+	// ordinary case, and skipping them left every such device with no manufacturer, model or serial.
+	it('writes the derived values into device information properties that exist without one', async () => {
+		channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+			Promise.resolve(
+				category === PropertyCategory.STATUS ? null : { id: `${category}-id`, type: DEVICES_VIRTUAL_TYPE, category },
+			),
+		);
+
+		await listener.handleDeviceCreated(virtualDevice);
+
+		expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+			'manufacturer-id',
+			{
+				type: DEVICES_VIRTUAL_TYPE,
+				value: 'FastyBird',
+			},
+			ownedValueWrite,
+		);
+		expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+			'model-id',
+			{
+				type: DEVICES_VIRTUAL_TYPE,
+				value: 'Virtual Generic',
+			},
+			ownedValueWrite,
+		);
+		expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+			'serial_number-id',
+			{
+				type: DEVICES_VIRTUAL_TYPE,
+				value: 'virtual-device',
+			},
+			ownedValueWrite,
+		);
+	});
+
+	it('leaves a device information property that already holds its value alone', async () => {
+		const values = new Map<string, string>([
+			['manufacturer-id', 'FastyBird'],
+			['model-id', 'Virtual Generic'],
+			['serial_number-id', 'virtual-device'],
+		]);
+		const propertyValues = {
+			readLatest: jest.fn((property: { id: string }) => Promise.resolve({ value: values.get(property.id) ?? null })),
+		};
+
+		listener = new VirtualDeviceInformationListener(
+			channelsService as unknown as ChannelsService,
+			channelsPropertiesService as unknown as ChannelsPropertiesService,
+			{ recompute: jest.fn().mockResolvedValue(undefined) } as unknown as VirtualStatusListener,
+			propertyValues as unknown as PropertyValueService,
+		);
+		channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+			Promise.resolve(
+				category === PropertyCategory.STATUS
+					? connectionStateProperty(VirtualValueOrigin.LOCAL)
+					: { id: `${category}-id`, type: DEVICES_VIRTUAL_TYPE, category },
+			),
+		);
+
+		await listener.handleDeviceCreated(virtualDevice);
+
+		expect(propertyValues.readLatest).toHaveBeenCalledTimes(3);
+		expect(channelsPropertiesService.update).not.toHaveBeenCalled();
+	});
+
+	it('replaces the old generic model with the one derived from the device', async () => {
+		const propertyValues = {
+			readLatest: jest.fn((property: { id: string }) =>
+				Promise.resolve({ value: property.id === 'model-id' ? 'Virtual Device' : null }),
+			),
+		};
+
+		listener = new VirtualDeviceInformationListener(
+			channelsService as unknown as ChannelsService,
+			channelsPropertiesService as unknown as ChannelsPropertiesService,
+			{ recompute: jest.fn().mockResolvedValue(undefined) } as unknown as VirtualStatusListener,
+			propertyValues as unknown as PropertyValueService,
+		);
+		channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+			Promise.resolve(
+				category === PropertyCategory.MODEL ? { id: 'model-id', type: DEVICES_VIRTUAL_TYPE, category } : null,
+			),
+		);
+
+		await listener.handleDeviceCreated({
+			...virtualDevice,
+			category: DeviceCategory.THERMOSTAT,
+			mode: VirtualDeviceMode.CLIMATE_CONTROLLER,
+		} as unknown as DeviceEntity);
+
+		expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+			'model-id',
+			{
+				type: DEVICES_VIRTUAL_TYPE,
+				value: 'Virtual Thermostat',
+			},
+			ownedValueWrite,
+		);
+	});
+
+	describe('properties it does not own', () => {
+		const informationProperty = (
+			category: PropertyCategory,
+			valueOrigin: VirtualValueOrigin,
+			sourcePropertyId: string | null,
+		): VirtualChannelPropertyEntity => {
+			const property = new VirtualChannelPropertyEntity();
+
+			// `type` is a getter on the entity, so it is not assigned here.
+			Object.assign(property, { id: `${category}-id`, category, valueOrigin, sourcePropertyId });
+
+			return property;
+		};
+
+		// A write to a projecting property resolves to its source, so asserting the virtual values there
+		// would overwrite the physical device's own identification.
+		it.each([
+			['projects', VirtualValueOrigin.SOURCE, 'physical-prop'],
+			['derives from', VirtualValueOrigin.DERIVED, 'physical-prop'],
+			['is an orphan that would project', VirtualValueOrigin.SOURCE, null],
+		])('never writes through a property that %s a source', async (_label, valueOrigin, sourcePropertyId) => {
+			channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+				Promise.resolve(
+					category === PropertyCategory.STATUS
+						? connectionStateProperty(VirtualValueOrigin.LOCAL)
+						: informationProperty(category, valueOrigin, sourcePropertyId),
+				),
+			);
+
+			await listener.handleDeviceCreated(virtualDevice);
+
+			expect(channelsPropertiesService.findOneBy).toHaveBeenCalledWith(
+				'category',
+				PropertyCategory.SERIAL_NUMBER,
+				'info-channel',
+			);
+			expect(channelsPropertiesService.update).not.toHaveBeenCalled();
+		});
+
+		it('still asserts the value of a locally owned one', async () => {
+			channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+				Promise.resolve(
+					category === PropertyCategory.STATUS
+						? connectionStateProperty(VirtualValueOrigin.LOCAL)
+						: informationProperty(category, VirtualValueOrigin.LOCAL, null),
+				),
+			);
+
+			await listener.handleDeviceCreated(virtualDevice);
+
+			expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+				'serial_number-id',
+				{
+					type: DEVICES_VIRTUAL_TYPE,
+					value: 'virtual-device',
+				},
+				ownedValueWrite,
+			);
+			expect(channelsPropertiesService.update).toHaveBeenCalledTimes(3);
+		});
+	});
+
+	describe('creation synthesis', () => {
+		const withDevicesService = (devicesService: { findOne: jest.Mock }): void => {
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn().mockResolvedValue(undefined) } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+		};
+
+		// A delayed or redelivered DEVICE_CREATED can reach the front of the queue after an update of
+		// the device was already asserted; its snapshot must not write the older model last.
+		it('derives the values from the device as it is now, not from the creation event', async () => {
+			const devicesService = {
+				findOne: jest.fn().mockResolvedValue({
+					...virtualDevice,
+					category: DeviceCategory.SENSOR,
+					mode: VirtualDeviceMode.SENSOR_AGGREGATE,
+				}),
+			};
+			withDevicesService(devicesService);
+			channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+				Promise.resolve(
+					category === PropertyCategory.STATUS
+						? connectionStateProperty(VirtualValueOrigin.LOCAL)
+						: { id: `${category}-id`, type: DEVICES_VIRTUAL_TYPE, category },
+				),
+			);
+
+			await listener.handleDeviceCreated({ ...virtualDevice, category: DeviceCategory.LIGHTING } as DeviceEntity);
+
+			expect(devicesService.findOne).toHaveBeenCalledWith(virtualDevice.id, DEVICES_VIRTUAL_TYPE);
+			expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+				'model-id',
+				{ type: DEVICES_VIRTUAL_TYPE, value: 'Virtual Sensor Aggregate' },
+				ownedValueWrite,
+			);
+			expect(channelsPropertiesService.update).not.toHaveBeenCalledWith(
+				'model-id',
+				{ type: DEVICES_VIRTUAL_TYPE, value: 'Virtual Lighting' },
+				ownedValueWrite,
+			);
+		});
+
+		it('creates the missing properties from the reloaded device', async () => {
+			withDevicesService({
+				findOne: jest.fn().mockResolvedValue({ ...virtualDevice, category: DeviceCategory.SENSOR }),
+			});
+
+			await listener.handleDeviceCreated({ ...virtualDevice, category: DeviceCategory.LIGHTING } as DeviceEntity);
+
+			expect(channelsPropertiesService.create).toHaveBeenCalledWith(
+				'info-channel',
+				expect.objectContaining({ category: PropertyCategory.MODEL, value: 'Virtual Sensor' }),
+			);
+		});
+
+		it('synthesizes nothing for a device deleted before its turn came', async () => {
+			withDevicesService({ findOne: jest.fn().mockResolvedValue(null) });
+
+			await listener.handleDeviceCreated(virtualDevice);
+
+			expect(channelsService.findOneBy).not.toHaveBeenCalled();
+			expect(channelsPropertiesService.create).not.toHaveBeenCalled();
+			expect(channelsPropertiesService.update).not.toHaveBeenCalled();
+		});
+
+		it('writes nothing from the creation event when the device cannot be reloaded', async () => {
+			const devicesService = { findOne: jest.fn().mockRejectedValue(new Error('boom')) };
+			withDevicesService(devicesService);
+
+			await expect(listener.handleDeviceCreated(virtualDevice)).resolves.toBeUndefined();
+
+			expect(devicesService.findOne).toHaveBeenCalledTimes(2);
+			expect(channelsPropertiesService.create).not.toHaveBeenCalled();
+			expect(channelsPropertiesService.update).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('ownership at the value write', () => {
+		const ownedInformationProperty = (category: PropertyCategory): VirtualChannelPropertyEntity => {
+			const property = new VirtualChannelPropertyEntity();
+
+			Object.assign(property, {
+				id: `${category}-id`,
+				category,
+				valueOrigin: VirtualValueOrigin.LOCAL,
+				sourcePropertyId: null,
+			});
+
+			return property;
+		};
+
+		beforeEach(() => {
+			channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+				Promise.resolve(
+					category === PropertyCategory.STATUS
+						? connectionStateProperty(VirtualValueOrigin.LOCAL)
+						: ownedInformationProperty(category),
+				),
+			);
+		});
+
+		// The listener's own valueOrigin check reads the row before the write takes the structure lock;
+		// a PATCH can remap it to a source in between. The precondition is what ChannelsPropertiesService
+		// judges on the row it re-reads under that lock, so it must refuse exactly such a row.
+		it('hands the write a precondition that refuses a row remapped to a source', async () => {
+			await listener.handleDeviceCreated(virtualDevice);
+
+			const calls = channelsPropertiesService.update.mock.calls as [
+				string,
+				unknown,
+				{ precondition: (row: ChannelPropertyEntity) => boolean },
+			][];
+			const options = calls.find(([id]) => id === 'model-id')?.[2] as {
+				precondition: (row: ChannelPropertyEntity) => boolean;
+			};
+			const remapped = ownedInformationProperty(PropertyCategory.MODEL);
+			Object.assign(remapped, { valueOrigin: VirtualValueOrigin.SOURCE, sourcePropertyId: 'physical-prop' });
+
+			expect(options.precondition(ownedInformationProperty(PropertyCategory.MODEL))).toBe(true);
+			expect(options.precondition(remapped)).toBe(false);
+		});
+
+		it('leaves a property remapped under it alone and still asserts the others', async () => {
+			channelsPropertiesService.update.mockImplementation((id: string) =>
+				id === 'model-id'
+					? Promise.reject(new DevicesPreconditionFailedException('remapped meanwhile'))
+					: Promise.resolve(undefined),
+			);
+
+			await expect(listener.handleDeviceCreated(virtualDevice)).resolves.toBeUndefined();
+
+			expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+				'serial_number-id',
+				{ type: DEVICES_VIRTUAL_TYPE, value: 'virtual-device' },
+				ownedValueWrite,
+			);
+		});
+	});
+
+	describe('device update', () => {
+		const withPropertyValues = (values: Map<string, string>): { readLatest: jest.Mock; recompute: jest.Mock } => {
+			const propertyValues = {
+				readLatest: jest.fn((property: { id: string }) => Promise.resolve({ value: values.get(property.id) ?? null })),
+			};
+			const recompute = jest.fn().mockResolvedValue(undefined);
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute } as unknown as VirtualStatusListener,
+				propertyValues as unknown as PropertyValueService,
+			);
+			channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+				Promise.resolve(
+					category === PropertyCategory.STATUS ? null : { id: `${category}-id`, type: DEVICES_VIRTUAL_TYPE, category },
+				),
+			);
+
+			return { readLatest: propertyValues.readLatest, recompute };
+		};
+
+		it('recomputes the model when the category or mode changed', async () => {
+			const { recompute } = withPropertyValues(
+				new Map([
+					['manufacturer-id', 'FastyBird'],
+					['model-id', 'Virtual Sensor'],
+					['serial_number-id', 'virtual-device'],
+				]),
+			);
+
+			await listener.handleDeviceUpdated({
+				...virtualDevice,
+				category: DeviceCategory.SENSOR,
+				mode: VirtualDeviceMode.SENSOR_AGGREGATE,
+			} as unknown as DeviceEntity);
+
+			expect(channelsPropertiesService.update).toHaveBeenCalledTimes(1);
+			expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+				'model-id',
+				{
+					type: DEVICES_VIRTUAL_TYPE,
+					value: 'Virtual Sensor Aggregate',
+				},
+				ownedValueWrite,
+			);
+			expect(recompute).not.toHaveBeenCalled();
+		});
+
+		it('writes nothing when the derived values have not changed', async () => {
+			withPropertyValues(
+				new Map([
+					['manufacturer-id', 'FastyBird'],
+					['model-id', 'Virtual Sensor'],
+					['serial_number-id', 'virtual-device'],
+				]),
+			);
+
+			await listener.handleDeviceUpdated({ ...virtualDevice, category: DeviceCategory.SENSOR } as DeviceEntity);
+
+			expect(channelsPropertiesService.update).not.toHaveBeenCalled();
+		});
+
+		it('ignores devices that are not virtual', async () => {
+			await listener.handleDeviceUpdated({ id: 'other', type: 'devices-shelly-ng' } as DeviceEntity);
+
+			expect(channelsService.findOneBy).not.toHaveBeenCalled();
+			expect(channelsPropertiesService.findOneBy).not.toHaveBeenCalled();
+		});
+
+		it('logs and swallows errors rather than rejecting', async () => {
+			channelsPropertiesService.findOneBy.mockRejectedValue(new Error('boom'));
+
+			await expect(listener.handleDeviceUpdated(virtualDevice)).resolves.toBeUndefined();
+		});
+
+		it('never lets an older update overwrite the model of a newer one', async () => {
+			const values = new Map([
+				['manufacturer-id', 'FastyBird'],
+				['model-id', 'Virtual Light'],
+				['serial_number-id', 'virtual-device'],
+			]);
+			const { readLatest } = withPropertyValues(values);
+			channelsPropertiesService.update.mockImplementation((id: string, dto: { value: string }) => {
+				values.set(id, dto.value);
+
+				return Promise.resolve(undefined);
+			});
+
+			// The first update's model read is held until the second update has had every chance to
+			// finish, which is the interleaving where the older snapshot used to write last.
+			let release: () => void = () => {};
+			const gate = new Promise<void>((resolve) => (release = resolve));
+			let held = false;
+			const read = readLatest.getMockImplementation() as (property: {
+				id: string;
+			}) => Promise<{ value: string | null }>;
+			readLatest.mockImplementation(async (property: { id: string }) => {
+				if (property.id === 'model-id' && !held) {
+					held = true;
+					const answer = await read(property);
+					await gate;
+
+					return answer;
+				}
+
+				return read(property);
+			});
+
+			const older = listener.handleDeviceUpdated({ ...virtualDevice, category: DeviceCategory.SENSOR } as DeviceEntity);
+			const newer = listener.handleDeviceUpdated({
+				...virtualDevice,
+				category: DeviceCategory.SENSOR,
+				mode: VirtualDeviceMode.SENSOR_AGGREGATE,
+			} as unknown as DeviceEntity);
+
+			await new Promise((resolve) => setImmediate(resolve));
+			release();
+			await Promise.all([older, newer]);
+
+			expect(values.get('model-id')).toBe('Virtual Sensor Aggregate');
+			expect(channelsPropertiesService.update).toHaveBeenLastCalledWith(
+				'model-id',
+				{
+					type: DEVICES_VIRTUAL_TYPE,
+					value: 'Virtual Sensor Aggregate',
+				},
+				ownedValueWrite,
+			);
+		});
+
+		it('derives the model from the device as it is now, not from the event snapshot', async () => {
+			const propertyValues = {
+				readLatest: jest.fn().mockResolvedValue({ value: null }),
+			};
+			const devicesService = {
+				findOne: jest.fn().mockResolvedValue({
+					...virtualDevice,
+					category: DeviceCategory.SENSOR,
+					mode: VirtualDeviceMode.SENSOR_AGGREGATE,
+				}),
+			};
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				propertyValues as unknown as PropertyValueService,
+				devicesService as unknown as DevicesService,
+			);
+			channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+				Promise.resolve({ id: `${category}-id`, type: DEVICES_VIRTUAL_TYPE, category }),
+			);
+
+			await listener.handleDeviceUpdated({ ...virtualDevice, category: DeviceCategory.LIGHTING } as DeviceEntity);
+
+			expect(devicesService.findOne).toHaveBeenCalledWith(virtualDevice.id, DEVICES_VIRTUAL_TYPE);
+			expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+				'model-id',
+				{
+					type: DEVICES_VIRTUAL_TYPE,
+					value: 'Virtual Sensor Aggregate',
+				},
+				ownedValueWrite,
+			);
+		});
+
+		it('writes nothing from the event snapshot when the device cannot be reloaded', async () => {
+			const devicesService = { findOne: jest.fn().mockRejectedValue(new Error('boom')) };
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+
+			await expect(
+				listener.handleDeviceUpdated({ ...virtualDevice, category: DeviceCategory.LIGHTING } as DeviceEntity),
+			).resolves.toBeUndefined();
+
+			expect(devicesService.findOne).toHaveBeenCalledTimes(2);
+			expect(channelsService.findOneBy).not.toHaveBeenCalled();
+			expect(channelsPropertiesService.update).not.toHaveBeenCalled();
+		});
+
+		it('writes nothing for a device deleted before its turn came', async () => {
+			const devicesService = { findOne: jest.fn().mockResolvedValue(null) };
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+
+			await listener.handleDeviceUpdated(virtualDevice);
+
+			expect(channelsService.findOneBy).not.toHaveBeenCalled();
+			expect(channelsPropertiesService.update).not.toHaveBeenCalled();
+			expect(channelsPropertiesService.create).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('startup backfill', () => {
+		it('ensures the device information of every existing virtual device, without recomputing status', async () => {
+			const recompute = jest.fn().mockResolvedValue(undefined);
+			const devices = [
+				{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE, category: DeviceCategory.LIGHTING },
+				{ id: 'device-b', type: DEVICES_VIRTUAL_TYPE, category: DeviceCategory.SENSOR },
+			];
+			const devicesService = {
+				findAll: jest.fn().mockResolvedValue(devices),
+				findOne: jest.fn((id: string) => Promise.resolve(devices.find((device) => device.id === id) ?? null)),
+			};
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+			channelsPropertiesService.findOneBy.mockImplementation(
+				(_column: string, category: PropertyCategory, channelId: string) =>
+					Promise.resolve({ id: `${channelId}-${category}`, type: DEVICES_VIRTUAL_TYPE, category }),
+			);
+			channelsService.findOneBy.mockImplementation((_column: string, _value: string, deviceId: string) =>
+				Promise.resolve({ id: `${deviceId}-info`, type: DEVICES_VIRTUAL_TYPE }),
+			);
+
+			await listener.onApplicationBootstrap();
+
+			expect(devicesService.findAll).toHaveBeenCalledWith(DEVICES_VIRTUAL_TYPE);
+			expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+				'device-a-info-serial_number',
+				{
+					type: DEVICES_VIRTUAL_TYPE,
+					value: 'device-a',
+				},
+				ownedValueWrite,
+			);
+			expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+				'device-b-info-model',
+				{
+					type: DEVICES_VIRTUAL_TYPE,
+					value: 'Virtual Sensor',
+				},
+				ownedValueWrite,
+			);
+			expect(channelsPropertiesService.update).toHaveBeenCalledTimes(6);
+			expect(recompute).not.toHaveBeenCalled();
+		});
+
+		it('creates the properties of a device that is missing them', async () => {
+			const devicesService = {
+				findAll: jest.fn().mockResolvedValue([{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE }]),
+				findOne: jest.fn().mockResolvedValue({ id: 'device-a', type: DEVICES_VIRTUAL_TYPE }),
+			};
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+
+			await listener.onApplicationBootstrap();
+
+			expect(channelsPropertiesService.create).toHaveBeenCalledTimes(3);
+			expect(channelsPropertiesService.create).toHaveBeenCalledWith(
+				'info-channel',
+				expect.objectContaining({ category: PropertyCategory.SERIAL_NUMBER, value: 'device-a' }),
+			);
+		});
+
+		it('keeps going past a device that fails, and never rejects', async () => {
+			const devices = [
+				{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE },
+				{ id: 'device-b', type: DEVICES_VIRTUAL_TYPE },
+			];
+			const devicesService = {
+				findAll: jest.fn().mockResolvedValue(devices),
+				findOne: jest.fn((id: string) => Promise.resolve(devices.find((device) => device.id === id) ?? null)),
+			};
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+			channelsPropertiesService.create
+				.mockRejectedValueOnce(new Error('boom'))
+				.mockResolvedValue({ id: 'created', channel: 'info-channel' });
+
+			await expect(listener.onApplicationBootstrap()).resolves.toBeUndefined();
+
+			expect(channelsPropertiesService.create).toHaveBeenCalledWith(
+				'info-channel',
+				expect.objectContaining({ category: PropertyCategory.SERIAL_NUMBER, value: 'device-b' }),
+			);
+		});
+
+		it('derives the values from the device as it is when its turn comes, not from the startup snapshot', async () => {
+			const devicesService = {
+				findAll: jest
+					.fn()
+					.mockResolvedValue([{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE, category: DeviceCategory.LIGHTING }]),
+				findOne: jest.fn().mockResolvedValue({
+					id: 'device-a',
+					type: DEVICES_VIRTUAL_TYPE,
+					category: DeviceCategory.SENSOR,
+					mode: VirtualDeviceMode.SENSOR_AGGREGATE,
+				}),
+			};
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+			channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+				Promise.resolve({ id: `${category}-id`, type: DEVICES_VIRTUAL_TYPE, category }),
+			);
+
+			await listener.onApplicationBootstrap();
+
+			expect(devicesService.findOne).toHaveBeenCalledWith('device-a', DEVICES_VIRTUAL_TYPE);
+			expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+				'model-id',
+				{
+					type: DEVICES_VIRTUAL_TYPE,
+					value: 'Virtual Sensor Aggregate',
+				},
+				ownedValueWrite,
+			);
+			expect(channelsPropertiesService.update).not.toHaveBeenCalledWith(
+				'model-id',
+				{
+					type: DEVICES_VIRTUAL_TYPE,
+					value: 'Virtual Light',
+				},
+				ownedValueWrite,
+			);
+		});
+
+		it('writes nothing for a device deleted before its turn came, and still backfills the rest', async () => {
+			const devicesService = {
+				findAll: jest.fn().mockResolvedValue([
+					{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE },
+					{ id: 'device-b', type: DEVICES_VIRTUAL_TYPE },
+				]),
+				findOne: jest.fn((id: string) =>
+					Promise.resolve(id === 'device-a' ? null : { id, type: DEVICES_VIRTUAL_TYPE }),
+				),
+			};
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+
+			await listener.onApplicationBootstrap();
+
+			expect(channelsService.findOneBy).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), 'device-a');
+			expect(channelsPropertiesService.create).toHaveBeenCalledTimes(3);
+			expect(channelsPropertiesService.create).not.toHaveBeenCalledWith(
+				expect.anything(),
+				expect.objectContaining({ value: 'device-a' }),
+			);
+			expect(channelsPropertiesService.create).toHaveBeenCalledWith(
+				'info-channel',
+				expect.objectContaining({ category: PropertyCategory.SERIAL_NUMBER, value: 'device-b' }),
+			);
+		});
+
+		// The startup snapshot may predate an update whose newer model was already asserted, so a failed
+		// reload must not fall back to it: writing nothing leaves the newer value in place.
+		it('writes nothing from the startup snapshot when the device cannot be reloaded', async () => {
+			const devicesService = {
+				findAll: jest
+					.fn()
+					.mockResolvedValue([{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE, category: DeviceCategory.LIGHTING }]),
+				findOne: jest.fn().mockRejectedValue(new Error('boom')),
+			};
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+			channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+				Promise.resolve({ id: `${category}-id`, type: DEVICES_VIRTUAL_TYPE, category }),
+			);
+
+			await expect(listener.onApplicationBootstrap()).resolves.toBeUndefined();
+
+			expect(devicesService.findOne).toHaveBeenCalledTimes(2);
+			expect(channelsService.findOneBy).not.toHaveBeenCalled();
+			expect(channelsPropertiesService.create).not.toHaveBeenCalled();
+			expect(channelsPropertiesService.update).not.toHaveBeenCalled();
+		});
+
+		it('retries a failed reload once and derives the values from the device it then reads', async () => {
+			const devicesService = {
+				findAll: jest
+					.fn()
+					.mockResolvedValue([{ id: 'device-a', type: DEVICES_VIRTUAL_TYPE, category: DeviceCategory.LIGHTING }]),
+				findOne: jest
+					.fn()
+					.mockRejectedValueOnce(new Error('busy'))
+					.mockResolvedValue({ id: 'device-a', type: DEVICES_VIRTUAL_TYPE, category: DeviceCategory.SENSOR }),
+			};
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+			channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+				Promise.resolve({ id: `${category}-id`, type: DEVICES_VIRTUAL_TYPE, category }),
+			);
+
+			await listener.onApplicationBootstrap();
+
+			expect(devicesService.findOne).toHaveBeenCalledTimes(2);
+			expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+				'model-id',
+				{ type: DEVICES_VIRTUAL_TYPE, value: 'Virtual Sensor' },
+				ownedValueWrite,
+			);
+		});
+
+		it('does not reject when the devices cannot be loaded', async () => {
+			const devicesService = { findAll: jest.fn().mockRejectedValue(new Error('no such table')) };
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+
+			await expect(listener.onApplicationBootstrap()).resolves.toBeUndefined();
+		});
+	});
+
+	describe('virtualDeviceModel', () => {
+		it.each([
+			[VirtualDeviceMode.CLIMATE_CONTROLLER, DeviceCategory.THERMOSTAT, 'Virtual Thermostat'],
+			[VirtualDeviceMode.ACTUATOR_GROUP, DeviceCategory.LIGHTING, 'Virtual Lighting Group'],
+			[VirtualDeviceMode.SENSOR_AGGREGATE, DeviceCategory.SENSOR, 'Virtual Sensor Aggregate'],
+			[VirtualDeviceMode.SENSOR_TRANSFORM, DeviceCategory.SENSOR, 'Virtual Sensor Transform'],
+			[VirtualDeviceMode.PROJECTION, DeviceCategory.AIR_CONDITIONER, 'Virtual Air Conditioner'],
+			[undefined, undefined, 'Virtual Generic'],
+		])('derives the model of a %s %s device', (mode, category, expected) => {
+			expect(virtualDeviceModel({ mode, category } as Parameters<typeof virtualDeviceModel>[0])).toBe(expected);
+		});
 	});
 
 	it('skips synthesis when the device information channel can be neither found nor created', async () => {
