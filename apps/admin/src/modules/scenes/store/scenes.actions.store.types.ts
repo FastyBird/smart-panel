@@ -67,10 +67,16 @@ export interface IScenesActionsStoreActions {
 	findById: (id: ISceneAction['id']) => ISceneAction | null;
 	findForScene: (sceneId: IScene['id']) => ISceneAction[];
 	findAll: () => ISceneAction[];
-	/** The number of the latest write to any action; pass it to changedSince once a request returns */
+	/** Takes a mark when a read starts; pass it to changedSince or reconcileScene once the read returns */
 	changeMark: () => number;
 	/** Whether the action was written (set, created, edited or removed) after the mark was taken, or has a write still on its way */
 	changedSince: (id: ISceneAction['id'], mark: number) => boolean;
+	/**
+	 * Applies a read of a scene's whole action list taken at the mark: stores the returned actions and drops the
+	 * cached ones it no longer has, leaving alone actions written after the mark. A read older than one already
+	 * applied to the scene changes nothing. IDs in unreadableIds were returned but could not be parsed: they are kept
+	 */
+	reconcileScene: (sceneId: IScene['id'], actions: ISceneAction[], mark: number, unreadableIds?: ISceneAction['id'][]) => void;
 	// Actions
 	onEvent: (payload: IScenesActionsOnEventActionPayload) => ISceneAction;
 	set: (payload: IScenesActionsSetActionPayload) => ISceneAction;

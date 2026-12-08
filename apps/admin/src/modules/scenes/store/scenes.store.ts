@@ -9,7 +9,7 @@ import { ScenesApiException, ScenesValidationException } from '../scenes.excepti
 import { SceneExecutionResultStatus } from '../../../openapi.constants';
 
 import { useScenesActionsStore } from './scenes.actions.store';
-import type { ISceneActionRes } from './scenes.actions.store.types';
+import type { ISceneAction, ISceneActionRes } from './scenes.actions.store.types';
 import { transformSceneActionResponse } from './scenes.actions.transformers';
 import {
 	SceneCreateReqSchema,
@@ -64,31 +64,20 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// written after the request started (created, edited, removed or an event) is newer than the response: it
 	// stays as the store has it
 	const syncSceneActions = (sceneId: IScene['id'], actionsData: ISceneActionRes[], startMark: number): void => {
-		const returned = new Set<string>();
+		const actions: ISceneAction[] = [];
+		const unreadable: ISceneAction['id'][] = [];
 
 		for (const actionData of actionsData) {
-			returned.add(actionData.id);
-
-			if (actionsStore.changedSince(actionData.id, startMark)) {
-				continue;
-			}
-
 			try {
-				const transformedAction = transformSceneActionResponse(actionData);
-				actionsStore.set({
-					id: transformedAction.id,
-					data: transformedAction,
-				});
+				actions.push(transformSceneActionResponse(actionData));
 			} catch (e) {
+				unreadable.push(actionData.id);
+
 				logger.error('Failed to transform scene action:', e);
 			}
 		}
 
-		for (const cached of actionsStore.findForScene(sceneId)) {
-			if (!returned.has(cached.id) && !actionsStore.changedSince(cached.id, startMark)) {
-				actionsStore.unset({ id: cached.id });
-			}
-		}
+		actionsStore.reconcileScene(sceneId, actions, startMark, unreadable);
 	};
 
 	const { sendCommand } = useSockets();
@@ -266,11 +255,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 						data.value.delete(knownId);
 
 						// Actions written after the request started (a scene created meanwhile) are newer than it
-						for (const cached of actionsStore.findForScene(knownId)) {
-							if (!actionsStore.changedSince(cached.id, startMark)) {
-								actionsStore.unset({ id: cached.id });
-							}
-						}
+						actionsStore.reconcileScene(knownId, [], startMark);
 					}
 				}
 

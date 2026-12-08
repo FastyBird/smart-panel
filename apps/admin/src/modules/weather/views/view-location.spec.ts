@@ -311,7 +311,7 @@ describe('ViewLocation', () => {
 		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
 		await flushPromises();
 
-		expect(remove).toHaveBeenCalledWith('location-1');
+		expect(remove).toHaveBeenCalledWith('location-1', expect.objectContaining({ onConfirmed: expect.any(Function) }));
 		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATIONS);
 	});
 
@@ -401,6 +401,73 @@ describe('ViewLocation', () => {
 		actions()[1]!.handler();
 		await flushPromises();
 
-		expect(remove).toHaveBeenCalledWith('location-1');
+		expect(remove).toHaveBeenCalledWith('location-1', expect.objectContaining({ onConfirmed: expect.any(Function) }));
+	});
+
+	it('does not remove another location when the page moved on while the discard dialog was open', async () => {
+		primaryLocationId.value = 'location-3';
+
+		let acceptDiscard: () => void = () => {};
+
+		confirm.mockReturnValueOnce(new Promise<void>((resolve) => (acceptDiscard = resolve)));
+
+		const { wrapper, router } = await mountAt('/weather/location/location-1/edit');
+
+		wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', true);
+		await flushPromises();
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		await router.push('/weather/location/location-2');
+		await flushPromises();
+
+		acceptDiscard();
+		await flushPromises();
+
+		expect(remove).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.fullPath).toBe('/weather/location/location-2');
+	});
+
+	it('closes the edit form and keeps Edit off while the confirmed removal is on its way', async () => {
+		primaryLocationId.value = 'location-2';
+
+		let finishRequest: (removed: boolean) => void = () => {};
+
+		remove.mockImplementation(
+			(_id: string, options?: { onConfirmed?: () => void }) =>
+				new Promise<boolean>((resolve) => {
+					options?.onConfirmed?.();
+					finishRequest = resolve;
+				})
+		);
+
+		const { wrapper, router } = await mountAt('/weather/location/location-1/edit');
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		// The request is pending: the form is closed and cannot be opened again to type into
+		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION);
+
+		const edit = wrapper.find('[data-test-id="location-edit"]');
+
+		expect(edit.attributes('disabled')).toBeDefined();
+
+		const actions = (): { label: string; disabled?: boolean; handler: () => void }[] =>
+			wrapper.findComponent({ name: 'ViewHeader' }).props('actions');
+
+		expect(actions()[0]?.disabled).toBe(true);
+
+		actions()[0]!.handler();
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION);
+
+		// The request failed: editing works again
+		finishRequest(false);
+		await flushPromises();
+
+		expect(actions()[0]?.disabled).toBe(false);
 	});
 });

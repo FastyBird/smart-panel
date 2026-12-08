@@ -14,6 +14,7 @@
 			<template v-if="location">
 				<el-button
 					:aria-label="t('weatherModule.aria.edit', { location: location.name })"
+					:disabled="isRemoving"
 					plain
 					data-test-id="location-edit"
 					@click="onEdit"
@@ -259,6 +260,12 @@ const locationsActions = useLocationsActions();
 
 const remoteFormChanged = ref<boolean>(false);
 
+// Set to the location whose removal this page confirmed. Edit stays off until the request settles, so nothing typed
+// meanwhile is lost when the page leaves. The router reuses this page across location IDs: only that one counts
+const removingId = ref<string | null>(null);
+
+const isRemoving = computed<boolean>((): boolean => removingId.value !== null && removingId.value === props.id);
+
 const isLocationRoute = computed<boolean>((): boolean => route.name === RouteNames.WEATHER_LOCATION);
 
 const showDrawer = computed<boolean>((): boolean => route.name === RouteNames.WEATHER_LOCATION_DETAIL_EDIT);
@@ -320,7 +327,7 @@ const onCloseDrawer = async (done?: () => void): Promise<void> => {
 };
 
 const onEdit = (): void => {
-	if (showDrawer.value) {
+	if (showDrawer.value || isRemoving.value) {
 		return;
 	}
 
@@ -346,15 +353,34 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 		return;
 	}
 
+	// Taken before any dialog: the page can move on to another location while one is open
+	const removedId = props.id;
+
 	// Removing leaves the page: unsaved changes in the open edit form are confirmed first, as on Back
 	if (showDrawer.value && remoteFormChanged.value && !(await confirmDiscard())) {
 		return;
 	}
 
-	const removedId = props.id;
+	// The page moved on to another location while the discard dialog was open: Remove was meant for this one
+	if (props.id !== removedId) {
+		return;
+	}
 
-	// Confirms first; a cancel or a failure leaves the location in the store and the page where it is
-	const removed = await locationsActions.remove(removedId);
+	// Confirms first; a cancel or a failure leaves the location in the store and the page where it is. Once confirmed
+	// the edit form closes (it holds nothing unsaved by now) and Edit stays off until the request settles
+	const removed = await locationsActions.remove(removedId, {
+		onConfirmed: (): void => {
+			removingId.value = removedId;
+
+			if (showDrawer.value) {
+				router.replace({ name: RouteNames.WEATHER_LOCATION, params: { id: removedId } });
+			}
+		},
+	});
+
+	if (removingId.value === removedId) {
+		removingId.value = null;
+	}
 
 	// The request can take a while and Back and the breadcrumbs stay usable: leave only from this location's own page
 	const current = router.currentRoute.value;
@@ -368,7 +394,7 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 const appBarActions = computed<AppBarAction[]>((): AppBarAction[] =>
 	location.value
 		? [
-				{ icon: 'mdi:pencil', label: t('weatherModule.buttons.edit.title'), handler: onEdit },
+				{ icon: 'mdi:pencil', label: t('weatherModule.buttons.edit.title'), handler: onEdit, disabled: isRemoving.value },
 				{
 					icon: 'mdi:trash-can-outline',
 					label: t('weatherModule.buttons.remove.title'),

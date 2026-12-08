@@ -361,4 +361,62 @@ describe('ViewDisplay', () => {
 		resolveConfirm();
 		await flushPromises();
 	});
+
+	it('warns and leaves when the remove request fails and the refresh after it finds the display gone', async () => {
+		let failRequest: () => void = () => {};
+
+		remove.mockImplementation(
+			(_id: string, options?: { onConfirmed?: () => void }) =>
+				new Promise<boolean>((resolve) => {
+					options?.onConfirmed?.();
+					displayRef.value = null;
+					// The refresh got a 404: the store keeps the display out
+					failRequest = (): void => resolve(false);
+				})
+		);
+
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		failRequest();
+		await flushPromises();
+
+		expect(warning).toHaveBeenCalledTimes(1);
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
+	});
+
+	it('still warns about another display deleted elsewhere while this page removes the first one', async () => {
+		const OTHER = '00000000-0000-4000-8000-00000000d002';
+		let finishRequest: (removed: boolean) => void = () => {};
+
+		remove.mockImplementation(
+			(_id: string, options?: { onConfirmed?: () => void }) =>
+				new Promise<boolean>((resolve) => {
+					options?.onConfirmed?.();
+					displayRef.value = null;
+					finishRequest = resolve;
+				})
+		);
+
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		// The router reuses the page for the other display while the first removal is pending
+		displayRef.value = { id: OTHER, name: 'Hall', macAddress: 'cc:dd' };
+		await router.push(`/display/${OTHER}`);
+		await flushPromises();
+
+		displayRef.value = null;
+		await flushPromises();
+
+		expect(warning).toHaveBeenCalledTimes(1);
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
+
+		finishRequest(true);
+		await flushPromises();
+	});
 });

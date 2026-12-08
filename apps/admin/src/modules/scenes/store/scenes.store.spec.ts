@@ -367,4 +367,61 @@ describe('Scenes store', () => {
 
 		expect(actionsStore.findForScene(GONE_SCENE_ID).map((action) => action.id)).toEqual([GONE_SCENE_ACTION_ID]);
 	});
+
+	it('lets a newer scene actions response drop an action an older scene response just stored', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)]) },
+		});
+
+		await scenesStore.get({ id: SCENE_ID });
+
+		// Both reads start with nothing written in between; the older one answers first
+		const sceneResponse = deferred();
+		const actionsResponse = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(sceneResponse.promise);
+		const reget = scenesStore.get({ id: SCENE_ID });
+
+		mockBackendClient.GET.mockReturnValueOnce(actionsResponse.promise);
+		const refetch = actionsStore.fetch({ sceneId: SCENE_ID });
+
+		sceneResponse.resolve({
+			data: { data: sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)]) },
+		});
+		await reget;
+
+		actionsResponse.resolve({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+		await refetch;
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID]);
+	});
+
+	it('lets a newer scene actions response update an action an older scene response just stored', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]) } });
+
+		await scenesStore.get({ id: SCENE_ID });
+
+		const sceneResponse = deferred();
+		const actionsResponse = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(sceneResponse.promise);
+		const reget = scenesStore.get({ id: SCENE_ID });
+
+		mockBackendClient.GET.mockReturnValueOnce(actionsResponse.promise);
+		const refetch = actionsStore.fetch({ sceneId: SCENE_ID });
+
+		sceneResponse.resolve({ data: { data: sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]) } });
+		await reget;
+
+		actionsResponse.resolve({ data: { data: [{ ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), enabled: false }] } });
+		await refetch;
+
+		expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(false);
+	});
 });

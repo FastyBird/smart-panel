@@ -86,7 +86,8 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			changedAt.set(id, ++changeSeq);
 		};
 
-		const changeMark = (): number => changeSeq;
+		// Taken when a read starts. It takes a number of its own, so a write made after it is newer than the read
+		const changeMark = (): number => ++changeSeq;
 
 		// A write still on its way to the backend is newer than any response: a pending delete must not come back
 		// and a pending create must not be dropped. Each write is marked again once it settles, so a response to a
@@ -95,6 +96,39 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			semaphore.value.creating.includes(id) || semaphore.value.updating.includes(id) || semaphore.value.deleting.includes(id);
 
 		const changedSince = (id: ISceneAction['id'], mark: number): boolean => hasPendingWrite(id) || (changedAt.get(id) ?? 0) > mark;
+
+		// Reads are ordered apart from writes: a snapshot is not a local write, so it never blocks another snapshot.
+		// Holds the start mark of the newest snapshot applied to each scene
+		const sceneSnapshotAt = new Map<IScene['id'], number>();
+
+		const reconcileScene = (sceneId: IScene['id'], actions: ISceneAction[], mark: number, unreadableIds: ISceneAction['id'][] = []): void => {
+			// A snapshot started earlier than the one already applied holds nothing newer than it
+			if ((sceneSnapshotAt.get(sceneId) ?? 0) > mark) {
+				return;
+			}
+
+			sceneSnapshotAt.set(sceneId, mark);
+
+			const returned = new Set<ISceneAction['id']>([...actions.map((action) => action.id), ...unreadableIds]);
+
+			const next = { ...(data.value ?? {}) };
+
+			// The response is the scene's whole action list: drop its cached actions that are gone, except those
+			// written while it was on its way
+			for (const [id, action] of Object.entries(next)) {
+				if (action.scene === sceneId && !returned.has(id) && !changedSince(id, mark)) {
+					delete next[id];
+				}
+			}
+
+			for (const action of actions) {
+				if (!changedSince(action.id, mark)) {
+					next[action.id] = action;
+				}
+			}
+
+			data.value = next;
+		};
 
 		const pendingGetPromises: Record<string, Promise<ISceneAction>> = {};
 
@@ -248,31 +282,11 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						firstLoad.value.push(payload.sceneId);
 						firstLoad.value = [...new Set(firstLoad.value)];
 
-						const actions = Object.fromEntries(
-							responseData.data
-								.map((action) => transformSceneActionResponse(action))
-								.filter((transformed) => !changedSince(transformed.id, startMark))
-								.map((transformed) => [transformed.id, transformed])
+						reconcileScene(
+							payload.sceneId,
+							responseData.data.map((action) => transformSceneActionResponse(action)),
+							startMark
 						);
-
-						// The response is the scene's whole action list: drop its cached actions that are gone, except
-						// those that changed while it was on its way
-						const kept = Object.fromEntries(
-							Object.entries(data.value ?? {}).filter(([id, action]) => action.scene !== payload.sceneId || changedSince(id, startMark))
-						);
-
-						// A dropped action is a removal like any other: an older response still on its way must not bring it back
-						const dropped = Object.keys(data.value ?? {}).filter((id) => !(id in kept) && !(id in actions));
-
-						data.value = { ...kept, ...actions };
-
-						for (const id of dropped) {
-							markChanged(id);
-						}
-
-						for (const id of Object.keys(actions)) {
-							markChanged(id);
-						}
 
 						return findForScene(payload.sceneId);
 					}
@@ -580,6 +594,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			findById,
 			changeMark,
 			changedSince,
+			reconcileScene,
 			onEvent,
 			set,
 			unset,

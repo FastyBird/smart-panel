@@ -85,6 +85,9 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 		const pendingFetchPromises: Record<string, Promise<IWeatherLocation[]>> = {};
 
+		// Locations a deletion event removed while this client's own DELETE was still pending
+		const deletedDuringRemove = new Set<IWeatherLocation['id']>();
+
 		const onEvent = (payload: IWeatherLocationsOnEventActionPayload): IWeatherLocation => {
 			return set({
 				id: payload.id,
@@ -123,6 +126,10 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				return;
 			}
 
+			if (semaphore.value.deleting.includes(payload.id)) {
+				deletedDuringRemove.add(payload.id);
+			}
+
 			delete data.value[payload.id];
 		};
 
@@ -148,9 +155,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				}
 
 				try {
-					const {
-						data: responseData,
-					} = await backend.client.GET(`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations/{id}`, {
+					const { data: responseData, response } = await backend.client.GET(`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations/{id}`, {
 						params: {
 							path: { id: payload.id },
 						},
@@ -162,8 +167,13 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 						return set({ id: transformed.id, data: transformed });
 					}
 
-					throw new WeatherApiException('Received invalid response');
+					// Keeps the status, so a caller can tell a location that is gone (404) from one that did not load
+					throw new WeatherApiException('Received invalid response', response?.status ?? null);
 				} catch (error: unknown) {
+					if (error instanceof WeatherApiException) {
+						throw error;
+					}
+
 					const apiError = error as { status?: number; message?: string };
 
 					const errorReason = extractErrorMessage(error, 'Failed to fetch location');
@@ -454,11 +464,15 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 			unset({ id: payload.id });
 
+			deletedDuringRemove.delete(payload.id);
+
 			if (existing.draft) {
 				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 
 				return true;
 			}
+
+			let failure: WeatherApiException;
 
 			try {
 				const { response } = await backend.client.DELETE(`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations/{id}`, {
@@ -473,20 +487,38 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				throw new WeatherApiException('Failed to delete location');
 			} catch (error: unknown) {
-				await get({ id: payload.id });
-
 				const apiError = error as { status?: number; message?: string };
 
 				const errorReason = extractErrorMessage(error, 'Failed to delete location');
 
-				if (apiError.status && [401, 403, 404, 422, 500].includes(Number(apiError.status))) {
-					throw new WeatherApiException(errorReason, Number(apiError.status));
-				}
-
-				throw new WeatherApiException(errorReason);
+				failure =
+					apiError.status && [401, 403, 404, 422, 500].includes(Number(apiError.status))
+						? new WeatherApiException(errorReason, Number(apiError.status))
+						: new WeatherApiException(errorReason);
 			} finally {
 				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 			}
+
+			// A deletion event arrived while the request was pending: the location is gone whatever the request said
+			if (deletedDuringRemove.delete(payload.id)) {
+				return true;
+			}
+
+			// Deleting failed: refresh the location. Only a 404 says it is really gone; any other refresh failure (no
+			// network for either request) puts the cached record back, so the detail and its open form stay
+			let gone = false;
+
+			try {
+				await get({ id: payload.id });
+			} catch (e) {
+				gone = e instanceof WeatherApiException && e.code === 404;
+			}
+
+			if (!gone && !(payload.id in data.value)) {
+				data.value[payload.id] = existing;
+			}
+
+			throw failure;
 		};
 
 		/**

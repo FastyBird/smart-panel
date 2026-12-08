@@ -76,4 +76,30 @@ describe('Displays store remove', () => {
 
 		expect(store.findById(ID)).toBeNull();
 	});
+
+	it('does not bring the display back when a deletion event arrived while the failed delete was pending', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		let rejectDelete: (reason: unknown) => void = () => undefined;
+
+		mockBackendClient.DELETE.mockReturnValueOnce(
+			new Promise((_, reject) => {
+				rejectDelete = reject;
+			})
+		);
+		mockBackendClient.GET.mockRejectedValue(new TypeError('Failed to fetch'));
+
+		const removal = store.remove({ id: ID });
+
+		// Another client deleted the display: the socket event lands while this DELETE is in flight
+		store.unset({ id: ID });
+
+		rejectDelete(new TypeError('Failed to fetch'));
+
+		await expect(removal).resolves.toBe(true);
+
+		expect(store.findById(ID)).toBeNull();
+	});
 });

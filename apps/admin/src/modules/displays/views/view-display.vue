@@ -229,8 +229,11 @@ const { fetchPages, loaded: pagesLoaded } = usePages();
 // Track if display was previously loaded to detect deletion
 const wasDisplayLoaded = ref<boolean>(false);
 
-// Set once this page's removal is confirmed: leaving for the list then is no surprise to warn about
-const isRemoving = ref<boolean>(false);
+// Set to the display whose removal this page confirmed: leaving for the list then is no surprise to warn about. The
+// router reuses this page across display IDs, so only that display's own removal counts
+const removingId = ref<IDisplay['id'] | null>(null);
+
+const isRemoving = computed<boolean>((): boolean => removingId.value !== null && removingId.value === props.id);
 
 const remoteFormChanged = ref<boolean>(false);
 
@@ -378,18 +381,38 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 
 	const removed = await displayActions.remove(removedId, {
 		onConfirmed: (): void => {
-			isRemoving.value = true;
+			removingId.value = removedId;
 		},
 	});
 
-	isRemoving.value = false;
+	if (removingId.value === removedId) {
+		removingId.value = null;
+	}
 
 	// The request can take a while and Back and the breadcrumbs stay usable: leave only from this display's own page
 	const current = router.currentRoute.value;
 
-	if (removed && current.params.id === removedId && current.matched.some((record) => record.name === RouteNames.DISPLAY)) {
-		router.replace({ name: RouteNames.DISPLAYS });
+	if (current.params.id !== removedId || !current.matched.some((record) => record.name === RouteNames.DISPLAY)) {
+		return;
 	}
+
+	if (removed) {
+		router.replace({ name: RouteNames.DISPLAYS });
+	} else if (display.value === null) {
+		// The removal failed, yet the refresh after it found the display gone: the watcher kept quiet while the
+		// request was pending, so this is the deletion it would have reported
+		onDisplayGone();
+	}
+};
+
+const onDisplayGone = (): void => {
+	if (!wasDisplayLoaded.value || isLoading.value) {
+		return;
+	}
+
+	flashMessage.warning(t('displaysModule.messages.deletedWhileEditing'), { duration: 0 });
+
+	router.replace({ name: RouteNames.DISPLAYS });
 };
 
 const onBack = async (): Promise<void> => {
@@ -423,11 +446,9 @@ watch(
 		} else if (isRemoving.value) {
 			// This page's own remove is on its way: the page leaves once the request succeeded
 			return;
-		} else if (wasDisplayLoaded.value && !isLoading.value) {
+		} else {
 			// The display was deleted while it was open
-			flashMessage.warning(t('displaysModule.messages.deletedWhileEditing'), { duration: 0 });
-
-			router.replace({ name: RouteNames.DISPLAYS });
+			onDisplayGone();
 		}
 	},
 	{ immediate: true }

@@ -538,5 +538,61 @@ describe('WeatherLocations Store', () => {
 
 			await promise1;
 		});
+
+		it('puts the location back when the delete request and the refresh both get no response', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			(backendClient.DELETE as Mock).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+			(backendClient.GET as Mock).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+			await expect(store.remove({ id: mockLocation.id })).rejects.toThrow(WeatherApiException);
+
+			expect(store.findById(mockLocation.id)?.name).toBe(mockLocation.name);
+		});
+
+		it('puts the location back when the delete request fails and the refresh fails too', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			(backendClient.DELETE as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'boom' }, response: { status: 500 } });
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'boom' }, response: { status: 503 } });
+
+			await expect(store.remove({ id: mockLocation.id })).rejects.toThrow(WeatherApiException);
+
+			expect(store.findById(mockLocation.id)).not.toBeNull();
+		});
+
+		it('drops the location when the refresh after a failed delete says it is gone', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			(backendClient.DELETE as Mock).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+
+			await expect(store.remove({ id: mockLocation.id })).rejects.toThrow(WeatherApiException);
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
+
+		it('does not bring the location back when a deletion event arrived while the failed delete was pending', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			let rejectDelete: (reason: unknown) => void = () => undefined;
+
+			(backendClient.DELETE as Mock).mockReturnValueOnce(
+				new Promise((_, reject) => {
+					rejectDelete = reject;
+				})
+			);
+			(backendClient.GET as Mock).mockRejectedValue(new TypeError('Failed to fetch'));
+
+			const removal = store.remove({ id: mockLocation.id });
+
+			store.unset({ id: mockLocation.id });
+
+			rejectDelete(new TypeError('Failed to fetch'));
+
+			await expect(removal).resolves.toBe(true);
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
 	});
 });

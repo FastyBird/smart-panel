@@ -58,6 +58,9 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 	const pendingFetchPromises: Record<string, Promise<IDisplay[]>> = {};
 
+	// Displays a deletion event removed while this client's own DELETE was still pending
+	const deletedDuringRemove = new Set<IDisplay['id']>();
+
 	const firstLoadFinished = (): boolean => firstLoad.value;
 
 	const getting = (id: IDisplay['id']): boolean => semaphore.value.fetching.item.includes(id);
@@ -104,6 +107,10 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 	const unset = (payload: IDisplaysUnsetActionPayload): void => {
 		if (!data.value) {
 			return;
+		}
+
+		if (semaphore.value.deleting.includes(payload.id)) {
+			deletedDuringRemove.add(payload.id);
 		}
 
 		delete data.value[payload.id];
@@ -407,6 +414,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		}
 
 		semaphore.value.deleting.push(payload.id);
+		deletedDuringRemove.delete(payload.id);
 
 		const recordToRemove = data.value[payload.id];
 
@@ -436,6 +444,12 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				failure = new DisplaysApiException('Remove display failed.', null, e as Error);
 			} finally {
 				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
+			}
+
+			// A deletion event arrived while the request was pending: the display is gone whatever the request
+			// said, so the snapshot taken before it must not come back
+			if (deletedDuringRemove.delete(payload.id)) {
+				return true;
 			}
 
 			// Deleting failed: put the record back (unless an event already did), then refresh it. Only a 404 says

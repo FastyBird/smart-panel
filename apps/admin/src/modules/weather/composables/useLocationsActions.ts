@@ -30,8 +30,9 @@ export const useLocationsActions = (): IUseWeatherLocationsActions => {
 		return locationsStore.edit(payload);
 	};
 
-	// Resolves true once the location is removed; false when the user cancels or the request fails
-	const remove = async (id: IWeatherLocation['id']): Promise<boolean> => {
+	// Resolves true once the location is removed; false when the user cancels or the request fails. onConfirmed runs
+	// once the user confirms, before the request starts
+	const remove = async (id: IWeatherLocation['id'], options?: { onConfirmed?: () => void }): Promise<boolean> => {
 		const location = locationsStore.findById(id);
 
 		if (!location) {
@@ -57,6 +58,8 @@ export const useLocationsActions = (): IUseWeatherLocationsActions => {
 
 			return false;
 		}
+
+		options?.onConfirmed?.();
 
 		try {
 			await locationsStore.remove({ id });
