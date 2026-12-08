@@ -20,6 +20,8 @@ export type SpacesViewMode = 'zones' | 'flat';
 export interface IUseSpacesDataSource {
 	spaces: ComputedRef<ISpace[]>;
 	spacesPaginated: ComputedRef<ISpace[]>;
+	// The number of list pages when By zone cuts them between groups; null in the flat view, where the size decides
+	spacesPageCount: ComputedRef<number | null>;
 	// The By zone groups of the listed spaces; empty in the flat view
 	spaceGroups: ComputedRef<ISpacesZoneGroup[]>;
 	viewMode: WritableComputedRef<SpacesViewMode>;

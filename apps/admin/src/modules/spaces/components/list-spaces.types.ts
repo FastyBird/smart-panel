@@ -16,4 +16,6 @@ export interface IListSpacesProps {
 	viewMode: SpacesViewMode;
 	// The By zone groups of `allItems`; the table puts a header row above each
 	groups: ISpacesZoneGroup[];
+	// By zone pages break between groups, so their number is given; null when the page size decides it
+	pageCount?: number | null;
 }

@@ -83,3 +83,49 @@ export function groupSpacesByZone(spaces: ISpace[], allSpaces: ISpace[]): { spac
 
 	return { spaces: ordered, groups };
 }
+
+/**
+ * Cut the By zone list into list pages at group boundaries: a group that fits on the page it would start on stays
+ * whole there, otherwise it starts a new page. A group longer than a page fills whole pages of its own and its last
+ * rows share a page with the groups after it. The table repeats a group's header on every page it continues on.
+ *
+ * @param spaces - The grouped list, in group order (see groupSpacesByZone)
+ * @param groups - Its groups
+ * @param size - The page size
+ * @returns The list pages; one empty page when there is nothing to list
+ */
+export function paginateSpacesByGroup(spaces: ISpace[], groups: ISpacesZoneGroup[], size: number): ISpace[][] {
+	const byId = new Map<string, ISpace>(spaces.map((space) => [space.id, space]));
+	const pageSize = Math.max(1, size);
+
+	const pages: ISpace[][] = [];
+	let current: ISpace[] = [];
+
+	for (const group of groups) {
+		const members = group.spaceIds.map((id) => byId.get(id)).filter((space): space is ISpace => space !== undefined);
+
+		if (members.length === 0) {
+			continue;
+		}
+
+		if (current.length > 0 && current.length + members.length > pageSize) {
+			pages.push(current);
+			current = [];
+		}
+
+		for (const space of members) {
+			if (current.length === pageSize) {
+				pages.push(current);
+				current = [];
+			}
+
+			current.push(space);
+		}
+	}
+
+	if (current.length > 0 || pages.length === 0) {
+		pages.push(current);
+	}
+
+	return pages;
+}

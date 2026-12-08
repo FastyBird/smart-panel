@@ -46,11 +46,15 @@ vi.mock('./pages-row-list.vue', () => ({ default: { name: 'PagesRowList', templa
 
 type Filters = { search?: string; types: string[]; displays: string[] };
 
-const mountList = (filters: Filters, sort: { sortBy?: 'title' | 'order'; sortDir?: 'asc' | 'desc' | null; filtersActive?: boolean } = {}) =>
+const mountList = (
+	filters: Filters,
+	sort: { sortBy?: 'title' | 'order'; sortDir?: 'asc' | 'desc' | null; filtersActive?: boolean; allItems?: number; reorderBusy?: boolean } = {}
+) =>
 	shallowMount(ListPages, {
 		props: {
 			items: [],
-			allItems: [],
+			allItems: Array.from({ length: sort.allItems ?? 0 }, (_, index) => ({ id: `p${index}` })) as never,
+			reorderBusy: sort.reorderBusy ?? false,
 			totalRows: 0,
 			filters: filters as never,
 			filtersActive: sort.filtersActive ?? false,
@@ -124,5 +128,23 @@ describe('ListPages', () => {
 		table.vm.$emit('reorder', 'p1', 'p2');
 
 		expect(wrapper.emitted('reorder')).toEqual([['p1', 'p2']]);
+	});
+
+	it('disables the handles, saying why, while the pages run over more than one list page or a move is saving', () => {
+		const filters = (): Filters => reactive<Filters>({ search: undefined, types: [], displays: [] });
+
+		const paginated = mountList(filters(), { sortBy: 'order', sortDir: 'asc', allItems: 11 }).findComponent({ name: 'PagesTable' });
+
+		expect(paginated.attributes('reorderable')).toBe('false');
+		expect(paginated.attributes('reorder-disabled-hint')).toBe('dashboardModule.table.pages.reorder.paginated');
+
+		const busy = mountList(filters(), { sortBy: 'order', sortDir: 'asc', allItems: 10, reorderBusy: true }).findComponent({ name: 'PagesTable' });
+
+		expect(busy.attributes('reorderable')).toBe('false');
+		expect(busy.attributes('reorder-disabled-hint')).toBe('dashboardModule.table.pages.reorder.saving');
+
+		expect(
+			mountList(filters(), { sortBy: 'order', sortDir: 'asc', allItems: 10 }).findComponent({ name: 'PagesTable' }).attributes('reorderable')
+		).toBe('true');
 	});
 });

@@ -47,7 +47,11 @@
 		>
 			<template #default="scope">
 				<el-tooltip
-					:content="props.reorderable ? t('dashboardModule.table.pages.reorder.hint') : t('dashboardModule.table.pages.reorder.disabled')"
+					:content="
+						props.reorderable
+							? t('dashboardModule.table.pages.reorder.hint')
+							: (props.reorderDisabledHint ?? t('dashboardModule.table.pages.reorder.disabled'))
+					"
 					placement="top"
 				>
 					<button

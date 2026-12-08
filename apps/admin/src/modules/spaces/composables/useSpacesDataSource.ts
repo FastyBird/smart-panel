@@ -5,9 +5,9 @@ import { storeToRefs } from 'pinia';
 import { isEqual } from 'lodash';
 import { orderBy } from 'natural-orderby';
 
-import { type ISortEntry, injectStoresManager, useListQuery } from '../../../common';
+import { type ISortEntry, injectStoresManager, useListQuery, useSizeClass } from '../../../common';
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE, SPACES_MODULE_NAME } from '../spaces.constants';
-import { type ISpacesZoneGroup, groupSpacesByZone } from '../spaces.utils';
+import { type ISpacesZoneGroup, groupSpacesByZone, paginateSpacesByGroup } from '../spaces.utils';
 import { spacesStoreKey } from '../store/keys';
 import type { ISpace } from '../store/spaces.store.types';
 
@@ -121,16 +121,30 @@ export const useSpacesDataSource = (): IUseSpacesDataSource => {
 		);
 	});
 
+	const { isPhone } = useSizeClass();
+
+	// The phone list has no view toggle, so it always groups; the picked mode stays for the larger screens
 	const grouped = computed<{ spaces: ISpace[]; groups: ISpacesZoneGroup[] } | null>(() =>
-		viewMode.value === 'zones' ? groupSpacesByZone(spacesSorted.value, spacesStore.findAll()) : null
+		viewMode.value === 'zones' || isPhone.value ? groupSpacesByZone(spacesSorted.value, spacesStore.findAll()) : null
 	);
 
-	// By zone keeps each zone's rooms together before the list is cut into pages, so a page shows whole groups
+	// By zone keeps each zone's rooms together, zone by zone
 	const spaces = computed<ISpace[]>((): ISpace[] => grouped.value?.spaces ?? spacesSorted.value);
 
 	const spaceGroups = computed<ISpacesZoneGroup[]>((): ISpacesZoneGroup[] => grouped.value?.groups ?? []);
 
+	// By zone cuts the list into pages between groups, so a page shows whole groups where they fit
+	const groupPages = computed<ISpace[][] | null>((): ISpace[][] | null =>
+		grouped.value === null ? null : paginateSpacesByGroup(grouped.value.spaces, grouped.value.groups, paginateSize.value)
+	);
+
+	const spacesPageCount = computed<number | null>((): number | null => groupPages.value?.length ?? null);
+
 	const spacesPaginated = computed<ISpace[]>((): ISpace[] => {
+		if (groupPages.value !== null) {
+			return groupPages.value[paginatePage.value - 1] ?? [];
+		}
+
 		const start = (paginatePage.value - 1) * paginateSize.value;
 		const end = start + paginateSize.value;
 
@@ -217,6 +231,7 @@ export const useSpacesDataSource = (): IUseSpacesDataSource => {
 	return {
 		spaces,
 		spacesPaginated,
+		spacesPageCount,
 		spaceGroups,
 		viewMode,
 		totalRows,

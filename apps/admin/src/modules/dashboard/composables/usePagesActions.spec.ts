@@ -16,6 +16,7 @@ const mockRemove = vi.fn();
 
 const mockFindAll = vi.fn((): unknown[] => []);
 const mockEdit = vi.fn();
+const mockFetch = vi.fn();
 
 const mockSuccess = vi.fn();
 const mockError = vi.fn();
@@ -49,6 +50,7 @@ vi.mock('../../../common', async () => {
 				findById: mockFindById,
 				findAll: mockFindAll,
 				edit: mockEdit,
+				fetch: mockFetch,
 				remove: mockRemove,
 			}),
 		}),
@@ -85,6 +87,7 @@ describe('usePagesActions', () => {
 
 		beforeEach(() => {
 			mockEdit.mockReset();
+			mockFetch.mockReset();
 			mockError.mockReset();
 			mockFindAll.mockReturnValue(pages);
 		});
@@ -112,6 +115,54 @@ describe('usePagesActions', () => {
 
 			expect(mockEdit).toHaveBeenCalledTimes(1);
 			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.notReordered');
+		});
+
+		it('puts the pages already saved back to their old order and reloads the pages when a later save fails', async () => {
+			mockEdit.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+
+			await usePagesActions().reorder('a', 'c');
+
+			expect(mockEdit.mock.calls).toEqual([
+				[{ id: 'b', data: { type: 'cards', order: 1 } }],
+				[{ id: 'c', data: { type: 'tiles', order: 2 } }],
+				[{ id: 'b', data: { type: 'cards', order: 2 } }],
+			]);
+			expect(mockFetch).toHaveBeenCalledTimes(1);
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.notReordered');
+		});
+
+		it('ignores a move asked for while another one is still saving', async () => {
+			let release: () => void = () => {};
+
+			mockEdit.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+
+			const actions = usePagesActions();
+			const first = actions.reorder('c', 'b');
+
+			expect(actions.reordering.value).toBe(true);
+
+			await actions.reorder('a', 'c');
+
+			expect(mockEdit).toHaveBeenCalledTimes(1);
+
+			release();
+			await first;
+
+			expect(actions.reordering.value).toBe(false);
+			expect(mockEdit.mock.calls).toEqual([[{ id: 'c', data: { type: 'tiles', order: 2 } }], [{ id: 'b', data: { type: 'cards', order: 3 } }]]);
+		});
+
+		it('reads pages that share an order by title, then id, as the list shows them', async () => {
+			mockFindAll.mockReturnValue([
+				{ id: 'z', type: 'tiles', title: 'Alpha', order: 1, draft: false },
+				{ id: 'y', type: 'tiles', title: 'Alpha', order: 1, draft: false },
+				{ id: 'x', type: 'tiles', title: 'Beta', order: 1, draft: false },
+			]);
+
+			// Shown as y, z, x: moving x up onto z puts it between y and z
+			await usePagesActions().reorder('x', 'z');
+
+			expect(mockEdit.mock.calls).toEqual([[{ id: 'x', data: { type: 'tiles', order: 2 } }], [{ id: 'z', data: { type: 'tiles', order: 3 } }]]);
 		});
 
 		it('does nothing for a page that is gone', async () => {

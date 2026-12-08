@@ -33,7 +33,7 @@
 				</div>
 			</template>
 
-			<!-- By zone groups the rooms under their zone; Flat is one list, sortable by order. Phone keeps one list -->
+			<!-- By zone groups the rooms under their zone; Flat is one list, sortable by order. Phone always groups -->
 			<template
 				v-if="!isPhone"
 				#end
@@ -74,7 +74,7 @@
 		>
 			<spaces-row-list
 				:items="props.items"
-				:groups="props.viewMode === 'zones' ? props.groups : []"
+				:groups="props.groups"
 				:loading="props.loading"
 				:filters-active="props.filtersActive"
 				@edit="(id: ISpace['id']) => emit('edit', id)"
@@ -115,6 +115,7 @@
 				v-pagination-sizes-label="t('application.pagination.pageSize')"
 				:layout="isPhone ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
 				:total="props.allItems.length"
+				:page-count="props.pageCount ?? undefined"
 				@size-change="(size: number) => emit('update:paginate-size', size)"
 				@current-change="(page: number) => emit('update:paginate-page', page)"
 			/>

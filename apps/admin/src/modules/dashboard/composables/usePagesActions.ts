@@ -1,3 +1,4 @@
+import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElMessageBox } from 'element-plus';
@@ -9,6 +10,13 @@ import { pagesStoreKey } from '../store/keys';
 import type { IPage } from '../store/pages.store.types';
 
 import type { IUsePagesActions } from './types';
+
+// The swipe order is the same for every list, so one reorder runs at a time across all of them
+const reordering = ref<boolean>(false);
+
+// The order the pages list shows when sorted by order, ties included, so a move acts on the rows the user sees
+export const pagesInSwipeOrder = (pages: IPage[]): IPage[] =>
+	orderBy<IPage>(pages, [(page: IPage) => page.order, (page: IPage) => page.title, (page: IPage) => page.id], ['asc', 'asc', 'asc']);
 
 export const usePagesActions = (): IUsePagesActions => {
 	const { t } = useI18n();
@@ -110,18 +118,16 @@ export const usePagesActions = (): IUsePagesActions => {
 	/*
 	 * Move a page to where another one is (above it when moving up, below it when moving down), then renumber the
 	 * pages 1..n in that order, the order the display swipes through them. Only the pages whose order changed are
-	 * saved, one by one through the page update; a failed save stops there and the store reloads that page.
+	 * saved, one by one through the page update. There is no bulk endpoint, so a failed save puts the pages saved
+	 * before it back to their old order and reloads the pages, leaving the order as it was before the move.
+	 * A move asked for while another one is still saving is ignored.
 	 */
 	const reorder = async (id: IPage['id'], targetId: IPage['id']): Promise<void> => {
-		if (id === targetId) {
+		if (id === targetId || reordering.value) {
 			return;
 		}
 
-		const ordered = orderBy<IPage>(
-			pagesStore.findAll().filter((page) => !page.draft),
-			[(page: IPage) => page.order, (page: IPage) => page.title],
-			['asc', 'asc']
-		);
+		const ordered = pagesInSwipeOrder(pagesStore.findAll().filter((page) => !page.draft));
 
 		const from = ordered.findIndex((page) => page.id === id);
 		const to = ordered.findIndex((page) => page.id === targetId);
@@ -135,11 +141,19 @@ export const usePagesActions = (): IUsePagesActions => {
 
 		ordered.splice(to, 0, moved!);
 
+		const changes = ordered
+			.map((page, index): { page: IPage; order: number } => ({ page, order: index + 1 }))
+			.filter((change) => change.page.order !== change.order);
+
+		const saved: { page: IPage; order: number }[] = [];
+
+		reordering.value = true;
+
 		try {
-			for (const [index, page] of ordered.entries()) {
-				if (page.order !== index + 1) {
-					await pagesStore.edit({ id: page.id, data: { type: page.type, order: index + 1 } });
-				}
+			for (const change of changes) {
+				await pagesStore.edit({ id: change.page.id, data: { type: change.page.type, order: change.order } });
+
+				saved.push(change);
 			}
 		} catch (error: unknown) {
 			if (error instanceof DashboardApiException && error.code === 422) {
@@ -147,6 +161,23 @@ export const usePagesActions = (): IUsePagesActions => {
 			} else {
 				flashMessage.error(t('dashboardModule.messages.pages.notReordered', { page: moved!.title }));
 			}
+
+			// Put back what was already saved, newest first, then take whatever the backend holds now
+			for (const change of saved.reverse()) {
+				try {
+					await pagesStore.edit({ id: change.page.id, data: { type: change.page.type, order: change.page.order } });
+				} catch {
+					// The reload below shows the order as the backend has it
+				}
+			}
+
+			try {
+				await pagesStore.fetch();
+			} catch {
+				// A fetch already running brings the same data
+			}
+		} finally {
+			reordering.value = false;
 		}
 	};
 
@@ -154,5 +185,6 @@ export const usePagesActions = (): IUsePagesActions => {
 		remove,
 		bulkRemove,
 		reorder,
+		reordering,
 	};
 };

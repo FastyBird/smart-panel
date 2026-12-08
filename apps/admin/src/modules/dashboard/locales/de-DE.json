@@ -319,6 +319,8 @@
 			"reorder": {
 				"hint": "Ziehen oder nach dem Fokussieren die Pfeiltasten nutzen, um die Wischreihenfolge zu ändern",
 				"disabled": "Nach Reihenfolge sortieren und Filter zurücksetzen, um die Wischreihenfolge zu ändern",
+				"paginated": "Zeigen Sie alle Seiten auf einer Listenseite an, um die Wischreihenfolge zu ändern",
+				"saving": "Neue Reihenfolge wird gespeichert…",
 				"handle": "{page} verschieben, Position {order}"
 			}
 		},

@@ -49,6 +49,7 @@
 				:total-rows="totalRows"
 				:loading="areLoading"
 				:filters-active="filtersActive"
+				:reorder-busy="reorderBusy"
 				@configure="onPageConfigure"
 				@detail="onPageDetail"
 				@edit="onPageEdit"
@@ -132,6 +133,8 @@ useMeta({
 const { fetchPages, pages, pagesPaginated, totalRows, filters, filtersActive, sortBy, sortDir, paginateSize, paginatePage, areLoading, resetFilter } =
 	usePagesDataSource();
 const pageActions = usePagesActions();
+
+const reorderBusy = pageActions.reordering;
 const { fetchDisplays } = useDisplays();
 
 const list = ref<InstanceType<typeof ListPages> | null>(null);

@@ -69,25 +69,24 @@ export const usePagesDataSource = (): IUsePagesDataSource => {
 
 	const sortBy = ref<'title' | 'order' | 'type' | undefined>(sort.value.length > 0 ? (sort.value[0]?.by as 'title' | 'order' | 'type') : undefined);
 
-	const sortDir = ref<'asc' | 'desc' | null>(sort.value.length > 0 ? sort.value[0]?.dir ?? null : null);
+	const sortDir = ref<'asc' | 'desc' | null>(sort.value.length > 0 ? (sort.value[0]?.dir ?? null) : null);
 
 	const pages = computed<IPage[]>((): IPage[] => {
 		return orderBy<IPage>(
-			pagesStore
-				.findAll()
-				.filter(
-					(page) =>
-						!page.draft &&
-						(!filters.value.search || page.title.toLowerCase().includes(filters.value.search.toLowerCase())) &&
-						(filters.value.types.length === 0 || filters.value.types.includes(page.type)) &&
-						(filters.value.displays.length === 0 ||
-							(filters.value.displays.includes('all') && (page.displays === null || page.displays.length === 0)) ||
-							(page.displays !== null &&
-								page.displays.length > 0 &&
-								page.displays.some((displayId) => filters.value.displays.includes(displayId))))
-				),
-			[(page: IPage) => page[sortBy.value as keyof IPage] ?? ''],
-			[sortDir.value === 'asc' ? 'asc' : 'desc']
+			pagesStore.findAll().filter(
+				(page) =>
+					!page.draft &&
+					(!filters.value.search || page.title.toLowerCase().includes(filters.value.search.toLowerCase())) &&
+					(filters.value.types.length === 0 || filters.value.types.includes(page.type)) &&
+					(filters.value.displays.length === 0 ||
+						// A page with no displays chosen is shown on every display, so it matches any display picked
+						page.displays === null ||
+						page.displays.length === 0 ||
+						page.displays.some((displayId) => filters.value.displays.includes(displayId)))
+			),
+			// The title, then the id, break ties, the same way a reorder reads the swipe order
+			[(page: IPage) => page[sortBy.value as keyof IPage] ?? '', (page: IPage) => page.title, (page: IPage) => page.id],
+			[sortDir.value === 'asc' ? 'asc' : 'desc', 'asc', 'asc']
 		);
 	});
 

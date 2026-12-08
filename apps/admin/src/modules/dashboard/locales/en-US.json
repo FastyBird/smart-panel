@@ -319,6 +319,8 @@
       "reorder": {
         "hint": "Drag, or focus and use the arrow keys, to change the swipe order",
         "disabled": "Sort by order and clear the filters to change the swipe order",
+        "paginated": "Show all pages on one page of the list to change the swipe order",
+        "saving": "Saving the new order…",
         "handle": "Move {page}, position {order}"
       }
     },

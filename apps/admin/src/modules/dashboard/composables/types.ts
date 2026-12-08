@@ -63,6 +63,8 @@ export interface IUsePagesActions {
 	bulkRemove: (pages: IPage[]) => Promise<void>;
 	// Move a page to another page's place in the swipe order and save the new order
 	reorder: (id: IPage['id'], targetId: IPage['id']) => Promise<void>;
+	// True while a reorder is saving; further moves wait until it is done
+	reordering: Ref<boolean>;
 }
 
 export interface IUsePageIcon {

@@ -128,6 +128,33 @@ describe('usePagesDataSource', () => {
 		expect(pages.value.map((d) => d.title)).toEqual(['Page one', 'Page two']);
 	});
 
+	it('keeps pages that show on every display when a display is picked', () => {
+		mockPages[0]!.displays = null;
+		mockPages[1]!.displays = ['d2'];
+
+		const { filters, pages } = usePagesDataSource();
+
+		filters.value.displays = ['d1'];
+
+		expect(pages.value.map((page) => page.id)).toEqual(['1']);
+
+		filters.value.displays = ['d2'];
+
+		expect(pages.value.map((page) => page.id)).toEqual(['1', '2']);
+	});
+
+	it('breaks ties in the sorted column by title, then id', () => {
+		mockPages = [
+			{ id: 'b', title: 'Same', type: 'tiles', order: 1, draft: false } as IPage,
+			{ id: 'a', title: 'Same', type: 'tiles', order: 1, draft: false } as IPage,
+			{ id: 'c', title: 'Earlier', type: 'tiles', order: 1, draft: false } as IPage,
+		];
+
+		const { pages } = usePagesDataSource();
+
+		expect(pages.value.map((page) => page.id)).toEqual(['c', 'a', 'b']);
+	});
+
 	it('paginates pages', () => {
 		const { pagesPaginated, paginateSize, paginatePage } = usePagesDataSource();
 

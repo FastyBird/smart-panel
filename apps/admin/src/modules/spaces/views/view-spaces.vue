@@ -83,6 +83,7 @@
 				:items="spacesPaginated"
 				:all-items="spaces"
 				:groups="spaceGroups"
+				:page-count="spacesPageCount"
 				:total-rows="totalRows"
 				:loading="areLoading"
 				:filters-active="filtersActive"
@@ -187,6 +188,7 @@ const {
 	fetchSpaces,
 	spaces,
 	spacesPaginated,
+	spacesPageCount,
 	spaceGroups,
 	viewMode,
 	totalRows,

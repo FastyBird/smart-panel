@@ -319,6 +319,8 @@
 			"reorder": {
 				"hint": "Arrastra, o enfoca y usa las flechas, para cambiar el orden de deslizamiento",
 				"disabled": "Ordena por orden y quita los filtros para cambiar el orden de deslizamiento",
+				"paginated": "Muestra todas las páginas en una sola página de la lista para cambiar el orden de deslizamiento",
+				"saving": "Guardando el nuevo orden…",
 				"handle": "Mover {page}, posición {order}"
 			}
 		},

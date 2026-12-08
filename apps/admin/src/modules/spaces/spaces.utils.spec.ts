@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { SpaceType } from './spaces.constants';
-import { SPACES_NO_ZONE_GROUP_ID, groupSpacesByZone } from './spaces.utils';
+import { SPACES_NO_ZONE_GROUP_ID, groupSpacesByZone, paginateSpacesByGroup } from './spaces.utils';
 import type { ISpace } from './store/spaces.store.types';
 
 const space = (overrides: Partial<ISpace>): ISpace => ({
@@ -56,5 +56,29 @@ describe('groupSpacesByZone', () => {
 		const orphan = space({ id: 'orphan', parentId: 'removed' });
 
 		expect(groupSpacesByZone([orphan], all).groups).toEqual([{ id: SPACES_NO_ZONE_GROUP_ID, zone: null, spaceIds: ['orphan'] }]);
+	});
+});
+
+describe('paginateSpacesByGroup', () => {
+	const ids = (pages: ISpace[][]): string[][] => pages.map((page) => page.map((item) => item.id));
+
+	it('starts a group on a new page when it does not fit on the page it would start on', () => {
+		const { spaces, groups } = groupSpacesByZone(all, all);
+
+		// Ground floor (2 rooms), First floor (1 room), then the 4 spaces in no zone
+		expect(ids(paginateSpacesByGroup(spaces, groups, 4))).toEqual([
+			['kitchen', 'living', 'bedroom'],
+			['ground', 'first', 'garage', 'master'],
+		]);
+	});
+
+	it('gives a group longer than a page whole pages, and lets its last rows share a page with the next group', () => {
+		const { spaces, groups } = groupSpacesByZone(all, all);
+
+		expect(ids(paginateSpacesByGroup(spaces, groups, 3))).toEqual([['kitchen', 'living', 'bedroom'], ['ground', 'first', 'garage'], ['master']]);
+	});
+
+	it('returns one empty page for an empty list', () => {
+		expect(paginateSpacesByGroup([], [], 10)).toEqual([[]]);
 	});
 });

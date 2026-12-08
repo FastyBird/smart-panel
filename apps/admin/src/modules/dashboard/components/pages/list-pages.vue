@@ -68,7 +68,8 @@
 				:loading="props.loading"
 				:filters-active="props.filtersActive"
 				:table-height="tableHeight"
-				:reorderable="reorderable"
+				:reorderable="reorderBlock === null"
+				:reorder-disabled-hint="reorderBlock ?? undefined"
 				@reorder="(id: IPage['id'], targetId: IPage['id']) => emit('reorder', id, targetId)"
 				@configure="(to: string | RouteLocationRaw) => emit('configure', to)"
 				@detail="(id: IPage['id']) => emit('detail', id)"
@@ -179,8 +180,23 @@ const quickFilters = computed<ListFilterBarQuickFilter[]>((): ListFilterBarQuick
 	},
 ]);
 
-// The swipe order can be changed by dragging only while the table shows every page in that order
-const reorderable = computed<boolean>((): boolean => sortBy.value === 'order' && sortDir.value === 'asc' && !props.filtersActive);
+// The swipe order can be changed by dragging only while the table shows every page, on one page, in that order, and
+// no other move is still saving. Otherwise this says why not, for the handle's tooltip
+const reorderBlock = computed<string | null>((): string | null => {
+	if (sortBy.value !== 'order' || sortDir.value !== 'asc' || props.filtersActive) {
+		return t('dashboardModule.table.pages.reorder.disabled');
+	}
+
+	if (props.allItems.length > props.paginateSize) {
+		return t('dashboardModule.table.pages.reorder.paginated');
+	}
+
+	if (props.reorderBusy) {
+		return t('dashboardModule.table.pages.reorder.saving');
+	}
+
+	return null;
+});
 
 // Active filters, the search excluded: it is visible in the bar on its own
 const activeCount = computed<number>((): number => (innerFilters.value.types.length > 0 ? 1 : 0) + (innerFilters.value.displays.length > 0 ? 1 : 0));
