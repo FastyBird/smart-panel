@@ -100,24 +100,15 @@
 		@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
 	/>
 
-	<!-- Settings pages save from the shared sticky footer (spec section 4) -->
+	<!-- Settings pages save from the shared sticky footer (spec section 4); it says whether everything is saved -->
 	<form-footer
 		:dirty="remoteFormChanged"
 		:saving="remoteFormResult === FormResult.WORKING"
+		show-saved
 		@save="onSave"
 		@discard="onDiscard"
 		@close="onClose"
-	>
-		<template #start>
-			<span
-				class="mr-auto text-help"
-				role="status"
-				data-test-id="profile-save-status"
-			>
-				{{ saveStatus }}
-			</span>
-		</template>
-	</form-footer>
+	/>
 </template>
 
 <script setup lang="ts">
@@ -170,14 +161,6 @@ const remoteFormChanged = ref<boolean>(false);
 
 const canLock = computed<boolean>((): boolean => typeof accountManager?.routes.lock === 'string');
 
-const saveStatus = computed<string>((): string => {
-	if (remoteFormResult.value === FormResult.WORKING) {
-		return t('authModule.texts.saving');
-	}
-
-	return remoteFormChanged.value ? t('authModule.texts.unsavedChanges') : t('authModule.texts.allChangesSaved');
-});
-
 const breadcrumbs = computed<{ label: string; route: RouteLocationRaw }[]>((): { label: string; route: RouteLocationRaw }[] => {
 	const items = [
 		{
@@ -203,13 +186,14 @@ const breadcrumbs = computed<{ label: string; route: RouteLocationRaw }[]>((): {
 	return items;
 });
 
+// Tabs replace the history entry, so Close leaves the profile instead of going back to the other tab
 const onTabClick = (pane: TabsPaneContext): void => {
 	switch (pane.paneName) {
 		case 'general':
-			router.push({ name: RouteNames.PROFILE_GENERAL });
+			router.replace({ name: RouteNames.PROFILE_GENERAL });
 			break;
 		case 'security':
-			router.push({ name: RouteNames.PROFILE_SECURITY });
+			router.replace({ name: RouteNames.PROFILE_SECURITY });
 			break;
 	}
 };
@@ -263,6 +247,11 @@ onMounted((): void => {
 watch(
 	(): RouteRecordName | string | null | undefined => route.name,
 	(val: RouteRecordName | string | null | undefined): void => {
+		// The previous tab's form is gone, and a save it started can no longer report back; the new tab starts clean
+		// and reports its own changes when it mounts
+		remoteFormResult.value = FormResult.NONE;
+		remoteFormChanged.value = false;
+
 		if (mounted.value) {
 			if (val === RouteNames.PROFILE_GENERAL && activeTab.value !== 'general') {
 				activeTab.value = 'general';

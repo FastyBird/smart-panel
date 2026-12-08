@@ -148,25 +148,36 @@ watch(
 
 				const errorMessage = t('authModule.messages.passwordNotEdited');
 
+				// What goes to the server; the fields stay editable while the request runs
+				const submitted: SettingsPasswordFormFields = { ...passwordForm };
+
 				try {
 					await sessionStore.edit({
 						id: props.profile.id,
 						data: {
 							password: {
-								current: passwordForm.currentPassword,
-								new: passwordForm.newPassword,
+								current: submitted.currentPassword,
+								new: submitted.newPassword,
 							},
 						},
 					});
 
 					emit('update:remoteFormResult', FormResult.OK);
 
-					// The new password is saved; the typed passwords do not stay on screen
-					passwordFormEl.value?.resetFields();
+					// The new password is saved; the typed passwords do not stay on screen. Fields typed into while the request
+					// ran hold newer, unsaved input, so they are kept and the form stays changed
+					const untouched =
+						passwordForm.currentPassword === submitted.currentPassword &&
+						passwordForm.newPassword === submitted.newPassword &&
+						passwordForm.repeatPassword === submitted.repeatPassword;
 
-					passwordForm.currentPassword = '';
-					passwordForm.newPassword = '';
-					passwordForm.repeatPassword = '';
+					if (untouched) {
+						passwordFormEl.value?.resetFields();
+
+						passwordForm.currentPassword = '';
+						passwordForm.newPassword = '';
+						passwordForm.repeatPassword = '';
+					}
 
 					flashMessage.success(t('authModule.messages.passwordEdited'));
 

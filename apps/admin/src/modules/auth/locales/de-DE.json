@@ -49,10 +49,7 @@
     "passwordNotEdited": "Ihr Passwort konnte nicht geändert werden."
   },
   "texts": {
-    "processing": "Anfrage wird verarbeitet...",
-    "allChangesSaved": "Alle Änderungen gespeichert",
-    "unsavedChanges": "Ungespeicherte Änderungen",
-    "saving": "Wird gespeichert…"
+    "processing": "Anfrage wird verarbeitet..."
   },
   "tabs": {
     "general": "Allgemein",

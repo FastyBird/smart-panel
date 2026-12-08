@@ -568,10 +568,15 @@ const openCreateDialog = (): void => {
 	showCreateDialog.value = true;
 };
 
-// The System tabs count the backups; null until the first read is done or when it failed
-const backupsCount = computed<number | null>((): number | null =>
-	(loading.value || failed.value) && backups.value.length === 0 ? null : backups.value.length
-);
+// The System tabs count the backups; null until the first read is done, and whenever the last read failed, since the
+// list kept from before may no longer match what is on the server
+const backupsCount = computed<number | null>((): number | null => {
+	if (failed.value || (loading.value && backups.value.length === 0)) {
+		return null;
+	}
+
+	return backups.value.length;
+});
 
 defineExpose({ openCreateDialog, openUploadPicker, backupsCount });
 

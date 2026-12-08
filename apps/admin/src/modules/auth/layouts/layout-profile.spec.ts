@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
 import { RouteNames as AppRouteNames } from '../../../app.constants';
-import { RouteNames } from '../auth.constants';
+import { FormResult, RouteNames } from '../auth.constants';
 
 import LayoutProfile from './layout-profile.vue';
 
@@ -16,6 +16,7 @@ type LayoutProfileInstance = ComponentPublicInstance<{
 	remoteFormSubmit: boolean;
 	remoteFormReset: boolean;
 	remoteFormChanged: boolean;
+	remoteFormResult: FormResult;
 }>;
 
 const accountManager = vi.hoisted(() => ({
@@ -112,18 +113,51 @@ describe('LayoutProfile.vue', (): void => {
 		expect(wrapper.vm.remoteFormSubmit).toBe(true);
 	});
 
-	it('says everything is saved until the form changes, then offers Discard', async (): Promise<void> => {
-		expect(wrapper.find('[data-test-id="profile-save-status"]').text()).toBe('authModule.texts.allChangesSaved');
+	it('lets the footer say whether everything is saved, with one status only', async (): Promise<void> => {
+		expect(wrapper.findAll('[data-test-id="form-footer-status"]')).toHaveLength(1);
+		expect(wrapper.find('[data-test-id="form-footer-status"]').text()).toBe('application.formFooter.saved');
+		expect(wrapper.find('[data-test-id="profile-save-status"]').exists()).toBe(false);
 		expect(wrapper.find('[data-test-id="form-footer-close"]').exists()).toBe(true);
 
 		wrapper.vm.remoteFormChanged = true;
 		await flushPromises();
 
-		expect(wrapper.find('[data-test-id="profile-save-status"]').text()).toBe('authModule.texts.unsavedChanges');
+		expect(wrapper.findAll('[data-test-id="form-footer-status"]')).toHaveLength(1);
+		expect(wrapper.find('[data-test-id="form-footer-status"]').text()).toBe('application.formFooter.unsaved');
 
 		await wrapper.find('[data-test-id="form-footer-discard"]').trigger('click');
 
 		expect(wrapper.vm.remoteFormReset).toBe(true);
+	});
+
+	it('does not stay saving after switching tabs while a save is in flight', async (): Promise<void> => {
+		wrapper.vm.remoteFormResult = FormResult.WORKING;
+		wrapper.vm.remoteFormChanged = true;
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="form-footer-save"]').classes()).toContain('is-loading');
+
+		await router.push({ name: RouteNames.PROFILE_SECURITY });
+		await flushPromises();
+
+		expect(wrapper.vm.remoteFormResult).toBe(FormResult.NONE);
+		expect(wrapper.vm.remoteFormChanged).toBe(false);
+		expect(wrapper.find('[data-test-id="form-footer-save"]').classes()).not.toContain('is-loading');
+		expect(wrapper.find('[data-test-id="form-footer-close"]').attributes('disabled')).toBeUndefined();
+	});
+
+	it('switches tabs without adding history entries, so Close leaves the profile', async (): Promise<void> => {
+		const replaceSpy = vi.spyOn(router, 'replace');
+		const pushSpy = vi.spyOn(router, 'push');
+
+		const tabs = wrapper.findComponent(ElTabs);
+
+		tabs.vm.$emit('tab-click', { paneName: 'security' });
+		await flushPromises();
+
+		expect(replaceSpy).toHaveBeenCalledWith({ name: RouteNames.PROFILE_SECURITY });
+		expect(pushSpy).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.name).toBe(RouteNames.PROFILE_SECURITY);
 	});
 
 	it('locks the screen from the header', async (): Promise<void> => {

@@ -49,10 +49,7 @@
     "passwordNotEdited": "No se pudo cambiar tu contraseña."
   },
   "texts": {
-    "processing": "Procesando solicitud...",
-    "allChangesSaved": "Todos los cambios guardados",
-    "unsavedChanges": "Cambios sin guardar",
-    "saving": "Guardando…"
+    "processing": "Procesando solicitud..."
   },
   "tabs": {
     "general": "General",
