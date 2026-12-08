@@ -7,10 +7,7 @@
 			:title="t('devicesModule.headings.devices.detail', { device: device?.name })"
 			:subtitle="t('devicesModule.subHeadings.devices.detail', { device: device?.name })"
 			icon="mdi:devices"
-			:actions="[
-				{ icon: 'mdi:pencil', label: t('devicesModule.buttons.edit.title'), handler: onDeviceEdit },
-				...(isDeviceRoute && canAddAnotherChannel ? [{ icon: 'mdi:plus', label: t('devicesModule.buttons.addChannel.title'), handler: onChannelAdd }] : []),
-			]"
+			:actions="phoneActions"
 			@back="onClose"
 		>
 			<template #actions>
@@ -457,6 +454,7 @@ import {
 import { Icon } from '@iconify/vue';
 
 import {
+	type AppBarAction,
 	AppBreadcrumbs,
 	EditDrawerLayout,
 	EntityNotFound,
@@ -827,6 +825,22 @@ const onPropertyEdit = async (channelId: IChannel['id'], id: IChannelProperty['i
 const onPropertyRemove = (_channelId: IChannel['id'], id: IChannelProperty['id']): void => {
 	channelsPropertiesActions.remove(id);
 };
+
+// The phone app bar has room for two actions (spec section 4) and hides the header slot: Edit, and a more menu that
+// keeps Add channel and Control reachable on phone
+const phoneActions = computed<AppBarAction[]>((): AppBarAction[] => [
+	{ icon: 'mdi:pencil', label: t('devicesModule.buttons.edit.title'), handler: onDeviceEdit },
+	{
+		icon: 'mdi:dots-horizontal',
+		label: t('devicesModule.buttons.more.title'),
+		menu: [
+			...(isDeviceRoute.value && canAddAnotherChannel.value
+				? [{ icon: 'mdi:plus', label: t('devicesModule.buttons.addChannel.title'), handler: () => void onChannelAdd() }]
+				: []),
+			{ icon: 'mdi:tune-variant', label: t('devicesModule.buttons.control.title'), handler: () => void onDeviceControl() },
+		],
+	},
+]);
 
 // The header's more menu
 const onHeaderCommand = (command: 'add-channel' | 'control'): void => {

@@ -32,6 +32,7 @@
 			:loading="areLoading"
 			:filters-active="false"
 			:with-filters="false"
+			:with-selection="false"
 			with-channel-column
 			@edit="onEdit"
 			@remove="onRemove"

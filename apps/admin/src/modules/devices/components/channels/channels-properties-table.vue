@@ -98,7 +98,7 @@
 		</template>
 
 		<table-selection-column
-			v-if="isMDDevice"
+			v-if="isMDDevice && props.withSelection"
 			:width="30"
 			:item-name="selectionName"
 		/>
@@ -322,6 +322,7 @@ defineOptions({
 const props = withDefaults(defineProps<IChannelsPropertiesTableProps>(), {
 	withChannelColumn: false,
 	withFilters: true,
+	withSelection: true,
 });
 
 const emit = defineEmits<{

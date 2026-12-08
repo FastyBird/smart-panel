@@ -17,7 +17,7 @@
 		{{ t('devicesModule.validation.status.valid') }}
 	</el-tag>
 	<el-popover
-		v-else-if="isValid === false"
+		v-else-if="isValid === false && !isLoading"
 		placement="bottom"
 		:width="400"
 		trigger="click"

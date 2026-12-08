@@ -57,6 +57,7 @@ vi.mock('../../../common', async () => {
 		EditDrawerLayout: stub,
 		ViewHeader: defineComponent({
 			name: 'ViewHeader',
+			props: { actions: { type: Array, default: () => [] } },
 			setup:
 				(_, { slots }) =>
 				() =>
@@ -252,6 +253,25 @@ describe('ViewDevice plugin detail section mount gate', () => {
 		expect(header.find('[data-test-id="device-more-add-channel"]').exists()).toBe(true);
 		expect(header.find('[data-test-id="device-more-control"]').exists()).toBe(true);
 		expect(header.text()).toContain('reboot');
+	});
+
+	// The phone app bar shows only the actions and hides the header slot, so Control, which lived only in the slot's
+	// more menu, could not be reached on phone
+	it('keeps Add channel and Control reachable from the phone app bar', async () => {
+		mocks.canAddAnotherChannel = true;
+		const wrapper = mountView({ ViewHeader: false });
+		await flushPromises();
+		const actions = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as { label: string; menu?: { label: string }[] }[];
+		expect(actions.length).toBeLessThanOrEqual(2);
+		expect(actions.map((action) => action.label)).toEqual(['devicesModule.buttons.edit.title', 'devicesModule.buttons.more.title']);
+		expect(actions[1]?.menu?.map((item) => item.label)).toEqual(['devicesModule.buttons.addChannel.title', 'devicesModule.buttons.control.title']);
+	});
+
+	it('leaves Add channel out of the phone menu when the device takes no more channels', async () => {
+		const wrapper = mountView({ ViewHeader: false });
+		await flushPromises();
+		const actions = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as { label: string; menu?: { label: string }[] }[];
+		expect(actions[1]?.menu?.map((item) => item.label)).toEqual(['devicesModule.buttons.control.title']);
 	});
 
 	it('renders the shared detail card and tabs when the device plugin is absent', async () => {

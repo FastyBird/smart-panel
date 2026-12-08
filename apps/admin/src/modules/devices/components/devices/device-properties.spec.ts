@@ -40,7 +40,7 @@ vi.mock('../../../../common', async () => {
 vi.mock('../channels/channels-properties-table.vue', () => ({
 	default: defineComponent({
 		name: 'ChannelsPropertiesTable',
-		props: { items: { type: Array, required: true }, sortBy: { type: String, default: undefined }, sortDir: { type: String, default: null } },
+		props: { items: { type: Array, required: true }, withSelection: { type: Boolean, default: true }, sortBy: { type: String, default: undefined }, sortDir: { type: String, default: null } },
 		emits: ['update:sort-by', 'update:sort-dir'],
 		template: '<div data-test-id="properties-table" />',
 	}),
@@ -113,6 +113,16 @@ describe('DeviceProperties', () => {
 		await flushPromises();
 
 		expect(wrapper.find('[data-test-id="device-properties-error"]').exists()).toBe(true);
+	});
+
+	// The device Properties tab has no bulk actions, so selecting rows led nowhere
+	it('leaves the selection checkboxes out of the table', async () => {
+		store.fetch.mockResolvedValue(undefined);
+
+		const wrapper = mount(DeviceProperties, { props: { channels: [channel('channel-a')] } });
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'ChannelsPropertiesTable' }).props('withSelection')).toBe(false);
 	});
 
 	// The Value column used to sort the whole value object, so the rows kept their order
