@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger/extension-logger.service';
@@ -8,6 +8,7 @@ import {
 	ChannelCategory,
 	ConnectionState,
 	DataTypeType,
+	DeviceCategory,
 	EventType,
 	PermissionType,
 	PropertyCategory,
@@ -20,9 +21,13 @@ import {
 	ownControllerEffectValue,
 } from '../../../modules/devices/services/controller-publication-context';
 import { captureCreation } from '../../../modules/devices/services/creation-capture';
+import { DevicesService } from '../../../modules/devices/services/devices.service';
+import { PropertyValueService } from '../../../modules/devices/services/property-value.service';
 import { DEVICES_VIRTUAL_PLUGIN_NAME, DEVICES_VIRTUAL_TYPE } from '../devices-virtual.constants';
 import {
 	VirtualChannelPropertyEntity,
+	VirtualDeviceEntity,
+	VirtualDeviceMode,
 	VirtualValueOrigin,
 	isUnsupportedOwnedPermissionsPair,
 } from '../entities/devices-virtual.entity';
@@ -34,6 +39,34 @@ interface SynthesisDestinations {
 	readonly properties: Pick<ChannelsPropertiesService, 'findOneBy' | 'create' | 'update' | 'remove'>;
 	readonly status: Pick<VirtualStatusListener, 'recompute'>;
 }
+
+export const VIRTUAL_DEVICE_MANUFACTURER = 'FastyBird';
+
+/**
+ * The model a virtual device reports: what kind of virtual device it is, from its mode and category.
+ * Derived rather than stored, so a device whose stored value went missing or predates this naming is
+ * simply re-asserted (see VirtualDeviceInformationListener.ensureOwnedProperty()).
+ */
+export const virtualDeviceModel = (device: Pick<DeviceEntity, 'category'> & { mode?: VirtualDeviceMode }): string => {
+	const category = String(device.category ?? DeviceCategory.GENERIC)
+		.split('_')
+		.filter((part) => part !== '')
+		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+		.join(' ');
+
+	switch (device.mode) {
+		case VirtualDeviceMode.SENSOR_AGGREGATE:
+			return `Virtual ${category} Aggregate`;
+		case VirtualDeviceMode.SENSOR_TRANSFORM:
+			return `Virtual ${category} Transform`;
+		case VirtualDeviceMode.ACTUATOR_GROUP:
+			return `Virtual ${category} Group`;
+		case VirtualDeviceMode.CLIMATE_CONTROLLER:
+		case VirtualDeviceMode.PROJECTION:
+		default:
+			return `Virtual ${category}`;
+	}
+};
 
 interface OwnedPropertyDefinition {
 	identifier: string;
@@ -115,7 +148,7 @@ interface OwnedPropertyDefinition {
  * also the repair path for a device created before any of this existed.
  */
 @Injectable()
-export class VirtualDeviceInformationListener {
+export class VirtualDeviceInformationListener implements OnApplicationBootstrap {
 	private readonly synthesis = new AsyncLocalStorage<SynthesisDestinations>();
 	private readonly logger = createExtensionLogger(DEVICES_VIRTUAL_PLUGIN_NAME, 'VirtualDeviceInformationListener');
 
@@ -139,7 +172,74 @@ export class VirtualDeviceInformationListener {
 		private readonly channelsService: ChannelsService,
 		private readonly channelsPropertiesService: ChannelsPropertiesService,
 		private readonly statusListener: VirtualStatusListener,
+		@Optional() private readonly propertyValues?: PropertyValueService,
+		@Optional() private readonly devicesService?: DevicesService,
 	) {}
+
+	/**
+	 * Backfills the device information of every virtual device that already exists (#1867).
+	 *
+	 * Two things left existing devices without a manufacturer, model or serial number:
+	 *
+	 * - The thermostat, light group and measurement wizards create the `device_information` channel
+	 *   with all three properties inside the atomic creation, which refuses to seed values. The
+	 *   synthesis on DEVICE_CREATED then found the properties present and skipped them, so their value
+	 *   was never written at all.
+	 * - The values live in the time-series value store, not on the property row. The memory fallback
+	 *   loses them on every restart and evicts them after a few hours, and nothing ever wrote them again.
+	 *
+	 * The synthesis now asserts the value of a property that exists, so running it once per start for
+	 * every virtual device repairs both. It only ensures the channel and the three owned properties —
+	 * the connection state is left to VirtualIndexMaintenanceListener's own bootstrap pass, which
+	 * aggregates it once the index is hydrated; recomputing it here, before that, could aggregate an
+	 * empty index.
+	 *
+	 * Like every bootstrap hook in this plugin it must not throw: a rejection aborts Nest's bootstrap,
+	 * and the realistic failure — a schema that does not exist yet during `generate:openapi` or a fresh
+	 * install — is not worth a dead process. Each device is repaired independently for the same reason.
+	 */
+	async onApplicationBootstrap(): Promise<void> {
+		if (!this.devicesService) {
+			return;
+		}
+
+		let devices: VirtualDeviceEntity[];
+
+		try {
+			devices = await this.devicesService.findAll<VirtualDeviceEntity>(DEVICES_VIRTUAL_TYPE);
+		} catch (error) {
+			this.logger.error(`Failed to load virtual devices to backfill their device information: ${error}`);
+
+			return;
+		}
+
+		for (const device of devices) {
+			try {
+				await this.backfillDeviceInformation(device);
+			} catch (error) {
+				this.logger.warn(`Failed to backfill device information for virtual device id=${device.id}: ${error}`);
+			}
+		}
+	}
+
+	/** Ensures one virtual device's information channel and its three owned properties, with values. */
+	async backfillDeviceInformation(device: DeviceEntity): Promise<void> {
+		if (device.type !== DEVICES_VIRTUAL_TYPE) {
+			return;
+		}
+
+		const channel = await this.ensureDeviceInformationChannel(device);
+
+		if (!channel) {
+			this.logger.warn(`Device information channel missing for virtual device id=${device.id}, cannot backfill it`);
+
+			return;
+		}
+
+		for (const definition of this.ownedPropertyDefinitions(device)) {
+			await this.ensureOwnedProperty(channel, definition);
+		}
+	}
 
 	private channelDestination(): SynthesisDestinations['channels'] {
 		return this.synthesis.getStore()?.channels ?? this.channelsService;
@@ -484,9 +584,14 @@ export class VirtualDeviceInformationListener {
 				identifier: 'manufacturer',
 				name: 'Manufacturer',
 				category: PropertyCategory.MANUFACTURER,
-				value: 'FastyBird',
+				value: VIRTUAL_DEVICE_MANUFACTURER,
 			},
-			{ identifier: 'model', name: 'Model', category: PropertyCategory.MODEL, value: 'Virtual Device' },
+			{
+				identifier: 'model',
+				name: 'Model',
+				category: PropertyCategory.MODEL,
+				value: virtualDeviceModel(device as DeviceEntity & { mode?: VirtualDeviceMode }),
+			},
 			{
 				identifier: 'serial_number',
 				name: 'Serial Number',
@@ -494,6 +599,35 @@ export class VirtualDeviceInformationListener {
 				value: device.id,
 			},
 		];
+	}
+
+	/**
+	 * Writes the derived value into a property that already exists, unless it already holds it.
+	 *
+	 * The wizards create these properties unseeded inside their atomic creation — which refuses values
+	 * by design — and rely on this synthesis to fill them after COMMIT, so finding the property is the
+	 * ordinary case rather than a redelivery. The value is fully derived from the device and the
+	 * property is read-only, so asserting it is always correct: an empty value, a lost one, and the old
+	 * generic "Virtual Device" model are all repaired the same way.
+	 *
+	 * A failed or unavailable read is treated as "missing": the write is a value-only report, and
+	 * PropertyValueService makes an unchanged one a no-op.
+	 */
+	private async ensureOwnedPropertyValue(
+		property: ChannelPropertyEntity,
+		definition: OwnedPropertyDefinition,
+	): Promise<void> {
+		if (this.propertyValues) {
+			const current = await this.propertyValues.readLatest(property).catch((): null => null);
+
+			if (current?.value === definition.value) {
+				return;
+			}
+		}
+
+		await this.propertyDestination().update(property.id, { type: property.type, value: definition.value });
+
+		this.logger.debug(`Asserted ${definition.identifier} of property id=${property.id}`);
 	}
 
 	private async ensureOwnedProperty(channel: ChannelEntity, definition: OwnedPropertyDefinition): Promise<void> {
@@ -513,6 +647,8 @@ export class VirtualDeviceInformationListener {
 		const existing = await this.propertyDestination().findOneBy('category', definition.category, channel.id);
 
 		if (existing) {
+			await this.ensureOwnedPropertyValue(existing, definition);
+
 			return;
 		}
 
