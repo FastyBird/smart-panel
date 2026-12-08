@@ -235,7 +235,15 @@ on a control inside a row (switch, checkbox, link, popover trigger, action butto
 | Scenes, Users, MCP clients | Edit (no detail page; scenes that cannot be edited open nothing) |
 
 Page padding is 12 px on phone, 16 px from tablet portrait, 24 px from desktop (`page-pad`); card gap 16 px. Long
-lists keep pagination; only chronological feeds (notifications, run history, chat) use "Load more".
+lists keep pagination; only chronological feeds (notifications, run history, chat) use "Load more". The body's top
+padding is 12 px on every size, under a `view-header` padded `16px 16px 8px` on tablets and `20px 24px 8px` from
+desktop, so the title and the content share one left edge.
+
+The top bar (tablet and desktop) is 56 px high, padded `0 16px` with 8 px gaps: menu button, breadcrumbs, then the
+notification bell, language, the theme switch, and the account chip (28 px initials avatar plus the name) that opens
+the user menu. When space runs short, only the chip gives way: the name truncates at 240 px and hides below tablet
+landscape, leaving the initials. The sidebar's Notifications item shows the same unread count as the bell: a red count badge, or an
+8 px dot on the 64 px rail.
 
 ## 6. Screen sizes, touch and keyboard
 

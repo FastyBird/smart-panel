@@ -1,7 +1,7 @@
 <template>
 	<div
 		v-if="!inAppBar"
-		class="flex flex-wrap items-center gap-3 px-2 pt-3 pb-2 tp:px-4"
+		class="flex flex-wrap items-center gap-3 px-2 pt-3 pb-2 tp:px-4 tp:pt-4 dt:px-6 dt:pt-5"
 		data-test-id="view-header"
 	>
 		<router-link

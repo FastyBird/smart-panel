@@ -7,7 +7,7 @@
 		icon="mdi:cctv"
 	/>
 
-	<div class="grow-1 flex flex-col gap-2 lt-sm:mx-1 sm:mx-2 lt-sm:mb-1 sm:mb-2 overflow-auto mt-2">
+	<div class="page-pad grow-1 flex flex-col gap-2 box-border overflow-auto">
 		<cameras-grid />
 	</div>
 </template>
