@@ -13,6 +13,7 @@ import {
 	PermissionType,
 	PropertyCategory,
 } from '../../../modules/devices/devices.constants';
+import { DevicesPreconditionFailedException } from '../../../modules/devices/devices.exceptions';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/entities/devices.entity';
 import { ChannelsPropertiesService } from '../../../modules/devices/services/channels.properties.service';
 import { ChannelsService } from '../../../modules/devices/services/channels.service';
@@ -67,6 +68,10 @@ export const virtualDeviceModel = (device: Pick<DeviceEntity, 'category'> & { mo
 			return `Virtual ${category}`;
 	}
 };
+
+/** True unless the row is a virtual property that projects or derives its value from a source. */
+const isLocallyOwned = (property: ChannelPropertyEntity): boolean =>
+	!(property instanceof VirtualChannelPropertyEntity) || property.valueOrigin === VirtualValueOrigin.LOCAL;
 
 interface OwnedPropertyDefinition {
 	identifier: string;
@@ -169,6 +174,12 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 	private static readonly MAX_DEVICE_INFORMATION_CHANNEL_ATTEMPTS = 3;
 
 	/**
+	 * Bounds currentDevice()'s reload. One retry rides out a transient read failure; past that the
+	 * reassertion is skipped rather than written from an older snapshot — see currentDevice().
+	 */
+	private static readonly MAX_DEVICE_RELOAD_ATTEMPTS = 2;
+
+	/**
 	 * The tail of each virtual device's chain of information writes — see serializeForDevice(). An entry
 	 * is removed as soon as its chain drains, so this holds only devices with a write in flight.
 	 */
@@ -244,23 +255,15 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 	 *
 	 * The device passed in is a snapshot from the bootstrap's findAll(), and the devices are queued one
 	 * at a time, so an update that lands before this device's turn would otherwise be overwritten with
-	 * the older snapshot. Like handleDeviceUpdated(), it re-reads the device once its turn comes and
-	 * skips a device deleted meanwhile.
+	 * the older snapshot. Like every other reassertion it goes through reassertCurrentDevice(), which
+	 * re-reads the device once its turn comes and skips a device deleted meanwhile or unreadable.
 	 */
 	async backfillDeviceInformation(device: DeviceEntity): Promise<void> {
 		if (device.type !== DEVICES_VIRTUAL_TYPE) {
 			return;
 		}
 
-		await this.serializeForDevice(device.id, async () => {
-			const current = await this.currentDevice(device);
-
-			if (!current) {
-				return;
-			}
-
-			await this.reassertDeviceInformation(current, false);
-		});
+		await this.reassertCurrentDevice(device, false, (current) => this.reassertDeviceInformation(current, false));
 	}
 
 	/**
@@ -270,8 +273,8 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 	 * updates of the same device start two reassertions at once. Each reads the current value and then
 	 * writes the derived one, and without this the older one can write last and leave the model of a
 	 * category or mode the device no longer has. Queued per device, the writes cannot interleave, and
-	 * handleDeviceUpdated() re-reads the device once its turn comes, so the last write is always derived
-	 * from the device as it is then, not from whichever event snapshot happened to finish last.
+	 * reassertCurrentDevice() re-reads the device once its turn comes, so the last write is always
+	 * derived from the device as it is then, not from whichever event snapshot happened to finish last.
 	 *
 	 * The work is queued synchronously, before the first await, so queue order is emission order. A
 	 * failing write never blocks the ones behind it.
@@ -296,21 +299,62 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 	}
 
 	/**
+	 * The one way every information write runs — creation synthesis, update reassertion and the startup
+	 * backfill alike: queued per device (serializeForDevice()), and derived from the device as it is
+	 * when its turn comes (currentDevice()), never from the snapshot it was queued with. A delayed or
+	 * redelivered DEVICE_CREATED, an older DEVICE_UPDATED and a bootstrap snapshot read before an update
+	 * can all reach the front of the queue after a newer change was already asserted; deriving from the
+	 * snapshot would make each of them write the older model last.
+	 *
+	 * Skipped, writing nothing, when the device was deleted meanwhile or cannot be reloaded.
+	 */
+	private reassertCurrentDevice(
+		snapshot: DeviceEntity,
+		owned: boolean,
+		work: (current: DeviceEntity) => Promise<void>,
+	): Promise<void> {
+		return this.serializeForDevice(snapshot.id, async () => {
+			let current = await this.currentDevice(snapshot);
+
+			if (!current) {
+				return;
+			}
+
+			if (owned && current !== snapshot) current = ownControllerEffectValue(current);
+
+			await work(current);
+		});
+	}
+
+	/**
 	 * The device as it is now, for a reassertion that waited its turn in serializeForDevice(). Null when
-	 * the device was deleted meanwhile. Falls back to the event's (or bootstrap's) snapshot when the device cannot be
-	 * loaded, which is no worse than not re-reading at all.
+	 * the device was deleted meanwhile, and null as well when it cannot be reloaded even after a retry.
+	 *
+	 * It deliberately does not fall back to the snapshot on a failed reload. That snapshot is exactly
+	 * what the reload exists to replace: a device updated after it was taken may already have had its
+	 * newer model asserted, and writing the snapshot's would overwrite that. Skipping instead leaves
+	 * the values as the last successful reassertion wrote them; the next update of the device, or the
+	 * backfill on the next start, asserts them again.
 	 */
 	private async currentDevice(snapshot: DeviceEntity): Promise<DeviceEntity | null> {
 		if (!this.devicesService) {
 			return snapshot;
 		}
 
-		try {
-			return await this.devicesService.findOne<VirtualDeviceEntity>(snapshot.id, DEVICES_VIRTUAL_TYPE);
-		} catch (error) {
-			this.logger.warn(`Failed to reload virtual device id=${snapshot.id}, reasserting from the event: ${error}`);
+		for (let attempt = 1; ; attempt++) {
+			try {
+				return await this.devicesService.findOne<VirtualDeviceEntity>(snapshot.id, DEVICES_VIRTUAL_TYPE);
+			} catch (error) {
+				if (attempt >= VirtualDeviceInformationListener.MAX_DEVICE_RELOAD_ATTEMPTS) {
+					this.logger.warn(
+						`Failed to reload virtual device id=${snapshot.id}, skipping its device information rather than writing an older snapshot; the next update or start reasserts it: ${error}`,
+					);
 
-			return snapshot;
+					return null;
+				}
+
+				this.logger.debug(`Attempt ${attempt} to reload virtual device id=${snapshot.id} failed, retrying: ${error}`);
+			}
 		}
 	}
 
@@ -367,13 +411,16 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 		try {
 			const destinations = ControllerPublicationContext.current() ? this.captureDestinations() : undefined;
 			if (destinations) device = ownControllerEffectValue(device);
-			const synthesize = async () => {
-				let channel = await this.ensureDeviceInformationChannel(device);
+			// Derived from the device as it is when this synthesis reaches the front of its queue, not from
+			// the event: a delayed or redelivered DEVICE_CREATED can be queued behind an update that was
+			// already asserted — see reassertCurrentDevice().
+			const synthesize = async (current: DeviceEntity) => {
+				let channel = await this.ensureDeviceInformationChannel(current);
 				if (destinations && channel) channel = ownControllerEffectValue(channel);
 
 				if (!channel) {
 					this.logger.warn(
-						`Device information channel missing for virtual device id=${device.id}, cannot synthesize its properties`,
+						`Device information channel missing for virtual device id=${current.id}, cannot synthesize its properties`,
 					);
 
 					return;
@@ -387,15 +434,16 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 				// "Why the initial state is aggregated" section of the class docstring. A device with no
 				// linked properties yet still comes out CONNECTED, vacuously, which is the case this used
 				// to state directly.
-				await this.statusDestination().recompute(device.id, 'virtual device created');
+				await this.statusDestination().recompute(current.id, 'virtual device created');
 
-				for (const definition of this.ownedPropertyDefinitions(device)) {
+				for (const definition of this.ownedPropertyDefinitions(current)) {
 					await this.ensureOwnedProperty(channel, definition);
 				}
 
-				this.logger.debug(`Synthesized device information properties for virtual device id=${device.id}`);
+				this.logger.debug(`Synthesized device information properties for virtual device id=${current.id}`);
 			};
-			const queued = () => this.serializeForDevice(device.id, synthesize);
+			const snapshot = device;
+			const queued = () => this.reassertCurrentDevice(snapshot, destinations !== undefined, synthesize);
 			await ControllerPublicationContext.effect('virtual-device-information.synthesis', () =>
 				destinations ? this.synthesis.run(destinations, queued) : queued(),
 			);
@@ -417,7 +465,7 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 	 * value is read back from the property value cache and not written again, so the many DEVICE_UPDATED
 	 * events that change neither field cost three lookups and no writes.
 	 *
-	 * Reassertions of one device run one at a time and re-read the device first (serializeForDevice()),
+	 * Reassertions of one device run one at a time and re-read the device first (reassertCurrentDevice()),
 	 * so two quick updates cannot leave the older model behind.
 	 *
 	 * Fire-and-forget like handleDeviceCreated(), and for the same reason it must not reject.
@@ -431,19 +479,9 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 		try {
 			const destinations = ControllerPublicationContext.current() ? this.captureDestinations() : undefined;
 			if (destinations) device = ownControllerEffectValue(device);
-			const snapshot = device;
+			const owned = destinations !== undefined;
 			const reassert = () =>
-				this.serializeForDevice(snapshot.id, async () => {
-					let current = await this.currentDevice(snapshot);
-
-					if (!current) {
-						return;
-					}
-
-					if (destinations && current !== snapshot) current = ownControllerEffectValue(current);
-
-					await this.reassertDeviceInformation(current, destinations !== undefined);
-				});
+				this.reassertCurrentDevice(device, owned, (current) => this.reassertDeviceInformation(current, owned));
 			await ControllerPublicationContext.effect('virtual-device-information.reassert', () =>
 				destinations ? this.synthesis.run(destinations, reassert) : reassert(),
 			);
@@ -751,12 +789,18 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 	 * for that reason — and PropertyValueService resolves a write to such a property to its *source*, so
 	 * asserting it here would overwrite the physical device's own manufacturer, model or serial number
 	 * with the virtual one. It keeps reporting what its source reports instead.
+	 *
+	 * Ownership is checked twice. The first check, on the row found above, saves a value read and a
+	 * write for the common case. It cannot be the guarantee: a property PATCH can remap the row to a
+	 * source between that read and the write. The second is the update's `precondition`, judged on the
+	 * row ChannelsPropertiesService re-reads under the structure lock the write then holds, which a
+	 * PATCH needs exclusively — so a property remapped in between is refused there, atomically.
 	 */
 	private async ensureOwnedPropertyValue(
 		property: ChannelPropertyEntity,
 		definition: OwnedPropertyDefinition,
 	): Promise<void> {
-		if (property instanceof VirtualChannelPropertyEntity && property.valueOrigin !== VirtualValueOrigin.LOCAL) {
+		if (!isLocallyOwned(property)) {
 			this.logger.debug(
 				`Leaving ${definition.identifier} of property id=${property.id} alone: it is not owned by its virtual device`,
 			);
@@ -772,7 +816,23 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 			}
 		}
 
-		await this.propertyDestination().update(property.id, { type: property.type, value: definition.value });
+		try {
+			await this.propertyDestination().update(
+				property.id,
+				{ type: property.type, value: definition.value },
+				{ precondition: isLocallyOwned },
+			);
+		} catch (error) {
+			if (error instanceof DevicesPreconditionFailedException) {
+				this.logger.debug(
+					`Leaving ${definition.identifier} of property id=${property.id} alone: it stopped being owned by its virtual device before the write`,
+				);
+
+				return;
+			}
+
+			throw error;
+		}
 
 		this.logger.debug(`Asserted ${definition.identifier} of property id=${property.id}`);
 	}

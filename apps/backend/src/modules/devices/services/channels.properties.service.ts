@@ -21,7 +21,12 @@ import {
 	PermissionType,
 	PropertyCategory,
 } from '../devices.constants';
-import { DevicesException, DevicesNotFoundException, DevicesValidationException } from '../devices.exceptions';
+import {
+	DevicesException,
+	DevicesNotFoundException,
+	DevicesPreconditionFailedException,
+	DevicesValidationException,
+} from '../devices.exceptions';
 import { CreateChannelPropertyDto } from '../dto/create-channel-property.dto';
 import { UpdateChannelPropertyDto } from '../dto/update-channel-property.dto';
 import { ChannelPropertyEntity } from '../entities/devices.entity';
@@ -124,6 +129,14 @@ export interface VisiblePropertySearchSummaryPage {
 export interface ChannelPropertyUpdateOptions {
 	/** Recheck an ordinary provider scalar's endpoint at value admission. */
 	valueIsCurrent?: () => boolean;
+	/**
+	 * Judged on the stored row as re-read under the same lock the write then holds, before anything is
+	 * written. False aborts the update with DevicesPreconditionFailedException. Lets a caller that
+	 * decided to write from an earlier read (e.g. "this property is still locally owned") make that
+	 * decision atomic with the write: a concurrent structural PATCH needs exclusive admission, so it
+	 * cannot change the row between this check and the write.
+	 */
+	precondition?: (stored: ChannelPropertyEntity) => boolean;
 	/** Internal provider evidence; excluded from public DTOs. */
 	sampleEvidence?: PropertySampleEvidence;
 	/** Provider discovery may use the value path when its validated metadata is unchanged. */
@@ -1036,6 +1049,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 					options.skipUnchangedMetadata,
 					options.sampleEvidence,
 					valueIsCurrent,
+					options.precondition,
 				);
 
 				if ('property' in result) {
@@ -1081,6 +1095,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 							.findOne({ where: { id } as never, relations: ['channel', 'channel.device'] })
 					: ((await this.getOneOrThrow(id)) as TProperty);
 				if (!current) throw new DevicesNotFoundException(`Channel property with id=${id} does not exist.`);
+				this.assertPrecondition(current, options.precondition);
 				const previousCanonicalPropertyId = this.valueSourceRegistry.resolve(current);
 				entityFieldsChanged = this.hasEntityFieldChanges(current, updateFields);
 				if (entityFieldsChanged) {
@@ -1233,6 +1248,17 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		});
 	}
 
+	private assertPrecondition(
+		stored: ChannelPropertyEntity,
+		precondition: ChannelPropertyUpdateOptions['precondition'],
+	): void {
+		if (precondition && !precondition(stored)) {
+			throw new DevicesPreconditionFailedException(
+				`Channel property with id=${stored.id} no longer satisfies the update's precondition.`,
+			);
+		}
+	}
+
 	/** Keeps diagnostic capture synchronous and immediately adjacent to the existing value event. */
 	private publishValueSet(property: ChannelPropertyEntity): void {
 		this.commandLatencyTraceCollector.recordSourcePublication(property);
@@ -1246,6 +1272,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		skipUnchangedMetadata = false,
 		evidence?: PropertySampleEvidence,
 		valueIsCurrent?: () => boolean,
+		precondition?: ChannelPropertyUpdateOptions['precondition'],
 	): Promise<{ property: TProperty } | { type: string }> {
 		return this.structureLock.runShared(() =>
 			this.propertyStateCoordinator.run(id, async (): Promise<{ property: TProperty } | { type: string }> => {
@@ -1278,6 +1305,8 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 				if (value === undefined) {
 					return { type: current.type };
 				}
+				// Under shared admission, which a structural PATCH cannot hold at the same time.
+				this.assertPrecondition(current, precondition);
 				const commit = async (): Promise<{ property: TProperty }> => {
 					const write = (): Promise<PropertyValueWriteResult> => {
 						if (evidence) return this.propertyValueService.writeSampleWithState(current, value, evidence);
