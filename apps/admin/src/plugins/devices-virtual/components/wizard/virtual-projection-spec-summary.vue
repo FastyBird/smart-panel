@@ -21,8 +21,8 @@
 					<el-text size="small">{{ t('devicesVirtualPlugin.wizard.mapping.channelRequired') }}</el-text>
 					<strong class="block mt-1">{{ channelLabel(group.specChannel) }}</strong>
 				</div>
-				<virtual-wizard-descriptions :column="1">
-					<el-descriptions-item
+				<kv-grid class="px-3 pb-3">
+					<kv-grid-row
 						v-if="group.slots.some((slot) => slot.propertyRequired)"
 						:label="text('mustHave')"
 					>
@@ -36,8 +36,8 @@
 								{{ propertyLabel(slot.specProperty) }}
 							</el-tag>
 						</div>
-					</el-descriptions-item>
-					<el-descriptions-item
+					</kv-grid-row>
+					<kv-grid-row
 						v-if="group.slots.some((slot) => !slot.propertyRequired)"
 						:label="text('canHave')"
 					>
@@ -51,8 +51,8 @@
 								{{ propertyLabel(slot.specProperty) }}
 							</el-tag>
 						</div>
-					</el-descriptions-item>
-				</virtual-wizard-descriptions>
+					</kv-grid-row>
+				</kv-grid>
 			</div>
 			<div
 				v-if="optional.length"
@@ -77,12 +77,13 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElDescriptionsItem, ElTag, ElText } from 'element-plus';
+import { ElTag, ElText } from 'element-plus';
 
+import KvGridRow from '../../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../../common/components/kv-grid.vue';
 import type { DevicesModuleDeviceCategory } from '../../../../openapi.constants';
 import { projectionSlotGroups } from '../../utils/projection-specification';
 import VirtualWizardCard from '../virtual-wizard-card.vue';
-import VirtualWizardDescriptions from '../virtual-wizard-descriptions.vue';
 
 const props = defineProps<{ category: DevicesModuleDeviceCategory | null }>();
 const { t } = useI18n();
@@ -94,9 +95,6 @@ const channelLabel = (value: string) => t(`devicesModule.categories.channels.${v
 const propertyLabel = (value: string) => t(`devicesModule.categories.channelsProperties.${value}`);
 </script>
 <style scoped>
-.projection-structure__channel :deep(.virtual-wizard-descriptions .el-descriptions__table) {
-	border-top: 1px solid var(--el-border-color-lighter);
-}
 .projection-structure__channel + .projection-structure__channel,
 .projection-structure__optional {
 	border-top: 1px solid var(--el-border-color-lighter);

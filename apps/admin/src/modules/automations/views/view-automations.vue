@@ -75,7 +75,7 @@
 
 	<div
 		v-if="isAutomationsListRoute || inDrawer"
-		class="grow-1 flex flex-col lt-sm:mx-1 sm:mx-2 lt-sm:mb-1 sm:mb-2 overflow-hidden mt-2"
+		class="page-pad grow-1 flex flex-col box-border overflow-hidden"
 	>
 		<!-- Template 4: add and edit open next to the list from tablet portrait up, as their own page on phone -->
 		<edit-drawer-layout

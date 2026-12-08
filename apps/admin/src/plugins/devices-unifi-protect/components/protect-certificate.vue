@@ -3,39 +3,38 @@
 		class="mt-3"
 		data-test-id="protect-certificate"
 	>
-		<el-descriptions
-			:title="t('devicesUnifiProtectPlugin.certificate.title')"
-			:column="1"
-			border
-			size="small"
-		>
-			<el-descriptions-item :label="t('devicesUnifiProtectPlugin.certificate.subject')">
+		<h4 class="text-card-title m-0 mb-3">{{ t('devicesUnifiProtectPlugin.certificate.title') }}</h4>
+		<kv-grid>
+			<kv-grid-row :label="t('devicesUnifiProtectPlugin.certificate.subject')">
 				{{ certificate.subjectCommonName ?? notAvailable }}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesUnifiProtectPlugin.certificate.issuer')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesUnifiProtectPlugin.certificate.issuer')">
 				{{ certificate.issuerCommonName ?? notAvailable }}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesUnifiProtectPlugin.certificate.altNames')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesUnifiProtectPlugin.certificate.altNames')">
 				{{ certificate.subjectAltNames.length > 0 ? certificate.subjectAltNames.join(', ') : notAvailable }}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesUnifiProtectPlugin.certificate.validity')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesUnifiProtectPlugin.certificate.validity')">
 				{{
 					t('devicesUnifiProtectPlugin.certificate.validityRange', {
 						from: formatProtectDate(certificate.validFrom, appLocale),
 						to: formatProtectDate(certificate.validTo, appLocale),
 					})
 				}}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesUnifiProtectPlugin.certificate.selfSigned')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesUnifiProtectPlugin.certificate.selfSigned')">
 				<span data-test-id="protect-certificate-self-signed">{{ yesNo(certificate.selfSigned) }}</span>
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesUnifiProtectPlugin.certificate.trusted')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesUnifiProtectPlugin.certificate.trusted')">
 				<span data-test-id="protect-certificate-trusted">{{ yesNo(certificate.trusted) }}</span>
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesUnifiProtectPlugin.certificate.fingerprint')">
-				<code class="break-all">{{ certificate.fingerprintSha256 }}</code>
-			</el-descriptions-item>
-		</el-descriptions>
+			</kv-grid-row>
+			<kv-grid-row
+				:label="t('devicesUnifiProtectPlugin.certificate.fingerprint')"
+				mono
+			>
+				{{ certificate.fingerprintSha256 }}
+			</kv-grid-row>
+		</kv-grid>
 
 		<div
 			v-if="trustable === 'untrusted'"
@@ -106,7 +105,10 @@
 import { computed, ref, unref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem } from 'element-plus';
+import { ElAlert, ElButton } from 'element-plus';
+
+import KvGridRow from '../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../common/components/kv-grid.vue';
 
 import type { IProtectCertificateProps } from './protect-certificate.types';
 import { formatProtectDate } from './protect-config-form.utils';

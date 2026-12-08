@@ -6,15 +6,15 @@
 			:editable="submitState !== 'created'"
 			@edit="emit('editDetails')"
 		>
-			<virtual-wizard-descriptions
-				:column="2"
+			<kv-grid
+				class="p-3"
 				data-test-id="review-summary"
 			>
-				<el-descriptions-item :label="t('devicesModule.fields.devices.name.title')">{{ name }}</el-descriptions-item>
-				<el-descriptions-item :label="t('devicesModule.fields.devices.category.title')">{{ categoryLabel }}</el-descriptions-item>
-				<el-descriptions-item :label="t('devicesModule.fields.devices.room.title')">{{ roomLabel }}</el-descriptions-item>
-				<el-descriptions-item :label="t('devicesModule.fields.devices.zones.title')">{{ zonesLabel }}</el-descriptions-item>
-			</virtual-wizard-descriptions>
+				<kv-grid-row :label="t('devicesModule.fields.devices.name.title')">{{ name }}</kv-grid-row>
+				<kv-grid-row :label="t('devicesModule.fields.devices.category.title')">{{ categoryLabel }}</kv-grid-row>
+				<kv-grid-row :label="t('devicesModule.fields.devices.room.title')">{{ roomLabel }}</kv-grid-row>
+				<kv-grid-row :label="t('devicesModule.fields.devices.zones.title')">{{ zonesLabel }}</kv-grid-row>
+			</kv-grid>
 		</virtual-wizard-review-section>
 		<virtual-wizard-review-section
 			:title="t('devicesVirtualPlugin.wizard.steps.mapping')"
@@ -127,10 +127,12 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElButton, ElCheckbox, ElDescriptionsItem, ElTable, ElTableColumn } from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElTable, ElTableColumn } from 'element-plus';
 
 import { MODULES_PREFIX } from '../../../../app.constants';
 import { getErrorReason, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../../common';
+import KvGridRow from '../../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../../common/components/kv-grid.vue';
 import { DEVICES_MODULE_PREFIX } from '../../../../modules/devices/devices.constants';
 import { getChannelPropertySpecification } from '../../../../modules/devices/devices.mapping';
 import type { IDevice } from '../../../../modules/devices/store/devices.store.types';
@@ -148,7 +150,6 @@ import {
 } from '../../../../openapi.constants';
 import { channelsSchema } from '../../../../spec/channels';
 import { DEVICES_VIRTUAL_TYPE } from '../../devices-virtual.constants';
-import VirtualWizardDescriptions from '../virtual-wizard-descriptions.vue';
 import VirtualWizardReviewSection from '../virtual-wizard-review-section.vue';
 
 import type { IVirtualReviewRow, IVirtualWizardReviewCreatedPayload, IVirtualWizardReviewStepProps } from './virtual-wizard-review-step.types';

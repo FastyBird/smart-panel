@@ -10,38 +10,33 @@
 			data-test-id="review-error"
 		/>
 
-		<el-descriptions
-			:column="1"
-			border
-		>
-			<el-descriptions-item :label="t('devicesModbusPlugin.wizard.review.endpoint')">
+		<kv-grid>
+			<kv-grid-row :label="t('devicesModbusPlugin.wizard.review.endpoint')">
 				<span data-test-id="review-endpoint">{{ endpointText }}</span>
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesModbusPlugin.wizard.review.unitId')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesModbusPlugin.wizard.review.unitId')">
 				{{ wizard.state.unitId }}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesModbusPlugin.wizard.review.name')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesModbusPlugin.wizard.review.name')">
 				{{ wizard.state.device.name.trim() }}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesModbusPlugin.wizard.review.category')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesModbusPlugin.wizard.review.category')">
 				{{ wizard.state.device.category }}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesModbusPlugin.wizard.review.room')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesModbusPlugin.wizard.review.room')">
 				{{ roomName ?? t('devicesModbusPlugin.wizard.review.noRoom') }}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesModbusPlugin.wizard.review.pollInterval')">
-				{{ wizard.state.device.pollIntervalMs }} ms
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesModbusPlugin.wizard.review.orders')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesModbusPlugin.wizard.review.pollInterval')">{{ wizard.state.device.pollIntervalMs }} ms</kv-grid-row>
+			<kv-grid-row :label="t('devicesModbusPlugin.wizard.review.orders')">
 				{{ wizard.state.device.byteOrder }} / {{ wizard.state.device.wordOrder }}
-			</el-descriptions-item>
-			<el-descriptions-item
+			</kv-grid-row>
+			<kv-grid-row
 				v-if="!editing"
 				:label="t('devicesModbusPlugin.wizard.review.source')"
 			>
 				<span data-test-id="review-source">{{ sourceText }}</span>
-			</el-descriptions-item>
-		</el-descriptions>
+			</kv-grid-row>
+		</kv-grid>
 
 		<div
 			v-for="channel in channels"
@@ -84,9 +79,11 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
-import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem } from 'element-plus';
+import { ElAlert, ElButton } from 'element-plus';
 
 import { injectStoresManager, useFlashMessage, useLogger } from '../../../../common';
+import KvGridRow from '../../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../../common/components/kv-grid.vue';
 import { RouteNames as DevicesRouteNames } from '../../../../modules/devices';
 import { useDeviceWizardComplete } from '../../../../modules/devices/components/wizard/device-wizard-flow';
 import { devicesStoreKey } from '../../../../modules/devices/store/keys';
