@@ -117,8 +117,6 @@ const mountView = () =>
 				ElButton: ButtonStub,
 				ElCard: PassThroughStub,
 				ElCheckbox: true,
-				ElDescriptions: PassThroughStub,
-				ElDescriptionsItem: PassThroughStub,
 				ElForm: PassThroughStub,
 				ElFormItem: PassThroughStub,
 				ElInput: true,

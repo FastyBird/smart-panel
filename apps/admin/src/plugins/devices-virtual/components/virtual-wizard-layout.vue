@@ -67,11 +67,7 @@ const { t } = useI18n();
 .virtual-wizard-layout__aside {
 	min-width: 0;
 }
-.virtual-wizard-layout__main {
-	--virtual-wizard-description-label-width: 230px;
-}
 .virtual-wizard-layout__aside {
-	--virtual-wizard-description-label-width: 180px;
 	display: flex;
 	flex-direction: column;
 	gap: 16px;

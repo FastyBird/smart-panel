@@ -50,18 +50,14 @@
 		</template>
 
 		<template v-else>
-			<el-descriptions
-				:column="1"
-				border
-				class="mb-4"
-			>
-				<el-descriptions-item :label="t('automations.fields.name')">
+			<kv-grid class="mb-4">
+				<kv-grid-row :label="t('automations.fields.name')">
 					<span data-test-id="import-name">{{ preparation.draft.name }}</span>
-				</el-descriptions-item>
-				<el-descriptions-item :label="t('automations.transfer.fields.nodes.title')">
+				</kv-grid-row>
+				<kv-grid-row :label="t('automations.transfer.fields.nodes.title')">
 					{{ preparation.draft.graph.nodes.length }}
-				</el-descriptions-item>
-			</el-descriptions>
+				</kv-grid-row>
+			</kv-grid>
 
 			<el-alert
 				v-if="missingReferences.length === 0"
@@ -247,11 +243,13 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElButton, ElDescriptions, ElDescriptionsItem, ElDialog, ElInput, ElOption, ElSelect, ElTag, ElText, ElUpload } from 'element-plus';
+import { ElAlert, ElButton, ElDialog, ElInput, ElOption, ElSelect, ElTag, ElText, ElUpload } from 'element-plus';
 import type { UploadFile } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
+import KvGridRow from '../../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../../common/components/kv-grid.vue';
 import { useDevices } from '../../../devices/composables/useDevices';
 import { useScenes } from '../../../scenes/composables/useScenes';
 import { AutomationReferenceKind } from '../../automations.constants';
