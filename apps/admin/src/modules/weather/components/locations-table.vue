@@ -46,7 +46,7 @@
 		</el-table-column>
 
 		<el-table-column
-			:label="t('weatherModule.table.columns.name.title')"
+			:label="t('weatherModule.table.columns.location.title')"
 			prop="name"
 			sortable="custom"
 			:sort-orders="['ascending', 'descending']"
@@ -54,11 +54,18 @@
 		>
 			<template #default="scope">
 				<span class="block text-card-title truncate">{{ scope.row.name }}</span>
+				<span
+					v-if="scope.row.id === props.primaryLocationId"
+					class="block text-help truncate"
+					data-test-id="location-primary"
+				>
+					{{ t('weatherModule.table.columns.location.primary') }}
+				</span>
 			</template>
 		</el-table-column>
 
 		<el-table-column
-			:label="t('weatherModule.table.columns.weather.title')"
+			:label="t('weatherModule.table.columns.now.title')"
 			:width="120"
 		>
 			<template #default="scope">
@@ -67,6 +74,7 @@
 					:weather-by-location="props.weatherByLocation"
 					:temperature-unit="props.temperatureUnit"
 					:fetch-completed="props.weatherFetchCompleted"
+					:show-failure="false"
 				/>
 			</template>
 		</el-table-column>
@@ -77,7 +85,7 @@
 			prop="type"
 			sortable="custom"
 			:sort-orders="['ascending', 'descending']"
-			:min-width="180"
+			:min-width="160"
 		>
 			<template #default="scope">
 				<span class="block text-body truncate">{{ props.providerName(scope.row.type) }}</span>
@@ -85,15 +93,30 @@
 		</el-table-column>
 
 		<el-table-column
-			:label="t('weatherModule.table.columns.primary.title')"
-			:width="110"
+			:label="t('weatherModule.table.columns.state.title')"
+			:width="190"
 		>
 			<template #default="scope">
 				<status-tag
-					v-if="scope.row.id === props.primaryLocationId"
+					v-if="props.weatherByLocation[scope.row.id]"
 					status="ok"
-					:label="t('weatherModule.table.columns.primary.values.yes')"
+					:label="t('weatherModule.table.columns.state.updated', { time: updatedAgo(scope.row.id) })"
 				/>
+				<el-tooltip
+					v-else-if="props.weatherFetchCompleted"
+					:content="t('weatherModule.table.columns.weather.error')"
+					placement="top"
+				>
+					<span
+						class="cursor-help"
+						@click.stop
+					>
+						<status-tag
+							status="danger"
+							:label="t('weatherModule.table.columns.weather.failed')"
+						/>
+					</span>
+				</el-tooltip>
 				<span
 					v-else
 					class="text-help"
@@ -122,15 +145,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElTable, ElTableColumn, vLoading } from 'element-plus';
+import { ElTable, ElTableColumn, ElTooltip, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { StatusTag, TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../common';
+import { StatusTag, TableSelectionColumn, useListRowActivation, useSizeClass, vTableRowActivation } from '../../../common';
+import { formatRelativeTime } from '../../notifications/notifications.utils';
 import type { IWeatherLocationsFilter } from '../composables/types';
 import type { IWeatherLocation } from '../store/locations.store.types';
 
@@ -156,12 +180,30 @@ const emit = defineEmits<{
 	(e: 'update:filters', filters: IWeatherLocationsFilter): void;
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
-// Tablet portrait keeps the name, the weather and the primary tag; the provider stays on the detail page
+// Tablet portrait keeps the location, the weather now and its state; the provider stays on the detail page
 const { isTabletPortrait } = useSizeClass();
 
 const tableEl = ref<InstanceType<typeof ElTable> | null>(null);
+
+// "Updated 10 minutes ago" moves on while the list stays open
+const now = ref<Date>(new Date());
+
+const nowTimer = window.setInterval((): void => {
+	now.value = new Date();
+}, 60_000);
+
+onBeforeUnmount((): void => {
+	window.clearInterval(nowTimer);
+});
+
+// The provider's time of the current conditions
+const updatedAgo = (id: IWeatherLocation['id']): string => {
+	const dayTime = props.weatherByLocation[id]?.current.dayTime;
+
+	return dayTime ? formatRelativeTime(dayTime, locale.value, now.value) : '—';
+};
 
 /**
  * The backend refuses to delete the primary location - it says to reassign the

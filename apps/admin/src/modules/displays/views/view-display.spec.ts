@@ -11,6 +11,11 @@ import { RouteNames } from '../displays.constants';
 import ViewDisplay from './view-display.vue';
 
 const confirm = vi.fn();
+const warning = vi.fn();
+
+const displayRef = ref<{ id: string; name: string; macAddress: string } | null>(null);
+
+const remove = vi.fn();
 
 const ID = '00000000-0000-4000-8000-00000000d001';
 
@@ -27,6 +32,9 @@ vi.mock('element-plus', () => ({
 	ElTooltip: { name: 'ElTooltip', template: '<div><slot /></div>' },
 	ElTabs: { name: 'ElTabs', props: ['modelValue'], emits: ['tab-change'], template: '<div><slot /></div>' },
 	ElTabPane: { name: 'ElTabPane', props: ['name'], template: '<section><slot /></section>' },
+	ElDropdown: { name: 'ElDropdown', emits: ['command'], template: '<div><slot /><slot name="dropdown" /></div>' },
+	ElDropdownMenu: { name: 'ElDropdownMenu', template: '<div><slot /></div>' },
+	ElDropdownItem: { name: 'ElDropdownItem', props: ['command'], template: '<div v-bind="$attrs"><slot /></div>' },
 	ElMessageBox: { confirm: (...args: unknown[]) => confirm(...args) },
 }));
 
@@ -41,7 +49,7 @@ vi.mock('../../../common', () => ({
 	StateView: { name: 'StateView', template: '<div />' },
 	EditDrawerLayout: { name: 'EditDrawerLayout', props: ['open'], template: '<div><slot /><slot name="form" /></div>' },
 	provideEditDrawer: () => ({ inDrawer: computed<boolean>(() => true) }),
-	useFlashMessage: () => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }),
+	useFlashMessage: () => ({ success: vi.fn(), error: vi.fn(), warning }),
 }));
 
 vi.mock('../../dashboard/composables/composables', () => ({
@@ -53,7 +61,8 @@ vi.mock('../../spaces/composables', () => ({
 }));
 
 vi.mock('../composables/composables', () => ({
-	useDisplay: () => ({ display: ref({ id: ID, name: 'Kitchen', macAddress: 'aa:bb' }), isLoading: ref(false) }),
+	useDisplay: () => ({ display: displayRef, isLoading: ref(false) }),
+	useDisplaysActions: () => ({ remove }),
 }));
 
 vi.mock('../components/display-summary.vue', () => ({ default: { name: 'DisplaySummary', template: '<div />' } }));
@@ -110,6 +119,9 @@ describe('ViewDisplay', () => {
 	beforeEach(() => {
 		mountedWith.length = 0;
 		confirm.mockReset();
+		warning.mockReset();
+		remove.mockReset();
+		displayRef.value = { id: ID, name: 'Kitchen', macAddress: 'aa:bb' };
 	});
 
 	it('opens Access tokens from its own link and keeps the route in step with the tab', async () => {
@@ -179,5 +191,51 @@ describe('ViewDisplay', () => {
 		await flushPromises();
 
 		expect(mountedWith).toEqual([false, false]);
+	});
+
+	it('opens Access tokens from the header Manage tokens button', async () => {
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		expect(wrapper.find('[data-test-id="display-edit"]').text()).toBe('displaysModule.buttons.edit.title');
+
+		await wrapper.find('[data-test-id="display-manage-tokens"]').trigger('click');
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY_TOKENS);
+		expect(wrapper.findComponent({ name: 'ElTabs' }).props('modelValue')).toBe('tokens');
+	});
+
+	it('removes the display from the more menu and goes back to the list without the deleted warning', async () => {
+		remove.mockImplementation(async () => {
+			displayRef.value = null;
+		});
+
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		expect(wrapper.find('[data-test-id="display-remove"]').exists()).toBe(true);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(remove).toHaveBeenCalledWith(ID);
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
+		expect(warning).not.toHaveBeenCalled();
+	});
+
+	it('stays on the display when the removal is cancelled', async () => {
+		remove.mockResolvedValue(undefined);
+
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
+
+		// A deletion from elsewhere afterwards still warns
+		displayRef.value = null;
+		await flushPromises();
+
+		expect(warning).toHaveBeenCalledTimes(1);
 	});
 });

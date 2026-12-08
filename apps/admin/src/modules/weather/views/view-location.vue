@@ -9,12 +9,9 @@
 		:actions="location ? [{ icon: 'mdi:pencil', label: t('weatherModule.buttons.edit.title'), handler: onEdit }] : []"
 		@back="onBack"
 	>
+		<!-- Labelled Edit; Remove (destructive) lives in the more menu (spec section 4) -->
 		<template #actions>
-			<el-tooltip
-				v-if="location"
-				:content="t('weatherModule.buttons.edit.title')"
-				placement="top"
-			>
+			<template v-if="location">
 				<el-button
 					:aria-label="t('weatherModule.aria.edit', { location: location.name })"
 					plain
@@ -24,8 +21,44 @@
 					<template #icon>
 						<icon icon="mdi:pencil" />
 					</template>
+					{{ t('weatherModule.buttons.edit.title') }}
 				</el-button>
-			</el-tooltip>
+
+				<el-tooltip
+					:content="t('weatherModule.buttons.more.title')"
+					placement="top"
+				>
+					<el-dropdown
+						trigger="click"
+						placement="bottom-end"
+						@command="onMoreCommand"
+					>
+						<el-button
+							:aria-label="t('weatherModule.aria.more', { location: location.name })"
+							plain
+							data-test-id="location-more"
+						>
+							<template #icon>
+								<icon icon="mdi:dots-horizontal" />
+							</template>
+						</el-button>
+
+						<template #dropdown>
+							<el-dropdown-menu>
+								<!-- The backend keeps the primary location: another one has to become primary first -->
+								<el-dropdown-item
+									command="remove"
+									:disabled="isPrimary"
+									class="text-danger!"
+									data-test-id="location-remove"
+								>
+									{{ t('weatherModule.buttons.remove.title') }}
+								</el-dropdown-item>
+							</el-dropdown-menu>
+						</template>
+					</el-dropdown>
+				</el-tooltip>
+			</template>
 		</template>
 	</view-header>
 
@@ -46,7 +79,7 @@
 			>
 				<location-summary
 					:location="location"
-					:primary="location.id === primaryLocationId"
+					:primary="isPrimary"
 					:provider-name="providerName"
 				/>
 
@@ -184,7 +217,7 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
 
-import { ElButton, ElCard, ElMessageBox, ElTooltip } from 'element-plus';
+import { ElButton, ElCard, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessageBox, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
@@ -196,6 +229,7 @@ import LocationHourlyForecast from '../components/location-hourly-forecast.vue';
 import LocationSummary from '../components/location-summary.vue';
 import { useLocation } from '../composables/useLocation';
 import { useLocationWeather } from '../composables/useLocationWeather';
+import { useLocationsActions } from '../composables/useLocationsActions';
 import { useWeatherLocationsPlugins } from '../composables/useWeatherLocationsPlugins';
 import { RouteNames, WEATHER_MODULE_NAME } from '../weather.constants';
 
@@ -221,6 +255,7 @@ const { location, isLoading: isLocationLoading, fetchLocation } = useLocation({ 
 const { weather, isLoading: isWeatherLoading, hasError: hasWeatherError, fetchLocationWeather } = useLocationWeather();
 const { configModule: weatherConfig } = useConfigModule({ type: WEATHER_MODULE_NAME });
 const { options: providerOptions } = useWeatherLocationsPlugins();
+const locationsActions = useLocationsActions();
 
 const remoteFormChanged = ref<boolean>(false);
 
@@ -236,6 +271,8 @@ const primaryLocationId = computed<string | null>((): string | null => {
 
 	return config?.primaryLocationId ?? null;
 });
+
+const isPrimary = computed<boolean>((): boolean => location.value !== null && location.value.id === primaryLocationId.value);
 
 const providerName = computed<string>((): string => {
 	const type = location.value?.type ?? '';
@@ -302,6 +339,19 @@ const onBack = async (): Promise<void> => {
 	}
 
 	router.push({ name: RouteNames.WEATHER_LOCATIONS });
+};
+
+const onMoreCommand = async (command: 'remove'): Promise<void> => {
+	if (command !== 'remove' || isPrimary.value) {
+		return;
+	}
+
+	// Confirms first; a cancel or a failure leaves the location in the store
+	await locationsActions.remove(props.id);
+
+	if (location.value === null) {
+		router.replace({ name: RouteNames.WEATHER_LOCATIONS });
+	}
 };
 
 const onRetry = async (): Promise<void> => {

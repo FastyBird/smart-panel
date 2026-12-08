@@ -20,6 +20,8 @@ const location = ref<typeof LOCATION | null>(LOCATION);
 const weather = ref<unknown>(null);
 const hasError = ref<boolean>(false);
 const inDrawer = ref<boolean>(true);
+const primaryLocationId = ref<string | null>('location-1');
+const remove = vi.fn();
 
 vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key }),
@@ -33,6 +35,9 @@ vi.mock('element-plus', () => ({
 	ElButton: { name: 'ElButton', template: '<button v-bind="$attrs"><slot /></button>' },
 	ElCard: { name: 'ElCard', template: '<div v-bind="$attrs"><slot /></div>' },
 	ElTooltip: { name: 'ElTooltip', template: '<div><slot /></div>' },
+	ElDropdown: { name: 'ElDropdown', emits: ['command'], template: '<div><slot /><slot name="dropdown" /></div>' },
+	ElDropdownMenu: { name: 'ElDropdownMenu', template: '<div><slot /></div>' },
+	ElDropdownItem: { name: 'ElDropdownItem', props: ['command', 'disabled'], template: '<div v-bind="$attrs"><slot /></div>' },
 	ElMessageBox: { confirm: (...args: unknown[]) => confirm(...args) },
 }));
 
@@ -50,7 +55,7 @@ vi.mock('../../../common', () => ({
 }));
 
 vi.mock('../../config', () => ({
-	useConfigModule: () => ({ configModule: ref({ primaryLocationId: 'location-1' }) }),
+	useConfigModule: () => ({ configModule: computed(() => ({ primaryLocationId: primaryLocationId.value })) }),
 }));
 
 vi.mock('../composables/useLocation', () => ({
@@ -59,6 +64,10 @@ vi.mock('../composables/useLocation', () => ({
 
 vi.mock('../composables/useLocationWeather', () => ({
 	useLocationWeather: () => ({ weather, isLoading: ref(false), hasError, fetchLocationWeather }),
+}));
+
+vi.mock('../composables/useLocationsActions', () => ({
+	useLocationsActions: () => ({ remove }),
 }));
 
 vi.mock('../composables/useWeatherLocationsPlugins', () => ({
@@ -136,6 +145,8 @@ describe('ViewLocation', () => {
 		weather.value = WEATHER;
 		hasError.value = false;
 		inDrawer.value = true;
+		primaryLocationId.value = 'location-1';
+		remove.mockReset();
 	});
 
 	it('shows the summary with the provider and the primary flag, then the current weather and the forecasts', async () => {
@@ -255,5 +266,63 @@ describe('ViewLocation', () => {
 		await flushPromises();
 
 		expect(formMounts).toHaveBeenCalledTimes(2);
+	});
+
+	it('labels the header Edit and opens the edit form from it', async () => {
+		const { wrapper, router } = await mountAt('/weather/location/location-1');
+
+		const edit = wrapper.find('[data-test-id="location-edit"]');
+
+		expect(edit.text()).toBe('weatherModule.buttons.edit.title');
+
+		await edit.trigger('click');
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION_DETAIL_EDIT);
+	});
+
+	it('keeps Remove disabled in the more menu for the primary location', async () => {
+		const { wrapper } = await mountAt('/weather/location/location-1');
+
+		const item = wrapper.findAllComponents({ name: 'ElDropdownItem' }).find((c) => c.props('command') === 'remove');
+
+		expect(item?.props('disabled')).toBe(true);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(remove).not.toHaveBeenCalled();
+	});
+
+	it('removes another location from the more menu and goes back to the list', async () => {
+		primaryLocationId.value = 'location-2';
+		remove.mockImplementation(async () => {
+			location.value = null;
+		});
+
+		const { wrapper, router } = await mountAt('/weather/location/location-1');
+
+		const item = wrapper.findAllComponents({ name: 'ElDropdownItem' }).find((c) => c.props('command') === 'remove');
+
+		expect(item?.props('disabled')).toBe(false);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(remove).toHaveBeenCalledWith('location-1');
+		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATIONS);
+	});
+
+	it('stays on the location when the removal is cancelled', async () => {
+		primaryLocationId.value = 'location-2';
+		remove.mockResolvedValue(undefined);
+
+		const { wrapper, router } = await mountAt('/weather/location/location-1');
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(remove).toHaveBeenCalledTimes(1);
+		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION);
 	});
 });

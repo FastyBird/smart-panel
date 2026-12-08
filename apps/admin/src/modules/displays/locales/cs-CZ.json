@@ -325,6 +325,9 @@
 		"edit": {
 			"title": "Upravit"
 		},
+		"manageTokens": {
+			"title": "Spravovat tokeny"
+		},
 		"more": {
 			"title": "Další akce"
 		},

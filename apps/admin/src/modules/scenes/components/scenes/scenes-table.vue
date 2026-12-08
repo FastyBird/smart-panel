@@ -43,7 +43,7 @@
 		</el-table-column>
 
 		<el-table-column
-			:label="t('scenes.fields.name')"
+			:label="t('scenes.fields.scene')"
 			prop="name"
 			sortable="custom"
 			:sort-orders="['ascending', 'descending']"
@@ -51,11 +51,12 @@
 		>
 			<template #default="scope">
 				<span class="block text-card-title truncate">{{ scope.row.name }}</span>
+				<!-- The category and the last run keep their place under the name now that Actions has the column -->
 				<span
-					v-if="scope.row.description"
 					class="block text-help truncate"
+					data-test-id="scene-sub-line"
 				>
-					{{ scope.row.description }}
+					{{ subLine(scope.row) }}
 				</span>
 			</template>
 		</el-table-column>
@@ -72,14 +73,16 @@
 
 		<el-table-column
 			v-if="!isTabletPortrait"
-			:label="t('scenes.fields.category')"
-			prop="category"
-			sortable="custom"
-			:sort-orders="['ascending', 'descending']"
-			:width="140"
+			:label="t('scenes.fields.actions')"
+			:width="130"
 		>
 			<template #default="scope">
-				<span class="text-body">{{ t(`scenes.categories.${scope.row.category}`) }}</span>
+				<span
+					class="text-body"
+					data-test-id="scene-actions-count"
+				>
+					{{ t('scenes.texts.actionsCount', actionsCount(scope.row.id)) }}
+				</span>
 			</template>
 		</el-table-column>
 
@@ -93,28 +96,6 @@
 					:status="scope.row.enabled ? 'ok' : 'warn'"
 					:label="scope.row.enabled ? t('scenes.filters.enabled.values.enabled') : t('scenes.filters.enabled.values.disabled')"
 				/>
-			</template>
-		</el-table-column>
-
-		<el-table-column
-			v-if="!isTabletPortrait"
-			:label="t('scenes.fields.lastTriggered')"
-			prop="lastTriggeredAt"
-			:width="180"
-		>
-			<template #default="scope">
-				<span
-					v-if="scope.row.lastTriggeredAt"
-					class="text-body"
-				>
-					{{ formatDate(scope.row.lastTriggeredAt) }}
-				</span>
-				<span
-					v-else
-					class="text-help"
-				>
-					{{ t('scenes.fields.neverTriggered') }}
-				</span>
 			</template>
 		</el-table-column>
 
@@ -144,8 +125,9 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { StatusTag, TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../../common';
+import { StatusTag, TableSelectionColumn, injectStoresManager, useListRowActivation, useSizeClass, vTableRowActivation } from '../../../../common';
 import type { IScenesFilter } from '../../composables/types';
+import { scenesActionsStoreKey } from '../../store/keys';
 import type { IScene } from '../../store/scenes.store.types';
 
 import ScenesEmpty from './scenes-empty.vue';
@@ -196,6 +178,22 @@ const formatDate = (date: Date): string => {
 		dateStyle: 'medium',
 		timeStyle: 'short',
 	}).format(date);
+};
+
+const actionsStore = injectStoresManager().getStore(scenesActionsStoreKey);
+
+// The list loads each scene with its actions, so the count needs no request of its own
+const actionsCount = (id: IScene['id']): number => actionsStore.findForScene(id).length;
+
+// "Wake up gently · Last triggered 12 Mar 2026, 07:00": the description, or the category when there is none
+const subLine = (scene: IScene): string => {
+	const parts = [scene.description || t(`scenes.categories.${scene.category}`)];
+
+	if (scene.lastTriggeredAt) {
+		parts.push(t('scenes.fields.lastTriggeredAt', { time: formatDate(scene.lastTriggeredAt) }));
+	}
+
+	return parts.join(' · ');
 };
 
 const onSortData = ({ prop, order }: { prop: 'name' | 'category' | 'order'; order: 'ascending' | 'descending' | null }): void => {

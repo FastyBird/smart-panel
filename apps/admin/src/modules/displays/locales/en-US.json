@@ -325,6 +325,9 @@
 		"edit": {
 			"title": "Edit"
 		},
+		"manageTokens": {
+			"title": "Manage tokens"
+		},
 		"more": {
 			"title": "More actions"
 		},

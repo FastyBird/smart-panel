@@ -39,6 +39,7 @@
 			}
 		},
 		"fields": {
+			"scene": "Szene",
 			"name": "Name",
 			"category": "Kategorie",
 			"space": "Raum",
@@ -47,6 +48,7 @@
 			"unknownSpace": "Unbekannter Raum",
 			"wholeHome": "Ganzes Haus",
 			"lastTriggered": "Zuletzt ausgelöst",
+			"lastTriggeredAt": "Zuletzt ausgelöst {time}",
 			"neverTriggered": "Nie",
 			"search": {
 				"placeholder": "Szenen suchen..."

@@ -39,6 +39,7 @@
 			}
 		},
 		"fields": {
+			"scene": "Scéna",
 			"name": "Názov",
 			"category": "Kategória",
 			"space": "Priestor",
@@ -47,6 +48,7 @@
 			"unknownSpace": "Neznámy priestor",
 			"wholeHome": "Celý dom",
 			"lastTriggered": "Naposledy spustené",
+			"lastTriggeredAt": "Naposledy spustené {time}",
 			"neverTriggered": "Nikdy",
 			"search": {
 				"placeholder": "Vyhľadať scény..."

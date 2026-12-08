@@ -39,6 +39,7 @@
 			}
 		},
 		"fields": {
+			"scene": "Scena",
 			"name": "Nazwa",
 			"category": "Kategoria",
 			"space": "Przestrzeń",
@@ -47,6 +48,7 @@
 			"unknownSpace": "Nieznana przestrzeń",
 			"wholeHome": "Cały dom",
 			"lastTriggered": "Ostatnio uruchomiona",
+			"lastTriggeredAt": "Ostatnio uruchomiono {time}",
 			"neverTriggered": "Nigdy",
 			"search": {
 				"placeholder": "Szukaj scen..."

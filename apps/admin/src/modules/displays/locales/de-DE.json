@@ -325,6 +325,9 @@
 		"edit": {
 			"title": "Bearbeiten"
 		},
+		"manageTokens": {
+			"title": "Tokens verwalten"
+		},
 		"more": {
 			"title": "Weitere Aktionen"
 		},

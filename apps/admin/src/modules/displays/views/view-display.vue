@@ -9,12 +9,9 @@
 		:actions="display ? [{ icon: 'mdi:pencil', label: t('displaysModule.buttons.edit.title'), handler: onEdit }] : []"
 		@back="onBack"
 	>
+		<!-- Labelled Edit and Manage tokens; Remove (destructive) lives in the more menu (spec section 4) -->
 		<template #actions>
-			<el-tooltip
-				v-if="display"
-				:content="t('displaysModule.buttons.edit.title')"
-				placement="top"
-			>
+			<template v-if="display">
 				<el-button
 					:aria-label="t('displaysModule.aria.edit', { display: display.name || display.macAddress })"
 					plain
@@ -24,8 +21,53 @@
 					<template #icon>
 						<icon icon="mdi:pencil" />
 					</template>
+					{{ t('displaysModule.buttons.edit.title') }}
 				</el-button>
-			</el-tooltip>
+
+				<el-button
+					plain
+					data-test-id="display-manage-tokens"
+					@click="onManageTokens"
+				>
+					<template #icon>
+						<icon icon="mdi:key" />
+					</template>
+					{{ t('displaysModule.buttons.manageTokens.title') }}
+				</el-button>
+
+				<el-tooltip
+					:content="t('displaysModule.buttons.more.title')"
+					placement="top"
+				>
+					<el-dropdown
+						trigger="click"
+						placement="bottom-end"
+						@command="onMoreCommand"
+					>
+						<el-button
+							:aria-label="t('displaysModule.aria.more', { display: display.name || display.macAddress })"
+							plain
+							data-test-id="display-more"
+						>
+							<template #icon>
+								<icon icon="mdi:dots-horizontal" />
+							</template>
+						</el-button>
+
+						<template #dropdown>
+							<el-dropdown-menu>
+								<el-dropdown-item
+									command="remove"
+									class="text-danger!"
+									data-test-id="display-remove"
+								>
+									{{ t('displaysModule.buttons.remove.title') }}
+								</el-dropdown-item>
+							</el-dropdown-menu>
+						</template>
+					</el-dropdown>
+				</el-tooltip>
+			</template>
 		</template>
 	</view-header>
 
@@ -139,7 +181,7 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
 
-import { ElButton, ElMessageBox, ElTabPane, ElTabs, ElTooltip } from 'element-plus';
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessageBox, ElTabPane, ElTabs, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
@@ -149,7 +191,7 @@ import { useSpaces } from '../../spaces/composables';
 import DisplayOverview from '../components/display-overview.vue';
 import DisplaySummary from '../components/display-summary.vue';
 import DisplayTokens from '../components/display-tokens.vue';
-import { useDisplay } from '../composables/composables';
+import { useDisplay, useDisplaysActions } from '../composables/composables';
 import { RouteNames } from '../displays.constants';
 import type { IDisplay } from '../store/displays.store.types';
 
@@ -169,6 +211,7 @@ const flashMessage = useFlashMessage();
 
 const displayId = computed(() => props.id);
 const { display, isLoading } = useDisplay(displayId);
+const displayActions = useDisplaysActions();
 
 // The Overview tab names the assigned space and the home page
 const { fetchSpaces, firstLoadFinished: spacesLoaded } = useSpaces();
@@ -176,6 +219,9 @@ const { fetchPages, loaded: pagesLoaded } = usePages();
 
 // Track if display was previously loaded to detect deletion
 const wasDisplayLoaded = ref<boolean>(false);
+
+// Set while this page removes the display itself: leaving for the list then is no surprise to warn about
+const isRemoving = ref<boolean>(false);
 
 const remoteFormChanged = ref<boolean>(false);
 
@@ -292,6 +338,25 @@ const onEdit = (): void => {
 	}
 };
 
+const onManageTokens = (): void => {
+	onTabChange('tokens');
+};
+
+const onMoreCommand = async (command: 'remove'): Promise<void> => {
+	if (command !== 'remove') {
+		return;
+	}
+
+	isRemoving.value = true;
+
+	// Confirms first; a cancel or a failure leaves the display in the store
+	await displayActions.remove(props.id);
+
+	if (display.value !== null) {
+		isRemoving.value = false;
+	}
+};
+
 const onBack = async (): Promise<void> => {
 	if (showDrawer.value && remoteFormChanged.value && !(await confirmDiscard())) {
 		return;
@@ -320,6 +385,9 @@ watch(
 		if (val !== null) {
 			wasDisplayLoaded.value = true;
 			meta.title = t('displaysModule.meta.displays.detail.title', { display: val.name || val.macAddress });
+		} else if (isRemoving.value) {
+			// Removed from this page's more menu; the action already confirmed it
+			router.replace({ name: RouteNames.DISPLAYS });
 		} else if (wasDisplayLoaded.value && !isLoading.value) {
 			// The display was deleted while it was open
 			flashMessage.warning(t('displaysModule.messages.deletedWhileEditing'), { duration: 0 });
