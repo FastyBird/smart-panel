@@ -5,7 +5,22 @@
 		:title="t('statsModule.headings.stats')"
 		:subtitle="t('statsModule.subHeadings.stats')"
 		icon="mdi:monitor-dashboard"
-	/>
+		:actions="[{ icon: 'mdi:refresh', label: t('statsModule.buttons.refresh.title'), handler: onRefresh, loading: refreshing }]"
+	>
+		<template #actions>
+			<el-button
+				:loading="refreshing"
+				data-test-id="overview-refresh"
+				@click="onRefresh"
+			>
+				<template #icon>
+					<icon icon="mdi:refresh" />
+				</template>
+
+				{{ t('statsModule.buttons.refresh.title') }}
+			</el-button>
+		</template>
+	</view-header>
 
 	<!-- Template 6: stat tiles, then the panels two to one -->
 	<div
@@ -87,12 +102,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount } from 'vue';
+import { computed, onBeforeMount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationRaw, useRouter } from 'vue-router';
 
-import { AppBreadcrumbs, ViewHeader } from '../../../common';
+import { ElButton } from 'element-plus';
+
+import { Icon } from '@iconify/vue';
+
+import { AppBreadcrumbs, ViewHeader, useFlashMessage } from '../../../common';
 import { useConfigApp } from '../../config';
 import { RouteNames as SystemModuleRouteNames, useSystemInfo, useSystemLogsDataSource } from '../../system';
 import { WeatherDay } from '../../weather';
@@ -156,6 +175,29 @@ const dashboardModuleSection = computed<IDashboardModuleSection | undefined>(():
 const devicesModuleSection = computed<IDevicesModuleSection | undefined>((): IDevicesModuleSection | undefined => {
 	return stats.value?.['devices-module'];
 });
+
+const flashMessage = useFlashMessage();
+
+const refreshing = ref<boolean>(false);
+
+// Loads again what the page shows: the statistics, the system information and the recent logs
+const onRefresh = async (): Promise<void> => {
+	if (refreshing.value) {
+		return;
+	}
+
+	refreshing.value = true;
+
+	try {
+		const results = await Promise.allSettled([fetchStats(), fetchSystemInfo(), refreshSystemLogs()]);
+
+		if (results.some((result) => result.status === 'rejected')) {
+			flashMessage.error(t('statsModule.texts.refreshFailed'));
+		}
+	} finally {
+		refreshing.value = false;
+	}
+};
 
 const openSystemLogs = (): void => {
 	router.push({ name: SystemModuleRouteNames.SYSTEM_LOGS });
