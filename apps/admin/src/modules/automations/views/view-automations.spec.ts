@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
+import type { AppBarAction } from '../../../common';
 import { RouteNames } from '../automations.constants';
 import { discardAutomationDraft, peekAutomationDraft } from '../automations.drafts';
 import { ListAutomations } from '../components/components';
@@ -75,7 +76,14 @@ vi.mock('../../../common', async () => {
 	return {
 		AppBreadcrumbs: StubComponent,
 		ViewError: StubComponent,
-		ViewHeader: StubComponent,
+		// Keeps the phone app bar actions it is handed, so a test can run them
+		ViewHeader: defineVueComponent({
+			name: 'ViewHeader',
+			props: { actions: { type: Array, default: () => [] } },
+			setup(_, { slots }) {
+				return () => h('div', [slots.actions?.()]);
+			},
+		}),
 		// The real layout puts the form in a drawer or beside the list; all that matters here is whether it is open
 		EditDrawerLayout: defineVueComponent({
 			name: 'EditDrawerLayout',
@@ -499,6 +507,29 @@ describe('ViewAutomations', (): void => {
 		// From template, then New automation, then the more menu
 		expect(fromTemplate.element.compareDocumentPosition(add.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(add.element.compareDocumentPosition(more.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
+	it('keeps every way to add an automation in the phone app bar, within its two actions', async (): Promise<void> => {
+		await mountView();
+
+		const actions = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as AppBarAction[];
+
+		expect(actions).toHaveLength(2);
+		expect(actions[0].label).toBe('automations.fields.search.placeholder');
+
+		const menu = actions[1].menu ?? [];
+
+		expect(menu.map((item) => item.label)).toEqual([
+			'automations.buttons.add.title',
+			'automations.buttons.fromTemplate.title',
+			'automations.buttons.importYaml.title',
+		]);
+
+		menu[2].handler();
+
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'AutomationImportDialog' }).props('visible')).toBe(true);
 	});
 
 	it('opens the import dialog and the editor of the automation it imported', async (): Promise<void> => {

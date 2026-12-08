@@ -2,7 +2,7 @@ import { createI18n } from 'vue-i18n';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 
 import enUS from '../../locales/en-US.json';
 
@@ -93,6 +93,48 @@ describe('AppBar.vue', () => {
 
 		expect(find(wrapper, 'primary').classes()).toContain('is-loading');
 		expect(find(wrapper, 'primary').attributes('disabled')).toBeDefined();
+	});
+
+	it('opens the menu of an action and runs the chosen entry', async () => {
+		const first = vi.fn();
+		const second = vi.fn();
+		const wrapper = mount(AppBar, {
+			props: {
+				title: 'Automations',
+				actions: [
+					{
+						icon: 'mdi:plus',
+						label: 'Add',
+						menu: [
+							{ icon: 'mdi:plus', label: 'New automation', handler: first },
+							{ icon: 'mdi:file-import-outline', label: 'Import YAML', handler: second },
+						],
+					},
+				],
+			},
+			global: { plugins: [i18n] },
+			attachTo: document.body,
+		});
+
+		const action = wrapper.find('[data-test-id="app-bar-action"]');
+
+		expect(action.attributes('aria-label')).toBe('Add');
+		expect(action.attributes('aria-haspopup')).toBe('menu');
+
+		await action.trigger('click');
+		await flushPromises();
+
+		const items = Array.from(document.body.querySelectorAll<HTMLElement>('[data-test-id="app-bar-action-menu-item"]'));
+
+		expect(items.map((item) => item.textContent?.trim())).toEqual(['New automation', 'Import YAML']);
+
+		items[1].click();
+		await flushPromises();
+
+		expect(second).toHaveBeenCalledTimes(1);
+		expect(first).not.toHaveBeenCalled();
+
+		wrapper.unmount();
 	});
 
 	it('makes a loading action wait and spin its icon', async () => {

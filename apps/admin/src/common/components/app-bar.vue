@@ -47,26 +47,76 @@
 		</el-button>
 
 		<template v-else>
-			<button
+			<template
 				v-for="action in visibleActions"
 				:key="action.label"
-				:aria-label="action.label"
-				:title="action.label"
-				:disabled="action.disabled || action.loading"
-				:aria-busy="action.loading ? 'true' : undefined"
-				class="flex items-center justify-center shrink-0 w-11 h-11 p-0 border-0 rounded-[var(--el-border-radius-base)] bg-transparent text-inherit cursor-pointer hover:bg-[var(--fb-sidebar-active-bg)] disabled:opacity-50 disabled:cursor-not-allowed"
-				type="button"
-				data-test-id="app-bar-action"
-				@click="action.handler()"
 			>
-				<icon
-					:icon="action.icon"
-					:class="{ 'animate-spin': action.loading }"
-					width="22"
-					height="22"
-					aria-hidden="true"
-				/>
-			</button>
+				<el-dropdown
+					v-if="action.menu"
+					:disabled="action.disabled || action.loading"
+					trigger="click"
+					placement="bottom-end"
+					data-test-id="app-bar-action-menu"
+					@command="(index: number) => action.menu?.[index]?.handler()"
+				>
+					<button
+						:aria-label="action.label"
+						:title="action.label"
+						:disabled="action.disabled || action.loading"
+						:aria-busy="action.loading ? 'true' : undefined"
+						aria-haspopup="menu"
+						:class="ACTION_CLASS"
+						type="button"
+						data-test-id="app-bar-action"
+					>
+						<icon
+							:icon="action.icon"
+							:class="{ 'animate-spin': action.loading }"
+							width="22"
+							height="22"
+							aria-hidden="true"
+						/>
+					</button>
+
+					<template #dropdown>
+						<el-dropdown-menu>
+							<el-dropdown-item
+								v-for="(item, index) in action.menu"
+								:key="item.label"
+								:command="index"
+								data-test-id="app-bar-action-menu-item"
+							>
+								<icon
+									:icon="item.icon"
+									class="mr-2"
+									aria-hidden="true"
+								/>
+								{{ item.label }}
+							</el-dropdown-item>
+						</el-dropdown-menu>
+					</template>
+				</el-dropdown>
+
+				<button
+					v-else
+					:aria-label="action.label"
+					:title="action.label"
+					:disabled="action.disabled || action.loading"
+					:aria-busy="action.loading ? 'true' : undefined"
+					:class="ACTION_CLASS"
+					type="button"
+					data-test-id="app-bar-action"
+					@click="action.handler()"
+				>
+					<icon
+						:icon="action.icon"
+						:class="{ 'animate-spin': action.loading }"
+						width="22"
+						height="22"
+						aria-hidden="true"
+					/>
+				</button>
+			</template>
 		</template>
 
 		<slot name="end" />
@@ -77,7 +127,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton } from 'element-plus';
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
@@ -118,6 +168,9 @@ const leftLabel = computed<string>(() => {
 			return t('application.appBar.back');
 	}
 });
+
+const ACTION_CLASS =
+	'flex items-center justify-center shrink-0 w-11 h-11 p-0 border-0 rounded-[var(--el-border-radius-base)] bg-transparent text-inherit cursor-pointer hover:bg-[var(--fb-sidebar-active-bg)] disabled:opacity-50 disabled:cursor-not-allowed';
 
 // The phone bar has room for two icons next to a readable title (spec section 4)
 const visibleActions = computed<AppBarAction[]>(() => props.actions.slice(0, 2));

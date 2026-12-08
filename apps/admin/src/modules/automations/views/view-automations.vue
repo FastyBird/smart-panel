@@ -6,11 +6,7 @@
 		:title="t('automations.headings.list')"
 		:subtitle="t('automations.subHeadings.list')"
 		:icon="AUTOMATION_DEFAULT_ICON"
-		:actions="[
-			{ icon: 'mdi:magnify', label: t('automations.fields.search.placeholder'), handler: onSearch },
-			{ icon: 'mdi:plus', label: t('automations.buttons.add.title'), handler: onAutomationCreate },
-			{ icon: 'mdi:file-document-multiple-outline', label: t('automations.buttons.fromTemplate.title'), handler: onAutomationFromTemplate },
-		]"
+		:actions="phoneActions"
 	>
 		<template #actions>
 			<el-button
@@ -172,7 +168,7 @@ import { v4 as uuid } from 'uuid';
 
 import { Icon } from '@iconify/vue';
 
-import { AppBreadcrumbs, EditDrawerLayout, ViewError, ViewHeader, provideEditDrawer } from '../../../common';
+import { type AppBarAction, AppBreadcrumbs, EditDrawerLayout, ViewError, ViewHeader, provideEditDrawer } from '../../../common';
 import { AUTOMATION_DEFAULT_ICON, AUTOMATION_TEMPLATE_DRAFT_QUERY, RouteNames } from '../automations.constants';
 import { stashAutomationDraft } from '../automations.drafts';
 import { AutomationImportDialog, AutomationSuggestions, AutomationTemplateDialog, ListAutomations } from '../components/components';
@@ -257,6 +253,21 @@ const isAutomationsListRoute = computed<boolean>((): boolean => {
 const { inDrawer } = provideEditDrawer((): boolean => !isAutomationsListRoute.value);
 
 const list = ref<InstanceType<typeof ListAutomations> | null>(null);
+
+// The phone app bar has room for two actions (spec section 4): Search, and a "+" whose menu holds every way to add one,
+// so From template and Import YAML stay reachable on phone
+const phoneActions = computed<AppBarAction[]>((): AppBarAction[] => [
+	{ icon: 'mdi:magnify', label: t('automations.fields.search.placeholder'), handler: onSearch },
+	{
+		icon: 'mdi:plus',
+		label: t('automations.buttons.add.title'),
+		menu: [
+			{ icon: 'mdi:plus', label: t('automations.buttons.add.title'), handler: onAutomationCreate },
+			{ icon: 'mdi:file-document-multiple-outline', label: t('automations.buttons.fromTemplate.title'), handler: onAutomationFromTemplate },
+			{ icon: 'mdi:file-import-outline', label: t('automations.buttons.importYaml.title'), handler: onAutomationImport },
+		],
+	},
+]);
 
 // The phone app bar's Search action
 const onSearch = (): void => {
