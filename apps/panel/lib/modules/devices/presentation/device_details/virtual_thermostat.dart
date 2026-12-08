@@ -633,27 +633,49 @@ class _VirtualThermostatDeviceDetailState
     });
   }
 
+  /// The preset chooser's value for ending the running override; a colon
+  /// is never in a preset's name.
+  static const _endOverride = ':end-override';
+
   Future<void> _choosePreset(AppLocalizations l) async {
     final comfort = _comfort;
     if (comfort == null || !comfort.canAct) return;
     final intent = comfort.intent();
+    final running = comfort.runningOverride;
     comfort.editing = true;
     final choice = await showAppSelectionDialog<String>(
       context: context,
       title: l.thermostat_presets_label,
       currentValue: comfort.selectedPreset ?? 'manual',
       options: [
+        // A note or an outcome can take the square's one row: ending the
+        // running override stays here.
+        if (running != null)
+          SelectionOption(
+            value: _endOverride,
+            label: l.thermostat_override_end,
+            group: _overrideText(l, ScreenSizeClass.compact, running),
+          ),
         for (final preset in comfort.presets)
           SelectionOption(
             value: preset['preset'] as String,
             label: VirtualThermostatWords.preset(l, preset['preset'] as String),
+            group: running == null ? null : l.thermostat_presets_label,
           ),
-        SelectionOption(value: 'manual', label: l.thermostat_mode_manual),
+        SelectionOption(
+          value: 'manual',
+          label: l.thermostat_mode_manual,
+          group: running == null ? null : l.thermostat_presets_label,
+        ),
       ],
     );
     if (!mounted) return;
     comfort.editing = false;
     if (choice == null) return;
+    if (choice == _endOverride) {
+      unawaited(comfort.cancelOverride(intent: intent));
+      return;
+    }
     // Checked against the state the sheet opened on: a choice for another
     // thermostat or an older revision is refused and read again.
     unawaited(
@@ -1175,6 +1197,9 @@ class _VirtualThermostatDeviceDetailState
         maxValue: maximum,
         step: own.$3,
         secondStep: secondStep,
+        // One arc over two ranges: each thumb keeps to its own grid.
+        stepOrigin: two ? own.$1 : null,
+        secondStepOrigin: two ? secondMinimum : null,
         thumbMinValue: two ? own.$1 : null,
         thumbMaxValue: two ? own.$2 : null,
         secondMinValue: secondMinimum,
@@ -1728,7 +1753,10 @@ class _View {
       if (cooling != null &&
           coolingFresh &&
           (cooling['latched'] == true || cooling['ready'] != true)) {
-        parts.add(l.thermostat_guard_dew);
+        // The guard, or a sensor or setup it waits on: each by its reason.
+        parts.addAll(
+          VirtualThermostatWords.coolingHolds(l, cooling['reasons']),
+        );
         warning = true;
       }
     }

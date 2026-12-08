@@ -1946,8 +1946,10 @@ void main() {
       await expectDetail(tester, 'canonical-one · dew point', dew);
       await expectDetail(tester, 'Mode', 'Cool');
       expect(await relayRow(tester), startsWith('Off'));
-      // A cooling branch that is not ready names the dew point guard.
+      // A cooling branch that is not ready names each cause: the guard
+      // waits to release, and the installation is not qualified.
       expect(await relayRow(tester), contains('dew point guard'));
+      expect(await relayRow(tester), contains('needs setup'));
       await tester.pump(const Duration(seconds: 3));
       expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       f.revision++;
@@ -1998,6 +2000,34 @@ void main() {
       await f.dispose(tester);
     },
   );
+  for (final (reasons, shows, hides) in [
+    (
+      ['cooling_remote_profile_installation_unqualified'],
+      'needs setup',
+      'dew point guard',
+    ),
+    (['cooling_fresh_report_required'], 'no sensor data', 'dew point guard'),
+    (['cooling_surface_cutoff'], 'dew point guard', 'needs setup'),
+    (<String>[], 'dew point guard', 'needs setup'),
+  ]) {
+    testWidgets(
+      'a held cooling member reads ${reasons.isEmpty ? 'no reason' : reasons.single} as $shows',
+      (tester) async {
+        final now = DateTime.now();
+        final f = MemberDetailFixture();
+        f.role = 'cooling';
+        f.configurationRevision = 1;
+        f.cooling = {...coolingObservation(now), 'reasons': reasons};
+        f.observation = activityObservation(now, 'off', qualification: true);
+        f.sample = null;
+        await f.mount(tester);
+        await expectDetail(tester, 'canonical-one · dew point', dew);
+        expect(await relayRow(tester), contains(shows));
+        expect(await relayRow(tester), isNot(contains(hides)));
+        await f.dispose(tester);
+      },
+    );
+  }
   testWidgets(
     'actual detail withdraws cooling on source rebind, missing dependency, removal and stale configuration response',
     (tester) async {

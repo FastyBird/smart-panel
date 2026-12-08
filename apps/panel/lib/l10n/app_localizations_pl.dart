@@ -5522,4 +5522,10 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get thermostat_override_end => 'Zakończ nadpisanie';
+
+  @override
+  String get thermostat_guard_sensor => 'brak danych z czujnika';
+
+  @override
+  String get thermostat_guard_setup => 'wymaga konfiguracji';
 }

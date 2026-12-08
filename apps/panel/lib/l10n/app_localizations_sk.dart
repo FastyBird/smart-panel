@@ -5479,4 +5479,10 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get thermostat_override_end => 'Ukončiť dočasnú zmenu';
+
+  @override
+  String get thermostat_guard_sensor => 'snímač bez dát';
+
+  @override
+  String get thermostat_guard_setup => 'treba nastaviť';
 }

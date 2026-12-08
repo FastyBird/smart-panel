@@ -5476,4 +5476,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get thermostat_override_end => 'Terminar anulación';
+
+  @override
+  String get thermostat_guard_sensor => 'sensor sin datos';
+
+  @override
+  String get thermostat_guard_setup => 'necesita configurarse';
 }

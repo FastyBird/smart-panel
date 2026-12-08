@@ -108,7 +108,26 @@ class VirtualThermostatWords {
     'cooling_safety_extension_unavailable': _Why.setup,
     'cooling_remote_profile_installation_unqualified': _Why.setup,
     'cooling_artifact_or_protection_mismatch': _Why.setup,
+    'invalid_cooling_policy': _Why.setup,
   };
+
+  /// Why a member's cooling is held, one word per cause: the dew point
+  /// guard, a sensor or its setup. Without a reason it is the guard (it
+  /// latches on its own); an unknown code is spelled out.
+  static List<String> coolingHolds(AppLocalizations l, Object? reasons) {
+    final words = <String>{
+      if (reasons is List)
+        for (final reason in reasons)
+          switch (_coolingWhy[reason?.toString()]) {
+            _Why.dew => l.thermostat_guard_dew,
+            _Why.sensor => l.thermostat_guard_sensor,
+            _Why.setup => l.thermostat_guard_setup,
+            null => spelled(reason?.toString() ?? ''),
+          },
+    };
+
+    return words.isEmpty ? [l.thermostat_guard_dew] : words.toList();
+  }
 
   /// A code as words: "member_branch_blocked" reads "Member branch blocked".
   static String spelled(String code) {

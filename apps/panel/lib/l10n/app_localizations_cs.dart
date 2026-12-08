@@ -5466,4 +5466,10 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get thermostat_override_end => 'Ukončit dočasnou změnu';
+
+  @override
+  String get thermostat_guard_sensor => 'čidlo bez dat';
+
+  @override
+  String get thermostat_guard_setup => 'potřebuje nastavit';
 }

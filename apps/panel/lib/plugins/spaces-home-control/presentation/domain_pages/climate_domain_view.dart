@@ -2426,13 +2426,13 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         : localizations.thermostat_override_holding(temperature, time);
   }
 
-  /// The Compact preset chooser: the presets and Manual in a sheet, and
-  /// End override while one runs. A choice made after the comfort state
-  /// moved on is refused and read again.
   /// The chooser's value for ending the running override; a colon is never
   /// in a preset's name.
   static const _endOverride = ':end-override';
 
+  /// The Compact preset chooser: the presets and Manual in a sheet, and
+  /// End override while one runs. A choice made after the comfort state
+  /// moved on is refused and read again.
   Future<void> _chooseComfortPreset(
     AppLocalizations localizations,
     VirtualThermostatComfortController comfort,

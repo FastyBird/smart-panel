@@ -1647,5 +1647,7 @@
   "thermostat_why_setup": "Treba nastaviť v administrácii",
   "climate_comfort_badge": "Predvoľba komfortu: {preset}. Zmeniť",
   "thermostat_details_relay": "Relé",
-  "thermostat_override_end": "Ukončiť dočasnú zmenu"
+  "thermostat_override_end": "Ukončiť dočasnú zmenu",
+  "thermostat_guard_sensor": "snímač bez dát",
+  "thermostat_guard_setup": "treba nastaviť"
 }

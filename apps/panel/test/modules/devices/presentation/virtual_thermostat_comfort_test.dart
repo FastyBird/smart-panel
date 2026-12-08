@@ -15,6 +15,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/channels/thermostat.
 import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/temperature.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -146,6 +147,10 @@ class ComfortServer {
   /// The thermostat maps its manual heating setpoint to a property.
   bool manualSetpoint = false;
 
+  /// The manual cooling setpoint, mapped to a property when
+  /// [manualSetpoint]; null without cooling.
+  double? coolingSetpoint;
+
   Map get configuration => state['configuration'] as Map;
 
   void apply(String path, Map<String, dynamic> body) {
@@ -179,6 +184,7 @@ class ComfortServer {
           'configuration_revision': 1,
           'requested_mode': requestedMode,
           'heating_setpoint': 21,
+          'cooling_setpoint': ?coolingSetpoint,
           'readiness': 'ready',
           'branches': [],
           'inputs': [],
@@ -187,10 +193,12 @@ class ComfortServer {
           'revision': 1,
           'locked': false,
           'requested_mode': requestedMode,
-          'policy': {'heatingSetpoint': 21, 'coolingSetpoint': null},
+          'policy': {'heatingSetpoint': 21, 'coolingSetpoint': coolingSetpoint},
           'settings': [
             if (manualSetpoint)
               {'setting': 'heating_setpoint', 'property': 'virtual-target'},
+            if (manualSetpoint && coolingSetpoint != null)
+              {'setting': 'cooling_setpoint', 'property': 'virtual-cool'},
           ],
           'actuators': [],
           'sources': [],
@@ -785,7 +793,8 @@ void main() {
     });
     tearDown(() => locator.unregister<DevicesService>());
 
-    /// The thermostat with its manual setpoint on a 10–28 °C property.
+    /// The thermostat with its manual setpoint on a 10–28 °C property, and
+    /// its cooling one on 15.5–30 °C in whole degrees.
     Future<void> mount(WidgetTester tester, {bool square = false}) async {
       if (square) {
         await squareScreen(tester);
@@ -812,6 +821,14 @@ void main() {
                       channel: 'settings',
                       permission: const [DevicesModulePermissionType.rw],
                       format: NumberListFormatType([10, 28]),
+                    ),
+                    TemperatureChannelPropertyView(
+                      id: 'virtual-cool',
+                      type: 'virtual',
+                      channel: 'settings',
+                      permission: const [DevicesModulePermissionType.rw],
+                      format: NumberListFormatType([15.5, 30]),
+                      step: 1,
                     ),
                   ],
                 ),
@@ -910,6 +927,63 @@ void main() {
       expect(server.posts.single, '$_base/a/comfort/override/cancel');
       expect(server.writes.single['override_id'], 'override-id');
       expect(row, findsNothing);
+    });
+
+    testWidgets('the square ends an override from the presets when an outcome '
+        'takes its row', (tester) async {
+      server.state = configured(userOff: false);
+      server.refuse = 409;
+      await mount(tester, square: true);
+      final rail = find.byKey(const ValueKey('thermostat-rail-presets'));
+      await tester.tap(rail);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Eco').last);
+      await settle(tester);
+      // "Changed elsewhere" holds the one row; the override row is gone.
+      expect(statusText(tester), 'Changed elsewhere');
+      expect(
+        find.byKey(const ValueKey('thermostat-square-override')),
+        findsNothing,
+      );
+
+      server.refuse = null;
+      server.writes.clear();
+      server.paths.clear();
+      await tester.tap(rail);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('End override'));
+      await settle(tester);
+      expect(server.posts.single, '$_base/a/comfort/override/cancel');
+      expect(server.writes.single['override_id'], 'override-id');
+    });
+
+    testWidgets('in Auto each thumb keeps to its own range\'s grid', (
+      tester,
+    ) async {
+      server
+        ..state['configuration'] = null
+        ..requestedMode = 'auto'
+        ..coolingSetpoint = 25;
+      final handle = tester.ensureSemantics();
+      await mount(tester);
+      // One arc from 10 °C; cooling's grid starts at 15.5.
+      expect(dial(tester).minValue, 10);
+      expect(dial(tester).stepOrigin, 10);
+      expect(dial(tester).secondStepOrigin, 15.5);
+      tester.semantics.performAction(
+        find.semantics.byLabel('Cooling setpoint'),
+        SemanticsAction.increase,
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      // 25 is off cooling's grid: one step up lands on 25.5, not 26.
+      final cooling = [
+        for (final batch in commands)
+          for (final item in batch)
+            if (item.propertyId == 'virtual-cool') item.value,
+      ];
+      expect(cooling.last, 25.5);
+      handle.dispose();
     });
   });
 }

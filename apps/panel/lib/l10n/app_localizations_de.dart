@@ -5488,4 +5488,10 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get thermostat_override_end => 'Übersteuerung beenden';
+
+  @override
+  String get thermostat_guard_sensor => 'keine Fühlerdaten';
+
+  @override
+  String get thermostat_guard_setup => 'muss eingerichtet werden';
 }

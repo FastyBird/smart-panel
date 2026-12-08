@@ -9663,6 +9663,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'End override'**
   String get thermostat_override_end;
+
+  /// Thermostat details: a member cooling is held because its dew point or surface sensor sends no data
+  ///
+  /// In en, this message translates to:
+  /// **'no sensor data'**
+  String get thermostat_guard_sensor;
+
+  /// Thermostat details: a member cooling is held until its protection is set up in the admin
+  ///
+  /// In en, this message translates to:
+  /// **'needs setup'**
+  String get thermostat_guard_setup;
 }
 
 class _AppLocalizationsDelegate

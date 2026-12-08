@@ -1647,5 +1647,7 @@
   "thermostat_why_setup": "Wymaga konfiguracji w panelu administracyjnym",
   "climate_comfort_badge": "Ustawienie komfortu: {preset}. Zmień",
   "thermostat_details_relay": "Przekaźnik",
-  "thermostat_override_end": "Zakończ nadpisanie"
+  "thermostat_override_end": "Zakończ nadpisanie",
+  "thermostat_guard_sensor": "brak danych z czujnika",
+  "thermostat_guard_setup": "wymaga konfiguracji"
 }

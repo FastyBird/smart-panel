@@ -6171,5 +6171,13 @@
   "thermostat_override_end": "End override",
   "@thermostat_override_end": {
     "description": "Climate view: the button that ends a running thermostat override"
+  },
+  "thermostat_guard_sensor": "no sensor data",
+  "@thermostat_guard_sensor": {
+    "description": "Thermostat details: a member cooling is held because its dew point or surface sensor sends no data"
+  },
+  "thermostat_guard_setup": "needs setup",
+  "@thermostat_guard_setup": {
+    "description": "Thermostat details: a member cooling is held until its protection is set up in the admin"
   }
 }
