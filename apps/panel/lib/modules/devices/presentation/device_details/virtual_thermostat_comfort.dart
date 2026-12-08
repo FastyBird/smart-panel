@@ -221,7 +221,9 @@ class VirtualThermostatComfortController extends ChangeNotifier {
     _ready = false;
     _reading = false;
     _notify();
-    if (!_disabled) unawaited(read());
+    // Disabled, it still reads once: the state shows while no action can
+    // start.
+    if (!_disabled || _snapshot == null) unawaited(read());
   }
 
   /// A sheet or the picker is open: no background read replaces the state

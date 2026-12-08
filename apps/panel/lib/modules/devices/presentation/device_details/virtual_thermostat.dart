@@ -947,6 +947,20 @@ class _VirtualThermostatDeviceDetailState
             sizeClass: sizeClass,
           );
 
+    final presetsButton = configured
+        ? ThermostatRailButton(
+            key: const ValueKey('thermostat-rail-presets'),
+            icon: MdiIcons.starOutline,
+            tone: comfort!.selectedPreset == null
+                ? ThermostatRailTone.plain
+                : ThermostatRailTone.selected,
+            semanticLabel: l.thermostat_rail_presets(
+              VirtualThermostatWords.preset(l, comfort.selectedPreset),
+            ),
+            onTap: comfortEnabled ? () => _choosePreset(l) : null,
+          )
+        : null;
+
     return ThermostatLayout(
       sizeClass: sizeClass,
       square: square,
@@ -967,6 +981,9 @@ class _VirtualThermostatDeviceDetailState
                 semanticLabel: l.thermostat_turn_on,
                 onTap: modesEnabled ? () => _turnOn(l) : null,
               ),
+              // The latch note takes the one row: an override that still
+              // runs is ended from the presets.
+              if (running != null) ?presetsButton,
             ]
           : [
               if (modes.isNotEmpty)
@@ -981,18 +998,7 @@ class _VirtualThermostatDeviceDetailState
                   ),
                   onTap: modesEnabled ? () => _chooseMode(l, modes) : null,
                 ),
-              if (configured)
-                ThermostatRailButton(
-                  key: const ValueKey('thermostat-rail-presets'),
-                  icon: MdiIcons.starOutline,
-                  tone: comfort!.selectedPreset == null
-                      ? ThermostatRailTone.plain
-                      : ThermostatRailTone.selected,
-                  semanticLabel: l.thermostat_rail_presets(
-                    VirtualThermostatWords.preset(l, comfort.selectedPreset),
-                  ),
-                  onTap: comfortEnabled ? () => _choosePreset(l) : null,
-                ),
+              ?presetsButton,
               if (running != null)
                 ThermostatRailButton(
                   key: const ValueKey('thermostat-rail-override'),
@@ -1499,10 +1505,16 @@ class _View {
     );
   }
 
-  /// 'heating', 'cooling', 'idle', 'off', or null when not known.
+  /// 'heating', 'cooling', 'idle', 'off', or null when not known. A relay
+  /// reported on wins over a requested OFF: until it is seen off (the OFF
+  /// on its way, or failed), the output still runs.
   String? get activity {
     final mode = config == null ? null : _state._requestedMode;
-    if (mode == 'off') return 'off';
+    if (mode == 'off') {
+      if (_running('heating').$1 > 0) return 'heating';
+      if (_running('cooling').$1 > 0) return 'cooling';
+      return 'off';
+    }
     if (!current || !readinessCurrent) return null;
     if (_running('heating').$1 > 0) return 'heating';
     if (_running('cooling').$1 > 0) return 'cooling';
@@ -1517,11 +1529,13 @@ class _View {
 
   /// Off, Heating, Cooling, Idle or No data.
   String doing(AppLocalizations l) => switch (activity) {
-    _ when _state._requestedMode == 'off' => l.thermostat_mode_off,
+    'off' => l.thermostat_mode_off,
+    // A relay still on under a requested OFF says so.
+    'heating' when _state._requestedMode == 'off' => l.thermostat_state_heating,
+    'cooling' when _state._requestedMode == 'off' => l.thermostat_state_cooling,
     // A held output: the controller is paused, whatever its relays report.
     _ when readinessCurrent && readiness != 'ready' =>
       VirtualThermostatWords.readiness(l, readiness),
-    'off' => l.thermostat_mode_off,
     'heating' => l.thermostat_state_heating,
     'cooling' => l.thermostat_state_cooling,
     'idle' => l.thermostat_activity_idle,
@@ -1534,7 +1548,13 @@ class _View {
     final state = _state;
     final mode = state._requestedMode;
     final comfort = state._comfort;
+    final activity = this.activity;
     if (mode == 'off') {
+      // Turned off, but a relay is still reported on.
+      if (activity == 'heating' || activity == 'cooling') {
+        final (on, total) = _running(activity!);
+        return l.thermostat_members_on(doing(l), on, total);
+      }
       return comfort != null && comfort.configured && comfort.userOff
           ? l.thermostat_presets_paused
           : l.thermostat_mode_off;
@@ -1547,7 +1567,6 @@ class _View {
               VirtualThermostatWords.reason(l, reasons.first),
             );
     }
-    final activity = this.activity;
     if (activity == 'heating' || activity == 'cooling') {
       final (on, total) = _running(activity!);
       return l.thermostat_members_on(doing(l), on, total);

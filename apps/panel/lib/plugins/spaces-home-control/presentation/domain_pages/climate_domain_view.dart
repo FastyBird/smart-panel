@@ -106,6 +106,7 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_layout.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/water_heater.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/air_conditioner.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/air_dehumidifier.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/air_humidifier.dart';
@@ -839,13 +840,34 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
       }
       return;
     }
+    // A locked thermostat refuses comfort choices: they wait until it is
+    // unlocked, and the hero says why.
+    final locked = _isLocked(view);
     if (comfort == null) {
       _comfort = VirtualThermostatComfortController(deviceId: id)
+        ..disabled = locked
         ..addListener(_onComfortChanged);
     } else {
-      comfort.deviceId = id;
+      comfort
+        ..deviceId = id
+        ..disabled = locked;
     }
   }
+
+  /// The hero's virtual thermostat is locked: its comfort choices wait.
+  bool get _comfortLocked {
+    final comfort = _comfort;
+    if (comfort == null || !comfort.configured) return false;
+    final view = _devicesService?.getDevice(comfort.deviceId);
+
+    return _isLocked(view);
+  }
+
+  /// [view]'s thermostat lock is on; a thermostat without one is never
+  /// locked.
+  static bool _isLocked(DeviceView? view) =>
+      view is ThermostatDeviceView &&
+      (view.channels.whereType<ThermostatChannelView>().firstOrNull?.isLocked ?? false);
 
   void _onComfortChanged() {
     if (mounted) setState(() {});
@@ -2193,6 +2215,16 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
             ? AppOutcome.conflict
             : AppOutcome.failed,
       ),
+      // Locked, the comfort choices wait. With the comfort rows a plain
+      // line gives way to the numeral, so the line opens the thermostat
+      // (whose header unlocks it) and is kept; Compact landscape has no rows
+      // and no room for a tappable line, and keeps it plain.
+      _ when _comfortLocked => HeroFeedback(
+        key: const ValueKey('climate-comfort-locked'),
+        text: localizations.thermostat_lock_locked,
+        icon: MdiIcons.lock,
+        onTap: _compactLandscape ? null : () => _openClimateDeviceDetail(primary),
+      ),
       // Compact landscape has no room for the override row: the running
       // override takes the feedback line, and the header's preset chooser
       // ends it. A tappable line would take a touch target's height and push
@@ -2329,10 +2361,11 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     return comfort != null &&
         comfort.configured &&
         comfort.runningOverride != null &&
-        _screenService.isCompact &&
-        _screenService.isLandscape &&
-        !_screenService.isSquare;
+        _compactLandscape;
   }
+
+  bool get _compactLandscape =>
+      _screenService.isCompact && _screenService.isLandscape && !_screenService.isSquare;
 
   /// The comfort presets and, while one runs, the override with Cancel.
   List<Widget> _comfortRows(

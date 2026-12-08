@@ -16,6 +16,7 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_member.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_words.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
+import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -2000,6 +2001,40 @@ void main() {
       await f.dispose(tester);
     },
   );
+  testWidgets('a relay still on under a requested OFF reads as heating', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final f = MemberDetailFixture();
+    f.requestedMode = 'off';
+    f.observation = activityObservation(now, 'on');
+    await f.mount(tester);
+    // The OFF is asked for, but the relay is still reported on.
+    await expectDetail(tester, 'Doing', 'Heating');
+    await expectDetail(tester, 'Mode', 'Off');
+    expect(
+      find.descendant(
+        of: find.byType(PageHeader),
+        matching: find.text('Heating'),
+      ),
+      findsOneWidget,
+    );
+    await closeDetails(tester);
+    expect(statusText(tester), 'Heating · 1 of 1 on');
+
+    // Seen off, it reads Off.
+    f.observation = activityObservation(now, 'off');
+    f.revision++;
+    f.socket.hint(f.revision);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    await expectDetail(tester, 'Doing', 'Off');
+    await closeDetails(tester);
+    expect(statusText(tester), 'Off');
+    await f.dispose(tester);
+  });
+
   for (final (reasons, shows, hides) in [
     (
       ['cooling_remote_profile_installation_unqualified'],
@@ -2314,6 +2349,9 @@ class MemberDetailFixture {
   List<Map<String, dynamic>> sources = [], inputs = [], extraBranches = [];
   String? displayFloorClaim;
   String role = 'heating';
+
+  /// The mode the runtime reports; the role's own mode when null.
+  String? requestedMode;
   Map<String, dynamic>? cooling;
   Locale? locale;
   Map<String, dynamic>? sample;
@@ -2385,7 +2423,8 @@ class MemberDetailFixture {
                         : runtimeConfigurationRevision ??
                               configurationRevision ??
                               revision,
-                  'requested_mode': role == 'cooling' ? 'cool' : 'heat',
+                  'requested_mode':
+                      requestedMode ?? (role == 'cooling' ? 'cool' : 'heat'),
                   'readiness': cooling != null ? 'unavailable' : 'ready',
                   'reasons': <String>[],
                   if (!omitInputs)

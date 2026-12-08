@@ -11,6 +11,7 @@ import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_switch.dart';
+import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
@@ -28,11 +29,15 @@ import 'package:fastybird_smart_panel/modules/devices/types/control_ui_state.dar
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/intent_overlay_service.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/fan.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/fan.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/locked.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/on.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
@@ -1018,6 +1023,86 @@ void main() {
       await tester.pumpAndSettle();
       expect(posts.single, '$base/comfort/selection');
       expect(writes.single['preset'], isNull);
+      await unmount(tester);
+    });
+
+    /// The thermostat's lock is on.
+    void lockThermostat() {
+      when(() => devices.getDevice(_thermostat)).thenReturn(
+        ThermostatDeviceView(
+          id: _thermostat,
+          type: 'virtual',
+          name: 'Thermostat',
+          channels: [
+            ThermostatChannelView(
+              id: 'thermostat',
+              type: 'virtual',
+              device: _thermostat,
+              properties: [
+                LockedChannelPropertyView(
+                  id: 'locked',
+                  type: 'virtual',
+                  channel: 'thermostat',
+                  valueState: PropertyValueState(value: BooleanValueType(true)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    testWidgets('a locked thermostat says so and takes no comfort choice', (
+      tester,
+    ) async {
+      lockThermostat();
+      // M+ less the 56 px dock.
+      await mountAt(tester, const Size(640, 400), const Size(584, 400));
+      expect(tester.takeException(), isNull);
+      // The presets still show, with the lock in the feedback line; it
+      // opens the thermostat, where it is unlocked.
+      final presets = find.byKey(const ValueKey('climate-comfort-presets'));
+      expect(presets, findsOneWidget);
+      final line = find.byKey(const ValueKey('climate-comfort-locked'));
+      expect(line, findsOneWidget);
+      expect(tester.widget<HeroFeedback>(line).text, 'Locked');
+      expect(tester.widget<HeroFeedback>(line).onTap, isNotNull);
+      expect(
+        tester.widget<ThermostatPresetRow>(presets).state,
+        ControlState.disabled,
+      );
+      await tester.tap(
+        find.descendant(of: presets, matching: find.text('Manual')),
+      );
+      final override = find.byKey(const ValueKey('climate-comfort-override'));
+      await tester.tap(
+        find.descendant(of: override, matching: find.text('Cancel')),
+        warnIfMissed: false,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(posts, isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('Compact landscape keeps the lock as a plain line', (
+      tester,
+    ) async {
+      lockThermostat();
+      // A Compact landscape canvas less the 44 px dock.
+      await mountAt(tester, const Size(400, 240), const Size(356, 240));
+      expect(tester.takeException(), isNull);
+      final line = find.byKey(const ValueKey('climate-comfort-locked'));
+      expect(line, findsOneWidget);
+      expect(tester.widget<HeroFeedback>(line).onTap, isNull);
+      // A tappable line would push the target buttons out of the card.
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('climate-hero')),
+          matching: find.byType(SingleChildScrollView),
+        ),
+        findsNothing,
+      );
       await unmount(tester);
     });
 

@@ -957,6 +957,27 @@ void main() {
       expect(server.writes.single['override_id'], 'override-id');
     });
 
+    testWidgets('a square turned off still ends a running override', (
+      tester,
+    ) async {
+      // The user OFF holds, and an override still runs: the rail keeps the
+      // presets beside Turn on.
+      server
+        ..state = configured()
+        ..requestedMode = 'off';
+      await mount(tester, square: true);
+      expect(
+        find.byKey(const ValueKey('thermostat-rail-turn-on')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('thermostat-rail-presets')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('End override'));
+      await settle(tester);
+      expect(server.posts.single, '$_base/a/comfort/override/cancel');
+      expect(server.writes.single['override_id'], 'override-id');
+    });
+
     testWidgets('in Auto each thumb keeps to its own range\'s grid', (
       tester,
     ) async {
