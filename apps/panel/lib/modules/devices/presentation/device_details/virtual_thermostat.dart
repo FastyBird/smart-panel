@@ -548,6 +548,12 @@ class _VirtualThermostatDeviceDetailState
       });
       return;
     }
+    // Until the comfort state is read, a preset or an override may hold the
+    // target: a manual write would change nothing the user sees.
+    if (comfort != null && !comfort.canAct) {
+      setState(() => _dialReset++);
+      return;
+    }
     final command = _command('${branch}_setpoint', value);
     setState(() {
       if (branch == 'heating') {
@@ -905,6 +911,20 @@ class _VirtualThermostatDeviceDetailState
 
     final latched = configured && comfort!.userOff;
 
+    // The square drops the controls: its one row carries the running
+    // override and its Cancel (the rail button changes the duration).
+    final squareOverride = running == null
+        ? null
+        : ThermostatNote(
+            key: const ValueKey('thermostat-square-override'),
+            text: _overrideText(l, ScreenSizeClass.compact, running),
+            actionLabel: l.button_cancel,
+            onAction: comfortEnabled
+                ? () => unawaited(comfort!.cancelOverride())
+                : null,
+            sizeClass: sizeClass,
+          );
+
     return ThermostatLayout(
       sizeClass: sizeClass,
       square: square,
@@ -912,7 +932,9 @@ class _VirtualThermostatDeviceDetailState
       controls: controls,
       // One row: a command on its way or its failure wins over a note; a note
       // (with its action) wins over the status line.
-      status: _outcomeFirst ? status : note ?? status,
+      status: _outcomeFirst
+          ? status
+          : note ?? (square ? squareOverride : null) ?? status,
       dial: (size) => _buildDial(l, size, sizeClass, view, canControl),
       rail: latched && requestedMode == 'off'
           ? [
@@ -1078,12 +1100,10 @@ class _VirtualThermostatDeviceDetailState
         : 'heating';
     final viaComfort = comfort != null && comfort.configured && comfort.holds;
 
-    // The bounds a target may take: the comfort range when comfort is set
-    // up (an override must stay inside it), else the property's own.
+    // The bounds a target may take: the comfort range when the edit becomes
+    // an override (it must stay inside it), else the property's own.
     (double, double, double) bounds(String branch) {
-      final range = comfort != null && comfort.configured
-          ? comfort.range(branch)
-          : null;
+      final range = viaComfort ? comfort.range(branch) : null;
       final property = _propertyRange('${branch}_setpoint');
       final step = property?.$3 ?? 0.5;
       if (range != null) return (range.$1, range.$2, step > 0 ? step : 0.5);
@@ -1129,11 +1149,14 @@ class _VirtualThermostatDeviceDetailState
         : branch == 'cooling'
         ? DialAccentColor.info
         : DialAccentColor.warning;
-    // Writes go to the manual setpoint, or through the override picker.
-    final writable = viaComfort
-        ? comfort.canAct
-        : _settingProperty('${branch}_setpoint') != null &&
-              (!two || _settingProperty('cooling_setpoint') != null);
+    // Writes go to the manual setpoint, or through the override picker. Both
+    // wait for the comfort state: before it is read, a preset or an override
+    // holding the target is not known.
+    final writable =
+        (comfort == null || comfort.canAct) &&
+        (viaComfort ||
+            _settingProperty('${branch}_setpoint') != null &&
+                (!two || _settingProperty('cooling_setpoint') != null));
 
     return KeyedSubtree(
       key: ValueKey((

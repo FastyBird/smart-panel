@@ -5424,4 +5424,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get thermostat_details_relay => 'Relay';
+
+  @override
+  String get thermostat_override_end => 'End override';
 }

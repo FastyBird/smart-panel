@@ -9657,6 +9657,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Relay'**
   String get thermostat_details_relay;
+
+  /// Climate view: the button that ends a running thermostat override
+  ///
+  /// In en, this message translates to:
+  /// **'End override'**
+  String get thermostat_override_end;
 }
 
 class _AppLocalizationsDelegate

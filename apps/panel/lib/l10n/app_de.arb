@@ -1646,5 +1646,6 @@
   "thermostat_why_starting": "Wartet auf den Systemstart",
   "thermostat_why_setup": "Muss im Admin eingerichtet werden",
   "climate_comfort_badge": "Komfortvoreinstellung: {preset}. Ändern",
-  "thermostat_details_relay": "Relais"
+  "thermostat_details_relay": "Relais",
+  "thermostat_override_end": "Übersteuerung beenden"
 }

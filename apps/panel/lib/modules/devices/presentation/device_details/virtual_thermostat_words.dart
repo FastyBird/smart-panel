@@ -45,9 +45,17 @@ class VirtualThermostatWords {
     if (code.contains('window') || code.contains('contact')) {
       return l.thermostat_why_window;
     }
-    if (code.startsWith('cooling_') || code.contains('dew')) {
-      return l.thermostat_why_dew;
+    // The cooling family mixes the dew point guard itself with its sensors
+    // and its setup: each code reads as what it is.
+    final cooling = _coolingWhy[code];
+    if (cooling != null) {
+      return switch (cooling) {
+        _Why.dew => l.thermostat_why_dew,
+        _Why.sensor => l.thermostat_why_sensor,
+        _Why.setup => l.thermostat_why_setup,
+      };
     }
+    if (code.contains('dew')) return l.thermostat_why_dew;
     if (code.contains('floor_overheat') ||
         code.contains('floor_latched') ||
         code.contains('floor_release') ||
@@ -80,6 +88,27 @@ class VirtualThermostatWords {
 
     return spelled(code);
   }
+
+  /// The backend's cooling protection reasons by what they mean to a user.
+  static const _coolingWhy = {
+    // The guard holds cooling: the surface is near the dew point, or it
+    // waits after a trip before it lets cooling run again.
+    'cooling_surface_cutoff': _Why.dew,
+    'cooling_pending_release': _Why.dew,
+    // The dew point or surface readings are missing, poor or too old.
+    'cooling_evidence_unavailable': _Why.sensor,
+    'cooling_lineage_quality_or_age': _Why.sensor,
+    'cooling_fresh_report_required': _Why.sensor,
+    // The protection is not set up, or not qualified for this installation.
+    'cooling_threshold_domain': _Why.setup,
+    'cooling_recovery_outside_surface_domain': _Why.setup,
+    'cooling_dew_point_missing_or_changed': _Why.setup,
+    'cooling_local_surface_missing_or_changed': _Why.setup,
+    'cooling_mandatory_dependencies_missing': _Why.setup,
+    'cooling_safety_extension_unavailable': _Why.setup,
+    'cooling_remote_profile_installation_unqualified': _Why.setup,
+    'cooling_artifact_or_protection_mismatch': _Why.setup,
+  };
 
   /// A code as words: "member_branch_blocked" reads "Member branch blocked".
   static String spelled(String code) {
@@ -131,3 +160,5 @@ class VirtualThermostatWords {
         _ => spelled(state),
       };
 }
+
+enum _Why { dew, sensor, setup }

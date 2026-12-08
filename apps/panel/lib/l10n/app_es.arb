@@ -1646,5 +1646,6 @@
   "thermostat_why_starting": "Esperando a que arranque el sistema",
   "thermostat_why_setup": "Necesita configurarse en el administrador",
   "climate_comfort_badge": "Ajuste de confort: {preset}. Cambiar",
-  "thermostat_details_relay": "Relé"
+  "thermostat_details_relay": "Relé",
+  "thermostat_override_end": "Terminar anulación"
 }

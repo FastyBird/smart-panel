@@ -5485,4 +5485,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get thermostat_details_relay => 'Relais';
+
+  @override
+  String get thermostat_override_end => 'Übersteuerung beenden';
 }

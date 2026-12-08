@@ -1,12 +1,19 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_permission_type.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_comfort.dart';
+import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/temperature.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -14,6 +21,8 @@ import 'package:mocktail/mocktail.dart';
 import 'virtual_thermostat_details.dart';
 
 class ComfortSocket extends Mock implements SocketService {}
+
+class MockDevicesService extends Mock implements DevicesService {}
 
 const _base = '/plugins/devices-virtual/producers/thermostats';
 
@@ -134,6 +143,9 @@ class ComfortServer {
 
   String requestedMode = 'heat';
 
+  /// The thermostat maps its manual heating setpoint to a property.
+  bool manualSetpoint = false;
+
   Map get configuration => state['configuration'] as Map;
 
   void apply(String path, Map<String, dynamic> body) {
@@ -176,7 +188,10 @@ class ComfortServer {
           'locked': false,
           'requested_mode': requestedMode,
           'policy': {'heatingSetpoint': 21, 'coolingSetpoint': null},
-          'settings': [],
+          'settings': [
+            if (manualSetpoint)
+              {'setting': 'heating_setpoint', 'property': 'virtual-target'},
+          ],
           'actuators': [],
           'sources': [],
         };
@@ -745,5 +760,156 @@ void main() {
         );
       });
     }
+  });
+
+  group('the dial and the comfort state', () {
+    late List<List<PropertyCommandItem>> commands;
+
+    setUp(() {
+      server.manualSetpoint = true;
+      commands = [];
+      final devices = MockDevicesService();
+      when(
+        () => devices.setMultiplePropertyValues(
+          properties: any(named: 'properties'),
+          context: any(named: 'context'),
+          requireAtomicBatch: any(named: 'requireAtomicBatch'),
+        ),
+      ).thenAnswer((invocation) async {
+        commands.add(
+          invocation.namedArguments[#properties] as List<PropertyCommandItem>,
+        );
+        return true;
+      });
+      locator.registerSingleton<DevicesService>(devices);
+    });
+    tearDown(() => locator.unregister<DevicesService>());
+
+    /// The thermostat with its manual setpoint on a 10–28 °C property.
+    Future<void> mount(WidgetTester tester, {bool square = false}) async {
+      if (square) {
+        await squareScreen(tester);
+      } else {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+      }
+      await tester.pumpWidget(
+        thermostatApp(
+          VirtualThermostatDeviceDetail(
+            device: ThermostatDeviceView(
+              id: 'a',
+              type: 'virtual',
+              name: 'Room',
+              channels: [
+                ThermostatChannelView(
+                  id: 'settings',
+                  type: 'virtual',
+                  device: 'a',
+                  properties: [
+                    TemperatureChannelPropertyView(
+                      id: 'virtual-target',
+                      type: 'virtual',
+                      channel: 'settings',
+                      permission: const [DevicesModulePermissionType.rw],
+                      format: NumberListFormatType([10, 28]),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      await settle(tester);
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+    }
+
+    CircularControlDial dial(WidgetTester tester) =>
+        tester.widget(find.byKey(const ValueKey('thermostat-dial')));
+
+    testWidgets('the dial waits for the comfort state before it writes', (
+      tester,
+    ) async {
+      // Eco holds the target, but the comfort read fails: whether a preset
+      // holds is not known, so a manual write could change nothing.
+      server.state = configured(
+        userOff: false,
+        override: false,
+        selected: 'eco',
+      );
+      server.intercept = (options, handler) {
+        if (!options.path.endsWith('/comfort')) return false;
+        handler.reject(
+          DioException(
+            requestOptions: options,
+            type: DioExceptionType.connectionError,
+          ),
+        );
+        return true;
+      };
+      await mount(tester);
+      expect(dial(tester).enabled, isFalse);
+      await tester.tap(plus);
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      expect(commands, isEmpty);
+      expect(server.writes, isEmpty);
+
+      // The comfort state arrives: Eco holds, so an edit asks how long.
+      // The poll reads it again within five seconds.
+      server.intercept = null;
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+      expect(dial(tester).enabled, isTrue);
+      await raise(tester);
+      expect(
+        find.byKey(const ValueKey('thermostat-keep-picker')),
+        findsOneWidget,
+      );
+      expect(commands, isEmpty);
+    });
+
+    testWidgets('Manual edits the setpoint within the property bounds', (
+      tester,
+    ) async {
+      server.state = configured(userOff: false, override: false);
+      await mount(tester);
+      // The comfort range is 0–30 °C; the setpoint property takes 10–28.
+      expect(dial(tester).minValue, 10);
+      expect(dial(tester).maxValue, 28);
+      await raise(tester);
+      expect(commands.single.single.propertyId, 'virtual-target');
+      expect(commands.single.single.value, 21.5);
+    });
+
+    testWidgets('an override takes the comfort range', (tester) async {
+      server.state = configured(
+        userOff: false,
+        override: false,
+        selected: 'eco',
+      );
+      await mount(tester);
+      expect(dial(tester).minValue, 0);
+      expect(dial(tester).maxValue, 30);
+    });
+
+    testWidgets('the square ends a running override from its row', (
+      tester,
+    ) async {
+      server.state = configured(userOff: false);
+      await mount(tester, square: true);
+      final row = find.byKey(const ValueKey('thermostat-square-override'));
+      expect(row, findsOneWidget);
+      expect(
+        find.descendant(of: row, matching: find.textContaining('17.0 °C')),
+        findsOneWidget,
+      );
+      await tester.tap(find.descendant(of: row, matching: find.text('Cancel')));
+      await settle(tester);
+      expect(server.posts.single, '$_base/a/comfort/override/cancel');
+      expect(server.writes.single['override_id'], 'override-id');
+      expect(row, findsNothing);
+    });
   });
 }

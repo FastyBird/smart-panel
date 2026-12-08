@@ -5476,4 +5476,7 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get thermostat_details_relay => 'Relé';
+
+  @override
+  String get thermostat_override_end => 'Ukončiť dočasnú zmenu';
 }

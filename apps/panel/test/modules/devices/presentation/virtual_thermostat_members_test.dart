@@ -141,6 +141,38 @@ Map<String, dynamic> coolingObservation(
 void main() {
   setUpAll(registerThermostatTestServices);
 
+  test('a cooling hold reads as the guard, a sensor or setup', () {
+    final l = lookupAppLocalizations(const Locale('en'));
+    String why(String code) => VirtualThermostatWords.reason(l, code);
+    // The guard itself holds cooling.
+    for (final code in ['cooling_surface_cutoff', 'cooling_pending_release']) {
+      expect(why(code), 'Dew point guard', reason: code);
+    }
+    // Its readings are missing, poor or old.
+    for (final code in [
+      'cooling_evidence_unavailable',
+      'cooling_lineage_quality_or_age',
+      'cooling_fresh_report_required',
+    ]) {
+      expect(why(code), 'A sensor sends no data', reason: code);
+    }
+    // It is not set up or not qualified for this installation.
+    for (final code in [
+      'cooling_threshold_domain',
+      'cooling_recovery_outside_surface_domain',
+      'cooling_dew_point_missing_or_changed',
+      'cooling_local_surface_missing_or_changed',
+      'cooling_mandatory_dependencies_missing',
+      'cooling_safety_extension_unavailable',
+      'cooling_remote_profile_installation_unqualified',
+      'cooling_artifact_or_protection_mismatch',
+    ]) {
+      expect(why(code), 'Needs setup in the admin', reason: code);
+    }
+    // Any other cooling code is spelled out, never called the guard.
+    expect(why('cooling_interlock'), 'Cooling interlock');
+  });
+
   coolingReleasedBranchRegressions();
   coolingHttpAdmissionRegressions();
   deadlineFenceTests();
@@ -2451,6 +2483,16 @@ class MemberDetailFixture {
 
   Future<void> acceptBeforeFrame(WidgetTester tester) async {
     await tester.runAsync(() => refreshNow(tester));
+  }
+
+  /// A read refused for a revision mismatch inside [acceptBeforeFrame]
+  /// schedules its one prompt retry on a real 100 ms timer. Lets it run and
+  /// answer, so it cannot overtake the next read and leave it stale.
+  Future<void> letResyncLand(WidgetTester tester) async {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pump();
   }
 
   Future<void> dispose(WidgetTester tester) async {
@@ -5740,7 +5782,7 @@ void coolingHttpAdmissionRegressions() {
       f.runtimeConfigurationRevision = 2;
       f.cooling = {...good, 'surface': null};
       await f.acceptBeforeFrame(tester);
-      await tester.pump();
+      await f.letResyncLand(tester);
       expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       f.runtimeConfigurationRevision = null;
       f.cooling = good;

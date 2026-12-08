@@ -5519,4 +5519,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get thermostat_details_relay => 'Przekaźnik';
+
+  @override
+  String get thermostat_override_end => 'Zakończ nadpisanie';
 }

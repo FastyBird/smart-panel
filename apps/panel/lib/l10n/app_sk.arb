@@ -1646,5 +1646,6 @@
   "thermostat_why_starting": "Čaká sa na spustenie systému",
   "thermostat_why_setup": "Treba nastaviť v administrácii",
   "climate_comfort_badge": "Predvoľba komfortu: {preset}. Zmeniť",
-  "thermostat_details_relay": "Relé"
+  "thermostat_details_relay": "Relé",
+  "thermostat_override_end": "Ukončiť dočasnú zmenu"
 }

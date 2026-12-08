@@ -1646,5 +1646,6 @@
   "thermostat_why_starting": "Oczekiwanie na uruchomienie systemu",
   "thermostat_why_setup": "Wymaga konfiguracji w panelu administracyjnym",
   "climate_comfort_badge": "Ustawienie komfortu: {preset}. Zmień",
-  "thermostat_details_relay": "Przekaźnik"
+  "thermostat_details_relay": "Przekaźnik",
+  "thermostat_override_end": "Zakończ nadpisanie"
 }

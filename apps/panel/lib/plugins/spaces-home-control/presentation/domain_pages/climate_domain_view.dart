@@ -404,8 +404,8 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   /// Single derived state for the page; rebuilt in [_buildState] on data/intent changes.
   ClimateRoomState _state = const ClimateRoomState(roomName: '');
 
-  /// The comfort state of the room's virtual thermostat (the first one in
-  /// the room), shared with its device detail. Null when there is none.
+  /// The comfort state of the hero's thermostat when it is virtual (see
+  /// [_syncComfortSource]). Null when it is not.
   VirtualThermostatComfortController? _comfort;
   /// True until [_fetchClimateData] has run (and [_buildState] applied).
   bool _isLoading = true;
@@ -545,6 +545,9 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         ]);
       }
 
+      // Left while the fetch was out: nothing to build, and no comfort
+      // state to start after dispose.
+      if (!mounted) return;
       _buildState();
       if (mounted) {
         setState(() {
@@ -817,17 +820,16 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     _syncComfortSource(climateDevices);
   }
 
-  /// Follows the room's first virtual thermostat: its comfort presets and
-  /// running override sit in the hero (spec §6).
+  /// Follows the hero's own thermostat when it is virtual: its comfort
+  /// presets and running override sit in the hero (spec §6). The hero's
+  /// thermostat is the primary one, or the room's only one; any other
+  /// device's comfort stays on its own screen.
   void _syncComfortSource(List<ClimateDevice> climateDevices) {
-    String? id;
-    for (final device in climateDevices) {
-      final view = _devicesService?.getDevice(device.id);
-      if (view is ThermostatDeviceView && view.type == 'virtual') {
-        id = view.id;
-        break;
-      }
-    }
+    if (!mounted) return;
+    final primary = climateDevices.where((d) => d.isPrimary).firstOrNull ??
+        (climateDevices.length == 1 ? climateDevices.single : null);
+    final view = primary == null ? null : _devicesService?.getDevice(primary.id);
+    final id = view is ThermostatDeviceView && view.type == 'virtual' ? view.id : null;
     final comfort = _comfort;
     if (id == null) {
       if (comfort != null) {
@@ -1601,6 +1603,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
 
   /// Called by +/- buttons: immediate optimistic UI + immediate API call.
   void _setTargetTemp(double temp) {
+    _comfort?.clearError();
     final climateState = _spacesService?.getClimateState(_roomId);
     final (minSetpoint, maxSetpoint) = _getSetpointRange(climateState);
     final clampedTemp = temp.clamp(minSetpoint, maxSetpoint);
@@ -1631,6 +1634,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   /// Called by the slider during drag: immediate optimistic UI + debounced API call.
   void _onSetpointSliderChanged(double temp) {
     _isDragging = true;
+    _comfort?.clearError();
 
     final climateState = _spacesService?.getClimateState(_roomId);
     final (minSetpoint, maxSetpoint) = _getSetpointRange(climateState);
@@ -1994,10 +1998,17 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     final single = loaded && _state.climateDevices.length == 1
         ? _state.climateDevices.single
         : null;
+    // On Compact portrait the comfort badge takes the hero badge's place,
+    // so the thermostat opens from the header there too.
+    final comfort = loaded ? _comfort : null;
+    final hasComfort = comfort != null && comfort.configured;
     final showDeviceButton =
         single != null &&
         _screenService.isCompact &&
-        (_screenService.isLandscape || _screenService.isSquare);
+        (_screenService.isLandscape || _screenService.isSquare || hasComfort);
+    // Compact landscape drops the hero badge: the presets open from here.
+    final showComfortButton =
+        hasComfort && _screenService.isCompact && _screenService.isLandscape && !_screenService.isSquare;
 
     final actions = <Widget>[
       if (showSensorsButton)
@@ -2013,6 +2024,15 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
           icon: MdiIcons.devices,
           semanticLabel: localizations.climate_role_auxiliary,
           onTap: _showAuxiliaryDevicesSheet,
+        ),
+      if (showComfortButton)
+        HeaderIconButton(
+          key: const ValueKey('climate-comfort-button'),
+          icon: MdiIcons.starOutline,
+          semanticLabel: localizations.climate_comfort_badge(
+            VirtualThermostatWords.preset(localizations, comfort.selectedPreset),
+          ),
+          onTap: comfort.canAct ? () => _chooseComfortPreset(localizations, comfort) : null,
         ),
       if (showDeviceButton)
         HeaderIconButton(
@@ -2161,6 +2181,27 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         text: localizations.outcome_setting,
         icon: MdiIcons.refresh,
       ),
+      // A comfort choice on its way, or why it was not taken; the error
+      // stays until the next choice or target change.
+      _ when _comfort?.pending ?? false => HeroFeedback(
+        text: localizations.outcome_setting,
+        icon: MdiIcons.refresh,
+      ),
+      _ when _comfort?.error != null => OutcomeIndicator(
+        key: const ValueKey('climate-comfort-outcome'),
+        outcome: _comfort!.error == VirtualThermostatComfortError.conflict
+            ? AppOutcome.conflict
+            : AppOutcome.failed,
+      ),
+      // Compact landscape has no room for the override row: the running
+      // override takes the feedback line, and the header's preset chooser
+      // ends it. A tappable line would take a touch target's height and push
+      // the target buttons out of the card.
+      _ when _overrideInFeedback => HeroFeedback(
+        key: const ValueKey('climate-comfort-override-line'),
+        text: _comfortOverrideText(localizations, _comfort!.runningOverride!, short: true),
+        icon: MdiIcons.clockOutline,
+      ),
       _ => HeroFeedback(text: nowLine),
     };
 
@@ -2177,8 +2218,11 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     final comfort = _comfort;
     final hasComfort = comfort != null && comfort.configured;
     final compact = _screenService.sizeClass == ScreenSizeClass.compact;
-    final comfortRows = hasComfort && !compact
-        ? _comfortRows(localizations, comfort)
+    // Compact portrait keeps the running override row and its Cancel, and the
+    // presets move behind the badge; Compact landscape has the override in
+    // the feedback line and the presets behind the header button.
+    final comfortRows = hasComfort && !_overrideInFeedback
+        ? _comfortRows(localizations, comfort, presets: !compact)
         : const <Widget>[];
     final rowHeight = ThermostatMetrics.rowFor(_screenService.sizeClass);
 
@@ -2277,48 +2321,63 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     );
   }
 
+  /// Compact landscape with a running override: the hero has no room for
+  /// its row, so the feedback line carries it.
+  bool get _overrideInFeedback {
+    final comfort = _comfort;
+
+    return comfort != null &&
+        comfort.configured &&
+        comfort.runningOverride != null &&
+        _screenService.isCompact &&
+        _screenService.isLandscape &&
+        !_screenService.isSquare;
+  }
+
   /// The comfort presets and, while one runs, the override with Cancel.
   List<Widget> _comfortRows(
     AppLocalizations localizations,
-    VirtualThermostatComfortController comfort,
-  ) {
+    VirtualThermostatComfortController comfort, {
+    bool presets = true,
+  }) {
     final sizeClass = _screenService.sizeClass;
     final enabled = comfort.canAct;
     final running = comfort.runningOverride;
 
     return [
-      ThermostatPresetRow(
-        key: const ValueKey('climate-comfort-presets'),
-        presets: [
-          for (final preset in comfort.presets)
+      if (presets)
+        ThermostatPresetRow(
+          key: const ValueKey('climate-comfort-presets'),
+          presets: [
+            for (final preset in comfort.presets)
+              ThermostatPresetData(
+                value: preset['preset'] as String,
+                label: VirtualThermostatWords.preset(
+                  localizations,
+                  preset['preset'] as String,
+                ),
+                temperature: _comfortTemperature(
+                  comfort.presetSetpoints(preset['preset'] as String),
+                ),
+              ),
             ThermostatPresetData(
-              value: preset['preset'] as String,
-              label: VirtualThermostatWords.preset(
-                localizations,
-                preset['preset'] as String,
-              ),
-              temperature: _comfortTemperature(
-                comfort.presetSetpoints(preset['preset'] as String),
-              ),
+              value: 'manual',
+              label: localizations.thermostat_mode_manual,
             ),
-          ThermostatPresetData(
-            value: 'manual',
-            label: localizations.thermostat_mode_manual,
-          ),
-        ],
-        selected: comfort.selectedPreset ?? 'manual',
-        onChanged: (value) {
-          final preset = value == 'manual' ? null : value;
-          if (!enabled || preset == comfort.selectedPreset) return;
-          unawaited(comfort.select(preset));
-        },
-        state: enabled ? ControlState.idle : ControlState.disabled,
-        sizeClass: sizeClass,
-      ),
+          ],
+          selected: comfort.selectedPreset ?? 'manual',
+          onChanged: (value) {
+            final preset = value == 'manual' ? null : value;
+            if (!enabled || preset == comfort.selectedPreset) return;
+            unawaited(comfort.select(preset));
+          },
+          state: enabled ? ControlState.idle : ControlState.disabled,
+          sizeClass: sizeClass,
+        ),
       if (running != null)
         ThermostatOverrideRow(
           key: const ValueKey('climate-comfort-override'),
-          text: _comfortOverrideText(localizations, running),
+          text: _comfortOverrideText(localizations, running, short: !presets),
           sizeClass: sizeClass,
           onCancel: enabled ? () => unawaited(comfort.cancelOverride()) : null,
         ),
@@ -2332,15 +2391,20 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     final value = _state.mode == ClimateMode.cool ? cool ?? heat : heat ?? cool;
 
     return value is num
-        ? VirtualThermostatWords.celsius(value.toDouble())
+        ? SensorUtils.formatNumericValueWithUnit(
+            value.toDouble(),
+            DevicesModuleChannelCategory.temperature,
+            displayUnits: DisplayUnits.fromLocator(),
+          )
         : null;
   }
 
-  /// "Holding 22.5 °C until 15:30".
+  /// "Holding 22.5 °C until 15:30"; "22.5 °C until 15:30" when [short].
   String _comfortOverrideText(
     AppLocalizations localizations,
-    Map<String, dynamic> running,
-  ) {
+    Map<String, dynamic> running, {
+    bool short = false,
+  }) {
     final resolved = running['resolved_setpoints'] is Map
         ? Map<String, dynamic>.from(running['resolved_setpoints'] as Map)
         : const <String, dynamic>{};
@@ -2350,30 +2414,43 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
       return localizations.thermostat_override_uncertain(temperature);
     }
 
-    return localizations.thermostat_override_holding(
-      temperature,
-      thermostatClock(
-        end,
-        now: DateTime.now(),
-        locale: Localizations.localeOf(context).toString(),
-        twelveHour: thermostatUsesTwelveHourClock(),
-      ),
+    final time = thermostatClock(
+      end,
+      now: DateTime.now(),
+      locale: Localizations.localeOf(context).toString(),
+      twelveHour: thermostatUsesTwelveHourClock(),
     );
+
+    return short
+        ? localizations.thermostat_override_short(temperature, time)
+        : localizations.thermostat_override_holding(temperature, time);
   }
 
-  /// The Compact preset chooser: the presets and Manual in a sheet. A
-  /// choice made after the comfort state moved on is refused and read again.
+  /// The Compact preset chooser: the presets and Manual in a sheet, and
+  /// End override while one runs. A choice made after the comfort state
+  /// moved on is refused and read again.
+  /// The chooser's value for ending the running override; a colon is never
+  /// in a preset's name.
+  static const _endOverride = ':end-override';
+
   Future<void> _chooseComfortPreset(
     AppLocalizations localizations,
     VirtualThermostatComfortController comfort,
   ) async {
     final intent = comfort.intent();
+    final running = comfort.runningOverride;
     comfort.editing = true;
     final choice = await showAppSelectionDialog<String>(
       context: context,
       title: localizations.thermostat_presets_label,
       currentValue: comfort.selectedPreset ?? 'manual',
       options: [
+        if (running != null)
+          SelectionOption(
+            value: _endOverride,
+            label: localizations.thermostat_override_end,
+            group: _comfortOverrideText(localizations, running),
+          ),
         for (final preset in comfort.presets)
           SelectionOption(
             value: preset['preset'] as String,
@@ -2381,16 +2458,22 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
               localizations,
               preset['preset'] as String,
             ),
+            group: running == null ? null : localizations.thermostat_presets_label,
           ),
         SelectionOption(
           value: 'manual',
           label: localizations.thermostat_mode_manual,
+          group: running == null ? null : localizations.thermostat_presets_label,
         ),
       ],
     );
     if (!mounted) return;
     comfort.editing = false;
     if (choice == null || !identical(comfort, _comfort)) return;
+    if (choice == _endOverride) {
+      unawaited(comfort.cancelOverride(intent: intent));
+      return;
+    }
     unawaited(
       comfort.select(choice == 'manual' ? null : choice, intent: intent),
     );

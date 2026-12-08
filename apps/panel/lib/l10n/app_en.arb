@@ -6167,5 +6167,9 @@
   "thermostat_details_relay": "Relay",
   "@thermostat_details_relay": {
     "description": "Thermostat details row: a member relay the controller reports without a name"
+  },
+  "thermostat_override_end": "End override",
+  "@thermostat_override_end": {
+    "description": "Climate view: the button that ends a running thermostat override"
   }
 }
