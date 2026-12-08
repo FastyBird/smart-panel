@@ -248,7 +248,7 @@
 			<el-form-item :label="text('daysLabel')">
 				<el-checkbox-group
 					v-model="entry.days_of_week"
-					class="flex! flex-nowrap"
+					class="flex! flex-wrap gap-y-1"
 					data-testid="schedule-entry-days"
 				>
 					<el-checkbox-button

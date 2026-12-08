@@ -342,7 +342,9 @@ describe('weekly scheduling editor with the actual API client', () => {
 		await flushPromises();
 		const days = wrapper.get('[data-testid="schedule-entry-days"]');
 		expect(days.findAll('.el-checkbox-button')).toHaveLength(7);
-		expect(days.classes()).toContain('flex-nowrap');
+		// The seven chips must wrap on a narrow (320 px) dialog instead of overflowing it.
+		expect(days.classes()).toContain('flex-wrap');
+		expect(days.classes()).not.toContain('flex-nowrap');
 		await wrapper.get('input[data-testid="schedule-entry-time"]').setValue('19:30');
 		wrapper
 			.findAllComponents(ElSelect)
