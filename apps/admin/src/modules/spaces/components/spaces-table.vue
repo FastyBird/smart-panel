@@ -2,7 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
-		v-table-row-activation
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('spacesModule.texts.loadingSpaces')"
 		:data="props.items"
 		:default-sort="
@@ -174,7 +174,7 @@ const onSelectionChange = (selected: ISpace[]): void => {
 const { configureRoute } = useSpaceConfigureRoute();
 
 // A space opens its configure page when its type has one, and the Edit drawer otherwise
-const { onRowActivate } = useListRowActivation<ISpace>({
+const { onRowActivate, tableRowActivation } = useListRowActivation<ISpace>({
 	primary: (space) => {
 		const to = configureRoute(space);
 

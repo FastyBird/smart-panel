@@ -96,7 +96,11 @@
 		"a11y": {
 			"skipToContent": "Zum Hauptinhalt springen",
 			"scrollableTable": "Scrollbare Tabelle",
-			"scrollableRegion": "Scrollbarer Inhalt"
+			"scrollableRegion": "Scrollbarer Inhalt",
+			"rowActivation": {
+				"primary": "Zum Öffnen die Eingabetaste drücken",
+				"edit": "Zum Bearbeiten die Eingabetaste drücken"
+			}
 		},
 		"testConnection": {
 			"button": "Verbindung testen",

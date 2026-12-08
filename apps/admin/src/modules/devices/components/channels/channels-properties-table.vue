@@ -1,7 +1,7 @@
 <template>
 	<el-table
 		v-loading="props.loading"
-		v-table-row-activation
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('devicesModule.texts.channelsProperties.loadingProperties')"
 		:data="props.items"
 		:default-sort="
@@ -371,7 +371,7 @@ const onSelectionChange = (selected: IChannel[]): void => {
 };
 
 // Properties have no detail page: a row opens the Edit drawer
-const { onRowActivate } = useListRowActivation<IChannel>({
+const { onRowActivate, tableRowActivation } = useListRowActivation<IChannelProperty>({
 	edit: (row) => (): void => emit('edit', row.id),
 });
 

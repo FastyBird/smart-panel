@@ -2,7 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
-		v-table-row-activation
+		v-table-row-activation="tableRowActivation(sortedItems)"
 		:element-loading-text="t('extensionsModule.texts.loadingExtensions')"
 		:data="sortedItems"
 		:default-sort="
@@ -209,7 +209,7 @@ const onSortData = ({
 };
 
 // A row opens the record's primary view (spec section 5, list page)
-const { onRowActivate } = useListRowActivation<IExtension>({
+const { onRowActivate, tableRowActivation } = useListRowActivation<IExtension>({
 	primary: (row) => (): void => emit('detail', row.type),
 });
 

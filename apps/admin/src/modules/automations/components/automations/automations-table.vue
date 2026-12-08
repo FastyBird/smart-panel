@@ -1,7 +1,7 @@
 <template>
 	<el-table
 		v-loading="props.loading"
-		v-table-row-activation
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('automations.texts.loadingAutomations')"
 		:data="props.items"
 		:default-sort="
@@ -426,7 +426,7 @@ const onSortData = ({ prop, order }: { prop: AutomationsSortBy; order: 'ascendin
 };
 
 // An automation's primary view is its flow editor
-const { onRowActivate } = useListRowActivation<IAutomation>({
+const { onRowActivate, tableRowActivation } = useListRowActivation<IAutomation>({
 	primary: (row) => (): void => emit('flow', row.id),
 	edit: (row) => (): void => emit('edit', row.id),
 });

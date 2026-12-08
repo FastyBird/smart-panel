@@ -1,7 +1,7 @@
 <template>
 	<el-table
 		ref="tableEl"
-		v-table-row-activation
+		v-table-row-activation="tableRowActivation(props.items)"
 		:data="props.items"
 		:default-sort="
 			typeof props.sortBy !== 'undefined' && props.sortDir !== null
@@ -337,7 +337,7 @@ const onSelectionChange = (selected: IDevice[]): void => {
 };
 
 // A row opens the record's primary view (spec section 5, list page)
-const { onRowActivate } = useListRowActivation<IDevice>({
+const { onRowActivate, tableRowActivation } = useListRowActivation<IDevice>({
 	primary: (row) => (): void => emit('detail', row.id),
 	edit: (row) => (): void => emit('edit', row.id),
 });

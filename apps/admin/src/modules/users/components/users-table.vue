@@ -2,7 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
-		v-table-row-activation
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('usersModule.texts.misc.loadingUsers')"
 		:data="props.items"
 		:default-sort="props.sortDir !== null ? { prop: props.sortBy, order: props.sortDir } : undefined"
@@ -186,7 +186,7 @@ const onSelectionChange = (selected: IUser[]): void => {
 };
 
 // Users have no detail page: a row opens the Edit drawer
-const { onRowActivate } = useListRowActivation<IUser>({
+const { onRowActivate, tableRowActivation } = useListRowActivation<IUser>({
 	edit: (row) => (): void => emit('edit', row.id),
 });
 

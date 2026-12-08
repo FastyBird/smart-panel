@@ -2,7 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
-		v-table-row-activation
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('dashboardModule.texts.pages.loadingPages')"
 		:data="props.items"
 		:default-sort="
@@ -168,7 +168,7 @@ const onSelectionChange = (selected: IPage[]): void => {
 };
 
 // A row opens the record's primary view (spec section 5, list page)
-const { onRowActivate } = useListRowActivation<IPage>({
+const { onRowActivate, tableRowActivation } = useListRowActivation<IPage>({
 	primary: (row) => (): void => emit('detail', row.id),
 	edit: (row) => (): void => emit('edit', row.id),
 });

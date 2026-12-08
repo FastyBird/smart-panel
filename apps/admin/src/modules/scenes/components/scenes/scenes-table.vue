@@ -2,7 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
-		v-table-row-activation
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('scenes.texts.loadingScenes')"
 		:data="props.items"
 		:default-sort="
@@ -208,7 +208,7 @@ const onSelectionChange = (selected: IScene[]): void => {
 };
 
 // Scenes have no detail page: a row opens the Edit drawer when the scene can be edited
-const { onRowActivate } = useListRowActivation<IScene>({
+const { onRowActivate, tableRowActivation } = useListRowActivation<IScene>({
 	edit: (row) => (row.editable ? (): void => emit('edit', row.id) : null),
 });
 

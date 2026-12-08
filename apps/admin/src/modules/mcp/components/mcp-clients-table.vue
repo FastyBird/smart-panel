@@ -2,7 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
-		v-table-row-activation
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('mcpModule.clients.loading')"
 		:data="props.items"
 		:default-sort="
@@ -200,7 +200,7 @@ const onSelectionChange = (selected: IMcpClient[]): void => {
 };
 
 // Clients have no detail page: a row opens the Edit drawer
-const { onRowActivate } = useListRowActivation<IMcpClient>({
+const { onRowActivate, tableRowActivation } = useListRowActivation<IMcpClient>({
 	edit: (row) => (): void => emit('edit', row),
 });
 

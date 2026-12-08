@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
-import { TABLE_ROW_ACTIVATION_ATTRIBUTE, vTableRowActivation } from './table-row-activation.directive';
+import { TABLE_ROW_ACTIVATION_ATTRIBUTE, TABLE_ROW_ACTIVATION_HINTS_ATTRIBUTE, vTableRowActivation } from './table-row-activation.directive';
 
 interface IRow {
 	id: string;
@@ -14,6 +14,10 @@ interface IRow {
 
 const rows = ref<IRow[]>([]);
 const clicked: IRow[] = [];
+// Rows named "Locked" open nothing; undefined binds the directive without a value
+const withValue = ref<boolean>(true);
+
+const hint = (row: IRow): string | null => (row.name === 'Locked' ? null : `Press Enter to open ${row.id === 'b' ? 'B' : 'it'}`);
 
 const Host = defineComponent({
 	setup() {
@@ -33,7 +37,7 @@ const Host = defineComponent({
 						],
 					}
 				),
-				[[vTableRowActivation]]
+				[[vTableRowActivation, withValue.value ? { rows: rows.value, hint } : undefined]]
 			);
 	},
 });
@@ -45,6 +49,7 @@ describe('vTableRowActivation', (): void => {
 		wrapper?.unmount();
 		wrapper = undefined;
 		clicked.length = 0;
+		withValue.value = true;
 	});
 
 	const render = async (items: IRow[]): Promise<VueWrapper> => {
@@ -109,5 +114,72 @@ describe('vTableRowActivation', (): void => {
 		action?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
 		expect(clicked).toEqual([]);
+	});
+
+	it('leaves a row that opens nothing out of the Tab order, and Enter on it does nothing', async (): Promise<void> => {
+		const host = await render([
+			{ id: 'a', name: 'Attic' },
+			{ id: 'l', name: 'Locked' },
+		]);
+
+		const [open, locked] = bodyRows(host);
+
+		expect(open.getAttribute('tabindex')).toBe('0');
+		expect(locked.hasAttribute('tabindex')).toBe(false);
+		expect(locked.hasAttribute(TABLE_ROW_ACTIVATION_ATTRIBUTE)).toBe(false);
+		expect(locked.hasAttribute('aria-keyshortcuts')).toBe(false);
+		expect(locked.hasAttribute('aria-describedby')).toBe(false);
+
+		locked.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+		expect(clicked).toEqual([]);
+	});
+
+	it('tells assistive technology that Enter opens the row', async (): Promise<void> => {
+		const host = await render([
+			{ id: 'a', name: 'Attic' },
+			{ id: 'b', name: 'Basement' },
+			{ id: 'c', name: 'Cellar' },
+		]);
+
+		const trs = bodyRows(host);
+		const description = (tr: HTMLElement): string | null | undefined =>
+			document.getElementById(tr.getAttribute('aria-describedby') ?? '')?.textContent;
+
+		trs.forEach((tr): void => expect(tr.getAttribute('aria-keyshortcuts')).toBe('Enter'));
+
+		expect(trs.map(description)).toEqual(['Press Enter to open it', 'Press Enter to open B', 'Press Enter to open it']);
+		// Rows with the same hint share one description, which stays out of the visual layout
+		expect(trs[0].getAttribute('aria-describedby')).toBe(trs[2].getAttribute('aria-describedby'));
+		expect((host.element as HTMLElement).querySelector(`[${TABLE_ROW_ACTIVATION_HINTS_ATTRIBUTE}]`)?.hasAttribute('hidden')).toBe(true);
+	});
+
+	it('updates the rows when what they open changes', async (): Promise<void> => {
+		const host = await render([{ id: 'a', name: 'Attic' }]);
+
+		rows.value = [{ id: 'a', name: 'Locked' }];
+
+		await nextTick();
+		await flushPromises();
+
+		expect(bodyRows(host)[0].hasAttribute('tabindex')).toBe(false);
+	});
+
+	it('removes its hints when the table unmounts', async (): Promise<void> => {
+		await render([{ id: 'a', name: 'Attic' }]);
+
+		wrapper?.unmount();
+		wrapper = undefined;
+
+		expect(document.querySelector(`[${TABLE_ROW_ACTIVATION_HINTS_ATTRIBUTE}]`)).toBeNull();
+	});
+
+	it('makes every row activatable when bound without a value', async (): Promise<void> => {
+		withValue.value = false;
+
+		const host = await render([{ id: 'l', name: 'Locked' }]);
+
+		expect(bodyRows(host)[0].getAttribute('tabindex')).toBe('0');
+		expect(bodyRows(host)[0].hasAttribute('aria-describedby')).toBe(false);
 	});
 });

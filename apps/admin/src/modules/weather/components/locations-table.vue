@@ -2,7 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
-		v-table-row-activation
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('weatherModule.texts.misc.loadingLocations')"
 		:data="props.items"
 		:default-sort="props.sortDir !== null ? { prop: props.sortBy, order: props.sortDir } : undefined"
@@ -178,7 +178,7 @@ const onSortData = ({ prop, order }: { prop: 'name' | 'type'; order: 'ascending'
 };
 
 // A row opens the record's primary view (spec section 5, list page)
-const { onRowActivate } = useListRowActivation<IWeatherLocation>({
+const { onRowActivate, tableRowActivation } = useListRowActivation<IWeatherLocation>({
 	primary: (row) => (): void => emit('detail', row.id),
 	edit: (row) => (): void => emit('edit', row.id),
 });

@@ -221,8 +221,11 @@ Every screen is one of ten templates; a new module picks one and fills its slots
 configuration page) when it has one, and the Edit drawer otherwise; Edit stays in the row actions either way. A
 click, a tap on a phone row and Enter on a focused table row all follow this rule. Tables bind
 `useListRowActivation` (`primary` and `edit` resolvers per row) to `@row-click` and the phone row button, and set
-`v-table-row-activation` on `el-table` so each row is in the Tab order and Enter opens it. A row with neither view
-opens nothing. Controls inside a row (switches, checkboxes, action buttons) stop the click so they never open it.
+`v-table-row-activation="tableRowActivation(rows)"` on `el-table` so each row that opens something is in the Tab
+order, Enter opens it, and screen readers hear what Enter does (`aria-keyshortcuts` and an `aria-describedby` hint:
+"Press Enter to open" or "Press Enter to edit"). A row with neither view opens nothing and is not a Tab stop. A click
+on a control inside a row (switch, checkbox, link, popover trigger, action button) never opens the row:
+`onRowActivate` ignores it even when the control does not stop the click.
 
 | List | Row opens |
 | --- | --- |

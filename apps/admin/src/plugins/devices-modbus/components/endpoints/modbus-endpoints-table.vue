@@ -1,6 +1,6 @@
 <template>
 	<el-table
-		v-table-row-activation
+		v-table-row-activation="tableRowActivation(endpoints)"
 		:data="endpoints"
 		row-key="id"
 		class="w-full"
@@ -189,7 +189,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 // Endpoints have no detail page: a row opens the Edit drawer
-const { onRowActivate } = useListRowActivation<IModbusEndpoint>({
+const { onRowActivate, tableRowActivation } = useListRowActivation<IModbusEndpoint>({
 	edit: (row) => (): void => emit('edit', row),
 });
 

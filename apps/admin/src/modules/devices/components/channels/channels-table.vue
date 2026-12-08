@@ -1,7 +1,7 @@
 <template>
 	<el-table
 		v-loading="props.loading"
-		v-table-row-activation
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('devicesModule.texts.channels.loadingChannels')"
 		:data="props.items"
 		:default-sort="
@@ -282,7 +282,7 @@ const onSelectionChange = (selected: IChannel[]): void => {
 };
 
 // A row opens the record's primary view (spec section 5, list page)
-const { onRowActivate } = useListRowActivation<IChannel>({
+const { onRowActivate, tableRowActivation } = useListRowActivation<IChannel>({
 	primary: (row) => (): void => emit('detail', row.id),
 	edit: (row) => (): void => emit('edit', row.id),
 });
