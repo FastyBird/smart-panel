@@ -44,7 +44,9 @@
 		"formFooter": {
 			"save": "Uložit",
 			"discard": "Zahodit",
-			"close": "Zavřít"
+			"close": "Zavřít",
+			"unsaved": "Neuložené změny",
+			"saved": "Všechny změny uloženy"
 		},
 		"secretInput": {
 			"saved": "Uloženo",

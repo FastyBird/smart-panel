@@ -186,7 +186,7 @@ Element Plus directly. Props are the minimum the designs need.
 | `kv-grid` | `items: {label, value, mono?, href?}[]`, `cols` (2–4) | `el-descriptions`, hand-made info grids |
 | `copy-field` | `value`, `mono = true`, `label` · copy button with tooltip and toast | URL, token and ID boxes in MCP, remote access, devices |
 | `secret-input` | `modelValue`, `savedHint` (for example "ends in …k3Fq") · Replace button reveals an empty input | masked inputs that echo secrets |
-| `form-footer` | `dirty`, `saving`, `canSave` · emits `save`, `discard`, `close` · 56 px sticky, sticky shadow | drawer footers in each module |
+| `form-footer` | `dirty`, `saving`, `canSave`, `showSaved?` · emits `save`, `discard`, `close` · 56 px sticky, 20 px side padding, sticky shadow · status on the left ("Unsaved changes" in warning text while dirty; "All changes saved" in muted text while clean when `showSaved`), then Close (clean) or Discard as a text button (dirty), Save primary rightmost | drawer footers in each module |
 | `type-picker` | `options: {id, icon, name, description, badge?, disabled?}[]`, `modelValue` · dialog, skipped when there is one option | the six plugin-type pickers |
 | `wizard-shell` | `steps: {id, label}[]`, `current`, `canContinue`, `selectedCount?`, `skippable?` · default slot = step body · emits `back`, `next`, `cancel` | per-wizard steppers and footers |
 | `domain-icon` | `domain: 'lights' \| 'climate' \| 'covers' \| 'media' \| 'sensors' \| 'energy' \| 'cameras'`, `size` | ad-hoc domain icons in spaces, scenes, automations |

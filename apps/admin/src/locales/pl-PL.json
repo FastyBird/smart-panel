@@ -44,7 +44,9 @@
 		"formFooter": {
 			"save": "Zapisz",
 			"discard": "Odrzuć",
-			"close": "Zamknij"
+			"close": "Zamknij",
+			"unsaved": "Niezapisane zmiany",
+			"saved": "Wszystkie zmiany zapisane"
 		},
 		"secretInput": {
 			"saved": "Zapisano",
