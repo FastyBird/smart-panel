@@ -6,6 +6,7 @@ import { VueWrapper, mount } from '@vue/test-utils';
 
 import { UsersModuleUserRole } from '../../../openapi.constants';
 import { SNAPSHOT_REFRESH_MS } from '../cameras.constants';
+import { useCamerasSnapshotInterval } from '../composables/useCamerasSnapshotInterval';
 import type { LiveViewState } from '../live/live-view-machine';
 
 import CameraPlayer from './camera-player.vue';
@@ -498,14 +499,27 @@ describe('CameraPlayer', () => {
 
 	it('refreshes the tile snapshot every 10 s and stops refreshing while playing', () => {
 		const wrapper = mountPlayer({ variant: 'tile' });
-		const options = mocks.snapshotArgs[0][1] as { refreshMs: number | null; active: () => boolean };
+		const options = mocks.snapshotArgs[0][1] as { refreshMs: () => number | null; active: () => boolean };
 
-		expect(options.refreshMs).toBe(SNAPSHOT_REFRESH_MS);
+		expect(toValue(options.refreshMs)).toBe(SNAPSHOT_REFRESH_MS);
 		expect(options.active()).toBe(true);
 
 		setState('playing');
 
 		expect(options.active()).toBe(false);
+
+		wrapper.unmount();
+	});
+
+	it('refreshes the tile snapshot as often as the viewer chose', () => {
+		const wrapper = mountPlayer({ variant: 'tile' });
+		const options = mocks.snapshotArgs[0][1] as { refreshMs: () => number | null };
+
+		useCamerasSnapshotInterval().setIntervalMs(30_000);
+
+		expect(toValue(options.refreshMs)).toBe(30_000);
+
+		useCamerasSnapshotInterval().setIntervalMs(SNAPSHOT_REFRESH_MS);
 
 		wrapper.unmount();
 	});
@@ -544,7 +558,7 @@ describe('CameraPlayer', () => {
 	it('does not refresh the large player snapshot on a timer', () => {
 		mountPlayer({ variant: 'large' });
 
-		expect((mocks.snapshotArgs[0][1] as { refreshMs: number | null }).refreshMs).toBeNull();
+		expect(toValue((mocks.snapshotArgs[0][1] as { refreshMs: () => number | null }).refreshMs)).toBeNull();
 	});
 
 	it('leaves restarting a changed profile to the live view', async () => {

@@ -86,6 +86,7 @@
 		}
 	},
 	"texts": {
+		"refreshFailed": "Die Übersicht konnte nicht aktualisiert werden.",
 		"updated": "Aktualisiert {time}",
 		"noLogs": "Es wurden keine Anwendungsprotokolle aufgezeichnet.",
 		"noFilteredLogs": "Keine Anwendungsprotokolle gefunden, die den aktiven Filterkriterien entsprechen",

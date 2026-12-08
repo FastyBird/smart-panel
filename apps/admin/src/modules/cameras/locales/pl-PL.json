@@ -31,7 +31,13 @@
 		"unavailable": "Zrzut niedostępny",
 		"failed": "Nie udało się wczytać zrzutu"
 	},
+	"snapshotInterval": {
+		"label": "Częstotliwość odświeżania zrzutów",
+		"seconds": "Zrzuty co {seconds} s",
+		"minute": "Zrzuty co minutę"
+	},
 	"buttons": {
+		"addCamera": "Dodaj kamerę",
 		"retry": "Spróbuj ponownie",
 		"openSettings": "Otwórz ustawienia kamer",
 		"snapshot": "Zrzut",

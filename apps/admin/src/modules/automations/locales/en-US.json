@@ -126,7 +126,7 @@
 		},
 		"buttons": {
 			"add": {
-				"title": "Add automation"
+				"title": "New automation"
 			},
 			"save": {
 				"title": "Save"
@@ -163,6 +163,9 @@
 			},
 			"fromTemplate": {
 				"title": "From template"
+			},
+			"more": {
+				"title": "More actions"
 			},
 			"importYaml": {
 				"title": "Import YAML"
