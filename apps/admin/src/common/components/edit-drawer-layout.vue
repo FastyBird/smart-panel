@@ -209,7 +209,10 @@ function tryFocusForm(): void {
 			return;
 		}
 
-		if ((document.activeElement instanceof Node && form.contains(document.activeElement)) || focusFirstTabbable(form)) {
+		// Without scrolling: the drawer is still sliding in from beyond the window's edge, so scrolling its first control
+		// into view scrolls the overlay instead, which puts the drawer in its end position at once and swallows the slide
+		// (#1861). The form has just opened, so its first control is at its top and in view once the drawer is in
+		if ((document.activeElement instanceof Node && form.contains(document.activeElement)) || focusFirstTabbable(form, { preventScroll: true })) {
 			cancelFocus();
 		}
 	});

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { focusFirstTabbable, getTabbableElements } from './focus.utils';
 
@@ -30,6 +30,21 @@ describe('focus utils', () => {
 	it('focuses the first control', () => {
 		expect(focusFirstTabbable(container)).toBe(true);
 		expect(document.activeElement?.id).toBe('name');
+	});
+
+	it('scrolls the control into view unless told not to', () => {
+		const name = container.querySelector<HTMLElement>('#name')!;
+		const focus = vi.spyOn(name, 'focus');
+
+		focusFirstTabbable(container);
+
+		expect(focus).toHaveBeenLastCalledWith({ preventScroll: false });
+
+		name.blur();
+		focusFirstTabbable(container, { preventScroll: true });
+
+		expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+		expect(document.activeElement).toBe(name);
 	});
 
 	it('reports a container with nothing to focus', () => {

@@ -201,6 +201,30 @@ describe('EditDrawerLayout.vue', () => {
 			wrapper.unmount();
 		});
 
+		// The drawer is still sliding in when the field takes the focus: scrolling the field into view would scroll the
+		// overlay instead and swallow the slide (#1861)
+		it.each<SizeClass>(['dt', 'tp', 'wd'])('focuses the first field without scrolling it into view (%s)', async (size) => {
+			sizeClass.value = size;
+
+			const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+			const wrapper = render({ open: true }, FORM);
+
+			await frames();
+
+			const first = wrapper.find('[data-test-id="first"]').element;
+
+			expect(document.activeElement).toBe(first);
+
+			const firstCalls = focus.mock.calls.filter((_, index) => focus.mock.contexts[index] === first).map(([options]) => options);
+
+			expect(firstCalls.length).toBeGreaterThan(0);
+			expect(firstCalls.every((options) => options?.preventScroll === true)).toBe(true);
+
+			focus.mockRestore();
+			wrapper.unmount();
+		});
+
 		it.each<SizeClass>(['dt', 'wd'])('puts the focus on the first field of a form that loads slowly (%s)', async (size) => {
 			sizeClass.value = size;
 
