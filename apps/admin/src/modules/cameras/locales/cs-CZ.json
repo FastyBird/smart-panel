@@ -31,7 +31,13 @@
 		"unavailable": "Snímek není k dispozici",
 		"failed": "Snímek se nepodařilo načíst"
 	},
+	"snapshotInterval": {
+		"label": "Interval obnovení snímků",
+		"seconds": "Snímky každých {seconds} s",
+		"minute": "Snímky každou minutu"
+	},
 	"buttons": {
+		"addCamera": "Přidat kameru",
 		"retry": "Zkusit znovu",
 		"openSettings": "Otevřít nastavení kamer",
 		"snapshot": "Snímek",

@@ -187,10 +187,10 @@ import { ElButton, ElIcon, ElLink, ElTag } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { injectStoresManager } from '../../../common';
-import { SNAPSHOT_REFRESH_MS } from '../cameras.constants';
 import { isLiveViewAvailable } from '../cameras.utils';
 import { type CameraSnapshotError, useCameraSnapshot } from '../composables/useCameraSnapshot';
 import { useCamerasSettingsLink } from '../composables/useCamerasSettingsLink';
+import { useCamerasSnapshotInterval } from '../composables/useCamerasSnapshotInterval';
 import { useLiveView } from '../composables/useLiveView';
 import type { LiveViewState } from '../live/live-view-machine';
 import type { ICamera } from '../store';
@@ -246,9 +246,12 @@ const startLive = (): void => {
 	}
 };
 
+// A tile refreshes as often as the viewer chose on the cameras page; the live dialog only on request
+const snapshotInterval = useCamerasSnapshotInterval();
+
 const snapshot = useCameraSnapshot(() => props.deviceId, {
 	profile: () => props.profile ?? null,
-	refreshMs: props.variant === 'tile' ? SNAPSHOT_REFRESH_MS : null,
+	refreshMs: () => (props.variant === 'tile' ? snapshotInterval.intervalMs.value : null),
 	active: () => props.snapshotActive && state.value !== 'playing',
 });
 
