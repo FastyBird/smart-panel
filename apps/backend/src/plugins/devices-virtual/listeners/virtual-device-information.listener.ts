@@ -168,6 +168,12 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 	 */
 	private static readonly MAX_DEVICE_INFORMATION_CHANNEL_ATTEMPTS = 3;
 
+	/**
+	 * The tail of each virtual device's chain of information writes — see serializeForDevice(). An entry
+	 * is removed as soon as its chain drains, so this holds only devices with a write in flight.
+	 */
+	private readonly deviceQueues = new Map<string, Promise<void>>();
+
 	constructor(
 		private readonly channelsService: ChannelsService,
 		private readonly channelsPropertiesService: ChannelsPropertiesService,
@@ -239,7 +245,58 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 			return;
 		}
 
-		await this.reassertDeviceInformation(device, false);
+		await this.serializeForDevice(device.id, () => this.reassertDeviceInformation(device, false));
+	}
+
+	/**
+	 * Runs one device's information writes strictly one after another, in the order they were queued.
+	 *
+	 * DEVICE_CREATED and DEVICE_UPDATED are emitted without awaiting their listeners, so two quick
+	 * updates of the same device start two reassertions at once. Each reads the current value and then
+	 * writes the derived one, and without this the older one can write last and leave the model of a
+	 * category or mode the device no longer has. Queued per device, the writes cannot interleave, and
+	 * handleDeviceUpdated() re-reads the device once its turn comes, so the last write is always derived
+	 * from the device as it is then, not from whichever event snapshot happened to finish last.
+	 *
+	 * The work is queued synchronously, before the first await, so queue order is emission order. A
+	 * failing write never blocks the ones behind it.
+	 */
+	private serializeForDevice(deviceId: string, work: () => Promise<void>): Promise<void> {
+		const previous = this.deviceQueues.get(deviceId) ?? Promise.resolve();
+		const run = previous.then(work);
+		const tail: Promise<void> = run.then(
+			(): void => undefined,
+			(): void => undefined,
+		);
+
+		this.deviceQueues.set(deviceId, tail);
+
+		void tail.then(() => {
+			if (this.deviceQueues.get(deviceId) === tail) {
+				this.deviceQueues.delete(deviceId);
+			}
+		});
+
+		return run;
+	}
+
+	/**
+	 * The device as it is now, for a reassertion that waited its turn in serializeForDevice(). Null when
+	 * the device was deleted meanwhile. Falls back to the event's snapshot when the device cannot be
+	 * loaded, which is no worse than not re-reading at all.
+	 */
+	private async currentDevice(snapshot: DeviceEntity): Promise<DeviceEntity | null> {
+		if (!this.devicesService) {
+			return snapshot;
+		}
+
+		try {
+			return await this.devicesService.findOne<VirtualDeviceEntity>(snapshot.id, DEVICES_VIRTUAL_TYPE);
+		} catch (error) {
+			this.logger.warn(`Failed to reload virtual device id=${snapshot.id}, reasserting from the event: ${error}`);
+
+			return snapshot;
+		}
 	}
 
 	private async reassertDeviceInformation(device: DeviceEntity, ownChannel: boolean): Promise<void> {
@@ -323,8 +380,9 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 
 				this.logger.debug(`Synthesized device information properties for virtual device id=${device.id}`);
 			};
+			const queued = () => this.serializeForDevice(device.id, synthesize);
 			await ControllerPublicationContext.effect('virtual-device-information.synthesis', () =>
-				destinations ? this.synthesis.run(destinations, synthesize) : synthesize(),
+				destinations ? this.synthesis.run(destinations, queued) : queued(),
 			);
 		} catch (error) {
 			// Fire-and-forget from an event handler: EventEmitter2's .emit() does not await listeners,
@@ -344,6 +402,9 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 	 * value is read back from the property value cache and not written again, so the many DEVICE_UPDATED
 	 * events that change neither field cost three lookups and no writes.
 	 *
+	 * Reassertions of one device run one at a time and re-read the device first (serializeForDevice()),
+	 * so two quick updates cannot leave the older model behind.
+	 *
 	 * Fire-and-forget like handleDeviceCreated(), and for the same reason it must not reject.
 	 */
 	@OnEvent(EventType.DEVICE_UPDATED)
@@ -355,7 +416,19 @@ export class VirtualDeviceInformationListener implements OnApplicationBootstrap 
 		try {
 			const destinations = ControllerPublicationContext.current() ? this.captureDestinations() : undefined;
 			if (destinations) device = ownControllerEffectValue(device);
-			const reassert = () => this.reassertDeviceInformation(device, destinations !== undefined);
+			const snapshot = device;
+			const reassert = () =>
+				this.serializeForDevice(snapshot.id, async () => {
+					let current = await this.currentDevice(snapshot);
+
+					if (!current) {
+						return;
+					}
+
+					if (destinations && current !== snapshot) current = ownControllerEffectValue(current);
+
+					await this.reassertDeviceInformation(current, destinations !== undefined);
+				});
 			await ControllerPublicationContext.effect('virtual-device-information.reassert', () =>
 				destinations ? this.synthesis.run(destinations, reassert) : reassert(),
 			);

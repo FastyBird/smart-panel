@@ -545,6 +545,107 @@ describe('VirtualDeviceInformationListener', () => {
 
 			await expect(listener.handleDeviceUpdated(virtualDevice)).resolves.toBeUndefined();
 		});
+
+		it('never lets an older update overwrite the model of a newer one', async () => {
+			const values = new Map([
+				['manufacturer-id', 'FastyBird'],
+				['model-id', 'Virtual Light'],
+				['serial_number-id', 'virtual-device'],
+			]);
+			const { readLatest } = withPropertyValues(values);
+			channelsPropertiesService.update.mockImplementation((id: string, dto: { value: string }) => {
+				values.set(id, dto.value);
+
+				return Promise.resolve(undefined);
+			});
+
+			// The first update's model read is held until the second update has had every chance to
+			// finish, which is the interleaving where the older snapshot used to write last.
+			let release: () => void = () => {};
+			const gate = new Promise<void>((resolve) => (release = resolve));
+			let held = false;
+			const read = readLatest.getMockImplementation() as (property: {
+				id: string;
+			}) => Promise<{ value: string | null }>;
+			readLatest.mockImplementation(async (property: { id: string }) => {
+				if (property.id === 'model-id' && !held) {
+					held = true;
+					const answer = await read(property);
+					await gate;
+
+					return answer;
+				}
+
+				return read(property);
+			});
+
+			const older = listener.handleDeviceUpdated({ ...virtualDevice, category: DeviceCategory.SENSOR } as DeviceEntity);
+			const newer = listener.handleDeviceUpdated({
+				...virtualDevice,
+				category: DeviceCategory.SENSOR,
+				mode: VirtualDeviceMode.SENSOR_AGGREGATE,
+			} as unknown as DeviceEntity);
+
+			await new Promise((resolve) => setImmediate(resolve));
+			release();
+			await Promise.all([older, newer]);
+
+			expect(values.get('model-id')).toBe('Virtual Sensor Aggregate');
+			expect(channelsPropertiesService.update).toHaveBeenLastCalledWith('model-id', {
+				type: DEVICES_VIRTUAL_TYPE,
+				value: 'Virtual Sensor Aggregate',
+			});
+		});
+
+		it('derives the model from the device as it is now, not from the event snapshot', async () => {
+			const propertyValues = {
+				readLatest: jest.fn().mockResolvedValue({ value: null }),
+			};
+			const devicesService = {
+				findOne: jest.fn().mockResolvedValue({
+					...virtualDevice,
+					category: DeviceCategory.SENSOR,
+					mode: VirtualDeviceMode.SENSOR_AGGREGATE,
+				}),
+			};
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				propertyValues as unknown as PropertyValueService,
+				devicesService as unknown as DevicesService,
+			);
+			channelsPropertiesService.findOneBy.mockImplementation((_column: string, category: PropertyCategory) =>
+				Promise.resolve({ id: `${category}-id`, type: DEVICES_VIRTUAL_TYPE, category }),
+			);
+
+			await listener.handleDeviceUpdated({ ...virtualDevice, category: DeviceCategory.LIGHTING } as DeviceEntity);
+
+			expect(devicesService.findOne).toHaveBeenCalledWith(virtualDevice.id, DEVICES_VIRTUAL_TYPE);
+			expect(channelsPropertiesService.update).toHaveBeenCalledWith('model-id', {
+				type: DEVICES_VIRTUAL_TYPE,
+				value: 'Virtual Sensor Aggregate',
+			});
+		});
+
+		it('writes nothing for a device deleted before its turn came', async () => {
+			const devicesService = { findOne: jest.fn().mockResolvedValue(null) };
+
+			listener = new VirtualDeviceInformationListener(
+				channelsService as unknown as ChannelsService,
+				channelsPropertiesService as unknown as ChannelsPropertiesService,
+				{ recompute: jest.fn() } as unknown as VirtualStatusListener,
+				undefined,
+				devicesService as unknown as DevicesService,
+			);
+
+			await listener.handleDeviceUpdated(virtualDevice);
+
+			expect(channelsService.findOneBy).not.toHaveBeenCalled();
+			expect(channelsPropertiesService.update).not.toHaveBeenCalled();
+			expect(channelsPropertiesService.create).not.toHaveBeenCalled();
+		});
 	});
 
 	describe('startup backfill', () => {
