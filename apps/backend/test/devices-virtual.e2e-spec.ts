@@ -997,19 +997,19 @@ async function verifyThermostatWire(
 				const information = result.device.channels.find(
 					(entry) => entry.category === (ChannelCategory.DEVICE_INFORMATION as string),
 				);
-				// The slots are created unseeded inside the atomic creation; the DEVICE_CREATED synthesis awaited
-				// above fills them in, so the healthy response already carries the device's identification (#1867).
-				const identification = Object.fromEntries(
-					[PropertyCategory.MANUFACTURER, PropertyCategory.MODEL, PropertyCategory.SERIAL_NUMBER].map((category) => [
-						category,
-						information.properties.find((entry) => entry.category === category).value?.value,
-					]),
-				);
-				expect(identification).toEqual({
+				// The slots are created unseeded inside the atomic creation and the DEVICE_CREATED synthesis fills
+				// them in one by one (#1867). The response snapshot can be taken part-way through that, so each slot
+				// is either still unseeded or already holds its derived value, never anything else. The filled-in
+				// end state is covered by the "unseeded device information" test.
+				const expectedIdentification: Record<string, string> = {
 					[PropertyCategory.MANUFACTURER]: 'FastyBird',
 					[PropertyCategory.MODEL]: 'Virtual Thermostat',
 					[PropertyCategory.SERIAL_NUMBER]: device.id,
-				});
+				};
+				for (const [category, expected] of Object.entries(expectedIdentification)) {
+					const value = information.properties.find((entry) => String(entry.category) === category).value;
+					expect([null, expected]).toContain(value?.value ?? null);
+				}
 			}
 			expect(catalogJobs).toBe(device.channels.reduce((count, entry) => count + entry.properties.length, 0));
 			expect(result.device.id).toBe(device.id);
