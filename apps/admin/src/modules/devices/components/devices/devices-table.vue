@@ -1,6 +1,7 @@
 <template>
 	<el-table
 		ref="tableEl"
+		v-table-row-activation
 		:data="props.items"
 		:default-sort="
 			typeof props.sortBy !== 'undefined' && props.sortDir !== null
@@ -14,7 +15,7 @@
 		:max-height="tableHeight"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
-		@row-click="onRowClick"
+		@row-click="onRowActivate"
 	>
 		<template #empty>
 			<state-view
@@ -274,7 +275,7 @@ import { ElButton, ElIcon, ElLink, ElTable, ElTableColumn, ElText, ElTooltip } f
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { type IPluginElement, StateView, StatusTag, TableSelectionColumn, useSizeClass } from '../../../../common';
+import { type IPluginElement, StateView, StatusTag, TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../../common';
 import { type DevicesModuleDeviceCategory, DevicesModuleDeviceConnectionStatus } from '../../../../openapi.constants';
 import type { IDevicesFilter } from '../../composables/types';
 import { deviceStatusTag } from '../../devices.status';
@@ -335,9 +336,11 @@ const onSelectionChange = (selected: IDevice[]): void => {
 	emit('selected-changes', selected);
 };
 
-const onRowClick = (row: IDevice): void => {
-	emit('detail', row.id);
-};
+// A row opens the record's primary view (spec section 5, list page)
+const { onRowActivate } = useListRowActivation<IDevice>({
+	primary: (row) => (): void => emit('detail', row.id),
+	edit: (row) => (): void => emit('edit', row.id),
+});
 
 const onFilterBy = (column: string, data: string, add?: boolean): void => {
 	if (column === 'type') {

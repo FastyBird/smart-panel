@@ -389,3 +389,10 @@ $fb-interaction-types: primary, success, warning, danger, info;
 	outline: var(--fb-focus-ring-width) solid var(--fb-focus-ring-color);
 	outline-offset: calc(-1 * var(--fb-focus-ring-width));
 }
+
+// A list table row that opens its record (`v-table-row-activation`) is in the Tab order; the ring sits inside the row
+// so the table's scroll container does not cut it
+tr[data-fb-row-activation]:focus-visible {
+	outline: var(--fb-focus-ring-width) solid var(--fb-focus-ring-color);
+	outline-offset: calc(-1 * var(--fb-focus-ring-width));
+}

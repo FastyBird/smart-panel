@@ -155,6 +155,9 @@
 			"retry": {
 				"title": "Skúsiť znova"
 			},
+			"edit": {
+				"title": "Upraviť"
+			},
 			"flow": {
 				"title": "Upraviť priebeh"
 			},

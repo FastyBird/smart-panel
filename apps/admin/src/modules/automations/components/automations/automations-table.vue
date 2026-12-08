@@ -1,6 +1,7 @@
 <template>
 	<el-table
 		v-loading="props.loading"
+		v-table-row-activation
 		:element-loading-text="t('automations.texts.loadingAutomations')"
 		:data="props.items"
 		:default-sort="
@@ -14,7 +15,7 @@
 		:style="{ maxHeight: tableHeight + 'px' }"
 		:max-height="tableHeight"
 		@sort-change="onSortData"
-		@row-click="onRowClick"
+		@row-click="onRowActivate"
 	>
 		<template #empty>
 			<div
@@ -356,7 +357,7 @@ import { ElAvatar, ElButton, ElIcon, ElLink, ElResult, ElSwitch, ElTable, ElTabl
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { IconWithChild, StatusTag } from '../../../../common';
+import { IconWithChild, StatusTag, useListRowActivation, vTableRowActivation } from '../../../../common';
 import {
 	AUTOMATION_DEFAULT_ICON,
 	AUTOMATION_FLOW_ICON,
@@ -424,9 +425,11 @@ const onSortData = ({ prop, order }: { prop: AutomationsSortBy; order: 'ascendin
 	emit('update:sort-dir', order === 'descending' ? 'desc' : order === 'ascending' ? 'asc' : null);
 };
 
-const onRowClick = (row: IAutomation): void => {
-	emit('edit', row.id);
-};
+// An automation's primary view is its flow editor
+const { onRowActivate } = useListRowActivation<IAutomation>({
+	primary: (row) => (): void => emit('flow', row.id),
+	edit: (row) => (): void => emit('edit', row.id),
+});
 
 const isSpaceFilterActive = (spaceId: IAutomation['spaceId']): boolean => {
 	return innerFilters.value.spaceId === (spaceId ?? WHOLE_HOME_SPACE_FILTER);

@@ -23,6 +23,7 @@ vi.mock('../../../common', () => ({
 }));
 
 vi.mock('../composables', () => ({
+	useSpaceConfigureRoute: () => ({ configureRoute: () => null }),
 	useSpacesPlugins: () => ({
 		options: computed(() => [
 			{ value: 'room', label: 'Room', disabled: false },

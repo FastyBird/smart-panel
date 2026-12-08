@@ -2,6 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
+		v-table-row-activation
 		:element-loading-text="t('displaysModule.texts.loadingDisplays')"
 		:data="props.items"
 		:default-sort="
@@ -16,7 +17,7 @@
 		:max-height="tableHeight"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
-		@row-click="onRowClick"
+		@row-click="onRowActivate"
 	>
 		<template #empty>
 			<displays-empty
@@ -216,7 +217,7 @@ import { ElTable, ElTableColumn, ElTooltip, vLoading } from 'element-plus';
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { StatusTag, TableSelectionColumn, useSizeClass } from '../../../common';
+import { StatusTag, TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../common';
 import type { IDisplaysFilter } from '../composables/types';
 import type { IDisplay } from '../store/displays.store.types';
 
@@ -263,9 +264,11 @@ const onSelectionChange = (selected: IDisplay[]): void => {
 	emit('selected-changes', selected);
 };
 
-const onRowClick = (row: IDisplay): void => {
-	emit('detail', row.id);
-};
+// A row opens the record's primary view (spec section 5, list page)
+const { onRowActivate } = useListRowActivation<IDisplay>({
+	primary: (row) => (): void => emit('detail', row.id),
+	edit: (row) => (): void => emit('edit', row.id),
+});
 
 // The filter bar's Clear selection
 const clearSelection = (): void => {

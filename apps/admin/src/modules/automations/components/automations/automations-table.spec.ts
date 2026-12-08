@@ -180,6 +180,20 @@ describe('AutomationsTable', (): void => {
 		expect(wrapper.emitted('remove')).toEqual([['2']]);
 	});
 
+	it('opens the flow editor, its primary view, from a row click or Enter on a focused row', async (): Promise<void> => {
+		await createWrapper();
+
+		const rows = wrapper.findAll('.el-table__body tr.el-table__row');
+
+		expect(rows[0]!.attributes('tabindex')).toBe('0');
+
+		await rows[1]!.trigger('click');
+		await rows[0]!.trigger('keydown', { key: 'Enter' });
+
+		expect(wrapper.emitted('flow')).toEqual([['2'], ['1']]);
+		expect(wrapper.emitted('edit')).toBeUndefined();
+	});
+
 	it('emits flow for a row without opening its details', async (): Promise<void> => {
 		await createWrapper();
 

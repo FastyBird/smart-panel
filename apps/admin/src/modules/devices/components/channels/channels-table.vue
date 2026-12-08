@@ -1,6 +1,7 @@
 <template>
 	<el-table
 		v-loading="props.loading"
+		v-table-row-activation
 		:element-loading-text="t('devicesModule.texts.channels.loadingChannels')"
 		:data="props.items"
 		:default-sort="
@@ -15,7 +16,7 @@
 		:max-height="tableHeight"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
-		@row-click="onRowClick"
+		@row-click="onRowActivate"
 	>
 		<template #empty>
 			<div
@@ -236,7 +237,7 @@ import { ElButton, ElIcon, ElLink, ElResult, ElTable, ElTableColumn, ElText, vLo
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { IconWithChild, TableSelectionColumn, useBreakpoints } from '../../../../common';
+import { IconWithChild, TableSelectionColumn, useBreakpoints, useListRowActivation, vTableRowActivation } from '../../../../common';
 import { DevicesModuleChannelCategory } from '../../../../openapi.constants';
 import type { IChannelsFilter } from '../../composables/types';
 import type { IChannel } from '../../store/channels.store.types';
@@ -280,9 +281,11 @@ const onSelectionChange = (selected: IChannel[]): void => {
 	emit('selected-changes', selected);
 };
 
-const onRowClick = (row: IChannel): void => {
-	emit('detail', row.id);
-};
+// A row opens the record's primary view (spec section 5, list page)
+const { onRowActivate } = useListRowActivation<IChannel>({
+	primary: (row) => (): void => emit('detail', row.id),
+	edit: (row) => (): void => emit('edit', row.id),
+});
 
 const onFilterBy = (column: string, data: string, add?: boolean): void => {
 	if (column === 'device') {

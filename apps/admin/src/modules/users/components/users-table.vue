@@ -2,6 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
+		v-table-row-activation
 		:element-loading-text="t('usersModule.texts.misc.loadingUsers')"
 		:data="props.items"
 		:default-sort="props.sortDir !== null ? { prop: props.sortBy, order: props.sortDir } : undefined"
@@ -12,7 +13,7 @@
 		:max-height="props.tableHeight"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
-		@row-click="onRowClick"
+		@row-click="onRowActivate"
 	>
 		<template #empty>
 			<users-empty
@@ -133,7 +134,7 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { StatusTag, TableSelectionColumn, UserAvatar, useSizeClass } from '../../../common';
+import { StatusTag, TableSelectionColumn, UserAvatar, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../common';
 import type { IUsersFilter } from '../composables/types';
 import type { IUser } from '../store/users.store.types';
 
@@ -184,9 +185,10 @@ const onSelectionChange = (selected: IUser[]): void => {
 	emit('selected-changes', selected);
 };
 
-const onRowClick = (row: IUser): void => {
-	emit('edit', row.id);
-};
+// Users have no detail page: a row opens the Edit drawer
+const { onRowActivate } = useListRowActivation<IUser>({
+	edit: (row) => (): void => emit('edit', row.id),
+});
 
 // The filter bar's Clear selection
 const clearSelection = (): void => {

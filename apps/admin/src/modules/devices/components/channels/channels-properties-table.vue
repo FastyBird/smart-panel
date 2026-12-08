@@ -1,6 +1,7 @@
 <template>
 	<el-table
 		v-loading="props.loading"
+		v-table-row-activation
 		:element-loading-text="t('devicesModule.texts.channelsProperties.loadingProperties')"
 		:data="props.items"
 		:default-sort="
@@ -13,6 +14,7 @@
 		class="flex-grow"
 		:style="{ maxHeight: tableHeight + 'px' }"
 		:max-height="tableHeight"
+		@row-click="onRowActivate"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
 	>
@@ -311,7 +313,7 @@ import { ElButton, ElDivider, ElIcon, ElLink, ElResult, ElSpace, ElTable, ElTabl
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { IconWithChild, TableSelectionColumn, useBreakpoints } from '../../../../common';
+import { IconWithChild, TableSelectionColumn, useBreakpoints, useListRowActivation, vTableRowActivation } from '../../../../common';
 import {
 	DevicesModuleChannelPropertyCategory,
 	type DevicesModuleChannelPropertyDataType,
@@ -367,6 +369,11 @@ const onSortData = ({ prop, order }: { prop: 'name' | 'category'; order: 'ascend
 const onSelectionChange = (selected: IChannel[]): void => {
 	emit('selected-changes', selected);
 };
+
+// Properties have no detail page: a row opens the Edit drawer
+const { onRowActivate } = useListRowActivation<IChannel>({
+	edit: (row) => (): void => emit('edit', row.id),
+});
 
 const onFilterBy = (column: string, data: string, add?: boolean): void => {
 	if (column === 'channel') {

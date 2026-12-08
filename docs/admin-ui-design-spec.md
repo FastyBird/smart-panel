@@ -217,6 +217,20 @@ Every screen is one of ten templates; a new module picks one and fills its slots
 | 9 Wizard | header · stepper card · centred step card (max 720 px for form steps, 960 px for steps with a table: Select, Confirm) · sticky footer | progress bar and one column | device wizards, Buddy setup, Onboarding (no shell) |
 | 10 Standalone | centred card 400–480 px, brand mark, large buttons | same | Sign in, Lock, OAuth consent, Rebooting |
 
+**List page rows (template 1).** Activating a row opens the record's primary view (its detail page or its
+configuration page) when it has one, and the Edit drawer otherwise; Edit stays in the row actions either way. A
+click, a tap on a phone row and Enter on a focused table row all follow this rule. Tables bind
+`useListRowActivation` (`primary` and `edit` resolvers per row) to `@row-click` and the phone row button, and set
+`v-table-row-activation` on `el-table` so each row is in the Tab order and Enter opens it. A row with neither view
+opens nothing. Controls inside a row (switches, checkboxes, action buttons) stop the click so they never open it.
+
+| List | Row opens |
+| --- | --- |
+| Devices, Channels, Displays, Pages, Weather locations, Extensions | detail page |
+| Spaces | configure page when the space type has one, otherwise Edit |
+| Automations | flow editor |
+| Scenes, Users, MCP clients | Edit (no detail page; scenes that cannot be edited open nothing) |
+
 Page padding is 12 px on phone, 16 px from tablet portrait, 24 px from desktop (`page-pad`); card gap 16 px. Long
 lists keep pagination; only chronological feeds (notifications, run history, chat) use "Load more".
 

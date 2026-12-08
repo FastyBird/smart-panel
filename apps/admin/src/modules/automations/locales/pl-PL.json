@@ -155,6 +155,9 @@
 			"retry": {
 				"title": "Spróbuj ponownie"
 			},
+			"edit": {
+				"title": "Edytuj"
+			},
 			"flow": {
 				"title": "Edytuj przebieg"
 			},
