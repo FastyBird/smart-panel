@@ -44,7 +44,9 @@
 		"formFooter": {
 			"save": "Speichern",
 			"discard": "Verwerfen",
-			"close": "Schließen"
+			"close": "Schließen",
+			"unsaved": "Ungespeicherte Änderungen",
+			"saved": "Alle Änderungen gespeichert"
 		},
 		"secretInput": {
 			"saved": "Gespeichert",
@@ -142,6 +144,7 @@
 		},
 		"navigation": {
 			"label": "Hauptmenü",
+			"unread": "{count} ungelesen",
 			"groups": {
 				"home": "Zuhause",
 				"wallDisplays": "Wanddisplays",

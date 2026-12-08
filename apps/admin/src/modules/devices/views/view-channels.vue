@@ -28,7 +28,7 @@
 
 	<div
 		v-if="isChannelsListRoute || inDrawer"
-		class="grow-1 flex flex-col gap-2 lt-sm:mx-1 sm:mx-2 lt-sm:mb-1 sm:mb-2 overflow-hidden mt-2"
+		class="page-pad grow-1 flex flex-col gap-2 box-border overflow-hidden"
 	>
 		<edit-drawer-layout
 			:open="showDrawer"

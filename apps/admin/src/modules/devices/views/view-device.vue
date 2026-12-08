@@ -99,7 +99,7 @@
 
 	<div
 		v-else-if="isDeviceRoute || inDrawer"
-		class="flex flex-col flex-1 min-h-0 lt-sm:mx-1 sm:mx-2 mb-2"
+		class="page-pad flex flex-col flex-1 min-h-0 box-border"
 		:class="[ns.b()]"
 	>
 		<edit-drawer-layout

@@ -44,7 +44,9 @@
 		"formFooter": {
 			"save": "Uložit",
 			"discard": "Zahodit",
-			"close": "Zavřít"
+			"close": "Zavřít",
+			"unsaved": "Neuložené změny",
+			"saved": "Všechny změny uloženy"
 		},
 		"secretInput": {
 			"saved": "Uloženo",
@@ -142,6 +144,7 @@
 		},
 		"navigation": {
 			"label": "Hlavní",
+			"unread": "{count} nepřečtené",
 			"groups": {
 				"home": "Domov",
 				"wallDisplays": "Nástěnné displeje",

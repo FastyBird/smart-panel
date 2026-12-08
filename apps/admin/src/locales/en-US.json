@@ -44,7 +44,9 @@
 		"formFooter": {
 			"save": "Save",
 			"discard": "Discard",
-			"close": "Close"
+			"close": "Close",
+			"unsaved": "Unsaved changes",
+			"saved": "All changes saved"
 		},
 		"secretInput": {
 			"saved": "Saved",
@@ -142,6 +144,7 @@
 		},
 		"navigation": {
 			"label": "Main",
+			"unread": "{count} unread",
 			"groups": {
 				"home": "Home",
 				"wallDisplays": "Wall displays",
