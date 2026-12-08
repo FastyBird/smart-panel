@@ -86,6 +86,7 @@
 		}
 	},
 	"texts": {
+		"refreshFailed": "Prehľad sa nepodarilo obnoviť.",
 		"updated": "Aktualizované {time}",
 		"noLogs": "Neboli zaznamenané žiadne aplikačné logy.",
 		"noFilteredLogs": "Neboli nájdené žiadne aplikačné logy zodpovedajúce aktívnym filtrom",

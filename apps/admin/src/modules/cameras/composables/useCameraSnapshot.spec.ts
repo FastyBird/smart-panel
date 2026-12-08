@@ -194,6 +194,34 @@ describe('useCameraSnapshot', () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
+	it('restarts the refresh timer when the interval changes', async () => {
+		getMock.mockResolvedValue(blobResponse());
+
+		const refreshMs = ref<number | null>(10_000);
+		const { wrapper } = mountHost('cam-1', { refreshMs });
+		await flush();
+
+		expect(getMock).toHaveBeenCalledTimes(1);
+
+		refreshMs.value = 30_000;
+		await flush();
+
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(getMock).toHaveBeenCalledTimes(1);
+
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(getMock).toHaveBeenCalledTimes(2);
+
+		refreshMs.value = null;
+		await flush();
+
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(getMock).toHaveBeenCalledTimes(2);
+
+		wrapper.unmount();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
 	it('defaults the age to 0 when the header is absent', async () => {
 		getMock.mockResolvedValue(blobResponse());
 

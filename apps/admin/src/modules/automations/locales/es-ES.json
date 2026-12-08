@@ -126,7 +126,7 @@
 		},
 		"buttons": {
 			"add": {
-				"title": "Añadir automatización"
+				"title": "Nueva automatización"
 			},
 			"save": {
 				"title": "Guardar"
@@ -163,6 +163,9 @@
 			},
 			"fromTemplate": {
 				"title": "Desde plantilla"
+			},
+			"more": {
+				"title": "Más acciones"
 			},
 			"importYaml": {
 				"title": "Importar YAML"

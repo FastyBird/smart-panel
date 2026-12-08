@@ -31,7 +31,13 @@
 		"unavailable": "Snímka nie je k dispozícii",
 		"failed": "Snímku sa nepodarilo načítať"
 	},
+	"snapshotInterval": {
+		"label": "Interval obnovenia snímok",
+		"seconds": "Snímky každých {seconds} s",
+		"minute": "Snímky každú minútu"
+	},
 	"buttons": {
+		"addCamera": "Pridať kameru",
 		"retry": "Skúsiť znova",
 		"openSettings": "Otvoriť nastavenia kamier",
 		"snapshot": "Snímka",
