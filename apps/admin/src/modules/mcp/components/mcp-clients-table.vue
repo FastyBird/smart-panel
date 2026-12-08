@@ -2,6 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('mcpModule.clients.loading')"
 		:data="props.items"
 		:default-sort="
@@ -16,7 +17,7 @@
 		:max-height="props.tableHeight"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
-		@row-click="onRowClick"
+		@row-click="onRowActivate"
 	>
 		<template #empty>
 			<mcp-clients-empty
@@ -144,7 +145,7 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { StatusTag, TableSelectionColumn, useSizeClass } from '../../../common';
+import { StatusTag, TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../common';
 import { MCP_CLIENT_ICON } from '../mcp.constants';
 import { MCP_CLIENT_STATUS_TAGS, resolveMcpClientStatus } from '../mcp.utils';
 import type { IMcpClient } from '../schemas/client.types';
@@ -198,9 +199,10 @@ const onSelectionChange = (selected: IMcpClient[]): void => {
 	emit('selected-changes', selected);
 };
 
-const onRowClick = (row: IMcpClient): void => {
-	emit('edit', row);
-};
+// Clients have no detail page: a row opens the Edit drawer
+const { onRowActivate, tableRowActivation } = useListRowActivation<IMcpClient>({
+	edit: (row) => (): void => emit('edit', row),
+});
 
 // The filter bar's Clear selection
 const clearSelection = (): void => {

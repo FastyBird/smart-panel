@@ -7,6 +7,15 @@ export { useEventBus } from './useEventBus';
 export { useFlashMessage } from './useFlashMessage';
 export { useLanguage } from './useLanguage';
 export { useListQuery } from './useListQuery';
+export {
+	type IListRowActivation,
+	type IListRowActivationOptions,
+	type IUseListRowActivation,
+	type ListRowActionResolver,
+	type ListRowActivationTarget,
+	resolveListRowActivation,
+	useListRowActivation,
+} from './useListRowActivation';
 export { useLogger } from './useLogger';
 export { useMenu } from './useMenu';
 export { useNumberFormat } from './useNumberFormat';

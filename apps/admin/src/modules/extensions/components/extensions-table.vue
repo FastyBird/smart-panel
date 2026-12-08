@@ -2,6 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
+		v-table-row-activation="tableRowActivation(sortedItems)"
 		:element-loading-text="t('extensionsModule.texts.loadingExtensions')"
 		:data="sortedItems"
 		:default-sort="
@@ -16,7 +17,7 @@
 		:max-height="props.tableHeight"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
-		@row-click="onRowClick"
+		@row-click="onRowActivate"
 	>
 		<template #empty>
 			<extensions-empty
@@ -165,7 +166,7 @@ import { ElButton, ElSwitch, ElTable, ElTableColumn, vLoading } from 'element-pl
 
 import { Icon } from '@iconify/vue';
 
-import { TableSelectionColumn, useSizeClass } from '../../../common';
+import { TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../common';
 import { ExtensionKind } from '../extensions.constants';
 import type { IExtension } from '../store/extensions.store.types';
 
@@ -207,9 +208,10 @@ const onSortData = ({
 	emit('update:sort-dir', order === 'descending' ? 'desc' : order === 'ascending' ? 'asc' : null);
 };
 
-const onRowClick = (row: IExtension): void => {
-	emit('detail', row.type);
-};
+// A row opens the record's primary view (spec section 5, list page)
+const { onRowActivate, tableRowActivation } = useListRowActivation<IExtension>({
+	primary: (row) => (): void => emit('detail', row.type),
+});
 
 const onToggleEnabled = (type: IExtension['type'], enabled: boolean): void => {
 	emit('toggle-enabled', type, enabled);

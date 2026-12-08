@@ -96,7 +96,11 @@
 		"a11y": {
 			"skipToContent": "Saltar al contenido principal",
 			"scrollableTable": "Tabla desplazable",
-			"scrollableRegion": "Contenido desplazable"
+			"scrollableRegion": "Contenido desplazable",
+			"rowActivation": {
+				"primary": "Pulse Intro para abrir",
+				"edit": "Pulse Intro para editar"
+			}
 		},
 		"testConnection": {
 			"button": "Probar conexión",

@@ -96,7 +96,11 @@
 		"a11y": {
 			"skipToContent": "Przejdź do treści głównej",
 			"scrollableTable": "Przewijana tabela",
-			"scrollableRegion": "Przewijana zawartość"
+			"scrollableRegion": "Przewijana zawartość",
+			"rowActivation": {
+				"primary": "Naciśnij Enter, aby otworzyć",
+				"edit": "Naciśnij Enter, aby edytować"
+			}
 		},
 		"testConnection": {
 			"button": "Testuj połączenie",

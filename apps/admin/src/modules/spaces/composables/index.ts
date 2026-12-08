@@ -1,6 +1,7 @@
 export * from './useSpace';
 export * from './useSpaceAddForm';
 export * from './useSpaceCategories';
+export * from './useSpaceConfigureRoute';
 export * from './useSpaceDevices';
 export * from './useSpaceDisplays';
 export * from './useSpaceEditForm';

@@ -2,6 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('weatherModule.texts.misc.loadingLocations')"
 		:data="props.items"
 		:default-sort="props.sortDir !== null ? { prop: props.sortBy, order: props.sortDir } : undefined"
@@ -12,7 +13,7 @@
 		:max-height="props.tableHeight"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
-		@row-click="onRowClick"
+		@row-click="onRowActivate"
 	>
 		<template #empty>
 			<locations-empty
@@ -129,7 +130,7 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { StatusTag, TableSelectionColumn, useSizeClass } from '../../../common';
+import { StatusTag, TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../common';
 import type { IWeatherLocationsFilter } from '../composables/types';
 import type { IWeatherLocation } from '../store/locations.store.types';
 
@@ -176,9 +177,11 @@ const onSortData = ({ prop, order }: { prop: 'name' | 'type'; order: 'ascending'
 	emit('update:sort-dir', order);
 };
 
-const onRowClick = (row: IWeatherLocation): void => {
-	emit('detail', row.id);
-};
+// A row opens the record's primary view (spec section 5, list page)
+const { onRowActivate, tableRowActivation } = useListRowActivation<IWeatherLocation>({
+	primary: (row) => (): void => emit('detail', row.id),
+	edit: (row) => (): void => emit('edit', row.id),
+});
 
 const onSelectionChange = (selected: IWeatherLocation[]): void => {
 	emit('selected-changes', selected);

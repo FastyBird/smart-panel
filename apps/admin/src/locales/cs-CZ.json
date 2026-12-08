@@ -96,7 +96,11 @@
 		"a11y": {
 			"skipToContent": "Přejít na hlavní obsah",
 			"scrollableTable": "Posuvná tabulka",
-			"scrollableRegion": "Posuvný obsah"
+			"scrollableRegion": "Posuvný obsah",
+			"rowActivation": {
+				"primary": "Stiskněte Enter pro otevření",
+				"edit": "Stiskněte Enter pro úpravu"
+			}
 		},
 		"testConnection": {
 			"button": "Otestovat připojení",

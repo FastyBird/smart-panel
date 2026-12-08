@@ -2,6 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('dashboardModule.texts.pages.loadingPages')"
 		:data="props.items"
 		:default-sort="
@@ -16,7 +17,7 @@
 		:max-height="tableHeight"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
-		@row-click="onRowClick"
+		@row-click="onRowActivate"
 	>
 		<template #empty>
 			<pages-empty
@@ -117,7 +118,7 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { TableSelectionColumn, useSizeClass } from '../../../../common';
+import { TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../../common';
 import { TableColumnDisplay } from '../../../displays';
 import type { IPagesFilter } from '../../composables/types';
 import type { IPage } from '../../store/pages.store.types';
@@ -166,9 +167,11 @@ const onSelectionChange = (selected: IPage[]): void => {
 	emit('selected-changes', selected);
 };
 
-const onRowClick = (row: IPage): void => {
-	emit('detail', row.id);
-};
+// A row opens the record's primary view (spec section 5, list page)
+const { onRowActivate, tableRowActivation } = useListRowActivation<IPage>({
+	primary: (row) => (): void => emit('detail', row.id),
+	edit: (row) => (): void => emit('edit', row.id),
+});
 
 // The filter bar's Clear selection
 const clearSelection = (): void => {

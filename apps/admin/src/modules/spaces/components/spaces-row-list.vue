@@ -21,7 +21,7 @@
 				class="flex items-center gap-3 flex-1 min-w-0 p-0 border-0 bg-transparent text-left font-inherit text-inherit cursor-pointer"
 				type="button"
 				data-test-id="spaces-row"
-				@click="emit('edit', space.id)"
+				@click="onRowActivate(space)"
 			>
 				<span
 					class="flex items-center justify-center shrink-0 w-8 h-8 rounded-full bg-fill-light text-regular"
@@ -57,6 +57,8 @@ import type { RouteLocationRaw } from 'vue-router';
 
 import { Icon } from '@iconify/vue';
 
+import { useListRowActivation } from '../../../common';
+import { useSpaceConfigureRoute } from '../composables';
 import { SpaceType } from '../spaces.constants';
 import type { ISpace } from '../store/spaces.store.types';
 
@@ -76,4 +78,16 @@ const emit = defineEmits<{
 	(e: 'configure', to: RouteLocationRaw): void;
 	(e: 'reset-filters'): void;
 }>();
+
+const { configureRoute } = useSpaceConfigureRoute();
+
+// A space opens its configure page when its type has one, and the Edit drawer otherwise
+const { onRowActivate } = useListRowActivation<ISpace>({
+	primary: (space) => {
+		const to = configureRoute(space);
+
+		return to ? (): void => emit('configure', to) : null;
+	},
+	edit: (space) => (): void => emit('edit', space.id),
+});
 </script>
