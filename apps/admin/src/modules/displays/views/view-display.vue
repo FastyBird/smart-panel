@@ -6,7 +6,7 @@
 		:title="display?.name || display?.macAddress || t('displaysModule.detail.title')"
 		:subtitle="t('displaysModule.detail.title')"
 		icon="mdi:monitor"
-		:actions="display ? [{ icon: 'mdi:pencil', label: t('displaysModule.buttons.edit.title'), handler: onEdit }] : []"
+		:actions="appBarActions"
 		@back="onBack"
 	>
 		<!-- Labelled Edit and Manage tokens; Remove (destructive) lives in the more menu (spec section 4) -->
@@ -123,7 +123,7 @@
 			</div>
 
 			<state-view
-				v-else-if="isLoading"
+				v-else-if="isLoading || isRemoving"
 				kind="loading"
 				icon="mdi:monitor"
 				:title="t('displaysModule.texts.loadingDisplay')"
@@ -185,7 +185,16 @@ import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessageBox, ElT
 
 import { Icon } from '@iconify/vue';
 
-import { AppBreadcrumbs, EditDrawerLayout, StateView, ViewError, ViewHeader, provideEditDrawer, useFlashMessage } from '../../../common';
+import {
+	type AppBarAction,
+	AppBreadcrumbs,
+	EditDrawerLayout,
+	StateView,
+	ViewError,
+	ViewHeader,
+	provideEditDrawer,
+	useFlashMessage,
+} from '../../../common';
 import { usePages } from '../../dashboard/composables/composables';
 import { useSpaces } from '../../spaces/composables';
 import DisplayOverview from '../components/display-overview.vue';
@@ -338,6 +347,16 @@ const onEdit = (): void => {
 	}
 };
 
+// The phone bar holds two icons and no menu: Edit and Remove. Manage tokens is the Access tokens tab under it
+const appBarActions = computed<AppBarAction[]>((): AppBarAction[] =>
+	display.value
+		? [
+				{ icon: 'mdi:pencil', label: t('displaysModule.buttons.edit.title'), handler: onEdit },
+				{ icon: 'mdi:trash-can-outline', label: t('displaysModule.buttons.remove.title'), handler: (): void => void onMoreCommand('remove') },
+			]
+		: []
+);
+
 const onManageTokens = (): void => {
 	onTabChange('tokens');
 };
@@ -347,16 +366,24 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 		return;
 	}
 
-	// Confirms first; a cancel or a failure leaves the display in the store. The flag is set only once
-	// the user confirms, so a deletion from elsewhere while the dialog is open still warns
-	await displayActions.remove(props.id, {
+	// Removing leaves the page: unsaved changes in the open edit form are confirmed first, as on Back
+	if (showDrawer.value && remoteFormChanged.value && !(await confirmDiscard())) {
+		return;
+	}
+
+	// Confirms first; a cancel or a failure leaves the display in the store. The flag is set only once the user
+	// confirms, so a deletion from elsewhere while the dialog is open still warns. The store drops the display before
+	// the request ends and puts it back when the request fails, so the page leaves only once the request succeeded
+	const removed = await displayActions.remove(props.id, {
 		onConfirmed: (): void => {
 			isRemoving.value = true;
 		},
 	});
 
-	if (display.value !== null) {
-		isRemoving.value = false;
+	isRemoving.value = false;
+
+	if (removed) {
+		router.replace({ name: RouteNames.DISPLAYS });
 	}
 };
 
@@ -389,8 +416,8 @@ watch(
 			wasDisplayLoaded.value = true;
 			meta.title = t('displaysModule.meta.displays.detail.title', { display: val.name || val.macAddress });
 		} else if (isRemoving.value) {
-			// Removed from this page's more menu; the action already confirmed it
-			router.replace({ name: RouteNames.DISPLAYS });
+			// This page's own remove is on its way: the page leaves once the request succeeded
+			return;
 		} else if (wasDisplayLoaded.value && !isLoading.value) {
 			// The display was deleted while it was open
 			flashMessage.warning(t('displaysModule.messages.deletedWhileEditing'), { duration: 0 });

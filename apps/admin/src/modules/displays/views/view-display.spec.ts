@@ -206,10 +206,17 @@ describe('ViewDisplay', () => {
 	});
 
 	it('removes the display from the more menu and goes back to the list without the deleted warning', async () => {
-		remove.mockImplementation(async (_id: string, options?: { onConfirmed?: () => void }) => {
-			options?.onConfirmed?.();
-			displayRef.value = null;
-		});
+		let finishRequest: (removed: boolean) => void = () => {};
+
+		// The store drops the display as soon as the request starts
+		remove.mockImplementation(
+			(_id: string, options?: { onConfirmed?: () => void }) =>
+				new Promise<boolean>((resolve) => {
+					options?.onConfirmed?.();
+					displayRef.value = null;
+					finishRequest = resolve;
+				})
+		);
 
 		const { wrapper, router } = await mountAt(`/display/${ID}`);
 
@@ -219,12 +226,80 @@ describe('ViewDisplay', () => {
 		await flushPromises();
 
 		expect(remove).toHaveBeenCalledWith(ID, expect.objectContaining({ onConfirmed: expect.any(Function) }));
+
+		// The request is still on its way: the page waits for it
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
+
+		finishRequest(true);
+		await flushPromises();
+
 		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
 		expect(warning).not.toHaveBeenCalled();
 	});
 
+	it('stays on the display when the remove request fails and the store puts it back', async () => {
+		let failRequest: () => void = () => {};
+
+		remove.mockImplementation(
+			(_id: string, options?: { onConfirmed?: () => void }) =>
+				new Promise<boolean>((resolve) => {
+					options?.onConfirmed?.();
+					displayRef.value = null;
+					failRequest = (): void => {
+						displayRef.value = { id: ID, name: 'Kitchen', macAddress: 'aa:bb' };
+						resolve(false);
+					};
+				})
+		);
+
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		failRequest();
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
+		expect(warning).not.toHaveBeenCalled();
+	});
+
+	it('asks before removing over a changed edit form, and does not remove when the discard is declined', async () => {
+		const { wrapper, router } = await mountAt(`/display/${ID}/edit`);
+
+		wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', true);
+		confirm.mockRejectedValue('cancel');
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(confirm).toHaveBeenCalledTimes(1);
+		expect(remove).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY_EDIT);
+	});
+
+	it('gives the phone app bar Edit and Remove', async () => {
+		remove.mockResolvedValue(false);
+
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		const actions = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as { label: string; handler: () => void }[];
+
+		expect(actions.map((action) => action.label)).toEqual(['displaysModule.buttons.edit.title', 'displaysModule.buttons.remove.title']);
+
+		actions[1]!.handler();
+		await flushPromises();
+
+		expect(remove).toHaveBeenCalledWith(ID, expect.anything());
+
+		actions[0]!.handler();
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY_EDIT);
+	});
+
 	it('stays on the display when the removal is cancelled', async () => {
-		remove.mockResolvedValue(undefined);
+		remove.mockResolvedValue(false);
 
 		const { wrapper, router } = await mountAt(`/display/${ID}`);
 
@@ -244,7 +319,7 @@ describe('ViewDisplay', () => {
 		let resolveConfirm: () => void = () => {};
 
 		// The dialog stays open, then the user cancels: onConfirmed never runs
-		remove.mockImplementation(() => new Promise<void>((resolve) => (resolveConfirm = resolve)));
+		remove.mockImplementation(() => new Promise<boolean>((resolve) => (resolveConfirm = () => resolve(false))));
 
 		const { wrapper, router } = await mountAt(`/display/${ID}`);
 

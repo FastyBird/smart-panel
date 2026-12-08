@@ -125,4 +125,100 @@ describe('Scenes store', () => {
 
 		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID]);
 	});
+
+	// The scene request starts, then an action is created (its event lands) and another is removed before the
+	// older response arrives: the response must neither drop the new action nor bring back the removed one
+	const deferred = (): { promise: Promise<unknown>; resolve: (value: unknown) => void } => {
+		let resolve: (value: unknown) => void = () => {};
+		const promise = new Promise<unknown>((r) => (resolve = r));
+
+		return { promise, resolve };
+	};
+
+	const NEW_ACTION_ID = 'ae617f80-92a3-4eb5-8fc6-40312c1d0e95';
+
+	const changeWhileInFlight = (actionsStore: ReturnType<typeof useScenesActionsStore>): void => {
+		actionsStore.onEvent({ id: NEW_ACTION_ID, type: 'local', data: actionRes(NEW_ACTION_ID, SCENE_ID, 2) });
+		actionsStore.unset({ id: DELETED_ACTION_ID });
+	};
+
+	it('keeps actions changed while the scenes fetch was on its way', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: [sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)])] },
+		});
+
+		await scenesStore.fetch();
+
+		const response = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(response.promise);
+
+		const refetch = scenesStore.fetch();
+
+		changeWhileInFlight(actionsStore);
+
+		response.resolve({
+			data: { data: [sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)])] },
+		});
+
+		await refetch;
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID, NEW_ACTION_ID]);
+	});
+
+	it('keeps actions changed while the single scene request was on its way', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)]) },
+		});
+
+		await scenesStore.get({ id: SCENE_ID });
+
+		const response = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(response.promise);
+
+		const reget = scenesStore.get({ id: SCENE_ID });
+
+		changeWhileInFlight(actionsStore);
+
+		response.resolve({
+			data: { data: sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)]) },
+		});
+
+		await reget;
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID, NEW_ACTION_ID]);
+	});
+
+	it('keeps actions changed while the scene actions request was on its way', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)] },
+		});
+
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		const response = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(response.promise);
+
+		const refetch = actionsStore.fetch({ sceneId: SCENE_ID });
+
+		changeWhileInFlight(actionsStore);
+
+		response.resolve({
+			data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)] },
+		});
+
+		await refetch;
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID, NEW_ACTION_ID]);
+	});
 });

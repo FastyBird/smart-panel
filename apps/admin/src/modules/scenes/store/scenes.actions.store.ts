@@ -75,6 +75,21 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 		const findById = (id: ISceneAction['id']): ISceneAction | null => data.value[id] ?? null;
 
+		// Every write to an action (set, removed, created, edited, an event) takes the next number. A response
+		// that holds a scene's whole action list leaves alone the actions that changed after its request started:
+		// they are newer than it, so it neither drops a just-created action nor brings back a just-removed one
+		let changeSeq = 0;
+
+		const changedAt = new Map<ISceneAction['id'], number>();
+
+		const markChanged = (id: ISceneAction['id']): void => {
+			changedAt.set(id, ++changeSeq);
+		};
+
+		const changeMark = (): number => changeSeq;
+
+		const changedSince = (id: ISceneAction['id'], mark: number): boolean => (changedAt.get(id) ?? 0) > mark;
+
 		const pendingGetPromises: Record<string, Promise<ISceneAction>> = {};
 
 		const pendingFetchPromises: Record<string, Promise<ISceneAction[]>> = {};
@@ -96,6 +111,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					throw new ScenesValidationException('Failed to insert scene action.');
 				}
 
+				markChanged(parsed.data.id);
 				return (data.value[parsed.data.id] = parsed.data);
 			}
 
@@ -109,6 +125,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 			data.value = data.value ?? {};
 
+			markChanged(parsed.data.id);
 			return (data.value[parsed.data.id] = parsed.data);
 		};
 
@@ -123,12 +140,14 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				for (const item of items) {
 					if (item.id in (data.value ?? {})) {
 						delete (data.value ?? {})[item.id];
+						markChanged(item.id);
 					}
 				}
 
 				return;
 			} else if (payload.id !== undefined) {
 				delete data.value[payload.id];
+				markChanged(payload.id);
 
 				return;
 			}
@@ -164,6 +183,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						const transformed = transformSceneActionResponse(responseData.data);
 
 						data.value[transformed.id] = transformed;
+						markChanged(transformed.id);
 
 						return transformed;
 					}
@@ -205,6 +225,8 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				firstLoad.value = firstLoad.value.filter((item) => item !== payload.sceneId);
 				firstLoad.value = [...new Set(firstLoad.value)];
 
+				const startMark = changeMark();
+
 				try {
 					const {
 						data: responseData,
@@ -221,17 +243,23 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						firstLoad.value = [...new Set(firstLoad.value)];
 
 						const actions = Object.fromEntries(
-							responseData.data.map((action) => {
-								const transformed = transformSceneActionResponse(action);
-
-								return [transformed.id, transformed];
-							})
+							responseData.data
+								.map((action) => transformSceneActionResponse(action))
+								.filter((transformed) => !changedSince(transformed.id, startMark))
+								.map((transformed) => [transformed.id, transformed])
 						);
 
-						// The response is the scene's whole action list: drop its cached actions that are gone
-						const kept = Object.fromEntries(Object.entries(data.value ?? {}).filter(([, action]) => action.scene !== payload.sceneId));
+						// The response is the scene's whole action list: drop its cached actions that are gone, except
+						// those that changed while it was on its way
+						const kept = Object.fromEntries(
+							Object.entries(data.value ?? {}).filter(([id, action]) => action.scene !== payload.sceneId || changedSince(id, startMark))
+						);
 
 						data.value = { ...kept, ...actions };
+
+						for (const id of Object.keys(actions)) {
+							markChanged(id);
+						}
 
 						return findForScene(payload.sceneId);
 					}
@@ -283,6 +311,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			semaphore.value.creating.push(parsedNewItem.data.id);
 
 			data.value[parsedNewItem.data.id] = parsedNewItem.data;
+			markChanged(parsedNewItem.data.id);
 
 			if (parsedNewItem.data.draft) {
 				semaphore.value.creating = semaphore.value.creating.filter((item) => item !== parsedNewItem.data.id);
@@ -309,15 +338,18 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						// Remove the temporary client-side entry if the server returned a different ID
 						if (transformed.id !== parsedNewItem.data.id) {
 							delete data.value[parsedNewItem.data.id];
+							markChanged(parsedNewItem.data.id);
 						}
 
 						data.value[transformed.id] = transformed;
+						markChanged(transformed.id);
 
 						return transformed;
 					}
 
 					// Record could not be created on api, we have to remove it from a database
 					delete data.value[parsedNewItem.data.id];
+					markChanged(parsedNewItem.data.id);
 
 					let errorReason: string | null = 'Failed to create scene action.';
 
@@ -363,6 +395,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			semaphore.value.updating.push(payload.id);
 
 			data.value[parsedEditedItem.data.id] = parsedEditedItem.data;
+			markChanged(parsedEditedItem.data.id);
 
 			if (parsedEditedItem.data.draft) {
 				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== parsedEditedItem.data.id);
@@ -387,6 +420,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						const transformed = transformSceneActionResponse(responseData.data);
 
 						data.value[transformed.id] = transformed;
+						markChanged(transformed.id);
 
 						return transformed;
 					}
@@ -449,6 +483,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					}
 
 					data.value[transformed.id] = transformed;
+					markChanged(transformed.id);
 
 					return transformed;
 				}
@@ -479,6 +514,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			const recordToRemove = data.value[payload.id];
 
 			delete data.value[payload.id];
+			markChanged(payload.id);
 
 			if (recordToRemove?.draft) {
 				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
@@ -525,6 +561,8 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			findAll,
 			findForScene,
 			findById,
+			changeMark,
+			changedSince,
 			onEvent,
 			set,
 			unset,

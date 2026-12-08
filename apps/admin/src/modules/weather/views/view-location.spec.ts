@@ -298,6 +298,8 @@ describe('ViewLocation', () => {
 		primaryLocationId.value = 'location-2';
 		remove.mockImplementation(async () => {
 			location.value = null;
+
+			return true;
 		});
 
 		const { wrapper, router } = await mountAt('/weather/location/location-1');
@@ -315,7 +317,7 @@ describe('ViewLocation', () => {
 
 	it('stays on the location when the removal is cancelled', async () => {
 		primaryLocationId.value = 'location-2';
-		remove.mockResolvedValue(undefined);
+		remove.mockResolvedValue(false);
 
 		const { wrapper, router } = await mountAt('/weather/location/location-1');
 
@@ -324,5 +326,61 @@ describe('ViewLocation', () => {
 
 		expect(remove).toHaveBeenCalledTimes(1);
 		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION);
+	});
+
+	it('stays on the location when the remove request fails and the store puts it back', async () => {
+		primaryLocationId.value = 'location-2';
+		remove.mockImplementation(async () => {
+			location.value = null;
+			location.value = LOCATION;
+
+			return false;
+		});
+
+		const { wrapper, router } = await mountAt('/weather/location/location-1');
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION);
+	});
+
+	it('asks before removing over a changed edit form, and does not remove when the discard is declined', async () => {
+		primaryLocationId.value = 'location-2';
+
+		const { wrapper, router } = await mountAt('/weather/location/location-1/edit');
+
+		wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', true);
+		await flushPromises();
+
+		confirm.mockRejectedValueOnce(new Error('cancel'));
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(confirm).toHaveBeenCalledTimes(1);
+		expect(remove).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION_DETAIL_EDIT);
+	});
+
+	it('gives the phone app bar Edit and Remove, with Remove off for the primary location', async () => {
+		const { wrapper } = await mountAt('/weather/location/location-1');
+
+		const actions = (): { label: string; disabled?: boolean; handler: () => void }[] =>
+			wrapper.findComponent({ name: 'ViewHeader' }).props('actions');
+
+		expect(actions().map((action) => action.label)).toEqual(['weatherModule.buttons.edit.title', 'weatherModule.buttons.remove.title']);
+		expect(actions()[1]?.disabled).toBe(true);
+
+		primaryLocationId.value = 'location-2';
+		remove.mockResolvedValue(false);
+		await flushPromises();
+
+		expect(actions()[1]?.disabled).toBe(false);
+
+		actions()[1]!.handler();
+		await flushPromises();
+
+		expect(remove).toHaveBeenCalledWith('location-1');
 	});
 });

@@ -30,11 +30,12 @@ export const useLocationsActions = (): IUseWeatherLocationsActions => {
 		return locationsStore.edit(payload);
 	};
 
-	const remove = async (id: IWeatherLocation['id']): Promise<void> => {
+	// Resolves true once the location is removed; false when the user cancels or the request fails
+	const remove = async (id: IWeatherLocation['id']): Promise<boolean> => {
 		const location = locationsStore.findById(id);
 
 		if (!location) {
-			return;
+			return false;
 		}
 
 		try {
@@ -47,21 +48,27 @@ export const useLocationsActions = (): IUseWeatherLocationsActions => {
 					type: 'warning',
 				}
 			);
-
-			try {
-				await locationsStore.remove({ id });
-
-				flashMessage.success(t('weatherModule.messages.locations.deleted'));
-			} catch {
-				flashMessage.error(t('weatherModule.messages.locations.notDeleted'));
-			}
 		} catch {
 			flashMessage.info(
 				t('weatherModule.messages.locations.deleteCanceled', {
 					location: location.name,
 				})
 			);
+
+			return false;
 		}
+
+		try {
+			await locationsStore.remove({ id });
+		} catch {
+			flashMessage.error(t('weatherModule.messages.locations.notDeleted'));
+
+			return false;
+		}
+
+		flashMessage.success(t('weatherModule.messages.locations.deleted'));
+
+		return true;
 	};
 
 	const bulkRemove = async (locations: IWeatherLocation[]): Promise<void> => {

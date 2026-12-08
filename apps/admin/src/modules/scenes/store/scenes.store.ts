@@ -60,12 +60,18 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	const logger = useLogger();
 
 	// A scene response carries the scene's whole action list: store it, and drop the cached actions it no
-	// longer has, so a deletion missed while the socket was down does not linger in counts and lists
-	const syncSceneActions = (sceneId: IScene['id'], actionsData: ISceneActionRes[]): void => {
+	// longer has, so a deletion missed while the socket was down does not linger in counts and lists. An action
+	// written after the request started (created, edited, removed or an event) is newer than the response: it
+	// stays as the store has it
+	const syncSceneActions = (sceneId: IScene['id'], actionsData: ISceneActionRes[], startMark: number): void => {
 		const returned = new Set<string>();
 
 		for (const actionData of actionsData) {
 			returned.add(actionData.id);
+
+			if (actionsStore.changedSince(actionData.id, startMark)) {
+				continue;
+			}
 
 			try {
 				const transformedAction = transformSceneActionResponse(actionData);
@@ -79,11 +85,12 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		}
 
 		for (const cached of actionsStore.findForScene(sceneId)) {
-			if (!returned.has(cached.id)) {
+			if (!returned.has(cached.id) && !actionsStore.changedSince(cached.id, startMark)) {
 				actionsStore.unset({ id: cached.id });
 			}
 		}
 	};
+
 	const { sendCommand } = useSockets();
 
 	const semaphore = ref<IScenesStateSemaphore>(createDefaultSemaphore());
@@ -164,6 +171,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			const existingRecord = data.value.get(payload.id);
 
+			const startMark = actionsStore.changeMark();
+
 			try {
 				const { data: responseData } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
 					params: { path: { id: payload.id } },
@@ -182,7 +191,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				});
 
 				if (sceneData.actions && Array.isArray(sceneData.actions)) {
-					syncSceneActions(transformed.id, sceneData.actions as ISceneActionRes[]);
+					syncSceneActions(transformed.id, sceneData.actions as ISceneActionRes[], startMark);
 				}
 
 				return scene;
@@ -221,6 +230,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			semaphore.value.fetching.items = true;
 
+			const startMark = actionsStore.changeMark();
+
 			try {
 				const { data: responseData } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes`);
 
@@ -243,7 +254,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					scenes.push(transformed);
 
 					if (sceneData.actions && Array.isArray(sceneData.actions)) {
-						syncSceneActions(transformed.id, sceneData.actions as ISceneActionRes[]);
+						syncSceneActions(transformed.id, sceneData.actions as ISceneActionRes[], startMark);
 					}
 				}
 

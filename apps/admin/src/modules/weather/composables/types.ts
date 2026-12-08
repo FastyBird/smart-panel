@@ -69,7 +69,7 @@ export interface IUseWeatherLocationEditForm {
 export interface IUseWeatherLocationsActions {
 	add: (payload: { id: IWeatherLocation['id']; draft: boolean; data: { name: string; type: string } & Record<string, unknown> }) => Promise<IWeatherLocation>;
 	edit: (payload: { id: IWeatherLocation['id']; data: { type: string; name?: string } & Record<string, unknown> }) => Promise<IWeatherLocation>;
-	remove: (id: IWeatherLocation['id']) => Promise<void>;
+	remove: (id: IWeatherLocation['id']) => Promise<boolean>;
 	bulkRemove: (locations: IWeatherLocation[]) => Promise<void>;
 }
 

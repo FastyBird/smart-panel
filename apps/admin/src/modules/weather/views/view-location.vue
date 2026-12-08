@@ -6,7 +6,7 @@
 		:title="location?.name ?? t('weatherModule.meta.locations.detail.title')"
 		:subtitle="t('weatherModule.subHeadings.locationDetail', { location: location?.name ?? '' })"
 		icon="mdi:map-marker"
-		:actions="location ? [{ icon: 'mdi:pencil', label: t('weatherModule.buttons.edit.title'), handler: onEdit }] : []"
+		:actions="appBarActions"
 		@back="onBack"
 	>
 		<!-- Labelled Edit; Remove (destructive) lives in the more menu (spec section 4) -->
@@ -221,7 +221,7 @@ import { ElButton, ElCard, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessage
 
 import { Icon } from '@iconify/vue';
 
-import { AppBreadcrumbs, EditDrawerLayout, StateView, ViewError, ViewHeader, provideEditDrawer } from '../../../common';
+import { type AppBarAction, AppBreadcrumbs, EditDrawerLayout, StateView, ViewError, ViewHeader, provideEditDrawer } from '../../../common';
 import { useConfigModule } from '../../config';
 import LocationDetail from '../components/location-detail.vue';
 import LocationForecast from '../components/location-forecast.vue';
@@ -346,13 +346,31 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 		return;
 	}
 
-	// Confirms first; a cancel or a failure leaves the location in the store
-	await locationsActions.remove(props.id);
+	// Removing leaves the page: unsaved changes in the open edit form are confirmed first, as on Back
+	if (showDrawer.value && remoteFormChanged.value && !(await confirmDiscard())) {
+		return;
+	}
 
-	if (location.value === null) {
+	// Confirms first; a cancel or a failure leaves the location in the store and the page where it is
+	if (await locationsActions.remove(props.id)) {
 		router.replace({ name: RouteNames.WEATHER_LOCATIONS });
 	}
 };
+
+// The phone bar holds two icons and no menu: Edit and Remove, which stays off for the primary location
+const appBarActions = computed<AppBarAction[]>((): AppBarAction[] =>
+	location.value
+		? [
+				{ icon: 'mdi:pencil', label: t('weatherModule.buttons.edit.title'), handler: onEdit },
+				{
+					icon: 'mdi:trash-can-outline',
+					label: t('weatherModule.buttons.remove.title'),
+					handler: (): void => void onMoreCommand('remove'),
+					disabled: isPrimary.value,
+				},
+			]
+		: []
+);
 
 const onRetry = async (): Promise<void> => {
 	await fetchLocationWeather(props.id).catch(() => {

@@ -462,6 +462,7 @@
 		"confirmRemove": "Czy na pewno chcesz usunąć wyświetlacz \"{name}\"? Tej operacji nie można cofnąć.",
 		"confirmBulkRemove": "Czy na pewno chcesz usunąć {count} wyświetlaczy? Tej operacji nie można cofnąć.",
 		"removed": "Wyświetlacz pomyślnie usunięty",
+		"removeFailed": "Nie udało się usunąć wyświetlacza",
 		"bulkRemoved": "Usunięto {count} wyświetlaczy",
 		"bulkRemoveFailed": "Nie udało się usunąć {count} wyświetlaczy",
 		"edited": "Wyświetlacz {display} został zaktualizowany",

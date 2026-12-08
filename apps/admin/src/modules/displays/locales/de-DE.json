@@ -462,6 +462,7 @@
 		"confirmRemove": "Sind Sie sicher, dass Sie das Display \"{name}\" entfernen möchten? Diese Aktion kann nicht rückgängig gemacht werden.",
 		"confirmBulkRemove": "Sind Sie sicher, dass Sie {count} Display(s) entfernen möchten? Diese Aktion kann nicht rückgängig gemacht werden.",
 		"removed": "Display erfolgreich entfernt",
+		"removeFailed": "Display konnte nicht entfernt werden",
 		"bulkRemoved": "{count} Display(s) wurden entfernt",
 		"bulkRemoveFailed": "Entfernung von {count} Display(s) fehlgeschlagen",
 		"edited": "Display {display} wurde aktualisiert",

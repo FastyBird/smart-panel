@@ -462,6 +462,7 @@
 		"confirmRemove": "Naozaj chcete odstrániť displej \"{name}\"? Túto akciu nie je možné vrátiť.",
 		"confirmBulkRemove": "Naozaj chcete odstrániť {count} displejov? Túto akciu nie je možné vrátiť.",
 		"removed": "Displej bol úspešne odstránený",
+		"removeFailed": "Displej sa nepodarilo odstrániť",
 		"bulkRemoved": "{count} displejov bolo odstránených",
 		"bulkRemoveFailed": "Nepodarilo sa odstrániť {count} displejov",
 		"edited": "Displej {display} bol aktualizovaný",

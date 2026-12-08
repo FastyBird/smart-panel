@@ -462,6 +462,7 @@
 		"confirmRemove": "¿Estás seguro de que deseas eliminar la pantalla \"{name}\"? Esta acción no se puede deshacer.",
 		"confirmBulkRemove": "¿Estás seguro de que deseas eliminar {count} pantalla(s)? Esta acción no se puede deshacer.",
 		"removed": "Pantalla eliminada correctamente",
+		"removeFailed": "No se pudo eliminar la pantalla",
 		"bulkRemoved": "{count} pantalla(s) han sido eliminadas",
 		"bulkRemoveFailed": "Error al eliminar {count} pantalla(s)",
 		"edited": "La pantalla {display} ha sido actualizada",

@@ -144,6 +144,42 @@ describe('useLocationsWeather', () => {
 		expect(hasError.value).toBe(true);
 	});
 
+	it('keeps the failure while a retry runs, and clears it once the retry succeeds', async () => {
+		(backendClient.GET as Mock).mockResolvedValueOnce({
+			data: undefined,
+			error: { message: 'Network error' },
+			response: { status: 500 },
+		});
+
+		const { hasError, fetchLocationsWeather } = useLocationsWeather();
+
+		await expect(fetchLocationsWeather()).rejects.toThrow(WeatherApiException);
+
+		expect(hasError.value).toBe(true);
+
+		let resolveRetry: (value: unknown) => void = () => {};
+
+		(backendClient.GET as Mock).mockReturnValueOnce(
+			new Promise((resolve) => {
+				resolveRetry = resolve;
+			})
+		);
+
+		const retry = fetchLocationsWeather();
+
+		expect(hasError.value).toBe(true);
+
+		resolveRetry({
+			data: { data: mockLocationsWeatherRes },
+			error: undefined,
+			response: { status: 200 },
+		});
+
+		await retry;
+
+		expect(hasError.value).toBe(false);
+	});
+
 	it('should set isLoading during fetch', async () => {
 		let resolvePromise: (value: unknown) => void;
 		const pendingPromise = new Promise((resolve) => {

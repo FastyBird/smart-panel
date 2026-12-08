@@ -16,12 +16,13 @@ export const useDisplaysActions = (): IUseDisplaysActions => {
 	const { t } = useI18n();
 	const flashMessage = useFlashMessage();
 
-	const remove = async (id: IDisplay['id'], options?: { onConfirmed?: () => void }): Promise<void> => {
+	// Resolves true once the display is removed; false when the user cancels or the request fails
+	const remove = async (id: IDisplay['id'], options?: { onConfirmed?: () => void }): Promise<boolean> => {
 		const display = displaysStore?.findById(id);
 
 		if (!display) {
 			flashMessage.error(t('displaysModule.messages.notFound'));
-			return;
+			return false;
 		}
 
 		try {
@@ -34,15 +35,24 @@ export const useDisplaysActions = (): IUseDisplaysActions => {
 					type: 'warning',
 				}
 			);
-
-			options?.onConfirmed?.();
-
-			await displaysStore.remove({ id });
-
-			flashMessage.success(t('displaysModule.messages.removed'));
 		} catch {
-			// User cancelled or error occurred
+			// User cancelled
+			return false;
 		}
+
+		options?.onConfirmed?.();
+
+		try {
+			await displaysStore.remove({ id });
+		} catch {
+			flashMessage.error(t('displaysModule.messages.removeFailed'));
+
+			return false;
+		}
+
+		flashMessage.success(t('displaysModule.messages.removed'));
+
+		return true;
 	};
 
 	const bulkRemove = async (displays: IDisplay[]): Promise<void> => {

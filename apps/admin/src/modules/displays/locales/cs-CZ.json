@@ -462,6 +462,7 @@
 		"confirmRemove": "Opravdu chcete odebrat displej \"{name}\"? Tuto akci nelze vrátit zpět.",
 		"confirmBulkRemove": "Opravdu chcete odebrat {count} displej(ů)? Tuto akci nelze vrátit zpět.",
 		"removed": "Displej byl úspěšně odebrán",
+		"removeFailed": "Displej se nepodařilo odebrat",
 		"bulkRemoved": "{count} displej(ů) bylo odebráno",
 		"bulkRemoveFailed": "Nepodařilo se odebrat {count} displej(ů)",
 		"edited": "Displej {display} byl aktualizován",
