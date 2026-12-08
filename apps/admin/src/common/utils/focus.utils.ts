@@ -43,10 +43,14 @@ export const isVisible = (element: HTMLElement): boolean => {
 export const getTabbableElements = (container: HTMLElement): HTMLElement[] =>
 	Array.from(container.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)).filter((element) => element.tabIndex >= 0 && isVisible(element));
 
-/** Focuses the first control in a container; false when it has none */
-export const focusFirstTabbable = (container: HTMLElement): boolean => {
+/**
+ * Focuses the first control in a container; false when it has none. `preventScroll` keeps the browser from scrolling
+ * the control into view, which a container that is still sliding in needs: scrolling its off-screen control into view
+ * scrolls the overlay instead and moves the container to its end position at once
+ */
+export const focusFirstTabbable = (container: HTMLElement, options: { preventScroll?: boolean } = {}): boolean => {
 	for (const element of getTabbableElements(container)) {
-		element.focus({ preventScroll: false });
+		element.focus({ preventScroll: options.preventScroll ?? false });
 
 		if (document.activeElement === element) {
 			return true;
