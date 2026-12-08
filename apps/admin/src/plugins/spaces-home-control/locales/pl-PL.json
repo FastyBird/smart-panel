@@ -450,7 +450,11 @@
 		"invalid": "Sprawdź ustawienia przed zapisaniem.",
 		"readOnly": "Nie masz uprawnień do edycji trybów aktywności.",
 		"refresh": "Odśwież",
-		"previewDescription": "Sprawdza zapisane ustawienia bez ich zmiany ani sterowania urządzeniami.",
+		"editTitle": "Edytuj tryby",
+		"previewTitle": "Podgląd zapisanych ustawień",
+		"close": "Zamknij",
+		"switchTitle": "Niezapisane zmiany",
+		"switchConfirm": "Otwarcie innego trybu odrzuci niezapisane zmiany w tym trybie.",
 		"missing": "Niedostępne",
 		"modes": {
 			"work": "Praca",
@@ -508,6 +512,9 @@
 		"clockPolicy": "Nieistniejące godziny podczas zmiany czasu są pomijane; powtórzone godziny uruchamiają się tylko przy pierwszym wystąpieniu. Wybór ręczny obowiązuje do następnego terminu. Pominięte zmiany nie są odtwarzane po ponownym uruchomieniu.",
 		"weeklyView": "Tygodniowy harmonogram aktywności",
 		"entryDisabled": "Wyłączone",
+		"entryActive": "Włączone",
+		"state": "Stan",
+		"overlap": "Nakładający się czas",
 		"empty": "Nie zaplanowano zmian. Dodaj pierwszy termin.",
 		"add": "Dodaj zaplanowaną zmianę",
 		"save": "Zapisz harmonogram",
@@ -564,6 +571,13 @@
 		"restore": "Przywróć poprzednią aktywność",
 		"noChange": "Zachowaj bieżącą aktywność",
 		"missingSensor": "Brakujący czujnik",
+		"noSensors": "W tym pomieszczeniu nie ma dostępnych czujników ruchu ani obecności.",
+		"select": "Wybierz",
+		"sensor": "Czujnik",
+		"missing": "Brak",
+		"selected": "Wybrany",
+		"notSelected": "Niewybrany",
+		"state": "Stan",
 		"invalid": "Wybierz czujnik i ważność odczytu dłuższą niż opóźnienie opróżnienia.",
 		"refresh": "Odśwież",
 		"save": "Zapisz obecność",
@@ -698,6 +712,8 @@
 		"configure": "Konfiguruj",
 		"scheduleDescription": "Wybierz, kiedy tryby pomieszczenia zmieniają się automatycznie.",
 		"presenceTitle": "Według obecności",
-		"presenceDescription": "Wybierz reakcję pomieszczenia na przyjście i wyjście."
+		"presenceDescription": "Wybierz reakcję pomieszczenia na przyjście i wyjście.",
+		"loading": "Wczytywanie",
+		"unavailable": "Niedostępne"
 	}
 }

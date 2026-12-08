@@ -85,6 +85,7 @@ vi.mock('../../../common', async () => {
 			props: { id: { type: String, required: true }, title: { type: String, default: '' }, icon: { type: String, default: undefined } },
 			template: '<section :id="id"><slot name="actions" /><slot /></section>',
 		}),
+		StatusTag: (await import('../../../common/components/status-tag.vue')).default,
 		useBackend: () => ({ client: mocks.client }),
 		useBreakpoints: () => ({
 			isLGDevice: (mocks.lgDevice = ref(mocks.isLGDevice)),
@@ -501,6 +502,26 @@ describe('mounted configure activity mode support', () => {
 		void openEditors(wrapper);
 		return wrapper;
 	};
+	it('shows the schedule and presence state as tags beside their headings and puts the editor actions in the dialog footers', async () => {
+		const wrapper = render(SpaceType.ROOM);
+		try {
+			await flushPromises();
+			for (const id of ['configure-schedule-state', 'configure-presence-state']) {
+				const tag = wrapper.get(`[data-test-id="${id}"]`);
+				expect(tag.attributes('data-status')).toBe('info');
+				expect(tag.text()).toBe('spacesHomeControlPlugin.activityModes.disabled');
+				expect(tag.element.parentElement!.querySelector('h3')).not.toBeNull();
+			}
+			const scheduleFooter = wrapper.get('[data-test-id="schedule-dialog-footer"]');
+			expect(scheduleFooter.find('[data-testid="schedule-save"]').exists()).toBe(true);
+			expect(scheduleFooter.find('[data-testid="schedule-add"]').exists()).toBe(true);
+			const occupancyFooter = wrapper.get('[data-test-id="occupancy-dialog-footer"]');
+			expect(occupancyFooter.find('[data-testid="occupancy-save"]').exists()).toBe(true);
+			expect(wrapper.find('.el-card').exists()).toBe(false);
+		} finally {
+			wrapper.unmount();
+		}
+	});
 	it.each([SpaceType.ROOM, SpaceType.ZONE, SpaceType.MASTER, SpaceType.ENTRY, SpaceType.SIGNAGE_INFO_PANEL])(
 		'only requests activity configuration for supported space type %s',
 		async (type) => {
@@ -543,7 +564,7 @@ describe('mounted configure activity mode support', () => {
 			expect(section.vm.hasUnsavedChanges).toBe(true);
 			expect(section.props('supported')).toBe(false);
 			expect(section.text()).toContain('spacesHomeControlPlugin.occupancy.unsupportedSpace');
-			expect(section.get('[data-testid="occupancy-save"]').attributes('disabled')).toBeDefined();
+			expect(wrapper.get('[data-testid="occupancy-save"]').attributes('disabled')).toBeDefined();
 			expect(wrapper.props('space').type).toBe(SpaceType.MASTER);
 			confirm.mockResolvedValue('confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>);
 			await wrapper.setProps({ space: space(SpaceType.ROOM) });
@@ -644,11 +665,11 @@ describe('mounted configure activity mode support', () => {
 			await flushPromises();
 			expect(wrapper.getComponent(SpaceModeScheduleSection).vm.$.uid).toBe(section.vm.$.uid);
 			expect(section.vm.hasUnsavedChanges).toBe(true);
-			expect(section.get('.el-card').isVisible()).toBe(true);
+			expect(section.get('.el-form').isVisible()).toBe(true);
 			await router.push(`/space/${initial}/plugin/configure`);
 			await flushPromises();
-			expect(section.get('.el-card').isVisible()).toBe(true);
-			expect(section.get('[data-testid="schedule-save"]').attributes('disabled')).toBeUndefined();
+			expect(section.get('.el-form').isVisible()).toBe(true);
+			expect(wrapper.get('[data-testid="schedule-save"]').attributes('disabled')).toBeUndefined();
 			await router.push(`/space/${initial}/plugin/configure/edit`);
 			await flushPromises();
 			expect(wrapper.getComponent(SpaceModeScheduleSection).vm.$.uid).toBe(section.vm.$.uid);
@@ -688,7 +709,7 @@ describe('mounted configure activity mode support', () => {
 			section.getComponent(ElSwitch).vm.$emit('update:modelValue', true);
 			if (target === 'occupancy') section.getComponent(ElCheckboxGroup).vm.$emit('update:modelValue', ['sensor-1']);
 			await flushPromises();
-			await section.get(`[data-testid="${target}-save"]`).trigger('click');
+			await wrapper.get(`[data-testid="${target}-save"]`).trigger('click');
 			await flushPromises();
 			expect(requests.filter((request) => request.method === 'PUT')).toHaveLength(1);
 			let navigated = false;
@@ -739,7 +760,7 @@ describe('mounted configure activity mode support', () => {
 			await flushPromises();
 			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 			mocks.saveConflict = phase === 'conflict reload';
-			await section.get('[data-testid="schedule-save"]').trigger('click');
+			await wrapper.get('[data-testid="schedule-save"]').trigger('click');
 			await flushPromises();
 			const request = phase === 'PUT' ? requests.find((request) => request.method === 'PUT')! : requests.at(-1)!;
 			expect(request.method).toBe(phase === 'PUT' ? 'PUT' : 'GET');

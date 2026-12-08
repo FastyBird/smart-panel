@@ -1,7 +1,7 @@
 import { computed } from 'vue';
 import { createI18n } from 'vue-i18n';
 
-import { ElDialog, ElSelect, ElSwitch } from 'element-plus';
+import { ElCheckboxGroup, ElDialog, ElSelect, ElSwitch } from 'element-plus';
 import createClient from 'openapi-fetch';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,7 +18,10 @@ import sk from '../locales/sk-SK.json';
 import SpaceModeScheduleSection from './SpaceModeScheduleSection.vue';
 
 const harness = vi.hoisted(() => ({ client: null as unknown, role: 'owner' }));
-vi.mock('../../../common', () => ({ useBackend: () => ({ client: harness.client }) }));
+vi.mock('../../../common', async () => ({
+	StatusTag: (await import('../../../common/components/status-tag.vue')).default,
+	useBackend: () => ({ client: harness.client }),
+}));
 vi.mock('../../../modules/auth/composables/useSession', () => ({ useSession: () => ({ profile: computed(() => ({ role: harness.role })) }) }));
 const locales = { 'en-US': en, 'cs-CZ': cs, 'sk-SK': sk, 'de-DE': de, 'es-ES': es, 'pl-PL': pl };
 const row = (space = 'space', revision = 1) => ({
@@ -87,9 +90,12 @@ describe('weekly scheduling editor with the actual API client', () => {
 	it.each(Object.keys(locales) as (keyof typeof locales)[])('renders real %s labels without initialization writes', async (locale) => {
 		const wrapper = render(locale);
 		await flushPromises();
-		expect(wrapper.text()).toContain(locales[locale].schedules.title);
-		expect(wrapper.get('table').attributes('aria-label')).toBe(locales[locale].schedules.weeklyView);
-		expect(wrapper.findAll('th')).toHaveLength(7);
+		expect(wrapper.text()).toContain(locales[locale].schedules.description);
+		expect(wrapper.find('.el-card').exists()).toBe(false);
+		const table = wrapper.get('[data-testid="schedule-table"]');
+		expect(table.attributes('aria-label')).toBe(locales[locale].schedules.weeklyView);
+		expect(table.text()).toContain(locales[locale].schedules.empty);
+		for (const label of ['time', 'mode', 'daysLabel', 'state'] as const) expect(table.text()).toContain(locales[locale].schedules[label]);
 		expect(writes).toHaveLength(0);
 	});
 	it('adds and edits a weekend entry locally, then saves once with the original revision', async () => {
@@ -97,7 +103,7 @@ describe('weekly scheduling editor with the actual API client', () => {
 		await flushPromises();
 		await addEntry(wrapper);
 		expect(writes).toHaveLength(0);
-		expect(wrapper.findAll('tbody li')).toHaveLength(2);
+		expect(wrapper.findAll('[data-testid="schedule-entry-edit"]')).toHaveLength(1);
 		await wrapper.get('[data-testid="schedule-save"]').trigger('click');
 		await flushPromises();
 		expect(writes).toEqual([
@@ -108,7 +114,7 @@ describe('weekly scheduling editor with the actual API client', () => {
 				entries: [expect.objectContaining({ time: '19:30', days_of_week: [0, 6], enabled: true })],
 			}),
 		]);
-		await wrapper.get('tbody li button').trigger('click');
+		await wrapper.get('[data-testid="schedule-entry-edit"]').trigger('click');
 		await flushPromises();
 		await wrapper.get('[data-testid="schedule-entry-delete"]').trigger('click');
 		await flushPromises();
@@ -126,7 +132,7 @@ describe('weekly scheduling editor with the actual API client', () => {
 		await wrapper.get('[data-testid="schedule-save"]').trigger('click');
 		await flushPromises();
 		expect(wrapper.vm.hasUnsavedChanges).toBe(false);
-		await wrapper.get('tbody li button').trigger('click');
+		await wrapper.get('[data-testid="schedule-entry-edit"]').trigger('click');
 		await flushPromises();
 		expect(wrapper.vm.hasUnsavedChanges).toBe(false);
 		await wrapper.get('input[data-testid="schedule-entry-time"]').setValue('09:30');
@@ -145,18 +151,18 @@ describe('weekly scheduling editor with the actual API client', () => {
 		await wrapper.get('[data-testid="schedule-save"]').trigger('click');
 		await flushPromises();
 		expect(writes).toHaveLength(1);
-		expect(wrapper.findAll('tbody li')).toHaveLength(2);
+		expect(wrapper.findAll('[data-testid="schedule-entry-edit"]')).toHaveLength(1);
 		expect(wrapper.text()).toContain(en.schedules.conflictHelp);
 		expect(wrapper.get('[data-testid="schedule-save"]').attributes('disabled')).toBeDefined();
 		await wrapper.get('[data-testid="schedule-refresh"]').trigger('click');
 		await flushPromises();
-		expect(wrapper.findAll('tbody li')).toHaveLength(2);
+		expect(wrapper.findAll('[data-testid="schedule-entry-edit"]')).toHaveLength(1);
 		expect(wrapper.get('[data-testid="schedule-save"]').attributes('disabled')).toBeDefined();
 		await wrapper.get('[data-testid="schedule-save"]').trigger('click');
 		expect(writes).toHaveLength(1);
 		await wrapper.get('[data-testid="schedule-discard"]').trigger('click');
 		await flushPromises();
-		expect(wrapper.findAll('tbody li')).toHaveLength(0);
+		expect(wrapper.findAll('[data-testid="schedule-entry-edit"]')).toHaveLength(0);
 		conflict = false;
 		await addEntry(wrapper);
 		await wrapper.get('[data-testid="schedule-save"]').trigger('click');
@@ -178,7 +184,7 @@ describe('weekly scheduling editor with the actual API client', () => {
 		await flushPromises();
 		release();
 		await flushPromises();
-		expect(wrapper.findAll('tbody li')).toHaveLength(0);
+		expect(wrapper.findAll('[data-testid="schedule-entry-edit"]')).toHaveLength(0);
 		expect(writes).toHaveLength(1);
 	});
 	it.each([false, true])('reconciles a committed save after response timeout (reconciliation stalls: %s)', async (stallRead) => {
@@ -327,5 +333,57 @@ describe('weekly scheduling editor with the actual API client', () => {
 		expect(owner.get('[data-testid="schedule-save"]').attributes('disabled')).toBeDefined();
 		expect(writes).toHaveLength(0);
 		expect(owner.findComponent(ElDialog).props('modelValue')).toBe(false);
+	});
+	it('lists entries in a table with formatted days and an overlap tag, and uses chips for the days', async () => {
+		const wrapper = render();
+		await flushPromises();
+		await addEntry(wrapper);
+		await wrapper.get('[data-testid="schedule-add"]').trigger('click');
+		await flushPromises();
+		const days = wrapper.get('[data-testid="schedule-entry-days"]');
+		expect(days.findAll('.el-checkbox-button')).toHaveLength(7);
+		expect(days.classes()).toContain('flex-nowrap');
+		await wrapper.get('input[data-testid="schedule-entry-time"]').setValue('19:30');
+		wrapper
+			.findAllComponents(ElSelect)
+			.find((select) => select.attributes('data-testid') === 'schedule-pattern')!
+			.vm.$emit('update:modelValue', 'daily');
+		await flushPromises();
+		await wrapper.get('[data-testid="schedule-entry-apply"]').trigger('click');
+		await flushPromises();
+		const table = wrapper.get('[data-testid="schedule-table"]');
+		expect(table.text()).toContain(en.schedules.patterns.weekend);
+		expect(table.text()).toContain(en.schedules.patterns.daily);
+		const tags = table.findAll('[data-test-id="status-tag"]');
+		expect(tags).toHaveLength(2);
+		expect(tags.every((tag) => tag.attributes('data-status') === 'warn' && tag.text() === en.schedules.overlap)).toBe(true);
+		expect(wrapper.text()).toContain(en.schedules.invalid);
+		expect(wrapper.get('[data-testid="schedule-save"]').attributes('disabled')).toBeDefined();
+		await wrapper.findAll('[data-testid="schedule-entry-edit"]')[1]!.trigger('click');
+		await flushPromises();
+		wrapper.findAllComponents(ElCheckboxGroup)[0]!.vm.$emit('update:modelValue', [1, 3]);
+		await flushPromises();
+		await wrapper.get('[data-testid="schedule-entry-apply"]').trigger('click');
+		await flushPromises();
+		expect(table.text()).toContain(`${en.schedules.days[1]}, ${en.schedules.days[3]}`);
+		expect(table.findAll('[data-status="ok"]')).toHaveLength(2);
+		expect(wrapper.text()).toContain(en.schedules.unsaved);
+		expect(wrapper.get('[data-testid="schedule-save"]').attributes('disabled')).toBeUndefined();
+	});
+	it('renders its actions into the footer it is given', async () => {
+		const footer = document.createElement('footer');
+		document.body.appendChild(footer);
+		const wrapper = mount(SpaceModeScheduleSection, {
+			props: { spaceId: 'space', footerTarget: footer },
+			global: {
+				plugins: [createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': { spacesHomeControlPlugin: en } } })],
+			},
+			attachTo: document.body,
+		});
+		wrappers.push(wrapper);
+		await flushPromises();
+		expect(footer.querySelector('[data-testid="schedule-add"]')).not.toBeNull();
+		expect(footer.querySelector('[data-testid="schedule-save"]')).not.toBeNull();
+		expect(footer.querySelector('[data-testid="schedule-discard"]')).not.toBeNull();
 	});
 });

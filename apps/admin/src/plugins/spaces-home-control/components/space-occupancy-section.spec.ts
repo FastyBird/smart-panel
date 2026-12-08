@@ -18,7 +18,10 @@ import sk from '../locales/sk-SK.json';
 import SpaceOccupancySection from './SpaceOccupancySection.vue';
 
 const harness = vi.hoisted(() => ({ client: null as unknown, role: 'owner' }));
-vi.mock('../../../common', () => ({ useBackend: () => ({ client: harness.client }) }));
+vi.mock('../../../common', async () => ({
+	StatusTag: (await import('../../../common/components/status-tag.vue')).default,
+	useBackend: () => ({ client: harness.client }),
+}));
 vi.mock('../../../modules/auth/composables/useSession', () => ({ useSession: () => ({ profile: computed(() => ({ role: harness.role })) }) }));
 const locales = { 'en-US': en, 'cs-CZ': cs, 'sk-SK': sk, 'de-DE': de, 'es-ES': es, 'pl-PL': pl };
 const sensor = '5d6976c1-7600-4695-8612-8ebc09558d67';
@@ -127,8 +130,11 @@ describe('occupancy editor using the actual API client', () => {
 	it.each(Object.keys(locales) as (keyof typeof locales)[])('renders real %s labels and unknown state without a write', async (locale) => {
 		const wrapper = render(locale);
 		await flushPromises();
-		expect(wrapper.text()).toContain(locales[locale].occupancy.title);
-		expect(wrapper.get('[data-testid="occupancy-observed"]').text()).toContain(locales[locale].occupancy.unknown);
+		expect(wrapper.text()).toContain(locales[locale].occupancy.description);
+		expect(wrapper.find('.el-card').exists()).toBe(false);
+		const observed = wrapper.get('[data-testid="occupancy-observed"]');
+		expect(observed.text()).toContain(locales[locale].occupancy.unknown);
+		expect(observed.get('[data-test-id="status-tag"]').attributes('data-status')).toBe('warn');
 		expect(writes).toHaveLength(0);
 	});
 	it('saves selected sensors, timeout and explicit modes with revision CAS', async () => {
@@ -269,5 +275,33 @@ describe('occupancy editor using the actual API client', () => {
 		await flushPromises();
 		expect(viewer.get('[data-testid="occupancy-save"]').attributes('disabled')).toBeDefined();
 		expect(writes).toHaveLength(0);
+	});
+	it('lists sensors in a table and flags a saved sensor that is no longer available', async () => {
+		stored.sensor_property_ids = [sensor, 'gone'];
+		const wrapper = render();
+		await flushPromises();
+		const rows = wrapper.findAll('.el-table__body tr');
+		expect(rows).toHaveLength(2);
+		expect(rows[0]!.text()).toContain('Office motion');
+		expect(rows[0]!.get('[data-test-id="status-tag"]').attributes('data-status')).toBe('ok');
+		expect(rows[1]!.text()).toContain(en.occupancy.missingSensor);
+		expect(rows[1]!.text()).toContain('gone');
+		expect(rows[1]!.get('[data-test-id="status-tag"]').attributes('data-status')).toBe('warn');
+		expect(rows[0]!.get('.el-checkbox').attributes('aria-label')).toBe(`${en.occupancy.select} Office motion`);
+	});
+	it('renders its actions into the footer it is given', async () => {
+		const footer = document.createElement('footer');
+		document.body.appendChild(footer);
+		const wrapper = mount(SpaceOccupancySection, {
+			props: { spaceId: 'space', footerTarget: footer },
+			global: {
+				plugins: [createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': { spacesHomeControlPlugin: en } } })],
+			},
+		});
+		wrappers.push(wrapper);
+		await flushPromises();
+		expect(footer.querySelector('[data-testid="occupancy-refresh"]')).not.toBeNull();
+		expect(footer.querySelector('[data-testid="occupancy-save"]')).not.toBeNull();
+		expect(wrapper.find('[data-testid="occupancy-save"]').exists()).toBe(false);
 	});
 });
