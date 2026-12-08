@@ -7,8 +7,10 @@ import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_comfort.dart';
 import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_layout.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/thermostat.dart';
@@ -885,6 +887,35 @@ void main() {
         findsOneWidget,
       );
       expect(commands, isEmpty);
+    });
+
+    testWidgets('a failed comfort read says no data, not a failed command', (
+      tester,
+    ) async {
+      server.state = configured(userOff: false, override: false);
+      server.intercept = (options, handler) {
+        if (!options.path.endsWith('/comfort')) return false;
+        handler.reject(
+          DioException(
+            requestOptions: options,
+            type: DioExceptionType.connectionError,
+          ),
+        );
+        return true;
+      };
+      await mount(tester);
+      expect(dial(tester).enabled, isFalse);
+      expect(statusText(tester), 'No data');
+      expect(
+        tester
+            .widget<ThermostatStatusLine>(
+              find.byKey(const ValueKey('thermostat-status')),
+            )
+            .outcome,
+        AppOutcome.unavailable,
+      );
+      await expectDetail(tester, 'Comfort preset', 'No data');
+      await expectDetail(tester, 'Last command', null);
     });
 
     testWidgets('Manual edits the setpoint within the property bounds', (

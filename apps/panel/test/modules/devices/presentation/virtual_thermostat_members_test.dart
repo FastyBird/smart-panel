@@ -2022,7 +2022,38 @@ void main() {
     await closeDetails(tester);
     expect(statusText(tester), 'Heating · 1 of 1 on');
 
-    // Seen off, it reads Off.
+    // Seen off by a newer sample (taken now, never ahead of the clock), it
+    // reads Off.
+    f.observation = activityObservation(DateTime.now(), 'off');
+    f.revision++;
+    f.socket.hint(f.revision);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    await expectDetail(tester, 'Doing', 'Off');
+    await closeDetails(tester);
+    expect(statusText(tester), 'Off');
+    await f.dispose(tester);
+  });
+
+  testWidgets('a requested OFF with no current relay reading is no data', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final f = MemberDetailFixture();
+    f.requestedMode = 'off';
+    // The last relay reading expired a minute ago.
+    f.observation = activityObservation(
+      now.subtract(const Duration(minutes: 2)),
+      'off',
+    );
+    await f.mount(tester);
+    await expectDetail(tester, 'Doing', 'No data');
+    await expectDetail(tester, 'Mode', 'Off');
+    await closeDetails(tester);
+    expect(statusText(tester), 'No data');
+
+    // A fresh reading shows the relay off.
     f.observation = activityObservation(now, 'off');
     f.revision++;
     f.socket.hint(f.revision);

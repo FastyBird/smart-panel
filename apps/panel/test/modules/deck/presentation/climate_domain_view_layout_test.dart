@@ -1209,6 +1209,39 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('a lock after a refused choice says why the choices are off', (
+      tester,
+    ) async {
+      VoidCallback? onDevices;
+      when(() => devices.addListener(any())).thenAnswer((invocation) {
+        onDevices = invocation.positionalArguments.first as VoidCallback;
+      });
+      refuse = 409;
+      await mountAt(tester, const Size(640, 400), const Size(584, 400));
+      final presets = find.byKey(const ValueKey('climate-comfort-presets'));
+      await tester.tap(
+        find.descendant(of: presets, matching: find.text('Manual')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      final outcome = find.byKey(const ValueKey('climate-comfort-outcome'));
+      expect(outcome, findsOneWidget);
+
+      // The thermostat is locked next: the lock, not the old refusal, is
+      // why the choices are off now.
+      lockThermostat();
+      onDevices!();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(outcome, findsNothing);
+      final line = find.byKey(const ValueKey('climate-comfort-locked'));
+      expect(line, findsOneWidget);
+      expect(tester.widget<HeroFeedback>(line).onTap, isNotNull);
+      await unmount(tester);
+    });
+
     testWidgets('leaving before the room is read starts no comfort state', (
       tester,
     ) async {

@@ -2203,19 +2203,13 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         text: localizations.outcome_setting,
         icon: MdiIcons.refresh,
       ),
-      // A comfort choice on its way, or why it was not taken; the error
-      // stays until the next choice or target change.
+      // A comfort choice on its way.
       _ when _comfort?.pending ?? false => HeroFeedback(
         text: localizations.outcome_setting,
         icon: MdiIcons.refresh,
       ),
-      _ when _comfort?.error != null => OutcomeIndicator(
-        key: const ValueKey('climate-comfort-outcome'),
-        outcome: _comfort!.error == VirtualThermostatComfortError.conflict
-            ? AppOutcome.conflict
-            : AppOutcome.failed,
-      ),
-      // Locked, the comfort choices wait. With the comfort rows a plain
+      // Locked, the comfort choices wait (before an earlier failure: the
+      // lock is why the choices are off now). With the comfort rows a plain
       // line gives way to the numeral, so the line opens the thermostat
       // (whose header unlocks it) and is kept; Compact landscape has no rows
       // and no room for a tappable line, and keeps it plain.
@@ -2224,6 +2218,14 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         text: localizations.thermostat_lock_locked,
         icon: MdiIcons.lock,
         onTap: _compactLandscape ? null : () => _openClimateDeviceDetail(primary),
+      ),
+      // Why a comfort choice was not taken; it stays until the next choice
+      // or target change.
+      _ when _comfort?.error != null => OutcomeIndicator(
+        key: const ValueKey('climate-comfort-outcome'),
+        outcome: _comfort!.error == VirtualThermostatComfortError.conflict
+            ? AppOutcome.conflict
+            : AppOutcome.failed,
       ),
       // Compact landscape has no room for the override row: the running
       // override takes the feedback line, and the header's preset chooser

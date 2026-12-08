@@ -1337,6 +1337,11 @@ class _VirtualThermostatDeviceDetailState
     if (_configuration == null || !view.current) {
       return line(l.outcome_no_data, AppOutcome.unavailable);
     }
+    // The comfort state could not be read: the dial and the presets wait
+    // for it, and the line says why.
+    if (comfort != null && comfort.readFailed) {
+      return line(l.outcome_no_data, AppOutcome.unavailable);
+    }
 
     return line(view.summary(l));
   }
@@ -1513,7 +1518,10 @@ class _View {
     if (mode == 'off') {
       if (_running('heating').$1 > 0) return 'heating';
       if (_running('cooling').$1 > 0) return 'cooling';
-      return 'off';
+      // Off once every active relay is seen off; a relay not seen now could
+      // still run.
+      final active = members.where((member) => member.state != 'released');
+      return active.every((member) => observed(member) == 'off') ? 'off' : null;
     }
     if (!current || !readinessCurrent) return null;
     if (_running('heating').$1 > 0) return 'heating';
@@ -1555,6 +1563,8 @@ class _View {
         final (on, total) = _running(activity!);
         return l.thermostat_members_on(doing(l), on, total);
       }
+      // A relay not seen now: whether the output stopped is not known.
+      if (activity != 'off') return l.outcome_no_data;
       return comfort != null && comfort.configured && comfort.userOff
           ? l.thermostat_presets_paused
           : l.thermostat_mode_off;
@@ -1643,14 +1653,16 @@ class _View {
             label: l.thermostat_details_target,
             value: mode == 'off' ? l.thermostat_mode_off : _target(l, context),
           ),
-          if (comfort != null && comfort.configured)
+          // A comfort read that failed is no data, not a failed command.
+          if (comfort != null && (comfort.configured || comfort.readFailed))
             ThermostatDetailRow(
               label: l.thermostat_presets_label,
-              value: VirtualThermostatWords.preset(l, comfort.selectedPreset),
+              value: comfort.readFailed
+                  ? l.outcome_no_data
+                  : VirtualThermostatWords.preset(l, comfort.selectedPreset),
+              warning: comfort.readFailed,
             ),
-          if (state._commandFailed ||
-              comfort?.error != null ||
-              comfort?.readFailed == true)
+          if (state._commandFailed || comfort?.error != null)
             ThermostatDetailRow(
               label: l.thermostat_details_last_command,
               value: comfort?.error == VirtualThermostatComfortError.conflict
