@@ -18,6 +18,7 @@ import {
 	PagesRemoveActionPayloadSchema,
 	PagesSaveActionPayloadSchema,
 	PagesSetActionPayloadSchema,
+	PagesSetOrderActionPayloadSchema,
 	PagesStateSemaphoreSchema,
 	PagesUnsetActionPayloadSchema,
 } from './pages.store.schemas';
@@ -43,6 +44,8 @@ export type IPagesGetActionPayload = z.infer<typeof PagesGetActionPayloadSchema>
 export type IPagesAddActionPayload = z.infer<typeof PagesAddActionPayloadSchema>;
 
 export type IPagesEditActionPayload = z.infer<typeof PagesEditActionPayloadSchema>;
+
+export type IPagesSetOrderActionPayload = z.infer<typeof PagesSetOrderActionPayloadSchema>;
 
 export type IPagesSaveActionPayload = z.infer<typeof PagesSaveActionPayloadSchema>;
 
@@ -76,6 +79,7 @@ export interface IPagesStoreActions {
 	fetch: () => Promise<IPage[]>;
 	add: (payload: IPagesAddActionPayload) => Promise<IPage>;
 	edit: (payload: IPagesEditActionPayload) => Promise<IPage>;
+	setOrder: (payload: IPagesSetOrderActionPayload) => Promise<IPage>;
 	save: (payload: IPagesSaveActionPayload) => Promise<IPage>;
 	remove: (payload: IPagesRemoveActionPayload) => Promise<boolean>;
 	bulkRemove: (payload: IPagesBulkRemoveActionPayload) => Promise<IPagesBulkResult>;

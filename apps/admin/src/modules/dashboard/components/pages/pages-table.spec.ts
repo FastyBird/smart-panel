@@ -144,4 +144,23 @@ describe('PagesTable', (): void => {
 
 		expect(wrapper.emitted('reorder')).toBeUndefined();
 	});
+
+	it('cancels a drag when reordering turns off before the drop', async (): Promise<void> => {
+		await createWrapper();
+
+		const handles = wrapper.findAll('[data-test-id="pages-drag-handle"]');
+		const rows = wrapper.findAll('.el-table__body tr.el-table__row');
+
+		await handles[0]!.trigger('dragstart');
+		await rows[2]!.find('td').trigger('dragover');
+
+		// A filter applied mid-drag turns reordering off
+		await wrapper.setProps({ reorderable: false });
+
+		expect(rows[2]!.classes()).not.toContain('pages-table__drop-target');
+
+		await rows[2]!.find('td').trigger('drop');
+
+		expect(wrapper.emitted('reorder')).toBeUndefined();
+	});
 });

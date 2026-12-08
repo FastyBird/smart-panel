@@ -151,7 +151,7 @@ export const usePagesActions = (): IUsePagesActions => {
 
 		try {
 			for (const change of changes) {
-				await pagesStore.edit({ id: change.page.id, data: { type: change.page.type, order: change.order } });
+				await pagesStore.setOrder({ id: change.page.id, order: change.order });
 
 				saved.push(change);
 			}
@@ -165,7 +165,7 @@ export const usePagesActions = (): IUsePagesActions => {
 			// Put back what was already saved, newest first, then take whatever the backend holds now
 			for (const change of saved.reverse()) {
 				try {
-					await pagesStore.edit({ id: change.page.id, data: { type: change.page.type, order: change.page.order } });
+					await pagesStore.setOrder({ id: change.page.id, order: change.page.order });
 				} catch {
 					// The reload below shows the order as the backend has it
 				}

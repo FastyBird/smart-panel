@@ -188,4 +188,61 @@ describe('Pages Store', () => {
 
 		expect(store.findAll()).toHaveLength(0);
 	});
+
+	it('changes only the order, without sending back the rest of the cached page', async () => {
+		const now = new Date().toISOString();
+
+		store.set({
+			id: pageId,
+			data: { type: 'some-page', title: 'Stale title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+		});
+
+		(mockBackendClient.PATCH as Mock).mockResolvedValue({
+			data: {
+				data: {
+					id: pageId,
+					type: 'some-page',
+					title: 'Title set by another client',
+					order: 4,
+					show_top_bar: true,
+					displays: [],
+					created_at: now,
+					updated_at: now,
+				},
+			},
+		});
+
+		const result = await store.setOrder({ id: pageId, order: 4 });
+
+		expect(mockBackendClient.PATCH).toHaveBeenCalledWith(expect.any(String), {
+			params: { path: { id: pageId } },
+			body: { data: { type: 'some-page', order: 4 } },
+		});
+		expect(result.title).toBe('Title set by another client');
+		expect(store.findById(pageId)?.order).toBe(4);
+	});
+
+	it('reloads the page and throws when the order change fails', async () => {
+		store.set({
+			id: pageId,
+			data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+		});
+
+		(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
+		(mockBackendClient.GET as Mock).mockResolvedValue({
+			data: {
+				data: {
+					id: pageId,
+					type: 'some-page',
+					title: 'Page title',
+					order: 1,
+					displays: [displayId],
+					created_at: new Date().toISOString(),
+				},
+			},
+		});
+
+		await expect(store.setOrder({ id: pageId, order: 3 })).rejects.toThrow(DashboardApiException);
+		expect(mockBackendClient.GET).toHaveBeenCalled();
+	});
 });

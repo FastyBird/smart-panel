@@ -174,7 +174,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
 
@@ -295,7 +295,7 @@ const onDragStart = (event: DragEvent, page: IPage): void => {
 };
 
 const onDragOver = (event: DragEvent): void => {
-	if (draggedId.value === null) {
+	if (draggedId.value === null || !props.reorderable) {
 		return;
 	}
 
@@ -321,6 +321,13 @@ const onDrop = (event: DragEvent): void => {
 
 	event.preventDefault();
 
+	// A filter, sort or page size changed while dragging: the rows no longer show the whole swipe order
+	if (!props.reorderable) {
+		onDragEnd();
+
+		return;
+	}
+
 	const row = rowAt(event);
 
 	if (row !== null && row.id !== draggedId.value) {
@@ -334,6 +341,16 @@ const onDragEnd = (): void => {
 	draggedId.value = null;
 	dropTargetId.value = null;
 };
+
+// Reordering turned off mid-drag (a filter, sort or page size change) cancels the drag
+watch(
+	() => props.reorderable,
+	(reorderable) => {
+		if (!reorderable) {
+			onDragEnd();
+		}
+	}
+);
 
 // Arrow up and down on a focused handle move the page one place
 const onMoveBy = (page: IPage, step: -1 | 1): void => {

@@ -16,6 +16,7 @@ const mockRemove = vi.fn();
 
 const mockFindAll = vi.fn((): unknown[] => []);
 const mockEdit = vi.fn();
+const mockSetOrder = vi.fn();
 const mockFetch = vi.fn();
 
 const mockSuccess = vi.fn();
@@ -50,6 +51,7 @@ vi.mock('../../../common', async () => {
 				findById: mockFindById,
 				findAll: mockFindAll,
 				edit: mockEdit,
+				setOrder: mockSetOrder,
 				fetch: mockFetch,
 				remove: mockRemove,
 			}),
@@ -87,6 +89,7 @@ describe('usePagesActions', () => {
 
 		beforeEach(() => {
 			mockEdit.mockReset();
+			mockSetOrder.mockReset();
 			mockFetch.mockReset();
 			mockError.mockReset();
 			mockFindAll.mockReturnValue(pages);
@@ -95,37 +98,37 @@ describe('usePagesActions', () => {
 		it('moves a page down to another page and saves only the pages whose order changed', async () => {
 			await usePagesActions().reorder('a', 'c');
 
-			expect(mockEdit.mock.calls).toEqual([
-				[{ id: 'b', data: { type: 'cards', order: 1 } }],
-				[{ id: 'c', data: { type: 'tiles', order: 2 } }],
-				[{ id: 'a', data: { type: 'tiles', order: 3 } }],
+			expect(mockSetOrder.mock.calls).toEqual([
+				[{ id: 'b', order: 1 }],
+				[{ id: 'c', order: 2 }],
+				[{ id: 'a', order: 3 }],
 			]);
 		});
 
 		it('moves a page up above another page', async () => {
 			await usePagesActions().reorder('c', 'b');
 
-			expect(mockEdit.mock.calls).toEqual([[{ id: 'c', data: { type: 'tiles', order: 2 } }], [{ id: 'b', data: { type: 'cards', order: 3 } }]]);
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'c', order: 2 }], [{ id: 'b', order: 3 }]]);
 		});
 
 		it('stops and says so when a save fails', async () => {
-			mockEdit.mockRejectedValueOnce(new Error('offline'));
+			mockSetOrder.mockRejectedValueOnce(new Error('offline'));
 
 			await usePagesActions().reorder('a', 'c');
 
-			expect(mockEdit).toHaveBeenCalledTimes(1);
+			expect(mockSetOrder).toHaveBeenCalledTimes(1);
 			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.notReordered');
 		});
 
 		it('puts the pages already saved back to their old order and reloads the pages when a later save fails', async () => {
-			mockEdit.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
 
 			await usePagesActions().reorder('a', 'c');
 
-			expect(mockEdit.mock.calls).toEqual([
-				[{ id: 'b', data: { type: 'cards', order: 1 } }],
-				[{ id: 'c', data: { type: 'tiles', order: 2 } }],
-				[{ id: 'b', data: { type: 'cards', order: 2 } }],
+			expect(mockSetOrder.mock.calls).toEqual([
+				[{ id: 'b', order: 1 }],
+				[{ id: 'c', order: 2 }],
+				[{ id: 'b', order: 2 }],
 			]);
 			expect(mockFetch).toHaveBeenCalledTimes(1);
 			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.notReordered');
@@ -134,7 +137,7 @@ describe('usePagesActions', () => {
 		it('ignores a move asked for while another one is still saving', async () => {
 			let release: () => void = () => {};
 
-			mockEdit.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+			mockSetOrder.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
 
 			const actions = usePagesActions();
 			const first = actions.reorder('c', 'b');
@@ -143,13 +146,13 @@ describe('usePagesActions', () => {
 
 			await actions.reorder('a', 'c');
 
-			expect(mockEdit).toHaveBeenCalledTimes(1);
+			expect(mockSetOrder).toHaveBeenCalledTimes(1);
 
 			release();
 			await first;
 
 			expect(actions.reordering.value).toBe(false);
-			expect(mockEdit.mock.calls).toEqual([[{ id: 'c', data: { type: 'tiles', order: 2 } }], [{ id: 'b', data: { type: 'cards', order: 3 } }]]);
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'c', order: 2 }], [{ id: 'b', order: 3 }]]);
 		});
 
 		it('reads pages that share an order by title, then id, as the list shows them', async () => {
@@ -162,13 +165,20 @@ describe('usePagesActions', () => {
 			// Shown as y, z, x: moving x up onto z puts it between y and z
 			await usePagesActions().reorder('x', 'z');
 
-			expect(mockEdit.mock.calls).toEqual([[{ id: 'x', data: { type: 'tiles', order: 2 } }], [{ id: 'z', data: { type: 'tiles', order: 3 } }]]);
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'x', order: 2 }], [{ id: 'z', order: 3 }]]);
+		});
+
+		it('saves only the order, never the whole cached page', async () => {
+			await usePagesActions().reorder('c', 'b');
+
+			expect(mockSetOrder).toHaveBeenCalledTimes(2);
+			expect(mockEdit).not.toHaveBeenCalled();
 		});
 
 		it('does nothing for a page that is gone', async () => {
 			await usePagesActions().reorder('gone', 'a');
 
-			expect(mockEdit).not.toHaveBeenCalled();
+			expect(mockSetOrder).not.toHaveBeenCalled();
 		});
 	});
 });

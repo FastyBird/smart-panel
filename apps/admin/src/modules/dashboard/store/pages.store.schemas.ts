@@ -123,6 +123,11 @@ export const PagesEditActionPayloadSchema = z.object({
 		.catchall(z.unknown()),
 });
 
+export const PagesSetOrderActionPayloadSchema = z.object({
+	id: ItemIdSchema,
+	order: z.number().int().min(0),
+});
+
 export const PagesSaveActionPayloadSchema = z.object({
 	id: ItemIdSchema,
 });

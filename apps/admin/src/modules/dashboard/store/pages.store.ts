@@ -30,6 +30,7 @@ import {
 	PagesAddActionPayloadSchema,
 	PagesBulkResultSchema,
 	PagesEditActionPayloadSchema,
+	PagesSetOrderActionPayloadSchema,
 } from './pages.store.schemas';
 import type {
 	IPage,
@@ -45,6 +46,7 @@ import type {
 	IPagesRemoveActionPayload,
 	IPagesSaveActionPayload,
 	IPagesSetActionPayload,
+	IPagesSetOrderActionPayload,
 	IPagesStateSemaphore,
 	IPagesStoreActions,
 	IPagesStoreState,
@@ -423,6 +425,84 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		}
 	};
 
+	/*
+	 * Change only the page's order. The request carries the type and the order and nothing else, so a page another
+	 * client changed after this one loaded it keeps that change: a full edit would send back the cached title,
+	 * displays and the rest.
+	 */
+	const setOrder = async (payload: IPagesSetOrderActionPayload): Promise<IPage> => {
+		if (semaphore.value.updating.includes(payload.id)) {
+			throw new DashboardException('Page is already being updated.');
+		}
+
+		const page = data.value[payload.id];
+
+		if (!page) {
+			throw new DashboardException('Failed to get page data to update.');
+		}
+
+		const parsedPayload = PagesSetOrderActionPayloadSchema.safeParse(payload);
+
+		if (!parsedPayload.success) {
+			logger.error('Schema validation failed with:', parsedPayload.error);
+
+			throw new DashboardValidationException('Failed to edit page.');
+		}
+
+		const ordered: IPage = { ...page, order: parsedPayload.data.order };
+
+		data.value[page.id] = ordered;
+
+		if (page.draft) {
+			return ordered;
+		}
+
+		semaphore.value.updating.push(page.id);
+
+		try {
+			const element = getPluginElement(page.type);
+
+			const {
+				data: responseData,
+				error,
+				response,
+			} = await backend.client.PATCH(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages/{id}`, {
+				params: {
+					path: {
+						id: page.id,
+					},
+				},
+				body: {
+					data: {
+						type: page.type,
+						order: parsedPayload.data.order,
+					},
+				},
+			});
+
+			if (typeof responseData !== 'undefined') {
+				const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
+
+				data.value[transformed.id] = transformed;
+
+				return transformed;
+			}
+
+			// Updating the record on api failed, we need to refresh the record
+			await get({ id: page.id });
+
+			let errorReason: string | null = 'Failed to update page.';
+
+			if (error) {
+				errorReason = getErrorReason<DashboardModuleUpdatePageOperation>(error, errorReason);
+			}
+
+			throw new DashboardApiException(errorReason, response.status);
+		} finally {
+			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== page.id);
+		}
+	};
+
 	const save = async (payload: IPagesSaveActionPayload): Promise<IPage> => {
 		if (semaphore.value.updating.includes(payload.id)) {
 			throw new DashboardException('Page is already being saved.');
@@ -688,6 +768,7 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		fetch,
 		add,
 		edit,
+		setOrder,
 		save,
 		remove,
 		bulkRemove,
