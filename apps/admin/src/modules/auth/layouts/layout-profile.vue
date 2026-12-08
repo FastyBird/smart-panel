@@ -35,7 +35,7 @@
 	<el-tabs
 		v-if="isMDDevice"
 		v-model="activeTab"
-		class="lt-sm:mx-1 sm:mx-2"
+		class="page-pad"
 		@tab-click="onTabClick"
 	>
 		<el-tab-pane

@@ -187,17 +187,14 @@
 			show-icon
 		/>
 
-		<el-descriptions
-			:column="1"
-			border
-		>
-			<el-descriptions-item :label="t('devicesModule.fields.devices.category.title')">
+		<kv-grid>
+			<kv-grid-row :label="t('devicesModule.fields.devices.category.title')">
 				{{ selectedCategory?.name }}
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesModule.fields.devices.room.title')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesModule.fields.devices.room.title')">
 				{{ selectedRoomLabel }}
-			</el-descriptions-item>
-		</el-descriptions>
+			</kv-grid-row>
+		</kv-grid>
 
 		<el-table
 			:data="previewNames"
@@ -264,8 +261,6 @@ import {
 	ElAlert,
 	ElButton,
 	ElCheckbox,
-	ElDescriptions,
-	ElDescriptionsItem,
 	ElForm,
 	ElFormItem,
 	ElInput,
@@ -279,6 +274,8 @@ import {
 import { orderBy } from 'natural-orderby';
 
 import { injectStoresManager, useBreakpoints, useLogger } from '../../../common';
+import KvGridRow from '../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../common/components/kv-grid.vue';
 import { RouteNames as DevicesRouteNames } from '../../../modules/devices';
 import { useDeviceWizardFlow } from '../../../modules/devices/components/wizard/device-wizard-flow';
 import { useWizardValidation } from '../../../modules/devices/components/wizard/use-wizard-validation';

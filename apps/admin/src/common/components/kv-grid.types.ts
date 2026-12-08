@@ -6,6 +6,11 @@ export type KvGridItem = {
 };
 
 export type KvGridProps = {
-	items: KvGridItem[];
+	items?: KvGridItem[];
 	cols?: 2 | 3 | 4;
+};
+
+export type KvGridRowProps = {
+	label: string;
+	mono?: boolean;
 };

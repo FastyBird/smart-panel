@@ -15,9 +15,7 @@
 	"headings": {
 		"list": "Erweiterungen",
 		"detail": "Erweiterungsdetails",
-		"adjustFilters": "Filter anpassen",
-		"bulkEnable": "Erweiterungen aktivieren",
-		"bulkDisable": "Erweiterungen deaktivieren"
+		"adjustFilters": "Filter anpassen"
 	},
 	"subHeadings": {
 		"list": "Anwendungsmodule und -plugins verwalten",
@@ -77,28 +75,6 @@
 	"states": {
 		"all": "Alle"
 	},
-	"table": {
-		"columns": {
-			"name": {
-				"title": "Name"
-			},
-			"type": {
-				"title": "Typ"
-			},
-			"kind": {
-				"title": "Art"
-			},
-			"version": {
-				"title": "Version"
-			},
-			"core": {
-				"title": "Kern"
-			},
-			"enabled": {
-				"title": "Aktiviert"
-			}
-		}
-	},
 	"texts": {
 		"loadingExtensions": "Erweiterungen werden geladen...",
 		"noExtensions": "Keine Erweiterungen installiert",
@@ -143,8 +119,6 @@
 		"resetFilters": {
 			"title": "Filter zurücksetzen"
 		},
-		"yes": "Ja",
-		"no": "Nein",
 		"more": {
 			"title": "Weitere Aktionen"
 		}
@@ -165,17 +139,7 @@
 		"coreExtensionError": "Kernerweiterungen können nicht geändert werden",
 		"notConfigurableError": "Diese Erweiterung unterstützt kein Aktivieren/Deaktivieren",
 		"loadError": "Erweiterungen konnten nicht geladen werden",
-		"noMatchingExtensions": "Keine Erweiterungen entsprechen Ihren Filtern",
-		"confirmBulkEnable": "Sind Sie sicher, dass Sie {count} Erweiterung(en) aktivieren möchten?",
-		"confirmBulkDisable": "Sind Sie sicher, dass Sie {count} Erweiterung(en) deaktivieren möchten?",
-		"bulkEnabled": "{count} Erweiterung(en) wurden aktiviert",
-		"bulkDisabled": "{count} Erweiterung(en) wurden deaktiviert",
-		"bulkEnableFailed": "Aktivierung von {count} Erweiterung(en) fehlgeschlagen",
-		"bulkDisableFailed": "Deaktivierung von {count} Erweiterung(en) fehlgeschlagen",
-		"bulkEnableCanceled": "Massenaktivierung wurde abgebrochen",
-		"bulkDisableCanceled": "Massendeaktivierung wurde abgebrochen",
-		"noExtensionsToEnable": "Keine Erweiterungen zum Aktivieren (alle ausgewählten sind bereits aktiviert oder können nicht umgeschaltet werden)",
-		"noExtensionsToDisable": "Keine Erweiterungen zum Deaktivieren (alle ausgewählten sind bereits deaktiviert oder können nicht umgeschaltet werden)"
+		"noMatchingExtensions": "Keine Erweiterungen entsprechen Ihren Filtern"
 	},
 	"actions": {
 		"labels": {
@@ -273,11 +237,6 @@
 			"extensionDisabled": "Erweiterung deaktiviert",
 			"alwaysActiveDescription": "Immer aktive Dienste laufen weiter, auch wenn ihre Erweiterung deaktiviert ist, damit Erkennung und Einrichtung verfügbar bleiben."
 		}
-	},
-	"viewMode": {
-		"title": "Ansicht",
-		"cards": "Karten",
-		"table": "Tabelle"
 	},
 	"aria": {
 		"enable": "{name} aktivieren",

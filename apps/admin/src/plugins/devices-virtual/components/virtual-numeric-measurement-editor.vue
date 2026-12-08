@@ -688,12 +688,12 @@
 						data-test-id="measurement-summary"
 						@edit="step = 0"
 					>
-						<virtual-wizard-descriptions :column="2">
-							<el-descriptions-item :label="t('devicesModule.fields.devices.name.title')">{{ model.name }}</el-descriptions-item>
-							<el-descriptions-item :label="t('devicesModule.fields.devices.room.title')">{{ roomName(model.roomId) }}</el-descriptions-item>
-							<el-descriptions-item :label="t('devicesModule.fields.devices.zones.title')">{{ zoneNames(model.zoneIds) }}</el-descriptions-item>
-							<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.profile')">{{ profileLabel }}</el-descriptions-item>
-						</virtual-wizard-descriptions>
+						<kv-grid class="p-3">
+							<kv-grid-row :label="t('devicesModule.fields.devices.name.title')">{{ model.name }}</kv-grid-row>
+							<kv-grid-row :label="t('devicesModule.fields.devices.room.title')">{{ roomName(model.roomId) }}</kv-grid-row>
+							<kv-grid-row :label="t('devicesModule.fields.devices.zones.title')">{{ zoneNames(model.zoneIds) }}</kv-grid-row>
+							<kv-grid-row :label="t('devicesVirtualPlugin.measurement.profile')">{{ profileLabel }}</kv-grid-row>
+						</kv-grid>
 					</virtual-wizard-review-section>
 					<virtual-wizard-review-section
 						:title="stepLabels[1]"
@@ -714,32 +714,32 @@
 						:disabled="busy"
 						@edit="step = 2"
 					>
-						<virtual-wizard-descriptions :column="2">
-							<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.operator')">{{ operatorLabel }}</el-descriptions-item>
+						<kv-grid class="p-3">
+							<kv-grid-row :label="t('devicesVirtualPlugin.measurement.operator')">{{ operatorLabel }}</kv-grid-row>
 							<template v-if="!isTransform">
-								<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.quorum')">
+								<kv-grid-row :label="t('devicesVirtualPlugin.measurement.quorum')">
 									{{ model.minimumValidInputs }} / {{ model.inputs.length }}
-								</el-descriptions-item>
-								<el-descriptions-item
+								</kv-grid-row>
+								<kv-grid-row
 									v-if="numericPolicy"
 									:label="t('devicesVirtualPlugin.measurement.filter')"
 								>
 									{{ t(`devicesVirtualPlugin.measurement.help.${model.filterEnabled ? 'enabled' : 'disabled'}`) }}
 									<template v-if="model.filterEnabled">· {{ model.filterThreshold }} {{ selectedProfile?.unit }}</template>
-								</el-descriptions-item>
+								</kv-grid-row>
 							</template>
-							<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.maximumAge')">{{ model.maximumAgeSeconds }} s</el-descriptions-item>
+							<kv-grid-row :label="t('devicesVirtualPlugin.measurement.maximumAge')">{{ model.maximumAgeSeconds }} s</kv-grid-row>
 
 							<template v-if="isTransform">
-								<el-descriptions-item
+								<kv-grid-row
 									v-for="item in conversionReviewItems"
 									:key="item.label"
 									:label="item.label"
 								>
 									{{ item.value }}
-								</el-descriptions-item>
+								</kv-grid-row>
 							</template>
-						</virtual-wizard-descriptions>
+						</kv-grid>
 					</virtual-wizard-review-section>
 				</template>
 				<template #aside>
@@ -796,26 +796,22 @@
 									:closable="false"
 									show-icon
 								/>
-								<virtual-wizard-descriptions
-									v-if="'preview_result' in displayPreview && displayPreview.preview_result && 'input' in displayPreview.preview_result"
-									card-inset
-									:column="1"
-								>
-									<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.sample')">
+								<kv-grid v-if="'preview_result' in displayPreview && displayPreview.preview_result && 'input' in displayPreview.preview_result">
+									<kv-grid-row :label="t('devicesVirtualPlugin.measurement.sample')">
 										{{ previewValue(displayPreview.preview_result.input) }}
-									</el-descriptions-item>
-									<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.help.result')">
+									</kv-grid-row>
+									<kv-grid-row :label="t('devicesVirtualPlugin.measurement.help.result')">
 										{{ previewValue(displayPreview.preview_result.value) }} {{ 'unit' in displayPreview ? displayPreview.unit : '' }}
-									</el-descriptions-item>
-									<el-descriptions-item
+									</kv-grid-row>
+									<kv-grid-row
 										v-if="displayPreview.preview_result.error"
 										:label="t('devicesVirtualPlugin.measurement.help.diagnostics')"
 									>
 										<el-tag :type="isBlockingTransformPreviewError(displayPreview.preview_result.error) ? 'danger' : 'warning'">
 											{{ diagnosticLabel(displayPreview.preview_result.error) }}
 										</el-tag>
-									</el-descriptions-item>
-								</virtual-wizard-descriptions>
+									</kv-grid-row>
+								</kv-grid>
 								<template v-if="aggregatePreview">
 									<el-alert
 										v-if="stepped && aggregatePreview.inputs.some((input) => input.exclusion === 'offline')"
@@ -823,14 +819,11 @@
 										type="warning"
 										:closable="false"
 									/>
-									<virtual-wizard-descriptions
-										card-inset
-										:column="1"
-									>
-										<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.profile')">
+									<kv-grid>
+										<kv-grid-row :label="t('devicesVirtualPlugin.measurement.profile')">
 											{{ t(`devicesVirtualPlugin.measurement.profiles.${aggregatePreview.profile}`) }}
-										</el-descriptions-item>
-										<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.help.result')">
+										</kv-grid-row>
+										<kv-grid-row :label="t('devicesVirtualPlugin.measurement.help.result')">
 											<el-text
 												size="large"
 												data-test-id="aggregate-preview-result"
@@ -838,16 +831,16 @@
 											>
 												{{ previewValue(aggregatePreview.value, aggregatePreview.output_step) }} {{ aggregatePreview.unit }}
 											</el-text>
-										</el-descriptions-item>
-										<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.help.quality')">
+										</kv-grid-row>
+										<kv-grid-row :label="t('devicesVirtualPlugin.measurement.help.quality')">
 											<el-tag
 												:type="aggregatePreview.quality === 'good' ? 'success' : aggregatePreview.quality === 'degraded' ? 'warning' : 'danger'"
 												data-test-id="aggregate-preview-quality"
 											>
 												{{ diagnosticLabel(aggregatePreview.quality) }}
 											</el-tag>
-										</el-descriptions-item>
-										<el-descriptions-item
+										</kv-grid-row>
+										<kv-grid-row
 											v-if="aggregateSummaryReasons.length"
 											:label="t('devicesVirtualPlugin.measurement.help.diagnostics')"
 										>
@@ -863,14 +856,14 @@
 													{{ diagnosticLabel(reason) }}
 												</el-tag>
 											</el-space>
-										</el-descriptions-item>
-										<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.help.evaluatedAt')">
+										</kv-grid-row>
+										<kv-grid-row :label="t('devicesVirtualPlugin.measurement.help.evaluatedAt')">
 											{{ formatTime(aggregatePreview.evaluated_at) }}
-										</el-descriptions-item>
-										<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.help.expiresAt')">
+										</kv-grid-row>
+										<kv-grid-row :label="t('devicesVirtualPlugin.measurement.help.expiresAt')">
 											{{ formatTime(aggregatePreview.expires_at) }}
-										</el-descriptions-item>
-									</virtual-wizard-descriptions>
+										</kv-grid-row>
+									</kv-grid>
 
 									<el-table
 										v-if="!stepped"
@@ -976,7 +969,6 @@ import {
 	ElAlert,
 	ElButton,
 	ElCard,
-	ElDescriptionsItem,
 	ElForm,
 	ElFormItem,
 	ElInput,
@@ -996,6 +988,8 @@ import {
 } from 'element-plus';
 
 import { injectStoresManager } from '../../../common';
+import KvGridRow from '../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../common/components/kv-grid.vue';
 import type { IWizardReviewCheck } from '../../../modules/devices/components/wizard/device-wizard-review-checks.types';
 import DeviceWizardReviewChecks from '../../../modules/devices/components/wizard/device-wizard-review-checks.vue';
 import DeviceWizardSteps from '../../../modules/devices/components/wizard/device-wizard-steps.vue';
@@ -1025,7 +1019,6 @@ import { transformDraftChecks } from '../utils/transform-draft-validation';
 import SourceReporting from './source-reporting.vue';
 import VirtualPlacementFields from './virtual-placement-fields.vue';
 import VirtualWizardCard from './virtual-wizard-card.vue';
-import VirtualWizardDescriptions from './virtual-wizard-descriptions.vue';
 import VirtualWizardLayout from './virtual-wizard-layout.vue';
 import VirtualWizardRemoveButton from './virtual-wizard-remove-button.vue';
 import VirtualWizardReviewSection from './virtual-wizard-review-section.vue';
