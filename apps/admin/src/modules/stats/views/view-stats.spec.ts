@@ -34,7 +34,15 @@ vi.mock('../../../common', async () => {
 		},
 	});
 
-	return { AppBreadcrumbs: Stub, ViewHeader: Stub, useFlashMessage: () => ({ error: mocks.flashError }) };
+	const HeaderStub = defineVueComponent({
+		name: 'ViewHeaderStub',
+		props: { actions: { type: Array, default: () => [] } },
+		setup(_, { slots }) {
+			return () => hyper('div', [slots.default?.(), slots.actions?.()]);
+		},
+	});
+
+	return { AppBreadcrumbs: Stub, ViewHeader: HeaderStub, useFlashMessage: () => ({ error: mocks.flashError }) };
 });
 
 vi.mock('../../config', async () => {
@@ -137,6 +145,29 @@ describe('ViewStats', () => {
 
 		finish();
 		await flushPromises();
+	});
+
+	it('shows the phone app bar Refresh action as loading while a refresh is on its way', async () => {
+		wrapper = mount(ViewStats);
+		await flushPromises();
+
+		const phoneAction = (): { loading?: boolean } =>
+			(wrapper.findComponent({ name: 'ViewHeaderStub' }).props('actions') as { loading?: boolean }[])[0];
+
+		expect(phoneAction().loading).toBe(false);
+
+		let finish!: () => void;
+
+		mocks.fetchStats.mockClear().mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+
+		await wrapper.find('[data-test-id="overview-refresh"]').trigger('click');
+
+		expect(phoneAction().loading).toBe(true);
+
+		finish();
+		await flushPromises();
+
+		expect(phoneAction().loading).toBe(false);
 	});
 
 	it('says so when the refresh fails', async () => {

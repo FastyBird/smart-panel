@@ -6,6 +6,8 @@ export type AppBarAction = {
 	/** Accessible name and tooltip */
 	label: string;
 	handler: () => void;
+	/** Something the action started is still on its way: the button waits and its icon spins */
+	loading?: boolean;
 	disabled?: boolean;
 };
 

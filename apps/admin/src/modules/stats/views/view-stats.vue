@@ -5,7 +5,7 @@
 		:title="t('statsModule.headings.stats')"
 		:subtitle="t('statsModule.subHeadings.stats')"
 		icon="mdi:monitor-dashboard"
-		:actions="[{ icon: 'mdi:refresh', label: t('statsModule.buttons.refresh.title'), handler: onRefresh }]"
+		:actions="[{ icon: 'mdi:refresh', label: t('statsModule.buttons.refresh.title'), handler: onRefresh, loading: refreshing }]"
 	>
 		<template #actions>
 			<el-button

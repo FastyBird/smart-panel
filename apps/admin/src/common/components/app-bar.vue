@@ -52,7 +52,8 @@
 				:key="action.label"
 				:aria-label="action.label"
 				:title="action.label"
-				:disabled="action.disabled"
+				:disabled="action.disabled || action.loading"
+				:aria-busy="action.loading ? 'true' : undefined"
 				class="flex items-center justify-center shrink-0 w-11 h-11 p-0 border-0 rounded-[var(--el-border-radius-base)] bg-transparent text-inherit cursor-pointer hover:bg-[var(--fb-sidebar-active-bg)] disabled:opacity-50 disabled:cursor-not-allowed"
 				type="button"
 				data-test-id="app-bar-action"
@@ -60,6 +61,7 @@
 			>
 				<icon
 					:icon="action.icon"
+					:class="{ 'animate-spin': action.loading }"
 					width="22"
 					height="22"
 					aria-hidden="true"

@@ -95,6 +95,20 @@ describe('AppBar.vue', () => {
 		expect(find(wrapper, 'primary').attributes('disabled')).toBeDefined();
 	});
 
+	it('makes a loading action wait and spin its icon', async () => {
+		const handler = vi.fn();
+		const wrapper = render({ title: 'Overview', actions: [{ icon: 'mdi:refresh', label: 'Refresh', handler, loading: true }] });
+		const action = wrapper.find('[data-test-id="app-bar-action"]');
+
+		expect(action.attributes('disabled')).toBeDefined();
+		expect(action.attributes('aria-busy')).toBe('true');
+		expect(action.find('.animate-spin').exists()).toBe(true);
+
+		await action.trigger('click');
+
+		expect(handler).not.toHaveBeenCalled();
+	});
+
 	it('takes a custom title and something at the end', () => {
 		const wrapper = render({}, { title: '<span data-test-id="logo" />', end: '<span data-test-id="bell" />' });
 
