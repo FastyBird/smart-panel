@@ -169,6 +169,18 @@ describe('devicesVirtualPlugin', () => {
 		expect(element.components.deviceDetailTabs[0].component).toBe(VirtualDeviceSources);
 	});
 
+	// The backend refuses to delete a thermostat that still reserves actuators; this dialog requests the
+	// qualified release and deletes once it is proven. Other virtual devices keep the generic confirmation.
+	it('registers the release-and-delete dialog for virtual thermostats only', () => {
+		DevicesVirtualPlugin.install({} as App, createOptions([{ name: 'root' }]));
+
+		const dialog = mocks.addPlugin.mock.calls[0]?.[1].elements[0].components.deviceRemoveDialog;
+		expect(dialog.component).toBeDefined();
+		expect(dialog.applies({ category: 'thermostat' })).toBe(true);
+		expect(dialog.applies({ category: 'lighting' })).toBe(false);
+		expect(dialog.applies({ category: 'sensor' })).toBe(false);
+	});
+
 	it('registers all virtual kinds as variants of the common wizard', () => {
 		DevicesVirtualPlugin.install({} as App, createOptions([]));
 		const element = mocks.addPlugin.mock.calls[0]?.[1].elements[0];

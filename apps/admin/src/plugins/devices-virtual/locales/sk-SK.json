@@ -950,5 +950,34 @@
 			"title": "Snímač v miestnosti hlási na detekciu okna príliš zriedka",
 			"message": "Hlási približne každých {typical} a detekcia potrebuje hodnotu aspoň každých {required}. Snímače, ktoré hlásia pri zmene, pri poklese teploty zrýchlia, ale málokedy toľko. Bez dostatku hodnôt detekcia termostat nikdy nepozastaví, len prehliadne otvorené okno. Na spoľahlivú detekciu pridajte okenný kontakt."
 		}
+	},
+	"thermostatRemoval": {
+		"title": "Zmazať {device}",
+		"confirm": "Zmazať termostat {device}? Túto akciu nemožno vrátiť.",
+		"explain": "Tento termostat stále rezervuje svoje výstupy kúrenia alebo chladenia ({count}). Pred zmazaním ich panel vypne, počká, kým nebude čakať žiadny príkaz ZAP, a overí, že každý výstup hlási VYP. Termostat sa zmaže, hneď ako je to preukázané.",
+		"releasing": "Uvoľňovanie výstupov. Čaká sa, kým každý výstup nahlási VYP; termostat sa zmaže, hneď ako je uvoľnenie preukázané.",
+		"deleting": "Mazanie termostatu…",
+		"actuators": "Rezervované výstupy",
+		"roles": {
+			"heating": "Kúrenie",
+			"cooling": "Chladenie"
+		},
+		"states": {
+			"reserved": "Rezervované",
+			"releasing": "Vypínanie",
+			"suspended": "Pozastavené",
+			"missing": "Koncový bod chýba",
+			"released": "Uvoľnené"
+		},
+		"missing": "Zariadenie jedného výstupu už nie je známe, takže nemôže potvrdiť VYP. Najprv obnovte rovnaký spínač na stránke termostatu; dovtedy termostat nemožno zmazať.",
+		"reservedAgain": "Termostat znova rezervoval svoje výstupy skôr, než uvoľnenie skončilo, napríklad preto, že bola uložená jeho konfigurácia. Na zmazanie ich uvoľnite znova.",
+		"slow": "Stále sa čaká. Každý výstup musí byť online a hlásiť VYP. Skontrolujte, či sú spínače pripojené.",
+		"failed": "Požiadavka zlyhala. Skúste to prosím znova.",
+		"delete": "Zmazať termostat",
+		"releaseAndDelete": "Uvoľniť a zmazať",
+		"retry": "Skúsiť znova",
+		"close": "Zavrieť",
+		"removed": "Termostat {device} bol zmazaný.",
+		"continues": "Výstupy termostatu {device} sa ďalej uvoľňujú na pozadí. Keď budú uvoľnené, zmažte termostat znova."
 	}
 }
