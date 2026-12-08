@@ -207,6 +207,30 @@ describe('useThermostatRemoval', () => {
 		removal.stop();
 	});
 
+	it('explains a long wait even when every progress read fails', async () => {
+		let clock = 0;
+		const reserved = configuration(4, [claim('a', 'reserved')]);
+		const api = transport([reserved, reserved, new Error('Gateway timeout')]);
+		const removal = useThermostatRemoval({ deviceId: DEVICE_ID, transport: api, pollMs: 500, slowAfterMs: 1000, now: () => clock });
+
+		await removal.load();
+		await removal.releaseAndDelete();
+
+		clock = 600;
+		await vi.advanceTimersByTimeAsync(500);
+
+		expect(removal.pollError.value).toBe('Gateway timeout');
+		expect(removal.slow.value).toBe(false);
+
+		clock = 1200;
+		await vi.advanceTimersByTimeAsync(500);
+
+		expect(removal.phase.value).toBe('releasing');
+		expect(removal.slow.value).toBe(true);
+
+		removal.stop();
+	});
+
 	it('shows the backend reason when the release request is refused', async () => {
 		const reserved = configuration(4, [claim('a', 'reserved')]);
 		const api = transport([reserved]);

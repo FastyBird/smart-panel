@@ -690,6 +690,11 @@ export const useDevices = defineStore<'devices_module-devices', DevicesStoreSetu
 		// The stamp `forget` just left. Anything that touches the row after it (an event, a refetch) is newer.
 		const forgottenAt = mutationTokenById[payload.id];
 
+		// The last request generation issued before the forget. A collection fetch replaces `data` without
+		// stamping its rows, so a fetch issued after this point and applied while the DELETE is pending has
+		// already settled the row (kept with its fresher state, or evicted) and must not be overwritten.
+		const forgottenAtGeneration = requestGeneration;
+
 		if (recordToRemove?.draft) {
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 		} else {
@@ -735,8 +740,8 @@ export const useDevices = defineStore<'devices_module-devices', DevicesStoreSetu
 
 				// The delete was not confirmed, so the device may still exist. Leaving it forgotten would make the
 				// next `remove` answer success without asking the backend. Put the row back unless something newer
-				// (a refetch, an event, a removal event) has already decided its fate.
-				if (!removed && recordToRemove && mutationTokenById[payload.id] === forgottenAt) {
+				// (a refetch, a collection refresh, an event, a removal event) has already decided its fate.
+				if (!removed && recordToRemove && mutationTokenById[payload.id] === forgottenAt && appliedFetchGeneration <= forgottenAtGeneration) {
 					commit(recordToRemove, { read: true });
 				}
 			}

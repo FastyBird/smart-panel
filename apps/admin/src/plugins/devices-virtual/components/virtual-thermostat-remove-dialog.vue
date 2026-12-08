@@ -264,12 +264,22 @@ watch(phase, (value): void => {
 	}
 });
 
+// Stop as soon as the dialog starts closing. `closed` fires only after the leave transition, and a read,
+// release request or poll answered in between could otherwise still release or delete after the user canceled.
+watch(
+	visible,
+	(value): void => {
+		if (!value && phase.value !== 'deleted') {
+			removal.stop();
+		}
+	},
+	{ flush: 'sync' }
+);
+
 const onClosed = (): void => {
 	if (phase.value === 'deleted') {
 		return;
 	}
-
-	removal.stop();
 
 	if (phase.value === 'releasing') {
 		flashMessage.info(t('devicesVirtualPlugin.thermostatRemoval.continues', { device: props.device.name }));

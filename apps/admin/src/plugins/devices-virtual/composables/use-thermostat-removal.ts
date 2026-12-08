@@ -144,6 +144,8 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 			}
 
 			pollError.value = message(failure);
+			// The wait goes on through failed reads, so the long-wait guidance must still appear.
+			slow.value = now() - releaseStartedAt >= slowAfterMs;
 			schedule();
 
 			return;

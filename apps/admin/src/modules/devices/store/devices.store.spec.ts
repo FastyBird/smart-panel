@@ -821,5 +821,45 @@ describe('Devices Store', () => {
 
 			expect(store.findById(device.id)).toBeNull();
 		});
+
+		// A collection refresh that lands while the DELETE is pending is newer than the forgotten row. It
+		// does not stamp rows, so the restore has to notice it separately or it would undo what it decided.
+		const failDeleteAround = async (deviceId: string, during: () => Promise<unknown>): Promise<void> => {
+			let rejectDelete!: (reason: unknown) => void;
+
+			mockBackendClient.DELETE.mockReturnValueOnce(
+				new Promise((_resolve, reject) => {
+					rejectDelete = reject;
+				})
+			);
+
+			const removal = store.remove({ id: deviceId });
+
+			await during();
+
+			rejectDelete(new Error('network down'));
+
+			await expect(removal).rejects.toThrow('network down');
+		};
+
+		it('does not resurrect a device a refresh omitted while the DELETE was pending', async () => {
+			const device = seedOne();
+
+			(mockBackendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [] } });
+
+			await failDeleteAround(device.id, () => store.fetch({ hidden: DevicesModuleDevicesHiddenFilter.all }));
+
+			expect(store.findById(device.id)).toBeNull();
+		});
+
+		it('keeps the refreshed row rather than the forgotten one after a failed DELETE', async () => {
+			const device = seedOne();
+
+			(mockBackendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [{ ...device, name: 'renamed-meanwhile' }] } });
+
+			await failDeleteAround(device.id, () => store.fetch({ hidden: DevicesModuleDevicesHiddenFilter.all }));
+
+			expect(store.findById(device.id)?.name).toBe('renamed-meanwhile');
+		});
 	});
 });

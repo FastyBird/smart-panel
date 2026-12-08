@@ -207,6 +207,40 @@ describe('VirtualThermostatRemoveDialog', () => {
 		wrapper.unmount();
 	});
 
+	// `closed` only fires after the leave transition. A request answered in between must not release or delete.
+	it('neither releases nor deletes once the user starts closing the dialog', async () => {
+		let answerRelease!: (value: unknown) => void;
+
+		backendClient.GET.mockResolvedValue(configuration(4, [claim('reserved')]));
+		backendClient.POST.mockReturnValue(
+			new Promise((resolve) => {
+				answerRelease = resolve;
+			})
+		);
+
+		const wrapper = mountDialog();
+
+		await flushPromises();
+
+		button('thermostat-remove-release')!.click();
+		await flushPromises();
+
+		expect(backendClient.POST).toHaveBeenCalledTimes(1);
+
+		button('thermostat-remove-cancel')!.click();
+
+		// The release answers with nothing left reserved before the leave transition has finished.
+		answerRelease(configuration(5, []));
+		await flushPromises();
+		await vi.advanceTimersByTimeAsync(4000);
+		await flushPromises();
+
+		expect(devicesStore.remove).not.toHaveBeenCalled();
+		expect(wrapper.emitted('removed')).toBeUndefined();
+
+		wrapper.unmount();
+	});
+
 	it('warns that a missing endpoint blocks the delete', async () => {
 		backendClient.GET.mockResolvedValue(configuration(4, [{ ...claim('missing'), source_property: null }]));
 
