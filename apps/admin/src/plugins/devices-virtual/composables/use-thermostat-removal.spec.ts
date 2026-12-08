@@ -370,4 +370,120 @@ describe('useThermostatRemoval', () => {
 		expect(api.read).toHaveBeenCalledTimes(2);
 		expect(api.remove).not.toHaveBeenCalled();
 	});
+
+	// A release already running when the removal starts (the device was disabled) ends `suspended`, which never
+	// lets the delete through. Waiting on it alone would poll forever.
+	it('requests the release for a reservation that ends suspended while waiting', async () => {
+		const releasing = configuration(6, [claim('a', 'releasing')]);
+		const api = transport([releasing, releasing, configuration(7, [claim('a', 'suspended')]), configuration(8, [])]);
+		const removal = useThermostatRemoval({ deviceId: DEVICE_ID, transport: api, pollMs: 500 });
+
+		api.release.mockResolvedValueOnce(configuration(8, [claim('a', 'releasing')]));
+
+		await removal.load();
+		await removal.releaseAndDelete();
+
+		expect(api.release).not.toHaveBeenCalled();
+		expect(removal.releaseSubmitted.value).toBe(false);
+
+		await vi.advanceTimersByTimeAsync(500);
+
+		expect(api.release).toHaveBeenCalledWith(DEVICE_ID, 7);
+		expect(removal.releaseSubmitted.value).toBe(true);
+		expect(removal.phase.value).toBe('releasing');
+		expect(api.remove).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(500);
+
+		expect(api.release).toHaveBeenCalledTimes(1);
+		expect(api.remove).toHaveBeenCalledTimes(1);
+		expect(removal.phase.value).toBe('deleted');
+	});
+
+	// Suspended although this run requested the release: the device was disabled again. Requesting once more
+	// could loop, so the decision goes back to the user.
+	it('hands a reservation suspended again after its own release request back to the user', async () => {
+		const reserved = configuration(4, [claim('a', 'reserved')]);
+		const api = transport([reserved, reserved, configuration(6, [claim('a', 'suspended')])]);
+		const removal = useThermostatRemoval({ deviceId: DEVICE_ID, transport: api, pollMs: 500 });
+
+		api.release.mockResolvedValueOnce(configuration(5, [claim('a', 'releasing')]));
+
+		await removal.load();
+		await removal.releaseAndDelete();
+		await vi.advanceTimersByTimeAsync(500);
+
+		expect(api.release).toHaveBeenCalledTimes(1);
+		expect(removal.phase.value).toBe('release_required');
+		expect(removal.releaseSubmitted.value).toBe(false);
+
+		await vi.advanceTimersByTimeAsync(5000);
+
+		expect(api.read).toHaveBeenCalledTimes(3);
+		expect(api.remove).not.toHaveBeenCalled();
+	});
+
+	it('shows the backend reason when the release for a suspended reservation is refused', async () => {
+		const releasing = configuration(6, [claim('a', 'releasing')]);
+		const api = transport([releasing, releasing, configuration(7, [claim('a', 'suspended')])]);
+		const removal = useThermostatRemoval({ deviceId: DEVICE_ID, transport: api, pollMs: 500 });
+
+		api.release.mockRejectedValueOnce(new Error('Thermostat revision changed or overflowed.'));
+
+		await removal.load();
+		await removal.releaseAndDelete();
+		await vi.advanceTimersByTimeAsync(500);
+
+		expect(removal.phase.value).toBe('failed');
+		expect(removal.error.value).toBe('Thermostat revision changed or overflowed.');
+		expect(removal.releaseSubmitted.value).toBe(false);
+		expect(api.remove).not.toHaveBeenCalled();
+	});
+
+	// The dialog tells the user the release continues in the background whenever a release request went out,
+	// even when it was dismissed before the request answered and the phase never reached `releasing`.
+	it('records a release request as submitted while it is still in flight', async () => {
+		const api = transport([configuration(4, [claim('a', 'reserved')])]);
+		const removal = useThermostatRemoval({ deviceId: DEVICE_ID, transport: api });
+
+		await removal.load();
+
+		expect(removal.releaseSubmitted.value).toBe(false);
+
+		let resolveRelease!: (value: ThermostatRemovalConfiguration) => void;
+
+		api.release.mockImplementationOnce(
+			() =>
+				new Promise<ThermostatRemovalConfiguration>((resolve) => {
+					resolveRelease = resolve;
+				})
+		);
+
+		const pending = removal.releaseAndDelete();
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		removal.stop();
+
+		expect(removal.phase.value).toBe('release_required');
+		expect(removal.releaseSubmitted.value).toBe(true);
+
+		resolveRelease(configuration(5, [claim('a', 'releasing')]));
+		await pending;
+
+		expect(removal.releaseSubmitted.value).toBe(true);
+	});
+
+	it('does not record a refused release request as submitted', async () => {
+		const api = transport([configuration(4, [claim('a', 'reserved')])]);
+		const removal = useThermostatRemoval({ deviceId: DEVICE_ID, transport: api });
+
+		api.release.mockRejectedValueOnce(new Error('Refused.'));
+
+		await removal.load();
+		await removal.releaseAndDelete();
+
+		expect(removal.phase.value).toBe('failed');
+		expect(removal.releaseSubmitted.value).toBe(false);
+	});
 });

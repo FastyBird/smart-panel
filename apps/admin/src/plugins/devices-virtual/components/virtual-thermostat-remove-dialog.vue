@@ -6,6 +6,7 @@
 		:close-on-click-modal="!busy"
 		:close-on-press-escape="!busy"
 		:show-close="!busy"
+		:before-close="onBeforeClose"
 		data-test-id="thermostat-remove-dialog"
 		@closed="onClosed"
 	>
@@ -223,7 +224,7 @@ const transport: ThermostatRemovalTransport = {
 };
 
 const removal = useThermostatRemoval({ deviceId: props.device.id, transport, fallbackError });
-const { phase, claims, error, pollError, slow, hasMissing, reservedAgain, preparing } = removal;
+const { phase, claims, error, pollError, slow, hasMissing, reservedAgain, preparing, releaseSubmitted } = removal;
 
 const visible = ref<boolean>(true);
 
@@ -264,13 +265,31 @@ watch(phase, (value): void => {
 	}
 });
 
-// Stop as soon as the dialog starts closing. `closed` fires only after the leave transition, and a read,
-// release request or poll answered in between could otherwise still release or delete after the user canceled.
+const stopRemoval = (): void => {
+	if (phase.value !== 'deleted') {
+		removal.stop();
+	}
+};
+
+// Stop as soon as the dialog starts closing: a read, release request or poll answered before the leave transition
+// ends could otherwise still release or delete after the user canceled. The X icon, Escape and the overlay hide the
+// dialog internally and report `update:modelValue` only after the transition, so they are stopped here, before the
+// dialog hides. The delete request itself can not be dismissed (`busy`); the built-in triggers are off meanwhile.
+const onBeforeClose = (done: () => void): void => {
+	if (busy.value) {
+		return;
+	}
+
+	stopRemoval();
+	done();
+};
+
+// The footer button closes through the model, which reaches here synchronously.
 watch(
 	visible,
 	(value): void => {
-		if (!value && phase.value !== 'deleted') {
-			removal.stop();
+		if (!value) {
+			stopRemoval();
 		}
 	},
 	{ flush: 'sync' }
@@ -281,7 +300,9 @@ const onClosed = (): void => {
 		return;
 	}
 
-	if (phase.value === 'releasing') {
+	// Also when the dialog was dismissed while the release request was still in flight: the backend may hold the
+	// demand even though the phase never reached `releasing`.
+	if (phase.value === 'releasing' || releaseSubmitted.value) {
 		flashMessage.info(t('devicesVirtualPlugin.thermostatRemoval.continues', { device: props.device.name }));
 	}
 

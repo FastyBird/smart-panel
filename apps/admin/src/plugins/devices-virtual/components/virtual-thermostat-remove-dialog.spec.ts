@@ -1,3 +1,4 @@
+import { ElDialog } from 'element-plus';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises, mount } from '@vue/test-utils';
@@ -237,6 +238,83 @@ describe('VirtualThermostatRemoveDialog', () => {
 
 		expect(devicesStore.remove).not.toHaveBeenCalled();
 		expect(wrapper.emitted('removed')).toBeUndefined();
+
+		wrapper.unmount();
+	});
+
+	// The X icon, Escape and the overlay hide the dialog internally and report the model change only after the
+	// leave transition, so the removal must stop before the dialog hides, not when the model changes.
+	it.each([
+		['the close icon', (): void => (document.body.querySelector('.el-dialog__headerbtn') as HTMLButtonElement).click()],
+		['Escape', (): void => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))],
+	])('neither releases nor deletes once %s dismisses the dialog', async (_trigger, dismiss) => {
+		let answerRelease!: (value: unknown) => void;
+
+		backendClient.GET.mockResolvedValue(configuration(4, [claim('reserved')]));
+		backendClient.POST.mockReturnValue(
+			new Promise((resolve) => {
+				answerRelease = resolve;
+			})
+		);
+
+		const wrapper = mountDialog();
+
+		await flushPromises();
+
+		button('thermostat-remove-release')!.click();
+		await flushPromises();
+
+		expect(backendClient.POST).toHaveBeenCalledTimes(1);
+
+		dismiss();
+
+		answerRelease(configuration(5, []));
+		await flushPromises();
+		await vi.advanceTimersByTimeAsync(4000);
+		await flushPromises();
+
+		expect(devicesStore.remove).not.toHaveBeenCalled();
+		expect(wrapper.emitted('removed')).toBeUndefined();
+
+		wrapper.unmount();
+	});
+
+	// Dismissed while the release request is in flight: the phase never reached `releasing`, but the backend may
+	// already hold the demand, so the user learns the release goes on and to delete again later.
+	it('tells the user the release continues when dismissed while it is being requested', async () => {
+		backendClient.GET.mockResolvedValue(configuration(4, [claim('reserved')]));
+		backendClient.POST.mockReturnValue(new Promise(() => {}));
+
+		const wrapper = mountDialog();
+
+		await flushPromises();
+
+		button('thermostat-remove-release')!.click();
+		await flushPromises();
+
+		button('thermostat-remove-cancel')!.click();
+		wrapper.findComponent(ElDialog).vm.$emit('closed');
+		await flushPromises();
+
+		expect(flashMessage.info).toHaveBeenCalledWith(expect.stringContaining('devicesVirtualPlugin.thermostatRemoval.continues'));
+		expect(wrapper.emitted('close')).toHaveLength(1);
+
+		wrapper.unmount();
+	});
+
+	it('does not claim a background release when canceled before any release was requested', async () => {
+		backendClient.GET.mockResolvedValue(configuration(4, [claim('reserved')]));
+
+		const wrapper = mountDialog();
+
+		await flushPromises();
+
+		button('thermostat-remove-cancel')!.click();
+		wrapper.findComponent(ElDialog).vm.$emit('closed');
+		await flushPromises();
+
+		expect(flashMessage.info).not.toHaveBeenCalled();
+		expect(wrapper.emitted('close')).toHaveLength(1);
 
 		wrapper.unmount();
 	});

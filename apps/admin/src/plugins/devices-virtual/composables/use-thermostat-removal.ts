@@ -51,6 +51,11 @@ export interface UseThermostatRemoval {
 	reservedAgain: Ref<boolean>;
 	/** The fresh read and the release request behind "Release and delete" are in flight. */
 	preparing: Ref<boolean>;
+	/**
+	 * This run sent a release request that still stands. Set as the request goes out, so a dismissal while it is
+	 * in flight still knows the backend may hold the demand; cleared when the request fails or the demand lapses.
+	 */
+	releaseSubmitted: Ref<boolean>;
 	load(): Promise<void>;
 	/** Requests release when needed, waits for proof, then deletes the device. */
 	releaseAndDelete(): Promise<void>;
@@ -80,6 +85,7 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 	const slow = ref<boolean>(false);
 	const reservedAgain = ref<boolean>(false);
 	const preparing = ref<boolean>(false);
+	const releaseSubmitted = ref<boolean>(false);
 
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let releaseStartedAt = 0;
@@ -169,8 +175,49 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 		if (claims.value.some((claim) => claim.state === 'reserved')) {
 			phase.value = 'release_required';
 			reservedAgain.value = true;
+			releaseSubmitted.value = false;
 
 			return;
+		}
+
+		// A release that was already running when the removal started (the device was disabled) ends `suspended`,
+		// not `released`. Only an explicit release request turns it into a release the delete can wait for.
+		if (claims.value.some((claim) => claim.state === 'suspended')) {
+			if (releaseSubmitted.value || configuration === null) {
+				// Suspended despite this run's own request: the device was disabled again. Hand it back to the user.
+				phase.value = 'release_required';
+				releaseSubmitted.value = false;
+
+				return;
+			}
+
+			releaseSubmitted.value = true;
+
+			try {
+				const released = await options.transport.release(options.deviceId, configuration.revision);
+
+				if (stopped || phase.value !== 'releasing') {
+					return;
+				}
+
+				claims.value = retained(released);
+			} catch (failure: unknown) {
+				if (stopped || phase.value !== 'releasing') {
+					return;
+				}
+
+				releaseSubmitted.value = false;
+				phase.value = 'failed';
+				error.value = message(failure);
+
+				return;
+			}
+
+			if (claims.value.length === 0) {
+				await deleteDevice();
+
+				return;
+			}
 		}
 
 		slow.value = now() - releaseStartedAt >= slowAfterMs;
@@ -211,6 +258,7 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 		pollError.value = null;
 		slow.value = false;
 		reservedAgain.value = false;
+		releaseSubmitted.value = false;
 
 		try {
 			// Read fresh: the revision fences the release request, and the reservations may have changed meanwhile.
@@ -232,6 +280,8 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 			// Ask only when a reservation is not already on its way out. Another request would bump the revision
 			// and restart nothing the runtime is not already doing.
 			if (claims.value.some((claim) => claim.state === 'reserved' || claim.state === 'suspended')) {
+				releaseSubmitted.value = true;
+
 				const released = await options.transport.release(options.deviceId, configuration.revision);
 
 				// Dismissed while the release was being requested: the backend keeps the demand, but the device
@@ -247,6 +297,8 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 				return;
 			}
 
+			// The release request was refused, so no demand from this run stands.
+			releaseSubmitted.value = false;
 			phase.value = 'failed';
 			error.value = message(failure);
 
@@ -280,5 +332,5 @@ export function useThermostatRemoval(options: UseThermostatRemovalOptions): UseT
 		clearTimer();
 	};
 
-	return { phase, claims, error, pollError, slow, hasMissing, reservedAgain, preparing, load, releaseAndDelete, remove, stop };
+	return { phase, claims, error, pollError, slow, hasMissing, reservedAgain, preparing, releaseSubmitted, load, releaseAndDelete, remove, stop };
 }
