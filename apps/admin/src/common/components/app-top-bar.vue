@@ -13,6 +13,7 @@
 					:aria-expanded="props.menuButton === 'collapse' ? String(!props.menuCollapsed) : undefined"
 					text
 					circle
+					class="shrink-0"
 					data-test-id="top-bar-menu-button"
 					@click="onToggleMenu"
 				>
@@ -25,7 +26,12 @@
 			<div :id="BREADCRUMBS_TARGET" />
 		</div>
 
-		<div class="flex flex-row items-center gap-2 shrink-0">
+		<!-- The group may shrink: the account name truncates (and hides below tablet landscape) so a long name never pushes the controls off-screen -->
+		<div
+			:class="ns.e('controls')"
+			class="flex flex-row items-center gap-2 min-w-0"
+			data-test-id="top-bar-controls"
+		>
 			<notification-bell />
 
 			<language-switcher />
@@ -51,9 +57,13 @@
 				</el-switch>
 			</div>
 
-			<el-dropdown trigger="click">
+			<el-dropdown
+				trigger="click"
+				class="min-w-0"
+			>
 				<button
 					:class="ns.e('account')"
+					:aria-label="accountName || undefined"
 					type="button"
 					data-test-id="top-bar-account"
 				>
@@ -65,7 +75,12 @@
 						{{ accountInitials }}
 					</span>
 
-					<span>{{ accountName }}</span>
+					<span
+						:class="ns.e('account-name')"
+						data-test-id="top-bar-account-name"
+					>
+						{{ accountName }}
+					</span>
 				</button>
 
 				<template #dropdown>

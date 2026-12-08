@@ -11,9 +11,18 @@
 	background-color: var(--el-bg-color);
 	border-bottom: 1px solid var(--el-border-color);
 
+	// Everything but the account chip keeps its size; the chip gives way first
+	@include e(controls) {
+		> :not(:last-child) {
+			flex-shrink: 0;
+		}
+	}
+
 	// Account chip: 28 px initials avatar plus the name
 	@include e(account) {
 		display: flex;
+		min-width: 0;
+		max-width: 240px;
 		align-items: center;
 		gap: 8px;
 		height: 36px;
@@ -33,6 +42,18 @@
 		&:focus-visible {
 			outline: 2px solid var(--el-color-primary);
 			outline-offset: 2px;
+		}
+	}
+
+	@include e(account-name) {
+		overflow: hidden;
+		min-width: 0;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+
+		// Tablet portrait has no room for the name next to the breadcrumbs: initials only
+		@media (max-width: 1023px) {
+			display: none;
 		}
 	}
 
