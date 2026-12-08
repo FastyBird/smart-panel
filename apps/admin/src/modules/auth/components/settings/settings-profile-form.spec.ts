@@ -165,4 +165,48 @@ describe('SettingsProfileForm', (): void => {
 
 		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
 	});
+
+	it('keeps a field typed back to the old value while a save of another value runs', async (): Promise<void> => {
+		const firstNameInput = wrapper.find('input[name="firstName"]');
+
+		// John is saved; Jane is submitted, then John is typed again while the request runs
+		await firstNameInput.setValue('Jane');
+		await firstNameInput.setValue('John');
+
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Jane' } });
+		await flushPromises();
+
+		expect((firstNameInput.element as HTMLInputElement).value).toBe('John');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+	});
+
+	it('follows later saves again once an edited field matches the saved profile', async (): Promise<void> => {
+		const firstNameInput = wrapper.find('input[name="firstName"]');
+
+		await firstNameInput.setValue('Jane');
+
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Jane' } });
+		await flushPromises();
+
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Janet' } });
+		await flushPromises();
+
+		expect((firstNameInput.element as HTMLInputElement).value).toBe('Janet');
+	});
+
+	it('follows later saves again after a discard', async (): Promise<void> => {
+		const firstNameInput = wrapper.find('input[name="firstName"]');
+
+		await firstNameInput.setValue('Jane');
+
+		await wrapper.setProps({ remoteFormReset: true });
+		await flushPromises();
+
+		expect((firstNameInput.element as HTMLInputElement).value).toBe('John');
+
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Janet' } });
+		await flushPromises();
+
+		expect((firstNameInput.element as HTMLInputElement).value).toBe('Janet');
+	});
 });

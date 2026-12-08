@@ -9,6 +9,7 @@ import { ListFilterBar } from '../../../common';
 import { UsersModuleUserRole } from '../../../openapi.constants';
 import type { IUser } from '../store/users.store.types';
 
+import ListUsersAdjust from './list-users-adjust.vue';
 import type { IListUsersProps } from './list-users.types';
 import ListUsers from './list-users.vue';
 import UsersRowList from './users-row-list.vue';
@@ -179,6 +180,34 @@ describe('ListUsers', (): void => {
 		await flushPromises();
 
 		expect(wrapper.props('filters').roles).toEqual([]);
+	});
+
+	it('keeps filtering by several roles through the filters drawer', async (): Promise<void> => {
+		const filters = { search: undefined as string | undefined, roles: [] as UsersModuleUserRole[] };
+
+		const wrapper = mountList({ filters });
+
+		// The role checkboxes live in the bar's filters drawer
+		await wrapper.find('[data-test-id="list-filter-bar-filters"]').trigger('click');
+		await flushPromises();
+
+		const drawer = wrapper.findComponent(ListUsersAdjust);
+
+		expect(drawer.exists()).toBe(true);
+
+		drawer.vm.$emit('update:filters', { search: undefined, roles: [UsersModuleUserRole.admin, UsersModuleUserRole.user] });
+		await flushPromises();
+
+		expect(wrapper.emitted('update:filters')?.at(-1)?.[0]).toEqual({
+			search: undefined,
+			roles: [UsersModuleUserRole.admin, UsersModuleUserRole.user],
+		});
+
+		await wrapper.setProps({ filters: { search: undefined, roles: [UsersModuleUserRole.admin, UsersModuleUserRole.user] } });
+
+		// Two roles read as All in the single-value quick filter, and still count as an active filter
+		expect((wrapper.findComponent(ListFilterBar).props('quickFilters') as { value?: string | null }[])[0]!.value).toBeNull();
+		expect(wrapper.findComponent(ListFilterBar).props('activeCount')).toBe(1);
 	});
 
 	it('deletes the selected rows in bulk', async (): Promise<void> => {

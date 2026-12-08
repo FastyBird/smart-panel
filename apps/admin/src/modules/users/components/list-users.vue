@@ -16,6 +16,10 @@
 			@reset="emit('reset-filters')"
 			@clear-selection="onClearSelection"
 		>
+			<template #filters>
+				<list-users-adjust v-model:filters="innerFilters" />
+			</template>
+
 			<template #bulk>
 				<el-button
 					type="danger"
@@ -96,6 +100,7 @@ import { UsersModuleUserRole } from '../../../openapi.constants';
 import type { IUsersFilter } from '../composables/types';
 import type { IUser } from '../store/users.store.types';
 
+import ListUsersAdjust from './list-users-adjust.vue';
 import type { IListUsersProps } from './list-users.types';
 import UsersRowList from './users-row-list.vue';
 import UsersTable from './users-table.vue';
@@ -143,7 +148,8 @@ const search = computed<string>({
 	},
 });
 
-// The role is the list's one filter: a quick filter in the bar, and in the filters drawer below desktop
+// The role is the list's one filter: a single-role quick filter in the bar, and checkboxes in the filters drawer for
+// several roles at once
 const quickFilters = computed<ListFilterBarQuickFilter[]>((): ListFilterBarQuickFilter[] => [
 	{
 		id: 'role',
@@ -152,6 +158,7 @@ const quickFilters = computed<ListFilterBarQuickFilter[]>((): ListFilterBarQuick
 			value: role,
 			label: t(`usersModule.fields.role.options.${role}`),
 		})),
+		// Several roles picked in the drawer read as All here; the count still shows them
 		value: innerFilters.value.roles.length === 1 ? (innerFilters.value.roles[0] ?? null) : null,
 	},
 ]);

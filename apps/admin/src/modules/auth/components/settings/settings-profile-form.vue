@@ -136,8 +136,42 @@ const formChanged = computed<boolean>(
 		(profileForm.language ?? null) !== langToLocale(props.profile.language ?? null)
 );
 
+// Fields the user typed into since the form last took the saved profile; a field typed back to its old value still
+// counts, so a profile arriving later never overwrites it
+const edited = reactive<Record<keyof SettingsProfileFormFields, boolean>>({
+	email: false,
+	firstName: false,
+	lastName: false,
+	language: false,
+});
+
+// Set while the form copies the saved profile in, so those writes are not taken for the user's edits
+let syncing = false;
+
+(Object.keys(edited) as (keyof SettingsProfileFormFields)[]).forEach((field): void => {
+	watch(
+		(): SettingsProfileFormFields[typeof field] => profileForm[field],
+		(): void => {
+			if (!syncing) {
+				edited[field] = true;
+			}
+		},
+		{ flush: 'sync' }
+	);
+});
+
+const profileValues = (profile: SettingsProfileFormProps['profile']): SettingsProfileFormFields => ({
+	email: profile.email ?? '@',
+	firstName: profile.firstName,
+	lastName: profile.lastName,
+	language: langToLocale(profile.language ?? null),
+});
+
+const sameValue = (a: string | null | undefined, b: string | null | undefined): boolean => (a ?? '') === (b ?? '');
+
 // A save can settle after this form was built from the profile it replaces (switching tabs while it runs remounts the
-// form). Fields still showing that older profile follow the saved one; fields edited since keep the newer input
+// form). Fields the user has not typed into follow the saved profile; fields typed into keep the newer input, and are
+// clean again once they match it
 watch(
 	(): SettingsProfileFormProps['profile'] => props.profile,
 	(val: SettingsProfileFormProps['profile'], oldVal: SettingsProfileFormProps['profile']): void => {
@@ -145,21 +179,19 @@ watch(
 			return;
 		}
 
-		if (profileForm.email === (oldVal.email ?? '@')) {
-			profileForm.email = val.email ?? '@';
-		}
+		const saved = profileValues(val);
 
-		if ((profileForm.firstName ?? '') === (oldVal.firstName ?? '')) {
-			profileForm.firstName = val.firstName;
-		}
+		syncing = true;
 
-		if ((profileForm.lastName ?? '') === (oldVal.lastName ?? '')) {
-			profileForm.lastName = val.lastName;
-		}
+		(Object.keys(edited) as (keyof SettingsProfileFormFields)[]).forEach((field): void => {
+			if (!edited[field]) {
+				profileForm[field] = saved[field];
+			} else if (sameValue(profileForm[field], saved[field])) {
+				edited[field] = false;
+			}
+		});
 
-		if ((profileForm.language ?? null) === langToLocale(oldVal.language ?? null)) {
-			profileForm.language = langToLocale(val.language ?? null);
-		}
+		syncing = false;
 	}
 );
 
@@ -240,10 +272,15 @@ watch(
 		emit('update:remoteFormReset', false);
 
 		if (val) {
-			profileForm.email = props.profile.email ?? '@';
-			profileForm.firstName = props.profile.firstName;
-			profileForm.lastName = props.profile.lastName;
-			profileForm.language = langToLocale(props.profile.language ?? null);
+			syncing = true;
+
+			Object.assign(profileForm, profileValues(props.profile));
+
+			syncing = false;
+
+			(Object.keys(edited) as (keyof SettingsProfileFormFields)[]).forEach((field): void => {
+				edited[field] = false;
+			});
 		}
 	}
 );

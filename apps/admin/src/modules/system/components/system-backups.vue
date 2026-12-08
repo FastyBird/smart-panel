@@ -568,10 +568,10 @@ const openCreateDialog = (): void => {
 	showCreateDialog.value = true;
 };
 
-// The System tabs count the backups; null until the first read is done, and whenever the last read failed, since the
-// list kept from before may no longer match what is on the server
+// The System tabs count the backups; null while a read is in flight and whenever the last read failed, since the list
+// kept from before may no longer match what is on the server (a create, upload or delete re-reads it)
 const backupsCount = computed<number | null>((): number | null => {
-	if (failed.value || (loading.value && backups.value.length === 0)) {
+	if (failed.value || loading.value) {
 		return null;
 	}
 
