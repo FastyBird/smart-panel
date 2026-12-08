@@ -30,54 +30,29 @@
 			:selectable="isSelectable"
 		/>
 
+		<!-- One cell for the person: avatar, the name, and the username under it -->
 		<el-table-column
-			:width="56"
-			align="center"
-		>
-			<template #default="scope">
-				<user-avatar
-					:email="scope.row.email"
-					:size="32"
-				/>
-			</template>
-		</el-table-column>
-
-		<el-table-column
-			:label="t('usersModule.table.columns.username.title')"
+			:label="t('usersModule.table.columns.user.title')"
 			prop="username"
 			sortable="custom"
 			:sort-orders="['ascending', 'descending']"
-			:min-width="160"
+			:min-width="220"
 		>
 			<template #default="scope">
-				<span class="block text-card-title truncate">{{ scope.row.username }}</span>
-			</template>
-		</el-table-column>
-
-		<!-- Tablet portrait keeps the username, the email and the role; the names stay in the editor -->
-		<el-table-column
-			v-if="!isTabletPortrait"
-			:label="t('usersModule.table.columns.firstName.title')"
-			prop="firstName"
-			sortable="custom"
-			:sort-orders="['ascending', 'descending']"
-			:min-width="140"
-		>
-			<template #default="scope">
-				<span class="block text-body truncate">{{ scope.row.firstName ?? '—' }}</span>
-			</template>
-		</el-table-column>
-
-		<el-table-column
-			v-if="!isTabletPortrait"
-			:label="t('usersModule.table.columns.lastName.title')"
-			prop="lastName"
-			sortable="custom"
-			:sort-orders="['ascending', 'descending']"
-			:min-width="140"
-		>
-			<template #default="scope">
-				<span class="block text-body truncate">{{ scope.row.lastName ?? '—' }}</span>
+				<div
+					class="flex items-center gap-3 min-w-0"
+					data-test-id="users-table-user"
+				>
+					<user-avatar
+						:email="scope.row.email"
+						:size="32"
+						class="shrink-0"
+					/>
+					<div class="flex flex-col min-w-0">
+						<span class="block text-card-title truncate">{{ userDisplayName(scope.row) }}</span>
+						<span class="block text-help truncate">{{ scope.row.username }}</span>
+					</div>
+				</div>
 			</template>
 		</el-table-column>
 
@@ -134,14 +109,14 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { StatusTag, TableSelectionColumn, UserAvatar, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../common';
+import { StatusTag, TableSelectionColumn, UserAvatar, useListRowActivation, vTableRowActivation } from '../../../common';
 import type { IUsersFilter } from '../composables/types';
 import type { IUser } from '../store/users.store.types';
 
 import UsersEmpty from './users-empty.vue';
 import UsersRowActions from './users-row-actions.vue';
 import type { IUsersTableProps } from './users-table.types';
-import { canRemoveUser, roleStatus } from './users.utils';
+import { canRemoveUser, roleStatus, userDisplayName } from './users.utils';
 
 defineOptions({
 	name: 'UsersTable',
@@ -160,8 +135,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-
-const { isTabletPortrait } = useSizeClass();
 
 const tableEl = ref<InstanceType<typeof ElTable> | null>(null);
 

@@ -136,14 +136,8 @@
 	},
 	"table": {
 		"columns": {
-			"username": {
-				"title": "Uživatelské jméno"
-			},
-			"firstName": {
-				"title": "Jméno"
-			},
-			"lastName": {
-				"title": "Příjmení"
+			"user": {
+				"title": "Uživatel"
 			},
 			"email": {
 				"title": "E-mail"

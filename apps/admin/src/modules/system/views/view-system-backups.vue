@@ -2,9 +2,9 @@
 	<app-breadcrumbs :items="breadcrumbs" />
 
 	<view-header
-		:title="t('systemModule.headings.systemBackups.list')"
+		:title="t('systemModule.headings.system.system')"
 		:subtitle="t('systemModule.subHeadings.systemBackups.list')"
-		icon="mdi:backup-restore"
+		icon="mdi:wrench-outline"
 		:actions="[
 			{ icon: 'mdi:upload', label: t('systemModule.backups.buttons.upload'), handler: () => backupsList?.openUploadPicker() },
 			{ icon: 'mdi:plus', label: t('systemModule.backups.buttons.create'), handler: () => backupsList?.openCreateDialog() },
@@ -35,6 +35,11 @@
 		</template>
 	</view-header>
 
+	<system-tabs
+		active="backups"
+		:backups-count="backupsList?.backupsCount ?? null"
+	/>
+
 	<system-backups ref="backupsList" />
 </template>
 
@@ -49,7 +54,7 @@ import { ElButton } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { AppBreadcrumbs, ViewHeader } from '../../../common';
-import { SystemBackups } from '../components/components';
+import { SystemBackups, SystemTabs } from '../components/components';
 import { RouteNames } from '../system.constants';
 
 defineOptions({

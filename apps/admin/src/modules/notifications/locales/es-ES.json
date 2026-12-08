@@ -200,6 +200,9 @@
 		},
 		"backToList": {
 			"title": "Volver a las notificaciones"
+		},
+		"settings": {
+			"title": "Ajustes de notificaciones"
 		}
 	},
 	"aria": {

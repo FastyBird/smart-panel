@@ -4,7 +4,7 @@
 	<view-header
 		:title="t('authModule.headings.yourProfile')"
 		:subtitle="sessionStore.profile?.email || sessionStore.profile?.username"
-		:primary="{ label: t('authModule.buttons.save.title'), handler: onSave }"
+		:actions="headerActions"
 	>
 		<template #icon>
 			<user-avatar
@@ -13,22 +13,30 @@
 			/>
 		</template>
 
+		<!-- The account's own actions; Save sits in the form footer at the bottom -->
 		<template #actions>
-			<div class="flex items-center">
-				<el-button
-					plain
-					:loading="remoteFormResult === FormResult.WORKING"
-					:disabled="remoteFormResult === FormResult.WORKING"
-					type="primary"
-					class="ml-2!"
-					@click="onSave"
-				>
-					<template #icon>
-						<icon icon="mdi:content-save" />
-					</template>
-					{{ t('authModule.buttons.save.title') }}
-				</el-button>
-			</div>
+			<el-button
+				v-if="canLock"
+				plain
+				data-test-id="profile-lock"
+				@click="onLock"
+			>
+				<template #icon>
+					<icon icon="mdi:lock" />
+				</template>
+				{{ t('application.userMenu.lockScreen') }}
+			</el-button>
+
+			<el-button
+				plain
+				data-test-id="profile-sign-out"
+				@click="onSignOut"
+			>
+				<template #icon>
+					<icon icon="mdi:logout" />
+				</template>
+				{{ t('application.userMenu.signOut') }}
+			</el-button>
 		</template>
 	</view-header>
 
@@ -55,6 +63,8 @@
 				v-if="route.name === RouteNames.PROFILE_GENERAL"
 				v-model:remote-form-submit="remoteFormSubmit"
 				v-model:remote-form-result="remoteFormResult"
+				v-model:remote-form-reset="remoteFormReset"
+				@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
 			/>
 		</el-tab-pane>
 
@@ -75,6 +85,8 @@
 				v-if="route.name === RouteNames.PROFILE_SECURITY"
 				v-model:remote-form-submit="remoteFormSubmit"
 				v-model:remote-form-result="remoteFormResult"
+				v-model:remote-form-reset="remoteFormReset"
+				@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
 			/>
 		</el-tab-pane>
 	</el-tabs>
@@ -83,8 +95,29 @@
 		v-if="!isMDDevice"
 		v-model:remote-form-submit="remoteFormSubmit"
 		v-model:remote-form-result="remoteFormResult"
+		v-model:remote-form-reset="remoteFormReset"
 		class="p-2"
+		@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
 	/>
+
+	<!-- Settings pages save from the shared sticky footer (spec section 4) -->
+	<form-footer
+		:dirty="remoteFormChanged"
+		:saving="remoteFormResult === FormResult.WORKING"
+		@save="onSave"
+		@discard="onDiscard"
+		@close="onClose"
+	>
+		<template #start>
+			<span
+				class="mr-auto text-help"
+				role="status"
+				data-test-id="profile-save-status"
+			>
+				{{ saveStatus }}
+			</span>
+		</template>
+	</form-footer>
 </template>
 
 <script setup lang="ts">
@@ -96,7 +129,17 @@ import { ElButton, ElIcon, ElTabPane, ElTabs, type TabsPaneContext } from 'eleme
 
 import { Icon } from '@iconify/vue';
 
-import { AppBreadcrumbs, UserAvatar, ViewHeader, injectStoresManager, useBreakpoints } from '../../../common';
+import { RouteNames as AppRouteNames } from '../../../app.constants';
+import {
+	type AppBarAction,
+	AppBreadcrumbs,
+	FormFooter,
+	UserAvatar,
+	ViewHeader,
+	injectAccountManager,
+	injectStoresManager,
+	useBreakpoints,
+} from '../../../common';
 import { FormResult, RouteNames } from '../auth.constants';
 import { sessionStoreKey } from '../store/keys';
 
@@ -111,6 +154,7 @@ const route = useRoute();
 const { t } = useI18n();
 
 const storesManager = injectStoresManager();
+const accountManager = injectAccountManager();
 
 const sessionStore = storesManager.getStore(sessionStoreKey);
 
@@ -120,6 +164,19 @@ const activeTab = ref<PageTabName>(route.name === RouteNames.PROFILE_GENERAL ? '
 const mounted = ref<boolean>(false);
 const remoteFormSubmit = ref<boolean>(false);
 const remoteFormResult = ref<FormResult>(FormResult.NONE);
+const remoteFormReset = ref<boolean>(false);
+// The open tab's form differs from what is saved
+const remoteFormChanged = ref<boolean>(false);
+
+const canLock = computed<boolean>((): boolean => typeof accountManager?.routes.lock === 'string');
+
+const saveStatus = computed<string>((): string => {
+	if (remoteFormResult.value === FormResult.WORKING) {
+		return t('authModule.texts.saving');
+	}
+
+	return remoteFormChanged.value ? t('authModule.texts.unsavedChanges') : t('authModule.texts.allChangesSaved');
+});
 
 const breadcrumbs = computed<{ label: string; route: RouteLocationRaw }[]>((): { label: string; route: RouteLocationRaw }[] => {
 	const items = [
@@ -160,6 +217,44 @@ const onTabClick = (pane: TabsPaneContext): void => {
 const onSave = (): void => {
 	remoteFormSubmit.value = true;
 };
+
+const onDiscard = (): void => {
+	remoteFormReset.value = true;
+};
+
+// Nothing to save: Close leaves the profile for the screen it was opened from
+const onClose = (): void => {
+	if (window.history.state?.back) {
+		router.back();
+	} else {
+		router.push({ name: AppRouteNames.ROOT });
+	}
+};
+
+// The same actions as the account menu in the top bar
+const onLock = (): void => {
+	if (accountManager) {
+		accountManager.lock?.();
+
+		if (accountManager.routes.lock) {
+			router.push({ name: accountManager.routes.lock });
+		}
+	}
+};
+
+const onSignOut = (): void => {
+	if (accountManager) {
+		accountManager.signOut();
+
+		router.push({ name: accountManager.routes.signIn });
+	}
+};
+
+// Phone app bar: the same two actions as icon buttons
+const headerActions = computed<AppBarAction[]>((): AppBarAction[] => [
+	...(canLock.value ? [{ icon: 'mdi:lock', label: t('application.userMenu.lockScreen'), handler: onLock }] : []),
+	{ icon: 'mdi:logout', label: t('application.userMenu.signOut'), handler: onSignOut },
+]);
 
 onMounted((): void => {
 	mounted.value = true;

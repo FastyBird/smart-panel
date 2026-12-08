@@ -49,7 +49,10 @@
     "passwordNotEdited": "Vaše heslo se nepodařilo změnit."
   },
   "texts": {
-    "processing": "Zpracování požadavku..."
+    "processing": "Zpracování požadavku...",
+    "allChangesSaved": "Všechny změny uloženy",
+    "unsavedChanges": "Neuložené změny",
+    "saving": "Ukládání…"
   },
   "tabs": {
     "general": "Obecné",

@@ -9,15 +9,13 @@
 			ref="filterBar"
 			v-model:search="search"
 			:search-placeholder="t('usersModule.fields.search.placeholder')"
+			:quick-filters="quickFilters"
 			:active-count="activeCount"
 			:selected-count="isPhone ? 0 : selectedItems.length"
+			@quick-filter="onQuickFilter"
 			@reset="emit('reset-filters')"
 			@clear-selection="onClearSelection"
 		>
-			<template #filters>
-				<list-users-adjust v-model:filters="innerFilters" />
-			</template>
-
 			<template #bulk>
 				<el-button
 					type="danger"
@@ -93,11 +91,11 @@ import { ElButton, ElCard, ElPagination } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { ListFilterBar, useSizeClass, vPaginationSizesLabel } from '../../../common';
+import { ListFilterBar, type ListFilterBarQuickFilter, useSizeClass, vPaginationSizesLabel } from '../../../common';
+import { UsersModuleUserRole } from '../../../openapi.constants';
 import type { IUsersFilter } from '../composables/types';
 import type { IUser } from '../store/users.store.types';
 
-import ListUsersAdjust from './list-users-adjust.vue';
 import type { IListUsersProps } from './list-users.types';
 import UsersRowList from './users-row-list.vue';
 import UsersTable from './users-table.vue';
@@ -144,6 +142,25 @@ const search = computed<string>({
 		innerFilters.value.search = value === '' ? undefined : value;
 	},
 });
+
+// The role is the list's one filter: a quick filter in the bar, and in the filters drawer below desktop
+const quickFilters = computed<ListFilterBarQuickFilter[]>((): ListFilterBarQuickFilter[] => [
+	{
+		id: 'role',
+		label: t('usersModule.table.columns.role.title'),
+		options: [UsersModuleUserRole.owner, UsersModuleUserRole.admin, UsersModuleUserRole.user].map((role) => ({
+			value: role,
+			label: t(`usersModule.fields.role.options.${role}`),
+		})),
+		value: innerFilters.value.roles.length === 1 ? (innerFilters.value.roles[0] ?? null) : null,
+	},
+]);
+
+const onQuickFilter = (id: string, value: string | null): void => {
+	if (id === 'role') {
+		innerFilters.value.roles = value === null ? [] : [value as UsersModuleUserRole];
+	}
+};
 
 // Active filters, the search excluded: it is visible in the bar on its own
 const activeCount = computed<number>((): number => (innerFilters.value.roles.length > 0 ? 1 : 0));

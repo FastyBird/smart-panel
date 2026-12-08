@@ -49,7 +49,10 @@
     "passwordNotEdited": "Your password couldn't be changed."
   },
   "texts": {
-    "processing": "Processing request..."
+    "processing": "Processing request...",
+    "allChangesSaved": "All changes saved",
+    "unsavedChanges": "Unsaved changes",
+    "saving": "Saving…"
   },
   "tabs": {
     "general": "General",

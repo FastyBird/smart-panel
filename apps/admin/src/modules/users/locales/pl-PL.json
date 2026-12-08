@@ -136,14 +136,8 @@
   },
   "table": {
     "columns": {
-      "username": {
-        "title": "Nazwa użytkownika"
-      },
-      "firstName": {
-        "title": "Imię"
-      },
-      "lastName": {
-        "title": "Nazwisko"
+      "user": {
+        "title": "Użytkownik"
       },
       "email": {
         "title": "E-mail"

@@ -49,7 +49,10 @@
     "passwordNotEdited": "Nie udało się zmienić Twojego hasła."
   },
   "texts": {
-    "processing": "Przetwarzanie żądania..."
+    "processing": "Przetwarzanie żądania...",
+    "allChangesSaved": "Wszystkie zmiany zapisane",
+    "unsavedChanges": "Niezapisane zmiany",
+    "saving": "Zapisywanie…"
   },
   "tabs": {
     "general": "Ogólne",

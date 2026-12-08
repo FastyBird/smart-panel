@@ -568,7 +568,12 @@ const openCreateDialog = (): void => {
 	showCreateDialog.value = true;
 };
 
-defineExpose({ openCreateDialog, openUploadPicker });
+// The System tabs count the backups; null until the first read is done or when it failed
+const backupsCount = computed<number | null>((): number | null =>
+	(loading.value || failed.value) && backups.value.length === 0 ? null : backups.value.length
+);
+
+defineExpose({ openCreateDialog, openUploadPicker, backupsCount });
 
 onMounted(async () => {
 	await fetchBackups();

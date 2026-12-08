@@ -150,6 +150,37 @@ describe('ListUsers', (): void => {
 		expect(wrapper.findComponent(ListFilterBar).props('activeCount')).toBe(1);
 	});
 
+	it('filters by role through the quick filter, and clears it again', async (): Promise<void> => {
+		const filters = { search: undefined as string | undefined, roles: [] as UsersModuleUserRole[] };
+
+		const wrapper = mountList({ filters });
+
+		const quickFilter = (): { id: string; value?: string | null; options: { value: string }[] } =>
+			(wrapper.findComponent(ListFilterBar).props('quickFilters') as { id: string; value?: string | null; options: { value: string }[] }[])[0]!;
+
+		expect(quickFilter().id).toBe('role');
+		expect(quickFilter().options.map((option) => option.value)).toEqual([
+			UsersModuleUserRole.owner,
+			UsersModuleUserRole.admin,
+			UsersModuleUserRole.user,
+		]);
+		expect(quickFilter().value).toBeNull();
+
+		wrapper.findComponent(ListFilterBar).vm.$emit('quick-filter', 'role', UsersModuleUserRole.admin);
+		await flushPromises();
+
+		expect(filters.roles).toEqual([UsersModuleUserRole.admin]);
+
+		await wrapper.setProps({ filters: { search: undefined, roles: [UsersModuleUserRole.admin] } });
+
+		expect(quickFilter().value).toBe(UsersModuleUserRole.admin);
+
+		wrapper.findComponent(ListFilterBar).vm.$emit('quick-filter', 'role', null);
+		await flushPromises();
+
+		expect(wrapper.props('filters').roles).toEqual([]);
+	});
+
 	it('deletes the selected rows in bulk', async (): Promise<void> => {
 		const wrapper = mountList();
 

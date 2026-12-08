@@ -58,14 +58,14 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElForm, ElFormItem, ElInput, ElOption, ElSelect, type FormInstance, type FormRules } from 'element-plus';
 
 import { injectStoresManager, useFlashMessage } from '../../../../common';
-import { type AppLocale, LOCALE_LANGUAGE_MAP, SUPPORTED_LOCALES } from '../../../../locales';
 import { applyLocale } from '../../../../common/composables/useLanguage';
+import { type AppLocale, LOCALE_LANGUAGE_MAP, SUPPORTED_LOCALES } from '../../../../locales';
 import { FormResult, type FormResultType, Layout } from '../../auth.constants';
 import { sessionStoreKey } from '../../store/keys';
 
@@ -86,6 +86,7 @@ const emit = defineEmits<{
 	(e: 'update:remoteFormSubmit', remoteFormSubmit: boolean): void;
 	(e: 'update:remoteFormResult', remoteFormResult: FormResultType): void;
 	(e: 'update:remoteFormReset', remoteFormReset: boolean): void;
+	(e: 'update:remoteFormChanged', remoteFormChanged: boolean): void;
 }>();
 
 const { t, locale } = useI18n();
@@ -124,6 +125,23 @@ const profileForm = reactive<SettingsProfileFormFields>({
 	lastName: props.profile.lastName,
 	language: langToLocale(props.profile.language ?? null),
 });
+
+// The form differs from the saved profile; the page's footer offers Discard and says whether everything is saved
+const formChanged = computed<boolean>(
+	(): boolean =>
+		profileForm.email !== (props.profile.email ?? '@') ||
+		profileForm.firstName !== props.profile.firstName ||
+		profileForm.lastName !== props.profile.lastName ||
+		profileForm.language !== langToLocale(props.profile.language ?? null)
+);
+
+watch(
+	formChanged,
+	(val: boolean): void => {
+		emit('update:remoteFormChanged', val);
+	},
+	{ immediate: true }
+);
 
 let timer: number;
 

@@ -647,5 +647,12 @@
 			"title": "Zurücksetzen auf Werkseinstellungen"
 		},
 		"waitingSubtitle": "Diese Seite fährt automatisch fort, sobald das Smart Panel wieder erreichbar ist."
+	},
+	"tabs": {
+		"label": "Systembereiche",
+		"info": "Info",
+		"backups": "Backups",
+		"backupsCount": "Backups · {count}",
+		"logs": "Protokolle"
 	}
 }
