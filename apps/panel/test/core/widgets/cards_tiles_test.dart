@@ -97,6 +97,8 @@ Widget _hero(
   Orientation orientation = Orientation.landscape,
   VoidCallback? onFeedbackTap,
   Widget? feedback,
+  List<Widget> rows = const [],
+  double rowsHeight = 0,
 }) =>
     SizedBox(
       width: 600,
@@ -119,6 +121,8 @@ Widget _hero(
               )
             : null,
         feedback: feedback ?? HeroFeedback(text: 'Brightness · Main', onTap: onFeedbackTap, sizeClass: sizeClass),
+        rows: rows,
+        rowsHeight: rowsHeight,
         slider: const SizedBox.expand(key: ValueKey('slider')),
         buttons: const SizedBox.expand(key: ValueKey('buttons')),
       ),
@@ -187,6 +191,40 @@ void main() {
   });
 
   group('HeroCard', () {
+    testWidgets('control rows sit between the value and the slider and take their height from the numeral',
+        (tester) async {
+      const sizeClass = ScreenSizeClass.regular;
+      final metrics = HeroCardMetrics.of(sizeClass);
+      await _pump(tester, _hero(sizeClass, height: 320, orientation: Orientation.portrait));
+      final alone = _richStyle(tester, '50 %').fontSize!;
+
+      await _pump(
+        tester,
+        _hero(
+          sizeClass,
+          height: 320,
+          orientation: Orientation.portrait,
+          rows: const [
+            SizedBox(key: ValueKey('row-1'), height: 20),
+            SizedBox(key: ValueKey('row-2'), height: 20),
+          ],
+          rowsHeight: 40,
+        ),
+      );
+      // The numeral gives up the rows and their two gaps.
+      expect(_richStyle(tester, '50 %').fontSize, alone - 40 - 2 * metrics.gap);
+      final value = tester.getRect(
+        find.byWidgetPredicate((w) => w is Text && w.textSpan?.toPlainText() == '50 %'),
+      );
+      final first = tester.getRect(find.byKey(const ValueKey('row-1')));
+      final second = tester.getRect(find.byKey(const ValueKey('row-2')));
+      final slider = tester.getRect(find.byKey(const ValueKey('slider')));
+      expect(first.top, greaterThanOrEqualTo(value.bottom));
+      expect(second.top, greaterThan(first.top));
+      expect(slider.top, greaterThanOrEqualTo(second.bottom));
+      expect(tester.takeException(), isNull);
+    });
+
     // Height left = card − 2 × (padding + 1 px outline) − badge, slider and
     // buttons with their gaps; the numeral takes it less the feedback line,
     // clamped to 48 … 88 (Compact) or 160.

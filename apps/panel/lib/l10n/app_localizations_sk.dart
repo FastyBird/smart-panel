@@ -4332,29 +4332,6 @@ class AppLocalizationsSk extends AppLocalizations {
   String get groupStopAll => 'Zastaviť všetko';
 
   @override
-  String get thermostatComfortTitle => 'Komfort termostatu';
-
-  @override
-  String get thermostatComfortHelp =>
-      'Komfortná požiadavka je oddelená od režimu HVAC a fyzickej činnosti. Ochrany platia vždy.';
-
-  @override
-  String get thermostatComfortUnconfigured =>
-      'Komfort nie je nastavený. Existujúce ručné nastavenia zostávajú dostupné.';
-
-  @override
-  String get thermostatComfortHeating => 'Kúrenie';
-
-  @override
-  String get thermostatComfortCooling => 'Chladenie';
-
-  @override
-  String get thermostatComfortMinimum => 'Minimum';
-
-  @override
-  String get thermostatComfortMaximum => 'Maximum';
-
-  @override
   String get thermostatComfortComfort => 'Komfort';
 
   @override
@@ -4362,266 +4339,6 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get thermostatComfortAway => 'Neprítomnosť';
-
-  @override
-  String get thermostatComfortManual => 'Ručný základ';
-
-  @override
-  String get thermostatComfortSelected => 'Základná predvoľba';
-
-  @override
-  String get thermostatComfortChoose => 'Vybrať základ';
-
-  @override
-  String get thermostatComfortConfigure => 'Nastaviť komfort';
-
-  @override
-  String get thermostatComfortAutomation =>
-      'Výslovne povoliť automatizáciu klímy';
-
-  @override
-  String get thermostatComfortSave => 'Uložiť nastavenie komfortu';
-
-  @override
-  String get thermostatComfortReload => 'Načítať zo servera';
-
-  @override
-  String get thermostatComfortOverride => 'Dočasné prepísanie';
-
-  @override
-  String get thermostatComfortExplicit => 'Vlastné požadované teploty';
-
-  @override
-  String get thermostatComfortDuration => 'Trvanie (minúty, 1–10080)';
-
-  @override
-  String get thermostatComfortCreate => 'Vytvoriť prepísanie';
-
-  @override
-  String get thermostatComfortCancel => 'Zrušiť toto prepísanie';
-
-  @override
-  String get thermostatComfortClearOff => 'Zrušiť používateľské vypnutie';
-
-  @override
-  String get thermostatComfortOffHeld =>
-      'Používateľské vypnutie je zaistené. Predvoľby ani automatizácia nemôžu obnoviť výstup.';
-
-  @override
-  String get thermostatComfortEffective => 'Účinná komfortná požiadavka';
-
-  @override
-  String get thermostatComfortExpires => 'Absolútny koniec platnosti';
-
-  @override
-  String get thermostatComfortRemaining => 'Zostávajúci čas';
-
-  @override
-  String get thermostatComfortExpiryHint =>
-      'Odpočet je informatívny. Je potrebné potvrdenie servera; nepotvrdzuje fyzickú činnosť.';
-
-  @override
-  String get thermostatComfortStatus => 'Stav servera';
-
-  @override
-  String get thermostatComfortSource => 'Zdroj';
-
-  @override
-  String get thermostatComfortActor => 'Overený používateľ';
-
-  @override
-  String get thermostatComfortIdentity => 'Identita prepísania';
-
-  @override
-  String get thermostatComfortRevision => 'Revízia';
-
-  @override
-  String get thermostatComfortClockPolicy => 'Časová politika servera';
-
-  @override
-  String get thermostatComfortUncertain =>
-      'Stav prepísania vyžaduje pozornosť. Neisté hodiny blokujú výstup; neznáme stavy vyžadujú potvrdenie servera.';
-
-  @override
-  String get thermostatComfortError =>
-      'Požiadavka zlyhala; pred opakovaním načítajte stav';
-
-  @override
-  String get thermostatComfortOffClearHelp =>
-      'Zrušenie vypnutia je samostatná výslovná akcia a nemení požadovaný režim HVAC.';
-
-  @override
-  String get thermostatComfortConfigHint =>
-      'Zadajte iba rozsahy podporovaných vetiev a výslovne vybrané teploty predvolieb v stupňoch Celzia. Predvolené teploty sa nedopĺňajú.';
-
-  @override
-  String get thermostatComfortServerValidation =>
-      'Server overuje podporované vetvy, rozsahy, neutrálne pásmo a revízie.';
-
-  @override
-  String get thermostatComfortRequested => 'Požadovaný režim HVAC';
-
-  @override
-  String get thermostatComfortActivity => 'Hlásená činnosť výstupov';
-
-  @override
-  String get thermostatMemberUnavailable => 'Nedostupné';
-
-  @override
-  String get thermostatMemberClaim => 'Rezervácia';
-
-  @override
-  String get thermostatMemberState => 'Stav rezervácie';
-
-  @override
-  String get thermostatMemberSource => 'Uchovaná vlastnosť relé';
-
-  @override
-  String get thermostatMemberRequested => 'Režim požadovaný regulátorom';
-
-  @override
-  String get thermostatMemberObserved => 'Hlásené pozorovanie';
-
-  @override
-  String get thermostatMemberPending => 'Nevyriešené ON';
-
-  @override
-  String get thermostatMemberBlockers => 'Blokovanie servera';
-
-  @override
-  String get thermostatMemberProfile => 'Profil poskytovateľa';
-
-  @override
-  String get thermostatMemberQualification =>
-      'Kontrola ochrany/cieľa nie je úplné povolenie regulátora, pripravenosť inštalácie ani fyzická certifikácia. Inštaláciu skontrolujte v Admine.';
-
-  @override
-  String get thermostatMemberProtectionSource => 'Uchovaný ochranný zdroj';
-
-  @override
-  String get thermostatMemberReading => 'Živá ochranná hodnota';
-
-  @override
-  String get thermostatMemberQuality => 'Kvalita';
-
-  @override
-  String get thermostatMemberFreshness => 'Čerstvosť';
-
-  @override
-  String get thermostatMemberAge => 'Vek vzorky (s)';
-
-  @override
-  String get thermostatMemberSample => 'Pôvodný čas vzorky';
-
-  @override
-  String get thermostatMemberHistoryReading => 'Iba historická hodnota';
-
-  @override
-  String get thermostatMemberCutoff => 'Účinný limit (°C)';
-
-  @override
-  String get thermostatMemberLatch => 'Ochrana zaistená';
-
-  @override
-  String get thermostatMemberProtectionReady =>
-      'Pripravenosť ochrany podľa servera';
-
-  @override
-  String get thermostatMemberReleasePending => 'Čaká na uvoľnenie';
-
-  @override
-  String get thermostatMemberAttempts => 'Pokusy o uvoľnenie';
-
-  @override
-  String get thermostatMemberNextRelease => 'Ďalší pokus o uvoľnenie';
-
-  @override
-  String get thermostatMemberDrain => 'Dôkaz OFF / vyprázdnenia podľa servera';
-
-  @override
-  String get thermostatMemberGeneration => 'Uchovaná generácia obnovy';
-
-  @override
-  String get thermostatMemberLastOff => 'Posledné overené OFF (história)';
-
-  @override
-  String get thermostatMemberReleaseRequested => 'Uvoľnenie požadované o';
-
-  @override
-  String get thermostatMemberReleasedAt => 'Uvoľnené o';
-
-  @override
-  String get thermostatMemberEvidence =>
-      'Uchovaný dôkaz OFF / vyprázdnenia (história, nie aktuálna kvalifikácia)';
-
-  @override
-  String get thermostatMemberMandatory => 'Povinní členovia vetiev';
-
-  @override
-  String get thermostatMemberWholeBranch =>
-      'Každý člen je povinný. Porucha člena blokuje celú jeho vetvu. Požadovaný režim nie je fyzická aktivita.';
-
-  @override
-  String get thermostatMemberExpired =>
-      'Aktuálna diagnostika nedostupná; uchované údaje sú historické.';
-
-  @override
-  String get thermostatMemberReleasedHistory =>
-      'Uvoľnení členovia — história, mimo aktívnej kapacity';
-
-  @override
-  String get thermostatMemberAdmin =>
-      'Na opravu väzieb, kontrolu inštalácie alebo obnovu použite Admin ako vlastník či správca. Vlastníctvo zostáva rezervované, kým server nepotvrdí uvoľnenie.';
-
-  @override
-  String get thermostatMemberRoom => 'Regulácia miestnosti';
-
-  @override
-  String get thermostatMemberPolicy =>
-      'Spoločný požadovaný limit podlahy / hysterézia obnovy';
-
-  @override
-  String get thermostatMemberSelectedFloor =>
-      'Podlaha vybraného člena (nie je priemer)';
-
-  @override
-  String get thermostatMemberGroup => 'Skupina vetvy';
-
-  @override
-  String get thermostatMemberVersion => 'Verzia profilu';
-
-  @override
-  String get thermostatMemberMaximumAge => 'Maximálny vek vzorky (s)';
-
-  @override
-  String get thermostatMemberExpiry => 'Pôvodný koniec platnosti vzorky';
-
-  @override
-  String get thermostatMemberNoBlocker => 'Nie je hlásené blokovanie';
-
-  @override
-  String get thermostatMemberHistoryPending =>
-      'Posledné hlásené nevyriešené ON (história)';
-
-  @override
-  String get thermostatMemberHistoryRelease =>
-      'Posledné hlásené čakajúce uvoľnenie (história)';
-
-  @override
-  String get thermostatMemberActivitySnapshot =>
-      'Aktivita vyžaduje pôvodné neexpirované pozorovanie relé. Kontrola ochrany/cieľa je samostatná snímka servera; ani jedno nedokladá úplné povolenie.';
-
-  @override
-  String get thermostatMemberQualificationCheck =>
-      'Kontrola ochrany/cieľa serverom (snímka)';
-
-  @override
-  String get thermostatMemberActivitySample =>
-      'Pôvodné pozorovanie relé (historické metadáta)';
-
-  @override
-  String get thermostatMemberActivityExpiry =>
-      'Pôvodný koniec platnosti pozorovania relé';
 
   @override
   String get space_activity_title => 'Režimy';
@@ -4704,27 +4421,8 @@ class AppLocalizationsSk extends AppLocalizations {
   String get dewPointHumidity => 'Relatívna vlhkosť (%)';
 
   @override
-  String get dewPointSkew => 'Najväčší rozdiel časov vzoriek (s)';
-
-  @override
-  String get dewPointRetained => 'Zachovaná identita zdroja';
-
-  @override
   String get dewPointBoundary =>
       'Rosný bod je samostatná veličina. Vyžaduje oba čerstvé vstupy; nie je teplotou priestoru ani podlahy.';
-
-  @override
-  String get dewPointCooling => 'Ochrana chladenia pred kondenzáciou';
-
-  @override
-  String get dewPointSurface => 'UUID miestnej sondy chladeného povrchu';
-
-  @override
-  String get dewPointSurfaceTemperature => 'Teplota chladeného povrchu (°C)';
-
-  @override
-  String get dewPointInstallation =>
-      'Inštalované chladenie nie je spôsobilé do kvalifikácie povrchu, autentifikácie, časovania, izolácie zápisu a dokončenia OFF po reštarte po vydaní alfa.';
 
   @override
   String get space_schedule_title => 'Časový plán';
@@ -5634,4 +5332,148 @@ class AppLocalizationsSk extends AppLocalizations {
   String thermostat_child_lock_state(String state) {
     return 'Detský zámok: $state';
   }
+
+  @override
+  String get thermostat_off_latch_held =>
+      'Vypnuté. Zostane vypnuté, kým ho niekto nezapne.';
+
+  @override
+  String get thermostat_presets_paused => 'Predvoľby sú pozastavené';
+
+  @override
+  String thermostat_members_on(String activity, int on, int total) {
+    return '$activity · zapnuté $on z $total';
+  }
+
+  @override
+  String thermostat_override_short(String temperature, String time) {
+    return '$temperature do $time';
+  }
+
+  @override
+  String thermostat_override_uncertain(String temperature) {
+    return 'Drží $temperature · koniec nepotvrdený';
+  }
+
+  @override
+  String thermostat_rail_presets(String preset) {
+    return 'Predvoľba komfortu: $preset';
+  }
+
+  @override
+  String get thermostat_note_floor =>
+      'Podlaha je príliš teplá. Kúrenie je vypnuté.';
+
+  @override
+  String get thermostat_note_locked =>
+      'Ovládanie je zamknuté. Na zmeny ho odomknite.';
+
+  @override
+  String thermostat_paused_because(String reason) {
+    return 'Pozastavené · $reason';
+  }
+
+  @override
+  String get thermostat_details_why => 'Prečo';
+
+  @override
+  String get thermostat_details_controller => 'Regulátor';
+
+  @override
+  String get thermostat_details_floor => 'Teplota podlahy';
+
+  @override
+  String thermostat_details_member_floor(String name) {
+    return '$name · podlaha';
+  }
+
+  @override
+  String thermostat_details_member_dew(String name) {
+    return '$name · rosný bod';
+  }
+
+  @override
+  String get thermostat_details_sensor_room => 'Izbový snímač';
+
+  @override
+  String get thermostat_details_sensor_floor => 'Podlahový snímač';
+
+  @override
+  String get thermostat_details_sensor_contact => 'Okenný kontakt';
+
+  @override
+  String get thermostat_controller_ready => 'Pripravený';
+
+  @override
+  String get thermostat_controller_paused => 'Pozastavený';
+
+  @override
+  String get thermostat_controller_draft => 'Nenastavený';
+
+  @override
+  String get thermostat_controller_not_ready => 'Nepripravený';
+
+  @override
+  String get thermostat_member_on => 'Zapnuté';
+
+  @override
+  String get thermostat_member_off => 'Vypnuté';
+
+  @override
+  String get thermostat_member_missing => 'Chýba';
+
+  @override
+  String get thermostat_member_unchecked => 'neoverené';
+
+  @override
+  String get thermostat_guard_floor => 'ochrana podlahy';
+
+  @override
+  String get thermostat_guard_dew => 'ochrana rosného bodu';
+
+  @override
+  String thermostat_sensor_fresh(int seconds) {
+    return 'Aktuálne, pred $seconds s';
+  }
+
+  @override
+  String get thermostat_sensor_fresh_now => 'Aktuálne';
+
+  @override
+  String get thermostat_sensor_stale => 'Príliš staré';
+
+  @override
+  String get thermostat_sensor_missing => 'Chýba';
+
+  @override
+  String get thermostat_sensor_unusable => 'Nepoužiteľné';
+
+  @override
+  String get thermostat_why_off => 'Vypnuté';
+
+  @override
+  String get thermostat_why_window => 'Je otvorené okno';
+
+  @override
+  String get thermostat_why_dew => 'Ochrana rosného bodu';
+
+  @override
+  String get thermostat_why_floor => 'Podlaha je príliš teplá';
+
+  @override
+  String get thermostat_why_sensor => 'Snímač neposiela dáta';
+
+  @override
+  String get thermostat_why_starting => 'Čaká sa na spustenie systému';
+
+  @override
+  String get thermostat_why_setup => 'Treba nastaviť v administrácii';
+
+  @override
+  String climate_comfort_badge(String preset) {
+    return 'Predvoľba komfortu: $preset. Zmeniť';
+  }
+
+  @override
+  String get thermostat_details_relay => 'Relé';
 }

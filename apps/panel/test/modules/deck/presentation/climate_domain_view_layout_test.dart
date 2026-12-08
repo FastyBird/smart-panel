@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
 import 'package:fastybird_smart_panel/api/models/spaces_module_data_climate_target_device_category.dart';
@@ -27,6 +28,7 @@ import 'package:fastybird_smart_panel/modules/devices/services/device_control_st
 import 'package:fastybird_smart_panel/modules/devices/services/intent_overlay_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/fan.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/fan.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/on.dart';
@@ -590,6 +592,8 @@ void main() {
     ).thenReturn([thermostatTarget, fanTarget]);
     final thermostat = _ThermostatView();
     when(() => thermostat.id).thenReturn(_thermostat);
+    // Not a virtual thermostat: the hero carries no comfort rows.
+    when(() => thermostat.type).thenReturn('shelly');
     when(() => thermostat.name).thenReturn('Thermostat');
     when(() => thermostat.isOnline).thenReturn(true);
     when(
@@ -757,5 +761,159 @@ void main() {
       findsOneWidget,
     );
     await unmount(tester);
+  });
+
+  group('comfort of a virtual thermostat', () {
+    late List<String> posts;
+    late List<Map<String, dynamic>> writes;
+    late Map<String, dynamic> comfort;
+
+    setUp(() {
+      posts = [];
+      writes = [];
+      comfort = {
+        'controller': _thermostat,
+        'revision': 4,
+        'graph_revision': 9,
+        'configuration': {
+          'heating_range': {'minimum': 5, 'maximum': 30},
+          'presets': [
+            {
+              'preset': 'eco',
+              'setpoints': {'heating_setpoint': 18, 'cooling_setpoint': null},
+            },
+          ],
+          'selected_preset': 'eco',
+          'user_off': false,
+          'temporary_override': {
+            'id': 'override-id',
+            'status': 'active',
+            'preset': null,
+            'resolved_setpoints': {
+              'heating_setpoint': 22.5,
+              'cooling_setpoint': null,
+            },
+            'expires_at': DateTime.now()
+                .toUtc()
+                .add(const Duration(hours: 1))
+                .toIso8601String(),
+          },
+        },
+        'effective': {'source': 'override', 'heating_setpoint': 22.5},
+      };
+      when(() => devices.getDevice(_thermostat)).thenReturn(
+        ThermostatDeviceView(
+          id: _thermostat,
+          type: 'virtual',
+          name: 'Thermostat',
+          channels: const [],
+        ),
+      );
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (options.method == 'POST') {
+              posts.add(options.path);
+              writes.add(Map<String, dynamic>.from(options.data as Map));
+            }
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {'data': comfort},
+              ),
+            );
+          },
+        ),
+      );
+      locator.registerSingleton<Dio>(dio);
+    });
+
+    const base = '/plugins/devices-virtual/producers/thermostats/$_thermostat';
+
+    testWidgets('the hero holds the presets and the running override', (
+      tester,
+    ) async {
+      // M+ less the 56 px dock.
+      await mountAt(tester, const Size(640, 400), const Size(584, 400));
+      expect(tester.takeException(), isNull);
+      final presets = find.byKey(const ValueKey('climate-comfort-presets'));
+      expect(presets, findsOneWidget);
+      expect(tester.widget<ThermostatPresetRow>(presets).selected, 'eco');
+      final override = find.byKey(const ValueKey('climate-comfort-override'));
+      expect(override, findsOneWidget);
+      expect(
+        tester.widget<ThermostatOverrideRow>(override).text,
+        contains('22.5'),
+      );
+      // The badge still opens the thermostat; Compact swaps it for comfort.
+      expect(find.byKey(const ValueKey('climate-hero-badge')), findsOneWidget);
+      expect(find.byKey(const ValueKey('climate-comfort-badge')), findsNothing);
+
+      await tester.tap(
+        find.descendant(of: override, matching: find.text('Cancel')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(posts.single, '$base/comfort/override/cancel');
+      expect(writes.single['override_id'], 'override-id');
+      expect(writes.single['expected_revision'], 4);
+
+      await tester.tap(
+        find.descendant(of: presets, matching: find.text('Manual')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(posts.last, '$base/comfort/selection');
+      expect(writes.last['preset'], isNull);
+      expect(writes.last['clear_user_off'], isFalse);
+      await unmount(tester);
+    });
+
+    testWidgets('Compact shows the preset in the badge, which opens the '
+        'presets', (tester) async {
+      // A Compact portrait canvas less the 40 px bar.
+      await mountAt(tester, const Size(240, 400), const Size(240, 360));
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey('climate-comfort-presets')),
+        findsNothing,
+      );
+      final badge = find.byKey(const ValueKey('climate-comfort-badge'));
+      expect(badge, findsOneWidget);
+      expect(find.descendant(of: badge, matching: find.text('Eco')), findsOne);
+      await tester.tap(badge);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Manual').last);
+      await tester.pumpAndSettle();
+      expect(posts.single, '$base/comfort/selection');
+      expect(writes.single['preset'], isNull);
+      await unmount(tester);
+    });
+
+    testWidgets('a thermostat that is not virtual shows no comfort', (
+      tester,
+    ) async {
+      when(() => devices.getDevice(_thermostat)).thenReturn(
+        ThermostatDeviceView(
+          id: _thermostat,
+          type: 'shelly',
+          name: 'Thermostat',
+          channels: const [],
+        ),
+      );
+      await mountAt(tester, const Size(640, 400), const Size(584, 400));
+      expect(
+        find.byKey(const ValueKey('climate-comfort-presets')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('climate-comfort-override')),
+        findsNothing,
+      );
+      expect(posts, isEmpty);
+      await unmount(tester);
+    });
   });
 }

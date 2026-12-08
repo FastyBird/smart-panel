@@ -145,6 +145,13 @@ class HeroCard extends StatelessWidget {
   final Widget? slider;
   final Widget? buttons;
 
+  /// Control rows between the value and the slider, such as the comfort
+  /// presets and the running override in the Climate view.
+  final List<Widget> rows;
+
+  /// The rows' height in design px, without the gaps between them.
+  final double rowsHeight;
+
   /// Pending or off: the numeral turns `text.secondary`.
   final bool dimmed;
 
@@ -170,6 +177,8 @@ class HeroCard extends StatelessWidget {
        feedback = null,
        slider = null,
        buttons = null,
+       rows = const [],
+       rowsHeight = 0,
        dimmed = false,
        offline = false,
        lastSeenText = null;
@@ -183,6 +192,8 @@ class HeroCard extends StatelessWidget {
     this.feedback,
     this.slider,
     this.buttons,
+    this.rows = const [],
+    this.rowsHeight = 0,
     this.dimmed = false,
     this.offline = false,
     this.lastSeenText,
@@ -226,6 +237,8 @@ class HeroCard extends StatelessWidget {
                 feedback: feedback,
                 slider: slider,
                 buttons: buttons,
+                rows: rows,
+                rowsHeight: rowsHeight,
                 dimmed: dimmed,
                 offline: offline,
                 lastSeenText: lastSeenText,
@@ -256,6 +269,8 @@ class _HeroSlots extends StatelessWidget {
     required this.feedback,
     required this.slider,
     required this.buttons,
+    required this.rows,
+    required this.rowsHeight,
     required this.dimmed,
     required this.offline,
     required this.lastSeenText,
@@ -270,6 +285,8 @@ class _HeroSlots extends StatelessWidget {
   final Widget? feedback;
   final Widget? slider;
   final Widget? buttons;
+  final List<Widget> rows;
+  final double rowsHeight;
   final bool dimmed;
   final bool offline;
   final String? lastSeenText;
@@ -309,6 +326,7 @@ class _HeroSlots extends StatelessWidget {
         double fixedWith({required bool badge}) =>
             (offline ? OfflineNote.height + metrics.gap : 0) +
             (badge ? metrics.badgeHeight + metrics.gap : 0) +
+            (rows.isEmpty ? 0 : rowsHeight + rows.length * metrics.gap) +
             (slider != null ? metrics.sliderHeight + metrics.gap : 0) +
             (buttons != null ? metrics.buttonsHeight + metrics.gap : 0) +
             (keepFeedback ? keptFeedbackHeight + metrics.gap : 0);
@@ -416,6 +434,7 @@ class _HeroSlots extends StatelessWidget {
               bigValue
             else
               Expanded(child: bigValue),
+            for (final row in rows) paused(row),
             if (slider != null)
               SizedBox(
                 height: AppSpacings.scale(metrics.sliderHeight),

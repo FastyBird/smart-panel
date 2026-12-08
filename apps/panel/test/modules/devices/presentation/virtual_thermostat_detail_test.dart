@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_comfort.dart';
+import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
+import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_layout.dart';
 import 'package:fastybird_smart_panel/plugins/devices-virtual/models/device.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_permission_type.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
@@ -16,12 +19,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
-import '../../../helpers/screen_service.dart';
+import 'virtual_thermostat_details.dart';
 
 class MockDevicesService extends Mock implements DevicesService {}
 
 void main() {
-  setUpAll(registerTestScreenService);
+  setUpAll(registerThermostatTestServices);
 
   cachedSourceDeadlineTests();
   sameIdMappedViewLifecycleTests();
@@ -138,24 +141,31 @@ void main() {
       channels: const [],
     );
     await tester.pumpWidget(
-      MaterialApp(home: VirtualThermostatDeviceDetail(device: device)),
+      thermostatApp(VirtualThermostatDeviceDetail(device: device)),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('Requested mode: heat'), findsOneWidget);
-    expect(find.text('Controller readiness: suspended'), findsOneWidget);
+    await expectDetail(tester, 'Mode', 'Heat');
+    await expectDetail(tester, 'Controller', 'Paused');
+    await closeDetails(tester);
+    // The floor guard holds heating: a note, not a hidden code.
     expect(
-      find.text('Floor protection is holding heating OFF.'),
+      find.text('The floor is too warm. Heating is held off.'),
       findsOneWidget,
     );
-    expect(find.text('Inhibited: floor limit reached'), findsOneWidget);
-    expect(find.text('Reported observation: Unavailable'), findsOneWidget);
-    expect(find.text('ambient: stale (physical)'), findsOneWidget);
-    expect(find.text('floor: unavailable (derived)'), findsOneWidget);
-    expect(find.text('contact: missing (unknown)'), findsOneWidget);
-    expect(find.textContaining('Allowed age: 60 s'), findsWidgets);
-    expect(find.textContaining('Ambient: 19.5'), findsNothing);
+    final rows = await details(tester);
+    expect(rows['Doing'], 'Paused');
+    expect(rows['Why'], 'Floor too warm');
+    expect(rows['Controller'], 'Paused');
+    // A relay with no reading is unknown, never assumed off.
+    expect(rows['Relay'], 'No data');
+    expect(rows['Room sensor'], 'Too old');
+    expect(rows['Floor sensor'], 'No data');
+    expect(rows['Window contact'], 'Missing');
+    // A stale reading is never shown as the room temperature.
+    expect(rows['Room temperature'], 'No data');
+    expect(await detail(tester, 'Room temperature'), isNot('19.5 °C'));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -278,11 +288,11 @@ void commandSupersedesPollTest() {
       ],
     );
     await tester.pumpWidget(
-      MaterialApp(home: VirtualThermostatDeviceDetail(device: device)),
+      thermostatApp(VirtualThermostatDeviceDetail(device: device)),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Requested mode: off'), findsOneWidget);
+    await expectDetail(tester, 'Mode', 'Off');
     expect(requests, 2);
 
     holdPoll = true;
@@ -292,11 +302,11 @@ void commandSupersedesPollTest() {
     expect(requests, 4);
 
     afterCommand = true;
-    await tester.tap(find.text('Lock thermostat controls'));
+    await tester.tap(find.byKey(const ValueKey('thermostat-child-lock')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(requests, 6);
-    expect(find.text('Requested mode: heat'), findsOneWidget);
+    await expectDetail(tester, 'Mode', 'Heat');
 
     for (final entry in heldPoll.entries) {
       entry.value.resolve(
@@ -329,7 +339,7 @@ void commandSupersedesPollTest() {
     }
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Requested mode: heat'), findsOneWidget);
+    await expectDetail(tester, 'Mode', 'Heat');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -440,11 +450,11 @@ void disposePendingCommandTest() {
       ],
     );
     await tester.pumpWidget(
-      MaterialApp(home: VirtualThermostatDeviceDetail(device: device)),
+      thermostatApp(VirtualThermostatDeviceDetail(device: device)),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.text('Lock thermostat controls'));
+    await tester.tap(find.byKey(const ValueKey('thermostat-child-lock')));
     await tester.pump();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -516,11 +526,11 @@ void staleDeviceResponseTest({bool sameId = false}) {
         channels: const [],
       );
       await tester.pumpWidget(
-        MaterialApp(home: VirtualThermostatDeviceDetail(device: oldDevice)),
+        thermostatApp(VirtualThermostatDeviceDetail(device: oldDevice)),
       );
       await tester.pump();
       await tester.pumpWidget(
-        MaterialApp(home: VirtualThermostatDeviceDetail(device: newDevice)),
+        thermostatApp(VirtualThermostatDeviceDetail(device: newDevice)),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -568,8 +578,8 @@ void staleDeviceResponseTest({bool sameId = false}) {
       complete('old', 'heat');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Requested mode: off'), findsOneWidget);
-      expect(find.text('Requested mode: heat'), findsNothing);
+      await expectDetail(tester, 'Mode', 'Off');
+      expect(await detail(tester, 'Mode'), isNot('Heat'));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     },
@@ -670,8 +680,8 @@ void cachedSourceDeadlineTests() {
           await tester.binding.setSurfaceSize(const Size(1200, 4000));
           addTearDown(() => tester.binding.setSurfaceSize(null));
           await tester.pumpWidget(
-            MaterialApp(
-              home: VirtualThermostatDeviceDetail(
+            thermostatApp(
+              VirtualThermostatDeviceDetail(
                 device: ThermostatDeviceView(
                   id: 'controller',
                   type: 'virtual',
@@ -684,53 +694,47 @@ void cachedSourceDeadlineTests() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 100));
           expect(reads, 1);
-          expect(find.text('Controller readiness: ready'), findsOneWidget);
+          await expectDetail(tester, 'Controller', 'Ready');
           if (role == 'ambient') {
-            expect(find.text('Ambient: 19.5 °C'), findsOneWidget);
+            await expectDetail(tester, 'Room temperature', '19.5 °C');
           }
           if (role == 'floor') {
-            expect(find.text('Floor: 22.0 °C'), findsOneWidget);
+            await expectDetail(tester, 'Floor temperature', '22.0 °C');
           }
           broken = true;
           await tester.pump(const Duration(seconds: 3));
           await tester.pump();
           expect(reads, 2);
-          expect(
-            find.text('Controller readiness: Unavailable'),
-            findsOneWidget,
-          );
+          await expectDetail(tester, 'Controller', 'No data');
           if (role == 'ambient') {
-            expect(find.textContaining('Ambient: 19.5'), findsNothing);
+            expect(await detail(tester, 'Room temperature'), isNot('19.5 °C'));
           }
           if (role == 'floor') {
-            expect(find.textContaining('Floor: 22.0'), findsNothing);
+            expect(await detail(tester, 'Floor temperature'), isNot('22.0 °C'));
           }
           broken = false;
           // Restoring the property without a publication must not resurrect S.
           await tester.pump(const Duration(seconds: 3));
           await tester.pump();
           expect(reads, 3);
-          expect(
-            find.text('Controller readiness: Unavailable'),
-            findsOneWidget,
-          );
+          await expectDetail(tester, 'Controller', 'No data');
           if (role == 'ambient') {
-            expect(find.textContaining('Ambient: 19.5'), findsNothing);
+            expect(await detail(tester, 'Room temperature'), isNot('19.5 °C'));
           }
           if (role == 'floor') {
-            expect(find.textContaining('Floor: 22.0'), findsNothing);
+            expect(await detail(tester, 'Floor temperature'), isNot('22.0 °C'));
           }
           stamp = DateTime.now();
           expect(stamp.isAfter(initial), isTrue);
           await tester.pump(const Duration(seconds: 3));
           await tester.pump();
           expect(reads, 4);
-          expect(find.text('Controller readiness: ready'), findsOneWidget);
+          await expectDetail(tester, 'Controller', 'Ready');
           if (role == 'ambient') {
-            expect(find.text('Ambient: 19.5 °C'), findsOneWidget);
+            await expectDetail(tester, 'Room temperature', '19.5 °C');
           }
           if (role == 'floor') {
-            expect(find.text('Floor: 22.0 °C'), findsOneWidget);
+            await expectDetail(tester, 'Floor temperature', '22.0 °C');
           }
           await tester.pumpWidget(const SizedBox());
           await tester.pumpAndSettle();
@@ -874,8 +878,8 @@ void cachedSourceDeadlineTests() {
         await tester.binding.setSurfaceSize(const Size(1200, 4000));
         addTearDown(() => tester.binding.setSurfaceSize(null));
         await tester.pumpWidget(
-          MaterialApp(
-            home: VirtualThermostatDeviceDetail(
+          thermostatApp(
+            VirtualThermostatDeviceDetail(
               device: ThermostatDeviceView(
                 id: 'controller',
                 type: 'virtual',
@@ -887,37 +891,31 @@ void cachedSourceDeadlineTests() {
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'Ready');
         if (role == 'ambient') {
-          expect(find.textContaining('Ambient: 19.5'), findsOneWidget);
+          await expectDetail(tester, 'Room temperature', '19.5 °C');
         }
         if (role == 'member') {
-          expect(
-            find.textContaining('Live protection reading: 20.0'),
-            findsOneWidget,
-          );
+          await expectDetail(tester, 'relay · floor', '20.0 °C');
         }
         // Coalesced fake monotonic time. Real wall remains before original expiry;
         // cached HTTP arrives before any frame has observed expiration.
         await tester.pump(const Duration(seconds: 3));
         await tester.pump();
-        expect(find.text('Controller readiness: ready'), findsNothing);
-        expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+        expect(await detail(tester, 'Controller'), isNot('Ready'));
+        await expectDetail(tester, 'Controller', 'No data');
         if (role == 'ambient') {
-          expect(find.textContaining('Ambient: 19.5'), findsNothing);
+          expect(await detail(tester, 'Room temperature'), isNot('19.5 °C'));
         }
         if (role == 'member') {
-          expect(
-            find.text('Live protection reading: Unavailable'),
-            findsOneWidget,
-          );
+          await expectDetail(tester, 'relay · floor', 'No data');
         }
         // A genuine later wall timestamp, not fetch/config identity, recovers.
         stamp = DateTime.now();
         expect(stamp.isAfter(initial), isTrue);
         await tester.pump(const Duration(seconds: 3));
         await tester.pump();
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'Ready');
         await tester.pumpWidget(const SizedBox());
         await tester.pumpAndSettle();
       },
@@ -996,8 +994,8 @@ void cachedSourceDeadlineTests() {
           locator.registerSingleton<Dio>(dio);
           addTearDown(() => locator.unregister<Dio>());
           await tester.pumpWidget(
-            MaterialApp(
-              home: VirtualThermostatDeviceDetail(
+            thermostatApp(
+              VirtualThermostatDeviceDetail(
                 device: ThermostatDeviceView(
                   id: 'controller',
                   type: 'virtual',
@@ -1009,9 +1007,9 @@ void cachedSourceDeadlineTests() {
           );
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 100));
-          expect(find.textContaining('Ambient: 19.5'), findsNothing);
-          expect(find.textContaining('Selected floor: 22'), findsNothing);
-          expect(find.text('Controller readiness: ready'), findsNothing);
+          expect(await detail(tester, 'Room temperature'), isNot('19.5 °C'));
+          expect(await detail(tester, 'Floor temperature'), isNot('22.0 °C'));
+          expect(await detail(tester, 'Controller'), isNot('Ready'));
           await tester.pumpWidget(const SizedBox());
           await tester.pumpAndSettle();
         },
@@ -1092,8 +1090,8 @@ void cachedSourceDeadlineTests() {
         locator.registerSingleton<Dio>(dio);
         addTearDown(() => locator.unregister<Dio>());
         await tester.pumpWidget(
-          MaterialApp(
-            home: VirtualThermostatDeviceDetail(
+          thermostatApp(
+            VirtualThermostatDeviceDetail(
               device: ThermostatDeviceView(
                 id: 'controller',
                 type: 'virtual',
@@ -1105,12 +1103,11 @@ void cachedSourceDeadlineTests() {
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
-        expect(find.text('Controller readiness: ready'), findsNothing);
-        expect(
-          find.text(
-            'Controller readiness: ${scenario == 'opaque-suspended' ? 'suspended' : 'Unavailable'}',
-          ),
-          findsOneWidget,
+        expect(await detail(tester, 'Controller'), isNot('Ready'));
+        await expectDetail(
+          tester,
+          'Controller',
+          scenario == 'opaque-suspended' ? 'Paused' : 'No data',
         );
         await tester.pumpWidget(const SizedBox());
         await tester.pumpAndSettle();
@@ -1133,6 +1130,7 @@ class _MappedDetailFixture {
   );
   late final DateTime expiry = sample.add(const Duration(minutes: 2));
   bool holdDetail = false;
+  String? selectedPreset;
   int revision = 4, detailGets = 0, comfortGets = 0, commandCalls = 0;
 
   _MappedDetailFixture() {
@@ -1186,7 +1184,7 @@ class _MappedDetailFixture {
           'setpoints': {'heating_setpoint': 17, 'cooling_setpoint': null},
         },
       ],
-      'selected_preset': null,
+      'selected_preset': selectedPreset,
       'user_off': false,
       'automation_enabled': false,
       'temporary_override': null,
@@ -1314,30 +1312,48 @@ class _MappedDetailFixture {
 
   Future<void> mount(WidgetTester tester, ThermostatDeviceView view) async {
     await tester.pumpWidget(
-      MaterialApp(home: VirtualThermostatDeviceDetail(device: view)),
+      thermostatApp(VirtualThermostatDeviceDetail(device: view)),
     );
     await flush(tester);
   }
 
   Future<void> read(WidgetTester tester) async {
-    final work = tester
-        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
-        .onRefresh();
+    final work = refreshNow(tester);
     await flush(tester);
     await work;
   }
 
-  Future<void> tap(WidgetTester tester, String key) async {
-    final finder = find.byKey(ValueKey(key));
-    await tester.ensureVisible(finder);
-    await tester.tap(finder);
-    await tester.pumpAndSettle();
+  /// Whether the presets take a choice: the row, or the square's rail.
+  Future<bool> presetsEnabled(WidgetTester tester) async {
+    await closeDetails(tester);
+    final rail = find.byKey(const ValueKey('thermostat-rail-presets'));
+    if (rail.evaluate().isNotEmpty) {
+      return tester.widget<ThermostatRailButton>(rail).onTap != null;
+    }
+
+    return tester
+            .widget<ThermostatPresetRow>(
+              find.byKey(const ValueKey('thermostat-presets')),
+            )
+            .state ==
+        ControlState.idle;
   }
 
-  Future<void> install(WidgetTester tester) async {
+  /// The lock in the header; null while it takes no tap.
+  VoidCallback? lock(WidgetTester tester) => tester
+      .widget<HeaderIconButton>(
+        find.byKey(const ValueKey('thermostat-child-lock')),
+      )
+      .onTap;
+
+  Future<void> install(WidgetTester tester, {bool square = false}) async {
     locator.registerSingleton<Dio>(dio);
     locator.registerSingleton<DevicesService>(service);
-    await tester.binding.setSurfaceSize(const Size(1200, 4000));
+    if (square) {
+      await squareScreen(tester);
+    } else {
+      await tester.binding.setSurfaceSize(const Size(1200, 4000));
+    }
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox());
       completeHeld();
@@ -1354,21 +1370,10 @@ class _MappedDetailFixture {
     await tester.pumpAndSettle();
     expect(detailGets, 2);
     expect(comfortGets, 2);
-    expect(
-      tester
-          .widget<TextButton>(find.byKey(const ValueKey('comfort-create')))
-          .onPressed,
-      isNotNull,
-    );
-    expect(
-      tester
-          .widget<TextButton>(find.byKey(const ValueKey('comfort-selection')))
-          .onPressed,
-      isNotNull,
-    );
-    expect(find.text('Heating target: 21.0 °C'), findsOneWidget);
-    expect(find.text('Ambient: 19.5 °C'), findsOneWidget);
-    expect(find.text('Controller readiness: ready'), findsOneWidget);
+    expect(await presetsEnabled(tester), isTrue);
+    await expectDetail(tester, 'Target', '21.0 °C');
+    await expectDetail(tester, 'Room temperature', '19.5 °C');
+    await expectDetail(tester, 'Controller', 'Ready');
   }
 }
 
@@ -1378,11 +1383,9 @@ void sameIdMappedViewLifecycleTests() {
     (tester) async {
       final h = _MappedDetailFixture();
       await h.install(tester);
-      final child = tester.state(find.byType(VirtualThermostatComfort));
+      final comfortReads = h.comfortGets;
       h.holdDetail = true;
-      final oldRead = tester
-          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
-          .onRefresh();
+      final oldRead = refreshNow(tester);
       await h.flush(tester);
       final oldBatch = List.of(h.held);
       h.held.clear();
@@ -1396,10 +1399,12 @@ void sameIdMappedViewLifecycleTests() {
       expect(identical(replacement, priorView), isFalse);
       await h.mount(tester, replacement);
       expect(h.detailGets, 6);
-      expect(find.text('Heating target: 21.0 °C'), findsOneWidget);
-      expect(tester.state(find.byType(VirtualThermostatComfort)), same(child));
-      expect(find.text('Ambient: 19.5 °C'), findsNothing);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      await expectDetail(tester, 'Target', '21.0 °C');
+      // Comfort is kept for the same thermostat: no new read, presets stay.
+      expect(h.comfortGets, comfortReads);
+      expect(await h.presetsEnabled(tester), isTrue);
+      expect(await detail(tester, 'Room temperature'), isNot('19.5 °C'));
+      await expectDetail(tester, 'Controller', 'No data');
       h.completeHeld();
       await h.flush(tester);
       for (final request in oldBatch) {
@@ -1407,9 +1412,9 @@ void sameIdMappedViewLifecycleTests() {
       }
       await h.flush(tester);
       await oldRead;
-      expect(find.text('Heating target: 21.0 °C'), findsOneWidget);
-      expect(find.text('Heating target: 29.0 °C'), findsNothing);
-      expect(find.text('Ambient: 19.5 °C'), findsOneWidget);
+      await expectDetail(tester, 'Target', '21.0 °C');
+      expect(await detail(tester, 'Target'), isNot('29.0 °C'));
+      await expectDetail(tester, 'Room temperature', '19.5 °C');
     },
   );
 
@@ -1427,12 +1432,12 @@ void sameIdMappedViewLifecycleTests() {
           nullRuntime: failure == 'null runtime',
         );
         await h.flush(tester);
-        expect(find.text('Heating target: 21.0 °C'), findsOneWidget);
-        expect(find.text('Ambient: 19.5 °C'), findsNothing);
-        expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+        await expectDetail(tester, 'Target', '21.0 °C');
+        expect(await detail(tester, 'Room temperature'), isNot('19.5 °C'));
+        await expectDetail(tester, 'Controller', 'No data');
         h.holdDetail = false;
         await h.read(tester);
-        expect(find.text('Ambient: 19.5 °C'), findsOneWidget);
+        await expectDetail(tester, 'Room temperature', '19.5 °C');
         // Measured past-original-budget check, followed by fresh cached HTTP: not
         // a literal 2s widget boundary and not merely the five-second display TTL.
         final fakeElapsed = tester.binding.clock.now().difference(fakeStart);
@@ -1442,12 +1447,12 @@ void sameIdMappedViewLifecycleTests() {
         await tester.pump(bound + const Duration(seconds: 3));
         await h.flush(tester);
         await h.read(tester);
-        expect(find.text('Heating target: 21.0 °C'), findsOneWidget);
-        expect(find.text('Ambient: 19.5 °C'), findsNothing);
-        expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+        await expectDetail(tester, 'Target', '21.0 °C');
+        expect(await detail(tester, 'Room temperature'), isNot('19.5 °C'));
+        await expectDetail(tester, 'Controller', 'No data');
         h.sample = DateTime.now();
         await h.read(tester);
-        expect(find.text('Ambient: 19.5 °C'), findsOneWidget);
+        await expectDetail(tester, 'Room temperature', '19.5 °C');
       },
     );
   }
@@ -1458,28 +1463,22 @@ void sameIdMappedViewLifecycleTests() {
       (tester) async {
         final h = _MappedDetailFixture();
         await h.install(tester);
-        await tester.tap(find.text('Lock thermostat controls'));
+        await tester.tap(find.byKey(const ValueKey('thermostat-child-lock')));
         await h.flush(tester);
         expect(h.commandCalls, 1);
         h.holdDetail = true;
         await h.mount(tester, h.mapped(name: 'Update during command'));
         expect(h.detailGets, 2);
-        expect(find.text('Heating target: 21.0 °C'), findsOneWidget);
-        expect(
-          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged,
-          isNull,
-        );
-        expect(find.text('Ambient: 19.5 °C'), findsNothing);
+        await expectDetail(tester, 'Target', '21.0 °C');
+        expect(h.lock(tester), isNull);
+        expect(await detail(tester, 'Room temperature'), isNot('19.5 °C'));
         h.holdDetail = false;
         h.command.complete(accepted);
         await h.flush(tester);
         await h.flush(tester);
         expect(h.detailGets, 4);
         expect(h.commandCalls, 1);
-        expect(
-          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged,
-          isNotNull,
-        );
+        expect(h.lock(tester), isNotNull);
         await h.flush(tester);
         expect(h.detailGets, 4);
         expect(h.commandCalls, 1);
@@ -1487,57 +1486,38 @@ void sameIdMappedViewLifecycleTests() {
     );
   }
 
-  for (final route in ['dialog', 'menu']) {
+  for (final route in ['override', 'preset']) {
     for (final changedRevision in [false, true]) {
       testWidgets(
-        'same-ID mapped update retains $route and fences CAS changedRevision=$changedRevision',
+        'same-ID mapped update retains the $route choice and fences CAS changedRevision=$changedRevision',
         (tester) async {
           final h = _MappedDetailFixture();
-          await h.install(tester);
-          final child = tester.state(find.byType(VirtualThermostatComfort));
-          await h.tap(
-            tester,
-            route == 'dialog' ? 'comfort-create' : 'comfort-selection',
-          );
-          if (route == 'dialog') {
-            await tester.enterText(
-              find.byKey(const ValueKey('override-heating')),
-              '23.5',
+          // A preset in force: a dial edit becomes an override.
+          if (route == 'override') h.selectedPreset = 'eco';
+          // The preset sheet opens from the square's rail.
+          await h.install(tester, square: route == 'preset');
+          final comfortReads = h.comfortGets;
+          if (route == 'override') {
+            await raise(tester);
+            expect(
+              find.byKey(const ValueKey('thermostat-keep-picker')),
+              findsOneWidget,
             );
-            await tester.enterText(
-              find.byKey(const ValueKey('override-duration')),
-              '10',
+          } else {
+            await closeDetails(tester);
+            await tester.tap(
+              find.byKey(const ValueKey('thermostat-rail-presets')),
             );
+            await tester.pumpAndSettle();
+            expect(find.text('Eco'), findsWidgets);
           }
           h.holdDetail = true;
           await h.mount(tester, h.mapped(name: 'Updated while editing'));
-          expect(
-            tester.state(find.byType(VirtualThermostatComfort)),
-            same(child),
-          );
-          expect(find.text('Heating target: 21.0 °C'), findsOneWidget);
-          if (route == 'dialog') {
+          // The open choice survives a same-ID update.
+          expect(h.comfortGets, comfortReads);
+          if (route == 'override') {
             expect(
-              tester
-                  .widget<TextField>(
-                    find.byKey(const ValueKey('override-heating')),
-                  )
-                  .controller!
-                  .text,
-              '23.5',
-            );
-            expect(
-              tester
-                  .widget<TextField>(
-                    find.byKey(const ValueKey('override-duration')),
-                  )
-                  .controller!
-                  .text,
-              '10',
-            );
-          } else {
-            expect(
-              find.widgetWithText(PopupMenuItem<String>, 'Eco'),
+              find.byKey(const ValueKey('thermostat-keep-picker')),
               findsOneWidget,
             );
           }
@@ -1546,20 +1526,30 @@ void sameIdMappedViewLifecycleTests() {
             h.completeHeld();
             await h.flush(tester);
           }
-          if (route == 'dialog') {
-            await h.tap(tester, 'override-submit');
+          if (route == 'override') {
+            final picker = find.byKey(const ValueKey('thermostat-keep-picker'));
+            if (changedRevision) {
+              // The thermostat changed: the picker made for the old revision
+              // closes and nothing is written.
+              expect(picker, findsNothing);
+            } else {
+              tester.widget<ThermostatDurationPicker>(picker).onKeep!(
+                ThermostatOverrideDuration.hour1,
+              );
+              await tester.pumpAndSettle();
+            }
           } else {
-            await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'Eco'));
+            await tester.tap(find.text('Eco').last);
             await tester.pumpAndSettle();
           }
           expect(h.writes.length, changedRevision ? 0 : 1);
           if (!changedRevision) {
             expect(h.writes.single['expected_revision'], 4);
             expect(h.writes.single['expected_graph_revision'], 9);
-            if (route == 'dialog') {
+            if (route == 'override') {
               expect(
                 (h.writes.single['setpoints'] as Map)['heating_setpoint'],
-                23.5,
+                21.5,
               );
             } else {
               expect(h.writes.single['preset'], 'eco');
@@ -1574,8 +1564,10 @@ void sameIdMappedViewLifecycleTests() {
     'different-ID mapped replacement clears settings and retires old popup without side effects',
     (tester) async {
       final h = _MappedDetailFixture();
-      await h.install(tester);
-      await h.tap(tester, 'comfort-selection');
+      await h.install(tester, square: true);
+      await closeDetails(tester);
+      await tester.tap(find.byKey(const ValueKey('thermostat-rail-presets')));
+      await tester.pumpAndSettle();
       h.holdDetail = true;
       await h.mount(
         tester,
@@ -1584,19 +1576,21 @@ void sameIdMappedViewLifecycleTests() {
           name: 'Replacement',
         ),
       );
-      expect(find.text('Heating target: 21.0 °C'), findsNothing);
-      expect(find.text('Ambient: 19.5 °C'), findsNothing);
-      expect(find.text('Controller readiness: ready'), findsNothing);
       final readsBefore = h.detailGets;
-      expect(find.byType(PopupMenuItem<String>), findsNothing);
+      // A choice from the sheet opened for the old thermostat is refused.
+      await tester.tap(find.text('Eco').last);
+      await tester.pumpAndSettle();
       expect(h.writes, isEmpty);
       expect(h.detailGets, readsBefore);
-      expect(find.text('Heating target: 21.0 °C'), findsNothing);
+      // Nothing of the old thermostat stays: the new one is still loading.
+      expect(find.byKey(const ValueKey('thermostat-dial')), findsNothing);
+      expect(find.textContaining('21.0'), findsNothing);
+      expect(find.textContaining('19.5'), findsNothing);
       h.completeHeld();
       await h.flush(tester);
-      expect(find.text('Heating target: 21.0 °C'), findsOneWidget);
-      await h.tap(tester, 'comfort-selection');
-      expect(find.widgetWithText(PopupMenuItem<String>, 'Eco'), findsOneWidget);
+      await expectDetail(tester, 'Target', '21.0 °C');
+      // The new thermostat's presets are ready to choose from.
+      expect(await h.presetsEnabled(tester), isTrue);
       expect(h.writes, isEmpty);
     },
   );
