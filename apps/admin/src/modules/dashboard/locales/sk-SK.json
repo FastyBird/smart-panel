@@ -319,7 +319,6 @@
 			"reorder": {
 				"hint": "Potiahnutím, alebo šípkami po zameraní, zmeníte poradie listovania",
 				"disabled": "Na zmenu poradia listovania zoraďte podľa poradia a zrušte filtre",
-				"paginated": "Na zmenu poradia zobrazte všetky stránky na jednej stránke zoznamu",
 				"saving": "Ukladá sa nové poradie…",
 				"handle": "Presunúť {page}, pozícia {order}"
 			}

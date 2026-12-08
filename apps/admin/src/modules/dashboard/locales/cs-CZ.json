@@ -319,7 +319,6 @@
       "reorder": {
         "hint": "Přetažením, nebo šipkami po zaměření, změníte pořadí listování",
         "disabled": "Pro změnu pořadí listování seřaďte podle pořadí a zrušte filtry",
-        "paginated": "Pro změnu pořadí listování zobrazte všechny stránky na jedné stránce seznamu",
         "saving": "Ukládání nového pořadí…",
         "handle": "Přesunout {page}, pozice {order}"
       }

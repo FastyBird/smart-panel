@@ -63,7 +63,7 @@
 				v-model:filters="innerFilters"
 				v-model:sort-by="sortBy"
 				v-model:sort-dir="sortDir"
-				:items="props.items"
+				:items="swipeOrderView ? props.allItems : props.items"
 				:total-rows="props.totalRows"
 				:loading="props.loading"
 				:filters-active="props.filtersActive"
@@ -85,7 +85,7 @@
 				v-model:current-page="paginatePage"
 				v-model:page-size="paginateSize"
 				v-pagination-sizes-label="t('application.pagination.pageSize')"
-				:layout="isPhone ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
+				:layout="isPhone ? 'prev, pager, next' : swipeOrderView ? 'total' : 'total, sizes, prev, pager, next'"
 				:total="props.allItems.length"
 				@size-change="(size: number) => emit('update:paginate-size', size)"
 				@current-change="(page: number) => emit('update:paginate-page', page)"
@@ -180,15 +180,15 @@ const quickFilters = computed<ListFilterBarQuickFilter[]>((): ListFilterBarQuick
 	},
 ]);
 
-// The swipe order can be changed by dragging only while the table shows every page, on one page, in that order, and
-// no other move is still saving. Otherwise this says why not, for the handle's tooltip
-const reorderBlock = computed<string | null>((): string | null => {
-	if (sortBy.value !== 'order' || sortDir.value !== 'asc' || props.filtersActive) {
-		return t('dashboardModule.table.pages.reorder.disabled');
-	}
+// Sorted by order with no filters, the table shows the swipe order. It then lists every page, not one list page, so a
+// page can be moved past any other one; the pager keeps only the total
+const swipeOrderView = computed<boolean>((): boolean => sortBy.value === 'order' && sortDir.value === 'asc' && !props.filtersActive);
 
-	if (props.allItems.length > props.paginateSize) {
-		return t('dashboardModule.table.pages.reorder.paginated');
+// The swipe order can be changed by dragging only in that view, while no other move is still saving. Otherwise this
+// says why not, for the handle's tooltip
+const reorderBlock = computed<string | null>((): string | null => {
+	if (!swipeOrderView.value) {
+		return t('dashboardModule.table.pages.reorder.disabled');
 	}
 
 	if (props.reorderBusy) {

@@ -151,9 +151,10 @@ export const usePagesActions = (): IUsePagesActions => {
 
 		try {
 			for (const change of changes) {
-				await pagesStore.setOrder({ id: change.page.id, order: change.order });
-
+				// Counted before the request: a save that commits but whose answer is lost still has to be put back
 				saved.push(change);
+
+				await pagesStore.setOrder({ id: change.page.id, order: change.order });
 			}
 		} catch (error: unknown) {
 			if (error instanceof DashboardApiException && error.code === 422) {
@@ -162,7 +163,8 @@ export const usePagesActions = (): IUsePagesActions => {
 				flashMessage.error(t('dashboardModule.messages.pages.notReordered', { page: moved!.title }));
 			}
 
-			// Put back what was already saved, newest first, then take whatever the backend holds now
+			// Put back what was already saved, and the failed page as its save may have committed, newest first, then take
+			// whatever the backend holds now
 			for (const change of saved.reverse()) {
 				try {
 					await pagesStore.setOrder({ id: change.page.id, order: change.page.order });

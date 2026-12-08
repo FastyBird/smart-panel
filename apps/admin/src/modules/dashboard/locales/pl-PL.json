@@ -319,7 +319,6 @@
       "reorder": {
         "hint": "Przeciągnij lub użyj strzałek po zaznaczeniu, aby zmienić kolejność przewijania",
         "disabled": "Posortuj według kolejności i wyczyść filtry, aby zmienić kolejność przewijania",
-        "paginated": "Pokaż wszystkie strony na jednej stronie listy, aby zmienić kolejność przewijania",
         "saving": "Zapisywanie nowej kolejności…",
         "handle": "Przenieś {page}, pozycja {order}"
       }

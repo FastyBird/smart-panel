@@ -130,21 +130,28 @@ describe('ListPages', () => {
 		expect(wrapper.emitted('reorder')).toEqual([['p1', 'p2']]);
 	});
 
-	it('disables the handles, saying why, while the pages run over more than one list page or a move is saving', () => {
+	it('shows every page in the swipe order view, so a move can cross list pages, and keeps only the total in the pager', () => {
 		const filters = (): Filters => reactive<Filters>({ search: undefined, types: [], displays: [] });
 
-		const paginated = mountList(filters(), { sortBy: 'order', sortDir: 'asc', allItems: 11 }).findComponent({ name: 'PagesTable' });
+		const swipe = mountList(filters(), { sortBy: 'order', sortDir: 'asc', allItems: 11 });
+		const table = swipe.findComponent({ name: 'PagesTable' });
 
-		expect(paginated.attributes('reorderable')).toBe('false');
-		expect(paginated.attributes('reorder-disabled-hint')).toBe('dashboardModule.table.pages.reorder.paginated');
+		expect(table.attributes('reorderable')).toBe('true');
+		expect(table.vm.$attrs.items as unknown[]).toHaveLength(11);
+		expect(swipe.findComponent({ name: 'ElPagination' }).attributes('layout')).toBe('total');
+
+		const byTitle = mountList(filters(), { sortBy: 'title', sortDir: 'asc', allItems: 11 });
+
+		expect(byTitle.findComponent({ name: 'PagesTable' }).vm.$attrs.items).toEqual([]);
+		expect(byTitle.findComponent({ name: 'ElPagination' }).attributes('layout')).toBe('total, sizes, prev, pager, next');
+	});
+
+	it('disables the handles, saying why, while a move is saving', () => {
+		const filters = (): Filters => reactive<Filters>({ search: undefined, types: [], displays: [] });
 
 		const busy = mountList(filters(), { sortBy: 'order', sortDir: 'asc', allItems: 10, reorderBusy: true }).findComponent({ name: 'PagesTable' });
 
 		expect(busy.attributes('reorderable')).toBe('false');
 		expect(busy.attributes('reorder-disabled-hint')).toBe('dashboardModule.table.pages.reorder.saving');
-
-		expect(
-			mountList(filters(), { sortBy: 'order', sortDir: 'asc', allItems: 10 }).findComponent({ name: 'PagesTable' }).attributes('reorderable')
-		).toBe('true');
 	});
 });

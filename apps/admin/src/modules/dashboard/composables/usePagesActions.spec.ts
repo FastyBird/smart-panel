@@ -98,11 +98,7 @@ describe('usePagesActions', () => {
 		it('moves a page down to another page and saves only the pages whose order changed', async () => {
 			await usePagesActions().reorder('a', 'c');
 
-			expect(mockSetOrder.mock.calls).toEqual([
-				[{ id: 'b', order: 1 }],
-				[{ id: 'c', order: 2 }],
-				[{ id: 'a', order: 3 }],
-			]);
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 1 }], [{ id: 'c', order: 2 }], [{ id: 'a', order: 3 }]]);
 		});
 
 		it('moves a page up above another page', async () => {
@@ -116,20 +112,18 @@ describe('usePagesActions', () => {
 
 			await usePagesActions().reorder('a', 'c');
 
-			expect(mockSetOrder).toHaveBeenCalledTimes(1);
+			// The failed save, then the failed page put back; the rest of the move is never sent
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 1 }], [{ id: 'b', order: 2 }]]);
 			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.notReordered');
 		});
 
-		it('puts the pages already saved back to their old order and reloads the pages when a later save fails', async () => {
+		it('puts the pages already saved, and the page whose save failed, back to their old order and reloads the pages', async () => {
+			// The failed save may have committed with only its answer lost, so the failed page is put back too
 			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
 
 			await usePagesActions().reorder('a', 'c');
 
-			expect(mockSetOrder.mock.calls).toEqual([
-				[{ id: 'b', order: 1 }],
-				[{ id: 'c', order: 2 }],
-				[{ id: 'b', order: 2 }],
-			]);
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 1 }], [{ id: 'c', order: 2 }], [{ id: 'c', order: 3 }], [{ id: 'b', order: 2 }]]);
 			expect(mockFetch).toHaveBeenCalledTimes(1);
 			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.notReordered');
 		});
