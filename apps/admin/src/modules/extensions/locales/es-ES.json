@@ -15,9 +15,7 @@
 	"headings": {
 		"list": "Extensiones",
 		"detail": "Detalle de extensión",
-		"adjustFilters": "Ajustar filtros",
-		"bulkEnable": "Activar extensiones",
-		"bulkDisable": "Desactivar extensiones"
+		"adjustFilters": "Ajustar filtros"
 	},
 	"subHeadings": {
 		"list": "Gestiona los módulos y complementos de tu aplicación",
@@ -77,28 +75,6 @@
 	"states": {
 		"all": "Todos"
 	},
-	"table": {
-		"columns": {
-			"name": {
-				"title": "Nombre"
-			},
-			"type": {
-				"title": "Tipo"
-			},
-			"kind": {
-				"title": "Clase"
-			},
-			"version": {
-				"title": "Versión"
-			},
-			"core": {
-				"title": "Núcleo"
-			},
-			"enabled": {
-				"title": "Activado"
-			}
-		}
-	},
 	"texts": {
 		"loadingExtensions": "Cargando extensiones...",
 		"noExtensions": "No hay extensiones instaladas",
@@ -143,8 +119,6 @@
 		"resetFilters": {
 			"title": "Restablecer filtros"
 		},
-		"yes": "Sí",
-		"no": "No",
 		"more": {
 			"title": "Más acciones"
 		}
@@ -165,17 +139,7 @@
 		"coreExtensionError": "Las extensiones del núcleo no se pueden modificar",
 		"notConfigurableError": "Esta extensión no admite activar/desactivar",
 		"loadError": "Error al cargar las extensiones",
-		"noMatchingExtensions": "Ninguna extensión coincide con los filtros",
-		"confirmBulkEnable": "¿Estás seguro de que deseas activar {count} extensión(es)?",
-		"confirmBulkDisable": "¿Estás seguro de que deseas desactivar {count} extensión(es)?",
-		"bulkEnabled": "{count} extensión(es) han sido activadas",
-		"bulkDisabled": "{count} extensión(es) han sido desactivadas",
-		"bulkEnableFailed": "Error al activar {count} extensión(es)",
-		"bulkDisableFailed": "Error al desactivar {count} extensión(es)",
-		"bulkEnableCanceled": "La activación masiva ha sido cancelada",
-		"bulkDisableCanceled": "La desactivación masiva ha sido cancelada",
-		"noExtensionsToEnable": "No hay extensiones para activar (todas las seleccionadas ya están activadas o no se pueden cambiar)",
-		"noExtensionsToDisable": "No hay extensiones para desactivar (todas las seleccionadas ya están desactivadas o no se pueden cambiar)"
+		"noMatchingExtensions": "Ninguna extensión coincide con los filtros"
 	},
 	"actions": {
 		"labels": {
@@ -273,11 +237,6 @@
 			"extensionDisabled": "Extensión desactivada",
 			"alwaysActiveDescription": "Los servicios siempre activos siguen funcionando aunque su extensión esté desactivada, para mantener disponibles el descubrimiento y la configuración."
 		}
-	},
-	"viewMode": {
-		"title": "Vista",
-		"cards": "Tarjetas",
-		"table": "Tabla"
 	},
 	"aria": {
 		"enable": "Activar {name}",

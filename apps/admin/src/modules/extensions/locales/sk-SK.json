@@ -15,9 +15,7 @@
   "headings": {
     "list": "Rozšírenia",
     "detail": "Detail rozšírenia",
-    "adjustFilters": "Upraviť filtre",
-    "bulkEnable": "Povoliť rozšírenia",
-    "bulkDisable": "Zakázať rozšírenia"
+    "adjustFilters": "Upraviť filtre"
   },
   "subHeadings": {
     "list": "Spravujte moduly a pluginy aplikácie",
@@ -77,28 +75,6 @@
   "states": {
     "all": "Všetky"
   },
-  "table": {
-    "columns": {
-      "name": {
-        "title": "Názov"
-      },
-      "type": {
-        "title": "Typ"
-      },
-      "kind": {
-        "title": "Druh"
-      },
-      "version": {
-        "title": "Verzia"
-      },
-      "core": {
-        "title": "Jadro"
-      },
-      "enabled": {
-        "title": "Povolené"
-      }
-    }
-  },
   "texts": {
     "loadingExtensions": "Načítavanie rozšírení...",
     "noExtensions": "Žiadne rozšírenia nie sú nainštalované",
@@ -143,8 +119,6 @@
     "resetFilters": {
       "title": "Resetovať filtre"
     },
-    "yes": "Áno",
-    "no": "Nie",
     "more": {
       "title": "Ďalšie akcie"
     }
@@ -165,17 +139,7 @@
     "coreExtensionError": "Jadrové rozšírenia nie je možné upravovať",
     "notConfigurableError": "Toto rozšírenie nepodporuje povolenie/zakázanie",
     "loadError": "Nepodarilo sa načítať rozšírenia",
-    "noMatchingExtensions": "Žiadne rozšírenia nezodpovedajú vašim filtrom",
-    "confirmBulkEnable": "Naozaj chcete povoliť {count} rozšírení?",
-    "confirmBulkDisable": "Naozaj chcete zakázať {count} rozšírení?",
-    "bulkEnabled": "{count} rozšírení bolo povolených",
-    "bulkDisabled": "{count} rozšírení bolo zakázaných",
-    "bulkEnableFailed": "Nepodarilo sa povoliť {count} rozšírení",
-    "bulkDisableFailed": "Nepodarilo sa zakázať {count} rozšírení",
-    "bulkEnableCanceled": "Hromadné povolenie bolo zrušené",
-    "bulkDisableCanceled": "Hromadné zakázanie bolo zrušené",
-    "noExtensionsToEnable": "Žiadne rozšírenia na povolenie (všetky vybrané sú už povolené alebo ich nie je možné prepnúť)",
-    "noExtensionsToDisable": "Žiadne rozšírenia na zakázanie (všetky vybrané sú už zakázané alebo ich nie je možné prepnúť)"
+    "noMatchingExtensions": "Žiadne rozšírenia nezodpovedajú vašim filtrom"
   },
   "actions": {
     "labels": {
@@ -273,11 +237,6 @@
       "extensionDisabled": "Rozšírenie zakázané",
       "alwaysActiveDescription": "Vždy aktívne služby zostávajú spustené aj pri zakázanom rozšírení, aby bolo vyhľadávanie a nastavenie naďalej dostupné."
     }
-  },
-  "viewMode": {
-    "title": "Zobrazenie",
-    "cards": "Karty",
-    "table": "Tabuľka"
   },
   "aria": {
     "enable": "Zapnúť {name}",
