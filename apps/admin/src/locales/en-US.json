@@ -44,7 +44,9 @@
 		"formFooter": {
 			"save": "Save",
 			"discard": "Discard",
-			"close": "Close"
+			"close": "Close",
+			"unsaved": "Unsaved changes",
+			"saved": "All changes saved"
 		},
 		"secretInput": {
 			"saved": "Saved",
