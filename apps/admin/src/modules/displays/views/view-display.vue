@@ -374,7 +374,9 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 	// Confirms first; a cancel or a failure leaves the display in the store. The flag is set only once the user
 	// confirms, so a deletion from elsewhere while the dialog is open still warns. The store drops the display before
 	// the request ends and puts it back when the request fails, so the page leaves only once the request succeeded
-	const removed = await displayActions.remove(props.id, {
+	const removedId = props.id;
+
+	const removed = await displayActions.remove(removedId, {
 		onConfirmed: (): void => {
 			isRemoving.value = true;
 		},
@@ -382,7 +384,10 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 
 	isRemoving.value = false;
 
-	if (removed) {
+	// The request can take a while and Back and the breadcrumbs stay usable: leave only from this display's own page
+	const current = router.currentRoute.value;
+
+	if (removed && current.params.id === removedId && current.matched.some((record) => record.name === RouteNames.DISPLAY)) {
 		router.replace({ name: RouteNames.DISPLAYS });
 	}
 };

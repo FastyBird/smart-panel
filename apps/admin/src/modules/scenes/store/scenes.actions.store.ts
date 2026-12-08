@@ -88,7 +88,13 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 		const changeMark = (): number => changeSeq;
 
-		const changedSince = (id: ISceneAction['id'], mark: number): boolean => (changedAt.get(id) ?? 0) > mark;
+		// A write still on its way to the backend is newer than any response: a pending delete must not come back
+		// and a pending create must not be dropped. Each write is marked again once it settles, so a response to a
+		// request started before that leaves the action alone as well
+		const hasPendingWrite = (id: ISceneAction['id']): boolean =>
+			semaphore.value.creating.includes(id) || semaphore.value.updating.includes(id) || semaphore.value.deleting.includes(id);
+
+		const changedSince = (id: ISceneAction['id'], mark: number): boolean => hasPendingWrite(id) || (changedAt.get(id) ?? 0) > mark;
 
 		const pendingGetPromises: Record<string, Promise<ISceneAction>> = {};
 
@@ -255,7 +261,14 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 							Object.entries(data.value ?? {}).filter(([id, action]) => action.scene !== payload.sceneId || changedSince(id, startMark))
 						);
 
+						// A dropped action is a removal like any other: an older response still on its way must not bring it back
+						const dropped = Object.keys(data.value ?? {}).filter((id) => !(id in kept) && !(id in actions));
+
 						data.value = { ...kept, ...actions };
+
+						for (const id of dropped) {
+							markChanged(id);
+						}
 
 						for (const id of Object.keys(actions)) {
 							markChanged(id);
@@ -360,6 +373,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					throw new ScenesApiException(errorReason, response.status);
 				} finally {
 					semaphore.value.creating = semaphore.value.creating.filter((item) => item !== parsedNewItem.data.id);
+					markChanged(parsedNewItem.data.id);
 				}
 			}
 		};
@@ -437,6 +451,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					throw new ScenesApiException(errorReason, response.status);
 				} finally {
 					semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
+					markChanged(payload.id);
 				}
 			}
 		};
@@ -497,6 +512,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				throw new ScenesApiException(errorReason, response.status);
 			} finally {
 				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
+				markChanged(payload.id);
 			}
 		};
 
@@ -545,6 +561,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					throw new ScenesApiException(errorReason, response.status);
 				} finally {
 					semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
+					markChanged(payload.id);
 				}
 			}
 

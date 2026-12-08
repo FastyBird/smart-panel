@@ -315,6 +315,26 @@ describe('ViewLocation', () => {
 		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATIONS);
 	});
 
+	it('does not send the user back to the list when they moved to another location before the remove succeeded', async () => {
+		primaryLocationId.value = 'location-2';
+
+		let finishRequest: (removed: boolean) => void = () => {};
+
+		remove.mockImplementation(() => new Promise<boolean>((resolve) => (finishRequest = resolve)));
+
+		const { wrapper, router } = await mountAt('/weather/location/location-1');
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		await router.push('/weather/location/location-2');
+
+		finishRequest(true);
+		await flushPromises();
+
+		expect(router.currentRoute.value.fullPath).toBe('/weather/location/location-2');
+	});
+
 	it('stays on the location when the removal is cancelled', async () => {
 		primaryLocationId.value = 'location-2';
 		remove.mockResolvedValue(false);

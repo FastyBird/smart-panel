@@ -69,7 +69,7 @@ export interface IScenesActionsStoreActions {
 	findAll: () => ISceneAction[];
 	/** The number of the latest write to any action; pass it to changedSince once a request returns */
 	changeMark: () => number;
-	/** Whether the action was written (set, created, edited or removed) after the mark was taken */
+	/** Whether the action was written (set, created, edited or removed) after the mark was taken, or has a write still on its way */
 	changedSince: (id: ISceneAction['id'], mark: number) => boolean;
 	// Actions
 	onEvent: (payload: IScenesActionsOnEventActionPayload) => ISceneAction;

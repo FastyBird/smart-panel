@@ -88,6 +88,7 @@ const makeRouter = (): Router =>
 		history: createMemoryHistory(),
 		routes: [
 			{ path: '/displays', name: RouteNames.DISPLAYS, component: { render: () => null } },
+			{ path: '/elsewhere', name: 'elsewhere', component: { render: () => null } },
 			{
 				path: '/display/:id',
 				name: RouteNames.DISPLAY,
@@ -235,6 +236,31 @@ describe('ViewDisplay', () => {
 
 		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
 		expect(warning).not.toHaveBeenCalled();
+	});
+
+	it('does not send the user back to the list when they left before the remove request succeeded', async () => {
+		let finishRequest: (removed: boolean) => void = () => {};
+
+		remove.mockImplementation(
+			(_id: string, options?: { onConfirmed?: () => void }) =>
+				new Promise<boolean>((resolve) => {
+					options?.onConfirmed?.();
+					displayRef.value = null;
+					finishRequest = resolve;
+				})
+		);
+
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		await router.push('/elsewhere');
+
+		finishRequest(true);
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe('elsewhere');
 	});
 
 	it('stays on the display when the remove request fails and the store puts it back', async () => {

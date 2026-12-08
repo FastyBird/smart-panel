@@ -221,4 +221,150 @@ describe('Scenes store', () => {
 
 		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID, NEW_ACTION_ID]);
 	});
+
+	it('does not bring back an action that a newer scene actions response dropped', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)]) },
+		});
+
+		await scenesStore.get({ id: SCENE_ID });
+
+		// The scene request starts, then a newer actions fetch returns without the action deleted meanwhile
+		const sceneResponse = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(sceneResponse.promise);
+
+		const reget = scenesStore.get({ id: SCENE_ID });
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		sceneResponse.resolve({
+			data: { data: sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)]) },
+		});
+
+		await reget;
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID]);
+	});
+
+	it('keeps a delete that is still on its way out of a scenes response that has the action', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		const both = { data: { data: [sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)])] } };
+
+		mockBackendClient.GET.mockResolvedValueOnce(both);
+
+		await scenesStore.fetch();
+
+		// The delete starts before the fetch and is still pending when the fetch returns
+		const deleteResponse = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(deleteResponse.promise);
+
+		const removing = actionsStore.remove({ id: DELETED_ACTION_ID, sceneId: SCENE_ID });
+
+		mockBackendClient.GET.mockResolvedValueOnce(both);
+
+		await scenesStore.fetch();
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID]);
+
+		deleteResponse.resolve({ error: undefined, response: { status: 204 } });
+
+		await removing;
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID]);
+	});
+
+	it('keeps a delete that settled while an older scenes request was on its way', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		const both = { data: { data: [sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)])] } };
+
+		mockBackendClient.GET.mockResolvedValueOnce(both);
+
+		await scenesStore.fetch();
+
+		const deleteResponse = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(deleteResponse.promise);
+
+		const removing = actionsStore.remove({ id: DELETED_ACTION_ID, sceneId: SCENE_ID });
+
+		// The fetch starts while the delete is pending, which settles before the fetch's response arrives
+		const fetchResponse = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(fetchResponse.promise);
+
+		const refetch = scenesStore.fetch();
+
+		deleteResponse.resolve({ error: undefined, response: { status: 204 } });
+
+		await removing;
+
+		fetchResponse.resolve(both);
+
+		await refetch;
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID]);
+	});
+
+	it('keeps a create that is still on its way out of a scene actions response without it', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		const createResponse = deferred();
+
+		mockBackendClient.POST.mockReturnValueOnce(createResponse.promise);
+
+		const adding = actionsStore.add({ id: NEW_ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', configuration: {}, order: 1 } });
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID, NEW_ACTION_ID]);
+
+		createResponse.resolve({ data: { data: actionRes(NEW_ACTION_ID, SCENE_ID, 1) }, error: undefined, response: { status: 201 } });
+
+		await adding;
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID, NEW_ACTION_ID]);
+	});
+
+	it('keeps the actions of a scene created while an older scenes fetch was on its way', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)])] } });
+
+		await scenesStore.fetch();
+
+		const fetchResponse = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(fetchResponse.promise);
+
+		const refetch = scenesStore.fetch();
+
+		// The new scene and its action land by event before the older list returns
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: sceneRes(GONE_SCENE_ID, [actionRes(GONE_SCENE_ACTION_ID, GONE_SCENE_ID)]) } });
+
+		await scenesStore.get({ id: GONE_SCENE_ID });
+
+		fetchResponse.resolve({ data: { data: [sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)])] } });
+
+		await refetch;
+
+		expect(actionsStore.findForScene(GONE_SCENE_ID).map((action) => action.id)).toEqual([GONE_SCENE_ACTION_ID]);
+	});
 });

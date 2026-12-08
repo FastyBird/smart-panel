@@ -264,7 +264,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				for (const knownId of [...data.value.keys()]) {
 					if (!fetched.has(knownId)) {
 						data.value.delete(knownId);
-						actionsStore.unset({ sceneId: knownId });
+
+						// Actions written after the request started (a scene created meanwhile) are newer than it
+						for (const cached of actionsStore.findForScene(knownId)) {
+							if (!actionsStore.changedSince(cached.id, startMark)) {
+								actionsStore.unset({ id: cached.id });
+							}
+						}
 					}
 				}
 

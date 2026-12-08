@@ -1,0 +1,75 @@
+import { createPinia, setActivePinia } from 'pinia';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { DisplaysApiException } from '../displays.exceptions';
+
+import { useDisplays } from './displays.store';
+
+const mockBackendClient = {
+	GET: vi.fn(),
+	POST: vi.fn(),
+	PATCH: vi.fn(),
+	DELETE: vi.fn(),
+};
+
+vi.mock('../../../common', async (importOriginal) => ({
+	...(await importOriginal<Record<string, unknown>>()),
+	useBackend: vi.fn(() => ({ client: mockBackendClient })),
+	useLogger: vi.fn(() => ({ error: vi.fn(), warning: vi.fn(), info: vi.fn(), debug: vi.fn() })),
+}));
+
+const ID = '00000000-0000-4000-8000-00000000d001';
+
+const seed = (store: ReturnType<typeof useDisplays>): void => {
+	store.set({
+		id: ID,
+		data: { id: ID, macAddress: 'aa:bb:cc:dd:ee:ff', name: 'Kitchen', version: '1.0.0', createdAt: '2026-12-01T10:00:00Z', updatedAt: null },
+	});
+};
+
+describe('Displays store remove', () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		vi.clearAllMocks();
+	});
+
+	it('puts the display back when the delete request gets no response and the refresh fails too', async () => {
+		const store = useDisplays();
+
+		seed(store);
+
+		mockBackendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+		await expect(store.remove({ id: ID })).rejects.toBeInstanceOf(DisplaysApiException);
+
+		expect(store.findById(ID)?.name).toBe('Kitchen');
+	});
+
+	it('puts the display back when the delete request fails with an error response and the refresh fails', async () => {
+		const store = useDisplays();
+
+		seed(store);
+
+		mockBackendClient.DELETE.mockResolvedValueOnce({ error: { message: 'boom' }, response: { status: 500 } });
+		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+		await expect(store.remove({ id: ID })).rejects.toMatchObject({ code: 500 });
+
+		expect(store.findById(ID)).not.toBeNull();
+	});
+
+	it('drops the display when the refresh after a failed delete says it is gone', async () => {
+		const store = useDisplays();
+
+		seed(store);
+
+		mockBackendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+
+		await expect(store.remove({ id: ID })).rejects.toBeInstanceOf(DisplaysApiException);
+
+		expect(store.findById(ID)).toBeNull();
+	});
+});

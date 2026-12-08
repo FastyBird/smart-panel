@@ -415,8 +415,10 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		if (recordToRemove?.draft) {
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 		} else {
+			let failure: DisplaysApiException;
+
 			try {
-				const { error, response } = await backend.client.DELETE(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/{id}`, {
+				const { response } = await backend.client.DELETE(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/{id}`, {
 					params: {
 						path: {
 							id: payload.id,
@@ -428,15 +430,29 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 					return true;
 				}
 
-				// Deleting record on api failed, we need to refresh the record
-				await get({ id: payload.id });
-
-				const errorReason: string | null = error ? 'Remove display failed.' : 'Remove display failed.';
-
-				throw new DisplaysApiException(errorReason, response.status);
+				failure = new DisplaysApiException('Remove display failed.', response.status);
+			} catch (e) {
+				// The request never got a response (network error): the display may well still exist
+				failure = new DisplaysApiException('Remove display failed.', null, e as Error);
 			} finally {
 				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 			}
+
+			// Deleting failed: put the record back (unless an event already did), then refresh it. Only a 404 says
+			// the display is really gone; any other refresh failure keeps the restored record
+			if (recordToRemove && !(payload.id in data.value)) {
+				data.value[payload.id] = recordToRemove;
+			}
+
+			try {
+				await get({ id: payload.id });
+			} catch (e) {
+				if (e instanceof DisplaysApiException && e.code === 404) {
+					delete data.value[payload.id];
+				}
+			}
+
+			throw failure;
 		}
 
 		return true;

@@ -351,8 +351,15 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 		return;
 	}
 
+	const removedId = props.id;
+
 	// Confirms first; a cancel or a failure leaves the location in the store and the page where it is
-	if (await locationsActions.remove(props.id)) {
+	const removed = await locationsActions.remove(removedId);
+
+	// The request can take a while and Back and the breadcrumbs stay usable: leave only from this location's own page
+	const current = router.currentRoute.value;
+
+	if (removed && current.params.id === removedId && current.matched.some((record) => record.name === RouteNames.WEATHER_LOCATION)) {
 		router.replace({ name: RouteNames.WEATHER_LOCATIONS });
 	}
 };
