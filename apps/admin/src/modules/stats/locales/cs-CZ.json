@@ -86,6 +86,7 @@
 		}
 	},
 	"texts": {
+		"refreshFailed": "Přehled se nepodařilo obnovit.",
 		"updated": "Aktualizováno {time}",
 		"noLogs": "Nebyly zaznamenány žádné aplikační logy.",
 		"noFilteredLogs": "Nebyly nalezeny žádné aplikační logy odpovídající aktivním kritériím filtru",

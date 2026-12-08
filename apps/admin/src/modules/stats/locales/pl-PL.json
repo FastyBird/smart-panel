@@ -86,6 +86,7 @@
 		}
 	},
 	"texts": {
+		"refreshFailed": "Nie udało się odświeżyć przeglądu.",
 		"updated": "Zaktualizowano {time}",
 		"noLogs": "Nie zarejestrowano żadnych logów aplikacji.",
 		"noFilteredLogs": "Nie znaleziono logów aplikacji pasujących do aktywnych kryteriów filtra",

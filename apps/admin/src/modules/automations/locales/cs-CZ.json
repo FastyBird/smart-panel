@@ -126,7 +126,7 @@
 		},
 		"buttons": {
 			"add": {
-				"title": "Přidat automatizaci"
+				"title": "Nová automatizace"
 			},
 			"save": {
 				"title": "Uložit"
@@ -163,6 +163,9 @@
 			},
 			"fromTemplate": {
 				"title": "Ze šablony"
+			},
+			"more": {
+				"title": "Další akce"
 			},
 			"importYaml": {
 				"title": "Importovat YAML"
