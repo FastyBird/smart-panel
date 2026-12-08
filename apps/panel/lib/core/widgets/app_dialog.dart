@@ -360,26 +360,36 @@ Future<bool> showAppConfirmDialog({
 /// Options with a [SelectionOption.group] sit under its section label.
 ///
 /// Returns the selected value, or null if dismissed.
+///
+/// [onRoute] is handed the dialog's route, so a screen whose subject
+/// changes under the open dialog can retire it
+/// ([NavigatorState.removeRoute]).
 Future<T?> showAppSelectionDialog<T>({
   required BuildContext context,
   required String title,
   required List<SelectionOption<T>> options,
   T? currentValue,
+  ValueSetter<Route<dynamic>>? onRoute,
 }) {
   return showAppDialog<T>(
     context: context,
-    builder: (context) => AppDialog(
-      title: title,
-      showCloseButton: true,
-      child: AppSelectionList<T>(
-        options: options,
-        currentValue: currentValue,
-        onSelected: (value) {
-          HapticFeedback.lightImpact();
-          Navigator.of(context).pop(value);
-        },
-      ),
-    ),
+    builder: (context) {
+      final route = ModalRoute.of(context);
+      if (route != null) onRoute?.call(route);
+
+      return AppDialog(
+        title: title,
+        showCloseButton: true,
+        child: AppSelectionList<T>(
+          options: options,
+          currentValue: currentValue,
+          onSelected: (value) {
+            HapticFeedback.lightImpact();
+            Navigator.of(context).pop(value);
+          },
+        ),
+      );
+    },
   );
 }
 

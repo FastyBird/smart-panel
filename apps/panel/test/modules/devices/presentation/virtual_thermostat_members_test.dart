@@ -2036,6 +2036,22 @@ void main() {
     await f.dispose(tester);
   });
 
+  testWidgets('a requested OFF with no relay listed is no data', (
+    tester,
+  ) async {
+    final f = MemberDetailFixture();
+    f.requestedMode = 'off';
+    // No member in the configuration or the runtime: nothing shows the
+    // output stopped.
+    f.hasMember = false;
+    await f.mount(tester);
+    await expectDetail(tester, 'Doing', 'No data');
+    await expectDetail(tester, 'Mode', 'Off');
+    await closeDetails(tester);
+    expect(statusText(tester), 'No data');
+    await f.dispose(tester);
+  });
+
   testWidgets('a requested OFF with no current relay reading is no data', (
     tester,
   ) async {

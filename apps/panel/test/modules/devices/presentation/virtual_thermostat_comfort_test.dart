@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_comfort.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
@@ -15,6 +16,7 @@ import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/on.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/temperature.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -153,6 +155,11 @@ class ComfortServer {
   /// [manualSetpoint]; null without cooling.
   double? coolingSetpoint;
 
+  /// The heating branch has its enable control: the modes are writable.
+  bool modeSetting = false;
+
+  bool locked = false;
+
   Map get configuration => state['configuration'] as Map;
 
   void apply(String path, Map<String, dynamic> body) {
@@ -193,7 +200,7 @@ class ComfortServer {
         }
       : {
           'revision': 1,
-          'locked': false,
+          'locked': locked,
           'requested_mode': requestedMode,
           'policy': {'heatingSetpoint': 21, 'coolingSetpoint': coolingSetpoint},
           'settings': [
@@ -201,6 +208,8 @@ class ComfortServer {
               {'setting': 'heating_setpoint', 'property': 'virtual-target'},
             if (manualSetpoint && coolingSetpoint != null)
               {'setting': 'cooling_setpoint', 'property': 'virtual-cool'},
+            if (modeSetting)
+              {'setting': 'heating_enabled', 'property': 'virtual-enable'},
           ],
           'actuators': [],
           'sources': [],
@@ -795,8 +804,47 @@ void main() {
     });
     tearDown(() => locator.unregister<DevicesService>());
 
-    /// The thermostat with its manual setpoint on a 10–28 °C property, and
+    /// Thermostat [id] with its manual setpoint on a 10–28 °C property, and
     /// its cooling one on 15.5–30 °C in whole degrees.
+    ThermostatDeviceView thermostat(String id) => ThermostatDeviceView(
+      id: id,
+      type: 'virtual',
+      name: 'Room',
+      channels: [
+        ThermostatChannelView(
+          id: 'settings',
+          type: 'virtual',
+          device: id,
+          properties: [
+            OnChannelPropertyView(
+              id: 'virtual-enable',
+              type: 'virtual',
+              channel: 'settings',
+              permission: const [DevicesModulePermissionType.rw],
+            ),
+            TemperatureChannelPropertyView(
+              id: 'virtual-target',
+              type: 'virtual',
+              channel: 'settings',
+              permission: const [DevicesModulePermissionType.rw],
+              format: NumberListFormatType([10, 28]),
+            ),
+            TemperatureChannelPropertyView(
+              id: 'virtual-cool',
+              type: 'virtual',
+              channel: 'settings',
+              permission: const [DevicesModulePermissionType.rw],
+              format: NumberListFormatType([15.5, 30]),
+              step: 1,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    /// The thermostat the screen shows; a new value is a new device object.
+    late ValueNotifier<ThermostatDeviceView> shown;
+
     Future<void> mount(WidgetTester tester, {bool square = false}) async {
       if (square) {
         await squareScreen(tester);
@@ -804,38 +852,14 @@ void main() {
         await tester.binding.setSurfaceSize(const Size(1280, 800));
         addTearDown(() => tester.binding.setSurfaceSize(null));
       }
+      shown = ValueNotifier(thermostat('a'));
+      addTearDown(shown.dispose);
       await tester.pumpWidget(
         thermostatApp(
-          VirtualThermostatDeviceDetail(
-            device: ThermostatDeviceView(
-              id: 'a',
-              type: 'virtual',
-              name: 'Room',
-              channels: [
-                ThermostatChannelView(
-                  id: 'settings',
-                  type: 'virtual',
-                  device: 'a',
-                  properties: [
-                    TemperatureChannelPropertyView(
-                      id: 'virtual-target',
-                      type: 'virtual',
-                      channel: 'settings',
-                      permission: const [DevicesModulePermissionType.rw],
-                      format: NumberListFormatType([10, 28]),
-                    ),
-                    TemperatureChannelPropertyView(
-                      id: 'virtual-cool',
-                      type: 'virtual',
-                      channel: 'settings',
-                      permission: const [DevicesModulePermissionType.rw],
-                      format: NumberListFormatType([15.5, 30]),
-                      step: 1,
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          ValueListenableBuilder<ThermostatDeviceView>(
+            valueListenable: shown,
+            builder: (context, device, _) =>
+                VirtualThermostatDeviceDetail(device: device),
           ),
         ),
       );
@@ -1007,6 +1031,49 @@ void main() {
       await settle(tester);
       expect(server.posts.single, '$_base/a/comfort/override/cancel');
       expect(server.writes.single['override_id'], 'override-id');
+    });
+
+    testWidgets('a chooser left open when another thermostat is shown '
+        'closes and reaches nothing', (tester) async {
+      server.state = configured(userOff: false, override: false);
+      await mount(tester, square: true);
+      await tester.tap(find.byKey(const ValueKey('thermostat-rail-presets')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsOneWidget);
+
+      server.paths.clear();
+      shown.value = thermostat('b');
+      await settle(tester);
+      await tester.pumpAndSettle();
+      // The chooser was made for "a": it goes, and nothing of it reaches
+      // "b", whose comfort state is read.
+      expect(find.byType(AppDialog), findsNothing);
+      expect(server.paths, contains('GET $_base/b/comfort'));
+      expect(server.writes, isEmpty);
+      expect(commands, isEmpty);
+    });
+
+    testWidgets('a mode chosen after the thermostat locked is not sent', (
+      tester,
+    ) async {
+      server
+        ..state = configured(userOff: false, override: false)
+        ..modeSetting = true;
+      await mount(tester, square: true);
+      await tester.tap(find.byKey(const ValueKey('thermostat-rail-mode')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsOneWidget);
+
+      // Locked elsewhere while the chooser is open: the next read says so.
+      server.locked = true;
+      shown.value = thermostat('a');
+      await settle(tester);
+      await settle(tester);
+      await tester.tap(
+        find.descendant(of: find.byType(AppDialog), matching: find.text('Off')),
+      );
+      await settle(tester);
+      expect(commands, isEmpty);
     });
 
     testWidgets('in Auto each thumb keeps to its own range\'s grid', (

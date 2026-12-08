@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
@@ -1577,9 +1578,10 @@ void sameIdMappedViewLifecycleTests() {
         ),
       );
       final readsBefore = h.detailGets;
-      // A choice from the sheet opened for the old thermostat is refused.
-      await tester.tap(find.text('Eco').last);
+      // The sheet opened for the old thermostat is retired: no choice from
+      // it can reach the new one.
       await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsNothing);
       expect(h.writes, isEmpty);
       expect(h.detailGets, readsBefore);
       // Nothing of the old thermostat stays: the new one is still loading.

@@ -2219,6 +2219,18 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         icon: MdiIcons.lock,
         onTap: _compactLandscape ? null : () => _openClimateDeviceDetail(primary),
       ),
+      // The comfort state could not be read: the presets and the override's
+      // Cancel are off, or not shown at all, until it is. Before an earlier
+      // failure, for the same reason as the lock.
+      _ when _comfort?.readFailed ?? false => OutcomeIndicator(
+        key: const ValueKey('climate-comfort-unavailable'),
+        outcome: AppOutcome.unavailable,
+        label: outcomeLine([
+          localizations.thermostat_presets_label,
+          localizations.outcome_no_data,
+        ]),
+        onDetails: _compactLandscape ? null : () => _openClimateDeviceDetail(primary),
+      ),
       // Why a comfort choice was not taken; it stays until the next choice
       // or target change.
       _ when _comfort?.error != null => OutcomeIndicator(
@@ -2425,13 +2437,25 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     final cool = setpoints?['cooling_setpoint'];
     final value = _state.mode == ClimateMode.cool ? cool ?? heat : heat ?? cool;
 
-    return value is num
-        ? SensorUtils.formatNumericValueWithUnit(
-            value.toDouble(),
-            DevicesModuleChannelCategory.temperature,
-            displayUnits: DisplayUnits.fromLocator(),
-          )
-        : null;
+    return value is num ? _comfortValue(value) : null;
+  }
+
+  String _comfortValue(num value) => SensorUtils.formatNumericValueWithUnit(
+    value.toDouble(),
+    DevicesModuleChannelCategory.temperature,
+    displayUnits: DisplayUnits.fromLocator(),
+  );
+
+  /// The target an override holds: the branch in use, or in Auto the range
+  /// both targets keep, as on the thermostat's own screen.
+  String _comfortHold(Map<String, dynamic> setpoints) {
+    final heat = setpoints['heating_setpoint'];
+    final cool = setpoints['cooling_setpoint'];
+    if (_state.mode == ClimateMode.auto && heat is num && cool is num) {
+      return '${_comfortValue(heat)} – ${_comfortValue(cool)}';
+    }
+
+    return _comfortTemperature(setpoints) ?? '—';
   }
 
   /// "Holding 22.5 °C until 15:30"; "22.5 °C until 15:30" when [short].
@@ -2443,7 +2467,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     final resolved = running['resolved_setpoints'] is Map
         ? Map<String, dynamic>.from(running['resolved_setpoints'] as Map)
         : const <String, dynamic>{};
-    final temperature = _comfortTemperature(resolved) ?? '—';
+    final temperature = _comfortHold(resolved);
     final end = DateTime.tryParse(running['expires_at']?.toString() ?? '');
     if (running['status'] != 'active' || end == null) {
       return localizations.thermostat_override_uncertain(temperature);

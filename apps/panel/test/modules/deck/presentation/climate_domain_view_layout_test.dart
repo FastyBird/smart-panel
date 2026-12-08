@@ -778,12 +778,14 @@ void main() {
     late List<Map<String, dynamic>> writes;
     late Map<String, dynamic> comfort;
     int? refuse;
+    var failReads = false;
 
     setUp(() {
       posts = [];
       gets = [];
       writes = [];
       refuse = null;
+      failReads = false;
       comfort = {
         'controller': _thermostat,
         'revision': 4,
@@ -827,6 +829,15 @@ void main() {
         InterceptorsWrapper(
           onRequest: (options, handler) {
             if (options.method == 'GET') gets.add(options.path);
+            if (options.method == 'GET' && failReads) {
+              handler.reject(
+                DioException(
+                  requestOptions: options,
+                  type: DioExceptionType.connectionError,
+                ),
+              );
+              return;
+            }
             if (options.method == 'POST') {
               posts.add(options.path);
               writes.add(Map<String, dynamic>.from(options.data as Map));
@@ -1178,6 +1189,52 @@ void main() {
       );
       expect(override.text, contains('72'));
       expect(override.text, isNot(contains('°C')));
+      await unmount(tester);
+    });
+
+    testWidgets('an Auto override names both targets it holds', (tester) async {
+      final auto = climate_state.ClimateStateModel.fromJson({
+        'has_climate': true,
+        'mode': 'auto',
+        'current_temperature': 25.4,
+        'heating_setpoint': 21.0,
+        'cooling_setpoint': 25.0,
+        'min_setpoint': 16,
+        'max_setpoint': 28,
+        'supports_heating': true,
+        'supports_cooling': true,
+        'is_cooling': true,
+      }, spaceId: _room);
+      when(() => spaces.getClimateState(_room)).thenReturn(auto);
+      when(() => spaces.fetchClimateState(_room)).thenAnswer((_) async => auto);
+      final configuration = comfort['configuration'] as Map<String, dynamic>;
+      (configuration['temporary_override']
+          as Map<String, dynamic>)['resolved_setpoints'] = {
+        'heating_setpoint': 21.5,
+        'cooling_setpoint': 24.5,
+      };
+      await mountAt(tester, const Size(640, 400), const Size(584, 400));
+      final override = tester.widget<ThermostatOverrideRow>(
+        find.byKey(const ValueKey('climate-comfort-override')),
+      );
+      // The room cools: the cooling target is in force, and the heating one
+      // still holds the low end.
+      expect(override.text, allOf(contains('21.5'), contains('24.5')));
+      await unmount(tester);
+    });
+
+    testWidgets('a comfort state that cannot be read says so', (tester) async {
+      failReads = true;
+      await mountAt(tester, const Size(640, 400), const Size(584, 400));
+      expect(tester.takeException(), isNull);
+      expect(gets, isNotEmpty);
+      final line = find.byKey(const ValueKey('climate-comfort-unavailable'));
+      expect(line, findsOneWidget);
+      final indicator = tester.widget<OutcomeIndicator>(line);
+      expect(indicator.outcome, AppOutcome.unavailable);
+      expect(indicator.label, 'Comfort preset · No data');
+      // It opens the thermostat, so the line is kept beside the rows.
+      expect(indicator.onDetails, isNotNull);
       await unmount(tester);
     });
 
