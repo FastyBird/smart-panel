@@ -1,43 +1,44 @@
 <template>
-	<!-- The System page's sections, under its header: Info, Backups with their count, Logs. Each tab is a route of its own -->
-	<div
+	<!-- The System page's sections, under its header: Info, Backups with their count, Logs. Each one is a route of its own,
+	so they are links in a labelled nav (not ARIA tabs, which would point at panels that are not there) -->
+	<nav
+		:aria-label="t('systemModule.tabs.label')"
 		class="px-3 tp:px-4 dt:px-6 pt-2"
 		data-test-id="system-tabs"
 	>
-		<el-tabs
-			:model-value="props.active"
-			:aria-label="t('systemModule.tabs.label')"
-			class="[&>.el-tabs__header]:mb-0 [&>.el-tabs__content]:hidden"
-			@tab-change="onTabChange"
-		>
-			<el-tab-pane
+		<ul class="flex items-center gap-5 m-0 p-0 list-none border-b border-b-solid border-light overflow-x-auto">
+			<li
 				v-for="tab in tabs"
 				:key="tab.name"
-				:name="tab.name"
+				class="shrink-0"
 			>
-				<template #label>
-					<span
-						class="flex items-center gap-2"
-						:data-test-id="`system-tab-${tab.name}`"
-					>
-						<icon
-							:icon="tab.icon"
-							aria-hidden="true"
-						/>
-						{{ tab.label }}
-					</span>
-				</template>
-			</el-tab-pane>
-		</el-tabs>
-	</div>
+				<router-link
+					:to="{ name: ROUTES[tab.name] }"
+					:aria-current="tab.name === props.active ? 'page' : undefined"
+					:class="[
+						'flex items-center gap-2 h-10 -mb-px text-[14px] font-medium no-underline border-b-2 border-b-solid whitespace-nowrap',
+						'focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--el-color-primary)] focus-visible:outline-offset-2',
+						tab.name === props.active
+							? 'text-[var(--fb-primary-text)] border-b-[var(--el-color-primary)]'
+							: 'text-[var(--el-text-color-regular)] border-b-transparent hover:text-[var(--fb-primary-text)]',
+					]"
+					:data-test-id="`system-tab-${tab.name}`"
+				>
+					<icon
+						:icon="tab.icon"
+						aria-hidden="true"
+					/>
+					{{ tab.label }}
+				</router-link>
+			</li>
+		</ul>
+	</nav>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
-
-import { ElTabPane, ElTabs, type TabPaneName } from 'element-plus';
+import { RouterLink } from 'vue-router';
 
 import { Icon } from '@iconify/vue';
 
@@ -55,7 +56,6 @@ const props = withDefaults(defineProps<SystemTabsProps>(), {
 });
 
 const { t } = useI18n();
-const router = useRouter();
 
 // The Backups tab counts the backups on disk. The Backups screen knows the number itself and hands it in, so it
 // follows a create or a delete; elsewhere the tabs read the list once
@@ -84,14 +84,6 @@ const tabs = computed<{ name: SystemTabName; label: string; icon: string }[]>(()
 	},
 	{ name: 'logs', label: t('systemModule.tabs.logs'), icon: 'mdi:console' },
 ]);
-
-const onTabChange = (name: TabPaneName): void => {
-	const tab = name as SystemTabName;
-
-	if (tab !== props.active && tab in ROUTES) {
-		router.push({ name: ROUTES[tab] });
-	}
-};
 
 onMounted((): void => {
 	if (props.backupsCount === undefined) {
