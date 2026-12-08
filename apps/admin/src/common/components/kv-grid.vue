@@ -3,37 +3,34 @@
 		:class="['grid gap-x-6 gap-y-4 m-0', COLUMNS[props.cols]]"
 		data-test-id="kv-grid"
 	>
-		<div
+		<kv-grid-row
 			v-for="(item, index) in props.items"
 			:key="`${index}-${item.label}`"
-			class="flex flex-col gap-0.5 min-w-0"
+			:label="item.label"
+			:mono="item.mono"
 		>
-			<dt class="text-help">{{ item.label }}</dt>
-			<dd
-				:class="['m-0 break-words', item.mono ? 'text-mono text-default' : 'text-body']"
-				data-test-id="kv-grid-value"
+			<template v-if="isEmpty(item.value)">
+				<span class="text-secondary">{{ t('application.value.notAvailable') }}</span>
+			</template>
+			<a
+				v-else-if="item.href"
+				:href="item.href"
+				:target="isExternal(item.href) ? '_blank' : undefined"
+				:rel="isExternal(item.href) ? 'noopener noreferrer' : undefined"
+				class="text-link no-underline hover:underline"
 			>
-				<template v-if="isEmpty(item.value)">
-					<span class="text-secondary">{{ t('application.value.notAvailable') }}</span>
-				</template>
-				<a
-					v-else-if="item.href"
-					:href="item.href"
-					:target="isExternal(item.href) ? '_blank' : undefined"
-					:rel="isExternal(item.href) ? 'noopener noreferrer' : undefined"
-					class="text-link no-underline hover:underline"
-				>
-					{{ item.value }}
-				</a>
-				<template v-else>{{ item.value }}</template>
-			</dd>
-		</div>
+				{{ item.value }}
+			</a>
+			<template v-else>{{ item.value }}</template>
+		</kv-grid-row>
+		<slot />
 	</dl>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 
+import KvGridRow from './kv-grid-row.vue';
 import type { KvGridItem, KvGridProps } from './kv-grid.types';
 
 defineOptions({
@@ -41,6 +38,7 @@ defineOptions({
 });
 
 const props = withDefaults(defineProps<KvGridProps>(), {
+	items: () => [],
 	cols: 2,
 });
 

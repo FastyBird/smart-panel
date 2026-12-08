@@ -183,7 +183,7 @@ Element Plus directly. Props are the minimum the designs need.
 | `list-filter-bar` | `search`, `quickFilters`, `activeCount` · slots `filters` (drawer body), `bulk` · emits `reset` | per-module filter cards and bulk toolbars |
 | `state-view` | `kind: 'empty' \| 'loading' \| 'error' \| 'not-found'`, `icon`, `title`, `description` · slot `action` | `el-result` (about 50 uses), `empty-state`, `entity-not-found`, ad-hoc grey text |
 | `status-tag` | `status: 'ok' \| 'warn' \| 'danger' \| 'info' \| 'critical' \| 'primary'`, `label` · always a dot plus text | coloured text and raw `el-tag` types |
-| `kv-grid` | `items: {label, value, mono?, href?}[]`, `cols` (2–4) | `el-descriptions`, hand-made info grids |
+| `kv-grid` | `items: {label, value, mono?, href?}[]`, `cols` (2–4) · default slot takes `kv-grid-row` (`label`, `mono?`, value in its slot) for values that need markup: tags, links, test ids | `el-descriptions`, hand-made info grids |
 | `copy-field` | `value`, `mono = true`, `label` · copy button with tooltip and toast | URL, token and ID boxes in MCP, remote access, devices |
 | `secret-input` | `modelValue`, `savedHint` (for example "ends in …k3Fq") · Replace button reveals an empty input | masked inputs that echo secrets |
 | `form-footer` | `dirty`, `saving`, `canSave`, `showSaved?` · emits `save`, `discard`, `close` · 56 px sticky, 20 px side padding, sticky shadow · status on the left ("Unsaved changes" in warning text while dirty; "All changes saved" in muted text while clean when `showSaved`), then Close (clean) or Discard as a text button (dirty), Save primary rightmost | drawer footers in each module |

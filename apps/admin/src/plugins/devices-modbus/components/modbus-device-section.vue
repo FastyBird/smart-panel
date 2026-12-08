@@ -20,12 +20,8 @@
 			</div>
 		</template>
 
-		<el-descriptions
-			:column="1"
-			border
-			size="small"
-		>
-			<el-descriptions-item :label="t('devicesModbusPlugin.section.endpoint')">
+		<kv-grid>
+			<kv-grid-row :label="t('devicesModbusPlugin.section.endpoint')">
 				<template v-if="endpoint">
 					<span data-test-id="modbus-section-endpoint">{{ endpoint.name }} ({{ endpoint.host }}:{{ endpoint.port }}, {{ framingLabel }})</span>
 					<el-tag
@@ -47,11 +43,11 @@
 				>
 					{{ t('devicesModbusPlugin.section.manageEndpoints') }}
 				</el-link>
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesModbusPlugin.section.unitId')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesModbusPlugin.section.unitId')">
 				<span data-test-id="modbus-section-unit">{{ modbusDevice.unitId ?? '-' }}</span>
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesModbusPlugin.section.pollInterval')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesModbusPlugin.section.pollInterval')">
 				<span data-test-id="modbus-section-poll">
 					{{
 						modbusDevice.pollIntervalMs
@@ -59,8 +55,8 @@
 							: t('devicesModbusPlugin.section.pollDefault')
 					}}
 				</span>
-			</el-descriptions-item>
-			<el-descriptions-item :label="t('devicesModbusPlugin.section.template')">
+			</kv-grid-row>
+			<kv-grid-row :label="t('devicesModbusPlugin.section.template')">
 				<span data-test-id="modbus-section-template">
 					{{
 						modbusDevice.templateId
@@ -81,8 +77,8 @@
 						{{ t('devicesModbusPlugin.section.templateUpdated') }}
 					</el-tag>
 				</el-tooltip>
-			</el-descriptions-item>
-		</el-descriptions>
+			</kv-grid-row>
+		</kv-grid>
 
 		<div class="flex items-center justify-between mt-4 mb-2">
 			<strong>{{ t('devicesModbusPlugin.section.bindings.heading') }}</strong>
@@ -218,25 +214,14 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
-import {
-	ElAlert,
-	ElButton,
-	ElCard,
-	ElDescriptions,
-	ElDescriptionsItem,
-	ElLink,
-	ElTable,
-	ElTableColumn,
-	ElTag,
-	ElText,
-	ElTooltip,
-	vLoading,
-} from 'element-plus';
+import { ElAlert, ElButton, ElCard, ElLink, ElTable, ElTableColumn, ElTag, ElText, ElTooltip, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
 import { getErrorReason, injectStoresManager, useBackend, useLogger } from '../../../common';
+import KvGridRow from '../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../common/components/kv-grid.vue';
 import { useSession } from '../../../modules/auth/composables/useSession';
 import { channelsPropertiesStoreKey, channelsStoreKey } from '../../../modules/devices/store/keys';
 import type { DevicesModbusPluginGetDeviceBindingsOperation } from '../../../openapi.constants';
