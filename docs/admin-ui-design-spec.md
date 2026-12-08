@@ -241,7 +241,8 @@ desktop, so the title and the content share one left edge.
 
 The top bar (tablet and desktop) is 56 px high, padded `0 16px` with 8 px gaps: menu button, breadcrumbs, then the
 notification bell, language, the theme switch, and the account chip (28 px initials avatar plus the name) that opens
-the user menu. The sidebar's Notifications item shows the same unread count as the bell: a red count badge, or an
+the user menu. When space runs short, only the chip gives way: the name truncates at 240 px and hides below tablet
+landscape, leaving the initials. The sidebar's Notifications item shows the same unread count as the bell: a red count badge, or an
 8 px dot on the 64 px rail.
 
 ## 6. Screen sizes, touch and keyboard

@@ -50,9 +50,11 @@
 		min-width: 0;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
 
-		// Tablet portrait has no room for the name next to the breadcrumbs: initials only
-		@media (max-width: 1023px) {
+	// Tablet portrait has no room for the name next to the breadcrumbs: initials only
+	@media (max-width: 1023px) {
+		@include e(account-name) {
 			display: none;
 		}
 	}
