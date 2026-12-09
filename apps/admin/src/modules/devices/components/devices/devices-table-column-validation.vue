@@ -1,6 +1,6 @@
 <template>
 	<el-tag
-		v-if="isLoading"
+		v-if="isLoading && !props.issuesOnly"
 		size="small"
 		type="info"
 	>
@@ -10,14 +10,14 @@
 		/>
 	</el-tag>
 	<el-tag
-		v-else-if="isValid === true"
+		v-else-if="isValid === true && !props.issuesOnly"
 		size="small"
 		type="success"
 	>
 		{{ t('devicesModule.validation.status.valid') }}
 	</el-tag>
 	<el-popover
-		v-else-if="isValid === false"
+		v-else-if="isValid === false && !isLoading"
 		placement="bottom"
 		:width="400"
 		trigger="click"
@@ -74,7 +74,7 @@
 		</div>
 	</el-popover>
 	<el-tag
-		v-else
+		v-else-if="!props.issuesOnly"
 		size="small"
 		type="info"
 	>

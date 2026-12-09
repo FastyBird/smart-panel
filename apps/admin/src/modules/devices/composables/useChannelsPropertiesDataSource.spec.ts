@@ -154,6 +154,22 @@ describe('useChannelsPropertiesDataSource', () => {
 		expect(mockStore.fetch).toHaveBeenCalledTimes(1);
 	});
 
+	// The Value column used to sort the whole value object, so the rows kept their order
+	it('sorts by the value each row shows', () => {
+		mockProperties = [
+			{ id: 'a', name: 'A', channel: 'channel-1', draft: false, value: { value: 20, lastUpdated: null, trend: null } } as unknown as IChannelProperty,
+			{ id: 'b', name: 'B', channel: 'channel-1', draft: false, value: { value: 5, lastUpdated: null, trend: null } } as unknown as IChannelProperty,
+			{ id: 'c', name: 'C', channel: 'channel-1', draft: false, value: { value: 12, lastUpdated: null, trend: null } } as unknown as IChannelProperty,
+		];
+
+		const { properties, sortBy, sortDir } = useChannelsPropertiesDataSource({ channelId: 'channel-1' });
+
+		sortBy.value = 'value' as never;
+		sortDir.value = 'asc';
+
+		expect(properties.value.map((item) => item.id)).toEqual(['b', 'c', 'a']);
+	});
+
 	it('returns non-draft properties', () => {
 		const { properties } = useChannelsPropertiesDataSource({ channelId: 'channel-1' });
 
