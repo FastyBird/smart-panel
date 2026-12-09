@@ -20,6 +20,7 @@
 			class="grow-1 p-2 tp:px-4"
 		>
 			<display-edit-form
+				:key="shownDisplay.id"
 				v-model:remote-form-submit="remoteFormSubmit"
 				v-model:remote-form-result="remoteFormResult"
 				v-model:remote-form-reset="remoteFormReset"
@@ -92,10 +93,13 @@ const { display, isLoading, isRemoving, fetchDisplay } = useDisplay(displayId);
 
 // The display the form edits. While a removal started elsewhere is on its way the store has already dropped the
 // display, so the last one seen stays here and the form keeps its unsaved input; if the removal fails the store
-// puts the display back, and once it is confirmed the watcher below discards the form
+// puts the display back, and once it is confirmed the watcher below discards the form. It is used only under the
+// route of the display it was taken from
 const lastDisplay = ref<IDisplay | null>(display.value);
 
-const shownDisplay = computed<IDisplay | null>(() => display.value ?? (isRemoving.value ? lastDisplay.value : null));
+const shownDisplay = computed<IDisplay | null>(
+	() => display.value ?? (isRemoving.value && lastDisplay.value?.id === props.id ? lastDisplay.value : null)
+);
 
 // Cross-module data needed by display edit form
 const { fetchSpaces, firstLoadFinished: spacesLoaded } = useSpaces();
@@ -110,6 +114,19 @@ const remoteFormSubmit = ref<boolean>(false);
 const remoteFormResult = ref<FormResultType>(FormResult.NONE);
 const remoteFormReset = ref<boolean>(false);
 const remoteFormChanged = ref<boolean>(false);
+
+// The router keeps this view mounted when it moves to another display: nothing kept for the previous one carries
+// over - neither its retained record, its loaded flag (which would read the new one as deleted) nor its form state.
+// Declared before the display watcher, so that one already sees the new display's state
+watch(
+	(): string => props.id,
+	(): void => {
+		lastDisplay.value = display.value;
+		wasDisplayLoaded.value = display.value !== null;
+		remoteFormChanged.value = false;
+		remoteFormResult.value = FormResult.NONE;
+	}
+);
 
 const isDetailRoute = computed<boolean>(
 	(): boolean =>

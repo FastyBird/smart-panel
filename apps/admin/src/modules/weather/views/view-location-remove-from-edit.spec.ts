@@ -262,4 +262,37 @@ describe('ViewLocation removal with the edit form open', () => {
 		expect(warning).not.toHaveBeenCalled();
 		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION_EDIT);
 	});
+
+	it('does not show the previous location under the route of another one that is being removed', async () => {
+		const router = createRouter({
+			history: createMemoryHistory(),
+			routes: [
+				{
+					path: '/weather/locations',
+					name: RouteNames.WEATHER_LOCATIONS,
+					component: { render: () => h(RouterView) },
+					children: [{ path: ':id', name: RouteNames.WEATHER_LOCATION_EDIT, component: ViewLocationEdit, props: true }],
+				},
+			],
+		});
+
+		await router.push('/weather/locations/location-1');
+
+		const wrapper = mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'LocationEditForm' }).exists()).toBe(true);
+
+		// The router reuses the view for the other location, which a removal has already dropped from the store
+		removing.value = true;
+		location.value = null;
+
+		await router.push('/weather/locations/location-2');
+		await flushPromises();
+
+		expect(wrapper.findComponent(ViewLocationEdit).props('id')).toBe('location-2');
+		expect(wrapper.findComponent({ name: 'LocationEditForm' }).exists()).toBe(false);
+		expect(warning).not.toHaveBeenCalled();
+	});
 });

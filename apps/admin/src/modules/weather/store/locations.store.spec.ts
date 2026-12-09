@@ -675,6 +675,33 @@ describe('WeatherLocations Store', () => {
 			expect(store.semaphore.deleting).toEqual([]);
 		});
 
+		it('refuses to remove or edit a location while its creation is pending', async () => {
+			const post = deferred();
+
+			(backendClient.POST as Mock).mockReturnValueOnce(post.promise);
+			const creation = store.add({ id: mockLocation.id, draft: false, data: { type: mockLocation.type, name: mockLocation.name } });
+
+			await expect(store.remove({ id: mockLocation.id })).rejects.toThrow('Location is already being created.');
+			await expect(store.edit({ id: mockLocation.id, data: { type: mockLocation.type, name: 'Mine' } })).rejects.toThrow(
+				'Location is already being created.'
+			);
+			await expect(store.bulkRemove({ ids: [mockLocation.id] })).resolves.toEqual({
+				succeeded: [],
+				failed: [{ id: mockLocation.id, reason: 'Location is already being created.' }],
+			});
+			expect(backendClient.DELETE).not.toHaveBeenCalled();
+			expect(backendClient.PATCH).not.toHaveBeenCalled();
+			expect(backendClient.POST).toHaveBeenCalledTimes(1);
+
+			post.resolve({ data: { data: mockLocationRes }, error: undefined, response: { status: 201 } });
+			await creation;
+
+			// Settled: the lock is free again
+			(backendClient.DELETE as Mock).mockResolvedValueOnce({ response: { status: 204 } });
+
+			await expect(store.remove({ id: mockLocation.id })).resolves.toBe(true);
+		});
+
 		it('refuses to remove a location while its update is pending, and to update it while its removal is pending', async () => {
 			store.set({ id: mockLocation.id, data: mockLocation });
 

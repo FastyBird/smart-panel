@@ -228,4 +228,39 @@ describe('ViewDisplay removal with the edit form open', () => {
 		expect(warning).not.toHaveBeenCalled();
 		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS_EDIT);
 	});
+
+	it('does not show the previous display under the route of another one that is being removed', async () => {
+		const OTHER_ID = '00000000-0000-4000-8000-00000000d002';
+
+		const router = createRouter({
+			history: createMemoryHistory(),
+			routes: [
+				{
+					path: '/displays',
+					name: RouteNames.DISPLAYS,
+					component: { render: () => h(RouterView) },
+					children: [{ path: ':id', name: RouteNames.DISPLAYS_EDIT, component: ViewDisplayEdit, props: true }],
+				},
+			],
+		});
+
+		await router.push(`/displays/${ID}`);
+
+		const wrapper = mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'DisplayEditForm' }).exists()).toBe(true);
+
+		// The router reuses the view for the other display, which a removal has already dropped from the store
+		removingRef.value = true;
+		displayRef.value = null;
+
+		await router.push(`/displays/${OTHER_ID}`);
+		await flushPromises();
+
+		expect(wrapper.findComponent(ViewDisplayEdit).props('id')).toBe(OTHER_ID);
+		expect(wrapper.findComponent({ name: 'DisplayEditForm' }).exists()).toBe(false);
+		expect(warning).not.toHaveBeenCalled();
+	});
 });

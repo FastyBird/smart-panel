@@ -62,12 +62,24 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 	// since its request started, so a slow read neither undoes a local change or an event nor restores a deletion
 	const order = createRecordOrder<IDisplay['id']>();
 
-	// Held by one removal or update at a time, from its first request until the read after a failure has finished.
-	// An update and a removal of the same display never overlap either: each is refused while the other holds its
-	// lock, so a failed removal always puts back the record it took and a failed update rolls back its own change
-	const removeLocks = createRecordLocks<IDisplay['id']>();
+	// One mutation lock per display, held by its create, update, save or removal from the first request until the
+	// read after a failure has finished. Any other write of the display is refused meanwhile, so a failed removal
+	// always puts back the record it took and a failed update rolls back its own change
+	const locks = createRecordLocks<IDisplay['id'], 'create' | 'update' | 'save' | 'remove'>();
 
-	const updateLocks = createRecordLocks<IDisplay['id']>();
+	const busyReasons = {
+		create: 'Display is already being created.',
+		update: 'Display is already being updated.',
+		save: 'Display is already being saved.',
+		remove: 'Display is already being removed.',
+	} as const;
+
+	// Why a write of the display is refused now, or null when no other write holds its lock
+	const busy = (id: IDisplay['id']): string | null => {
+		const kind = locks.holder(id);
+
+		return kind === null ? null : busyReasons[kind];
+	};
 
 	const firstLoadFinished = (): boolean => firstLoad.value;
 
@@ -286,6 +298,12 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 		const id = parsedNewDisplay.data.id;
 
+		const busyReason = busy(id);
+
+		if (busyReason !== null) {
+			throw new DisplaysException(busyReason);
+		}
+
 		data.value[id] = parsedNewDisplay.data;
 
 		if (parsedNewDisplay.data.draft) {
@@ -293,6 +311,9 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 			return parsedNewDisplay.data;
 		}
+
+		// Held until the request settles, so the display cannot be edited or removed before it exists on the server
+		const token = locks.acquire(id, 'create') as symbol;
 
 		semaphore.value.creating.push(id);
 
@@ -336,6 +357,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		} finally {
 			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== id);
 			order.settle(id);
+			locks.release(id, token);
 		}
 	};
 
@@ -348,12 +370,10 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			throw new DisplaysValidationException('Failed to edit display.');
 		}
 
-		if (updateLocks.held(payload.id)) {
-			throw new DisplaysException('Display is already being updated.');
-		}
+		const busyReason = busy(payload.id);
 
-		if (removeLocks.held(payload.id)) {
-			throw new DisplaysException('Display is already being removed.');
+		if (busyReason !== null) {
+			throw new DisplaysException(busyReason);
 		}
 
 		if (!(payload.id in data.value)) {
@@ -381,7 +401,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			return parsedEditedDisplay.data;
 		}
 
-		const token = updateLocks.acquire(payload.id) as symbol;
+		const token = locks.acquire(payload.id, 'update') as symbol;
 
 		semaphore.value.updating.push(payload.id);
 
@@ -444,13 +464,15 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			}
 
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
-			updateLocks.release(payload.id, token);
+			locks.release(payload.id, token);
 		}
 	};
 
 	const save = async (payload: IDisplaysSaveActionPayload): Promise<IDisplay> => {
-		if (updateLocks.held(payload.id)) {
-			throw new DisplaysException('Display is already being saved.');
+		const busyReason = busy(payload.id);
+
+		if (busyReason !== null) {
+			throw new DisplaysException(busyReason);
 		}
 
 		if (!(payload.id in data.value)) {
@@ -465,7 +487,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			throw new DisplaysValidationException('Failed to save display.');
 		}
 
-		const token = updateLocks.acquire(payload.id) as symbol;
+		const token = locks.acquire(payload.id, 'save') as symbol;
 
 		semaphore.value.updating.push(payload.id);
 
@@ -504,17 +526,15 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		} finally {
 			order.settle(payload.id);
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
-			updateLocks.release(payload.id, token);
+			locks.release(payload.id, token);
 		}
 	};
 
 	const remove = async (payload: IDisplaysRemoveActionPayload): Promise<boolean> => {
-		if (removeLocks.held(payload.id)) {
-			throw new DisplaysException('Display is already being removed.');
-		}
+		const busyReason = busy(payload.id);
 
-		if (updateLocks.held(payload.id)) {
-			throw new DisplaysException('Display is already being updated.');
+		if (busyReason !== null) {
+			throw new DisplaysException(busyReason);
 		}
 
 		if (!Object.keys(data.value).includes(payload.id)) {
@@ -530,7 +550,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		}
 
 		// Held through the read after a failure too, so a second removal of this ID cannot start meanwhile
-		const token = removeLocks.acquire(payload.id) as symbol;
+		const token = locks.acquire(payload.id, 'remove') as symbol;
 
 		semaphore.value.deleting.push(payload.id);
 
@@ -602,7 +622,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			}
 
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
-			removeLocks.release(payload.id, token);
+			locks.release(payload.id, token);
 		}
 	};
 
@@ -620,19 +640,15 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		// report them as unknown.
 		const drafts: string[] = [];
 		const persisted: string[] = [];
-		// A display already being removed or updated is left to that operation, which owns its lock, and reported as
-		// not removed: that removal may still fail, and an update must finish before the display can go
-		const busy: IDisplaysBulkResult['failed'] = [];
+		// A display already being created, updated or removed is left to that operation, which owns its lock, and
+		// reported as not removed: that removal may still fail, and any other write must finish before it can go
+		const refused: IDisplaysBulkResult['failed'] = [];
 
 		for (const id of payload.ids) {
-			if (removeLocks.held(id)) {
-				busy.push({ id, reason: 'Display is already being removed.' });
+			const busyReason = busy(id);
 
-				continue;
-			}
-
-			if (updateLocks.held(id)) {
-				busy.push({ id, reason: 'Display is already being updated.' });
+			if (busyReason !== null) {
+				refused.push({ id, reason: busyReason });
 
 				continue;
 			}
@@ -651,10 +667,10 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		}
 
 		if (persisted.length === 0) {
-			return { succeeded: drafts, failed: busy };
+			return { succeeded: drafts, failed: refused };
 		}
 
-		const tokens = new Map(persisted.map((id) => [id, removeLocks.acquire(id) as symbol]));
+		const tokens = new Map(persisted.map((id) => [id, locks.acquire(id, 'remove') as symbol]));
 
 		semaphore.value.deleting.push(...persisted);
 
@@ -677,13 +693,13 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				unset({ id });
 			}
 
-			return { succeeded: [...drafts, ...result.succeeded], failed: [...busy, ...result.failed] };
+			return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
 		} catch (e) {
 			throw new DisplaysApiException('Failed to remove displays.', null, e as Error);
 		} finally {
 			for (const [id, token] of tokens) {
 				order.settle(id);
-				removeLocks.release(id, token);
+				locks.release(id, token);
 			}
 
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => !persisted.includes(item));

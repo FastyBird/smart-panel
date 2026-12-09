@@ -981,5 +981,69 @@ describe('Scenes store', () => {
 		expect(scenesStore.findById(SCENE_ID)).toBeNull();
 		expect(scenesStore.semaphore.deleting).toEqual([]);
 	});
-});
 
+	it('refuses a second edit of a scene, its removal and a bulk update while its first edit is pending', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const first = scenesStore.edit({ id: SCENE_ID, data: { name: 'Evening' } } as never);
+
+		await expect(scenesStore.edit({ id: SCENE_ID, data: { name: 'Night' } } as never)).rejects.toThrow('Scene is already being updated.');
+		await expect(scenesStore.remove({ id: SCENE_ID })).rejects.toThrow('Scene is already being updated.');
+		await expect(scenesStore.bulkSetEnabled({ ids: [SCENE_ID], enabled: false })).resolves.toEqual({
+			succeeded: [],
+			failed: [{ id: SCENE_ID, reason: 'Scene is already being updated.' }],
+		});
+		expect(mockBackendClient.PATCH).toHaveBeenCalledTimes(1);
+		expect(mockBackendClient.DELETE).not.toHaveBeenCalled();
+		expect(mockBackendClient.POST).not.toHaveBeenCalled();
+
+		// The edit fails: it rolls back to the server version, never to another edit's unsaved change
+		patch.resolve({ data: undefined, error: { message: 'Rejected' } });
+
+		await expect(first).rejects.toThrow('Failed to update scene.');
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Morning');
+	});
+
+	it('refuses to remove an action while its edit is pending, and to edit or save it while its removal is pending', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = actionsStore.edit({ id: KEPT_ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', enabled: false } });
+
+		await expect(actionsStore.remove({ id: KEPT_ACTION_ID, sceneId: SCENE_ID })).rejects.toThrow('Action is already being updated.');
+		expect(mockBackendClient.DELETE).not.toHaveBeenCalled();
+
+		patch.resolve({ data: { data: { ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), enabled: false } }, response: { status: 200 } });
+		await edit;
+
+		const del = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+		const removal = actionsStore.remove({ id: KEPT_ACTION_ID, sceneId: SCENE_ID });
+
+		await expect(actionsStore.edit({ id: KEPT_ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', order: 3 } })).rejects.toThrow(
+			'Action is already being removed.'
+		);
+		await expect(actionsStore.save({ id: KEPT_ACTION_ID, sceneId: SCENE_ID } as never)).rejects.toThrow('Action is already being removed.');
+		expect(mockBackendClient.PATCH).toHaveBeenCalledTimes(1);
+		expect(mockBackendClient.POST).not.toHaveBeenCalled();
+
+		// The DELETE fails and its read back fails too: the record it took, the saved edit, comes back
+		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		del.resolve({ error: { message: 'Rejected' }, response: { status: 422 } });
+
+		await expect(removal).rejects.toThrow('Rejected');
+		expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(false);
+	});
+});

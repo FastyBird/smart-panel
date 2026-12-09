@@ -17,6 +17,7 @@
 				<component
 					:is="locationEditFormComponent"
 					v-if="hasPluginForm"
+					:key="shownLocation.id"
 					v-model:remote-form-submit="remoteFormSubmit"
 					v-model:remote-form-result="remoteFormResult"
 					v-model:remote-form-reset="remoteFormReset"
@@ -110,10 +111,13 @@ const wasLocationLoaded = ref<boolean>(false);
 
 // The location the form edits. While a removal started elsewhere is on its way the store has already dropped the
 // location, so the last one seen stays here and the form keeps its unsaved input; if the removal fails the store
-// puts the location back, and once it is confirmed the watcher below discards the form
+// puts the location back, and once it is confirmed the watcher below discards the form. It is used only under the
+// route of the location it was taken from
 const lastLocation = ref<IWeatherLocation | null>(location.value);
 
-const shownLocation = computed<IWeatherLocation | null>(() => location.value ?? (isRemoving.value ? lastLocation.value : null));
+const shownLocation = computed<IWeatherLocation | null>(
+	() => location.value ?? (isRemoving.value && lastLocation.value?.id === props.id ? lastLocation.value : null)
+);
 
 const { getElement } = useWeatherLocationsPlugins();
 
@@ -129,6 +133,19 @@ const remoteFormSubmit = ref<boolean>(false);
 const remoteFormResult = ref<FormResultType>(FormResult.NONE);
 const remoteFormReset = ref<boolean>(false);
 const remoteFormChanged = ref<boolean>(false);
+
+// The router keeps this view mounted when it moves to another location: nothing kept for the previous one carries
+// over - neither its retained record, its loaded flag (which would read the new one as deleted) nor its form state.
+// Declared before the location watcher, so that one already sees the new location's state
+watch(
+	(): string => props.id,
+	(): void => {
+		lastLocation.value = location.value;
+		wasLocationLoaded.value = location.value !== null;
+		remoteFormChanged.value = false;
+		remoteFormResult.value = FormResult.NONE;
+	}
+);
 
 const breadcrumbs = computed<{ label: string; route: RouteLocationResolvedGeneric }[]>(
 	(): { label: string; route: RouteLocationResolvedGeneric }[] => {

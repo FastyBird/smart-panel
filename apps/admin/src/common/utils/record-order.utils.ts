@@ -150,32 +150,38 @@ export const createRecordOrder = <Id extends string = string>(): IRecordOrder<Id
 /**
  * Exclusive per-record locks owned by the operation that took them: releasing with another operation's token
  * does nothing, so one operation's cleanup never frees a lock it does not hold.
+ *
+ * A store keeps one lock per record for every write request on it - create, update, save and remove alike - so no
+ * two of them ever overlap on a record and each one's rollback restores what it took. The operation names itself
+ * with `kind` when it takes the lock, so a refused one can say what the record is busy with.
  */
-export interface IRecordLocks<Id extends string = string> {
-	/** Takes the lock, or returns null when another operation holds it */
-	acquire: (id: Id) => symbol | null;
+export interface IRecordLocks<Id extends string = string, Kind extends string = string> {
+	/** Takes the lock for an operation of `kind`, or returns null when another operation holds it */
+	acquire: (id: Id, kind?: Kind) => symbol | null;
 	/** Frees the lock if `token` owns it; returns whether it did */
 	release: (id: Id, token: symbol) => boolean;
 	held: (id: Id) => boolean;
+	/** The kind of operation holding the lock, or null when it is free or its holder named no kind */
+	holder: (id: Id) => Kind | null;
 }
 
-export const createRecordLocks = <Id extends string = string>(): IRecordLocks<Id> => {
-	const owners = new Map<Id, symbol>();
+export const createRecordLocks = <Id extends string = string, Kind extends string = string>(): IRecordLocks<Id, Kind> => {
+	const owners = new Map<Id, { token: symbol; kind: Kind | null }>();
 
 	return {
-		acquire: (id: Id): symbol | null => {
+		acquire: (id: Id, kind?: Kind): symbol | null => {
 			if (owners.has(id)) {
 				return null;
 			}
 
 			const token = Symbol(id);
 
-			owners.set(id, token);
+			owners.set(id, { token, kind: kind ?? null });
 
 			return token;
 		},
 		release: (id: Id, token: symbol): boolean => {
-			if (owners.get(id) !== token) {
+			if (owners.get(id)?.token !== token) {
 				return false;
 			}
 
@@ -184,5 +190,6 @@ export const createRecordLocks = <Id extends string = string>(): IRecordLocks<Id
 			return true;
 		},
 		held: (id: Id): boolean => owners.has(id),
+		holder: (id: Id): Kind | null => owners.get(id)?.kind ?? null,
 	};
 };

@@ -361,6 +361,55 @@ describe('Displays store remove', () => {
 		expect(store.semaphore.updating).toEqual([]);
 	});
 
+	it('refuses to save a display while a bulk removal of it is pending', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const bulk = deferred();
+
+		mockBackendClient.POST.mockReturnValueOnce(bulk.promise);
+		const removal = store.bulkRemove({ ids: [ID] });
+
+		// The bulk removal keeps the display in the store until it settles, but holds its lock
+		expect(store.findById(ID)).not.toBeNull();
+
+		await expect(store.save({ id: ID })).rejects.toThrow('Display is already being removed.');
+		expect(mockBackendClient.POST).toHaveBeenCalledTimes(1);
+
+		bulk.resolve({ data: { data: { succeeded: [ID], failed: [] } }, error: undefined, response: { status: 200 } });
+
+		await expect(removal).resolves.toEqual({ succeeded: [ID], failed: [] });
+		expect(store.findById(ID)).toBeNull();
+	});
+
+	it('refuses to edit or remove a display while its creation is pending', async () => {
+		const store = useDisplays();
+
+		const post = deferred();
+
+		mockBackendClient.POST.mockReturnValueOnce(post.promise);
+		const creation = store.add({ id: ID, draft: false, data: { macAddress: 'aa:bb:cc:dd:ee:ff', name: 'Kitchen', version: '1.0.0' } } as never);
+
+		await expect(store.remove({ id: ID })).rejects.toThrow('Display is already being created.');
+		await expect(store.edit({ id: ID, data: { name: 'Mine' } } as never)).rejects.toThrow('Display is already being created.');
+		await expect(store.bulkRemove({ ids: [ID] })).resolves.toEqual({
+			succeeded: [],
+			failed: [{ id: ID, reason: 'Display is already being created.' }],
+		});
+		expect(mockBackendClient.DELETE).not.toHaveBeenCalled();
+		expect(mockBackendClient.PATCH).not.toHaveBeenCalled();
+		expect(mockBackendClient.POST).toHaveBeenCalledTimes(1);
+
+		post.resolve({ data: { data: { display: displayData('Kitchen') } }, error: undefined, response: { status: 201 } });
+		await creation;
+
+		// Settled: the lock is free again
+		mockBackendClient.DELETE.mockResolvedValueOnce({ response: { status: 204 } });
+
+		await expect(store.remove({ id: ID })).resolves.toBe(true);
+	});
+
 	it('refuses to remove a display while its update is pending, and to update it while its removal is pending', async () => {
 		const store = useDisplays();
 

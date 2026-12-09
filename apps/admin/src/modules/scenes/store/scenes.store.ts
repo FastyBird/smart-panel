@@ -110,8 +110,24 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// write, an event, a deletion, nor a newer read. A scene's actions are ordered by the actions store
 	const order = createRecordOrder<IScene['id']>();
 
-	// Held by one removal at a time; a bulk removal leaves out scenes already being removed
-	const removeLocks = createRecordLocks<IScene['id']>();
+	// One mutation lock per scene, held by its create, update, save or removal until the request settles. Any other
+	// write of the scene is refused meanwhile, so a failed edit always rolls back to the version it replaced, never to
+	// another pending edit's unsaved change, and bulk operations leave busy scenes out
+	const locks = createRecordLocks<IScene['id'], 'create' | 'update' | 'save' | 'remove'>();
+
+	const busyReasons = {
+		create: 'Scene is already being created.',
+		update: 'Scene is already being updated.',
+		save: 'Scene is already being saved.',
+		remove: 'Scene is already being removed.',
+	} as const;
+
+	// Why a write of the scene is refused now, or null when no other write holds its lock
+	const busy = (id: IScene['id']): string | null => {
+		const kind = locks.holder(id);
+
+		return kind === null ? null : busyReasons[kind];
+	};
 
 	const findById = (id: IScene['id']): IScene | null => data.value.get(id) ?? null;
 
@@ -348,6 +364,12 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 		const { id, draft, data: sceneData } = parsedPayload.data;
 
+		const busyReason = busy(id);
+
+		if (busyReason !== null) {
+			throw new ScenesException(busyReason);
+		}
+
 		let scene = set({
 			id,
 			data: {
@@ -367,6 +389,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		if (draft) {
 			return scene;
 		}
+
+		// Held until the request settles, so the scene cannot be edited or removed before it exists on the server
+		const token = locks.acquire(id, 'create') as symbol;
 
 		semaphore.value.creating.push(id);
 
@@ -411,6 +436,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		} finally {
 			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== id);
 			order.settle(id);
+			locks.release(id, token);
 		}
 	};
 
@@ -424,6 +450,12 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		}
 
 		const { id, data: sceneData } = parsedPayload.data;
+
+		const busyReason = busy(id);
+
+		if (busyReason !== null) {
+			throw new ScenesException(busyReason);
+		}
 
 		const existingRecord = data.value.get(id);
 
@@ -442,6 +474,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		if (existingRecord.draft) {
 			return scene;
 		}
+
+		const token = locks.acquire(id, 'update') as symbol;
 
 		semaphore.value.updating.push(id);
 
@@ -485,6 +519,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		} finally {
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== id);
 			order.settle(id);
+			locks.release(id, token);
 		}
 	};
 
@@ -498,6 +533,14 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		if (!existingRecord.draft) {
 			throw new ScenesApiException('Scene is not a draft.');
 		}
+
+		const busyReason = busy(payload.id);
+
+		if (busyReason !== null) {
+			throw new ScenesException(busyReason);
+		}
+
+		const token = locks.acquire(payload.id, 'save') as symbol;
 
 		semaphore.value.creating.push(payload.id);
 
@@ -535,10 +578,17 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		} finally {
 			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== payload.id);
 			order.settle(payload.id);
+			locks.release(payload.id, token);
 		}
 	};
 
 	const remove = async (payload: IScenesRemoveActionPayload): Promise<void> => {
+		const busyReason = busy(payload.id);
+
+		if (busyReason !== null) {
+			throw new ScenesException(busyReason);
+		}
+
 		const existingRecord = data.value.get(payload.id);
 
 		if (!existingRecord) {
@@ -550,11 +600,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			return;
 		}
 
-		const token = removeLocks.acquire(payload.id);
-
-		if (token === null) {
-			throw new ScenesException('Scene is already being removed.');
-		}
+		const token = locks.acquire(payload.id, 'remove') as symbol;
 
 		semaphore.value.deleting.push(payload.id);
 
@@ -576,7 +622,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		} finally {
 			order.settle(payload.id);
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
-			removeLocks.release(payload.id, token);
+			locks.release(payload.id, token);
 		}
 	};
 
@@ -595,13 +641,15 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		// report them as unknown.
 		const drafts: string[] = [];
 		const persisted: string[] = [];
-		// A scene already being removed is left to that removal, which owns its lock, and reported as not removed:
-		// that removal may still fail and leave the scene in place
-		const busy: IScenesBulkResult['failed'] = [];
+		// A scene already being created, updated or removed is left to that operation, which owns its lock, and
+		// reported as not removed: that removal may still fail, and any other write must finish before it can go
+		const refused: IScenesBulkResult['failed'] = [];
 
 		for (const id of payload.ids) {
-			if (removeLocks.held(id)) {
-				busy.push({ id, reason: 'Scene is already being removed.' });
+			const busyReason = busy(id);
+
+			if (busyReason !== null) {
+				refused.push({ id, reason: busyReason });
 
 				continue;
 			}
@@ -620,10 +668,10 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		}
 
 		if (persisted.length === 0) {
-			return { succeeded: drafts, failed: busy };
+			return { succeeded: drafts, failed: refused };
 		}
 
-		const tokens = new Map(persisted.map((id) => [id, removeLocks.acquire(id) as symbol]));
+		const tokens = new Map(persisted.map((id) => [id, locks.acquire(id, 'remove') as symbol]));
 
 		semaphore.value.deleting.push(...persisted);
 
@@ -647,13 +695,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				unset({ id });
 			}
 
-			return { succeeded: [...drafts, ...result.succeeded], failed: [...busy, ...result.failed] };
+			return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
 		} catch (e) {
 			throw new ScenesApiException('Failed to remove scenes.', null, e as Error);
 		} finally {
 			for (const [id, token] of tokens) {
 				order.settle(id);
-				removeLocks.release(id, token);
+				locks.release(id, token);
 			}
 
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => !persisted.includes(item));
@@ -665,15 +713,33 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	 * `bulkRemove`.
 	 */
 	const bulkSetEnabled = async (payload: IScenesBulkSetEnabledActionPayload): Promise<IScenesBulkResult> => {
-		const persisted = payload.ids.filter((id) => {
+		const persisted: string[] = [];
+		// A scene another write holds is left to it and reported as not updated
+		const refused: IScenesBulkResult['failed'] = [];
+
+		for (const id of payload.ids) {
 			const record = data.value.get(id);
 
-			return record !== undefined && !record.draft;
-		});
+			if (record === undefined || record.draft) {
+				continue;
+			}
+
+			const busyReason = busy(id);
+
+			if (busyReason !== null) {
+				refused.push({ id, reason: busyReason });
+
+				continue;
+			}
+
+			persisted.push(id);
+		}
 
 		if (persisted.length === 0) {
-			return { succeeded: [], failed: [] };
+			return { succeeded: [], failed: refused };
 		}
+
+		const tokens = new Map(persisted.map((id) => [id, locks.acquire(id, 'update') as symbol]));
 
 		semaphore.value.updating.push(...persisted);
 
@@ -704,12 +770,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				}
 			}
 
-			return result;
+			return { succeeded: result.succeeded, failed: [...refused, ...result.failed] };
 		} catch (e) {
 			throw new ScenesApiException('Failed to update scenes.', null, e as Error);
 		} finally {
-			for (const id of persisted) {
+			for (const [id, token] of tokens) {
 				order.settle(id);
+				locks.release(id, token);
 			}
 
 			semaphore.value.updating = semaphore.value.updating.filter((item) => !persisted.includes(item));

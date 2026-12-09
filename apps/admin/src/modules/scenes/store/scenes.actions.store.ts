@@ -110,11 +110,25 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 		const changedSince = (id: ISceneAction['id'], mark: number): boolean => order.newer(id, mark);
 
-		// An edit or removal keeps its lock until it has read the server version back after a failure, so a second
-		// edit or removal of the action is refused until then. Each lock is owned by the operation that took it
-		const editLocks = createRecordLocks<ISceneAction['id']>();
+		// One mutation lock per action, held by its create, update, save or removal until it has read the server
+		// version back after a failure. Any other write of the action is refused meanwhile, so a failed removal always
+		// puts back the record it took and a failed edit rolls back its own change. Each lock is owned by the
+		// operation that took it
+		const locks = createRecordLocks<ISceneAction['id'], 'create' | 'update' | 'save' | 'remove'>();
 
-		const removeLocks = createRecordLocks<ISceneAction['id']>();
+		const busyReasons = {
+			create: 'Action is already being created.',
+			update: 'Action is already being updated.',
+			save: 'Action is already being saved.',
+			remove: 'Action is already being removed.',
+		} as const;
+
+		// Why a write of the action is refused now, or null when no other write holds its lock
+		const busy = (id: ISceneAction['id']): string | null => {
+			const kind = locks.holder(id);
+
+			return kind === null ? null : busyReasons[kind];
+		};
 
 		// Applies several scene snapshots taken by one read in a single pass: the cached actions are grouped by scene
 		// once, so a scenes list does not walk the whole cache for each of its scenes
@@ -389,6 +403,12 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 			const id = parsedNewItem.data.id;
 
+			const busyReason = busy(id);
+
+			if (busyReason !== null) {
+				throw new ScenesException(busyReason);
+			}
+
 			data.value[id] = parsedNewItem.data;
 
 			if (parsedNewItem.data.draft) {
@@ -396,6 +416,9 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 				return parsedNewItem.data;
 			}
+
+			// Held until the request settles, so the action cannot be edited or removed before it exists on the server
+			const token = locks.acquire(id, 'create') as symbol;
 
 			semaphore.value.creating.push(id);
 
@@ -458,12 +481,15 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			} finally {
 				semaphore.value.creating = semaphore.value.creating.filter((item) => item !== id);
 				order.settle(id);
+				locks.release(id, token);
 			}
 		};
 
 		const edit = async (payload: IScenesActionsEditActionPayload): Promise<ISceneAction> => {
-			if (editLocks.held(payload.id)) {
-				throw new ScenesException('Action is already being updated.');
+			const busyReason = busy(payload.id);
+
+			if (busyReason !== null) {
+				throw new ScenesException(busyReason);
 			}
 
 			if (!(payload.id in data.value)) {
@@ -499,7 +525,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				return parsedEditedItem.data;
 			}
 
-			const token = editLocks.acquire(payload.id) as symbol;
+			const token = locks.acquire(payload.id, 'update') as symbol;
 
 			semaphore.value.updating.push(payload.id);
 
@@ -570,13 +596,15 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				}
 
 				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
-				editLocks.release(payload.id, token);
+				locks.release(payload.id, token);
 			}
 		};
 
 		const save = async (payload: IScenesActionsSaveActionPayload): Promise<ISceneAction> => {
-			if (editLocks.held(payload.id)) {
-				throw new ScenesException('Action is already being saved.');
+			const busyReason = busy(payload.id);
+
+			if (busyReason !== null) {
+				throw new ScenesException(busyReason);
 			}
 
 			if (!(payload.id in data.value)) {
@@ -591,7 +619,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				throw new ScenesValidationException('Failed to save scene action.');
 			}
 
-			const token = editLocks.acquire(payload.id) as symbol;
+			const token = locks.acquire(payload.id, 'save') as symbol;
 
 			semaphore.value.updating.push(payload.id);
 
@@ -637,13 +665,15 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			} finally {
 				order.settle(payload.id);
 				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
-				editLocks.release(payload.id, token);
+				locks.release(payload.id, token);
 			}
 		};
 
 		const remove = async (payload: IScenesActionsRemoveActionPayload): Promise<boolean> => {
-			if (removeLocks.held(payload.id)) {
-				throw new ScenesException('Action is already being removed.');
+			const busyReason = busy(payload.id);
+
+			if (busyReason !== null) {
+				throw new ScenesException(busyReason);
 			}
 
 			if (!Object.keys(data.value).includes(payload.id)) {
@@ -659,7 +689,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			}
 
 			// Held through the read after a failure too, so a second removal cannot report success meanwhile
-			const token = removeLocks.acquire(payload.id) as symbol;
+			const token = locks.acquire(payload.id, 'remove') as symbol;
 
 			semaphore.value.deleting.push(payload.id);
 
@@ -738,7 +768,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				}
 
 				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
-				removeLocks.release(payload.id, token);
+				locks.release(payload.id, token);
 			}
 		};
 

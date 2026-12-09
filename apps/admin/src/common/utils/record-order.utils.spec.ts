@@ -130,4 +130,19 @@ describe('createRecordLocks', () => {
 		expect(locks.release('a', token as symbol)).toBe(true);
 		expect(locks.held('a')).toBe(false);
 	});
+
+	it('tells which kind of operation holds the lock', () => {
+		const locks = createRecordLocks<string, 'create' | 'remove'>();
+
+		expect(locks.holder('a')).toBeNull();
+
+		const token = locks.acquire('a', 'create') as symbol;
+
+		expect(locks.acquire('a', 'remove')).toBeNull();
+		expect(locks.holder('a')).toBe('create');
+
+		locks.release('a', token);
+
+		expect(locks.holder('a')).toBeNull();
+	});
 });
