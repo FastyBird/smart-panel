@@ -1188,14 +1188,12 @@ class _VirtualThermostatDeviceDetailState
     var maximum = own.$2;
     double? secondStep;
     double? secondMinimum;
-    double? secondMaximum;
     if (two) {
       final other = bounds('cooling');
       if (other.$1 < minimum) minimum = other.$1;
       if (other.$2 > maximum) maximum = other.$2;
       secondStep = other.$3;
       secondMinimum = other.$1;
-      secondMaximum = other.$2;
     }
 
     final target = branch == 'heating' ? heat : cool;
@@ -1212,30 +1210,58 @@ class _VirtualThermostatDeviceDetailState
     final fahrenheit = unit == TemperatureUnit.fahrenheit;
     double shown(double celsius) =>
         UnitConverter.convertTemperature(celsius, unit);
-    double low(double celsius) =>
-        fahrenheit ? shown(celsius - 1e-9).ceilToDouble() : celsius;
-    double high(double celsius) =>
-        fahrenheit ? shown(celsius + 1e-9).floorToDouble() : celsius;
-    double onDial(double celsius, double from, double to) => fahrenheit
-        ? shown(celsius).roundToDouble().clamp(low(from), high(to)).toDouble()
-        : celsius;
-    double edited(double shownValue, (double, double, double) range) {
+    // A range's whole degrees: none inside a narrow one (20.1–20.2 °C), so
+    // it shows its exact ends and the dial stays still.
+    ({double from, double to, bool whole}) span(double from, double to) {
+      if (!fahrenheit) return (from: from, to: to, whole: true);
+      final low = shown(from - 1e-9).ceilToDouble();
+      final high = shown(to + 1e-9).floorToDouble();
+
+      return low <= high
+          ? (from: low, to: high, whole: true)
+          : (from: shown(from), to: shown(to), whole: false);
+    }
+
+    double onDial(double celsius, ({double from, double to, bool whole}) on) {
+      if (!fahrenheit) return celsius;
+      final degrees = on.whole
+          ? shown(celsius).roundToDouble()
+          : shown(celsius);
+
+      return degrees.clamp(on.from, on.to).toDouble();
+    }
+
+    // The edit back in Celsius on [range]'s grid. A degree that lands on the
+    // value it left (a 1 °C grid is 1.8 °F) moves one grid step its way, so
+    // a step is never lost.
+    double edited(
+      double shownValue,
+      (double, double, double) range, {
+      required double was,
+      required double wasShown,
+    }) {
       if (!fahrenheit) return shownValue;
       final celsius = UnitConverter.temperatureToCelsius(
         shownValue.roundToDouble(),
         unit,
       );
       final (from, to, step) = range;
-      final snapped = from + ((celsius - from) / step).roundToDouble() * step;
+      var snapped = from + ((celsius - from) / step).roundToDouble() * step;
+      if ((snapped - was).abs() < 1e-9 && shownValue != wasShown) {
+        snapped += shownValue > wasShown ? step : -step;
+      }
 
       return snapped.clamp(from, to).toDouble();
     }
 
     final cooling = two ? bounds('cooling') : null;
-    final dialValue = onDial(value.toDouble(), minimum, maximum);
+    final arc = span(minimum, maximum);
+    final ownSpan = span(own.$1, own.$2);
+    final secondSpan = cooling == null ? null : span(cooling.$1, cooling.$2);
+    final dialValue = onDial(value.toDouble(), two ? ownSpan : arc);
     final dialSecond = second == null
         ? null
-        : onDial(second, minimum, maximum).clamp(dialValue, high(maximum));
+        : onDial(second, secondSpan!).clamp(dialValue, arc.to).toDouble();
 
     final off = mode == 'off';
     final activity = view.activity;
@@ -1272,18 +1298,18 @@ class _VirtualThermostatDeviceDetailState
         value: dialValue,
         secondValue: dialSecond,
         currentValue: view.ambient == null ? null : shown(view.ambient!),
-        minValue: low(minimum),
-        maxValue: high(maximum),
+        minValue: arc.from,
+        maxValue: arc.to,
         step: fahrenheit ? 1 : own.$3,
         secondStep: fahrenheit && two ? 1 : secondStep,
         // One arc over two ranges: each thumb keeps to its own grid (whole
         // degrees in Fahrenheit).
         stepOrigin: two && !fahrenheit ? own.$1 : null,
         secondStepOrigin: two && !fahrenheit ? secondMinimum : null,
-        thumbMinValue: two ? low(own.$1) : null,
-        thumbMaxValue: two ? high(own.$2) : null,
-        secondMinValue: secondMinimum == null ? null : low(secondMinimum),
-        secondMaxValue: secondMaximum == null ? null : high(secondMaximum),
+        thumbMinValue: two ? ownSpan.from : null,
+        thumbMaxValue: two ? ownSpan.to : null,
+        secondMinValue: secondSpan?.from,
+        secondMaxValue: secondSpan?.to,
         size: size,
         accentType: accent,
         isActive: !off,
@@ -1294,7 +1320,9 @@ class _VirtualThermostatDeviceDetailState
             target != null &&
             _keep == null &&
             writable &&
-            high(maximum) > low(minimum),
+            arc.to > arc.from &&
+            ownSpan.whole &&
+            (secondSpan?.whole ?? true),
         modeLabel: off ? l.thermostat_mode_off : view.doing(l),
         displayFormat: DialDisplayFormat.temperature,
         temperatureUnitSymbol: UnitConverter.temperatureSymbol(unit),
@@ -1302,9 +1330,15 @@ class _VirtualThermostatDeviceDetailState
             ? ControlState.pending
             : ControlState.idle,
         sizeClass: sizeClass,
-        onChanged: (v) => _edit(branch, edited(v, own)),
+        onChanged: (v) => _edit(
+          branch,
+          edited(v, own, was: value.toDouble(), wasShown: dialValue),
+        ),
         onSecondChanged: two
-            ? (v) => _edit('cooling', edited(v, cooling!))
+            ? (v) => _edit(
+                'cooling',
+                edited(v, cooling!, was: second!, wasShown: dialSecond!),
+              )
             : null,
       ),
     );

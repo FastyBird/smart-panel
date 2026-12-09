@@ -824,7 +824,10 @@ void main() {
 
     /// Thermostat [id] with its manual setpoint on a 10–28 °C property, and
     /// its cooling one on 15.5–30 °C in whole degrees.
-    ThermostatDeviceView thermostat(String id) => ThermostatDeviceView(
+    ThermostatDeviceView thermostat(
+      String id, {
+      List<num> heating = const [10, 28],
+    }) => ThermostatDeviceView(
       id: id,
       type: 'virtual',
       name: 'Room',
@@ -845,7 +848,7 @@ void main() {
               type: 'virtual',
               channel: 'settings',
               permission: const [DevicesModulePermissionType.rw],
-              format: NumberListFormatType([10, 28]),
+              format: NumberListFormatType(heating),
             ),
             TemperatureChannelPropertyView(
               id: 'virtual-cool',
@@ -863,14 +866,18 @@ void main() {
     /// The thermostat the screen shows; a new value is a new device object.
     late ValueNotifier<ThermostatDeviceView> shown;
 
-    Future<void> mount(WidgetTester tester, {bool square = false}) async {
+    Future<void> mount(
+      WidgetTester tester, {
+      bool square = false,
+      List<num> heating = const [10, 28],
+    }) async {
       if (square) {
         await squareScreen(tester);
       } else {
         await tester.binding.setSurfaceSize(const Size(1280, 800));
         addTearDown(() => tester.binding.setSurfaceSize(null));
       }
-      shown = ValueNotifier(thermostat('a'));
+      shown = ValueNotifier(thermostat('a', heating: heating));
       addTearDown(shown.dispose);
       await tester.pumpWidget(
         thermostatApp(
@@ -1219,6 +1226,57 @@ void main() {
       ];
       expect(cooling.last, 25.5);
       handle.dispose();
+    });
+
+    void fahrenheitDisplay() {
+      locator
+        ..registerSingleton<DisplayRepository>(FahrenheitDisplay())
+        ..registerSingleton<ConfigModuleService>(NoConfig());
+      addTearDown(() async {
+        await locator.unregister<DisplayRepository>();
+        await locator.unregister<ConfigModuleService>();
+      });
+    }
+
+    testWidgets('a Fahrenheit degree that lands back on a 1 °C grid moves one '
+        'step', (tester) async {
+      fahrenheitDisplay();
+      server
+        ..state['configuration'] = null
+        ..requestedMode = 'auto'
+        ..coolingSetpoint = 25.5;
+      final handle = tester.ensureSemantics();
+      await mount(tester);
+      expect(dial(tester).secondValue, 78);
+      tester.semantics.performAction(
+        find.semantics.byLabel('Cooling setpoint'),
+        SemanticsAction.decrease,
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      // 77 °F is 25 °C, which cooling's grid from 15.5 rounds back to 25.5:
+      // the step goes on to 24.5.
+      final cooling = [
+        for (final batch in commands)
+          for (final item in batch)
+            if (item.propertyId == 'virtual-cool') item.value,
+      ];
+      expect(cooling.last, 24.5);
+      handle.dispose();
+    });
+
+    testWidgets('a range with no whole Fahrenheit degree shows a still dial', (
+      tester,
+    ) async {
+      fahrenheitDisplay();
+      server.state = configured(userOff: false, override: false);
+      // 20.1–20.2 °C is 68.18–68.36 °F.
+      await mount(tester, heating: const [20.1, 20.2]);
+      expect(tester.takeException(), isNull);
+      expect(dial(tester).enabled, isFalse);
+      expect(dial(tester).minValue, closeTo(68.18, 0.01));
+      expect(dial(tester).maxValue, closeTo(68.36, 0.01));
+      expect(dial(tester).value, closeTo(68.36, 0.01));
     });
 
     testWidgets('in Auto each thumb keeps to its own range\'s grid', (
