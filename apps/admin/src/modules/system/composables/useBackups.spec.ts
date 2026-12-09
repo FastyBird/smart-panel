@@ -43,4 +43,31 @@ describe('useBackups', () => {
 			expect.objectContaining({ requestTimeoutMs: BACKUP_REQUEST_TIMEOUT_MS })
 		);
 	});
+
+	it('keeps loading until overlapping reads settle, and keeps the newest list', async () => {
+		const resolvers: ((value: unknown) => void)[] = [];
+
+		mockGet.mockImplementation(() => new Promise((resolve) => resolvers.push(resolve)));
+
+		const { backups, loading, fetchBackups } = useBackups();
+
+		const older = fetchBackups();
+		const newer = fetchBackups();
+
+		expect(loading.value).toBe(true);
+
+		// The newer read answers first
+		resolvers[1]!({ data: { data: [{ id: 'new' }] }, error: undefined });
+		await newer;
+
+		expect(loading.value).toBe(true);
+		expect(backups.value).toEqual([{ id: 'new' }]);
+
+		// The older, slower read must not overwrite the newer list
+		resolvers[0]!({ data: { data: [{ id: 'old' }] }, error: undefined });
+		await older;
+
+		expect(loading.value).toBe(false);
+		expect(backups.value).toEqual([{ id: 'new' }]);
+	});
 });

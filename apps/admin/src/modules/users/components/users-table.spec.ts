@@ -1,4 +1,4 @@
-import { type ComponentPublicInstance, type Ref } from 'vue';
+import { type ComponentPublicInstance } from 'vue';
 
 import { ElButton, ElTable, ElTableColumn } from 'element-plus';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -20,23 +20,6 @@ vi.mock('vue-i18n', () => ({
 		t: (key: string) => key,
 	}),
 }));
-
-const mocks = vi.hoisted(() => ({
-	isTabletPortrait: null as unknown as Ref<boolean>,
-}));
-
-vi.mock('../../../common', async () => {
-	const actual = await vi.importActual('../../../common');
-	const { ref } = await import('vue');
-
-	// Tablet landscape and up unless a test picks tablet portrait
-	mocks.isTabletPortrait = ref(false);
-
-	return {
-		...actual,
-		useSizeClass: () => ({ isTabletPortrait: mocks.isTabletPortrait }),
-	};
-});
 
 describe('UsersTable', (): void => {
 	let wrapper: VueWrapper<UsersTableInstance>;
@@ -186,24 +169,32 @@ describe('UsersTable', (): void => {
 		const columnProps = (): (string | undefined)[] =>
 			wrapper.findAllComponents(ElTableColumn).map((column) => column.props('prop') as string | undefined);
 
-		afterEach((): void => {
-			mocks.isTabletPortrait.value = false;
-		});
-
-		it('shows the first and last name from tablet landscape up', (): void => {
-			createWrapper();
-
-			expect(columnProps()).toEqual(expect.arrayContaining(['username', 'firstName', 'lastName', 'email', 'role']));
-		});
-
-		it('keeps the username, the email and the role on tablet portrait', (): void => {
-			mocks.isTabletPortrait.value = true;
-
+		it('shows the user, the email and the role, with no separate name columns', (): void => {
 			createWrapper();
 
 			expect(columnProps()).toEqual(expect.arrayContaining(['username', 'email', 'role']));
 			expect(columnProps()).not.toContain('firstName');
 			expect(columnProps()).not.toContain('lastName');
+		});
+
+		it('puts the name and the username in the user cell', async (): Promise<void> => {
+			createWrapper();
+
+			await flushPromises();
+
+			const cells = wrapper.findAll('[data-test-id="users-table-user"]');
+
+			expect(cells).toHaveLength(2);
+			expect(cells[0]!.text()).toContain('Admin User');
+			expect(cells[0]!.text()).toContain('admin');
+		});
+
+		it('shows the username alone when the user has no name', async (): Promise<void> => {
+			createWrapper({ items: [{ ...usersMock[0]!, firstName: null, lastName: null }] });
+
+			await flushPromises();
+
+			expect(wrapper.find('[data-test-id="users-table-user"]').text()).toContain('admin');
 		});
 	});
 

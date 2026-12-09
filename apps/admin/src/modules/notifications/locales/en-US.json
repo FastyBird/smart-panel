@@ -119,6 +119,9 @@
 		},
 		"backToList": {
 			"title": "Back to notifications"
+		},
+		"settings": {
+			"title": "Notification settings"
 		}
 	},
 	"subHeadings": {

@@ -647,5 +647,12 @@
 			"title": "Restableciendo valores de fábrica"
 		},
 		"waitingSubtitle": "Esta página continuará sola cuando el Smart Panel vuelva a estar disponible."
+	},
+	"tabs": {
+		"label": "Secciones del sistema",
+		"info": "Información",
+		"backups": "Copias de seguridad",
+		"backupsCount": "Copias de seguridad · {count}",
+		"logs": "Registros"
 	}
 }
