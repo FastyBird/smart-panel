@@ -302,8 +302,7 @@
 				},
 				"display": {
 					"title": "Se muestra en",
-					"all": "Todas las pantallas",
-					"none": "Ninguna"
+					"all": "Todas las pantallas"
 				},
 				"order": {
 					"title": "Orden"
@@ -313,8 +312,7 @@
 				},
 				"state": {
 					"title": "Estado",
-					"shown": "Visible",
-					"hidden": "No visible"
+					"shown": "Visible"
 				}
 			},
 			"reorder": {

@@ -124,6 +124,32 @@ describe('Pages Store', () => {
 		expect(store.findById(pageId)).not.toBeNull();
 	});
 
+	it('leaves the pages unloaded when a fetched page cannot be read', async () => {
+		(mockBackendClient.GET as Mock).mockResolvedValue({
+			data: {
+				data: [
+					{
+						id: pageId,
+						type: 'some-page',
+						title: 'Page title',
+						displays: [displayId],
+						created_at: new Date().toISOString(),
+						updated_at: new Date().toISOString(),
+					},
+				],
+			},
+		});
+
+		await store.fetch();
+
+		(mockBackendClient.GET as Mock).mockResolvedValue({
+			data: { data: [{ id: pageId, type: 'some-page', title: 42 }] },
+		});
+
+		await expect(store.fetch()).rejects.toThrow();
+		expect(store.firstLoadFinished()).toBe(false);
+	});
+
 	it('should throw when API fails to fetch', async () => {
 		(mockBackendClient.GET as Mock).mockResolvedValue({
 			error: new Error('API failed'),
@@ -259,6 +285,22 @@ describe('Pages Store', () => {
 		expect(mockBackendClient.PATCH).toHaveBeenCalledWith(expect.any(String), {
 			params: { path: { id: pageId } },
 			body: { data: { type: 'some-page', order: -1 } },
+		});
+	});
+
+	it('moves a page that holds a fractional order, as older installs may', async () => {
+		store.set({
+			id: pageId,
+			data: { type: 'some-page', title: 'Page title', order: 2, showTopBar: true, displays: [displayId], createdAt: new Date() },
+		});
+
+		(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
+		(mockBackendClient.GET as Mock).mockResolvedValue({ data: undefined, error: { message: 'nope' }, response: { status: 500 } });
+
+		await expect(store.setOrder({ id: pageId, order: 2.5 })).rejects.toThrow(DashboardApiException);
+		expect(mockBackendClient.PATCH).toHaveBeenCalledWith(expect.any(String), {
+			params: { path: { id: pageId } },
+			body: { data: { type: 'some-page', order: 2.5 } },
 		});
 	});
 

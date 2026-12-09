@@ -33,7 +33,7 @@
 			fixed="left"
 			:width="40"
 			:item-name="selectionName"
-			:selectable="(row: SpacesTableRow) => !isGroupRow(row)"
+			:selectable="(row: SpacesTableRow) => !isGroupRow(row) && !isFolded(row)"
 		/>
 
 		<el-table-column
@@ -326,14 +326,19 @@ const spanMethod = ({ row, columnIndex }: { row: SpacesTableRow; columnIndex: nu
 	return [1, 1];
 };
 
+// A room hidden in a folded group: it keeps its selection, but select all leaves it out as the viewer cannot see it
+const isFolded = (row: ISpace): boolean => {
+	const group = groupOf.value.get(row.id);
+
+	return grouped.value && typeof group !== 'undefined' && collapsed.value.has(group.id);
+};
+
 const rowClassName = ({ row }: { row: SpacesTableRow }): string => {
 	if (isGroupRow(row)) {
 		return 'spaces-table__group-row';
 	}
 
-	const group = groupOf.value.get(row.id);
-
-	return grouped.value && typeof group !== 'undefined' && collapsed.value.has(group.id) ? 'spaces-table__row--folded' : '';
+	return isFolded(row) ? 'spaces-table__row--folded' : '';
 };
 
 const parentZoneName = (row: SpacesTableRow): string | null => {

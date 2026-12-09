@@ -302,8 +302,7 @@
         },
         "display": {
           "title": "Zobrazeno na",
-          "all": "Všechny displeje",
-          "none": "Žádný"
+          "all": "Všechny displeje"
         },
         "order": {
           "title": "Pořadí"
@@ -313,8 +312,7 @@
         },
         "state": {
           "title": "Stav",
-          "shown": "Zobrazena",
-          "hidden": "Nezobrazena"
+          "shown": "Zobrazena"
         }
       },
       "reorder": {

@@ -302,8 +302,7 @@
         },
         "display": {
           "title": "Wyświetlana na",
-          "all": "Wszystkie wyświetlacze",
-          "none": "Żadnym"
+          "all": "Wszystkie wyświetlacze"
         },
         "order": {
           "title": "Kolejność"
@@ -313,8 +312,7 @@
         },
         "state": {
           "title": "Stan",
-          "shown": "Wyświetlana",
-          "hidden": "Niewyświetlana"
+          "shown": "Wyświetlana"
         }
       },
       "reorder": {

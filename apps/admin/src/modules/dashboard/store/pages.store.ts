@@ -226,8 +226,6 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 				const { data: responseData, error, response } = await backend.client.GET(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages`);
 
 				if (typeof responseData !== 'undefined') {
-					firstLoad.value = true;
-
 					data.value = Object.fromEntries(
 						responseData.data.map((page) => {
 							const element = getPluginElement(page.type);
@@ -245,6 +243,9 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 							return [transformed.id, transformed];
 						})
 					);
+
+					// Only once every page was read: a page that fails to read leaves the list unloaded, not stale
+					firstLoad.value = true;
 
 					return Object.values(data.value);
 				}

@@ -133,6 +133,25 @@ describe('usePagesActions', () => {
 			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.notReordered');
 		});
 
+		it('does not put back a page whose order was changed some other way while the move saved', async () => {
+			const findById = mockFindById.getMockImplementation()!;
+
+			// While b's new order was saving, its edit form saved order 7; c still holds the order it had
+			mockFindById.mockImplementation((id: string) =>
+				id === 'b' ? { ...pages[1], order: 7 } : id === 'c' ? pages[2] : findById(id)
+			);
+			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+
+			try {
+				await usePagesActions().reorder('a', 'c');
+			} finally {
+				mockFindById.mockImplementation(findById);
+			}
+
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 1 }], [{ id: 'c', order: 2 }], [{ id: 'c', order: 3 }]]);
+			expect(mockFetch).toHaveBeenCalledTimes(1);
+		});
+
 		it('ignores a move asked for while another one is still saving', async () => {
 			let release: () => void = () => {};
 

@@ -137,12 +137,8 @@
 			<template #default="scope">
 				<status-tag
 					v-if="shownOn(scope.row).kind !== 'unknown'"
-					:status="shownOn(scope.row).kind === 'none' ? 'warn' : 'ok'"
-					:label="
-						shownOn(scope.row).kind === 'none'
-							? t('dashboardModule.table.pages.columns.state.hidden')
-							: t('dashboardModule.table.pages.columns.state.shown')
-					"
+					status="ok"
+					:label="t('dashboardModule.table.pages.columns.state.shown')"
 					data-test-id="pages-state"
 				/>
 				<span
@@ -226,11 +222,12 @@ useVModel(props, 'filters', emit);
 
 const { displays, isLoaded: displaysLoaded } = useDisplays();
 
-type ShownOn = { kind: 'all' } | { kind: 'some'; names: string[] } | { kind: 'none' } | { kind: 'unknown' };
+type ShownOn = { kind: 'all' } | { kind: 'some'; names: string[] } | { kind: 'unknown' };
 
 /*
- * Where a page shows: no displays chosen means every display. A page whose chosen displays were all removed shows
- * nowhere, which is its Not shown state. Until the displays load, a page with chosen displays reads as unknown.
+ * Where a page shows: no displays chosen means every display. Removing a display drops it from the pages it was
+ * chosen on, so chosen IDs no longer in the displays list are gone and a page left with none shows on every display.
+ * Until the displays load, a page with chosen displays reads as unknown.
  */
 const shownOn = (page: IPage): ShownOn => {
 	const ids = page.displays ?? [];
@@ -245,7 +242,7 @@ const shownOn = (page: IPage): ShownOn => {
 
 	const names = displays.value.filter((display) => ids.includes(display.id)).map((display) => display.name || display.macAddress);
 
-	return names.length > 0 ? { kind: 'some', names } : { kind: 'none' };
+	return names.length > 0 ? { kind: 'some', names } : { kind: 'all' };
 };
 
 const shownOnLabel = (page: IPage): string => {
@@ -256,8 +253,6 @@ const shownOnLabel = (page: IPage): string => {
 			return t('dashboardModule.table.pages.columns.display.all');
 		case 'some':
 			return shown.names.join(', ');
-		case 'none':
-			return t('dashboardModule.table.pages.columns.display.none');
 		default:
 			return '—';
 	}

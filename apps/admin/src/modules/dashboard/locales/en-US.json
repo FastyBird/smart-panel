@@ -302,8 +302,7 @@
         },
         "display": {
           "title": "Shown on",
-          "all": "All displays",
-          "none": "None"
+          "all": "All displays"
         },
         "order": {
           "title": "Order"
@@ -313,8 +312,7 @@
         },
         "state": {
           "title": "State",
-          "shown": "Shown",
-          "hidden": "Not shown"
+          "shown": "Shown"
         }
       },
       "reorder": {

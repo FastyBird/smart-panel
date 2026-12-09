@@ -160,7 +160,8 @@ export const usePagesActions = (): IUsePagesActions => {
 	 * Move a page to where another one is (above it when moving up, below it when moving down) and save the new order,
 	 * the order the display swipes through the pages. Only the pages whose order changes are saved, one by one through
 	 * the page update. There is no bulk endpoint, so a failed save puts the pages saved before it back to their old order
-	 * and reloads the pages, leaving the order as it was before the move. The page update is rate limited, so a throttled
+	 * and reloads the pages, leaving the order as it was before the move. A page whose order was changed some other way
+	 * while the move saved is not put back. The page update is rate limited, so a throttled
 	 * save waits as long as the backend asks and tries again, both while moving and while putting the order back; the
 	 * move counts as saving until the order is settled. When a save cannot be put back the order may be partly saved: the
  * user is told so and moving stays off until the pages are loaded again from the backend. A move asked for while
@@ -218,8 +219,15 @@ export const usePagesActions = (): IUsePagesActions => {
 			}
 
 			// Put back what was already saved, and the failed page as its save may have committed, newest first, then take
-			// whatever the backend holds now
+			// whatever the backend holds now. A page whose order is now neither the one it had nor the one the move gave it
+			// was changed meanwhile (its edit form, another client) and keeps that change
 			for (const change of saved.reverse()) {
+				const current = pagesStore.findById(change.page.id);
+
+				if (current !== null && current.order !== change.order && current.order !== change.page.order) {
+					continue;
+				}
+
 				try {
 					await withThrottleRetry(() => pagesStore.setOrder({ id: change.page.id, order: change.page.order }));
 				} catch {

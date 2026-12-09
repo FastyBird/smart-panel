@@ -194,6 +194,38 @@ describe('SpacesTable', (): void => {
 		expect(wrapper.emitted('selected-changes')?.at(-1)).toEqual([[kitchen]]);
 		expect((table.vm as unknown as { getSelectionRows: () => ISpace[] }).getSelectionRows()).toEqual([kitchen]);
 	});
+
+	it('leaves the rooms of a folded group out of select all, and keeps those selected before folding', async (): Promise<void> => {
+		const kitchen = allSpaces[0]!;
+		const zone = items[1]!;
+		const pantry = space({ id: 'room-2', name: 'Pantry', parentId: 'zone-1' });
+
+		await createWrapper({
+			items: [kitchen, pantry, zone],
+			groups: [
+				{ id: 'zone:zone-1', zone, spaceIds: [kitchen.id, pantry.id] },
+				{ id: 'none', zone: null, spaceIds: [zone.id] },
+			],
+		});
+
+		const table = wrapper.findComponent({ name: 'ElTable' }).vm as unknown as {
+			toggleRowSelection: (row: ISpace, selected: boolean) => void;
+			getSelectionRows: () => ISpace[];
+		};
+
+		table.toggleRowSelection(kitchen, true);
+		await flushPromises();
+
+		await wrapper.find('[data-test-id="spaces-group-header"]').trigger('click');
+		await flushPromises();
+
+		await wrapper.find('[data-test-id="table-select-all"] input').setValue(true);
+		await flushPromises();
+
+		// Kitchen stays selected from before; the hidden Pantry is not picked up, the visible Ground floor is
+		expect(table.getSelectionRows()).toEqual([kitchen, zone]);
+		expect(wrapper.emitted('selected-changes')?.at(-1)).toEqual([[kitchen, zone]]);
+	});
 });
 
 describe('SpacesRowList', (): void => {

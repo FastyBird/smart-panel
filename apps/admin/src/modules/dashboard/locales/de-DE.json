@@ -302,8 +302,7 @@
 				},
 				"display": {
 					"title": "Angezeigt auf",
-					"all": "Alle Displays",
-					"none": "Keinem"
+					"all": "Alle Displays"
 				},
 				"order": {
 					"title": "Reihenfolge"
@@ -313,8 +312,7 @@
 				},
 				"state": {
 					"title": "Status",
-					"shown": "Angezeigt",
-					"hidden": "Nicht angezeigt"
+					"shown": "Angezeigt"
 				}
 			},
 			"reorder": {

@@ -20,7 +20,7 @@ vi.mock('../../../../common', async () => {
 	return { ...actual, useSizeClass: () => ({ isTabletPortrait: ref(false) }) };
 });
 
-// The Kitchen panel exists; display d9 was removed
+// The Kitchen panel exists; display d9 was removed, which the backend drops from the pages it was chosen on
 vi.mock('../../../displays', () => ({
 	useDisplays: () => ({
 		displays: computed(() => [{ id: 'd1', name: 'Kitchen panel', macAddress: 'aa:bb' }]),
@@ -84,18 +84,18 @@ describe('PagesTable', (): void => {
 		await flushPromises();
 	};
 
-	it('says where each page shows and whether it shows at all', async (): Promise<void> => {
+	it('says where each page shows, and reads a page whose displays were all removed as shown on all', async (): Promise<void> => {
 		await createWrapper();
 
 		expect(wrapper.findAll('[data-test-id="pages-shown-on"]').map((cell) => cell.text())).toEqual([
 			'dashboardModule.table.pages.columns.display.all',
 			'Kitchen panel',
-			'dashboardModule.table.pages.columns.display.none',
+			'dashboardModule.table.pages.columns.display.all',
 		]);
 		expect(wrapper.findAll('[data-test-id="pages-state"]').map((cell) => cell.text())).toEqual([
 			'ok:dashboardModule.table.pages.columns.state.shown',
 			'ok:dashboardModule.table.pages.columns.state.shown',
-			'warn:dashboardModule.table.pages.columns.state.hidden',
+			'ok:dashboardModule.table.pages.columns.state.shown',
 		]);
 	});
 
