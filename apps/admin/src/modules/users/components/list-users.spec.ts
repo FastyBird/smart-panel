@@ -206,7 +206,9 @@ describe('ListUsers', (): void => {
 		await wrapper.setProps({ filters: { search: undefined, roles: [UsersModuleUserRole.admin, UsersModuleUserRole.user] } });
 
 		// Two roles read as "Several roles" in the single-value quick filter, not All, and count as an active filter
-		const quickFilter = (wrapper.findComponent(ListFilterBar).props('quickFilters') as { value?: string | null; options: { value: string; label: string }[] }[])[0]!;
+		const quickFilter = (
+			wrapper.findComponent(ListFilterBar).props('quickFilters') as { value?: string | null; options: { value: string; label: string }[] }[]
+		)[0]!;
 		const several = quickFilter.options.find((option) => option.value === quickFilter.value);
 
 		expect(quickFilter.value).not.toBeNull();

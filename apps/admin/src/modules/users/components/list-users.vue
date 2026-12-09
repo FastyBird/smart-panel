@@ -95,7 +95,13 @@ import { ElButton, ElCard, ElPagination } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { ListFilterBar, type ListFilterBarQuickFilter, type ListFilterBarQuickFilterOption, useSizeClass, vPaginationSizesLabel } from '../../../common';
+import {
+	ListFilterBar,
+	type ListFilterBarQuickFilter,
+	type ListFilterBarQuickFilterOption,
+	useSizeClass,
+	vPaginationSizesLabel,
+} from '../../../common';
 import { UsersModuleUserRole } from '../../../openapi.constants';
 import type { IUsersFilter } from '../composables/types';
 import type { IUser } from '../store/users.store.types';
