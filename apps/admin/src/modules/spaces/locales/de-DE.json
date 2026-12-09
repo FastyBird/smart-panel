@@ -83,7 +83,7 @@
 			"category": "Kategorie",
 			"order": "Reihenfolge",
 			"devices": "Geräte",
-			"displays": "Zeigt an",
+			"displays": "Displays",
 			"space": "Bereich",
 			"parentZone": "Übergeordnete Zone"
 		},
@@ -330,7 +330,7 @@
 			"select": "Stockwerk auswählen"
 		},
 		"displays": {
-			"title": "Zeigt an",
+			"title": "Displays",
 			"add": "Display hinzufügen",
 			"empty": "Diesem Bereich sind keine Displays zugewiesen",
 			"loading": "Displays werden geladen...",

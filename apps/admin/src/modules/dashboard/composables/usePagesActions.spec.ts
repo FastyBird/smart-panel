@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DashboardException } from '../dashboard.exceptions';
+import { DashboardApiException, DashboardException } from '../dashboard.exceptions';
 
-import { usePagesActions } from './usePagesActions';
+import { reorderedOrders, usePagesActions } from './usePagesActions';
 
 const mockPage = { id: '2', title: 'My Page' };
 
@@ -173,6 +173,99 @@ describe('usePagesActions', () => {
 			await usePagesActions().reorder('gone', 'a');
 
 			expect(mockSetOrder).not.toHaveBeenCalled();
+		});
+
+		it('saves only the pages between the two positions when the orders leave room for it', async () => {
+			mockFindAll.mockReturnValue(
+				Array.from({ length: 40 }, (_, index) => ({ id: `p${index}`, type: 'tiles', title: `Page ${index}`, order: (index + 1) * 10, draft: false }))
+			);
+
+			await usePagesActions().reorder('p20', 'p18');
+
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'p20', order: 190 }], [{ id: 'p18', order: 200 }], [{ id: 'p19', order: 210 }]]);
+		});
+
+		it('waits as long as the backend asks when a save is throttled, then saves it again and goes on', async () => {
+			vi.useFakeTimers();
+
+			try {
+				mockSetOrder.mockRejectedValueOnce(new DashboardApiException('Too many requests', 429, null, '30'));
+
+				const actions = usePagesActions();
+				const move = actions.reorder('c', 'b');
+
+				await vi.advanceTimersByTimeAsync(29_000);
+
+				expect(mockSetOrder).toHaveBeenCalledTimes(1);
+				expect(actions.reordering.value).toBe(true);
+
+				await vi.advanceTimersByTimeAsync(1_000);
+				await move;
+
+				expect(mockSetOrder.mock.calls).toEqual([[{ id: 'c', order: 2 }], [{ id: 'c', order: 2 }], [{ id: 'b', order: 3 }]]);
+				expect(mockError).not.toHaveBeenCalled();
+				expect(actions.reordering.value).toBe(false);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('waits out throttling while putting the order back after a failed save', async () => {
+			vi.useFakeTimers();
+
+			try {
+				mockSetOrder
+					.mockResolvedValueOnce(undefined)
+					.mockRejectedValueOnce(new Error('offline'))
+					.mockResolvedValueOnce(undefined)
+					.mockRejectedValueOnce(new DashboardApiException('Too many requests', 429));
+
+				const actions = usePagesActions();
+				const move = actions.reorder('a', 'c');
+
+				await vi.runAllTimersAsync();
+				await move;
+
+				// b's restore was throttled, so it is sent again after the back-off
+				expect(mockSetOrder.mock.calls).toEqual([
+					[{ id: 'b', order: 1 }],
+					[{ id: 'c', order: 2 }],
+					[{ id: 'c', order: 3 }],
+					[{ id: 'b', order: 2 }],
+					[{ id: 'b', order: 2 }],
+				]);
+				expect(mockFetch).toHaveBeenCalledTimes(1);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('puts back negative orders when a move fails', async () => {
+			mockFindAll.mockReturnValue([
+				{ id: 'a', type: 'tiles', title: 'A', order: -1, draft: false },
+				{ id: 'b', type: 'tiles', title: 'B', order: 0, draft: false },
+				{ id: 'c', type: 'tiles', title: 'C', order: 1, draft: false },
+			]);
+			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+
+			await usePagesActions().reorder('c', 'a');
+
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'c', order: -1 }], [{ id: 'a', order: 0 }], [{ id: 'a', order: -1 }], [{ id: 'c', order: 1 }]]);
+		});
+	});
+
+	describe('reorderedOrders', () => {
+		it("keeps each position's order when the orders rise strictly around the move", () => {
+			expect(reorderedOrders([1, 2, 3, 4], 0, 2)).toEqual([1, 2, 3, 4]);
+			expect(reorderedOrders([-3, 0, 7], 2, 0)).toEqual([-3, 0, 7]);
+		});
+
+		it('renumbers every page 1..n when a tie leaves no room', () => {
+			expect(reorderedOrders([1, 1, 2, 3], 3, 1)).toEqual([1, 2, 3, 4]);
+		});
+
+		it('ignores ties outside the moved span', () => {
+			expect(reorderedOrders([1, 1, 5, 6, 7, 9, 9], 2, 4)).toEqual([1, 1, 5, 6, 7, 9, 9]);
 		});
 	});
 });

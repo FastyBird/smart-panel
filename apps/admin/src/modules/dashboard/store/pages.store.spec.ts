@@ -245,4 +245,41 @@ describe('Pages Store', () => {
 		await expect(store.setOrder({ id: pageId, order: 3 })).rejects.toThrow(DashboardApiException);
 		expect(mockBackendClient.GET).toHaveBeenCalled();
 	});
+
+	it('sets a negative order, as a failed reorder puts it back', async () => {
+		store.set({
+			id: pageId,
+			data: { type: 'some-page', title: 'Page title', order: 2, showTopBar: true, displays: [displayId], createdAt: new Date() },
+		});
+
+		(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
+		(mockBackendClient.GET as Mock).mockResolvedValue({ data: undefined, error: { message: 'nope' }, response: { status: 500 } });
+
+		await expect(store.setOrder({ id: pageId, order: -1 })).rejects.toThrow(DashboardApiException);
+		expect(mockBackendClient.PATCH).toHaveBeenCalledWith(expect.any(String), {
+			params: { path: { id: pageId } },
+			body: { data: { type: 'some-page', order: -1 } },
+		});
+	});
+
+	it('carries the Retry-After of a throttled order change', async () => {
+		store.set({
+			id: pageId,
+			data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+		});
+
+		(mockBackendClient.PATCH as Mock).mockResolvedValue({
+			error: { message: 'Too many requests' },
+			response: { status: 429, headers: new Headers({ 'Retry-After': '42' }) },
+		});
+		(mockBackendClient.GET as Mock).mockResolvedValue({
+			data: { data: { id: pageId, type: 'some-page', title: 'Page title', order: 1, displays: [displayId], created_at: new Date().toISOString() } },
+		});
+
+		const error = await store.setOrder({ id: pageId, order: 3 }).catch((caught: unknown) => caught);
+
+		expect(error).toBeInstanceOf(DashboardApiException);
+		expect((error as DashboardApiException).code).toBe(429);
+		expect((error as DashboardApiException).retryAfterSeconds).toBe(42);
+	});
 });

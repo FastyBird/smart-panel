@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue';
 
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
@@ -162,5 +163,30 @@ describe('PagesTable', (): void => {
 		await rows[2]!.find('td').trigger('drop');
 
 		expect(wrapper.emitted('reorder')).toBeUndefined();
+	});
+
+	it('sizes the drag handle by its own class', async (): Promise<void> => {
+		await createWrapper();
+
+		expect(wrapper.find('[data-test-id="pages-drag-handle"]').classes()).toContain('pages-table__handle');
+	});
+});
+
+describe('PagesTable styles', (): void => {
+	const source = readFileSync('src/modules/dashboard/components/pages/pages-table.vue', 'utf8');
+	const styles = source.slice(source.indexOf('<style'));
+
+	it('marks the dragged row with a fill and never fades its text', (): void => {
+		const dragged = styles.slice(styles.indexOf('.pages-table__dragged'));
+		const rule = dragged.slice(0, dragged.indexOf('}'));
+
+		expect(rule).toContain('background-color: var(--el-fill-color)');
+		expect(rule).not.toContain('opacity');
+	});
+
+	it('gives the drag handle 40 x 40 px on touch screens', (): void => {
+		const coarse = styles.slice(styles.indexOf('@media (pointer: coarse)'));
+
+		expect(coarse).toMatch(/\.pages-table__handle\s*\{\s*width: 40px;\s*height: 40px;/);
 	});
 });

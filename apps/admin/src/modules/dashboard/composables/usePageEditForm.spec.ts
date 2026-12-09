@@ -170,4 +170,42 @@ describe('usePageEditForm', () => {
 		expect(mockSuccess).toHaveBeenCalled();
 		expect(form.formResult.value).toBe(FormResult.OK);
 	});
+
+	it('keeps a reorder made while the form is open when the order field is left as it was', async () => {
+		const page = { ...mockPage, draft: false };
+		const form = usePageEditForm({ page });
+
+		form.formEl.value = {
+			clearValidate: vi.fn(),
+			validate: vi.fn().mockResolvedValue(true),
+		} as unknown as FormInstance;
+
+		form.model.title = 'Renamed';
+
+		await form.submit();
+
+		expect(mockEdit).toHaveBeenCalledWith({
+			id: page.id,
+			data: expect.objectContaining({ title: 'Renamed', order: undefined }),
+		});
+	});
+
+	it('sends the order when it was changed in the form', async () => {
+		const page = { ...mockPage, draft: false };
+		const form = usePageEditForm({ page });
+
+		form.formEl.value = {
+			clearValidate: vi.fn(),
+			validate: vi.fn().mockResolvedValue(true),
+		} as unknown as FormInstance;
+
+		form.model.order = 5;
+
+		await form.submit();
+
+		expect(mockEdit).toHaveBeenCalledWith({
+			id: page.id,
+			data: expect.objectContaining({ order: 5 }),
+		});
+	});
 });

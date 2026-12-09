@@ -59,7 +59,7 @@
 						:aria-disabled="!props.reorderable"
 						:draggable="props.reorderable"
 						:class="[
-							'inline-flex items-center justify-center w-8 h-8 p-0 border-0 rounded bg-transparent text-regular',
+							'pages-table__handle inline-flex items-center justify-center p-0 border-0 rounded bg-transparent text-regular',
 							props.reorderable ? 'cursor-grab' : 'cursor-not-allowed opacity-40',
 						]"
 						type="button"
@@ -413,7 +413,21 @@ const selectionName = (row: IPage): string => row.title;
 	box-shadow: inset 0 -2px 0 var(--el-color-primary);
 }
 
-.pages-table :deep(.pages-table__dragged > td) {
-	opacity: 0.5;
+/* The row being dragged gets a fill, not a fade: faded text drops below the contrast floor (spec section 2) */
+.pages-table :deep(.pages-table__dragged > td.el-table__cell) {
+	background-color: var(--el-fill-color);
+}
+
+/* 32 px with a mouse, 40 px on touch screens like every other icon button (spec section 6) */
+.pages-table__handle {
+	width: 32px;
+	height: 32px;
+}
+
+@media (pointer: coarse) {
+	.pages-table__handle {
+		width: 40px;
+		height: 40px;
+	}
 }
 </style>

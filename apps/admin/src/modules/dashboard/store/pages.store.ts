@@ -497,7 +497,7 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 				errorReason = getErrorReason<DashboardModuleUpdatePageOperation>(error, errorReason);
 			}
 
-			throw new DashboardApiException(errorReason, response.status);
+			throw new DashboardApiException(errorReason, response.status, null, response.headers?.get('Retry-After') ?? null);
 		} finally {
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== page.id);
 		}

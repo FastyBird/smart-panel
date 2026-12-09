@@ -74,10 +74,15 @@ export const usePageEditForm = <TForm extends IPageEditForm = IPageEditForm>({ p
 		try {
 			let updatedPage: IPage;
 
+			// A saved page's order left as the form opened with is not sent: the page may have been reordered in the list
+			// since, and the store keeps the order it holds now
+			const orderUntouched = !page.draft && parsedModel.data.order === (initialModel as unknown as IPageEditForm).order;
+
 			updatedPage = await pagesStore.edit({
 				id: page.id,
 				data: {
 					...parsedModel.data,
+					...(orderUntouched ? { order: undefined } : {}),
 					type: page.type,
 				},
 			});

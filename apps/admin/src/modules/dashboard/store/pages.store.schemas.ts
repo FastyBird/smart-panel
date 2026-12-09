@@ -125,7 +125,8 @@ export const PagesEditActionPayloadSchema = z.object({
 
 export const PagesSetOrderActionPayloadSchema = z.object({
 	id: ItemIdSchema,
-	order: z.number().int().min(0),
+	// Any integer: the edit form saves negative orders too, and a failed reorder has to be able to put them back
+	order: z.number().int(),
 });
 
 export const PagesSaveActionPayloadSchema = z.object({
