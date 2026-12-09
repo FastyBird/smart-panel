@@ -248,6 +248,66 @@ describe('Pages Store', () => {
 		expect(store.findById(pageId)?.order).toBe(4);
 	});
 
+	it('does not send the cached order on an edit that leaves the order out, so a reorder made elsewhere is kept', async () => {
+		const now = new Date().toISOString();
+
+		store.set({
+			id: pageId,
+			data: { type: 'some-page', title: 'Old title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+		});
+
+		(mockBackendClient.PATCH as Mock).mockResolvedValue({
+			data: {
+				data: {
+					id: pageId,
+					type: 'some-page',
+					title: 'New title',
+					order: 4,
+					show_top_bar: true,
+					displays: [displayId],
+					created_at: now,
+					updated_at: now,
+				},
+			},
+		});
+
+		await store.edit({ id: pageId, data: { type: 'some-page', title: 'New title', order: undefined } });
+
+		const body = (mockBackendClient.PATCH as Mock).mock.calls[0]![1].body.data;
+
+		expect(body).toMatchObject({ type: 'some-page', title: 'New title' });
+		expect(body).not.toHaveProperty('order');
+		expect(store.findById(pageId)?.order).toBe(4);
+	});
+
+	it('sends the order an edit gives', async () => {
+		const now = new Date().toISOString();
+
+		store.set({
+			id: pageId,
+			data: { type: 'some-page', title: 'Title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+		});
+
+		(mockBackendClient.PATCH as Mock).mockResolvedValue({
+			data: {
+				data: {
+					id: pageId,
+					type: 'some-page',
+					title: 'Title',
+					order: 3,
+					show_top_bar: true,
+					displays: [displayId],
+					created_at: now,
+					updated_at: now,
+				},
+			},
+		});
+
+		await store.edit({ id: pageId, data: { type: 'some-page', order: 3 } });
+
+		expect((mockBackendClient.PATCH as Mock).mock.calls[0]![1].body.data).toMatchObject({ type: 'some-page', order: 3 });
+	});
+
 	it('reloads the page and throws when the order change fails', async () => {
 		store.set({
 			id: pageId,

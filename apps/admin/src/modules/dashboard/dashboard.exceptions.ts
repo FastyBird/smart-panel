@@ -19,11 +19,35 @@ export class DashboardApiException extends DashboardException {
 		this.name = 'DashboardApiException';
 		this.code = code;
 
-		const seconds = retryAfter && /^[0-9]{1,4}$/.test(retryAfter) ? Number(retryAfter) : 0;
-
-		this.retryAfterSeconds = code === 429 && seconds > 0 && seconds <= 3600 ? seconds : null;
+		this.retryAfterSeconds = code === 429 ? parseRetryAfter(retryAfter) : null;
 	}
 }
+
+/*
+ * A Retry-After value in seconds: delay-seconds (any non-negative integer, however long, so the caller can refuse a
+ * wait longer than it allows) or an HTTP-date (the seconds until then, 0 once passed). Anything else is null.
+ */
+export const parseRetryAfter = (retryAfter: string | null, now: number = Date.now()): number | null => {
+	const value = retryAfter?.trim() ?? '';
+
+	if (value === '') {
+		return null;
+	}
+
+	if (/^[0-9]+$/.test(value)) {
+		return Number(value);
+	}
+
+	// An HTTP-date names its weekday and time zone (e.g. "Wed, 21 Oct 2026 07:28:00 GMT"); a bare number or a stray
+	// string is not one
+	if (!/^[A-Za-z]{3}, .+ GMT$/.test(value)) {
+		return null;
+	}
+
+	const date = Date.parse(value);
+
+	return Number.isFinite(date) ? Math.max(0, Math.ceil((date - now) / 1000)) : null;
+};
 
 export class DashboardValidationException extends DashboardException {
 	constructor(message: string, exception: Error | null = null) {

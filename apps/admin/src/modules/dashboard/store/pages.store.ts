@@ -2,7 +2,7 @@ import { ref, toRaw } from 'vue';
 
 import { type Pinia, type Store, defineStore } from 'pinia';
 
-import { isUndefined, omitBy } from 'lodash';
+import { isUndefined, omit, omitBy } from 'lodash';
 
 import { MODULES_PREFIX } from '../../../app.constants';
 import { getErrorReason, injectStoresManager, markFirstLoad, useBackend, useLogger } from '../../../common';
@@ -507,7 +507,11 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 						},
 					},
 					body: {
-						data: transformPageUpdateRequest<IPageUpdateReq>(parsedEditedItem.data, element?.schemas?.pageUpdateReqSchema || PageUpdateReqSchema),
+						data: transformPageUpdateRequest<IPageUpdateReq>(
+							// An order the caller did not give is not sent: the cached one may predate a reorder made elsewhere
+							typeof payload.data.order === 'undefined' ? omit(parsedEditedItem.data, 'order') : parsedEditedItem.data,
+							element?.schemas?.pageUpdateReqSchema || PageUpdateReqSchema
+						),
 					},
 				});
 
