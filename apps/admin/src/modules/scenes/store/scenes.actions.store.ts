@@ -97,6 +97,13 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 		const changedSince = (id: ISceneAction['id'], mark: number): boolean => hasPendingWrite(id) || (changedAt.get(id) ?? 0) > mark;
 
+		// An edit or removal keeps its lock until it has read the server version back after a failure, while its
+		// pending-write marker is settled before that read. A second edit or removal of the action waits for the
+		// lock, so the first one's cleanup never clears a marker it does not own
+		const editLocks = new Set<ISceneAction['id']>();
+
+		const removeLocks = new Set<ISceneAction['id']>();
+
 		// Ends a pending update or delete and marks the action written. A write that failed settles before it reads
 		// the server version back, so that read starts after it and is applied, while a write made during the read
 		// still wins over it. Settling again in the finally block is then a no-op
@@ -119,34 +126,53 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 		const readSince = (id: ISceneAction['id'], mark: number): boolean => (actionReadAt.get(id) ?? 0) > mark;
 
-		const reconcileScene = (sceneId: IScene['id'], actions: ISceneAction[], mark: number, unreadableIds: ISceneAction['id'][] = []): void => {
+		// Applies several scene snapshots taken by one read in a single pass: the cached actions are grouped by scene
+		// once, so a scenes list does not walk the whole cache for each of its scenes
+		const reconcileScenes = (
+			snapshots: { sceneId: IScene['id']; actions: ISceneAction[]; unreadableIds?: ISceneAction['id'][] }[],
+			mark: number
+		): void => {
 			// A snapshot started earlier than the one already applied holds nothing newer than it
-			if ((sceneSnapshotAt.get(sceneId) ?? 0) > mark) {
+			const applicable = snapshots.filter((snapshot) => (sceneSnapshotAt.get(snapshot.sceneId) ?? 0) <= mark);
+
+			if (applicable.length === 0) {
 				return;
 			}
 
-			sceneSnapshotAt.set(sceneId, mark);
-
-			const returned = new Set<ISceneAction['id']>([...actions.map((action) => action.id), ...unreadableIds]);
-
 			const next = { ...(data.value ?? {}) };
 
-			// The response is the scene's whole action list: drop its cached actions that are gone, except those
-			// written while it was on its way
+			const cachedByScene = new Map<IScene['id'], ISceneAction['id'][]>(applicable.map((snapshot) => [snapshot.sceneId, []]));
+
 			for (const [id, action] of Object.entries(next)) {
-				// A draft lives only here: the backend never returns it, so it stays until it is saved or discarded
-				if (action.scene === sceneId && !action.draft && !returned.has(id) && !changedSince(id, mark) && !readSince(id, mark)) {
-					delete next[id];
-				}
+				cachedByScene.get(action.scene)?.push(id);
 			}
 
-			for (const action of actions) {
-				if (!changedSince(action.id, mark) && !readSince(action.id, mark)) {
-					next[action.id] = action;
+			for (const { sceneId, actions, unreadableIds = [] } of applicable) {
+				sceneSnapshotAt.set(sceneId, mark);
+
+				const returned = new Set<ISceneAction['id']>([...actions.map((action) => action.id), ...unreadableIds]);
+
+				// The response is the scene's whole action list: drop its cached actions that are gone, except those
+				// written while it was on its way
+				for (const id of cachedByScene.get(sceneId) ?? []) {
+					// A draft lives only here: the backend never returns it, so it stays until it is saved or discarded
+					if (!next[id]?.draft && !returned.has(id) && !changedSince(id, mark) && !readSince(id, mark)) {
+						delete next[id];
+					}
+				}
+
+				for (const action of actions) {
+					if (!changedSince(action.id, mark) && !readSince(action.id, mark)) {
+						next[action.id] = action;
+					}
 				}
 			}
 
 			data.value = next;
+		};
+
+		const reconcileScene = (sceneId: IScene['id'], actions: ISceneAction[], mark: number, unreadableIds: ISceneAction['id'][] = []): void => {
+			reconcileScenes([{ sceneId, actions, unreadableIds }], mark);
 		};
 
 		const pendingGetPromises: Record<string, Promise<ISceneAction>> = {};
@@ -420,7 +446,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 		};
 
 		const edit = async (payload: IScenesActionsEditActionPayload): Promise<ISceneAction> => {
-			if (semaphore.value.updating.includes(payload.id)) {
+			if (semaphore.value.updating.includes(payload.id) || editLocks.has(payload.id)) {
 				throw new ScenesException('Action is already being updated.');
 			}
 
@@ -457,6 +483,8 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 				return parsedEditedItem.data;
 			} else {
+				editLocks.add(payload.id);
+
 				try {
 					const {
 						data: responseData,
@@ -494,12 +522,13 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					throw new ScenesApiException(errorReason, response.status);
 				} finally {
 					settleWrite('updating', payload.id);
+					editLocks.delete(payload.id);
 				}
 			}
 		};
 
 		const save = async (payload: IScenesActionsSaveActionPayload): Promise<ISceneAction> => {
-			if (semaphore.value.updating.includes(payload.id)) {
+			if (semaphore.value.updating.includes(payload.id) || editLocks.has(payload.id)) {
 				throw new ScenesException('Action is already being saved.');
 			}
 
@@ -559,7 +588,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 		};
 
 		const remove = async (payload: IScenesActionsRemoveActionPayload): Promise<boolean> => {
-			if (semaphore.value.deleting.includes(payload.id)) {
+			if (semaphore.value.deleting.includes(payload.id) || removeLocks.has(payload.id)) {
 				throw new ScenesException('Action is already being removed.');
 			}
 
@@ -577,6 +606,8 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			if (recordToRemove?.draft) {
 				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 			} else {
+				removeLocks.add(payload.id);
+
 				try {
 					const { error, response } = await backend.client.DELETE(
 						`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions/{id}`,
@@ -605,6 +636,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					throw new ScenesApiException(errorReason, response.status);
 				} finally {
 					settleWrite('deleting', payload.id);
+					removeLocks.delete(payload.id);
 				}
 			}
 
@@ -624,6 +656,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			changeMark,
 			changedSince,
 			reconcileScene,
+			reconcileScenes,
 			onEvent,
 			set,
 			unset,

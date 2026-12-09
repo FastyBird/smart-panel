@@ -505,6 +505,9 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				// A deletion event arrived while the request was pending: the location is gone whatever the request said
 				if (deletedDuringRemove.delete(payload.id)) {
+					// An older read that landed after the event may have put it back
+					delete data.value[payload.id];
+
 					return true;
 				}
 

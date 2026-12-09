@@ -37,9 +37,12 @@ export const useLocation = ({ id }: IUseLocationProps): IUseWeatherLocation => {
 		return locationsStore.getting(id.value) || semaphore.value.fetching.items;
 	});
 
+	const isRemoving = computed<boolean>((): boolean => (semaphore.value?.deleting ?? []).includes(id.value));
+
 	return {
 		location,
 		isLoading,
+		isRemoving,
 		fetchLocation,
 	};
 };

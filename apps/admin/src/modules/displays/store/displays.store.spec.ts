@@ -131,6 +131,47 @@ describe('Displays store remove', () => {
 		expect(store.findById(ID)).toBeNull();
 	});
 
+	it('drops a display an older read put back after the deletion event when the delete then fails', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		let resolveGet: (value: unknown) => void = () => undefined;
+		let rejectDelete: (reason: unknown) => void = () => undefined;
+
+		// The detail page's read is still on its way when the removal starts
+		mockBackendClient.GET.mockReturnValueOnce(
+			new Promise((resolve) => {
+				resolveGet = resolve;
+			})
+		);
+		const staleRead = store.get({ id: ID });
+
+		mockBackendClient.DELETE.mockReturnValueOnce(
+			new Promise((_, reject) => {
+				rejectDelete = reject;
+			})
+		);
+
+		const removal = store.remove({ id: ID });
+
+		// Another client deleted the display, then the older read lands and stores it again
+		store.unset({ id: ID });
+
+		resolveGet({
+			data: { data: { id: ID, mac_address: 'aa:bb:cc:dd:ee:ff', name: 'Kitchen', version: '1.0.0', created_at: '2026-12-01T10:00:00Z' } },
+			error: undefined,
+			response: { status: 200 },
+		});
+		await staleRead;
+
+		rejectDelete(new TypeError('Failed to fetch'));
+
+		await expect(removal).resolves.toBe(true);
+
+		expect(store.findById(ID)).toBeNull();
+	});
+
 	it.each([
 		['succeeds with the stale record', 'resolve'],
 		['fails', 'reject'],

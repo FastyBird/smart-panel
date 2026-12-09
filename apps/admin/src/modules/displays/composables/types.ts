@@ -15,6 +15,8 @@ export interface IUseDisplay {
 	display: ComputedRef<IDisplay | null>;
 	tokens: Ref<IDisplayToken[]>;
 	isLoading: ComputedRef<boolean>;
+	/** Whether this display's removal is on its way: the store drops it until the request settles */
+	isRemoving: ComputedRef<boolean>;
 	fetchDisplay: () => Promise<void>;
 	fetchTokens: () => Promise<void>;
 	revokeToken: () => Promise<boolean>;

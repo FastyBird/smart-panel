@@ -103,7 +103,7 @@ const isDetailRoute = computed<boolean>(
 );
 
 const locationId = computed(() => props.id);
-const { location, isLoading, fetchLocation } = useLocation({ id: locationId });
+const { location, isLoading, isRemoving, fetchLocation } = useLocation({ id: locationId });
 
 // Track if location was previously loaded to detect deletion vs not found
 const wasLocationLoaded = ref<boolean>(false);
@@ -280,6 +280,10 @@ watch(
 	(val: IWeatherLocation | null): void => {
 		if (val !== null) {
 			wasLocationLoaded.value = true;
+		} else if (isRemoving.value) {
+			// Removed from here: the store drops the location while the request is on its way and puts it back if it
+			// fails, and the detail page leaves once it succeeds - so this form neither warns nor leaves
+			return;
 		} else if (wasLocationLoaded.value && !isLoading.value) {
 			// Location was previously loaded but is now null - it was deleted
 			releaseForm();

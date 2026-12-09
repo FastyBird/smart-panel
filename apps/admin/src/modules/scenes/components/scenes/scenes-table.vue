@@ -52,17 +52,17 @@
 			<template #default="scope">
 				<span class="block text-card-title truncate">{{ scope.row.name }}</span>
 				<!-- The category and the last run keep their place under the name now that Actions has the column.
-					Only the description gives way when the column is narrow; the last run stays whole, and the
-					title holds the full line -->
+					Only the description gives way when the column is narrow; the last run moves to a line of its own
+					and wraps there rather than being cut, and the title holds the full line -->
 				<span
-					class="flex min-w-0 gap-1 text-help"
+					class="flex flex-wrap min-w-0 gap-x-1 text-help"
 					:title="subLine(scope.row)"
 					data-test-id="scene-sub-line"
 				>
-					<span class="truncate">{{ subLineLead(scope.row) }}</span>
+					<span class="min-w-0 max-w-full truncate">{{ subLineLead(scope.row) }}</span>
 					<span
 						v-if="scope.row.lastTriggeredAt"
-						class="shrink-0 whitespace-nowrap"
+						class="min-w-0 max-w-full break-words"
 						data-test-id="scene-last-triggered"
 					>
 						· {{ t('scenes.fields.lastTriggeredAt', { time: formatDate(scope.row.lastTriggeredAt) }) }}

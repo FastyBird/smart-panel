@@ -77,6 +77,8 @@ export interface IScenesActionsStoreActions {
 	 * applied to the scene changes nothing. IDs in unreadableIds were returned but could not be parsed: they are kept
 	 */
 	reconcileScene: (sceneId: IScene['id'], actions: ISceneAction[], mark: number, unreadableIds?: ISceneAction['id'][]) => void;
+	/** Applies reconcileScene to several scenes read at the same mark in one pass over the cached actions */
+	reconcileScenes: (snapshots: { sceneId: IScene['id']; actions: ISceneAction[]; unreadableIds?: ISceneAction['id'][] }[], mark: number) => void;
 	// Actions
 	onEvent: (payload: IScenesActionsOnEventActionPayload) => ISceneAction;
 	set: (payload: IScenesActionsSetActionPayload) => ISceneAction;

@@ -41,6 +41,8 @@ export interface IUseWeatherLocations {
 export interface IUseWeatherLocation {
 	location: ComputedRef<IWeatherLocation | null>;
 	isLoading: ComputedRef<boolean>;
+	/** Whether this location's removal is on its way: the store drops it until the request settles */
+	isRemoving: ComputedRef<boolean>;
 	fetchLocation: () => Promise<void>;
 }
 

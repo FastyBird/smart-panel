@@ -88,7 +88,7 @@ const { isPhone } = useSizeClass();
 const wasDisplayLoaded = ref<boolean>(false);
 
 const displayId = computed(() => props.id);
-const { display, isLoading, fetchDisplay } = useDisplay(displayId);
+const { display, isLoading, isRemoving, fetchDisplay } = useDisplay(displayId);
 
 // Cross-module data needed by display edit form
 const { fetchSpaces, firstLoadFinished: spacesLoaded } = useSpaces();
@@ -235,6 +235,10 @@ watch(
 		if (val !== null) {
 			wasDisplayLoaded.value = true;
 			meta.title = t('displaysModule.meta.displays.edit.title', { display: display.value?.name || display.value?.macAddress });
+		} else if (isRemoving.value) {
+			// Removed from here: the store drops the display while the request is on its way and puts it back if it
+			// fails, and the detail page leaves once it succeeds - so this form neither warns nor leaves
+			return;
 		} else if (wasDisplayLoaded.value && !isLoading.value) {
 			// Display was previously loaded but is now null - it was deleted
 			flashMessage.warning(t('displaysModule.messages.deletedWhileEditing'), { duration: 0 });

@@ -609,4 +609,111 @@ describe('Scenes store', () => {
 
 		expect(actionsStore.findById(KEPT_ACTION_ID)).not.toBeNull();
 	});
+
+	it('does not bring back a scene when its single scene read started before a scenes request that returned first without it', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: [sceneRes(SCENE_ID, []), sceneRes(GONE_SCENE_ID, [actionRes(GONE_SCENE_ACTION_ID, GONE_SCENE_ID)])] },
+		});
+
+		await scenesStore.fetch();
+
+		const sceneResponse = deferred();
+		const fetchResponse = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(sceneResponse.promise);
+		const reget = scenesStore.get({ id: GONE_SCENE_ID });
+
+		mockBackendClient.GET.mockReturnValueOnce(fetchResponse.promise);
+		const refetch = scenesStore.fetch();
+
+		// The newer list lands first and no longer has the scene, then the older detail read
+		fetchResponse.resolve({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await refetch;
+
+		sceneResponse.resolve({ data: { data: sceneRes(GONE_SCENE_ID, [actionRes(GONE_SCENE_ACTION_ID, GONE_SCENE_ID)]) } });
+		await reget;
+
+		expect(scenesStore.findById(GONE_SCENE_ID)).toBeNull();
+		expect(actionsStore.findForScene(GONE_SCENE_ID)).toHaveLength(0);
+	});
+
+	it('reconciles the actions of the whole scenes list in one pass', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		const perScene = vi.spyOn(actionsStore, 'reconcileScene');
+		const batched = vi.spyOn(actionsStore, 'reconcileScenes');
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: {
+				data: [sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 1), actionRes(DELETED_ACTION_ID, SCENE_ID, 0)]), sceneRes(GONE_SCENE_ID, [])],
+			},
+		});
+
+		await scenesStore.fetch();
+
+		expect(perScene).not.toHaveBeenCalled();
+		expect(batched).toHaveBeenCalledTimes(1);
+		// Each scene keeps its own actions, in their order
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([DELETED_ACTION_ID, KEPT_ACTION_ID]);
+		expect(actionsStore.findForScene(GONE_SCENE_ID)).toHaveLength(0);
+	});
+
+	it('refuses a second edit of an action while the first one reads it back after failing, so neither clears the other', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		const recovery = deferred();
+
+		mockBackendClient.PATCH.mockResolvedValueOnce({ data: undefined, error: { message: 'Rejected' }, response: { status: 422 } });
+		mockBackendClient.GET.mockReturnValueOnce(recovery.promise);
+
+		const first = actionsStore.edit({ id: KEPT_ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', enabled: false } });
+
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+		await expect(actionsStore.edit({ id: KEPT_ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', order: 3 } })).rejects.toThrow(
+			'Action is already being updated.'
+		);
+		expect(mockBackendClient.PATCH).toHaveBeenCalledTimes(1);
+
+		recovery.resolve({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 0) }, response: { status: 200 } });
+
+		await expect(first).rejects.toThrow('Rejected');
+
+		// The recovery read still restores the server version, and the action can be edited again
+		expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(true);
+		expect(actionsStore.semaphore.updating).toEqual([]);
+	});
+
+	it('refuses a second removal of an action while the first one reads it back after failing', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		const recovery = deferred();
+
+		mockBackendClient.DELETE.mockResolvedValueOnce({ error: { message: 'Rejected' }, response: { status: 422 } });
+		mockBackendClient.GET.mockReturnValueOnce(recovery.promise);
+
+		const first = actionsStore.remove({ id: KEPT_ACTION_ID, sceneId: SCENE_ID });
+
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+		// The action is not cached during the read, yet the second removal must not report it gone without a DELETE
+		await expect(actionsStore.remove({ id: KEPT_ACTION_ID, sceneId: SCENE_ID })).rejects.toThrow('Action is already being removed.');
+		expect(mockBackendClient.DELETE).toHaveBeenCalledTimes(1);
+
+		recovery.resolve({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 0) }, response: { status: 200 } });
+
+		await expect(first).rejects.toThrow('Rejected');
+
+		expect(actionsStore.findById(KEPT_ACTION_ID)).not.toBeNull();
+	});
 });

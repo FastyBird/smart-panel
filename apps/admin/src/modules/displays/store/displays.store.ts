@@ -453,6 +453,9 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				// A deletion event arrived while the request was pending: the display is gone whatever the request
 				// said, so the snapshot taken before it must not come back
 				if (deletedDuringRemove.delete(payload.id)) {
+					// An older read that landed after the event may have put it back
+					delete data.value[payload.id];
+
 					return true;
 				}
 

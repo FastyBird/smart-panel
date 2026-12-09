@@ -115,7 +115,7 @@ describe('ScenesTable', (): void => {
 		expect(subLines[1]).toBe('scenes.categories.entertainment');
 	});
 
-	it('keeps the last run whole when a long description is cut, and gives the full line as the title', async (): Promise<void> => {
+	it('wraps the last run onto its own line instead of cutting it when the column is narrow, and gives the full line as the title', async (): Promise<void> => {
 		findForScene.mockReturnValue([]);
 
 		createWrapper();
@@ -124,9 +124,13 @@ describe('ScenesTable', (): void => {
 		const subLine = wrapper.findAll('[data-test-id="scene-sub-line"]')[0];
 		const lastTriggered = subLine.find('[data-test-id="scene-last-triggered"]');
 
-		// Only the description truncates; the last run sits beside it and does not shrink
+		// Only the description truncates. The cell clips overflow, so the last run must not keep a fixed width:
+		// the line wraps it below the description, and it wraps within itself when even that line is too narrow
 		expect(lastTriggered.exists()).toBe(true);
-		expect(lastTriggered.classes()).toEqual(expect.arrayContaining(['shrink-0', 'whitespace-nowrap']));
+		expect(subLine.classes()).toContain('flex-wrap');
+		expect(lastTriggered.classes()).toEqual(expect.arrayContaining(['min-w-0', 'max-w-full', 'break-words']));
+		expect(lastTriggered.classes()).not.toContain('shrink-0');
+		expect(lastTriggered.classes()).not.toContain('whitespace-nowrap');
 		expect(lastTriggered.element.closest('.truncate')).toBeNull();
 		expect(subLine.attributes('title')).toMatch(/^Wake up gently · scenes\.fields\.lastTriggeredAt \{"time":".+"\}$/);
 

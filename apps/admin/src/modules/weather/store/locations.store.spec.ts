@@ -621,6 +621,41 @@ describe('WeatherLocations Store', () => {
 			expect(store.findById(mockLocation.id)).toBeNull();
 		});
 
+		it('drops a location an older list put back after the deletion event when the delete then fails', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			let resolveList: (value: unknown) => void = () => undefined;
+			let rejectDelete: (reason: unknown) => void = () => undefined;
+
+			// The list read is still on its way when the removal starts
+			(backendClient.GET as Mock).mockReturnValueOnce(
+				new Promise((resolve) => {
+					resolveList = resolve;
+				})
+			);
+			const staleList = store.fetch();
+
+			(backendClient.DELETE as Mock).mockReturnValueOnce(
+				new Promise((_, reject) => {
+					rejectDelete = reject;
+				})
+			);
+
+			const removal = store.remove({ id: mockLocation.id });
+
+			// Another client deleted the location, then the older list lands and stores it again
+			store.unset({ id: mockLocation.id });
+
+			resolveList({ data: { data: [mockLocationRes] }, error: undefined, response: { status: 200 } });
+			await staleList;
+
+			rejectDelete(new TypeError('Failed to fetch'));
+
+			await expect(removal).resolves.toBe(true);
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
+
 		it.each([
 			['succeeds with the stale record', 'resolve'],
 			['fails', 'reject'],

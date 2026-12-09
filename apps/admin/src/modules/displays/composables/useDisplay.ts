@@ -14,7 +14,7 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 
 	const displaysStore = storesManager.getStore(displaysStoreKey);
 
-	const { tokenRefreshTriggers } = storeToRefs(displaysStore);
+	const { tokenRefreshTriggers, semaphore } = storeToRefs(displaysStore);
 
 	const logger = useLogger();
 
@@ -35,6 +35,8 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 
 		return displaysStore?.getting(id.value) ?? false;
 	});
+
+	const isRemoving = computed<boolean>((): boolean => id.value !== null && (semaphore.value?.deleting ?? []).includes(id.value));
 
 	const fetchDisplay = async (): Promise<void> => {
 		if (id.value === null) {
@@ -125,6 +127,7 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 		display,
 		tokens,
 		isLoading,
+		isRemoving,
 		fetchDisplay,
 		fetchTokens,
 		revokeToken,

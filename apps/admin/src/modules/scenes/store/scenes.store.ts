@@ -63,7 +63,10 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// longer has, so a deletion missed while the socket was down does not linger in counts and lists. An action
 	// written after the request started (created, edited, removed or an event) is newer than the response: it
 	// stays as the store has it
-	const syncSceneActions = (sceneId: IScene['id'], actionsData: ISceneActionRes[], startMark: number): void => {
+	const readSceneActions = (
+		sceneId: IScene['id'],
+		actionsData: ISceneActionRes[]
+	): { sceneId: IScene['id']; actions: ISceneAction[]; unreadableIds: ISceneAction['id'][] } => {
 		const actions: ISceneAction[] = [];
 		const unreadable: ISceneAction['id'][] = [];
 
@@ -77,7 +80,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			}
 		}
 
-		actionsStore.reconcileScene(sceneId, actions, startMark, unreadable);
+		return { sceneId, actions, unreadableIds: unreadable };
+	};
+
+	const syncSceneActions = (sceneId: IScene['id'], actionsData: ISceneActionRes[], startMark: number): void => {
+		const { actions, unreadableIds } = readSceneActions(sceneId, actionsData);
+
+		actionsStore.reconcileScene(sceneId, actions, startMark, unreadableIds);
 	};
 
 	const { sendCommand } = useSockets();
@@ -107,6 +116,10 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// newest read applied to each scene, so a list that started before that read leaves the scene in place, while
 	// a list that started after it may still drop it
 	const sceneReadAt = new Map<IScene['id'], number>();
+
+	// The start mark of the newest list read that dropped each scene: a single scene read started before it is
+	// older than that removal and does not bring the scene back
+	const sceneListRemovedAt = new Map<IScene['id'], number>();
 
 	const findById = (id: IScene['id']): IScene | null => data.value.get(id) ?? null;
 
@@ -196,6 +209,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				const sceneData = responseData.data;
 				const transformed = transformSceneResponse(sceneData, SceneSchema);
 
+				// A newer list already found the scene gone: this older read does not restore it
+				if ((sceneListRemovedAt.get(transformed.id) ?? 0) > sceneReadMark) {
+					return transformed;
+				}
+
 				// A read, not a local write: a list that started before it keeps the scene, a newer list may drop it
 				const scene = store({
 					id: transformed.id,
@@ -256,6 +274,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 				const scenes: IScene[] = [];
 				const fetched = new Set<IScene['id']>();
+				const actionSnapshots: ReturnType<typeof readSceneActions>[] = [];
 
 				for (const sceneData of responseData.data) {
 					const transformed = transformSceneResponse(sceneData, SceneSchema);
@@ -269,7 +288,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					scenes.push(transformed);
 
 					if (sceneData.actions && Array.isArray(sceneData.actions)) {
-						syncSceneActions(transformed.id, sceneData.actions as ISceneActionRes[], startMark);
+						actionSnapshots.push(readSceneActions(transformed.id, sceneData.actions as ISceneActionRes[]));
 					}
 				}
 
@@ -289,11 +308,15 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 					if (!fetched.has(knownId)) {
 						data.value.delete(knownId);
+						sceneListRemovedAt.set(knownId, Math.max(sceneListRemovedAt.get(knownId) ?? 0, sceneStartMark));
 
 						// Actions written after the request started (a scene created meanwhile) are newer than it
-						actionsStore.reconcileScene(knownId, [], startMark);
+						actionSnapshots.push({ sceneId: knownId, actions: [], unreadableIds: [] });
 					}
 				}
+
+				// One pass over the cached actions for the whole list
+				actionsStore.reconcileScenes(actionSnapshots, startMark);
 
 				firstLoad.value = true;
 
