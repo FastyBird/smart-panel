@@ -238,7 +238,9 @@ export const usePagesActions = (): IUsePagesActions => {
 	 * so a throttled save waits as long as the backend asks and tries again, both while moving and while putting the
 	 * order back; the move counts as saving until the order is settled. A save that cannot be put back is tried once more
 	 * after the pages reload; one that still cannot leaves the order partly saved: the user is told which pages, they are
-	 * kept, and the next move first tries to put them back (and is not made while that still fails). When the reload
+	 * kept, and the next move first reloads the pages and puts back those still holding the move's order (and is not made
+	 * while the reload or a put-back still fails; a kept page is dropped only once the reloaded page shows it put back or
+	 * changed some other way). When the reload
 	 * failed too moving stays off until the pages are loaded again from the backend. A move asked for while another one
 	 * is still saving is ignored.
 	 */
@@ -254,16 +256,30 @@ export const usePagesActions = (): IUsePagesActions => {
 		reordering.value = true;
 
 		try {
-			// Put back first what an earlier move could not, as long as the page still holds that move's order
+			/*
+			 * Put back first what an earlier move could not, as long as the page still holds that move's order. The store
+			 * is not proof of that (a failed save whose refresh failed too leaves it unconfirmed), so the pages are loaded
+			 * from the backend first. An entry is dropped only once the loaded page shows it put back or changed some other
+			 * way; while the pages cannot be loaded, or an entry still cannot be put back, the entries are kept and the
+			 * move is not made.
+			 */
 			if (pendingPutBacks.length > 0) {
-				notPutBack = await putBack(pendingPutBacks.filter(holdsMoveOrder));
+				let verified = true;
 
-				pendingPutBacks = [];
+				try {
+					await withThrottleRetry(() => pagesStore.fetch());
+				} catch {
+					verified = false;
+				}
 
-				if (notPutBack.length > 0) {
+				if (verified) {
+					pendingPutBacks = await putBack(pendingPutBacks.filter(holdsMoveOrder));
+				}
+
+				if (pendingPutBacks.length > 0) {
 					flashMessage.error(
 						t('dashboardModule.messages.pages.reorderPartlySaved', {
-							pages: notPutBack.map((change) => change.page.title).join(', '),
+							pages: pendingPutBacks.map((change) => change.page.title).join(', '),
 						})
 					);
 

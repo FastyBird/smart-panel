@@ -348,4 +348,32 @@ describe('Pages Store', () => {
 		expect((error as DashboardApiException).code).toBe(429);
 		expect((error as DashboardApiException).retryAfterSeconds).toBe(42);
 	});
+
+	it('puts the page back to its old order when the order change and the refresh after it both fail', async () => {
+		store.set({
+			id: pageId,
+			data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+		});
+
+		(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
+		(mockBackendClient.GET as Mock).mockResolvedValue({ data: undefined, error: { message: 'nope' }, response: { status: 500 } });
+
+		await expect(store.setOrder({ id: pageId, order: 3 })).rejects.toThrow(DashboardApiException);
+
+		// The order 3 set ahead of the request was never confirmed, so the store does not show it
+		expect(store.findById(pageId)?.order).toBe(1);
+	});
+
+	it('puts the page back to its old order when the order change request itself throws', async () => {
+		store.set({
+			id: pageId,
+			data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+		});
+
+		(mockBackendClient.PATCH as Mock).mockRejectedValue(new Error('offline'));
+
+		await expect(store.setOrder({ id: pageId, order: 3 })).rejects.toThrow('offline');
+
+		expect(store.findById(pageId)?.order).toBe(1);
+	});
 });

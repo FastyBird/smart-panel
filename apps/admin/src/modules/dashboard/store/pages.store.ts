@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { ref, toRaw } from 'vue';
 
 import { type Pinia, type Store, defineStore } from 'pinia';
 
@@ -460,6 +460,9 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 		semaphore.value.updating.push(page.id);
 
+		// Whether the store holds what the backend answered, the saved page or the page refreshed after a failed save
+		let confirmed = false;
+
 		try {
 			const element = getPluginElement(page.type);
 
@@ -486,6 +489,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 				data.value[transformed.id] = transformed;
 
+				confirmed = true;
+
 				return transformed;
 			}
 
@@ -501,12 +506,20 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			// one) must not hide the update's error, its status and Retry-After drive the caller's retry
 			try {
 				await get({ id: page.id });
+
+				confirmed = true;
 			} catch (refreshError: unknown) {
 				logger.error('Failed to refresh page after a failed order update:', refreshError);
 			}
 
 			throw updateError;
 		} finally {
+			// Neither saved nor refreshed: the order set ahead of the request was never confirmed, so the page goes back to
+			// the order it had (unless something else replaced it meanwhile)
+			if (!confirmed && toRaw(data.value[page.id]) === ordered) {
+				data.value[page.id] = page;
+			}
+
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== page.id);
 		}
 	};

@@ -94,12 +94,21 @@ describe('usePagesActions', () => {
 			{ id: 'draft', type: 'tiles', title: 'New', order: 0, draft: true },
 		];
 
-		beforeEach(() => {
+		beforeEach(async () => {
+			mockFirstLoad.value = true;
+
+			// The pages a move could not put back are kept across moves (module state), so drop any an earlier test left:
+			// with no pages loaded, none holds its move's order any more
+			mockFindAll.mockReturnValue([]);
+			mockFetch.mockReset();
+			mockFetch.mockResolvedValue(undefined);
+
+			await usePagesActions().reorder('drain', 'kept');
+
 			mockEdit.mockReset();
 			mockSetOrder.mockReset();
 			mockFetch.mockReset();
 			mockError.mockReset();
-			mockFirstLoad.value = true;
 			mockFindAll.mockReturnValue(pages);
 		});
 
@@ -465,6 +474,111 @@ describe('usePagesActions', () => {
 			await actions.reorder('c', 'a');
 
 			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'c', order: 1 }], [{ id: 'a', order: 3 }]]);
+		});
+
+		it('keeps the pages it could not put back through further failed attempts and puts them back once the backend works', async () => {
+			const store = pages.map((page) => ({ ...page }));
+
+			mockFindAll.mockReturnValue(store);
+			mockSetOrder
+				.mockImplementationOnce(async () => {
+					store[1]!.order = 1;
+				})
+				.mockRejectedValue(new Error('offline'));
+			mockFetch.mockResolvedValue(undefined);
+
+			const actions = usePagesActions();
+
+			await actions.reorder('a', 'c');
+
+			// The put-back fails again on the next move
+			await actions.reorder('c', 'a');
+
+			mockSetOrder.mockReset();
+			mockSetOrder.mockImplementation(async ({ id, order }: { id: string; order: number }) => {
+				store.find((page) => page.id === id)!.order = order;
+			});
+
+			await actions.reorder('c', 'b');
+
+			// b is still kept, so it is put back before the move
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 2 }], [{ id: 'c', order: 2 }], [{ id: 'b', order: 3 }]]);
+			expect(store.map((page) => page.order)).toEqual([1, 3, 2, 0]);
+		});
+
+		it('reloads the pages before dropping a kept page, as the store may not hold what the backend does', async () => {
+			const store = pages.map((page) => ({ ...page }));
+
+			mockFindAll.mockReturnValue(store);
+			mockSetOrder
+				.mockImplementationOnce(async () => {
+					store[1]!.order = 1;
+				})
+				.mockRejectedValue(new Error('offline'));
+			mockFetch.mockResolvedValue(undefined);
+
+			const actions = usePagesActions();
+
+			await actions.reorder('a', 'c');
+
+			// The store shows b's old order (left by a failed save), while the backend still holds the move's order
+			store[1]!.order = 2;
+			mockFetch.mockReset();
+			mockFetch.mockImplementation(async () => {
+				store[1]!.order = 1;
+			});
+			mockSetOrder.mockReset();
+			mockSetOrder.mockImplementation(async ({ id, order }: { id: string; order: number }) => {
+				store.find((page) => page.id === id)!.order = order;
+			});
+
+			await actions.reorder('c', 'b');
+
+			expect(mockFetch).toHaveBeenCalled();
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 2 }], [{ id: 'c', order: 2 }], [{ id: 'b', order: 3 }]]);
+			expect(store.map((page) => page.order)).toEqual([1, 3, 2, 0]);
+		});
+
+		it('keeps the kept pages and does not move while the pages cannot be reloaded to check them', async () => {
+			const store = pages.map((page) => ({ ...page }));
+
+			mockFindAll.mockReturnValue(store);
+			mockSetOrder
+				.mockImplementationOnce(async () => {
+					store[1]!.order = 1;
+				})
+				.mockRejectedValue(new Error('offline'));
+			mockFetch.mockResolvedValue(undefined);
+
+			const actions = usePagesActions();
+
+			await actions.reorder('a', 'c');
+
+			// The store shows b's old order, unconfirmed, and the pages cannot be loaded
+			store[1]!.order = 2;
+			mockFetch.mockReset();
+			mockFetch.mockRejectedValue(new Error('offline'));
+			mockSetOrder.mockReset();
+			mockSetOrder.mockImplementation(async ({ id, order }: { id: string; order: number }) => {
+				store.find((page) => page.id === id)!.order = order;
+			});
+			mockError.mockClear();
+
+			await actions.reorder('c', 'b');
+
+			expect(mockSetOrder).not.toHaveBeenCalled();
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderPartlySaved: Climate');
+			expect(actions.reordering.value).toBe(false);
+
+			// The pages load again and show the backend still holds b's new order: it is put back, then the move is made
+			mockFetch.mockReset();
+			mockFetch.mockImplementation(async () => {
+				store[1]!.order = 1;
+			});
+
+			await actions.reorder('c', 'b');
+
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 2 }], [{ id: 'c', order: 2 }], [{ id: 'b', order: 3 }]]);
 		});
 
 		it('does not put back a page whose order was edited while its rollback waited out throttling', async () => {
