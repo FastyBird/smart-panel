@@ -113,6 +113,30 @@ describe('useLocationsWeather', () => {
 		expect(fetchCompleted.value).toBe(true);
 	});
 
+	it('keeps the weather already shown when a refresh returns no usable data', async () => {
+		(backendClient.GET as Mock).mockResolvedValueOnce({
+			data: { data: mockLocationsWeatherRes },
+			error: undefined,
+			response: { status: 200 },
+		});
+
+		const { weatherByLocation, hasError, fetchLocationsWeather } = useLocationsWeather();
+
+		await fetchLocationsWeather();
+
+		(backendClient.GET as Mock).mockResolvedValueOnce({
+			data: { data: [] },
+			error: undefined,
+			response: { status: 200 },
+		});
+
+		await fetchLocationsWeather();
+
+		expect(hasError.value).toBe(true);
+		expect(Object.keys(weatherByLocation.value)).toHaveLength(2);
+		expect(weatherByLocation.value['123e4567-e89b-12d3-a456-426614174000']?.locationName).toBe('Home');
+	});
+
 	it('should set hasError on API failure', async () => {
 		(backendClient.GET as Mock).mockResolvedValue({
 			data: undefined,

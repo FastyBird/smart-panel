@@ -572,6 +572,32 @@ describe('WeatherLocations Store', () => {
 			expect(store.findById(mockLocation.id)).toBeNull();
 		});
 
+		it('keeps the removal lock until the refresh after a failed delete settles', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			let rejectGet: (reason: unknown) => void = () => undefined;
+
+			(backendClient.DELETE as Mock).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+			(backendClient.GET as Mock).mockReturnValueOnce(
+				new Promise((_, reject) => {
+					rejectGet = reject;
+				})
+			);
+
+			const removal = store.remove({ id: mockLocation.id });
+
+			// The DELETE failed and the refresh is pending: a second removal must not start and share its tracking
+			await vi.waitFor(() => expect(backendClient.GET as Mock).toHaveBeenCalledTimes(1));
+
+			await expect(store.remove({ id: mockLocation.id })).rejects.toThrow(WeatherApiException);
+			expect(backendClient.DELETE as Mock).toHaveBeenCalledTimes(1);
+
+			rejectGet(new TypeError('Failed to fetch'));
+
+			await expect(removal).rejects.toThrow(WeatherApiException);
+			expect(store.findById(mockLocation.id)?.name).toBe(mockLocation.name);
+		});
+
 		it('does not bring the location back when a deletion event arrived while the failed delete was pending', async () => {
 			store.set({ id: mockLocation.id, data: mockLocation });
 

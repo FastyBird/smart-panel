@@ -77,6 +77,34 @@ describe('Displays store remove', () => {
 		expect(store.findById(ID)).toBeNull();
 	});
 
+	it('keeps the removal lock until the refresh after a failed delete settles', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		let rejectGet: (reason: unknown) => void = () => undefined;
+
+		mockBackendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockReturnValueOnce(
+			new Promise((_, reject) => {
+				rejectGet = reject;
+			})
+		);
+
+		const removal = store.remove({ id: ID });
+
+		// The DELETE failed and the record is back while the refresh is pending: a second removal must not start
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(1));
+
+		await expect(store.remove({ id: ID })).rejects.toThrow('Display is already being removed.');
+		expect(mockBackendClient.DELETE).toHaveBeenCalledTimes(1);
+
+		rejectGet(new TypeError('Failed to fetch'));
+
+		await expect(removal).rejects.toBeInstanceOf(DisplaysApiException);
+		expect(store.findById(ID)?.name).toBe('Kitchen');
+	});
+
 	it('does not bring the display back when a deletion event arrived while the failed delete was pending', async () => {
 		const store = useDisplays();
 

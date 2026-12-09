@@ -230,11 +230,15 @@ const { fetchPages, loaded: pagesLoaded } = usePages();
 // Track if display was previously loaded to detect deletion
 const wasDisplayLoaded = ref<boolean>(false);
 
-// Set to the display whose removal this page confirmed: leaving for the list then is no surprise to warn about. The
-// router reuses this page across display IDs, so only that display's own removal counts
-const removingId = ref<IDisplay['id'] | null>(null);
+// The displays whose removal this page confirmed: leaving for the list then is no surprise to warn about. The
+// router reuses this page across display IDs, so only the shown display's own removal counts
+const removingIds = ref<IDisplay['id'][]>([]);
 
-const isRemoving = computed<boolean>((): boolean => removingId.value !== null && removingId.value === props.id);
+const isRemoving = computed<boolean>((): boolean => removingIds.value.includes(props.id));
+
+// The displays with a removal under way, from its first dialog until its request settles. A second Remove of one of them
+// is ignored, so it cannot open another confirmation whose ending would clear the first removal's state early
+const removalsInFlight = new Set<IDisplay['id']>();
 
 const remoteFormChanged = ref<boolean>(false);
 
@@ -373,6 +377,20 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 	// Taken before any dialog: the page can move on to another display while one is open
 	const removedId = props.id;
 
+	if (removalsInFlight.has(removedId)) {
+		return;
+	}
+
+	removalsInFlight.add(removedId);
+
+	try {
+		await removeFlow(removedId);
+	} finally {
+		removalsInFlight.delete(removedId);
+	}
+};
+
+const removeFlow = async (removedId: IDisplay['id']): Promise<void> => {
 	// Removing leaves the page: unsaved changes in the open edit form are confirmed first, as on Back
 	if (showDrawer.value && remoteFormChanged.value && !(await confirmDiscard())) {
 		return;
@@ -389,7 +407,7 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 	// Once confirmed the edit form closes (it holds nothing unsaved by now) and Edit stays off until the request settles
 	const removed = await displayActions.remove(removedId, {
 		onConfirmed: (): void => {
-			removingId.value = removedId;
+			removingIds.value = [...removingIds.value, removedId];
 
 			// Only this display's own form: the page may have moved on while the confirmation was open
 			if (showDrawer.value && props.id === removedId) {
@@ -398,9 +416,7 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 		},
 	});
 
-	if (removingId.value === removedId) {
-		removingId.value = null;
-	}
+	removingIds.value = removingIds.value.filter((id) => id !== removedId);
 
 	// The request can take a while and Back and the breadcrumbs stay usable: leave only from this display's own page
 	const current = router.currentRoute.value;

@@ -448,8 +448,6 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				} catch (e) {
 					// The request never got a response (network error): the display may well still exist
 					failure = new DisplaysApiException('Remove display failed.', null, e as Error);
-				} finally {
-					semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 				}
 
 				// A deletion event arrived while the request was pending: the display is gone whatever the request
@@ -483,6 +481,8 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			} finally {
 				trackedRemovals.delete(payload.id);
 				deletedDuringRemove.delete(payload.id);
+				// Held through the recovery read too, so a second removal of this ID cannot start and share this one's tracking
+				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 			}
 		}
 

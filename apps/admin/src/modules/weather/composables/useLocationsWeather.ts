@@ -66,12 +66,15 @@ export const useLocationsWeather = (): IUseLocationsWeather => {
 					}
 				}
 
-				data.value = weatherMap;
-
 				// Mark as error if:
 				// 1. We had items to process but none succeeded (transformation failures)
 				// 2. Or response was empty (backend couldn't fetch any weather data)
 				hasError.value = Object.keys(weatherMap).length === 0;
+
+				// A refresh with no usable data keeps the weather already shown, as a failed request does
+				if (!hasError.value) {
+					data.value = weatherMap;
+				}
 
 				return;
 			}

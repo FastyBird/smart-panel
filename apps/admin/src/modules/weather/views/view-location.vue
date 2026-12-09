@@ -260,11 +260,15 @@ const locationsActions = useLocationsActions();
 
 const remoteFormChanged = ref<boolean>(false);
 
-// Set to the location whose removal this page confirmed. Edit stays off until the request settles, so nothing typed
-// meanwhile is lost when the page leaves. The router reuses this page across location IDs: only that one counts
-const removingId = ref<string | null>(null);
+// The locations whose removal this page confirmed. Edit stays off until the request settles, so nothing typed
+// meanwhile is lost when the page leaves. The router reuses this page across location IDs: only the shown one counts
+const removingIds = ref<string[]>([]);
 
-const isRemoving = computed<boolean>((): boolean => removingId.value !== null && removingId.value === props.id);
+const isRemoving = computed<boolean>((): boolean => removingIds.value.includes(props.id));
+
+// The locations with a removal under way, from its first dialog until its request settles. A second Remove of one of them
+// is ignored, so it cannot open another confirmation whose ending would clear the first removal's state early
+const removalsInFlight = new Set<string>();
 
 const isLocationRoute = computed<boolean>((): boolean => route.name === RouteNames.WEATHER_LOCATION);
 
@@ -356,6 +360,20 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 	// Taken before any dialog: the page can move on to another location while one is open
 	const removedId = props.id;
 
+	if (removalsInFlight.has(removedId)) {
+		return;
+	}
+
+	removalsInFlight.add(removedId);
+
+	try {
+		await removeFlow(removedId);
+	} finally {
+		removalsInFlight.delete(removedId);
+	}
+};
+
+const removeFlow = async (removedId: string): Promise<void> => {
 	// Removing leaves the page: unsaved changes in the open edit form are confirmed first, as on Back
 	if (showDrawer.value && remoteFormChanged.value && !(await confirmDiscard())) {
 		return;
@@ -370,7 +388,7 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 	// the edit form closes (it holds nothing unsaved by now) and Edit stays off until the request settles
 	const removed = await locationsActions.remove(removedId, {
 		onConfirmed: (): void => {
-			removingId.value = removedId;
+			removingIds.value = [...removingIds.value, removedId];
 
 			// Only this location's own form: the page may have moved on while the confirmation was open
 			if (showDrawer.value && props.id === removedId) {
@@ -379,9 +397,7 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 		},
 	});
 
-	if (removingId.value === removedId) {
-		removingId.value = null;
-	}
+	removingIds.value = removingIds.value.filter((id) => id !== removedId);
 
 	// The request can take a while and Back and the breadcrumbs stay usable: leave only from this location's own page
 	const current = router.currentRoute.value;

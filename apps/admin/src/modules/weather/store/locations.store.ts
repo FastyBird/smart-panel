@@ -501,8 +501,6 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 						apiError.status && [401, 403, 404, 422, 500].includes(Number(apiError.status))
 							? new WeatherApiException(errorReason, Number(apiError.status))
 							: new WeatherApiException(errorReason);
-				} finally {
-					semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 				}
 
 				// A deletion event arrived while the request was pending: the location is gone whatever the request said
@@ -535,6 +533,8 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			} finally {
 				trackedRemovals.delete(payload.id);
 				deletedDuringRemove.delete(payload.id);
+				// Held through the recovery read too, so a second removal of this ID cannot start and share this one's tracking
+				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 			}
 		};
 

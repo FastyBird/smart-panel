@@ -364,6 +364,50 @@ describe('ViewDisplay', () => {
 		expect(actions()[0]?.disabled).toBe(false);
 	});
 
+	it('ignores another Remove while the confirmed removal is on its way, so Edit stays off until it settles', async () => {
+		let finishRequest: (removed: boolean) => void = () => {};
+
+		remove.mockImplementationOnce(
+			(_id: string, options?: { onConfirmed?: () => void }) =>
+				new Promise<boolean>((resolve) => {
+					options?.onConfirmed?.();
+					finishRequest = resolve;
+				})
+		);
+		// A second flow would be confirmed too and then refused by the store's removal lock
+		remove.mockImplementation((_id: string, options?: { onConfirmed?: () => void }) => {
+			options?.onConfirmed?.();
+
+			return Promise.resolve(false);
+		});
+
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(remove).toHaveBeenCalledTimes(1);
+
+		const actions = (): { disabled?: boolean; handler: () => void }[] => wrapper.findComponent({ name: 'ViewHeader' }).props('actions');
+
+		expect(actions()[0]?.disabled).toBe(true);
+
+		finishRequest(false);
+		await flushPromises();
+
+		expect(actions()[0]?.disabled).toBe(false);
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
+
+		// Settled: Remove works again
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(remove).toHaveBeenCalledTimes(2);
+	});
+
 	it('does not close another display edit form when the removal is confirmed after the page moved on', async () => {
 		let confirmRemoval: () => void = () => {};
 
