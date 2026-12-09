@@ -187,6 +187,54 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		order.remove(payload.id);
 	};
 
+	const markTriggered = (payload: { id: IScene['id']; at: Date }): IScene | null => {
+		const current = data.value.get(payload.id);
+
+		if (!current) {
+			return null;
+		}
+
+		const scene = { ...current, lastTriggeredAt: payload.at };
+
+		data.value.set(payload.id, scene);
+
+		return scene;
+	};
+
+	// A delete the server confirmed, whose eviction a write made during the request blocked (an event renaming the
+	// scene before the server deleted it): read each one back, settled first so the read is newer than the removal.
+	// A 404 drops it with its actions, a scene that is really there (recreated) stays, a failed read keeps the cache
+	const confirmRemoved = async (ids: IScene['id'][]): Promise<void> => {
+		await Promise.all(
+			ids.map(async (id) => {
+				const mark = order.mark();
+
+				try {
+					const { data: responseData, response } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
+						params: { path: { id } },
+					});
+
+					if (typeof responseData !== 'undefined') {
+						const transformed = transformSceneResponse(responseData.data, SceneSchema);
+
+						if (order.read(transformed.id, mark)) {
+							store({ id: transformed.id, data: transformed });
+						}
+
+						return;
+					}
+
+					if (response.status === 404 && order.read(id, mark, true)) {
+						data.value.delete(id);
+						actionsStore.unset({ sceneId: id });
+					}
+				} catch (e) {
+					logger.error('Failed to read back a removed scene:', e);
+				}
+			})
+		);
+	};
+
 	const get = async (payload: IScenesGetActionPayload): Promise<IScene> => {
 		const existingPromise = pendingGetPromises[payload.id];
 		if (existingPromise) {
@@ -283,9 +331,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				const fetched = new Set<IScene['id']>();
 				const actionSnapshots: ReturnType<typeof readSceneActions>[] = [];
 
-				for (const sceneData of responseData.data) {
-					const transformed = transformSceneResponse(sceneData, SceneSchema);
+				// Every scene is read before any is applied: one the store cannot read fails the whole list and leaves the
+				// cache as it was
+				const transformedScenes = responseData.data.map((sceneData) => ({ sceneData, transformed: transformSceneResponse(sceneData, SceneSchema) }));
 
+				for (const { sceneData, transformed } of transformedScenes) {
 					fetched.add(transformed.id);
 
 					// Each returned scene is applied only when nothing touched it since the request started: an edit,
@@ -323,7 +373,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					if (order.read(knownId, sceneStartMark, true)) {
 						data.value.delete(knownId);
 
-						// Actions written after the request started (a scene created meanwhile) are newer than it
+						// The scene is gone, so are its actions, even one whose write is still on its way: dropping it as
+						// a deletion makes that write's late response, or its rollback, leave it gone
+						actionsStore.unset({ sceneId: knownId });
+
+						// And an older read of the scene cannot bring its actions back
 						actionSnapshots.push({ sceneId: knownId, actions: [], unreadableIds: [] });
 					}
 				}
@@ -363,6 +417,14 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		}
 
 		const { id, draft, data: sceneData } = parsedPayload.data;
+
+		// The scene is cached, locked and sent under the top-level ID: a different one in its data would split the
+		// record from its lock
+		if (sceneData.id !== undefined && sceneData.id !== id) {
+			logger.error('Scene data names another ID than the scene');
+
+			throw new ScenesValidationException('Failed to add scene.');
+		}
 
 		const busyReason = busy(id);
 
@@ -507,11 +569,12 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			return scene;
 		} catch (e) {
-			// Undo the rejected change, unless an event wrote a newer version (or deleted the scene) meanwhile
+			// Undo the rejected change, unless an event wrote a newer version (or deleted the scene) meanwhile. A trigger
+			// is no edit: its newer trigger time stays
 			if (order.result(id, mark)) {
 				store({
 					id,
-					data: existingRecord,
+					data: { ...existingRecord, lastTriggeredAt: data.value.get(id)?.lastTriggeredAt ?? existingRecord.lastTriggeredAt },
 				});
 			}
 
@@ -607,6 +670,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		// While the request is on its way no read may overwrite the scene; its success is recorded as a deletion
 		const mark = order.begin(payload.id);
 
+		let settled = false;
+
 		try {
 			const { error: apiError } = await backend.client.DELETE(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
 				params: { path: { id: payload.id } },
@@ -619,11 +684,19 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			// An event written after the request was sent (a recreated or updated scene) is newer than this response
 			if (order.result(payload.id, mark, true)) {
 				data.value.delete(payload.id);
+			} else if (data.value.has(payload.id)) {
+				order.settle(payload.id);
+				settled = true;
+
+				await confirmRemoved([payload.id]);
 			}
 		} catch (e) {
 			throw new ScenesApiException('Failed to remove scene.', null, e as Error);
 		} finally {
-			order.settle(payload.id);
+			if (!settled) {
+				order.settle(payload.id);
+			}
+
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 			locks.release(payload.id, token);
 		}
@@ -682,6 +755,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 		const marks = order.beginAll(persisted);
 
+		const settledIds = new Set<string>();
+
 		try {
 			const { data: responseBody, error } = await backend.client.POST(
 				`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/bulk-remove`,
@@ -694,21 +769,40 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			const result = ScenesBulkResultSchema.parse(responseBody.data);
 
+			const blocked: string[] = [];
+
 			for (const id of result.succeeded) {
 				const mark = marks.get(id);
 
+				if (mark === undefined) {
+					continue;
+				}
+
 				// An event written after the request was sent (a recreated or updated scene) is newer than this outcome
-				if (mark !== undefined && order.result(id, mark, true)) {
+				if (order.result(id, mark, true)) {
 					data.value.delete(id);
+				} else if (data.value.has(id)) {
+					blocked.push(id);
 				}
 			}
+
+			// Those are read back once their own write has settled
+			for (const id of blocked) {
+				order.settle(id);
+				settledIds.add(id);
+			}
+
+			await confirmRemoved(blocked);
 
 			return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
 		} catch (e) {
 			throw new ScenesApiException('Failed to remove scenes.', null, e as Error);
 		} finally {
 			for (const [id, token] of tokens) {
-				order.settle(id);
+				if (!settledIds.has(id)) {
+					order.settle(id);
+				}
+
 				locks.release(id, token);
 			}
 
@@ -819,14 +913,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				throw new ScenesApiException(typeof result === 'string' ? result : 'Failed to trigger scene.');
 			}
 
-			// Update lastTriggeredAt
-			set({
-				id: payload.id,
-				data: {
-					...existingRecord,
-					lastTriggeredAt: new Date(),
-				},
-			});
+			// Only the trigger time of the scene as it is now: the record read before the command may be out of date
+			markTriggered({ id: payload.id, at: new Date() });
 
 			const actions = actionsStore.findForScene(payload.id);
 
@@ -870,6 +958,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		onEvent,
 		set,
 		unset,
+		markTriggered,
 		get,
 		fetch,
 		add,

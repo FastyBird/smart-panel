@@ -48,7 +48,7 @@ export interface IRecordOrder<Id extends string = string> {
 	 * touched the record after the read `mark`
 	 */
 	newer: (id: Id, mark: number) => boolean;
-	/** Whether the record's last touch after `mark` was a deletion */
+	/** Whether the record was deleted after `mark` and nothing has written it since */
 	removedSince: (id: Id, mark: number) => boolean;
 	/**
 	 * Asks to apply a read's response to the record. Refused while a write is pending or when anything touched
@@ -69,7 +69,9 @@ export const createRecordOrder = <Id extends string = string>(): IRecordOrder<Id
 
 	const touchedAt = new Map<Id, number>();
 
-	const removed = new Set<Id>();
+	// When the record was deleted, while it stays deleted. A later touch that is not a write (a request start, a
+	// settlement) leaves it, so it is the deletion itself that `removedSince` compares with a mark
+	const removedAt = new Map<Id, number>();
 
 	const pendingWrites = new Map<Id, number>();
 
@@ -88,9 +90,9 @@ export const createRecordOrder = <Id extends string = string>(): IRecordOrder<Id
 		touchedAt.set(id, mark);
 
 		if (removal === true) {
-			removed.add(id);
+			removedAt.set(id, mark);
 		} else if (removal === false) {
-			removed.delete(id);
+			removedAt.delete(id);
 		}
 
 		return mark;
@@ -133,7 +135,7 @@ export const createRecordOrder = <Id extends string = string>(): IRecordOrder<Id
 		},
 		pending,
 		newer: staleRead,
-		removedSince: (id: Id, mark: number): boolean => after(id, mark) && removed.has(id),
+		removedSince: (id: Id, mark: number): boolean => (removedAt.get(id) ?? 0) > mark,
 		read: (id: Id, mark: number, removal = false): boolean => {
 			if (staleRead(id, mark)) {
 				return false;

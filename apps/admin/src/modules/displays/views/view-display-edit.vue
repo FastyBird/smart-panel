@@ -254,10 +254,16 @@ watch(
 );
 
 // Also follows the removal state: a display that went missing while a removal was pending is checked again once
-// that removal settles, so one confirmed gone by the refresh after a failed removal still warns and leaves
+// that removal settles, so one confirmed gone by the refresh after a failed removal still warns and leaves. And the
+// loading state: a display that went missing while a list was loading is checked again once that list settles
 watch(
-	(): [IDisplay | null, boolean] => [display.value, isRemoving.value],
-	([val]: [IDisplay | null, boolean]): void => {
+	(): [IDisplay | null, boolean, boolean] => [display.value, isRemoving.value, isLoading.value],
+	([val, , loading]: [IDisplay | null, boolean, boolean], previous?: [IDisplay | null, boolean, boolean]): void => {
+		// A load ending on a display that never loaded is the loading watcher's to report
+		if (val === null && !wasDisplayLoaded.value && previous !== undefined && previous[2] !== loading) {
+			return;
+		}
+
 		if (val !== null) {
 			wasDisplayLoaded.value = true;
 			lastDisplay.value = val;

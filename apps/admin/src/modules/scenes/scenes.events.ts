@@ -10,7 +10,7 @@ export interface IScenesSocketEvent {
 
 export const handleScenesSocketEvent = (
 	data: IScenesSocketEvent,
-	scenesStore: Pick<IScenesStoreActions, 'onEvent' | 'findById' | 'set' | 'unset'>,
+	scenesStore: Pick<IScenesStoreActions, 'onEvent' | 'markTriggered' | 'unset'>,
 	scenesActionsStore: Pick<IScenesActionsStoreActions, 'onEvent' | 'unset'>
 ): void => {
 	if (!data?.event?.startsWith(SCENES_MODULE_EVENT_PREFIX)) {
@@ -55,25 +55,19 @@ export const handleScenesSocketEvent = (
 			break;
 
 		case EventType.SCENE_TRIGGERED:
-			// SCENE_TRIGGERED has a different payload structure { id, result }
-			// Only update lastTriggeredAt for the existing scene
-			{
-				const existingScene = scenesStore.findById(data.payload.id);
-				if (existingScene) {
-					scenesStore.set({
-						id: data.payload.id,
-						data: {
-							...existingScene,
-							lastTriggeredAt: new Date(),
-						},
-					});
-				}
-			}
+			// SCENE_TRIGGERED has a different payload structure { id, result }: only the trigger time changes, which
+			// is not an edit of the scene, so a pending edit can still roll back its rejected settings
+			scenesStore.markTriggered({ id: data.payload.id, at: new Date() });
 			break;
 
 		case EventType.SCENE_DELETED:
 			scenesStore.unset({
 				id: data.payload.id,
+			});
+
+			// The backend deletes the scene's actions with it and sends no event of their own
+			scenesActionsStore.unset({
+				sceneId: data.payload.id,
 			});
 			break;
 

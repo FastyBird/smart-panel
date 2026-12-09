@@ -215,6 +215,21 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			}
 		};
 
+		// A delete the server confirmed, whose eviction a write made during the request blocked (an event renaming the
+		// location before the server deleted it): read each one back, settled first so the read is newer than the
+		// removal. A 404 drops it, a location that is really there (recreated) stays, a failed read keeps what is cached
+		const confirmRemoved = async (ids: IWeatherLocation['id'][]): Promise<void> => {
+			await Promise.all(
+				ids.map(async (id) => {
+					try {
+						await read(id, { dropMissing: true });
+					} catch {
+						// Dropped when missing; any other failure keeps the cached location
+					}
+				})
+			);
+		};
+
 		const get = async (payload: IWeatherLocationsGetActionPayload): Promise<IWeatherLocation> => {
 			const existingPromise = pendingGetPromises[payload.id];
 			if (existingPromise) {
@@ -270,9 +285,11 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 						const locations: IWeatherLocation[] = [];
 						const returned = new Set<IWeatherLocation['id']>();
 
-						for (const item of responseData.data) {
-							const transformed = transformLocationResponse(item);
+						// Every location is read before any is applied: one the store cannot read fails the whole list and
+						// leaves the cache as it was
+						const transformedLocations = responseData.data.map((item) => transformLocationResponse(item));
 
+						for (const transformed of transformedLocations) {
 							returned.add(transformed.id);
 
 							if (order.read(transformed.id, mark)) {
@@ -334,10 +351,18 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 			const parsedPayload = parsed.data;
 
+			// The location is cached, locked and sent under the top-level ID: a different one in its data would split
+			// the record from its lock
+			if (parsedPayload.data.id !== undefined && parsedPayload.data.id !== parsedPayload.id) {
+				logger.error('[WEATHER_MODULE] Location data names another ID than the location');
+
+				throw new WeatherValidationException('Failed to add location.');
+			}
+
 			const newLocation = WeatherLocationSchema.safeParse({
+				...parsedPayload.data,
 				id: parsedPayload.id,
 				draft: parsedPayload.draft,
-				...parsedPayload.data,
 				createdAt: new Date(),
 				updatedAt: null,
 			});
@@ -369,10 +394,10 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 			try {
 				const createReq = transformLocationCreateRequest({
-					id: parsedPayload.id,
 					type: parsedPayload.data.type,
 					name: parsedPayload.data.name,
 					...omitBy(parsedPayload.data, isUndefined),
+					id: parsedPayload.id,
 				});
 
 				const {
@@ -601,6 +626,11 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 						// event wrote the location after the request was sent: that recreated or updated location is newer
 						if (order.result(payload.id, mark, true)) {
 							delete data.value[payload.id];
+						} else if (payload.id in data.value) {
+							order.settle(payload.id);
+							settled = true;
+
+							await confirmRemoved([payload.id]);
 						}
 
 						return true;
@@ -713,6 +743,8 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 			const marks = order.beginAll(persisted);
 
+			const settledIds = new Set<string>();
+
 			try {
 				const { data: responseBody, error } = await backend.client.POST(
 					`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations/bulk-remove`,
@@ -725,21 +757,40 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				const result = WeatherLocationsBulkResultSchema.parse(responseBody.data);
 
+				const blocked: string[] = [];
+
 				for (const id of result.succeeded) {
 					const mark = marks.get(id);
 
+					if (mark === undefined) {
+						continue;
+					}
+
 					// An event written after the request was sent (a recreated or updated location) is newer than this outcome
-					if (mark !== undefined && order.result(id, mark, true)) {
+					if (order.result(id, mark, true)) {
 						delete data.value[id];
+					} else if (id in data.value) {
+						blocked.push(id);
 					}
 				}
+
+				// Those are read back once their own write has settled
+				for (const id of blocked) {
+					order.settle(id);
+					settledIds.add(id);
+				}
+
+				await confirmRemoved(blocked);
 
 				return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
 			} catch (error: unknown) {
 				throw new WeatherApiException('Failed to remove locations.', null, error as Error);
 			} finally {
 				for (const [id, token] of tokens) {
-					order.settle(id);
+					if (!settledIds.has(id)) {
+						order.settle(id);
+					}
+
 					locks.release(id, token);
 				}
 

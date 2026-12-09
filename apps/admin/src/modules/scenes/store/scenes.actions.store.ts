@@ -720,6 +720,18 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						// event wrote the action after the request was sent: that recreated or updated action is newer
 						if (order.result(payload.id, mark, true)) {
 							delete data.value[payload.id];
+						} else if (payload.id in data.value) {
+							// A write made during the request blocked the eviction (an event editing the action before the
+							// server deleted it): read it back, settled first so the read is newer than the removal. A 404
+							// drops it, an action that is really there (recreated) stays
+							order.settle(payload.id);
+							settled = true;
+
+							try {
+								await read({ id: payload.id, sceneId: payload.sceneId }, { dropMissing: true });
+							} catch {
+								// Dropped when missing; any other failure keeps the cached action
+							}
 						}
 
 						return true;

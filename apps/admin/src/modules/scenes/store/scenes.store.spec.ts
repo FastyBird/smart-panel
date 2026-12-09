@@ -458,9 +458,11 @@ describe('Scenes store', () => {
 		mockBackendClient.GET.mockReturnValueOnce(actionsResponse.promise);
 		const refetch = actionsStore.fetch({ sceneId: SCENE_ID });
 
-		// The older read answers first; the newer list still applies over it
-		actionResponse.resolve({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 0) }, response: { status: 200 } });
+		// The older read answers first and is applied; the newer list still applies over it
+		actionResponse.resolve({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 5) }, response: { status: 200 } });
 		await reget;
+
+		expect(actionsStore.findById(KEPT_ACTION_ID)?.order).toBe(5);
 
 		actionsResponse.resolve({ data: { data: [{ ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), enabled: false }] } });
 		await refetch;
@@ -1060,6 +1062,9 @@ describe('Scenes store', () => {
 
 		scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Recreated' } });
 
+		// The read back finds the recreated scene
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: { ...sceneRes(SCENE_ID, []), name: 'Recreated' } }, response: { status: 200 } });
+
 		del.resolve({ error: undefined, response: { status: 204 } });
 		await removal;
 
@@ -1078,6 +1083,9 @@ describe('Scenes store', () => {
 		const removal = scenesStore.bulkRemove({ ids: [SCENE_ID] });
 
 		scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Recreated' } });
+
+		// The read back finds the recreated scene
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: { ...sceneRes(SCENE_ID, []), name: 'Recreated' } }, response: { status: 200 } });
 
 		bulk.resolve({ data: { data: { succeeded: [SCENE_ID], failed: [] } }, error: undefined });
 
@@ -1141,10 +1149,163 @@ describe('Scenes store', () => {
 
 		actionsStore.onEvent({ id: KEPT_ACTION_ID, type: 'local', data: { ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), enabled: false } });
 
+		// The read back finds the recreated action
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: { ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), enabled: false } },
+			response: { status: 200 },
+		});
+
 		del.resolve({ error: undefined, response: { status: 204 } });
 
 		await expect(removal).resolves.toBe(true);
 		expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(false);
+	});
+
+	const notFound = { data: undefined, error: { message: 'Not found' }, response: { status: 404 } };
+
+	it('drops a scene an event renamed while its delete was on its way once the read back finds it gone', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const del = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+		const removal = scenesStore.remove({ id: SCENE_ID });
+
+		// Renamed by another admin before the server deleted it; the deletion event has not arrived
+		scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Renamed' } });
+
+		mockBackendClient.GET.mockResolvedValueOnce(notFound);
+
+		del.resolve({ error: undefined, response: { status: 204 } });
+		await removal;
+
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+	});
+
+	it('drops a scene an event renamed while its bulk removal was on its way once the read back finds it gone', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const bulk = deferred();
+
+		mockBackendClient.POST.mockReturnValueOnce(bulk.promise);
+		const removal = scenesStore.bulkRemove({ ids: [SCENE_ID] });
+
+		scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Renamed' } });
+
+		mockBackendClient.GET.mockResolvedValueOnce(notFound);
+
+		bulk.resolve({ data: { data: { succeeded: [SCENE_ID], failed: [] } }, error: undefined });
+
+		await expect(removal).resolves.toEqual({ succeeded: [SCENE_ID], failed: [] });
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+
+		// Its lock is free again
+		expect(scenesStore.semaphore.deleting).toEqual([]);
+	});
+
+	it('drops an action an event edited while its delete was on its way once the read back finds it gone', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		const del = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+		const removal = actionsStore.remove({ id: KEPT_ACTION_ID, sceneId: SCENE_ID });
+
+		actionsStore.onEvent({ id: KEPT_ACTION_ID, type: 'local', data: { ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), enabled: false } });
+
+		mockBackendClient.GET.mockResolvedValueOnce(notFound);
+
+		del.resolve({ error: undefined, response: { status: 204 } });
+
+		await expect(removal).resolves.toBe(true);
+		expect(actionsStore.findById(KEPT_ACTION_ID)).toBeNull();
+	});
+
+	it('keeps the cache unchanged when one scene of a list cannot be read', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, []), sceneRes(GONE_SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		// The first scene is renamed, the second one is broken
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: [{ ...sceneRes(SCENE_ID, []), name: 'Renamed' }, { ...sceneRes(GONE_SCENE_ID, []), category: 'not-a-category' }] },
+		});
+
+		await expect(scenesStore.fetch()).rejects.toThrow();
+
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Morning');
+		expect(scenesStore.findById(GONE_SCENE_ID)).not.toBeNull();
+	});
+
+	it('refuses to add a scene whose data names another ID', async () => {
+		const scenesStore = useScenesStore();
+
+		await expect(
+			scenesStore.add({ id: SCENE_ID, draft: false, data: { id: GONE_SCENE_ID, name: 'Morning', category: SceneCategory.generic } })
+		).rejects.toThrow();
+
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+		expect(scenesStore.findById(GONE_SCENE_ID)).toBeNull();
+		expect(mockBackendClient.POST).not.toHaveBeenCalled();
+	});
+
+	it('rolls back a rejected edit although the scene was triggered while it was pending, keeping the trigger time', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = scenesStore.edit({ id: SCENE_ID, data: { name: 'Unsaved' } });
+
+		const triggeredAt = new Date('2026-12-09T08:00:00Z');
+
+		scenesStore.markTriggered({ id: SCENE_ID, at: triggeredAt });
+
+		patch.resolve({ data: undefined, error: { message: 'Rejected' }, response: { status: 422 } });
+
+		await expect(edit).rejects.toThrow();
+
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Morning');
+		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(triggeredAt);
+	});
+
+	it('drops the actions of a scene a newer list confirms gone, so a late update response does not bring one back', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)])] } });
+		await scenesStore.fetch();
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = actionsStore.edit({ id: KEPT_ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', enabled: false } });
+
+		// The scene, and with it the action, was deleted elsewhere; the newer list no longer has it
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [] } });
+		await scenesStore.fetch();
+
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+		expect(actionsStore.findById(KEPT_ACTION_ID)).toBeNull();
+
+		// The update had committed before the deletion; its response arrives last
+		patch.resolve({ data: { data: { ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), enabled: false } }, response: { status: 200 } });
+		await edit;
+
+		expect(actionsStore.findById(KEPT_ACTION_ID)).toBeNull();
 	});
 
 	it('drops only the draft, not the scene\'s other actions, when saving it returns another ID', async () => {

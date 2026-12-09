@@ -17,6 +17,7 @@ const warning = vi.fn();
 
 const displayRef = ref<{ id: string; name: string; macAddress: string } | null>(null);
 const removingRef = ref<boolean>(false);
+const loadingRef = ref<boolean>(false);
 
 const remove = vi.fn();
 
@@ -76,7 +77,7 @@ vi.mock('../../weather/composables/composables', () => ({
 vi.mock('../composables/composables', () => ({
 	useDisplay: () => ({
 		display: displayRef,
-		isLoading: ref(false),
+		isLoading: loadingRef,
 		isRemoving: removingRef,
 		fetchDisplay: (): Promise<void> => Promise.resolve(),
 	}),
@@ -113,6 +114,7 @@ describe('ViewDisplay removal with the edit form open', () => {
 		warning.mockReset();
 		remove.mockReset();
 		removingRef.value = false;
+		loadingRef.value = false;
 		displayRef.value = { id: ID, name: 'Kitchen', macAddress: 'aa:bb' };
 	});
 
@@ -184,6 +186,100 @@ describe('ViewDisplay removal with the edit form open', () => {
 		expect(warning).not.toHaveBeenCalled();
 
 		// It fails, and the refresh after it finds the display gone: the removal settles with nothing to put back
+		removingRef.value = false;
+		await flushPromises();
+
+		expect(warning).toHaveBeenCalledWith('displaysModule.messages.deletedWhileEditing', { duration: 0 });
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
+	});
+
+	it('warns and leaves once a list that was loading when a removal settled finishes without the display', async () => {
+		const router = createRouter({
+			history: createMemoryHistory(),
+			routes: [
+				{
+					path: '/displays',
+					name: RouteNames.DISPLAYS,
+					component: { render: () => h(RouterView) },
+					children: [{ path: ':id', name: RouteNames.DISPLAYS_EDIT, component: ViewDisplayEdit, props: true }],
+				},
+			],
+		});
+
+		await router.push(`/displays/${ID}`);
+
+		const wrapper = mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		expect(wrapper.findComponent(ViewDisplayEdit).exists()).toBe(true);
+
+		// A removal started elsewhere, then a reconnect refresh starts loading
+		removingRef.value = true;
+		displayRef.value = null;
+		await flushPromises();
+
+		loadingRef.value = true;
+		await flushPromises();
+
+		// The delete settles while the list is still loading: nothing is decided yet
+		removingRef.value = false;
+		await flushPromises();
+
+		expect(warning).not.toHaveBeenCalled();
+
+		// The list settles without the display
+		loadingRef.value = false;
+		await flushPromises();
+
+		expect(warning).toHaveBeenCalledWith('displaysModule.messages.deletedWhileEditing', { duration: 0 });
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
+	});
+
+	it('keeps the detail page and its edit form while a removal started elsewhere is pending, and after it fails', async () => {
+		const router = makeRouter();
+
+		await router.push(`/display/${ID}/edit`);
+
+		const wrapper = mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		await wrapper.find('[data-test-id="draft"]').setValue('Unsaved name');
+
+		// The list's row menu removes the display: the store drops it while the request is on its way
+		removingRef.value = true;
+		displayRef.value = null;
+		await flushPromises();
+
+		expect(warning).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY_EDIT);
+
+		// It fails and the store puts the display back
+		displayRef.value = { id: ID, name: 'Kitchen', macAddress: 'aa:bb' };
+		removingRef.value = false;
+		await flushPromises();
+
+		expect((wrapper.find('[data-test-id="draft"]').element as HTMLInputElement).value).toBe('Unsaved name');
+		expect(warning).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY_EDIT);
+	});
+
+	it('warns and leaves the detail page once a removal started elsewhere settles with the display gone', async () => {
+		const router = makeRouter();
+
+		await router.push(`/display/${ID}`);
+
+		mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		removingRef.value = true;
+		displayRef.value = null;
+		await flushPromises();
+
+		expect(warning).not.toHaveBeenCalled();
+
 		removingRef.value = false;
 		await flushPromises();
 

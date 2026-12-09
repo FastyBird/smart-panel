@@ -300,10 +300,16 @@ watch(
 );
 
 // Also follows the removal state: a location that went missing while a removal was pending is checked again once
-// that removal settles, so one confirmed gone by the refresh after a failed removal still warns and leaves
+// that removal settles, so one confirmed gone by the refresh after a failed removal still warns and leaves. And the
+// loading state: a location that went missing while a list was loading is checked again once that list settles
 watch(
-	(): [IWeatherLocation | null, boolean] => [location.value, isRemoving.value],
-	([val]: [IWeatherLocation | null, boolean]): void => {
+	(): [IWeatherLocation | null, boolean, boolean] => [location.value, isRemoving.value, isLoading.value],
+	([val, , loading]: [IWeatherLocation | null, boolean, boolean], previous?: [IWeatherLocation | null, boolean, boolean]): void => {
+		// A load ending on a location that never loaded is the loading watcher's to report
+		if (val === null && !wasLocationLoaded.value && previous !== undefined && previous[2] !== loading) {
+			return;
+		}
+
 		if (val !== null) {
 			wasLocationLoaded.value = true;
 			lastLocation.value = val;

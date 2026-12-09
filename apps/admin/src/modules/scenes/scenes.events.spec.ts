@@ -126,5 +126,66 @@ describe('Scenes socket events', () => {
 
 		expect(actionsStore.findById(ACTION_ID)).toBeNull();
 	});
+	it('drops the cached actions of a scene another admin deletes', () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		const emit = (event: string, payload: Record<string, unknown>): void =>
+			handleScenesSocketEvent({ event, payload, metadata: {} }, scenesStore, actionsStore);
+
+		emit(EventType.SCENE_ACTION_CREATED, actionRes(ACTION_ID));
+		emit(EventType.SCENE_ACTION_CREATED, actionRes(OTHER_ACTION_ID, 1));
+
+		// The backend deletes the actions with their scene and sends only the scene's event
+		emit(EventType.SCENE_DELETED, { id: SCENE_ID });
+
+		expect(actionsStore.findForScene(SCENE_ID)).toEqual([]);
+	});
+
+	it('records a trigger without counting it as an edit, so a rejected edit still rolls back', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		scenesStore.set({
+			id: SCENE_ID,
+			data: {
+				id: SCENE_ID,
+				draft: false,
+				primarySpaceId: null,
+				category: 'generic',
+				name: 'Morning',
+				description: null,
+				icon: null,
+				order: 0,
+				enabled: true,
+				triggerable: true,
+				editable: true,
+				lastTriggeredAt: null,
+				createdAt: new Date(),
+				updatedAt: null,
+			} as never,
+		});
+
+		let respond: (value: unknown) => void = () => undefined;
+
+		client.PATCH.mockReturnValueOnce(
+			new Promise((resolve) => {
+				respond = resolve;
+			})
+		);
+
+		const edit = scenesStore.edit({ id: SCENE_ID, data: { name: 'Unsaved' } });
+
+		handleScenesSocketEvent({ event: EventType.SCENE_TRIGGERED, payload: { id: SCENE_ID, result: {} }, metadata: {} }, scenesStore, actionsStore);
+
+		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toBeInstanceOf(Date);
+
+		respond({ data: undefined, error: { message: 'Rejected' }, response: { status: 422 } });
+
+		await expect(edit).rejects.toThrow();
+
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Morning');
+		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toBeInstanceOf(Date);
+	});
 });
 

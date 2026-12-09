@@ -116,6 +116,22 @@ describe('createRecordOrder', () => {
 		expect(order.removedSince('a', mark)).toBe(false);
 	});
 
+	it('does not report a deletion made before a mark when a write request starts after it', () => {
+		const order = createRecordOrder();
+
+		order.remove('a');
+
+		const mark = order.mark();
+
+		order.begin('a');
+
+		expect(order.removedSince('a', mark)).toBe(false);
+
+		order.settle('a');
+
+		expect(order.removedSince('a', mark)).toBe(false);
+	});
+
 	it('begins a record named twice in a bulk write only once, so one settle ends it', () => {
 		const order = createRecordOrder();
 

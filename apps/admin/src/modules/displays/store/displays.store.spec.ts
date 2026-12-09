@@ -324,6 +324,9 @@ describe('Displays store remove', () => {
 
 		store.onEvent({ id: ID, data: displayData('Recreated') });
 
+		// The read back finds the recreated display
+		mockBackendClient.GET.mockResolvedValueOnce(displayResponse('Recreated'));
+
 		del.resolve({ response: { status: 204 } });
 
 		await expect(removal).resolves.toBe(true);
@@ -343,11 +346,76 @@ describe('Displays store remove', () => {
 
 		store.onEvent({ id: ID, data: displayData('Recreated') });
 
+		// The read back finds the recreated display
+		mockBackendClient.GET.mockResolvedValueOnce(displayResponse('Recreated'));
+
 		bulk.resolve({ data: { data: { succeeded: [ID], failed: [] } }, error: undefined });
 
 		await expect(removal).resolves.toEqual({ succeeded: [ID], failed: [] });
 
 		expect(store.findById(ID)?.name).toBe('Recreated');
+	});
+
+	const notFound = { data: undefined, error: { message: 'Not found' }, response: { status: 404 } };
+
+	it('drops a display an event renamed while its delete was on its way once the read back finds it gone', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const del = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+		const removal = store.remove({ id: ID });
+
+		// Renamed by another admin before the server deleted it; the deletion event has not arrived
+		store.onEvent({ id: ID, data: displayData('Renamed') });
+
+		mockBackendClient.GET.mockResolvedValueOnce(notFound);
+
+		del.resolve({ response: { status: 204 } });
+
+		await expect(removal).resolves.toBe(true);
+
+		expect(store.findById(ID)).toBeNull();
+	});
+
+	it('drops a display an event renamed while its bulk removal was on its way once the read back finds it gone', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const bulk = deferred();
+
+		mockBackendClient.POST.mockReturnValueOnce(bulk.promise);
+		const removal = store.bulkRemove({ ids: [ID] });
+
+		store.onEvent({ id: ID, data: displayData('Renamed') });
+
+		mockBackendClient.GET.mockResolvedValueOnce(notFound);
+
+		bulk.resolve({ data: { data: { succeeded: [ID], failed: [] } }, error: undefined });
+
+		await expect(removal).resolves.toEqual({ succeeded: [ID], failed: [] });
+
+		expect(store.findById(ID)).toBeNull();
+		expect(store.semaphore.deleting).toEqual([]);
+	});
+
+	it('leaves the cache as it was when one display of the list cannot be read', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: [displayData('Renamed'), { ...displayData('Broken'), id: '00000000-0000-4000-8000-00000000d002', version: '' }] },
+			error: undefined,
+			response: { status: 200 },
+		});
+
+		await expect(store.fetch()).rejects.toThrow();
+
+		expect(store.findById(ID)?.name).toBe('Kitchen');
 	});
 
 	it('removes a display named twice in a bulk removal once and frees its lock', async () => {

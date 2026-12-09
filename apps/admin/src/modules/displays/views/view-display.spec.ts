@@ -62,7 +62,7 @@ vi.mock('../../spaces/composables', () => ({
 }));
 
 vi.mock('../composables/composables', () => ({
-	useDisplay: () => ({ display: displayRef, isLoading: ref(false) }),
+	useDisplay: () => ({ display: displayRef, isLoading: ref(false), isRemoving: ref(false) }),
 	useDisplaysActions: () => ({ remove }),
 }));
 

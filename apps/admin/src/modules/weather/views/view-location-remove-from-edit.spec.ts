@@ -27,6 +27,7 @@ const primaryLocationId = ref<string | null>('location-1');
 const remove = vi.fn();
 const warning = vi.fn();
 const removing = ref<boolean>(false);
+const loading = ref<boolean>(false);
 
 // Holds unsaved input of its own, like a provider form: it is lost only when the form is unmounted
 const { LocationEditForm } = vi.hoisted(() => ({
@@ -80,11 +81,11 @@ vi.mock('../../config', () => ({
 }));
 
 vi.mock('../composables/useLocation', () => ({
-	useLocation: () => ({ location, isLoading: ref(false), isRemoving: removing, fetchLocation }),
+	useLocation: () => ({ location, isLoading: loading, isRemoving: removing, fetchLocation }),
 }));
 
 vi.mock('../composables', () => ({
-	useLocation: () => ({ location, isLoading: ref(false), isRemoving: removing, fetchLocation }),
+	useLocation: () => ({ location, isLoading: loading, isRemoving: removing, fetchLocation }),
 }));
 
 vi.mock('../composables/useLocationWeather', () => ({
@@ -147,6 +148,7 @@ describe('ViewLocation removal with the edit form open', () => {
 		inDrawer.value = true;
 		primaryLocationId.value = 'location-2';
 		removing.value = false;
+		loading.value = false;
 		remove.mockReset();
 	});
 
@@ -219,6 +221,49 @@ describe('ViewLocation removal with the edit form open', () => {
 
 		// It fails, and the refresh after it finds the location gone: the removal settles with nothing to put back
 		removing.value = false;
+		await flushPromises();
+
+		expect(warning).toHaveBeenCalledWith('weatherModule.messages.locations.deletedWhileEditing', { duration: 0 });
+		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATIONS);
+	});
+
+	it('warns and leaves once a list that was loading when a removal settled finishes without the location', async () => {
+		const router = createRouter({
+			history: createMemoryHistory(),
+			routes: [
+				{
+					path: '/weather/locations',
+					name: RouteNames.WEATHER_LOCATIONS,
+					component: { render: () => h(RouterView) },
+					children: [{ path: ':id', name: RouteNames.WEATHER_LOCATION_EDIT, component: ViewLocationEdit, props: true }],
+				},
+			],
+		});
+
+		await router.push('/weather/locations/location-1');
+
+		const wrapper = mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		expect(wrapper.findComponent(ViewLocationEdit).exists()).toBe(true);
+
+		// A removal started elsewhere, then a reconnect refresh starts loading
+		removing.value = true;
+		location.value = null;
+		await flushPromises();
+
+		loading.value = true;
+		await flushPromises();
+
+		// The delete settles while the list is still loading: nothing is decided yet
+		removing.value = false;
+		await flushPromises();
+
+		expect(warning).not.toHaveBeenCalled();
+
+		// The list settles without the location
+		loading.value = false;
 		await flushPromises();
 
 		expect(warning).toHaveBeenCalledWith('weatherModule.messages.locations.deletedWhileEditing', { duration: 0 });

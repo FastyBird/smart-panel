@@ -220,7 +220,8 @@ const { meta } = useMeta({});
 const flashMessage = useFlashMessage();
 
 const displayId = computed(() => props.id);
-const { display, isLoading } = useDisplay(displayId);
+// `isRemoving` is the store's: a removal of this display started anywhere (the list, the edit form) is on its way
+const { display, isLoading, isRemoving: isStoreRemoving } = useDisplay(displayId);
 const displayActions = useDisplaysActions();
 
 // The Overview tab names the assigned space and the home page
@@ -466,14 +467,17 @@ onBeforeMount((): void => {
 	}
 });
 
+// Also follows the store's removal state: the store drops a display while its removal is on its way and puts it back
+// when that fails, so a missing display is checked again once a removal started elsewhere settles
 watch(
-	(): IDisplay | null => display.value,
-	(val: IDisplay | null): void => {
+	(): [IDisplay | null, boolean] => [display.value, isStoreRemoving.value],
+	([val]: [IDisplay | null, boolean]): void => {
 		if (val !== null) {
 			wasDisplayLoaded.value = true;
 			meta.title = t('displaysModule.meta.displays.detail.title', { display: val.name || val.macAddress });
-		} else if (isRemoving.value) {
-			// This page's own remove is on its way: the page leaves once the request succeeded
+		} else if (isRemoving.value || isStoreRemoving.value) {
+			// A removal is on its way: this page's own leaves once the request succeeded, and one started elsewhere is
+			// checked again when it settles
 			return;
 		} else {
 			// The display was deleted while it was open

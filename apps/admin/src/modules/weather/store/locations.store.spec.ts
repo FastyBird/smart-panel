@@ -244,6 +244,19 @@ describe('WeatherLocations Store', () => {
 	});
 
 	describe('fetch', () => {
+		it('leaves the cache as it was when one location of the list cannot be read', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			(backendClient.GET as Mock).mockResolvedValueOnce({
+				data: { data: [{ ...mockLocationRes, name: 'Renamed' }, { ...mockLocationRes2, type: '' }] },
+				response: { status: 200 },
+			});
+
+			await expect(store.fetch()).rejects.toThrow();
+
+			expect(store.findById(mockLocation.id)?.name).toBe('Home');
+		});
+
 		it('should fetch all locations from API', async () => {
 			(backendClient.GET as Mock).mockResolvedValue({
 				data: { data: [mockLocationRes, mockLocationRes2] },
@@ -285,6 +298,29 @@ describe('WeatherLocations Store', () => {
 	});
 
 	describe('add', () => {
+		it('refuses a location whose data names another ID, so the record and its lock never split', async () => {
+			await expect(
+				store.add({
+					id: mockLocation.id,
+					draft: false,
+					data: { id: mockLocation2.id, type: mockLocation.type, name: 'Home' },
+				})
+			).rejects.toThrow(WeatherValidationException);
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+			expect(store.findById(mockLocation2.id)).toBeNull();
+			expect(backendClient.POST).not.toHaveBeenCalled();
+		});
+
+		it('creates a location whose data repeats its own ID', async () => {
+			(backendClient.POST as Mock).mockResolvedValueOnce({ data: { data: mockLocationRes }, response: { status: 201 } });
+
+			await store.add({ id: mockLocation.id, draft: false, data: { id: mockLocation.id, type: mockLocation.type, name: 'Home' } });
+
+			expect((backendClient.POST as Mock).mock.calls[0][1].body.data.id).toBe(mockLocation.id);
+			expect(store.findById(mockLocation.id)).not.toBeNull();
+		});
+
 		it('should add draft location without API call', async () => {
 			const result = await store.add({
 				id: mockLocation.id,
@@ -654,6 +690,9 @@ describe('WeatherLocations Store', () => {
 
 			store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Recreated' } });
 
+			// The read back finds the recreated location
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: { ...mockLocationRes, name: 'Recreated' } }, response: { status: 200 } });
+
 			del.resolve({ response: { status: 204 } });
 			await expect(removal).resolves.toBe(true);
 
@@ -670,10 +709,51 @@ describe('WeatherLocations Store', () => {
 
 			store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Recreated' } });
 
+			// The read back finds the recreated location
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: { ...mockLocationRes, name: 'Recreated' } }, response: { status: 200 } });
+
 			bulk.resolve({ data: { data: { succeeded: [mockLocation.id], failed: [] } }, error: undefined });
 			await expect(removal).resolves.toEqual({ succeeded: [mockLocation.id], failed: [] });
 
 			expect(store.findById(mockLocation.id)?.name).toBe('Recreated');
+		});
+
+		it('drops a location an event renamed while its delete was on its way once the read back finds it gone', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const del = deferred();
+
+			(backendClient.DELETE as Mock).mockReturnValueOnce(del.promise);
+			const removal = store.remove({ id: mockLocation.id });
+
+			// Renamed by another admin before the server deleted it; the deletion event has not arrived
+			store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Renamed' } });
+
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+
+			del.resolve({ response: { status: 204 } });
+			await expect(removal).resolves.toBe(true);
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
+
+		it('drops a location an event renamed while its bulk removal was on its way once the read back finds it gone', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const bulk = deferred();
+
+			(backendClient.POST as Mock).mockReturnValueOnce(bulk.promise);
+			const removal = store.bulkRemove({ ids: [mockLocation.id] });
+
+			store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Renamed' } });
+
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+
+			bulk.resolve({ data: { data: { succeeded: [mockLocation.id], failed: [] } }, error: undefined });
+			await expect(removal).resolves.toEqual({ succeeded: [mockLocation.id], failed: [] });
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+			expect(store.semaphore.deleting).toEqual([]);
 		});
 
 		it('removes a location named twice in a bulk removal once and frees its lock', async () => {
@@ -865,6 +945,9 @@ describe('WeatherLocations Store', () => {
 
 			resolveList({ data: { data: [mockLocationRes] }, error: undefined, response: { status: 200 } });
 			await staleList;
+
+			// The older list does not put it back while the delete is pending
+			expect(store.findById(mockLocation.id)).toBeNull();
 
 			rejectDelete(new TypeError('Failed to fetch'));
 
