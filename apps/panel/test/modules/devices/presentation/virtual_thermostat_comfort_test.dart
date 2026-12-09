@@ -191,6 +191,9 @@ class ComfortServer {
   /// The heating branch has its enable control: the modes are writable.
   bool modeSetting = false;
 
+  /// The policy names the setpoints; false leaves them to the runtime.
+  bool policySetpoints = true;
+
   bool locked = false;
 
   Map get configuration => state['configuration'] as Map;
@@ -241,8 +244,8 @@ class ComfortServer {
           'locked': locked,
           'requested_mode': requestedMode,
           'policy': {
-            'heatingSetpoint': heatingSetpoint,
-            'coolingSetpoint': coolingSetpoint,
+            if (policySetpoints) 'heatingSetpoint': heatingSetpoint,
+            if (policySetpoints) 'coolingSetpoint': coolingSetpoint,
             'neutralMargin': neutralMargin,
           },
           'settings': [
@@ -824,6 +827,40 @@ void main() {
         expect(picker, findsNothing);
       },
     );
+
+    testWidgets('a dial edit under the automation asks how long to keep it', (
+      tester,
+    ) async {
+      // No preset and no override: the automation sets 19 °C.
+      server.state = configured(userOff: false, override: false);
+      server.state['configuration']['automation_enabled'] = true;
+      server.state['effective'] = {
+        'source': 'automation',
+        'preset': null,
+        'heating_setpoint': 19,
+        'cooling_setpoint': null,
+      };
+      await mount(tester);
+      await raise(tester);
+      final picker = find.byKey(const ValueKey('thermostat-keep-picker'));
+      expect(picker, findsOneWidget);
+      expect(
+        tester.widget<ThermostatDurationPicker>(picker).title,
+        'Keep 19.5 °C for',
+      );
+      // The manual setpoint is not touched: the automation resumes when the
+      // hold ends.
+      expect(server.writes, isEmpty);
+      await tester.tap(find.textContaining('2 hours'));
+      await settle(tester);
+      await tester.tap(find.text('Keep'));
+      await settle(tester);
+      expect(server.posts.single, '$_base/a/comfort/override');
+      expect(server.writes.single['setpoints'], {
+        'heating_setpoint': 19.5,
+        'cooling_setpoint': null,
+      });
+    });
 
     testWidgets('a kept edit stays on the dial while its write is out', (
       tester,
@@ -1438,6 +1475,26 @@ void main() {
       );
       await settle(tester);
       expect(commands, isEmpty);
+    });
+
+    testWidgets('a branch only the runtime reports still takes the mode', (
+      tester,
+    ) async {
+      // The policy names no setpoint; the runtime reports the heating one,
+      // so the mode row offers Heat and Off.
+      server
+        ..state = configured(userOff: false, override: false)
+        ..modeSetting = true
+        ..policySetpoints = false;
+      await mount(tester, square: true);
+      await tester.tap(find.byKey(const ValueKey('thermostat-rail-mode')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: find.byType(AppDialog), matching: find.text('Off')),
+      );
+      await settle(tester);
+      expect(commands.single.single.propertyId, 'virtual-enable');
+      expect(commands.single.single.value, false);
     });
 
     testWidgets('in Auto in Fahrenheit each thumb keeps to its own range', (

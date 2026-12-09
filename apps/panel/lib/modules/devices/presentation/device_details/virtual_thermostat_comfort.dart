@@ -130,9 +130,13 @@ class VirtualThermostatComfortController extends ChangeNotifier {
   /// Turned off by the user: presets and automation cannot resume output.
   bool get userOff => configuration?['user_off'] == true;
 
-  /// A preset or an override decides the targets: a dial edit then becomes
-  /// an override instead of changing the manual setpoint.
-  bool get holds => selectedPreset != null || runningOverride != null;
+  /// A preset, an override or the automation decides the targets: a dial
+  /// edit then becomes an override instead of changing the manual setpoint,
+  /// and the automation takes over again when it ends.
+  bool get holds =>
+      selectedPreset != null ||
+      runningOverride != null ||
+      effective?['source'] == 'automation';
 
   VirtualThermostatComfortError? get error => _error;
 

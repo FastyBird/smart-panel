@@ -535,8 +535,9 @@ class _VirtualThermostatDeviceDetailState
     final cooling = _command('cooling_enabled', false);
     final commands = virtualThermostatModeCommands(
       mode: mode,
-      hasHeating: _number(_policy['heatingSetpoint']) != null,
-      hasCooling: _number(_policy['coolingSetpoint']) != null,
+      // The branches the mode row offers: a command for every one of them.
+      hasHeating: _hasHeating,
+      hasCooling: _hasCooling,
       heatingEnabled: heating,
       coolingEnabled: cooling,
     );
