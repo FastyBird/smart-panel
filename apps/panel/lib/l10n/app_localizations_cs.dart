@@ -5547,4 +5547,14 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get energy_load_failed_message => 'Brána odpověděla chybou.';
+
+  @override
+  String energy_net_surplus(String value) {
+    return 'Přebytek $value';
+  }
+
+  @override
+  String energy_net_deficit(String value) {
+    return 'Schodek $value';
+  }
 }

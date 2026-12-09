@@ -1671,5 +1671,7 @@
   "energy_no_data_title": "Brak danych o energii",
   "energy_no_data_message": "Odczyty pojawią się tu, gdy licznik prześle dane za ten okres.",
   "energy_range_change": "Zakres: {range}. Zmień",
-  "energy_load_failed_message": "Bramka odpowiedziała błędem."
+  "energy_load_failed_message": "Bramka odpowiedziała błędem.",
+  "energy_net_surplus": "{value} nadwyżki",
+  "energy_net_deficit": "{value} niedoboru"
 }

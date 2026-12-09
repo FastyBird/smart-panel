@@ -5570,4 +5570,14 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get energy_load_failed_message =>
       'Das Gateway hat mit einem Fehler geantwortet.';
+
+  @override
+  String energy_net_surplus(String value) {
+    return '$value Überschuss';
+  }
+
+  @override
+  String energy_net_deficit(String value) {
+    return '$value Defizit';
+  }
 }

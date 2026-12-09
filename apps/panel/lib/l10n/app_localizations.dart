@@ -9807,6 +9807,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The gateway answered with an error.'**
   String get energy_load_failed_message;
+
+  /// Energy balance without grid meters: more produced than used, for example "1.28 kWh surplus"
+  ///
+  /// In en, this message translates to:
+  /// **'{value} surplus'**
+  String energy_net_surplus(String value);
+
+  /// Energy balance without grid meters: more used than produced, for example "0.90 kWh deficit"
+  ///
+  /// In en, this message translates to:
+  /// **'{value} deficit'**
+  String energy_net_deficit(String value);
 }
 
 class _AppLocalizationsDelegate

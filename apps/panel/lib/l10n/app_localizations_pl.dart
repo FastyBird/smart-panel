@@ -5603,4 +5603,14 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get energy_load_failed_message => 'Bramka odpowiedziała błędem.';
+
+  @override
+  String energy_net_surplus(String value) {
+    return '$value nadwyżki';
+  }
+
+  @override
+  String energy_net_deficit(String value) {
+    return '$value niedoboru';
+  }
 }

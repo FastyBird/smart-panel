@@ -57,18 +57,25 @@ EnergyViewData _used({EnergyRange range = EnergyRange.today}) => EnergyViewData(
   breakdown: _breakdown,
 );
 
-EnergyViewData _production({required double net, double production = 6.1}) =>
-    EnergyViewData(
-      range: EnergyRange.today,
-      summary: EnergySummary(
-        consumption: 4.82,
-        production: production,
-        net: net,
-        range: 'today',
-      ),
-      timeseries: _day(production: true),
-      breakdown: _breakdown,
-    );
+/// [grid] is the grid exchange when grid meters report; without it only the
+/// production balance [net] is known.
+EnergyViewData _production({
+  required double net,
+  double production = 6.1,
+  double? grid,
+}) => EnergyViewData(
+  range: EnergyRange.today,
+  summary: EnergySummary(
+    consumption: 4.82,
+    production: production,
+    net: net,
+    netGrid: grid ?? 0,
+    hasGridMetrics: grid != null,
+    range: 'today',
+  ),
+  timeseries: _day(production: true),
+  breakdown: _breakdown,
+);
 
 const _noData = EnergyViewData(
   range: EnergyRange.today,
@@ -169,10 +176,10 @@ void main() {
       expect(find.text('Produced'), findsNothing);
     });
 
-    testWidgets('net export and import read as a plain sentence', (
+    testWidgets('grid export and import read as a plain sentence', (
       tester,
     ) async {
-      await mount(tester, view(data: _production(net: -1.28)));
+      await mount(tester, view(data: _production(net: -1.28, grid: -1.28)));
 
       expect(find.text('1.28 kWh exported'), findsNWidgets(2));
       expect(find.text('6.10 kWh'), findsOneWidget);
@@ -180,9 +187,37 @@ void main() {
       expect(find.text('Produced'), findsNWidgets(2));
       expect(find.text('Used'), findsOneWidget);
 
-      await mount(tester, view(data: _production(net: 0.9, production: 3.92)));
+      await mount(
+        tester,
+        view(data: _production(net: 0.9, production: 3.92, grid: 0.9)),
+      );
 
       expect(find.text('0.90 kWh imported'), findsNWidgets(2));
+    });
+
+    testWidgets('the grid line comes from the grid meters, not the balance', (
+      tester,
+    ) async {
+      // More produced than used, but a battery took the surplus and the
+      // grid still supplied 0.40 kWh.
+      await mount(tester, view(data: _production(net: -1.28, grid: 0.4)));
+
+      expect(find.text('0.40 kWh imported'), findsNWidgets(2));
+      expect(find.textContaining('exported'), findsNothing);
+    });
+
+    testWidgets('without grid meters the balance is not called an export', (
+      tester,
+    ) async {
+      await mount(tester, view(data: _production(net: -1.28)));
+
+      expect(find.text('1.28 kWh surplus'), findsNWidgets(2));
+      expect(find.textContaining('exported'), findsNothing);
+
+      await mount(tester, view(data: _production(net: 0.9, production: 3.92)));
+
+      expect(find.text('0.90 kWh deficit'), findsNWidgets(2));
+      expect(find.textContaining('imported'), findsNothing);
     });
 
     testWidgets('a range picked in the chart card reaches the caller', (
@@ -232,6 +267,44 @@ void main() {
       expect(find.text('Month'), findsOneWidget);
     });
 
+    testWidgets('a zero range after one with readings is 0 kWh, not no data', (
+      tester,
+    ) async {
+      // The gateway drops zero deltas and zero-fills the buckets, so the
+      // period before is what shows a meter is there.
+      await mount(
+        tester,
+        view(
+          data: EnergyViewData(
+            range: EnergyRange.today,
+            summary: const EnergySummary(
+              consumption: 0,
+              range: 'today',
+              previousConsumption: 3.1,
+              consumptionChangePercent: -100,
+            ),
+            timeseries: EnergyTimeseries(
+              range: 'today',
+              interval: '1h',
+              points: [
+                for (var i = 0; i < 24; i++)
+                  EnergyTimeseriesPoint(
+                    timestamp: DateTime(2026, 12, 9, i),
+                    consumption: 0,
+                    production: 0,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('No data for today'), findsNothing);
+      expect(find.text('No energy data yet'), findsNothing);
+      expect(find.text('Used today'), findsOneWidget);
+      expect(find.text('vs yesterday'), findsOneWidget);
+    });
+
     testWidgets('a missing summary is also no data', (tester) async {
       await mount(
         tester,
@@ -276,7 +349,7 @@ void main() {
       await mount(
         tester,
         view(
-          data: _production(net: -1.28),
+          data: _production(net: -1.28, grid: -1.28),
           onRangeChanged: (range) => picked = range,
         ),
         screen: const Size(240, 240),
@@ -366,6 +439,20 @@ void main() {
       expect(EnergyBarChart.scaleDecimals(1.25), 2);
       expect(EnergyBarChart.scaleDecimals(0.125), 3);
       expect(EnergyBarChart.scaleDecimals(50), 0);
+    });
+
+    test('axis labels read in the panel\'s time, not UTC', () {
+      final l = lookupAppLocalizations(const Locale('en'));
+      // 06:00 local, as the gateway sends it: in UTC.
+      final sixLocal = DateTime(2026, 12, 9, 6).toUtc();
+      final firstLocal = DateTime(2026, 12, 1).toUtc();
+
+      expect(EnergyBarChart.axisLabel(l, EnergyRange.today, sixLocal), '6');
+      expect(EnergyBarChart.axisLabel(l, EnergyRange.month, firstLocal), '1');
+      expect(
+        EnergyBarChart.axisLabel(l, EnergyRange.week, firstLocal),
+        EnergyBarChart.axisLabel(l, EnergyRange.week, DateTime(2026, 12, 1)),
+      );
     });
 
     test('large scales read in MWh', () {

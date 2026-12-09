@@ -1671,5 +1671,7 @@
   "energy_no_data_title": "Zatiaľ žiadne údaje o energii",
   "energy_no_data_message": "Údaje sa zobrazia, keď merač za toto obdobie niečo nahlási.",
   "energy_range_change": "Obdobie: {range}. Zmeniť",
-  "energy_load_failed_message": "Brána odpovedala chybou."
+  "energy_load_failed_message": "Brána odpovedala chybou.",
+  "energy_net_surplus": "Prebytok {value}",
+  "energy_net_deficit": "Deficit {value}"
 }

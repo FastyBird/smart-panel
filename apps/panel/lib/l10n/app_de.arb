@@ -1671,5 +1671,7 @@
   "energy_no_data_title": "Noch keine Energiedaten",
   "energy_no_data_message": "Messwerte erscheinen hier, sobald ein Zähler für diesen Zeitraum gemeldet hat.",
   "energy_range_change": "Zeitraum: {range}. Ändern",
-  "energy_load_failed_message": "Das Gateway hat mit einem Fehler geantwortet."
+  "energy_load_failed_message": "Das Gateway hat mit einem Fehler geantwortet.",
+  "energy_net_surplus": "{value} Überschuss",
+  "energy_net_deficit": "{value} Defizit"
 }

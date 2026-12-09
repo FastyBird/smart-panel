@@ -14,7 +14,9 @@ import 'package:flutter/material.dart';
 /// and top consumers.
 const List<GalleryEntry> energyEntries = [
   GalleryEntry(
-    title: 'Consumption card: used, exported, imported, no data, reloading',
+    title:
+        'Consumption card: used, exported, imported, balance, no data, '
+        'reloading',
     builder: _usageCards,
   ),
   GalleryEntry(
@@ -132,6 +134,8 @@ EnergyViewData _exported() => EnergyViewData(
     consumption: 4.82,
     production: 6.10,
     net: -1.28,
+    netGrid: -1.28,
+    hasGridMetrics: true,
     range: 'today',
   ),
   timeseries: _day(production: true),
@@ -144,6 +148,21 @@ EnergyViewData _imported() => EnergyViewData(
     consumption: 4.82,
     production: 3.92,
     net: 0.90,
+    netGrid: 0.90,
+    hasGridMetrics: true,
+    range: 'today',
+  ),
+  timeseries: _day(production: true),
+  breakdown: _breakdown,
+);
+
+/// No grid meters: the production balance, not an import or export.
+EnergyViewData _balance() => EnergyViewData(
+  range: EnergyRange.today,
+  summary: const EnergySummary(
+    consumption: 4.82,
+    production: 6.10,
+    net: -1.28,
     range: 'today',
   ),
   timeseries: _day(production: true),
@@ -163,6 +182,7 @@ Widget _usageCards(BuildContext context) {
       EnergyUsageCard(data: _used0(), sizeClass: sizeClass),
       EnergyUsageCard(data: _exported(), sizeClass: sizeClass),
       EnergyUsageCard(data: _imported(), sizeClass: sizeClass),
+      EnergyUsageCard(data: _balance(), sizeClass: sizeClass),
       EnergyUsageCard(data: _noData, sizeClass: sizeClass),
       EnergyUsageCard(data: _used0(), sizeClass: sizeClass, reloading: true),
     ]),

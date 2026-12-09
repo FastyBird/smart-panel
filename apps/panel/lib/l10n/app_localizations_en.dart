@@ -5509,4 +5509,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get energy_load_failed_message =>
       'The gateway answered with an error.';
+
+  @override
+  String energy_net_surplus(String value) {
+    return '$value surplus';
+  }
+
+  @override
+  String energy_net_deficit(String value) {
+    return '$value deficit';
+  }
 }

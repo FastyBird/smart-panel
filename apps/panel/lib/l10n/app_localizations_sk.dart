@@ -5560,4 +5560,14 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get energy_load_failed_message => 'Brána odpovedala chybou.';
+
+  @override
+  String energy_net_surplus(String value) {
+    return 'Prebytok $value';
+  }
+
+  @override
+  String energy_net_deficit(String value) {
+    return 'Deficit $value';
+  }
 }

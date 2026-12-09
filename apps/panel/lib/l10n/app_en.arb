@@ -6287,5 +6287,23 @@
   "energy_load_failed_message": "The gateway answered with an error.",
   "@energy_load_failed_message": {
     "description": "Energy error state message"
+  },
+  "energy_net_surplus": "{value} surplus",
+  "@energy_net_surplus": {
+    "description": "Energy balance without grid meters: more produced than used, for example \"1.28 kWh surplus\"",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "energy_net_deficit": "{value} deficit",
+  "@energy_net_deficit": {
+    "description": "Energy balance without grid meters: more used than produced, for example \"0.90 kWh deficit\"",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
   }
 }

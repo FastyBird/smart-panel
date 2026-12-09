@@ -1671,5 +1671,7 @@
   "energy_no_data_title": "Aún no hay datos de energía",
   "energy_no_data_message": "Las lecturas aparecen aquí cuando un medidor informa en este periodo.",
   "energy_range_change": "Periodo: {range}. Cambiar",
-  "energy_load_failed_message": "La pasarela respondió con un error."
+  "energy_load_failed_message": "La pasarela respondió con un error.",
+  "energy_net_surplus": "{value} de excedente",
+  "energy_net_deficit": "{value} de déficit"
 }

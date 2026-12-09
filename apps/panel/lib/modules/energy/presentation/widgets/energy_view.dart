@@ -149,10 +149,20 @@ class EnergyViewData {
       timeseries?.points.any((p) => p.consumption > 0 || p.production > 0) ??
       false;
 
+  /// The period before had readings, so a meter is there and a zero range is
+  /// a real 0 kWh. The gateway drops zero deltas and zero-fills the
+  /// timeseries, so this is the only sign of a meter in an all-zero range.
+  bool get _hasMeterHistory =>
+      summary?.previousConsumption != null ||
+      summary?.previousProduction != null;
+
   /// No meter has reported for the range: the calm resting state.
   bool get isEmpty =>
       summary == null ||
-      (summary!.consumption == 0 && !summary!.hasProduction && !_hasReadings);
+      (summary!.consumption == 0 &&
+          !summary!.hasProduction &&
+          !_hasReadings &&
+          !_hasMeterHistory);
 }
 
 /// What the view shows under its header.
@@ -208,15 +218,29 @@ String _energy(double kWh) {
   return '${scaled.value} ${scaled.unit}';
 }
 
-/// "1.28 kWh exported" or "0.90 kWh imported"; null without production.
+/// What crossed the grid when grid meters report ("1.28 kWh exported",
+/// "0.90 kWh imported"); otherwise the production balance ("1.28 kWh
+/// surplus", "0.90 kWh deficit"), since used minus produced is not the grid
+/// exchange once a battery is in the loop. Null without production.
 String? _netLine(AppLocalizations l, EnergySummary summary) {
+  if (!summary.hasProduction) return null;
+
+  if (summary.hasGridMetrics) {
+    final grid = summary.netGrid;
+    if (grid == 0) return _energy(0);
+
+    return grid < 0
+        ? l.energy_net_exported(_energy(grid.abs()))
+        : l.energy_net_imported(_energy(grid));
+  }
+
   final net = summary.net;
-  if (!summary.hasProduction || net == null) return null;
+  if (net == null) return null;
   if (net == 0) return _energy(0);
 
   return net < 0
-      ? l.energy_net_exported(_energy(net.abs()))
-      : l.energy_net_imported(_energy(net));
+      ? l.energy_net_surplus(_energy(net.abs()))
+      : l.energy_net_deficit(_energy(net));
 }
 
 /// The header's state line for [status], with [data] when there is some.
@@ -1026,20 +1050,23 @@ class EnergyBarChart extends StatelessWidget {
     return 3;
   }
 
-  /// The x label under point [index], or null to leave the slot empty.
+  /// The x label under the point at [timestamp], or null to leave the slot
+  /// empty. The gateway sends UTC, the labels read in the panel's own time.
   static String? axisLabel(
     AppLocalizations l,
     EnergyRange range,
     DateTime timestamp,
-  ) => switch (range) {
-    EnergyRange.today =>
-      timestamp.hour % 6 == 0 && timestamp.minute == 0
-          ? '${timestamp.hour}'
-          : null,
-    EnergyRange.week => getShortDayName(l, timestamp.weekday),
-    EnergyRange.month =>
-      timestamp.day == 1 || timestamp.day % 5 == 0 ? '${timestamp.day}' : null,
-  };
+  ) {
+    final local = timestamp.toLocal();
+
+    return switch (range) {
+      EnergyRange.today =>
+        local.hour % 6 == 0 && local.minute == 0 ? '${local.hour}' : null,
+      EnergyRange.week => getShortDayName(l, local.weekday),
+      EnergyRange.month =>
+        local.day == 1 || local.day % 5 == 0 ? '${local.day}' : null,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {

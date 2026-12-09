@@ -5558,4 +5558,14 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get energy_load_failed_message =>
       'La pasarela respondió con un error.';
+
+  @override
+  String energy_net_surplus(String value) {
+    return '$value de excedente';
+  }
+
+  @override
+  String energy_net_deficit(String value) {
+    return '$value de déficit';
+  }
 }
