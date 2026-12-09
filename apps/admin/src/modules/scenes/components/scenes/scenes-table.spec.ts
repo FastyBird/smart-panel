@@ -8,6 +8,7 @@ import type { IScenesTableProps } from './scenes-table.types';
 import ScenesTable from './scenes-table.vue';
 
 const findForScene = vi.fn();
+const countForScene = vi.fn();
 
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
@@ -22,7 +23,7 @@ vi.mock('../../../../common', async () => {
 
 	return {
 		...actual,
-		injectStoresManager: () => ({ getStore: () => ({ findForScene }) }),
+		injectStoresManager: () => ({ getStore: () => ({ findForScene, countForScene }) }),
 		useSizeClass: () => ({ isTabletPortrait: false }),
 	};
 });
@@ -76,11 +77,12 @@ describe('ScenesTable', (): void => {
 	afterEach((): void => {
 		wrapper.unmount();
 		findForScene.mockReset();
+		countForScene.mockReset();
 	});
 
 	// Canvas: Scene · Space · Actions (count) · Enabled
 	it('shows the scene, space, actions and enabled columns, without category and last triggered', async (): Promise<void> => {
-		findForScene.mockReturnValue([]);
+		countForScene.mockReturnValue(0);
 
 		createWrapper();
 		await flushPromises();
@@ -92,8 +94,8 @@ describe('ScenesTable', (): void => {
 		expect(labels).not.toContain('scenes.fields.lastTriggered');
 	});
 
-	it('counts each scene its actions', async (): Promise<void> => {
-		findForScene.mockImplementation((id: string) => (id === 'scene-1' ? [{}, {}, {}] : []));
+	it('counts each scene its actions from the per-scene index, without listing them', async (): Promise<void> => {
+		countForScene.mockImplementation((id: string) => (id === 'scene-1' ? 3 : 0));
 
 		createWrapper();
 		await flushPromises();
@@ -101,10 +103,11 @@ describe('ScenesTable', (): void => {
 		const counts = wrapper.findAll('[data-test-id="scene-actions-count"]').map((cell) => cell.text());
 
 		expect(counts).toEqual(['scenes.texts.actionsCount 3', 'scenes.texts.actionsCount 0']);
+		expect(findForScene).not.toHaveBeenCalled();
 	});
 
 	it('keeps the description or the category, and the last run, under the name', async (): Promise<void> => {
-		findForScene.mockReturnValue([]);
+		countForScene.mockReturnValue(0);
 
 		createWrapper();
 		await flushPromises();
@@ -116,7 +119,7 @@ describe('ScenesTable', (): void => {
 	});
 
 	it('wraps the last run onto its own line instead of cutting it when the column is narrow, and gives the full line as the title', async (): Promise<void> => {
-		findForScene.mockReturnValue([]);
+		countForScene.mockReturnValue(0);
 
 		createWrapper();
 		await flushPromises();

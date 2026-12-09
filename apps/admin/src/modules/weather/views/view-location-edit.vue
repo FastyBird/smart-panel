@@ -1,7 +1,7 @@
 <template>
 	<view-header
 		:title="t('weatherModule.headings.editLocation')"
-		:subtitle="location?.name ?? t('weatherModule.subHeadings.editLocation')"
+		:subtitle="shownLocation?.name ?? t('weatherModule.subHeadings.editLocation')"
 		icon="mdi:map-marker"
 		left="close"
 		:primary="{ label: t('weatherModule.buttons.save.title'), handler: onSubmit }"
@@ -12,7 +12,7 @@
 
 	<div class="flex flex-col overflow-hidden h-full">
 		<el-scrollbar class="grow-1 p-2 tp:px-4">
-			<template v-if="location">
+			<template v-if="shownLocation">
 				<!-- Plugin-provided form component -->
 				<component
 					:is="locationEditFormComponent"
@@ -21,14 +21,14 @@
 					v-model:remote-form-result="remoteFormResult"
 					v-model:remote-form-reset="remoteFormReset"
 					v-model:remote-form-changed="remoteFormChanged"
-					:location="location"
+					:location="shownLocation"
 				/>
 
 				<!-- Fallback for unknown providers -->
 				<el-alert
 					v-else
 					:title="t('weatherModule.headings.unsupportedProvider')"
-					:description="t('weatherModule.texts.unsupportedProvider', { provider: location.type })"
+					:description="t('weatherModule.texts.unsupportedProvider', { provider: shownLocation.type })"
 					:closable="false"
 					show-icon
 					type="warning"
@@ -43,7 +43,7 @@
 
 		<!-- Wherever the phone app bar is not there to carry Save: in the drawer, and on a page kept open past 720 px -->
 		<form-footer
-			v-if="location !== null"
+			v-if="shownLocation !== null"
 			v-show="inDrawer || !isPhone"
 			:dirty="remoteFormChanged"
 			:saving="remoteFormResult === FormResult.WORKING"
@@ -108,11 +108,18 @@ const { location, isLoading, isRemoving, fetchLocation } = useLocation({ id: loc
 // Track if location was previously loaded to detect deletion vs not found
 const wasLocationLoaded = ref<boolean>(false);
 
+// The location the form edits. While a removal started elsewhere is on its way the store has already dropped the
+// location, so the last one seen stays here and the form keeps its unsaved input; if the removal fails the store
+// puts the location back, and once it is confirmed the watcher below discards the form
+const lastLocation = ref<IWeatherLocation | null>(location.value);
+
+const shownLocation = computed<IWeatherLocation | null>(() => location.value ?? (isRemoving.value ? lastLocation.value : null));
+
 const { getElement } = useWeatherLocationsPlugins();
 
 const locationEditFormComponent = computed(() => {
-	if (!location.value) return undefined;
-	const element = getElement(location.value.type);
+	if (!shownLocation.value) return undefined;
+	const element = getElement(shownLocation.value.type);
 	return element?.components?.locationEditForm;
 });
 
@@ -282,6 +289,7 @@ watch(
 	([val]: [IWeatherLocation | null, boolean]): void => {
 		if (val !== null) {
 			wasLocationLoaded.value = true;
+			lastLocation.value = val;
 		} else if (isRemoving.value) {
 			// Removed from here: the store drops the location while the request is on its way and puts it back if it
 			// fails, and the detail page leaves once it succeeds - so this form neither warns nor leaves

@@ -644,7 +644,7 @@ describe('WeatherLocations Store', () => {
 			expect(store.findById(mockLocation.id)).toBeNull();
 		});
 
-		it('leaves a location that is already being removed out of a bulk removal', async () => {
+		it('reports a location that is already being removed as not removed by a bulk removal', async () => {
 			store.set({ id: mockLocation.id, data: mockLocation });
 
 			const refresh = deferred();
@@ -659,7 +659,10 @@ describe('WeatherLocations Store', () => {
 
 			expect(store.findById(mockLocation.id)).not.toBeNull();
 
-			await expect(store.bulkRemove({ ids: [mockLocation.id] })).resolves.toEqual({ succeeded: [], failed: [] });
+			await expect(store.bulkRemove({ ids: [mockLocation.id] })).resolves.toEqual({
+				succeeded: [],
+				failed: [{ id: mockLocation.id, reason: 'Location is already being deleted.' }],
+			});
 			expect(backendClient.POST).not.toHaveBeenCalled();
 
 			// The first removal still owns its lock until its refresh settles
@@ -670,6 +673,43 @@ describe('WeatherLocations Store', () => {
 			await expect(removal).rejects.toThrow(WeatherApiException);
 
 			expect(store.semaphore.deleting).toEqual([]);
+		});
+
+		it('refuses to remove a location while its update is pending, and to update it while its removal is pending', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const patch = deferred();
+
+			(backendClient.PATCH as Mock).mockReturnValueOnce(patch.promise);
+			const edit = store.edit({ id: mockLocation.id, data: { type: mockLocation.type, name: 'Mine' } });
+
+			await expect(store.remove({ id: mockLocation.id })).rejects.toThrow('Location is already being updated.');
+			expect(backendClient.DELETE).not.toHaveBeenCalled();
+
+			await expect(store.bulkRemove({ ids: [mockLocation.id] })).resolves.toEqual({
+				succeeded: [],
+				failed: [{ id: mockLocation.id, reason: 'Location is already being updated.' }],
+			});
+			expect(backendClient.POST).not.toHaveBeenCalled();
+
+			patch.resolve({ data: { data: { ...mockLocationRes, name: 'Mine' } }, error: undefined, response: { status: 200 } });
+			await edit;
+
+			const del = deferred();
+
+			(backendClient.DELETE as Mock).mockReturnValueOnce(del.promise);
+			const removal = store.remove({ id: mockLocation.id });
+
+			await expect(store.edit({ id: mockLocation.id, data: { type: mockLocation.type, name: 'Other' } })).rejects.toThrow(
+				'Location is already being deleted.'
+			);
+
+			// The DELETE fails and its refresh fails too: the record it took comes back
+			(backendClient.GET as Mock).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+			del.resolve({ error: { message: 'boom' }, response: { status: 500 } });
+
+			await expect(removal).rejects.toThrow(WeatherApiException);
+			expect(store.findById(mockLocation.id)?.name).toBe('Mine');
 		});
 
 		it('keeps the removal lock until the refresh after a failed delete settles', async () => {

@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import { type Pinia, type Store, defineStore } from 'pinia';
 
@@ -68,10 +68,32 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 		const findAll = (): ISceneAction[] => Object.values(data.value);
 
-		const findForScene = (sceneId: IScene['id']): ISceneAction[] =>
-			Object.values(data.value ?? {})
-				.filter((action: ISceneAction): boolean => action.scene === sceneId)
-				.sort((a, b) => a.order - b.order);
+		// Cached actions grouped by scene and sorted, rebuilt once per change of the cache rather than on every lookup,
+		// so a list asking for each row's actions does not walk and sort the whole cache once per row
+		const byScene = computed<Map<IScene['id'], ISceneAction[]>>(() => {
+			const groups = new Map<IScene['id'], ISceneAction[]>();
+
+			for (const action of Object.values(data.value ?? {})) {
+				const group = groups.get(action.scene);
+
+				if (group) {
+					group.push(action);
+				} else {
+					groups.set(action.scene, [action]);
+				}
+			}
+
+			for (const group of groups.values()) {
+				group.sort((a, b) => a.order - b.order);
+			}
+
+			return groups;
+		});
+
+		// A copy, so a caller sorting or splicing it never changes the shared index
+		const findForScene = (sceneId: IScene['id']): ISceneAction[] => [...(byScene.value.get(sceneId) ?? [])];
+
+		const countForScene = (sceneId: IScene['id']): number => byScene.value.get(sceneId)?.length ?? 0;
 
 		const findById = (id: ISceneAction['id']): ISceneAction | null => data.value[id] ?? null;
 
@@ -381,48 +403,58 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			const mark = order.begin(id);
 
 			try {
-				const {
-					data: responseData,
-					error,
-					response,
-				} = await backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions`, {
-					params: {
-						path: { sceneId: payload.sceneId },
-					},
-					body: {
-						data: transformSceneActionCreateRequest(parsedNewItem.data),
-					},
-				});
+				let failure: ScenesApiException;
 
-				if (typeof responseData !== 'undefined') {
-					const transformed = transformSceneActionResponse(responseData.data);
+				try {
+					const {
+						data: responseData,
+						error,
+						response,
+					} = await backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions`, {
+						params: {
+							path: { sceneId: payload.sceneId },
+						},
+						body: {
+							data: transformSceneActionCreateRequest(parsedNewItem.data),
+						},
+					});
 
-					// Remove the temporary client-side entry if the server returned a different ID
-					if (transformed.id !== id) {
-						delete data.value[id];
-						order.remove(id);
+					if (typeof responseData !== 'undefined') {
+						const transformed = transformSceneActionResponse(responseData.data);
+
+						// Remove the temporary client-side entry if the server returned a different ID
+						if (transformed.id !== id) {
+							delete data.value[id];
+							order.remove(id);
+						}
+
+						// An event written after the request was sent is newer than this response
+						if (order.result(transformed.id, mark)) {
+							data.value[transformed.id] = transformed;
+						}
+
+						return data.value[transformed.id] ?? transformed;
 					}
 
-					// An event written after the request was sent is newer than this response
-					if (order.result(transformed.id, mark)) {
-						data.value[transformed.id] = transformed;
+					let errorReason: string | null = 'Failed to create scene action.';
+
+					if (error) {
+						if (typeof error === "object" && error !== null && "message" in error) { errorReason = String(error.message); }
 					}
 
-					return data.value[transformed.id] ?? transformed;
+					failure = new ScenesApiException(errorReason, response.status);
+				} catch (e) {
+					// The request never got a response (network error): it failed like an error response does
+					failure = new ScenesApiException('Failed to create scene action.', null, e as Error);
 				}
 
-				// Record could not be created on api, we have to remove it from a database
+				// Record could not be created on api, we have to remove it from a database, unless an event wrote a
+				// newer version meanwhile
 				if (order.result(id, mark, true)) {
 					delete data.value[id];
 				}
 
-				let errorReason: string | null = 'Failed to create scene action.';
-
-				if (error) {
-					if (typeof error === "object" && error !== null && "message" in error) { errorReason = String(error.message); }
-				}
-
-				throw new ScenesApiException(errorReason, response.status);
+				throw failure;
 			} finally {
 				semaphore.value.creating = semaphore.value.creating.filter((item) => item !== id);
 				order.settle(id);
@@ -457,6 +489,8 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				throw new ScenesValidationException('Failed to edit scene action.');
 			}
 
+			const previous = data.value[payload.id];
+
 			data.value[parsedEditedItem.data.id] = parsedEditedItem.data;
 
 			if (parsedEditedItem.data.draft) {
@@ -474,44 +508,62 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			let settled = false;
 
 			try {
-				const {
-					data: responseData,
-					error,
-					response,
-				} = await backend.client.PATCH(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions/{id}`, {
-					params: {
-						path: { sceneId: payload.sceneId, id: payload.id },
-					},
-					body: {
-						data: transformSceneActionUpdateRequest(parsedEditedItem.data),
-					},
-				});
+				let failure: ScenesApiException;
 
-				if (typeof responseData !== 'undefined') {
-					const transformed = transformSceneActionResponse(responseData.data);
+				try {
+					const {
+						data: responseData,
+						error,
+						response,
+					} = await backend.client.PATCH(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions/{id}`, {
+						params: {
+							path: { sceneId: payload.sceneId, id: payload.id },
+						},
+						body: {
+							data: transformSceneActionUpdateRequest(parsedEditedItem.data),
+						},
+					});
 
-					// An event written after the request was sent (another admin's edit or removal) is newer than this response
-					if (order.result(transformed.id, mark)) {
-						data.value[transformed.id] = transformed;
+					if (typeof responseData !== 'undefined') {
+						const transformed = transformSceneActionResponse(responseData.data);
+
+						// An event written after the request was sent (another admin's edit or removal) is newer than this response
+						if (order.result(transformed.id, mark)) {
+							data.value[transformed.id] = transformed;
+						}
+
+						return data.value[transformed.id] ?? transformed;
 					}
 
-					return data.value[transformed.id] ?? transformed;
+					let errorReason: string | null = 'Failed to update scene action.';
+
+					if (error) {
+						if (typeof error === "object" && error !== null && "message" in error) { errorReason = String(error.message); }
+					}
+
+					failure = new ScenesApiException(errorReason, response.status);
+				} catch (e) {
+					// The request never got a response (network error): the change may not have been saved
+					failure = new ScenesApiException('Failed to update scene action.', null, e as Error);
 				}
 
 				// Updating the record on api failed: settle first, so a fresh read of the server version is newer than
-				// the rejected change and undoes it, while a write made during that read still wins over it
+				// the rejected change and undoes it, while a write made during that read still wins over it. A 404 says
+				// the action is gone (removed elsewhere), so it is dropped instead of keeping the unsaved change
 				order.settle(payload.id);
 				settled = true;
 
-				await read({ id: payload.id, sceneId: payload.sceneId });
-
-				let errorReason: string | null = 'Failed to update scene action.';
-
-				if (error) {
-					if (typeof error === "object" && error !== null && "message" in error) { errorReason = String(error.message); }
+				try {
+					await read({ id: payload.id, sceneId: payload.sceneId }, { dropMissing: true });
+				} catch {
+					// The read failed too: put back the version from before the change, unless the read dropped the
+					// action or an event wrote a newer version meanwhile
+					if (previous && order.result(payload.id, mark)) {
+						data.value[payload.id] = previous;
+					}
 				}
 
-				throw new ScenesApiException(errorReason, response.status);
+				throw failure;
 			} finally {
 				if (!settled) {
 					order.settle(payload.id);
@@ -699,6 +751,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			fetching,
 			findAll,
 			findForScene,
+			countForScene,
 			findById,
 			changeMark,
 			changedSince,

@@ -193,7 +193,7 @@ const formatDate = (date: Date): string => {
 const actionsStore = injectStoresManager().getStore(scenesActionsStoreKey);
 
 // The list loads each scene with its actions, so the count needs no request of its own
-const actionsCount = (id: IScene['id']): number => actionsStore.findForScene(id).length;
+const actionsCount = (id: IScene['id']): number => actionsStore.countForScene(id);
 
 // The description, or the category when there is none
 const subLineLead = (scene: IScene): string => scene.description || t(`scenes.categories.${scene.category}`);

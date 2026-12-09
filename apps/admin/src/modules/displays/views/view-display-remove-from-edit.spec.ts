@@ -83,7 +83,10 @@ vi.mock('../composables/composables', () => ({
 	useDisplaysActions: () => ({ remove }),
 }));
 
-vi.mock('../components/components', () => ({ DisplayEditForm: { name: 'DisplayEditForm', template: '<form />' } }));
+vi.mock('../components/components', () => ({
+	// Holds unsaved input of its own, like the real form: it is lost only when the form is unmounted
+	DisplayEditForm: { name: 'DisplayEditForm', data: () => ({ draft: '' }), template: '<form><input v-model="draft" data-test-id="draft" /></form>' },
+}));
 vi.mock('../components/display-summary.vue', () => ({ default: { name: 'DisplaySummary', template: '<div />' } }));
 vi.mock('../components/display-overview.vue', () => ({ default: { name: 'DisplayOverview', template: '<div />' } }));
 vi.mock('../components/display-tokens.vue', () => ({ default: { name: 'DisplayTokens', template: '<div />' } }));
@@ -186,5 +189,43 @@ describe('ViewDisplay removal with the edit form open', () => {
 
 		expect(warning).toHaveBeenCalledWith('displaysModule.messages.deletedWhileEditing', { duration: 0 });
 		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
+	});
+
+	it('keeps the form and its unsaved input while a removal started elsewhere is pending, and after it fails', async () => {
+		const router = createRouter({
+			history: createMemoryHistory(),
+			routes: [
+				{
+					path: '/displays',
+					name: RouteNames.DISPLAYS,
+					component: { render: () => h(RouterView) },
+					children: [{ path: ':id', name: RouteNames.DISPLAYS_EDIT, component: ViewDisplayEdit, props: true }],
+				},
+			],
+		});
+
+		await router.push(`/displays/${ID}`);
+
+		const wrapper = mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		await wrapper.find('[data-test-id="draft"]').setValue('Unsaved name');
+
+		// A removal started outside this page drops the display while its request is on its way
+		removingRef.value = true;
+		displayRef.value = null;
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'DisplayEditForm' }).exists()).toBe(true);
+
+		// It fails and the store puts the display back
+		displayRef.value = { id: ID, name: 'Kitchen', macAddress: 'aa:bb' };
+		removingRef.value = false;
+		await flushPromises();
+
+		expect((wrapper.find('[data-test-id="draft"]').element as HTMLInputElement).value).toBe('Unsaved name');
+		expect(warning).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS_EDIT);
 	});
 });

@@ -62,7 +62,9 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 	// since its request started, so a slow read neither undoes a local change or an event nor restores a deletion
 	const order = createRecordOrder<IDisplay['id']>();
 
-	// Held by one removal or update at a time, from its first request until the read after a failure has finished
+	// Held by one removal or update at a time, from its first request until the read after a failure has finished.
+	// An update and a removal of the same display never overlap either: each is refused while the other holds its
+	// lock, so a failed removal always puts back the record it took and a failed update rolls back its own change
 	const removeLocks = createRecordLocks<IDisplay['id']>();
 
 	const updateLocks = createRecordLocks<IDisplay['id']>();
@@ -235,6 +237,9 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 						}
 					}
 
+					// A single read sent before this list cannot bring back a display the list did not have
+					order.collection(mark, returned);
+
 					firstLoad.value = true;
 
 					return Object.values(data.value);
@@ -347,6 +352,10 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			throw new DisplaysException('Display is already being updated.');
 		}
 
+		if (removeLocks.held(payload.id)) {
+			throw new DisplaysException('Display is already being removed.');
+		}
+
 		if (!(payload.id in data.value)) {
 			throw new DisplaysException('Failed to get display data to update.');
 		}
@@ -361,6 +370,8 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 			throw new DisplaysValidationException('Failed to edit display.');
 		}
+
+		const previous = data.value[payload.id];
 
 		data.value[parsedEditedDisplay.data.id] = parsedEditedDisplay.data;
 
@@ -379,42 +390,54 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		let settled = false;
 
 		try {
-			const {
-				data: responseData,
-				error,
-				response,
-			} = await backend.client.PATCH(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/{id}`, {
-				params: {
-					path: {
-						id: payload.id,
+			let failure: DisplaysApiException;
+
+			try {
+				const { data: responseData, response } = await backend.client.PATCH(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/{id}`, {
+					params: {
+						path: {
+							id: payload.id,
+						},
 					},
-				},
-				body: {
-					data: transformDisplayUpdateRequest(parsedEditedDisplay.data) as Record<string, unknown>,
-				},
-			});
+					body: {
+						data: transformDisplayUpdateRequest(parsedEditedDisplay.data) as Record<string, unknown>,
+					},
+				});
 
-			if (typeof responseData !== 'undefined') {
-				const display = transformDisplayResponse(responseData.data as IDisplayRes);
+				if (typeof responseData !== 'undefined') {
+					const display = transformDisplayResponse(responseData.data as IDisplayRes);
 
-				// An event written after the request was sent is newer than this response
-				if (order.result(display.id, mark)) {
-					data.value[display.id] = display;
+					// An event written after the request was sent is newer than this response
+					if (order.result(display.id, mark)) {
+						data.value[display.id] = display;
+					}
+
+					return data.value[display.id] ?? display;
 				}
 
-				return data.value[display.id] ?? display;
+				failure = new DisplaysApiException('Failed to update display.', response.status);
+			} catch (e) {
+				// The request never got a response (network error): the change may not have been saved
+				failure = new DisplaysApiException('Failed to update display.', null, e as Error);
 			}
 
 			// Updating the record on api failed: settle first, so the fresh read of the server version is newer than
-			// the rejected change and undoes it, while a write made during that read still wins over it
+			// the rejected change and undoes it, while a write made during that read still wins over it. A 404 says
+			// the display is gone (removed elsewhere), so it is dropped instead of keeping the unsaved change
 			order.settle(payload.id);
 			settled = true;
 
-			await read(payload.id);
+			try {
+				await read(payload.id, { dropMissing: true });
+			} catch {
+				// The read failed too: put back the version from before the change, unless the read dropped the
+				// display or an event wrote a newer version meanwhile
+				if (order.result(payload.id, mark)) {
+					data.value[payload.id] = previous;
+				}
+			}
 
-			const errorReason: string | null = error ? 'Failed to update display.' : 'Failed to update display.';
-
-			throw new DisplaysApiException(errorReason, response.status);
+			throw failure;
 		} finally {
 			if (!settled) {
 				order.settle(payload.id);
@@ -488,6 +511,10 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 	const remove = async (payload: IDisplaysRemoveActionPayload): Promise<boolean> => {
 		if (removeLocks.held(payload.id)) {
 			throw new DisplaysException('Display is already being removed.');
+		}
+
+		if (updateLocks.held(payload.id)) {
+			throw new DisplaysException('Display is already being updated.');
 		}
 
 		if (!Object.keys(data.value).includes(payload.id)) {
@@ -593,12 +620,26 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		// report them as unknown.
 		const drafts: string[] = [];
 		const persisted: string[] = [];
+		// A display already being removed or updated is left to that operation, which owns its lock, and reported as
+		// not removed: that removal may still fail, and an update must finish before the display can go
+		const busy: IDisplaysBulkResult['failed'] = [];
 
 		for (const id of payload.ids) {
+			if (removeLocks.held(id)) {
+				busy.push({ id, reason: 'Display is already being removed.' });
+
+				continue;
+			}
+
+			if (updateLocks.held(id)) {
+				busy.push({ id, reason: 'Display is already being updated.' });
+
+				continue;
+			}
+
 			const record = data.value[id];
 
-			// A display already being removed is left to that removal, which owns its lock
-			if (record === undefined || removeLocks.held(id)) {
+			if (record === undefined) {
 				continue;
 			}
 
@@ -610,7 +651,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		}
 
 		if (persisted.length === 0) {
-			return { succeeded: drafts, failed: [] };
+			return { succeeded: drafts, failed: busy };
 		}
 
 		const tokens = new Map(persisted.map((id) => [id, removeLocks.acquire(id) as symbol]));
@@ -636,7 +677,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				unset({ id });
 			}
 
-			return { succeeded: [...drafts, ...result.succeeded], failed: result.failed };
+			return { succeeded: [...drafts, ...result.succeeded], failed: [...busy, ...result.failed] };
 		} catch (e) {
 			throw new DisplaysApiException('Failed to remove displays.', null, e as Error);
 		} finally {

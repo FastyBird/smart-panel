@@ -66,6 +66,8 @@ export interface IScenesActionsStoreActions {
 	fetching: (sceneId: IScene['id']) => boolean;
 	findById: (id: ISceneAction['id']) => ISceneAction | null;
 	findForScene: (sceneId: IScene['id']) => ISceneAction[];
+	/** How many actions of the scene are cached, read from the same per-scene index as findForScene */
+	countForScene: (sceneId: IScene['id']) => number;
 	findAll: () => ISceneAction[];
 	/** Takes a mark when a read starts; pass it to changedSince or reconcileScene once the read returns */
 	changeMark: () => number;

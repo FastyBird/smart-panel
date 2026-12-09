@@ -90,7 +90,9 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 		// a deletion
 		const order = createRecordOrder<IWeatherLocation['id']>();
 
-		// Held by one removal or update at a time, from its first request until the read after a failure has finished
+		// Held by one removal or update at a time, from its first request until the read after a failure has finished.
+		// An update and a removal of the same location never overlap either: each is refused while the other holds its
+		// lock, so a failed removal always puts back the record it took and a failed update rolls back its own change
 		const removeLocks = createRecordLocks<IWeatherLocation['id']>();
 
 		const updateLocks = createRecordLocks<IWeatherLocation['id']>();
@@ -276,6 +278,9 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 							}
 						}
 
+						// A single read sent before this list cannot bring back a location the list did not have
+						order.collection(mark, returned);
+
 						firstLoad.value = true;
 
 						return locations;
@@ -396,6 +401,10 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 			if (updateLocks.held(parsedPayload.id)) {
 				throw new WeatherApiException('Location is already being updated.');
+			}
+
+			if (removeLocks.held(parsedPayload.id)) {
+				throw new WeatherApiException('Location is already being deleted.');
 			}
 
 			const existing = findById(parsedPayload.id);
@@ -529,6 +538,10 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				throw new WeatherApiException('Location is already being deleted.');
 			}
 
+			if (updateLocks.held(payload.id)) {
+				throw new WeatherApiException('Location is already being updated.');
+			}
+
 			const existing = findById(payload.id);
 
 			if (!existing) {
@@ -640,12 +653,26 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			// report them as unknown.
 			const drafts: string[] = [];
 			const persisted: string[] = [];
+			// A location already being removed or updated is left to that operation, which owns its lock, and reported
+			// as not removed: that removal may still fail, and an update must finish before the location can go
+			const busy: { id: string; reason: string }[] = [];
 
 			for (const id of payload.ids) {
+				if (removeLocks.held(id)) {
+					busy.push({ id, reason: 'Location is already being deleted.' });
+
+					continue;
+				}
+
+				if (updateLocks.held(id)) {
+					busy.push({ id, reason: 'Location is already being updated.' });
+
+					continue;
+				}
+
 				const record = data.value[id];
 
-				// A location already being removed is left to that removal, which owns its lock
-				if (typeof record === 'undefined' || removeLocks.held(id)) {
+				if (typeof record === 'undefined') {
 					continue;
 				}
 
@@ -657,7 +684,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			}
 
 			if (persisted.length === 0) {
-				return { succeeded: drafts, failed: [] };
+				return { succeeded: drafts, failed: busy };
 			}
 
 			const tokens = new Map(persisted.map((id) => [id, removeLocks.acquire(id) as symbol]));
@@ -684,7 +711,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 					unset({ id });
 				}
 
-				return { succeeded: [...drafts, ...result.succeeded], failed: result.failed };
+				return { succeeded: [...drafts, ...result.succeeded], failed: [...busy, ...result.failed] };
 			} catch (error: unknown) {
 				throw new WeatherApiException('Failed to remove locations.', null, error as Error);
 			} finally {

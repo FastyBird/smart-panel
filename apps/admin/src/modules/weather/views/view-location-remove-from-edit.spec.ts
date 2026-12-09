@@ -28,6 +28,15 @@ const remove = vi.fn();
 const warning = vi.fn();
 const removing = ref<boolean>(false);
 
+// Holds unsaved input of its own, like a provider form: it is lost only when the form is unmounted
+const { LocationEditForm } = vi.hoisted(() => ({
+	LocationEditForm: {
+		name: 'LocationEditForm',
+		data: () => ({ draft: '' }),
+		template: '<form><input v-model="draft" data-test-id="draft" /></form>',
+	},
+}));
+
 vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key }),
 }));
@@ -89,7 +98,7 @@ vi.mock('../composables/useLocationsActions', () => ({
 vi.mock('../composables/useWeatherLocationsPlugins', () => ({
 	useWeatherLocationsPlugins: () => ({
 		options: ref([{ value: 'weather-open-meteo', label: 'Open-Meteo' }]),
-		getElement: () => ({ components: { locationEditForm: { name: 'LocationEditForm', template: '<form />' } } }),
+		getElement: () => ({ components: { locationEditForm: LocationEditForm } }),
 	}),
 }));
 
@@ -214,5 +223,43 @@ describe('ViewLocation removal with the edit form open', () => {
 
 		expect(warning).toHaveBeenCalledWith('weatherModule.messages.locations.deletedWhileEditing', { duration: 0 });
 		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATIONS);
+	});
+
+	it('keeps the form and its unsaved input while a removal started elsewhere is pending, and after it fails', async () => {
+		const router = createRouter({
+			history: createMemoryHistory(),
+			routes: [
+				{
+					path: '/weather/locations',
+					name: RouteNames.WEATHER_LOCATIONS,
+					component: { render: () => h(RouterView) },
+					children: [{ path: ':id', name: RouteNames.WEATHER_LOCATION_EDIT, component: ViewLocationEdit, props: true }],
+				},
+			],
+		});
+
+		await router.push('/weather/locations/location-1');
+
+		const wrapper = mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		await wrapper.find('[data-test-id="draft"]').setValue('Unsaved name');
+
+		// A removal started outside this page drops the location while its request is on its way
+		removing.value = true;
+		location.value = null;
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'LocationEditForm' }).exists()).toBe(true);
+
+		// It fails and the store puts the location back
+		location.value = LOCATION;
+		removing.value = false;
+		await flushPromises();
+
+		expect((wrapper.find('[data-test-id="draft"]').element as HTMLInputElement).value).toBe('Unsaved name');
+		expect(warning).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION_EDIT);
 	});
 });

@@ -312,7 +312,7 @@ describe('Displays store remove', () => {
 		expect(store.findById(ID)).toBeNull();
 	});
 
-	it('leaves a display that is already being removed out of a bulk removal', async () => {
+	it('reports a display that is already being removed as not removed by a bulk removal', async () => {
 		const store = useDisplays();
 
 		await seed(store);
@@ -331,7 +331,10 @@ describe('Displays store remove', () => {
 
 		expect(store.findById(ID)).not.toBeNull();
 
-		await expect(store.bulkRemove({ ids: [ID] })).resolves.toEqual({ succeeded: [], failed: [] });
+		await expect(store.bulkRemove({ ids: [ID] })).resolves.toEqual({
+			succeeded: [],
+			failed: [{ id: ID, reason: 'Display is already being removed.' }],
+		});
 		expect(mockBackendClient.POST).not.toHaveBeenCalled();
 
 		// The first removal still owns its lock until its refresh settles
@@ -342,6 +345,58 @@ describe('Displays store remove', () => {
 		await expect(removal).rejects.toBeInstanceOf(DisplaysApiException);
 
 		expect(store.semaphore.deleting).toEqual([]);
+	});
+
+	it('puts the previous display back when its update request throws and the read back fails too', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		mockBackendClient.PATCH.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+		await expect(store.edit({ id: ID, data: { name: 'Mine' } } as never)).rejects.toThrow('Failed to update display.');
+
+		expect(store.findById(ID)?.name).toBe('Kitchen');
+		expect(store.semaphore.updating).toEqual([]);
+	});
+
+	it('refuses to remove a display while its update is pending, and to update it while its removal is pending', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = store.edit({ id: ID, data: { name: 'Mine' } } as never);
+
+		await expect(store.remove({ id: ID })).rejects.toThrow('Display is already being updated.');
+		expect(mockBackendClient.DELETE).not.toHaveBeenCalled();
+		expect(store.findById(ID)?.name).toBe('Mine');
+
+		await expect(store.bulkRemove({ ids: [ID] })).resolves.toEqual({
+			succeeded: [],
+			failed: [{ id: ID, reason: 'Display is already being updated.' }],
+		});
+		expect(mockBackendClient.POST).not.toHaveBeenCalled();
+
+		patch.resolve(displayResponse('Mine'));
+		await edit;
+
+		const del = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+		const removal = store.remove({ id: ID });
+
+		await expect(store.edit({ id: ID, data: { name: 'Other' } } as never)).rejects.toThrow('Display is already being removed.');
+
+		// The DELETE fails and its refresh fails too: the record it took comes back
+		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		del.resolve({ error: { message: 'boom' }, response: { status: 500 } });
+
+		await expect(removal).rejects.toBeInstanceOf(DisplaysApiException);
+		expect(store.findById(ID)?.name).toBe('Mine');
 	});
 });
 

@@ -35,6 +35,49 @@ describe('createRecordOrder', () => {
 		expect(order.result('a', mark)).toBe(false);
 	});
 
+	it('keeps a newer overlapping write result valid when an older write settles first', () => {
+		const order = createRecordOrder();
+
+		order.begin('a');
+
+		const readDuringOlder = order.mark();
+		const newer = order.begin('a');
+		const readDuringNewer = order.mark();
+
+		// The older request fails and settles while the newer one is still on its way
+		order.settle('a');
+
+		expect(order.read('a', readDuringOlder)).toBe(false);
+		// Its settlement is not a newer change for the request that began after it
+		expect(order.result('a', newer)).toBe(true);
+
+		order.settle('a');
+
+		// Reads sent while either request was pending stay older than both
+		expect(order.read('a', readDuringOlder)).toBe(false);
+		expect(order.read('a', readDuringNewer)).toBe(false);
+		expect(order.newer('a', readDuringNewer)).toBe(true);
+		expect(order.read('a', order.mark())).toBe(true);
+	});
+
+	it('refuses a read sent before a collection read for a record the collection did not have', () => {
+		const order = createRecordOrder();
+
+		const detail = order.mark();
+		const list = order.mark();
+
+		order.collection(list, ['b']);
+
+		// Never cached, so nothing touched it: only the collection says it is gone
+		expect(order.read('a', detail)).toBe(false);
+		expect(order.read('b', detail)).toBe(true);
+		// An older collection landing afterwards does not replace the newer one
+		order.collection(detail, ['a', 'b']);
+		expect(order.read('a', detail)).toBe(false);
+		// A read sent after the collection is not affected
+		expect(order.read('a', order.mark())).toBe(true);
+	});
+
 	it('applies a write request result unless something touched the record after it was sent', () => {
 		const order = createRecordOrder();
 

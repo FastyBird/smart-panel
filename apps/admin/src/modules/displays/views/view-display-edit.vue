@@ -1,6 +1,6 @@
 <template>
 	<view-header
-		:title="display?.name || display?.macAddress || ''"
+		:title="shownDisplay?.name || shownDisplay?.macAddress || ''"
 		:subtitle="t('displaysModule.breadcrumbs.displays.edit')"
 		icon="mdi:monitor"
 		left="close"
@@ -11,12 +11,12 @@
 	<app-breadcrumbs :items="breadcrumbs" />
 
 	<div
-		v-loading="isLoading || display === null"
+		v-loading="isLoading || shownDisplay === null"
 		:element-loading-text="t('displaysModule.texts.loadingDisplay')"
 		class="flex flex-col overflow-hidden h-full"
 	>
 		<el-scrollbar
-			v-if="display !== null"
+			v-if="shownDisplay !== null"
 			class="grow-1 p-2 tp:px-4"
 		>
 			<display-edit-form
@@ -24,13 +24,13 @@
 				v-model:remote-form-result="remoteFormResult"
 				v-model:remote-form-reset="remoteFormReset"
 				v-model:remote-form-changed="remoteFormChanged"
-				:display="display"
+				:display="shownDisplay"
 			/>
 		</el-scrollbar>
 
 		<!-- Wherever the phone app bar is not there to carry Save: in the drawer, and on a page kept open past 720 px -->
 		<form-footer
-			v-if="display !== null"
+			v-if="shownDisplay !== null"
 			v-show="inDrawer || !isPhone"
 			:dirty="remoteFormChanged"
 			:saving="remoteFormResult === FormResult.WORKING"
@@ -89,6 +89,13 @@ const wasDisplayLoaded = ref<boolean>(false);
 
 const displayId = computed(() => props.id);
 const { display, isLoading, isRemoving, fetchDisplay } = useDisplay(displayId);
+
+// The display the form edits. While a removal started elsewhere is on its way the store has already dropped the
+// display, so the last one seen stays here and the form keeps its unsaved input; if the removal fails the store
+// puts the display back, and once it is confirmed the watcher below discards the form
+const lastDisplay = ref<IDisplay | null>(display.value);
+
+const shownDisplay = computed<IDisplay | null>(() => display.value ?? (isRemoving.value ? lastDisplay.value : null));
 
 // Cross-module data needed by display edit form
 const { fetchSpaces, firstLoadFinished: spacesLoaded } = useSpaces();
@@ -236,6 +243,7 @@ watch(
 	([val]: [IDisplay | null, boolean]): void => {
 		if (val !== null) {
 			wasDisplayLoaded.value = true;
+			lastDisplay.value = val;
 			meta.title = t('displaysModule.meta.displays.edit.title', { display: display.value?.name || display.value?.macAddress });
 		} else if (isRemoving.value) {
 			// Removed from here: the store drops the display while the request is on its way and puts it back if it

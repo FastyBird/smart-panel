@@ -312,6 +312,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					}
 				}
 
+				// A detail read sent before this list cannot bring back a scene the list did not have, cached or not
+				order.collection(sceneStartMark, fetched);
+
 				// One pass over the cached actions for the whole list
 				actionsStore.reconcileScenes(actionSnapshots, startMark);
 
@@ -592,12 +595,20 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		// report them as unknown.
 		const drafts: string[] = [];
 		const persisted: string[] = [];
+		// A scene already being removed is left to that removal, which owns its lock, and reported as not removed:
+		// that removal may still fail and leave the scene in place
+		const busy: IScenesBulkResult['failed'] = [];
 
 		for (const id of payload.ids) {
+			if (removeLocks.held(id)) {
+				busy.push({ id, reason: 'Scene is already being removed.' });
+
+				continue;
+			}
+
 			const record = data.value.get(id);
 
-			// A scene already being removed is left to that removal, which owns its lock
-			if (record === undefined || removeLocks.held(id)) {
+			if (record === undefined) {
 				continue;
 			}
 
@@ -609,7 +620,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		}
 
 		if (persisted.length === 0) {
-			return { succeeded: drafts, failed: [] };
+			return { succeeded: drafts, failed: busy };
 		}
 
 		const tokens = new Map(persisted.map((id) => [id, removeLocks.acquire(id) as symbol]));
@@ -636,7 +647,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				unset({ id });
 			}
 
-			return { succeeded: [...drafts, ...result.succeeded], failed: result.failed };
+			return { succeeded: [...drafts, ...result.succeeded], failed: [...busy, ...result.failed] };
 		} catch (e) {
 			throw new ScenesApiException('Failed to remove scenes.', null, e as Error);
 		} finally {
