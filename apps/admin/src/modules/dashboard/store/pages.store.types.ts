@@ -74,6 +74,8 @@ export interface IPagesStoreActions {
 	firstLoadFinished: () => boolean;
 	getting: (id: IPage['id']) => boolean;
 	fetching: () => boolean;
+	// Whether a create, edit, order change or removal of the page is on its way (the read after a failed one included)
+	saving: (id: IPage['id']) => boolean;
 	findById: (id: IPage['id']) => IPage | null;
 	findAll: () => IPage[];
 	// Actions
@@ -84,7 +86,8 @@ export interface IPagesStoreActions {
 	fetch: (payload?: IPagesFetchActionPayload) => Promise<IPage[]>;
 	add: (payload: IPagesAddActionPayload) => Promise<IPage>;
 	edit: (payload: IPagesEditActionPayload) => Promise<IPage>;
-	setOrder: (payload: IPagesSetOrderActionPayload) => Promise<IPage>;
+	// Null when the page was removed while its order was saving
+	setOrder: (payload: IPagesSetOrderActionPayload) => Promise<IPage | null>;
 	save: (payload: IPagesSaveActionPayload) => Promise<IPage>;
 	remove: (payload: IPagesRemoveActionPayload) => Promise<boolean>;
 	bulkRemove: (payload: IPagesBulkRemoveActionPayload) => Promise<IPagesBulkResult>;

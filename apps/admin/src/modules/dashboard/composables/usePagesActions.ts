@@ -84,14 +84,19 @@ export const usePagesActions = (): IUsePagesActions => {
 
 	/*
 	 * Write a page's order, re-reading the page right before each attempt, the first and every retry after a throttle
-	 * wait. A page whose order is neither of the two its move expects was changed meanwhile (its edit form, another
-	 * client) and keeps that change: the write is skipped and null returned. A page gone meanwhile is skipped too.
+	 * wait. Moving a page forward needs it still holding the order the move read: any other order, the move's new one
+	 * included, was set some other way meanwhile (its edit form, another client), as a save of this move that failed
+	 * leaves the page as the backend holds it, and an independent change that happens to match must not be counted as
+	 * this move's and later put back. Putting it back needs it holding the move's order (or the old one already). A
+	 * page changed or gone is skipped and null returned, as is one removed while its save was on its way.
 	 */
 	const writeOrder = (change: ReorderChange, order: number): Promise<IPage | null> =>
 		withThrottleRetry(async (): Promise<IPage | null> => {
 			const current = pagesStore.findById(change.page.id);
 
-			if (current === null || (current.order !== change.previous && current.order !== change.order)) {
+			const expected = order === change.previous ? [change.order, change.previous] : [change.previous];
+
+			if (current === null || !expected.includes(current.order)) {
 				return null;
 			}
 
@@ -126,6 +131,20 @@ export const usePagesActions = (): IUsePagesActions => {
 		return current !== null && current.order === change.order;
 	};
 
+	/*
+	 * Settle, after a reload, the saves not yet put back: those whose page still holds the move's order are put back, and
+	 * those whose page shows another order are dropped, as the reload showed it put back or changed some other way. Only
+	 * a page the reload could settle counts: while a change of the page is still saving, the store shows that change
+	 * ahead of the backend (the reload left it so), so the entry is kept and checked again on the next reload.
+	 */
+	const settleAfterReload = async (changes: ReorderChange[]): Promise<ReorderChange[]> => {
+		const unsettled = changes.filter((change) => pagesStore.saving(change.page.id));
+
+		const notPutBack = await putBack(changes.filter((change) => !unsettled.includes(change) && holdsMoveOrder(change)));
+
+		return changes.filter((change) => unsettled.includes(change) || notPutBack.includes(change));
+	};
+
 	// Put back what a move saved, take whatever the backend holds now, and once loaded put back once more the pages
 	// still holding the move's order (also those skipped before); the loaded page settles the rest
 	const undo = async (saved: ReorderChange[]): Promise<{ notPutBack: ReorderChange[]; reloaded: boolean }> => {
@@ -141,7 +160,7 @@ export const usePagesActions = (): IUsePagesActions => {
 		}
 
 		if (reloaded && notPutBack.length > 0) {
-			notPutBack = await putBack(notPutBack.filter(holdsMoveOrder));
+			notPutBack = await settleAfterReload(notPutBack);
 		}
 
 		return { notPutBack, reloaded };
@@ -248,7 +267,7 @@ export const usePagesActions = (): IUsePagesActions => {
 	 * after the pages reload; one that still cannot leaves the order partly saved: the user is told which pages, they are
 	 * kept, and the next move first reloads the pages and puts back those still holding the move's order (and is not made
 	 * while the reload or a put-back still fails; a kept page is dropped only once the reloaded page shows it put back or
-	 * changed some other way). When the reload
+	 * changed some other way, never while a change of the page is still saving). When the reload
 	 * failed too moving stays off until the pages are loaded again from the backend. A move asked for while another one
 	 * is still saving is ignored.
 	 */
@@ -268,8 +287,8 @@ export const usePagesActions = (): IUsePagesActions => {
 			 * Put back first what an earlier move could not, as long as the page still holds that move's order. The store
 			 * is not proof of that (a failed save whose refresh failed too leaves it unconfirmed), so the pages are loaded
 			 * from the backend first. An entry is dropped only once the loaded page shows it put back or changed some other
-			 * way; while the pages cannot be loaded, or an entry still cannot be put back, the entries are kept and the
-			 * move is not made.
+			 * way, and a page with a change still saving is not settled by the load; while the pages cannot be loaded, or an
+			 * entry still cannot be put back or settled, the entries are kept and the move is not made.
 			 */
 			if (pendingPutBacks.length > 0) {
 				let verified = true;
@@ -281,7 +300,7 @@ export const usePagesActions = (): IUsePagesActions => {
 				}
 
 				if (verified) {
-					pendingPutBacks = await putBack(pendingPutBacks.filter(holdsMoveOrder));
+					pendingPutBacks = await settleAfterReload(pendingPutBacks);
 				}
 
 				if (pendingPutBacks.length > 0) {

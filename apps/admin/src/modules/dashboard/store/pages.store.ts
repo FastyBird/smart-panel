@@ -1,11 +1,11 @@
-import { ref, toRaw } from 'vue';
+import { ref } from 'vue';
 
 import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { isUndefined, omit, omitBy } from 'lodash';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { getErrorReason, injectStoresManager, markFirstLoad, useBackend, useLogger } from '../../../common';
+import { createRecordOrder, getErrorReason, injectStoresManager, markFirstLoad, uniqueIds, useBackend, useLogger } from '../../../common';
 import type {
 	DashboardModuleCreatePageOperation,
 	DashboardModuleDeletePageOperation,
@@ -100,26 +100,19 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 	const pendingFetchPromises: Record<string, Promise<IPage[]>> = {};
 
 	/*
-	 * Reads and writes are put in order per page with marks taken from one counter. Every write to a page (a local
-	 * change, a page event, an order change and its settlement) takes a new mark. A read takes a mark when it is sent
-	 * and its answer replaces a page only when nothing wrote that page after the read was sent and no read sent later
-	 * was applied already, so an answer that left before a change can never undo it.
+	 * Orders every write and read of a page (see createRecordOrder). A local change or a page event is a write when it
+	 * is applied; a create, edit, order change or removal is a write request from when it is sent until it settles, and
+	 * its response is applied only when nothing touched the page after it was sent. A read is applied to a page only
+	 * when nothing touched the page after the read was sent, and a list records which pages it returned, so an older
+	 * read of a single page can never bring back a page the list no longer has. The read after a failed write is always
+	 * a request of its own, sent once the write settled, so it is newer than the failed change.
 	 */
-	let markCounter = 0;
+	const order = createRecordOrder<IPage['id']>();
 
-	const writeMarks: Record<IPage['id'], number> = {};
-
-	const readMarks: Record<IPage['id'], number> = {};
-
-	const touch = (id: IPage['id']): number => (writeMarks[id] = ++markCounter);
-
-	const readMark = (): number => ++markCounter;
-
-	const readApplies = (id: IPage['id'], sent: number): boolean => (writeMarks[id] ?? 0) < sent && (readMarks[id] ?? 0) < sent;
-
-	const readApplied = (id: IPage['id'], sent: number): void => {
-		readMarks[id] = sent;
-	};
+	// Whether a create, edit, order change or removal of the page is on its way, the read after a failure included: until
+	// it ends the store may show the page as this client changed it, not as the backend holds it
+	const saving = (id: IPage['id']): boolean =>
+		semaphore.value.creating.includes(id) || semaphore.value.updating.includes(id) || semaphore.value.deleting.includes(id);
 
 	const onEvent = (payload: IPagesOnEventActionPayload): IPage => {
 		const element = getPluginElement(payload.type);
@@ -131,6 +124,14 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 	};
 
 	const set = (payload: IPagesSetActionPayload): IPage => {
+		const page = store(payload);
+
+		order.write(page.id);
+
+		return page;
+	};
+
+	const store = (payload: IPagesSetActionPayload): IPage => {
 		const element = getPluginElement(payload.data.type);
 
 		if (payload.id && data.value && payload.id in data.value) {
@@ -141,8 +142,6 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 				throw new DashboardValidationException('Failed to insert page.');
 			}
-
-			touch(parsed.data.id);
 
 			return (data.value[parsed.data.id] = parsed.data);
 		}
@@ -157,8 +156,6 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 		data.value = data.value ?? {};
 
-		touch(parsed.data.id);
-
 		return (data.value[parsed.data.id] = parsed.data);
 	};
 
@@ -167,20 +164,32 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			return;
 		}
 
-		touch(payload.id);
-
 		delete data.value[payload.id];
+		order.remove(payload.id);
 
 		return;
 	};
 
+	// Put a page the backend answered into the store, with the data sources and tiles the answer carries
+	const applyPage = (page: IPage, res: object): void => {
+		data.value[page.id] = page;
+
+		if ('data_source' in res && Array.isArray(res.data_source)) {
+			insertDataSourceRelations(page, res.data_source);
+		}
+
+		if ('tiles' in res && Array.isArray(res.tiles)) {
+			insertTilesRelations(page, res.tiles);
+		}
+	};
+
 	/*
-	 * Read one page from the backend. The answer goes into the store (with its data sources and tiles) only when nothing
-	 * wrote the page after the read was sent and `apply` allows it when the answer arrives; the page read is returned
-	 * either way.
+	 * One GET of a page, never shared with another. Its answer is applied only when nothing touched the page since it
+	 * was sent (see `order`); the page read is returned either way. With `dropMissing`, a 404 drops the page under the
+	 * same rule.
 	 */
-	const loadPage = async (id: IPage['id'], apply: () => boolean = (): boolean => true): Promise<IPage> => {
-		const sent = readMark();
+	const read = async (id: IPage['id'], options: { dropMissing?: boolean } = {}): Promise<IPage> => {
+		const mark = order.mark();
 
 		const {
 			data: responseData,
@@ -197,23 +206,17 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 			const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
 
-			if (!readApplies(transformed.id, sent) || !apply()) {
-				return transformed;
-			}
-
-			readApplied(transformed.id, sent);
-
-			data.value[transformed.id] = transformed;
-
-			if ('data_source' in responseData.data && Array.isArray(responseData.data.data_source)) {
-				insertDataSourceRelations(transformed, responseData.data.data_source);
-			}
-
-			if ('tiles' in responseData.data && Array.isArray(responseData.data.tiles)) {
-				insertTilesRelations(transformed, responseData.data.tiles);
+			if (order.read(transformed.id, mark)) {
+				applyPage(transformed, responseData.data);
 			}
 
 			return transformed;
+		}
+
+		if (options.dropMissing && response.status === 404 && order.read(id, mark, true)) {
+			delete data.value[id];
+
+			purgeLocally(id);
 		}
 
 		let errorReason: string | null = 'Failed to fetch page.';
@@ -223,6 +226,16 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		}
 
 		throw new DashboardApiException(errorReason, response.status);
+	};
+
+	// Read back a page whose removal the backend confirmed but a write made during the request kept (an event updating
+	// it before the backend removed it): a 404 drops it, a page really there (recreated) stays, a failed read keeps it
+	const confirmRemoved = async (id: IPage['id']): Promise<void> => {
+		try {
+			await read(id, { dropMissing: true });
+		} catch {
+			// Dropped when missing; any other failure keeps the cached page
+		}
 	};
 
 	const get = async (payload: IPagesGetActionPayload): Promise<IPage> => {
@@ -239,7 +252,7 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			semaphore.value.fetching.item.push(payload.id);
 
 			try {
-				return await loadPage(payload.id);
+				return await read(payload.id);
 			} finally {
 				semaphore.value.fetching.item = semaphore.value.fetching.item.filter((item) => item !== payload.id);
 			}
@@ -260,12 +273,15 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 	/*
 	 * Read every page. A list read already on its way is shared, unless `fresh` asks for one sent after this call: the
 	 * one on its way is then waited out and a new one sent (or shared, when another caller sent it after this call).
-	 * Each page of the answer is taken only when nothing wrote it after the read was sent; a page written since keeps
-	 * what it holds, also one the answer does not list (created meanwhile).
+	 * Every page of the answer is read before any is applied, so a page the store cannot read fails the whole list and
+	 * leaves the store as it was. Then each page is taken, and each page the answer does not list is dropped, only when
+	 * nothing touched it after the read was sent (see `order`): a page changed or created since keeps what it holds, and
+	 * a draft lives only here. The pages the list returned are recorded, so a read of a single page sent before the list
+	 * cannot bring back a page it no longer has.
 	 */
 	const fetch = async (payload?: IPagesFetchActionPayload): Promise<IPage[]> => {
 		if (payload?.fresh) {
-			const calledAt = readMark();
+			const calledAt = order.mark();
 
 			for (;;) {
 				const pending = pendingFetchPromises['all'];
@@ -297,51 +313,35 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 			firstLoad.value = false;
 
-			const sent = readMark();
+			const mark = order.mark();
 
-			pendingFetchSent = sent;
+			pendingFetchSent = mark;
 
 			try {
 				const { data: responseData, error, response } = await backend.client.GET(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages`);
 
 				if (typeof responseData !== 'undefined') {
-					const loaded: { [key: IPage['id']]: IPage } = {};
+					const pages = responseData.data.map((res) => {
+						const element = getPluginElement(res.type);
 
-					responseData.data.forEach((page) => {
-						if (!readApplies(page.id, sent)) {
-							const current = data.value[page.id];
-
-							if (current !== undefined) {
-								loaded[page.id] = current;
-							}
-
-							return;
-						}
-
-						const element = getPluginElement(page.type);
-
-						const transformed = transformPageResponse(page, element?.schemas?.pageSchema || PageSchema);
-
-						readApplied(transformed.id, sent);
-
-						if ('data_source' in page && Array.isArray(page.data_source)) {
-							insertDataSourceRelations(transformed, page.data_source);
-						}
-
-						if ('tiles' in page && Array.isArray(page.tiles)) {
-							insertTilesRelations(transformed, page.tiles);
-						}
-
-						loaded[transformed.id] = transformed;
+						return { res, page: transformPageResponse(res, element?.schemas?.pageSchema || PageSchema) };
 					});
 
-					Object.values(data.value).forEach((page) => {
-						if (!(page.id in loaded) && !readApplies(page.id, sent)) {
-							loaded[page.id] = page;
-						}
-					});
+					const returned = new Set<IPage['id']>(pages.map(({ page }) => page.id));
 
-					data.value = loaded;
+					for (const { res, page } of pages) {
+						if (order.read(page.id, mark)) {
+							applyPage(page, res);
+						}
+					}
+
+					for (const [id, known] of Object.entries(data.value)) {
+						if (!returned.has(id) && !known.draft && order.read(id, mark, true)) {
+							delete data.value[id];
+						}
+					}
+
+					order.collection(mark, returned);
 
 					// Only once every page was read: a page that fails to read leaves the list unloaded, not stale
 					firstLoad.value = true;
@@ -396,61 +396,57 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			throw new DashboardValidationException('Failed to add page.');
 		}
 
-		semaphore.value.creating.push(parsedNewItem.data.id);
+		const id = parsedNewItem.data.id;
 
-		touch(parsedNewItem.data.id);
-
-		data.value[parsedNewItem.data.id] = parsedNewItem.data;
+		data.value[id] = parsedNewItem.data;
 
 		if (parsedNewItem.data.draft) {
-			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== parsedNewItem.data.id);
+			order.write(id);
 
 			return parsedNewItem.data;
-		} else {
-			try {
-				const {
-					data: responseData,
-					error,
-					response,
-				} = await backend.client.POST(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages`, {
-					body: {
-						data: transformPageCreateRequest<IPageCreateReq>(parsedNewItem.data, element?.schemas?.pageCreateReqSchema || PageCreateReqSchema),
-					},
-				});
+		}
 
-				if (typeof responseData !== 'undefined' && responseData.data.id === payload.id) {
-					const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
+		semaphore.value.creating.push(id);
 
-					touch(transformed.id);
+		const mark = order.begin(id);
 
-					data.value[transformed.id] = transformed;
+		try {
+			const {
+				data: responseData,
+				error,
+				response,
+			} = await backend.client.POST(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages`, {
+				body: {
+					data: transformPageCreateRequest<IPageCreateReq>(parsedNewItem.data, element?.schemas?.pageCreateReqSchema || PageCreateReqSchema),
+				},
+			});
 
-					if ('data_source' in responseData.data && Array.isArray(responseData.data.data_source)) {
-						insertDataSourceRelations(transformed, responseData.data.data_source);
-					}
+			if (typeof responseData !== 'undefined' && responseData.data.id === payload.id) {
+				const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
 
-					if ('tiles' in responseData.data && Array.isArray(responseData.data.tiles)) {
-						insertTilesRelations(transformed, responseData.data.tiles);
-					}
-
-					return transformed;
+				// An event written after the request was sent is newer than this answer
+				if (order.result(transformed.id, mark)) {
+					applyPage(transformed, responseData.data);
 				}
 
-				// Record could not be created on api, we have to remove it from a database
-				touch(parsedNewItem.data.id);
-
-				delete data.value[parsedNewItem.data.id];
-
-				let errorReason: string | null = 'Failed to create page.';
-
-				if (error) {
-					errorReason = getErrorReason<DashboardModuleCreatePageOperation>(error, errorReason);
-				}
-
-				throw new DashboardApiException(errorReason, response.status);
-			} finally {
-				semaphore.value.creating = semaphore.value.creating.filter((item) => item !== parsedNewItem.data.id);
+				return data.value[transformed.id] ?? transformed;
 			}
+
+			// Record could not be created on api, we have to remove it from a database
+			if (order.result(id, mark, true)) {
+				delete data.value[id];
+			}
+
+			let errorReason: string | null = 'Failed to create page.';
+
+			if (error) {
+				errorReason = getErrorReason<DashboardModuleCreatePageOperation>(error, errorReason);
+			}
+
+			throw new DashboardApiException(errorReason, response.status);
+		} finally {
+			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== id);
+			order.settle(id);
 		}
 	};
 
@@ -459,7 +455,9 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			throw new DashboardException('Page is already being updated.');
 		}
 
-		if (!(payload.id in data.value)) {
+		const previous = data.value[payload.id];
+
+		if (previous === undefined) {
 			throw new DashboardException('Failed to get page data to update.');
 		}
 
@@ -474,7 +472,7 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		const element = getPluginElement(payload.data.type);
 
 		const parsedEditedItem = (element?.schemas?.pageSchema || PageSchema).safeParse({
-			...data.value[payload.id],
+			...previous,
 			...omitBy(payload.data, isUndefined),
 		});
 
@@ -484,17 +482,23 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			throw new DashboardValidationException('Failed to edit page.');
 		}
 
-		semaphore.value.updating.push(payload.id);
-
-		touch(parsedEditedItem.data.id);
-
 		data.value[parsedEditedItem.data.id] = parsedEditedItem.data;
 
 		if (parsedEditedItem.data.draft) {
-			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== parsedEditedItem.data.id);
+			order.write(payload.id);
 
 			return parsedEditedItem.data;
-		} else {
+		}
+
+		semaphore.value.updating.push(payload.id);
+
+		const mark = order.begin(payload.id);
+
+		let settled = false;
+
+		try {
+			let failure: DashboardApiException;
+
 			try {
 				const {
 					data: responseData,
@@ -518,15 +522,13 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
 
-					touch(transformed.id);
+					// An event written after the request was sent (a reorder made elsewhere) is newer than this answer
+					if (order.result(transformed.id, mark)) {
+						data.value[transformed.id] = transformed;
+					}
 
-					data.value[transformed.id] = transformed;
-
-					return transformed;
+					return data.value[transformed.id] ?? transformed;
 				}
-
-				// Updating the record on api failed, we need to refresh the record
-				await get({ id: payload.id });
 
 				let errorReason: string | null = 'Failed to update page.';
 
@@ -534,19 +536,51 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 					errorReason = getErrorReason<DashboardModuleUpdatePageOperation>(error, errorReason);
 				}
 
-				throw new DashboardApiException(errorReason, response.status);
-			} finally {
-				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
+				failure = new DashboardApiException(errorReason, response.status);
+			} catch (e) {
+				if (e instanceof DashboardException) {
+					throw e;
+				}
+
+				// The request never got an answer (network error): the change may not have been saved
+				failure = new DashboardApiException('Failed to update page.', null, e as Error);
 			}
+
+			// Updating the record on api failed: settle first, so a fresh read of the backend version is newer than the
+			// rejected change and replaces it, while a write made during that read still wins over it. A 404 says the page
+			// is gone (removed elsewhere), so it is dropped instead of keeping the unsaved change
+			order.settle(payload.id);
+			settled = true;
+
+			try {
+				await read(payload.id, { dropMissing: true });
+			} catch (refreshError: unknown) {
+				logger.error('Failed to refresh page after a failed update:', refreshError);
+
+				// The read failed too: put back the page from before the change, unless the read dropped it or an event
+				// wrote a newer version meanwhile
+				if (order.result(payload.id, mark)) {
+					data.value[payload.id] = previous;
+				}
+			}
+
+			throw failure;
+		} finally {
+			if (!settled) {
+				order.settle(payload.id);
+			}
+
+			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
 		}
 	};
 
 	/*
 	 * Change only the page's order. The request carries the type and the order and nothing else, so a page another
 	 * client changed after this one loaded it keeps that change: a full edit would send back the cached title,
-	 * displays and the rest.
+	 * displays and the rest. Answers null when the page was removed while the request was on its way: there is no page
+	 * left holding the order, so a move stops there.
 	 */
-	const setOrder = async (payload: IPagesSetOrderActionPayload): Promise<IPage> => {
+	const setOrder = async (payload: IPagesSetOrderActionPayload): Promise<IPage | null> => {
 		if (semaphore.value.updating.includes(payload.id)) {
 			throw new DashboardException('Page is already being updated.');
 		}
@@ -567,90 +601,98 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 		const ordered: IPage = { ...page, order: parsedPayload.data.order };
 
-		const orderedMark = touch(page.id);
-
 		data.value[page.id] = ordered;
 
 		if (page.draft) {
+			order.write(page.id);
+
 			return ordered;
 		}
 
 		semaphore.value.updating.push(page.id);
 
-		// Whether the store holds what the backend answered, the saved page or the page refreshed after a failed save
-		let confirmed = false;
+		const mark = order.begin(page.id);
 
-		// An answer is taken only while nothing wrote the page after the order set here. A write after that (a page
-		// event, an edit) is newer than the request and is kept: overwriting it with the answer would let a later put-back
-		// see this move's order and write over the newer one on the backend. A read sent before the order was set is never
-		// applied over it, so the order set here is still in the store whenever this holds
-		const untouched = (): boolean => writeMarks[page.id] === orderedMark;
+		let settled = false;
 
 		try {
-			const element = getPluginElement(page.type);
+			let failure: unknown;
 
-			const {
-				data: responseData,
-				error,
-				response,
-			} = await backend.client.PATCH(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages/{id}`, {
-				params: {
-					path: {
-						id: page.id,
+			try {
+				const element = getPluginElement(page.type);
+
+				const {
+					data: responseData,
+					error,
+					response,
+				} = await backend.client.PATCH(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages/{id}`, {
+					params: {
+						path: {
+							id: page.id,
+						},
 					},
-				},
-				body: {
-					data: {
-						type: page.type,
-						order: parsedPayload.data.order,
+					body: {
+						data: {
+							type: page.type,
+							order: parsedPayload.data.order,
+						},
 					},
-				},
-			});
+				});
 
-			if (typeof responseData !== 'undefined') {
-				const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
+				if (typeof responseData !== 'undefined') {
+					const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
 
-				confirmed = true;
+					if (order.result(transformed.id, mark)) {
+						data.value[transformed.id] = transformed;
 
-				if (!untouched()) {
-					return data.value[page.id] ?? transformed;
+						return transformed;
+					}
+
+					// A write after the request was sent (a page event, an edit, a removal) is newer than the answer and is
+					// kept: overwriting it would let a later put-back see this move's order and write over the newer one on
+					// the backend. A page removed meanwhile answers null
+					return data.value[page.id] ?? null;
 				}
 
-				touch(transformed.id);
+				let errorReason: string | null = 'Failed to update page.';
 
-				data.value[transformed.id] = transformed;
+				if (error) {
+					errorReason = getErrorReason<DashboardModuleUpdatePageOperation>(error, errorReason);
+				}
 
-				return transformed;
+				failure = new DashboardApiException(errorReason, response.status, null, response.headers?.get('Retry-After') ?? null);
+			} catch (e: unknown) {
+				if (e instanceof DashboardException) {
+					throw e;
+				}
+
+				// The request never got an answer (network error): the order may have been saved or not
+				failure = e;
 			}
 
-			let errorReason: string | null = 'Failed to update page.';
+			// Updating the record on api failed: settle first, so a fresh read of the backend version is newer than the
+			// order set here and replaces it, while a write made during that read still wins over it. A failed read (the
+			// same throttling, for one) must not hide the update's error: its status and Retry-After drive the caller's
+			// retry
+			order.settle(page.id);
+			settled = true;
 
-			if (error) {
-				errorReason = getErrorReason<DashboardModuleUpdatePageOperation>(error, errorReason);
-			}
-
-			const updateError = new DashboardApiException(errorReason, response.status, null, response.headers?.get('Retry-After') ?? null);
-
-			// Updating the record on api failed, we need to refresh the record. A failed refresh (the same throttling, for
-			// one) must not hide the update's error, its status and Retry-After drive the caller's retry. The refresh is a
-			// request of its own, sent after the failure (a read already pending may predate it), and like the save's
-			// answer it is taken only while nothing newer replaced the page
 			try {
-				await loadPage(page.id, untouched);
-
-				confirmed = true;
+				await read(page.id, { dropMissing: true });
 			} catch (refreshError: unknown) {
 				logger.error('Failed to refresh page after a failed order update:', refreshError);
+
+				// Neither saved nor read back: the order set ahead of the request was never confirmed, so the page goes
+				// back to the order it had, unless something newer replaced it meanwhile
+				if (order.result(page.id, mark)) {
+					data.value[page.id] = page;
+				}
 			}
 
-			throw updateError;
+			throw failure;
 		} finally {
-			// Neither saved nor refreshed: the order set ahead of the request was never confirmed, so the page goes back to
-			// the order it had (unless something else replaced it meanwhile, a write or a read sent after the order was set)
-			if (!confirmed && untouched() && toRaw(data.value[page.id]) === ordered) {
-				touch(page.id);
-
-				data.value[page.id] = page;
+			if (!settled) {
+				order.settle(page.id);
 			}
 
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== page.id);
@@ -679,6 +721,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 		semaphore.value.updating.push(payload.id);
 
+		const mark = order.begin(payload.id);
+
 		try {
 			const {
 				data: responseData,
@@ -693,19 +737,12 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			if (typeof responseData !== 'undefined' && responseData.data.id === payload.id) {
 				const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
 
-				touch(transformed.id);
-
-				data.value[transformed.id] = transformed;
-
-				if ('data_source' in responseData.data && Array.isArray(responseData.data.data_source)) {
-					insertDataSourceRelations(transformed, responseData.data.data_source);
+				// An event written after the request was sent is newer than this answer
+				if (order.result(transformed.id, mark)) {
+					applyPage(transformed, responseData.data);
 				}
 
-				if ('tiles' in responseData.data && Array.isArray(responseData.data.tiles)) {
-					insertTilesRelations(transformed, responseData.data.tiles);
-				}
-
-				return transformed;
+				return data.value[transformed.id] ?? transformed;
 			}
 
 			let errorReason: string | null = 'Failed to create page.';
@@ -716,6 +753,7 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 			throw new DashboardApiException(errorReason, response.status);
 		} finally {
+			order.settle(payload.id);
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
 		}
 	};
@@ -725,21 +763,30 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			throw new DashboardException('Page is already being removed.');
 		}
 
-		if (!Object.keys(data.value).includes(payload.id)) {
+		const recordToRemove = data.value[payload.id];
+
+		if (recordToRemove === undefined) {
+			return true;
+		}
+
+		if (recordToRemove.draft) {
+			unset({ id: payload.id });
+
 			return true;
 		}
 
 		semaphore.value.deleting.push(payload.id);
 
-		const recordToRemove = data.value[payload.id];
-
-		touch(payload.id);
-
 		delete data.value[payload.id];
 
-		if (recordToRemove?.draft) {
-			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
-		} else {
+		// While the request is on its way no read may put the page back
+		const mark = order.begin(payload.id);
+
+		let settled = false;
+
+		try {
+			let failure: DashboardApiException;
+
 			try {
 				const { error, response } = await backend.client.DELETE(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages/{id}`, {
 					params: {
@@ -750,27 +797,79 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 				});
 
 				if (response.status === 204) {
-					purgeLocally(payload.id);
+					// Recorded as a removal, so no read sent before this point can bring the page back - unless an event wrote
+					// the page after the request was sent: that recreated or updated page is newer, so it is read back
+					if (order.result(payload.id, mark, true)) {
+						delete data.value[payload.id];
+
+						purgeLocally(payload.id);
+					} else if (payload.id in data.value) {
+						order.settle(payload.id);
+						settled = true;
+
+						await confirmRemoved(payload.id);
+					}
 
 					return true;
 				}
 
-				// Deleting record on api failed, we need to refresh the record
-				await get({ id: payload.id });
-
-				let errorReason: string | null = 'Remove account failed.';
+				let errorReason: string | null = 'Remove page failed.';
 
 				if (error) {
 					errorReason = getErrorReason<DashboardModuleDeletePageOperation>(error, errorReason);
 				}
 
-				throw new DashboardApiException(errorReason, response.status);
-			} finally {
-				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
-			}
-		}
+				failure = new DashboardApiException(errorReason, response.status);
+			} catch (e) {
+				if (e instanceof DashboardException) {
+					throw e;
+				}
 
-		return true;
+				// The request never got an answer (network error): the page may well still exist
+				failure = new DashboardApiException('Remove page failed.', null, e as Error);
+			}
+
+			// A removal event arrived while the request was pending: the page is gone whatever the request said
+			if (order.removedSince(payload.id, mark)) {
+				delete data.value[payload.id];
+
+				purgeLocally(payload.id);
+
+				return true;
+			}
+
+			// Removing failed: put the page back, unless an event wrote a newer one meanwhile
+			if (order.result(payload.id, mark)) {
+				data.value[payload.id] = recordToRemove;
+			}
+
+			// Then read it back with a request of its own, sent once the removal settled so it is newer than the removal
+			// (a read already on its way predates it and would be refused). A 404 says the page is gone, which completes
+			// the removal; any other failure keeps the page put back
+			order.settle(payload.id);
+			settled = true;
+
+			try {
+				await read(payload.id, { dropMissing: true });
+			} catch {
+				// Handled below from what the store holds
+			}
+
+			// Gone: the read found it missing, or a removal event arrived while the read was on its way
+			if (!(payload.id in data.value) && order.removedSince(payload.id, mark)) {
+				purgeLocally(payload.id);
+
+				return true;
+			}
+
+			throw failure;
+		} finally {
+			if (!settled) {
+				order.settle(payload.id);
+			}
+
+			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
+		}
 	};
 
 	/**
@@ -810,7 +909,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		const drafts: string[] = [];
 		const persisted: string[] = [];
 
-		for (const id of payload.ids) {
+		// An ID named twice would be begun twice and settled once
+		for (const id of uniqueIds(payload.ids)) {
 			const record = data.value[id];
 
 			if (record === undefined) {
@@ -831,6 +931,11 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 		semaphore.value.deleting.push(...persisted);
 
+		// While the request is on its way no read may change the pages it removes
+		const marks = order.beginAll(persisted);
+
+		const settledIds = new Set<IPage['id']>();
+
 		try {
 			const { data: responseBody, error } = await backend.client.POST(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages/bulk-remove`, {
 				body: { data: { ids: persisted } },
@@ -842,17 +947,45 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 			const result = PagesBulkResultSchema.parse(responseBody.data);
 
+			const blocked: IPage['id'][] = [];
+
 			// Removing a page cascades to its tiles and data sources on the backend,
 			// so the same cascade is applied locally for every page it confirmed.
 			for (const id of result.succeeded) {
-				unset({ id });
-				purgeLocally(id);
+				const mark = marks.get(id);
+
+				if (mark === undefined) {
+					continue;
+				}
+
+				// An event written after the request was sent (a recreated or updated page) is newer than this outcome
+				if (order.result(id, mark, true)) {
+					delete data.value[id];
+
+					purgeLocally(id);
+				} else if (id in data.value) {
+					blocked.push(id);
+				}
 			}
+
+			// Those are read back once their own write has settled
+			for (const id of blocked) {
+				order.settle(id);
+				settledIds.add(id);
+			}
+
+			await Promise.all(blocked.map((id) => confirmRemoved(id)));
 
 			return { succeeded: [...drafts, ...result.succeeded], failed: result.failed };
 		} catch (e) {
 			throw new DashboardApiException('Failed to remove pages.', null, e as Error);
 		} finally {
+			for (const id of persisted) {
+				if (!settledIds.has(id)) {
+					order.settle(id);
+				}
+			}
+
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => !persisted.includes(item));
 		}
 	};
@@ -917,6 +1050,7 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		firstLoadFinished,
 		getting,
 		fetching,
+		saving,
 		findAll,
 		findById,
 		onEvent,

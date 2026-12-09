@@ -38,4 +38,32 @@ describe('DashboardApiException', () => {
 		expect(seconds).toBeGreaterThan(500);
 		expect(seconds).toBeLessThanOrEqual(600);
 	});
+
+	it('reads the obsolete RFC 850 and asctime HTTP-dates a Retry-After may carry, asctime as UTC', () => {
+		const now = Date.parse('Wed, 09 Dec 2026 12:00:00 GMT');
+
+		expect(parseRetryAfter('Wednesday, 09-Dec-26 12:02:00 GMT', now)).toBe(120);
+		expect(parseRetryAfter('Wed Dec  9 12:02:00 2026', now)).toBe(120);
+		expect(parseRetryAfter('Wed Dec 09 12:02:00 2026', now)).toBe(120);
+		expect(parseRetryAfter('Wednesday, 09-Dec-26 11:00:00 GMT', now)).toBe(0);
+	});
+
+	it('takes a two-digit RFC 850 year more than 50 years ahead as the last century', () => {
+		const now = Date.parse('Wed, 09 Dec 2026 12:00:00 GMT');
+
+		// 2094 would be more than 50 years ahead, so it is 1994: long passed
+		expect(parseRetryAfter('Sunday, 06-Nov-94 08:49:37 GMT', now)).toBe(0);
+		expect(parseRetryAfter('Thursday, 10-Dec-26 12:00:00 GMT', now)).toBe(86400);
+	});
+
+	it.each([
+		'Wed, 09 Dec 2026 12:02:00 UTC',
+		'Wed, 31 Feb 2026 12:00:00 GMT',
+		'Wed, 09 Dec 2026 25:00:00 GMT',
+		'Wednesday, 09-Dec-2026 12:02:00 GMT',
+		'Wed Dec  9 12:02:00 2026 GMT',
+		'2026-12-09T12:02:00Z',
+	])('reads no Retry-After from the malformed date %s', (value) => {
+		expect(parseRetryAfter(value, Date.parse('Wed, 09 Dec 2026 12:00:00 GMT'))).toBeNull();
+	});
 });

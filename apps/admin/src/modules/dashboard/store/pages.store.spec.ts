@@ -244,7 +244,7 @@ describe('Pages Store', () => {
 			params: { path: { id: pageId } },
 			body: { data: { type: 'some-page', order: 4 } },
 		});
-		expect(result.title).toBe('Title set by another client');
+		expect(result?.title).toBe('Title set by another client');
 		expect(store.findById(pageId)?.order).toBe(4);
 	});
 
@@ -536,7 +536,7 @@ describe('Pages Store', () => {
 
 			patch.resolve({ data: { data: pageRes(2) } });
 
-			expect((await saving).order).toBe(2);
+			expect((await saving)?.order).toBe(2);
 			expect(store.findById(pageId)?.order).toBe(2);
 		});
 
@@ -559,7 +559,7 @@ describe('Pages Store', () => {
 
 			patch.resolve({ data: { data: pageRes(2) } });
 
-			expect((await saving).order).toBe(2);
+			expect((await saving)?.order).toBe(2);
 			expect(store.findById(pageId)?.order).toBe(2);
 		});
 
@@ -606,9 +606,7 @@ describe('Pages Store', () => {
 		it('sends a fresh list read of its own rather than sharing one already on its way', async () => {
 			const earlierList = deferred<unknown>();
 
-			(mockBackendClient.GET as Mock)
-				.mockReturnValueOnce(earlierList.promise)
-				.mockResolvedValueOnce({ data: { data: [pageRes(3, 'Fresh')] } });
+			(mockBackendClient.GET as Mock).mockReturnValueOnce(earlierList.promise).mockResolvedValueOnce({ data: { data: [pageRes(3, 'Fresh')] } });
 
 			const listing = store.fetch();
 
@@ -623,6 +621,125 @@ describe('Pages Store', () => {
 
 			expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
 			expect(store.findById(pageId)?.title).toBe('Fresh');
+		});
+
+		it('restores a page whose removal failed with a read of its own, not a read sent before the removal', async () => {
+			const earlierRead = deferred<unknown>();
+
+			(mockBackendClient.GET as Mock).mockReturnValueOnce(earlierRead.promise).mockResolvedValueOnce({ data: { data: pageRes(1) } });
+			(mockBackendClient.DELETE as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
+
+			const reading = store.get({ id: pageId });
+
+			const removing = store.remove({ id: pageId }).catch((caught: unknown) => caught);
+
+			await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+			expect(await removing).toBeInstanceOf(DashboardApiException);
+			expect(store.findById(pageId)?.order).toBe(1);
+
+			earlierRead.resolve({ data: { data: pageRes(1) } });
+
+			await reading;
+
+			expect(store.findById(pageId)).not.toBeNull();
+		});
+
+		it('takes a page read once a list read sent after it failed on a malformed page', async () => {
+			const earlierRead = deferred<unknown>();
+
+			(mockBackendClient.GET as Mock)
+				.mockReturnValueOnce(earlierRead.promise)
+				.mockResolvedValueOnce({ data: { data: [pageRes(5, 'Listed'), { id: uuid(), type: 'some-page', title: 42 }] } });
+
+			const reading = store.get({ id: pageId });
+
+			await expect(store.fetch()).rejects.toThrow();
+
+			earlierRead.resolve({ data: { data: pageRes(3, 'Read') } });
+
+			await reading;
+
+			expect(store.findById(pageId)?.title).toBe('Read');
+			expect(store.findById(pageId)?.order).toBe(3);
+		});
+
+		it('reports a page removed while its order was saving as gone, not saved', async () => {
+			const patch = deferred<unknown>();
+
+			(mockBackendClient.PATCH as Mock).mockReturnValue(patch.promise);
+
+			const saving = store.setOrder({ id: pageId, order: 2 });
+
+			store.unset({ id: pageId });
+
+			patch.resolve({ data: { data: pageRes(2) } });
+
+			expect(await saving).toBeNull();
+			expect(store.findById(pageId)).toBeNull();
+		});
+
+		it('does not bring back a page a newer list no longer has when an older page read answers', async () => {
+			const cachedRead = deferred<unknown>();
+			const uncachedRead = deferred<unknown>();
+			const uncachedId = uuid();
+
+			(mockBackendClient.GET as Mock)
+				.mockReturnValueOnce(cachedRead.promise)
+				.mockReturnValueOnce(uncachedRead.promise)
+				.mockResolvedValueOnce({ data: { data: [] } });
+
+			const readingCached = store.get({ id: pageId });
+			const readingUncached = store.get({ id: uncachedId });
+
+			await store.fetch();
+
+			expect(store.findById(pageId)).toBeNull();
+
+			cachedRead.resolve({ data: { data: pageRes(1) } });
+			uncachedRead.resolve({ data: { data: { ...pageRes(2, 'Removed elsewhere'), id: uncachedId } } });
+
+			await readingCached;
+			await readingUncached;
+
+			expect(store.findById(pageId)).toBeNull();
+			expect(store.findById(uncachedId)).toBeNull();
+		});
+
+		it('keeps a page event received while an edit was saving over the edit answer', async () => {
+			const patch = deferred<unknown>();
+
+			(mockBackendClient.PATCH as Mock).mockReturnValue(patch.promise);
+
+			const editing = store.edit({ id: pageId, data: { type: 'some-page', title: 'New title' } });
+
+			store.onEvent({ id: pageId, type: 'some-page', data: pageRes(9, 'Reordered elsewhere') });
+
+			patch.resolve({ data: { data: pageRes(1, 'New title') } });
+
+			expect((await editing).order).toBe(9);
+			expect(store.findById(pageId)?.order).toBe(9);
+			expect(store.findById(pageId)?.title).toBe('Reordered elsewhere');
+		});
+
+		it('refreshes a failed edit with a read of its own, not a read sent before the edit', async () => {
+			const earlierRead = deferred<unknown>();
+
+			(mockBackendClient.GET as Mock).mockReturnValueOnce(earlierRead.promise).mockResolvedValueOnce({ data: { data: pageRes(1, 'Page title') } });
+			(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
+
+			const reading = store.get({ id: pageId });
+
+			const editing = store.edit({ id: pageId, data: { type: 'some-page', title: 'Rejected title' } }).catch((caught: unknown) => caught);
+
+			await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+			expect(await editing).toBeInstanceOf(DashboardApiException);
+			expect(store.findById(pageId)?.title).toBe('Page title');
+
+			earlierRead.resolve({ data: { data: pageRes(1, 'Page title') } });
+
+			await reading;
 		});
 	});
 });

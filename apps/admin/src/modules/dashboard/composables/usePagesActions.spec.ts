@@ -29,6 +29,8 @@ const savedPage = async ({ id, order }: { id: string; order: number }): Promise<
 // replaced it), as the real store does
 const storedPage = (id: string, order: number): { id: string; order?: number } => mockFindById(id) ?? { id, order };
 const mockFetch = vi.fn();
+// Whether a change of the page is still saving, so the store shows it ahead of the backend
+const mockSaving = vi.fn<(id: string) => boolean>(() => false);
 const mockFirstLoad = ref<boolean>(true);
 
 const mockSuccess = vi.fn();
@@ -66,6 +68,7 @@ vi.mock('../../../common', async () => {
 				edit: mockEdit,
 				setOrder: mockSetOrder,
 				fetch: mockFetch,
+				saving: mockSaving,
 				firstLoadFinished: (): boolean => mockFirstLoad.value,
 				remove: mockRemove,
 			}),
@@ -716,6 +719,99 @@ describe('usePagesActions', () => {
 				expect(store[1]!.order).toBe(7);
 			} finally {
 				vi.useRealTimers();
+			}
+		});
+
+		it('stops the move as a conflict, and never puts it back, when a queued page was edited to the very order the move gives it', async () => {
+			vi.useFakeTimers();
+
+			try {
+				const store = [...pages.slice(0, 3), { id: 'd', type: 'tiles', title: 'Media', order: 4, draft: false }].map((page) => ({ ...page }));
+
+				mockFindAll.mockReturnValue(store);
+				mockSetOrder
+					.mockRejectedValueOnce(new DashboardApiException('Too many requests', 429, null, '10'))
+					.mockImplementationOnce(async ({ id, order }: { id: string; order: number }) => {
+						store.find((page) => page.id === id)!.order = order;
+
+						return storedPage(id, order);
+					})
+					.mockImplementation(async ({ id, order }: { id: string; order: number }) => {
+						if (id === 'd') {
+							throw new Error('offline');
+						}
+
+						store.find((page) => page.id === id)!.order = order;
+
+						return storedPage(id, order);
+					});
+
+				const actions = usePagesActions();
+				const move = actions.reorder('a', 'd');
+
+				await vi.advanceTimersByTimeAsync(5_000);
+
+				// c's edit form saves order 2 during the wait: the order the move would give it, but not the move's write
+				store[2]!.order = 2;
+
+				await vi.runAllTimersAsync();
+				await move;
+
+				// b saved after the throttle, c found changed: b is put back, and c keeps the edit
+				expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 1 }], [{ id: 'b', order: 1 }], [{ id: 'b', order: 2 }]]);
+				expect(mockSetOrder).not.toHaveBeenCalledWith({ id: 'c', order: 3 });
+				expect(store.map((page) => page.order)).toEqual([1, 2, 2, 4]);
+				expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderConflict');
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('keeps a page the reload could not settle while its edit was still saving, and puts it back once the edit failed', async () => {
+			const store = pages.map((page) => ({ ...page }));
+
+			mockFindAll.mockReturnValue(store);
+			mockSetOrder
+				.mockImplementationOnce(async ({ id, order }: { id: string; order: number }) => {
+					store[1]!.order = order;
+
+					return storedPage(id, order);
+				})
+				.mockRejectedValueOnce(new Error('offline'))
+				.mockImplementationOnce(savedPage)
+				.mockRejectedValueOnce(new Error('offline'));
+			// The backend still holds b's new order 1, but b's edit form shows order 7 ahead of its save, which the reload
+			// leaves in the store
+			mockFetch.mockImplementation(async () => {
+				store[1]!.order = 7;
+			});
+			mockSaving.mockImplementation((id: string) => id === 'b');
+
+			const actions = usePagesActions();
+
+			try {
+				await actions.reorder('a', 'c');
+
+				expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderPartlySaved: Climate');
+
+				// b's edit failed and its refresh shows the move's order 1 again: the next move puts it back first
+				mockSaving.mockImplementation(() => false);
+				mockFetch.mockReset();
+				mockFetch.mockImplementation(async () => {
+					store[1]!.order = 1;
+				});
+				mockSetOrder.mockReset();
+				mockSetOrder.mockImplementation(async ({ id, order }: { id: string; order: number }) => {
+					store.find((page) => page.id === id)!.order = order;
+
+					return { id, order };
+				});
+
+				await actions.reorder('c', 'b');
+
+				expect(mockSetOrder.mock.calls[0]).toEqual([{ id: 'b', order: 2 }]);
+			} finally {
+				mockSaving.mockImplementation(() => false);
 			}
 		});
 
