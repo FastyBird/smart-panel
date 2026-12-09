@@ -94,19 +94,17 @@
 		:title="t('devicesModule.sections.identifiers')"
 		data-test-id="device-form-identifiers"
 	>
-		<el-form-item
+		<!-- Spec section 4: the ID is a copy-field (mono value and a copy button), not a disabled input -->
+		<div
 			v-if="props.showId"
-			:label="t('devicesModule.fields.devices.id.title')"
-			prop="id"
+			class="mb-[18px]"
 		>
-			<el-input
-				v-model="props.model.id"
-				:placeholder="t('devicesModule.fields.devices.id.placeholder')"
-				name="id"
-				readonly
-				disabled
+			<copy-field
+				:value="props.model.id ?? ''"
+				:label="t('devicesModule.fields.devices.id.title')"
+				data-test-id="device-form-id"
 			/>
-		</el-form-item>
+		</div>
 
 		<el-form-item
 			v-if="props.identifier !== 'hidden'"
@@ -128,7 +126,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElFormItem, ElInput, ElOption, ElSelect, ElSwitch } from 'element-plus';
 
-import { PluginFormSection } from '../../../../common';
+import { CopyField, PluginFormSection } from '../../../../common';
 import { SpaceSelect } from '../../../spaces/components/components';
 
 import type { IDeviceFormFrameProps } from './device-form-frame.types';

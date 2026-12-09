@@ -5,11 +5,11 @@ import { createPinia, setActivePinia } from 'pinia';
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { deepClone, injectStoresManager, useListQuery } from '../../../common';
-import { DevicesModuleDeviceCategory, DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
+import { DevicesModuleDeviceCategory, DevicesModuleDeviceConnectionStatus, DevicesModuleDevicesHiddenFilter } from '../../../openapi.constants';
 import { RouteNames } from '../devices.constants';
 import type { IDevice } from '../store/devices.store.types';
 
-import { defaultDevicesFilter, useDevicesDataSource } from './useDevicesDataSource';
+import { defaultDevicesFilter, matchesDeviceSpace, useDevicesDataSource } from './useDevicesDataSource';
 
 vi.mock('../../../common', async () => {
 	const actual = await vi.importActual('../../../common');
@@ -185,6 +185,25 @@ describe('useDevicesDataSource', () => {
 		expect(devices.value.map((d) => d.name)).toEqual(['Light', 'Plug']);
 	});
 
+	// The State cell reads Disabled for any disabled device, so the state sort must keep them together
+	it('sorts disabled devices together by state, whatever their connection status', () => {
+		mockDevices.splice(
+			0,
+			mockDevices.length,
+			{ id: 'a', name: 'A', enabled: true, draft: false, status: { status: DevicesModuleDeviceConnectionStatus.connected } } as unknown as IDevice,
+			{ id: 'b', name: 'B', enabled: false, draft: false, status: { status: DevicesModuleDeviceConnectionStatus.connected } } as unknown as IDevice,
+			{ id: 'c', name: 'C', enabled: true, draft: false, status: { status: DevicesModuleDeviceConnectionStatus.disconnected } } as unknown as IDevice,
+			{ id: 'd', name: 'D', enabled: false, draft: false, status: { status: DevicesModuleDeviceConnectionStatus.unknown } } as unknown as IDevice
+		);
+
+		const { devices, sortBy, sortDir } = useDevicesDataSource();
+
+		sortBy.value = 'state';
+		sortDir.value = 'asc';
+
+		expect(devices.value.map((d) => d.name)).toEqual(['A', 'B', 'D', 'C']);
+	});
+
 	it('paginates devices', () => {
 		const { devicesPaginated, paginateSize, paginatePage } = useDevicesDataSource();
 
@@ -232,5 +251,27 @@ describe('useDevicesDataSource', () => {
 		const { totalRows } = useDevicesDataSource();
 
 		expect(totalRows.value).toBe(2);
+	});
+});
+
+describe('matchesDeviceSpace', () => {
+	const kitchen = { roomId: 'room-kitchen', zoneIds: ['zone-ground'] };
+	const nowhere = { roomId: null, zoneIds: [] };
+
+	it('matches every device without a space filter', () => {
+		expect(matchesDeviceSpace(kitchen, undefined)).toBe(true);
+		expect(matchesDeviceSpace(nowhere, undefined)).toBe(true);
+	});
+
+	it('matches the device room and its zones', () => {
+		expect(matchesDeviceSpace(kitchen, 'room-kitchen')).toBe(true);
+		expect(matchesDeviceSpace(kitchen, 'zone-ground')).toBe(true);
+		expect(matchesDeviceSpace(kitchen, 'room-attic')).toBe(false);
+	});
+
+	it('matches only devices in no space for none', () => {
+		expect(matchesDeviceSpace(nowhere, 'none')).toBe(true);
+		expect(matchesDeviceSpace(kitchen, 'none')).toBe(false);
+		expect(matchesDeviceSpace({ roomId: null, zoneIds: ['zone-ground'] }, 'none')).toBe(false);
 	});
 });

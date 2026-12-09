@@ -141,7 +141,8 @@
 			"notLoaded": "Gerät konnte nicht geladen werden. Bitte versuchen Sie es später erneut.",
 			"unhidden": "Gerät {device} ist wieder sichtbar",
 			"notUnhidden": "Gerät {device} konnte nicht eingeblendet werden",
-			"hiddenNotLoaded": "Die ausgeblendeten Geräte konnten nicht geladen werden. Bitte versuchen Sie es später erneut."
+			"hiddenNotLoaded": "Die ausgeblendeten Geräte konnten nicht geladen werden. Bitte versuchen Sie es später erneut.",
+			"spacesNotLoaded": "Die Bereiche konnten nicht geladen werden, daher bietet der Filter „Bereich“ nur „Kein Bereich“. Versuchen Sie es mit Aktualisieren erneut."
 		},
 		"channels": {
 			"notFound": "Der gesuchte Kanal existiert nicht oder wurde entfernt.",
@@ -236,7 +237,9 @@
 				"noMessage": "(keine Nachricht)",
 				"noMoreEntries": "Keine weiteren Protokolleinträge",
 				"detail": "Protokoll-Details"
-			}
+			},
+			"overviewEmpty": "Nichts erfordert Aufmerksamkeit",
+			"overviewEmptyHint": "Kanäle, Eigenschaften und Protokolle haben eigene Tabs."
 		},
 		"channels": {
 			"noChannels": "Sie haben noch keine Gerätekanäle konfiguriert",
@@ -557,6 +560,13 @@
 				},
 				"validation": {
 					"title": "Validierung"
+				},
+				"integration": {
+					"title": "Integration"
+				},
+				"lastSeen": {
+					"title": "Zuletzt gesehen",
+					"now": "Jetzt"
 				}
 			}
 		},
@@ -642,6 +652,10 @@
 			"permission": {
 				"title": "Nach Eigenschaftsberechtigung filtern"
 			}
+		},
+		"space": {
+			"title": "Bereich",
+			"none": "Kein Bereich"
 		}
 	},
 	"buttons": {
@@ -713,6 +727,12 @@
 		},
 		"retry": {
 			"title": "Erneut versuchen"
+		},
+		"more": {
+			"title": "Weitere Aktionen"
+		},
+		"showChannels": {
+			"title": "Kanäle anzeigen"
 		}
 	},
 	"sections": {
@@ -724,7 +744,9 @@
 		"paused": "Pausiert",
 		"overview": "Übersicht",
 		"validation": "Validierung",
-		"logs": "Protokolle"
+		"logs": "Protokolle",
+		"channelsCount": "Kanäle · {count}",
+		"properties": "Eigenschaften"
 	},
 	"states": {
 		"online": "Online",
