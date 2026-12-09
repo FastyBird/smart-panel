@@ -2015,6 +2015,9 @@ void main() {
       ); // Join the newly mounted guarded client's original HTTP dispatch.
       expect(paths.any((path) => !path.contains('/native/')), isTrue);
       await tester.pumpWidget(const SizedBox());
+      // The virtual screen's first comfort read (it reads once even with
+      // its controls off) finishes failing.
+      await tester.pump(const Duration(milliseconds: 10));
     },
   );
 

@@ -7768,48 +7768,6 @@ abstract class AppLocalizations {
   /// **'Stop all'**
   String get groupStopAll;
 
-  /// No description provided for @thermostatComfortTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Thermostat comfort'**
-  String get thermostatComfortTitle;
-
-  /// No description provided for @thermostatComfortHelp.
-  ///
-  /// In en, this message translates to:
-  /// **'Comfort intent is separate from HVAC mode and physical activity. Safety guards always apply.'**
-  String get thermostatComfortHelp;
-
-  /// No description provided for @thermostatComfortUnconfigured.
-  ///
-  /// In en, this message translates to:
-  /// **'Comfort is not configured. Existing manual settings remain available.'**
-  String get thermostatComfortUnconfigured;
-
-  /// No description provided for @thermostatComfortHeating.
-  ///
-  /// In en, this message translates to:
-  /// **'Heating'**
-  String get thermostatComfortHeating;
-
-  /// No description provided for @thermostatComfortCooling.
-  ///
-  /// In en, this message translates to:
-  /// **'Cooling'**
-  String get thermostatComfortCooling;
-
-  /// No description provided for @thermostatComfortMinimum.
-  ///
-  /// In en, this message translates to:
-  /// **'Minimum'**
-  String get thermostatComfortMinimum;
-
-  /// No description provided for @thermostatComfortMaximum.
-  ///
-  /// In en, this message translates to:
-  /// **'Maximum'**
-  String get thermostatComfortMaximum;
-
   /// No description provided for @thermostatComfortComfort.
   ///
   /// In en, this message translates to:
@@ -7827,480 +7785,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Away'**
   String get thermostatComfortAway;
-
-  /// No description provided for @thermostatComfortManual.
-  ///
-  /// In en, this message translates to:
-  /// **'Manual baseline'**
-  String get thermostatComfortManual;
-
-  /// No description provided for @thermostatComfortSelected.
-  ///
-  /// In en, this message translates to:
-  /// **'Baseline preset'**
-  String get thermostatComfortSelected;
-
-  /// No description provided for @thermostatComfortChoose.
-  ///
-  /// In en, this message translates to:
-  /// **'Select baseline'**
-  String get thermostatComfortChoose;
-
-  /// No description provided for @thermostatComfortConfigure.
-  ///
-  /// In en, this message translates to:
-  /// **'Configure comfort'**
-  String get thermostatComfortConfigure;
-
-  /// No description provided for @thermostatComfortAutomation.
-  ///
-  /// In en, this message translates to:
-  /// **'Explicitly enable climate automation'**
-  String get thermostatComfortAutomation;
-
-  /// No description provided for @thermostatComfortSave.
-  ///
-  /// In en, this message translates to:
-  /// **'Save comfort configuration'**
-  String get thermostatComfortSave;
-
-  /// No description provided for @thermostatComfortReload.
-  ///
-  /// In en, this message translates to:
-  /// **'Reload from server'**
-  String get thermostatComfortReload;
-
-  /// No description provided for @thermostatComfortOverride.
-  ///
-  /// In en, this message translates to:
-  /// **'Temporary override'**
-  String get thermostatComfortOverride;
-
-  /// No description provided for @thermostatComfortExplicit.
-  ///
-  /// In en, this message translates to:
-  /// **'Explicit setpoints'**
-  String get thermostatComfortExplicit;
-
-  /// No description provided for @thermostatComfortDuration.
-  ///
-  /// In en, this message translates to:
-  /// **'Duration (minutes, 1–10080)'**
-  String get thermostatComfortDuration;
-
-  /// No description provided for @thermostatComfortCreate.
-  ///
-  /// In en, this message translates to:
-  /// **'Create override'**
-  String get thermostatComfortCreate;
-
-  /// No description provided for @thermostatComfortCancel.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel this override'**
-  String get thermostatComfortCancel;
-
-  /// No description provided for @thermostatComfortClearOff.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear user OFF latch'**
-  String get thermostatComfortClearOff;
-
-  /// No description provided for @thermostatComfortOffHeld.
-  ///
-  /// In en, this message translates to:
-  /// **'User OFF is latched. Presets and automation cannot resume output.'**
-  String get thermostatComfortOffHeld;
-
-  /// No description provided for @thermostatComfortEffective.
-  ///
-  /// In en, this message translates to:
-  /// **'Effective comfort intent'**
-  String get thermostatComfortEffective;
-
-  /// No description provided for @thermostatComfortExpires.
-  ///
-  /// In en, this message translates to:
-  /// **'Absolute expiry'**
-  String get thermostatComfortExpires;
-
-  /// No description provided for @thermostatComfortRemaining.
-  ///
-  /// In en, this message translates to:
-  /// **'Time remaining'**
-  String get thermostatComfortRemaining;
-
-  /// No description provided for @thermostatComfortExpiryHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Countdown is informational. Server confirmation is required; it does not confirm output activity.'**
-  String get thermostatComfortExpiryHint;
-
-  /// No description provided for @thermostatComfortStatus.
-  ///
-  /// In en, this message translates to:
-  /// **'Server status'**
-  String get thermostatComfortStatus;
-
-  /// No description provided for @thermostatComfortSource.
-  ///
-  /// In en, this message translates to:
-  /// **'Source'**
-  String get thermostatComfortSource;
-
-  /// No description provided for @thermostatComfortActor.
-  ///
-  /// In en, this message translates to:
-  /// **'Authenticated actor'**
-  String get thermostatComfortActor;
-
-  /// No description provided for @thermostatComfortIdentity.
-  ///
-  /// In en, this message translates to:
-  /// **'Override identity'**
-  String get thermostatComfortIdentity;
-
-  /// No description provided for @thermostatComfortRevision.
-  ///
-  /// In en, this message translates to:
-  /// **'Revision'**
-  String get thermostatComfortRevision;
-
-  /// No description provided for @thermostatComfortClockPolicy.
-  ///
-  /// In en, this message translates to:
-  /// **'Server clock policy'**
-  String get thermostatComfortClockPolicy;
-
-  /// No description provided for @thermostatComfortUncertain.
-  ///
-  /// In en, this message translates to:
-  /// **'Override state needs attention. Uncertain clocks inhibit output; unknown states require server confirmation.'**
-  String get thermostatComfortUncertain;
-
-  /// No description provided for @thermostatComfortError.
-  ///
-  /// In en, this message translates to:
-  /// **'Request failed; reload before retrying'**
-  String get thermostatComfortError;
-
-  /// No description provided for @thermostatComfortOffClearHelp.
-  ///
-  /// In en, this message translates to:
-  /// **'Clearing OFF is a separate explicit action and does not change the requested HVAC mode.'**
-  String get thermostatComfortOffClearHelp;
-
-  /// No description provided for @thermostatComfortConfigHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter only supported branch ranges and explicitly chosen preset temperatures in Celsius. No temperatures are supplied by default.'**
-  String get thermostatComfortConfigHint;
-
-  /// No description provided for @thermostatComfortServerValidation.
-  ///
-  /// In en, this message translates to:
-  /// **'The server validates supported branches, ranges, deadband and revisions.'**
-  String get thermostatComfortServerValidation;
-
-  /// No description provided for @thermostatComfortRequested.
-  ///
-  /// In en, this message translates to:
-  /// **'Requested HVAC mode'**
-  String get thermostatComfortRequested;
-
-  /// No description provided for @thermostatComfortActivity.
-  ///
-  /// In en, this message translates to:
-  /// **'Reported output activity'**
-  String get thermostatComfortActivity;
-
-  /// No description provided for @thermostatMemberUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Unavailable'**
-  String get thermostatMemberUnavailable;
-
-  /// No description provided for @thermostatMemberClaim.
-  ///
-  /// In en, this message translates to:
-  /// **'Claim'**
-  String get thermostatMemberClaim;
-
-  /// No description provided for @thermostatMemberState.
-  ///
-  /// In en, this message translates to:
-  /// **'Reservation state'**
-  String get thermostatMemberState;
-
-  /// No description provided for @thermostatMemberSource.
-  ///
-  /// In en, this message translates to:
-  /// **'Retained relay property'**
-  String get thermostatMemberSource;
-
-  /// No description provided for @thermostatMemberRequested.
-  ///
-  /// In en, this message translates to:
-  /// **'Controller requested mode'**
-  String get thermostatMemberRequested;
-
-  /// No description provided for @thermostatMemberObserved.
-  ///
-  /// In en, this message translates to:
-  /// **'Reported observation'**
-  String get thermostatMemberObserved;
-
-  /// No description provided for @thermostatMemberPending.
-  ///
-  /// In en, this message translates to:
-  /// **'Unresolved ON'**
-  String get thermostatMemberPending;
-
-  /// No description provided for @thermostatMemberBlockers.
-  ///
-  /// In en, this message translates to:
-  /// **'Server blocker'**
-  String get thermostatMemberBlockers;
-
-  /// No description provided for @thermostatMemberProfile.
-  ///
-  /// In en, this message translates to:
-  /// **'Provider profile'**
-  String get thermostatMemberProfile;
-
-  /// No description provided for @thermostatMemberQualification.
-  ///
-  /// In en, this message translates to:
-  /// **'The guard/target check is not full controller admission, installation readiness or physical certification. Review installation in Admin.'**
-  String get thermostatMemberQualification;
-
-  /// No description provided for @thermostatMemberProtectionSource.
-  ///
-  /// In en, this message translates to:
-  /// **'Retained protective source'**
-  String get thermostatMemberProtectionSource;
-
-  /// No description provided for @thermostatMemberReading.
-  ///
-  /// In en, this message translates to:
-  /// **'Live protection reading'**
-  String get thermostatMemberReading;
-
-  /// No description provided for @thermostatMemberQuality.
-  ///
-  /// In en, this message translates to:
-  /// **'Quality'**
-  String get thermostatMemberQuality;
-
-  /// No description provided for @thermostatMemberFreshness.
-  ///
-  /// In en, this message translates to:
-  /// **'Freshness'**
-  String get thermostatMemberFreshness;
-
-  /// No description provided for @thermostatMemberAge.
-  ///
-  /// In en, this message translates to:
-  /// **'Sample age (s)'**
-  String get thermostatMemberAge;
-
-  /// No description provided for @thermostatMemberSample.
-  ///
-  /// In en, this message translates to:
-  /// **'Original sample time'**
-  String get thermostatMemberSample;
-
-  /// No description provided for @thermostatMemberHistoryReading.
-  ///
-  /// In en, this message translates to:
-  /// **'Historical reading only'**
-  String get thermostatMemberHistoryReading;
-
-  /// No description provided for @thermostatMemberCutoff.
-  ///
-  /// In en, this message translates to:
-  /// **'Effective cutoff (°C)'**
-  String get thermostatMemberCutoff;
-
-  /// No description provided for @thermostatMemberLatch.
-  ///
-  /// In en, this message translates to:
-  /// **'Protection latched'**
-  String get thermostatMemberLatch;
-
-  /// No description provided for @thermostatMemberProtectionReady.
-  ///
-  /// In en, this message translates to:
-  /// **'Server protection readiness'**
-  String get thermostatMemberProtectionReady;
-
-  /// No description provided for @thermostatMemberReleasePending.
-  ///
-  /// In en, this message translates to:
-  /// **'Release pending'**
-  String get thermostatMemberReleasePending;
-
-  /// No description provided for @thermostatMemberAttempts.
-  ///
-  /// In en, this message translates to:
-  /// **'Release attempts'**
-  String get thermostatMemberAttempts;
-
-  /// No description provided for @thermostatMemberNextRelease.
-  ///
-  /// In en, this message translates to:
-  /// **'Next release attempt'**
-  String get thermostatMemberNextRelease;
-
-  /// No description provided for @thermostatMemberDrain.
-  ///
-  /// In en, this message translates to:
-  /// **'Server OFF / drain proof'**
-  String get thermostatMemberDrain;
-
-  /// No description provided for @thermostatMemberGeneration.
-  ///
-  /// In en, this message translates to:
-  /// **'Retained recovery generation'**
-  String get thermostatMemberGeneration;
-
-  /// No description provided for @thermostatMemberLastOff.
-  ///
-  /// In en, this message translates to:
-  /// **'Last verified OFF (history)'**
-  String get thermostatMemberLastOff;
-
-  /// No description provided for @thermostatMemberReleaseRequested.
-  ///
-  /// In en, this message translates to:
-  /// **'Release requested at'**
-  String get thermostatMemberReleaseRequested;
-
-  /// No description provided for @thermostatMemberReleasedAt.
-  ///
-  /// In en, this message translates to:
-  /// **'Released at'**
-  String get thermostatMemberReleasedAt;
-
-  /// No description provided for @thermostatMemberEvidence.
-  ///
-  /// In en, this message translates to:
-  /// **'Retained OFF / drain evidence (history, not current qualification)'**
-  String get thermostatMemberEvidence;
-
-  /// No description provided for @thermostatMemberMandatory.
-  ///
-  /// In en, this message translates to:
-  /// **'Mandatory branch members'**
-  String get thermostatMemberMandatory;
-
-  /// No description provided for @thermostatMemberWholeBranch.
-  ///
-  /// In en, this message translates to:
-  /// **'Every member is required. A member fault inhibits its whole branch. Requested mode is not physical activity.'**
-  String get thermostatMemberWholeBranch;
-
-  /// No description provided for @thermostatMemberExpired.
-  ///
-  /// In en, this message translates to:
-  /// **'Current diagnostics unavailable; retained details are historical.'**
-  String get thermostatMemberExpired;
-
-  /// No description provided for @thermostatMemberReleasedHistory.
-  ///
-  /// In en, this message translates to:
-  /// **'Released members — history, excluded from active capacity'**
-  String get thermostatMemberReleasedHistory;
-
-  /// No description provided for @thermostatMemberAdmin.
-  ///
-  /// In en, this message translates to:
-  /// **'Use the Admin app as owner or administrator for binding repair, installation review or recovery. Ownership remains reserved until the server confirms release.'**
-  String get thermostatMemberAdmin;
-
-  /// No description provided for @thermostatMemberRoom.
-  ///
-  /// In en, this message translates to:
-  /// **'Room regulation'**
-  String get thermostatMemberRoom;
-
-  /// No description provided for @thermostatMemberPolicy.
-  ///
-  /// In en, this message translates to:
-  /// **'Common requested floor limit / recovery hysteresis'**
-  String get thermostatMemberPolicy;
-
-  /// No description provided for @thermostatMemberSelectedFloor.
-  ///
-  /// In en, this message translates to:
-  /// **'Selected member floor (not an average)'**
-  String get thermostatMemberSelectedFloor;
-
-  /// No description provided for @thermostatMemberGroup.
-  ///
-  /// In en, this message translates to:
-  /// **'Branch group'**
-  String get thermostatMemberGroup;
-
-  /// No description provided for @thermostatMemberVersion.
-  ///
-  /// In en, this message translates to:
-  /// **'Profile version'**
-  String get thermostatMemberVersion;
-
-  /// No description provided for @thermostatMemberMaximumAge.
-  ///
-  /// In en, this message translates to:
-  /// **'Maximum sample age (s)'**
-  String get thermostatMemberMaximumAge;
-
-  /// No description provided for @thermostatMemberExpiry.
-  ///
-  /// In en, this message translates to:
-  /// **'Original sample expiry'**
-  String get thermostatMemberExpiry;
-
-  /// No description provided for @thermostatMemberNoBlocker.
-  ///
-  /// In en, this message translates to:
-  /// **'No blocker reported'**
-  String get thermostatMemberNoBlocker;
-
-  /// No description provided for @thermostatMemberHistoryPending.
-  ///
-  /// In en, this message translates to:
-  /// **'Last reported unresolved ON (history)'**
-  String get thermostatMemberHistoryPending;
-
-  /// No description provided for @thermostatMemberHistoryRelease.
-  ///
-  /// In en, this message translates to:
-  /// **'Last reported pending release (history)'**
-  String get thermostatMemberHistoryRelease;
-
-  /// No description provided for @thermostatMemberActivitySnapshot.
-  ///
-  /// In en, this message translates to:
-  /// **'Activity requires the original unexpired relay observation. The guard/target check is a separate server snapshot; neither proves full admission.'**
-  String get thermostatMemberActivitySnapshot;
-
-  /// No description provided for @thermostatMemberQualificationCheck.
-  ///
-  /// In en, this message translates to:
-  /// **'Server guard/target check (snapshot)'**
-  String get thermostatMemberQualificationCheck;
-
-  /// No description provided for @thermostatMemberActivitySample.
-  ///
-  /// In en, this message translates to:
-  /// **'Original relay observation (history metadata)'**
-  String get thermostatMemberActivitySample;
-
-  /// No description provided for @thermostatMemberActivityExpiry.
-  ///
-  /// In en, this message translates to:
-  /// **'Original relay observation expiry'**
-  String get thermostatMemberActivityExpiry;
 
   /// No description provided for @space_activity_title.
   ///
@@ -8452,47 +7936,11 @@ abstract class AppLocalizations {
   /// **'Relative humidity (%)'**
   String get dewPointHumidity;
 
-  /// No description provided for @dewPointSkew.
-  ///
-  /// In en, this message translates to:
-  /// **'Maximum timestamp skew (s)'**
-  String get dewPointSkew;
-
-  /// No description provided for @dewPointRetained.
-  ///
-  /// In en, this message translates to:
-  /// **'Retained source identity'**
-  String get dewPointRetained;
-
   /// No description provided for @dewPointBoundary.
   ///
   /// In en, this message translates to:
   /// **'Dew point is a distinct quantity. Both fresh inputs are required; it is not ambient or floor temperature.'**
   String get dewPointBoundary;
-
-  /// No description provided for @dewPointCooling.
-  ///
-  /// In en, this message translates to:
-  /// **'Cooling condensation protection'**
-  String get dewPointCooling;
-
-  /// No description provided for @dewPointSurface.
-  ///
-  /// In en, this message translates to:
-  /// **'Local cooled-surface probe UUID'**
-  String get dewPointSurface;
-
-  /// No description provided for @dewPointSurfaceTemperature.
-  ///
-  /// In en, this message translates to:
-  /// **'Cooled-surface temperature (°C)'**
-  String get dewPointSurfaceTemperature;
-
-  /// No description provided for @dewPointInstallation.
-  ///
-  /// In en, this message translates to:
-  /// **'Installed cooling is ineligible until post-alpha surface, authentication, timing, writer isolation and restart-drain qualification.'**
-  String get dewPointInstallation;
 
   /// No description provided for @space_schedule_title.
   ///
@@ -9963,6 +9411,270 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Child lock: {state}'**
   String thermostat_child_lock_state(String state);
+
+  /// Thermostat note: the user OFF latch holds output off
+  ///
+  /// In en, this message translates to:
+  /// **'Turned off. Stays off until someone turns it on.'**
+  String get thermostat_off_latch_held;
+
+  /// Thermostat status line while the user OFF latch holds
+  ///
+  /// In en, this message translates to:
+  /// **'Presets are paused'**
+  String get thermostat_presets_paused;
+
+  /// Thermostat status line: what it does and how many of its members run
+  ///
+  /// In en, this message translates to:
+  /// **'{activity} · {on} of {total} on'**
+  String thermostat_members_on(String activity, int on, int total);
+
+  /// Thermostat override on Compact, and the target in Details: "22.5 °C until 15:30"
+  ///
+  /// In en, this message translates to:
+  /// **'{temperature} until {time}'**
+  String thermostat_override_short(String temperature, String time);
+
+  /// Thermostat override whose end the server clock cannot confirm
+  ///
+  /// In en, this message translates to:
+  /// **'Holding {temperature} · end time not confirmed'**
+  String thermostat_override_uncertain(String temperature);
+
+  /// Square thermostat: screen reader label of the comfort preset button
+  ///
+  /// In en, this message translates to:
+  /// **'Comfort preset: {preset}'**
+  String thermostat_rail_presets(String preset);
+
+  /// Thermostat note: the floor guard holds heating off
+  ///
+  /// In en, this message translates to:
+  /// **'The floor is too warm. Heating is held off.'**
+  String get thermostat_note_floor;
+
+  /// Thermostat note: the controls are locked
+  ///
+  /// In en, this message translates to:
+  /// **'The controls are locked. Unlock them to make changes.'**
+  String get thermostat_note_locked;
+
+  /// Thermostat status line: the controller holds its output, and why
+  ///
+  /// In en, this message translates to:
+  /// **'Paused · {reason}'**
+  String thermostat_paused_because(String reason);
+
+  /// Thermostat details row: why it holds its output
+  ///
+  /// In en, this message translates to:
+  /// **'Why'**
+  String get thermostat_details_why;
+
+  /// Thermostat details row: the virtual controller readiness
+  ///
+  /// In en, this message translates to:
+  /// **'Controller'**
+  String get thermostat_details_controller;
+
+  /// Thermostat details row: the floor temperature
+  ///
+  /// In en, this message translates to:
+  /// **'Floor temperature'**
+  String get thermostat_details_floor;
+
+  /// Thermostat details row: a member floor reading
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · floor'**
+  String thermostat_details_member_floor(String name);
+
+  /// Thermostat details row: a cooling member dew point
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · dew point'**
+  String thermostat_details_member_dew(String name);
+
+  /// Thermostat details row: the room temperature sensor
+  ///
+  /// In en, this message translates to:
+  /// **'Room sensor'**
+  String get thermostat_details_sensor_room;
+
+  /// Thermostat details row: the floor sensor
+  ///
+  /// In en, this message translates to:
+  /// **'Floor sensor'**
+  String get thermostat_details_sensor_floor;
+
+  /// Thermostat details row: the window contact
+  ///
+  /// In en, this message translates to:
+  /// **'Window contact'**
+  String get thermostat_details_sensor_contact;
+
+  /// Thermostat controller readiness: ready
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get thermostat_controller_ready;
+
+  /// Thermostat controller readiness: suspended
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get thermostat_controller_paused;
+
+  /// Thermostat controller readiness: draft
+  ///
+  /// In en, this message translates to:
+  /// **'Not set up'**
+  String get thermostat_controller_draft;
+
+  /// Thermostat controller readiness: unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'Not ready'**
+  String get thermostat_controller_not_ready;
+
+  /// Thermostat details: a member relay is on
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get thermostat_member_on;
+
+  /// Thermostat details: a member relay is off
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get thermostat_member_off;
+
+  /// Thermostat details: a member is missing
+  ///
+  /// In en, this message translates to:
+  /// **'Missing'**
+  String get thermostat_member_missing;
+
+  /// Thermostat details: the server check of a member did not pass
+  ///
+  /// In en, this message translates to:
+  /// **'not checked'**
+  String get thermostat_member_unchecked;
+
+  /// Thermostat details: the floor guard holds a member
+  ///
+  /// In en, this message translates to:
+  /// **'floor guard'**
+  String get thermostat_guard_floor;
+
+  /// Thermostat details: the dew point guard holds a member
+  ///
+  /// In en, this message translates to:
+  /// **'dew point guard'**
+  String get thermostat_guard_dew;
+
+  /// Thermostat details: a sensor reading and its age
+  ///
+  /// In en, this message translates to:
+  /// **'Fresh, {seconds} s ago'**
+  String thermostat_sensor_fresh(int seconds);
+
+  /// Thermostat details: a sensor reading is fresh
+  ///
+  /// In en, this message translates to:
+  /// **'Fresh'**
+  String get thermostat_sensor_fresh_now;
+
+  /// Thermostat details: a sensor reading is too old
+  ///
+  /// In en, this message translates to:
+  /// **'Too old'**
+  String get thermostat_sensor_stale;
+
+  /// Thermostat details: a sensor is missing
+  ///
+  /// In en, this message translates to:
+  /// **'Missing'**
+  String get thermostat_sensor_missing;
+
+  /// Thermostat details: a sensor does not fit
+  ///
+  /// In en, this message translates to:
+  /// **'Not usable'**
+  String get thermostat_sensor_unusable;
+
+  /// Thermostat details reason: the user turned it off
+  ///
+  /// In en, this message translates to:
+  /// **'Turned off'**
+  String get thermostat_why_off;
+
+  /// Thermostat details reason: a window is open
+  ///
+  /// In en, this message translates to:
+  /// **'A window is open'**
+  String get thermostat_why_window;
+
+  /// Thermostat details reason: condensation protection
+  ///
+  /// In en, this message translates to:
+  /// **'Dew point guard'**
+  String get thermostat_why_dew;
+
+  /// Thermostat details reason: the floor guard
+  ///
+  /// In en, this message translates to:
+  /// **'Floor too warm'**
+  String get thermostat_why_floor;
+
+  /// Thermostat details reason: a sensor is unavailable
+  ///
+  /// In en, this message translates to:
+  /// **'A sensor sends no data'**
+  String get thermostat_why_sensor;
+
+  /// Thermostat details reason: the system is starting
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the system to start'**
+  String get thermostat_why_starting;
+
+  /// Thermostat details reason: installation or configuration is incomplete
+  ///
+  /// In en, this message translates to:
+  /// **'Needs setup in the admin'**
+  String get thermostat_why_setup;
+
+  /// Climate view on Compact: screen reader label of the comfort preset badge
+  ///
+  /// In en, this message translates to:
+  /// **'Comfort preset: {preset}. Change'**
+  String climate_comfort_badge(String preset);
+
+  /// Thermostat details row: a member relay the controller reports without a name
+  ///
+  /// In en, this message translates to:
+  /// **'Relay'**
+  String get thermostat_details_relay;
+
+  /// Climate view: the button that ends a running thermostat override
+  ///
+  /// In en, this message translates to:
+  /// **'End override'**
+  String get thermostat_override_end;
+
+  /// Thermostat details: a member cooling is held because its dew point or surface sensor sends no data
+  ///
+  /// In en, this message translates to:
+  /// **'no sensor data'**
+  String get thermostat_guard_sensor;
+
+  /// Thermostat details: a member cooling is held until its protection is set up in the admin
+  ///
+  /// In en, this message translates to:
+  /// **'needs setup'**
+  String get thermostat_guard_setup;
 }
 
 class _AppLocalizationsDelegate
