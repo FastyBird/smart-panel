@@ -14,6 +14,7 @@ import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_member.dart';
+import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_words.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
@@ -23,7 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'virtual_thermostat_details.dart';
 
 /// The dew point as the Details layer writes it.
-final dew = VirtualThermostatWords.celsius(9.25);
+final dew = VirtualThermostatWords.temperature(9.25, TemperatureUnit.celsius);
 
 /// What member [name]'s relay does, in the Details layer ("Off · dew point
 /// guard", "No data").

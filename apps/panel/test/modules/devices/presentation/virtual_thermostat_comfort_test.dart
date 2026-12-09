@@ -4,6 +4,9 @@ import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_permission_type.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
+import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
+import 'package:fastybird_smart_panel/modules/config/module.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_comfort.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
@@ -28,6 +31,21 @@ import 'virtual_thermostat_details.dart';
 class ComfortSocket extends Mock implements SocketService {}
 
 class MockDevicesService extends Mock implements DevicesService {}
+
+/// A display set to Fahrenheit; everything else unset.
+class FahrenheitDisplay extends ChangeNotifier implements DisplayRepository {
+  @override
+  TemperatureUnit? get temperatureUnit => TemperatureUnit.fahrenheit;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+/// No system configuration yet.
+class NoConfig implements ConfigModuleService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 const _base = '/plugins/devices-virtual/producers/thermostats';
 
@@ -955,6 +973,39 @@ void main() {
       expect(commands.single.single.value, 21.5);
     });
 
+    testWidgets('a display in Fahrenheit shows and edits in Fahrenheit', (
+      tester,
+    ) async {
+      locator
+        ..registerSingleton<DisplayRepository>(FahrenheitDisplay())
+        ..registerSingleton<ConfigModuleService>(NoConfig());
+      addTearDown(() async {
+        await locator.unregister<DisplayRepository>();
+        await locator.unregister<ConfigModuleService>();
+      });
+      server.state = configured(userOff: false, override: false);
+      await mount(tester);
+      // 10–28 °C in whole degrees Fahrenheit, 21 °C on them.
+      expect(dial(tester).minValue, 50);
+      expect(dial(tester).maxValue, 82);
+      expect(dial(tester).value, 70);
+      expect(dial(tester).step, 1);
+      expect(dial(tester).temperatureUnitSymbol, '°F');
+      await expectDetail(tester, 'Target', '69.8 °F');
+      await closeDetails(tester);
+      final presets = tester.widget<ThermostatPresetRow>(
+        find.byKey(const ValueKey('thermostat-presets')),
+      );
+      expect(
+        presets.presets.map((preset) => preset.temperature).nonNulls,
+        everyElement(endsWith(' °F')),
+      );
+      // 71 °F is 21.67 °C: the property takes 21.5 on its 0.5 grid.
+      await raise(tester);
+      expect(commands.single.single.propertyId, 'virtual-target');
+      expect(commands.single.single.value, 21.5);
+    });
+
     testWidgets('an override takes the comfort range', (tester) async {
       server.state = configured(
         userOff: false,
@@ -1128,6 +1179,46 @@ void main() {
       );
       await settle(tester);
       expect(commands, isEmpty);
+    });
+
+    testWidgets('in Auto in Fahrenheit each thumb keeps to its own range', (
+      tester,
+    ) async {
+      locator
+        ..registerSingleton<DisplayRepository>(FahrenheitDisplay())
+        ..registerSingleton<ConfigModuleService>(NoConfig());
+      addTearDown(() async {
+        await locator.unregister<DisplayRepository>();
+        await locator.unregister<ConfigModuleService>();
+      });
+      server
+        ..state['configuration'] = null
+        ..requestedMode = 'auto'
+        ..coolingSetpoint = 25;
+      final handle = tester.ensureSemantics();
+      await mount(tester);
+      // Heating 10–28 °C and cooling 15.5–30 °C, in whole degrees inside each.
+      expect(dial(tester).minValue, 50);
+      expect(dial(tester).maxValue, 86);
+      expect(dial(tester).thumbMinValue, 50);
+      expect(dial(tester).thumbMaxValue, 82);
+      expect(dial(tester).secondMinValue, 60);
+      expect(dial(tester).secondMaxValue, 86);
+      expect(dial(tester).secondValue, 77);
+      tester.semantics.performAction(
+        find.semantics.byLabel('Cooling setpoint'),
+        SemanticsAction.increase,
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      // 78 °F is 25.56 °C: cooling's grid from 15.5 in whole degrees takes 25.5.
+      final cooling = [
+        for (final batch in commands)
+          for (final item in batch)
+            if (item.propertyId == 'virtual-cool') item.value,
+      ];
+      expect(cooling.last, 25.5);
+      handle.dispose();
     });
 
     testWidgets('in Auto each thumb keeps to its own range\'s grid', (

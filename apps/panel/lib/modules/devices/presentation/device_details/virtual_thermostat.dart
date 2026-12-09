@@ -5,6 +5,7 @@ import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
 import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
@@ -14,6 +15,7 @@ import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
+import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/native_thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_comfort.dart';
@@ -26,6 +28,7 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/therm
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
@@ -530,6 +533,15 @@ class _VirtualThermostatDeviceDetailState
             _number(_policy['coolingSetpoint']);
 
   bool get _locked => _configuration?['locked'] == true;
+
+  /// The display's temperature unit. The controller reads and takes Celsius;
+  /// only what is shown, and what the dial gives back, is converted. Celsius
+  /// until the display and the system configuration are known.
+  TemperatureUnit get _unit =>
+      locator.isRegistered<DisplayRepository>() &&
+          locator.isRegistered<ConfigModuleService>()
+      ? DisplayUnits.fromLocator().temperature
+      : TemperatureUnit.celsius;
 
   // --------------------------------------------------------------------------
   // EDITS
@@ -1062,19 +1074,23 @@ class _VirtualThermostatDeviceDetailState
     final cool = _number(setpoints?['cooling_setpoint']);
     final value = _requestedMode == 'cool' ? cool ?? heat : heat ?? cool;
 
-    return value == null ? null : VirtualThermostatWords.celsius(value);
+    return value == null
+        ? null
+        : VirtualThermostatWords.temperature(value, _unit);
   }
 
   /// The target an override holds: the branch in use, or the range in Auto.
   String _holdText(double? heat, double? cool) {
     final mode = _requestedMode;
     if (mode == 'auto' && heat != null && cool != null) {
-      return '${VirtualThermostatWords.celsius(heat)} – '
-          '${VirtualThermostatWords.celsius(cool)}';
+      return '${VirtualThermostatWords.temperature(heat, _unit)} – '
+          '${VirtualThermostatWords.temperature(cool, _unit)}';
     }
     final value = mode == 'cool' ? cool ?? heat : heat ?? cool;
 
-    return value == null ? '—' : VirtualThermostatWords.celsius(value);
+    return value == null
+        ? '—'
+        : VirtualThermostatWords.temperature(value, _unit);
   }
 
   String _keepText(_Keep keep) {
@@ -1189,6 +1205,38 @@ class _VirtualThermostatDeviceDetailState
         ? (_coolDraft ?? cool).clamp(value, maximum).toDouble()
         : null;
 
+    // Everything above is in Celsius, as the controller reads and takes it.
+    // In Fahrenheit the dial steps whole degrees inside each Celsius range,
+    // and an edit goes back to Celsius on its property's grid.
+    final unit = _unit;
+    final fahrenheit = unit == TemperatureUnit.fahrenheit;
+    double shown(double celsius) =>
+        UnitConverter.convertTemperature(celsius, unit);
+    double low(double celsius) =>
+        fahrenheit ? shown(celsius - 1e-9).ceilToDouble() : celsius;
+    double high(double celsius) =>
+        fahrenheit ? shown(celsius + 1e-9).floorToDouble() : celsius;
+    double onDial(double celsius, double from, double to) => fahrenheit
+        ? shown(celsius).roundToDouble().clamp(low(from), high(to)).toDouble()
+        : celsius;
+    double edited(double shownValue, (double, double, double) range) {
+      if (!fahrenheit) return shownValue;
+      final celsius = UnitConverter.temperatureToCelsius(
+        shownValue.roundToDouble(),
+        unit,
+      );
+      final (from, to, step) = range;
+      final snapped = from + ((celsius - from) / step).roundToDouble() * step;
+
+      return snapped.clamp(from, to).toDouble();
+    }
+
+    final cooling = two ? bounds('cooling') : null;
+    final dialValue = onDial(value.toDouble(), minimum, maximum);
+    final dialSecond = second == null
+        ? null
+        : onDial(second, minimum, maximum).clamp(dialValue, high(maximum));
+
     final off = mode == 'off';
     final activity = view.activity;
     final accent = off
@@ -1221,20 +1269,21 @@ class _VirtualThermostatDeviceDetailState
       )),
       child: CircularControlDial(
         key: const ValueKey('thermostat-dial'),
-        value: value.toDouble(),
-        secondValue: second,
-        currentValue: view.ambient,
-        minValue: minimum,
-        maxValue: maximum,
-        step: own.$3,
-        secondStep: secondStep,
-        // One arc over two ranges: each thumb keeps to its own grid.
-        stepOrigin: two ? own.$1 : null,
-        secondStepOrigin: two ? secondMinimum : null,
-        thumbMinValue: two ? own.$1 : null,
-        thumbMaxValue: two ? own.$2 : null,
-        secondMinValue: secondMinimum,
-        secondMaxValue: secondMaximum,
+        value: dialValue,
+        secondValue: dialSecond,
+        currentValue: view.ambient == null ? null : shown(view.ambient!),
+        minValue: low(minimum),
+        maxValue: high(maximum),
+        step: fahrenheit ? 1 : own.$3,
+        secondStep: fahrenheit && two ? 1 : secondStep,
+        // One arc over two ranges: each thumb keeps to its own grid (whole
+        // degrees in Fahrenheit).
+        stepOrigin: two && !fahrenheit ? own.$1 : null,
+        secondStepOrigin: two && !fahrenheit ? secondMinimum : null,
+        thumbMinValue: two ? low(own.$1) : null,
+        thumbMaxValue: two ? high(own.$2) : null,
+        secondMinValue: secondMinimum == null ? null : low(secondMinimum),
+        secondMaxValue: secondMaximum == null ? null : high(secondMaximum),
         size: size,
         accentType: accent,
         isActive: !off,
@@ -1245,16 +1294,18 @@ class _VirtualThermostatDeviceDetailState
             target != null &&
             _keep == null &&
             writable &&
-            maximum > minimum,
+            high(maximum) > low(minimum),
         modeLabel: off ? l.thermostat_mode_off : view.doing(l),
         displayFormat: DialDisplayFormat.temperature,
-        temperatureUnitSymbol: '°C',
+        temperatureUnitSymbol: UnitConverter.temperatureSymbol(unit),
         state: _busy || (comfort?.pending ?? false)
             ? ControlState.pending
             : ControlState.idle,
         sizeClass: sizeClass,
-        onChanged: (v) => _edit(branch, v),
-        onSecondChanged: two ? (v) => _edit('cooling', v) : null,
+        onChanged: (v) => _edit(branch, edited(v, own)),
+        onSecondChanged: two
+            ? (v) => _edit('cooling', edited(v, cooling!))
+            : null,
       ),
     );
   }
@@ -1616,7 +1667,7 @@ class _View {
       final target = state._setpoint(mode == 'cool' ? 'cooling' : 'heating');
       if (target != null) {
         return l.thermostat_state_idle_at(
-          VirtualThermostatWords.celsius(target),
+          VirtualThermostatWords.temperature(target, state._unit),
         );
       }
     }
@@ -1633,7 +1684,7 @@ class _View {
     final comfort = state._comfort;
     String value(double? number) => number == null
         ? l.outcome_no_data
-        : VirtualThermostatWords.celsius(number);
+        : VirtualThermostatWords.temperature(number, state._unit);
     final mode = state._requestedMode;
     final why = current
         ? {
@@ -1833,14 +1884,17 @@ class _View {
           label: l.thermostat_details_member_floor(name),
           value: live == null
               ? l.outcome_no_data
-              : VirtualThermostatWords.celsius(live),
+              : VirtualThermostatWords.temperature(live, _state._unit),
           warning: live == null,
         ),
       if (cooling != null)
         ThermostatDetailRow(
           label: l.thermostat_details_member_dew(name),
           value: coolingFresh && _number(cooling['dew_point']) != null
-              ? VirtualThermostatWords.celsius(_number(cooling['dew_point'])!)
+              ? VirtualThermostatWords.temperature(
+                  _number(cooling['dew_point'])!,
+                  _state._unit,
+                )
               : l.outcome_no_data,
           warning: !coolingFresh,
         ),

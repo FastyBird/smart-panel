@@ -1,4 +1,5 @@
 import 'package:fastybird_smart_panel/core/utils/number.dart';
+import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_input.dart';
 
@@ -8,8 +9,11 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail
 class VirtualThermostatWords {
   VirtualThermostatWords._();
 
-  static String celsius(double value) =>
-      '${NumberUtils.formatDecimal(value, decimalPlaces: 1)} °C';
+  /// A temperature the controller reports in Celsius, in the display's
+  /// [unit]: "21.0 °C", "69.8 °F".
+  static String temperature(double celsius, TemperatureUnit unit) =>
+      '${NumberUtils.formatDecimal(UnitConverter.convertTemperature(celsius, unit), decimalPlaces: 1)} '
+      '${UnitConverter.temperatureSymbol(unit)}';
 
   static String mode(AppLocalizations l, Object? mode) => switch (mode) {
     'off' => l.thermostat_mode_off,
