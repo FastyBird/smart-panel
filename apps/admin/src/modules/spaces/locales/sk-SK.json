@@ -353,6 +353,7 @@
 	"messages": {
 		"notFound": "Priestor nebol nájdený",
 		"loadError": "Nepodarilo sa načítať priestory",
+		"countsNotLoaded": "Zariadenia alebo displeje sa nepodarilo načítať, preto sa ich počty nezobrazujú.",
 		"notLoaded": "Nepodarilo sa načítať priestor. Skúste to prosím neskôr.",
 		"confirmRemove": "Naozaj chcete odstrániť priestor \"{name}\"? Túto akciu nie je možné vrátiť.",
 		"confirmDelete": "Naozaj chcete odstrániť tento priestor?",

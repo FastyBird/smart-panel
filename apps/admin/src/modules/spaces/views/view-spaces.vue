@@ -395,15 +395,31 @@ const onStartWizard = (type: string): void => {
 	});
 };
 
+/*
+ * The Devices and Displays columns stay a dash while their devices or displays are not loaded; the list itself still
+ * works. A failed load says so and is tried again each time the list comes back (a form or the wizard closed, the view
+ * entered again). Stores already loaded are not fetched again.
+ */
+const loadCounts = (): void => {
+	fetchCounts().catch((error: unknown): void => {
+		logger.warn('[SPACES] Failed to load devices or displays for the spaces list counts', error);
+
+		flashMessage.error(t('spacesModule.messages.countsNotLoaded'));
+	});
+};
+
+watch(isSpacesListRoute, (value: boolean): void => {
+	if (value) {
+		loadCounts();
+	}
+});
+
 onBeforeMount((): void => {
 	fetchSpaces().catch((): void => {
 		flashMessage.error(t('spacesModule.messages.loadError'));
 	});
 
-	// The Devices and Displays columns stay a dash when these fail; the list itself still works
-	fetchCounts().catch((error: unknown): void => {
-		logger.warn('[SPACES] Failed to load devices or displays for the spaces list counts', error);
-	});
+	loadCounts();
 
 	showDrawer.value = route.matched.find((matched) => matched.name === RouteNames.SPACES_ADD || matched.name === RouteNames.SPACES_EDIT) !== undefined;
 });

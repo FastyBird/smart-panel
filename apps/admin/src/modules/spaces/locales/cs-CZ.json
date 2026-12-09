@@ -353,6 +353,7 @@
 	"messages": {
 		"notFound": "Prostor nebyl nalezen",
 		"loadError": "Nepodařilo se načíst prostory",
+		"countsNotLoaded": "Zařízení nebo displeje se nepodařilo načíst, proto se jejich počty nezobrazují.",
 		"notLoaded": "Nepodařilo se načíst prostor. Zkuste to prosím později.",
 		"confirmRemove": "Opravdu chcete odebrat prostor \"{name}\"? Tuto akci nelze vrátit zpět.",
 		"confirmDelete": "Opravdu chcete smazat tento prostor?",

@@ -1,3 +1,5 @@
+import { nextTick, ref } from 'vue';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DashboardApiException, DashboardException } from '../dashboard.exceptions';
@@ -18,6 +20,7 @@ const mockFindAll = vi.fn((): unknown[] => []);
 const mockEdit = vi.fn();
 const mockSetOrder = vi.fn();
 const mockFetch = vi.fn();
+const mockFirstLoad = ref<boolean>(true);
 
 const mockSuccess = vi.fn();
 const mockError = vi.fn();
@@ -53,6 +56,7 @@ vi.mock('../../../common', async () => {
 				edit: mockEdit,
 				setOrder: mockSetOrder,
 				fetch: mockFetch,
+				firstLoadFinished: (): boolean => mockFirstLoad.value,
 				remove: mockRemove,
 			}),
 		}),
@@ -92,6 +96,7 @@ describe('usePagesActions', () => {
 			mockSetOrder.mockReset();
 			mockFetch.mockReset();
 			mockError.mockReset();
+			mockFirstLoad.value = true;
 			mockFindAll.mockReturnValue(pages);
 		});
 
@@ -238,6 +243,42 @@ describe('usePagesActions', () => {
 			} finally {
 				vi.useRealTimers();
 			}
+		});
+
+		it('says the order may be partly saved and keeps moving off until the pages load again when a rollback fails', async () => {
+			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline')).mockRejectedValue(new Error('offline'));
+			mockFetch.mockImplementation(async () => {
+				mockFirstLoad.value = false;
+
+				throw new Error('offline');
+			});
+
+			const actions = usePagesActions();
+
+			await actions.reorder('a', 'c');
+
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderPartlySaved');
+			expect(mockFetch).toHaveBeenCalled();
+			expect(actions.reordering.value).toBe(true);
+
+			// The list's refresh loads the pages, which shows the order as the backend holds it
+			mockFirstLoad.value = true;
+
+			await nextTick();
+
+			expect(actions.reordering.value).toBe(false);
+		});
+
+		it('reloads the pages and lets moving go on once they load after a failed rollback', async () => {
+			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValue(new Error('offline'));
+
+			const actions = usePagesActions();
+
+			await actions.reorder('a', 'c');
+
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderPartlySaved');
+			expect(mockFetch).toHaveBeenCalledTimes(1);
+			expect(actions.reordering.value).toBe(false);
 		});
 
 		it('puts back negative orders when a move fails', async () => {

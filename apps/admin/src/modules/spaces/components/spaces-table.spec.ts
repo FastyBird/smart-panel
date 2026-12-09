@@ -161,10 +161,38 @@ describe('SpacesTable', (): void => {
 		await headers[0]!.trigger('click');
 		await flushPromises();
 
-		rows = wrapper.findAll('.el-table__body tr.el-table__row');
+		rows = wrapper.findAll('.el-table__body tr.el-table__row:not(.spaces-table__row--folded)');
 
 		expect(rows).toHaveLength(3);
 		expect(wrapper.find('[data-test-id="spaces-group-header"]').attributes('aria-expanded')).toBe('false');
+	});
+
+	it('keeps the rooms of a folded group selected, so bulk actions still reach them', async (): Promise<void> => {
+		const kitchen = allSpaces[0]!;
+		const zone = items[1]!;
+
+		await createWrapper({
+			items: [kitchen, zone],
+			groups: [
+				{ id: 'zone:zone-1', zone, spaceIds: [kitchen.id] },
+				{ id: 'none', zone: null, spaceIds: [zone.id] },
+			],
+		});
+
+		const table = wrapper.findComponent({ name: 'ElTable' });
+
+		(table.vm as unknown as { toggleRowSelection: (row: ISpace, selected: boolean) => void }).toggleRowSelection(kitchen, true);
+		await flushPromises();
+
+		expect(wrapper.emitted('selected-changes')?.at(-1)).toEqual([[kitchen]]);
+
+		await wrapper.find('[data-test-id="spaces-group-header"]').trigger('click');
+		await flushPromises();
+
+		// The folded Kitchen row is hidden, still in the table and still selected
+		expect(wrapper.findAll('.el-table__body tr.spaces-table__row--folded')).toHaveLength(1);
+		expect(wrapper.emitted('selected-changes')?.at(-1)).toEqual([[kitchen]]);
+		expect((table.vm as unknown as { getSelectionRows: () => ISpace[] }).getSelectionRows()).toEqual([kitchen]);
 	});
 });
 

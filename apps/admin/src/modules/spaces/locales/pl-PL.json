@@ -353,6 +353,7 @@
 	"messages": {
 		"notFound": "Przestrzen nie znaleziona",
 		"loadError": "Nie udalo sie wczytac przestrzeni",
+		"countsNotLoaded": "Nie udało się wczytać urządzeń lub wyświetlaczy, dlatego ich liczby nie są wyświetlane.",
 		"notLoaded": "Nie udalo sie wczytac przestrzeni. Sprobuj ponownie pozniej.",
 		"confirmRemove": "Czy na pewno chcesz usunac przestrzen \"{name}\"? Tej operacji nie mozna cofnac.",
 		"confirmDelete": "Czy na pewno chcesz usunac te przestrzen?",

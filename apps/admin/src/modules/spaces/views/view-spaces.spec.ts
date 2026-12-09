@@ -1,5 +1,5 @@
 /* eslint-disable vue/one-component-per-file */
-import { computed, defineComponent, ref } from 'vue';
+import { computed, defineComponent, nextTick, reactive, ref } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,12 +12,14 @@ const mocks = vi.hoisted(() => ({
 	routerReplace: vi.fn(),
 	routerResolve: vi.fn((route) => route),
 	fetchSpaces: vi.fn(),
+	fetchCounts: vi.fn(),
+	flashError: vi.fn(),
 	wizardOptions: [] as { value: string; label: string; description: string; disabled: boolean }[],
 	route: {
 		path: '/spaces',
 		name: 'spaces',
 		matched: [],
-	},
+	} as { path: string; name: string; matched: unknown[] },
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -70,7 +72,7 @@ vi.mock('../../../common', async () => {
 		useLogger: () => ({ warn: vi.fn() }),
 		useSizeClass: () => ({ isPhone: vueRef(false) }),
 		useFlashMessage: () => ({
-			error: vi.fn(),
+			error: mocks.flashError,
 		}),
 	};
 });
@@ -88,7 +90,7 @@ vi.mock('../components/components', async () => {
 });
 
 vi.mock('../composables', () => ({
-	useSpacesListCounts: () => ({ fetchCounts: vi.fn().mockResolvedValue(undefined) }),
+	useSpacesListCounts: () => ({ fetchCounts: mocks.fetchCounts }),
 	useSpacesActions: () => ({
 		remove: vi.fn(),
 		bulkRemove: vi.fn(),
@@ -153,12 +155,13 @@ describe('ViewSpaces', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mocks.fetchSpaces.mockResolvedValue(undefined);
+		mocks.fetchCounts.mockResolvedValue(undefined);
 		mocks.wizardOptions = [];
-		mocks.route = {
+		mocks.route = reactive({
 			path: '/spaces',
 			name: 'spaces',
 			matched: [],
-		};
+		});
 	});
 
 	it('opens the only installed wizard directly without showing the selection dialog', async () => {
@@ -227,5 +230,27 @@ describe('ViewSpaces', () => {
 		const wrapper = mountView();
 
 		expect(wrapper.findAll('button').some((button) => button.text().includes('spacesModule.buttons.wizard.title'))).toBe(false);
+	});
+
+	it('says when the devices and displays counts fail to load and tries again when the list comes back', async () => {
+		mocks.fetchCounts.mockRejectedValueOnce(new Error('offline'));
+
+		mountView();
+		await flushPromises();
+
+		expect(mocks.fetchCounts).toHaveBeenCalledTimes(1);
+		expect(mocks.flashError).toHaveBeenCalledWith('spacesModule.messages.countsNotLoaded');
+
+		// A form opens next to the list and closes again
+		mocks.route.name = 'spaces-edit';
+		mocks.route.path = '/spaces/s1/edit';
+		await nextTick();
+
+		mocks.route.name = 'spaces';
+		mocks.route.path = '/spaces';
+		await flushPromises();
+
+		expect(mocks.fetchCounts).toHaveBeenCalledTimes(2);
+		expect(mocks.flashError).toHaveBeenCalledTimes(1);
 	});
 });

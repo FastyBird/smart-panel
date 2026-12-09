@@ -488,16 +488,23 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 				return transformed;
 			}
 
-			// Updating the record on api failed, we need to refresh the record
-			await get({ id: page.id });
-
 			let errorReason: string | null = 'Failed to update page.';
 
 			if (error) {
 				errorReason = getErrorReason<DashboardModuleUpdatePageOperation>(error, errorReason);
 			}
 
-			throw new DashboardApiException(errorReason, response.status, null, response.headers?.get('Retry-After') ?? null);
+			const updateError = new DashboardApiException(errorReason, response.status, null, response.headers?.get('Retry-After') ?? null);
+
+			// Updating the record on api failed, we need to refresh the record. A failed refresh (the same throttling, for
+			// one) must not hide the update's error, its status and Retry-After drive the caller's retry
+			try {
+				await get({ id: page.id });
+			} catch (refreshError: unknown) {
+				logger.error('Failed to refresh page after a failed order update:', refreshError);
+			}
+
+			throw updateError;
 		} finally {
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== page.id);
 		}

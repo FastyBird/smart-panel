@@ -353,6 +353,7 @@
 	"messages": {
 		"notFound": "Bereich nicht gefunden",
 		"loadError": "Bereiche konnten nicht geladen werden",
+		"countsNotLoaded": "Geräte oder Displays konnten nicht geladen werden, daher werden ihre Anzahlen nicht angezeigt.",
 		"notLoaded": "Bereich konnte nicht geladen werden. Bitte versuchen Sie es später erneut.",
 		"confirmRemove": "Sind Sie sicher, dass Sie den Bereich \"{name}\" entfernen möchten? Diese Aktion kann nicht rückgängig gemacht werden.",
 		"confirmDelete": "Sind Sie sicher, dass Sie diesen Bereich löschen möchten?",

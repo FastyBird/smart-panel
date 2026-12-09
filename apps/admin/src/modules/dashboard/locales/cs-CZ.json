@@ -125,7 +125,8 @@
       "bulkRemoved": "{count} stránek bylo úspěšně odebráno.",
       "bulkRemoveFailed": "Nepodařilo se odebrat {count} stránek.",
       "bulkRemoveCanceled": "Hromadné odebrání stránek bylo zrušeno.",
-      "notReordered": "Něco se pokazilo. Nové pořadí stránky {page} nebylo uloženo."
+      "notReordered": "Něco se pokazilo. Nové pořadí stránky {page} nebylo uloženo.",
+      "reorderPartlySaved": "Pořadí stránek může být uloženo jen částečně. Před dalším přesunem stránek obnovte seznam, abyste viděli uložené pořadí."
     },
     "tiles": {
       "notFound": "Dlaždice, kterou hledáte, neexistuje nebo byla odebrána.",

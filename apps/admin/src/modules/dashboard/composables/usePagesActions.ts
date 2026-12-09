@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElMessageBox } from 'element-plus';
@@ -162,7 +162,9 @@ export const usePagesActions = (): IUsePagesActions => {
 	 * the page update. There is no bulk endpoint, so a failed save puts the pages saved before it back to their old order
 	 * and reloads the pages, leaving the order as it was before the move. The page update is rate limited, so a throttled
 	 * save waits as long as the backend asks and tries again, both while moving and while putting the order back; the
-	 * move counts as saving until the order is settled. A move asked for while another one is still saving is ignored.
+	 * move counts as saving until the order is settled. When a save cannot be put back the order may be partly saved: the
+ * user is told so and moving stays off until the pages are loaded again from the backend. A move asked for while
+ * another one is still saving is ignored.
 	 */
 	const reorder = async (id: IPage['id'], targetId: IPage['id']): Promise<void> => {
 		if (id === targetId || reordering.value) {
@@ -195,6 +197,10 @@ export const usePagesActions = (): IUsePagesActions => {
 
 		const saved: { page: IPage; order: number }[] = [];
 
+		// Set when a save could not be put back, so the order on the backend is partly the new one
+		let rollbackFailed = false;
+		let reloaded = true;
+
 		reordering.value = true;
 
 		try {
@@ -217,17 +223,36 @@ export const usePagesActions = (): IUsePagesActions => {
 				try {
 					await withThrottleRetry(() => pagesStore.setOrder({ id: change.page.id, order: change.page.order }));
 				} catch {
-					// The reload below shows the order as the backend has it
+					rollbackFailed = true;
 				}
 			}
 
+			if (rollbackFailed) {
+				flashMessage.error(t('dashboardModule.messages.pages.reorderPartlySaved'));
+			}
+
 			try {
-				await pagesStore.fetch();
+				await withThrottleRetry(() => pagesStore.fetch());
 			} catch {
-				// A fetch already running brings the same data
+				reloaded = false;
 			}
 		} finally {
-			reordering.value = false;
+			if (rollbackFailed && !reloaded) {
+				// The list may not show the order the backend holds, so moving stays off until the pages load again (the
+				// list's refresh)
+				const stop = watch(
+					(): boolean => pagesStore.firstLoadFinished(),
+					(loaded): void => {
+						if (loaded) {
+							reordering.value = false;
+
+							stop();
+						}
+					}
+				);
+			} else {
+				reordering.value = false;
+			}
 		}
 	};
 

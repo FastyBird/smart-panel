@@ -238,7 +238,7 @@ const grouped = computed<boolean>((): boolean => (props.groups ?? []).length > 0
 // Order only means something in the flat list; tablet portrait has no room for it
 const showOrder = computed<boolean>((): boolean => !grouped.value && !isTabletPortrait.value);
 
-// Groups the viewer folded; a folded group keeps its header row
+// Groups the viewer folded; a folded group keeps its header row, its rooms are hidden but stay selected
 const collapsed = ref<Set<string>>(new Set<string>());
 
 const toggleGroup = (id: string): void => {
@@ -284,9 +284,8 @@ const rows = computed<SpacesTableRow[]>((): SpacesTableRow[] => {
 			current = group;
 		}
 
-		if (group === null || !collapsed.value.has(group.id)) {
-			result.push(space);
-		}
+		// A folded group's rooms stay in the table, hidden, so they keep their selection
+		result.push(space);
 	}
 
 	return result;
@@ -327,7 +326,15 @@ const spanMethod = ({ row, columnIndex }: { row: SpacesTableRow; columnIndex: nu
 	return [1, 1];
 };
 
-const rowClassName = ({ row }: { row: SpacesTableRow }): string => (isGroupRow(row) ? 'spaces-table__group-row' : '');
+const rowClassName = ({ row }: { row: SpacesTableRow }): string => {
+	if (isGroupRow(row)) {
+		return 'spaces-table__group-row';
+	}
+
+	const group = groupOf.value.get(row.id);
+
+	return grouped.value && typeof group !== 'undefined' && collapsed.value.has(group.id) ? 'spaces-table__row--folded' : '';
+};
 
 const parentZoneName = (row: SpacesTableRow): string | null => {
 	if (isGroupRow(row) || row.parentId === null) {
@@ -386,6 +393,11 @@ const selectionName = (row: SpacesTableRow): string => (isGroupRow(row) ? groupT
 /* A group header has no checkbox of its own; its rows are selected one by one */
 .spaces-table :deep(.spaces-table__group-row .el-checkbox) {
 	visibility: hidden;
+}
+
+/* Folding hides the rooms without taking them out of the table, which would drop them from the selection */
+.spaces-table :deep(.spaces-table__row--folded) {
+	display: none;
 }
 
 .spaces-table :deep(.spaces-table__group-row > td) {

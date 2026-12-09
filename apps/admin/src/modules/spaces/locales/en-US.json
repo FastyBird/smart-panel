@@ -353,6 +353,7 @@
 	"messages": {
 		"notFound": "Space not found",
 		"loadError": "Failed to load spaces",
+		"countsNotLoaded": "Failed to load devices or displays, so their counts are not shown.",
 		"notLoaded": "Failed to load space. Please try again later.",
 		"confirmRemove": "Are you sure you want to remove space \"{name}\"? This action cannot be undone.",
 		"confirmDelete": "Are you sure you want to delete this space?",

@@ -353,6 +353,7 @@
 	"messages": {
 		"notFound": "Espacio no encontrado",
 		"loadError": "Error al cargar los espacios",
+		"countsNotLoaded": "No se pudieron cargar los dispositivos o las pantallas, por lo que no se muestran sus recuentos.",
 		"notLoaded": "Error al cargar el espacio. Por favor, inténtelo de nuevo más tarde.",
 		"confirmRemove": "¿Está seguro de que desea eliminar el espacio \"{name}\"? Esta acción no se puede deshacer.",
 		"confirmDelete": "¿Está seguro de que desea eliminar este espacio?",

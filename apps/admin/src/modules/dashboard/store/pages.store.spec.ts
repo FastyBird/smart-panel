@@ -282,4 +282,28 @@ describe('Pages Store', () => {
 		expect((error as DashboardApiException).code).toBe(429);
 		expect((error as DashboardApiException).retryAfterSeconds).toBe(42);
 	});
+
+	it('keeps the throttled order change error when the refresh after it fails too', async () => {
+		store.set({
+			id: pageId,
+			data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+		});
+
+		(mockBackendClient.PATCH as Mock).mockResolvedValue({
+			error: { message: 'Too many requests' },
+			response: { status: 429, headers: new Headers({ 'Retry-After': '42' }) },
+		});
+		(mockBackendClient.GET as Mock).mockResolvedValue({
+			data: undefined,
+			error: { message: 'Too many requests' },
+			response: { status: 503, headers: new Headers() },
+		});
+
+		const error = await store.setOrder({ id: pageId, order: 3 }).catch((caught: unknown) => caught);
+
+		expect(mockBackendClient.GET).toHaveBeenCalled();
+		expect(error).toBeInstanceOf(DashboardApiException);
+		expect((error as DashboardApiException).code).toBe(429);
+		expect((error as DashboardApiException).retryAfterSeconds).toBe(42);
+	});
 });

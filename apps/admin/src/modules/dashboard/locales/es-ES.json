@@ -125,7 +125,8 @@
 			"bulkRemoved": "{count} páginas fueron eliminadas correctamente.",
 			"bulkRemoveFailed": "Error al eliminar {count} páginas.",
 			"bulkRemoveCanceled": "La eliminación masiva de páginas ha sido cancelada.",
-			"notReordered": "Algo salió mal. No se guardó el nuevo orden de {page}."
+			"notReordered": "Algo salió mal. No se guardó el nuevo orden de {page}.",
+			"reorderPartlySaved": "Es posible que el orden de las páginas se haya guardado solo en parte. Actualiza la lista para ver el orden guardado antes de volver a mover páginas."
 		},
 		"tiles": {
 			"notFound": "El mosaico que buscas no existe o pudo haber sido eliminado.",
