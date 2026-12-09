@@ -1596,4 +1596,50 @@ void sameIdMappedViewLifecycleTests() {
       expect(h.writes, isEmpty);
     },
   );
+
+  testWidgets(
+    'a command answered after the screen went to another thermostat and back leaves the new command running',
+    (tester) async {
+      final h = _MappedDetailFixture();
+      await h.install(tester);
+      await tester.tap(find.byKey(const ValueKey('thermostat-child-lock')));
+      await h.flush(tester);
+      expect(h.commandCalls, 1);
+      expect(h.lock(tester), isNull);
+      // A, B and A again while the first command is still on its way.
+      await h.mount(
+        tester,
+        h.mapped(id: '22222222-2222-4222-8222-222222222222', name: 'Other'),
+      );
+      await h.mount(tester, h.mapped());
+      await h.flush(tester);
+      expect(h.lock(tester), isNotNull);
+      final second = Completer<bool>();
+      when(
+        () => h.service.setMultiplePropertyValues(
+          properties: any(named: 'properties'),
+          context: any(named: 'context'),
+          requireAtomicBatch: any(named: 'requireAtomicBatch'),
+        ),
+      ).thenAnswer((_) {
+        h.commandCalls++;
+        return second.future;
+      });
+      await tester.tap(find.byKey(const ValueKey('thermostat-child-lock')));
+      await h.flush(tester);
+      expect(h.commandCalls, 2);
+      expect(h.lock(tester), isNull);
+      // The first answer belongs to the earlier visit: the second command
+      // still runs, so the lock takes no tap.
+      h.command.complete(true);
+      await h.flush(tester);
+      await h.flush(tester);
+      expect(h.lock(tester), isNull);
+      second.complete(true);
+      await h.flush(tester);
+      await h.flush(tester);
+      expect(h.lock(tester), isNotNull);
+      expect(h.commandCalls, 2);
+    },
+  );
 }

@@ -432,7 +432,10 @@ class _VirtualThermostatDeviceDetailState
       });
       return;
     }
-    final deviceId = widget.device.id;
+    // Not the id: after A, B and A again, a late answer for the first A
+    // must not end the command A runs now.
+    final switches = _deviceSwitches;
+    bool current() => mounted && switches == _deviceSwitches;
     setState(() {
       _busy = true;
       _commandFailed = false;
@@ -447,15 +450,13 @@ class _VirtualThermostatDeviceDetailState
             context: const PropertyCommandContext(origin: 'panel.device'),
             requireAtomicBatch: requireAtomicBatch,
           );
-      if (!mounted || widget.device.id != deviceId) return;
+      if (!current()) return;
       if (!accepted) throw StateError('Thermostat command was rejected.');
       await _refreshAfterCommand();
     } catch (error) {
-      if (mounted && widget.device.id == deviceId) {
-        setState(() => _commandFailed = true);
-      }
+      if (current()) setState(() => _commandFailed = true);
     } finally {
-      if (mounted && widget.device.id == deviceId) {
+      if (current()) {
         setState(() {
           _busy = false;
           // The answer (or the failure) decides what the dial shows again.

@@ -176,7 +176,12 @@ void main() {
 
   /// Mounts the view on a [canvas] screen, in the [view] the deck's dock or
   /// bar leaves it.
-  Future<void> mountAt(WidgetTester tester, Size canvas, Size view) async {
+  Future<void> mountAt(
+    WidgetTester tester,
+    Size canvas,
+    Size view, {
+    double textScale = 1,
+  }) async {
     // One design px is one logical px at DPR 2 and density 1.0.
     locator.registerSingleton<ScreenService>(
       ScreenService(
@@ -200,11 +205,18 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: const Locale('en'),
-          home: Align(
-            alignment: Alignment.topRight,
-            child: SizedBox.fromSize(
-              size: view,
-              child: const ClimateDomainViewPage(viewItem: _item),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(textScale)),
+              child: Align(
+                alignment: Alignment.topRight,
+                child: SizedBox.fromSize(
+                  size: view,
+                  child: const ClimateDomainViewPage(viewItem: _item),
+                ),
+              ),
             ),
           ),
         ),
@@ -1239,6 +1251,39 @@ void main() {
       expect(override.text, allOf(contains('21.5'), contains('24.5')));
       await unmount(tester);
     });
+
+    testWidgets(
+      'comfort rows grown by a larger text size keep the hero whole',
+      (tester) async {
+        // The override wraps to two lines and every label grows: the rows are
+        // taller than their declared height.
+        await mountAt(
+          tester,
+          const Size(640, 400),
+          const Size(584, 400),
+          textScale: 2,
+        );
+        expect(tester.takeException(), isNull);
+        final hero = find.byKey(const ValueKey('climate-hero'));
+        final override = find.byKey(const ValueKey('climate-comfort-override'));
+        expect(tester.getSize(override).height, greaterThan(44));
+        // Every control is reachable, below the rows.
+        final slider = find.byKey(const ValueKey('climate-hero-slider'));
+        expect(slider, findsOneWidget);
+        await tester.ensureVisible(slider);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(slider).top,
+          greaterThanOrEqualTo(tester.getRect(override).bottom),
+        );
+        expect(
+          tester.getRect(slider).bottom,
+          lessThanOrEqualTo(tester.getRect(hero).bottom),
+        );
+        expect(tester.takeException(), isNull);
+        await unmount(tester);
+      },
+    );
 
     testWidgets('a comfort state that cannot be read says so', (tester) async {
       failReads = true;

@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/core/widgets/base_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/offline_note.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 /// The hero card's sizes per size class, in design px
@@ -258,7 +259,7 @@ class HeroCard extends StatelessWidget {
   }
 }
 
-class _HeroSlots extends StatelessWidget {
+class _HeroSlots extends StatefulWidget {
   const _HeroSlots({
     required this.metrics,
     required this.showBadge,
@@ -292,7 +293,44 @@ class _HeroSlots extends StatelessWidget {
   final String? lastSeenText;
 
   @override
+  State<_HeroSlots> createState() => _HeroSlotsState();
+}
+
+class _HeroSlotsState extends State<_HeroSlots> {
+  /// The rows' height as last laid out, gaps between them included, in
+  /// design px. A row only sets its minimum height: wrapped text or a larger
+  /// text size makes it taller than the caller's `rowsHeight`.
+  double? _rowsLaidOut;
+
+  void _rowsMeasured(double height) {
+    final measured = AppSpacings.unscale(height);
+    if (_rowsLaidOut != null && (measured - _rowsLaidOut!).abs() < 0.5) return;
+    // Layout is under way: the next frame places the rows at this height.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && measured != _rowsLaidOut) {
+        setState(() => _rowsLaidOut = measured);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final _HeroSlots(
+      :metrics,
+      :showBadge,
+      :value,
+      :unit,
+      :swatch,
+      :badge,
+      :feedback,
+      :slider,
+      :buttons,
+      :rows,
+      :rowsHeight,
+      :dimmed,
+      :offline,
+      :lastSeenText,
+    ) = widget;
     final neutrals = Theme.of(context).neutrals;
     final gap = AppSpacings.scale(metrics.gap);
     final wantsBadge = badge != null && showBadge;
@@ -319,6 +357,13 @@ class _HeroSlots extends StatelessWidget {
         ? neutrals.textSecondary
         : neutrals.textPrimary;
 
+    // The rows' room: what the caller gives them, or what they took when
+    // laid out, if more.
+    final rowsRoom = math.max(
+      rowsHeight + math.max(rows.length - 1, 0) * metrics.gap,
+      _rowsLaidOut ?? 0,
+    );
+
     return LayoutBuilder(
       builder: (context, constraints) {
         // Height left for the numeral once everything else is placed, in
@@ -326,7 +371,7 @@ class _HeroSlots extends StatelessWidget {
         double fixedWith({required bool badge}) =>
             (offline ? OfflineNote.height + metrics.gap : 0) +
             (badge ? metrics.badgeHeight + metrics.gap : 0) +
-            (rows.isEmpty ? 0 : rowsHeight + rows.length * metrics.gap) +
+            (rows.isEmpty ? 0 : rowsRoom + metrics.gap) +
             (slider != null ? metrics.sliderHeight + metrics.gap : 0) +
             (buttons != null ? metrics.buttonsHeight + metrics.gap : 0) +
             (keepFeedback ? keptFeedbackHeight + metrics.gap : 0);
@@ -391,7 +436,7 @@ class _HeroSlots extends StatelessWidget {
               ),
             ),
             if (feedback != null && (keepFeedback || (!cramped && !small)))
-              feedback!,
+              feedback,
           ],
         );
 
@@ -434,22 +479,91 @@ class _HeroSlots extends StatelessWidget {
               bigValue
             else
               Expanded(child: bigValue),
-            for (final row in rows) paused(row),
+            if (rows.isNotEmpty)
+              // Taller than their room, they are cut for one frame; the next
+              // one counts their height, and scrolls when it cannot fit.
+              ClipRect(
+                child: _RowsBox(
+                  room: AppSpacings.scale(rowsRoom),
+                  onLaidOut: _rowsMeasured,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: gap,
+                    children: [for (final row in rows) paused(row)],
+                  ),
+                ),
+              ),
             if (slider != null)
               SizedBox(
                 height: AppSpacings.scale(metrics.sliderHeight),
-                child: paused(slider!),
+                child: paused(slider),
               ),
             if (buttons != null)
               SizedBox(
                 height: AppSpacings.scale(metrics.buttonsHeight),
-                child: paused(buttons!),
+                child: paused(buttons),
               ),
           ],
         );
 
         return cramped ? SingleChildScrollView(child: column) : column;
       },
+    );
+  }
+}
+
+/// Lays the hero's rows out at their own height and reports it, but takes
+/// no more than [room]: a hero sized for less would overflow.
+class _RowsBox extends SingleChildRenderObjectWidget {
+  const _RowsBox({
+    required this.room,
+    required this.onLaidOut,
+    required Widget super.child,
+  });
+
+  /// In logical px.
+  final double room;
+  final ValueChanged<double> onLaidOut;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderRowsBox(room, onLaidOut);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderRowsBox renderObject) {
+    renderObject
+      ..room = room
+      ..onLaidOut = onLaidOut;
+  }
+}
+
+class _RenderRowsBox extends RenderProxyBox {
+  _RenderRowsBox(this._room, this.onLaidOut);
+
+  double _room;
+  set room(double value) {
+    if (value == _room) return;
+    _room = value;
+    markNeedsLayout();
+  }
+
+  ValueChanged<double> onLaidOut;
+
+  @override
+  void performLayout() {
+    final child = this.child!
+      ..layout(
+        constraints.copyWith(minHeight: 0, maxHeight: double.infinity),
+        parentUsesSize: true,
+      );
+    onLaidOut(child.size.height);
+    // A rounding hair over the room is not worth a cut.
+    size = constraints.constrain(
+      Size(
+        child.size.width,
+        child.size.height > _room + 0.5 ? _room : child.size.height,
+      ),
     );
   }
 }
