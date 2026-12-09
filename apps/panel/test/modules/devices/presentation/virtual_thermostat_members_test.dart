@@ -2052,6 +2052,51 @@ void main() {
     await f.dispose(tester);
   });
 
+  testWidgets('a requested OFF with a membership not read whole is no data', (
+    tester,
+  ) async {
+    final f = MemberDetailFixture();
+    f.requestedMode = 'off';
+    // The one relay listed reads off, but the configuration's member list
+    // is missing: another relay may run.
+    f.overrideMembership = true;
+    f.configuredMembership = null;
+    f.runtimeMembership = [
+      {
+        'claim': 'one',
+        'physical_identity': 'canonical-one',
+        'role': 'heating',
+        'activity': 'off',
+        ...activityObservation(DateTime.now(), 'off'),
+      },
+    ];
+    await f.mount(tester);
+    await expectDetail(tester, 'Doing', 'No data');
+    await expectDetail(tester, 'Mode', 'Off');
+    await closeDetails(tester);
+    expect(statusText(tester), 'No data');
+
+    // The member list read whole: the relay seen off is Off.
+    f.configuredMembership = [claim('one', 'heating', 'reserved')];
+    f.observation = activityObservation(DateTime.now(), 'off');
+    f.runtimeMembership = [
+      {
+        'claim': 'one',
+        'physical_identity': 'canonical-one',
+        'role': 'heating',
+        'activity': 'off',
+        ...activityObservation(DateTime.now(), 'off'),
+      },
+    ];
+    f.revision++;
+    f.socket.hint(f.revision);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    await expectDetail(tester, 'Doing', 'Off');
+    await f.dispose(tester);
+  });
+
   testWidgets('a requested OFF with no current relay reading is no data', (
     tester,
   ) async {

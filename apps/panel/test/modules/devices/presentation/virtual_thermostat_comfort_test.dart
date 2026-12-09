@@ -1053,6 +1053,60 @@ void main() {
       expect(commands, isEmpty);
     });
 
+    testWidgets('an override answered after another thermostat is shown '
+        'leaves that one\'s dial alone', (tester) async {
+      server.state = configured(
+        userOff: false,
+        override: false,
+        selected: 'eco',
+      );
+      final held = <VoidCallback>[];
+      server.intercept = (options, handler) {
+        if (options.method != 'POST' ||
+            !options.path.endsWith('/comfort/override')) {
+          return false;
+        }
+        held.add(
+          () => handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: {'data': jsonDecode(jsonEncode(server.state))},
+            ),
+          ),
+        );
+        return true;
+      };
+      await mount(tester);
+      final picker = find.byKey(const ValueKey('thermostat-keep-picker'));
+      await raise(tester);
+      tester.widget<ThermostatDurationPicker>(picker).onKeep!(
+        ThermostatOverrideDuration.hour1,
+      );
+      await settle(tester);
+      expect(held, hasLength(1));
+
+      // Thermostat "b", where Eco holds too: an edit opens its own picker.
+      server.state = configured(
+        controller: 'b',
+        userOff: false,
+        override: false,
+        selected: 'eco',
+      );
+      shown.value = thermostat('b');
+      await settle(tester);
+      await settle(tester);
+      await raise(tester);
+      expect(picker, findsOneWidget);
+      final draft = dial(tester).value;
+
+      // The answer for "a" arrives: "b" keeps its picker and its draft.
+      held.single();
+      await settle(tester);
+      expect(picker, findsOneWidget);
+      expect(dial(tester).value, draft);
+    });
+
     testWidgets('a mode chosen after the thermostat locked is not sent', (
       tester,
     ) async {

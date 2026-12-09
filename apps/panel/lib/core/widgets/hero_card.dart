@@ -298,10 +298,10 @@ class _HeroSlots extends StatelessWidget {
     final wantsBadge = badge != null && showBadge;
     // A tappable feedback line (the light property chooser, an outcome's
     // details) is a control, and a warning outcome (Not confirmed, Failed)
-    // must stay seen (spec §7): neither is a caption to drop for room. Both
-    // keep their place in every layout below.
+    // or a line marked to keep must stay seen (spec §7): none is a caption
+    // to drop for room. All keep their place in every layout below.
     final keepFeedback = switch (feedback) {
-      HeroFeedback(:final onTap) => onTap != null,
+      HeroFeedback(:final onTap, :final keep) => onTap != null || keep,
       OutcomeIndicator(:final onDetails, :final outcome) =>
         onDetails != null || OutcomeStyle.of(Theme.of(context), outcome).isPill,
       _ => false,
@@ -638,6 +638,7 @@ class HeroFeedback extends StatelessWidget {
     this.onTap,
     this.semanticLabel,
     this.warning = false,
+    this.keep = false,
     this.sizeClass,
   });
 
@@ -651,6 +652,11 @@ class HeroFeedback extends StatelessWidget {
   /// Makes the line a button with a chevron, such as the light property
   /// chooser; it is then one touch target high.
   final VoidCallback? onTap;
+
+  /// The line must stay seen, such as Setting while the controls wait on a
+  /// choice on its way: the card keeps it in every layout, as a tappable
+  /// line.
+  final bool keep;
 
   /// What a screen reader hears when [onTap] is set; defaults to [text].
   /// A label that names only the action keeps [text] as its value, so the

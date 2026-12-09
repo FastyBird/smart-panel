@@ -126,10 +126,13 @@ class _VirtualThermostatDeviceDetailState
   /// The override picker is open.
   _Keep? _keep;
 
-  /// The open preset or mode chooser, and a count bumped when one opens or
-  /// is retired: a choice is only taken from the chooser still current.
-  Route<dynamic>? _chooser;
-  int _choosers = 0;
+  /// The open preset or mode chooser: a choice is only taken from the
+  /// chooser made for the thermostat still shown.
+  final _chooser = AppDialogFence();
+
+  /// Bumped when another thermostat is shown: work started for the old one
+  /// ends without touching this one.
+  int _deviceSwitches = 0;
 
   String get _path =>
       '/plugins/devices-virtual/producers/thermostats/${widget.device.id}';
@@ -210,7 +213,8 @@ class _VirtualThermostatDeviceDetailState
       _runtime = null;
       _comfort?.deviceId = widget.device.id;
       // An edit or a choice for the old thermostat is never sent to this one.
-      _retireChooser();
+      _deviceSwitches++;
+      _chooser.retire();
       _closeKeep();
       _dialReset++;
     }
@@ -591,19 +595,6 @@ class _VirtualThermostatDeviceDetailState
     });
   }
 
-  /// Closes the open chooser, made for the thermostat shown before; its
-  /// answer is dropped.
-  void _retireChooser() {
-    final route = _chooser;
-    _chooser = null;
-    _choosers++;
-    if (route == null) return;
-    // Not while the tree builds: the navigator rebuilds on removal.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (route.isActive) route.navigator?.removeRoute(route);
-    });
-  }
-
   void _closeKeep() {
     _keep = null;
     _heatDraft = null;
@@ -633,6 +624,7 @@ class _VirtualThermostatDeviceDetailState
             'cooling_setpoint': value('cooling'),
           };
     comfort.editing = false;
+    final switches = _deviceSwitches;
     final sent = comfort.keep(
       duration: duration.duration,
       preset: keep.change ? keep.preset : null,
@@ -644,7 +636,9 @@ class _VirtualThermostatDeviceDetailState
       _commandFailed = false;
     });
     final accepted = await sent;
-    if (!mounted) return;
+    // Another thermostat shown meanwhile: its dial and its picker are its
+    // own.
+    if (!mounted || switches != _deviceSwitches) return;
     setState(() {
       _heatDraft = null;
       _coolDraft = null;
@@ -661,13 +655,13 @@ class _VirtualThermostatDeviceDetailState
     if (comfort == null || !comfort.canAct) return;
     final intent = comfort.intent();
     final running = comfort.runningOverride;
-    final opened = ++_choosers;
+    final opened = _chooser.open();
     comfort.editing = true;
     final choice = await showAppSelectionDialog<String>(
       context: context,
       title: l.thermostat_presets_label,
       currentValue: comfort.selectedPreset ?? 'manual',
-      onRoute: (route) => _chooser = route,
+      onRoute: _chooser.adopt(opened),
       options: [
         // A note or an outcome can take the square's one row: ending the
         // running override stays here.
@@ -692,8 +686,7 @@ class _VirtualThermostatDeviceDetailState
     );
     // Retired (another thermostat shown): the comfort controller is that
     // thermostat's now, and nothing of this choice reaches it.
-    if (!mounted || opened != _choosers) return;
-    _chooser = null;
+    if (!mounted || !_chooser.settle(opened)) return;
     comfort.editing = false;
     if (choice == null) return;
     if (choice == _endOverride) {
@@ -709,12 +702,12 @@ class _VirtualThermostatDeviceDetailState
 
   Future<void> _chooseMode(AppLocalizations l, List<String> modes) async {
     final id = widget.device.id;
-    final opened = ++_choosers;
+    final opened = _chooser.open();
     final mode = await showAppSelectionDialog<String>(
       context: context,
       title: l.thermostat_mode_label,
       currentValue: _requestedMode,
-      onRoute: (route) => _chooser = route,
+      onRoute: _chooser.adopt(opened),
       options: [
         for (final mode in modes)
           SelectionOption(
@@ -723,8 +716,7 @@ class _VirtualThermostatDeviceDetailState
           ),
       ],
     );
-    if (!mounted || opened != _choosers) return;
-    _chooser = null;
+    if (!mounted || !_chooser.settle(opened)) return;
     // The controls may have gone while the chooser was open: locked, a
     // command on its way, the configuration not read.
     if (widget.device.id != id ||
@@ -1551,10 +1543,11 @@ class _View {
       if (_running('heating').$1 > 0) return 'heating';
       if (_running('cooling').$1 > 0) return 'cooling';
       // Off once every active relay is seen off; a relay not seen now could
-      // still run, and no relay listed (no runtime, a membership not read)
-      // is no evidence at all.
+      // still run, and no relay listed, or a membership not read whole (no
+      // runtime, a row without its claim), is no evidence at all.
       final active = members.where((member) => member.state != 'released');
-      return active.isNotEmpty &&
+      return VirtualThermostatMember.membershipComplete(config, runtime) &&
+              active.isNotEmpty &&
               active.every((member) => observed(member) == 'off')
           ? 'off'
           : null;

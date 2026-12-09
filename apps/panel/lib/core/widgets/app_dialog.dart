@@ -393,6 +393,59 @@ Future<T?> showAppSelectionDialog<T>({
   );
 }
 
+/// The one selection dialog a screen keeps open about a subject (a
+/// thermostat): when the subject changes, [retire] closes the dialog, even
+/// one whose route is not built yet, and its answer no longer counts.
+///
+/// ```dart
+/// final token = fence.open();
+/// final choice = await showAppSelectionDialog(..., onRoute: fence.adopt(token));
+/// if (!mounted || !fence.settle(token)) return;
+/// ```
+class AppDialogFence {
+  Route<dynamic>? _route;
+  int _serial = 0;
+
+  /// A dialog is about to open: its token.
+  int open() => ++_serial;
+
+  /// The dialog's `onRoute`: keeps the route of the dialog [token], or
+  /// closes it at once when it was retired before its route was built.
+  ValueSetter<Route<dynamic>> adopt(int token) => (route) {
+        if (token == _serial) {
+          _route = route;
+        } else {
+          _remove(route);
+        }
+      };
+
+  /// The dialog [token] returned: true while its answer still counts.
+  bool settle(int token) {
+    if (token != _serial) return false;
+    _route = null;
+
+    return true;
+  }
+
+  /// The subject changed: closes the open dialog, and no answer of a
+  /// dialog opened before counts.
+  void retire() {
+    final route = _route;
+    _route = null;
+    _serial++;
+    if (route != null) _remove(route);
+  }
+
+  // Never while the tree builds: the navigator rebuilds on removal.
+  static void _remove(Route<dynamic> route) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      })
+      ..ensureVisualUpdate();
+  }
+}
+
 /// The options of a selection dialog: rows on `fill.light` with a radio, the
 /// selected one on the accent's soft tint with an accent outline.
 class AppSelectionList<T> extends StatelessWidget {

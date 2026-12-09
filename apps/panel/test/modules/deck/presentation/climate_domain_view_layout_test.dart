@@ -12,6 +12,7 @@ import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_switch.dart';
 import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
@@ -779,6 +780,8 @@ void main() {
     late Map<String, dynamic> comfort;
     int? refuse;
     var failReads = false;
+    late List<VoidCallback> heldPosts;
+    var holdPosts = false;
 
     setUp(() {
       posts = [];
@@ -786,6 +789,8 @@ void main() {
       writes = [];
       refuse = null;
       failReads = false;
+      heldPosts = [];
+      holdPosts = false;
       comfort = {
         'controller': _thermostat,
         'revision': 4,
@@ -841,6 +846,18 @@ void main() {
             if (options.method == 'POST') {
               posts.add(options.path);
               writes.add(Map<String, dynamic>.from(options.data as Map));
+              if (holdPosts) {
+                heldPosts.add(
+                  () => handler.resolve(
+                    Response(
+                      requestOptions: options,
+                      statusCode: 200,
+                      data: {'data': comfort},
+                    ),
+                  ),
+                );
+                return;
+              }
               final status = refuse;
               if (status != null) {
                 handler.reject(
@@ -1235,6 +1252,93 @@ void main() {
       expect(indicator.label, 'Comfort preset · No data');
       // It opens the thermostat, so the line is kept beside the rows.
       expect(indicator.onDetails, isNotNull);
+      await unmount(tester);
+    });
+
+    testWidgets('a comfort choice on its way keeps Setting beside the rows', (
+      tester,
+    ) async {
+      holdPosts = true;
+      // M+ less the dock: the rows leave the numeral too little room for a
+      // plain line.
+      await mountAt(tester, const Size(640, 400), const Size(584, 400));
+      final presets = find.byKey(const ValueKey('climate-comfort-presets'));
+      await tester.tap(
+        find.descendant(of: presets, matching: find.text('Manual')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(posts.single, '$base/comfort/selection');
+      expect(tester.takeException(), isNull);
+      final line = find.descendant(
+        of: find.byKey(const ValueKey('climate-hero')),
+        matching: find.text('Setting'),
+      );
+      expect(line, findsOneWidget);
+      for (final answer in heldPosts) {
+        answer();
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(line, findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('the preset chooser closes when the hero thermostat changes', (
+      tester,
+    ) async {
+      final onDevices = <VoidCallback>[];
+      when(() => devices.addListener(any())).thenAnswer((invocation) {
+        onDevices.add(invocation.positionalArguments.first as VoidCallback);
+      });
+      // Compact portrait: the badge opens the presets in a chooser.
+      await mountAt(tester, const Size(240, 400), const Size(240, 360));
+      await tester.tap(find.byKey(const ValueKey('climate-comfort-badge')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsOneWidget);
+
+      // Another virtual thermostat becomes the room's primary one.
+      const other = '00000000-0000-4000-8000-000000000051';
+      when(() => devices.getDevice(other)).thenReturn(
+        ThermostatDeviceView(
+          id: other,
+          type: 'virtual',
+          name: 'Bathroom floor',
+          channels: const [],
+        ),
+      );
+      when(() => spaces.getClimateTargetsForSpace(_room)).thenReturn([
+        ClimateTargetView(
+          model: ClimateTargetModel(
+            deviceId: other,
+            deviceName: 'Bathroom floor',
+            deviceCategory:
+                SpacesModuleDataClimateTargetDeviceCategory.thermostat,
+            priority: 0,
+            hasTemperature: true,
+            hasHumidity: false,
+            hasAirQuality: false,
+            hasAirParticulate: false,
+            hasCarbonDioxide: false,
+            hasVolatileOrganicCompounds: false,
+            hasPressure: false,
+            hasMode: true,
+            role: SpacesModuleDataClimateTargetRole.heatingOnly,
+            spaceId: _room,
+          ),
+        ),
+      ]);
+      gets.clear();
+      for (final listener in onDevices) {
+        listener();
+      }
+      await tester.pump();
+      await tester.pumpAndSettle();
+      // The chooser was the old thermostat's: it goes, and nothing of it
+      // reaches the new one.
+      expect(find.byType(AppDialog), findsNothing);
+      expect(gets, contains(contains(other)));
+      expect(posts, isEmpty);
       await unmount(tester);
     });
 

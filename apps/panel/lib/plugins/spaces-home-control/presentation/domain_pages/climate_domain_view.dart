@@ -408,6 +408,9 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   /// The comfort state of the hero's thermostat when it is virtual (see
   /// [_syncComfortSource]). Null when it is not.
   VirtualThermostatComfortController? _comfort;
+  /// The open preset chooser: retired when the comfort source changes, so
+  /// a choice made for one thermostat never reaches another.
+  final _comfortChooser = AppDialogFence();
   /// True until [_fetchClimateData] has run (and [_buildState] applied).
   bool _isLoading = true;
   /// True when data loading failed.
@@ -834,6 +837,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     final comfort = _comfort;
     if (id == null) {
       if (comfort != null) {
+        _comfortChooser.retire();
         _comfort = null;
         comfort.removeListener(_onComfortChanged);
         comfort.dispose();
@@ -848,6 +852,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         ..disabled = locked
         ..addListener(_onComfortChanged);
     } else {
+      if (comfort.deviceId != id) _comfortChooser.retire();
       comfort
         ..deviceId = id
         ..disabled = locked;
@@ -2203,10 +2208,13 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         text: localizations.outcome_setting,
         icon: MdiIcons.refresh,
       ),
-      // A comfort choice on its way.
+      // A comfort choice on its way: the choices wait on it, so the line
+      // stays beside the comfort rows.
       _ when _comfort?.pending ?? false => HeroFeedback(
+        key: const ValueKey('climate-comfort-setting'),
         text: localizations.outcome_setting,
         icon: MdiIcons.refresh,
+        keep: true,
       ),
       // Locked, the comfort choices wait (before an earlier failure: the
       // lock is why the choices are off now). With the comfort rows a plain
@@ -2498,11 +2506,13 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   ) async {
     final intent = comfort.intent();
     final running = comfort.runningOverride;
+    final opened = _comfortChooser.open();
     comfort.editing = true;
     final choice = await showAppSelectionDialog<String>(
       context: context,
       title: localizations.thermostat_presets_label,
       currentValue: comfort.selectedPreset ?? 'manual',
+      onRoute: _comfortChooser.adopt(opened),
       options: [
         if (running != null)
           SelectionOption(
@@ -2526,7 +2536,9 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         ),
       ],
     );
-    if (!mounted) return;
+    // Retired (another thermostat, or none): the controller is not this
+    // chooser's any more, and nothing of it is touched.
+    if (!mounted || !_comfortChooser.settle(opened)) return;
     comfort.editing = false;
     if (choice == null || !identical(comfort, _comfort)) return;
     if (choice == _endOverride) {
