@@ -96,6 +96,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 	const findAll = (): IScene[] => Array.from(data.value.values());
 
+	// Every write to a scene takes the next number, and a list read takes one when it starts. The list response
+	// drops only the scenes it does not have that were last written before it started: a scene created (or
+	// otherwise written) while it was on its way is newer than it
+	let sceneSeq = 0;
+
+	const sceneChangedAt = new Map<IScene['id'], number>();
+
 	const findById = (id: IScene['id']): IScene | null => data.value.get(id) ?? null;
 
 	const findBySpace = (primarySpaceId: IScene['primarySpaceId']): IScene[] => {
@@ -126,6 +133,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			}
 
 			data.value.set(parsed.data.id, parsed.data);
+			sceneChangedAt.set(parsed.data.id, ++sceneSeq);
 			return parsed.data;
 		}
 
@@ -138,11 +146,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		}
 
 		data.value.set(parsed.data.id, parsed.data);
+		sceneChangedAt.set(parsed.data.id, ++sceneSeq);
 		return parsed.data;
 	};
 
 	const unset = (payload: IScenesUnsetActionPayload): void => {
 		data.value.delete(payload.id);
+		sceneChangedAt.set(payload.id, ++sceneSeq);
 	};
 
 	const get = async (payload: IScenesGetActionPayload): Promise<IScene> => {
@@ -220,6 +230,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			semaphore.value.fetching.items = true;
 
 			const startMark = actionsStore.changeMark();
+			const sceneStartMark = ++sceneSeq;
 
 			try {
 				const { data: responseData } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes`);
@@ -250,7 +261,12 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				// The response is the whole collection, so anything missing from it is gone.
 				// Merging alone would keep a deleted scene on screen whenever its event was
 				// missed - which is exactly the case after the browser has been asleep.
-				for (const knownId of [...data.value.keys()]) {
+				for (const [knownId, known] of [...data.value.entries()]) {
+					// A draft lives only here, and a scene written after the request started is newer than the response
+					if (known.draft || semaphore.value.creating.includes(knownId) || (sceneChangedAt.get(knownId) ?? 0) > sceneStartMark) {
+						continue;
+					}
+
 					if (!fetched.has(knownId)) {
 						data.value.delete(knownId);
 

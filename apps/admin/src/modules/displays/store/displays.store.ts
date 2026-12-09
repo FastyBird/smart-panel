@@ -58,8 +58,11 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 	const pendingFetchPromises: Record<string, Promise<IDisplay[]>> = {};
 
-	// Displays a deletion event removed while this client's own DELETE was still pending
+	// Displays a deletion event removed while this client's own DELETE, or the refresh after it failed, was pending
 	const deletedDuringRemove = new Set<IDisplay['id']>();
+
+	// Displays whose removal is still settling: the DELETE and, when it fails, the refresh after it
+	const trackedRemovals = new Set<IDisplay['id']>();
 
 	const firstLoadFinished = (): boolean => firstLoad.value;
 
@@ -109,7 +112,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			return;
 		}
 
-		if (semaphore.value.deleting.includes(payload.id)) {
+		if (trackedRemovals.has(payload.id)) {
 			deletedDuringRemove.add(payload.id);
 		}
 
@@ -423,50 +426,64 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		if (recordToRemove?.draft) {
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 		} else {
-			let failure: DisplaysApiException;
+			trackedRemovals.add(payload.id);
 
 			try {
-				const { response } = await backend.client.DELETE(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/{id}`, {
-					params: {
-						path: {
-							id: payload.id,
-						},
-					},
-				});
+				let failure: DisplaysApiException;
 
-				if (response.status === 204) {
+				try {
+					const { response } = await backend.client.DELETE(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/{id}`, {
+						params: {
+							path: {
+								id: payload.id,
+							},
+						},
+					});
+
+					if (response.status === 204) {
+						return true;
+					}
+
+					failure = new DisplaysApiException('Remove display failed.', response.status);
+				} catch (e) {
+					// The request never got a response (network error): the display may well still exist
+					failure = new DisplaysApiException('Remove display failed.', null, e as Error);
+				} finally {
+					semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
+				}
+
+				// A deletion event arrived while the request was pending: the display is gone whatever the request
+				// said, so the snapshot taken before it must not come back
+				if (deletedDuringRemove.delete(payload.id)) {
 					return true;
 				}
 
-				failure = new DisplaysApiException('Remove display failed.', response.status);
-			} catch (e) {
-				// The request never got a response (network error): the display may well still exist
-				failure = new DisplaysApiException('Remove display failed.', null, e as Error);
-			} finally {
-				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
-			}
-
-			// A deletion event arrived while the request was pending: the display is gone whatever the request
-			// said, so the snapshot taken before it must not come back
-			if (deletedDuringRemove.delete(payload.id)) {
-				return true;
-			}
-
-			// Deleting failed: put the record back (unless an event already did), then refresh it. Only a 404 says
-			// the display is really gone; any other refresh failure keeps the restored record
-			if (recordToRemove && !(payload.id in data.value)) {
-				data.value[payload.id] = recordToRemove;
-			}
-
-			try {
-				await get({ id: payload.id });
-			} catch (e) {
-				if (e instanceof DisplaysApiException && e.code === 404) {
-					delete data.value[payload.id];
+				// Deleting failed: put the record back (unless an event already did), then refresh it. Only a 404 says
+				// the display is really gone; any other refresh failure keeps the restored record
+				if (recordToRemove && !(payload.id in data.value)) {
+					data.value[payload.id] = recordToRemove;
 				}
-			}
 
-			throw failure;
+				try {
+					await get({ id: payload.id });
+				} catch (e) {
+					if (e instanceof DisplaysApiException && e.code === 404) {
+						delete data.value[payload.id];
+					}
+				}
+
+				// A deletion event arrived while the refresh was pending: whatever the refresh read or restored is stale
+				if (deletedDuringRemove.has(payload.id)) {
+					delete data.value[payload.id];
+
+					return true;
+				}
+
+				throw failure;
+			} finally {
+				trackedRemovals.delete(payload.id);
+				deletedDuringRemove.delete(payload.id);
+			}
 		}
 
 		return true;

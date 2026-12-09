@@ -102,4 +102,42 @@ describe('Displays store remove', () => {
 
 		expect(store.findById(ID)).toBeNull();
 	});
+
+	it.each([
+		['succeeds with the stale record', 'resolve'],
+		['fails', 'reject'],
+	])('does not bring the display back when a deletion event arrived while the refresh after a failed delete %s', async (_, outcome) => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		let settleGet: () => void = () => undefined;
+
+		mockBackendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockReturnValueOnce(
+			new Promise((resolve, reject) => {
+				settleGet = (): void =>
+					outcome === 'resolve'
+						? resolve({
+								data: { data: { id: ID, mac_address: 'aa:bb:cc:dd:ee:ff', name: 'Kitchen', version: '1.0.0', created_at: '2026-12-01T10:00:00Z' } },
+								error: undefined,
+								response: { status: 200 },
+							})
+						: reject(new TypeError('Failed to fetch'));
+			})
+		);
+
+		const removal = store.remove({ id: ID });
+
+		// The DELETE failed and the refresh is on its way when another client's deletion lands
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+		store.unset({ id: ID });
+
+		settleGet();
+
+		await expect(removal).resolves.toBe(true);
+
+		expect(store.findById(ID)).toBeNull();
+	});
 });

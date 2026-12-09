@@ -470,4 +470,33 @@ describe('ViewLocation', () => {
 
 		expect(actions()[0]?.disabled).toBe(false);
 	});
+
+	it('does not close another location edit form when the removal is confirmed after the page moved on', async () => {
+		primaryLocationId.value = 'location-3';
+
+		let confirmRemoval: () => void = () => {};
+
+		remove.mockImplementation(
+			(_id: string, options?: { onConfirmed?: () => void }) =>
+				new Promise<boolean>((resolve) => {
+					confirmRemoval = (): void => {
+						options?.onConfirmed?.();
+						resolve(false);
+					};
+				})
+		);
+
+		const { wrapper, router } = await mountAt('/weather/location/location-1');
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		await router.push('/weather/location/location-2/edit');
+		await flushPromises();
+
+		confirmRemoval();
+		await flushPromises();
+
+		expect(router.currentRoute.value.fullPath).toBe('/weather/location/location-2/edit');
+	});
 });

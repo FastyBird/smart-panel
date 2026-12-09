@@ -101,6 +101,12 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 		// Holds the start mark of the newest snapshot applied to each scene
 		const sceneSnapshotAt = new Map<IScene['id'], number>();
 
+		// The start mark of the newest single-action read applied to each action: a scene snapshot started before it
+		// leaves that action as the read had it, and a read started before a newer snapshot is not applied
+		const actionReadAt = new Map<ISceneAction['id'], number>();
+
+		const readSince = (id: ISceneAction['id'], mark: number): boolean => (actionReadAt.get(id) ?? 0) > mark;
+
 		const reconcileScene = (sceneId: IScene['id'], actions: ISceneAction[], mark: number, unreadableIds: ISceneAction['id'][] = []): void => {
 			// A snapshot started earlier than the one already applied holds nothing newer than it
 			if ((sceneSnapshotAt.get(sceneId) ?? 0) > mark) {
@@ -116,13 +122,14 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			// The response is the scene's whole action list: drop its cached actions that are gone, except those
 			// written while it was on its way
 			for (const [id, action] of Object.entries(next)) {
-				if (action.scene === sceneId && !returned.has(id) && !changedSince(id, mark)) {
+				// A draft lives only here: the backend never returns it, so it stays until it is saved or discarded
+				if (action.scene === sceneId && !action.draft && !returned.has(id) && !changedSince(id, mark) && !readSince(id, mark)) {
 					delete next[id];
 				}
 			}
 
 			for (const action of actions) {
-				if (!changedSince(action.id, mark)) {
+				if (!changedSince(action.id, mark) && !readSince(action.id, mark)) {
 					next[action.id] = action;
 				}
 			}
@@ -208,6 +215,8 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 				semaphore.value.fetching.item.push(payload.id);
 
+				const mark = changeMark();
+
 				try {
 					const {
 						data: responseData,
@@ -222,8 +231,14 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					if (typeof responseData !== 'undefined') {
 						const transformed = transformSceneActionResponse(responseData.data);
 
-						data.value[transformed.id] = transformed;
-						markChanged(transformed.id);
+						// A read, not a local write: it is applied only when nothing newer touched the action since it
+						// started, neither a write nor a snapshot of its scene, and it never blocks a newer snapshot
+						const newerSnapshot = (sceneSnapshotAt.get(transformed.scene) ?? 0) > mark;
+
+						if (!changedSince(transformed.id, mark) && !readSince(transformed.id, mark) && !newerSnapshot) {
+							data.value[transformed.id] = transformed;
+							actionReadAt.set(transformed.id, mark);
+						}
 
 						return transformed;
 					}

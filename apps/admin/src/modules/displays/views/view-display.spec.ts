@@ -18,6 +18,7 @@ const displayRef = ref<{ id: string; name: string; macAddress: string } | null>(
 const remove = vi.fn();
 
 const ID = '00000000-0000-4000-8000-00000000d001';
+const OTHER_ID = '00000000-0000-4000-8000-00000000d002';
 
 vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key }),
@@ -302,6 +303,92 @@ describe('ViewDisplay', () => {
 		expect(confirm).toHaveBeenCalledTimes(1);
 		expect(remove).not.toHaveBeenCalled();
 		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY_EDIT);
+	});
+
+	it('does not remove another display when the page moved on while the discard dialog was open', async () => {
+		let acceptDiscard: () => void = () => {};
+
+		confirm.mockReturnValueOnce(new Promise<void>((resolve) => (acceptDiscard = resolve)));
+
+		const { wrapper, router } = await mountAt(`/display/${ID}/edit`);
+
+		wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', true);
+		await flushPromises();
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		await router.push(`/display/${OTHER_ID}`);
+		await flushPromises();
+
+		acceptDiscard();
+		await flushPromises();
+
+		expect(remove).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.fullPath).toBe(`/display/${OTHER_ID}`);
+	});
+
+	it('closes the edit form and keeps Edit off while the confirmed removal is on its way', async () => {
+		let finishRequest: (removed: boolean) => void = () => {};
+
+		remove.mockImplementation(
+			(_id: string, options?: { onConfirmed?: () => void }) =>
+				new Promise<boolean>((resolve) => {
+					options?.onConfirmed?.();
+					finishRequest = resolve;
+				})
+		);
+
+		const { wrapper, router } = await mountAt(`/display/${ID}/edit`);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		// The request is pending: the form is closed and cannot be opened again to type into
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
+		expect(wrapper.find('[data-test-id="display-edit"]').attributes('disabled')).toBeDefined();
+
+		const actions = (): { disabled?: boolean; handler: () => void }[] => wrapper.findComponent({ name: 'ViewHeader' }).props('actions');
+
+		expect(actions()[0]?.disabled).toBe(true);
+
+		actions()[0]!.handler();
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
+
+		// The request failed: editing works again
+		finishRequest(false);
+		await flushPromises();
+
+		expect(actions()[0]?.disabled).toBe(false);
+	});
+
+	it('does not close another display edit form when the removal is confirmed after the page moved on', async () => {
+		let confirmRemoval: () => void = () => {};
+
+		remove.mockImplementation(
+			(_id: string, options?: { onConfirmed?: () => void }) =>
+				new Promise<boolean>((resolve) => {
+					confirmRemoval = (): void => {
+						options?.onConfirmed?.();
+						resolve(false);
+					};
+				})
+		);
+
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		await router.push(`/display/${OTHER_ID}/edit`);
+		await flushPromises();
+
+		confirmRemoval();
+		await flushPromises();
+
+		expect(router.currentRoute.value.fullPath).toBe(`/display/${OTHER_ID}/edit`);
 	});
 
 	it('gives the phone app bar Edit and Remove', async () => {

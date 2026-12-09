@@ -594,5 +594,37 @@ describe('WeatherLocations Store', () => {
 
 			expect(store.findById(mockLocation.id)).toBeNull();
 		});
+
+		it.each([
+			['succeeds with the stale record', 'resolve'],
+			['fails', 'reject'],
+		])('does not bring the location back when a deletion event arrived while the refresh after a failed delete %s', async (_, outcome) => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			let settleGet: () => void = () => undefined;
+
+			(backendClient.DELETE as Mock).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+			(backendClient.GET as Mock).mockReturnValueOnce(
+				new Promise((resolve, reject) => {
+					settleGet = (): void =>
+						outcome === 'resolve'
+							? resolve({ data: { data: mockLocationRes }, error: undefined, response: { status: 200 } })
+							: reject(new TypeError('Failed to fetch'));
+				})
+			);
+
+			const removal = store.remove({ id: mockLocation.id });
+
+			// The DELETE failed and the refresh is on its way when another client's deletion lands
+			await vi.waitFor(() => expect(backendClient.GET as Mock).toHaveBeenCalledTimes(1));
+
+			store.unset({ id: mockLocation.id });
+
+			settleGet();
+
+			await expect(removal).resolves.toBe(true);
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
 	});
 });

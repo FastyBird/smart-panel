@@ -424,4 +424,105 @@ describe('Scenes store', () => {
 
 		expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(false);
 	});
+
+	it('keeps an unsaved draft action out of reach of a scene actions response', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		await actionsStore.add({ id: NEW_ACTION_ID, sceneId: SCENE_ID, draft: true, data: { type: 'local', configuration: {}, order: 1 } });
+
+		// The draft was added before this read started, and the backend never returns it
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID, NEW_ACTION_ID]);
+	});
+
+	it('lets a newer scene actions response update an action an older single action read just stored', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		const actionResponse = deferred();
+		const actionsResponse = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(actionResponse.promise);
+		const reget = actionsStore.get({ id: KEPT_ACTION_ID, sceneId: SCENE_ID });
+
+		mockBackendClient.GET.mockReturnValueOnce(actionsResponse.promise);
+		const refetch = actionsStore.fetch({ sceneId: SCENE_ID });
+
+		// The older read answers first; the newer list still applies over it
+		actionResponse.resolve({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 0) }, response: { status: 200 } });
+		await reget;
+
+		actionsResponse.resolve({ data: { data: [{ ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), enabled: false }] } });
+		await refetch;
+
+		expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(false);
+	});
+
+	it('does not let an older single action read overwrite a newer scene actions response', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		const actionResponse = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(actionResponse.promise);
+		const reget = actionsStore.get({ id: KEPT_ACTION_ID, sceneId: SCENE_ID });
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [{ ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), enabled: false }] } });
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		actionResponse.resolve({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 0) }, response: { status: 200 } });
+		await reget;
+
+		expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(false);
+	});
+
+	it('keeps a scene created while an older scenes fetch was on its way', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+
+		await scenesStore.fetch();
+
+		const fetchResponse = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(fetchResponse.promise);
+
+		const refetch = scenesStore.fetch();
+
+		// The new scene lands by event before the older list returns
+		scenesStore.onEvent({ id: GONE_SCENE_ID, data: sceneRes(GONE_SCENE_ID, []) });
+
+		fetchResponse.resolve({ data: { data: [sceneRes(SCENE_ID, [])] } });
+
+		await refetch;
+
+		expect(scenesStore.findById(GONE_SCENE_ID)).not.toBeNull();
+	});
+
+	it('still drops a scene the scenes response no longer has when it was written before the request started', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, []), sceneRes(GONE_SCENE_ID, [])] } });
+
+		await scenesStore.fetch();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+
+		await scenesStore.fetch();
+
+		expect(scenesStore.findById(GONE_SCENE_ID)).toBeNull();
+	});
 });

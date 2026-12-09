@@ -14,6 +14,7 @@
 			<template v-if="display">
 				<el-button
 					:aria-label="t('displaysModule.aria.edit', { display: display.name || display.macAddress })"
+					:disabled="isRemoving"
 					plain
 					data-test-id="display-edit"
 					@click="onEdit"
@@ -337,7 +338,7 @@ const onCloseDrawer = async (done?: () => void): Promise<void> => {
 };
 
 const onEdit = (): void => {
-	if (showDrawer.value) {
+	if (showDrawer.value || isRemoving.value) {
 		return;
 	}
 
@@ -354,7 +355,7 @@ const onEdit = (): void => {
 const appBarActions = computed<AppBarAction[]>((): AppBarAction[] =>
 	display.value
 		? [
-				{ icon: 'mdi:pencil', label: t('displaysModule.buttons.edit.title'), handler: onEdit },
+				{ icon: 'mdi:pencil', label: t('displaysModule.buttons.edit.title'), handler: onEdit, disabled: isRemoving.value },
 				{ icon: 'mdi:trash-can-outline', label: t('displaysModule.buttons.remove.title'), handler: (): void => void onMoreCommand('remove') },
 			]
 		: []
@@ -369,19 +370,31 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 		return;
 	}
 
+	// Taken before any dialog: the page can move on to another display while one is open
+	const removedId = props.id;
+
 	// Removing leaves the page: unsaved changes in the open edit form are confirmed first, as on Back
 	if (showDrawer.value && remoteFormChanged.value && !(await confirmDiscard())) {
 		return;
 	}
 
+	// The page moved on to another display while the discard dialog was open: Remove was meant for this one
+	if (props.id !== removedId) {
+		return;
+	}
+
 	// Confirms first; a cancel or a failure leaves the display in the store. The flag is set only once the user
 	// confirms, so a deletion from elsewhere while the dialog is open still warns. The store drops the display before
-	// the request ends and puts it back when the request fails, so the page leaves only once the request succeeded
-	const removedId = props.id;
-
+	// the request ends and puts it back when the request fails, so the page leaves only once the request succeeded.
+	// Once confirmed the edit form closes (it holds nothing unsaved by now) and Edit stays off until the request settles
 	const removed = await displayActions.remove(removedId, {
 		onConfirmed: (): void => {
 			removingId.value = removedId;
+
+			// Only this display's own form: the page may have moved on while the confirmation was open
+			if (showDrawer.value && props.id === removedId) {
+				router.replace({ name: RouteNames.DISPLAY, params: { id: removedId } });
+			}
 		},
 	});
 

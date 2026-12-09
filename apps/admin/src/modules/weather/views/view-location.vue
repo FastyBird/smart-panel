@@ -372,7 +372,8 @@ const onMoreCommand = async (command: 'remove'): Promise<void> => {
 		onConfirmed: (): void => {
 			removingId.value = removedId;
 
-			if (showDrawer.value) {
+			// Only this location's own form: the page may have moved on while the confirmation was open
+			if (showDrawer.value && props.id === removedId) {
 				router.replace({ name: RouteNames.WEATHER_LOCATION, params: { id: removedId } });
 			}
 		},
