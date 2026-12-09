@@ -200,6 +200,9 @@
 		},
 		"backToList": {
 			"title": "Wróć do powiadomień"
+		},
+		"settings": {
+			"title": "Ustawienia powiadomień"
 		}
 	},
 	"aria": {

@@ -6,6 +6,7 @@
 			v-model:remote-form-result="remoteFormResult"
 			v-model:remote-form-reset="remoteFormReset"
 			:profile="profile"
+			@update:remote-form-changed="(changed: boolean) => emit('update:remoteFormChanged', changed)"
 		/>
 	</el-card>
 
@@ -17,6 +18,7 @@
 			v-model:remote-form-reset="remoteFormReset"
 			:profile="profile"
 			:layout="Layout.PHONE"
+			@update:remote-form-changed="(changed: boolean) => emit('update:remoteFormChanged', changed)"
 		/>
 	</div>
 </template>
@@ -49,6 +51,7 @@ const emit = defineEmits<{
 	(e: 'update:remoteFormSubmit', remoteFormSubmit: boolean): void;
 	(e: 'update:remoteFormResult', remoteFormResult: FormResultType): void;
 	(e: 'update:remoteFormReset', remoteFormReset: boolean): void;
+	(e: 'update:remoteFormChanged', remoteFormChanged: boolean): void;
 }>();
 
 const { t } = useI18n();

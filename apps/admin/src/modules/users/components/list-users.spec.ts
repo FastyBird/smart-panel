@@ -1,6 +1,6 @@
 import type { Ref } from 'vue';
 
-import { ElPagination } from 'element-plus';
+import { ElPagination, ElSelect } from 'element-plus';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
@@ -9,6 +9,7 @@ import { ListFilterBar } from '../../../common';
 import { UsersModuleUserRole } from '../../../openapi.constants';
 import type { IUser } from '../store/users.store.types';
 
+import ListUsersAdjust from './list-users-adjust.vue';
 import type { IListUsersProps } from './list-users.types';
 import ListUsers from './list-users.vue';
 import UsersRowList from './users-row-list.vue';
@@ -148,6 +149,96 @@ describe('ListUsers', (): void => {
 
 		expect(wrapper.findComponent(ListFilterBar).props('search')).toBe('admin');
 		expect(wrapper.findComponent(ListFilterBar).props('activeCount')).toBe(1);
+	});
+
+	it('filters by role through the quick filter, and clears it again', async (): Promise<void> => {
+		const filters = { search: undefined as string | undefined, roles: [] as UsersModuleUserRole[] };
+
+		const wrapper = mountList({ filters });
+
+		const quickFilter = (): { id: string; value?: string | null; options: { value: string }[] } =>
+			(wrapper.findComponent(ListFilterBar).props('quickFilters') as { id: string; value?: string | null; options: { value: string }[] }[])[0]!;
+
+		expect(quickFilter().id).toBe('role');
+		expect(quickFilter().options.map((option) => option.value)).toEqual([
+			UsersModuleUserRole.owner,
+			UsersModuleUserRole.admin,
+			UsersModuleUserRole.user,
+		]);
+		expect(quickFilter().value).toBeNull();
+
+		wrapper.findComponent(ListFilterBar).vm.$emit('quick-filter', 'role', UsersModuleUserRole.admin);
+		await flushPromises();
+
+		expect(filters.roles).toEqual([UsersModuleUserRole.admin]);
+
+		await wrapper.setProps({ filters: { search: undefined, roles: [UsersModuleUserRole.admin] } });
+
+		expect(quickFilter().value).toBe(UsersModuleUserRole.admin);
+
+		wrapper.findComponent(ListFilterBar).vm.$emit('quick-filter', 'role', null);
+		await flushPromises();
+
+		expect(wrapper.props('filters').roles).toEqual([]);
+	});
+
+	it('keeps filtering by several roles through the filters drawer', async (): Promise<void> => {
+		const filters = { search: undefined as string | undefined, roles: [] as UsersModuleUserRole[] };
+
+		const wrapper = mountList({ filters });
+
+		// The role checkboxes live in the bar's filters drawer
+		await wrapper.find('[data-test-id="list-filter-bar-filters"]').trigger('click');
+		await flushPromises();
+
+		const drawer = wrapper.findComponent(ListUsersAdjust);
+
+		expect(drawer.exists()).toBe(true);
+
+		drawer.vm.$emit('update:filters', { search: undefined, roles: [UsersModuleUserRole.admin, UsersModuleUserRole.user] });
+		await flushPromises();
+
+		expect(wrapper.emitted('update:filters')?.at(-1)?.[0]).toEqual({
+			search: undefined,
+			roles: [UsersModuleUserRole.admin, UsersModuleUserRole.user],
+		});
+
+		await wrapper.setProps({ filters: { search: undefined, roles: [UsersModuleUserRole.admin, UsersModuleUserRole.user] } });
+
+		// Two roles read as "Several roles" in the single-value quick filter, not All, and count as an active filter
+		const quickFilter = (
+			wrapper.findComponent(ListFilterBar).props('quickFilters') as { value?: string | null; options: { value: string; label: string }[] }[]
+		)[0]!;
+		const several = quickFilter.options.find((option) => option.value === quickFilter.value);
+
+		expect(quickFilter.value).not.toBeNull();
+		expect(several?.label).toBe('usersModule.fields.role.several');
+		expect(wrapper.findComponent(ListFilterBar).props('activeCount')).toBe(1);
+
+		// Choosing "Several roles" again keeps the roles
+		wrapper.findComponent(ListFilterBar).vm.$emit('quick-filter', 'role', quickFilter.value);
+		await flushPromises();
+
+		expect(wrapper.props('filters').roles).toEqual([UsersModuleUserRole.admin, UsersModuleUserRole.user]);
+	});
+
+	it('clears several roles when All is chosen in the phone drawer', async (): Promise<void> => {
+		mocks.isPhone.value = true;
+
+		const wrapper = mountList({ filters: { search: undefined, roles: [UsersModuleUserRole.admin, UsersModuleUserRole.user] } });
+
+		await wrapper.find('[data-test-id="list-filter-bar-filters"]').trigger('click');
+		await flushPromises();
+
+		// The drawer's role select shows the several-roles state, so picking All is a change it emits
+		const select = wrapper.findComponent<typeof ElSelect>('[data-test-id="list-filter-bar-drawer-quick-filter"]');
+
+		expect(select.props('modelValue')).not.toBe('');
+
+		select.vm.$emit('update:modelValue', '');
+		await flushPromises();
+
+		expect(wrapper.props('filters').roles).toEqual([]);
 	});
 
 	it('deletes the selected rows in bulk', async (): Promise<void> => {

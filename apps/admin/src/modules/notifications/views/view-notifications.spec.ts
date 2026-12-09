@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
 import { NotificationsModuleNotificationKind, NotificationsModuleNotificationSeverity } from '../../../openapi.constants';
-import { RouteNames } from '../notifications.constants';
+import { RouteNames as ConfigRouteNames } from '../../config/config.constants';
+import { NOTIFICATIONS_MODULE_NAME, RouteNames } from '../notifications.constants';
 import type { INotificationsFilter } from '../schemas/list.schemas';
 import type { INotification } from '../store/notifications.store.schemas';
 
@@ -393,6 +394,26 @@ describe('ViewNotifications', () => {
 			expect(mocks.storeGet).toHaveBeenCalledWith({ id: row.id });
 			expect(detail(wrapper).props('notification')).toEqual(row);
 			expect(mocks.markRead).toHaveBeenCalledWith(row.id, true);
+		});
+	});
+
+	describe('notification settings', () => {
+		it('opens the notifications module configuration from the header', async () => {
+			const wrapper = await mountAndClearInitialFetch();
+
+			await wrapper.find('[data-test-id="notifications-settings"]').trigger('click');
+
+			expect(mocks.routerPush).toHaveBeenCalledWith({
+				name: ConfigRouteNames.CONFIG_MODULE_EDIT,
+				params: { module: NOTIFICATIONS_MODULE_NAME },
+			});
+		});
+
+		it('offers the same shortcut in the phone app bar', async () => {
+			const wrapper = await mountAndClearInitialFetch();
+			const actions = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as { label: string; handler: () => void }[];
+
+			expect(actions.map((action) => action.label)).toContain('notificationsModule.buttons.settings.title');
 		});
 	});
 

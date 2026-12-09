@@ -133,6 +133,45 @@ describe('SystemBackups', () => {
 		expect(mocks.fetchBackups).toHaveBeenCalledTimes(2);
 	});
 
+	it('hides the tab count when a refresh fails after a list was read', async () => {
+		mocks.backups.value = [backup('a', 1), backup('b', 2)];
+
+		const wrapper = mountBackups();
+		await flushPromises();
+
+		const vm = wrapper.vm as unknown as { backupsCount: number | null };
+
+		expect(vm.backupsCount).toBe(2);
+
+		mocks.failed.value = true;
+		await flushPromises();
+
+		expect(vm.backupsCount).toBeNull();
+	});
+
+	it('hides the tab count while the list is re-read after a change', async () => {
+		mocks.backups.value = [backup('a', 1), backup('b', 2)];
+
+		const wrapper = mountBackups();
+		await flushPromises();
+
+		const vm = wrapper.vm as unknown as { backupsCount: number | null };
+
+		expect(vm.backupsCount).toBe(2);
+
+		// A create, upload or delete re-reads the list, which keeps the old rows until the response arrives
+		mocks.loading.value = true;
+		await flushPromises();
+
+		expect(vm.backupsCount).toBeNull();
+
+		mocks.backups.value = [backup('a', 1), backup('b', 2), backup('c', 3)];
+		mocks.loading.value = false;
+		await flushPromises();
+
+		expect(vm.backupsCount).toBe(3);
+	});
+
 	it('shows a row per backup on phone, and filters them by the search', async () => {
 		mocks.backups.value = [backup('a', 1, 'before-update'), backup('b', 2, 'weekly')];
 
