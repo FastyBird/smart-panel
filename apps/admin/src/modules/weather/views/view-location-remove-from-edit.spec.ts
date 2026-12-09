@@ -178,4 +178,41 @@ describe('ViewLocation removal with the edit form open', () => {
 		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION);
 		expect(warning).not.toHaveBeenCalled();
 	});
+
+	it('warns and leaves once a removal started elsewhere settles with the location gone', async () => {
+		// The form in the list page's drawer: the list's row menu removes the location, not this page
+		const router = createRouter({
+			history: createMemoryHistory(),
+			routes: [
+				{
+					path: '/weather/locations',
+					name: RouteNames.WEATHER_LOCATIONS,
+					component: { render: () => h(RouterView) },
+					children: [{ path: ':id', name: RouteNames.WEATHER_LOCATION_EDIT, component: ViewLocationEdit, props: true }],
+				},
+			],
+		});
+
+		await router.push('/weather/locations/location-1');
+
+		const wrapper = mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		expect(wrapper.findComponent(ViewLocationEdit).exists()).toBe(true);
+
+		// A removal started outside this page drops the location while its request is on its way
+		removing.value = true;
+		location.value = null;
+		await flushPromises();
+
+		expect(warning).not.toHaveBeenCalled();
+
+		// It fails, and the refresh after it finds the location gone: the removal settles with nothing to put back
+		removing.value = false;
+		await flushPromises();
+
+		expect(warning).toHaveBeenCalledWith('weatherModule.messages.locations.deletedWhileEditing', { duration: 0 });
+		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATIONS);
+	});
 });

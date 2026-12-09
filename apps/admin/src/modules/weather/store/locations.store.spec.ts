@@ -70,6 +70,18 @@ vi.mock('../../../common', async () => {
 	};
 });
 
+const deferred = <T = unknown>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void } => {
+	let resolve: (value: T) => void = () => undefined;
+	let reject: (reason: unknown) => void = () => undefined;
+
+	const promise = new Promise<T>((res, rej) => {
+		resolve = res;
+		reject = rej;
+	});
+
+	return { promise, resolve, reject };
+};
+
 describe('WeatherLocations Store', () => {
 	let store: ReturnType<typeof useWeatherLocations>;
 
@@ -78,7 +90,7 @@ describe('WeatherLocations Store', () => {
 
 		store = useWeatherLocations();
 
-		vi.clearAllMocks();
+		vi.resetAllMocks();
 	});
 
 	describe('state', () => {
@@ -561,15 +573,103 @@ describe('WeatherLocations Store', () => {
 			expect(store.findById(mockLocation.id)).not.toBeNull();
 		});
 
-		it('drops the location when the refresh after a failed delete says it is gone', async () => {
+		it('completes the removal when the refresh after a failed delete says the location is gone', async () => {
 			store.set({ id: mockLocation.id, data: mockLocation });
 
 			(backendClient.DELETE as Mock).mockRejectedValueOnce(new TypeError('Failed to fetch'));
 			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
 
-			await expect(store.remove({ id: mockLocation.id })).rejects.toThrow(WeatherApiException);
+			await expect(store.remove({ id: mockLocation.id })).resolves.toBe(true);
 
 			expect(store.findById(mockLocation.id)).toBeNull();
+		});
+
+		it('refreshes with a fresh request after a failed delete, even when an older list put the location back in the cache', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const list = deferred();
+			const del = deferred();
+
+			// A list read is on its way when the removal starts, and lands while the DELETE is pending
+			(backendClient.GET as Mock).mockReturnValueOnce(list.promise);
+			const staleList = store.fetch();
+
+			(backendClient.DELETE as Mock).mockReturnValueOnce(del.promise);
+			const removal = store.remove({ id: mockLocation.id });
+
+			list.resolve({ data: { data: [mockLocationRes] } });
+			await staleList;
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+
+			// The DELETE fails, and the server says the location is gone: the removal is complete
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+			del.reject(new TypeError('Failed to fetch'));
+
+			await expect(removal).resolves.toBe(true);
+
+			expect(backendClient.GET).toHaveBeenCalledTimes(2);
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
+
+		it('does not let a list sent before a successful delete bring the location back', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const whilePending = deferred();
+			const afterSuccess = deferred();
+			const del = deferred();
+
+			(backendClient.GET as Mock).mockReturnValueOnce(whilePending.promise);
+			const first = store.fetch();
+
+			(backendClient.DELETE as Mock).mockReturnValueOnce(del.promise);
+			const removal = store.remove({ id: mockLocation.id });
+
+			// One list lands while the DELETE is pending
+			whilePending.resolve({ data: { data: [mockLocationRes] } });
+			await first;
+
+			// A detail read sent while it is pending lands after it succeeded
+			(backendClient.GET as Mock).mockReturnValueOnce(afterSuccess.promise);
+			const staleGet = store.get({ id: mockLocation.id });
+
+			del.resolve({ response: { status: 204 } });
+			await expect(removal).resolves.toBe(true);
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+
+			afterSuccess.resolve({ data: { data: mockLocationRes }, response: { status: 200 } });
+			await staleGet;
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
+
+		it('leaves a location that is already being removed out of a bulk removal', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const refresh = deferred();
+
+			(backendClient.DELETE as Mock).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+			(backendClient.GET as Mock).mockReturnValueOnce(refresh.promise);
+
+			const removal = store.remove({ id: mockLocation.id });
+
+			// The failed DELETE put the location back and its refresh is on its way when a bulk removal selects it
+			await vi.waitFor(() => expect(backendClient.GET).toHaveBeenCalledTimes(1));
+
+			expect(store.findById(mockLocation.id)).not.toBeNull();
+
+			await expect(store.bulkRemove({ ids: [mockLocation.id] })).resolves.toEqual({ succeeded: [], failed: [] });
+			expect(backendClient.POST).not.toHaveBeenCalled();
+
+			// The first removal still owns its lock until its refresh settles
+			await expect(store.remove({ id: mockLocation.id })).rejects.toThrow('Location is already being deleted.');
+			expect(store.semaphore.deleting).toEqual([mockLocation.id]);
+
+			refresh.reject(new TypeError('Failed to fetch'));
+			await expect(removal).rejects.toThrow(WeatherApiException);
+
+			expect(store.semaphore.deleting).toEqual([]);
 		});
 
 		it('keeps the removal lock until the refresh after a failed delete settles', async () => {
@@ -686,6 +786,57 @@ describe('WeatherLocations Store', () => {
 			await expect(removal).resolves.toBe(true);
 
 			expect(store.findById(mockLocation.id)).toBeNull();
+		});
+	});
+
+	describe('ordering', () => {
+		it('does not let an older list overwrite an event or restore a location deleted by an event', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+			store.set({ id: mockLocation2.id, data: mockLocation2 });
+
+			const list = deferred();
+
+			(backendClient.GET as Mock).mockReturnValueOnce(list.promise);
+			const pending = store.fetch();
+
+			// While the list is on its way, one location is renamed and the other deleted by another admin
+			store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Renamed' } });
+			store.unset({ id: mockLocation2.id });
+
+			list.resolve({ data: { data: [mockLocationRes, mockLocationRes2] } });
+			await pending;
+
+			expect(store.findById(mockLocation.id)?.name).toBe('Renamed');
+			expect(store.findById(mockLocation2.id)).toBeNull();
+		});
+
+		it('drops a location a newer list no longer has, but keeps drafts', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			await store.add({ id: mockLocation2.id, draft: true, data: { type: mockLocation2.type, name: mockLocation2.name } });
+
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [] } });
+
+			await store.fetch();
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+			expect(store.findById(mockLocation2.id)).not.toBeNull();
+		});
+
+		it('does not let an edit response overwrite an event that landed after the request was sent', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const patch = deferred();
+
+			(backendClient.PATCH as Mock).mockReturnValueOnce(patch.promise);
+			const edit = store.edit({ id: mockLocation.id, data: { type: mockLocation.type, name: 'Mine' } });
+
+			store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Theirs' } });
+
+			patch.resolve({ data: { data: { ...mockLocationRes, name: 'Mine' } } });
+			await edit;
+
+			expect(store.findById(mockLocation.id)?.name).toBe('Theirs');
 		});
 	});
 });

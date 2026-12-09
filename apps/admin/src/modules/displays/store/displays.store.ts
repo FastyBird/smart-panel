@@ -4,7 +4,7 @@ import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { isUndefined, omitBy } from 'lodash';
 
-import { useBackend, useLogger } from '../../../common';
+import { createRecordLocks, createRecordOrder, useBackend, useLogger } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { DISPLAYS_MODULE_PREFIX } from '../displays.constants';
 import { DisplaysApiException, DisplaysException, DisplaysValidationException } from '../displays.exceptions';
@@ -58,11 +58,14 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 	const pendingFetchPromises: Record<string, Promise<IDisplay[]>> = {};
 
-	// Displays a deletion event removed while this client's own DELETE, or the refresh after it failed, was pending
-	const deletedDuringRemove = new Set<IDisplay['id']>();
+	// Orders every write and read of a display: a response is applied only when nothing newer touched the display
+	// since its request started, so a slow read neither undoes a local change or an event nor restores a deletion
+	const order = createRecordOrder<IDisplay['id']>();
 
-	// Displays whose removal is still settling: the DELETE and, when it fails, the refresh after it
-	const trackedRemovals = new Set<IDisplay['id']>();
+	// Held by one removal or update at a time, from its first request until the read after a failure has finished
+	const removeLocks = createRecordLocks<IDisplay['id']>();
+
+	const updateLocks = createRecordLocks<IDisplay['id']>();
 
 	const firstLoadFinished = (): boolean => firstLoad.value;
 
@@ -82,6 +85,14 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 	};
 
 	const set = (payload: IDisplaysSetActionPayload): IDisplay => {
+		const display = store(payload);
+
+		order.write(display.id);
+
+		return display;
+	};
+
+	const store = (payload: IDisplaysSetActionPayload): IDisplay => {
 		if (payload.id && data.value && payload.id in data.value) {
 			const parsed = DisplaySchema.safeParse({ ...data.value[payload.id], ...payload.data });
 
@@ -112,13 +123,55 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			return;
 		}
 
-		if (trackedRemovals.has(payload.id)) {
-			deletedDuringRemove.add(payload.id);
-		}
-
 		delete data.value[payload.id];
+		order.remove(payload.id);
 
 		return;
+	};
+
+	// One GET of a display, never shared with another. Its response is applied only when nothing touched the
+	// display since it was sent. With `dropMissing`, a 404 drops the display under the same rule
+	const read = async (id: IDisplay['id'], options: { dropMissing?: boolean } = {}): Promise<IDisplay> => {
+		semaphore.value.fetching.item.push(id);
+
+		const mark = order.mark();
+
+		try {
+			const {
+				data: responseData,
+				error,
+				response,
+			} = await backend.client.GET(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/{id}`, {
+				params: {
+					path: { id },
+				},
+			});
+
+			if (typeof responseData !== 'undefined') {
+				const display = transformDisplayResponse(responseData.data as IDisplayRes);
+
+				if (order.read(display.id, mark)) {
+					data.value[display.id] = display;
+				}
+
+				return display;
+			}
+
+			if (options.dropMissing && response.status === 404 && order.read(id, mark, true)) {
+				delete data.value[id];
+			}
+
+			const errorReason: string | null = error ? 'Failed to fetch display.' : 'Failed to fetch display.';
+
+			throw new DisplaysApiException(errorReason, response.status);
+		} finally {
+			// Only this read's entry: a fresh recovery read may run beside a deduplicated one
+			const index = semaphore.value.fetching.item.indexOf(id);
+
+			if (index !== -1) {
+				semaphore.value.fetching.item.splice(index, 1);
+			}
+		}
 	};
 
 	const get = async (payload: IDisplaysGetActionPayload): Promise<IDisplay> => {
@@ -132,33 +185,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				throw new DisplaysApiException('Already fetching display.');
 			}
 
-			semaphore.value.fetching.item.push(payload.id);
-
-			try {
-				const {
-					data: responseData,
-					error,
-					response,
-				} = await backend.client.GET(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/{id}`, {
-					params: {
-						path: { id: payload.id },
-					},
-				});
-
-				if (typeof responseData !== 'undefined') {
-					const display = transformDisplayResponse(responseData.data as IDisplayRes);
-
-					data.value[display.id] = display;
-
-					return display;
-				}
-
-				const errorReason: string | null = error ? 'Failed to fetch display.' : 'Failed to fetch display.';
-
-				throw new DisplaysApiException(errorReason, response.status);
-			} finally {
-				semaphore.value.fetching.item = semaphore.value.fetching.item.filter((item) => item !== payload.id);
-			}
+			return read(payload.id);
 		})();
 
 		pendingGetPromises[payload.id] = getPromise;
@@ -182,17 +209,31 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 			semaphore.value.fetching.items = true;
 
+			const mark = order.mark();
+
 			try {
 				const { data: responseData, error, response } = await backend.client.GET(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays`);
 
 				if (typeof responseData !== 'undefined') {
-					data.value = Object.fromEntries(
-						responseData.data.map((display) => {
-							const transformedDisplay = transformDisplayResponse(display as IDisplayRes);
+					const returned = new Set<IDisplay['id']>();
 
-							return [transformedDisplay.id, transformedDisplay];
-						})
-					);
+					for (const item of responseData.data) {
+						const display = transformDisplayResponse(item as IDisplayRes);
+
+						returned.add(display.id);
+
+						if (order.read(display.id, mark)) {
+							data.value[display.id] = display;
+						}
+					}
+
+					// The response is the whole collection, so a display it does not have is gone - unless it is a draft,
+					// which lives only here, or something touched it after the request started
+					for (const [id, known] of Object.entries(data.value)) {
+						if (!returned.has(id) && !known.draft && order.read(id, mark, true)) {
+							delete data.value[id];
+						}
+					}
 
 					firstLoad.value = true;
 
@@ -238,48 +279,58 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			throw new DisplaysValidationException('Failed to add display.');
 		}
 
-		semaphore.value.creating.push(parsedNewDisplay.data.id);
+		const id = parsedNewDisplay.data.id;
 
-		data.value[parsedNewDisplay.data.id] = parsedNewDisplay.data;
+		data.value[id] = parsedNewDisplay.data;
 
 		if (parsedNewDisplay.data.draft) {
-			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== parsedNewDisplay.data.id);
+			order.write(id);
 
 			return parsedNewDisplay.data;
-		} else {
-			try {
-				const {
-					data: responseData,
-					error,
-					response,
-				} = await backend.client.POST(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/register`, {
-					params: {
-						header: {
-							'user-agent': 'FastyBird Smart Panel Admin',
-						},
-					},
-					body: {
-						data: transformDisplayCreateRequest({ ...parsedNewDisplay.data, ...{ id: payload.id } }),
-					},
-				});
+		}
 
-				if (typeof responseData !== 'undefined' && responseData.data.display.id === payload.id) {
-					const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
+		semaphore.value.creating.push(id);
 
+		const mark = order.begin(id);
+
+		try {
+			const {
+				data: responseData,
+				error,
+				response,
+			} = await backend.client.POST(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/register`, {
+				params: {
+					header: {
+						'user-agent': 'FastyBird Smart Panel Admin',
+					},
+				},
+				body: {
+					data: transformDisplayCreateRequest({ ...parsedNewDisplay.data, ...{ id: payload.id } }),
+				},
+			});
+
+			if (typeof responseData !== 'undefined' && responseData.data.display.id === payload.id) {
+				const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
+
+				// An event written after the request was sent is newer than this response
+				if (order.result(display.id, mark)) {
 					data.value[display.id] = display;
-
-					return display;
 				}
 
-				// Record could not be created on api, we have to remove it from database
-				delete data.value[parsedNewDisplay.data.id];
-
-				const errorReason: string | null = error ? 'Failed to create display.' : 'Failed to create display.';
-
-				throw new DisplaysApiException(errorReason, response.status);
-			} finally {
-				semaphore.value.creating = semaphore.value.creating.filter((item) => item !== parsedNewDisplay.data.id);
+				return data.value[display.id] ?? display;
 			}
+
+			// Record could not be created on api, we have to remove it from database
+			if (order.result(id, mark, true)) {
+				delete data.value[id];
+			}
+
+			const errorReason: string | null = error ? 'Failed to create display.' : 'Failed to create display.';
+
+			throw new DisplaysApiException(errorReason, response.status);
+		} finally {
+			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== id);
+			order.settle(id);
 		}
 	};
 
@@ -292,7 +343,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			throw new DisplaysValidationException('Failed to edit display.');
 		}
 
-		if (semaphore.value.updating.includes(payload.id)) {
+		if (updateLocks.held(payload.id)) {
 			throw new DisplaysException('Display is already being updated.');
 		}
 
@@ -311,53 +362,71 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			throw new DisplaysValidationException('Failed to edit display.');
 		}
 
-		semaphore.value.updating.push(payload.id);
-
 		data.value[parsedEditedDisplay.data.id] = parsedEditedDisplay.data;
 
 		if (parsedEditedDisplay.data.draft) {
-			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== parsedEditedDisplay.data.id);
+			order.write(payload.id);
 
 			return parsedEditedDisplay.data;
-		} else {
-			try {
-				const {
-					data: responseData,
-					error,
-					response,
-				} = await backend.client.PATCH(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/{id}`, {
-					params: {
-						path: {
-							id: payload.id,
-						},
-					},
-					body: {
-						data: transformDisplayUpdateRequest(parsedEditedDisplay.data) as Record<string, unknown>,
-					},
-				});
+		}
 
-				if (typeof responseData !== 'undefined') {
-					const display = transformDisplayResponse(responseData.data as IDisplayRes);
+		const token = updateLocks.acquire(payload.id) as symbol;
 
+		semaphore.value.updating.push(payload.id);
+
+		const mark = order.begin(payload.id);
+
+		let settled = false;
+
+		try {
+			const {
+				data: responseData,
+				error,
+				response,
+			} = await backend.client.PATCH(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/{id}`, {
+				params: {
+					path: {
+						id: payload.id,
+					},
+				},
+				body: {
+					data: transformDisplayUpdateRequest(parsedEditedDisplay.data) as Record<string, unknown>,
+				},
+			});
+
+			if (typeof responseData !== 'undefined') {
+				const display = transformDisplayResponse(responseData.data as IDisplayRes);
+
+				// An event written after the request was sent is newer than this response
+				if (order.result(display.id, mark)) {
 					data.value[display.id] = display;
-
-					return display;
 				}
 
-				// Updating the record on api failed, we need to refresh the record
-				await get({ id: payload.id });
-
-				const errorReason: string | null = error ? 'Failed to update display.' : 'Failed to update display.';
-
-				throw new DisplaysApiException(errorReason, response.status);
-			} finally {
-				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
+				return data.value[display.id] ?? display;
 			}
+
+			// Updating the record on api failed: settle first, so the fresh read of the server version is newer than
+			// the rejected change and undoes it, while a write made during that read still wins over it
+			order.settle(payload.id);
+			settled = true;
+
+			await read(payload.id);
+
+			const errorReason: string | null = error ? 'Failed to update display.' : 'Failed to update display.';
+
+			throw new DisplaysApiException(errorReason, response.status);
+		} finally {
+			if (!settled) {
+				order.settle(payload.id);
+			}
+
+			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
+			updateLocks.release(payload.id, token);
 		}
 	};
 
 	const save = async (payload: IDisplaysSaveActionPayload): Promise<IDisplay> => {
-		if (semaphore.value.updating.includes(payload.id)) {
+		if (updateLocks.held(payload.id)) {
 			throw new DisplaysException('Display is already being saved.');
 		}
 
@@ -373,7 +442,11 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			throw new DisplaysValidationException('Failed to save display.');
 		}
 
+		const token = updateLocks.acquire(payload.id) as symbol;
+
 		semaphore.value.updating.push(payload.id);
+
+		const mark = order.begin(payload.id);
 
 		try {
 			const {
@@ -394,21 +467,26 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			if (typeof responseData !== 'undefined' && responseData.data.display.id === payload.id) {
 				const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
 
-				data.value[display.id] = display;
+				// An event written after the request was sent is newer than this response
+				if (order.result(display.id, mark)) {
+					data.value[display.id] = display;
+				}
 
-				return display;
+				return data.value[display.id] ?? display;
 			}
 
 			const errorReason: string | null = error ? 'Failed to create display.' : 'Failed to create display.';
 
 			throw new DisplaysApiException(errorReason, response.status);
 		} finally {
+			order.settle(payload.id);
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
+			updateLocks.release(payload.id, token);
 		}
 	};
 
 	const remove = async (payload: IDisplaysRemoveActionPayload): Promise<boolean> => {
-		if (semaphore.value.deleting.includes(payload.id)) {
+		if (removeLocks.held(payload.id)) {
 			throw new DisplaysException('Display is already being removed.');
 		}
 
@@ -416,80 +494,89 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			return true;
 		}
 
-		semaphore.value.deleting.push(payload.id);
-		deletedDuringRemove.delete(payload.id);
-
 		const recordToRemove = data.value[payload.id];
+
+		if (recordToRemove?.draft) {
+			unset({ id: payload.id });
+
+			return true;
+		}
+
+		// Held through the read after a failure too, so a second removal of this ID cannot start meanwhile
+		const token = removeLocks.acquire(payload.id) as symbol;
+
+		semaphore.value.deleting.push(payload.id);
 
 		delete data.value[payload.id];
 
-		if (recordToRemove?.draft) {
-			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
-		} else {
-			trackedRemovals.add(payload.id);
+		// While the request is on its way no read may put the display back
+		const mark = order.begin(payload.id);
+
+		let settled = false;
+
+		try {
+			let failure: DisplaysApiException;
 
 			try {
-				let failure: DisplaysApiException;
-
-				try {
-					const { response } = await backend.client.DELETE(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/{id}`, {
-						params: {
-							path: {
-								id: payload.id,
-							},
+				const { response } = await backend.client.DELETE(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/{id}`, {
+					params: {
+						path: {
+							id: payload.id,
 						},
-					});
+					},
+				});
 
-					if (response.status === 204) {
-						return true;
-					}
-
-					failure = new DisplaysApiException('Remove display failed.', response.status);
-				} catch (e) {
-					// The request never got a response (network error): the display may well still exist
-					failure = new DisplaysApiException('Remove display failed.', null, e as Error);
-				}
-
-				// A deletion event arrived while the request was pending: the display is gone whatever the request
-				// said, so the snapshot taken before it must not come back
-				if (deletedDuringRemove.delete(payload.id)) {
-					// An older read that landed after the event may have put it back
+				if (response.status === 204) {
+					// Recorded as a deletion: no read sent before this point can bring the display back
 					delete data.value[payload.id];
+					order.remove(payload.id);
 
 					return true;
 				}
 
-				// Deleting failed: put the record back (unless an event already did), then refresh it. Only a 404 says
-				// the display is really gone; any other refresh failure keeps the restored record
-				if (recordToRemove && !(payload.id in data.value)) {
-					data.value[payload.id] = recordToRemove;
-				}
-
-				try {
-					await get({ id: payload.id });
-				} catch (e) {
-					if (e instanceof DisplaysApiException && e.code === 404) {
-						delete data.value[payload.id];
-					}
-				}
-
-				// A deletion event arrived while the refresh was pending: whatever the refresh read or restored is stale
-				if (deletedDuringRemove.has(payload.id)) {
-					delete data.value[payload.id];
-
-					return true;
-				}
-
-				throw failure;
-			} finally {
-				trackedRemovals.delete(payload.id);
-				deletedDuringRemove.delete(payload.id);
-				// Held through the recovery read too, so a second removal of this ID cannot start and share this one's tracking
-				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
+				failure = new DisplaysApiException('Remove display failed.', response.status);
+			} catch (e) {
+				// The request never got a response (network error): the display may well still exist
+				failure = new DisplaysApiException('Remove display failed.', null, e as Error);
 			}
-		}
 
-		return true;
+			// A deletion event arrived while the request was pending: the display is gone whatever the request said
+			if (order.removedSince(payload.id, mark)) {
+				delete data.value[payload.id];
+
+				return true;
+			}
+
+			// Deleting failed: put the record back, unless an event wrote a newer one meanwhile
+			if (recordToRemove && order.result(payload.id, mark)) {
+				data.value[payload.id] = recordToRemove;
+			}
+
+			// Then read it back with a fresh request, settled first so the read is newer than the removal. A 404
+			// says the display is gone, which completes the removal; any other failure keeps the restored record
+			order.settle(payload.id);
+			settled = true;
+
+			try {
+				await read(payload.id, { dropMissing: true });
+			} catch {
+				// Handled below from what the store holds
+			}
+
+			// Gone: the read found it missing, or a deletion event arrived while the read was pending
+			if (!(payload.id in data.value) && order.removedSince(payload.id, mark)) {
+				return true;
+			}
+
+			throw failure;
+		} finally {
+			if (!settled) {
+				order.settle(payload.id);
+			}
+
+			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
+			removeLocks.release(payload.id, token);
+		}
 	};
 
 	/**
@@ -510,7 +597,8 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		for (const id of payload.ids) {
 			const record = data.value[id];
 
-			if (record === undefined) {
+			// A display already being removed is left to that removal, which owns its lock
+			if (record === undefined || removeLocks.held(id)) {
 				continue;
 			}
 
@@ -525,7 +613,13 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			return { succeeded: drafts, failed: [] };
 		}
 
+		const tokens = new Map(persisted.map((id) => [id, removeLocks.acquire(id) as symbol]));
+
 		semaphore.value.deleting.push(...persisted);
+
+		for (const id of persisted) {
+			order.begin(id);
+		}
 
 		try {
 			const { data: responseData, error } = await backend.client.POST(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/bulk-remove`, {
@@ -546,6 +640,11 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		} catch (e) {
 			throw new DisplaysApiException('Failed to remove displays.', null, e as Error);
 		} finally {
+			for (const [id, token] of tokens) {
+				order.settle(id);
+				removeLocks.release(id, token);
+			}
+
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => !persisted.includes(item));
 		}
 	};

@@ -21,6 +21,30 @@ vi.mock('../../../common', async (importOriginal) => ({
 
 const ID = '00000000-0000-4000-8000-00000000d001';
 
+const deferred = <T = unknown>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void } => {
+	let resolve: (value: T) => void = () => undefined;
+	let reject: (reason: unknown) => void = () => undefined;
+
+	const promise = new Promise<T>((res, rej) => {
+		resolve = res;
+		reject = rej;
+	});
+
+	return { promise, resolve, reject };
+};
+
+const displayData = (name: string): Record<string, unknown> => ({
+	id: ID,
+	mac_address: 'aa:bb:cc:dd:ee:ff',
+	name,
+	version: '1.0.0',
+	created_at: '2026-12-01T10:00:00Z',
+});
+
+const displayResponse = (name: string): unknown => ({ data: { data: displayData(name) }, error: undefined, response: { status: 200 } });
+
+const listResponse = (name: string): unknown => ({ data: { data: [displayData(name)] }, error: undefined, response: { status: 200 } });
+
 // Loads the display the way the detail page does
 const seed = async (store: ReturnType<typeof useDisplays>): Promise<void> => {
 	mockBackendClient.GET.mockResolvedValueOnce({
@@ -35,7 +59,7 @@ const seed = async (store: ReturnType<typeof useDisplays>): Promise<void> => {
 describe('Displays store remove', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia());
-		vi.clearAllMocks();
+		vi.resetAllMocks();
 	});
 
 	it('puts the display back when the delete request gets no response and the refresh fails too', async () => {
@@ -64,7 +88,7 @@ describe('Displays store remove', () => {
 		expect(store.findById(ID)).not.toBeNull();
 	});
 
-	it('drops the display when the refresh after a failed delete says it is gone', async () => {
+	it('completes the removal when the refresh after a failed delete says the display is gone', async () => {
 		const store = useDisplays();
 
 		await seed(store);
@@ -72,7 +96,34 @@ describe('Displays store remove', () => {
 		mockBackendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
 		mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
 
-		await expect(store.remove({ id: ID })).rejects.toBeInstanceOf(DisplaysApiException);
+		await expect(store.remove({ id: ID })).resolves.toBe(true);
+
+		expect(store.findById(ID)).toBeNull();
+	});
+
+	it('sends a fresh refresh after a failed delete instead of reusing an older pending read', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const older = deferred();
+
+		// The detail page's read is still on its way when the removal starts
+		mockBackendClient.GET.mockReturnValueOnce(older.promise);
+		const staleRead = store.get({ id: ID });
+
+		mockBackendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+
+		const removal = store.remove({ id: ID });
+
+		// The recovery read is its own request and its 404 completes the removal
+		await expect(removal).resolves.toBe(true);
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+
+		// The older read lands afterwards and does not bring the display back
+		older.resolve(displayResponse('Kitchen'));
+		await staleRead;
 
 		expect(store.findById(ID)).toBeNull();
 	});
@@ -208,5 +259,164 @@ describe('Displays store remove', () => {
 		await expect(removal).resolves.toBe(true);
 
 		expect(store.findById(ID)).toBeNull();
+	});
+
+	it.each([
+		['a detail read', 'get'],
+		['a list read', 'fetch'],
+	])('does not let %s sent before a successful delete bring the display back', async (_, kind) => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const whilePending = deferred();
+		const del = deferred();
+
+		const read = (): Promise<unknown> => (kind === 'get' ? store.get({ id: ID }) : store.fetch());
+
+		// One read lands while the DELETE is pending, the other once it has succeeded
+		mockBackendClient.GET.mockReturnValueOnce(whilePending.promise);
+		const first = read();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+		const removal = store.remove({ id: ID });
+
+		whilePending.resolve(kind === 'get' ? displayResponse('Kitchen') : listResponse('Kitchen'));
+		await first;
+
+		expect(store.findById(ID)).toBeNull();
+
+		del.resolve({ response: { status: 204 } });
+		await expect(removal).resolves.toBe(true);
+
+		expect(store.findById(ID)).toBeNull();
+	});
+
+	it('does not let a read sent before a successful delete restore the display when it lands afterwards', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const older = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(older.promise);
+		const staleList = store.fetch();
+
+		mockBackendClient.DELETE.mockResolvedValueOnce({ response: { status: 204 } });
+
+		await expect(store.remove({ id: ID })).resolves.toBe(true);
+
+		older.resolve(listResponse('Kitchen'));
+		await staleList;
+
+		expect(store.findById(ID)).toBeNull();
+	});
+
+	it('leaves a display that is already being removed out of a bulk removal', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const del = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+		const removal = store.remove({ id: ID });
+
+		// The failed DELETE put the record back and its refresh is on its way when a bulk removal selects it
+		const refresh = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(refresh.promise);
+		del.reject(new TypeError('Failed to fetch'));
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+		expect(store.findById(ID)).not.toBeNull();
+
+		await expect(store.bulkRemove({ ids: [ID] })).resolves.toEqual({ succeeded: [], failed: [] });
+		expect(mockBackendClient.POST).not.toHaveBeenCalled();
+
+		// The first removal still owns its lock until its refresh settles
+		await expect(store.remove({ id: ID })).rejects.toThrow('Display is already being removed.');
+		expect(store.semaphore.deleting).toEqual([ID]);
+
+		refresh.reject(new TypeError('Failed to fetch'));
+		await expect(removal).rejects.toBeInstanceOf(DisplaysApiException);
+
+		expect(store.semaphore.deleting).toEqual([]);
+	});
+});
+
+describe('Displays store ordering', () => {
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		vi.resetAllMocks();
+	});
+
+	it('does not let an older list overwrite an event or restore a display deleted by an event', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const OTHER = '00000000-0000-4000-8000-00000000d002';
+
+		store.onEvent({ id: OTHER, data: { id: OTHER, mac_address: '11:22:33:44:55:66', name: 'Hall', version: '1.0.0', created_at: '2026-12-01T10:00:00Z' } });
+
+		const older = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(older.promise);
+		const list = store.fetch();
+
+		// While the list is on its way, one display is renamed and the other deleted by another admin
+		store.onEvent({ id: ID, data: { id: ID, mac_address: 'aa:bb:cc:dd:ee:ff', name: 'Renamed', version: '1.0.0', created_at: '2026-12-01T10:00:00Z' } });
+		store.unset({ id: OTHER });
+
+		older.resolve({
+			data: {
+				data: [
+					{ id: ID, mac_address: 'aa:bb:cc:dd:ee:ff', name: 'Kitchen', version: '1.0.0', created_at: '2026-12-01T10:00:00Z' },
+					{ id: OTHER, mac_address: '11:22:33:44:55:66', name: 'Hall', version: '1.0.0', created_at: '2026-12-01T10:00:00Z' },
+				],
+			},
+			error: undefined,
+			response: { status: 200 },
+		});
+		await list;
+
+		expect(store.findById(ID)?.name).toBe('Renamed');
+		expect(store.findById(OTHER)).toBeNull();
+	});
+
+	it('drops a display a newer list no longer has, but keeps drafts', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const DRAFT = '00000000-0000-4000-8000-00000000d003';
+
+		await store.add({ id: DRAFT, draft: true, data: { macAddress: '11:22:33:44:55:77', name: 'Draft', version: '1.0.0' } } as never);
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [] }, error: undefined, response: { status: 200 } });
+
+		await store.fetch();
+
+		expect(store.findById(ID)).toBeNull();
+		expect(store.findById(DRAFT)).not.toBeNull();
+	});
+
+	it('does not let an edit response overwrite an event that landed after the request was sent', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = store.edit({ id: ID, data: { name: 'Mine' } } as never);
+
+		store.onEvent({ id: ID, data: { id: ID, mac_address: 'aa:bb:cc:dd:ee:ff', name: 'Theirs', version: '1.0.0', created_at: '2026-12-01T10:00:00Z' } });
+
+		patch.resolve(displayResponse('Mine'));
+		await edit;
+
+		expect(store.findById(ID)?.name).toBe('Theirs');
 	});
 });

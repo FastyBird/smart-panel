@@ -229,9 +229,11 @@ watch(
 	}
 );
 
+// Also follows the removal state: a display that went missing while a removal was pending is checked again once
+// that removal settles, so one confirmed gone by the refresh after a failed removal still warns and leaves
 watch(
-	(): IDisplay | null => display.value,
-	(val: IDisplay | null): void => {
+	(): [IDisplay | null, boolean] => [display.value, isRemoving.value],
+	([val]: [IDisplay | null, boolean]): void => {
 		if (val !== null) {
 			wasDisplayLoaded.value = true;
 			meta.title = t('displaysModule.meta.displays.edit.title', { display: display.value?.name || display.value?.macAddress });

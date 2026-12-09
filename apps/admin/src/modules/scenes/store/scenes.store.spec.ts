@@ -706,7 +706,7 @@ describe('Scenes store', () => {
 
 		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
 
-		// The action is not cached during the read, yet the second removal must not report it gone without a DELETE
+		// The second removal must not start, nor report the action gone without a DELETE, while the read is pending
 		await expect(actionsStore.remove({ id: KEPT_ACTION_ID, sceneId: SCENE_ID })).rejects.toThrow('Action is already being removed.');
 		expect(mockBackendClient.DELETE).toHaveBeenCalledTimes(1);
 
@@ -716,4 +716,154 @@ describe('Scenes store', () => {
 
 		expect(actionsStore.findById(KEPT_ACTION_ID)).not.toBeNull();
 	});
+
+	it('reads an action back with a fresh request after its update fails, not an older read still on its way', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		// A single action read is on its way when the edit starts
+		const older = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(older.promise);
+		const olderRead = actionsStore.get({ id: KEPT_ACTION_ID, sceneId: SCENE_ID });
+
+		mockBackendClient.PATCH.mockResolvedValueOnce({ data: undefined, error: { message: 'Rejected' }, response: { status: 422 } });
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 0) }, response: { status: 200 } });
+
+		await expect(actionsStore.edit({ id: KEPT_ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', enabled: false } })).rejects.toThrow(
+			'Rejected'
+		);
+
+		// Its own request restored the server version, and the older read changes nothing when it lands
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+		expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(true);
+
+		older.resolve({ data: { data: { ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), enabled: false } }, response: { status: 200 } });
+		await olderRead;
+
+		expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(true);
+	});
+
+	it('completes an action removal when the read after a failed delete finds it gone', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		mockBackendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+
+		await expect(actionsStore.remove({ id: KEPT_ACTION_ID, sceneId: SCENE_ID })).resolves.toBe(true);
+
+		expect(actionsStore.findById(KEPT_ACTION_ID)).toBeNull();
+	});
+
+	it.each([
+		['deleted by an event', 'delete'],
+		['edited locally', 'edit'],
+		['updated by an event', 'event'],
+	])('does not let a single scene read sent before the scene was %s overwrite it', async (_, change) => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const detail = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(detail.promise);
+		const read = scenesStore.get({ id: SCENE_ID });
+
+		if (change === 'delete') {
+			scenesStore.unset({ id: SCENE_ID });
+		} else if (change === 'edit') {
+			mockBackendClient.PATCH.mockResolvedValueOnce({ data: { data: { ...sceneRes(SCENE_ID, []), name: 'Evening' } } });
+			await scenesStore.edit({ id: SCENE_ID, data: { name: 'Evening' } } as never);
+		} else {
+			scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Evening' } });
+		}
+
+		detail.resolve({ data: { data: sceneRes(SCENE_ID, []) } });
+		await read;
+
+		if (change === 'delete') {
+			expect(scenesStore.findById(SCENE_ID)).toBeNull();
+		} else {
+			expect(scenesStore.findById(SCENE_ID)?.name).toBe('Evening');
+		}
+	});
+
+	it('does not let a single scene read overwrite a newer list entry', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const detail = deferred();
+		const list = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(detail.promise);
+		const read = scenesStore.get({ id: SCENE_ID });
+
+		mockBackendClient.GET.mockReturnValueOnce(list.promise);
+		const refetch = scenesStore.fetch();
+
+		list.resolve({ data: { data: [{ ...sceneRes(SCENE_ID, []), name: 'Evening' }] } });
+		await refetch;
+
+		detail.resolve({ data: { data: sceneRes(SCENE_ID, []) } });
+		await read;
+
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Evening');
+	});
+
+	it('does not let a scenes list sent before an edit or a deletion overwrite or restore the scene', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, []), sceneRes(GONE_SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const list = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(list.promise);
+		const refetch = scenesStore.fetch();
+
+		// While the list is on its way, one scene is renamed and the other deleted by another admin
+		scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Evening' } });
+		scenesStore.unset({ id: GONE_SCENE_ID });
+
+		list.resolve({ data: { data: [sceneRes(SCENE_ID, []), sceneRes(GONE_SCENE_ID, [actionRes(GONE_SCENE_ACTION_ID, GONE_SCENE_ID)])] } });
+		const scenes = await refetch;
+
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Evening');
+		expect(scenesStore.findById(GONE_SCENE_ID)).toBeNull();
+		expect(actionsStore.findForScene(GONE_SCENE_ID)).toHaveLength(0);
+		expect(scenes.map((scene) => scene.id)).toEqual([SCENE_ID]);
+	});
+
+	it('leaves a scene that is already being removed out of a bulk removal', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const del = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+		const removal = scenesStore.remove({ id: SCENE_ID });
+
+		await expect(scenesStore.bulkRemove({ ids: [SCENE_ID] })).resolves.toEqual({ succeeded: [], failed: [] });
+		expect(mockBackendClient.POST).not.toHaveBeenCalled();
+
+		await expect(scenesStore.remove({ id: SCENE_ID })).rejects.toThrow('Scene is already being removed.');
+
+		del.resolve({ error: undefined, response: { status: 204 } });
+		await removal;
+
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+		expect(scenesStore.semaphore.deleting).toEqual([]);
+	});
 });
+

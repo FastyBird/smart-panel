@@ -275,9 +275,11 @@ watch(
 	}
 );
 
+// Also follows the removal state: a location that went missing while a removal was pending is checked again once
+// that removal settles, so one confirmed gone by the refresh after a failed removal still warns and leaves
 watch(
-	(): IWeatherLocation | null => location.value,
-	(val: IWeatherLocation | null): void => {
+	(): [IWeatherLocation | null, boolean] => [location.value, isRemoving.value],
+	([val]: [IWeatherLocation | null, boolean]): void => {
 		if (val !== null) {
 			wasLocationLoaded.value = true;
 		} else if (isRemoving.value) {

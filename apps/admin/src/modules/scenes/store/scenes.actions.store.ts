@@ -4,7 +4,7 @@ import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { isUndefined, omitBy } from 'lodash';
 
-import { useBackend, useLogger } from '../../../common';
+import { createRecordLocks, createRecordOrder, useBackend, useLogger } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { SCENES_MODULE_PREFIX } from '../scenes.constants';
 import { ScenesApiException, ScenesException, ScenesValidationException } from '../scenes.exceptions';
@@ -75,56 +75,24 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 		const findById = (id: ISceneAction['id']): ISceneAction | null => data.value[id] ?? null;
 
-		// Every write to an action (set, removed, created, edited, an event) takes the next number. A response
-		// that holds a scene's whole action list leaves alone the actions that changed after its request started:
-		// they are newer than it, so it neither drops a just-created action nor brings back a just-removed one
-		let changeSeq = 0;
+		// Orders every write and read of an action (see createRecordOrder): a response is applied to an action only
+		// when nothing newer touched it since its request started. A response that holds a scene's whole action list
+		// therefore neither drops a just-created action nor brings back a just-removed one
+		const order = createRecordOrder<string>();
 
-		const changedAt = new Map<ISceneAction['id'], number>();
+		// A scene's whole action list is ordered as a record of its own, so an older list or single read leaves alone
+		// an action a newer list no longer had, even one that was never cached
+		const sceneKey = (sceneId: IScene['id']): string => `scene:${sceneId}`;
 
-		const markChanged = (id: ISceneAction['id']): void => {
-			changedAt.set(id, ++changeSeq);
-		};
+		const changeMark = (): number => order.mark();
 
-		// Taken when a read starts. It takes a number of its own, so a write made after it is newer than the read
-		const changeMark = (): number => ++changeSeq;
+		const changedSince = (id: ISceneAction['id'], mark: number): boolean => order.newer(id, mark);
 
-		// A write still on its way to the backend is newer than any response: a pending delete must not come back
-		// and a pending create must not be dropped. Each write is marked again once it settles, so a response to a
-		// request started before that leaves the action alone as well
-		const hasPendingWrite = (id: ISceneAction['id']): boolean =>
-			semaphore.value.creating.includes(id) || semaphore.value.updating.includes(id) || semaphore.value.deleting.includes(id);
+		// An edit or removal keeps its lock until it has read the server version back after a failure, so a second
+		// edit or removal of the action is refused until then. Each lock is owned by the operation that took it
+		const editLocks = createRecordLocks<ISceneAction['id']>();
 
-		const changedSince = (id: ISceneAction['id'], mark: number): boolean => hasPendingWrite(id) || (changedAt.get(id) ?? 0) > mark;
-
-		// An edit or removal keeps its lock until it has read the server version back after a failure, while its
-		// pending-write marker is settled before that read. A second edit or removal of the action waits for the
-		// lock, so the first one's cleanup never clears a marker it does not own
-		const editLocks = new Set<ISceneAction['id']>();
-
-		const removeLocks = new Set<ISceneAction['id']>();
-
-		// Ends a pending update or delete and marks the action written. A write that failed settles before it reads
-		// the server version back, so that read starts after it and is applied, while a write made during the read
-		// still wins over it. Settling again in the finally block is then a no-op
-		const settleWrite = (kind: 'updating' | 'deleting', id: ISceneAction['id']): void => {
-			if (!semaphore.value[kind].includes(id)) {
-				return;
-			}
-
-			semaphore.value[kind] = semaphore.value[kind].filter((item) => item !== id);
-			markChanged(id);
-		};
-
-		// Reads are ordered apart from writes: a snapshot is not a local write, so it never blocks another snapshot.
-		// Holds the start mark of the newest snapshot applied to each scene
-		const sceneSnapshotAt = new Map<IScene['id'], number>();
-
-		// The start mark of the newest single-action read applied to each action: a scene snapshot started before it
-		// leaves that action as the read had it, and a read started before a newer snapshot is not applied
-		const actionReadAt = new Map<ISceneAction['id'], number>();
-
-		const readSince = (id: ISceneAction['id'], mark: number): boolean => (actionReadAt.get(id) ?? 0) > mark;
+		const removeLocks = createRecordLocks<ISceneAction['id']>();
 
 		// Applies several scene snapshots taken by one read in a single pass: the cached actions are grouped by scene
 		// once, so a scenes list does not walk the whole cache for each of its scenes
@@ -133,7 +101,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			mark: number
 		): void => {
 			// A snapshot started earlier than the one already applied holds nothing newer than it
-			const applicable = snapshots.filter((snapshot) => (sceneSnapshotAt.get(snapshot.sceneId) ?? 0) <= mark);
+			const applicable = snapshots.filter((snapshot) => order.read(sceneKey(snapshot.sceneId), mark));
 
 			if (applicable.length === 0) {
 				return;
@@ -148,21 +116,19 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			}
 
 			for (const { sceneId, actions, unreadableIds = [] } of applicable) {
-				sceneSnapshotAt.set(sceneId, mark);
-
 				const returned = new Set<ISceneAction['id']>([...actions.map((action) => action.id), ...unreadableIds]);
 
 				// The response is the scene's whole action list: drop its cached actions that are gone, except those
-				// written while it was on its way
+				// touched after it started. A draft lives only here: the backend never returns it, so it stays until
+				// it is saved or discarded
 				for (const id of cachedByScene.get(sceneId) ?? []) {
-					// A draft lives only here: the backend never returns it, so it stays until it is saved or discarded
-					if (!next[id]?.draft && !returned.has(id) && !changedSince(id, mark) && !readSince(id, mark)) {
+					if (!next[id]?.draft && !returned.has(id) && order.read(id, mark, true)) {
 						delete next[id];
 					}
 				}
 
 				for (const action of actions) {
-					if (!changedSince(action.id, mark) && !readSince(action.id, mark)) {
+					if (order.read(action.id, mark)) {
 						next[action.id] = action;
 					}
 				}
@@ -196,7 +162,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					throw new ScenesValidationException('Failed to insert scene action.');
 				}
 
-				markChanged(parsed.data.id);
+				order.write(parsed.data.id);
 				return (data.value[parsed.data.id] = parsed.data);
 			}
 
@@ -210,7 +176,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 			data.value = data.value ?? {};
 
-			markChanged(parsed.data.id);
+			order.write(parsed.data.id);
 			return (data.value[parsed.data.id] = parsed.data);
 		};
 
@@ -225,19 +191,69 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				for (const item of items) {
 					if (item.id in (data.value ?? {})) {
 						delete (data.value ?? {})[item.id];
-						markChanged(item.id);
+						order.remove(item.id);
 					}
 				}
 
 				return;
 			} else if (payload.id !== undefined) {
 				delete data.value[payload.id];
-				markChanged(payload.id);
+				order.remove(payload.id);
 
 				return;
 			}
 
 			throw new ScenesException('You have to provide at least scene or action id');
+		};
+
+		// One GET of an action, never shared with another. It is applied only when nothing newer touched the action
+		// since it was sent, neither a write nor a snapshot of its scene, and it never blocks a newer snapshot. With
+		// `dropMissing`, a 404 drops the action under the same rule
+		const read = async (payload: IScenesActionsGetActionPayload, options: { dropMissing?: boolean } = {}): Promise<ISceneAction> => {
+			semaphore.value.fetching.item.push(payload.id);
+
+			const mark = order.mark();
+
+			try {
+				const {
+					data: responseData,
+					error,
+					response,
+				} = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions/{id}`, {
+					params: {
+						path: { sceneId: payload.sceneId, id: payload.id },
+					},
+				});
+
+				if (typeof responseData !== 'undefined') {
+					const transformed = transformSceneActionResponse(responseData.data);
+
+					if (!order.newer(sceneKey(transformed.scene), mark) && order.read(transformed.id, mark)) {
+						data.value[transformed.id] = transformed;
+					}
+
+					return transformed;
+				}
+
+				if (options.dropMissing && response.status === 404 && order.read(payload.id, mark, true)) {
+					delete data.value[payload.id];
+				}
+
+				let errorReason: string | null = 'Failed to fetch scene action.';
+
+				if (error) {
+					if (typeof error === "object" && error !== null && "message" in error) { errorReason = String(error.message); }
+				}
+
+				throw new ScenesApiException(errorReason, response.status);
+			} finally {
+				// Only this read's entry: a fresh recovery read may run beside a deduplicated one
+				const index = semaphore.value.fetching.item.indexOf(payload.id);
+
+				if (index !== -1) {
+					semaphore.value.fetching.item.splice(index, 1);
+				}
+			}
 		};
 
 		const get = async (payload: IScenesActionsGetActionPayload): Promise<ISceneAction> => {
@@ -251,46 +267,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					throw new ScenesApiException('Already fetching scene action.');
 				}
 
-				semaphore.value.fetching.item.push(payload.id);
-
-				const mark = changeMark();
-
-				try {
-					const {
-						data: responseData,
-						error,
-						response,
-					} = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions/{id}`, {
-						params: {
-							path: { sceneId: payload.sceneId, id: payload.id },
-						},
-					});
-
-					if (typeof responseData !== 'undefined') {
-						const transformed = transformSceneActionResponse(responseData.data);
-
-						// A read, not a local write: it is applied only when nothing newer touched the action since it
-						// started, neither a write nor a snapshot of its scene, and it never blocks a newer snapshot
-						const newerSnapshot = (sceneSnapshotAt.get(transformed.scene) ?? 0) > mark;
-
-						if (!changedSince(transformed.id, mark) && !readSince(transformed.id, mark) && !newerSnapshot) {
-							data.value[transformed.id] = transformed;
-							actionReadAt.set(transformed.id, mark);
-						}
-
-						return transformed;
-					}
-
-					let errorReason: string | null = 'Failed to fetch scene action.';
-
-					if (error) {
-						if (typeof error === "object" && error !== null && "message" in error) { errorReason = String(error.message); }
-					}
-
-					throw new ScenesApiException(errorReason, response.status);
-				} finally {
-					semaphore.value.fetching.item = semaphore.value.fetching.item.filter((item) => item !== payload.id);
-				}
+				return read(payload);
 			})();
 
 			pendingGetPromises[payload.id] = getPromise;
@@ -388,65 +365,72 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				throw new ScenesValidationException('Failed to add scene action.');
 			}
 
-			semaphore.value.creating.push(parsedNewItem.data.id);
+			const id = parsedNewItem.data.id;
 
-			data.value[parsedNewItem.data.id] = parsedNewItem.data;
-			markChanged(parsedNewItem.data.id);
+			data.value[id] = parsedNewItem.data;
 
 			if (parsedNewItem.data.draft) {
-				semaphore.value.creating = semaphore.value.creating.filter((item) => item !== parsedNewItem.data.id);
+				order.write(id);
 
 				return parsedNewItem.data;
-			} else {
-				try {
-					const {
-						data: responseData,
-						error,
-						response,
-					} = await backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions`, {
-						params: {
-							path: { sceneId: payload.sceneId },
-						},
-						body: {
-							data: transformSceneActionCreateRequest(parsedNewItem.data),
-						},
-					});
+			}
 
-					if (typeof responseData !== 'undefined') {
-						const transformed = transformSceneActionResponse(responseData.data);
+			semaphore.value.creating.push(id);
 
-						// Remove the temporary client-side entry if the server returned a different ID
-						if (transformed.id !== parsedNewItem.data.id) {
-							delete data.value[parsedNewItem.data.id];
-							markChanged(parsedNewItem.data.id);
-						}
+			// While the request is on its way no read may drop the new action
+			const mark = order.begin(id);
 
+			try {
+				const {
+					data: responseData,
+					error,
+					response,
+				} = await backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions`, {
+					params: {
+						path: { sceneId: payload.sceneId },
+					},
+					body: {
+						data: transformSceneActionCreateRequest(parsedNewItem.data),
+					},
+				});
+
+				if (typeof responseData !== 'undefined') {
+					const transformed = transformSceneActionResponse(responseData.data);
+
+					// Remove the temporary client-side entry if the server returned a different ID
+					if (transformed.id !== id) {
+						delete data.value[id];
+						order.remove(id);
+					}
+
+					// An event written after the request was sent is newer than this response
+					if (order.result(transformed.id, mark)) {
 						data.value[transformed.id] = transformed;
-						markChanged(transformed.id);
-
-						return transformed;
 					}
 
-					// Record could not be created on api, we have to remove it from a database
-					delete data.value[parsedNewItem.data.id];
-					markChanged(parsedNewItem.data.id);
-
-					let errorReason: string | null = 'Failed to create scene action.';
-
-					if (error) {
-						if (typeof error === "object" && error !== null && "message" in error) { errorReason = String(error.message); }
-					}
-
-					throw new ScenesApiException(errorReason, response.status);
-				} finally {
-					semaphore.value.creating = semaphore.value.creating.filter((item) => item !== parsedNewItem.data.id);
-					markChanged(parsedNewItem.data.id);
+					return data.value[transformed.id] ?? transformed;
 				}
+
+				// Record could not be created on api, we have to remove it from a database
+				if (order.result(id, mark, true)) {
+					delete data.value[id];
+				}
+
+				let errorReason: string | null = 'Failed to create scene action.';
+
+				if (error) {
+					if (typeof error === "object" && error !== null && "message" in error) { errorReason = String(error.message); }
+				}
+
+				throw new ScenesApiException(errorReason, response.status);
+			} finally {
+				semaphore.value.creating = semaphore.value.creating.filter((item) => item !== id);
+				order.settle(id);
 			}
 		};
 
 		const edit = async (payload: IScenesActionsEditActionPayload): Promise<ISceneAction> => {
-			if (semaphore.value.updating.includes(payload.id) || editLocks.has(payload.id)) {
+			if (editLocks.held(payload.id)) {
 				throw new ScenesException('Action is already being updated.');
 			}
 
@@ -473,62 +457,73 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				throw new ScenesValidationException('Failed to edit scene action.');
 			}
 
-			semaphore.value.updating.push(payload.id);
-
 			data.value[parsedEditedItem.data.id] = parsedEditedItem.data;
-			markChanged(parsedEditedItem.data.id);
 
 			if (parsedEditedItem.data.draft) {
-				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== parsedEditedItem.data.id);
+				order.write(payload.id);
 
 				return parsedEditedItem.data;
-			} else {
-				editLocks.add(payload.id);
+			}
 
-				try {
-					const {
-						data: responseData,
-						error,
-						response,
-					} = await backend.client.PATCH(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions/{id}`, {
-						params: {
-							path: { sceneId: payload.sceneId, id: payload.id },
-						},
-						body: {
-							data: transformSceneActionUpdateRequest(parsedEditedItem.data),
-						},
-					});
+			const token = editLocks.acquire(payload.id) as symbol;
 
-					if (typeof responseData !== 'undefined') {
-						const transformed = transformSceneActionResponse(responseData.data);
+			semaphore.value.updating.push(payload.id);
 
+			const mark = order.begin(payload.id);
+
+			let settled = false;
+
+			try {
+				const {
+					data: responseData,
+					error,
+					response,
+				} = await backend.client.PATCH(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions/{id}`, {
+					params: {
+						path: { sceneId: payload.sceneId, id: payload.id },
+					},
+					body: {
+						data: transformSceneActionUpdateRequest(parsedEditedItem.data),
+					},
+				});
+
+				if (typeof responseData !== 'undefined') {
+					const transformed = transformSceneActionResponse(responseData.data);
+
+					// An event written after the request was sent (another admin's edit or removal) is newer than this response
+					if (order.result(transformed.id, mark)) {
 						data.value[transformed.id] = transformed;
-						markChanged(transformed.id);
-
-						return transformed;
 					}
 
-					// Updating the record on api failed, we need to refresh the record
-					settleWrite('updating', payload.id);
-
-					await get({ id: payload.id, sceneId: payload.sceneId });
-
-					let errorReason: string | null = 'Failed to update scene action.';
-
-					if (error) {
-						if (typeof error === "object" && error !== null && "message" in error) { errorReason = String(error.message); }
-					}
-
-					throw new ScenesApiException(errorReason, response.status);
-				} finally {
-					settleWrite('updating', payload.id);
-					editLocks.delete(payload.id);
+					return data.value[transformed.id] ?? transformed;
 				}
+
+				// Updating the record on api failed: settle first, so a fresh read of the server version is newer than
+				// the rejected change and undoes it, while a write made during that read still wins over it
+				order.settle(payload.id);
+				settled = true;
+
+				await read({ id: payload.id, sceneId: payload.sceneId });
+
+				let errorReason: string | null = 'Failed to update scene action.';
+
+				if (error) {
+					if (typeof error === "object" && error !== null && "message" in error) { errorReason = String(error.message); }
+				}
+
+				throw new ScenesApiException(errorReason, response.status);
+			} finally {
+				if (!settled) {
+					order.settle(payload.id);
+				}
+
+				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
+				editLocks.release(payload.id, token);
 			}
 		};
 
 		const save = async (payload: IScenesActionsSaveActionPayload): Promise<ISceneAction> => {
-			if (semaphore.value.updating.includes(payload.id) || editLocks.has(payload.id)) {
+			if (editLocks.held(payload.id)) {
 				throw new ScenesException('Action is already being saved.');
 			}
 
@@ -544,7 +539,11 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				throw new ScenesValidationException('Failed to save scene action.');
 			}
 
+			const token = editLocks.acquire(payload.id) as symbol;
+
 			semaphore.value.updating.push(payload.id);
+
+			const mark = order.begin(payload.id);
 
 			try {
 				const {
@@ -568,10 +567,12 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						unset({ sceneId: parsedSaveItem.data.scene, id: payload.id });
 					}
 
-					data.value[transformed.id] = transformed;
-					markChanged(transformed.id);
+					// An event written after the request was sent is newer than this response
+					if (order.result(transformed.id, mark)) {
+						data.value[transformed.id] = transformed;
+					}
 
-					return transformed;
+					return data.value[transformed.id] ?? transformed;
 				}
 
 				let errorReason: string | null = 'Failed to create scene action.';
@@ -582,13 +583,14 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 				throw new ScenesApiException(errorReason, response.status);
 			} finally {
+				order.settle(payload.id);
 				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
-				markChanged(payload.id);
+				editLocks.release(payload.id, token);
 			}
 		};
 
 		const remove = async (payload: IScenesActionsRemoveActionPayload): Promise<boolean> => {
-			if (semaphore.value.deleting.includes(payload.id) || removeLocks.has(payload.id)) {
+			if (removeLocks.held(payload.id)) {
 				throw new ScenesException('Action is already being removed.');
 			}
 
@@ -596,17 +598,28 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				return true;
 			}
 
-			semaphore.value.deleting.push(payload.id);
-
 			const recordToRemove = data.value[payload.id];
 
-			delete data.value[payload.id];
-			markChanged(payload.id);
-
 			if (recordToRemove?.draft) {
-				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
-			} else {
-				removeLocks.add(payload.id);
+				unset({ id: payload.id });
+
+				return true;
+			}
+
+			// Held through the read after a failure too, so a second removal cannot report success meanwhile
+			const token = removeLocks.acquire(payload.id) as symbol;
+
+			semaphore.value.deleting.push(payload.id);
+
+			delete data.value[payload.id];
+
+			// While the request is on its way no read may put the action back
+			const mark = order.begin(payload.id);
+
+			let settled = false;
+
+			try {
+				let failure: ScenesApiException;
 
 				try {
 					const { error, response } = await backend.client.DELETE(
@@ -619,13 +632,12 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					);
 
 					if (response.status === 204) {
+						// Recorded as a deletion: no read sent before this point can bring the action back
+						delete data.value[payload.id];
+						order.remove(payload.id);
+
 						return true;
 					}
-
-					// Deleting record on api failed, we need to refresh the record
-					settleWrite('deleting', payload.id);
-
-					await get({ id: payload.id, sceneId: payload.sceneId });
 
 					let errorReason: string | null = 'Remove action failed.';
 
@@ -633,14 +645,49 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						if (typeof error === "object" && error !== null && "message" in error) { errorReason = String(error.message); }
 					}
 
-					throw new ScenesApiException(errorReason, response.status);
-				} finally {
-					settleWrite('deleting', payload.id);
-					removeLocks.delete(payload.id);
+					failure = new ScenesApiException(errorReason, response.status);
+				} catch (e) {
+					// The request never got a response (network error): the action may well still exist
+					failure = new ScenesApiException('Remove action failed.', null, e as Error);
 				}
-			}
 
-			return true;
+				// A deletion event arrived while the request was pending: the action is gone whatever the request said
+				if (order.removedSince(payload.id, mark)) {
+					delete data.value[payload.id];
+
+					return true;
+				}
+
+				// Deleting failed: put the record back, unless an event wrote a newer one meanwhile
+				if (recordToRemove && order.result(payload.id, mark)) {
+					data.value[payload.id] = recordToRemove;
+				}
+
+				// Then read the server version back with a fresh request, settled first so the read is newer than the
+				// removal. A 404 says the action is gone, which completes the removal
+				order.settle(payload.id);
+				settled = true;
+
+				try {
+					await read({ id: payload.id, sceneId: payload.sceneId }, { dropMissing: true });
+				} catch {
+					// Handled below from what the store holds
+				}
+
+				// Gone: the read found it missing, or a deletion event arrived while the read was pending
+				if (!(payload.id in data.value) && order.removedSince(payload.id, mark)) {
+					return true;
+				}
+
+				throw failure;
+			} finally {
+				if (!settled) {
+					order.settle(payload.id);
+				}
+
+				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
+				removeLocks.release(payload.id, token);
+			}
 		};
 
 		return {

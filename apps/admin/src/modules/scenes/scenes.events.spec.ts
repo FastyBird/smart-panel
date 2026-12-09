@@ -7,9 +7,11 @@ import { handleScenesSocketEvent } from './scenes.events';
 import { useScenesActionsStore } from './store/scenes.actions.store';
 import { useScenesStore } from './store/scenes.store';
 
+const client = { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() };
+
 vi.mock('../../common', async (importOriginal) => ({
 	...(await importOriginal<Record<string, unknown>>()),
-	useBackend: vi.fn(() => ({ client: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } })),
+	useBackend: vi.fn(() => ({ client })),
 	useLogger: vi.fn(() => ({ error: vi.fn(), warning: vi.fn(), info: vi.fn(), debug: vi.fn() })),
 	useSockets: vi.fn(() => ({ sendCommand: vi.fn() })),
 }));
@@ -67,4 +69,62 @@ describe('Scenes socket events', () => {
 		expect(actionsStore.findForScene(SCENE_ID)).toHaveLength(0);
 		expect(warn).toHaveBeenCalled();
 	});
+
+	it.each([
+		['updates', EventType.SCENE_ACTION_UPDATED],
+		['deletes', EventType.SCENE_ACTION_DELETED],
+	])('keeps it when another admin %s an action after this edit was sent but before its response arrives', async (_, event) => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		const emit = (name: string, payload: Record<string, unknown>): void =>
+			handleScenesSocketEvent({ event: name, payload, metadata: {} }, scenesStore, actionsStore);
+
+		emit(EventType.SCENE_ACTION_CREATED, actionRes(ACTION_ID, 0, true));
+
+		let respond: (value: unknown) => void = () => undefined;
+
+		client.PATCH.mockReturnValueOnce(
+			new Promise((resolve) => {
+				respond = resolve;
+			})
+		);
+
+		const edit = actionsStore.edit({ id: ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', order: 5 } });
+
+		// The server applied this edit, then another admin's change, whose event lands before the edit's response
+		emit(event, event === EventType.SCENE_ACTION_DELETED ? { id: ACTION_ID } : actionRes(ACTION_ID, 7, false));
+
+		respond({ data: { data: actionRes(ACTION_ID, 5, true) }, response: { status: 200 } });
+		await edit;
+
+		if (event === EventType.SCENE_ACTION_DELETED) {
+			expect(actionsStore.findById(ACTION_ID)).toBeNull();
+		} else {
+			expect(actionsStore.findById(ACTION_ID)).toMatchObject({ order: 7, enabled: false });
+		}
+	});
+
+	it('keeps a deletion event that lands before the response to the create that made the action', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		let respond: (value: unknown) => void = () => undefined;
+
+		client.POST.mockReturnValueOnce(
+			new Promise((resolve) => {
+				respond = resolve;
+			})
+		);
+
+		const add = actionsStore.add({ id: ACTION_ID, sceneId: SCENE_ID, draft: false, data: { type: 'local', order: 0, enabled: true } } as never);
+
+		handleScenesSocketEvent({ event: EventType.SCENE_ACTION_DELETED, payload: { id: ACTION_ID }, metadata: {} }, scenesStore, actionsStore);
+
+		respond({ data: { data: actionRes(ACTION_ID, 0, true) }, response: { status: 201 } });
+		await add;
+
+		expect(actionsStore.findById(ACTION_ID)).toBeNull();
+	});
 });
+

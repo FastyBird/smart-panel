@@ -150,4 +150,41 @@ describe('ViewDisplay removal with the edit form open', () => {
 		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
 		expect(warning).not.toHaveBeenCalled();
 	});
+
+	it('warns and leaves once a removal started elsewhere settles with the display gone', async () => {
+		// The form in the list page's drawer: the list's row menu removes the display, not this page
+		const router = createRouter({
+			history: createMemoryHistory(),
+			routes: [
+				{
+					path: '/displays',
+					name: RouteNames.DISPLAYS,
+					component: { render: () => h(RouterView) },
+					children: [{ path: ':id', name: RouteNames.DISPLAYS_EDIT, component: ViewDisplayEdit, props: true }],
+				},
+			],
+		});
+
+		await router.push(`/displays/${ID}`);
+
+		const wrapper = mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		expect(wrapper.findComponent(ViewDisplayEdit).exists()).toBe(true);
+
+		// A removal started outside this page drops the display while its request is on its way
+		removingRef.value = true;
+		displayRef.value = null;
+		await flushPromises();
+
+		expect(warning).not.toHaveBeenCalled();
+
+		// It fails, and the refresh after it finds the display gone: the removal settles with nothing to put back
+		removingRef.value = false;
+		await flushPromises();
+
+		expect(warning).toHaveBeenCalledWith('displaysModule.messages.deletedWhileEditing', { duration: 0 });
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
+	});
 });
