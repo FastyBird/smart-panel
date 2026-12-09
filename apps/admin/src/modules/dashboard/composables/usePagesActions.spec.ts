@@ -324,6 +324,66 @@ describe('usePagesActions', () => {
 			expect(actions.reordering.value).toBe(false);
 		});
 
+		it('puts back, once the pages reload, a page whose rollback was skipped for an edit that then failed', async () => {
+			const store = pages.map((page) => ({ ...page }));
+
+			mockFindAll.mockReturnValue(store);
+			mockSetOrder
+				.mockImplementationOnce(async () => {
+					// b's edit form shows order 7 ahead of its save, so the rollback skips b
+					store[1]!.order = 7;
+				})
+				.mockRejectedValueOnce(new Error('offline'))
+				.mockResolvedValue(undefined);
+			// b's edit failed: the backend still holds the move's order 1
+			mockFetch.mockImplementation(async () => {
+				store[1]!.order = 1;
+			});
+
+			const actions = usePagesActions();
+
+			await actions.reorder('a', 'c');
+
+			expect(mockSetOrder.mock.calls).toEqual([
+				[{ id: 'b', order: 1 }],
+				[{ id: 'c', order: 2 }],
+				[{ id: 'c', order: 3 }],
+				// Put back once the reload showed the move's order still on the backend
+				[{ id: 'b', order: 2 }],
+			]);
+			expect(mockError).not.toHaveBeenCalledWith(expect.stringContaining('reorderPartlySaved'));
+		});
+
+		it('names a page whose rollback was skipped when the pages cannot be reloaded to settle it', async () => {
+			const store = pages.map((page) => ({ ...page }));
+
+			mockFindAll.mockReturnValue(store);
+			mockSetOrder
+				.mockImplementationOnce(async () => {
+					store[1]!.order = 7;
+				})
+				.mockRejectedValueOnce(new Error('offline'))
+				.mockResolvedValue(undefined);
+			mockFetch.mockImplementation(async () => {
+				mockFirstLoad.value = false;
+
+				throw new Error('offline');
+			});
+
+			const actions = usePagesActions();
+
+			await actions.reorder('a', 'c');
+
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderPartlySaved: Climate');
+
+			// The list's refresh loads the pages again, which lets moving go on
+			mockFirstLoad.value = true;
+
+			await nextTick();
+
+			expect(actions.reordering.value).toBe(false);
+		});
+
 		it('puts back once more, after the pages reload, a page whose rollback failed', async () => {
 			const store = pages.map((page) => ({ ...page }));
 

@@ -418,6 +418,11 @@ const selectionName = (row: IPage): string => row.title;
 	height: 32px;
 }
 
+.pages-table__handle:focus-visible {
+	outline: var(--fb-focus-ring-width) solid var(--fb-focus-ring-color);
+	outline-offset: var(--fb-focus-ring-offset);
+}
+
 @media (pointer: coarse) {
 	.pages-table__handle {
 		width: 40px;

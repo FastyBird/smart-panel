@@ -4,14 +4,14 @@ import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { isUndefined, omitBy } from 'lodash';
 
-import { getErrorReason, injectStoresManager, markFirstLoad, useBackend, useLogger } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
+import { getErrorReason, injectStoresManager, markFirstLoad, useBackend, useLogger } from '../../../common';
 import type {
+	DashboardModuleCreatePageOperation,
+	DashboardModuleDeletePageOperation,
 	DashboardModuleGetPageOperation,
 	DashboardModuleGetPagesOperation,
-	DashboardModuleCreatePageOperation,
 	DashboardModuleUpdatePageOperation,
-	DashboardModuleDeletePageOperation,
 } from '../../../openapi.constants';
 import { useDataSourcesPlugins } from '../composables/useDataSourcesPlugins';
 import { usePagesPlugins } from '../composables/usePagesPlugins';
@@ -145,6 +145,52 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		return;
 	};
 
+	/*
+	 * Read one page from the backend. The answer goes into the store (with its data sources and tiles) only when `apply`
+	 * allows it when the answer arrives; the page read is returned either way.
+	 */
+	const loadPage = async (id: IPage['id'], apply: () => boolean): Promise<IPage> => {
+		const {
+			data: responseData,
+			error,
+			response,
+		} = await backend.client.GET(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages/{id}`, {
+			params: {
+				path: { id },
+			},
+		});
+
+		if (typeof responseData !== 'undefined') {
+			const element = getPluginElement(responseData.data.type);
+
+			const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
+
+			if (!apply()) {
+				return transformed;
+			}
+
+			data.value[transformed.id] = transformed;
+
+			if ('data_source' in responseData.data && Array.isArray(responseData.data.data_source)) {
+				insertDataSourceRelations(transformed, responseData.data.data_source);
+			}
+
+			if ('tiles' in responseData.data && Array.isArray(responseData.data.tiles)) {
+				insertTilesRelations(transformed, responseData.data.tiles);
+			}
+
+			return transformed;
+		}
+
+		let errorReason: string | null = 'Failed to fetch page.';
+
+		if (error) {
+			errorReason = getErrorReason<DashboardModuleGetPageOperation>(error, errorReason);
+		}
+
+		throw new DashboardApiException(errorReason, response.status);
+	};
+
 	const get = async (payload: IPagesGetActionPayload): Promise<IPage> => {
 		const existingPromise = pendingGetPromises[payload.id];
 		if (existingPromise) {
@@ -159,41 +205,7 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			semaphore.value.fetching.item.push(payload.id);
 
 			try {
-				const {
-					data: responseData,
-					error,
-					response,
-				} = await backend.client.GET(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages/{id}`, {
-					params: {
-						path: { id: payload.id },
-					},
-				});
-
-				if (typeof responseData !== 'undefined') {
-					const element = getPluginElement(responseData.data.type);
-
-					const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
-
-					data.value[transformed.id] = transformed;
-
-					if ('data_source' in responseData.data && Array.isArray(responseData.data.data_source)) {
-						insertDataSourceRelations(transformed, responseData.data.data_source);
-					}
-
-					if ('tiles' in responseData.data && Array.isArray(responseData.data.tiles)) {
-						insertTilesRelations(transformed, responseData.data.tiles);
-					}
-
-					return transformed;
-				}
-
-				let errorReason: string | null = 'Failed to fetch page.';
-
-				if (error) {
-					errorReason = getErrorReason<DashboardModuleGetPageOperation>(error, errorReason);
-				}
-
-				throw new DashboardApiException(errorReason, response.status);
+				return await loadPage(payload.id, (): boolean => true);
 			} finally {
 				semaphore.value.fetching.item = semaphore.value.fetching.item.filter((item) => item !== payload.id);
 			}
@@ -463,6 +475,11 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		// Whether the store holds what the backend answered, the saved page or the page refreshed after a failed save
 		let confirmed = false;
 
+		// An answer is taken only while the store still holds the order set here. Anything that replaced the page after
+		// that (a page event, an edit, a reload) is newer than the request and is kept: overwriting it with the answer
+		// would let a later put-back see this move's order and write over the newer one on the backend
+		const untouched = (): boolean => toRaw(data.value[page.id]) === ordered;
+
 		try {
 			const element = getPluginElement(page.type);
 
@@ -487,9 +504,13 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			if (typeof responseData !== 'undefined') {
 				const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
 
-				data.value[transformed.id] = transformed;
-
 				confirmed = true;
+
+				if (!untouched()) {
+					return data.value[page.id] ?? transformed;
+				}
+
+				data.value[transformed.id] = transformed;
 
 				return transformed;
 			}
@@ -503,9 +524,11 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			const updateError = new DashboardApiException(errorReason, response.status, null, response.headers?.get('Retry-After') ?? null);
 
 			// Updating the record on api failed, we need to refresh the record. A failed refresh (the same throttling, for
-			// one) must not hide the update's error, its status and Retry-After drive the caller's retry
+			// one) must not hide the update's error, its status and Retry-After drive the caller's retry. The refresh is a
+			// request of its own, sent after the failure (a read already pending may predate it), and like the save's
+			// answer it is taken only while nothing newer replaced the page
 			try {
-				await get({ id: page.id });
+				await loadPage(page.id, untouched);
 
 				confirmed = true;
 			} catch (refreshError: unknown) {

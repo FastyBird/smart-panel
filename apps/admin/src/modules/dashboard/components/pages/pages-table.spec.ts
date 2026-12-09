@@ -189,4 +189,13 @@ describe('PagesTable styles', (): void => {
 
 		expect(coarse).toMatch(/\.pages-table__handle\s*\{\s*width: 40px;\s*height: 40px;/);
 	});
+
+	it('draws the shared focus ring on the drag handle for the keyboard', (): void => {
+		const focus = styles.slice(styles.indexOf('.pages-table__handle:focus-visible'));
+		const rule = focus.slice(0, focus.indexOf('}'));
+
+		expect(styles).toContain('.pages-table__handle:focus-visible');
+		expect(rule).toContain('outline: var(--fb-focus-ring-width) solid var(--fb-focus-ring-color)');
+		expect(rule).toContain('outline-offset: var(--fb-focus-ring-offset)');
+	});
 });

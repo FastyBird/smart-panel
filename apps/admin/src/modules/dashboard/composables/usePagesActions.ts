@@ -98,19 +98,25 @@ export const usePagesActions = (): IUsePagesActions => {
 			return pagesStore.setOrder({ id: change.page.id, order });
 		});
 
-	// Put back what was saved, newest first; the entries that could not be put back are returned
+	/*
+	 * Put back what was saved, newest first; the entries not confirmed put back are returned. That is a failed write, and
+	 * a skipped one too: a page changed only in this store (an edit still saving shows its values ahead of the backend)
+	 * may still hold the move's order on the backend, so it stays tracked until a reload shows which it is.
+	 */
 	const putBack = async (changes: ReorderChange[]): Promise<ReorderChange[]> => {
-		const failed: ReorderChange[] = [];
+		const notPutBack: ReorderChange[] = [];
 
 		for (const change of [...changes].reverse()) {
 			try {
-				await writeOrder(change, change.previous);
+				if ((await writeOrder(change, change.previous)) === null) {
+					notPutBack.push(change);
+				}
 			} catch {
-				failed.push(change);
+				notPutBack.push(change);
 			}
 		}
 
-		return failed.reverse();
+		return notPutBack.reverse();
 	};
 
 	// A page still holding the order its move gave it, so putting it back undoes only that move
@@ -121,7 +127,7 @@ export const usePagesActions = (): IUsePagesActions => {
 	};
 
 	// Put back what a move saved, take whatever the backend holds now, and once loaded put back once more the pages
-	// still holding the move's order
+	// still holding the move's order (also those skipped before); the loaded page settles the rest
 	const undo = async (saved: ReorderChange[]): Promise<{ notPutBack: ReorderChange[]; reloaded: boolean }> => {
 		let notPutBack = await putBack(saved);
 		let reloaded = true;

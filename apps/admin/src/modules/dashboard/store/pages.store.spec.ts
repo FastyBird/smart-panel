@@ -376,4 +376,85 @@ describe('Pages Store', () => {
 
 		expect(store.findById(pageId)?.order).toBe(1);
 	});
+	describe('answers to an order change that arrive after a newer page update', () => {
+		const pageRes = (order: number, title = 'Page title') => ({
+			id: pageId,
+			type: 'some-page',
+			title,
+			order,
+			show_top_bar: true,
+			displays: [displayId],
+			created_at: new Date().toISOString(),
+		});
+
+		const deferred = <T>() => {
+			let resolve!: (value: T) => void;
+			const promise = new Promise<T>((done) => {
+				resolve = done;
+			});
+
+			return { promise, resolve };
+		};
+
+		beforeEach(() => {
+			store.set({
+				id: pageId,
+				data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+			});
+		});
+
+		it('keeps a page event received while the order change was saving', async () => {
+			const patch = deferred<unknown>();
+
+			(mockBackendClient.PATCH as Mock).mockReturnValue(patch.promise);
+
+			const saving = store.setOrder({ id: pageId, order: 2 });
+
+			store.onEvent({ id: pageId, type: 'some-page', data: pageRes(9, 'Edited elsewhere') });
+
+			patch.resolve({ data: { data: pageRes(2) } });
+
+			await saving;
+
+			expect(store.findById(pageId)?.order).toBe(9);
+			expect(store.findById(pageId)?.title).toBe('Edited elsewhere');
+		});
+
+		it('refreshes a failed order change with a request of its own, not a read sent before the failure', async () => {
+			const earlierRead = deferred<unknown>();
+
+			(mockBackendClient.GET as Mock).mockReturnValueOnce(earlierRead.promise).mockResolvedValueOnce({ data: { data: pageRes(1) } });
+			(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
+
+			const reading = store.get({ id: pageId });
+
+			await expect(store.setOrder({ id: pageId, order: 3 })).rejects.toThrow(DashboardApiException);
+
+			expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
+			expect(store.findById(pageId)?.order).toBe(1);
+
+			earlierRead.resolve({ data: { data: pageRes(1) } });
+
+			await reading;
+		});
+
+		it('keeps a page event received while the failed order change was refreshing', async () => {
+			const refresh = deferred<unknown>();
+
+			(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
+			(mockBackendClient.GET as Mock).mockReturnValue(refresh.promise);
+
+			const saving = store.setOrder({ id: pageId, order: 3 }).catch((caught: unknown) => caught);
+
+			await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalled());
+
+			store.onEvent({ id: pageId, type: 'some-page', data: pageRes(9, 'Edited elsewhere') });
+
+			refresh.resolve({ data: { data: pageRes(1) } });
+
+			expect(await saving).toBeInstanceOf(DashboardApiException);
+			expect(store.findById(pageId)?.order).toBe(9);
+			expect(store.findById(pageId)?.title).toBe('Edited elsewhere');
+		});
+	});
 });
