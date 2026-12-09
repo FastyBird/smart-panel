@@ -137,9 +137,7 @@ describe('usePagesActions', () => {
 			const findById = mockFindById.getMockImplementation()!;
 
 			// While b's new order was saving, its edit form saved order 7; c still holds the order it had
-			mockFindById.mockImplementation((id: string) =>
-				id === 'b' ? { ...pages[1], order: 7 } : id === 'c' ? pages[2] : findById(id)
-			);
+			mockFindById.mockImplementation((id: string) => (id === 'b' ? { ...pages[1], order: 7 } : id === 'c' ? pages[2] : findById(id)));
 			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
 
 			try {

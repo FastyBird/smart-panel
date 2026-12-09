@@ -161,11 +161,11 @@ export const usePagesActions = (): IUsePagesActions => {
 	 * the order the display swipes through the pages. Only the pages whose order changes are saved, one by one through
 	 * the page update. There is no bulk endpoint, so a failed save puts the pages saved before it back to their old order
 	 * and reloads the pages, leaving the order as it was before the move. A page whose order was changed some other way
-	 * while the move saved is not put back. The page update is rate limited, so a throttled
-	 * save waits as long as the backend asks and tries again, both while moving and while putting the order back; the
-	 * move counts as saving until the order is settled. When a save cannot be put back the order may be partly saved: the
- * user is told so and moving stays off until the pages are loaded again from the backend. A move asked for while
- * another one is still saving is ignored.
+	 * while the move saved is not put back. The page update is rate limited, so a throttled save waits as long as the
+	 * backend asks and tries again, both while moving and while putting the order back; the move counts as saving until
+	 * the order is settled. When a save cannot be put back the order may be partly saved: the user is told so and moving
+	 * stays off until the pages are loaded again from the backend. A move asked for while another one is still saving is
+	 * ignored.
 	 */
 	const reorder = async (id: IPage['id'], targetId: IPage['id']): Promise<void> => {
 		if (id === targetId || reordering.value) {
