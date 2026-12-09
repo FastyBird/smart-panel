@@ -41,6 +41,7 @@ import type {
 	IPagesBulkRemoveActionPayload,
 	IPagesBulkResult,
 	IPagesEditActionPayload,
+	IPagesFetchActionPayload,
 	IPagesGetActionPayload,
 	IPagesOnEventActionPayload,
 	IPagesRemoveActionPayload,
@@ -98,6 +99,28 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 	const pendingFetchPromises: Record<string, Promise<IPage[]>> = {};
 
+	/*
+	 * Reads and writes are put in order per page with marks taken from one counter. Every write to a page (a local
+	 * change, a page event, an order change and its settlement) takes a new mark. A read takes a mark when it is sent
+	 * and its answer replaces a page only when nothing wrote that page after the read was sent and no read sent later
+	 * was applied already, so an answer that left before a change can never undo it.
+	 */
+	let markCounter = 0;
+
+	const writeMarks: Record<IPage['id'], number> = {};
+
+	const readMarks: Record<IPage['id'], number> = {};
+
+	const touch = (id: IPage['id']): number => (writeMarks[id] = ++markCounter);
+
+	const readMark = (): number => ++markCounter;
+
+	const readApplies = (id: IPage['id'], sent: number): boolean => (writeMarks[id] ?? 0) < sent && (readMarks[id] ?? 0) < sent;
+
+	const readApplied = (id: IPage['id'], sent: number): void => {
+		readMarks[id] = sent;
+	};
+
 	const onEvent = (payload: IPagesOnEventActionPayload): IPage => {
 		const element = getPluginElement(payload.type);
 
@@ -119,6 +142,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 				throw new DashboardValidationException('Failed to insert page.');
 			}
 
+			touch(parsed.data.id);
+
 			return (data.value[parsed.data.id] = parsed.data);
 		}
 
@@ -132,6 +157,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 		data.value = data.value ?? {};
 
+		touch(parsed.data.id);
+
 		return (data.value[parsed.data.id] = parsed.data);
 	};
 
@@ -140,16 +167,21 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			return;
 		}
 
+		touch(payload.id);
+
 		delete data.value[payload.id];
 
 		return;
 	};
 
 	/*
-	 * Read one page from the backend. The answer goes into the store (with its data sources and tiles) only when `apply`
-	 * allows it when the answer arrives; the page read is returned either way.
+	 * Read one page from the backend. The answer goes into the store (with its data sources and tiles) only when nothing
+	 * wrote the page after the read was sent and `apply` allows it when the answer arrives; the page read is returned
+	 * either way.
 	 */
-	const loadPage = async (id: IPage['id'], apply: () => boolean): Promise<IPage> => {
+	const loadPage = async (id: IPage['id'], apply: () => boolean = (): boolean => true): Promise<IPage> => {
+		const sent = readMark();
+
 		const {
 			data: responseData,
 			error,
@@ -165,9 +197,11 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 			const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
 
-			if (!apply()) {
+			if (!readApplies(transformed.id, sent) || !apply()) {
 				return transformed;
 			}
+
+			readApplied(transformed.id, sent);
 
 			data.value[transformed.id] = transformed;
 
@@ -205,7 +239,7 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			semaphore.value.fetching.item.push(payload.id);
 
 			try {
-				return await loadPage(payload.id, (): boolean => true);
+				return await loadPage(payload.id);
 			} finally {
 				semaphore.value.fetching.item = semaphore.value.fetching.item.filter((item) => item !== payload.id);
 			}
@@ -220,8 +254,37 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		}
 	};
 
-	const fetch = async (): Promise<IPage[]> => {
-		if ('all' in pendingFetchPromises) {
+	// The mark the list read on its way was sent with
+	let pendingFetchSent = 0;
+
+	/*
+	 * Read every page. A list read already on its way is shared, unless `fresh` asks for one sent after this call: the
+	 * one on its way is then waited out and a new one sent (or shared, when another caller sent it after this call).
+	 * Each page of the answer is taken only when nothing wrote it after the read was sent; a page written since keeps
+	 * what it holds, also one the answer does not list (created meanwhile).
+	 */
+	const fetch = async (payload?: IPagesFetchActionPayload): Promise<IPage[]> => {
+		if (payload?.fresh) {
+			const calledAt = readMark();
+
+			for (;;) {
+				const pending = pendingFetchPromises['all'];
+
+				if (pending === undefined) {
+					break;
+				}
+
+				if (pendingFetchSent > calledAt) {
+					return pending;
+				}
+
+				await pending.catch((): void => undefined);
+
+				if (pendingFetchPromises['all'] === pending) {
+					break;
+				}
+			}
+		} else if ('all' in pendingFetchPromises) {
 			return pendingFetchPromises['all'];
 		}
 
@@ -234,27 +297,51 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 			firstLoad.value = false;
 
+			const sent = readMark();
+
+			pendingFetchSent = sent;
+
 			try {
 				const { data: responseData, error, response } = await backend.client.GET(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages`);
 
 				if (typeof responseData !== 'undefined') {
-					data.value = Object.fromEntries(
-						responseData.data.map((page) => {
-							const element = getPluginElement(page.type);
+					const loaded: { [key: IPage['id']]: IPage } = {};
 
-							const transformed = transformPageResponse(page, element?.schemas?.pageSchema || PageSchema);
+					responseData.data.forEach((page) => {
+						if (!readApplies(page.id, sent)) {
+							const current = data.value[page.id];
 
-							if ('data_source' in page && Array.isArray(page.data_source)) {
-								insertDataSourceRelations(transformed, page.data_source);
+							if (current !== undefined) {
+								loaded[page.id] = current;
 							}
 
-							if ('tiles' in page && Array.isArray(page.tiles)) {
-								insertTilesRelations(transformed, page.tiles);
-							}
+							return;
+						}
 
-							return [transformed.id, transformed];
-						})
-					);
+						const element = getPluginElement(page.type);
+
+						const transformed = transformPageResponse(page, element?.schemas?.pageSchema || PageSchema);
+
+						readApplied(transformed.id, sent);
+
+						if ('data_source' in page && Array.isArray(page.data_source)) {
+							insertDataSourceRelations(transformed, page.data_source);
+						}
+
+						if ('tiles' in page && Array.isArray(page.tiles)) {
+							insertTilesRelations(transformed, page.tiles);
+						}
+
+						loaded[transformed.id] = transformed;
+					});
+
+					Object.values(data.value).forEach((page) => {
+						if (!(page.id in loaded) && !readApplies(page.id, sent)) {
+							loaded[page.id] = page;
+						}
+					});
+
+					data.value = loaded;
 
 					// Only once every page was read: a page that fails to read leaves the list unloaded, not stale
 					firstLoad.value = true;
@@ -279,7 +366,9 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		try {
 			return await fetchPromise;
 		} finally {
-			delete pendingFetchPromises['all'];
+			if (pendingFetchPromises['all'] === fetchPromise) {
+				delete pendingFetchPromises['all'];
+			}
 		}
 	};
 
@@ -309,6 +398,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 		semaphore.value.creating.push(parsedNewItem.data.id);
 
+		touch(parsedNewItem.data.id);
+
 		data.value[parsedNewItem.data.id] = parsedNewItem.data;
 
 		if (parsedNewItem.data.draft) {
@@ -330,6 +421,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 				if (typeof responseData !== 'undefined' && responseData.data.id === payload.id) {
 					const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
 
+					touch(transformed.id);
+
 					data.value[transformed.id] = transformed;
 
 					if ('data_source' in responseData.data && Array.isArray(responseData.data.data_source)) {
@@ -344,6 +437,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 				}
 
 				// Record could not be created on api, we have to remove it from a database
+				touch(parsedNewItem.data.id);
+
 				delete data.value[parsedNewItem.data.id];
 
 				let errorReason: string | null = 'Failed to create page.';
@@ -391,6 +486,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 		semaphore.value.updating.push(payload.id);
 
+		touch(parsedEditedItem.data.id);
+
 		data.value[parsedEditedItem.data.id] = parsedEditedItem.data;
 
 		if (parsedEditedItem.data.draft) {
@@ -416,6 +513,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
+
+					touch(transformed.id);
 
 					data.value[transformed.id] = transformed;
 
@@ -464,6 +563,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 		const ordered: IPage = { ...page, order: parsedPayload.data.order };
 
+		const orderedMark = touch(page.id);
+
 		data.value[page.id] = ordered;
 
 		if (page.draft) {
@@ -475,10 +576,11 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		// Whether the store holds what the backend answered, the saved page or the page refreshed after a failed save
 		let confirmed = false;
 
-		// An answer is taken only while the store still holds the order set here. Anything that replaced the page after
-		// that (a page event, an edit, a reload) is newer than the request and is kept: overwriting it with the answer
-		// would let a later put-back see this move's order and write over the newer one on the backend
-		const untouched = (): boolean => toRaw(data.value[page.id]) === ordered;
+		// An answer is taken only while nothing wrote the page after the order set here. A write after that (a page
+		// event, an edit) is newer than the request and is kept: overwriting it with the answer would let a later put-back
+		// see this move's order and write over the newer one on the backend. A read sent before the order was set is never
+		// applied over it, so the order set here is still in the store whenever this holds
+		const untouched = (): boolean => writeMarks[page.id] === orderedMark;
 
 		try {
 			const element = getPluginElement(page.type);
@@ -510,6 +612,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 					return data.value[page.id] ?? transformed;
 				}
 
+				touch(transformed.id);
+
 				data.value[transformed.id] = transformed;
 
 				return transformed;
@@ -538,8 +642,10 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			throw updateError;
 		} finally {
 			// Neither saved nor refreshed: the order set ahead of the request was never confirmed, so the page goes back to
-			// the order it had (unless something else replaced it meanwhile)
-			if (!confirmed && toRaw(data.value[page.id]) === ordered) {
+			// the order it had (unless something else replaced it meanwhile, a write or a read sent after the order was set)
+			if (!confirmed && untouched() && toRaw(data.value[page.id]) === ordered) {
+				touch(page.id);
+
 				data.value[page.id] = page;
 			}
 
@@ -583,6 +689,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			if (typeof responseData !== 'undefined' && responseData.data.id === payload.id) {
 				const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
 
+				touch(transformed.id);
+
 				data.value[transformed.id] = transformed;
 
 				if ('data_source' in responseData.data && Array.isArray(responseData.data.data_source)) {
@@ -620,6 +728,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		semaphore.value.deleting.push(payload.id);
 
 		const recordToRemove = data.value[payload.id];
+
+		touch(payload.id);
 
 		delete data.value[payload.id];
 

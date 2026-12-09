@@ -21,6 +21,13 @@ const mockRemove = vi.fn();
 
 const mockEdit = vi.fn();
 const mockSetOrder = vi.fn();
+
+// What the store's setOrder answers once a save goes through: the page with the order it was given
+const savedPage = async ({ id, order }: { id: string; order: number }): Promise<{ id: string; order: number }> => ({ id, order });
+
+// What it answers when the test changed the page as the save went: the page as the store holds it then (a newer change
+// replaced it), as the real store does
+const storedPage = (id: string, order: number): { id: string; order?: number } => mockFindById(id) ?? { id, order };
 const mockFetch = vi.fn();
 const mockFirstLoad = ref<boolean>(true);
 
@@ -107,6 +114,7 @@ describe('usePagesActions', () => {
 
 			mockEdit.mockReset();
 			mockSetOrder.mockReset();
+			mockSetOrder.mockImplementation(savedPage);
 			mockFetch.mockReset();
 			mockError.mockReset();
 			mockFindAll.mockReturnValue(pages);
@@ -136,7 +144,7 @@ describe('usePagesActions', () => {
 
 		it('puts the pages already saved, and the page whose save failed, back to their old order and reloads the pages', async () => {
 			// The failed save may have committed with only its answer lost, so the failed page is put back too
-			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+			mockSetOrder.mockImplementationOnce(savedPage).mockRejectedValueOnce(new Error('offline'));
 
 			await usePagesActions().reorder('a', 'c');
 
@@ -145,7 +153,7 @@ describe('usePagesActions', () => {
 			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.notReordered');
 		});
 
-		it('does not put back a page whose order was changed some other way while the move saved', async () => {
+		it('stops the move as a conflict, without putting the page back, when a newer change replaced a page while its save was on its way', async () => {
 			const findById = mockFindById.getMockImplementation()!;
 
 			let bOrder = 2;
@@ -153,8 +161,10 @@ describe('usePagesActions', () => {
 			// While b's new order was saving, its edit form saved order 7; c still holds the order it had
 			mockFindById.mockImplementation((id: string) => (id === 'b' ? { ...pages[1], order: bOrder } : id === 'c' ? pages[2] : findById(id)));
 			mockSetOrder
-				.mockImplementationOnce(async () => {
+				.mockImplementationOnce(async ({ id, order }: { id: string; order: number }) => {
 					bOrder = 7;
+
+					return storedPage(id, order);
 				})
 				.mockRejectedValueOnce(new Error('offline'));
 
@@ -164,14 +174,20 @@ describe('usePagesActions', () => {
 				mockFindById.mockImplementation(findById);
 			}
 
-			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 1 }], [{ id: 'c', order: 2 }], [{ id: 'c', order: 3 }]]);
+			// b's save went through but answered the newer order 7: c is not saved around it, and b keeps the newer order
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 1 }]]);
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderConflict');
+			expect(mockError).not.toHaveBeenCalledWith(expect.stringContaining('reorderPartlySaved'));
 			expect(mockFetch).toHaveBeenCalledTimes(1);
+			expect(mockFetch).toHaveBeenCalledWith({ fresh: true });
 		});
 
 		it('ignores a move asked for while another one is still saving', async () => {
 			let release: () => void = () => {};
 
-			mockSetOrder.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+			mockSetOrder.mockImplementationOnce(
+				({ id, order }: { id: string; order: number }) => new Promise((resolve) => (release = () => resolve({ id, order })))
+			);
 
 			const actions = usePagesActions();
 			const first = actions.reorder('c', 'b');
@@ -255,9 +271,9 @@ describe('usePagesActions', () => {
 
 			try {
 				mockSetOrder
-					.mockResolvedValueOnce(undefined)
+					.mockImplementationOnce(savedPage)
 					.mockRejectedValueOnce(new Error('offline'))
-					.mockResolvedValueOnce(undefined)
+					.mockImplementationOnce(savedPage)
 					.mockRejectedValueOnce(new DashboardApiException('Too many requests', 429));
 
 				const actions = usePagesActions();
@@ -281,7 +297,7 @@ describe('usePagesActions', () => {
 		});
 
 		it('says the order may be partly saved and keeps moving off until the pages load again when a rollback fails', async () => {
-			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline')).mockRejectedValue(new Error('offline'));
+			mockSetOrder.mockImplementationOnce(savedPage).mockRejectedValueOnce(new Error('offline')).mockRejectedValue(new Error('offline'));
 			mockFetch.mockImplementation(async () => {
 				mockFirstLoad.value = false;
 
@@ -309,7 +325,7 @@ describe('usePagesActions', () => {
 			const store = pages.map((page) => ({ ...page }));
 
 			mockFindAll.mockReturnValue(store);
-			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValue(new Error('offline'));
+			mockSetOrder.mockImplementationOnce(savedPage).mockRejectedValue(new Error('offline'));
 			// The backend holds b's new order; c's save never committed
 			mockFetch.mockImplementation(async () => {
 				store[1]!.order = 1;
@@ -329,12 +345,14 @@ describe('usePagesActions', () => {
 
 			mockFindAll.mockReturnValue(store);
 			mockSetOrder
+				.mockImplementationOnce(savedPage)
 				.mockImplementationOnce(async () => {
 					// b's edit form shows order 7 ahead of its save, so the rollback skips b
 					store[1]!.order = 7;
+
+					throw new Error('offline');
 				})
-				.mockRejectedValueOnce(new Error('offline'))
-				.mockResolvedValue(undefined);
+				.mockImplementation(savedPage);
 			// b's edit failed: the backend still holds the move's order 1
 			mockFetch.mockImplementation(async () => {
 				store[1]!.order = 1;
@@ -359,11 +377,13 @@ describe('usePagesActions', () => {
 
 			mockFindAll.mockReturnValue(store);
 			mockSetOrder
-				.mockImplementationOnce(async () => {
+				.mockImplementationOnce(async ({ id, order }: { id: string; order: number }) => {
 					store[1]!.order = 7;
+
+					return storedPage(id, order);
 				})
 				.mockRejectedValueOnce(new Error('offline'))
-				.mockResolvedValue(undefined);
+				.mockImplementation(savedPage);
 			mockFetch.mockImplementation(async () => {
 				mockFirstLoad.value = false;
 
@@ -389,9 +409,9 @@ describe('usePagesActions', () => {
 
 			mockFindAll.mockReturnValue(store);
 			mockSetOrder
-				.mockResolvedValueOnce(undefined)
+				.mockImplementationOnce(savedPage)
 				.mockRejectedValueOnce(new Error('offline'))
-				.mockResolvedValueOnce(undefined)
+				.mockImplementationOnce(savedPage)
 				.mockRejectedValueOnce(new Error('offline'));
 			// The backend holds b's new order and c's old one
 			mockFetch.mockImplementation(async () => {
@@ -423,8 +443,10 @@ describe('usePagesActions', () => {
 				mockFindAll.mockReturnValue(store);
 				mockSetOrder
 					.mockRejectedValueOnce(new DashboardApiException('Too many requests', 429, null, '10'))
-					.mockImplementationOnce(async () => {
+					.mockImplementationOnce(async ({ id, order }: { id: string; order: number }) => {
 						store[1]!.order = 1;
+
+						return storedPage(id, order);
 					})
 					.mockImplementation(async ({ id, order }: { id: string; order: number }) => {
 						store.find((page) => page.id === id)!.order = order;
@@ -458,12 +480,14 @@ describe('usePagesActions', () => {
 
 			mockFindAll.mockReturnValue(store);
 			mockSetOrder
-				.mockImplementationOnce(async () => {
+				.mockImplementationOnce(async ({ id, order }: { id: string; order: number }) => {
 					store[1]!.order = 1;
 					// c is removed elsewhere while b saves
 					store.splice(2, 1);
+
+					return storedPage(id, order);
 				})
-				.mockResolvedValue(undefined);
+				.mockImplementation(savedPage);
 
 			await usePagesActions().reorder('a', 'c');
 
@@ -477,8 +501,10 @@ describe('usePagesActions', () => {
 			mockFindAll.mockReturnValue(store);
 			// b saves, c fails, and every put-back fails too; the backend holds b's new order
 			mockSetOrder
-				.mockImplementationOnce(async () => {
+				.mockImplementationOnce(async ({ id, order }: { id: string; order: number }) => {
 					store[1]!.order = 1;
+
+					return storedPage(id, order);
 				})
 				.mockRejectedValue(new Error('offline'));
 			mockFetch.mockResolvedValue(undefined);
@@ -493,6 +519,8 @@ describe('usePagesActions', () => {
 			mockSetOrder.mockReset();
 			mockSetOrder.mockImplementation(async ({ id, order }: { id: string; order: number }) => {
 				store.find((page) => page.id === id)!.order = order;
+
+				return { id, order };
 			});
 
 			await actions.reorder('c', 'b');
@@ -506,8 +534,10 @@ describe('usePagesActions', () => {
 
 			mockFindAll.mockReturnValue(store);
 			mockSetOrder
-				.mockImplementationOnce(async () => {
+				.mockImplementationOnce(async ({ id, order }: { id: string; order: number }) => {
 					store[1]!.order = 1;
+
+					return storedPage(id, order);
 				})
 				.mockRejectedValue(new Error('offline'));
 			mockFetch.mockResolvedValue(undefined);
@@ -528,7 +558,7 @@ describe('usePagesActions', () => {
 
 			// It stays kept for the move after, and is dropped once the page no longer holds the failed move's order
 			mockSetOrder.mockReset();
-			mockSetOrder.mockResolvedValue(undefined);
+			mockSetOrder.mockImplementation(savedPage);
 			store[1]!.order = 5;
 
 			await actions.reorder('c', 'a');
@@ -541,8 +571,10 @@ describe('usePagesActions', () => {
 
 			mockFindAll.mockReturnValue(store);
 			mockSetOrder
-				.mockImplementationOnce(async () => {
+				.mockImplementationOnce(async ({ id, order }: { id: string; order: number }) => {
 					store[1]!.order = 1;
+
+					return storedPage(id, order);
 				})
 				.mockRejectedValue(new Error('offline'));
 			mockFetch.mockResolvedValue(undefined);
@@ -557,6 +589,8 @@ describe('usePagesActions', () => {
 			mockSetOrder.mockReset();
 			mockSetOrder.mockImplementation(async ({ id, order }: { id: string; order: number }) => {
 				store.find((page) => page.id === id)!.order = order;
+
+				return { id, order };
 			});
 
 			await actions.reorder('c', 'b');
@@ -571,8 +605,10 @@ describe('usePagesActions', () => {
 
 			mockFindAll.mockReturnValue(store);
 			mockSetOrder
-				.mockImplementationOnce(async () => {
+				.mockImplementationOnce(async ({ id, order }: { id: string; order: number }) => {
 					store[1]!.order = 1;
+
+					return storedPage(id, order);
 				})
 				.mockRejectedValue(new Error('offline'));
 			mockFetch.mockResolvedValue(undefined);
@@ -590,11 +626,14 @@ describe('usePagesActions', () => {
 			mockSetOrder.mockReset();
 			mockSetOrder.mockImplementation(async ({ id, order }: { id: string; order: number }) => {
 				store.find((page) => page.id === id)!.order = order;
+
+				return { id, order };
 			});
 
 			await actions.reorder('c', 'b');
 
-			expect(mockFetch).toHaveBeenCalled();
+			// A read of its own: one already on its way may predate the put-backs
+			expect(mockFetch).toHaveBeenCalledWith({ fresh: true });
 			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 2 }], [{ id: 'c', order: 2 }], [{ id: 'b', order: 3 }]]);
 			expect(store.map((page) => page.order)).toEqual([1, 3, 2, 0]);
 		});
@@ -604,8 +643,10 @@ describe('usePagesActions', () => {
 
 			mockFindAll.mockReturnValue(store);
 			mockSetOrder
-				.mockImplementationOnce(async () => {
+				.mockImplementationOnce(async ({ id, order }: { id: string; order: number }) => {
 					store[1]!.order = 1;
+
+					return storedPage(id, order);
 				})
 				.mockRejectedValue(new Error('offline'));
 			mockFetch.mockResolvedValue(undefined);
@@ -621,6 +662,8 @@ describe('usePagesActions', () => {
 			mockSetOrder.mockReset();
 			mockSetOrder.mockImplementation(async ({ id, order }: { id: string; order: number }) => {
 				store.find((page) => page.id === id)!.order = order;
+
+				return { id, order };
 			});
 			mockError.mockClear();
 
@@ -649,11 +692,13 @@ describe('usePagesActions', () => {
 
 				mockFindAll.mockReturnValue(store);
 				mockSetOrder
-					.mockImplementationOnce(async () => {
+					.mockImplementationOnce(async ({ id, order }: { id: string; order: number }) => {
 						store[1]!.order = 1;
+
+						return storedPage(id, order);
 					})
 					.mockRejectedValueOnce(new Error('offline'))
-					.mockResolvedValueOnce(undefined)
+					.mockImplementationOnce(savedPage)
 					.mockRejectedValueOnce(new DashboardApiException('Too many requests', 429, null, '10'));
 
 				const actions = usePagesActions();
@@ -680,7 +725,7 @@ describe('usePagesActions', () => {
 				{ id: 'b', type: 'tiles', title: 'B', order: 0, draft: false },
 				{ id: 'c', type: 'tiles', title: 'C', order: 1, draft: false },
 			]);
-			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+			mockSetOrder.mockImplementationOnce(savedPage).mockRejectedValueOnce(new Error('offline'));
 
 			await usePagesActions().reorder('c', 'a');
 

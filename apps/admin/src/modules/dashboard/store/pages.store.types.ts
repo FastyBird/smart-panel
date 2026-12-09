@@ -41,6 +41,11 @@ export type IPagesUnsetActionPayload = z.infer<typeof PagesUnsetActionPayloadSch
 
 export type IPagesGetActionPayload = z.infer<typeof PagesGetActionPayloadSchema>;
 
+// `fresh`: send a list read of its own rather than share one already on its way (sent before the caller's changes)
+export interface IPagesFetchActionPayload {
+	fresh?: boolean;
+}
+
 export type IPagesAddActionPayload = z.infer<typeof PagesAddActionPayloadSchema>;
 
 export type IPagesEditActionPayload = z.infer<typeof PagesEditActionPayloadSchema>;
@@ -76,7 +81,7 @@ export interface IPagesStoreActions {
 	set: (payload: IPagesSetActionPayload) => IPage;
 	unset: (payload: IPagesUnsetActionPayload) => void;
 	get: (payload: IPagesGetActionPayload) => Promise<IPage>;
-	fetch: () => Promise<IPage[]>;
+	fetch: (payload?: IPagesFetchActionPayload) => Promise<IPage[]>;
 	add: (payload: IPagesAddActionPayload) => Promise<IPage>;
 	edit: (payload: IPagesEditActionPayload) => Promise<IPage>;
 	setOrder: (payload: IPagesSetOrderActionPayload) => Promise<IPage>;

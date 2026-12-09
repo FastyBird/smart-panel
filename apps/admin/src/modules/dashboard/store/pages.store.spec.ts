@@ -456,5 +456,113 @@ describe('Pages Store', () => {
 			expect(store.findById(pageId)?.order).toBe(9);
 			expect(store.findById(pageId)?.title).toBe('Edited elsewhere');
 		});
+
+		it('keeps the saved order when a page read sent before the order change answers while it saves', async () => {
+			const earlierRead = deferred<unknown>();
+			const patch = deferred<unknown>();
+
+			(mockBackendClient.GET as Mock).mockReturnValue(earlierRead.promise);
+			(mockBackendClient.PATCH as Mock).mockReturnValue(patch.promise);
+
+			const reading = store.get({ id: pageId });
+
+			const saving = store.setOrder({ id: pageId, order: 2 });
+
+			earlierRead.resolve({ data: { data: pageRes(1) } });
+
+			await reading;
+
+			expect(store.findById(pageId)?.order).toBe(2);
+
+			patch.resolve({ data: { data: pageRes(2) } });
+
+			expect((await saving).order).toBe(2);
+			expect(store.findById(pageId)?.order).toBe(2);
+		});
+
+		it('keeps the saved order when a list read sent before the order change answers while it saves', async () => {
+			const earlierList = deferred<unknown>();
+			const patch = deferred<unknown>();
+
+			(mockBackendClient.GET as Mock).mockReturnValue(earlierList.promise);
+			(mockBackendClient.PATCH as Mock).mockReturnValue(patch.promise);
+
+			const listing = store.fetch();
+
+			const saving = store.setOrder({ id: pageId, order: 2 });
+
+			earlierList.resolve({ data: { data: [pageRes(1)] } });
+
+			await listing;
+
+			expect(store.findById(pageId)?.order).toBe(2);
+
+			patch.resolve({ data: { data: pageRes(2) } });
+
+			expect((await saving).order).toBe(2);
+			expect(store.findById(pageId)?.order).toBe(2);
+		});
+
+		it('keeps a page event over a read sent before it, and takes a read sent after it', async () => {
+			const earlierRead = deferred<unknown>();
+
+			(mockBackendClient.GET as Mock).mockReturnValueOnce(earlierRead.promise);
+
+			const reading = store.get({ id: pageId });
+
+			store.onEvent({ id: pageId, type: 'some-page', data: pageRes(9, 'Edited elsewhere') });
+
+			earlierRead.resolve({ data: { data: pageRes(1) } });
+
+			await reading;
+
+			expect(store.findById(pageId)?.title).toBe('Edited elsewhere');
+
+			(mockBackendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [pageRes(4, 'Reloaded')] } });
+
+			await store.fetch();
+
+			expect(store.findById(pageId)?.order).toBe(4);
+			expect(store.findById(pageId)?.title).toBe('Reloaded');
+		});
+
+		it('keeps a page created while a list read was on its way that the list does not hold', async () => {
+			const earlierList = deferred<unknown>();
+			const otherId = uuid();
+
+			(mockBackendClient.GET as Mock).mockReturnValue(earlierList.promise);
+
+			const listing = store.fetch();
+
+			store.onEvent({ id: otherId, type: 'some-page', data: { ...pageRes(5, 'Created elsewhere'), id: otherId } });
+
+			earlierList.resolve({ data: { data: [pageRes(1)] } });
+
+			await listing;
+
+			expect(store.findById(otherId)?.title).toBe('Created elsewhere');
+		});
+
+		it('sends a fresh list read of its own rather than sharing one already on its way', async () => {
+			const earlierList = deferred<unknown>();
+
+			(mockBackendClient.GET as Mock)
+				.mockReturnValueOnce(earlierList.promise)
+				.mockResolvedValueOnce({ data: { data: [pageRes(3, 'Fresh')] } });
+
+			const listing = store.fetch();
+
+			expect(store.fetch()).toStrictEqual(expect.any(Promise));
+
+			const fresh = store.fetch({ fresh: true });
+
+			earlierList.resolve({ data: { data: [pageRes(1)] } });
+
+			await listing;
+			await fresh;
+
+			expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
+			expect(store.findById(pageId)?.title).toBe('Fresh');
+		});
 	});
 });

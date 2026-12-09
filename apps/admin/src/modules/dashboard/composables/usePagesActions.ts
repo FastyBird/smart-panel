@@ -133,7 +133,9 @@ export const usePagesActions = (): IUsePagesActions => {
 		let reloaded = true;
 
 		try {
-			await withThrottleRetry(() => pagesStore.fetch());
+			// A read of its own, sent after the put-backs: one already on its way may predate them and would drop a page
+			// still holding the move's order on the backend
+			await withThrottleRetry(() => pagesStore.fetch({ fresh: true }));
 		} catch {
 			reloaded = false;
 		}
@@ -239,8 +241,8 @@ export const usePagesActions = (): IUsePagesActions => {
 	 * the page update. There is no bulk endpoint, so a failed save puts the pages saved before it back to their old order
 	 * and reloads the pages, leaving the order as it was before the move. Every write re-reads the page first, so an
 	 * order changed some other way meanwhile, also during a throttle wait, is never overwritten: a queued page found
-	 * changed (or gone) stops the move as a conflict, the pages already saved are put back the same way and the pages
-	 * reload, and the user is told the order changed elsewhere and the move was undone. The page update is rate limited,
+	 * changed (or gone), or a save that answers with a newer page whose order is not the one it sent, stops the move as
+	 * a conflict, the pages already saved are put back the same way and the pages reload, and the user is told the order changed elsewhere and the move was undone. The page update is rate limited,
 	 * so a throttled save waits as long as the backend asks and tries again, both while moving and while putting the
 	 * order back; the move counts as saving until the order is settled. A save that cannot be put back is tried once more
 	 * after the pages reload; one that still cannot leaves the order partly saved: the user is told which pages, they are
@@ -273,7 +275,7 @@ export const usePagesActions = (): IUsePagesActions => {
 				let verified = true;
 
 				try {
-					await withThrottleRetry(() => pagesStore.fetch());
+					await withThrottleRetry(() => pagesStore.fetch({ fresh: true }));
 				} catch {
 					verified = false;
 				}
@@ -325,10 +327,20 @@ export const usePagesActions = (): IUsePagesActions => {
 					// Counted before the request: a save that commits but whose answer is lost still has to be put back
 					saved.push(change);
 
-					if ((await writeOrder(change, change.order)) === null) {
+					const written = await writeOrder(change, change.order);
+
+					if (written === null) {
 						// Changed some other way meanwhile: nothing was written, and going on would save a mixed order
 						saved.pop();
 
+						conflict = true;
+
+						break;
+					}
+
+					if (written.order !== change.order) {
+						// Saved, but a newer change replaced the page while the save was on its way: the save stays counted, so
+						// it is put back like the others, and going on would order the rest around a page no longer there
 						conflict = true;
 
 						break;
