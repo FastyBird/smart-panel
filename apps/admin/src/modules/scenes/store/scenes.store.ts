@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { createRecordLocks, createRecordOrder, useBackend, useLogger, useSockets } from '../../../common';
+import { createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger, useSockets } from '../../../common';
 import { CommandHandlerName, CommandType, SCENES_MODULE_PREFIX } from '../scenes.constants';
 import { ScenesApiException, ScenesException, ScenesValidationException } from '../scenes.exceptions';
 import { SceneExecutionResultStatus } from '../../../openapi.constants';
@@ -605,7 +605,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		semaphore.value.deleting.push(payload.id);
 
 		// While the request is on its way no read may overwrite the scene; its success is recorded as a deletion
-		order.begin(payload.id);
+		const mark = order.begin(payload.id);
 
 		try {
 			const { error: apiError } = await backend.client.DELETE(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
@@ -616,7 +616,10 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				throw new ScenesApiException('Received unexpected response.');
 			}
 
-			unset({ id: payload.id });
+			// An event written after the request was sent (a recreated or updated scene) is newer than this response
+			if (order.result(payload.id, mark, true)) {
+				data.value.delete(payload.id);
+			}
 		} catch (e) {
 			throw new ScenesApiException('Failed to remove scene.', null, e as Error);
 		} finally {
@@ -645,7 +648,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		// reported as not removed: that removal may still fail, and any other write must finish before it can go
 		const refused: IScenesBulkResult['failed'] = [];
 
-		for (const id of payload.ids) {
+		// An ID named twice would be locked twice and released once
+		for (const id of uniqueIds(payload.ids)) {
 			const busyReason = busy(id);
 
 			if (busyReason !== null) {
@@ -671,13 +675,12 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			return { succeeded: drafts, failed: refused };
 		}
 
-		const tokens = new Map(persisted.map((id) => [id, locks.acquire(id, 'remove') as symbol]));
+		// Each ID is free (checked above) and named once, so every lock is taken
+		const tokens = locks.acquireAll(persisted, 'remove') as Map<string, symbol>;
 
 		semaphore.value.deleting.push(...persisted);
 
-		for (const id of persisted) {
-			order.begin(id);
-		}
+		const marks = order.beginAll(persisted);
 
 		try {
 			const { data: responseBody, error } = await backend.client.POST(
@@ -692,7 +695,12 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			const result = ScenesBulkResultSchema.parse(responseBody.data);
 
 			for (const id of result.succeeded) {
-				unset({ id });
+				const mark = marks.get(id);
+
+				// An event written after the request was sent (a recreated or updated scene) is newer than this outcome
+				if (mark !== undefined && order.result(id, mark, true)) {
+					data.value.delete(id);
+				}
 			}
 
 			return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
@@ -717,7 +725,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		// A scene another write holds is left to it and reported as not updated
 		const refused: IScenesBulkResult['failed'] = [];
 
-		for (const id of payload.ids) {
+		// An ID named twice would be locked twice and released once
+		for (const id of uniqueIds(payload.ids)) {
 			const record = data.value.get(id);
 
 			if (record === undefined || record.draft) {
@@ -739,11 +748,12 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			return { succeeded: [], failed: refused };
 		}
 
-		const tokens = new Map(persisted.map((id) => [id, locks.acquire(id, 'update') as symbol]));
+		// Each ID is free (checked above) and named once, so every lock is taken
+		const tokens = locks.acquireAll(persisted, 'update') as Map<string, symbol>;
 
 		semaphore.value.updating.push(...persisted);
 
-		const marks = new Map(persisted.map((id) => [id, order.begin(id)]));
+		const marks = order.beginAll(persisted);
 
 		try {
 			const { data: responseBody, error } = await backend.client.POST(

@@ -4,7 +4,7 @@ import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { isUndefined, omitBy } from 'lodash';
 
-import { createRecordLocks, createRecordOrder, useBackend, useLogger } from '../../../common';
+import { createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { WEATHER_MODULE_PREFIX } from '../weather.constants';
 import { WeatherApiException, WeatherValidationException } from '../weather.exceptions';
@@ -597,9 +597,11 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 					});
 
 					if (response.status === 204) {
-						// Recorded as a deletion: no read sent before this point can bring the location back
-						delete data.value[payload.id];
-						order.remove(payload.id);
+						// Recorded as a deletion, so no read sent before this point can bring the location back - unless an
+						// event wrote the location after the request was sent: that recreated or updated location is newer
+						if (order.result(payload.id, mark, true)) {
+							delete data.value[payload.id];
+						}
 
 						return true;
 					}
@@ -677,7 +679,8 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			// reported as not removed: that removal may still fail, and any other write must finish before it can go
 			const refused: { id: string; reason: string }[] = [];
 
-			for (const id of payload.ids) {
+			// An ID named twice would be locked twice and released once
+			for (const id of uniqueIds(payload.ids)) {
 				const busyReason = busy(id);
 
 				if (busyReason !== null) {
@@ -703,13 +706,12 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				return { succeeded: drafts, failed: refused };
 			}
 
-			const tokens = new Map(persisted.map((id) => [id, locks.acquire(id, 'remove') as symbol]));
+			// Each ID is free (checked above) and named once, so every lock is taken
+			const tokens = locks.acquireAll(persisted, 'remove') as Map<string, symbol>;
 
 			semaphore.value.deleting.push(...persisted);
 
-			for (const id of persisted) {
-				order.begin(id);
-			}
+			const marks = order.beginAll(persisted);
 
 			try {
 				const { data: responseBody, error } = await backend.client.POST(
@@ -724,7 +726,12 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				const result = WeatherLocationsBulkResultSchema.parse(responseBody.data);
 
 				for (const id of result.succeeded) {
-					unset({ id });
+					const mark = marks.get(id);
+
+					// An event written after the request was sent (a recreated or updated location) is newer than this outcome
+					if (mark !== undefined && order.result(id, mark, true)) {
+						delete data.value[id];
+					}
 				}
 
 				return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };

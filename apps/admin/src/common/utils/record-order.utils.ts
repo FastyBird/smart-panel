@@ -27,6 +27,11 @@ export interface IRecordOrder<Id extends string = string> {
 	/** Starts a write request on the record and returns its mark. Pair every call with `settle` */
 	begin: (id: Id) => number;
 	/**
+	 * Starts one write request on each distinct record of a bulk operation and returns each one's mark. A record
+	 * named twice is begun once, so the single `settle` per record that follows always ends it
+	 */
+	beginAll: (ids: Iterable<Id>) => Map<Id, number>;
+	/**
 	 * Ends a write request started with `begin`. Reads sent before now are refused from then on; the results of
 	 * other write requests are unaffected
 	 */
@@ -98,15 +103,18 @@ export const createRecordOrder = <Id extends string = string>(): IRecordOrder<Id
 	const staleRead = (id: Id, mark: number): boolean =>
 		pending(id) || after(id, mark) || (settledAt.get(id) ?? 0) > mark || missingFromCollection(id, mark);
 
+	const begin = (id: Id): number => {
+		pendingWrites.set(id, (pendingWrites.get(id) ?? 0) + 1);
+
+		return touch(id, ++seq);
+	};
+
 	return {
 		mark: (): number => ++seq,
 		write: (id: Id): number => touch(id, ++seq, false),
 		remove: (id: Id): number => touch(id, ++seq, true),
-		begin: (id: Id): number => {
-			pendingWrites.set(id, (pendingWrites.get(id) ?? 0) + 1);
-
-			return touch(id, ++seq);
-		},
+		begin,
+		beginAll: (ids: Iterable<Id>): Map<Id, number> => new Map(uniqueIds(ids).map((id) => [id, begin(id)])),
 		settle: (id: Id): void => {
 			const count = pendingWrites.get(id) ?? 0;
 
@@ -148,6 +156,12 @@ export const createRecordOrder = <Id extends string = string>(): IRecordOrder<Id
 };
 
 /**
+ * The distinct IDs of a selection, in their first order. A bulk operation reduces its selection with it before it
+ * takes locks or starts writes: an ID named twice would otherwise be locked or begun twice and released once.
+ */
+export const uniqueIds = <Id extends string = string>(ids: Iterable<Id>): Id[] => [...new Set(ids)];
+
+/**
  * Exclusive per-record locks owned by the operation that took them: releasing with another operation's token
  * does nothing, so one operation's cleanup never frees a lock it does not hold.
  *
@@ -158,6 +172,11 @@ export const createRecordOrder = <Id extends string = string>(): IRecordOrder<Id
 export interface IRecordLocks<Id extends string = string, Kind extends string = string> {
 	/** Takes the lock for an operation of `kind`, or returns null when another operation holds it */
 	acquire: (id: Id, kind?: Kind) => symbol | null;
+	/**
+	 * Takes the lock of each distinct record of a bulk operation, or none of them when another operation holds
+	 * any: returns the tokens by record, or null. A record named twice is locked once
+	 */
+	acquireAll: (ids: Iterable<Id>, kind?: Kind) => Map<Id, symbol> | null;
 	/** Frees the lock if `token` owns it; returns whether it did */
 	release: (id: Id, token: symbol) => boolean;
 	held: (id: Id) => boolean;
@@ -168,27 +187,50 @@ export interface IRecordLocks<Id extends string = string, Kind extends string = 
 export const createRecordLocks = <Id extends string = string, Kind extends string = string>(): IRecordLocks<Id, Kind> => {
 	const owners = new Map<Id, { token: symbol; kind: Kind | null }>();
 
+	const acquire = (id: Id, kind?: Kind): symbol | null => {
+		if (owners.has(id)) {
+			return null;
+		}
+
+		const token = Symbol(id);
+
+		owners.set(id, { token, kind: kind ?? null });
+
+		return token;
+	};
+
+	const release = (id: Id, token: symbol): boolean => {
+		if (owners.get(id)?.token !== token) {
+			return false;
+		}
+
+		owners.delete(id);
+
+		return true;
+	};
+
 	return {
-		acquire: (id: Id, kind?: Kind): symbol | null => {
-			if (owners.has(id)) {
-				return null;
+		acquire,
+		acquireAll: (ids: Iterable<Id>, kind?: Kind): Map<Id, symbol> | null => {
+			const tokens = new Map<Id, symbol>();
+
+			for (const id of uniqueIds(ids)) {
+				const token = acquire(id, kind);
+
+				if (token === null) {
+					for (const [taken, owned] of tokens) {
+						release(taken, owned);
+					}
+
+					return null;
+				}
+
+				tokens.set(id, token);
 			}
 
-			const token = Symbol(id);
-
-			owners.set(id, { token, kind: kind ?? null });
-
-			return token;
+			return tokens;
 		},
-		release: (id: Id, token: symbol): boolean => {
-			if (owners.get(id)?.token !== token) {
-				return false;
-			}
-
-			owners.delete(id);
-
-			return true;
-		},
+		release,
 		held: (id: Id): boolean => owners.has(id),
 		holder: (id: Id): Kind | null => owners.get(id)?.kind ?? null,
 	};

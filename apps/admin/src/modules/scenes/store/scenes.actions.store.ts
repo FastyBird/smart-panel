@@ -221,7 +221,14 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				return;
 			}
 
-			if (payload.sceneId !== undefined) {
+			// Given an ID, only that action goes, even with its scene: replacing a saved draft must not drop the
+			// scene's other actions
+			if (payload.id !== undefined) {
+				delete data.value[payload.id];
+				order.remove(payload.id);
+
+				return;
+			} else if (payload.sceneId !== undefined) {
 				const items = findForScene(payload.sceneId);
 
 				for (const item of items) {
@@ -230,11 +237,6 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						order.remove(item.id);
 					}
 				}
-
-				return;
-			} else if (payload.id !== undefined) {
-				delete data.value[payload.id];
-				order.remove(payload.id);
 
 				return;
 			}
@@ -714,9 +716,11 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					);
 
 					if (response.status === 204) {
-						// Recorded as a deletion: no read sent before this point can bring the action back
-						delete data.value[payload.id];
-						order.remove(payload.id);
+						// Recorded as a deletion, so no read sent before this point can bring the action back - unless an
+						// event wrote the action after the request was sent: that recreated or updated action is newer
+						if (order.result(payload.id, mark, true)) {
+							delete data.value[payload.id];
+						}
 
 						return true;
 					}

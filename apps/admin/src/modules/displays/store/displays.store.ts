@@ -4,7 +4,7 @@ import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { isUndefined, omitBy } from 'lodash';
 
-import { createRecordLocks, createRecordOrder, useBackend, useLogger } from '../../../common';
+import { createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { DISPLAYS_MODULE_PREFIX } from '../displays.constants';
 import { DisplaysApiException, DisplaysException, DisplaysValidationException } from '../displays.exceptions';
@@ -574,9 +574,11 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				});
 
 				if (response.status === 204) {
-					// Recorded as a deletion: no read sent before this point can bring the display back
-					delete data.value[payload.id];
-					order.remove(payload.id);
+					// Recorded as a deletion, so no read sent before this point can bring the display back - unless an
+					// event wrote the display after the request was sent: that recreated or updated display is newer
+					if (order.result(payload.id, mark, true)) {
+						delete data.value[payload.id];
+					}
 
 					return true;
 				}
@@ -644,7 +646,8 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		// reported as not removed: that removal may still fail, and any other write must finish before it can go
 		const refused: IDisplaysBulkResult['failed'] = [];
 
-		for (const id of payload.ids) {
+		// An ID named twice would be locked twice and released once
+		for (const id of uniqueIds(payload.ids)) {
 			const busyReason = busy(id);
 
 			if (busyReason !== null) {
@@ -670,13 +673,12 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			return { succeeded: drafts, failed: refused };
 		}
 
-		const tokens = new Map(persisted.map((id) => [id, locks.acquire(id, 'remove') as symbol]));
+		// Each ID is free (checked above) and named once, so every lock is taken
+		const tokens = locks.acquireAll(persisted, 'remove') as Map<string, symbol>;
 
 		semaphore.value.deleting.push(...persisted);
 
-		for (const id of persisted) {
-			order.begin(id);
-		}
+		const marks = order.beginAll(persisted);
 
 		try {
 			const { data: responseData, error } = await backend.client.POST(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/bulk-remove`, {
@@ -690,7 +692,12 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			const result = DisplaysBulkResultSchema.parse(responseData.data);
 
 			for (const id of result.succeeded) {
-				unset({ id });
+				const mark = marks.get(id);
+
+				// An event written after the request was sent (a recreated or updated display) is newer than this outcome
+				if (mark !== undefined && order.result(id, mark, true)) {
+					delete data.value[id];
+				}
 			}
 
 			return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };

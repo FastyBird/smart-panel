@@ -644,6 +644,56 @@ describe('WeatherLocations Store', () => {
 			expect(store.findById(mockLocation.id)).toBeNull();
 		});
 
+		it('keeps a location an event recreated while its delete was on its way', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const del = deferred();
+
+			(backendClient.DELETE as Mock).mockReturnValueOnce(del.promise);
+			const removal = store.remove({ id: mockLocation.id });
+
+			store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Recreated' } });
+
+			del.resolve({ response: { status: 204 } });
+			await expect(removal).resolves.toBe(true);
+
+			expect(store.findById(mockLocation.id)?.name).toBe('Recreated');
+		});
+
+		it('keeps a location an event recreated while its bulk removal was on its way', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const bulk = deferred();
+
+			(backendClient.POST as Mock).mockReturnValueOnce(bulk.promise);
+			const removal = store.bulkRemove({ ids: [mockLocation.id] });
+
+			store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Recreated' } });
+
+			bulk.resolve({ data: { data: { succeeded: [mockLocation.id], failed: [] } }, error: undefined });
+			await expect(removal).resolves.toEqual({ succeeded: [mockLocation.id], failed: [] });
+
+			expect(store.findById(mockLocation.id)?.name).toBe('Recreated');
+		});
+
+		it('removes a location named twice in a bulk removal once and frees its lock', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			(backendClient.POST as Mock).mockResolvedValueOnce({ data: { data: { succeeded: [mockLocation.id], failed: [] } }, error: undefined });
+
+			await expect(store.bulkRemove({ ids: [mockLocation.id, mockLocation.id] })).resolves.toEqual({ succeeded: [mockLocation.id], failed: [] });
+			expect((backendClient.POST as Mock).mock.calls[0][1]).toEqual({ body: { data: { ids: [mockLocation.id] } } });
+			expect(store.findById(mockLocation.id)).toBeNull();
+
+			// Stored again, the location is free for another removal
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			(backendClient.DELETE as Mock).mockResolvedValueOnce({ response: { status: 204 } });
+
+			await expect(store.remove({ id: mockLocation.id })).resolves.toBe(true);
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
+
 		it('reports a location that is already being removed as not removed by a bulk removal', async () => {
 			store.set({ id: mockLocation.id, data: mockLocation });
 

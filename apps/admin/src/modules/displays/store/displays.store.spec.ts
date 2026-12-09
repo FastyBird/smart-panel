@@ -312,6 +312,64 @@ describe('Displays store remove', () => {
 		expect(store.findById(ID)).toBeNull();
 	});
 
+	it('keeps a display an event recreated while its delete was on its way', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const del = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+		const removal = store.remove({ id: ID });
+
+		store.onEvent({ id: ID, data: displayData('Recreated') });
+
+		del.resolve({ response: { status: 204 } });
+
+		await expect(removal).resolves.toBe(true);
+
+		expect(store.findById(ID)?.name).toBe('Recreated');
+	});
+
+	it('keeps a display an event recreated while its bulk removal was on its way', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const bulk = deferred();
+
+		mockBackendClient.POST.mockReturnValueOnce(bulk.promise);
+		const removal = store.bulkRemove({ ids: [ID] });
+
+		store.onEvent({ id: ID, data: displayData('Recreated') });
+
+		bulk.resolve({ data: { data: { succeeded: [ID], failed: [] } }, error: undefined });
+
+		await expect(removal).resolves.toEqual({ succeeded: [ID], failed: [] });
+
+		expect(store.findById(ID)?.name).toBe('Recreated');
+	});
+
+	it('removes a display named twice in a bulk removal once and frees its lock', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		mockBackendClient.POST.mockResolvedValueOnce({ data: { data: { succeeded: [ID], failed: [] } }, error: undefined });
+
+		await expect(store.bulkRemove({ ids: [ID, ID] })).resolves.toEqual({ succeeded: [ID], failed: [] });
+
+		expect(mockBackendClient.POST.mock.calls[0][1]).toEqual({ body: { data: { ids: [ID] } } });
+		expect(store.findById(ID)).toBeNull();
+
+		// Loaded again, the display is free for another removal
+		await seed(store);
+
+		mockBackendClient.DELETE.mockResolvedValueOnce({ response: { status: 204 } });
+
+		await expect(store.remove({ id: ID })).resolves.toBe(true);
+	});
+
 	it('reports a display that is already being removed as not removed by a bulk removal', async () => {
 		const store = useDisplays();
 

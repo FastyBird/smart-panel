@@ -1046,4 +1046,129 @@ describe('Scenes store', () => {
 		await expect(removal).rejects.toThrow('Rejected');
 		expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(false);
 	});
+
+	it('keeps a scene an event recreated while its delete was on its way', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const del = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+		const removal = scenesStore.remove({ id: SCENE_ID });
+
+		scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Recreated' } });
+
+		del.resolve({ error: undefined, response: { status: 204 } });
+		await removal;
+
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Recreated');
+	});
+
+	it('keeps a scene an event recreated while its bulk removal was on its way', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const bulk = deferred();
+
+		mockBackendClient.POST.mockReturnValueOnce(bulk.promise);
+		const removal = scenesStore.bulkRemove({ ids: [SCENE_ID] });
+
+		scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Recreated' } });
+
+		bulk.resolve({ data: { data: { succeeded: [SCENE_ID], failed: [] } }, error: undefined });
+
+		await expect(removal).resolves.toEqual({ succeeded: [SCENE_ID], failed: [] });
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Recreated');
+	});
+
+	it('removes a scene named twice in a bulk removal once and frees its lock', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		mockBackendClient.POST.mockResolvedValueOnce({ data: { data: { succeeded: [SCENE_ID], failed: [] } }, error: undefined });
+
+		await expect(scenesStore.bulkRemove({ ids: [SCENE_ID, SCENE_ID] })).resolves.toEqual({ succeeded: [SCENE_ID], failed: [] });
+		expect(mockBackendClient.POST.mock.calls[0][1]).toEqual({ body: { data: { ids: [SCENE_ID] } } });
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+
+		// Loaded again, the scene is free for another removal
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		mockBackendClient.DELETE.mockResolvedValueOnce({ error: undefined, response: { status: 204 } });
+
+		await expect(scenesStore.remove({ id: SCENE_ID })).resolves.toBeUndefined();
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+	});
+
+	it('updates a scene named twice in a bulk update once and frees its lock', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		mockBackendClient.POST.mockResolvedValueOnce({ data: { data: { succeeded: [SCENE_ID], failed: [] } }, error: undefined });
+
+		await expect(scenesStore.bulkSetEnabled({ ids: [SCENE_ID, SCENE_ID], enabled: false })).resolves.toEqual({
+			succeeded: [SCENE_ID],
+			failed: [],
+		});
+		expect(mockBackendClient.POST.mock.calls[0][1]).toEqual({ body: { data: { ids: [SCENE_ID], enabled: false } } });
+		expect(scenesStore.findById(SCENE_ID)?.enabled).toBe(false);
+
+		mockBackendClient.DELETE.mockResolvedValueOnce({ error: undefined, response: { status: 204 } });
+
+		await expect(scenesStore.remove({ id: SCENE_ID })).resolves.toBeUndefined();
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+	});
+
+	it('keeps an action an event recreated while its delete was on its way', async () => {
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		const del = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+		const removal = actionsStore.remove({ id: KEPT_ACTION_ID, sceneId: SCENE_ID });
+
+		actionsStore.onEvent({ id: KEPT_ACTION_ID, type: 'local', data: { ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), enabled: false } });
+
+		del.resolve({ error: undefined, response: { status: 204 } });
+
+		await expect(removal).resolves.toBe(true);
+		expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(false);
+	});
+
+	it('drops only the draft, not the scene\'s other actions, when saving it returns another ID', async () => {
+		const actionsStore = useScenesActionsStore();
+		const DRAFT_ACTION_ID = 'bf728091-a3b4-4fc6-90d7-51423e2d1fa6';
+		const SAVED_ACTION_ID = 'c0839102-b4c5-4ad7-81e8-625340f3a0b7';
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] } });
+		await actionsStore.fetch({ sceneId: SCENE_ID });
+
+		await actionsStore.add({ id: DRAFT_ACTION_ID, sceneId: SCENE_ID, draft: true, data: { type: 'local', configuration: {}, order: 1 } });
+
+		const post = deferred();
+
+		mockBackendClient.POST.mockReturnValueOnce(post.promise);
+		const saving = actionsStore.save({ id: DRAFT_ACTION_ID, sceneId: SCENE_ID });
+
+		// The created event of the saved action lands before the POST response
+		actionsStore.onEvent({ id: SAVED_ACTION_ID, type: 'local', data: actionRes(SAVED_ACTION_ID, SCENE_ID, 1) });
+
+		post.resolve({ data: { data: actionRes(SAVED_ACTION_ID, SCENE_ID, 1) }, error: undefined, response: { status: 201 } });
+		await saving;
+
+		expect(actionsStore.findById(DRAFT_ACTION_ID)).toBeNull();
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID, SAVED_ACTION_ID]);
+	});
 });

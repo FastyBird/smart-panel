@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createRecordLocks, createRecordOrder } from './record-order.utils';
+import { createRecordLocks, createRecordOrder, uniqueIds } from './record-order.utils';
 
 describe('createRecordOrder', () => {
 	it('applies a read only when nothing touched the record after it was sent', () => {
@@ -115,6 +115,28 @@ describe('createRecordOrder', () => {
 
 		expect(order.removedSince('a', mark)).toBe(false);
 	});
+
+	it('begins a record named twice in a bulk write only once, so one settle ends it', () => {
+		const order = createRecordOrder();
+
+		const marks = order.beginAll(['a', 'b', 'a']);
+
+		expect([...marks.keys()]).toEqual(['a', 'b']);
+		expect(order.pending('a')).toBe(true);
+
+		for (const id of marks.keys()) {
+			order.settle(id);
+		}
+
+		expect(order.pending('a')).toBe(false);
+		expect(order.pending('b')).toBe(false);
+	});
+});
+
+describe('uniqueIds', () => {
+	it('keeps the first occurrence of every ID in order', () => {
+		expect(uniqueIds(['b', 'a', 'b', 'c', 'a'])).toEqual(['b', 'a', 'c']);
+	});
 });
 
 describe('createRecordLocks', () => {
@@ -144,5 +166,30 @@ describe('createRecordLocks', () => {
 		locks.release('a', token);
 
 		expect(locks.holder('a')).toBeNull();
+	});
+
+	it('locks a record named twice in a bulk operation once, so releasing its token frees it', () => {
+		const locks = createRecordLocks();
+
+		const tokens = locks.acquireAll(['a', 'b', 'a'], 'remove');
+
+		expect(tokens).not.toBeNull();
+		expect([...(tokens as Map<string, symbol>).keys()]).toEqual(['a', 'b']);
+
+		for (const [id, token] of tokens as Map<string, symbol>) {
+			locks.release(id, token);
+		}
+
+		expect(locks.held('a')).toBe(false);
+		expect(locks.held('b')).toBe(false);
+	});
+
+	it('takes none of the bulk locks when another operation holds one', () => {
+		const locks = createRecordLocks();
+
+		locks.acquire('b');
+
+		expect(locks.acquireAll(['a', 'b'])).toBeNull();
+		expect(locks.held('a')).toBe(false);
 	});
 });
