@@ -97,6 +97,18 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 		const changedSince = (id: ISceneAction['id'], mark: number): boolean => hasPendingWrite(id) || (changedAt.get(id) ?? 0) > mark;
 
+		// Ends a pending update or delete and marks the action written. A write that failed settles before it reads
+		// the server version back, so that read starts after it and is applied, while a write made during the read
+		// still wins over it. Settling again in the finally block is then a no-op
+		const settleWrite = (kind: 'updating' | 'deleting', id: ISceneAction['id']): void => {
+			if (!semaphore.value[kind].includes(id)) {
+				return;
+			}
+
+			semaphore.value[kind] = semaphore.value[kind].filter((item) => item !== id);
+			markChanged(id);
+		};
+
 		// Reads are ordered apart from writes: a snapshot is not a local write, so it never blocks another snapshot.
 		// Holds the start mark of the newest snapshot applied to each scene
 		const sceneSnapshotAt = new Map<IScene['id'], number>();
@@ -469,6 +481,8 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					}
 
 					// Updating the record on api failed, we need to refresh the record
+					settleWrite('updating', payload.id);
+
 					await get({ id: payload.id, sceneId: payload.sceneId });
 
 					let errorReason: string | null = 'Failed to update scene action.';
@@ -479,8 +493,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 					throw new ScenesApiException(errorReason, response.status);
 				} finally {
-					semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
-					markChanged(payload.id);
+					settleWrite('updating', payload.id);
 				}
 			}
 		};
@@ -579,6 +592,8 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					}
 
 					// Deleting record on api failed, we need to refresh the record
+					settleWrite('deleting', payload.id);
+
 					await get({ id: payload.id, sceneId: payload.sceneId });
 
 					let errorReason: string | null = 'Remove action failed.';
@@ -589,8 +604,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 					throw new ScenesApiException(errorReason, response.status);
 				} finally {
-					semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
-					markChanged(payload.id);
+					settleWrite('deleting', payload.id);
 				}
 			}
 

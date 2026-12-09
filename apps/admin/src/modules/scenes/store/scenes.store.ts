@@ -103,6 +103,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 	const sceneChangedAt = new Map<IScene['id'], number>();
 
+	// Reads are ordered apart from writes: a single scene read is not a local write. Holds the start mark of the
+	// newest read applied to each scene, so a list that started before that read leaves the scene in place, while
+	// a list that started after it may still drop it
+	const sceneReadAt = new Map<IScene['id'], number>();
+
 	const findById = (id: IScene['id']): IScene | null => data.value.get(id) ?? null;
 
 	const findBySpace = (primarySpaceId: IScene['primarySpaceId']): IScene[] => {
@@ -121,6 +126,14 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	};
 
 	const set = (payload: IScenesSetActionPayload): IScene => {
+		const scene = store(payload);
+
+		sceneChangedAt.set(scene.id, ++sceneSeq);
+
+		return scene;
+	};
+
+	const store = (payload: IScenesSetActionPayload): IScene => {
 		const existingScene = data.value.get(payload.id);
 
 		if (existingScene) {
@@ -133,7 +146,6 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			}
 
 			data.value.set(parsed.data.id, parsed.data);
-			sceneChangedAt.set(parsed.data.id, ++sceneSeq);
 			return parsed.data;
 		}
 
@@ -146,7 +158,6 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		}
 
 		data.value.set(parsed.data.id, parsed.data);
-		sceneChangedAt.set(parsed.data.id, ++sceneSeq);
 		return parsed.data;
 	};
 
@@ -171,6 +182,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			const existingRecord = data.value.get(payload.id);
 
 			const startMark = actionsStore.changeMark();
+			const sceneReadMark = ++sceneSeq;
 
 			try {
 				const { data: responseData } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
@@ -184,10 +196,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				const sceneData = responseData.data;
 				const transformed = transformSceneResponse(sceneData, SceneSchema);
 
-				const scene = set({
+				// A read, not a local write: a list that started before it keeps the scene, a newer list may drop it
+				const scene = store({
 					id: transformed.id,
 					data: transformed,
 				});
+
+				sceneReadAt.set(scene.id, Math.max(sceneReadAt.get(scene.id) ?? 0, sceneReadMark));
 
 				if (sceneData.actions && Array.isArray(sceneData.actions)) {
 					syncSceneActions(transformed.id, sceneData.actions as ISceneActionRes[], startMark);
@@ -262,8 +277,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				// Merging alone would keep a deleted scene on screen whenever its event was
 				// missed - which is exactly the case after the browser has been asleep.
 				for (const [knownId, known] of [...data.value.entries()]) {
-					// A draft lives only here, and a scene written after the request started is newer than the response
-					if (known.draft || semaphore.value.creating.includes(knownId) || (sceneChangedAt.get(knownId) ?? 0) > sceneStartMark) {
+					// A draft lives only here, and a scene written or read after the request started is newer than the response
+					if (
+						known.draft ||
+						semaphore.value.creating.includes(knownId) ||
+						(sceneChangedAt.get(knownId) ?? 0) > sceneStartMark ||
+						(sceneReadAt.get(knownId) ?? 0) > sceneStartMark
+					) {
 						continue;
 					}
 
