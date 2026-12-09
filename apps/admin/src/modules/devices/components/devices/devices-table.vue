@@ -97,45 +97,12 @@
 			</template>
 		</el-table-column>
 
-		<!-- Integration: dropped on tablet portrait, where the table keeps to what fits (spec section 6) -->
-		<el-table-column
-			v-if="!isTabletPortrait"
-			:label="t('devicesModule.table.devices.columns.type.title')"
-			prop="type"
-			sortable="custom"
-			:sort-orders="['ascending', 'descending']"
-			:width="170"
-		>
-			<template #default="scope">
-				<devices-table-column-plugin
-					:device="scope.row"
-					:filters="innerFilters"
-					@filter-by="(value: IPluginElement['type'], add: boolean) => onFilterBy('type', value, add)"
-				/>
-			</template>
-		</el-table-column>
-
-		<el-table-column
-			:label="t('devicesModule.table.devices.columns.state.title')"
-			prop="state"
-			sortable="custom"
-			:sort-orders="['ascending', 'descending']"
-			:width="130"
-		>
-			<template #default="scope">
-				<status-tag
-					:status="deviceStatusTag(scope.row.status?.status)"
-					:label="t(`devicesModule.states.${String(scope.row.status?.status ?? DevicesModuleDeviceConnectionStatus.unknown).toLowerCase()}`)"
-				/>
-			</template>
-		</el-table-column>
-
 		<el-table-column
 			:label="t('devicesModule.table.devices.columns.category.title')"
 			prop="category"
 			sortable="custom"
 			:sort-orders="['ascending', 'descending']"
-			:width="140"
+			:width="150"
 		>
 			<template #default="scope">
 				<el-tooltip
@@ -171,96 +138,83 @@
 			</template>
 		</el-table-column>
 
+		<!-- State folds in the Enabled and Validation columns: a disabled device reads Disabled, and a device with
+			validation issues carries the Invalid tag (with its issues) under its state -->
 		<el-table-column
-			:label="t('devicesModule.table.devices.columns.enabled.title')"
-			prop="enabled"
+			:label="t('devicesModule.table.devices.columns.state.title')"
+			prop="state"
 			sortable="custom"
 			:sort-orders="['ascending', 'descending']"
-			:width="110"
+			:width="150"
 		>
 			<template #default="scope">
-				<el-link
-					:type="innerFilters.enabled === (scope.row.enabled ? 'enabled' : 'disabled') ? 'danger' : undefined"
-					underline="never"
-					class="font-400!"
-					@click.stop="
-						onFilterBy('enabled', scope.row.enabled ? 'enabled' : 'disabled', innerFilters.enabled !== (scope.row.enabled ? 'enabled' : 'disabled'))
-					"
-				>
-					<el-icon class="el-icon--left">
-						<icon
-							v-if="innerFilters.categories.includes(scope.row.category)"
-							icon="mdi:filter-minus"
-						/>
-						<icon
-							v-else
-							icon="mdi:filter-plus"
-						/>
-					</el-icon>
+				<div class="flex flex-col items-start gap-1">
+					<status-tag
+						v-if="!scope.row.enabled"
+						status="info"
+						:label="t('devicesModule.table.devices.columns.enabled.values.disabled')"
+						data-test-id="device-state-disabled"
+					/>
+					<status-tag
+						v-else
+						:status="deviceStatusTag(scope.row.status?.status)"
+						:label="t(`devicesModule.states.${String(scope.row.status?.status ?? DevicesModuleDeviceConnectionStatus.unknown).toLowerCase()}`)"
+					/>
 
-					{{
-						scope.row.enabled
-							? t('devicesModule.table.devices.columns.enabled.values.enabled')
-							: t('devicesModule.table.devices.columns.enabled.values.disabled')
-					}}
-				</el-link>
+					<devices-table-column-validation
+						:device="scope.row"
+						issues-only
+					/>
+				</div>
+			</template>
+		</el-table-column>
+
+		<!-- Integration: dropped on tablet portrait, where the table keeps to what fits (spec section 6) -->
+		<el-table-column
+			v-if="!isTabletPortrait"
+			:label="t('devicesModule.table.devices.columns.integration.title')"
+			prop="type"
+			sortable="custom"
+			:sort-orders="['ascending', 'descending']"
+			:width="170"
+		>
+			<template #default="scope">
+				<devices-table-column-plugin
+					:device="scope.row"
+					:filters="innerFilters"
+					@filter-by="(value: IPluginElement['type'], add: boolean) => onFilterBy('type', value, add)"
+				/>
 			</template>
 		</el-table-column>
 
 		<el-table-column
-			:label="t('devicesModule.table.devices.columns.validation.title')"
-			prop="validation"
+			v-if="!isTabletPortrait"
+			:label="t('devicesModule.table.devices.columns.lastSeen.title')"
 			:width="120"
 		>
 			<template #default="scope">
-				<devices-table-column-validation :device="scope.row" />
+				<span
+					class="text-help"
+					data-test-id="device-last-seen"
+				>
+					{{ lastSeen(scope.row) }}
+				</span>
 			</template>
 		</el-table-column>
 
 		<el-table-column
-			:width="190"
+			:width="90"
 			align="right"
 		>
 			<template #default="scope">
-				<div @click.stop>
-					<el-button
-						size="small"
-						plain
-						data-test-id="detail-device"
-						@click="emit('detail', scope.row.id)"
-					>
-						<template #icon>
-							<icon icon="mdi:file-search-outline" />
-						</template>
-
-						{{ t('devicesModule.buttons.detail.title') }}
-					</el-button>
-					<el-button
-						:aria-label="t('application.aria.edit', { name: scope.row.name })"
-						size="small"
-						plain
-						class="ml-1!"
-						data-test-id="edit-device"
-						@click="emit('edit', scope.row.id)"
-					>
-						<template #icon>
-							<icon icon="mdi:pencil" />
-						</template>
-					</el-button>
-					<el-button
-						:aria-label="t('application.aria.remove', { name: scope.row.name })"
-						size="small"
-						type="warning"
-						plain
-						class="ml-1!"
-						data-test-id="remove-device"
-						@click="emit('remove', scope.row.id)"
-					>
-						<template #icon>
-							<icon icon="mdi:trash" />
-						</template>
-					</el-button>
-				</div>
+				<devices-row-actions
+					kind="device"
+					:name="scope.row.name"
+					with-detail
+					@detail="emit('detail', scope.row.id)"
+					@edit="emit('edit', scope.row.id)"
+					@remove="emit('remove', scope.row.id)"
+				/>
 			</template>
 		</el-table-column>
 	</el-table>
@@ -273,13 +227,17 @@ import { useI18n } from 'vue-i18n';
 import { ElButton, ElIcon, ElLink, ElTable, ElTableColumn, ElText, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
-import { useVModel } from '@vueuse/core';
+import { useNow, useVModel } from '@vueuse/core';
 
 import { type IPluginElement, StateView, StatusTag, TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../../common';
 import { type DevicesModuleDeviceCategory, DevicesModuleDeviceConnectionStatus } from '../../../../openapi.constants';
 import type { IDevicesFilter } from '../../composables/types';
+import { formatRelativeTime } from '../../../notifications/notifications.utils';
+import { deviceLastSeen } from '../../devices.last-seen';
 import { deviceStatusTag } from '../../devices.status';
 import type { IDevice } from '../../store/devices.store.types';
+
+import DevicesRowActions from '../devices-row-actions.vue';
 
 import DevicesTableColumnHidden from './devices-table-column-hidden.vue';
 import DevicesTableColumnIcon from './devices-table-column-icon.vue';
@@ -304,7 +262,7 @@ const emit = defineEmits<{
 	(e: 'update:sort-dir', dir: 'asc' | 'desc' | null): void;
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const { isTabletPortrait } = useSizeClass();
 
@@ -386,6 +344,20 @@ const onFilterBy = (column: string, data: string, add?: boolean): void => {
 			innerFilters.value.validation = 'all';
 		}
 	}
+};
+
+// The relative Last seen times move on while the list stays open
+const now = useNow({ interval: 30_000 });
+
+// Last seen: now while online, otherwise when the connection state last changed (spec: Devices list)
+const lastSeen = (device: IDevice): string => {
+	const seen = deviceLastSeen(device);
+
+	if (seen === 'now') {
+		return t('devicesModule.table.devices.columns.lastSeen.now');
+	}
+
+	return seen === null ? '—' : formatRelativeTime(seen, locale.value, now.value);
 };
 
 // The row checkbox reads "Select <name>"

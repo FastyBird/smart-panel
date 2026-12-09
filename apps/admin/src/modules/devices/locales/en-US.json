@@ -141,7 +141,8 @@
 			"notLoaded": "Failed to load device. Please try again later.",
 			"unhidden": "Device {device} is visible again",
 			"notUnhidden": "Device {device} could not be made visible",
-			"hiddenNotLoaded": "Failed to load the hidden devices. Please try again later."
+			"hiddenNotLoaded": "Failed to load the hidden devices. Please try again later.",
+			"spacesNotLoaded": "Failed to load the spaces, so the Space filter lists only “No space”. Use Refresh to try again."
 		},
 		"channels": {
 			"notFound": "The channel you are looking for doesn’t exist or may have been removed.",
@@ -236,7 +237,9 @@
 				"noLogsDescription": "No logs have been recorded for this device yet",
 				"noMessage": "(no message)",
 				"noMoreEntries": "No more log entries"
-			}
+			},
+			"overviewEmpty": "Nothing needs attention",
+			"overviewEmptyHint": "Channels, properties and logs have their own tabs."
 		},
 		"channels": {
 			"noChannels": "You don't have configured any device channel",
@@ -557,6 +560,13 @@
 				},
 				"validation": {
 					"title": "Validation"
+				},
+				"integration": {
+					"title": "Integration"
+				},
+				"lastSeen": {
+					"title": "Last seen",
+					"now": "Now"
 				}
 			}
 		},
@@ -642,6 +652,10 @@
 			"permission": {
 				"title": "Filter by property permission"
 			}
+		},
+		"space": {
+			"title": "Space",
+			"none": "No space"
 		}
 	},
 	"buttons": {
@@ -713,6 +727,12 @@
 		},
 		"retry": {
 			"title": "Retry"
+		},
+		"more": {
+			"title": "More actions"
+		},
+		"showChannels": {
+			"title": "Show channels"
 		}
 	},
 	"sections": {
@@ -724,7 +744,9 @@
 		"paused": "Paused",
 		"overview": "Overview",
 		"validation": "Validation",
-		"logs": "Logs"
+		"logs": "Logs",
+		"channelsCount": "Channels · {count}",
+		"properties": "Properties"
 	},
 	"states": {
 		"online": "Online",

@@ -1,5 +1,5 @@
 /* eslint-disable vue/one-component-per-file */
-import { type App, defineComponent, nextTick, ref } from 'vue';
+import { type App, type Component, defineComponent, h, nextTick, ref } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,6 +20,9 @@ const mocks = vi.hoisted(() => ({
 	tab: 'plugin:virtual',
 	pluginsManager: undefined as unknown as PluginsManager,
 	sections: [] as unknown[],
+	issues: [] as unknown[],
+	controls: [] as unknown[],
+	canAddAnotherChannel: false,
 }));
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
@@ -43,7 +46,7 @@ vi.mock('../../../common', async () => {
 		EntityNotFound: stub,
 		StateView: defineComponent({
 			name: 'StateView',
-			props: { kind: { type: String, default: 'empty' } },
+			props: { kind: { type: String, default: 'empty' }, title: { type: String, default: '' }, description: { type: String, default: '' } },
 			setup:
 				(_, { slots }) =>
 				() =>
@@ -52,7 +55,14 @@ vi.mock('../../../common', async () => {
 		StatusTag: stub,
 		ViewError: stub,
 		EditDrawerLayout: stub,
-		ViewHeader: stub,
+		ViewHeader: defineComponent({
+			name: 'ViewHeader',
+			props: { actions: { type: Array, default: () => [] } },
+			setup:
+				(_, { slots }) =>
+				() =>
+					h('div', { 'data-test-id': 'view-header' }, slots.actions?.()),
+		}),
 		// Reads its getter at once, as the real provider does, so a getter declared too late fails the mount
 		provideEditDrawer: (open: () => boolean) => ({ opened: open(), inDrawer: vueRef(false), mode: vueRef('page'), drawerSize: vueRef('640px') }),
 		useFlashMessage: () => ({ error: vi.fn(), warning: vi.fn(), info: vi.fn() }),
@@ -63,7 +73,12 @@ vi.mock('../../../common', async () => {
 vi.mock('../components/components', async () => {
 	const { defineComponent } = await import('vue');
 	const stub = defineComponent({ template: '<div />' });
-	return { ChannelDetail: stub, DeviceDetail: defineComponent({ name: 'DeviceDetail', template: '<div />' }), DeviceLogs: stub };
+	return {
+		ChannelDetail: stub,
+		DeviceDetail: defineComponent({ name: 'DeviceDetail', template: '<div />' }),
+		DeviceLogs: stub,
+		DeviceProperties: defineComponent({ name: 'DeviceProperties', props: { channels: { type: Array, default: () => [] } }, template: '<div />' }),
+	};
 });
 vi.mock('../../../plugins/devices-virtual/components/virtual-device-sources.vue', async () => {
 	const { defineComponent } = await import('vue');
@@ -89,7 +104,7 @@ vi.mock('../composables/composables', async () => ({
 	useDevicesPlugins: (await import('../composables/useDevicesPlugins')).useDevicesPlugins,
 	useDeviceCategorySections: () => ref(mocks.sections),
 	useDevice: () => ({ device: mocks.device, isLoading: ref(false), fetchDevice: mocks.fetch }),
-	useDeviceValidation: () => ({ issues: ref([]), fetchValidation: mocks.fetch }),
+	useDeviceValidation: () => ({ issues: ref(mocks.issues), fetchValidation: mocks.fetch }),
 	useDeviceLogs: () => ({
 		alertCount: ref(0),
 		hasAlerts: ref(false),
@@ -99,15 +114,25 @@ vi.mock('../composables/composables', async () => ({
 		hasMore: false,
 		isLoading: false,
 	}),
-	useDeviceSpecification: () => ({ canAddAnotherChannel: ref(false) }),
+	useDeviceSpecification: () => ({ canAddAnotherChannel: ref(mocks.canAddAnotherChannel) }),
 	useChannels: () => ({ channels: ref([]), fetchChannels: mocks.fetch }),
-	useDeviceControls: () => ({ controls: ref([]), fetchControls: mocks.fetch }),
+	useDeviceControls: () => ({ controls: ref(mocks.controls), fetchControls: mocks.fetch }),
 	useChannelsActions: () => ({ remove: vi.fn() }),
 	useChannelsPropertiesActions: () => ({ remove: vi.fn() }),
 }));
 
 const device = (type: string, id = 'device-id'): IDevice => ({ id, type, name: 'Device', category: 'lighting' }) as IDevice;
-const mountView = () => shallowMount(ViewDevice, { props: { id: 'device-id' }, global: { renderStubDefaultSlot: true } });
+const mountView = (stubs: Record<string, Component | boolean> = {}) =>
+	shallowMount(ViewDevice, { props: { id: 'device-id' }, global: { renderStubDefaultSlot: true, stubs } });
+
+// Renders its trigger and its menu, so the header's more menu can be read
+const DropdownStub = defineComponent({
+	name: 'ElDropdown',
+	setup:
+		(_, { slots }) =>
+		() =>
+			h('div', [slots.default?.(), slots.dropdown?.()]),
+});
 
 describe('ViewDevice plugin detail section mount gate', () => {
 	beforeEach(() => {
@@ -124,6 +149,9 @@ describe('ViewDevice plugin detail section mount gate', () => {
 		);
 		mocks.device = ref<IDevice | null>(device(DEVICES_VIRTUAL_TYPE));
 		mocks.sections = [];
+		mocks.issues = [];
+		mocks.controls = [];
+		mocks.canAddAnotherChannel = false;
 	});
 
 	it('mounts the virtual sources section for an existing virtual device even with the plugin disabled', async () => {
@@ -168,12 +196,82 @@ describe('ViewDevice plugin detail section mount gate', () => {
 
 	// `sortedChannels` is always an array: an empty one must still show the empty state and its Add channel
 	it('shows the empty state with Add channel for a device without channels', async () => {
+		mocks.tab = 'channels';
+		const wrapper = mountView();
+		await flushPromises();
+		const empty = wrapper.findAllComponents({ name: 'StateView' }).find((view) => view.props('title') === 'devicesModule.texts.devices.noChannels');
+		expect(empty?.props('kind')).toBe('empty');
+		expect(wrapper.findComponent({ name: 'ElSpace' }).exists()).toBe(false);
+	});
+
+	it('has the Overview, Channels with its count, Properties and Logs tabs, then the plugin tabs', async () => {
 		mocks.tab = 'overview';
 		const wrapper = mountView();
 		await flushPromises();
-		expect(wrapper.findComponent({ name: 'StateView' }).exists()).toBe(true);
-		expect(wrapper.findComponent({ name: 'StateView' }).props('kind')).toBe('empty');
-		expect(wrapper.findComponent({ name: 'ElSpace' }).exists()).toBe(false);
+		expect(wrapper.findAllComponents({ name: 'ElTabPane' }).map((pane) => pane.props('name'))).toEqual([
+			'overview',
+			'channels',
+			'properties',
+			'logs',
+			'plugin:virtual',
+		]);
+		expect(wrapper.findComponent({ name: 'DeviceProperties' }).exists()).toBe(true);
+	});
+
+	it('lands an old link to the validation tab on the overview', async () => {
+		mocks.tab = 'validation';
+		const wrapper = mountView();
+		await flushPromises();
+		expect(wrapper.findComponent({ name: 'ElTabs' }).props('modelValue')).toBe('overview');
+	});
+
+	it('heads the overview with the validation issues while there are any', async () => {
+		mocks.tab = 'overview';
+		mocks.issues = [{ type: 'missing_channel', severity: 'error', message: 'Missing channel' }];
+		const wrapper = mountView({ ElTable: defineComponent({ template: '<div data-test-id="validation-table" />' }) });
+		await flushPromises();
+		expect(wrapper.find('[data-test-id="device-validation"]').exists()).toBe(true);
+		expect(wrapper.find('[data-test-id="device-overview-empty"]').exists()).toBe(false);
+	});
+
+	it('says the overview has nothing to show without sections or issues', async () => {
+		mocks.tab = 'overview';
+		const wrapper = mountView();
+		await flushPromises();
+		expect(wrapper.find('[data-test-id="device-validation"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test-id="device-overview-empty"]').exists()).toBe(true);
+	});
+
+	it('puts a labelled Edit and one more menu with Add channel, Control and the controls in the header', async () => {
+		mocks.canAddAnotherChannel = true;
+		mocks.controls = [{ id: 'control-1', name: 'reboot' }];
+		const wrapper = mountView({ ViewHeader: false, ElDropdown: DropdownStub });
+		await flushPromises();
+		const header = wrapper.get('[data-test-id="view-header"]');
+		expect(header.find('[data-test-id="device-edit"]').exists()).toBe(true);
+		expect(header.find('[data-test-id="device-more"]').exists()).toBe(true);
+		expect(header.find('[data-test-id="device-more-add-channel"]').exists()).toBe(true);
+		expect(header.find('[data-test-id="device-more-control"]').exists()).toBe(true);
+		expect(header.text()).toContain('reboot');
+	});
+
+	// The phone app bar shows only the actions and hides the header slot, so Control, which lived only in the slot's
+	// more menu, could not be reached on phone
+	it('keeps Add channel and Control reachable from the phone app bar', async () => {
+		mocks.canAddAnotherChannel = true;
+		const wrapper = mountView({ ViewHeader: false });
+		await flushPromises();
+		const actions = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as { label: string; menu?: { label: string }[] }[];
+		expect(actions.length).toBeLessThanOrEqual(2);
+		expect(actions.map((action) => action.label)).toEqual(['devicesModule.buttons.edit.title', 'devicesModule.buttons.more.title']);
+		expect(actions[1]?.menu?.map((item) => item.label)).toEqual(['devicesModule.buttons.addChannel.title', 'devicesModule.buttons.control.title']);
+	});
+
+	it('leaves Add channel out of the phone menu when the device takes no more channels', async () => {
+		const wrapper = mountView({ ViewHeader: false });
+		await flushPromises();
+		const actions = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as { label: string; menu?: { label: string }[] }[];
+		expect(actions[1]?.menu?.map((item) => item.label)).toEqual(['devicesModule.buttons.control.title']);
 	});
 
 	it('renders the shared detail card and tabs when the device plugin is absent', async () => {

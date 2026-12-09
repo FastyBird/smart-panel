@@ -7,75 +7,79 @@
 			:title="t('devicesModule.headings.devices.detail', { device: device?.name })"
 			:subtitle="t('devicesModule.subHeadings.devices.detail', { device: device?.name })"
 			icon="mdi:devices"
-			:actions="[
-				...(isDeviceRoute && canAddAnotherChannel ? [{ icon: 'mdi:plus', label: t('devicesModule.buttons.add.title'), handler: onChannelAdd }] : []),
-			]"
+			:actions="phoneActions"
 			@back="onClose"
 		>
 			<template #actions>
-				<div class="flex items-center">
+				<!-- Spec section 4 (DeviceDetail): a labelled Edit and one more menu with the other actions -->
+				<div class="flex items-center gap-2">
 					<el-button
-						type="primary"
-						plain
-						class="ml-2!"
-						:disabled="!canAddAnotherChannel"
-						@click="onChannelAdd"
-					>
-						<template #icon>
-							<icon icon="mdi:plus" />
-						</template>
-
-						{{ t('devicesModule.buttons.addChannel.title') }}
-					</el-button>
-					<el-button
-						:aria-label="t('application.aria.edit', { name: device?.name })"
-						plain
-						class="ml-2!"
+						data-test-id="device-edit"
 						@click="onDeviceEdit"
 					>
 						<template #icon>
 							<icon icon="mdi:pencil" />
 						</template>
-					</el-button>
-					<el-button
-						:aria-label="t('devicesModule.headings.devices.control', { device: device?.name })"
-						plain
-						class="ml-2!"
-						@click="onDeviceControl"
-					>
-						<template #icon>
-							<icon icon="mdi:tune-variant" />
-						</template>
+
+						{{ t('devicesModule.buttons.edit.title') }}
 					</el-button>
 
-					<el-dropdown
-						v-if="controls.length !== 0"
-						trigger="click"
+					<el-tooltip
+						:content="t('devicesModule.buttons.more.title')"
+						placement="top"
 					>
-						<el-button
-							:aria-label="t('application.aria.more', { name: device?.name })"
-							plain
-							class="ml-2!"
+						<el-dropdown
+							trigger="click"
+							placement="bottom-end"
+							@command="onHeaderCommand"
 						>
-							<template #icon>
-								<icon icon="mdi:cog" />
-							</template>
-						</el-button>
+							<el-button
+								:aria-label="t('application.aria.more', { name: device?.name })"
+								class="ml-0!"
+								data-test-id="device-more"
+							>
+								<template #icon>
+									<icon icon="mdi:dots-horizontal" />
+								</template>
+							</el-button>
 
-						<template #dropdown>
-							<el-dropdown-menu>
-								<el-dropdown-item
-									v-for="control of controls"
-									:key="control.id"
-								>
-									<template #icon>
-										<icon icon="mdi:pencil" />
-									</template>
-									{{ control.name }}
-								</el-dropdown-item>
-							</el-dropdown-menu>
-						</template>
-					</el-dropdown>
+							<template #dropdown>
+								<el-dropdown-menu>
+									<el-dropdown-item
+										command="add-channel"
+										:disabled="!canAddAnotherChannel"
+										data-test-id="device-more-add-channel"
+									>
+										<template #icon>
+											<icon icon="mdi:plus" />
+										</template>
+										{{ t('devicesModule.buttons.addChannel.title') }}
+									</el-dropdown-item>
+									<el-dropdown-item
+										command="control"
+										data-test-id="device-more-control"
+									>
+										<template #icon>
+											<icon icon="mdi:tune-variant" />
+										</template>
+										{{ t('devicesModule.buttons.control.title') }}
+									</el-dropdown-item>
+									<!-- The device's controls, as the cog menu listed them: named, with nothing to run from here yet -->
+									<el-dropdown-item
+										v-for="(control, index) of controls"
+										:key="control.id"
+										:divided="index === 0"
+										disabled
+									>
+										<template #icon>
+											<icon icon="mdi:cog" />
+										</template>
+										{{ control.name }}
+									</el-dropdown-item>
+								</el-dropdown-menu>
+							</template>
+						</el-dropdown>
+					</el-tooltip>
 				</div>
 			</template>
 		</view-header>
@@ -108,7 +112,7 @@
 				:device="device"
 			/>
 
-			<!-- Tabs -->
+			<!-- Tabs (spec section 5, template 3): Overview · Channels · n · Properties · Logs, then the plugin tabs -->
 			<el-tabs
 				v-model="activeTab"
 				:class="['flex-1 min-h-0 flex flex-col mt-2', ns.e('tabs')]"
@@ -125,86 +129,37 @@
 					</template>
 
 					<el-scrollbar class="h-full">
-						<template v-if="device">
-							<component
-								:is="section.component"
-								v-for="section in categorySections"
-								:key="`${section.id}:${device.id}`"
-								:device="device"
-								:active="activeTab === 'overview'"
-							/>
-						</template>
+						<div class="flex flex-col gap-4 mb-2">
+							<template v-if="device">
+								<component
+									:is="section.component"
+									v-for="section in categorySections"
+									:key="`${section.id}:${device.id}`"
+									:device="device"
+									:active="activeTab === 'overview'"
+								/>
+							</template>
 
-						<el-space
-							v-if="sortedChannels.length > 0"
-							direction="vertical"
-							size="large"
-							class="w-full mb-2"
-							:class="[ns.e('channels-list')]"
-							fill
-						>
-							<channel-detail
-								v-for="channel in sortedChannels"
-								:key="channel.id"
-								:channel="channel"
-								@channel-edit="onChannelEdit"
-								@channel-remove="onChannelRemove"
-								@property-add="onPropertyAdd"
-								@property-edit="onPropertyEdit"
-								@property-remove="onPropertyRemove"
-							/>
-						</el-space>
-
-						<el-card
-							v-else
-							shadow="never"
-						>
-							<state-view
-								kind="empty"
-								icon="mdi:chip"
-								:title="t('devicesModule.texts.devices.noChannels')"
+							<!-- Validation: the canvas has no tab for it, so its issues head the overview while there are any -->
+							<el-card
+								v-if="validationIssues.length > 0"
+								shadow="never"
+								body-class="p-0!"
+								data-test-id="device-validation"
 							>
-								<template #action>
-									<el-button
-										type="primary"
-										plain
-										@click="onChannelAdd"
-									>
-										<template #icon>
-											<icon icon="mdi:plus" />
-										</template>
-
-										{{ t('devicesModule.buttons.addChannel.title') }}
-									</el-button>
+								<template #header>
+									<div class="flex items-center gap-2">
+										<icon icon="mdi:alert-circle-outline" />
+										<span class="font-semibold">{{ t('devicesModule.labels.validation') }}</span>
+										<el-tag
+											type="danger"
+											size="small"
+										>
+											{{ validationIssues.length }}
+										</el-tag>
+									</div>
 								</template>
-							</state-view>
-						</el-card>
-					</el-scrollbar>
-				</el-tab-pane>
 
-				<el-tab-pane
-					v-if="validationIssues.length > 0"
-					name="validation"
-					class="h-full overflow-hidden"
-				>
-					<template #label>
-						<div class="flex items-center gap-2 px-4">
-							<icon icon="mdi:alert-circle-outline" />
-							{{ t('devicesModule.labels.validation') }}
-							<el-tag
-								type="danger"
-								size="small"
-							>
-								{{ validationIssues.length }}
-							</el-tag>
-						</div>
-					</template>
-
-					<el-scrollbar class="h-full">
-						<el-card
-							shadow="never"
-							body-class="p-0!"
-						>
 							<el-table
 								:data="validationIssues"
 								class="w-full"
@@ -254,7 +209,122 @@
 									</template>
 								</el-table-column>
 							</el-table>
+							</el-card>
+
+							<el-card
+								v-if="categorySections.length === 0 && validationIssues.length === 0"
+								shadow="never"
+							>
+								<state-view
+									kind="empty"
+									icon="mdi:check-circle-outline"
+									:title="t('devicesModule.texts.devices.overviewEmpty')"
+									:description="t('devicesModule.texts.devices.overviewEmptyHint')"
+									data-test-id="device-overview-empty"
+								>
+									<template #action>
+										<el-button @click="activeTab = 'channels'">
+											{{ t('devicesModule.buttons.showChannels.title') }}
+										</el-button>
+									</template>
+								</state-view>
+							</el-card>
+						</div>
+					</el-scrollbar>
+				</el-tab-pane>
+
+				<el-tab-pane
+					name="channels"
+					class="h-full overflow-hidden"
+				>
+					<template #label>
+						<div class="flex items-center gap-2 px-4">
+							<icon icon="mdi:chip" />
+							{{ t('devicesModule.labels.channelsCount', { count: sortedChannels.length }) }}
+						</div>
+					</template>
+
+					<el-scrollbar class="h-full">
+						<el-space
+							v-if="sortedChannels.length > 0"
+							direction="vertical"
+							size="large"
+							class="w-full mb-2"
+							:class="[ns.e('channels-list')]"
+							fill
+						>
+							<div class="flex items-center justify-end">
+								<el-button
+									:disabled="!canAddAnotherChannel"
+									data-test-id="device-add-channel"
+									@click="onChannelAdd"
+								>
+									<template #icon>
+										<icon icon="mdi:plus" />
+									</template>
+
+									{{ t('devicesModule.buttons.addChannel.title') }}
+								</el-button>
+							</div>
+
+							<channel-detail
+								v-for="channel in sortedChannels"
+								:key="channel.id"
+								:channel="channel"
+								@channel-edit="onChannelEdit"
+								@channel-remove="onChannelRemove"
+								@property-add="onPropertyAdd"
+								@property-edit="onPropertyEdit"
+								@property-remove="onPropertyRemove"
+							/>
+						</el-space>
+
+						<el-card
+							v-else
+							shadow="never"
+						>
+							<state-view
+								kind="empty"
+								icon="mdi:chip"
+								:title="t('devicesModule.texts.devices.noChannels')"
+							>
+								<template #action>
+									<el-button
+										type="primary"
+										plain
+										:disabled="!canAddAnotherChannel"
+										@click="onChannelAdd"
+									>
+										<template #icon>
+											<icon icon="mdi:plus" />
+										</template>
+
+										{{ t('devicesModule.buttons.addChannel.title') }}
+									</el-button>
+								</template>
+							</state-view>
 						</el-card>
+					</el-scrollbar>
+				</el-tab-pane>
+
+				<el-tab-pane
+					name="properties"
+					lazy
+					class="h-full overflow-hidden"
+				>
+					<template #label>
+						<div class="flex items-center gap-2 px-4">
+							<icon icon="mdi:tune" />
+							{{ t('devicesModule.labels.properties') }}
+						</div>
+					</template>
+
+					<el-scrollbar class="h-full">
+						<device-properties
+							:channels="sortedChannels"
+							@edit="onPropertyEdit"
+							@remove="onPropertyRemove"
+						/>
 					</el-scrollbar>
 				</el-tab-pane>
 
@@ -377,12 +447,14 @@ import {
 	ElTableColumn,
 	ElTabs,
 	ElTag,
+	ElTooltip,
 	useNamespace,
 } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
 import {
+	type AppBarAction,
 	AppBreadcrumbs,
 	EditDrawerLayout,
 	EntityNotFound,
@@ -395,7 +467,7 @@ import {
 	useUuid,
 } from '../../../common';
 import type { DevicesModuleChannelCategory } from '../../../openapi.constants';
-import { ChannelDetail, DeviceDetail, DeviceLogs } from '../components/components';
+import { ChannelDetail, DeviceDetail, DeviceLogs, DeviceProperties } from '../components/components';
 import {
 	useChannels,
 	useChannelsActions,
@@ -472,26 +544,15 @@ const showDrawer = ref<boolean>(false);
 const remoteFormChanged = ref<boolean>(false);
 
 // Tabs state
-const availableTabs = computed(() => [
-	'overview',
-	'logs',
-	...(validationIssues.value.length ? ['validation'] : []),
-	...deviceDetailTabs.value.map((tab) => `plugin:${tab.id}`),
-]);
+const availableTabs = computed(() => ['overview', 'channels', 'properties', 'logs', ...deviceDetailTabs.value.map((tab) => `plugin:${tab.id}`)]);
 const activeTab = computed<string>({
+	// The validation tab is gone (its issues head the overview): an old link to it lands there
 	get: () => (typeof route.query?.tab === 'string' && availableTabs.value.includes(route.query.tab) ? route.query.tab : 'overview'),
 	set: (tab) => {
 		void router.replace({ query: { ...route.query, tab: tab === 'overview' ? undefined : tab } });
 	},
 });
 const logsLive = ref<boolean>(false);
-
-// Fall back to 'overview' if the active tab becomes unavailable
-watch(validationIssues, (issues) => {
-	if (activeTab.value === 'validation' && issues.length === 0) {
-		activeTab.value = 'overview';
-	}
-});
 
 // Stop live polling when leaving the logs tab
 watch(activeTab, (tab) => {
@@ -763,6 +824,31 @@ const onPropertyEdit = async (channelId: IChannel['id'], id: IChannelProperty['i
 
 const onPropertyRemove = (_channelId: IChannel['id'], id: IChannelProperty['id']): void => {
 	channelsPropertiesActions.remove(id);
+};
+
+// The phone app bar has room for two actions (spec section 4) and hides the header slot: Edit, and a more menu that
+// keeps Add channel and Control reachable on phone
+const phoneActions = computed<AppBarAction[]>((): AppBarAction[] => [
+	{ icon: 'mdi:pencil', label: t('devicesModule.buttons.edit.title'), handler: onDeviceEdit },
+	{
+		icon: 'mdi:dots-horizontal',
+		label: t('devicesModule.buttons.more.title'),
+		menu: [
+			...(isDeviceRoute.value && canAddAnotherChannel.value
+				? [{ icon: 'mdi:plus', label: t('devicesModule.buttons.addChannel.title'), handler: () => void onChannelAdd() }]
+				: []),
+			{ icon: 'mdi:tune-variant', label: t('devicesModule.buttons.control.title'), handler: () => void onDeviceControl() },
+		],
+	},
+]);
+
+// The header's more menu
+const onHeaderCommand = (command: 'add-channel' | 'control'): void => {
+	if (command === 'add-channel') {
+		void onChannelAdd();
+	} else {
+		void onDeviceControl();
+	}
 };
 
 const onClose = async (): Promise<void> => {

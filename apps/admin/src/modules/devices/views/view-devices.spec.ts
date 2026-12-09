@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 	routerResolve: vi.fn((route) => route),
 	fetchDevices: vi.fn(),
 	fetchValidation: vi.fn(),
+	loadSpaces: vi.fn(),
 	flashError: vi.fn(),
 	wizardOptions: [] as { value: string; label: string; description: string; disabled: boolean }[],
 	removeDevice: vi.fn(),
@@ -115,6 +116,7 @@ vi.mock('../components/components', async () => {
 
 	return {
 		ListDevices: defineVueComponent({
+			setup: (_, { expose }) => expose({ focusSearch: vi.fn(), loadSpaces: mocks.loadSpaces }),
 			template: '<div />',
 		}),
 		ListDevicesAdjust: defineVueComponent({
@@ -172,6 +174,7 @@ vi.mock('../devices.constants', () => ({
 		DEVICES_EDIT: 'devices-edit',
 		DEVICES_WIZARD: 'devices-wizard',
 		DEVICES_WIZARD_SELECT: 'devices-wizard-select',
+		CHANNELS: 'channels',
 	},
 }));
 
@@ -186,7 +189,8 @@ const mountView = (props: Record<string, unknown> = {}, router?: Router) =>
 			plugins: router ? [router] : [],
 			stubs: {
 				ElButton: defineComponent({
-					template: '<button type="button" @click="$emit(\'click\')"><slot /><slot name="icon" /></button>',
+					props: { type: { type: String, default: undefined } },
+					template: '<button type="button" :data-type="type" @click="$emit(\'click\')"><slot /><slot name="icon" /></button>',
 				}),
 				ElCard: defineComponent({
 					template: '<div @click="$emit(\'click\')"><slot /></div>',
@@ -383,6 +387,30 @@ describe('ViewDevices', () => {
 		// The restoration is not a fresh request: the store already holds what the previous filter read.
 		expect(mocks.fetchDevices).toHaveBeenCalledTimes(1);
 	});
+	it('puts Wizard, the primary Add device rightmost, and the more menu in the header', async () => {
+		mocks.wizardOptions = [{ value: 'devices-virtual', label: 'Virtual', description: '', disabled: false }];
+		const wrapper = mountView();
+		const ids = wrapper
+			.findAll('button')
+			.map((button) => button.attributes('data-test-id'))
+			.filter((id) => id === 'devices-wizard' || id === 'devices-add' || id === 'devices-more');
+		expect(ids).toEqual(['devices-wizard', 'devices-add', 'devices-more']);
+		expect(wrapper.get('[data-test-id="devices-add"]').attributes('data-type')).toBe('primary');
+		expect(wrapper.get('[data-test-id="devices-wizard"]').attributes('data-type')).toBeUndefined();
+
+		const more = wrapper.findAllComponents({ name: 'ElDropdown' }).at(0)!;
+		more.vm.$emit('command', 'channels');
+		await flushPromises();
+		expect(mocks.routerPush).toHaveBeenCalledWith({ name: 'channels' });
+
+		mocks.fetchDevices.mockClear();
+		more.vm.$emit('command', 'refresh');
+		await flushPromises();
+		expect(mocks.fetchDevices).toHaveBeenCalledTimes(1);
+		// Refresh also retries the spaces behind the Space quick filter
+		expect(mocks.loadSpaces).toHaveBeenCalledTimes(1);
+	});
+
 	it('opens the wizard picker over the list and starts the wizard chosen in it', async () => {
 		mocks.wizardOptions = [{ value: 'devices-virtual', label: 'Virtual', description: '', disabled: false }];
 		const wrapper = mountView();
@@ -468,6 +496,23 @@ describe('ViewDevices', () => {
 			expect(mocks.routerReplace).not.toHaveBeenCalled();
 			// Still changed: closing it later must still ask
 			expect(vm.remoteFormChanged).toBe(true);
+		});
+
+		it('asks before the Channels command leaves a changed form, and stays when the answer is no', async () => {
+			mocks.confirmDiscard.mockResolvedValueOnce(false);
+
+			const vm = (await openForm(true)) as unknown as { onHeaderCommand: (command: 'channels' | 'refresh') => Promise<void> };
+
+			await vm.onHeaderCommand('channels');
+
+			expect(mocks.confirmDiscard).toHaveBeenCalledTimes(1);
+			expect(mocks.routerPush).not.toHaveBeenCalled();
+
+			mocks.confirmDiscard.mockResolvedValueOnce(true);
+
+			await vm.onHeaderCommand('channels');
+
+			expect(mocks.routerPush).toHaveBeenCalledWith({ name: 'channels' });
 		});
 
 		it('replaces an untouched form without asking', async () => {
