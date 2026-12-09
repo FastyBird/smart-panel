@@ -5482,4 +5482,80 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get thermostat_guard_setup => 'necesita configurarse';
+
+  @override
+  String get energy_whole_home => 'Energía de toda la casa';
+
+  @override
+  String get energy_used_today => 'Consumido hoy';
+
+  @override
+  String get energy_used_week => 'Consumido esta semana';
+
+  @override
+  String get energy_used_month => 'Consumido este mes';
+
+  @override
+  String energy_state_used(String value) {
+    return '$value consumidos';
+  }
+
+  @override
+  String energy_net_exported(String value) {
+    return '$value exportados';
+  }
+
+  @override
+  String energy_net_imported(String value) {
+    return '$value importados';
+  }
+
+  @override
+  String get energy_loading_today => 'Cargando hoy';
+
+  @override
+  String get energy_loading_week => 'Cargando esta semana';
+
+  @override
+  String get energy_loading_month => 'Cargando este mes';
+
+  @override
+  String get energy_no_data_today => 'No hay datos de hoy';
+
+  @override
+  String get energy_no_data_week => 'No hay datos de esta semana';
+
+  @override
+  String get energy_no_data_month => 'No hay datos de este mes';
+
+  @override
+  String get energy_state_failed => 'No se pudo cargar';
+
+  @override
+  String get energy_load_failed_title => 'La energía no se cargó';
+
+  @override
+  String get energy_produced => 'Producido';
+
+  @override
+  String get energy_legend_used => 'Consumido';
+
+  @override
+  String get energy_comparison_same_short => 'Igual';
+
+  @override
+  String get energy_no_data_title => 'Aún no hay datos de energía';
+
+  @override
+  String get energy_no_data_message =>
+      'Las lecturas aparecen aquí cuando un medidor informa en este periodo.';
+
+  @override
+  String energy_range_change(String range) {
+    return 'Periodo: $range. Cambiar';
+  }
+
+  @override
+  String get energy_load_failed_message =>
+      'La pasarela respondió con un error.';
 }

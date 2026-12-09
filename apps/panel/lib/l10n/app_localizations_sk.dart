@@ -5485,4 +5485,79 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get thermostat_guard_setup => 'treba nastaviť';
+
+  @override
+  String get energy_whole_home => 'Energia celého domu';
+
+  @override
+  String get energy_used_today => 'Spotrebované dnes';
+
+  @override
+  String get energy_used_week => 'Spotrebované tento týždeň';
+
+  @override
+  String get energy_used_month => 'Spotrebované tento mesiac';
+
+  @override
+  String energy_state_used(String value) {
+    return 'Spotrebované $value';
+  }
+
+  @override
+  String energy_net_exported(String value) {
+    return '$value do siete';
+  }
+
+  @override
+  String energy_net_imported(String value) {
+    return '$value zo siete';
+  }
+
+  @override
+  String get energy_loading_today => 'Načítava sa dnešok';
+
+  @override
+  String get energy_loading_week => 'Načítava sa tento týždeň';
+
+  @override
+  String get energy_loading_month => 'Načítava sa tento mesiac';
+
+  @override
+  String get energy_no_data_today => 'Pre dnešok nie sú údaje';
+
+  @override
+  String get energy_no_data_week => 'Pre tento týždeň nie sú údaje';
+
+  @override
+  String get energy_no_data_month => 'Pre tento mesiac nie sú údaje';
+
+  @override
+  String get energy_state_failed => 'Nepodarilo sa načítať';
+
+  @override
+  String get energy_load_failed_title => 'Energia sa nenačítala';
+
+  @override
+  String get energy_produced => 'Vyrobené';
+
+  @override
+  String get energy_legend_used => 'Spotreba';
+
+  @override
+  String get energy_comparison_same_short => 'Rovnako';
+
+  @override
+  String get energy_no_data_title => 'Zatiaľ žiadne údaje o energii';
+
+  @override
+  String get energy_no_data_message =>
+      'Údaje sa zobrazia, keď merač za toto obdobie niečo nahlási.';
+
+  @override
+  String energy_range_change(String range) {
+    return 'Obdobie: $range. Zmeniť';
+  }
+
+  @override
+  String get energy_load_failed_message => 'Brána odpovedala chybou.';
 }

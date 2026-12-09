@@ -1,0 +1,469 @@
+import 'dart:async';
+
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
+import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
+import 'package:fastybird_smart_panel/modules/energy/models/energy_breakdown.dart';
+import 'package:fastybird_smart_panel/modules/energy/models/energy_summary.dart';
+import 'package:fastybird_smart_panel/modules/energy/models/energy_timeseries.dart';
+import 'package:fastybird_smart_panel/modules/energy/presentation/widgets/energy_view.dart';
+import 'package:fastybird_smart_panel/modules/energy/services/energy_service.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/energy_domain_view.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _EnergyService extends Mock implements EnergyService {}
+
+EnergyTimeseries _day({bool production = false, String range = 'today'}) =>
+    EnergyTimeseries(
+      range: range,
+      interval: '2h',
+      points: [
+        for (var i = 0; i < 12; i++)
+          EnergyTimeseriesPoint(
+            timestamp: DateTime(2026, 12, 9, i * 2),
+            consumption: 0.1 + i * 0.05,
+            production: production && i > 2 && i < 10 ? 0.4 : 0,
+          ),
+      ],
+    );
+
+const _breakdown = EnergyBreakdown(
+  range: 'today',
+  devices: [
+    EnergyBreakdownDevice(
+      deviceId: 'oven',
+      deviceName: 'Kitchen Oven',
+      roomName: 'Kitchen',
+      consumption: 1.42,
+    ),
+  ],
+);
+
+EnergyViewData _used({EnergyRange range = EnergyRange.today}) => EnergyViewData(
+  range: range,
+  summary: const EnergySummary(
+    consumption: 4.82,
+    range: 'today',
+    consumptionChangePercent: -4.1,
+  ),
+  timeseries: _day(),
+  breakdown: _breakdown,
+);
+
+EnergyViewData _production({required double net, double production = 6.1}) =>
+    EnergyViewData(
+      range: EnergyRange.today,
+      summary: EnergySummary(
+        consumption: 4.82,
+        production: production,
+        net: net,
+        range: 'today',
+      ),
+      timeseries: _day(production: true),
+      breakdown: _breakdown,
+    );
+
+const _noData = EnergyViewData(
+  range: EnergyRange.today,
+  summary: EnergySummary(consumption: 0, range: 'today'),
+);
+
+/// Canvas sizes (design px): the view's own box, beside the dock or above the
+/// bar.
+const _sizes = {
+  'square': Size(240, 200),
+  'compact 208': Size(208, 356),
+  'XS portrait': Size(240, 356),
+  'XS landscape': Size(356, 240),
+  'M portrait': Size(360, 588),
+  'M+ landscape': Size(584, 400),
+  'L landscape': Size(876, 540),
+};
+
+void main() {
+  setUp(() {
+    locator.registerSingleton<VisualDensityService>(
+      VisualDensityService(pixelRatio: 2),
+    );
+  });
+
+  tearDown(() async => locator.reset());
+
+  /// Mounts [child] on a [screen] canvas; [view] is the child's box.
+  Future<void> mount(
+    WidgetTester tester,
+    Widget child, {
+    Size screen = const Size(640, 400),
+    Size? view,
+    bool dark = false,
+  }) async {
+    if (locator.isRegistered<ScreenService>()) {
+      locator.unregister<ScreenService>();
+    }
+    locator.registerSingleton<ScreenService>(
+      ScreenService(
+        screenWidth: screen.width * 2,
+        screenHeight: screen.height * 2,
+        pixelRatio: 2,
+      ),
+    );
+    tester.view.physicalSize = screen * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox.fromSize(size: view ?? screen, child: child),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  EnergyView view({
+    EnergyViewStatus status = EnergyViewStatus.ready,
+    EnergyViewData? data,
+    EnergyRange selectedRange = EnergyRange.today,
+    bool reloading = false,
+    ValueChanged<EnergyRange>? onRangeChanged,
+    VoidCallback? onRetry,
+  }) => EnergyView(
+    title: 'Energy',
+    status: status,
+    data: data,
+    selectedRange: selectedRange,
+    reloading: reloading,
+    onRangeChanged: onRangeChanged ?? (_) {},
+    onRetry: onRetry ?? () {},
+  );
+
+  group('EnergyView', () {
+    testWidgets('shows the used energy, the comparison and the picker', (
+      tester,
+    ) async {
+      await mount(tester, view(data: _used()));
+
+      expect(find.text('4.82 kWh used'), findsOneWidget);
+      expect(find.text('Used today'), findsOneWidget);
+      expect(find.textContaining('4.82'), findsWidgets);
+      expect(find.text('vs yesterday'), findsOneWidget);
+      expect(find.text('−4.1 %'), findsOneWidget);
+      expect(find.text('Top consumers'), findsOneWidget);
+      for (final label in ['Today', 'Week', 'Month']) {
+        expect(find.text(label), findsOneWidget);
+      }
+      // No production: no legend.
+      expect(find.text('Produced'), findsNothing);
+    });
+
+    testWidgets('net export and import read as a plain sentence', (
+      tester,
+    ) async {
+      await mount(tester, view(data: _production(net: -1.28)));
+
+      expect(find.text('1.28 kWh exported'), findsNWidgets(2));
+      expect(find.text('6.10 kWh'), findsOneWidget);
+      // The row and the legend.
+      expect(find.text('Produced'), findsNWidgets(2));
+      expect(find.text('Used'), findsOneWidget);
+
+      await mount(tester, view(data: _production(net: 0.9, production: 3.92)));
+
+      expect(find.text('0.90 kWh imported'), findsNWidgets(2));
+    });
+
+    testWidgets('a range picked in the chart card reaches the caller', (
+      tester,
+    ) async {
+      EnergyRange? picked;
+      await mount(
+        tester,
+        view(data: _used(), onRangeChanged: (range) => picked = range),
+      );
+
+      await tester.tap(find.text('Week'));
+      await tester.pump();
+
+      expect(picked, EnergyRange.week);
+    });
+
+    testWidgets(
+      'while a range reloads the picker stays and the old numbers keep '
+      'their own label',
+      (tester) async {
+        await mount(
+          tester,
+          view(data: _used(), selectedRange: EnergyRange.week, reloading: true),
+        );
+
+        expect(find.text('Loading this week'), findsOneWidget);
+        // The data is still today's.
+        expect(find.text('Used today'), findsOneWidget);
+        expect(find.text('Week'), findsOneWidget);
+        expect(find.text('Top consumers'), findsOneWidget);
+        // The picked range shows it is on its way.
+        expect(find.byIcon(MdiIcons.refresh), findsOneWidget);
+      },
+    );
+
+    testWidgets('no data is a resting state, not an error', (tester) async {
+      await mount(tester, view(data: _noData));
+
+      expect(find.text('No data for today'), findsOneWidget);
+      expect(find.text('No energy data yet'), findsOneWidget);
+      expect(find.text('–'), findsNothing);
+      expect(find.textContaining('–'), findsOneWidget);
+      expect(find.text('Top consumers'), findsNothing);
+      expect(find.text('Energy did not load'), findsNothing);
+      // The picker stays, to try another range.
+      expect(find.text('Month'), findsOneWidget);
+    });
+
+    testWidgets('a missing summary is also no data', (tester) async {
+      await mount(
+        tester,
+        view(data: const EnergyViewData(range: EnergyRange.week)),
+      );
+
+      expect(find.text('No data for this week'), findsOneWidget);
+      expect(find.text('No energy data yet'), findsOneWidget);
+    });
+
+    testWidgets('the first load is the skeleton under the header', (
+      tester,
+    ) async {
+      await mount(tester, view(status: EnergyViewStatus.loading));
+
+      expect(find.text('Energy'), findsOneWidget);
+      expect(find.text('Loading'), findsOneWidget);
+      expect(find.text('Today'), findsNothing);
+    });
+
+    testWidgets('a failed load shows the error card with Try again', (
+      tester,
+    ) async {
+      var retries = 0;
+      await mount(
+        tester,
+        view(status: EnergyViewStatus.failed, onRetry: () => retries++),
+      );
+
+      expect(find.text('Could not load'), findsOneWidget);
+      expect(find.text('Energy did not load'), findsOneWidget);
+      expect(find.text('The gateway answered with an error.'), findsOneWidget);
+
+      await tester.tap(find.text('Try again'));
+      expect(retries, 1);
+    });
+
+    testWidgets('on the square the range is a header chip and the rows go', (
+      tester,
+    ) async {
+      EnergyRange? picked;
+      await mount(
+        tester,
+        view(
+          data: _production(net: -1.28),
+          onRangeChanged: (range) => picked = range,
+        ),
+        screen: const Size(240, 240),
+        view: const Size(240, 200),
+      );
+
+      expect(find.text('Week'), findsNothing);
+      expect(find.text('Produced'), findsNothing);
+      expect(find.text('Top consumers'), findsNothing);
+      expect(find.text('Used today · 1.28 kWh exported'), findsOneWidget);
+      expect(find.bySemanticsLabel('Range: today. Change'), findsOneWidget);
+      expect(find.bySemanticsLabel('Top consumers'), findsOneWidget);
+
+      await tester.tap(find.byType(EnergyRangeChip));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Month'));
+      await tester.pumpAndSettle();
+
+      expect(picked, EnergyRange.month);
+    });
+
+    testWidgets('Top consumers opens the list', (tester) async {
+      await mount(tester, view(data: _used()));
+
+      await tester.tap(find.text('Top consumers'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Oven'), findsOneWidget);
+      expect(find.text('Kitchen'), findsOneWidget);
+      expect(find.text('1.42 kWh'), findsOneWidget);
+    });
+
+    for (final entry in _sizes.entries) {
+      for (final dark in [false, true]) {
+        testWidgets(
+          'fits ${entry.key} ${dark ? 'dark' : 'light'} in every state',
+          (tester) async {
+            final size = entry.value;
+            final square = entry.key == 'square';
+            final screen = square
+                ? const Size(240, 240)
+                : size.width > size.height
+                ? Size(size.width + 44, size.height)
+                : Size(size.width, size.height + 44);
+
+            for (final state in <EnergyView>[
+              view(data: _used()),
+              view(data: _production(net: -1.28)),
+              view(
+                data: _used(),
+                selectedRange: EnergyRange.week,
+                reloading: true,
+              ),
+              view(data: _noData),
+              view(status: EnergyViewStatus.loading),
+              view(status: EnergyViewStatus.failed),
+            ]) {
+              await mount(
+                tester,
+                state,
+                screen: screen,
+                view: size,
+                dark: dark,
+              );
+              expect(tester.takeException(), isNull);
+            }
+          },
+        );
+      }
+    }
+  });
+
+  group('EnergyBarChart scale', () {
+    test('rounds the peak up to 1, 2, 2.5 or 5 times a power of ten', () {
+      expect(EnergyBarChart.scaleMax(0), 1);
+      expect(EnergyBarChart.scaleMax(0.88), 1);
+      expect(EnergyBarChart.scaleMax(1.2), 2);
+      expect(EnergyBarChart.scaleMax(2.1), 2.5);
+      expect(EnergyBarChart.scaleMax(3.4), 5);
+      expect(EnergyBarChart.scaleMax(7), 10);
+      expect(EnergyBarChart.scaleMax(42), 50);
+    });
+
+    test('labels read exactly with as few decimals as they need', () {
+      expect(EnergyBarChart.scaleDecimals(1), 1);
+      expect(EnergyBarChart.scaleDecimals(0.5), 1);
+      expect(EnergyBarChart.scaleDecimals(1.25), 2);
+      expect(EnergyBarChart.scaleDecimals(0.125), 3);
+      expect(EnergyBarChart.scaleDecimals(50), 0);
+    });
+
+    test('large scales read in MWh', () {
+      expect(EnergyBarChart.scaleUnit(2500), (1e3, 'MWh'));
+      expect(EnergyBarChart.scaleUnit(5), (1.0, 'kWh'));
+    });
+  });
+
+  group('EnergyDomainViewPage', () {
+    late _EnergyService service;
+
+    const room = 'room-1';
+    final item = DomainViewItem(
+      id: 'energy',
+      domainType: DomainType.energy,
+      roomId: room,
+      title: 'Energy',
+      deviceCount: 1,
+    );
+
+    EnergySummary summary(double kWh, String range) =>
+        EnergySummary(consumption: kWh, range: range);
+
+    setUpAll(() => registerFallbackValue(EnergyRange.today));
+
+    setUp(() {
+      service = _EnergyService();
+      locator.registerSingleton<EnergyService>(service);
+      when(
+        () => service.fetchTimeseries(room, any()),
+      ).thenAnswer((_) async => _day());
+      when(
+        () => service.fetchBreakdown(room, any(), limit: any(named: 'limit')),
+      ).thenAnswer((_) async => _breakdown);
+    });
+
+    testWidgets('the last range picked wins over a slower earlier one', (
+      tester,
+    ) async {
+      final week = Completer<EnergySummary?>();
+      final month = Completer<EnergySummary?>();
+      when(
+        () => service.fetchSummary(room, EnergyRange.today),
+      ).thenAnswer((_) async => summary(4.82, 'today'));
+      when(
+        () => service.fetchSummary(room, EnergyRange.week),
+      ).thenAnswer((_) => week.future);
+      when(
+        () => service.fetchSummary(room, EnergyRange.month),
+      ).thenAnswer((_) => month.future);
+
+      await mount(tester, EnergyDomainViewPage(viewItem: item));
+      await tester.pump();
+      expect(find.text('4.82 kWh used'), findsOneWidget);
+
+      await tester.tap(find.text('Week'));
+      await tester.pump();
+      expect(find.text('Loading this week'), findsOneWidget);
+      // Today's numbers stay while the week loads.
+      expect(find.text('Used today'), findsOneWidget);
+
+      await tester.tap(find.text('Month'));
+      await tester.pump();
+      expect(find.text('Loading this month'), findsOneWidget);
+
+      month.complete(summary(120, 'month'));
+      await tester.pump();
+      expect(find.text('120 kWh used'), findsOneWidget);
+      expect(find.text('Used this month'), findsOneWidget);
+
+      // The week answers late: dropped.
+      week.complete(summary(30, 'week'));
+      await tester.pump();
+      expect(find.text('120 kWh used'), findsOneWidget);
+      expect(find.text('Used this week'), findsNothing);
+    });
+
+    testWidgets('a failed load shows the error and Try again refetches', (
+      tester,
+    ) async {
+      var calls = 0;
+      when(() => service.fetchSummary(room, EnergyRange.today)).thenAnswer((
+        _,
+      ) async {
+        calls++;
+        if (calls == 1) throw Exception('gateway');
+        return summary(4.82, 'today');
+      });
+
+      await mount(tester, EnergyDomainViewPage(viewItem: item));
+      await tester.pump();
+      expect(find.text('Energy did not load'), findsOneWidget);
+
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('4.82 kWh used'), findsOneWidget);
+      expect(calls, 2);
+    });
+  });
+}
