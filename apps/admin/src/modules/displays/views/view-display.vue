@@ -228,8 +228,11 @@ const displayActions = useDisplaysActions();
 const { fetchSpaces, firstLoadFinished: spacesLoaded } = useSpaces();
 const { fetchPages, loaded: pagesLoaded } = usePages();
 
-// Track if display was previously loaded to detect deletion
-const wasDisplayLoaded = ref<boolean>(false);
+// Track which display was loaded, to detect its deletion. The router reuses this page across display IDs: a display
+// loaded under another ID says nothing about the shown one, so a missing ID shows the not-found state, not a deletion
+const loadedDisplayId = ref<IDisplay['id'] | null>(null);
+
+const wasDisplayLoaded = computed<boolean>((): boolean => loadedDisplayId.value === props.id);
 
 // The displays whose removal this page confirmed: leaving for the list then is no surprise to warn about. The
 // router reuses this page across display IDs, so only the shown display's own removal counts
@@ -455,7 +458,7 @@ const onBack = async (): Promise<void> => {
 
 onBeforeMount((): void => {
 	if (display.value !== null) {
-		wasDisplayLoaded.value = true;
+		loadedDisplayId.value = display.value.id;
 	}
 
 	if (!spacesLoaded.value) {
@@ -474,7 +477,7 @@ watch(
 	(): [IDisplay | null, boolean, boolean] => [display.value, isStoreRemoving.value, isLoading.value],
 	([val]: [IDisplay | null, boolean, boolean]): void => {
 		if (val !== null) {
-			wasDisplayLoaded.value = true;
+			loadedDisplayId.value = val.id;
 			meta.title = t('displaysModule.meta.displays.detail.title', { display: val.name || val.macAddress });
 		} else if (isRemoving.value || isStoreRemoving.value) {
 			// A removal is on its way: this page's own leaves once the request succeeded, and one started elsewhere is

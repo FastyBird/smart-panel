@@ -8,9 +8,26 @@ export interface IScenesSocketEvent {
 	metadata: object;
 }
 
+// The server's completion time of a trigger, from the execution result the event carries
+const serverTriggerTime = (result: unknown): Date | null => {
+	if (result === null || typeof result !== 'object') {
+		return null;
+	}
+
+	const value = (result as Record<string, unknown>).completedAt ?? (result as Record<string, unknown>).completed_at;
+
+	if (typeof value !== 'string') {
+		return null;
+	}
+
+	const at = new Date(value);
+
+	return Number.isNaN(at.getTime()) ? null : at;
+};
+
 export const handleScenesSocketEvent = (
 	data: IScenesSocketEvent,
-	scenesStore: Pick<IScenesStoreActions, 'onEvent' | 'markTriggered' | 'unset'>,
+	scenesStore: Pick<IScenesStoreActions, 'onEvent' | 'markTriggered' | 'get' | 'unset'>,
 	scenesActionsStore: Pick<IScenesActionsStoreActions, 'onEvent' | 'unset'>
 ): void => {
 	if (!data?.event?.startsWith(SCENES_MODULE_EVENT_PREFIX)) {
@@ -54,11 +71,22 @@ export const handleScenesSocketEvent = (
 			}
 			break;
 
-		case EventType.SCENE_TRIGGERED:
+		case EventType.SCENE_TRIGGERED: {
 			// SCENE_TRIGGERED has a different payload structure { id, result }: only the trigger time changes, which
-			// is not an edit of the scene, so a pending edit can still roll back its rejected settings
-			scenesStore.markTriggered({ id: data.payload.id, at: new Date() });
+			// is not an edit of the scene, so a pending edit can still roll back its rejected settings. The time is the
+			// server's (the result's completion), never this browser's clock: the store keeps the newest time it saw,
+			// so a clock running ahead would hide later server values. Without one the scene is read back instead
+			const triggeredAt = serverTriggerTime(data.payload.result);
+
+			if (triggeredAt !== null) {
+				scenesStore.markTriggered({ id: data.payload.id, at: triggeredAt });
+			} else {
+				scenesStore.get({ id: data.payload.id }).catch((error: unknown) => {
+					console.warn(`Failed to refresh the scene after ${data.event} event:`, error);
+				});
+			}
 			break;
+		}
 
 		case EventType.SCENE_DELETED:
 			// The backend deletes the scene's actions with it and sends no event of their own: the store drops them

@@ -31,9 +31,27 @@ const actionRes = (id: string, order = 0, enabled = true) => ({
 	updated_at: null,
 });
 
+const sceneRes = (lastTriggeredAt: string | null = null) => ({
+	id: SCENE_ID,
+	primary_space_id: null,
+	category: 'generic',
+	name: 'Morning',
+	description: null,
+	icon: null,
+	order: 0,
+	enabled: true,
+	triggerable: true,
+	editable: true,
+	last_triggered_at: lastTriggeredAt,
+	created_at: '2026-12-01T10:00:00Z',
+	updated_at: null,
+	actions: [],
+});
+
 describe('Scenes socket events', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia());
+		vi.clearAllMocks();
 	});
 
 	it('follows actions another admin creates, updates and deletes, so the scene action count stays current', () => {
@@ -176,16 +194,62 @@ describe('Scenes socket events', () => {
 
 		const edit = scenesStore.edit({ id: SCENE_ID, data: { name: 'Unsaved' } });
 
-		handleScenesSocketEvent({ event: EventType.SCENE_TRIGGERED, payload: { id: SCENE_ID, result: {} }, metadata: {} }, scenesStore, actionsStore);
+		handleScenesSocketEvent(
+			{ event: EventType.SCENE_TRIGGERED, payload: { id: SCENE_ID, result: { completedAt: '2026-12-09T08:00:00.000Z' } }, metadata: {} },
+			scenesStore,
+			actionsStore
+		);
 
-		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toBeInstanceOf(Date);
+		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T08:00:00.000Z'));
 
 		respond({ data: undefined, error: { message: 'Rejected' }, response: { status: 422 } });
 
 		await expect(edit).rejects.toThrow();
 
 		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Morning');
-		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toBeInstanceOf(Date);
+		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T08:00:00.000Z'));
+	});
+
+	it('takes the trigger time from the server, not this browser clock running ahead, so a newer server time still replaces it', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+
+		try {
+			const scenesStore = useScenesStore();
+			const actionsStore = useScenesActionsStore();
+
+			client.GET.mockResolvedValueOnce({ data: { data: [sceneRes()] } });
+			await scenesStore.fetch();
+
+			handleScenesSocketEvent(
+				{ event: EventType.SCENE_TRIGGERED, payload: { id: SCENE_ID, result: { completedAt: '2026-12-09T08:00:00.000Z' } }, metadata: {} },
+				scenesStore,
+				actionsStore
+			);
+
+			expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T08:00:00.000Z'));
+
+			client.GET.mockResolvedValueOnce({ data: { data: [sceneRes('2026-12-09T09:00:00.000Z')] } });
+			await scenesStore.fetch();
+
+			expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T09:00:00.000Z'));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('reads the scene back for its trigger time when the event carries none', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		client.GET.mockResolvedValueOnce({ data: { data: [sceneRes()] } });
+		await scenesStore.fetch();
+
+		client.GET.mockResolvedValueOnce({ data: { data: sceneRes('2026-12-09T08:00:00.000Z') } });
+
+		handleScenesSocketEvent({ event: EventType.SCENE_TRIGGERED, payload: { id: SCENE_ID, result: {} }, metadata: {} }, scenesStore, actionsStore);
+
+		await vi.waitFor(() => expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T08:00:00.000Z')));
+		expect(client.GET).toHaveBeenCalledTimes(2);
 	});
 });
-

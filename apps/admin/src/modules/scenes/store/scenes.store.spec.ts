@@ -18,8 +18,10 @@ vi.mock('../../../common', async (importOriginal) => ({
 	...(await importOriginal<Record<string, unknown>>()),
 	useBackend: vi.fn(() => ({ client: mockBackendClient })),
 	useLogger: vi.fn(() => ({ error: vi.fn(), warning: vi.fn(), info: vi.fn(), debug: vi.fn() })),
-	useSockets: vi.fn(() => ({ sendCommand: vi.fn() })),
+	useSockets: vi.fn(() => ({ sendCommand: (...args: unknown[]) => mockSendCommand(...args) })),
 }));
+
+const mockSendCommand = vi.fn();
 
 const SCENE_ID = '5f1c2a3b-4d5e-4f60-8a71-9b8c7d6e5f40';
 const GONE_SCENE_ID = '6a2d3b4c-5e6f-4a71-8b82-0c9d8e7f6a51';
@@ -1453,5 +1455,77 @@ describe('Scenes store', () => {
 		await scenesStore.fetch();
 
 		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T09:00:00Z'));
+	});
+
+	it('records the trigger time the server holds after a trigger, never this browser clock running ahead', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+
+		try {
+			const scenesStore = useScenesStore();
+
+			mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+			await scenesStore.fetch();
+
+			mockSendCommand.mockResolvedValueOnce(true);
+			mockBackendClient.GET.mockResolvedValueOnce({ data: { data: { ...sceneRes(SCENE_ID, []), last_triggered_at: '2026-12-09T08:00:00Z' } } });
+
+			await scenesStore.trigger({ id: SCENE_ID });
+
+			await vi.waitFor(() => expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T08:00:00Z')));
+
+			// A newer server time still replaces it: the browser's clock never entered the comparison
+			mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [{ ...sceneRes(SCENE_ID, []), last_triggered_at: '2026-12-09T09:00:00Z' }] } });
+			await scenesStore.fetch();
+
+			expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T09:00:00Z'));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('keeps what the server saved when an update gets no response, reading the scene back', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		mockBackendClient.PATCH.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: { ...sceneRes(SCENE_ID, []), name: 'Saved' } }, response: { status: 200 } });
+
+		await expect(scenesStore.edit({ id: SCENE_ID, data: { name: 'Saved' } })).rejects.toThrow();
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Saved');
+	});
+
+	it('puts the previous scene back when an update gets no response and the read back fails too', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		mockBackendClient.PATCH.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+		await expect(scenesStore.edit({ id: SCENE_ID, data: { name: 'Unsaved' } })).rejects.toThrow();
+
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Morning');
+	});
+
+	it('drops the scene with its actions when an update gets no response and the read back finds it gone', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)])] } });
+		await scenesStore.fetch();
+
+		mockBackendClient.PATCH.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+
+		await expect(scenesStore.edit({ id: SCENE_ID, data: { name: 'Unsaved' } })).rejects.toThrow();
+
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+		expect(actionsStore.findForScene(SCENE_ID)).toEqual([]);
 	});
 });

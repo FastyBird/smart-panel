@@ -233,37 +233,48 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		return scene;
 	};
 
+	// Reads a scene back from the server, to learn what it really holds after a write whose outcome is unknown. The
+	// caller settles its own write first, so the read is newer than it, while a write made during the read still wins.
+	// A found scene is stored, a 404 drops it with its actions; resolves false when the read itself failed
+	const readBack = async (id: IScene['id']): Promise<boolean> => {
+		const mark = order.mark();
+
+		try {
+			const { data: responseData, response } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
+				params: { path: { id } },
+			});
+
+			if (typeof responseData !== 'undefined') {
+				const transformed = transformSceneResponse(responseData.data, SceneSchema);
+
+				if (order.read(transformed.id, mark)) {
+					store({ id: transformed.id, data: transformed });
+				}
+
+				return true;
+			}
+
+			if (response.status === 404) {
+				if (order.read(id, mark, true)) {
+					dropScene(id);
+				}
+
+				return true;
+			}
+
+			return false;
+		} catch (e) {
+			logger.error('Failed to read back a scene:', e);
+
+			return false;
+		}
+	};
+
 	// A delete the server confirmed, whose eviction a write made during the request blocked (an event renaming the
 	// scene before the server deleted it): read each one back, settled first so the read is newer than the removal.
 	// A 404 drops it with its actions, a scene that is really there (recreated) stays, a failed read keeps the cache
 	const confirmRemoved = async (ids: IScene['id'][]): Promise<void> => {
-		await Promise.all(
-			ids.map(async (id) => {
-				const mark = order.mark();
-
-				try {
-					const { data: responseData, response } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
-						params: { path: { id } },
-					});
-
-					if (typeof responseData !== 'undefined') {
-						const transformed = transformSceneResponse(responseData.data, SceneSchema);
-
-						if (order.read(transformed.id, mark)) {
-							store({ id: transformed.id, data: transformed });
-						}
-
-						return;
-					}
-
-					if (response.status === 404 && order.read(id, mark, true)) {
-						dropScene(id);
-					}
-				} catch (e) {
-					logger.error('Failed to read back a removed scene:', e);
-				}
-			})
-		);
+		await Promise.all(ids.map((id) => readBack(id)));
 	};
 
 	const get = async (payload: IScenesGetActionPayload): Promise<IScene> => {
@@ -567,13 +578,22 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 		const mark = order.begin(id);
 
+		let noResponse = false;
+		let settled = false;
+
 		try {
 			const updateData = transformSceneUpdateRequest(sceneData, SceneUpdateReqSchema);
 
-			const { data: responseData } = await backend.client.PATCH(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
-				params: { path: { id } },
-				body: { data: updateData },
-			});
+			const { data: responseData } = await backend.client
+				.PATCH(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
+					params: { path: { id } },
+					body: { data: updateData },
+				})
+				.catch((error: unknown) => {
+					noResponse = true;
+
+					throw error;
+				});
 
 			if (typeof responseData === 'undefined') {
 				throw new ScenesApiException('Received unexpected response.');
@@ -593,6 +613,18 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			return scene;
 		} catch (e) {
+			// The request never got a response (network error): the server may well have saved the change. Settle
+			// first, so a fresh read of the server version is newer than the change, and keep what it finds (a 404
+			// drops the scene); only when that read fails too is the change undone below
+			if (noResponse) {
+				order.settle(id);
+				settled = true;
+
+				if (await readBack(id)) {
+					throw new ScenesApiException('Failed to update scene.', null, e as Error);
+				}
+			}
+
 			// Undo the rejected change, unless an event wrote a newer version (or deleted the scene) meanwhile. A trigger
 			// is no edit: storing keeps its newer trigger time
 			if (order.result(id, mark)) {
@@ -605,7 +637,10 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			throw new ScenesApiException('Failed to update scene.', null, e as Error);
 		} finally {
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== id);
-			order.settle(id);
+
+			if (!settled) {
+				order.settle(id);
+			}
 			locks.release(id, token);
 		}
 	};
@@ -937,8 +972,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				throw new ScenesApiException(typeof result === 'string' ? result : 'Failed to trigger scene.');
 			}
 
-			// Only the trigger time of the scene as it is now: the record read before the command may be out of date
-			markTriggered({ id: payload.id, at: new Date() });
+			// The command reports no time and this browser's clock is no server time (the store keeps the newest one it
+			// saw): read the scene back for the trigger time the server recorded, as its SCENE_TRIGGERED event also brings
+			get({ id: payload.id }).catch((error: unknown) => {
+				logger.error('Failed to refresh a triggered scene:', error);
+			});
 
 			const actions = actionsStore.findForScene(payload.id);
 

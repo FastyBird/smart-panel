@@ -17,6 +17,9 @@ const displayRef = ref<{ id: string; name: string; macAddress: string } | null>(
 
 const remove = vi.fn();
 
+// IDs the store has no display for, whatever `displayRef` holds
+const missingIds = new Set<string>();
+
 const ID = '00000000-0000-4000-8000-00000000d001';
 const OTHER_ID = '00000000-0000-4000-8000-00000000d002';
 
@@ -62,7 +65,11 @@ vi.mock('../../spaces/composables', () => ({
 }));
 
 vi.mock('../composables/composables', () => ({
-	useDisplay: () => ({ display: displayRef, isLoading: ref(false), isRemoving: ref(false) }),
+	useDisplay: (id: { value: string }) => ({
+		display: computed(() => (missingIds.has(id.value) ? null : displayRef.value)),
+		isLoading: ref(false),
+		isRemoving: ref(false),
+	}),
 	useDisplaysActions: () => ({ remove }),
 }));
 
@@ -123,6 +130,7 @@ describe('ViewDisplay', () => {
 		confirm.mockReset();
 		warning.mockReset();
 		remove.mockReset();
+		missingIds.clear();
 		displayRef.value = { id: ID, name: 'Kitchen', macAddress: 'aa:bb' };
 	});
 
@@ -549,5 +557,18 @@ describe('ViewDisplay', () => {
 
 		finishRequest(true);
 		await flushPromises();
+	});
+
+	it('shows the not-found state, not the deleted warning, when the page moves on to a display ID that is missing', async () => {
+		const { router } = await mountAt(`/display/${ID}`);
+
+		// The router reuses this page: the next ID has no display, and its load settled without one
+		missingIds.add(OTHER_ID);
+		await router.push(`/display/${OTHER_ID}`);
+		await flushPromises();
+
+		expect(warning).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
+		expect(router.currentRoute.value.params.id).toBe(OTHER_ID);
 	});
 });
