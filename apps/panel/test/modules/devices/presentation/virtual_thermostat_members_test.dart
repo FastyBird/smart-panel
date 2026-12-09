@@ -17,6 +17,7 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_words.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
+import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -2106,6 +2107,51 @@ void main() {
     await f.dispose(tester);
   });
 
+  testWidgets('a membership not read whole is never idle', (tester) async {
+    DialAccentColor accent() => tester
+        .widget<CircularControlDial>(
+          find.byKey(const ValueKey('thermostat-dial')),
+        )
+        .accentType;
+    final f = MemberDetailFixture();
+    // Paused: the readiness alone keeps the Idle words away, the dial's
+    // colour still reads the relays.
+    f.readiness = 'unavailable';
+    f.overrideMembership = true;
+    f.configuredMembership = [
+      {...claim('one', 'heating', 'reserved'), 'protection': null},
+    ];
+    f.runtimeMembership = [
+      {
+        'claim': 'one',
+        'physical_identity': 'canonical-one',
+        'role': 'heating',
+        'activity': 'off',
+        ...activityObservation(DateTime.now(), 'off'),
+      },
+    ];
+    await f.mount(tester);
+    await closeDetails(tester);
+    // The member list read whole: the relay seen off is idle.
+    expect(accent(), DialAccentColor.success);
+
+    // The one relay listed still reads off, but the runtime lists another
+    // relay without its claim: that one may run.
+    (f.runtimeMembership as List).add({
+      'physical_identity': 'canonical-two',
+      'role': 'heating',
+      'activity': 'off',
+      ...activityObservation(DateTime.now(), 'off'),
+    });
+    f.revision++;
+    f.socket.hint(f.revision);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    expect(accent(), isNot(DialAccentColor.success));
+    await f.dispose(tester);
+  });
+
   testWidgets('a requested OFF with no current relay reading is no data', (
     tester,
   ) async {
@@ -2453,6 +2499,9 @@ class MemberDetailFixture {
 
   /// The mode the runtime reports; the role's own mode when null.
   String? requestedMode;
+
+  /// The readiness the runtime reports; derived from [cooling] when null.
+  String? readiness;
   Map<String, dynamic>? cooling;
   Locale? locale;
   Map<String, dynamic>? sample;
@@ -2526,7 +2575,8 @@ class MemberDetailFixture {
                               revision,
                   'requested_mode':
                       requestedMode ?? (role == 'cooling' ? 'cool' : 'heat'),
-                  'readiness': cooling != null ? 'unavailable' : 'ready',
+                  'readiness':
+                      readiness ?? (cooling != null ? 'unavailable' : 'ready'),
                   'reasons': <String>[],
                   if (!omitInputs)
                     'inputs': overrideSourceArrays ? runtimeInputs : inputs,

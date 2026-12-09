@@ -1220,6 +1220,52 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('with no primary thermostat, comfort follows the one the '
+        'hero opens', (tester) async {
+      const other = '00000000-0000-4000-8000-000000000051';
+      when(() => devices.getDevice(other)).thenReturn(
+        ThermostatDeviceView(
+          id: other,
+          type: 'shelly',
+          name: 'Bathroom floor',
+          channels: const [],
+        ),
+      );
+      ClimateTargetView target(String id, String name, int priority) =>
+          ClimateTargetView(
+            model: ClimateTargetModel(
+              deviceId: id,
+              deviceName: name,
+              deviceCategory:
+                  SpacesModuleDataClimateTargetDeviceCategory.thermostat,
+              priority: priority,
+              hasTemperature: true,
+              hasHumidity: false,
+              hasAirQuality: false,
+              hasAirParticulate: false,
+              hasCarbonDioxide: false,
+              hasVolatileOrganicCompounds: false,
+              hasPressure: false,
+              hasMode: true,
+              role: SpacesModuleDataClimateTargetRole.heatingOnly,
+              spaceId: _room,
+            ),
+          );
+      // Neither has priority 0: the hero falls back to the first, the
+      // virtual one, and opens it.
+      when(() => spaces.getClimateTargetsForSpace(_room)).thenReturn([
+        target(_thermostat, 'Thermostat', 1),
+        target(other, 'Bathroom floor', 2),
+      ]);
+      await mountAt(tester, const Size(640, 400), const Size(584, 400));
+      expect(
+        find.byKey(const ValueKey('climate-comfort-presets')),
+        findsOneWidget,
+      );
+      expect(gets, contains('$base/comfort'));
+      await unmount(tester);
+    });
+
     testWidgets('comfort temperatures follow the display unit', (tester) async {
       when(
         () => (locator<DisplayRepository>() as _Display).temperatureUnit,

@@ -141,6 +141,13 @@ class _VirtualThermostatDeviceDetailState
   /// and puts the dial back.
   int _commands = 0;
 
+  /// Bumped when the comfort state reports other targets in force. The
+  /// runtime keeps the value it was sent at: a runtime read sent before the
+  /// last change still carries the old targets.
+  int _comfortTargetsChanged = 0;
+  int _runtimeSawComfort = 0;
+  String? _comfortTargets;
+
   String get _path =>
       '/plugins/devices-virtual/producers/thermostats/${widget.device.id}';
 
@@ -177,6 +184,15 @@ class _VirtualThermostatDeviceDetailState
   void _comfortChanged() {
     if (!mounted) return;
     setState(() {
+      final comfort = _comfort?.configured ?? false
+          ? _comfort?.effective
+          : null;
+      final targets =
+          '${comfort?['heating_setpoint']}/${comfort?['cooling_setpoint']}';
+      if (targets != _comfortTargets) {
+        _comfortTargets = targets;
+        _comfortTargetsChanged++;
+      }
       // A choice made against a state that no longer holds is dropped.
       final keep = _keep;
       if (keep != null && !(_comfort?.intentHolds(keep.intent) ?? false)) {
@@ -285,6 +301,7 @@ class _VirtualThermostatDeviceDetailState
     if (!force && _refreshInFlightFor == path) return;
     final generation = ++_refreshGeneration;
     final hintSerial = _hintSerial;
+    final comfortSeen = _comfortTargetsChanged;
     _refreshInFlightFor = path;
     try {
       final dio = locator<Dio>();
@@ -355,6 +372,7 @@ class _VirtualThermostatDeviceDetailState
       setState(() {
         _configuration = configuration;
         _runtime = candidate;
+        _runtimeSawComfort = comfortSeen;
         _runtimeReceivedAt = acceptedAt;
         _runtimeAge = Duration.zero;
         _runtimeReceivedClock = acceptedClock;
@@ -535,14 +553,22 @@ class _VirtualThermostatDeviceDetailState
   /// preset's or an override's) when the runtime or the comfort state
   /// reports it, else the manual setpoint. The runtime's top-level setpoints
   /// are the manual ones.
+  ///
+  /// The two reads answer apart: the newer one wins. A runtime read sent
+  /// before the comfort state last changed (a preset chosen, an override
+  /// ended) still carries the old target.
   double? _setpoint(String branch) {
     final effective = _runtime?['effective_comfort'];
     final comfort = _comfort?.configured ?? false ? _comfort?.effective : null;
+    final fromRuntime = effective is Map
+        ? _number(effective['${branch}_setpoint'])
+        : null;
+    final fromComfort = _number(comfort?['${branch}_setpoint']);
+    final runtimeBehind = _runtimeSawComfort != _comfortTargetsChanged;
 
-    return (effective is Map
-            ? _number(effective['${branch}_setpoint'])
-            : null) ??
-        _number(comfort?['${branch}_setpoint']) ??
+    return (runtimeBehind
+            ? fromComfort ?? fromRuntime
+            : fromRuntime ?? fromComfort) ??
         _number(_runtime?['${branch}_setpoint']) ??
         _number(_policy['${branch}Setpoint']);
   }
@@ -1680,8 +1706,11 @@ class _View {
     if (!current || !readinessCurrent) return null;
     if (_running('heating').$1 > 0) return 'heating';
     if (_running('cooling').$1 > 0) return 'cooling';
+    // Idle once every active relay is seen off, as for a requested OFF: a
+    // member the configuration or the runtime leaves out could still run.
     final active = members.where((member) => member.state != 'released');
-    if (active.isNotEmpty &&
+    if (VirtualThermostatMember.membershipComplete(config, runtime) &&
+        active.isNotEmpty &&
         active.every((member) => observed(member) == 'off')) {
       return 'idle';
     }

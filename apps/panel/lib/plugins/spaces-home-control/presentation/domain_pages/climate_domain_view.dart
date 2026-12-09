@@ -824,14 +824,17 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     _syncComfortSource(climateDevices);
   }
 
+  /// The hero's own thermostat, the one it opens: the primary one, else the
+  /// room's first.
+  static ClimateDevice? _heroDevice(List<ClimateDevice> devices) =>
+      devices.where((d) => d.isPrimary).firstOrNull ?? devices.firstOrNull;
+
   /// Follows the hero's own thermostat when it is virtual: its comfort
-  /// presets and running override sit in the hero (spec §6). The hero's
-  /// thermostat is the primary one, or the room's only one; any other
+  /// presets and running override sit in the hero (spec §6). Any other
   /// device's comfort stays on its own screen.
   void _syncComfortSource(List<ClimateDevice> climateDevices) {
     if (!mounted) return;
-    final primary = climateDevices.where((d) => d.isPrimary).firstOrNull ??
-        (climateDevices.length == 1 ? climateDevices.single : null);
+    final primary = _heroDevice(climateDevices);
     final view = primary == null ? null : _devicesService?.getDevice(primary.id);
     final id = view is ThermostatDeviceView && view.type == 'virtual' ? view.id : null;
     final comfort = _comfort;
@@ -2165,10 +2168,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     final units = DisplayUnits.fromLocator();
     final controlState = _setpointControlState;
     final devices = _state.climateDevices;
-    final primary = devices.firstWhere(
-      (d) => d.isPrimary,
-      orElse: () => devices.first,
-    );
+    final primary = _heroDevice(devices)!;
 
     final displayTarget = UnitConverter.convertTemperature(
       _state.targetTemp,

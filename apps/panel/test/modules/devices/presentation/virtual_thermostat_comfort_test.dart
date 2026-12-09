@@ -875,6 +875,100 @@ void main() {
       expect(dial(), 17.5);
     });
 
+    testWidgets('a preset left while the runtime read is out starts the dial '
+        'at the new target', (tester) async {
+      server.state = configured(
+        userOff: false,
+        override: false,
+        selected: 'eco',
+      );
+      await mount(tester);
+      double dial() => tester
+          .widget<CircularControlDial>(
+            find.byKey(const ValueKey('thermostat-dial')),
+          )
+          .value;
+      expect(dial(), 17);
+      // Manual is taken; the runtime read it starts stays out, the comfort
+      // read answers first.
+      final held = <(RequestOptions, RequestInterceptorHandler)>[];
+      server.intercept = (options, handler) {
+        if (options.method == 'POST') {
+          server.state['effective'] = {
+            'source': 'manual',
+            'preset': null,
+            'heating_setpoint': 21,
+            'cooling_setpoint': null,
+          };
+          return false;
+        }
+        if (!options.path.endsWith('/runtime')) return false;
+        held.add((options, handler));
+        return true;
+      };
+      await tester.tap(preset('Manual'));
+      await settle(tester);
+      await settle(tester);
+      expect(server.posts.single, '$_base/a/comfort/selection');
+      expect(held, isNotEmpty);
+      // The runtime still says Eco's 17 °C; the comfort state, newer, says
+      // the manual 21 °C.
+      expect(dial(), 21);
+
+      server.intercept = null;
+      for (final (options, handler) in held) {
+        handler.resolve(
+          Response(
+            requestOptions: options,
+            statusCode: 200,
+            data: {'data': server.thermostat(options.path)},
+          ),
+        );
+      }
+      await settle(tester);
+      expect(dial(), 21);
+    });
+
+    testWidgets('a runtime newer than the comfort state still sets the dial', (
+      tester,
+    ) async {
+      server.state = configured(
+        userOff: false,
+        override: false,
+        selected: 'eco',
+      );
+      await mount(tester);
+      double dial() => tester
+          .widget<CircularControlDial>(
+            find.byKey(const ValueKey('thermostat-dial')),
+          )
+          .value;
+      expect(dial(), 17);
+      // The runtime reports another target in force; the comfort state has
+      // not changed since.
+      server.intercept = (options, handler) {
+        if (!options.path.endsWith('/runtime')) return false;
+        final runtime = server.thermostat(options.path);
+        runtime['effective_comfort'] = {
+          ...server.state['effective'] as Map,
+          'heating_setpoint': 19,
+        };
+        handler.resolve(
+          Response(
+            requestOptions: options,
+            statusCode: 200,
+            data: {'data': runtime},
+          ),
+        );
+        return true;
+      };
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+      expect(dial(), 19);
+    });
+
     testWidgets('the override row shows the hold and Cancel ends it', (
       tester,
     ) async {
