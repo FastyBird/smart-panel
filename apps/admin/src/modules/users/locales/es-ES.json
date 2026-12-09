@@ -71,6 +71,7 @@
 		"role": {
 			"title": "Rol del usuario",
 			"placeholder": "Seleccionar rol",
+			"several": "Varios roles",
 			"validation": {
 				"required": "Por favor selecciona el rol del usuario"
 			},

@@ -71,6 +71,7 @@
 		"role": {
 			"title": "Role uživatele",
 			"placeholder": "Vyberte roli",
+			"several": "Více rolí",
 			"validation": {
 				"required": "Vyberte prosím roli uživatele"
 			},

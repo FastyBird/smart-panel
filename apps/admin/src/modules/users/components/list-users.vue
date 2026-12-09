@@ -95,7 +95,7 @@ import { ElButton, ElCard, ElPagination } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { ListFilterBar, type ListFilterBarQuickFilter, useSizeClass, vPaginationSizesLabel } from '../../../common';
+import { ListFilterBar, type ListFilterBarQuickFilter, type ListFilterBarQuickFilterOption, useSizeClass, vPaginationSizesLabel } from '../../../common';
 import { UsersModuleUserRole } from '../../../openapi.constants';
 import type { IUsersFilter } from '../composables/types';
 import type { IUser } from '../store/users.store.types';
@@ -148,23 +148,37 @@ const search = computed<string>({
 	},
 });
 
+// The quick filter's value while the drawer has several roles picked; it is no role, so choosing it changes nothing
+const SEVERAL_ROLES = '__several__';
+
 // The role is the list's one filter: a single-role quick filter in the bar, and checkboxes in the filters drawer for
 // several roles at once
-const quickFilters = computed<ListFilterBarQuickFilter[]>((): ListFilterBarQuickFilter[] => [
-	{
-		id: 'role',
-		label: t('usersModule.table.columns.role.title'),
-		options: [UsersModuleUserRole.owner, UsersModuleUserRole.admin, UsersModuleUserRole.user].map((role) => ({
-			value: role,
-			label: t(`usersModule.fields.role.options.${role}`),
-		})),
-		// Several roles picked in the drawer read as All here; the count still shows them
-		value: innerFilters.value.roles.length === 1 ? (innerFilters.value.roles[0] ?? null) : null,
-	},
-]);
+const quickFilters = computed<ListFilterBarQuickFilter[]>((): ListFilterBarQuickFilter[] => {
+	const roles = innerFilters.value.roles;
+
+	const options: ListFilterBarQuickFilterOption[] = [UsersModuleUserRole.owner, UsersModuleUserRole.admin, UsersModuleUserRole.user].map((role) => ({
+		value: role,
+		label: t(`usersModule.fields.role.options.${role}`),
+	}));
+
+	// Several roles picked in the drawer read as "Several roles", not All, so the bar shows the list is filtered and
+	// choosing All is a change that clears them
+	if (roles.length > 1) {
+		options.push({ value: SEVERAL_ROLES, label: t('usersModule.fields.role.several') });
+	}
+
+	return [
+		{
+			id: 'role',
+			label: t('usersModule.table.columns.role.title'),
+			options,
+			value: roles.length > 1 ? SEVERAL_ROLES : (roles[0] ?? null),
+		},
+	];
+});
 
 const onQuickFilter = (id: string, value: string | null): void => {
-	if (id === 'role') {
+	if (id === 'role' && value !== SEVERAL_ROLES) {
 		innerFilters.value.roles = value === null ? [] : [value as UsersModuleUserRole];
 	}
 };
