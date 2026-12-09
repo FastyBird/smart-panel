@@ -126,7 +126,7 @@
 			"bulkRemoveFailed": "Nepodarilo sa odstrániť {count} stránok.",
 			"bulkRemoveCanceled": "Hromadné odstránenie stránok bolo zrušené.",
 			"notReordered": "Niečo sa pokazilo. Nové poradie stránky {page} sa neuložilo.",
-			"reorderPartlySaved": "Poradie stránok sa mohlo uložiť len čiastočne. Pred ďalším presunom stránok obnovte zoznam, aby ste videli uložené poradie."
+			"reorderPartlySaved": "Poradie stránok {pages} sa nepodarilo vrátiť, takže poradie stránok sa mohlo uložiť len čiastočne. Pred ďalším presunom stránok obnovte zoznam, aby ste videli uložené poradie."
 		},
 		"tiles": {
 			"notFound": "Dlaždica, ktorú hľadáte, neexistuje alebo bola odstránená.",

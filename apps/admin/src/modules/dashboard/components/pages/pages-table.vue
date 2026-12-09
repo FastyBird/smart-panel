@@ -182,6 +182,7 @@ import { useVModel } from '@vueuse/core';
 import { StatusTag, TableSelectionColumn, useListRowActivation, useSizeClass, vTableRowActivation } from '../../../../common';
 import { useDisplays } from '../../../displays';
 import type { IPagesFilter } from '../../composables/types';
+import { pageDisplayIds } from '../../dashboard.utils';
 import type { IPage } from '../../store/pages.store.types';
 
 import PagesEmpty from './pages-empty.vue';
@@ -230,7 +231,7 @@ type ShownOn = { kind: 'all' } | { kind: 'some'; names: string[] } | { kind: 'un
  * Until the displays load, a page with chosen displays reads as unknown.
  */
 const shownOn = (page: IPage): ShownOn => {
-	const ids = page.displays ?? [];
+	const ids = pageDisplayIds(page, displaysLoaded.value ? displays.value.map((display) => display.id) : null);
 
 	if (ids.length === 0) {
 		return { kind: 'all' };
@@ -240,9 +241,7 @@ const shownOn = (page: IPage): ShownOn => {
 		return { kind: 'unknown' };
 	}
 
-	const names = displays.value.filter((display) => ids.includes(display.id)).map((display) => display.name || display.macAddress);
-
-	return names.length > 0 ? { kind: 'some', names } : { kind: 'all' };
+	return { kind: 'some', names: displays.value.filter((display) => ids.includes(display.id)).map((display) => display.name || display.macAddress) };
 };
 
 const shownOnLabel = (page: IPage): string => {

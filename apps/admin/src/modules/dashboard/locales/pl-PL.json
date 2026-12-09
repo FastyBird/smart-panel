@@ -126,7 +126,7 @@
       "bulkRemoveFailed": "Nie udało się usunąć {count} stron.",
       "bulkRemoveCanceled": "Masowe usuwanie stron zostało anulowane.",
       "notReordered": "Coś poszło nie tak. Nowa kolejność strony {page} nie została zapisana.",
-      "reorderPartlySaved": "Kolejność stron mogła zostać zapisana tylko częściowo. Odśwież listę, aby zobaczyć zapisaną kolejność, zanim ponownie przeniesiesz strony."
+      "reorderPartlySaved": "Nie udało się przywrócić kolejności stron {pages}, więc kolejność stron mogła zostać zapisana tylko częściowo. Odśwież listę, aby zobaczyć zapisaną kolejność, zanim ponownie przeniesiesz strony."
     },
     "tiles": {
       "notFound": "Kafelek, którego szukasz, nie istnieje lub mógł zostać usunięty.",

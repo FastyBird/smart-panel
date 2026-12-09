@@ -231,6 +231,9 @@
 		"selectPlugin": "Elija un tipo de espacio para configurar. El formulario siguiente cambia según el tipo elegido."
 	},
 	"buttons": {
+		"retry": {
+			"title": "Reintentar"
+		},
 		"add": {
 			"title": "Añadir"
 		},

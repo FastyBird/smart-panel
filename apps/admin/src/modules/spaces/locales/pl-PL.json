@@ -231,6 +231,9 @@
 		"selectPlugin": "Wybierz typ przestrzeni do skonfigurowania. Formularz poniżej zmieni się zgodnie z wybranym typem."
 	},
 	"buttons": {
+		"retry": {
+			"title": "Spróbuj ponownie"
+		},
 		"add": {
 			"title": "Dodaj"
 		},

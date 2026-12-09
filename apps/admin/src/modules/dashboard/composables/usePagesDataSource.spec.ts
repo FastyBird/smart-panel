@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { deepClone, injectStoresManager, useListQuery } from '../../../common';
+import { displaysStoreKey } from '../../displays/store/keys';
 import type { IPage } from '../store/pages.store.types';
 
 import { defaultPagesFilter, usePagesDataSource } from './usePagesDataSource';
@@ -37,6 +38,12 @@ describe('usePagesDataSource', () => {
 		firstLoad: Ref;
 	};
 	let mockPages: IPage[];
+	let mockDisplaysStore: {
+		findAll: Mock;
+		fetching: Mock;
+		fetch: Mock;
+		firstLoad: Ref;
+	};
 
 	beforeEach(() => {
 		setActivePinia(createPinia());
@@ -72,12 +79,19 @@ describe('usePagesDataSource', () => {
 			firstLoad: ref(true),
 		};
 
+		mockDisplaysStore = {
+			findAll: vi.fn(() => [{ id: 'd1' }, { id: 'd2' }]),
+			fetching: vi.fn(() => false),
+			fetch: vi.fn(),
+			firstLoad: ref(true),
+		};
+
 		const mockFilter = ref(deepClone(DefaultFilter));
 		const mockPagination = ref(deepClone(DefaultPagination));
 		const mockSort = ref(deepClone(DefaultSort));
 
 		(injectStoresManager as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
-			getStore: () => mockStore,
+			getStore: (key: unknown) => (key === displaysStoreKey ? mockDisplaysStore : mockStore),
 		});
 
 		(useListQuery as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
@@ -141,6 +155,22 @@ describe('usePagesDataSource', () => {
 		filters.value.displays = ['d2'];
 
 		expect(pages.value.map((page) => page.id)).toEqual(['1', '2']);
+	});
+
+	it('reads a page chosen only on removed displays as shown on every display when a display is picked', () => {
+		mockPages[0]!.displays = ['gone'];
+		mockPages[1]!.displays = ['gone', 'd2'];
+
+		const { filters, pages } = usePagesDataSource();
+
+		filters.value.displays = ['d1'];
+
+		expect(pages.value.map((page) => page.id)).toEqual(['1']);
+
+		// Until the displays load, the chosen displays are read as they are
+		mockDisplaysStore.firstLoad.value = false;
+
+		expect(pages.value.map((page) => page.id)).toEqual([]);
 	});
 
 	it('breaks ties in the sorted column by title, then id', () => {

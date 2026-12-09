@@ -239,7 +239,7 @@ describe('ViewSpaces', () => {
 		await flushPromises();
 
 		expect(mocks.fetchCounts).toHaveBeenCalledTimes(1);
-		expect(mocks.flashError).toHaveBeenCalledWith('spacesModule.messages.countsNotLoaded');
+		expect(mocks.flashError).toHaveBeenCalledWith('spacesModule.messages.countsNotLoaded', expect.anything());
 
 		// A form opens next to the list and closes again
 		mocks.route.name = 'spaces-edit';
@@ -248,6 +248,23 @@ describe('ViewSpaces', () => {
 
 		mocks.route.name = 'spaces';
 		mocks.route.path = '/spaces';
+		await flushPromises();
+
+		expect(mocks.fetchCounts).toHaveBeenCalledTimes(2);
+		expect(mocks.flashError).toHaveBeenCalledTimes(1);
+	});
+
+	it('tries the devices and displays counts again in place from the failure message', async () => {
+		mocks.fetchCounts.mockRejectedValueOnce(new Error('offline'));
+
+		mountView();
+		await flushPromises();
+
+		const options = mocks.flashError.mock.calls.at(-1)![1] as { action: { label: string; onClick: () => void } };
+
+		expect(options.action.label).toBe('spacesModule.buttons.retry.title');
+
+		options.action.onClick();
 		await flushPromises();
 
 		expect(mocks.fetchCounts).toHaveBeenCalledTimes(2);

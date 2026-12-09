@@ -231,6 +231,9 @@
 		"selectPlugin": "Wählen Sie einen Bereichstyp zur Konfiguration. Das Formular unten passt sich dem gewählten Typ an."
 	},
 	"buttons": {
+		"retry": {
+			"title": "Erneut versuchen"
+		},
 		"add": {
 			"title": "Hinzufügen"
 		},

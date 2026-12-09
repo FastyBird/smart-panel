@@ -397,14 +397,16 @@ const onStartWizard = (type: string): void => {
 
 /*
  * The Devices and Displays columns stay a dash while their devices or displays are not loaded; the list itself still
- * works. A failed load says so and is tried again each time the list comes back (a form or the wizard closed, the view
- * entered again). Stores already loaded are not fetched again.
+ * works. A failed load says so, with a button to try again in place, and is also tried again each time the list comes
+ * back (a form or the wizard closed, the view entered again). Stores already loaded are not fetched again.
  */
 const loadCounts = (): void => {
 	fetchCounts().catch((error: unknown): void => {
 		logger.warn('[SPACES] Failed to load devices or displays for the spaces list counts', error);
 
-		flashMessage.error(t('spacesModule.messages.countsNotLoaded'));
+		flashMessage.error(t('spacesModule.messages.countsNotLoaded'), {
+			action: { label: t('spacesModule.buttons.retry.title'), onClick: loadCounts },
+		});
 	});
 };
 

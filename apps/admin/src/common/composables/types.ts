@@ -50,6 +50,12 @@ export interface IUseEventBus {
 
 export interface IFlashMessageOptions {
 	duration?: number; // Duration in milliseconds. 0 means it won't close automatically
+	// A button under the message; pressing it closes the message and runs `onClick`. Such a message stays until closed
+	// unless a duration is given
+	action?: {
+		label: string;
+		onClick: () => void;
+	};
 }
 
 export interface IUseFlashMessage {

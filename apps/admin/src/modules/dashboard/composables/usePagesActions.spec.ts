@@ -4,19 +4,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DashboardApiException, DashboardException } from '../dashboard.exceptions';
 
-import { reorderedOrders, usePagesActions } from './usePagesActions';
+import { reorderedOrders, usePagesActions, withThrottleRetry } from './usePagesActions';
 
 const mockPage = { id: '2', title: 'My Page' };
 
+const mockFindAll = vi.fn((): { id: string; order?: number; [key: string]: unknown }[] => []);
+
+// The pages the reorder tests list are found by id too, as the store holds them
 const mockFindById = vi.fn((id: string) => {
 	if (id === '1') return null;
 	if (id === '2') return mockPage;
-	return null;
+	return mockFindAll().find((page) => page.id === id) ?? null;
 });
 
 const mockRemove = vi.fn();
 
-const mockFindAll = vi.fn((): unknown[] => []);
 const mockEdit = vi.fn();
 const mockSetOrder = vi.fn();
 const mockFetch = vi.fn();
@@ -40,7 +42,8 @@ vi.mock('element-plus', async () => {
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
 	useI18n: () => ({
-		t: (key: string) => key,
+		t: (key: string, params?: Record<string, unknown>) =>
+			key === 'dashboardModule.messages.pages.reorderPartlySaved' && params ? `${key}: ${params.pages}` : key,
 	}),
 }));
 
@@ -136,9 +139,15 @@ describe('usePagesActions', () => {
 		it('does not put back a page whose order was changed some other way while the move saved', async () => {
 			const findById = mockFindById.getMockImplementation()!;
 
+			let bOrder = 2;
+
 			// While b's new order was saving, its edit form saved order 7; c still holds the order it had
-			mockFindById.mockImplementation((id: string) => (id === 'b' ? { ...pages[1], order: 7 } : id === 'c' ? pages[2] : findById(id)));
-			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+			mockFindById.mockImplementation((id: string) => (id === 'b' ? { ...pages[1], order: bOrder } : id === 'c' ? pages[2] : findById(id)));
+			mockSetOrder
+				.mockImplementationOnce(async () => {
+					bOrder = 7;
+				})
+				.mockRejectedValueOnce(new Error('offline'));
 
 			try {
 				await usePagesActions().reorder('a', 'c');
@@ -274,7 +283,8 @@ describe('usePagesActions', () => {
 
 			await actions.reorder('a', 'c');
 
-			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderPartlySaved');
+			// The pages not put back are named
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderPartlySaved: Climate, Energy');
 			expect(mockFetch).toHaveBeenCalled();
 			expect(actions.reordering.value).toBe(true);
 
@@ -287,15 +297,112 @@ describe('usePagesActions', () => {
 		});
 
 		it('reloads the pages and lets moving go on once they load after a failed rollback', async () => {
+			const store = pages.map((page) => ({ ...page }));
+
+			mockFindAll.mockReturnValue(store);
 			mockSetOrder.mockResolvedValueOnce(undefined).mockRejectedValue(new Error('offline'));
+			// The backend holds b's new order; c's save never committed
+			mockFetch.mockImplementation(async () => {
+				store[1]!.order = 1;
+			});
 
 			const actions = usePagesActions();
 
 			await actions.reorder('a', 'c');
 
-			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderPartlySaved');
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderPartlySaved: Climate');
 			expect(mockFetch).toHaveBeenCalledTimes(1);
 			expect(actions.reordering.value).toBe(false);
+		});
+
+		it('puts back once more, after the pages reload, a page whose rollback failed', async () => {
+			const store = pages.map((page) => ({ ...page }));
+
+			mockFindAll.mockReturnValue(store);
+			mockSetOrder
+				.mockResolvedValueOnce(undefined)
+				.mockRejectedValueOnce(new Error('offline'))
+				.mockResolvedValueOnce(undefined)
+				.mockRejectedValueOnce(new Error('offline'));
+			// The backend holds b's new order and c's old one
+			mockFetch.mockImplementation(async () => {
+				store[1]!.order = 1;
+			});
+
+			const actions = usePagesActions();
+
+			await actions.reorder('a', 'c');
+
+			expect(mockSetOrder.mock.calls).toEqual([
+				[{ id: 'b', order: 1 }],
+				[{ id: 'c', order: 2 }],
+				[{ id: 'c', order: 3 }],
+				[{ id: 'b', order: 2 }],
+				// Put back again once the pages loaded
+				[{ id: 'b', order: 2 }],
+			]);
+			expect(mockError).not.toHaveBeenCalledWith(expect.stringContaining('reorderPartlySaved'));
+			expect(actions.reordering.value).toBe(false);
+		});
+
+		it('does not save a queued page whose order was edited while an earlier save waited out throttling', async () => {
+			vi.useFakeTimers();
+
+			try {
+				const store = pages.map((page) => ({ ...page }));
+
+				mockFindAll.mockReturnValue(store);
+				mockSetOrder.mockRejectedValueOnce(new DashboardApiException('Too many requests', 429, null, '10'));
+
+				const actions = usePagesActions();
+				const move = actions.reorder('a', 'c');
+
+				await vi.advanceTimersByTimeAsync(5_000);
+
+				// c's edit form saves order 9 during the wait
+				store[2]!.order = 9;
+
+				await vi.advanceTimersByTimeAsync(5_000);
+				await move;
+
+				expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 1 }], [{ id: 'b', order: 1 }], [{ id: 'a', order: 3 }]]);
+				expect(store[2]!.order).toBe(9);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('does not put back a page whose order was edited while its rollback waited out throttling', async () => {
+			vi.useFakeTimers();
+
+			try {
+				const store = pages.map((page) => ({ ...page }));
+
+				mockFindAll.mockReturnValue(store);
+				mockSetOrder
+					.mockImplementationOnce(async () => {
+						store[1]!.order = 1;
+					})
+					.mockRejectedValueOnce(new Error('offline'))
+					.mockResolvedValueOnce(undefined)
+					.mockRejectedValueOnce(new DashboardApiException('Too many requests', 429, null, '10'));
+
+				const actions = usePagesActions();
+				const move = actions.reorder('a', 'c');
+
+				await vi.advanceTimersByTimeAsync(5_000);
+
+				// b's edit form saves order 7 while its put-back waits
+				store[1]!.order = 7;
+
+				await vi.runAllTimersAsync();
+				await move;
+
+				expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 1 }], [{ id: 'c', order: 2 }], [{ id: 'c', order: 3 }], [{ id: 'b', order: 2 }]]);
+				expect(store[1]!.order).toBe(7);
+			} finally {
+				vi.useRealTimers();
+			}
 		});
 
 		it('puts back negative orders when a move fails', async () => {
@@ -309,6 +416,40 @@ describe('usePagesActions', () => {
 			await usePagesActions().reorder('c', 'a');
 
 			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'c', order: -1 }], [{ id: 'a', order: 0 }], [{ id: 'a', order: -1 }], [{ id: 'c', order: 1 }]]);
+		});
+	});
+
+	describe('withThrottleRetry', () => {
+		it('waits out a Retry-After longer than a minute in full', async () => {
+			vi.useFakeTimers();
+
+			try {
+				const save = vi
+					.fn()
+					.mockRejectedValueOnce(new DashboardApiException('Too many requests', 429, null, '90'))
+					.mockResolvedValueOnce('saved');
+
+				const result = withThrottleRetry(save);
+
+				await vi.advanceTimersByTimeAsync(89_000);
+
+				expect(save).toHaveBeenCalledTimes(1);
+
+				await vi.advanceTimersByTimeAsync(1_000);
+
+				await expect(result).resolves.toBe('saved');
+				expect(save).toHaveBeenCalledTimes(2);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('gives up rather than retrying early when the Retry-After is longer than it waits', async () => {
+			const error = new DashboardApiException('Too many requests', 429, null, '900');
+			const save = vi.fn().mockRejectedValue(error);
+
+			await expect(withThrottleRetry(save)).rejects.toBe(error);
+			expect(save).toHaveBeenCalledTimes(1);
 		});
 	});
 

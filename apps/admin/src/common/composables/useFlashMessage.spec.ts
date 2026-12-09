@@ -1,3 +1,5 @@
+import { type VNode } from 'vue';
+
 import { ElNotification } from 'element-plus';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -76,5 +78,30 @@ describe('useFlashMessage', () => {
 			message: 'Warning message',
 			duration: 0,
 		});
+	});
+
+	it('shows an action under the message that closes it and runs the action', () => {
+		const close = vi.fn();
+		const onClick = vi.fn();
+
+		(ElNotification.error as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce({ close });
+
+		const { error } = useFlashMessage();
+		error('Failed to load', { action: { label: 'Try again', onClick } });
+
+		const options = (ElNotification.error as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as { message: VNode; duration: number };
+
+		// It stays until closed
+		expect(options.duration).toBe(0);
+
+		const [text, button] = options.message.children as VNode[];
+
+		expect(text!.children).toBe('Failed to load');
+		expect((button!.children as { default: () => string }).default()).toBe('Try again');
+
+		(button!.props as { onClick: () => void }).onClick();
+
+		expect(close).toHaveBeenCalled();
+		expect(onClick).toHaveBeenCalled();
 	});
 });

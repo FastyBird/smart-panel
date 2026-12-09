@@ -231,6 +231,9 @@
 		"selectPlugin": "Vyberte typ prostoru, který chcete nakonfigurovat. Formulář níže se přizpůsobí zvolenému typu."
 	},
 	"buttons": {
+		"retry": {
+			"title": "Zkusit znovu"
+		},
 		"add": {
 			"title": "Přidat"
 		},

@@ -18,10 +18,13 @@ const reordering = ref<boolean>(false);
 export const pagesInSwipeOrder = (pages: IPage[]): IPage[] =>
 	orderBy<IPage>(pages, [(page: IPage) => page.order, (page: IPage) => page.title, (page: IPage) => page.id], ['asc', 'asc', 'asc']);
 
-// How many times one throttled save is tried again, and the wait when the backend gives no Retry-After
+// How many times one throttled save is tried again, and the wait when the backend gives no Retry-After (doubled on
+// each try, up to the cap)
 const THROTTLE_RETRIES = 4;
 const THROTTLE_FALLBACK_WAIT_SECONDS = 5;
-const THROTTLE_MAX_WAIT_SECONDS = 60;
+const THROTTLE_FALLBACK_MAX_WAIT_SECONDS = 60;
+// The longest Retry-After waited out. The move holds the list for the wait, so a longer one fails the save instead
+const THROTTLE_MAX_RETRY_AFTER_SECONDS = 300;
 
 const wait = (seconds: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, seconds * 1000));
 
@@ -35,7 +38,12 @@ export const withThrottleRetry = async <T>(save: () => Promise<T>): Promise<T> =
 				throw error;
 			}
 
-			await wait(Math.min(error.retryAfterSeconds ?? THROTTLE_FALLBACK_WAIT_SECONDS * 2 ** attempt, THROTTLE_MAX_WAIT_SECONDS));
+			// The backend's Retry-After is waited out in full: retrying sooner would only be throttled again
+			if (error.retryAfterSeconds !== null && error.retryAfterSeconds > THROTTLE_MAX_RETRY_AFTER_SECONDS) {
+				throw error;
+			}
+
+			await wait(error.retryAfterSeconds ?? Math.min(THROTTLE_FALLBACK_WAIT_SECONDS * 2 ** attempt, THROTTLE_FALLBACK_MAX_WAIT_SECONDS));
 		}
 	}
 };
@@ -161,11 +169,12 @@ export const usePagesActions = (): IUsePagesActions => {
 	 * the order the display swipes through the pages. Only the pages whose order changes are saved, one by one through
 	 * the page update. There is no bulk endpoint, so a failed save puts the pages saved before it back to their old order
 	 * and reloads the pages, leaving the order as it was before the move. A page whose order was changed some other way
-	 * while the move saved is not put back. The page update is rate limited, so a throttled save waits as long as the
-	 * backend asks and tries again, both while moving and while putting the order back; the move counts as saving until
-	 * the order is settled. When a save cannot be put back the order may be partly saved: the user is told so and moving
-	 * stays off until the pages are loaded again from the backend. A move asked for while another one is still saving is
-	 * ignored.
+	 * while the move saved is neither saved nor put back. The page update is rate limited, so a throttled save waits as
+	 * long as the backend asks and tries again, both while moving and while putting the order back; the move counts as
+	 * saving until the order is settled. Every write re-reads the page first, so an order changed meanwhile, also during a throttle
+	 * wait, is never overwritten. A save that cannot be put back is tried once more after the pages reload; one that still
+	 * cannot leaves the order partly saved: the user is told which pages, and when the reload failed too moving stays off
+	 * until the pages are loaded again from the backend. A move asked for while another one is still saving is ignored.
 	 */
 	const reorder = async (id: IPage['id'], targetId: IPage['id']): Promise<void> => {
 		if (id === targetId || reordering.value) {
@@ -192,14 +201,48 @@ export const usePagesActions = (): IUsePagesActions => {
 
 		ordered.splice(to, 0, moved!);
 
+		// The order the page had is kept apart from the page, so it stays the one the move read
+		type Change = { page: IPage; previous: number; order: number };
+
 		const changes = ordered
-			.map((page, index): { page: IPage; order: number } => ({ page, order: orders[index]! }))
-			.filter((change) => change.page.order !== change.order);
+			.map((page, index): Change => ({ page, previous: page.order, order: orders[index]! }))
+			.filter((change) => change.previous !== change.order);
 
-		const saved: { page: IPage; order: number }[] = [];
+		const saved: Change[] = [];
 
-		// Set when a save could not be put back, so the order on the backend is partly the new one
-		let rollbackFailed = false;
+		/*
+		 * Write a page's order, re-reading the page right before each attempt, the first and every retry after a throttle
+		 * wait. A page whose order is neither of the two this move expects was changed meanwhile (its edit form, another
+		 * client) and keeps that change: the write is skipped and null returned. A page gone meanwhile is skipped too.
+		 */
+		const writeOrder = (change: Change, order: number): Promise<IPage | null> =>
+			withThrottleRetry(async (): Promise<IPage | null> => {
+				const current = pagesStore.findById(change.page.id);
+
+				if (current === null || (current.order !== change.previous && current.order !== change.order)) {
+					return null;
+				}
+
+				return pagesStore.setOrder({ id: change.page.id, order });
+			});
+
+		// Put back what was saved, newest first; the entries that could not be put back are returned
+		const putBack = async (changes: Change[]): Promise<Change[]> => {
+			const failed: Change[] = [];
+
+			for (const change of [...changes].reverse()) {
+				try {
+					await writeOrder(change, change.previous);
+				} catch {
+					failed.push(change);
+				}
+			}
+
+			return failed.reverse();
+		};
+
+		// The saves that could not be put back, so the order on the backend is partly the new one
+		let notPutBack: Change[] = [];
 		let reloaded = true;
 
 		reordering.value = true;
@@ -209,7 +252,7 @@ export const usePagesActions = (): IUsePagesActions => {
 				// Counted before the request: a save that commits but whose answer is lost still has to be put back
 				saved.push(change);
 
-				await withThrottleRetry(() => pagesStore.setOrder({ id: change.page.id, order: change.order }));
+				await writeOrder(change, change.order);
 			}
 		} catch (error: unknown) {
 			if (error instanceof DashboardApiException && error.code === 422) {
@@ -218,34 +261,36 @@ export const usePagesActions = (): IUsePagesActions => {
 				flashMessage.error(t('dashboardModule.messages.pages.notReordered', { page: moved!.title }));
 			}
 
-			// Put back what was already saved, and the failed page as its save may have committed, newest first, then take
-			// whatever the backend holds now. A page whose order is now neither the one it had nor the one the move gave it
-			// was changed meanwhile (its edit form, another client) and keeps that change
-			for (const change of saved.reverse()) {
-				const current = pagesStore.findById(change.page.id);
-
-				if (current !== null && current.order !== change.order && current.order !== change.page.order) {
-					continue;
-				}
-
-				try {
-					await withThrottleRetry(() => pagesStore.setOrder({ id: change.page.id, order: change.page.order }));
-				} catch {
-					rollbackFailed = true;
-				}
-			}
-
-			if (rollbackFailed) {
-				flashMessage.error(t('dashboardModule.messages.pages.reorderPartlySaved'));
-			}
+			// Put back what was already saved, and the failed page as its save may have committed, then take whatever the
+			// backend holds now
+			notPutBack = await putBack(saved);
 
 			try {
 				await withThrottleRetry(() => pagesStore.fetch());
 			} catch {
 				reloaded = false;
 			}
+
+			// Once the pages are loaded again, the ones still holding the move's order are put back once more
+			if (reloaded && notPutBack.length > 0) {
+				notPutBack = await putBack(
+					notPutBack.filter((change) => {
+						const current = pagesStore.findById(change.page.id);
+
+						return current !== null && current.order === change.order;
+					})
+				);
+			}
+
+			if (notPutBack.length > 0) {
+				flashMessage.error(
+					t('dashboardModule.messages.pages.reorderPartlySaved', {
+						pages: notPutBack.map((change) => change.page.title).join(', '),
+					})
+				);
+			}
 		} finally {
-			if (rollbackFailed && !reloaded) {
+			if (notPutBack.length > 0 && !reloaded) {
 				// The list may not show the order the backend holds, so moving stays off until the pages load again (the
 				// list's refresh)
 				const stop = watch(
