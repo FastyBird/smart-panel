@@ -49,7 +49,9 @@ import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/climate
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/climate_domain_view.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/services/spaces_service.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/views/climate_targets/view.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:mocktail/mocktail.dart';
@@ -181,6 +183,7 @@ void main() {
     Size canvas,
     Size view, {
     double textScale = 1,
+    ValueListenable<bool>? page,
   }) async {
     // One design px is one logical px at DPR 2 and density 1.0.
     locator.registerSingleton<ScreenService>(
@@ -214,7 +217,15 @@ void main() {
                 alignment: Alignment.topRight,
                 child: SizedBox.fromSize(
                   size: view,
-                  child: const ClimateDomainViewPage(viewItem: _item),
+                  // The deck drops the page while its navigator stays.
+                  child: page == null
+                      ? const ClimateDomainViewPage(viewItem: _item)
+                      : ValueListenableBuilder<bool>(
+                          valueListenable: page,
+                          builder: (context, shown, _) => shown
+                              ? const ClimateDomainViewPage(viewItem: _item)
+                              : const SizedBox.shrink(),
+                        ),
                 ),
               ),
             ),
@@ -795,6 +806,12 @@ void main() {
     late List<VoidCallback> heldPosts;
     var holdPosts = false;
 
+    /// The comfort state, as the thermostat [options] asks for reads it.
+    Map<String, dynamic> answer(RequestOptions options) => {
+      ...comfort,
+      'controller': options.path.split('/')[5],
+    };
+
     setUp(() {
       posts = [];
       gets = [];
@@ -864,7 +881,7 @@ void main() {
                     Response(
                       requestOptions: options,
                       statusCode: 200,
-                      data: {'data': comfort},
+                      data: {'data': answer(options)},
                     ),
                   ),
                 );
@@ -889,7 +906,7 @@ void main() {
               Response(
                 requestOptions: options,
                 statusCode: 200,
-                data: {'data': comfort},
+                data: {'data': answer(options)},
               ),
             );
           },
@@ -1384,7 +1401,157 @@ void main() {
       expect(find.byType(AppDialog), findsNothing);
       expect(gets, contains(contains(other)));
       expect(posts, isEmpty);
+      // The new thermostat's state is read: its own chooser takes a choice.
+      final badge = find.byKey(const ValueKey('climate-comfort-badge'));
+      expect(tester.widget<HeroBadge>(badge).onTap, isNotNull);
+      await tester.tap(badge);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Manual').last);
+      await tester.pumpAndSettle();
+      expect(posts, [
+        '/plugins/devices-virtual/producers/thermostats/$other/comfort/selection',
+      ]);
       await unmount(tester);
+    });
+
+    testWidgets('a row built for the old thermostat sends nothing to the new '
+        'one', (tester) async {
+      final onDevices = <VoidCallback>[];
+      when(() => devices.addListener(any())).thenAnswer((invocation) {
+        onDevices.add(invocation.positionalArguments.first as VoidCallback);
+      });
+      // M+ less the 56 px dock: the presets and the override in the hero.
+      await mountAt(tester, const Size(640, 400), const Size(584, 400));
+      final choose = tester
+          .widget<ThermostatPresetRow>(
+            find.byKey(const ValueKey('climate-comfort-presets')),
+          )
+          .onChanged;
+      final cancel = tester
+          .widget<ThermostatOverrideRow>(
+            find.byKey(const ValueKey('climate-comfort-override')),
+          )
+          .onCancel!;
+
+      const other = '00000000-0000-4000-8000-000000000051';
+      when(() => devices.getDevice(other)).thenReturn(
+        ThermostatDeviceView(
+          id: other,
+          type: 'virtual',
+          name: 'Bathroom floor',
+          channels: const [],
+        ),
+      );
+      when(() => spaces.getClimateTargetsForSpace(_room)).thenReturn([
+        ClimateTargetView(
+          model: ClimateTargetModel(
+            deviceId: other,
+            deviceName: 'Bathroom floor',
+            deviceCategory:
+                SpacesModuleDataClimateTargetDeviceCategory.thermostat,
+            priority: 0,
+            hasTemperature: true,
+            hasHumidity: false,
+            hasAirQuality: false,
+            hasAirParticulate: false,
+            hasCarbonDioxide: false,
+            hasVolatileOrganicCompounds: false,
+            hasPressure: false,
+            hasMode: true,
+            role: SpacesModuleDataClimateTargetRole.heatingOnly,
+            spaceId: _room,
+          ),
+        ),
+      ]);
+      for (final listener in onDevices) {
+        listener();
+      }
+      await tester.pump();
+      await tester.pumpAndSettle();
+      // The old rows' taps, landing after the new thermostat was read.
+      choose('manual');
+      cancel();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(posts, isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('the preset chooser closes when the Climate page goes', (
+      tester,
+    ) async {
+      final page = ValueNotifier(true);
+      addTearDown(page.dispose);
+      await mountAt(
+        tester,
+        const Size(240, 400),
+        const Size(240, 360),
+        page: page,
+      );
+      await tester.tap(find.byKey(const ValueKey('climate-comfort-badge')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsOneWidget);
+      // The room's last climate target is removed: the deck drops the page.
+      page.value = false;
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsNothing);
+      expect(posts, isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('a lock reported while the chooser is open stops its answer', (
+      tester,
+    ) async {
+      final onDevices = <VoidCallback>[];
+      when(() => devices.addListener(any())).thenAnswer((invocation) {
+        onDevices.add(invocation.positionalArguments.first as VoidCallback);
+      });
+      await mountAt(tester, const Size(240, 400), const Size(240, 360));
+      await tester.tap(find.byKey(const ValueKey('climate-comfort-badge')));
+      await tester.pumpAndSettle();
+      // Locked: the page takes it in after the next frame, the choice
+      // lands first.
+      lockThermostat();
+      for (final listener in onDevices) {
+        listener();
+      }
+      await tester.tap(find.text('Manual').last);
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(posts, isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('the square opens the presets from the header', (tester) async {
+      // The 240 square less the 40 px bar: the badge may not fit the hero.
+      await mountAt(tester, const Size(240, 240), const Size(240, 200));
+      expect(tester.takeException(), isNull);
+      final button = find.byKey(const ValueKey('climate-comfort-button'));
+      expect(button, findsOneWidget);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Manual').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Manual').last);
+      await tester.pumpAndSettle();
+      expect(posts.single, '$base/comfort/selection');
+      await unmount(tester);
+    });
+
+    testWidgets('the comfort badge opens the presets for a screen reader', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await mountAt(tester, const Size(240, 400), const Size(240, 360));
+      tester.semantics.performAction(
+        find.semantics.byLabel('Comfort preset: Eco. Change'),
+        SemanticsAction.tap,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsOneWidget);
+      await unmount(tester);
+      handle.dispose();
     });
 
     testWidgets('a refused comfort choice says so until the next change', (

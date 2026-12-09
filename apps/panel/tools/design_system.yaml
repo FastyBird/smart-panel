@@ -90,7 +90,12 @@ strict:
   - lib/modules/devices/presentation/widgets/thermostat/
   - lib/modules/devices/presentation/device_details/thermostat.dart
   - lib/modules/devices/presentation/device_details/native_thermostat.dart
-  - lib/modules/devices/presentation/device_details/virtual_thermostat
+  - lib/modules/devices/presentation/device_details/virtual_thermostat.dart
+  - lib/modules/devices/presentation/device_details/virtual_thermostat_comfort.dart
+  - lib/modules/devices/presentation/device_details/virtual_thermostat_commands.dart
+  - lib/modules/devices/presentation/device_details/virtual_thermostat_input.dart
+  - lib/modules/devices/presentation/device_details/virtual_thermostat_member.dart
+  - lib/modules/devices/presentation/device_details/virtual_thermostat_words.dart
 
 # Generated code is never checked.
 exclude:

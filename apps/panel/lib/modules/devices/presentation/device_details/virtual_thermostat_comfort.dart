@@ -212,6 +212,13 @@ class VirtualThermostatComfortController extends ChangeNotifier {
   set disabled(bool value) {
     if (value == _disabled) return;
     _disabled = value;
+    // Off before the first answer: no choice was made against a state, so
+    // the read already out stays and shows the state.
+    if (value && _snapshot == null && _reading) {
+      _epoch++;
+      _notify();
+      return;
+    }
     _invalidate();
   }
 
@@ -259,7 +266,8 @@ class VirtualThermostatComfortController extends ChangeNotifier {
       // The countdown only asks the server; it never ends the override here.
       _expiredHint = current?['id']?.toString();
       unawaited(read());
-    } else if (++_ticks % 5 == 0 && !_editing) {
+    } else if (++_ticks % 5 == 0 && !_editing && !_disabled) {
+      // Off, the state read last stays until the controls are back on.
       unawaited(read(background: _ready));
     }
   }

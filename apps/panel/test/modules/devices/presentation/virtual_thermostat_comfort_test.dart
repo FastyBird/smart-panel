@@ -95,11 +95,20 @@ Map<String, dynamic> configured({
           }
         : null,
   },
+  // Eco's targets while it or its override holds; the manual 21 °C else.
   'effective': {
-    'source': override ? 'override' : 'manual',
+    'source': override
+        ? 'override'
+        : selected == null
+        ? 'manual'
+        : 'preset',
     'preset': override ? 'eco' : selected,
-    'heating_setpoint': cooling ? null : 17,
-    'cooling_setpoint': cooling ? 26 : null,
+    'heating_setpoint': cooling
+        ? null
+        : override || selected != null
+        ? 17
+        : 21,
+    'cooling_setpoint': cooling && (override || selected != null) ? 26 : null,
   },
 };
 
@@ -169,6 +178,12 @@ class ComfortServer {
   /// The thermostat maps its manual heating setpoint to a property.
   bool manualSetpoint = false;
 
+  /// The manual heating setpoint.
+  double heatingSetpoint = 21;
+
+  /// The band Auto keeps between its targets.
+  double neutralMargin = 0;
+
   /// The manual cooling setpoint, mapped to a property when
   /// [manualSetpoint]; null without cooling.
   double? coolingSetpoint;
@@ -210,7 +225,12 @@ class ComfortServer {
       ? {
           'configuration_revision': 1,
           'requested_mode': requestedMode,
-          'heating_setpoint': 21,
+          // The target in force; the top-level setpoints are the manual
+          // ones.
+          'effective_comfort': ?(state['configuration'] == null
+              ? null
+              : state['effective']),
+          'heating_setpoint': heatingSetpoint,
           'cooling_setpoint': ?coolingSetpoint,
           'readiness': 'ready',
           'branches': [],
@@ -220,7 +240,11 @@ class ComfortServer {
           'revision': 1,
           'locked': locked,
           'requested_mode': requestedMode,
-          'policy': {'heatingSetpoint': 21, 'coolingSetpoint': coolingSetpoint},
+          'policy': {
+            'heatingSetpoint': heatingSetpoint,
+            'coolingSetpoint': coolingSetpoint,
+            'neutralMargin': neutralMargin,
+          },
           'settings': [
             if (manualSetpoint)
               {'setting': 'heating_setpoint', 'property': 'virtual-target'},
@@ -631,6 +655,72 @@ void main() {
       comfort.dispose();
     });
 
+    testWidgets('locked after a failed first read, it polls no more', (
+      tester,
+    ) async {
+      server.intercept = (options, handler) {
+        handler.reject(
+          DioException(
+            requestOptions: options,
+            type: DioExceptionType.connectionError,
+          ),
+        );
+        return true;
+      };
+      var reads = 0;
+      final intercept = server.intercept!;
+      server.intercept = (options, handler) {
+        reads++;
+        return intercept(options, handler);
+      };
+      final comfort = await controller(tester, poll: true);
+      expect(comfort.readFailed, isTrue);
+      comfort.disabled = true;
+      await settle(tester);
+      final before = reads;
+      await tester.pump(const Duration(seconds: 16));
+      await settle(tester);
+      expect(reads, before);
+      // Unlocked: it reads again at once and polls as before.
+      comfort.disabled = false;
+      await settle(tester);
+      expect(reads, before + 1);
+      comfort.dispose();
+    });
+
+    testWidgets('locked right after it starts, its first read stays', (
+      tester,
+    ) async {
+      final held = <(RequestOptions, RequestInterceptorHandler)>[];
+      server.intercept = (options, handler) {
+        held.add((options, handler));
+        return true;
+      };
+      final comfort = VirtualThermostatComfortController(
+        deviceId: 'a',
+        poll: false,
+      );
+      addTearDown(comfort.dispose);
+      await settle(tester);
+      expect(held, hasLength(1));
+      // Climate locks it while that read is out: no second read.
+      comfort.disabled = true;
+      await settle(tester);
+      expect(held, hasLength(1));
+      server.intercept = null;
+      final (options, handler) = held.single;
+      handler.resolve(
+        Response(
+          requestOptions: options,
+          statusCode: 200,
+          data: {'data': jsonDecode(jsonEncode(server.state))},
+        ),
+      );
+      await settle(tester);
+      expect(comfort.loaded, isTrue);
+      expect(comfort.canAct, isFalse);
+    });
+
     testWidgets('a revision change from the owner revokes open choices', (
       tester,
     ) async {
@@ -692,12 +782,21 @@ void main() {
           selected: 'eco',
         );
         await mount(tester);
+        // The dial starts at Eco's 17 °C, not the manual 21 °C behind it.
+        expect(
+          tester
+              .widget<CircularControlDial>(
+                find.byKey(const ValueKey('thermostat-dial')),
+              )
+              .value,
+          17,
+        );
         await raise(tester);
         final picker = find.byKey(const ValueKey('thermostat-keep-picker'));
         expect(picker, findsOneWidget);
         expect(
           tester.widget<ThermostatDurationPicker>(picker).title,
-          'Keep 21.5 °C for',
+          'Keep 17.5 °C for',
         );
         // No setpoint command: the preset keeps deciding until Keep.
         expect(server.writes, isEmpty);
@@ -712,7 +811,7 @@ void main() {
         await settle(tester);
         expect(server.posts.single, '$_base/a/comfort/override');
         expect(server.writes.single['setpoints'], {
-          'heating_setpoint': 21.5,
+          'heating_setpoint': 17.5,
           'cooling_setpoint': null,
         });
         final expires = DateTime.parse(
@@ -725,6 +824,56 @@ void main() {
         expect(picker, findsNothing);
       },
     );
+
+    testWidgets('a kept edit stays on the dial while its write is out', (
+      tester,
+    ) async {
+      server.state = configured(
+        userOff: false,
+        override: false,
+        selected: 'eco',
+      );
+      await mount(tester);
+      await raise(tester);
+      await tester.tap(find.textContaining('2 hours'));
+      await settle(tester);
+      RequestInterceptorHandler? held;
+      RequestOptions? request;
+      server.intercept = (options, handler) {
+        if (options.method != 'POST') return false;
+        held = handler;
+        request = options;
+        return true;
+      };
+      double dial() => tester
+          .widget<CircularControlDial>(
+            find.byKey(const ValueKey('thermostat-dial')),
+          )
+          .value;
+      await tester.tap(find.text('Keep'));
+      await settle(tester);
+      expect(held, isNotNull);
+      expect(statusText(tester), 'Setting');
+      expect(dial(), 17.5);
+      // The answer: the override holds the kept target.
+      server.intercept = null;
+      final body = Map<String, dynamic>.from(request!.data as Map);
+      server.apply(request!.path, body);
+      (server.state['effective'] as Map)
+        ..['source'] = 'override'
+        ..['heating_setpoint'] = 17.5;
+      held!.resolve(
+        Response(
+          requestOptions: request!,
+          statusCode: 200,
+          data: {'data': jsonDecode(jsonEncode(server.state))},
+        ),
+      );
+      await settle(tester);
+      await settle(tester);
+      expect(statusText(tester), isNot('Setting'));
+      expect(dial(), 17.5);
+    });
 
     testWidgets('the override row shows the hold and Cancel ends it', (
       tester,
@@ -1099,7 +1248,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AppDialog), findsOneWidget);
 
-      server.paths.clear();
+      server
+        ..paths.clear()
+        ..state = configured(controller: 'b', userOff: false, override: false);
       shown.value = thermostat('b');
       await settle(tester);
       await tester.pumpAndSettle();
@@ -1109,6 +1260,13 @@ void main() {
       expect(server.paths, contains('GET $_base/b/comfort'));
       expect(server.writes, isEmpty);
       expect(commands, isEmpty);
+      // "b"'s own chooser takes a choice, and sends it to "b".
+      await tester.tap(find.byKey(const ValueKey('thermostat-rail-presets')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Eco'));
+      await settle(tester);
+      expect(server.posts, ['$_base/b/comfort/selection']);
+      expect(server.writes.single['preset'], 'eco');
     });
 
     testWidgets('an override answered after another thermostat is shown '
@@ -1263,6 +1421,67 @@ void main() {
       ];
       expect(cooling.last, 24.5);
       handle.dispose();
+    });
+
+    testWidgets('a Fahrenheit step back to the grid never crosses the other '
+        'target', (tester) async {
+      fahrenheitDisplay();
+      server
+        ..state['configuration'] = null
+        ..requestedMode = 'auto'
+        ..heatingSetpoint = 25
+        ..coolingSetpoint = 25.5;
+      final handle = tester.ensureSemantics();
+      await mount(tester);
+      expect(dial(tester).value, 77);
+      expect(dial(tester).secondValue, 78);
+      tester.semantics.performAction(
+        find.semantics.byLabel('Cooling setpoint'),
+        SemanticsAction.decrease,
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      // 77 °F goes back to 25.5 °C and one step on to 24.5 °C, below
+      // heating's 25 °C: nothing is sent and the dial goes back.
+      expect(commands, isEmpty);
+      expect(dial(tester).secondValue, 78);
+      handle.dispose();
+    });
+
+    testWidgets('in Auto a cooling target inside the band is never sent', (
+      tester,
+    ) async {
+      server
+        ..state['configuration'] = null
+        ..requestedMode = 'auto'
+        ..heatingSetpoint = 24
+        ..coolingSetpoint = 25.5
+        ..neutralMargin = 1;
+      final handle = tester.ensureSemantics();
+      await mount(tester);
+      tester.semantics.performAction(
+        find.semantics.byLabel('Cooling setpoint'),
+        SemanticsAction.decrease,
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      // 24.5 °C is half a degree above heating: the controller keeps one.
+      expect(commands, isEmpty);
+      expect(dial(tester).secondValue, 25.5);
+      handle.dispose();
+    });
+
+    testWidgets('a range with one whole Fahrenheit degree shows a still dial', (
+      tester,
+    ) async {
+      fahrenheitDisplay();
+      server.state = configured(userOff: false, override: false);
+      // 20–20.4 °C is 68–68.72 °F: 68 is its one whole degree.
+      await mount(tester, heating: const [20, 20.4]);
+      expect(tester.takeException(), isNull);
+      expect(dial(tester).enabled, isFalse);
+      expect(dial(tester).minValue, closeTo(68, 0.01));
+      expect(dial(tester).maxValue, closeTo(68.72, 0.01));
     });
 
     testWidgets('a range with no whole Fahrenheit degree shows a still dial', (

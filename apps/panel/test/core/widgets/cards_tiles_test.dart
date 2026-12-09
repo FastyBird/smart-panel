@@ -263,6 +263,31 @@ void main() {
       expect(tester.getSize(find.byKey(const ValueKey('grown-row'))).height, 60);
     });
 
+    testWidgets('a row grown by less than a design px at a 2x scale still gets its room', (tester) async {
+      final screen = locator<ScreenService>();
+      final scaleFactor = screen.scaleFactor;
+      screen.scaleFactor = 2;
+      addTearDown(() => screen.scaleFactor = scaleFactor);
+      Widget hero(double row) => _hero(
+            ScreenSizeClass.regular,
+            height: 800,
+            orientation: Orientation.portrait,
+            rows: [grownRow(row)],
+            rowsHeight: 20,
+          );
+      final grown = find.byKey(const ValueKey('grown-row'));
+      double box() => tester.getSize(find.ancestor(of: grown, matching: find.byType(ClipRect)).first).height;
+
+      await _pump(tester, hero(60));
+      await tester.pump();
+      expect(box(), 60);
+      // 0.75 logical px more is 0.375 design px: past the cut all the same.
+      await _pump(tester, hero(60.75));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(box(), 60.75);
+    });
+
     testWidgets('a row grown past the room left scrolls rather than overflows', (tester) async {
       await _pump(
         tester,

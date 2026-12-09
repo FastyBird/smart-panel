@@ -304,7 +304,12 @@ class _HeroSlotsState extends State<_HeroSlots> {
 
   void _rowsMeasured(double height) {
     final measured = AppSpacings.unscale(height);
-    if (_rowsLaidOut != null && (measured - _rowsLaidOut!).abs() < 0.5) return;
+    // In logical px, as the rows' box compares them before it cuts: every
+    // growth that cuts the rows gives them room on the next frame.
+    if (_rowsLaidOut != null &&
+        (height - AppSpacings.scale(_rowsLaidOut!)).abs() < 0.5) {
+      return;
+    }
     // Layout is under way: the next frame places the rows at this height.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && measured != _rowsLaidOut) {

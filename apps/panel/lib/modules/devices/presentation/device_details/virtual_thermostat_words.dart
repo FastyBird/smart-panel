@@ -46,6 +46,10 @@ class VirtualThermostatWords {
   static String reason(AppLocalizations l, Object? reason) {
     final code = reason?.toString() ?? '';
     if (code == 'user_off') return l.thermostat_why_off;
+    // A contact whose state is not known is no open window.
+    if (code.contains('contact') && code.contains('unknown')) {
+      return l.thermostat_why_sensor;
+    }
     if (code.contains('window') || code.contains('contact')) {
       return l.thermostat_why_window;
     }

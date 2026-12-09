@@ -1115,6 +1115,81 @@ void cachedSourceDeadlineTests() {
       },
     );
   }
+  testWidgets(
+    'turned off with no relay seen and a paused controller, Doing says No data as the status line does',
+    (tester) async {
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            final runtime = options.path.endsWith('/runtime'),
+                comfort = options.path.endsWith('/comfort');
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {
+                  'data': comfort
+                      ? {
+                          'controller': 'controller',
+                          'revision': 1,
+                          'graph_revision': 1,
+                          'configuration': null,
+                        }
+                      : runtime
+                      ? {
+                          'configuration_revision': 1,
+                          'requested_mode': 'off',
+                          'readiness': 'suspended',
+                          'inputs': [],
+                          // No claim: no relay is seen.
+                          'branches': [
+                            {'role': 'heating', 'activity': 'off'},
+                          ],
+                        }
+                      : {
+                          'revision': 1,
+                          'requested_mode': 'off',
+                          'locked': false,
+                          'policy': {'heatingSetpoint': 21.0},
+                          'settings': [],
+                          'sources': [],
+                          'actuators': [],
+                        },
+                },
+              ),
+            );
+          },
+        ),
+      );
+      locator.registerSingleton<Dio>(dio);
+      addTearDown(() => locator.unregister<Dio>());
+      await tester.pumpWidget(
+        thermostatApp(
+          VirtualThermostatDeviceDetail(
+            device: ThermostatDeviceView(
+              id: 'controller',
+              type: 'virtual',
+              name: 'Room',
+              channels: const [],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(statusText(tester), 'No data');
+      expect(
+        tester.widget<PageHeader>(find.byType(PageHeader)).subtitle,
+        'No data',
+      );
+      await expectDetail(tester, 'Doing', 'No data');
+      // The controller's own state keeps its row.
+      await expectDetail(tester, 'Controller', 'Paused');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
 }
 
 // Exercise the same production mapper that DevicesService uses after repository
@@ -1635,6 +1710,51 @@ void sameIdMappedViewLifecycleTests() {
       await h.flush(tester);
       await h.flush(tester);
       expect(h.lock(tester), isNull);
+      second.complete(true);
+      await h.flush(tester);
+      await h.flush(tester);
+      expect(h.lock(tester), isNotNull);
+      expect(h.commandCalls, 2);
+    },
+  );
+
+  testWidgets(
+    'a command whose read back ends after a newer command started leaves the newer one running',
+    (tester) async {
+      final h = _MappedDetailFixture();
+      await h.install(tester);
+      await tester.tap(find.byKey(const ValueKey('thermostat-child-lock')));
+      await h.flush(tester);
+      expect(h.commandCalls, 1);
+      // The first command is accepted; its read back is held.
+      h.holdDetail = true;
+      h.command.complete(true);
+      await h.flush(tester);
+      expect(h.held, isNotEmpty);
+      expect(h.lock(tester), isNotNull);
+      final second = Completer<bool>();
+      when(
+        () => h.service.setMultiplePropertyValues(
+          properties: any(named: 'properties'),
+          context: any(named: 'context'),
+          requireAtomicBatch: any(named: 'requireAtomicBatch'),
+        ),
+      ).thenAnswer((_) {
+        h.commandCalls++;
+        return second.future;
+      });
+      await tester.tap(find.byKey(const ValueKey('thermostat-child-lock')));
+      await h.flush(tester);
+      expect(h.commandCalls, 2);
+      expect(h.lock(tester), isNull);
+      // The first read back ends: the second command still runs.
+      h.completeHeld();
+      await h.flush(tester);
+      await h.flush(tester);
+      expect(h.lock(tester), isNull);
+      await closeDetails(tester);
+      expect(statusText(tester), 'Setting');
+      h.holdDetail = false;
       second.complete(true);
       await h.flush(tester);
       await h.flush(tester);

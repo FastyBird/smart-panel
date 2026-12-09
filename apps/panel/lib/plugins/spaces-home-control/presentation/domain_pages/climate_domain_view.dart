@@ -1340,6 +1340,9 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
 
   @override
   void dispose() {
+    // The chooser lives on its own route: the page going (its last climate
+    // target removed) closes it.
+    _comfortChooser.retire();
     _comfort?.removeListener(_onComfortChanged);
     _comfort?.dispose();
     _setpointDebounceTimer?.cancel();
@@ -2033,9 +2036,10 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         single != null &&
         _screenService.isCompact &&
         (_screenService.isLandscape || _screenService.isSquare || hasComfort);
-    // Compact landscape drops the hero badge: the presets open from here.
+    // Compact landscape drops the hero badge, and a short square hero may
+    // drop it: the presets open from here (spec §4, secondary lists).
     final showComfortButton =
-        hasComfort && _screenService.isCompact && _screenService.isLandscape && !_screenService.isSquare;
+        hasComfort && _screenService.isCompact && (_screenService.isLandscape || _screenService.isSquare);
 
     final actions = <Widget>[
       if (showSensorsButton)
@@ -2296,6 +2300,10 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
               ),
               button: true,
               excludeSemantics: true,
+              // The badge's own tap is under the excluded semantics.
+              onTap: comfort.canAct
+                  ? () => _chooseComfortPreset(localizations, comfort)
+                  : null,
               child: HeroBadge(
                 key: const ValueKey('climate-comfort-badge'),
                 icon: MdiIcons.starOutline,
@@ -2398,6 +2406,9 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     final sizeClass = _screenService.sizeClass;
     final enabled = comfort.canAct;
     final running = comfort.runningOverride;
+    // The state these rows show: a tap that lands after the controller
+    // moved on (another thermostat, a new revision) sends nothing.
+    final intent = comfort.intent();
 
     return [
       if (presets)
@@ -2423,8 +2434,8 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
           selected: comfort.selectedPreset ?? 'manual',
           onChanged: (value) {
             final preset = value == 'manual' ? null : value;
-            if (!enabled || preset == comfort.selectedPreset) return;
-            unawaited(comfort.select(preset));
+            if (!enabled || preset == comfort.selectedPreset || _comfortLocked) return;
+            unawaited(comfort.select(preset, intent: intent));
           },
           state: enabled ? ControlState.idle : ControlState.disabled,
           sizeClass: sizeClass,
@@ -2434,7 +2445,11 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
           key: const ValueKey('climate-comfort-override'),
           text: _comfortOverrideText(localizations, running, short: !presets),
           sizeClass: sizeClass,
-          onCancel: enabled ? () => unawaited(comfort.cancelOverride()) : null,
+          onCancel: enabled
+              ? () {
+                  if (!_comfortLocked) unawaited(comfort.cancelOverride(intent: intent));
+                }
+              : null,
         ),
     ];
   }
@@ -2541,6 +2556,9 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     if (!mounted || !_comfortChooser.settle(opened)) return;
     comfort.editing = false;
     if (choice == null || !identical(comfort, _comfort)) return;
+    // Locked while the chooser was open: the controller learns it after
+    // the frame, the device already says so.
+    if (_comfortLocked) return;
     if (choice == _endOverride) {
       unawaited(comfort.cancelOverride(intent: intent));
       return;

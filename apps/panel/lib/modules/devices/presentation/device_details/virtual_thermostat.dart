@@ -137,6 +137,10 @@ class _VirtualThermostatDeviceDetailState
   /// ends without touching this one.
   int _deviceSwitches = 0;
 
+  /// Bumped by every command sent: only the latest one ends the busy state
+  /// and puts the dial back.
+  int _commands = 0;
+
   String get _path =>
       '/plugins/devices-virtual/producers/thermostats/${widget.device.id}';
 
@@ -436,9 +440,12 @@ class _VirtualThermostatDeviceDetailState
       return;
     }
     // Not the id: after A, B and A again, a late answer for the first A
-    // must not end the command A runs now.
+    // must not end the command A runs now. Nor a command whose read back
+    // ends after a newer command started: the newer one owns the dial.
     final switches = _deviceSwitches;
-    bool current() => mounted && switches == _deviceSwitches;
+    final command = ++_commands;
+    bool current() =>
+        mounted && switches == _deviceSwitches && command == _commands;
     setState(() {
       _busy = true;
       _commandFailed = false;
@@ -524,13 +531,28 @@ class _VirtualThermostatDeviceDetailState
       (_runtime?['requested_mode'] ?? _configuration?['requested_mode'])
           ?.toString();
 
-  /// The target the controller holds for [branch]: the effective one when
-  /// the runtime reports it, else the manual setpoint.
-  double? _setpoint(String branch) => branch == 'heating'
-      ? _number(_runtime?['heating_setpoint']) ??
-            _number(_policy['heatingSetpoint'])
-      : _number(_runtime?['cooling_setpoint']) ??
-            _number(_policy['coolingSetpoint']);
+  /// The target the controller holds for [branch]: the one in force (a
+  /// preset's or an override's) when the runtime or the comfort state
+  /// reports it, else the manual setpoint. The runtime's top-level setpoints
+  /// are the manual ones.
+  double? _setpoint(String branch) {
+    final effective = _runtime?['effective_comfort'];
+    final comfort = _comfort?.configured ?? false ? _comfort?.effective : null;
+
+    return (effective is Map
+            ? _number(effective['${branch}_setpoint'])
+            : null) ??
+        _number(comfort?['${branch}_setpoint']) ??
+        _number(_runtime?['${branch}_setpoint']) ??
+        _number(_policy['${branch}Setpoint']);
+  }
+
+  /// How far apart Auto keeps its heating and cooling targets: the
+  /// controller refuses a pair closer than its tolerances and margin.
+  double get _neutralBand =>
+      (_number(_policy['coldTolerance']) ?? 0) +
+      (_number(_policy['hotTolerance']) ?? 0) +
+      (_number(_policy['neutralMargin']) ?? 0);
 
   bool get _locked => _configuration?['locked'] == true;
 
@@ -638,16 +660,17 @@ class _VirtualThermostatDeviceDetailState
           };
     comfort.editing = false;
     final switches = _deviceSwitches;
+    // Out of the picker before the write: the write moves the comfort state
+    // on at once, and a picker still open would read as a stale choice and
+    // drop the draft the dial shows until the answer.
+    _keep = null;
     final sent = comfort.keep(
       duration: duration.duration,
       preset: keep.change ? keep.preset : null,
       setpoints: setpoints,
       intent: keep.intent,
     );
-    setState(() {
-      _keep = null;
-      _commandFailed = false;
-    });
+    setState(() => _commandFailed = false);
     final accepted = await sent;
     // Another thermostat shown meanwhile: its dial and its picker are its
     // own.
@@ -1210,14 +1233,14 @@ class _VirtualThermostatDeviceDetailState
     final fahrenheit = unit == TemperatureUnit.fahrenheit;
     double shown(double celsius) =>
         UnitConverter.convertTemperature(celsius, unit);
-    // A range's whole degrees: none inside a narrow one (20.1–20.2 °C), so
-    // it shows its exact ends and the dial stays still.
+    // A range's whole degrees: fewer than two inside a narrow one (20.1–20.2
+    // or 20–20.4 °C), so it shows its exact ends and the dial stays still.
     ({double from, double to, bool whole}) span(double from, double to) {
       if (!fahrenheit) return (from: from, to: to, whole: true);
       final low = shown(from - 1e-9).ceilToDouble();
       final high = shown(to + 1e-9).floorToDouble();
 
-      return low <= high
+      return low < high
           ? (from: low, to: high, whole: true)
           : (from: shown(from), to: shown(to), whole: false);
     }
@@ -1252,6 +1275,21 @@ class _VirtualThermostatDeviceDetailState
       }
 
       return snapped.clamp(from, to).toDouble();
+    }
+
+    // In Auto the dial keeps its thumbs in order as shown; the targets in
+    // Celsius (a step back to the grid can cross the other) and the band
+    // between them are checked before an edit goes.
+    void send(String edit, double celsius) {
+      if (two) {
+        final heating = edit == 'heating' ? celsius : _heatDraft ?? heat;
+        final cooling = edit == 'cooling' ? celsius : _coolDraft ?? cool;
+        if (cooling - heating < _neutralBand - 1e-9) {
+          setState(() => _dialReset++);
+          return;
+        }
+      }
+      _edit(edit, celsius);
     }
 
     final cooling = two ? bounds('cooling') : null;
@@ -1299,7 +1337,8 @@ class _VirtualThermostatDeviceDetailState
         secondValue: dialSecond,
         currentValue: view.ambient == null ? null : shown(view.ambient!),
         minValue: arc.from,
-        maxValue: arc.to,
+        // The dial needs an arc: a range with no width rests on one.
+        maxValue: arc.to > arc.from ? arc.to : arc.from + 1,
         step: fahrenheit ? 1 : own.$3,
         secondStep: fahrenheit && two ? 1 : secondStep,
         // One arc over two ranges: each thumb keeps to its own grid (whole
@@ -1330,12 +1369,12 @@ class _VirtualThermostatDeviceDetailState
             ? ControlState.pending
             : ControlState.idle,
         sizeClass: sizeClass,
-        onChanged: (v) => _edit(
+        onChanged: (v) => send(
           branch,
           edited(v, own, was: value.toDouble(), wasShown: dialValue),
         ),
         onSecondChanged: two
-            ? (v) => _edit(
+            ? (v) => send(
                 'cooling',
                 edited(v, cooling!, was: second!, wasShown: dialSecond!),
               )
@@ -1656,6 +1695,9 @@ class _View {
     // A relay still on under a requested OFF says so.
     'heating' when _state._requestedMode == 'off' => l.thermostat_state_heating,
     'cooling' when _state._requestedMode == 'off' => l.thermostat_state_cooling,
+    // Turned off, a relay not seen now: whether it stopped is not known,
+    // as the status line says.
+    null when _state._requestedMode == 'off' => l.outcome_no_data,
     // A held output: the controller is paused, whatever its relays report.
     _ when readinessCurrent && readiness != 'ready' =>
       VirtualThermostatWords.readiness(l, readiness),

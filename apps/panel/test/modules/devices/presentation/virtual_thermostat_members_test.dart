@@ -175,6 +175,14 @@ void main() {
     expect(why('cooling_interlock'), 'Cooling interlock');
   });
 
+  test('a contact in an unknown state is no open window', () {
+    final l = lookupAppLocalizations(const Locale('en'));
+    String why(String code) => VirtualThermostatWords.reason(l, code);
+    expect(why('contact_unknown'), 'A sensor sends no data');
+    expect(why('window_open'), 'A window is open');
+    expect(why('suspected_window_open'), 'A window is open');
+  });
+
   coolingReleasedBranchRegressions();
   coolingHttpAdmissionRegressions();
   deadlineFenceTests();
