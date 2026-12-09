@@ -2,21 +2,30 @@ import { h } from 'vue';
 
 import { ElButton, ElNotification } from 'element-plus';
 
-import type { IFlashMessageOptions, IUseFlashMessage } from './types';
+import type { IFlashMessageHandle, IFlashMessageOptions, IUseFlashMessage } from './types';
 
 type Notify = typeof ElNotification.success;
 
-const notify = (show: Notify, message: string, options?: IFlashMessageOptions): void => {
+const notify = (show: Notify, message: string, options?: IFlashMessageOptions): IFlashMessageHandle => {
 	const action = options?.action;
 
 	if (!action) {
-		show({
+		const handle = show({
 			message,
 			duration: options?.duration,
 		});
 
-		return;
+		return { close: (): void => handle?.close() };
 	}
+
+	let closed = false;
+
+	// Once the message is closed its action does nothing, so a caller that is gone (a view unmounted) is not called
+	const close = (): void => {
+		closed = true;
+
+		handle?.close();
+	};
 
 	const handle = show({
 		message: h('div', { class: 'flex flex-col items-start gap-1' }, [
@@ -27,7 +36,11 @@ const notify = (show: Notify, message: string, options?: IFlashMessageOptions): 
 					link: true,
 					type: 'primary',
 					onClick: (): void => {
-						handle?.close();
+						if (closed) {
+							return;
+						}
+
+						close();
 
 						action.onClick();
 					},
@@ -36,29 +49,25 @@ const notify = (show: Notify, message: string, options?: IFlashMessageOptions): 
 			),
 		]),
 		duration: options?.duration ?? 0,
+		onClose: (): void => {
+			closed = true;
+		},
 	});
+
+	return { close };
 };
 
 export const useFlashMessage = (): IUseFlashMessage => {
-	const success = (message: string, options?: IFlashMessageOptions): void => {
-		notify(ElNotification.success, message, options);
-	};
+	const success = (message: string, options?: IFlashMessageOptions): IFlashMessageHandle => notify(ElNotification.success, message, options);
 
-	const info = (message: string, options?: IFlashMessageOptions): void => {
-		notify(ElNotification.info, message, options);
-	};
+	const info = (message: string, options?: IFlashMessageOptions): IFlashMessageHandle => notify(ElNotification.info, message, options);
 
-	const warning = (message: string, options?: IFlashMessageOptions): void => {
-		notify(ElNotification.warning, message, options);
-	};
+	const warning = (message: string, options?: IFlashMessageOptions): IFlashMessageHandle => notify(ElNotification.warning, message, options);
 
-	const error = (message: string, options?: IFlashMessageOptions): void => {
-		notify(ElNotification.error, message, options);
-	};
+	const error = (message: string, options?: IFlashMessageOptions): IFlashMessageHandle => notify(ElNotification.error, message, options);
 
-	const exception = (errorMessage: string, options?: IFlashMessageOptions): void => {
+	const exception = (errorMessage: string, options?: IFlashMessageOptions): IFlashMessageHandle =>
 		notify(ElNotification.error, errorMessage, options);
-	};
 
 	return {
 		success,

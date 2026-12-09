@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 	fetchSpaces: vi.fn(),
 	fetchCounts: vi.fn(),
 	flashError: vi.fn(),
+	flashClose: vi.fn(),
 	wizardOptions: [] as { value: string; label: string; description: string; disabled: boolean }[],
 	route: {
 		path: '/spaces',
@@ -156,6 +157,7 @@ describe('ViewSpaces', () => {
 		vi.clearAllMocks();
 		mocks.fetchSpaces.mockResolvedValue(undefined);
 		mocks.fetchCounts.mockResolvedValue(undefined);
+		mocks.flashError.mockImplementation(() => ({ close: mocks.flashClose }));
 		mocks.wizardOptions = [];
 		mocks.route = reactive({
 			path: '/spaces',
@@ -268,6 +270,81 @@ describe('ViewSpaces', () => {
 		await flushPromises();
 
 		expect(mocks.fetchCounts).toHaveBeenCalledTimes(2);
+		expect(mocks.flashError).toHaveBeenCalledTimes(1);
+	});
+	it('closes the counts failure message once the counts load on a later try', async () => {
+		mocks.fetchCounts.mockRejectedValueOnce(new Error('offline'));
+
+		mountView();
+		await flushPromises();
+
+		expect(mocks.flashError).toHaveBeenCalledTimes(1);
+		expect(mocks.flashClose).not.toHaveBeenCalled();
+
+		// The list comes back and the counts load this time
+		mocks.route.name = 'spaces-edit';
+		mocks.route.path = '/spaces/s1/edit';
+		await nextTick();
+
+		mocks.route.name = 'spaces';
+		mocks.route.path = '/spaces';
+		await flushPromises();
+
+		expect(mocks.flashClose).toHaveBeenCalledTimes(1);
+	});
+
+	it('replaces the counts failure message on a new failure instead of stacking another', async () => {
+		const closeFirst = vi.fn();
+		const closeSecond = vi.fn();
+
+		mocks.flashError.mockImplementationOnce(() => ({ close: closeFirst })).mockImplementationOnce(() => ({ close: closeSecond }));
+		mocks.fetchCounts.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
+
+		const wrapper = mountView();
+		await flushPromises();
+
+		mocks.route.name = 'spaces-edit';
+		mocks.route.path = '/spaces/s1/edit';
+		await nextTick();
+
+		mocks.route.name = 'spaces';
+		mocks.route.path = '/spaces';
+		await flushPromises();
+
+		expect(mocks.flashError).toHaveBeenCalledTimes(2);
+		expect(closeFirst).toHaveBeenCalledTimes(1);
+		expect(closeSecond).not.toHaveBeenCalled();
+
+		wrapper.unmount();
+
+		expect(closeSecond).toHaveBeenCalledTimes(1);
+	});
+
+	it('closes the counts failure message when the view is left and opens none for a load that fails after it', async () => {
+		mocks.fetchCounts.mockRejectedValueOnce(new Error('offline'));
+
+		const wrapper = mountView();
+		await flushPromises();
+
+		let rejectLate: (error: Error) => void = () => undefined;
+
+		mocks.fetchCounts.mockImplementationOnce(
+			() =>
+				new Promise<void>((_, reject) => {
+					rejectLate = reject;
+				})
+		);
+
+		// Try again from the message, then leave before the load answers
+		(mocks.flashError.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick();
+
+		wrapper.unmount();
+
+		expect(mocks.flashClose).toHaveBeenCalled();
+
+		rejectLate(new Error('offline'));
+		await flushPromises();
+
 		expect(mocks.flashError).toHaveBeenCalledTimes(1);
 	});
 });

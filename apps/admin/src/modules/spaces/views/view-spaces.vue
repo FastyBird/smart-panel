@@ -142,7 +142,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, ref, watch } from 'vue';
+import { computed, onBeforeMount, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationRaw, type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
@@ -154,6 +154,7 @@ import { Icon } from '@iconify/vue';
 import {
 	AppBreadcrumbs,
 	EditDrawerLayout,
+	type IFlashMessageHandle,
 	TypePicker,
 	type TypePickerOption,
 	ViewError,
@@ -398,17 +399,43 @@ const onStartWizard = (type: string): void => {
 /*
  * The Devices and Displays columns stay a dash while their devices or displays are not loaded; the list itself still
  * works. A failed load says so, with a button to try again in place, and is also tried again each time the list comes
- * back (a form or the wizard closed, the view entered again). Stores already loaded are not fetched again.
+ * back (a form or the wizard closed, the view entered again). Stores already loaded are not fetched again. Only one
+ * failure message is shown: a later failure replaces it, a load that succeeds closes it, and so does leaving the view.
  */
-const loadCounts = (): void => {
-	fetchCounts().catch((error: unknown): void => {
-		logger.warn('[SPACES] Failed to load devices or displays for the spaces list counts', error);
+let countsError: IFlashMessageHandle | null = null;
+let unmounted = false;
 
-		flashMessage.error(t('spacesModule.messages.countsNotLoaded'), {
-			action: { label: t('spacesModule.buttons.retry.title'), onClick: loadCounts },
-		});
-	});
+const closeCountsError = (): void => {
+	countsError?.close();
+
+	countsError = null;
 };
+
+const loadCounts = (): void => {
+	fetchCounts()
+		.then((): void => {
+			closeCountsError();
+		})
+		.catch((error: unknown): void => {
+			logger.warn('[SPACES] Failed to load devices or displays for the spaces list counts', error);
+
+			closeCountsError();
+
+			if (unmounted) {
+				return;
+			}
+
+			countsError = flashMessage.error(t('spacesModule.messages.countsNotLoaded'), {
+				action: { label: t('spacesModule.buttons.retry.title'), onClick: loadCounts },
+			});
+		});
+};
+
+onBeforeUnmount((): void => {
+	unmounted = true;
+
+	closeCountsError();
+});
 
 watch(isSpacesListRoute, (value: boolean): void => {
 	if (value) {
