@@ -345,14 +345,21 @@ describe('usePagesActions', () => {
 			expect(actions.reordering.value).toBe(false);
 		});
 
-		it('does not save a queued page whose order was edited while an earlier save waited out throttling', async () => {
+		it('stops the move, puts back what it saved and says so when a queued page was edited while an earlier save waited out throttling', async () => {
 			vi.useFakeTimers();
 
 			try {
 				const store = pages.map((page) => ({ ...page }));
 
 				mockFindAll.mockReturnValue(store);
-				mockSetOrder.mockRejectedValueOnce(new DashboardApiException('Too many requests', 429, null, '10'));
+				mockSetOrder
+					.mockRejectedValueOnce(new DashboardApiException('Too many requests', 429, null, '10'))
+					.mockImplementationOnce(async () => {
+						store[1]!.order = 1;
+					})
+					.mockImplementation(async ({ id, order }: { id: string; order: number }) => {
+						store.find((page) => page.id === id)!.order = order;
+					});
 
 				const actions = usePagesActions();
 				const move = actions.reorder('a', 'c');
@@ -365,11 +372,99 @@ describe('usePagesActions', () => {
 				await vi.advanceTimersByTimeAsync(5_000);
 				await move;
 
-				expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 1 }], [{ id: 'b', order: 1 }], [{ id: 'a', order: 3 }]]);
-				expect(store[2]!.order).toBe(9);
+				// b saved (after the throttle), c found changed, so b is put back and a is never saved
+				expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 1 }], [{ id: 'b', order: 1 }], [{ id: 'b', order: 2 }]]);
+				expect(store.map((page) => page.order)).toEqual([1, 2, 9, 0]);
+				expect(mockFetch).toHaveBeenCalledTimes(1);
+				expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderConflict');
+				expect(mockError).not.toHaveBeenCalledWith('dashboardModule.messages.pages.notReordered');
+				expect(actions.reordering.value).toBe(false);
 			} finally {
 				vi.useRealTimers();
 			}
+		});
+
+		it('stops the move when a queued page is gone by the time its turn comes', async () => {
+			const store = pages.map((page) => ({ ...page }));
+
+			mockFindAll.mockReturnValue(store);
+			mockSetOrder
+				.mockImplementationOnce(async () => {
+					store[1]!.order = 1;
+					// c is removed elsewhere while b saves
+					store.splice(2, 1);
+				})
+				.mockResolvedValue(undefined);
+
+			await usePagesActions().reorder('a', 'c');
+
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 1 }], [{ id: 'b', order: 2 }]]);
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderConflict');
+		});
+
+		it('keeps the pages it could not put back and puts them back before the next move', async () => {
+			const store = pages.map((page) => ({ ...page }));
+
+			mockFindAll.mockReturnValue(store);
+			// b saves, c fails, and every put-back fails too; the backend holds b's new order
+			mockSetOrder
+				.mockImplementationOnce(async () => {
+					store[1]!.order = 1;
+				})
+				.mockRejectedValue(new Error('offline'));
+			mockFetch.mockResolvedValue(undefined);
+
+			const actions = usePagesActions();
+
+			await actions.reorder('a', 'c');
+
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderPartlySaved: Climate');
+
+			// The backend works again: the next move first puts b back, then makes the move from the order as it was
+			mockSetOrder.mockReset();
+			mockSetOrder.mockImplementation(async ({ id, order }: { id: string; order: number }) => {
+				store.find((page) => page.id === id)!.order = order;
+			});
+
+			await actions.reorder('c', 'b');
+
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 2 }], [{ id: 'c', order: 2 }], [{ id: 'b', order: 3 }]]);
+			expect(store.map((page) => page.order)).toEqual([1, 3, 2, 0]);
+		});
+
+		it('does not make the next move while the pages an earlier one left still cannot be put back', async () => {
+			const store = pages.map((page) => ({ ...page }));
+
+			mockFindAll.mockReturnValue(store);
+			mockSetOrder
+				.mockImplementationOnce(async () => {
+					store[1]!.order = 1;
+				})
+				.mockRejectedValue(new Error('offline'));
+			mockFetch.mockResolvedValue(undefined);
+
+			const actions = usePagesActions();
+
+			await actions.reorder('a', 'c');
+
+			mockSetOrder.mockClear();
+			mockError.mockClear();
+
+			await actions.reorder('c', 'a');
+
+			// Only the put-back is tried; the move is not sent on top of a partly saved order
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'b', order: 2 }]]);
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.reorderPartlySaved: Climate');
+			expect(actions.reordering.value).toBe(false);
+
+			// It stays kept for the move after, and is dropped once the page no longer holds the failed move's order
+			mockSetOrder.mockReset();
+			mockSetOrder.mockResolvedValue(undefined);
+			store[1]!.order = 5;
+
+			await actions.reorder('c', 'a');
+
+			expect(mockSetOrder.mock.calls).toEqual([[{ id: 'c', order: 1 }], [{ id: 'a', order: 3 }]]);
 		});
 
 		it('does not put back a page whose order was edited while its rollback waited out throttling', async () => {

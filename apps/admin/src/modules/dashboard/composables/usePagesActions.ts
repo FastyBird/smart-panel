@@ -14,6 +14,12 @@ import type { IUsePagesActions } from './types';
 // The swipe order is the same for every list, so one reorder runs at a time across all of them
 const reordering = ref<boolean>(false);
 
+// One page a move saved: the order it had (kept apart from the page, so it stays the one the move read) and the new one
+type ReorderChange = { page: IPage; previous: number; order: number };
+
+// Saves a failed move could not put back; the next move puts them back first
+let pendingPutBacks: ReorderChange[] = [];
+
 // The order the pages list shows when sorted by order, ties included, so a move acts on the rows the user sees
 export const pagesInSwipeOrder = (pages: IPage[]): IPage[] =>
 	orderBy<IPage>(pages, [(page: IPage) => page.order, (page: IPage) => page.title, (page: IPage) => page.id], ['asc', 'asc', 'asc']);
@@ -75,6 +81,63 @@ export const usePagesActions = (): IUsePagesActions => {
 	const storesManager = injectStoresManager();
 
 	const pagesStore = storesManager.getStore(pagesStoreKey);
+
+	/*
+	 * Write a page's order, re-reading the page right before each attempt, the first and every retry after a throttle
+	 * wait. A page whose order is neither of the two its move expects was changed meanwhile (its edit form, another
+	 * client) and keeps that change: the write is skipped and null returned. A page gone meanwhile is skipped too.
+	 */
+	const writeOrder = (change: ReorderChange, order: number): Promise<IPage | null> =>
+		withThrottleRetry(async (): Promise<IPage | null> => {
+			const current = pagesStore.findById(change.page.id);
+
+			if (current === null || (current.order !== change.previous && current.order !== change.order)) {
+				return null;
+			}
+
+			return pagesStore.setOrder({ id: change.page.id, order });
+		});
+
+	// Put back what was saved, newest first; the entries that could not be put back are returned
+	const putBack = async (changes: ReorderChange[]): Promise<ReorderChange[]> => {
+		const failed: ReorderChange[] = [];
+
+		for (const change of [...changes].reverse()) {
+			try {
+				await writeOrder(change, change.previous);
+			} catch {
+				failed.push(change);
+			}
+		}
+
+		return failed.reverse();
+	};
+
+	// A page still holding the order its move gave it, so putting it back undoes only that move
+	const holdsMoveOrder = (change: ReorderChange): boolean => {
+		const current = pagesStore.findById(change.page.id);
+
+		return current !== null && current.order === change.order;
+	};
+
+	// Put back what a move saved, take whatever the backend holds now, and once loaded put back once more the pages
+	// still holding the move's order
+	const undo = async (saved: ReorderChange[]): Promise<{ notPutBack: ReorderChange[]; reloaded: boolean }> => {
+		let notPutBack = await putBack(saved);
+		let reloaded = true;
+
+		try {
+			await withThrottleRetry(() => pagesStore.fetch());
+		} catch {
+			reloaded = false;
+		}
+
+		if (reloaded && notPutBack.length > 0) {
+			notPutBack = await putBack(notPutBack.filter(holdsMoveOrder));
+		}
+
+		return { notPutBack, reloaded };
+	};
 
 	const remove = async (id: IPage['id']): Promise<void> => {
 		const page = pagesStore.findById(id);
@@ -168,121 +231,107 @@ export const usePagesActions = (): IUsePagesActions => {
 	 * Move a page to where another one is (above it when moving up, below it when moving down) and save the new order,
 	 * the order the display swipes through the pages. Only the pages whose order changes are saved, one by one through
 	 * the page update. There is no bulk endpoint, so a failed save puts the pages saved before it back to their old order
-	 * and reloads the pages, leaving the order as it was before the move. A page whose order was changed some other way
-	 * while the move saved is neither saved nor put back. The page update is rate limited, so a throttled save waits as
-	 * long as the backend asks and tries again, both while moving and while putting the order back; the move counts as
-	 * saving until the order is settled. Every write re-reads the page first, so an order changed meanwhile, also during a throttle
-	 * wait, is never overwritten. A save that cannot be put back is tried once more after the pages reload; one that still
-	 * cannot leaves the order partly saved: the user is told which pages, and when the reload failed too moving stays off
-	 * until the pages are loaded again from the backend. A move asked for while another one is still saving is ignored.
+	 * and reloads the pages, leaving the order as it was before the move. Every write re-reads the page first, so an
+	 * order changed some other way meanwhile, also during a throttle wait, is never overwritten: a queued page found
+	 * changed (or gone) stops the move as a conflict, the pages already saved are put back the same way and the pages
+	 * reload, and the user is told the order changed elsewhere and the move was undone. The page update is rate limited,
+	 * so a throttled save waits as long as the backend asks and tries again, both while moving and while putting the
+	 * order back; the move counts as saving until the order is settled. A save that cannot be put back is tried once more
+	 * after the pages reload; one that still cannot leaves the order partly saved: the user is told which pages, they are
+	 * kept, and the next move first tries to put them back (and is not made while that still fails). When the reload
+	 * failed too moving stays off until the pages are loaded again from the backend. A move asked for while another one
+	 * is still saving is ignored.
 	 */
 	const reorder = async (id: IPage['id'], targetId: IPage['id']): Promise<void> => {
 		if (id === targetId || reordering.value) {
 			return;
 		}
 
-		const ordered = pagesInSwipeOrder(pagesStore.findAll().filter((page) => !page.draft));
-
-		const from = ordered.findIndex((page) => page.id === id);
-		const to = ordered.findIndex((page) => page.id === targetId);
-
-		// A page removed meanwhile (another tab, the websocket) leaves nothing to move
-		if (from === -1 || to === -1) {
-			return;
-		}
-
-		const orders = reorderedOrders(
-			ordered.map((page) => page.order),
-			from,
-			to
-		);
-
-		const [moved] = ordered.splice(from, 1);
-
-		ordered.splice(to, 0, moved!);
-
-		// The order the page had is kept apart from the page, so it stays the one the move read
-		type Change = { page: IPage; previous: number; order: number };
-
-		const changes = ordered
-			.map((page, index): Change => ({ page, previous: page.order, order: orders[index]! }))
-			.filter((change) => change.previous !== change.order);
-
-		const saved: Change[] = [];
-
-		/*
-		 * Write a page's order, re-reading the page right before each attempt, the first and every retry after a throttle
-		 * wait. A page whose order is neither of the two this move expects was changed meanwhile (its edit form, another
-		 * client) and keeps that change: the write is skipped and null returned. A page gone meanwhile is skipped too.
-		 */
-		const writeOrder = (change: Change, order: number): Promise<IPage | null> =>
-			withThrottleRetry(async (): Promise<IPage | null> => {
-				const current = pagesStore.findById(change.page.id);
-
-				if (current === null || (current.order !== change.previous && current.order !== change.order)) {
-					return null;
-				}
-
-				return pagesStore.setOrder({ id: change.page.id, order });
-			});
-
-		// Put back what was saved, newest first; the entries that could not be put back are returned
-		const putBack = async (changes: Change[]): Promise<Change[]> => {
-			const failed: Change[] = [];
-
-			for (const change of [...changes].reverse()) {
-				try {
-					await writeOrder(change, change.previous);
-				} catch {
-					failed.push(change);
-				}
-			}
-
-			return failed.reverse();
-		};
-
-		// The saves that could not be put back, so the order on the backend is partly the new one
-		let notPutBack: Change[] = [];
+		// The saves a failed move could not put back, so the order on the backend is partly the new one
+		let notPutBack: ReorderChange[] = [];
 		let reloaded = true;
 
 		reordering.value = true;
 
 		try {
-			for (const change of changes) {
-				// Counted before the request: a save that commits but whose answer is lost still has to be put back
-				saved.push(change);
+			// Put back first what an earlier move could not, as long as the page still holds that move's order
+			if (pendingPutBacks.length > 0) {
+				notPutBack = await putBack(pendingPutBacks.filter(holdsMoveOrder));
 
-				await writeOrder(change, change.order);
-			}
-		} catch (error: unknown) {
-			if (error instanceof DashboardApiException && error.code === 422) {
-				flashMessage.error(error.message);
-			} else {
-				flashMessage.error(t('dashboardModule.messages.pages.notReordered', { page: moved!.title }));
+				pendingPutBacks = [];
+
+				if (notPutBack.length > 0) {
+					flashMessage.error(
+						t('dashboardModule.messages.pages.reorderPartlySaved', {
+							pages: notPutBack.map((change) => change.page.title).join(', '),
+						})
+					);
+
+					return;
+				}
 			}
 
-			// Put back what was already saved, and the failed page as its save may have committed, then take whatever the
-			// backend holds now
-			notPutBack = await putBack(saved);
+			const ordered = pagesInSwipeOrder(pagesStore.findAll().filter((page) => !page.draft));
+
+			const from = ordered.findIndex((page) => page.id === id);
+			const to = ordered.findIndex((page) => page.id === targetId);
+
+			// A page removed meanwhile (another tab, the websocket) leaves nothing to move
+			if (from === -1 || to === -1) {
+				return;
+			}
+
+			const orders = reorderedOrders(
+				ordered.map((page) => page.order),
+				from,
+				to
+			);
+
+			const [moved] = ordered.splice(from, 1);
+
+			ordered.splice(to, 0, moved!);
+
+			const changes = ordered
+				.map((page, index): ReorderChange => ({ page, previous: page.order, order: orders[index]! }))
+				.filter((change) => change.previous !== change.order);
+
+			const saved: ReorderChange[] = [];
+			let conflict = false;
 
 			try {
-				await withThrottleRetry(() => pagesStore.fetch());
-			} catch {
-				reloaded = false;
+				for (const change of changes) {
+					// Counted before the request: a save that commits but whose answer is lost still has to be put back
+					saved.push(change);
+
+					if ((await writeOrder(change, change.order)) === null) {
+						// Changed some other way meanwhile: nothing was written, and going on would save a mixed order
+						saved.pop();
+
+						conflict = true;
+
+						break;
+					}
+				}
+			} catch (error: unknown) {
+				if (error instanceof DashboardApiException && error.code === 422) {
+					flashMessage.error(error.message);
+				} else {
+					flashMessage.error(t('dashboardModule.messages.pages.notReordered', { page: moved!.title }));
+				}
+
+				// The failed page is still in `saved`, as its save may have committed
+				({ notPutBack, reloaded } = await undo(saved));
 			}
 
-			// Once the pages are loaded again, the ones still holding the move's order are put back once more
-			if (reloaded && notPutBack.length > 0) {
-				notPutBack = await putBack(
-					notPutBack.filter((change) => {
-						const current = pagesStore.findById(change.page.id);
+			if (conflict) {
+				flashMessage.error(t('dashboardModule.messages.pages.reorderConflict', { page: moved!.title }));
 
-						return current !== null && current.order === change.order;
-					})
-				);
+				({ notPutBack, reloaded } = await undo(saved));
 			}
 
 			if (notPutBack.length > 0) {
+				pendingPutBacks = notPutBack;
+
 				flashMessage.error(
 					t('dashboardModule.messages.pages.reorderPartlySaved', {
 						pages: notPutBack.map((change) => change.page.title).join(', '),

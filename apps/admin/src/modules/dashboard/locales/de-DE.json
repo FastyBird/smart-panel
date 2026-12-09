@@ -126,7 +126,8 @@
 			"bulkRemoveFailed": "Entfernung von {count} Seiten fehlgeschlagen.",
 			"bulkRemoveCanceled": "Massenentfernung von Seiten wurde abgebrochen.",
 			"notReordered": "Etwas ist schiefgelaufen. Die neue Reihenfolge von {page} wurde nicht gespeichert.",
-			"reorderPartlySaved": "Die Reihenfolge von {pages} konnte nicht zurückgesetzt werden, daher wurde die Seitenreihenfolge möglicherweise nur teilweise gespeichert. Aktualisieren Sie die Liste, um die gespeicherte Reihenfolge zu sehen, bevor Sie Seiten erneut verschieben."
+			"reorderPartlySaved": "Die Reihenfolge von {pages} konnte nicht zurückgesetzt werden, daher wurde die Seitenreihenfolge möglicherweise nur teilweise gespeichert. Beim nächsten Verschieben einer Seite werden sie zuerst zurückgesetzt.",
+			"reorderConflict": "Die Seitenreihenfolge wurde während des Verschiebens von {page} an anderer Stelle geändert, daher wurde das Verschieben rückgängig gemacht. Prüfen Sie die Reihenfolge und verschieben Sie die Seite erneut."
 		},
 		"tiles": {
 			"notFound": "Die gesuchte Kachel existiert nicht oder wurde entfernt.",
