@@ -5550,8 +5550,7 @@ class AppLocalizationsSk extends AppLocalizations {
   String get energy_no_data_title => 'Zatiaľ žiadne údaje o energii';
 
   @override
-  String get energy_no_data_message =>
-      'Údaje sa zobrazia, keď merač za toto obdobie niečo nahlási.';
+  String get energy_no_data_message => 'Za toto obdobie sa nič nezaznamenalo.';
 
   @override
   String energy_range_change(String range) {
@@ -5559,7 +5558,8 @@ class AppLocalizationsSk extends AppLocalizations {
   }
 
   @override
-  String get energy_load_failed_message => 'Brána odpovedala chybou.';
+  String get energy_load_failed_message =>
+      'Skontrolujte pripojenie a skúste to znova.';
 
   @override
   String energy_net_surplus(String value) {

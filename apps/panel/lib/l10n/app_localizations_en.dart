@@ -5499,7 +5499,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get energy_no_data_message =>
-      'Readings appear here after a meter has reported for this range.';
+      'Nothing has been recorded for this range.';
 
   @override
   String energy_range_change(String range) {
@@ -5508,7 +5508,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get energy_load_failed_message =>
-      'The gateway answered with an error.';
+      'Check the connection and try again.';
 
   @override
   String energy_net_surplus(String value) {

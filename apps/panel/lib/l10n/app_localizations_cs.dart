@@ -5537,8 +5537,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get energy_no_data_title => 'Zatím žádná data o energii';
 
   @override
-  String get energy_no_data_message =>
-      'Údaje se zobrazí, až měřič za toto období něco nahlásí.';
+  String get energy_no_data_message => 'Za toto období nebylo nic zaznamenáno.';
 
   @override
   String energy_range_change(String range) {
@@ -5546,7 +5545,8 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
-  String get energy_load_failed_message => 'Brána odpověděla chybou.';
+  String get energy_load_failed_message =>
+      'Zkontrolujte připojení a zkuste to znovu.';
 
   @override
   String energy_net_surplus(String value) {

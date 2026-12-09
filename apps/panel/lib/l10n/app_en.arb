@@ -6271,7 +6271,7 @@
   "@energy_no_data_title": {
     "description": "Energy chart card: no readings for the range"
   },
-  "energy_no_data_message": "Readings appear here after a meter has reported for this range.",
+  "energy_no_data_message": "Nothing has been recorded for this range.",
   "@energy_no_data_message": {
     "description": "Energy chart card: when readings appear"
   },
@@ -6284,7 +6284,7 @@
       }
     }
   },
-  "energy_load_failed_message": "The gateway answered with an error.",
+  "energy_load_failed_message": "Check the connection and try again.",
   "@energy_load_failed_message": {
     "description": "Energy error state message"
   },

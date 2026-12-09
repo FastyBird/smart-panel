@@ -12,6 +12,7 @@ import 'package:fastybird_smart_panel/modules/energy/models/energy_summary.dart'
 import 'package:fastybird_smart_panel/modules/energy/models/energy_timeseries.dart';
 import 'package:fastybird_smart_panel/modules/energy/presentation/widgets/energy_view.dart';
 import 'package:fastybird_smart_panel/modules/energy/services/energy_service.dart';
+import 'package:fastybird_smart_panel/modules/energy/utils/energy_format.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/energy_domain_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,8 +148,9 @@ void main() {
     Size? view,
     bool dark = false,
   }) async {
+    // The service observes the binding until disposed: drop the last one.
     if (locator.isRegistered<ScreenService>()) {
-      locator.unregister<ScreenService>();
+      await locator.unregister<ScreenService>();
     }
     locator.registerSingleton<ScreenService>(
       ScreenService(
@@ -156,6 +158,7 @@ void main() {
         screenHeight: screen.height * 2,
         pixelRatio: 2,
       ),
+      dispose: (screen) => screen.dispose(),
     );
     tester.view.physicalSize = screen * 2;
     tester.view.devicePixelRatio = 2;
@@ -353,6 +356,44 @@ void main() {
       },
     );
 
+    testWidgets('while a range reloads the production bars grey out too', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        view(
+          data: _production(net: -1.28, grid: -1.28),
+          selectedRange: EnergyRange.week,
+          reloading: true,
+        ),
+      );
+
+      final neutrals = Theme.of(
+        tester.element(find.byType(EnergyBarChart)),
+      ).neutrals;
+      // The produced bars: open at the bottom, unlike the legend swatch.
+      final produced = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byType(EnergyBarChart),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>()
+          .where(
+            (d) =>
+                d.border is Border && (d.border! as Border).bottom.width == 0,
+          )
+          .toList();
+
+      expect(produced, isNotEmpty);
+      for (final bar in produced) {
+        expect(bar.color, neutrals.fillLight);
+        expect((bar.border! as Border).top.color, neutrals.borderBase);
+      }
+    });
+
     testWidgets('no data is a resting state, not an error', (tester) async {
       await mount(tester, view(data: _noData));
 
@@ -435,7 +476,7 @@ void main() {
 
       expect(find.text('Could not load'), findsOneWidget);
       expect(find.text('Energy did not load'), findsOneWidget);
-      expect(find.text('The gateway answered with an error.'), findsOneWidget);
+      expect(find.text('Check the connection and try again.'), findsOneWidget);
 
       await tester.tap(find.text('Try again'));
       expect(retries, 1);
@@ -558,18 +599,28 @@ void main() {
       expect(EnergyBarChart.scaleDecimals(50), 0);
     });
 
-    test('axis labels read in the panel\'s time, not UTC', () {
+    test('hour labels read in the panel\'s time, not UTC', () {
       final l = lookupAppLocalizations(const Locale('en'));
       // 06:00 local, as the gateway sends it: in UTC.
       final sixLocal = DateTime(2026, 12, 9, 6).toUtc();
-      final firstLocal = DateTime(2026, 12, 1).toUtc();
 
       expect(EnergyBarChart.axisLabel(l, EnergyRange.today, sixLocal), '6');
-      expect(EnergyBarChart.axisLabel(l, EnergyRange.month, firstLocal), '1');
       expect(
-        EnergyBarChart.axisLabel(l, EnergyRange.week, firstLocal),
-        EnergyBarChart.axisLabel(l, EnergyRange.week, DateTime(2026, 12, 1)),
+        EnergyBarChart.axisLabel(
+          l,
+          EnergyRange.today,
+          DateTime(2026, 12, 9, 7).toUtc(),
+        ),
+        isNull,
       );
+    });
+
+    test('a half-hour zone keeps its hour labels, with the minutes', () {
+      final l = lookupAppLocalizations(const Locale('en'));
+      // A UTC hour bucket in a +5:30 zone starts at :30 local.
+      final sixThirty = DateTime(2026, 12, 9, 6, 30).toUtc();
+
+      expect(EnergyBarChart.axisLabel(l, EnergyRange.today, sixThirty), '6:30');
     });
 
     test('day buckets are named by their own day in any panel zone', () {
@@ -579,11 +630,15 @@ void main() {
       final monday7th = DateTime.utc(2026, 12, 6, 23);
       final saturday5th = DateTime.utc(2026, 12, 4, 23);
 
+      // Summer time: Prague is UTC+2, midnight is 22:00 UTC the day before.
+      final first1stJuly = DateTime.utc(2026, 6, 30, 22);
+
       expect(
         EnergyBarChart.axisLabel(l, EnergyRange.week, monday7th),
-        EnergyBarChart.axisLabel(l, EnergyRange.week, DateTime(2026, 12, 7)),
+        getShortDayName(l, DateTime.monday),
       );
       expect(EnergyBarChart.axisLabel(l, EnergyRange.month, saturday5th), '5');
+      expect(EnergyBarChart.axisLabel(l, EnergyRange.month, first1stJuly), '1');
     });
 
     test('large scales read in MWh', () {

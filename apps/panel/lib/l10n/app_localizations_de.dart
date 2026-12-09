@@ -5560,7 +5560,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get energy_no_data_message =>
-      'Messwerte erscheinen hier, sobald ein Zähler für diesen Zeitraum gemeldet hat.';
+      'Für diesen Zeitraum wurde nichts aufgezeichnet.';
 
   @override
   String energy_range_change(String range) {
@@ -5569,7 +5569,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get energy_load_failed_message =>
-      'Das Gateway hat mit einem Fehler geantwortet.';
+      'Prüfen Sie die Verbindung und versuchen Sie es erneut.';
 
   @override
   String energy_net_surplus(String value) {

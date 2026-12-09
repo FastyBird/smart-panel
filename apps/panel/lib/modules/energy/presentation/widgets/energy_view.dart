@@ -1057,23 +1057,34 @@ class EnergyBarChart extends StatelessWidget {
   }
 
   /// The x label under the point at [timestamp], or null to leave the slot
-  /// empty. The gateway sends UTC: hour buckets read in the panel's own time.
-  /// Day buckets start at the gateway's midnight, which can be the evening
-  /// before in the panel's zone, so a day is named by its midday instead.
+  /// empty. The gateway sends UTC.
+  ///
+  /// Today's hour buckets read in the panel's own time, every sixth hour. A
+  /// zone with a half-hour offset puts every bucket at :30, so the minutes
+  /// show then ("6:30"); Today asks for 1 h buckets, one per hour.
+  ///
+  /// Day buckets start at the gateway's midnight. Read 12 h later in UTC,
+  /// that is the gateway's own calendar day for any gateway zone from UTC−11
+  /// to UTC+12, whatever the panel's zone.
   static String? axisLabel(
     AppLocalizations l,
     EnergyRange range,
     DateTime timestamp,
   ) {
     final local = timestamp.toLocal();
-    final midday = local.add(const Duration(hours: 12));
+    final day = timestamp.toUtc().add(const Duration(hours: 12));
+    final minutes = local.minute.toString().padLeft(2, '0');
 
     return switch (range) {
       EnergyRange.today =>
-        local.hour % 6 == 0 && local.minute == 0 ? '${local.hour}' : null,
-      EnergyRange.week => getShortDayName(l, midday.weekday),
+        local.hour % 6 != 0
+            ? null
+            : local.minute == 0
+            ? '${local.hour}'
+            : '${local.hour}:$minutes',
+      EnergyRange.week => getShortDayName(l, day.weekday),
       EnergyRange.month =>
-        midday.day == 1 || midday.day % 5 == 0 ? '${midday.day}' : null,
+        day.day == 1 || day.day % 5 == 0 ? '${day.day}' : null,
     };
   }
 
@@ -1101,7 +1112,10 @@ class EnergyBarChart extends StatelessWidget {
       decimalPlaces: scaleDecimals(top / 2 / divisor),
     );
 
+    // While another range loads, both series grey out: they are equally old.
     final usedColor = reloading ? neutrals.fillBase : family.base;
+    final producedColor = reloading ? neutrals.fillLight : family.soft;
+    final producedOutline = reloading ? neutrals.borderBase : family.base;
     final radius = BorderRadius.vertical(
       top: Radius.circular(AppSpacings.scale(EnergyViewMetrics.barRadius)),
     );
@@ -1115,13 +1129,13 @@ class EnergyBarChart extends StatelessWidget {
           widthFactor: 1,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: produced ? family.soft : usedColor,
+              color: produced ? producedColor : usedColor,
               borderRadius: radius,
               border: produced
                   ? Border(
-                      top: BorderSide(color: family.base, width: line),
-                      left: BorderSide(color: family.base, width: line),
-                      right: BorderSide(color: family.base, width: line),
+                      top: BorderSide(color: producedOutline, width: line),
+                      left: BorderSide(color: producedOutline, width: line),
+                      right: BorderSide(color: producedOutline, width: line),
                     )
                   : null,
             ),

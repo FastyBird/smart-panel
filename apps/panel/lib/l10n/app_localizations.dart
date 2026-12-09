@@ -9793,7 +9793,7 @@ abstract class AppLocalizations {
   /// Energy chart card: when readings appear
   ///
   /// In en, this message translates to:
-  /// **'Readings appear here after a meter has reported for this range.'**
+  /// **'Nothing has been recorded for this range.'**
   String get energy_no_data_message;
 
   /// Square Energy header: screen reader label of the range button
@@ -9805,7 +9805,7 @@ abstract class AppLocalizations {
   /// Energy error state message
   ///
   /// In en, this message translates to:
-  /// **'The gateway answered with an error.'**
+  /// **'Check the connection and try again.'**
   String get energy_load_failed_message;
 
   /// Energy balance without grid meters: more produced than used, for example "1.28 kWh surplus"

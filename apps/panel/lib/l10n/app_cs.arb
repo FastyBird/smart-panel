@@ -1720,9 +1720,9 @@
   "energy_legend_used": "Spotřeba",
   "energy_comparison_same_short": "Stejně",
   "energy_no_data_title": "Zatím žádná data o energii",
-  "energy_no_data_message": "Údaje se zobrazí, až měřič za toto období něco nahlásí.",
+  "energy_no_data_message": "Za toto období nebylo nic zaznamenáno.",
   "energy_range_change": "Období: {range}. Změnit",
-  "energy_load_failed_message": "Brána odpověděla chybou.",
+  "energy_load_failed_message": "Zkontrolujte připojení a zkuste to znovu.",
   "energy_net_surplus": "Přebytek {value}",
   "energy_net_deficit": "Schodek {value}"
 }

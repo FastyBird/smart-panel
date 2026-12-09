@@ -5593,8 +5593,7 @@ class AppLocalizationsPl extends AppLocalizations {
   String get energy_no_data_title => 'Brak danych o energii';
 
   @override
-  String get energy_no_data_message =>
-      'Odczyty pojawią się tu, gdy licznik prześle dane za ten okres.';
+  String get energy_no_data_message => 'W tym okresie nic nie zarejestrowano.';
 
   @override
   String energy_range_change(String range) {
@@ -5602,7 +5601,8 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get energy_load_failed_message => 'Bramka odpowiedziała błędem.';
+  String get energy_load_failed_message =>
+      'Sprawdź połączenie i spróbuj ponownie.';
 
   @override
   String energy_net_surplus(String value) {

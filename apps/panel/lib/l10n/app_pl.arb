@@ -1669,9 +1669,9 @@
   "energy_legend_used": "Zużyto",
   "energy_comparison_same_short": "Tyle samo",
   "energy_no_data_title": "Brak danych o energii",
-  "energy_no_data_message": "Odczyty pojawią się tu, gdy licznik prześle dane za ten okres.",
+  "energy_no_data_message": "W tym okresie nic nie zarejestrowano.",
   "energy_range_change": "Zakres: {range}. Zmień",
-  "energy_load_failed_message": "Bramka odpowiedziała błędem.",
+  "energy_load_failed_message": "Sprawdź połączenie i spróbuj ponownie.",
   "energy_net_surplus": "{value} nadwyżki",
   "energy_net_deficit": "{value} niedoboru"
 }

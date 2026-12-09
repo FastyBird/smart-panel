@@ -5497,17 +5497,17 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String energy_state_used(String value) {
-    return '$value consumidos';
+    return 'Consumo: $value';
   }
 
   @override
   String energy_net_exported(String value) {
-    return '$value exportados';
+    return 'Exportación: $value';
   }
 
   @override
   String energy_net_imported(String value) {
-    return '$value importados';
+    return 'Importación: $value';
   }
 
   @override
@@ -5548,7 +5548,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get energy_no_data_message =>
-      'Las lecturas aparecen aquí cuando un medidor informa en este periodo.';
+      'No se ha registrado nada en este periodo.';
 
   @override
   String energy_range_change(String range) {
@@ -5557,7 +5557,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get energy_load_failed_message =>
-      'La pasarela respondió con un error.';
+      'Compruebe la conexión e inténtelo de nuevo.';
 
   @override
   String energy_net_surplus(String value) {
