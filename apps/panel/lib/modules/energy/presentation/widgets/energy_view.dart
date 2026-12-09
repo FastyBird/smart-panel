@@ -146,7 +146,13 @@ class EnergyViewData {
   bool get hasTopConsumers => breakdown?.isNotEmpty ?? false;
 
   bool get _hasReadings =>
-      timeseries?.points.any((p) => p.consumption > 0 || p.production > 0) ??
+      timeseries?.points.any(
+        (p) =>
+            p.consumption > 0 ||
+            p.production > 0 ||
+            p.gridImport > 0 ||
+            p.gridExport > 0,
+      ) ??
       false;
 
   /// The period before had readings, so a meter is there and a zero range is
@@ -161,6 +167,7 @@ class EnergyViewData {
       summary == null ||
       (summary!.consumption == 0 &&
           !summary!.hasProduction &&
+          !summary!.hasGridMetrics &&
           !_hasReadings &&
           !_hasMeterHistory);
 }
@@ -221,10 +228,9 @@ String _energy(double kWh) {
 /// What crossed the grid when grid meters report ("1.28 kWh exported",
 /// "0.90 kWh imported"); otherwise the production balance ("1.28 kWh
 /// surplus", "0.90 kWh deficit"), since used minus produced is not the grid
-/// exchange once a battery is in the loop. Null without production.
+/// exchange once a battery is in the loop. The grid line shows whenever the
+/// grid meters report, production or not; the balance needs production.
 String? _netLine(AppLocalizations l, EnergySummary summary) {
-  if (!summary.hasProduction) return null;
-
   if (summary.hasGridMetrics) {
     final grid = summary.netGrid;
     if (grid == 0) return _energy(0);
@@ -235,7 +241,7 @@ String? _netLine(AppLocalizations l, EnergySummary summary) {
   }
 
   final net = summary.net;
-  if (net == null) return null;
+  if (!summary.hasProduction || net == null) return null;
   if (net == 0) return _energy(0);
 
   return net < 0
@@ -602,11 +608,11 @@ class EnergyUsageCard extends StatelessWidget {
     }
 
     final rows = <(String, String)>[
-      if (summary != null && summary.hasProduction) ...[
+      if (summary != null && summary.hasProduction)
         (localizations.energy_produced, _energy(summary.production!)),
+      if (summary != null)
         if (_netLine(localizations, summary) case final net?)
           (localizations.energy_net, net),
-      ],
       if (summary?.consumptionChangePercent case final change?)
         (
           _comparisonLabel(localizations, data.range),
@@ -1051,20 +1057,23 @@ class EnergyBarChart extends StatelessWidget {
   }
 
   /// The x label under the point at [timestamp], or null to leave the slot
-  /// empty. The gateway sends UTC, the labels read in the panel's own time.
+  /// empty. The gateway sends UTC: hour buckets read in the panel's own time.
+  /// Day buckets start at the gateway's midnight, which can be the evening
+  /// before in the panel's zone, so a day is named by its midday instead.
   static String? axisLabel(
     AppLocalizations l,
     EnergyRange range,
     DateTime timestamp,
   ) {
     final local = timestamp.toLocal();
+    final midday = local.add(const Duration(hours: 12));
 
     return switch (range) {
       EnergyRange.today =>
         local.hour % 6 == 0 && local.minute == 0 ? '${local.hour}' : null,
-      EnergyRange.week => getShortDayName(l, local.weekday),
+      EnergyRange.week => getShortDayName(l, midday.weekday),
       EnergyRange.month =>
-        local.day == 1 || local.day % 5 == 0 ? '${local.day}' : null,
+        midday.day == 1 || midday.day % 5 == 0 ? '${midday.day}' : null,
     };
   }
 
@@ -1377,6 +1386,8 @@ class EnergyRangeChip extends StatelessWidget {
       ],
       currentValue: range,
     );
+    // The page may have gone while the dialog was open.
+    if (!context.mounted) return;
     if (picked != null && picked != range) onChanged(picked);
   }
 

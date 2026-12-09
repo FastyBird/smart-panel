@@ -20,6 +20,42 @@ import 'package:mocktail/mocktail.dart';
 
 class _EnergyService extends Mock implements EnergyService {}
 
+/// Holds a range chip whose owner keeps the range in its own state, the way
+/// the room page does, and can drop the owner while the dialog is open.
+class _ChipHost extends StatefulWidget {
+  const _ChipHost({super.key});
+
+  @override
+  State<_ChipHost> createState() => _ChipHostState();
+}
+
+class _ChipHostState extends State<_ChipHost> {
+  bool show = true;
+
+  void hide() => setState(() => show = false);
+
+  @override
+  Widget build(BuildContext context) =>
+      show ? const _ChipOwner() : const SizedBox.shrink();
+}
+
+class _ChipOwner extends StatefulWidget {
+  const _ChipOwner();
+
+  @override
+  State<_ChipOwner> createState() => _ChipOwnerState();
+}
+
+class _ChipOwnerState extends State<_ChipOwner> {
+  EnergyRange range = EnergyRange.today;
+
+  @override
+  Widget build(BuildContext context) => EnergyRangeChip(
+    range: range,
+    onChanged: (picked) => setState(() => range = picked),
+  );
+}
+
 EnergyTimeseries _day({bool production = false, String range = 'today'}) =>
     EnergyTimeseries(
       range: range,
@@ -206,6 +242,69 @@ void main() {
       expect(find.textContaining('exported'), findsNothing);
     });
 
+    testWidgets('grid meters show the exchange even without production', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        view(
+          data: EnergyViewData(
+            range: EnergyRange.today,
+            summary: const EnergySummary(
+              consumption: 4.82,
+              gridImport: 4.82,
+              netGrid: 4.82,
+              hasGridMetrics: true,
+              range: 'today',
+            ),
+            timeseries: _day(),
+          ),
+        ),
+      );
+
+      // The header and the Net row; no Produced row.
+      expect(find.text('4.82 kWh imported'), findsNWidgets(2));
+      expect(find.text('Net'), findsOneWidget);
+      expect(find.text('Produced'), findsNothing);
+    });
+
+    testWidgets('grid-only readings are data, not the no-data state', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        view(
+          data: EnergyViewData(
+            range: EnergyRange.today,
+            summary: const EnergySummary(
+              consumption: 0,
+              gridImport: 2,
+              netGrid: 2,
+              hasGridMetrics: true,
+              range: 'today',
+            ),
+            timeseries: EnergyTimeseries(
+              range: 'today',
+              interval: '1h',
+              points: [
+                for (var i = 0; i < 24; i++)
+                  EnergyTimeseriesPoint(
+                    timestamp: DateTime(2026, 12, 9, i),
+                    consumption: 0,
+                    production: 0,
+                    gridImport: i < 8 ? 0.25 : 0,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('No data for today'), findsNothing);
+      expect(find.text('No energy data yet'), findsNothing);
+      expect(find.text('2.00 kWh imported'), findsNWidgets(2));
+    });
+
     testWidgets('without grid meters the balance is not called an export', (
       tester,
     ) async {
@@ -371,6 +470,24 @@ void main() {
       expect(picked, EnergyRange.month);
     });
 
+    testWidgets('a range picked after the page went is dropped', (
+      tester,
+    ) async {
+      final host = GlobalKey<_ChipHostState>();
+      await mount(tester, _ChipHost(key: host));
+
+      await tester.tap(find.byType(EnergyRangeChip));
+      await tester.pumpAndSettle();
+      // The page goes while the dialog is open.
+      host.currentState!.hide();
+      await tester.pump();
+      await tester.tap(find.text('Month'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(EnergyRangeChip), findsNothing);
+    });
+
     testWidgets('Top consumers opens the list', (tester) async {
       await mount(tester, view(data: _used()));
 
@@ -453,6 +570,20 @@ void main() {
         EnergyBarChart.axisLabel(l, EnergyRange.week, firstLocal),
         EnergyBarChart.axisLabel(l, EnergyRange.week, DateTime(2026, 12, 1)),
       );
+    });
+
+    test('day buckets are named by their own day in any panel zone', () {
+      final l = lookupAppLocalizations(const Locale('en'));
+      // The gateway's day buckets start at Prague midnight (UTC+1 in
+      // December): the evening before in UTC and anywhere west of it.
+      final monday7th = DateTime.utc(2026, 12, 6, 23);
+      final saturday5th = DateTime.utc(2026, 12, 4, 23);
+
+      expect(
+        EnergyBarChart.axisLabel(l, EnergyRange.week, monday7th),
+        EnergyBarChart.axisLabel(l, EnergyRange.week, DateTime(2026, 12, 7)),
+      );
+      expect(EnergyBarChart.axisLabel(l, EnergyRange.month, saturday5th), '5');
     });
 
     test('large scales read in MWh', () {
