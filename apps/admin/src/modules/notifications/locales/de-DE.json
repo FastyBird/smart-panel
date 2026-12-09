@@ -200,6 +200,9 @@
 		},
 		"backToList": {
 			"title": "Zurück zu den Benachrichtigungen"
+		},
+		"settings": {
+			"title": "Benachrichtigungseinstellungen"
 		}
 	},
 	"aria": {

@@ -10,5 +10,6 @@ export { default as UpdateStatus } from './system-info/update-status.vue';
 
 export { default as SystemBackups } from './system-backups.vue';
 export { default as SystemConfigForm } from './system-config-form.vue';
+export { default as SystemTabs } from './system-tabs.vue';
 
 export * from './types';

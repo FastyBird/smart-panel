@@ -647,5 +647,12 @@
 			"title": "Przywracanie ustawień fabrycznych"
 		},
 		"waitingSubtitle": "Ta strona przejdzie dalej sama, gdy Smart Panel znów będzie dostępny."
+	},
+	"tabs": {
+		"label": "Sekcje systemu",
+		"info": "Informacje",
+		"backups": "Kopie zapasowe",
+		"backupsCount": "Kopie zapasowe · {count}",
+		"logs": "Logi"
 	}
 }

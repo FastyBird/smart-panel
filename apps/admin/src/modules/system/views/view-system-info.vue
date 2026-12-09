@@ -23,6 +23,8 @@
 		</template>
 	</view-header>
 
+	<system-tabs active="info" />
+
 	<state-view
 		v-if="systemInfo === null && failed"
 		kind="error"
@@ -99,7 +101,7 @@ import { ElButton } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { AppBreadcrumbs, SettingsLayout, type SettingsLayoutSection, SettingsSection, StateView, ViewHeader, useFlashMessage } from '../../../common';
-import { AboutApplication, ManageSystem, SystemHealthBanner, SystemInfoDetail, UpdateStatus } from '../components/components';
+import { AboutApplication, ManageSystem, SystemHealthBanner, SystemInfoDetail, SystemTabs, UpdateStatus } from '../components/components';
 import { useSystemInfo, useThrottleStatus } from '../composables/composables';
 import type { IThrottleStatus } from '../store/throttle-status.store.types';
 import { RouteNames } from '../system.constants';

@@ -1,6 +1,6 @@
 import { type ComponentPublicInstance } from 'vue';
 
-import { ElForm, ElFormItem } from 'element-plus';
+import { ElForm, ElFormItem, ElSelect } from 'element-plus';
 import { v4 as uuid } from 'uuid';
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -123,5 +123,90 @@ describe('SettingsProfileForm', (): void => {
 		const mockFlashMessage = useFlashMessage();
 
 		expect(mockFlashMessage.error).toHaveBeenCalledWith('authModule.messages.profileNotEdited');
+	});
+
+	it('treats a cleared name as the saved empty name', async (): Promise<void> => {
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: null, lastName: null } });
+
+		const firstNameInput = wrapper.find('input[name="firstName"]');
+
+		await firstNameInput.setValue('Jane');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+
+		await firstNameInput.setValue('');
+		await wrapper.find('input[name="lastName"]').setValue('');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
+	});
+
+	it('treats a cleared language as the saved empty language', async (): Promise<void> => {
+		const select = wrapper.findComponent(ElSelect);
+
+		select.vm.$emit('update:modelValue', 'cs-CZ');
+		await flushPromises();
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+
+		// Element Plus clears the select to undefined; the saved profile has null
+		select.vm.$emit('update:modelValue', undefined);
+		await flushPromises();
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
+	});
+	it('follows a profile saved after the form was built, keeping fields edited since', async (): Promise<void> => {
+		await wrapper.find('input[name="lastName"]').setValue('Smith');
+
+		// A save started on the other tab settles and replaces the profile this form was built from
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Jane', email: 'jane@example.com' } });
+		await flushPromises();
+
+		expect((wrapper.find('input[name="firstName"]').element as HTMLInputElement).value).toBe('Jane');
+		expect((wrapper.find('input[name="email"]').element as HTMLInputElement).value).toBe('jane@example.com');
+		expect((wrapper.find('input[name="lastName"]').element as HTMLInputElement).value).toBe('Smith');
+
+		await wrapper.find('input[name="lastName"]').setValue('Doe');
+
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
+	});
+
+	it('keeps a field typed back to the old value while a save of another value runs', async (): Promise<void> => {
+		const firstNameInput = wrapper.find('input[name="firstName"]');
+
+		// John is saved; Jane is submitted, then John is typed again while the request runs
+		await firstNameInput.setValue('Jane');
+		await firstNameInput.setValue('John');
+
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Jane' } });
+		await flushPromises();
+
+		expect((firstNameInput.element as HTMLInputElement).value).toBe('John');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+	});
+
+	it('follows later saves again once an edited field matches the saved profile', async (): Promise<void> => {
+		const firstNameInput = wrapper.find('input[name="firstName"]');
+
+		await firstNameInput.setValue('Jane');
+
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Jane' } });
+		await flushPromises();
+
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Janet' } });
+		await flushPromises();
+
+		expect((firstNameInput.element as HTMLInputElement).value).toBe('Janet');
+	});
+
+	it('follows later saves again after a discard', async (): Promise<void> => {
+		const firstNameInput = wrapper.find('input[name="firstName"]');
+
+		await firstNameInput.setValue('Jane');
+
+		await wrapper.setProps({ remoteFormReset: true });
+		await flushPromises();
+
+		expect((firstNameInput.element as HTMLInputElement).value).toBe('John');
+
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Janet' } });
+		await flushPromises();
+
+		expect((firstNameInput.element as HTMLInputElement).value).toBe('Janet');
 	});
 });
