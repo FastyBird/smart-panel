@@ -229,6 +229,10 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 				return;
 			} else if (payload.sceneId !== undefined) {
+				// The scene is gone: an older list or single read of its actions, sent before now, cannot insert any of
+				// them, not even one that was never cached
+				order.remove(sceneKey(payload.sceneId));
+
 				const items = findForScene(payload.sceneId);
 
 				for (const item of items) {

@@ -287,6 +287,37 @@ describe('ViewDisplay removal with the edit form open', () => {
 		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
 	});
 
+	it('warns and leaves the detail page once a read that was pending when the display went missing settles without it', async () => {
+		const router = makeRouter();
+
+		await router.push(`/display/${ID}`);
+
+		mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		// A read of the display is on its way when a removal started elsewhere settles
+		loadingRef.value = true;
+		await flushPromises();
+
+		removingRef.value = true;
+		displayRef.value = null;
+		await flushPromises();
+
+		removingRef.value = false;
+		await flushPromises();
+
+		expect(warning).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
+
+		// The read settles without the display
+		loadingRef.value = false;
+		await flushPromises();
+
+		expect(warning).toHaveBeenCalledWith('displaysModule.messages.deletedWhileEditing', { duration: 0 });
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
+	});
+
 	it('keeps the form and its unsaved input while a removal started elsewhere is pending, and after it fails', async () => {
 		const router = createRouter({
 			history: createMemoryHistory(),

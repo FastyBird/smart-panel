@@ -61,13 +61,10 @@ export const handleScenesSocketEvent = (
 			break;
 
 		case EventType.SCENE_DELETED:
+			// The backend deletes the scene's actions with it and sends no event of their own: the store drops them
+			// with the scene, as it does for every confirmed deletion
 			scenesStore.unset({
 				id: data.payload.id,
-			});
-
-			// The backend deletes the scene's actions with it and sends no event of their own
-			scenesActionsStore.unset({
-				sceneId: data.payload.id,
 			});
 			break;
 

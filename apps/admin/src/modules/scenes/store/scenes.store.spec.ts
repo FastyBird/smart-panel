@@ -1332,4 +1332,126 @@ describe('Scenes store', () => {
 		expect(actionsStore.findById(DRAFT_ACTION_ID)).toBeNull();
 		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID, SAVED_ACTION_ID]);
 	});
+
+	it('drops the actions of a scene its confirmed removal deleted, and an older action read cannot bring one back', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)])] } });
+		await scenesStore.fetch();
+
+		// A read of the scene's actions, sent before the deletion, is still on its way
+		const list = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(list.promise);
+		const listing = actionsStore.fetch({ sceneId: SCENE_ID });
+
+		mockBackendClient.DELETE.mockResolvedValueOnce({ error: undefined, response: { status: 204 } });
+		await scenesStore.remove({ id: SCENE_ID });
+
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+		expect(actionsStore.findForScene(SCENE_ID)).toEqual([]);
+
+		list.resolve({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(NEW_ACTION_ID, SCENE_ID, 1)] }, response: { status: 200 } });
+		await listing;
+
+		expect(actionsStore.findForScene(SCENE_ID)).toEqual([]);
+	});
+
+	it('drops the actions of each scene its confirmed bulk removal deleted', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: {
+				data: [
+					sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]),
+					sceneRes(GONE_SCENE_ID, [actionRes(GONE_SCENE_ACTION_ID, GONE_SCENE_ID, 0)]),
+				],
+			},
+		});
+		await scenesStore.fetch();
+
+		mockBackendClient.POST.mockResolvedValueOnce({ data: { data: { succeeded: [SCENE_ID, GONE_SCENE_ID], failed: [] } }, error: undefined });
+
+		await scenesStore.bulkRemove({ ids: [SCENE_ID, GONE_SCENE_ID] });
+
+		expect(actionsStore.findForScene(SCENE_ID)).toEqual([]);
+		expect(actionsStore.findForScene(GONE_SCENE_ID)).toEqual([]);
+	});
+
+	it('does not let an older action list or single action read insert an uncached action of a deleted scene', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const list = deferred();
+		const single = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(list.promise);
+		const listing = actionsStore.fetch({ sceneId: SCENE_ID });
+
+		mockBackendClient.GET.mockReturnValueOnce(single.promise);
+		const reading = actionsStore.get({ id: NEW_ACTION_ID, sceneId: SCENE_ID });
+
+		// The scene deleted event lands while both reads are on their way
+		scenesStore.unset({ id: SCENE_ID });
+
+		list.resolve({ data: { data: [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)] }, response: { status: 200 } });
+		single.resolve({ data: { data: actionRes(NEW_ACTION_ID, SCENE_ID, 1) }, response: { status: 200 } });
+
+		await listing;
+		await reading;
+
+		expect(actionsStore.findById(KEPT_ACTION_ID)).toBeNull();
+		expect(actionsStore.findById(NEW_ACTION_ID)).toBeNull();
+	});
+
+	it('keeps the trigger time over a list, detail or edit response sent before the trigger', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const list = deferred();
+		const detail = deferred();
+		const patch = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(list.promise);
+		const listing = scenesStore.fetch();
+
+		mockBackendClient.GET.mockReturnValueOnce(detail.promise);
+		const reading = scenesStore.get({ id: SCENE_ID });
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const editing = scenesStore.edit({ id: SCENE_ID, data: { name: 'Evening' } });
+
+		const triggeredAt = new Date('2026-12-09T08:00:00Z');
+
+		scenesStore.markTriggered({ id: SCENE_ID, at: triggeredAt });
+
+		// The edit's response, then the reads, all carry the time from before the trigger
+		patch.resolve({ data: { data: { ...sceneRes(SCENE_ID, []), name: 'Evening' } }, response: { status: 200 } });
+		await editing;
+
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Evening');
+		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(triggeredAt);
+
+		list.resolve({ data: { data: [{ ...sceneRes(SCENE_ID, []), name: 'Evening' }] } });
+		detail.resolve({ data: { data: { ...sceneRes(SCENE_ID, []), name: 'Evening' } } });
+		await listing;
+		await reading;
+
+		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(triggeredAt);
+
+		// A newer trigger time from the server still replaces it
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: [{ ...sceneRes(SCENE_ID, []), name: 'Evening', last_triggered_at: '2026-12-09T09:00:00Z' }] },
+		});
+		await scenesStore.fetch();
+
+		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T09:00:00Z'));
+	});
 });

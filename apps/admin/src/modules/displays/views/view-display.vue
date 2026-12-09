@@ -468,10 +468,11 @@ onBeforeMount((): void => {
 });
 
 // Also follows the store's removal state: the store drops a display while its removal is on its way and puts it back
-// when that fails, so a missing display is checked again once a removal started elsewhere settles
+// when that fails, so a missing display is checked again once a removal started elsewhere settles. And the loading
+// state: a display that went missing while its read was on its way is checked again once that read settles
 watch(
-	(): [IDisplay | null, boolean] => [display.value, isStoreRemoving.value],
-	([val]: [IDisplay | null, boolean]): void => {
+	(): [IDisplay | null, boolean, boolean] => [display.value, isStoreRemoving.value, isLoading.value],
+	([val]: [IDisplay | null, boolean, boolean]): void => {
 		if (val !== null) {
 			wasDisplayLoaded.value = true;
 			meta.title = t('displaysModule.meta.displays.detail.title', { display: val.name || val.macAddress });

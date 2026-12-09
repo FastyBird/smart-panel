@@ -154,6 +154,25 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		return scene;
 	};
 
+	// The newest trigger time seen per scene. A trigger is no write of the scene, so it does not order its reads: a
+	// list, detail or edit response sent before the trigger carries an older time and must not replace it
+	const triggeredAt = new Map<IScene['id'], Date>();
+
+	const withNewestTrigger = (scene: IScene): IScene => {
+		const seen = triggeredAt.get(scene.id);
+		const incoming = scene.lastTriggeredAt;
+
+		if (seen !== undefined && (incoming === null || seen.getTime() > incoming.getTime())) {
+			return { ...scene, lastTriggeredAt: seen };
+		}
+
+		if (incoming !== null) {
+			triggeredAt.set(scene.id, incoming);
+		}
+
+		return scene;
+	};
+
 	const store = (payload: IScenesSetActionPayload): IScene => {
 		const existingScene = data.value.get(payload.id);
 
@@ -166,8 +185,10 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				throw new ScenesValidationException('Failed to insert scene.');
 			}
 
-			data.value.set(parsed.data.id, parsed.data);
-			return parsed.data;
+			const scene = withNewestTrigger(parsed.data);
+
+			data.value.set(scene.id, scene);
+			return scene;
 		}
 
 		const parsed = SceneSchema.safeParse({ ...payload.data, id: payload.id });
@@ -178,12 +199,23 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			throw new ScenesValidationException('Failed to insert scene.');
 		}
 
-		data.value.set(parsed.data.id, parsed.data);
-		return parsed.data;
+		const scene = withNewestTrigger(parsed.data);
+
+		data.value.set(scene.id, scene);
+		return scene;
+	};
+
+	// The scene is gone - by its event, a list without it, or a removal the server confirmed: so are its actions, even
+	// one whose write is still on its way, and an older read of the scene's actions cannot bring any of them back. Its
+	// order is the caller's: each path records the deletion its own way
+	const dropScene = (id: IScene['id']): void => {
+		data.value.delete(id);
+		triggeredAt.delete(id);
+		actionsStore.unset({ sceneId: id });
 	};
 
 	const unset = (payload: IScenesUnsetActionPayload): void => {
-		data.value.delete(payload.id);
+		dropScene(payload.id);
 		order.remove(payload.id);
 	};
 
@@ -194,7 +226,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			return null;
 		}
 
-		const scene = { ...current, lastTriggeredAt: payload.at };
+		const scene = withNewestTrigger({ ...current, lastTriggeredAt: payload.at });
 
 		data.value.set(payload.id, scene);
 
@@ -225,8 +257,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					}
 
 					if (response.status === 404 && order.read(id, mark, true)) {
-						data.value.delete(id);
-						actionsStore.unset({ sceneId: id });
+						dropScene(id);
 					}
 				} catch (e) {
 					logger.error('Failed to read back a removed scene:', e);
@@ -371,14 +402,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					}
 
 					if (order.read(knownId, sceneStartMark, true)) {
-						data.value.delete(knownId);
-
-						// The scene is gone, so are its actions, even one whose write is still on its way: dropping it as
-						// a deletion makes that write's late response, or its rollback, leave it gone
-						actionsStore.unset({ sceneId: knownId });
-
-						// And an older read of the scene cannot bring its actions back
-						actionSnapshots.push({ sceneId: knownId, actions: [], unreadableIds: [] });
+						dropScene(knownId);
 					}
 				}
 
@@ -570,11 +594,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			return scene;
 		} catch (e) {
 			// Undo the rejected change, unless an event wrote a newer version (or deleted the scene) meanwhile. A trigger
-			// is no edit: its newer trigger time stays
+			// is no edit: storing keeps its newer trigger time
 			if (order.result(id, mark)) {
 				store({
 					id,
-					data: { ...existingRecord, lastTriggeredAt: data.value.get(id)?.lastTriggeredAt ?? existingRecord.lastTriggeredAt },
+					data: existingRecord,
 				});
 			}
 
@@ -683,7 +707,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			// An event written after the request was sent (a recreated or updated scene) is newer than this response
 			if (order.result(payload.id, mark, true)) {
-				data.value.delete(payload.id);
+				dropScene(payload.id);
 			} else if (data.value.has(payload.id)) {
 				order.settle(payload.id);
 				settled = true;
@@ -780,7 +804,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 				// An event written after the request was sent (a recreated or updated scene) is newer than this outcome
 				if (order.result(id, mark, true)) {
-					data.value.delete(id);
+					dropScene(id);
 				} else if (data.value.has(id)) {
 					blocked.push(id);
 				}
