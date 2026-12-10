@@ -9,6 +9,7 @@ import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 
 import type { IPluginOptions } from '../../../app.types';
+import { ApiRequestTimeoutError } from '../../../common';
 import type { IPlugin } from '../../../common';
 import type { IChannel, IDevice } from '../../../modules/devices';
 import { registerChannelsPropertiesStore } from '../../../modules/devices';
@@ -633,6 +634,19 @@ describe('VirtualDeviceRemapDialog', () => {
 		expect(wrapper.emitted('remapped')).toBeFalsy();
 		expect(wrapper.emitted('close')).toBeFalsy();
 		expect(flashMessage.error).toHaveBeenCalledWith('Channel property not found');
+	});
+
+	it('shows the translated timeout message when confirming the remap times out', async () => {
+		backendClient.PATCH.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+		const { selectSource, confirm, confirmError, wrapper } = mountRemapDialog();
+
+		await selectSource(NEW_SOURCE_PROPERTY_ID);
+		await confirm();
+
+		expect(confirmError.value).toBe('application.messages.requestTimedOut');
+		expect(wrapper.emitted('remapped')).toBeFalsy();
+		expect(flashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
 	});
 
 	it('emits close without confirming', async () => {

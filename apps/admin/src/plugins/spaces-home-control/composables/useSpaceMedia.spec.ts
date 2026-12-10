@@ -1,25 +1,41 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { ref } from 'vue';
 
+import { ApiRequestTimeoutError } from '../../../common';
+
 import { MediaActivityKey, MediaEndpointType, useSpaceMedia } from './useSpaceMedia';
 
 const mockGet = vi.fn();
 const mockPatch = vi.fn();
 const mockPost = vi.fn();
+const mockDelete = vi.fn();
 
-vi.mock('../../../common', () => ({
-	useBackend: () => ({
-		client: {
-			GET: mockGet,
-			PATCH: mockPatch,
-			POST: mockPost,
-		},
-	}),
-	useFlashMessage: () => ({
-		success: vi.fn(),
-		error: vi.fn(),
-	}),
+const TIMEOUT_TEXT = 'application.messages.requestTimedOut';
+
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
 }));
+
+vi.mock('../../../common', async () => {
+	const actual = await vi.importActual('../../../common');
+
+	return {
+		...actual,
+		useBackend: () => ({
+			client: {
+				GET: mockGet,
+				PATCH: mockPatch,
+				POST: mockPost,
+				DELETE: mockDelete,
+			},
+		}),
+		useFlashMessage: () => ({
+			success: vi.fn(),
+			error: vi.fn(),
+		}),
+	};
+});
 
 const mockEndpointsResponse = {
 	data: {
@@ -478,6 +494,58 @@ describe('useSpaceMedia', () => {
 			await fetchActiveState();
 
 			expect(activationError.value).toBeTruthy();
+		});
+	});
+
+	describe('request timeouts', () => {
+		const payload = {
+			displayEndpointId: 'ep-1',
+			audioEndpointId: null,
+			sourceEndpointId: null,
+			remoteEndpointId: null,
+			displayInputId: null,
+			audioInputId: null,
+			sourceInputId: null,
+			audioVolumePreset: null,
+		};
+
+		type Media = ReturnType<typeof useSpaceMedia>;
+
+		const actions: [string, (media: Media) => Promise<unknown>, (media: Media) => string | null][] = [
+			['fetchEndpoints', (media) => media.fetchEndpoints(), (media) => media.endpointsError.value],
+			['fetchBindings', (media) => media.fetchBindings(), (media) => media.bindingsError.value],
+			['saveBinding', (media) => media.saveBinding('binding-1', payload).catch(() => undefined), (media) => media.saveError.value],
+			['createBinding', (media) => media.createBinding(MediaActivityKey.watch, payload).catch(() => undefined), (media) => media.saveError.value],
+			['deleteBinding', (media) => media.deleteBinding('binding-1').catch(() => undefined), (media) => media.saveError.value],
+			['applyDefaults', (media) => media.applyDefaults().catch(() => undefined), (media) => media.bindingsError.value],
+			['fetchActiveState', (media) => media.fetchActiveState(), (media) => media.activationError.value],
+			['activate', (media) => media.activate(MediaActivityKey.watch).catch(() => undefined), (media) => media.activationError.value],
+			['deactivate', (media) => media.deactivate().catch(() => undefined), (media) => media.activationError.value],
+		];
+
+		it.each(actions)('sets the matching error ref to the translated timeout message when %s times out', async (_name, run, read) => {
+			const timeout = new ApiRequestTimeoutError(30_000);
+
+			mockGet.mockRejectedValue(timeout);
+			mockPatch.mockRejectedValue(timeout);
+			mockPost.mockRejectedValue(timeout);
+			mockDelete.mockRejectedValue(timeout);
+
+			const media = useSpaceMedia(ref('space-1'));
+
+			await run(media);
+
+			expect(read(media)).toBe(TIMEOUT_TEXT);
+		});
+
+		it('keeps the error text of other failures', async () => {
+			mockGet.mockRejectedValue(new Error('boom'));
+
+			const media = useSpaceMedia(ref('space-1'));
+
+			await media.fetchEndpoints();
+
+			expect(media.endpointsError.value).toBe('boom');
 		});
 	});
 });

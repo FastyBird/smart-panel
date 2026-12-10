@@ -2,19 +2,35 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises, shallowMount } from '@vue/test-utils';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import { devicesStoreKey } from '../../../modules/devices/store/keys';
 import { modbusEndpointsStoreKey } from '../store/keys';
 
 import ViewModbusEndpoints from './view-modbus-endpoints.vue';
 
 const endpoint = { id: 'e1', name: 'Gateway', host: '10.0.0.5', port: 502, framing: 'tcp', enabled: true };
-const endpointsStore = { data: {} as Record<string, unknown>, health: {}, fetch: vi.fn(), findAll: vi.fn(() => []), fetchHealth: vi.fn() };
+const flash = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }));
+const confirm = vi.hoisted(() => vi.fn());
+const endpointsStore = {
+	data: {} as Record<string, unknown>,
+	health: {},
+	fetch: vi.fn(),
+	findAll: vi.fn(() => []),
+	fetchHealth: vi.fn(),
+	edit: vi.fn(),
+	remove: vi.fn(),
+};
 const devicesStore = { fetch: vi.fn(), findAll: vi.fn(() => []) };
 
 vi.mock('vue-i18n', async () => {
 	const actual = await vi.importActual('vue-i18n');
 
 	return { ...actual, useI18n: () => ({ t: (key: string) => key }) };
+});
+vi.mock('element-plus', async () => {
+	const actual = await vi.importActual('element-plus');
+
+	return { ...actual, ElMessageBox: { confirm } };
 });
 vi.mock('vue-meta', () => ({ useMeta: vi.fn() }));
 vi.mock('vue-router', async () => {
@@ -28,7 +44,7 @@ vi.mock('../../../common', async () => {
 
 	return {
 		...actual,
-		useFlashMessage: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }),
+		useFlashMessage: () => flash,
 		injectStoresManager: () => ({
 			getStore: (key: symbol) => (key === modbusEndpointsStoreKey ? endpointsStore : key === devicesStoreKey ? devicesStore : {}),
 		}),
@@ -163,5 +179,26 @@ describe('ViewModbusEndpoints', () => {
 
 		expect(wrapper.findComponent({ name: 'ModbusEndpointsTable' }).exists()).toBe(true);
 		expect(wrapper.find('[data-test-id="modbus-endpoints-devices-failed"]').exists()).toBe(false);
+	});
+
+	it('flashes the translated timeout message when saving an endpoint times out', async () => {
+		endpointsStore.edit.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+
+		const wrapper = await mountView();
+		wrapper.findComponent({ name: 'ModbusEndpointsTable' }).vm.$emit('toggle', endpoint, false);
+		await flushPromises();
+
+		expect(flash.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
+	});
+
+	it('flashes the translated timeout message when removing an endpoint times out', async () => {
+		confirm.mockResolvedValue('confirm');
+		endpointsStore.remove.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+
+		const wrapper = await mountView();
+		wrapper.findComponent({ name: 'ModbusEndpointsTable' }).vm.$emit('remove', endpoint);
+		await flushPromises();
+
+		expect(flash.error).toHaveBeenCalledWith('application.messages.requestTimedOut', { duration: 0 });
 	});
 });

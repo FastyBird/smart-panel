@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError } from '../../../common/services/request-timeout';
 import { EXTENSION_ACTION_TIMEOUT_MS } from '../extensions.constants';
 
 import { useActions } from './useActions';
+
+vi.mock('vue-i18n', async () => {
+	const actual = await vi.importActual('vue-i18n');
+
+	return { ...actual, useI18n: () => ({ t: (key: string) => key }) };
+});
 
 const mockGet = vi.fn();
 const mockPost = vi.fn();
@@ -31,5 +38,16 @@ describe('useActions', () => {
 			'/modules/extensions/extensions/{type}/actions/{actionId}',
 			expect.objectContaining({ requestTimeoutMs: EXTENSION_ACTION_TIMEOUT_MS })
 		);
+	});
+
+	it('returns the translated timeout message when an action times out', async () => {
+		mockPost.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+		const { executeAction } = useActions();
+
+		await expect(executeAction('test-extension', 'flash-firmware')).resolves.toEqual({
+			success: false,
+			message: 'application.messages.requestTimedOut',
+		});
 	});
 });

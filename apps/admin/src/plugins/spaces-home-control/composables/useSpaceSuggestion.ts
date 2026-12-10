@@ -1,6 +1,7 @@
 import { ref, computed, type ComputedRef, type Ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-import { useBackend } from '../../../common';
+import { getRequestErrorMessage, useBackend } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { SPACES_MODULE_PREFIX } from '../../../modules/spaces/spaces.constants';
 import type { ISpace } from '../../../modules/spaces/store';
@@ -94,6 +95,7 @@ export interface IUseSpaceSuggestion {
  * ```
  */
 export const useSpaceSuggestion = (spaceId: Ref<ISpace['id'] | undefined>): IUseSpaceSuggestion => {
+	const { t } = useI18n();
 	const backend = useBackend();
 
 	const suggestionData = ref<ISuggestion | null>(null);
@@ -152,7 +154,7 @@ export const useSpaceSuggestion = (spaceId: Ref<ISpace['id'] | undefined>): IUse
 		} catch (e) {
 			// Only update error if this request is still current
 			if (spaceId.value === currentSpaceId && spaceGeneration === requestGeneration) {
-				error.value = e instanceof Error ? e.message : 'Unknown error';
+				error.value = getRequestErrorMessage(e, 'Unknown error', t);
 			}
 			return null;
 		} finally {
@@ -207,7 +209,7 @@ export const useSpaceSuggestion = (spaceId: Ref<ISpace['id'] | undefined>): IUse
 		} catch (e) {
 			// Only update error if this request is still current
 			if (spaceId.value === currentSpaceId && spaceGeneration === requestGeneration) {
-				error.value = e instanceof Error ? e.message : 'Unknown error';
+				error.value = getRequestErrorMessage(e, 'Unknown error', t);
 			}
 			return null;
 		} finally {

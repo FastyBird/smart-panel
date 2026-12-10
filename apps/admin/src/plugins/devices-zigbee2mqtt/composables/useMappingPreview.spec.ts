@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
+import { ApiRequestTimeoutError, DEVICE_OPERATION_REQUEST_TIMEOUT_MS, isApiRequestTimeout } from '../../../common';
 import { DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX } from '../devices-zigbee2mqtt.constants';
 
 import { useMappingPreview } from './useMappingPreview';
 
 const backendClient = { POST: vi.fn() };
+const flashMessage = { error: vi.fn(), success: vi.fn() };
 
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
@@ -18,7 +19,7 @@ vi.mock('../../../common', async () => {
 	return {
 		...actual,
 		useBackend: () => ({ client: backendClient }),
-		useFlashMessage: () => ({ error: vi.fn(), success: vi.fn() }),
+		useFlashMessage: () => flashMessage,
 		useLogger: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }),
 	};
 });
@@ -36,5 +37,26 @@ describe('useMappingPreview', () => {
 			`/plugins/${DEVICES_ZIGBEE2MQTT_PLUGIN_PREFIX}/discovered-devices/{ieeeAddress}/preview-mapping`,
 			expect.objectContaining({ requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS })
 		);
+	});
+
+	it('flashes and stores the translated timeout message when the preview times out', async () => {
+		backendClient.POST.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		const mappingPreview = useMappingPreview();
+
+		await expect(mappingPreview.fetchPreview('0x00158d0001a2b3c4')).rejects.toBeInstanceOf(ApiRequestTimeoutError);
+
+		expect(flashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
+		expect(mappingPreview.error.value?.message).toBe('application.messages.requestTimedOut');
+		expect(isApiRequestTimeout(mappingPreview.error.value?.cause)).toBe(true);
+	});
+
+	it('keeps the generic preview error for other failures', async () => {
+		backendClient.POST.mockRejectedValue(new Error('Backend unreachable'));
+		const mappingPreview = useMappingPreview();
+
+		await expect(mappingPreview.fetchPreview('0x00158d0001a2b3c4')).rejects.toThrow('Backend unreachable');
+
+		expect(flashMessage.error).toHaveBeenCalledWith('devicesZigbee2mqttPlugin.messages.mapping.previewError');
+		expect(mappingPreview.error.value?.message).toBe('Backend unreachable');
 	});
 });

@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
+import { ApiRequestTimeoutError, DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
 import { DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX } from '../devices-home-assistant.constants';
 
 import { useDiscoveredInstances } from './useDiscoveredInstances';
 
 const backendClient = { GET: vi.fn(), POST: vi.fn() };
+
+const TIMEOUT_TEXT = 'application.messages.requestTimedOut';
 
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
@@ -34,5 +36,32 @@ describe('useDiscoveredInstances', () => {
 			`/plugins/${DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX}/discovery/refresh`,
 			expect.objectContaining({ requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS })
 		);
+	});
+
+	it('sets the error to the translated timeout message when fetching instances times out', async () => {
+		backendClient.GET.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		const instances = useDiscoveredInstances();
+
+		await instances.fetchInstances();
+
+		expect(instances.error.value).toBe(TIMEOUT_TEXT);
+	});
+
+	it('sets the error to the translated timeout message when refreshing times out', async () => {
+		backendClient.POST.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		const instances = useDiscoveredInstances();
+
+		await instances.refreshInstances();
+
+		expect(instances.error.value).toBe(TIMEOUT_TEXT);
+	});
+
+	it('keeps the error message of other failures', async () => {
+		backendClient.GET.mockRejectedValue(new Error('Backend unreachable'));
+		const instances = useDiscoveredInstances();
+
+		await instances.fetchInstances();
+
+		expect(instances.error.value).toBe('Backend unreachable');
 	});
 });

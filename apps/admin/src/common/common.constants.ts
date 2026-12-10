@@ -23,6 +23,9 @@ export const API_REQUEST_TIMEOUT_MAX_MS = 900_000;
 
 export const API_REQUEST_TIMEOUT_ERROR_CODE = 'request_timeout';
 
+/** The locale key of the message shown to the user when a backend request timed out. */
+export const API_REQUEST_TIMEOUT_MESSAGE_KEY = 'application.messages.requestTimedOut';
+
 /**
  * Limit for a plugin's device discovery, probe or adoption request that has no deadline of its own. These calls await
  * device or network work, so the 30 s default would cut some of them short.

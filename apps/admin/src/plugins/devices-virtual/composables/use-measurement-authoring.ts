@@ -2,7 +2,7 @@ import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from 
 
 import { v4 as uuid } from 'uuid';
 
-import { useBackend } from '../../../common';
+import { API_REQUEST_TIMEOUT_MESSAGE_KEY, isApiRequestTimeout, useBackend } from '../../../common';
 import { getErrorReason } from '../../../common/utils/api-error.utils';
 import {
 	PathsPluginsDevicesVirtualProducersAggregateProfilesProfileSourcesGetParametersPathProfile as AggregateSourceProfile,
@@ -300,7 +300,11 @@ export function useMeasurementAuthoring(mode: MeasurementMode, outputId?: string
 		try {
 			return await operation();
 		} catch (failure) {
-			const message = failure instanceof Error ? failure.message : 'measurementFailed';
+			const message = isApiRequestTimeout(failure)
+				? API_REQUEST_TIMEOUT_MESSAGE_KEY
+				: failure instanceof Error
+					? failure.message
+					: 'measurementFailed';
 			error.value = message;
 			conflict.value = message.toLowerCase().includes('revision') || (failure instanceof MeasurementRequestError && failure.status === 409);
 		} finally {

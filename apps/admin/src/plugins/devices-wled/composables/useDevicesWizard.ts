@@ -4,7 +4,15 @@ import { useI18n } from 'vue-i18n';
 import { orderBy } from 'natural-orderby';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../common';
+import {
+	DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+	getErrorReason,
+	getRequestErrorMessage,
+	injectStoresManager,
+	useBackend,
+	useFlashMessage,
+	useLogger,
+} from '../../../common';
 import {
 	FormResult,
 	type FormResultType,
@@ -236,7 +244,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			if (disposed) return;
 			schedulePoll();
 		} catch (error: unknown) {
-			const reason = error instanceof Error ? error.message : t('devicesWledPlugin.wizard.messages.discoveryFailed');
+			const reason = getRequestErrorMessage(error, t('devicesWledPlugin.wizard.messages.discoveryFailed'), t);
 			formResult.value = FormResult.ERROR;
 			discoveryError.value = reason;
 			flashMessage.error(reason);
@@ -252,7 +260,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 		} catch (error: unknown) {
-			const reason = error instanceof Error ? error.message : t('devicesWledPlugin.wizard.messages.rescanFailed');
+			const reason = getRequestErrorMessage(error, t('devicesWledPlugin.wizard.messages.rescanFailed'), t);
 			formResult.value = FormResult.ERROR;
 			flashMessage.error(reason);
 			throw new DevicesWledApiException(reason, 0);
@@ -298,7 +306,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 		} catch (error: unknown) {
-			const reason = error instanceof Error ? error.message : t('devicesWledPlugin.wizard.messages.probeFailed');
+			const reason = getRequestErrorMessage(error, t('devicesWledPlugin.wizard.messages.probeFailed'), t);
 			formResult.value = FormResult.ERROR;
 			flashMessage.error(reason);
 			throw new DevicesWledApiException(reason, 0);
@@ -392,7 +400,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 		} catch (error: unknown) {
-			const reason = error instanceof Error ? error.message : t('devicesWledPlugin.wizard.messages.adoptionFailed');
+			const reason = getRequestErrorMessage(error, t('devicesWledPlugin.wizard.messages.adoptionFailed'), t);
 			formResult.value = FormResult.ERROR;
 			flashMessage.error(reason);
 			throw new DevicesWledApiException(reason, 0);

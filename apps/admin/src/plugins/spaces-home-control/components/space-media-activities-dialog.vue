@@ -373,7 +373,7 @@ import {
 	vLoading,
 } from 'element-plus';
 
-import { useFlashMessage } from '../../../common';
+import { getRequestErrorMessage, useFlashMessage } from '../../../common';
 import {
 	getActivityColor,
 	getActivityIcon,
@@ -678,7 +678,7 @@ const performAutoSave = async (key: ConfiguredActivityKey): Promise<void> => {
 			Object.assign(snapshots[key], savedSnapshot);
 		}
 	} catch (e: unknown) {
-		activityErrors[key] = e instanceof Error ? e.message : 'Failed to save';
+		activityErrors[key] = getRequestErrorMessage(e, 'Failed to save', t);
 	} finally {
 		autoSaving[key] = false;
 	}

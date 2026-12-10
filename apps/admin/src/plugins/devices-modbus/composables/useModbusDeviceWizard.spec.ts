@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import { channelsPropertiesStoreKey, channelsStoreKey, devicesStoreKey } from '../../../modules/devices/store/keys';
 import {
 	DevicesModbusPluginByteOrder,
@@ -11,6 +12,12 @@ import { modbusEndpointsStoreKey, modbusTemplatesStoreKey } from '../store/keys'
 import type { IModbusTemplatePreview } from '../store/templates.types';
 
 import { useModbusDeviceWizard } from './useModbusDeviceWizard';
+
+vi.mock('vue-i18n', async () => {
+	const actual = await vi.importActual('vue-i18n');
+
+	return { ...actual, useI18n: () => ({ t: (key: string) => key }) };
+});
 
 const endpointsStore = { add: vi.fn(), edit: vi.fn(), findAll: vi.fn(() => []), fetch: vi.fn(), findById: vi.fn((): unknown => null) };
 const templatesStore = { preview: vi.fn(), fetch: vi.fn(), catalog: null };
@@ -462,6 +469,17 @@ describe('useModbusDeviceWizard', () => {
 			expect(post).toHaveBeenCalledTimes(2);
 		});
 
+		it('sets createError to the translated timeout message when creating the device times out', async () => {
+			post.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+
+			const wizard = await readyWizard();
+
+			await expect(wizard.create()).rejects.toBeInstanceOf(ApiRequestTimeoutError);
+
+			expect(wizard.submitState.value).toBe('error');
+			expect(wizard.createError.value).toBe('application.messages.requestTimedOut');
+		});
+
 		it('requires a name and a category on the device step', async () => {
 			const wizard = useModbusDeviceWizard();
 
@@ -757,6 +775,29 @@ describe('useModbusDeviceWizard', () => {
 			await wizard.submit();
 
 			expect(put.mock.calls[1][1].body.data.poll_interval_ms).toBe(200);
+		});
+
+		it('sets createError to the translated timeout message when updating the structure times out', async () => {
+			put.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+
+			const wizard = useModbusDeviceWizard();
+
+			await wizard.loadDevice('d1');
+
+			await expect(wizard.submit()).rejects.toBeInstanceOf(ApiRequestTimeoutError);
+
+			expect(wizard.submitState.value).toBe('error');
+			expect(wizard.createError.value).toBe('application.messages.requestTimedOut');
+		});
+
+		it('sets loadError to the translated timeout message when loading the device for edit times out', async () => {
+			get.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+
+			const wizard = useModbusDeviceWizard();
+
+			await wizard.loadDevice('d1');
+
+			expect(wizard.loadError.value).toBe('application.messages.requestTimedOut');
 		});
 
 		it('keeps the backend reason when the update is refused', async () => {
