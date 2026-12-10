@@ -402,10 +402,13 @@ const onStartWizard = (type: string): void => {
  * back (a form or the wizard closed, the view entered again). Stores already loaded are not fetched again. Only one
  * failure message is shown: a later failure replaces it, a load that succeeds closes it, and so does leaving the list
  * (for the wizard, a phone form or another view). Only the latest load decides the message, and a load that answers
- * while the list is not shown opens none; the list tries again when it comes back.
+ * while the list is not shown opens none; the list tries again when it comes back. The list can also come back beside a
+ * docked form without its own route (the wizard or a phone form going straight to an edit drawer): it then tries
+ * again only when the counts are not loaded yet, so going back to the list route does not load them twice.
  */
 let countsError: IFlashMessageHandle | null = null;
 let countsLoad = 0;
+let countsLoaded = false;
 let unmounted = false;
 
 // The list stays shown next to a docked form, not behind the wizard or a phone form
@@ -426,6 +429,8 @@ const loadCounts = (): void => {
 				return;
 			}
 
+			countsLoaded = true;
+
 			closeCountsError();
 		})
 		.catch((error: unknown): void => {
@@ -434,6 +439,8 @@ const loadCounts = (): void => {
 			if (load !== countsLoad) {
 				return;
 			}
+
+			countsLoaded = false;
 
 			closeCountsError();
 
@@ -462,6 +469,13 @@ watch(isSpacesListRoute, (value: boolean): void => {
 watch(isListShown, (value: boolean): void => {
 	if (!value) {
 		closeCountsError();
+
+		return;
+	}
+
+	// The list route watcher already loads them when the list comes back on its own route
+	if (!isSpacesListRoute.value && !countsLoaded) {
+		loadCounts();
 	}
 });
 

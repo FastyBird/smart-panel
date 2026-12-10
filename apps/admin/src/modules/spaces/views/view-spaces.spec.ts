@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 	routerResolve: vi.fn((route) => route),
 	fetchSpaces: vi.fn(),
 	fetchCounts: vi.fn(),
+	inDrawer: null as unknown as { value: boolean },
 	flashError: vi.fn(),
 	flashClose: vi.fn(),
 	wizardOptions: [] as { value: string; label: string; description: string; disabled: boolean }[],
@@ -69,7 +70,7 @@ vi.mock('../../../common', async () => {
 					(props.options as { name: string }[]).map((option) => option.name)
 				),
 		}),
-		provideEditDrawer: () => ({ inDrawer: vueRef(false) }),
+		provideEditDrawer: () => ({ inDrawer: mocks.inDrawer }),
 		useLogger: () => ({ warn: vi.fn() }),
 		useSizeClass: () => ({ isPhone: vueRef(false) }),
 		useFlashMessage: () => ({
@@ -159,6 +160,7 @@ describe('ViewSpaces', () => {
 		mocks.fetchCounts.mockResolvedValue(undefined);
 		mocks.flashError.mockImplementation(() => ({ close: mocks.flashClose }));
 		mocks.wizardOptions = [];
+		mocks.inDrawer = ref(false);
 		mocks.route = reactive({
 			path: '/spaces',
 			name: 'spaces',
@@ -459,5 +461,59 @@ describe('ViewSpaces', () => {
 		await flushPromises();
 
 		expect(mocks.fetchCounts).toHaveBeenCalledTimes(3);
+	});
+
+	it('tries the counts again when the list comes back beside a drawer form after a load failed while hidden', async () => {
+		mocks.route.name = 'spaces-wizard';
+		mocks.route.path = '/spaces/wizard/spaces-home-control-plugin';
+		mocks.fetchCounts.mockRejectedValueOnce(new Error('offline'));
+
+		mountView();
+		await flushPromises();
+
+		// Failed behind the wizard, so no message
+		expect(mocks.fetchCounts).toHaveBeenCalledTimes(1);
+		expect(mocks.flashError).not.toHaveBeenCalled();
+
+		// The wizard goes straight to an edit form docked beside the list
+		mocks.fetchCounts.mockRejectedValueOnce(new Error('offline'));
+		mocks.route.name = 'spaces-edit';
+		mocks.route.path = '/spaces/s1/edit';
+		mocks.inDrawer.value = true;
+		await flushPromises();
+
+		expect(mocks.fetchCounts).toHaveBeenCalledTimes(2);
+		expect(mocks.flashError).toHaveBeenCalledWith('spacesModule.messages.countsNotLoaded', expect.anything());
+	});
+
+	it('loads the counts once when the list comes back on its own route', async () => {
+		mocks.route.name = 'spaces-wizard';
+		mocks.route.path = '/spaces/wizard/spaces-home-control-plugin';
+		mocks.fetchCounts.mockRejectedValueOnce(new Error('offline'));
+
+		mountView();
+		await flushPromises();
+
+		mocks.route.name = 'spaces';
+		mocks.route.path = '/spaces';
+		await flushPromises();
+
+		expect(mocks.fetchCounts).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not load the counts again beside a drawer form once they are loaded', async () => {
+		mountView();
+		await flushPromises();
+
+		mocks.route.name = 'spaces-wizard';
+		mocks.route.path = '/spaces/wizard/spaces-home-control-plugin';
+		await flushPromises();
+
+		mocks.route.name = 'spaces-edit';
+		mocks.route.path = '/spaces/s1/edit';
+		mocks.inDrawer.value = true;
+		await flushPromises();
+
+		expect(mocks.fetchCounts).toHaveBeenCalledTimes(1);
 	});
 });
