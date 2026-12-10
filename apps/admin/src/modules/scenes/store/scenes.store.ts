@@ -222,7 +222,15 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	const markTriggered = (payload: { id: IScene['id']; at: Date }): IScene | null => {
 		const current = data.value.get(payload.id);
 
+		// Not cached yet (its list or detail read may still be on its way): keep the time, so the response that brings
+		// the scene, sent before the trigger, takes it instead of its older one
 		if (!current) {
+			const seen = triggeredAt.get(payload.id);
+
+			if (seen === undefined || payload.at.getTime() > seen.getTime()) {
+				triggeredAt.set(payload.id, payload.at);
+			}
+
 			return null;
 		}
 
@@ -235,8 +243,10 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 	// Reads a scene back from the server, to learn what it really holds after a write whose outcome is unknown. The
 	// caller settles its own write first, so the read is newer than it, while a write made during the read still wins.
-	// A found scene is stored, a 404 drops it with its actions; resolves false when the read itself failed
+	// A found scene is stored with its actions reconciled as `get` does, a 404 drops it with its actions; resolves false
+	// when the read itself failed. Always a request of its own, never one sent before the caller's write
 	const readBack = async (id: IScene['id']): Promise<boolean> => {
+		const actionsMark = actionsStore.changeMark();
 		const mark = order.mark();
 
 		try {
@@ -249,6 +259,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 				if (order.read(transformed.id, mark)) {
 					store({ id: transformed.id, data: transformed });
+				}
+
+				// Its actions are ordered on their own, but a scene that is gone does not get them back
+				if (data.value.has(transformed.id) && Array.isArray(responseData.data.actions)) {
+					syncSceneActions(transformed.id, responseData.data.actions as ISceneActionRes[], actionsMark);
 				}
 
 				return true;
@@ -973,10 +988,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			}
 
 			// The command reports no time and this browser's clock is no server time (the store keeps the newest one it
-			// saw): read the scene back for the trigger time the server recorded, as its SCENE_TRIGGERED event also brings
-			get({ id: payload.id }).catch((error: unknown) => {
-				logger.error('Failed to refresh a triggered scene:', error);
-			});
+			// saw): read the scene back for the trigger time the server recorded, as its SCENE_TRIGGERED event also brings.
+			// A fresh request: a pending `get` sent before the trigger would bring the older time
+			void readBack(payload.id);
 
 			const actions = actionsStore.findForScene(payload.id);
 

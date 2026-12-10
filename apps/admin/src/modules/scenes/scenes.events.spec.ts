@@ -252,4 +252,31 @@ describe('Scenes socket events', () => {
 		await vi.waitFor(() => expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T08:00:00.000Z')));
 		expect(client.GET).toHaveBeenCalledTimes(2);
 	});
+
+	it('keeps the trigger time of an event that lands before the first list response brings the scene', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		let respond: (value: unknown) => void = () => undefined;
+
+		client.GET.mockReturnValueOnce(
+			new Promise((resolve) => {
+				respond = resolve;
+			})
+		);
+
+		const listing = scenesStore.fetch();
+
+		handleScenesSocketEvent(
+			{ event: EventType.SCENE_TRIGGERED, payload: { id: SCENE_ID, result: { completedAt: '2026-12-09T08:00:00.000Z' } }, metadata: {} },
+			scenesStore,
+			actionsStore
+		);
+
+		// The list was sent before the trigger and carries the older time
+		respond({ data: { data: [sceneRes('2026-12-09T07:00:00.000Z')] } });
+		await listing;
+
+		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T08:00:00.000Z'));
+	});
 });

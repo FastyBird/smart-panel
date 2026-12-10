@@ -1528,4 +1528,78 @@ describe('Scenes store', () => {
 		expect(scenesStore.findById(SCENE_ID)).toBeNull();
 		expect(actionsStore.findForScene(SCENE_ID)).toEqual([]);
 	});
+
+	it('keeps a trigger time recorded before the scene was cached, until the scene is dropped', async () => {
+		const scenesStore = useScenesStore();
+
+		const detail = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(detail.promise);
+		const reading = scenesStore.get({ id: SCENE_ID });
+
+		expect(scenesStore.markTriggered({ id: SCENE_ID, at: new Date('2026-12-09T08:00:00Z') })).toBeNull();
+
+		detail.resolve({ data: { data: { ...sceneRes(SCENE_ID, []), last_triggered_at: '2026-12-09T07:00:00Z' } } });
+		await reading;
+
+		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T08:00:00Z'));
+
+		// A dropped scene forgets it: one recorded while uncached does not outlive the scene
+		scenesStore.markTriggered({ id: GONE_SCENE_ID, at: new Date('2026-12-09T08:00:00Z') });
+		scenesStore.unset({ id: GONE_SCENE_ID });
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: { ...sceneRes(GONE_SCENE_ID, []), last_triggered_at: null } } });
+		await scenesStore.get({ id: GONE_SCENE_ID });
+
+		expect(scenesStore.findById(GONE_SCENE_ID)?.lastTriggeredAt).toBeNull();
+	});
+
+	it('reconciles the scene actions when an update gets no response and the read back finds the scene', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: [sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0), actionRes(DELETED_ACTION_ID, SCENE_ID, 1)])] },
+		});
+		await scenesStore.fetch();
+
+		// The action was deleted while this admin missed its event
+		mockBackendClient.PATCH.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: { ...sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]), name: 'Saved' } },
+			response: { status: 200 },
+		});
+
+		await expect(scenesStore.edit({ id: SCENE_ID, data: { name: 'Saved' } })).rejects.toThrow();
+
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Saved');
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID]);
+	});
+
+	it('reads a triggered scene back with a request of its own, not one sent before the trigger', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const before = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(before.promise);
+		const reading = scenesStore.get({ id: SCENE_ID });
+
+		mockSendCommand.mockResolvedValueOnce(true);
+		mockBackendClient.GET.mockResolvedValueOnce({
+			data: { data: { ...sceneRes(SCENE_ID, []), last_triggered_at: '2026-12-09T08:00:00Z' } },
+			response: { status: 200 },
+		});
+
+		await scenesStore.trigger({ id: SCENE_ID });
+
+		before.resolve({ data: { data: sceneRes(SCENE_ID, []) } });
+		await reading;
+
+		await vi.waitFor(() => expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T08:00:00Z')));
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+	});
 });
+
