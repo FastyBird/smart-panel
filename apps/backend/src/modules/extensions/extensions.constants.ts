@@ -63,3 +63,13 @@ export enum ExtensionSource {
 	BUNDLED = 'bundled',
 	RUNTIME = 'runtime',
 }
+
+export enum EventType {
+	EXTENSION_UPDATED = 'ExtensionsModule.Extension.Updated',
+}
+
+export interface ExtensionUpdatedEventPayload {
+	type: string;
+	kind: ExtensionKind;
+	enabled: boolean;
+}

@@ -1,3 +1,5 @@
+import { reactive } from 'vue';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Icon } from '@iconify/vue';
@@ -11,12 +13,15 @@ import {
 } from '../../../openapi.constants';
 import { DEVICES_HOMEY_PLUGIN_NAME } from '../../../plugins/devices-homey/devices-homey.constants';
 import { suggestProtectInOnboarding } from '../../../plugins/devices-unifi-protect/composables/protect-onboarding';
-import { DEVICES_UNIFI_PROTECT_PLUGIN_NAME } from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
+import {
+	DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
+	DEVICES_UNIFI_PROTECT_TYPE,
+} from '../../../plugins/devices-unifi-protect/devices-unifi-protect.constants';
 import type { IProtectDiscoveredConsole, IProtectDiscovery } from '../../../plugins/devices-unifi-protect/store/protect.types';
 import { ConfigApiException } from '../../config/config.exceptions';
 import { configPluginsStoreKey } from '../../config/store/keys';
 import { devicesStoreKey } from '../../devices/store/keys';
-import { EXTENSION_TOGGLE_RECONCILE_DELAY_MS, ExtensionKind } from '../../extensions/extensions.constants';
+import { EXTENSION_TOGGLE_SETTLE_TIMEOUT_MS, ExtensionKind } from '../../extensions/extensions.constants';
 import type { IExtension } from '../../extensions/store/extensions.store.types';
 import { extensionsStoreKey } from '../../extensions/store/keys';
 import { ONBOARDING_ENABLE_DEADLINE_MS, ONBOARDING_SUGGESTION_DEADLINE_MS } from '../onboarding.constants';
@@ -38,13 +43,14 @@ const { mockGetByName, flashError } = vi.hoisted(() => ({ mockGetByName: vi.fn()
 
 const mockRemove = vi.fn().mockResolvedValue(true);
 
-const mockExtensionsStore = {
+// Reactive, as the real store is: a late commit is simulated by setting `data[type].enabled`, which the follow-up watches
+const mockExtensionsStore = reactive({
 	data: {} as Record<string, IExtension>,
 	semaphore: { updating: [] as string[] },
 	fetch: vi.fn().mockResolvedValue(undefined),
 	update: vi.fn().mockResolvedValue(undefined),
 	get: vi.fn().mockResolvedValue(undefined),
-};
+});
 
 const mockDevicesStore = {
 	findAll: vi.fn(() => [] as { id: string; type: string }[]),
@@ -100,6 +106,13 @@ vi.mock('../../../modules/devices/composables/useDevicesPlugins', () => ({
 				return {
 					type: OTHER_PLUGIN_TYPE,
 					elements: [{ type: OTHER_DEVICE_TYPE, modules: ['devices-module'] }],
+				};
+			}
+
+			if (type === DEVICES_UNIFI_PROTECT_PLUGIN_NAME) {
+				return {
+					type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
+					elements: [{ type: DEVICES_UNIFI_PROTECT_TYPE, modules: ['devices-module'] }],
 				};
 			}
 
@@ -971,7 +984,7 @@ describe('StepIntegrations.vue', () => {
 					expect(mockExtensionsStore.get).toHaveBeenCalledWith({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME });
 				});
 
-				it('drops the suggestion and starts discovery when the re-read shows the plugin enabled', async () => {
+				it('drops the suggestion and starts discovery when the read after the deadline shows the plugin enabled', async () => {
 					mockExtensionsStore.get.mockImplementation(async ({ type }: { type: string }) => {
 						mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
 					});
@@ -986,18 +999,12 @@ describe('StepIntegrations.vue', () => {
 					expect(mockConfigPluginsStore.get.mock.calls.length).toBeGreaterThan(configReads);
 				});
 
-				it('keeps the row ticked, and no longer loading, when neither re-read shows it enabled', async () => {
+				it('releases the row after one read that still shows the plugin disabled', async () => {
 					const { wrapper, first } = await runToDeadline();
 					await first;
 					await flushPromises();
 
-					// The enable may still commit: the row waits for the delayed second read
-					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(true);
-
-					await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_RECONCILE_DELAY_MS);
-					await flushPromises();
-
-					expect(mockExtensionsStore.get).toHaveBeenCalledTimes(2);
+					expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
 					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue')).toBe(true);
 					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
 
@@ -1008,28 +1015,106 @@ describe('StepIntegrations.vue', () => {
 					expect(mockExtensionsStore.update).toHaveBeenCalledTimes(2);
 				});
 
-				it('keeps the row loading until the re-reads settle', async () => {
-					const reread = deferred();
-					mockExtensionsStore.get.mockReturnValue(reread.promise);
+				it.each([true, false])(
+					'starts nothing for a toggle that a newer one replaced during the first read (read shows enabled: %s)',
+					async (shown) => {
+						const read = deferred();
+						mockExtensionsStore.get.mockImplementation(() => read.promise);
 
-					const { wrapper, first } = await runToDeadline();
+						const { wrapper, first, configReads } = await runToDeadline();
+						await flushPromises();
+						expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
+
+						// Another view's toggle starts and ends while the read is pending
+						mockExtensionsStore.semaphore.updating.push(DEVICES_UNIFI_PROTECT_PLUGIN_NAME);
+						mockExtensionsStore.semaphore.updating = [];
+						mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = shown;
+
+						read.resolve(undefined);
+						await first;
+						await flushPromises();
+
+						// A state that comes up afterwards is not this toggle's commit either
+						mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = true;
+						await flushPromises();
+
+						expect(mockConfigPluginsStore.get.mock.calls.length).toBe(configReads);
+						expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
+					}
+				);
+
+				it('starts nothing for a toggle whose event came first and that a newer one replaced during the read', async () => {
+					const read = deferred();
+					mockExtensionsStore.get.mockImplementation(() => read.promise);
+
+					// The event of the enable arrives while its request still runs
+					const { first, configReads } = await runToDeadline(() => {
+						mockExtensionsStore.update.mockImplementation(
+							({ type }: { type: string }, options?: { signal?: AbortSignal }) =>
+								new Promise((_resolve, reject) => {
+									mockExtensionsStore.data[type]!.enabled = true;
+									options?.signal?.addEventListener('abort', () => reject(options.signal?.reason));
+								})
+						);
+					});
+					await flushPromises();
+					expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
+
+					mockExtensionsStore.semaphore.updating.push(DEVICES_UNIFI_PROTECT_PLUGIN_NAME);
+					mockExtensionsStore.semaphore.updating = [];
+
+					read.resolve(undefined);
 					await first;
 					await flushPromises();
 
-					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(true);
+					expect(mockConfigPluginsStore.get.mock.calls.length).toBe(configReads);
+				});
 
-					expect(await commitOf(wrapper)).toBe(false);
-					expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
-
-					reread.resolve(undefined);
+				it('drops the suggestion and starts discovery when the enable commits later', async () => {
+					const { wrapper, first, configReads } = await runToDeadline();
+					await first;
 					await flushPromises();
 
-					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(true);
+					expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(true);
+					expect(mockConfigPluginsStore.get.mock.calls.length).toBe(configReads);
 
-					await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_RECONCILE_DELAY_MS);
+					mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = true;
 					await flushPromises();
 
-					expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
+					expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
+					expect(mockConfigPluginsStore.get.mock.calls.length).toBeGreaterThan(configReads);
+				});
+
+				it('keeps the suggestion and starts nothing when the late enable is reversed before its follow-up runs', async () => {
+					const { wrapper, first, configReads } = await runToDeadline();
+					await first;
+					await flushPromises();
+
+					// Both events arrive in one task: the wait has seen the enable, its follow-up has not run yet
+					mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = true;
+					mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = false;
+					await flushPromises();
+
+					expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(true);
+					expect(mockConfigPluginsStore.get.mock.calls.length).toBe(configReads);
+				});
+
+				it('keeps the suggestion and starts nothing when a newer toggle starts before the follow-up of the late enable', async () => {
+					const { wrapper, first, configReads } = await runToDeadline();
+					await first;
+					await flushPromises();
+
+					mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = true;
+					mockExtensionsStore.semaphore.updating.push(DEVICES_UNIFI_PROTECT_PLUGIN_NAME);
+					await flushPromises();
+
+					// An enabled row hides its suggestion, so the newer toggle has to finish before it can be seen
+					mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = false;
+					mockExtensionsStore.semaphore.updating = [];
+					await flushPromises();
+
+					expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(true);
+					expect(mockConfigPluginsStore.get.mock.calls.length).toBe(configReads);
 				});
 			});
 
@@ -1065,7 +1150,7 @@ describe('StepIntegrations.vue', () => {
 
 			it('aborts a manual toggle when the step is unmounted', async () => {
 				updateHonouringSignal();
-				// The re-read shows the change applied, so no delayed second read outlives the test
+				// The read shows the change applied, so no late follow-up outlives the test
 				mockExtensionsStore.get.mockImplementation(async ({ type }: { type: string }) => {
 					mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type], enabled: true };
 				});
@@ -1135,8 +1220,16 @@ describe('StepIntegrations.vue', () => {
 				expect(flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
 			});
 
-			it('removes the plugin devices when a disable commits after the first re-read', async () => {
-				readsReporting(true, false);
+			it('removes the plugin devices when a disable commits after the read', async () => {
+				readsReporting(true);
+				mockDevicesStore.fetch.mockImplementation(async (payload?: { hidden?: unknown }) =>
+					payload?.hidden === DevicesModuleDevicesHiddenFilter.all
+						? [
+								{ id: 'protect-device-1', type: DEVICES_UNIFI_PROTECT_TYPE },
+								{ id: 'protect-device-2', type: DEVICES_UNIFI_PROTECT_TYPE },
+							]
+						: []
+				);
 
 				const wrapper = await mountWith(true);
 				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
@@ -1144,20 +1237,50 @@ describe('StepIntegrations.vue', () => {
 				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', false);
 				await flushPromises();
 
-				// The first read still saw the plugin enabled: the row waits for the second one
+				// The read still saw the plugin enabled: the row is released and the follow-up waits for the commit
+				expect(mockRemove).not.toHaveBeenCalled();
 				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
 				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
-				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(true);
+				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
 
-				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_RECONCILE_DELAY_MS);
+				mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = false;
 				await flushPromises();
 
-				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(2);
+				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
 				expect(mockDevicesStore.fetch).toHaveBeenCalledWith({ hidden: DevicesModuleDevicesHiddenFilter.all });
-				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
+				expect(mockRemove).toHaveBeenCalledTimes(2);
+				expect(mockRemove).toHaveBeenCalledWith({ id: 'protect-device-1' });
+				expect(mockRemove).toHaveBeenCalledWith({ id: 'protect-device-2' });
 			});
 
-			it('removes nothing when neither re-read shows the disable applied', async () => {
+			it('removes nothing when the plugin is switched on again before a late disable commits', async () => {
+				readsReporting(true);
+
+				const wrapper = await mountWith(true);
+				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
+
+				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', false);
+				await flushPromises();
+
+				// The newer enable is in flight, as the real store marks it
+				mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
+					mockExtensionsStore.semaphore.updating.push(type);
+
+					await new Promise(() => {});
+				});
+
+				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', true);
+				await flushPromises();
+
+				mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = false;
+				await flushPromises();
+
+				expect(mockExtensionsStore.update).toHaveBeenCalledTimes(2);
+				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
+				expect(mockRemove).not.toHaveBeenCalled();
+			});
+
+			it('removes nothing when no event arrives and the final read still shows the plugin enabled', async () => {
 				readsReporting(true, true);
 
 				const wrapper = await mountWith(true);
@@ -1166,13 +1289,127 @@ describe('StepIntegrations.vue', () => {
 				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', false);
 				await flushPromises();
 
-				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_RECONCILE_DELAY_MS);
+				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_SETTLE_TIMEOUT_MS);
 				await flushPromises();
 
 				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(2);
 				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
-				expect(mockDevicesStore.remove).not.toHaveBeenCalled();
+				expect(mockRemove).not.toHaveBeenCalled();
 				expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
+			});
+
+			it('removes the plugin devices when no event arrives but the final read shows the disable applied', async () => {
+				readsReporting(true, false);
+
+				const wrapper = await mountWith(true);
+
+				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', false);
+				await flushPromises();
+
+				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_SETTLE_TIMEOUT_MS);
+				await flushPromises();
+
+				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(2);
+				expect(mockDevicesStore.fetch).toHaveBeenCalledWith({ hidden: DevicesModuleDevicesHiddenFilter.all });
+			});
+
+			it('cleans nothing up when a late disable is reversed before its follow-up runs', async () => {
+				readsReporting(true);
+
+				const wrapper = await mountWith(true);
+				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
+
+				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', false);
+				await flushPromises();
+
+				mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = false;
+				mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = true;
+				await flushPromises();
+
+				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
+				expect(mockRemove).not.toHaveBeenCalled();
+			});
+
+			it('cleans nothing up when an answered disable is reversed before its follow-up runs', async () => {
+				const wrapper = await mountWith(true);
+				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
+
+				// The request answers, and an event shows the plugin enabled again before the follow-up runs
+				mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
+					mockExtensionsStore.data[type]!.enabled = false;
+					mockExtensionsStore.data[type]!.enabled = true;
+				});
+
+				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', false);
+				await flushPromises();
+
+				expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
+				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
+				expect(mockRemove).not.toHaveBeenCalled();
+			});
+
+			// The configuration read that follows an enable is held back, so the state can change while it runs
+			describe.each([
+				['a late enable', true],
+				['an answered enable', false],
+			])('while the configuration read of %s runs', (_name, late) => {
+				const enableReadingConfig = async () => {
+					const config = deferred();
+					mockConfigPluginsStore.get.mockReturnValue(config.promise);
+
+					if (!late) {
+						mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
+							mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type]!, enabled: true };
+						});
+					}
+
+					const wrapper = await mountWith(false);
+
+					wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', true);
+					await flushPromises();
+
+					if (late) {
+						mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = true;
+						await flushPromises();
+					}
+
+					expect(mockConfigPluginsStore.get).toHaveBeenCalledTimes(1);
+
+					const finishRead = async () => {
+						config.resolve({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, host: '192.168.1.10', apiKeyConfigured: true });
+						await flushPromises();
+						await vi.advanceTimersByTimeAsync(5_000);
+					};
+
+					return { wrapper, finishRead };
+				};
+
+				it('starts discovery when nothing changed meanwhile', async () => {
+					const { wrapper, finishRead } = await enableReadingConfig();
+
+					await finishRead();
+
+					expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(1);
+					expect(wrapper.text()).toContain('onboardingModule.integrations.searching');
+				});
+
+				it('starts no discovery when the plugin is disabled meanwhile', async () => {
+					const { finishRead } = await enableReadingConfig();
+
+					mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = false;
+					await finishRead();
+
+					expect(mockDevicesStore.fetch).not.toHaveBeenCalled();
+				});
+
+				it('starts no discovery when a newer toggle starts meanwhile', async () => {
+					const { finishRead } = await enableReadingConfig();
+
+					mockExtensionsStore.semaphore.updating.push(DEVICES_UNIFI_PROTECT_PLUGIN_NAME);
+					await finishRead();
+
+					expect(mockDevicesStore.fetch).not.toHaveBeenCalled();
+				});
 			});
 		});
 
@@ -1283,23 +1520,56 @@ describe('StepIntegrations.vue', () => {
 				expect(mockRemove).toHaveBeenCalledWith({ id: 'other-device-1' });
 			});
 
-			it('removes the plugin devices when a disable aborted by the unmount commits before the delayed re-read', async () => {
-				await disableThenUnmount(true, false);
+			it('removes the plugin devices when a disable commits after the step is unmounted', async () => {
+				await disableThenUnmount(true);
 
 				expect(mockRemove).not.toHaveBeenCalled();
 
-				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_RECONCILE_DELAY_MS);
+				mockExtensionsStore.data[OTHER_PLUGIN_TYPE]!.enabled = false;
 				await flushPromises();
 
-				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(2);
+				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
 				expect(mockRemove).toHaveBeenCalledWith({ id: 'other-device-1' });
+				expect(mockRemove).toHaveBeenCalledWith({ id: 'other-device-2' });
 			});
 
-			it('removes nothing when the re-reads after the unmount still show the plugin enabled', async () => {
+			it('does not start discovery when an enable commits after the step is unmounted', async () => {
+				mockExtensionsStore.update.mockImplementation(
+					(_payload: unknown, options?: { signal?: AbortSignal }) =>
+						new Promise((_resolve, reject) => {
+							options?.signal?.addEventListener('abort', () => reject(options.signal?.reason));
+						})
+				);
+				mockExtensionsStore.data = {
+					[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]: buildExtension({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, name: 'UniFi Protect', enabled: false }),
+				};
+
+				const wrapper = mount(StepIntegrations, { global: { stubs: { IntegrationConfigDialog: true } } });
+				await flushPromises();
+
+				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', true);
+				await flushPromises();
+
+				wrapper.unmount();
+				await flushPromises();
+
+				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
+
+				const configReads = mockConfigPluginsStore.get.mock.calls.length;
+				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
+
+				mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = true;
+				await flushPromises();
+
+				expect(mockConfigPluginsStore.get).toHaveBeenCalledTimes(configReads);
+				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
+			});
+
+			it('removes nothing when no event arrives after the unmount and the final read still shows the plugin enabled', async () => {
 				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
 
 				await disableThenUnmount(true, true);
-				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_RECONCILE_DELAY_MS);
+				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_SETTLE_TIMEOUT_MS);
 				await flushPromises();
 
 				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(2);
@@ -1307,11 +1577,11 @@ describe('StepIntegrations.vue', () => {
 				expect(mockRemove).not.toHaveBeenCalled();
 			});
 
-			it('removes nothing when the re-reads after the unmount cannot tell', async () => {
+			it('removes nothing when no event arrives after the unmount and the reads cannot tell', async () => {
 				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
 
 				await disableThenUnmount();
-				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_RECONCILE_DELAY_MS);
+				await vi.advanceTimersByTimeAsync(EXTENSION_TOGGLE_SETTLE_TIMEOUT_MS);
 				await flushPromises();
 
 				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(2);
