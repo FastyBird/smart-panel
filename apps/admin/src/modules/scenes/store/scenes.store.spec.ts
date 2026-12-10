@@ -1513,6 +1513,131 @@ describe('Scenes store', () => {
 		});
 	});
 
+	describe('an action write overtaken by a newer event or scene snapshot', () => {
+		const SERVER_ACTION_ID = 'e2a5b324-d6e7-4cf9-a30a-847562b5c2d9';
+
+		const loadScene = async (actions: ReturnType<typeof actionRes>[]): Promise<void> => {
+			mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, actions)] } });
+			await useScenesStore().fetch();
+		};
+
+		it('keeps a temporary action an event wrote while its create was on its way, though the server gave another ID', async () => {
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([]);
+
+			const post = deferred();
+
+			mockBackendClient.POST.mockReturnValueOnce(post.promise);
+			const creating = actionsStore.add({
+				id: NEW_ACTION_ID,
+				sceneId: SCENE_ID,
+				draft: false,
+				data: { type: 'local', configuration: {}, order: 0 },
+			});
+
+			actionsStore.onEvent({ id: NEW_ACTION_ID, type: 'local', data: { ...actionRes(NEW_ACTION_ID, SCENE_ID, 0), enabled: false } });
+
+			post.resolve({ data: { data: actionRes(SERVER_ACTION_ID, SCENE_ID, 1) }, error: undefined, response: { status: 201 } });
+			await creating;
+
+			expect(actionsStore.findById(NEW_ACTION_ID)?.enabled).toBe(false);
+			expect(actionsStore.findById(SERVER_ACTION_ID)).not.toBeNull();
+		});
+
+		it('keeps a draft an event wrote while its save was on its way, though the server gave another ID', async () => {
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([]);
+
+			await actionsStore.add({ id: NEW_ACTION_ID, sceneId: SCENE_ID, draft: true, data: { type: 'local', configuration: {}, order: 0 } });
+
+			const post = deferred();
+
+			mockBackendClient.POST.mockReturnValueOnce(post.promise);
+			const saving = actionsStore.save({ id: NEW_ACTION_ID, sceneId: SCENE_ID });
+
+			actionsStore.onEvent({ id: NEW_ACTION_ID, type: 'local', data: { ...actionRes(NEW_ACTION_ID, SCENE_ID, 0), enabled: false } });
+
+			post.resolve({ data: { data: actionRes(SERVER_ACTION_ID, SCENE_ID, 1) }, error: undefined, response: { status: 201 } });
+			await saving;
+
+			expect(actionsStore.findById(NEW_ACTION_ID)?.enabled).toBe(false);
+			expect(actionsStore.findById(SERVER_ACTION_ID)).not.toBeNull();
+		});
+
+		it('does not drop an action on an older 404 once a newer scene snapshot lists it as unreadable', async () => {
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]);
+
+			const recovery = deferred();
+
+			mockBackendClient.DELETE.mockResolvedValueOnce({ error: { message: 'Failed' }, response: { status: 500 } });
+			mockBackendClient.GET.mockReturnValueOnce(recovery.promise);
+
+			const removing = actionsStore.remove({ id: KEPT_ACTION_ID, sceneId: SCENE_ID });
+
+			await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+			// A snapshot sent after the recovery read still has the action, though it could not read it
+			actionsStore.reconcileScene(SCENE_ID, [], actionsStore.changeMark(), [KEPT_ACTION_ID]);
+
+			recovery.resolve({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+
+			await expect(removing).rejects.toThrow();
+
+			expect(actionsStore.findById(KEPT_ACTION_ID)).not.toBeNull();
+		});
+
+		it('rolls a failed edit back when a newer scene snapshot overtakes its recovery read', async () => {
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]);
+
+			const recovery = deferred();
+
+			mockBackendClient.PATCH.mockResolvedValueOnce({ data: undefined, error: { message: 'Failed' }, response: { status: 500 } });
+			mockBackendClient.GET.mockReturnValueOnce(recovery.promise);
+
+			const editing = actionsStore.edit({ id: KEPT_ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', enabled: false } });
+
+			await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+			// A snapshot sent after the recovery read lists the action as unreadable: it keeps the cached edit
+			actionsStore.reconcileScene(SCENE_ID, [], actionsStore.changeMark(), [KEPT_ACTION_ID]);
+
+			recovery.resolve({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 0) }, response: { status: 200 } });
+
+			await expect(editing).rejects.toThrow();
+
+			expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(true);
+		});
+
+		it('keeps an event written during the recovery read of a failed edit', async () => {
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]);
+
+			const recovery = deferred();
+
+			mockBackendClient.PATCH.mockResolvedValueOnce({ data: undefined, error: { message: 'Failed' }, response: { status: 500 } });
+			mockBackendClient.GET.mockReturnValueOnce(recovery.promise);
+
+			const editing = actionsStore.edit({ id: KEPT_ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', enabled: false } });
+
+			await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+			actionsStore.onEvent({ id: KEPT_ACTION_ID, type: 'local', data: { ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), order: 5 } });
+
+			recovery.resolve({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 0) }, response: { status: 200 } });
+
+			await expect(editing).rejects.toThrow();
+
+			expect(actionsStore.findById(KEPT_ACTION_ID)?.order).toBe(5);
+		});
+	});
+
 	it('keeps the trigger time over a list, detail or edit response sent before the trigger', async () => {
 		const scenesStore = useScenesStore();
 

@@ -117,6 +117,25 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 		const writeResult = (sceneId: IScene['id'], id: ISceneAction['id'], mark: number, removal = false): boolean =>
 			!sceneDroppedSince(sceneId, mark) && order.result(id, mark, removal);
 
+		// Asks to apply a read of one action, sent at `mark`, to the cache - its record or, with `removal`, a 404 that
+		// drops it. Refused when anything newer touched the action (a write, an applied read) or any of `sceneIds`:
+		// a newer snapshot of the scene's whole action list may hold the action as unreadable, which keeps it without
+		// touching its own mark. A response that keeps the action is refused too once one of those scenes was dropped
+		// after `since` (the mark of the write request a recovery read follows)
+		const readResult = (
+			sceneIds: IScene['id'][],
+			id: ISceneAction['id'],
+			mark: number,
+			options: { since?: number; removal?: boolean } = {}
+		): boolean => {
+			const since = Math.min(mark, options.since ?? mark);
+
+			const sceneAllows = (sceneId: IScene['id']): boolean =>
+				!order.newer(sceneKey(sceneId), mark) && (options.removal === true || !sceneDroppedSince(sceneId, since));
+
+			return sceneIds.every(sceneAllows) && order.read(id, mark, options.removal);
+		};
+
 		const changeMark = (): number => order.mark();
 
 		const changedSince = (id: ISceneAction['id'], mark: number): boolean => order.newer(id, mark);
@@ -262,11 +281,12 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 		// One GET of an action, never shared with another. It is applied only when nothing newer touched the action
 		// since it was sent, neither a write nor a snapshot of its scene, and it never blocks a newer snapshot. With
 		// `dropMissing`, a 404 drops the action under the same rule. A read recovering after a write request passes that
-		// request's mark as `since`: its response is refused too when the scene was dropped after the request was sent
+		// request's mark as `since`: its response is refused too when the scene was dropped after the request was sent.
+		// Resolves with the action read and whether its response was applied to the cache
 		const read = async (
 			payload: IScenesActionsGetActionPayload,
 			options: { dropMissing?: boolean; since?: number } = {}
-		): Promise<ISceneAction> => {
+		): Promise<{ action: ISceneAction; applied: boolean }> => {
 			semaphore.value.fetching.item.push(payload.id);
 
 			const mark = order.mark();
@@ -285,21 +305,16 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformSceneActionResponse(responseData.data);
 
-					const from = Math.min(mark, options.since ?? mark);
+					const applied = readResult([payload.sceneId, transformed.scene], transformed.id, mark, { since: options.since });
 
-					if (
-						!order.newer(sceneKey(transformed.scene), mark) &&
-						!sceneDroppedSince(payload.sceneId, from) &&
-						!sceneDroppedSince(transformed.scene, from) &&
-						order.read(transformed.id, mark)
-					) {
+					if (applied) {
 						data.value[transformed.id] = transformed;
 					}
 
-					return transformed;
+					return { action: transformed, applied };
 				}
 
-				if (options.dropMissing && response.status === 404 && order.read(payload.id, mark, true)) {
+				if (options.dropMissing && response.status === 404 && readResult([payload.sceneId], payload.id, mark, { removal: true })) {
 					delete data.value[payload.id];
 				}
 
@@ -331,7 +346,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					throw new ScenesApiException('Already fetching scene action.');
 				}
 
-				return read(payload);
+				return (await read(payload)).action;
 			})();
 
 			pendingGetPromises[payload.id] = getPromise;
@@ -473,10 +488,10 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					if (typeof responseData !== 'undefined') {
 						const transformed = transformSceneActionResponse(responseData.data);
 
-						// Remove the temporary client-side entry if the server returned a different ID
-						if (transformed.id !== id) {
+						// Remove the temporary client-side entry if the server returned a different ID, unless an event
+						// wrote it after the request was sent: that version is newer than this response
+						if (transformed.id !== id && writeResult(payload.sceneId, id, mark, true)) {
 							delete data.value[id];
-							order.remove(id);
 						}
 
 						// An event written after the request was sent is newer than this response, and a scene dropped
@@ -609,14 +624,19 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				order.settle(payload.id);
 				settled = true;
 
+				let applied = false;
+
 				try {
-					await read({ id: payload.id, sceneId: payload.sceneId }, { dropMissing: true, since: mark });
+					applied = (await read({ id: payload.id, sceneId: payload.sceneId }, { dropMissing: true, since: mark })).applied;
 				} catch {
-					// The read failed too: put back the version from before the change, unless the read dropped the
-					// action, an event wrote a newer version or its scene was dropped meanwhile
-					if (previous && writeResult(payload.sceneId, payload.id, mark)) {
-						data.value[payload.id] = previous;
-					}
+					// Handled below
+				}
+
+				// The read failed too, or its response was refused (a newer snapshot of the scene, which may hold the
+				// action as unreadable): put back the version from before the change, unless the read dropped the
+				// action, an event or a newer snapshot wrote a newer version or its scene was dropped meanwhile
+				if (!applied && previous && writeResult(payload.sceneId, payload.id, mark)) {
+					data.value[payload.id] = previous;
 				}
 
 				throw failure;
@@ -672,9 +692,10 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformSceneActionResponse(responseData.data);
 
-					// Remove the draft entry if server returned a different ID
-					if (transformed.id !== payload.id) {
-						unset({ sceneId: parsedSaveItem.data.scene, id: payload.id });
+					// Remove the draft entry if server returned a different ID, unless an event wrote it after the
+					// request was sent: that version is newer than this response
+					if (transformed.id !== payload.id && writeResult(parsedSaveItem.data.scene, payload.id, mark, true)) {
+						delete data.value[payload.id];
 					}
 
 					// An event written after the request was sent is newer than this response, and a scene dropped
