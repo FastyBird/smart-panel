@@ -22,14 +22,25 @@ const mockBackendClient = {
 	DELETE: vi.fn(),
 };
 
+const mockDataSourcesStore = {
+	firstLoad: [],
+	set: vi.fn(),
+	unset: vi.fn(),
+};
+
+const mockTilesStore = {
+	firstLoad: [],
+	set: vi.fn(),
+	unset: vi.fn(),
+	findForParent: vi.fn((): { id: string }[] => []),
+};
+
 const mockGetStore = vi.fn((key: symbol) => {
 	switch (key.description) {
 		case 'FB-Module-Dashboard-DataSourcesStore':
-			return {
-				firstLoad: [],
-				set: vi.fn(),
-				unset: vi.fn(),
-			};
+			return mockDataSourcesStore;
+		case 'FB-Module-Dashboard-TilesStore':
+			return mockTilesStore;
 		case 'FB-Module-Dashboard-PagesStore':
 			return {
 				firstLoad: [],
@@ -740,6 +751,157 @@ describe('Pages Store', () => {
 			earlierRead.resolve({ data: { data: pageRes(1, 'Page title') } });
 
 			await reading;
+		});
+	});
+
+	describe('a page found gone drops its tiles and data sources', () => {
+		it('purges the relations of a page a list no longer has', async () => {
+			const tileId = uuid();
+
+			store.set({
+				id: pageId,
+				data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+			});
+
+			mockTilesStore.findForParent.mockReturnValue([{ id: tileId }]);
+			(mockBackendClient.GET as Mock).mockResolvedValue({ data: { data: [] } });
+
+			await store.fetch();
+
+			expect(store.findById(pageId)).toBeNull();
+			expect(mockDataSourcesStore.unset).toHaveBeenCalledWith({ parent: { type: 'page', id: pageId } });
+			expect(mockDataSourcesStore.unset).toHaveBeenCalledWith({ parent: { type: 'tile', id: tileId } });
+			expect(mockTilesStore.unset).toHaveBeenCalledWith({ parent: { type: 'page', id: pageId } });
+		});
+	});
+
+	describe('a create whose request never got an answer', () => {
+		const createdRes = () => ({
+			id: pageId,
+			type: 'some-page',
+			title: 'New page',
+			order: 1,
+			show_top_bar: true,
+			displays: [],
+			created_at: new Date().toISOString(),
+		});
+
+		const create = () => store.add({ id: pageId, draft: false, data: { type: 'some-page', title: 'New page', order: 1 } as never });
+
+		it('keeps the page when a fresh read finds the backend created it', async () => {
+			(mockBackendClient.POST as Mock).mockRejectedValue(new Error('offline'));
+			(mockBackendClient.GET as Mock).mockResolvedValue({ data: { data: createdRes() } });
+
+			const created = await create();
+
+			expect(created.id).toBe(pageId);
+			expect(store.findById(pageId)).not.toBeNull();
+		});
+
+		it('drops the page when a fresh read answers 404', async () => {
+			(mockBackendClient.POST as Mock).mockRejectedValue(new Error('offline'));
+			(mockBackendClient.GET as Mock).mockResolvedValue({ data: undefined, error: { message: 'missing' }, response: { status: 404 } });
+
+			await expect(create()).rejects.toThrow(DashboardApiException);
+
+			expect(store.findById(pageId)).toBeNull();
+		});
+
+		it('drops the page when the fresh read fails too', async () => {
+			(mockBackendClient.POST as Mock).mockRejectedValue(new Error('offline'));
+			(mockBackendClient.GET as Mock).mockRejectedValue(new Error('still offline'));
+
+			await expect(create()).rejects.toThrow(DashboardApiException);
+
+			expect(store.findById(pageId)).toBeNull();
+		});
+
+		it('keeps the page an event wrote while the fresh read was failing', async () => {
+			(mockBackendClient.POST as Mock).mockRejectedValue(new Error('offline'));
+			(mockBackendClient.GET as Mock).mockImplementation(async () => {
+				store.onEvent({ id: pageId, type: 'some-page', data: { ...createdRes(), title: 'From event' } });
+
+				throw new Error('still offline');
+			});
+
+			await expect(create()).rejects.toThrow(DashboardApiException);
+
+			expect(store.findById(pageId)?.title).toBe('From event');
+		});
+	});
+
+	describe('a throttled request carries its Retry-After', () => {
+		const throttled = {
+			data: undefined,
+			error: { message: 'Too many requests' },
+			response: { status: 429, headers: new Headers({ 'Retry-After': '42' }) },
+		};
+
+		const expectThrottled = (error: unknown): void => {
+			expect(error).toBeInstanceOf(DashboardApiException);
+			expect((error as DashboardApiException).code).toBe(429);
+			expect((error as DashboardApiException).retryAfterSeconds).toBe(42);
+		};
+
+		const seed = (): void => {
+			store.set({
+				id: pageId,
+				data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+			});
+		};
+
+		it('on a list read', async () => {
+			(mockBackendClient.GET as Mock).mockResolvedValue(throttled);
+
+			expectThrottled(await store.fetch().catch((caught: unknown) => caught));
+		});
+
+		it('on a page read', async () => {
+			(mockBackendClient.GET as Mock).mockResolvedValue(throttled);
+
+			expectThrottled(await store.get({ id: pageId }).catch((caught: unknown) => caught));
+		});
+
+		it('on a create', async () => {
+			(mockBackendClient.POST as Mock).mockResolvedValue(throttled);
+
+			expectThrottled(
+				await store.add({ id: pageId, draft: false, data: { type: 'some-page', title: 'New page', order: 1 } as never }).catch((caught: unknown) => caught)
+			);
+		});
+
+		it('on an edit', async () => {
+			seed();
+
+			(mockBackendClient.PATCH as Mock).mockResolvedValue(throttled);
+			(mockBackendClient.GET as Mock).mockResolvedValue(throttled);
+
+			expectThrottled(await store.edit({ id: pageId, data: { type: 'some-page', title: 'New title' } }).catch((caught: unknown) => caught));
+		});
+
+		it('on a save', async () => {
+			seed();
+
+			(mockBackendClient.POST as Mock).mockResolvedValue(throttled);
+
+			expectThrottled(await store.save({ id: pageId }).catch((caught: unknown) => caught));
+		});
+
+		it('on a removal', async () => {
+			seed();
+
+			(mockBackendClient.DELETE as Mock).mockResolvedValue(throttled);
+			(mockBackendClient.GET as Mock).mockResolvedValue(throttled);
+
+			expectThrottled(await store.remove({ id: pageId }).catch((caught: unknown) => caught));
+		});
+
+		it('on a bulk removal', async () => {
+			seed();
+
+			(mockBackendClient.POST as Mock).mockResolvedValue(throttled);
+
+			expectThrottled(await store.bulkRemove({ ids: [pageId] }).catch((caught: unknown) => caught));
 		});
 	});
 });
