@@ -21,6 +21,31 @@ import 'package:mocktail/mocktail.dart';
 
 class _EnergyService extends Mock implements EnergyService {}
 
+/// A moment on a panel set to [timeZoneOffset], whatever zone the test
+/// runner is in.
+class _ZonedTime extends Fake implements DateTime {
+  _ZonedTime(this._utc, this.timeZoneOffset);
+
+  final DateTime _utc;
+
+  @override
+  final Duration timeZoneOffset;
+
+  DateTime get _local => _utc.add(timeZoneOffset);
+
+  @override
+  DateTime toUtc() => _utc;
+
+  @override
+  DateTime toLocal() => this;
+
+  @override
+  int get hour => _local.hour;
+
+  @override
+  int get minute => _local.minute;
+}
+
 /// Holds a range chip whose owner keeps the range in its own state, the way
 /// the room page does, and can drop the owner while the dialog is open.
 class _ChipHost extends StatefulWidget {
@@ -320,7 +345,7 @@ void main() {
       expect(find.text('Used'), findsNothing);
       // Nothing measured the use: a dash, not 0 kWh.
       expect(find.text('Used today'), findsOneWidget);
-      expect(find.textContaining('–'), findsOneWidget);
+      expect(find.text('– kWh'), findsOneWidget);
       expect(find.textContaining('0.00'), findsNothing);
     });
 
@@ -478,6 +503,7 @@ void main() {
       expect(find.text('No data for today'), findsNothing);
       expect(find.text('No energy data yet'), findsNothing);
       expect(find.text('Used today'), findsOneWidget);
+      expect(find.text('0.00 kWh'), findsOneWidget);
       expect(find.text('vs yesterday'), findsOneWidget);
     });
 
@@ -518,6 +544,7 @@ void main() {
       );
 
       expect(find.text('Used today'), findsOneWidget);
+      expect(find.text('0.00 kWh'), findsOneWidget);
       expect(find.textContaining('–'), findsNothing);
       expect(find.text('2.00 kWh exported'), findsNWidgets(2));
       expect(find.text('vs yesterday'), findsOneWidget);
@@ -740,9 +767,16 @@ void main() {
 
     test('without an offset the panel\'s own zone applies', () {
       final l = lookupAppLocalizations(const Locale('en'));
-      final sixLocal = DateTime(2026, 12, 9, 6).toUtc();
+      // The zone is the time's own, so a runner set to UTC checks it too.
+      String? label(int hour, Duration zone) => EnergyBarChart.axisLabel(
+        l,
+        EnergyRange.today,
+        _ZonedTime(DateTime.utc(2026, 12, 9, hour), zone),
+      );
 
-      expect(EnergyBarChart.axisLabel(l, EnergyRange.today, sixLocal), '6');
+      expect(label(5, const Duration(hours: 1)), '6');
+      expect(label(5, const Duration(hours: -5)), '0');
+      expect(label(6, const Duration(hours: 1)), isNull);
     });
 
     test('day buckets are named by their own day in any panel zone', () {
