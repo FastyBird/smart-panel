@@ -121,6 +121,13 @@ export class BuddyIdempotencyKeyReusedException extends UnprocessableEntityExcep
 
 export class BuddyMessageRequestFailedException extends HttpException {
 	constructor(status: number) {
-		super('The original request with this idempotency key failed. Send the message again with a new key.', status);
+		// An object, not a string: the HTTP exception filter sends it unchanged as the JSON body
+		super(
+			{
+				statusCode: status,
+				message: 'The original request with this idempotency key failed. Send the message again with a new key.',
+			},
+			status,
+		);
 	}
 }
