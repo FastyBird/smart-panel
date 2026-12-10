@@ -40,7 +40,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElButton, ElCheckbox, ElInput } from 'element-plus';
 
-import { useBackend } from '../../../common';
+import { getRequestTimeoutMessage, useBackend } from '../../../common';
 import { useVirtualWizardError } from '../composables/use-virtual-wizard-error';
 import type { ThermostatClaim } from '../services/thermostat-authoring';
 
@@ -83,7 +83,8 @@ const recover = async () => {
 		if (!data) throw new Error(JSON.stringify(failure));
 		emit('changed');
 	} catch (cause) {
-		if (alive && id === props.controller && claimId === props.claim.id && revision === props.configurationRevision) error.value = String(cause);
+		if (alive && id === props.controller && claimId === props.claim.id && revision === props.configurationRevision)
+			error.value = getRequestTimeoutMessage(cause, t) ?? String(cause);
 	} finally {
 		if (alive) pending.value = false;
 	}

@@ -1,6 +1,7 @@
 import { ref, computed, type ComputedRef, type Ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-import { useBackend } from '../../../common';
+import { getRequestErrorMessage, useBackend } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { SPACES_MODULE_PREFIX } from '../../../modules/spaces/spaces.constants';
 import type { ISpace } from '../../../modules/spaces/store';
@@ -80,6 +81,7 @@ const transformCoversState = (data: CoversStateData): ICoversState => {
  * ```
  */
 export const useSpaceCoversState = (spaceId: Ref<ISpace['id'] | undefined>): IUseSpaceCoversState => {
+	const { t } = useI18n();
 	const backend = useBackend();
 
 	const coversStateData = ref<ICoversState | null>(null);
@@ -127,7 +129,7 @@ export const useSpaceCoversState = (spaceId: Ref<ISpace['id'] | undefined>): IUs
 		} catch (e) {
 			// Only update error if this request is still current
 			if (spaceId.value === currentSpaceId && spaceGeneration === requestGeneration) {
-				error.value = e instanceof Error ? e.message : 'Unknown error';
+				error.value = getRequestErrorMessage(e, 'Unknown error', t);
 			}
 			return null;
 		} finally {

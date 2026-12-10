@@ -1,9 +1,12 @@
 import { type Ref, computed, ref, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
+import { getRequestTimeoutMessage } from '../../../common';
 import type { ComfortAction, ComfortSnapshot, ComfortTransport } from '../services/thermostat-comfort';
 
 /** Every edit, request, command and connection lifecycle fences older reads; writes never trust their response as actuator evidence. */
 export function useThermostatComfort(deviceId: Ref<string>, transport: ComfortTransport) {
+	const { t } = useI18n();
 	const snapshot = shallowRef<ComfortSnapshot | null>(null);
 	const readError = ref<string | null>(null);
 	const actionError = ref<string | null>(null);
@@ -39,7 +42,7 @@ export function useThermostatComfort(deviceId: Ref<string>, transport: ComfortTr
 			readError.value = null;
 			ready.value = true;
 		} catch (cause) {
-			if (!disposed && ticket === generation) readError.value = String(cause);
+			if (!disposed && ticket === generation) readError.value = getRequestTimeoutMessage(cause, t) ?? String(cause);
 		} finally {
 			if (ticket === generation) loading.value = false;
 		}
@@ -72,7 +75,7 @@ export function useThermostatComfort(deviceId: Ref<string>, transport: ComfortTr
 			await transport.write(id, state, request);
 			accepted = true;
 		} catch (cause) {
-			if (!disposed && operation === mutation && id === deviceId.value) actionError.value = String(cause);
+			if (!disposed && operation === mutation && id === deviceId.value) actionError.value = getRequestTimeoutMessage(cause, t) ?? String(cause);
 		} finally {
 			if (!disposed && operation === mutation && id === deviceId.value) {
 				stale = ticket !== generation;

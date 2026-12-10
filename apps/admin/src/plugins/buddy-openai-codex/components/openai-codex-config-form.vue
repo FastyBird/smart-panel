@@ -201,7 +201,7 @@ import {
 	type FormRules,
 } from 'element-plus';
 
-import { PluginFormSection, SecretInput, type SecretInputExpose, useBackend, useClipboard } from '../../../common';
+import { PluginFormSection, SecretInput, type SecretInputExpose, getRequestErrorMessage, useBackend, useClipboard } from '../../../common';
 import { useFlashMessage } from '../../../common/composables/useFlashMessage';
 import { injectStoresManager } from '../../../common/services/store';
 import { PLUGINS_PREFIX } from '../../../app.constants';
@@ -325,7 +325,7 @@ const handleGetUrl = async (): Promise<void> => {
 
 		authorizeUrl.value = responseData.data.authorize_url;
 	} catch (error) {
-		flashMessage.error(error instanceof Error ? error.message : t('buddyOpenaiCodexPlugin.messages.oauth.authorizeError'));
+		flashMessage.error(getRequestErrorMessage(error, t('buddyOpenaiCodexPlugin.messages.oauth.authorizeError'), t));
 	} finally {
 		isLoadingUrl.value = false;
 	}
@@ -397,7 +397,7 @@ const handleExchange = async (): Promise<void> => {
 		authorizeUrl.value = null;
 		callbackUrl.value = '';
 	} catch (error) {
-		flashMessage.error(error instanceof Error ? error.message : t('buddyOpenaiCodexPlugin.messages.oauth.exchangeError'));
+		flashMessage.error(getRequestErrorMessage(error, t('buddyOpenaiCodexPlugin.messages.oauth.exchangeError'), t));
 	} finally {
 		isExchanging.value = false;
 	}

@@ -2,7 +2,7 @@ import { type ComputedRef, type Ref, computed, nextTick, onBeforeUnmount, ref } 
 import { useI18n } from 'vue-i18n';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { isApiRequestTimeout, useBackend, useFlashMessage } from '../../../common';
+import { getRequestErrorMessage, isApiRequestTimeout, useBackend, useFlashMessage } from '../../../common';
 import { BUDDY_MODULE_PREFIX, BUDDY_REPLY_REQUEST_TIMEOUT_MS } from '../buddy.constants';
 import type { IConversation, IMessage } from '../buddy.types';
 
@@ -121,7 +121,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 
 			conversations.value = responseData.data as IConversation[];
 		} catch (err: unknown) {
-			flashMessage.error(err instanceof Error ? err.message : t('buddyModule.messages.errors.loadConversations'));
+			flashMessage.error(getRequestErrorMessage(err, t('buddyModule.messages.errors.loadConversations'), t));
 
 			conversationsFetchFailed.value = true;
 		} finally {
@@ -160,7 +160,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 
 			return created;
 		} catch (err: unknown) {
-			flashMessage.error(err instanceof Error ? err.message : t('buddyModule.messages.errors.createConversation'));
+			flashMessage.error(getRequestErrorMessage(err, t('buddyModule.messages.errors.createConversation'), t));
 		}
 
 		return undefined;
@@ -209,7 +209,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 			}
 		} catch (err: unknown) {
 			if (!quiet) {
-				flashMessage.error(err instanceof Error ? err.message : t('buddyModule.messages.errors.loadMessages'));
+				flashMessage.error(getRequestErrorMessage(err, t('buddyModule.messages.errors.loadMessages'), t));
 			}
 
 			markFailed();
@@ -314,7 +314,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 			// Remove optimistic message on error
 			messages.value = messages.value.filter((m) => m.id !== pendingId);
 
-			flashMessage.error(err instanceof Error ? err.message : t('buddyModule.messages.errors.sendMessage'));
+			flashMessage.error(getRequestErrorMessage(err, t('buddyModule.messages.errors.sendMessage'), t));
 		} finally {
 			isSending.value = false;
 		}
@@ -346,7 +346,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 
 			return true;
 		} catch (err: unknown) {
-			flashMessage.error(err instanceof Error ? err.message : t('buddyModule.messages.errors.deleteConversation'));
+			flashMessage.error(getRequestErrorMessage(err, t('buddyModule.messages.errors.deleteConversation'), t));
 		}
 
 		return false;

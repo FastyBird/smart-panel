@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError } from '../../../common/services/request-timeout';
 import { DevicesModuleDeviceCategory, SimulatorPluginBehaviorMode } from '../../../openapi.constants';
 
 import type { ISimulatorGenerationOptions } from './useSimulatorGenerationWizard';
 import { useSimulatorGenerationWizard } from './useSimulatorGenerationWizard';
+
+vi.mock('vue-i18n', async () => {
+	const actual = await vi.importActual('vue-i18n');
+
+	return { ...actual, useI18n: () => ({ t: (key: string) => key }) };
+});
 
 const backendClient = {
 	GET: vi.fn(),
@@ -91,6 +98,23 @@ describe('useSimulatorGenerationWizard', () => {
 
 		expect(backendClient.GET).toHaveBeenCalledTimes(2);
 		expect(wizard.categoriesError.value).toBeNull();
+	});
+
+	it('reports a generation timeout with the translated message', async () => {
+		backendClient.POST.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		const wizard = useSimulatorGenerationWizard();
+
+		await wizard.generate(options());
+
+		expect(wizard.results.value).toEqual([{ name: 'Test light', success: false, error: 'application.messages.requestTimedOut' }]);
+	});
+
+	it('reports a category loading timeout with the translated message', async () => {
+		backendClient.GET.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		const wizard = useSimulatorGenerationWizard();
+
+		await expect(wizard.fetchCategories()).rejects.toBeInstanceOf(ApiRequestTimeoutError);
+		expect(wizard.categoriesError.value).toBe('application.messages.requestTimedOut');
 	});
 
 	it('uses the prefix unchanged for one device and sends every generation option', async () => {

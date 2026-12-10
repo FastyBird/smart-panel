@@ -1422,6 +1422,28 @@ describe('useDevicesWizard', () => {
 		expect(results[0]).toEqual(expect.objectContaining({ status: 'failed', error: 'Device is unreachable' }));
 	});
 
+	it('reports an adoption timeout with the translated message', async () => {
+		backendClient.GET.mockResolvedValue({
+			data: { data: discoverySession },
+			response: { status: 200 },
+		});
+		backendClient.POST.mockImplementation((url: string) => {
+			if (url.includes('/devices/adopt')) {
+				return Promise.reject(new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS));
+			}
+
+			return Promise.resolve({ data: { data: discoverySession }, response: { ok: true, status: 200 } });
+		});
+
+		const adapter = useDevicesWizard();
+
+		await adapter.start();
+
+		const results = await adapter.adopt([{ key: '192.168.1.10', name: 'Kitchen relay', category: DevicesModuleDeviceCategory.lighting }]);
+
+		expect(results[0]).toEqual(expect.objectContaining({ status: 'failed', error: 'application.messages.requestTimedOut' }));
+	});
+
 	it('reports a failed outcome instead of throwing when the request itself fails', async () => {
 		backendClient.GET.mockResolvedValue({
 			data: { data: discoverySession },

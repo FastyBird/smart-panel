@@ -1,13 +1,21 @@
 import { effectScope } from 'vue';
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { ApiRequestTimeoutError, isApiRequestTimeout } from '../../../common';
 
 import type { GroupProfile } from './useGroupCatalog';
-import { useGroupCatalog } from './useGroupCatalog';
+import { GROUP_CATALOG_TIMEOUT_MS, useGroupCatalog } from './useGroupCatalog';
 
 const client = vi.hoisted(() => ({ POST: vi.fn() }));
-vi.mock('../../../common', () => ({ useBackend: () => ({ client }) }));
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock('../../../common', async () => ({
+	...(await vi.importActual<object>('../../../common')),
+	useBackend: () => ({ client }),
+}));
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
+}));
 const response = (profile: string) => ({
 	data: {
 		data: {
@@ -18,6 +26,7 @@ const response = (profile: string) => ({
 	},
 });
 describe('metadata-only group profile catalog', () => {
+	afterEach(() => vi.useRealTimers());
 	it('discards an older profile request completing after the new selection', async () => {
 		let old!: (value: ReturnType<typeof response>) => void;
 		client.POST.mockReset()
@@ -82,5 +91,45 @@ describe('metadata-only group profile catalog', () => {
 		expect(await catalog.load({})).toBeNull();
 		expect(catalog.error.value).toBeNull();
 		expect(catalog.pending.value).toBe(false);
+	});
+	it('reports its own 10 s deadline as the translated timeout message', async () => {
+		vi.useFakeTimers();
+		client.POST.mockReset().mockImplementation(
+			(_path: string, init: { signal: AbortSignal }) =>
+				new Promise((_resolve, reject) => {
+					init.signal.addEventListener('abort', () => reject(init.signal.reason));
+				})
+		);
+		const catalog = useGroupCatalog();
+		const pending = catalog.load({});
+		const signal = client.POST.mock.calls[0][1].signal as AbortSignal;
+		await vi.advanceTimersByTimeAsync(GROUP_CATALOG_TIMEOUT_MS);
+		await pending;
+		expect(isApiRequestTimeout(signal.reason)).toBe(true);
+		expect(catalog.error.value).toBe('application.messages.requestTimedOut');
+		expect(catalog.pending.value).toBe(false);
+	});
+	it('reports a client timeout as the translated timeout message', async () => {
+		client.POST.mockReset().mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		const catalog = useGroupCatalog();
+		expect(await catalog.load({})).toBeNull();
+		expect(catalog.error.value).toBe('application.messages.requestTimedOut');
+	});
+	it('ignores a timeout from a superseded load', async () => {
+		let rejectFirst!: (reason: unknown) => void;
+		client.POST.mockReset()
+			.mockImplementationOnce(
+				() =>
+					new Promise((_resolve, reject) => {
+						rejectFirst = reject;
+					})
+			)
+			.mockResolvedValueOnce(response('cover'));
+		const catalog = useGroupCatalog();
+		const first = catalog.load({ profile: 'fan' as GroupProfile });
+		await catalog.load({ profile: 'cover' as GroupProfile });
+		rejectFirst(new ApiRequestTimeoutError(30_000));
+		await first;
+		expect(catalog.error.value).toBeNull();
 	});
 });

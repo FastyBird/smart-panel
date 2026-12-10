@@ -60,6 +60,8 @@ import { ElButton } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
+import { getRequestErrorMessage } from '../utils/api-error.utils';
+
 import type { TestConnectionProps, TestConnectionResult } from './test-connection.types';
 
 defineOptions({
@@ -100,7 +102,7 @@ const onRun = async (): Promise<void> => {
 	try {
 		outcome = await props.run();
 	} catch (error: unknown) {
-		const message = error instanceof Error && error.message !== '' ? error.message : t('application.testConnection.failed');
+		const message = getRequestErrorMessage(error, t('application.testConnection.failed'), t);
 
 		outcome = { ok: false, message };
 	}

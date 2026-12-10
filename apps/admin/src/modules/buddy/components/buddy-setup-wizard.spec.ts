@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
+import { ApiRequestTimeoutError } from '../../../common/services/request-timeout';
 import { LLM_PROVIDER_NONE } from '../buddy.constants';
 import type { IProviderStatus } from '../composables/useBuddyProviders';
 
@@ -13,6 +14,7 @@ enableAutoUnmount(afterEach);
 
 const mocks = vi.hoisted(() => ({
 	edit: vi.fn(),
+	flashError: vi.fn(),
 	fetchLlm: vi.fn(),
 	// Assigned by the mock factories below, which are the first place `ref` is available
 	llm: null as unknown as Ref<IProviderStatus[]>,
@@ -24,6 +26,7 @@ vi.mock('vue-i18n', () => ({
 }));
 
 vi.mock('../../../common', async () => {
+	const { getRequestErrorMessage } = await import('../../../common/utils/api-error.utils');
 	const { defineComponent: defineVueComponent, h } = await import('vue');
 
 	const store = {
@@ -53,8 +56,9 @@ vi.mock('../../../common', async () => {
 				() =>
 					h('div', slots.default?.()),
 		}),
+		getRequestErrorMessage,
 		injectStoresManager: () => ({ getStore: () => store }),
-		useFlashMessage: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }),
+		useFlashMessage: () => ({ error: mocks.flashError, success: vi.fn(), info: vi.fn() }),
 	};
 });
 
@@ -179,6 +183,17 @@ describe('BuddySetupWizard', () => {
 
 		expect(wrapper.emitted('completed')).toHaveLength(1);
 		expect(mocks.edit).toHaveBeenCalledWith({ data: expect.objectContaining({ provider: 'provider-b' }) });
+	});
+
+	it('shows the translated timeout message when saving times out', async () => {
+		mocks.edit.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+		const wrapper = await mountWizard();
+
+		await finish(wrapper);
+
+		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
+		expect(wrapper.emitted('completed')).toBeUndefined();
 	});
 
 	it('saves a skipped provider step as no provider, not as the provider set before', async () => {

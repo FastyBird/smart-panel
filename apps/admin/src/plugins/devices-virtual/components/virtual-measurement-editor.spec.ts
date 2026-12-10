@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import DeviceWizardReviewChecks from '../../../modules/devices/components/wizard/device-wizard-review-checks.vue';
 import { DevicesVirtualPluginDeviceMode } from '../../../openapi.constants';
 
@@ -23,16 +24,22 @@ const mocks = vi.hoisted(() => ({
 	devices: [] as unknown[],
 	channels: [] as unknown[],
 	reads: { properties: 0, devices: 0, channels: 0 },
+	translationPrefix: '',
 }));
 vi.mock('vue-i18n', () => ({
-	useI18n: () => ({ t: (key: string, params?: unknown) => `${key}${params ? JSON.stringify(params) : ''}`, te: () => true }),
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({
+		t: (key: string, params?: unknown) => `${mocks.translationPrefix}${key}${params ? JSON.stringify(params) : ''}`,
+		te: () => true,
+	}),
 }));
 vi.mock('../../../modules/devices/store/keys', () => ({
 	devicesStoreKey: 'devices',
 	channelsStoreKey: 'channels',
 	channelsPropertiesStoreKey: 'properties',
 }));
-vi.mock('../../../common', () => ({
+vi.mock('../../../common', async () => ({
+	...(await vi.importActual<object>('../../../common')),
 	useFlashMessage: () => ({ error: mocks.flashError }),
 	useBackend: () => ({ client: mocks }),
 	injectStoresManager: () => ({
@@ -116,6 +123,7 @@ const mountEditor = async (outputId?: string, wizard = false) => {
 beforeEach(() => {
 	vi.resetAllMocks();
 	mocks.reads = { properties: 0, devices: 0, channels: 0 };
+	mocks.translationPrefix = '';
 	mocks.properties = [];
 	mocks.devices = [];
 	mocks.channels = [];
@@ -856,6 +864,19 @@ describe('measurement wizard automatic review', () => {
 		await flushPromises();
 		expect(wrapper.get('[data-test-id="aggregate-preview-result"]').text()).toContain('22');
 		expect(wrapper.get('[data-test-id="wizard-action-create"]').attributes('disabled')).toBeUndefined();
+		wrapper.unmount();
+	});
+	it('reports a timed out save as the translated timeout message', async () => {
+		// mark translated output so an untranslated raw key cannot pass as the translated message
+		mocks.translationPrefix = 't:';
+		mocks.POST.mockResolvedValueOnce({ data: { data: wizardSnapshot(new Date(Date.now() + 10000).toISOString()) } });
+		const wrapper = await mountEditor(undefined, true);
+		await enterWizardReview(wrapper);
+		mocks.POST.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		await wrapper.get('[data-test-id="wizard-action-create"]').trigger('click');
+		await flushPromises();
+		expect(wrapper.emitted('created')).toBeUndefined();
+		expect(mocks.flashError).toHaveBeenCalledWith('t:application.messages.requestTimedOut');
 		wrapper.unmount();
 	});
 	it.each([409, 503])('keeps the snapshot and reports a %s save failure as a notification', async (status) => {

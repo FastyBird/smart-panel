@@ -2,10 +2,17 @@ import { effectScope, ref } from 'vue';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import type { ComfortSnapshot, ComfortTransport } from '../services/thermostat-comfort';
 
 import { useThermostatComfort } from './use-thermostat-comfort';
 
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
+}));
+
+const TIMED_OUT = 'application.messages.requestTimedOut';
 const snapshot = (id = 'a', revision = 1): ComfortSnapshot =>
 	({
 		comfort: {
@@ -42,6 +49,32 @@ const setup = (transport: ComfortTransport) => {
 };
 
 describe('comfort request fencing', () => {
+	it('sets the read error to the translated timeout message when the read times out', async () => {
+		const { state, stop } = setup({ read: vi.fn().mockRejectedValue(new ApiRequestTimeoutError(30_000)), write: vi.fn() });
+		await state.reload();
+		expect(state.error.value).toBe(TIMED_OUT);
+		stop();
+	});
+	it('sets the action error to the translated timeout message when a write times out', async () => {
+		const write = vi.fn().mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		const { state, stop } = setup({ read: vi.fn().mockResolvedValue(snapshot()), write });
+		await state.reload();
+		await state.act({ kind: 'selection', preset: null, clear_user_off: false });
+		expect(write).toHaveBeenCalled();
+		expect(state.error.value).toBe(TIMED_OUT);
+		stop();
+	});
+	it('ignores a timeout from a superseded read', async () => {
+		const first = deferred<ComfortSnapshot>();
+		const read = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(snapshot());
+		const { state, stop } = setup({ read, write: vi.fn() });
+		const pending = state.reload();
+		await state.reload();
+		first.reject(new ApiRequestTimeoutError(30_000));
+		await pending;
+		expect(state.error.value).toBeNull();
+		stop();
+	});
 	it('preserves nullable and false legacy fields without inventing temperatures or presets', async () => {
 		const { state, stop } = setup({ read: vi.fn().mockResolvedValue(snapshot()), write: vi.fn() });
 		await state.reload();
