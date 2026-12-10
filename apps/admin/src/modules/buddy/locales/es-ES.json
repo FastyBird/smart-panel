@@ -27,7 +27,7 @@
 			"loadMessages": "Error al cargar los mensajes",
 			"providerUnavailable": "El proveedor de IA no está disponible temporalmente. Por favor, inténtalo de nuevo más tarde.",
 			"sendMessage": "Error al enviar el mensaje",
-			"replyTimedOut": "El asistente no respondió a tiempo. La conversación muestra ahora lo que se guardó. Volver a enviar el mismo mensaje desde esta página en la próxima hora no lo repetirá.",
+			"replyTimedOut": "El asistente no respondió a tiempo. La conversación muestra ahora lo que se guardó. Volver a enviar el mismo mensaje desde esta página en la hora siguiente al primer envío no lo repetirá.",
 			"deleteConversation": "Error al eliminar la conversación",
 			"audioPlayback": "Error al reproducir el audio",
 			"loadPersonality": "Error al cargar la personalidad",

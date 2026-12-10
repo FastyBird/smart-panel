@@ -27,7 +27,7 @@
 			"loadMessages": "Nepodarilo sa načítať správy",
 			"providerUnavailable": "Poskytovateľ AI je dočasne nedostupný. Skúste to prosím neskôr.",
 			"sendMessage": "Nepodarilo sa odoslať správu",
-			"replyTimedOut": "Asistent neodpovedal včas. Konverzácia teraz zobrazuje, čo sa uložilo. Opätovné odoslanie rovnakej správy z tejto stránky do hodiny ju nezopakuje.",
+			"replyTimedOut": "Asistent neodpovedal včas. Konverzácia teraz zobrazuje, čo sa uložilo. Opätovné odoslanie rovnakej správy z tejto stránky do hodiny od prvého odoslania ju nezopakuje.",
 			"deleteConversation": "Nepodarilo sa odstrániť konverzáciu",
 			"audioPlayback": "Nepodarilo sa prehrať zvuk",
 			"loadPersonality": "Nepodarilo sa načítať osobnosť",

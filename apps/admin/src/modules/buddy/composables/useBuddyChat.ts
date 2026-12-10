@@ -369,6 +369,11 @@ export const useBuddyChat = (): IUseBuddyChat => {
 
 					dropPending();
 
+					// The chat may be left during that read
+					if (disposed) {
+						return;
+					}
+
 					flashMessage.error(t('buddyModule.messages.errors.replyTimedOut'));
 
 					return;

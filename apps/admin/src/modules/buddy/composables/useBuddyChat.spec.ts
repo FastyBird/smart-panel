@@ -1023,6 +1023,33 @@ describe('useBuddyChat', () => {
 			expect(mocks.flashError).not.toHaveBeenCalled();
 		});
 
+		it('does not flash replyTimedOut when the chat is unmounted during the reload after giving up', async () => {
+			mocks.GET.mockResolvedValueOnce(list('m-1'));
+
+			const { chat, wrapper } = setupMounted();
+
+			await chat.selectConversation('c-1');
+
+			postsTakeUntilTimeout();
+
+			const reload = deferred<unknown>();
+
+			mocks.GET.mockReturnValueOnce(reload.promise);
+
+			const sending = chat.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			wrapper.unmount();
+
+			reload.resolve(list('m-1'));
+
+			await sending;
+
+			expect(mocks.flashError).not.toHaveBeenCalled();
+			expect(chat.isSending.value).toBe(false);
+		});
+
 		it('does not write the messages of a conversation that is no longer open when its send settles', async () => {
 			const chat = await open();
 
