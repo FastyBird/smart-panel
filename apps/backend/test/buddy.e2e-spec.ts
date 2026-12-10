@@ -267,13 +267,16 @@ describe('Buddy module (e2e)', () => {
 				await new Promise((resolve) => setTimeout(resolve, 20));
 			}
 
-			expect(llmSendMessage.mock.calls.length).toBeGreaterThan(callsBefore);
+			try {
+				expect(llmSendMessage.mock.calls.length).toBeGreaterThan(callsBefore);
 
-			await authPost(`/modules/buddy/conversations/${id}/messages`)
-				.send({ data: { content: 'Slow', idempotency_key: idempotencyKey } })
-				.expect(409);
-
-			release(undefined);
+				await authPost(`/modules/buddy/conversations/${id}/messages`)
+					.send({ data: { content: 'Slow', idempotency_key: idempotencyKey } })
+					.expect(409);
+			} finally {
+				release(undefined);
+				await firstPromise;
+			}
 
 			const first = await firstPromise;
 

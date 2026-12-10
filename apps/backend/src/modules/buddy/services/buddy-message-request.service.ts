@@ -15,7 +15,9 @@ export type BuddyMessageRequestClaim =
 	| { kind: 'pending' }
 	| { kind: 'failed'; status: number };
 
-export const hashBuddyMessageContent = (content: string): string => createHash('sha256').update(content).digest('hex');
+// As UTF-16: UTF-8 turns every lone surrogate into the same character
+export const hashBuddyMessageContent = (content: string): string =>
+	createHash('sha256').update(content, 'utf16le').digest('hex');
 
 const isUniqueViolation = (error: unknown): boolean =>
 	error instanceof QueryFailedError &&

@@ -97,6 +97,12 @@ describe('BuddyMessageRequestService', () => {
 		await expect(service.claim('c-1', 'k-1', 'a')).rejects.toThrow(BuddyIdempotencyKeyReusedException);
 	});
 
+	it('rejects a key reused with content that differs only in an ill-formed character', async () => {
+		await service.claim('c-1', 'k-1', '\ud800');
+
+		await expect(service.claim('c-1', 'k-1', '\ufffd')).rejects.toThrow(BuddyIdempotencyKeyReusedException);
+	});
+
 	it('keeps keys of different conversations apart', async () => {
 		await expect(service.claim('c-1', 'k', 'a')).resolves.toEqual({ kind: 'new' });
 		await expect(service.claim('c-2', 'k', 'a')).resolves.toEqual({ kind: 'new' });
