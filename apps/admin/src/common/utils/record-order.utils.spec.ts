@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createReadBackRetry, createRecordLocks, createRecordOrder, uniqueIds } from './record-order.utils';
+import { createListReadBack, createReadBackRetry, createRecordLocks, createRecordOrder, createWriteRequest, uniqueIds } from './record-order.utils';
 
 describe('createRecordOrder', () => {
 	it('applies a read only when nothing touched the record after it was sent', () => {
@@ -341,5 +341,94 @@ describe('createReadBackRetry', () => {
 
 		expect(readBack).toHaveBeenCalledTimes(1);
 		expect(retry.pending('a')).toBe(false);
+	});
+});
+
+describe('createReadBackRetry with a rule of its own', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('keeps retrying by the rule the records were confirmed with', async () => {
+		vi.useFakeTimers();
+
+		const readBack = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValue(true);
+		const retry = createReadBackRetry(readBack, { attempts: 4, delayMs: 100, needed: () => false });
+
+		await expect(retry.confirm(['a'], () => true)).resolves.toBe(false);
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		expect(readBack).toHaveBeenCalledTimes(3);
+	});
+});
+
+describe('createWriteRequest', () => {
+	it('leaves a request that was never sent resolved', () => {
+		expect(createWriteRequest().unresolved()).toBe(false);
+	});
+
+	it('is unresolved when the request gets no response', async () => {
+		const request = createWriteRequest();
+
+		await expect(request.send(Promise.reject(new TypeError('Failed to fetch')))).rejects.toThrow('Failed to fetch');
+
+		expect(request.unresolved()).toBe(true);
+	});
+
+	it.each([
+		[200, true],
+		[404, true],
+		[500, true],
+		[503, true],
+		[400, false],
+		[403, false],
+		[422, false],
+		[429, false],
+	])('tells from a %i whether the outcome is unknown: %s', async (status, unresolved) => {
+		const request = createWriteRequest();
+
+		await request.send(Promise.resolve({ response: { status } }));
+
+		expect(request.unresolved()).toBe(unresolved);
+	});
+});
+
+describe('createListReadBack', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('reads the list once for all records and only the ones it refused on their own', async () => {
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const readList = vi.fn<() => Promise<Set<string> | null>>().mockResolvedValue(new Set(['b', 'gone']));
+		const readBack = createListReadBack(readList, createReadBackRetry(readOne), { needed: (id) => id !== 'gone' });
+
+		await readBack.confirm(['a', 'b', 'gone']);
+
+		expect(readList).toHaveBeenCalledTimes(1);
+		expect(readOne.mock.calls).toEqual([['b']]);
+	});
+
+	it('retries a list that does not load, up to the bounded number of reads', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const readList = vi.fn<() => Promise<Set<string> | null>>().mockRejectedValue(new Error('503'));
+		const readBack = createListReadBack(readList, createReadBackRetry(readOne), { attempts: 3, delayMs: 100 });
+
+		await expect(readBack.confirm(['a'])).resolves.toBe(false);
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		expect(readList).toHaveBeenCalledTimes(3);
+		expect(readOne).not.toHaveBeenCalled();
+	});
+
+	it('reads every record on its own when the list cannot be read', async () => {
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const readBack = createListReadBack(() => Promise.resolve(null), createReadBackRetry(readOne));
+
+		await readBack.confirm(['a', 'b']);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
 	});
 });

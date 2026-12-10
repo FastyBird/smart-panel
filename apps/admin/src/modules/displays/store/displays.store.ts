@@ -4,7 +4,16 @@ import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { isEqual, isUndefined, omitBy, once } from 'lodash';
 
-import { createReadBackRetry, createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger } from '../../../common';
+import {
+	createListReadBack,
+	createReadBackRetry,
+	createRecordLocks,
+	createRecordOrder,
+	createWriteRequest,
+	uniqueIds,
+	useBackend,
+	useLogger,
+} from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { DISPLAYS_MODULE_PREFIX } from '../displays.constants';
 import { DisplaysApiException, DisplaysException, DisplaysValidationException } from '../displays.exceptions';
@@ -196,9 +205,29 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 	// settled first so the read is newer than the write. A 404 drops it, a display that is there is stored as the
 	// server holds it. A read that failed, or was refused because an event arrived meanwhile, is sent again later, so
 	// a stale or deleted display does not stay cached. A draft lives only here and is never read back
+	const worthReading = (id: IDisplay['id']): boolean => findById(id)?.draft === false;
+
 	const readBacks = createReadBackRetry<IDisplay['id']>(async (id) => (await read(id, { dropMissing: true })).applied, {
-		needed: (id) => findById(id)?.draft === false,
+		needed: worthReading,
 	});
+
+	// A bulk removal or a create whose outcome is unknown: one list read finds what the server holds. A create cannot be
+	// read back by its ID, because the server registers the display under an ID of its own
+	const listReadBacks = createListReadBack<IDisplay['id']>(
+		async () => {
+			try {
+				return await readList();
+			} catch (e) {
+				if (e instanceof DisplaysValidationException) {
+					return null;
+				}
+
+				throw e;
+			}
+		},
+		readBacks,
+		{ needed: worthReading }
+	);
 
 	// Applies the response of a create, edit or save the server confirmed, started at `mark`. An event written after the
 	// request was sent keeps its version, but it may predate the change, so unless it says the same the display is read
@@ -242,6 +271,56 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		}
 	};
 
+	// One read of the whole list, never shared with another. Resolves with the displays whose entry was refused because
+	// something touched them since it was sent
+	const readList = async (): Promise<Set<IDisplay['id']>> => {
+		const mark = order.mark();
+
+		const { data: responseData, response } = await backend.client.GET(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays`);
+
+		if (typeof responseData === 'undefined') {
+			throw new DisplaysApiException('Failed to fetch displays.', response.status);
+		}
+
+		const returned = new Set<IDisplay['id']>();
+		const refused = new Set<IDisplay['id']>();
+
+		// Every display is read before any is applied: one the store cannot read fails the whole list and
+		// leaves the cache as it was
+		const displays = responseData.data.map((item) => transformDisplayResponse(item as IDisplayRes));
+
+		for (const display of displays) {
+			returned.add(display.id);
+
+			if (order.read(display.id, mark)) {
+				data.value[display.id] = display;
+			} else {
+				refused.add(display.id);
+			}
+		}
+
+		// The response is the whole collection, so a display it does not have is gone - unless it is a draft,
+		// which lives only here, or something touched it after the request started
+		for (const [id, known] of Object.entries(data.value)) {
+			if (returned.has(id) || known.draft) {
+				continue;
+			}
+
+			if (order.read(id, mark, true)) {
+				delete data.value[id];
+			} else {
+				refused.add(id);
+			}
+		}
+
+		// A single read sent before this list cannot bring back a display the list did not have
+		order.collection(mark, returned);
+
+		firstLoad.value = true;
+
+		return refused;
+	};
+
 	const fetch = async (): Promise<IDisplay[]> => {
 		if ('all' in pendingFetchPromises) {
 			return pendingFetchPromises['all'];
@@ -254,45 +333,10 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 			semaphore.value.fetching.items = true;
 
-			const mark = order.mark();
-
 			try {
-				const { data: responseData, error, response } = await backend.client.GET(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays`);
+				await readList();
 
-				if (typeof responseData !== 'undefined') {
-					const returned = new Set<IDisplay['id']>();
-
-					// Every display is read before any is applied: one the store cannot read fails the whole list and
-					// leaves the cache as it was
-					const displays = responseData.data.map((item) => transformDisplayResponse(item as IDisplayRes));
-
-					for (const display of displays) {
-						returned.add(display.id);
-
-						if (order.read(display.id, mark)) {
-							data.value[display.id] = display;
-						}
-					}
-
-					// The response is the whole collection, so a display it does not have is gone - unless it is a draft,
-					// which lives only here, or something touched it after the request started
-					for (const [id, known] of Object.entries(data.value)) {
-						if (!returned.has(id) && !known.draft && order.read(id, mark, true)) {
-							delete data.value[id];
-						}
-					}
-
-					// A single read sent before this list cannot bring back a display the list did not have
-					order.collection(mark, returned);
-
-					firstLoad.value = true;
-
-					return Object.values(data.value);
-				}
-
-				const errorReason: string | null = error ? 'Failed to fetch displays.' : 'Failed to fetch displays.';
-
-				throw new DisplaysApiException(errorReason, response.status);
+				return Object.values(data.value);
 			} finally {
 				semaphore.value.fetching.items = false;
 			}
@@ -353,12 +397,14 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		const mark = order.begin(id);
 		const settle = once(() => order.settle(id));
 
+		const request = createWriteRequest();
+
 		try {
 			const {
 				data: responseData,
 				error,
 				response,
-			} = await backend.client.POST(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/register`, {
+			} = await request.send(backend.client.POST(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/register`, {
 				params: {
 					header: {
 						'user-agent': 'FastyBird Smart Panel Admin',
@@ -367,7 +413,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				body: {
 					data: transformDisplayCreateRequest({ ...parsedNewDisplay.data, ...{ id: payload.id } }),
 				},
-			});
+			}));
 
 			if (typeof responseData !== 'undefined' && responseData.data.display.id === payload.id) {
 				const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
@@ -375,14 +421,23 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				return await applyConfirmed(display, mark, settle);
 			}
 
+			const errorReason: string | null = error ? 'Failed to create display.' : 'Failed to create display.';
+
+			throw new DisplaysApiException(errorReason, response.status);
+		} catch (e) {
 			// Record could not be created on api, we have to remove it from database
 			if (order.result(id, mark, true)) {
 				delete data.value[id];
 			}
 
-			const errorReason: string | null = error ? 'Failed to create display.' : 'Failed to create display.';
+			// The server may have created it all the same
+			if (request.unresolved()) {
+				settle();
 
-			throw new DisplaysApiException(errorReason, response.status);
+				await listReadBacks.confirm([id]);
+			}
+
+			throw e;
 		} finally {
 			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== id);
 			settle();
@@ -465,16 +520,17 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				failure = new DisplaysApiException('Failed to update display.', null, e as Error);
 			}
 
-			// Updating the record on api failed: settle first, so the fresh read of the server version is newer than
-			// the rejected change and undoes it, while a write made during that read still wins over it. A 404 says
-			// the display is gone (removed elsewhere), so it is dropped instead of keeping the unsaved change
-			settle();
-
-			// The read failed too: put back the version from before the change, unless an event wrote a newer version
-			// meanwhile
-			if (!(await readBacks.confirm([payload.id])) && order.result(payload.id, mark)) {
+			// Updating the record on api failed: put back the version from before the change, unless an event wrote a
+			// newer version meanwhile
+			if (order.result(payload.id, mark)) {
 				data.value[payload.id] = previous;
 			}
+
+			// Then read the server version, settled first so the read is newer than the failed change, while a write made
+			// during the read still wins over it. A 404 says the display is gone (removed elsewhere), so it is dropped
+			settle();
+
+			await readBacks.confirm([payload.id]);
 
 			throw failure;
 		} finally {
@@ -511,12 +567,14 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		const mark = order.begin(payload.id);
 		const settle = once(() => order.settle(payload.id));
 
+		const request = createWriteRequest();
+
 		try {
 			const {
 				data: responseData,
 				error,
 				response,
-			} = await backend.client.POST(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/register`, {
+			} = await request.send(backend.client.POST(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/register`, {
 				params: {
 					header: {
 						'user-agent': 'FastyBird Smart Panel Admin',
@@ -525,7 +583,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				body: {
 					data: transformDisplayCreateRequest({ ...parsedSaveDisplay.data, ...{ id: payload.id } }),
 				},
-			});
+			}));
 
 			if (typeof responseData !== 'undefined' && responseData.data.display.id === payload.id) {
 				const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
@@ -536,6 +594,15 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			const errorReason: string | null = error ? 'Failed to create display.' : 'Failed to create display.';
 
 			throw new DisplaysApiException(errorReason, response.status);
+		} catch (e) {
+			// A draft keeps its data for another try; a display that was cached as saved may have been written
+			if (!parsedSaveDisplay.data.draft && request.unresolved()) {
+				settle();
+
+				await readBacks.confirm([payload.id]);
+			}
+
+			throw e;
 		} finally {
 			settle();
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
@@ -692,10 +759,14 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 		const settledIds = new Set<string>();
 
+		const request = createWriteRequest();
+
 		try {
-			const { data: responseData, error } = await backend.client.POST(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/bulk-remove`, {
-				body: { data: { ids: persisted } },
-			});
+			const { data: responseData, error } = await request.send(
+				backend.client.POST(`/${MODULES_PREFIX}/${DISPLAYS_MODULE_PREFIX}/displays/bulk-remove`, {
+					body: { data: { ids: persisted } },
+				})
+			);
 
 			if (typeof error !== 'undefined' || typeof responseData === 'undefined') {
 				throw new DisplaysApiException('Received unexpected response.');
@@ -730,6 +801,18 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 			return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
 		} catch (e) {
+			// The outcome of each one is unknown: read them back, settled first so the read is newer than the write
+			if (request.unresolved()) {
+				for (const id of persisted) {
+					if (!settledIds.has(id)) {
+						order.settle(id);
+						settledIds.add(id);
+					}
+				}
+
+				await listReadBacks.confirm(persisted);
+			}
+
 			throw new DisplaysApiException('Failed to remove displays.', null, e as Error);
 		} finally {
 			for (const [id, token] of tokens) {

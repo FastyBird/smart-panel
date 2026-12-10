@@ -4,7 +4,16 @@ import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { isEqual, isUndefined, omitBy, once } from 'lodash';
 
-import { createReadBackRetry, createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger } from '../../../common';
+import {
+	createListReadBack,
+	createReadBackRetry,
+	createRecordLocks,
+	createRecordOrder,
+	createWriteRequest,
+	uniqueIds,
+	useBackend,
+	useLogger,
+} from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { WEATHER_MODULE_PREFIX } from '../weather.constants';
 import { WeatherApiException, WeatherValidationException } from '../weather.exceptions';
@@ -228,9 +237,45 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 		// settled first so the read is newer than the write. A 404 drops it, a location that is there is stored as the
 		// server holds it. A read that failed, or was refused because an event arrived meanwhile, is sent again later, so
 		// a stale or deleted location does not stay cached. A draft lives only here and is never read back
-		const readBacks = createReadBackRetry<IWeatherLocation['id']>(async (id) => (await read(id, { dropMissing: true })).applied, {
-			needed: (id) => findById(id)?.draft === false,
-		});
+		const worthReading = (id: IWeatherLocation['id']): boolean => findById(id)?.draft === false;
+
+		const readBacks = createReadBackRetry<IWeatherLocation['id']>(
+			async (id) => {
+				try {
+					return (await read(id, { dropMissing: true })).applied;
+				} catch (error: unknown) {
+					// Gone from the server, and nothing is cached here
+					if (error instanceof WeatherApiException && error.code === 404 && findById(id) === null) {
+						return true;
+					}
+
+					throw error;
+				}
+			},
+			{ needed: worthReading }
+		);
+
+		// A create that failed, yet may have gone through: nothing is cached for it, so it is worth reading until a draft
+		// takes its ID
+		const confirmCreate = (id: IWeatherLocation['id']): Promise<boolean> =>
+			readBacks.confirm([id], (known) => findById(known)?.draft !== true);
+
+		// A bulk removal whose outcome is unknown: one list read tells what the server still holds
+		const listReadBacks = createListReadBack<IWeatherLocation['id']>(
+			async () => {
+				try {
+					return (await readList()).refused;
+				} catch (error: unknown) {
+					if (error instanceof WeatherValidationException) {
+						return null;
+					}
+
+					throw error;
+				}
+			},
+			readBacks,
+			{ needed: worthReading }
+		);
 
 		// Applies the response of a create, edit or save the server confirmed, started at `mark`. An event written after the
 		// request was sent keeps its version, but it may predate the change, so unless it says the same the location is read
@@ -280,6 +325,63 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			}
 		};
 
+		// One read of the whole list, never shared with another. Resolves with the cached locations it returned and those
+		// whose entry was refused because something touched them since it was sent
+		const readList = async (): Promise<{ locations: IWeatherLocation[]; refused: Set<IWeatherLocation['id']> }> => {
+			const mark = order.mark();
+
+			const { data: responseData } = await backend.client.GET(`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations`);
+
+			if (typeof responseData === 'undefined') {
+				throw new WeatherApiException('Received invalid response');
+			}
+
+			const locations: IWeatherLocation[] = [];
+			const returned = new Set<IWeatherLocation['id']>();
+			const refused = new Set<IWeatherLocation['id']>();
+
+			// Every location is read before any is applied: one the store cannot read fails the whole list and
+			// leaves the cache as it was
+			const transformedLocations = responseData.data.map((item) => transformLocationResponse(item));
+
+			for (const transformed of transformedLocations) {
+				returned.add(transformed.id);
+
+				if (order.read(transformed.id, mark)) {
+					locations.push(store({ id: transformed.id, data: transformed }));
+
+					continue;
+				}
+
+				refused.add(transformed.id);
+
+				if (transformed.id in data.value) {
+					locations.push(data.value[transformed.id]);
+				}
+			}
+
+			// The response is the whole collection, so a location it does not have is gone - unless it is a
+			// draft, which lives only here, or something touched it after the request started
+			for (const [id, known] of Object.entries(data.value)) {
+				if (returned.has(id) || known.draft) {
+					continue;
+				}
+
+				if (order.read(id, mark, true)) {
+					delete data.value[id];
+				} else {
+					refused.add(id);
+				}
+			}
+
+			// A single read sent before this list cannot bring back a location the list did not have
+			order.collection(mark, returned);
+
+			firstLoad.value = true;
+
+			return { locations, refused };
+		};
+
 		const fetch = async (): Promise<IWeatherLocation[]> => {
 			const cacheKey = 'all';
 
@@ -297,46 +399,8 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				firstLoad.value = false;
 
-				const mark = order.mark();
-
 				try {
-					const { data: responseData } = await backend.client.GET(`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations`);
-
-					if (typeof responseData !== 'undefined') {
-						const locations: IWeatherLocation[] = [];
-						const returned = new Set<IWeatherLocation['id']>();
-
-						// Every location is read before any is applied: one the store cannot read fails the whole list and
-						// leaves the cache as it was
-						const transformedLocations = responseData.data.map((item) => transformLocationResponse(item));
-
-						for (const transformed of transformedLocations) {
-							returned.add(transformed.id);
-
-							if (order.read(transformed.id, mark)) {
-								locations.push(store({ id: transformed.id, data: transformed }));
-							} else if (transformed.id in data.value) {
-								locations.push(data.value[transformed.id]);
-							}
-						}
-
-						// The response is the whole collection, so a location it does not have is gone - unless it is a
-						// draft, which lives only here, or something touched it after the request started
-						for (const [id, known] of Object.entries(data.value)) {
-							if (!returned.has(id) && !known.draft && order.read(id, mark, true)) {
-								delete data.value[id];
-							}
-						}
-
-						// A single read sent before this list cannot bring back a location the list did not have
-						order.collection(mark, returned);
-
-						firstLoad.value = true;
-
-						return locations;
-					}
-
-					throw new WeatherApiException('Received invalid response');
+					return (await readList()).locations;
 				} catch (error: unknown) {
 					const apiError = error as { status?: number; message?: string };
 
@@ -414,6 +478,8 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			const mark = order.begin(parsedPayload.id);
 			const settle = once(() => order.settle(parsedPayload.id));
 
+			const request = createWriteRequest();
+
 			try {
 				const createReq = transformLocationCreateRequest({
 					type: parsedPayload.data.type,
@@ -424,9 +490,11 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				const {
 					data: responseData,
-				} = await backend.client.POST(`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations`, {
-					body: { data: createReq },
-				});
+				} = await request.send(
+					backend.client.POST(`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations`, {
+						body: { data: createReq },
+					})
+				);
 
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformLocationResponse(responseData.data);
@@ -438,6 +506,13 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			} catch (error: unknown) {
 				if (order.result(parsedPayload.id, mark, true)) {
 					delete data.value[parsedPayload.id];
+				}
+
+				// The server may have created it all the same
+				if (request.unresolved()) {
+					settle();
+
+					await confirmCreate(parsedPayload.id);
 				}
 
 				const apiError = error as { status?: number; message?: string };
@@ -496,6 +571,8 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			const mark = order.begin(parsedPayload.id);
 			const settle = once(() => order.settle(parsedPayload.id));
 
+			const request = createWriteRequest();
+
 			try {
 				const updateReq = transformLocationUpdateRequest({
 					type: parsedPayload.data.type,
@@ -504,12 +581,14 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				const {
 					data: responseData,
-				} = await backend.client.PATCH(`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations/{id}`, {
-					params: {
-						path: { id: parsedPayload.id },
-					},
-					body: { data: updateReq },
-				});
+				} = await request.send(
+					backend.client.PATCH(`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations/{id}`, {
+						params: {
+							path: { id: parsedPayload.id },
+						},
+						body: { data: updateReq },
+					})
+				);
 
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformLocationResponse(responseData.data);
@@ -522,6 +601,14 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				// Undo the rejected change, unless an event wrote a newer version meanwhile
 				if (order.result(parsedPayload.id, mark)) {
 					data.value[parsedPayload.id] = existing;
+				}
+
+				// The server may have saved the change all the same: read the location back, settled first so the read is
+				// newer than the change. A 404 says it is gone, so it is dropped
+				if (request.unresolved()) {
+					settle();
+
+					await readBacks.confirm([parsedPayload.id]);
 				}
 
 				const apiError = error as { status?: number; message?: string };
@@ -585,6 +672,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				throw new WeatherApiException('Received invalid response');
 			} catch (error: unknown) {
+				// The draft keeps its data for another try, so it is never read back
 				const apiError = error as { status?: number; message?: string };
 
 				const errorReason = extractErrorMessage(error, 'Failed to save location');
@@ -767,10 +855,13 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 			const settledIds = new Set<string>();
 
+			const request = createWriteRequest();
+
 			try {
-				const { data: responseBody, error } = await backend.client.POST(
-					`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations/bulk-remove`,
-					{ body: { data: { ids: persisted } } }
+				const { data: responseBody, error } = await request.send(
+					backend.client.POST(`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations/bulk-remove`, {
+						body: { data: { ids: persisted } },
+					})
 				);
 
 				if (typeof error !== 'undefined' || typeof responseBody === 'undefined') {
@@ -806,6 +897,18 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
 			} catch (error: unknown) {
+				// The outcome of each one is unknown: read them back, settled first so the read is newer than the write
+				if (request.unresolved()) {
+					for (const id of persisted) {
+						if (!settledIds.has(id)) {
+							order.settle(id);
+							settledIds.add(id);
+						}
+					}
+
+					await listReadBacks.confirm(persisted);
+				}
+
 				throw new WeatherApiException('Failed to remove locations.', null, error as Error);
 			} finally {
 				for (const [id, token] of tokens) {

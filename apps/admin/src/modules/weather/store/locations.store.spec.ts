@@ -1268,3 +1268,123 @@ describe('WeatherLocations Store writes an event blocks', () => {
 		expect(store.findById(ID)).toBeNull();
 	});
 });
+
+describe('WeatherLocations Store writes with an unknown outcome', () => {
+	const ID = mockLocationRes.id;
+	const OTHER = mockLocationRes2.id;
+
+	const failures: [string, (mock: Mock) => void][] = [
+		['gets no response', (mock) => mock.mockRejectedValueOnce(new TypeError('Failed to fetch'))],
+		['gets a 500', (mock) => mock.mockResolvedValueOnce({ error: { message: 'boom' }, response: { status: 500 } })],
+		['gets a response it cannot read', (mock) => mock.mockResolvedValueOnce({ data: { data: { id: 'x' } }, response: { status: 200 } })],
+	];
+
+	const ok = (value: unknown): unknown => ({ data: { data: value }, error: undefined, response: { status: 200 } });
+	const gone = { data: undefined, error: { message: 'Not found' }, response: { status: 404 } };
+
+	const addPayload = { id: ID, draft: false, data: { type: mockLocationRes.type, name: 'Home' } };
+
+	let store: ReturnType<typeof useWeatherLocations>;
+
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		store = useWeatherLocations();
+		vi.resetAllMocks();
+	});
+
+	it.each(failures)('keeps a location the server created though the create %s', async (_, fail) => {
+		fail(backendClient.POST);
+		backendClient.GET.mockResolvedValueOnce(ok(mockLocationRes));
+
+		await expect(store.add(addPayload)).rejects.toThrow();
+
+		expect(store.findById(ID)).toEqual(mockLocation);
+	});
+
+	it('retries the read back of a create that gets no response, though nothing is cached for it', async () => {
+		backendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		backendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(ok(mockLocationRes));
+
+		await expect(store.add(addPayload)).rejects.toThrow('Failed to fetch');
+
+		expect(store.findById(ID)).toBeNull();
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findById(ID)).toEqual(mockLocation);
+	});
+
+	it('stops reading a failed create back once the server does not have it', async () => {
+		backendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		backendClient.GET.mockResolvedValue(gone);
+
+		await expect(store.add(addPayload)).rejects.toThrow();
+		await vi.advanceTimersByTimeAsync(60_000);
+
+		expect(store.findById(ID)).toBeNull();
+		expect(backendClient.GET).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(failures)('keeps a draft whose save %s and never reads it back', async (_, fail) => {
+		await store.add({ ...addPayload, draft: true });
+
+		fail(backendClient.POST);
+
+		await expect(store.save({ id: ID })).rejects.toThrow();
+
+		expect(store.findById(ID)).toMatchObject({ draft: true, name: 'Home' });
+		expect(backendClient.GET).not.toHaveBeenCalled();
+	});
+
+	it.each(failures)('shows what the server saved when an update %s', async (_, fail) => {
+		store.set({ id: ID, data: mockLocation });
+
+		fail(backendClient.PATCH);
+		backendClient.GET.mockResolvedValueOnce(ok({ ...mockLocationRes, name: 'Saved' }));
+
+		await expect(store.edit({ id: ID, data: { type: mockLocationRes.type, name: 'Saved' } })).rejects.toThrow();
+
+		expect(store.findById(ID)?.name).toBe('Saved');
+	});
+
+	it('retries the read back of an update that gets no response', async () => {
+		store.set({ id: ID, data: mockLocation });
+
+		backendClient.PATCH.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		backendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(ok({ ...mockLocationRes, name: 'Saved' }));
+
+		await expect(store.edit({ id: ID, data: { type: mockLocationRes.type, name: 'Saved' } })).rejects.toThrow('Failed to fetch');
+
+		expect(store.findById(ID)?.name).toBe('Home');
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findById(ID)?.name).toBe('Saved');
+	});
+
+	it('does not read a location back after an update the server refused', async () => {
+		store.set({ id: ID, data: mockLocation });
+
+		backendClient.PATCH.mockResolvedValueOnce({ error: { message: 'no' }, response: { status: 422 } });
+
+		await expect(store.edit({ id: ID, data: { type: mockLocationRes.type, name: 'Refused' } })).rejects.toThrow();
+
+		expect(store.findById(ID)?.name).toBe('Home');
+		expect(backendClient.GET).not.toHaveBeenCalled();
+	});
+
+	it.each(failures)('drops the locations the server removed when a bulk removal %s, with one list read', async (_, fail) => {
+		store.set({ id: ID, data: mockLocation });
+		store.set({ id: OTHER, data: mockLocation2 });
+
+		fail(backendClient.POST);
+		backendClient.GET.mockResolvedValueOnce(ok([mockLocationRes2]));
+
+		await expect(store.bulkRemove({ ids: [ID, OTHER] })).rejects.toBeInstanceOf(WeatherApiException);
+
+		expect(store.findById(ID)).toBeNull();
+		expect(store.findById(OTHER)).not.toBeNull();
+		expect(backendClient.GET).toHaveBeenCalledTimes(1);
+		expect(store.semaphore.deleting).toEqual([]);
+	});
+});

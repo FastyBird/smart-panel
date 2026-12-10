@@ -260,8 +260,11 @@ export const createRecordLocks = <Id extends string = string, Kind extends strin
  * none, so a record never has more than one chain.
  */
 export interface IReadBackRetry<Id extends string = string> {
-	/** Reads each record back now. Resolves whether the first read settled all of them */
-	confirm: (ids: Iterable<Id>) => Promise<boolean>;
+	/**
+	 * Reads each record back now. Resolves whether the first read settled all of them. Pass `needed` to judge these
+	 * records by another rule than the store's: a failed create is worth reading while nothing is cached for it
+	 */
+	confirm: (ids: Iterable<Id>, needed?: (id: Id) => boolean) => Promise<boolean>;
 	/** Whether an unsettled read-back of the record waits for its retry */
 	pending: (id: Id) => boolean;
 }
@@ -272,14 +275,14 @@ export const createReadBackRetry = <Id extends string = string>(
 ): IReadBackRetry<Id> => {
 	const attempts = options.attempts ?? 4;
 	const delayMs = options.delayMs ?? 1000;
-	const needed = options.needed ?? ((): boolean => true);
+	const neededByDefault = options.needed ?? ((): boolean => true);
 
 	const timers = new Map<Id, ReturnType<typeof setTimeout>>();
 
 	// The chain each record is on. Only it may schedule a retry: a read of a replaced chain that fails late does not
 	const chains = new Map<Id, symbol>();
 
-	const settles = async (id: Id): Promise<boolean> => {
+	const settles = async (id: Id, needed: (id: Id) => boolean): Promise<boolean> => {
 		try {
 			return (await readBack(id)) || !needed(id);
 		} catch {
@@ -287,9 +290,9 @@ export const createReadBackRetry = <Id extends string = string>(
 		}
 	};
 
-	const attempt = async (id: Id, made: number, chain: symbol): Promise<boolean> => {
+	const attempt = async (id: Id, made: number, chain: symbol, needed: (id: Id) => boolean): Promise<boolean> => {
 		// Asked for, the first read is always sent; a retry only while the record still needs it
-		const settled = (made > 0 && !needed(id)) || (await settles(id));
+		const settled = (made > 0 && !needed(id)) || (await settles(id, needed));
 
 		if (chains.get(id) !== chain) {
 			return settled;
@@ -306,7 +309,7 @@ export const createReadBackRetry = <Id extends string = string>(
 			setTimeout(() => {
 				timers.delete(id);
 
-				void attempt(id, made + 1, chain);
+				void attempt(id, made + 1, chain, needed);
 			}, delayMs * 2 ** made)
 		);
 
@@ -314,7 +317,7 @@ export const createReadBackRetry = <Id extends string = string>(
 	};
 
 	return {
-		confirm: async (ids: Iterable<Id>): Promise<boolean> => {
+		confirm: async (ids: Iterable<Id>, needed = neededByDefault): Promise<boolean> => {
 			const outcomes = await Promise.all(
 				uniqueIds(ids).map((id) => {
 					clearTimeout(timers.get(id));
@@ -324,12 +327,94 @@ export const createReadBackRetry = <Id extends string = string>(
 
 					chains.set(id, chain);
 
-					return attempt(id, 0, chain);
+					return attempt(id, 0, chain, needed);
 				})
 			);
 
 			return outcomes.every((settled) => settled);
 		},
 		pending: (id: Id): boolean => timers.has(id),
+	};
+};
+
+/**
+ * Follows one write request, to tell after a failure whether the server certainly refused the write.
+ *
+ * Every store recovers from a failed create, edit, removal or bulk write the same way: it takes its optimistic change
+ * back (unless something newer touched the record), and when `unresolved` it settles the write and reads the record
+ * back, so the cache ends with what the server holds. The caller still gets the original error. A draft is never read
+ * back: it lives only here and keeps its data for the next try.
+ */
+export interface IWriteRequest {
+	/** Passes the request through and notes that it was sent and how it was answered */
+	send: <Result extends { response?: { status: number } }>(request: Promise<Result>) => Promise<Result>;
+	/**
+	 * Whether the request was sent and its failure does not tell what the server holds now: no response (a lost
+	 * connection), a server error, a success whose response could not be used, or a 404 (the record is gone elsewhere).
+	 * Any other client error means the server refused the write, and an unsent request (invalid data) changed nothing
+	 */
+	unresolved: () => boolean;
+}
+
+export const createWriteRequest = (): IWriteRequest => {
+	let sent = false;
+	let status: number | null = null;
+
+	return {
+		send: async <Result extends { response?: { status: number } }>(request: Promise<Result>): Promise<Result> => {
+			sent = true;
+
+			const result = await request;
+
+			status = result.response?.status ?? null;
+
+			return result;
+		},
+		unresolved: (): boolean => sent && (status === null || status < 400 || status >= 500 || status === 404 || status === 408),
+	};
+};
+
+/**
+ * Reads the records of a bulk write back with one read of the whole collection, instead of one request each that the
+ * backend would throttle. A list that does not load is read again later like any read-back; a record whose entry the
+ * list could not apply (something touched it meanwhile) is handed to `records` and read back on its own.
+ *
+ * `readList` sends a list request of its own and resolves with the records it could not apply, or with null when the
+ * list loaded but could not be read, so every record is read back on its own.
+ */
+export const createListReadBack = <Id extends string = string>(
+	readList: () => Promise<Set<Id> | null>,
+	records: IReadBackRetry<Id>,
+	options: { attempts?: number; delayMs?: number; needed?: (id: Id) => boolean } = {}
+): Pick<IReadBackRetry<Id>, 'confirm'> => {
+	const needed = options.needed ?? ((): boolean => true);
+
+	const awaiting = new Set<Id>();
+
+	const list = createReadBackRetry<'list'>(
+		async () => {
+			const ids = [...awaiting];
+
+			const refused = await readList();
+
+			for (const id of ids) {
+				awaiting.delete(id);
+			}
+
+			await records.confirm(ids.filter((id) => (refused === null || refused.has(id)) && needed(id)));
+
+			return true;
+		},
+		{ attempts: options.attempts, delayMs: options.delayMs, needed: () => awaiting.size > 0 }
+	);
+
+	return {
+		confirm: (ids: Iterable<Id>): Promise<boolean> => {
+			for (const id of ids) {
+				awaiting.add(id);
+			}
+
+			return list.confirm(['list']);
+		},
 	};
 };

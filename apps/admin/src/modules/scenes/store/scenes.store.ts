@@ -5,7 +5,17 @@ import { type Pinia, type Store, defineStore } from 'pinia';
 import { isEqual, once } from 'lodash';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { createReadBackRetry, createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger, useSockets } from '../../../common';
+import {
+	createListReadBack,
+	createReadBackRetry,
+	createRecordLocks,
+	createRecordOrder,
+	createWriteRequest,
+	uniqueIds,
+	useBackend,
+	useLogger,
+	useSockets,
+} from '../../../common';
 import { CommandHandlerName, CommandType, SCENES_MODULE_PREFIX } from '../scenes.constants';
 import { ScenesApiException, ScenesException, ScenesValidationException } from '../scenes.exceptions';
 import { SceneExecutionResultStatus } from '../../../openapi.constants';
@@ -312,7 +322,30 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// back, settled first so the read is newer than the write. A 404 drops it with its actions, a scene that is there is
 	// stored as the server holds it. A read that failed, or was refused because an event arrived meanwhile, is sent again
 	// later, so a stale or deleted scene does not stay cached. A draft lives only here and is never read back
-	const readBacks = createReadBackRetry<IScene['id']>((id) => readBack(id), { needed: (id) => findById(id)?.draft === false });
+	const worthReading = (id: IScene['id']): boolean => findById(id)?.draft === false;
+
+	const readBacks = createReadBackRetry<IScene['id']>((id) => readBack(id), { needed: worthReading });
+
+	// A create that failed, yet may have gone through: nothing is cached for it, so it is worth reading until a draft
+	// takes its ID
+	const confirmCreate = (id: IScene['id']): Promise<boolean> => readBacks.confirm([id], (known) => findById(known)?.draft !== true);
+
+	// A bulk write whose outcome is unknown: one list read tells what the server holds
+	const listReadBacks = createListReadBack<IScene['id']>(
+		async () => {
+			try {
+				return (await readList()).refused;
+			} catch (e) {
+				if (e instanceof ScenesValidationException) {
+					return null;
+				}
+
+				throw e;
+			}
+		},
+		readBacks,
+		{ needed: worthReading }
+	);
 
 	// Applies the response of a create, edit or save the server confirmed, started at `mark`. An event written after the
 	// request was sent keeps its version, but it may predate the change, so unless it says the same the scene is read
@@ -400,6 +433,86 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		}
 	};
 
+	// One read of the whole list, never shared with another. Resolves with the cached scenes it returned and those whose
+	// entry was refused because something touched them since it was sent
+	const readList = async (): Promise<{ scenes: IScene[]; refused: Set<IScene['id']> }> => {
+		const startMark = actionsStore.changeMark();
+		const sceneStartMark = order.mark();
+
+		const { data: responseData } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes`);
+
+		if (typeof responseData === 'undefined') {
+			throw new ScenesApiException('Received unexpected response.');
+		}
+
+		const scenes: IScene[] = [];
+		const fetched = new Set<IScene['id']>();
+		const refused = new Set<IScene['id']>();
+		const actionSnapshots: ReturnType<typeof readSceneActions>[] = [];
+
+		// Every scene is read before any is applied: one the store cannot read fails the whole list and leaves the
+		// cache as it was
+		const transformedScenes = responseData.data.map((sceneData) => ({ sceneData, transformed: transformSceneResponse(sceneData, SceneSchema) }));
+
+		for (const { sceneData, transformed } of transformedScenes) {
+			fetched.add(transformed.id);
+
+			// Each returned scene is applied only when nothing touched it since the request started: an edit,
+			// an event, a deletion or a newer single read keeps the store's version
+			if (order.read(transformed.id, sceneStartMark)) {
+				store({
+					id: transformed.id,
+					data: transformed,
+				});
+			} else {
+				refused.add(transformed.id);
+			}
+
+			const scene = data.value.get(transformed.id);
+
+			if (!scene) {
+				continue;
+			}
+
+			scenes.push(scene);
+
+			if (sceneData.actions && Array.isArray(sceneData.actions)) {
+				actionSnapshots.push(readSceneActions(transformed.id, sceneData.actions as ISceneActionRes[]));
+			}
+		}
+
+		// The response is the whole collection, so anything missing from it is gone.
+		// Merging alone would keep a deleted scene on screen whenever its event was
+		// missed - which is exactly the case after the browser has been asleep.
+		const missing: IScene['id'][] = [];
+
+		for (const [knownId, known] of data.value.entries()) {
+			// A draft lives only here, and a scene still being created, or written or read after the request
+			// started, is newer than the response. The drop is recorded, so an older read does not restore it
+			if (known.draft || fetched.has(knownId)) {
+				continue;
+			}
+
+			if (order.read(knownId, sceneStartMark, true)) {
+				missing.push(knownId);
+			} else {
+				refused.add(knownId);
+			}
+		}
+
+		dropScenes(missing);
+
+		// A detail read sent before this list cannot bring back a scene the list did not have, cached or not
+		order.collection(sceneStartMark, fetched);
+
+		// One pass over the cached actions for the whole list
+		actionsStore.reconcileScenes(actionSnapshots, startMark);
+
+		firstLoad.value = true;
+
+		return { scenes, refused };
+	};
+
 	const fetch = async (): Promise<IScene[]> => {
 		const cacheKey = 'all';
 
@@ -415,77 +528,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			semaphore.value.fetching.items = true;
 
-			const startMark = actionsStore.changeMark();
-			const sceneStartMark = order.mark();
-
 			try {
-				const { data: responseData } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes`);
-
-				if (typeof responseData === 'undefined') {
-					throw new ScenesApiException('Received unexpected response.');
-				}
-
-				const scenes: IScene[] = [];
-				const fetched = new Set<IScene['id']>();
-				const actionSnapshots: ReturnType<typeof readSceneActions>[] = [];
-
-				// Every scene is read before any is applied: one the store cannot read fails the whole list and leaves the
-				// cache as it was
-				const transformedScenes = responseData.data.map((sceneData) => ({ sceneData, transformed: transformSceneResponse(sceneData, SceneSchema) }));
-
-				for (const { sceneData, transformed } of transformedScenes) {
-					fetched.add(transformed.id);
-
-					// Each returned scene is applied only when nothing touched it since the request started: an edit,
-					// an event, a deletion or a newer single read keeps the store's version
-					if (order.read(transformed.id, sceneStartMark)) {
-						store({
-							id: transformed.id,
-							data: transformed,
-						});
-					}
-
-					const scene = data.value.get(transformed.id);
-
-					if (!scene) {
-						continue;
-					}
-
-					scenes.push(scene);
-
-					if (sceneData.actions && Array.isArray(sceneData.actions)) {
-						actionSnapshots.push(readSceneActions(transformed.id, sceneData.actions as ISceneActionRes[]));
-					}
-				}
-
-				// The response is the whole collection, so anything missing from it is gone.
-				// Merging alone would keep a deleted scene on screen whenever its event was
-				// missed - which is exactly the case after the browser has been asleep.
-				const missing: IScene['id'][] = [];
-
-				for (const [knownId, known] of data.value.entries()) {
-					// A draft lives only here, and a scene still being created, or written or read after the request
-					// started, is newer than the response. The drop is recorded, so an older read does not restore it
-					if (known.draft || fetched.has(knownId)) {
-						continue;
-					}
-
-					if (order.read(knownId, sceneStartMark, true)) {
-						missing.push(knownId);
-					}
-				}
-
-				dropScenes(missing);
-
-				// A detail read sent before this list cannot bring back a scene the list did not have, cached or not
-				order.collection(sceneStartMark, fetched);
-
-				// One pass over the cached actions for the whole list
-				actionsStore.reconcileScenes(actionSnapshots, startMark);
-
-				firstLoad.value = true;
-
-				return scenes;
+				return (await readList()).scenes;
 			} catch (e) {
 				throw new ScenesApiException('Failed to fetch scenes.', null, e as Error);
 			} finally {
@@ -556,12 +600,16 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		const mark = order.begin(id);
 		const settle = once(() => order.settle(id));
 
-		try {
-			const createData = transformSceneCreateRequest(sceneData, SceneCreateReqSchema);
+		const request = createWriteRequest();
 
-			const { data: responseData } = await backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes`, {
-				body: { data: createData },
-			});
+		try {
+			const createData = transformSceneCreateRequest({ ...sceneData, id }, SceneCreateReqSchema);
+
+			const { data: responseData } = await request.send(
+				backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes`, {
+					body: { data: createData },
+				})
+			);
 
 			if (typeof responseData === 'undefined') {
 				throw new ScenesApiException('Received unexpected response.');
@@ -578,6 +626,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		} catch (e) {
 			if (order.result(id, mark, true)) {
 				data.value.delete(id);
+			}
+
+			// The server may have created it all the same
+			if (request.unresolved()) {
+				settle();
+
+				await confirmCreate(id);
 			}
 
 			throw new ScenesApiException('Failed to create scene.', null, e as Error);
@@ -631,21 +686,17 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 		const settle = once(() => order.settle(id));
 
-		let noResponse = false;
+		const request = createWriteRequest();
 
 		try {
 			const updateData = transformSceneUpdateRequest(sceneData, SceneUpdateReqSchema);
 
-			const { data: responseData } = await backend.client
-				.PATCH(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
+			const { data: responseData } = await request.send(
+				backend.client.PATCH(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
 					params: { path: { id } },
 					body: { data: updateData },
 				})
-				.catch((error: unknown) => {
-					noResponse = true;
-
-					throw error;
-				});
+			);
 
 			if (typeof responseData === 'undefined') {
 				throw new ScenesApiException('Received unexpected response.');
@@ -655,17 +706,6 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			return await applyConfirmed(transformed, mark, settle);
 		} catch (e) {
-			// The request never got a response (network error): the server may well have saved the change. Settle
-			// first, so a fresh read of the server version is newer than the change, and keep what it finds (a 404
-			// drops the scene); only when that read fails too is the change undone below
-			if (noResponse) {
-				settle();
-
-				if (await readBacks.confirm([id])) {
-					throw new ScenesApiException('Failed to update scene.', null, e as Error);
-				}
-			}
-
 			// Undo the rejected change, unless an event wrote a newer version (or deleted the scene) meanwhile. A trigger
 			// is no edit: storing keeps its newer trigger time
 			if (order.result(id, mark)) {
@@ -673,6 +713,14 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					id,
 					data: existingRecord,
 				});
+			}
+
+			// The server may have saved the change all the same: read the scene back, settled first so the read is newer
+			// than the change. A 404 says it is gone, so it is dropped
+			if (request.unresolved()) {
+				settle();
+
+				await readBacks.confirm([id]);
 			}
 
 			throw new ScenesApiException('Failed to update scene.', null, e as Error);
@@ -728,6 +776,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			return await applyConfirmed(transformed, mark, settle);
 		} catch (e) {
+			// The draft keeps its data for another try, so it is never read back
 			throw new ScenesApiException('Failed to save scene.', null, e as Error);
 		} finally {
 			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== payload.id);
@@ -763,10 +812,14 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 		const settle = once(() => order.settle(payload.id));
 
+		const request = createWriteRequest();
+
 		try {
-			const { error: apiError } = await backend.client.DELETE(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
-				params: { path: { id: payload.id } },
-			});
+			const { error: apiError } = await request.send(
+				backend.client.DELETE(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
+					params: { path: { id: payload.id } },
+				})
+			);
 
 			if (typeof apiError !== 'undefined') {
 				throw new ScenesApiException('Received unexpected response.');
@@ -781,6 +834,19 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				await readBacks.confirm([payload.id]);
 			}
 		} catch (e) {
+			// The server may have deleted the scene all the same: read it back, settled first so the read is newer than
+			// the removal. A 404 drops it
+			if (request.unresolved()) {
+				settle();
+
+				await readBacks.confirm([payload.id]);
+			}
+
+			// Gone: the read found it missing, or a deletion event arrived meanwhile
+			if (!data.value.has(payload.id) && order.removedSince(payload.id, mark)) {
+				return;
+			}
+
 			throw new ScenesApiException('Failed to remove scene.', null, e as Error);
 		} finally {
 			settle();
@@ -845,10 +911,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 		const settledIds = new Set<string>();
 
+		const request = createWriteRequest();
+
 		try {
-			const { data: responseBody, error } = await backend.client.POST(
-				`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/bulk-remove`,
-				{ body: { data: { ids: persisted } } }
+			const { data: responseBody, error } = await request.send(
+				backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/bulk-remove`, {
+					body: { data: { ids: persisted } },
+				})
 			);
 
 			if (typeof error !== 'undefined' || typeof responseBody === 'undefined') {
@@ -887,6 +956,18 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
 		} catch (e) {
+			// The outcome of each one is unknown: read them back, settled first so the read is newer than the write
+			if (request.unresolved()) {
+				for (const id of persisted) {
+					if (!settledIds.has(id)) {
+						order.settle(id);
+						settledIds.add(id);
+					}
+				}
+
+				await listReadBacks.confirm(persisted);
+			}
+
 			throw new ScenesApiException('Failed to remove scenes.', null, e as Error);
 		} finally {
 			for (const [id, token] of tokens) {
@@ -943,10 +1024,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		// The writes settled early, before their read-back
 		const settledIds = new Set<IScene['id']>();
 
+		const request = createWriteRequest();
+
 		try {
-			const { data: responseBody, error } = await backend.client.POST(
-				`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/bulk-update`,
-				{ body: { data: { ids: persisted, enabled: payload.enabled } } }
+			const { data: responseBody, error } = await request.send(
+				backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/bulk-update`, {
+					body: { data: { ids: persisted, enabled: payload.enabled } },
+				})
 			);
 
 			if (typeof error !== 'undefined' || typeof responseBody === 'undefined') {
@@ -987,6 +1071,18 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			return { succeeded: result.succeeded, failed: [...refused, ...result.failed] };
 		} catch (e) {
+			// The outcome of each one is unknown: read them back, settled first so the read is newer than the write
+			if (request.unresolved()) {
+				for (const id of persisted) {
+					if (!settledIds.has(id)) {
+						order.settle(id);
+						settledIds.add(id);
+					}
+				}
+
+				await listReadBacks.confirm(persisted);
+			}
+
 			throw new ScenesApiException('Failed to update scenes.', null, e as Error);
 		} finally {
 			for (const [id, token] of tokens) {

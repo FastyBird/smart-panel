@@ -844,3 +844,142 @@ describe('Displays store writes an event blocks', () => {
 		expect(store.findById(ID)).toBeNull();
 	});
 });
+
+describe('Displays store writes with an unknown outcome', () => {
+	const OTHER = '00000000-0000-4000-8000-00000000d002';
+
+	const failures: [string, (mock: typeof mockBackendClient.POST) => void][] = [
+		['gets no response', (mock) => mock.mockRejectedValueOnce(new TypeError('Failed to fetch'))],
+		['gets a 500', (mock) => mock.mockResolvedValueOnce({ error: { message: 'boom' }, response: { status: 500 } })],
+		['gets a response it cannot read', (mock) => mock.mockResolvedValueOnce({ data: { data: { id: 'x' } }, response: { status: 200 } })],
+	];
+
+	const addPayload = { id: ID, draft: false, data: { macAddress: 'aa:bb:cc:dd:ee:ff', name: 'Mine', version: '1.0.0' } } as never;
+
+	const list = (...items: unknown[]): unknown => ({ data: { data: items }, error: undefined, response: { status: 200 } });
+
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		vi.resetAllMocks();
+	});
+
+	it.each(failures)('removes the optimistic display of a create that %s and reads the list for the one the server has', async (_, fail) => {
+		const store = useDisplays();
+
+		fail(mockBackendClient.POST);
+		mockBackendClient.GET.mockResolvedValueOnce(list({ ...displayData('Mine'), id: OTHER }));
+
+		await expect(store.add(addPayload)).rejects.toThrow();
+
+		expect(store.findById(ID)).toBeNull();
+		expect(store.findById(OTHER)?.name).toBe('Mine');
+		expect(store.semaphore.creating).toEqual([]);
+	});
+
+	it('reports the original error of a create that gets no response, and retries the list that does not load', async () => {
+		const store = useDisplays();
+
+		mockBackendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(list({ ...displayData('Mine'), id: OTHER }));
+
+		await expect(store.add(addPayload)).rejects.toThrow('Failed to fetch');
+
+		expect(store.findAll()).toEqual([]);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findById(OTHER)?.name).toBe('Mine');
+	});
+
+	it('does not read anything back after a create the server refused', async () => {
+		const store = useDisplays();
+
+		mockBackendClient.POST.mockResolvedValueOnce({ error: { message: 'no' }, response: { status: 422 } });
+
+		await expect(store.add(addPayload)).rejects.toMatchObject({ code: 422 });
+
+		expect(store.findById(ID)).toBeNull();
+		expect(mockBackendClient.GET).not.toHaveBeenCalled();
+	});
+
+	it.each(failures)('keeps a draft whose save %s and never reads it back', async (_, fail) => {
+		const store = useDisplays();
+
+		await store.add({ id: ID, draft: true, data: { macAddress: 'aa:bb:cc:dd:ee:ff', name: 'Draft', version: '1.0.0' } } as never);
+
+		fail(mockBackendClient.POST);
+
+		await expect(store.save({ id: ID })).rejects.toThrow();
+
+		expect(store.findById(ID)).toMatchObject({ draft: true, macAddress: 'aa:bb:cc:dd:ee:ff' });
+		expect(mockBackendClient.GET).not.toHaveBeenCalled();
+	});
+
+	it.each(failures)('shows what the server saved when an update %s', async (_, fail) => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		fail(mockBackendClient.PATCH);
+		mockBackendClient.GET.mockResolvedValueOnce(displayResponse('Saved'));
+
+		await expect(store.edit({ id: ID, data: { name: 'Saved' } } as never)).rejects.toThrow();
+
+		expect(store.findById(ID)?.name).toBe('Saved');
+	});
+
+	it('takes an unsaved change back before it reads the display back', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const readBack = deferred();
+
+		mockBackendClient.PATCH.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockReturnValueOnce(readBack.promise);
+
+		const editing = store.edit({ id: ID, data: { name: 'Unsaved' } } as never).catch(() => undefined);
+
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+		expect(store.findById(ID)?.name).toBe('Kitchen');
+
+		readBack.resolve(displayResponse('Kitchen'));
+
+		await editing;
+	});
+
+	it.each(failures)('drops the displays the server removed when a bulk removal %s, with one list read', async (_, fail) => {
+		const store = useDisplays();
+
+		store.onEvent({ id: ID, data: displayData('Kitchen') });
+		store.onEvent({ id: OTHER, data: { ...displayData('Hall'), id: OTHER } });
+
+		fail(mockBackendClient.POST);
+		mockBackendClient.GET.mockResolvedValueOnce(list({ ...displayData('Hall'), id: OTHER }));
+
+		await expect(store.bulkRemove({ ids: [ID, OTHER] })).rejects.toBeInstanceOf(DisplaysApiException);
+
+		expect(store.findById(ID)).toBeNull();
+		expect(store.findById(OTHER)).not.toBeNull();
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(1);
+		expect(store.semaphore.deleting).toEqual([]);
+	});
+
+	it('retries the list read after a bulk removal that gets no response', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		mockBackendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(list());
+
+		await expect(store.bulkRemove({ ids: [ID] })).rejects.toThrow();
+
+		expect(store.findById(ID)).not.toBeNull();
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findById(ID)).toBeNull();
+	});
+});

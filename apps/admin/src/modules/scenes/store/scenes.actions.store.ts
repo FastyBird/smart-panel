@@ -4,7 +4,14 @@ import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { isEqual, isUndefined, omitBy, once } from 'lodash';
 
-import { createReadBackRetry, createRecordLocks, createRecordOrder, useBackend, useLogger } from '../../../common';
+import {
+	createReadBackRetry,
+	createRecordLocks,
+	createRecordOrder,
+	createWriteRequest,
+	useBackend,
+	useLogger,
+} from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { SCENES_MODULE_PREFIX } from '../scenes.constants';
 import { ScenesApiException, ScenesException, ScenesValidationException } from '../scenes.exceptions';
@@ -198,6 +205,12 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						next[action.id] = action;
 					}
 				}
+
+				// The snapshot has these too, only not in a form the store can read: the cached action stays, ordered like
+				// any other the snapshot returned
+				for (const id of unreadableIds) {
+					order.read(id, mark);
+				}
 			}
 
 			data.value = next;
@@ -362,7 +375,16 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					return true;
 				}
 
-				return (await read({ id, sceneId: origin.sceneId }, { dropMissing: true, since: origin.since })).applied;
+				try {
+					return (await read({ id, sceneId: origin.sceneId }, { dropMissing: true, since: origin.since })).applied;
+				} catch (e) {
+					// Gone from the server, and nothing is cached here
+					if (e instanceof ScenesApiException && e.code === 404 && findById(id) === null) {
+						return true;
+					}
+
+					throw e;
+				}
 			},
 			{ needed: (id) => findById(id)?.draft === false }
 		);
@@ -371,6 +393,14 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			readBackOrigins.set(id, { sceneId, since });
 
 			return readBacks.confirm([id]);
+		};
+
+		// A create that failed, yet may have gone through: nothing is cached for it, so it is worth reading until a draft
+		// takes its ID or its scene is gone
+		const confirmCreate = (id: ISceneAction['id'], sceneId: IScene['id'], since: number): Promise<boolean> => {
+			readBackOrigins.set(id, { sceneId, since });
+
+			return readBacks.confirm([id], (known) => findById(known)?.draft !== true && !sceneDroppedSince(sceneId, since));
 		};
 
 		// Applies the response of a create, edit or save the server confirmed, started at `mark`. An event written after the
@@ -547,6 +577,8 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			const mark = order.begin(id);
 			const settle = once(() => order.settle(id));
 
+			const request = createWriteRequest();
+
 			try {
 				let failure: ScenesApiException;
 
@@ -555,14 +587,16 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						data: responseData,
 						error,
 						response,
-					} = await backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions`, {
-						params: {
-							path: { sceneId: payload.sceneId },
-						},
-						body: {
-							data: transformSceneActionCreateRequest(parsedNewItem.data),
-						},
-					});
+					} = await request.send(
+						backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions`, {
+							params: {
+								path: { sceneId: payload.sceneId },
+							},
+							body: {
+								data: transformSceneActionCreateRequest(parsedNewItem.data),
+							},
+						})
+					);
 
 					if (typeof responseData !== 'undefined') {
 						const transformed = transformSceneActionResponse(responseData.data);
@@ -586,6 +620,13 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				// newer version meanwhile
 				if (order.result(id, mark, true)) {
 					delete data.value[id];
+				}
+
+				// The server may have created it all the same
+				if (request.unresolved()) {
+					settle();
+
+					await confirmCreate(id, payload.sceneId, mark);
 				}
 
 				throw failure;
@@ -679,19 +720,17 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					failure = new ScenesApiException('Failed to update scene action.', null, e as Error);
 				}
 
-				// Updating the record on api failed: settle first, so a fresh read of the server version is newer than
-				// the rejected change and undoes it, while a write made during that read still wins over it. A 404 says
-				// the action is gone (removed elsewhere), so it is dropped instead of keeping the unsaved change
-				settle();
-
-				const resolved = await confirmAction(payload.id, payload.sceneId, mark);
-
-				// The read failed too, or its response was refused (a newer snapshot of the scene, which may hold the
-				// action as unreadable): put back the version from before the change, unless the read dropped the
-				// action, an event or a newer snapshot wrote a newer version or its scene was dropped meanwhile
-				if (!resolved && previous && writeResult(payload.sceneId, payload.id, mark)) {
+				// Updating the record on api failed: put back the version from before the change, unless an event or a newer
+				// snapshot wrote a newer version or its scene was dropped meanwhile
+				if (writeResult(payload.sceneId, payload.id, mark)) {
 					data.value[payload.id] = previous;
 				}
+
+				// Then read the server version, settled first so the read is newer than the failed change, while a write
+				// made during the read still wins over it. A 404 says the action is gone (removed elsewhere), so it is dropped
+				settle();
+
+				await confirmAction(payload.id, payload.sceneId, mark);
 
 				throw failure;
 			} finally {
@@ -728,19 +767,23 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			const mark = order.begin(payload.id);
 			const settle = once(() => order.settle(payload.id));
 
+			const request = createWriteRequest();
+
 			try {
 				const {
 					data: responseData,
 					error,
 					response,
-				} = await backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions`, {
-					params: {
-						path: { sceneId: parsedSaveItem.data.scene },
-					},
-					body: {
-						data: transformSceneActionCreateRequest(parsedSaveItem.data),
-					},
-				});
+				} = await request.send(
+					backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{sceneId}/actions`, {
+						params: {
+							path: { sceneId: parsedSaveItem.data.scene },
+						},
+						body: {
+							data: transformSceneActionCreateRequest(parsedSaveItem.data),
+						},
+					})
+				);
 
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformSceneActionResponse(responseData.data);
@@ -755,6 +798,15 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				}
 
 				throw new ScenesApiException(errorReason, response.status);
+			} catch (e) {
+				// A draft keeps its data for another try; an action that was cached as saved may have been written
+				if (!parsedSaveItem.data.draft && request.unresolved()) {
+					settle();
+
+					await confirmAction(payload.id, parsedSaveItem.data.scene, mark);
+				}
+
+				throw e;
 			} finally {
 				settle();
 				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);

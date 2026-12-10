@@ -1711,7 +1711,7 @@ describe('Scenes store', () => {
 
 			await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
 
-			// A snapshot sent after the recovery read lists the action as unreadable: it keeps the cached edit
+			// A snapshot sent after the recovery read lists the action as unreadable: it keeps the cached action
 			actionsStore.reconcileScene(SCENE_ID, [], actionsStore.changeMark(), [KEPT_ACTION_ID]);
 
 			recovery.resolve({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 0) }, response: { status: 200 } });
@@ -1719,6 +1719,25 @@ describe('Scenes store', () => {
 			await expect(editing).rejects.toThrow();
 
 			expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(true);
+		});
+
+		it('orders an action a snapshot holds as unreadable like the others it returned', async () => {
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]);
+
+			const mark = actionsStore.changeMark();
+
+			// The scene list returns the action in a form the store cannot read
+			mockBackendClient.GET.mockResolvedValueOnce({
+				data: { data: [sceneRes(SCENE_ID, [{ ...actionRes(KEPT_ACTION_ID, SCENE_ID, 0), order: 'first' } as never])] },
+				response: { status: 200 },
+			});
+
+			await useScenesStore().fetch();
+
+			expect(actionsStore.findById(KEPT_ACTION_ID)).not.toBeNull();
+			expect(actionsStore.changedSince(KEPT_ACTION_ID, mark)).toBe(true);
 		});
 
 		it('keeps an event written during the recovery read of a failed edit', async () => {
@@ -2202,5 +2221,205 @@ describe('Scenes store writes an event blocks', () => {
 		await vi.advanceTimersByTimeAsync(1000);
 
 		expect(store.findById(ID)).toBeNull();
+	});
+});
+
+describe('Scenes store writes with an unknown outcome', () => {
+	const ID = KEPT_ACTION_ID;
+
+	const failures: [string, (mock: typeof mockBackendClient.POST) => void][] = [
+		['gets no response', (mock) => mock.mockRejectedValueOnce(new TypeError('Failed to fetch'))],
+		['gets a 500', (mock) => mock.mockResolvedValueOnce({ error: { message: 'boom' }, response: { status: 500 } })],
+		['gets a response it cannot read', (mock) => mock.mockResolvedValueOnce({ data: { data: { id: 'x' } }, response: { status: 200 } })],
+	];
+
+	const deleteFailures = failures.slice(0, 2);
+
+	const ok = (value: unknown): unknown => ({ data: { data: value }, error: undefined, response: { status: 200 } });
+	const missing = { data: undefined, error: { message: 'Not found' }, response: { status: 404 } };
+
+	const scene = (id: string, changes: Record<string, unknown> = {}) => ({ ...sceneRes(id, []), ...changes });
+
+	const seedScene = (id: string): void => {
+		useScenesStore().onEvent({ id, data: scene(id) });
+	};
+
+	const seedAction = (sceneId = SCENE_ID): void => {
+		useScenesActionsStore().onEvent({ id: ID, type: 'local', data: actionRes(ID, sceneId) });
+	};
+
+	const sceneData = { category: SceneCategory.generic, name: 'Mine' };
+	const actionData = { type: 'local', configuration: {}, order: 1 };
+
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		vi.resetAllMocks();
+	});
+
+	it.each(failures)('keeps a scene the server created though the create %s', async (_, fail) => {
+		const store = useScenesStore();
+
+		fail(mockBackendClient.POST);
+		mockBackendClient.GET.mockResolvedValueOnce(ok(scene(SCENE_ID, { name: 'Mine' })));
+
+		await expect(store.add({ id: SCENE_ID, draft: false, data: sceneData } as never)).rejects.toThrow('Failed to create scene.');
+
+		expect(store.findById(SCENE_ID)?.name).toBe('Mine');
+	});
+
+	it('sends the ID a new scene is cached under, so a create that gets no response can be read back by it', async () => {
+		const store = useScenesStore();
+
+		mockBackendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockResolvedValueOnce(missing);
+
+		await expect(store.add({ id: SCENE_ID, draft: false, data: sceneData } as never)).rejects.toThrow();
+
+		expect(mockBackendClient.POST.mock.calls[0]?.[1]).toMatchObject({ body: { data: { id: SCENE_ID } } });
+		expect(store.findById(SCENE_ID)).toBeNull();
+	});
+
+	it.each(failures)('shows what the server saved when a scene update %s', async (_, fail) => {
+		const store = useScenesStore();
+
+		seedScene(SCENE_ID);
+		fail(mockBackendClient.PATCH);
+		mockBackendClient.GET.mockResolvedValueOnce(ok(scene(SCENE_ID, { name: 'Saved' })));
+
+		await expect(store.edit({ id: SCENE_ID, data: { name: 'Saved' } } as never)).rejects.toThrow();
+
+		expect(store.findById(SCENE_ID)?.name).toBe('Saved');
+	});
+
+	it.each(failures)('keeps a draft scene whose save %s and never reads it back', async (_, fail) => {
+		const store = useScenesStore();
+
+		await store.add({ id: SCENE_ID, draft: true, data: sceneData } as never);
+		fail(mockBackendClient.POST);
+
+		await expect(store.save({ id: SCENE_ID })).rejects.toThrow();
+
+		expect(store.findById(SCENE_ID)).toMatchObject({ draft: true, name: 'Mine' });
+		expect(mockBackendClient.GET).not.toHaveBeenCalled();
+	});
+
+	it.each(deleteFailures)('drops a scene and its actions once its removal %s and the read back finds it gone', async (_, fail) => {
+		const store = useScenesStore();
+
+		seedScene(SCENE_ID);
+		seedAction();
+		fail(mockBackendClient.DELETE);
+		mockBackendClient.GET.mockResolvedValueOnce(missing);
+
+		await store.remove({ id: SCENE_ID });
+
+		expect(store.findById(SCENE_ID)).toBeNull();
+		expect(useScenesActionsStore().findById(ID)).toBeNull();
+	});
+
+	it.each(deleteFailures)('keeps a scene the server still has when its removal %s', async (_, fail) => {
+		const store = useScenesStore();
+
+		seedScene(SCENE_ID);
+		fail(mockBackendClient.DELETE);
+		mockBackendClient.GET.mockResolvedValueOnce(ok(scene(SCENE_ID)));
+
+		await expect(store.remove({ id: SCENE_ID })).rejects.toThrow('Failed to remove scene.');
+
+		expect(store.findById(SCENE_ID)).not.toBeNull();
+	});
+
+	it.each(failures)('drops the scenes and actions the server removed when a bulk removal %s, with one list read', async (_, fail) => {
+		const store = useScenesStore();
+
+		seedScene(SCENE_ID);
+		seedScene(GONE_SCENE_ID);
+		seedAction(GONE_SCENE_ID);
+		fail(mockBackendClient.POST);
+		mockBackendClient.GET.mockResolvedValueOnce(ok([scene(SCENE_ID)]));
+
+		await expect(store.bulkRemove({ ids: [SCENE_ID, GONE_SCENE_ID] })).rejects.toThrow('Failed to remove scenes.');
+
+		expect(store.findById(SCENE_ID)).not.toBeNull();
+		expect(store.findById(GONE_SCENE_ID)).toBeNull();
+		expect(useScenesActionsStore().findById(ID)).toBeNull();
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(1);
+		expect(store.semaphore.deleting).toEqual([]);
+	});
+
+	it.each(failures)('shows what the server saved when a bulk update %s, with one list read', async (_, fail) => {
+		const store = useScenesStore();
+
+		seedScene(SCENE_ID);
+		seedScene(GONE_SCENE_ID);
+		fail(mockBackendClient.POST);
+		mockBackendClient.GET.mockResolvedValueOnce(ok([scene(SCENE_ID, { enabled: false }), scene(GONE_SCENE_ID)]));
+
+		await expect(store.bulkSetEnabled({ ids: [SCENE_ID, GONE_SCENE_ID], enabled: false })).rejects.toThrow('Failed to update scenes.');
+
+		expect(store.findById(SCENE_ID)?.enabled).toBe(false);
+		expect(store.findById(GONE_SCENE_ID)?.enabled).toBe(true);
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(1);
+		expect(store.semaphore.updating).toEqual([]);
+	});
+
+	it('reads each scene back on its own when the list after a lost bulk update cannot be read', async () => {
+		const store = useScenesStore();
+
+		seedScene(SCENE_ID);
+		mockBackendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockResolvedValueOnce(ok([scene(GONE_SCENE_ID, { name: 7 })])).mockResolvedValueOnce(ok(scene(SCENE_ID, { enabled: false })));
+
+		await expect(store.bulkSetEnabled({ ids: [SCENE_ID], enabled: false })).rejects.toThrow();
+
+		expect(store.findById(SCENE_ID)?.enabled).toBe(false);
+	});
+
+	it('does not read the list after a bulk write the server refused', async () => {
+		const store = useScenesStore();
+
+		seedScene(SCENE_ID);
+		mockBackendClient.POST.mockResolvedValueOnce({ error: { message: 'no' }, response: { status: 422 } });
+
+		await expect(store.bulkRemove({ ids: [SCENE_ID] })).rejects.toThrow();
+
+		expect(store.findById(SCENE_ID)).not.toBeNull();
+		expect(mockBackendClient.GET).not.toHaveBeenCalled();
+	});
+
+	it.each(failures)('keeps an action the server created though the create %s', async (_, fail) => {
+		const store = useScenesActionsStore();
+
+		seedScene(SCENE_ID);
+		fail(mockBackendClient.POST);
+		mockBackendClient.GET.mockResolvedValueOnce(ok(actionRes(ID, SCENE_ID, 4)));
+
+		await expect(store.add({ id: ID, sceneId: SCENE_ID, draft: false, data: actionData } as never)).rejects.toThrow();
+
+		expect(store.findById(ID)?.order).toBe(4);
+	});
+
+	it.each(failures)('shows what the server saved when an action update %s', async (_, fail) => {
+		const store = useScenesActionsStore();
+
+		seedAction();
+		fail(mockBackendClient.PATCH);
+		mockBackendClient.GET.mockResolvedValueOnce(ok(actionRes(ID, SCENE_ID, 4)));
+
+		await expect(store.edit({ id: ID, sceneId: SCENE_ID, data: actionData } as never)).rejects.toThrow();
+
+		expect(store.findById(ID)?.order).toBe(4);
+	});
+
+	it.each(failures)('keeps a draft action whose save %s and never reads it back', async (_, fail) => {
+		const store = useScenesActionsStore();
+
+		await store.add({ id: ID, sceneId: SCENE_ID, draft: true, data: actionData } as never);
+		fail(mockBackendClient.POST);
+
+		await expect(store.save({ id: ID, sceneId: SCENE_ID })).rejects.toThrow();
+
+		expect(store.findById(ID)).toMatchObject({ draft: true, order: 1 });
+		expect(mockBackendClient.GET).not.toHaveBeenCalled();
 	});
 });
