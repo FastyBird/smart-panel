@@ -9,9 +9,14 @@ export enum RouteNames {
 }
 
 /**
- * How often a visible camera tile refreshes its snapshot.
+ * How often a visible camera tile refreshes its snapshot, unless the viewer chose another of the options.
  */
 export const SNAPSHOT_REFRESH_MS = 10_000;
+
+/**
+ * The snapshot refresh intervals the cameras page offers.
+ */
+export const SNAPSHOT_REFRESH_OPTIONS_MS = [5_000, 10_000, 30_000, 60_000] as const;
 
 /**
  * How long one snapshot request may take before it is aborted as a retryable failure, so the next refresh can run.

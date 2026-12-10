@@ -33,6 +33,7 @@ import {
 	PermissionType,
 	PropertyCategory,
 } from '../../../modules/devices/devices.constants';
+import { DevicesValidationException } from '../../../modules/devices/devices.exceptions';
 import {
 	ClimateAutomationDeletionEntity,
 	ClimateAutomationSlotEntity,
@@ -1447,8 +1448,12 @@ describe('atomic virtual thermostat authoring', () => {
 				await oldJournal.captureRuntimeRow(database.manager, oldRuntime);
 			}
 			if (scenario === 'history_reservation') {
-				// The existing actual ownership subscriber refuses before native deletion itself.
-				await expect(devices.remove(id)).rejects.toThrow('Thermostat actuator is reserved');
+				// The existing actual ownership subscriber refuses before native deletion itself. It must stay a
+				// DevicesValidationException: the devices controller maps exactly that type to a 422 with this reason,
+				// which the admin's thermostat delete dialog shows instead of a generic failure.
+				const refusal = devices.remove(id);
+				await expect(refusal).rejects.toBeInstanceOf(DevicesValidationException);
+				await expect(refusal).rejects.toThrow('Thermostat actuator is reserved');
 				expect(await database.manager.count(ClimateAutomationDeletionEntity)).toBe(0);
 				expect({
 					...(await database.manager.findOneByOrFail(ClimateAutomationSlotEntity, { controllerId: id })),

@@ -200,6 +200,9 @@
 		},
 		"backToList": {
 			"title": "Späť na upozornenia"
+		},
+		"settings": {
+			"title": "Nastavenia upozornení"
 		}
 	},
 	"aria": {

@@ -1,8 +1,10 @@
 <template>
 	<el-table
+		v-table-row-activation="tableRowActivation(endpoints)"
 		:data="endpoints"
 		row-key="id"
 		class="w-full"
+		@row-click="onRowActivate"
 	>
 		<el-table-column
 			:label="t('devicesModbusPlugin.endpoints.table.name')"
@@ -35,11 +37,13 @@
 			width="90"
 		>
 			<template #default="{ row }: { row: IModbusEndpoint }">
-				<el-switch
-					:model-value="row.enabled"
-					:aria-label="t('devicesModbusPlugin.endpoints.table.enabled')"
-					@change="(value: string | number | boolean) => emit('toggle', row, value === true)"
-				/>
+				<div @click.stop>
+					<el-switch
+						:model-value="row.enabled"
+						:aria-label="t('devicesModbusPlugin.endpoints.table.enabled')"
+						@change="(value: string | number | boolean) => emit('toggle', row, value === true)"
+					/>
+				</div>
 			</template>
 		</el-table-column>
 
@@ -123,7 +127,10 @@
 						:key="device.id"
 					>
 						<span v-if="index > 0">,</span>
-						<router-link :to="{ name: DevicesRouteNames.DEVICE, params: { id: device.id } }">{{ device.name }}</router-link>
+						<!-- A device link opens that device, not the endpoint's row -->
+						<span @click.stop>
+							<router-link :to="{ name: DevicesRouteNames.DEVICE, params: { id: device.id } }">{{ device.name }}</router-link>
+						</span>
 					</template>
 				</template>
 				<span v-else>0</span>
@@ -138,14 +145,14 @@
 			<template #default="{ row }: { row: IModbusEndpoint }">
 				<el-button
 					size="small"
-					@click="emit('edit', row)"
+					@click.stop="emit('edit', row)"
 				>
 					{{ t('devicesModbusPlugin.endpoints.actions.edit') }}
 				</el-button>
 				<el-button
 					size="small"
 					type="danger"
-					@click="emit('remove', row)"
+					@click.stop="emit('remove', row)"
 				>
 					{{ t('devicesModbusPlugin.endpoints.actions.remove') }}
 				</el-button>
@@ -160,6 +167,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElButton, ElSwitch, ElTable, ElTableColumn, ElTag } from 'element-plus';
 
+import { useListRowActivation, vTableRowActivation } from '../../../../common';
 import { RouteNames as DevicesRouteNames, type IDevice } from '../../../../modules/devices';
 import { DevicesModbusPluginEndpointHealthState, DevicesModbusPluginFraming } from '../../../../openapi.constants';
 import type { IModbusEndpoint } from '../../store/endpoints.types';
@@ -179,6 +187,11 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+
+// Endpoints have no detail page: a row opens the Edit drawer
+const { onRowActivate, tableRowActivation } = useListRowActivation<IModbusEndpoint>({
+	edit: (row) => (): void => emit('edit', row),
+});
 
 const stateTagType = (state: DevicesModbusPluginEndpointHealthState): 'success' | 'warning' | 'info' => {
 	switch (state) {

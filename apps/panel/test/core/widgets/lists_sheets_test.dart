@@ -736,6 +736,55 @@ void main() {
       expect(results, [true, false, false]);
     });
 
+    testWidgets('a fence closes the open dialog, and one whose route comes after it was retired', (tester) async {
+      late BuildContext context;
+      await _pump(
+        tester,
+        Builder(
+          builder: (c) {
+            context = c;
+            return const SizedBox();
+          },
+        ),
+      );
+      Future<String?> open(AppDialogFence fence, int token) => showAppSelectionDialog<String>(
+        context: context,
+        title: 'Preset',
+        options: const [SelectionOption(value: 'eco', label: 'Eco')],
+        onRoute: fence.adopt(token),
+      );
+      final fence = AppDialogFence();
+
+      // Open, then retired: the dialog goes and its answer no longer counts.
+      final first = fence.open();
+      final shown = open(fence, first);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsOneWidget);
+      fence.retire();
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsNothing);
+      expect(await shown, isNull);
+      expect(fence.settle(first), isFalse);
+
+      // Retired before its route reached the fence: closed as it arrives.
+      final second = fence.open();
+      fence.retire();
+      final arrived = open(fence, second);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsNothing);
+      expect(await arrived, isNull);
+      expect(fence.settle(second), isFalse);
+
+      // A dialog still current: its answer counts.
+      final third = fence.open();
+      final answered = open(fence, third);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Eco'));
+      await tester.pumpAndSettle();
+      expect(await answered, 'eco');
+      expect(fence.settle(third), isTrue);
+    });
+
     for (final brightness in _brightnesses) {
       testWidgets('a danger confirm takes the danger look in ${brightness.name}', (tester) async {
         await _pump(

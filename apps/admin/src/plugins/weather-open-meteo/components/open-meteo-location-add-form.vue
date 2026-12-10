@@ -14,6 +14,7 @@
 					<div class="flex flex-row items-center gap-2 w-full">
 						<el-autocomplete
 							v-model="searchQuery"
+							v-autocomplete-active-descendant
 							:fetch-suggestions="handleCitySearch"
 							:placeholder="t('weatherOpenMeteoPlugin.fields.locations.citySearch.placeholder')"
 							:loading="isSearching"
@@ -113,7 +114,7 @@ import 'leaflet/dist/leaflet.css';
 import { Icon } from '@iconify/vue';
 import { LMap, LMarker, LTileLayer } from '@vue-leaflet/vue-leaflet';
 
-import { PluginFormSection, useFlashMessage } from '../../../common';
+import { PluginFormSection, useFlashMessage, vAutocompleteActiveDescendant } from '../../../common';
 import { FormResult, type FormResultType, LocationFormFrame, useLocationsActions } from '../../../modules/weather';
 import { useLocationMap, type ILocationModel } from '../composables/composables';
 

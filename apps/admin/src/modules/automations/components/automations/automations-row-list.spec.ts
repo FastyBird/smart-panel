@@ -40,9 +40,11 @@ describe('AutomationsRowList', () => {
 		expect(rows[0].text()).toContain('automations.fields.neverRun');
 		expect(rows[1].text()).toContain('automations.statuses.invalid.title');
 
+		// A row opens the automation's flow editor, its primary view; Edit stays in the row menu
 		await rows[1].trigger('click');
 
-		expect(wrapper.emitted('edit')).toEqual([['b']]);
+		expect(wrapper.emitted('flow')).toEqual([['b']]);
+		expect(wrapper.emitted('edit')).toBeUndefined();
 	});
 
 	it('switches an automation on or off without opening it', async () => {
@@ -51,7 +53,7 @@ describe('AutomationsRowList', () => {
 		await wrapper.get('[data-test-id="toggle-automation"]').trigger('click');
 
 		expect(wrapper.emitted('toggle-enabled')).toEqual([['a', true]]);
-		expect(wrapper.emitted('edit')).toBeUndefined();
+		expect(wrapper.emitted('flow')).toBeUndefined();
 	});
 
 	it('offers to load again when the list could not be read', async () => {
@@ -72,7 +74,7 @@ describe('AutomationsRowList', () => {
 		expect(wrapper.emitted('reset-filters')).toHaveLength(1);
 	});
 
-	it.each(['flow', 'export', 'remove'])('offers %s from the row menu, as the table does', async (command) => {
+	it.each(['edit', 'export', 'remove'])('offers %s from the row menu', async (command) => {
 		const wrapper = render({ items: [automation('a')] });
 
 		expect(wrapper.get('[data-test-id="automation-row-more"]').attributes('aria-label')).toBe('automations.aria.more');
@@ -81,6 +83,6 @@ describe('AutomationsRowList', () => {
 		await flushPromises();
 
 		expect(wrapper.emitted(command)).toEqual([['a']]);
-		expect(wrapper.emitted('edit')).toBeUndefined();
+		expect(wrapper.emitted('flow')).toBeUndefined();
 	});
 });

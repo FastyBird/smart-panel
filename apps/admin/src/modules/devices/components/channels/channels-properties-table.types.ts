@@ -11,5 +11,7 @@ export interface IChannelsPropertiesTableProps {
 	filtersActive: boolean;
 	withChannelColumn?: boolean;
 	withFilters?: boolean;
+	/** The selection checkboxes; leave them out where the table has no bulk actions */
+	withSelection?: boolean;
 	tableHeight?: number;
 }

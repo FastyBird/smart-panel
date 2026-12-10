@@ -2,6 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('spacesModule.texts.loadingSpaces')"
 		:data="props.items"
 		:default-sort="
@@ -14,7 +15,7 @@
 		class="flex-grow"
 		:style="{ maxHeight: tableHeight + 'px' }"
 		:max-height="tableHeight"
-		@row-click="onRowClick"
+		@row-click="onRowActivate"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
 	>
@@ -26,10 +27,10 @@
 			/>
 		</template>
 
-		<el-table-column
-			type="selection"
+		<table-selection-column
 			fixed="left"
 			:width="40"
+			:item-name="selectionName"
 		/>
 
 		<el-table-column
@@ -121,7 +122,8 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { useSizeClass } from '../../../common';
+import { TableSelectionColumn, useListRowActivation, useSizeClass, vTableRowActivation } from '../../../common';
+import { useSpaceConfigureRoute } from '../composables';
 import type { ISpacesFilter } from '../composables/types';
 import { SpaceType } from '../spaces.constants';
 import type { ISpace } from '../store/spaces.store.types';
@@ -169,9 +171,17 @@ const onSelectionChange = (selected: ISpace[]): void => {
 	emit('selected-changes', selected);
 };
 
-const onRowClick = (space: ISpace): void => {
-	emit('edit', space.id);
-};
+const { configureRoute } = useSpaceConfigureRoute();
+
+// A space opens its configure page when its type has one, and the Edit drawer otherwise
+const { onRowActivate, tableRowActivation } = useListRowActivation<ISpace>({
+	primary: (space) => {
+		const to = configureRoute(space);
+
+		return to ? (): void => emit('configure', to) : null;
+	},
+	edit: (space) => (): void => emit('edit', space.id),
+});
 
 // The filter bar's Clear selection
 const clearSelection = (): void => {
@@ -179,4 +189,7 @@ const clearSelection = (): void => {
 };
 
 defineExpose({ clearSelection, spaceIcon });
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: ISpace): string => row.name;
 </script>

@@ -195,14 +195,14 @@
 						:disabled="busy"
 						@edit="step = 0"
 					>
-						<virtual-wizard-descriptions
-							:column="2"
+						<kv-grid
+							class="p-3"
 							data-test-id="dew-point-summary"
 						>
-							<el-descriptions-item :label="t('devicesModule.fields.devices.name.title')">{{ model.name }}</el-descriptions-item>
-							<el-descriptions-item :label="t('devicesModule.fields.devices.room.title')">{{ roomName(model.roomId) }}</el-descriptions-item>
-							<el-descriptions-item :label="t('devicesModule.fields.devices.zones.title')">{{ zoneNames(model.zoneIds) }}</el-descriptions-item>
-						</virtual-wizard-descriptions>
+							<kv-grid-row :label="t('devicesModule.fields.devices.name.title')">{{ model.name }}</kv-grid-row>
+							<kv-grid-row :label="t('devicesModule.fields.devices.room.title')">{{ roomName(model.roomId) }}</kv-grid-row>
+							<kv-grid-row :label="t('devicesModule.fields.devices.zones.title')">{{ zoneNames(model.zoneIds) }}</kv-grid-row>
+						</kv-grid>
 					</virtual-wizard-review-section>
 					<virtual-wizard-review-section
 						:title="stepLabels[1]"
@@ -221,10 +221,10 @@
 						:disabled="busy"
 						@edit="step = 2"
 					>
-						<virtual-wizard-descriptions :column="2">
-							<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.maximumAge')">{{ model.maximumAgeSeconds }} s</el-descriptions-item>
-							<el-descriptions-item :label="t('devicesVirtualPlugin.dewPoint.skew')">{{ model.maximumSkewSeconds }} s</el-descriptions-item>
-						</virtual-wizard-descriptions>
+						<kv-grid class="p-3">
+							<kv-grid-row :label="t('devicesVirtualPlugin.measurement.maximumAge')">{{ model.maximumAgeSeconds }} s</kv-grid-row>
+							<kv-grid-row :label="t('devicesVirtualPlugin.dewPoint.skew')">{{ model.maximumSkewSeconds }} s</kv-grid-row>
+						</kv-grid>
 					</virtual-wizard-review-section>
 				</template>
 				<template #aside>
@@ -286,32 +286,30 @@
 								{{ t(`devicesVirtualPlugin.dewPoint.${source.role}`) }} · {{ source.source_identity }} · {{ source.age_seconds ?? '—' }} s ·
 								{{ source.errors.join(', ') }}
 							</div>
-							<virtual-wizard-descriptions
+							<kv-grid
 								v-if="displayPreview"
-								card-inset
-								:column="1"
 								data-test-id="dew-point-preview"
 							>
-								<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.help.result')">
+								<kv-grid-row :label="t('devicesVirtualPlugin.measurement.help.result')">
 									<el-text
 										size="large"
 										class="text-3xl! font-semibold"
 									>
 										{{ displayPreview.current_value ?? '—' }} {{ displayPreview.unit }}
 									</el-text>
-								</el-descriptions-item>
-								<el-descriptions-item :label="t('devicesVirtualPlugin.measurement.help.quality')">
+								</kv-grid-row>
+								<kv-grid-row :label="t('devicesVirtualPlugin.measurement.help.quality')">
 									<el-tag :type="displayPreview.quality === 'good' ? 'success' : 'warning'">
 										{{ t(`devicesVirtualPlugin.measurement.states.${displayPreview.quality}`) }}
 									</el-tag>
-								</el-descriptions-item>
-								<el-descriptions-item
+								</kv-grid-row>
+								<kv-grid-row
 									v-if="stepped ? previewReasons.length : displayPreview.errors.length"
 									:label="t('devicesVirtualPlugin.measurement.help.diagnostics')"
 								>
 									{{ stepped ? previewReasons.join(', ') : displayPreview.errors.join(', ') }}
-								</el-descriptions-item>
-								<el-descriptions-item
+								</kv-grid-row>
+								<kv-grid-row
 									v-if="!stepped"
 									:label="t('devicesVirtualPlugin.measurement.inputs')"
 								>
@@ -322,8 +320,8 @@
 										{{ t(`devicesVirtualPlugin.dewPoint.${source.role}`) }} · {{ source.source_identity }} · {{ source.current_value ?? '—' }}
 										{{ source.unit }} · {{ source.age_seconds ?? '—' }} s · {{ source.errors.join(', ') }}
 									</div>
-								</el-descriptions-item>
-							</virtual-wizard-descriptions>
+								</kv-grid-row>
+							</kv-grid>
 						</virtual-wizard-card>
 					</div>
 				</template>
@@ -362,7 +360,6 @@ import {
 	ElAlert,
 	ElButton,
 	ElCard,
-	ElDescriptionsItem,
 	ElForm,
 	ElFormItem,
 	ElInput,
@@ -376,6 +373,8 @@ import {
 } from 'element-plus';
 
 import { injectStoresManager } from '../../../common';
+import KvGridRow from '../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../common/components/kv-grid.vue';
 import type { IWizardReviewCheck } from '../../../modules/devices/components/wizard/device-wizard-review-checks.types';
 import DeviceWizardReviewChecks from '../../../modules/devices/components/wizard/device-wizard-review-checks.vue';
 import DeviceWizardSteps from '../../../modules/devices/components/wizard/device-wizard-steps.vue';
@@ -394,7 +393,6 @@ import { formatSourceSampleAge, sourceSampleAge } from '../utils/source-sample-a
 import SourceReporting from './source-reporting.vue';
 import VirtualPlacementFields from './virtual-placement-fields.vue';
 import VirtualWizardCard from './virtual-wizard-card.vue';
-import VirtualWizardDescriptions from './virtual-wizard-descriptions.vue';
 import VirtualWizardLayout from './virtual-wizard-layout.vue';
 import VirtualWizardReviewSection from './virtual-wizard-review-section.vue';
 import type { VirtualWizardSource } from './virtual-wizard-source-picker.types';

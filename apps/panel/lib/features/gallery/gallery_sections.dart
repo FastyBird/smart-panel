@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/features/gallery/entries/navigation_entrie
 import 'package:fastybird_smart_panel/features/gallery/entries/overlay_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/security_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/state_entries.dart';
+import 'package:fastybird_smart_panel/features/gallery/entries/thermostat_entries.dart';
 import 'package:flutter/widgets.dart';
 
 /// One component sample in the gallery.
@@ -104,5 +105,12 @@ const List<GallerySection> gallerySections = [
     issue: 1724,
     title: 'Security: alarm card, tabs, entry points and lists',
     entries: securityEntries,
+  ),
+  GallerySection(
+    id: 'thermostat',
+    task: 'DR-15',
+    issue: 1725,
+    title: 'Thermostat: one dial layout, presets, override and details',
+    entries: thermostatEntries,
   ),
 ];

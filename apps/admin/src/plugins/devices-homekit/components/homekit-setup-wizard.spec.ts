@@ -62,6 +62,7 @@ vi.mock('vue-i18n', async () => {
 
 vi.mock('../../../common', () => ({
 	useFlashMessage: () => ({ success: vi.fn(), error: vi.fn() }),
+	useClipboard: () => ({ copy: vi.fn().mockResolvedValue(true) }),
 }));
 
 vi.mock('../store/homekit-bridge.store', () => ({

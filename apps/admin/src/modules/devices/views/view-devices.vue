@@ -15,18 +15,23 @@
 		]"
 	>
 		<template #actions>
-			<div class="flex items-center">
+			<!-- One primary, rightmost: Wizard · Add device · ⋯ (spec section 4) -->
+			<div class="flex items-center gap-2">
 				<el-button
 					v-if="enabledWizardOptions.length > 0"
-					type="primary"
+					data-test-id="devices-wizard"
 					@click="onWizard"
 				>
-					<el-icon class="mr-1"><icon icon="mdi:wizard-hat" /></el-icon>
+					<template #icon>
+						<icon icon="mdi:wizard-hat" />
+					</template>
+
 					{{ t('devicesModule.buttons.wizard.title') }}
 				</el-button>
 				<el-button
-					plain
-					class="ml-2!"
+					type="primary"
+					class="ml-0!"
+					data-test-id="devices-add"
 					@click="onDeviceCreate"
 				>
 					<template #icon>
@@ -35,6 +40,50 @@
 
 					{{ t('devicesModule.buttons.manual.title') }}
 				</el-button>
+
+				<el-tooltip
+					:content="t('devicesModule.buttons.more.title')"
+					placement="top"
+				>
+					<el-dropdown
+						trigger="click"
+						placement="bottom-end"
+						@command="onHeaderCommand"
+					>
+						<el-button
+							:aria-label="t('devicesModule.buttons.more.title')"
+							class="ml-0!"
+							data-test-id="devices-more"
+						>
+							<template #icon>
+								<icon icon="mdi:dots-horizontal" />
+							</template>
+						</el-button>
+
+						<template #dropdown>
+							<el-dropdown-menu>
+								<el-dropdown-item
+									command="channels"
+									data-test-id="devices-more-channels"
+								>
+									<template #icon>
+										<icon icon="mdi:chip" />
+									</template>
+									{{ t('devicesModule.headings.channels.list') }}
+								</el-dropdown-item>
+								<el-dropdown-item
+									command="refresh"
+									data-test-id="devices-more-refresh"
+								>
+									<template #icon>
+										<icon icon="mdi:refresh" />
+									</template>
+									{{ t('devicesModule.buttons.refresh.title') }}
+								</el-dropdown-item>
+							</el-dropdown-menu>
+						</template>
+					</el-dropdown>
+				</el-tooltip>
 			</div>
 		</template>
 	</view-header>
@@ -47,7 +96,7 @@
 	-->
 	<div
 		v-if="!isMDDevice && isDevicesListRoute && !isWizardRoute && enabledWizardOptions.length > 0"
-		class="flex gap-2 lt-sm:mx-1 sm:mx-2 mt-2"
+		class="flex gap-2 px-3 pt-3"
 	>
 		<el-button
 			v-if="enabledWizardOptions.length > 0"
@@ -62,7 +111,7 @@
 
 	<div
 		v-if="(isDevicesListRoute || inDrawer) && !isWizardRoute"
-		class="grow-1 flex flex-col lt-sm:mx-1 sm:mx-2 lt-sm:mb-1 sm:mb-2 overflow-hidden mt-2"
+		class="page-pad grow-1 flex flex-col box-border overflow-hidden"
 	>
 		<edit-drawer-layout
 			:open="showDrawer"
@@ -121,6 +170,16 @@
 		@choose="onWizardChoose"
 	/>
 
+	<!-- A plugin's own delete dialog, for devices that need a preparation step before they can be deleted -->
+	<component
+		:is="removeDialog.component"
+		v-if="removeDialog"
+		:key="removeDialog.device.id"
+		:device="removeDialog.device"
+		@removed="removeDialog = null"
+		@close="removeDialog = null"
+	/>
+
 	<router-view
 		v-if="isWizardRoute || (!isDevicesListRoute && !inDrawer)"
 		:key="props.id"
@@ -131,12 +190,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, onMounted, ref, watch } from 'vue';
+import { type Component as VueComponent, computed, onBeforeMount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationRaw, type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
 
-import { ElButton, ElIcon, ElMessageBox } from 'element-plus';
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElIcon, ElMessageBox, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
@@ -184,7 +243,7 @@ const {
 } = useDevicesDataSource();
 const deviceActions = useDevicesActions();
 const { fetchValidation } = useDevicesValidation();
-const { wizardOptions } = useDevicesPlugins();
+const { wizardOptions, getElement } = useDevicesPlugins();
 const enabledWizardOptions = computed(() => wizardOptions.value.filter((item) => !item.disabled));
 
 const mounted = ref<boolean>(false);
@@ -336,7 +395,18 @@ const onDeviceEdit = async (id: IDevice['id']): Promise<void> => {
 	}
 };
 
+const removeDialog = shallowRef<{ component: VueComponent; device: IDevice } | null>(null);
+
 const onDeviceRemove = (id: IDevice['id']): void => {
+	const device = devices.value.find((item) => item.id === id);
+	const dialog = device ? getElement(device.type)?.components?.deviceRemoveDialog : undefined;
+
+	if (device && dialog && (!dialog.applies || dialog.applies(device))) {
+		removeDialog.value = { component: dialog.component, device };
+
+		return;
+	}
+
 	deviceActions.remove(id);
 };
 
@@ -385,6 +455,23 @@ const onWizard = async (): Promise<void> => {
 	}
 
 	wizardPicker.value = true;
+};
+
+// The header's more menu: the secondary actions next to Wizard and Add device
+const onHeaderCommand = async (command: 'channels' | 'refresh'): Promise<void> => {
+	if (command === 'channels') {
+		// Leaving for the channels list destroys a docked form, so a changed one asks first
+		if (!(await canReplaceOpenForm())) {
+			return;
+		}
+
+		void router.push({ name: RouteNames.CHANNELS });
+	} else {
+		refreshList();
+
+		// Also retries the spaces behind the Space quick filter, whose first load may have failed
+		void list.value?.loadSpaces();
+	}
 };
 
 const refreshList = (): void => {

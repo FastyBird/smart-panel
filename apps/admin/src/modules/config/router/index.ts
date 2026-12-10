@@ -26,7 +26,8 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		},
 		redirect: () => ({ name: RouteNames.CONFIG_MODULES }),
 		// Template 5 lists the modules and the plugins on one page; a module's or a plugin's settings open over it. The
-		// list routes keep their names and paths for links from elsewhere, and render nothing of their own
+		// list routes keep their names and paths for links from elsewhere, and render nothing of their own. They stay out of
+		// the main navigation: Configuration is a single item, active on every one of these routes as their parent
 		children: [
 			{
 				path: 'modules',
@@ -35,8 +36,6 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 				meta: {
 					guards: GUARDS,
 					title: () => i18n.global.t('configModule.menu.modules'),
-					icon: 'mdi:package-variant',
-					menu: 4000,
 				},
 			},
 			{
@@ -55,8 +54,6 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 				meta: {
 					guards: GUARDS,
 					title: () => i18n.global.t('configModule.menu.plugins'),
-					icon: 'mdi:toy-brick',
-					menu: 3000,
 				},
 			},
 			{

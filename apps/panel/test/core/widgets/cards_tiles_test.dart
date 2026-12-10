@@ -97,6 +97,8 @@ Widget _hero(
   Orientation orientation = Orientation.landscape,
   VoidCallback? onFeedbackTap,
   Widget? feedback,
+  List<Widget> rows = const [],
+  double rowsHeight = 0,
 }) =>
     SizedBox(
       width: 600,
@@ -119,6 +121,8 @@ Widget _hero(
               )
             : null,
         feedback: feedback ?? HeroFeedback(text: 'Brightness · Main', onTap: onFeedbackTap, sizeClass: sizeClass),
+        rows: rows,
+        rowsHeight: rowsHeight,
         slider: const SizedBox.expand(key: ValueKey('slider')),
         buttons: const SizedBox.expand(key: ValueKey('buttons')),
       ),
@@ -187,6 +191,125 @@ void main() {
   });
 
   group('HeroCard', () {
+    testWidgets('control rows sit between the value and the slider and take their height from the numeral',
+        (tester) async {
+      const sizeClass = ScreenSizeClass.regular;
+      final metrics = HeroCardMetrics.of(sizeClass);
+      await _pump(tester, _hero(sizeClass, height: 320, orientation: Orientation.portrait));
+      final alone = _richStyle(tester, '50 %').fontSize!;
+
+      await _pump(
+        tester,
+        _hero(
+          sizeClass,
+          height: 320,
+          orientation: Orientation.portrait,
+          rows: const [
+            SizedBox(key: ValueKey('row-1'), height: 20),
+            SizedBox(key: ValueKey('row-2'), height: 20),
+          ],
+          rowsHeight: 40,
+        ),
+      );
+      // The numeral gives up the rows and their two gaps.
+      expect(_richStyle(tester, '50 %').fontSize, alone - 40 - 2 * metrics.gap);
+      final value = tester.getRect(
+        find.byWidgetPredicate((w) => w is Text && w.textSpan?.toPlainText() == '50 %'),
+      );
+      final first = tester.getRect(find.byKey(const ValueKey('row-1')));
+      final second = tester.getRect(find.byKey(const ValueKey('row-2')));
+      final slider = tester.getRect(find.byKey(const ValueKey('slider')));
+      expect(first.top, greaterThanOrEqualTo(value.bottom));
+      expect(second.top, greaterThan(first.top));
+      expect(slider.top, greaterThanOrEqualTo(second.bottom));
+      expect(tester.takeException(), isNull);
+    });
+
+    // A row only sets its minimum height: wrapped text or a larger text size
+    // makes it taller than the caller declared.
+    Widget grownRow(double height) => ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: SizedBox(key: const ValueKey('grown-row'), height: height),
+        );
+
+    testWidgets('a row grown past its declared height takes its room from the numeral', (tester) async {
+      const sizeClass = ScreenSizeClass.regular;
+      await _pump(
+        tester,
+        _hero(
+          sizeClass,
+          height: 400,
+          orientation: Orientation.portrait,
+          rows: const [SizedBox(height: 60)],
+          rowsHeight: 60,
+        ),
+      );
+      final declared = _richStyle(tester, '50 %').fontSize!;
+
+      await _pump(
+        tester,
+        _hero(
+          sizeClass,
+          height: 400,
+          orientation: Orientation.portrait,
+          rows: [grownRow(60)],
+          rowsHeight: 40,
+        ),
+      );
+      // The first frame places the row; the next counts its real height.
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(_richStyle(tester, '50 %').fontSize, declared);
+      expect(tester.getSize(find.byKey(const ValueKey('grown-row'))).height, 60);
+    });
+
+    testWidgets('a row grown by less than a design px at a 2x scale still gets its room', (tester) async {
+      final screen = locator<ScreenService>();
+      final scaleFactor = screen.scaleFactor;
+      screen.scaleFactor = 2;
+      addTearDown(() => screen.scaleFactor = scaleFactor);
+      Widget hero(double row) => _hero(
+            ScreenSizeClass.regular,
+            height: 800,
+            orientation: Orientation.portrait,
+            rows: [grownRow(row)],
+            rowsHeight: 20,
+          );
+      final grown = find.byKey(const ValueKey('grown-row'));
+      double box() => tester.getSize(find.ancestor(of: grown, matching: find.byType(ClipRect)).first).height;
+
+      await _pump(tester, hero(60));
+      await tester.pump();
+      expect(box(), 60);
+      // 0.75 logical px more is 0.375 design px: past the cut all the same.
+      await _pump(tester, hero(60.75));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(box(), 60.75);
+    });
+
+    testWidgets('a row grown past the room left scrolls rather than overflows', (tester) async {
+      await _pump(
+        tester,
+        _hero(
+          ScreenSizeClass.regular,
+          height: 320,
+          orientation: Orientation.portrait,
+          rows: [grownRow(200)],
+          rowsHeight: 40,
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SingleChildScrollView), findsOneWidget);
+      final row = tester.getRect(find.byKey(const ValueKey('grown-row')));
+      expect(row.height, 200);
+      // Every control is still there, under the whole row.
+      expect(tester.getRect(find.byKey(const ValueKey('slider'))).top, greaterThanOrEqualTo(row.bottom));
+      expect(find.byKey(const ValueKey('buttons')), findsOneWidget);
+    });
+
     // Height left = card − 2 × (padding + 1 px outline) − badge, slider and
     // buttons with their gaps; the numeral takes it less the feedback line,
     // clamped to 48 … 88 (Compact) or 160.

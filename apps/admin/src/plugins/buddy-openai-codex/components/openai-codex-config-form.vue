@@ -201,7 +201,7 @@ import {
 	type FormRules,
 } from 'element-plus';
 
-import { PluginFormSection, SecretInput, type SecretInputExpose, getRequestErrorMessage, useBackend } from '../../../common';
+import { PluginFormSection, SecretInput, type SecretInputExpose, getRequestErrorMessage, useBackend, useClipboard } from '../../../common';
 import { useFlashMessage } from '../../../common/composables/useFlashMessage';
 import { injectStoresManager } from '../../../common/services/store';
 import { PLUGINS_PREFIX } from '../../../app.constants';
@@ -234,6 +234,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const flashMessage = useFlashMessage();
+const { copy } = useClipboard();
 const backend = useBackend();
 
 const storesManager = injectStoresManager();
@@ -333,11 +334,8 @@ const handleGetUrl = async (): Promise<void> => {
 const handleCopyUrl = async (): Promise<void> => {
 	if (!authorizeUrl.value) return;
 
-	try {
-		await navigator.clipboard.writeText(authorizeUrl.value);
-	} catch {
-		// Clipboard API not available
-	}
+	// Works over plain HTTP too: the helper falls back to the legacy copy outside a secure context
+	await copy(authorizeUrl.value);
 };
 
 const handleOpenUrl = (): void => {

@@ -245,6 +245,7 @@ import { computed, onBeforeMount, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElButton, ElCard, ElInputNumber, ElOption, ElSelect } from 'element-plus';
+import { v4 as uuid } from 'uuid';
 
 import { getRequestTimeoutMessage, injectSockets, injectStoresManager, useBackend } from '../../../common';
 import type { IDevice } from '../../../modules/devices';
@@ -563,7 +564,7 @@ const command = async (targets: { category: string; value: number | boolean | st
 			signal: AbortSignal.timeout(LIGHT_GROUP_COMMAND_TIMEOUT_MS),
 			requestTimeoutMs: LIGHT_GROUP_COMMAND_TIMEOUT_MS,
 			body: {
-				request_id: crypto.randomUUID(),
+				request_id: uuid(),
 				properties: commands,
 			},
 		});

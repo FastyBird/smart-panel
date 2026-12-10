@@ -1,6 +1,7 @@
 <template>
 	<el-table
 		v-loading="props.loading"
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('devicesModule.texts.channels.loadingChannels')"
 		:data="props.items"
 		:default-sort="
@@ -15,7 +16,7 @@
 		:max-height="tableHeight"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
-		@row-click="onRowClick"
+		@row-click="onRowActivate"
 	>
 		<template #empty>
 			<div
@@ -96,10 +97,10 @@
 			</div>
 		</template>
 
-		<el-table-column
+		<table-selection-column
 			v-if="isMDDevice"
-			type="selection"
 			:width="30"
+			:item-name="selectionName"
 		/>
 
 		<el-table-column
@@ -181,45 +182,18 @@
 		</el-table-column>
 
 		<el-table-column
-			:width="190"
+			:width="90"
 			align="right"
 		>
 			<template #default="scope">
-				<el-button
-					size="small"
-					plain
-					data-test-id="detail-channel"
-					@click.stop="emit('detail', scope.row.id)"
-				>
-					<template #icon>
-						<icon icon="mdi:file-search-outline" />
-					</template>
-
-					{{ t('devicesModule.buttons.detail.title') }}
-				</el-button>
-				<el-button
-					size="small"
-					plain
-					class="ml-1!"
-					data-test-id="edit-channel"
-					@click.stop="emit('edit', scope.row.id)"
-				>
-					<template #icon>
-						<icon icon="mdi:pencil" />
-					</template>
-				</el-button>
-				<el-button
-					size="small"
-					type="warning"
-					plain
-					class="ml-1!"
-					data-test-id="remove-channel"
-					@click.stop="emit('remove', scope.row.id)"
-				>
-					<template #icon>
-						<icon icon="mdi:trash" />
-					</template>
-				</el-button>
+				<devices-row-actions
+					kind="channel"
+					:name="scope.row.name"
+					with-detail
+					@detail="emit('detail', scope.row.id)"
+					@edit="emit('edit', scope.row.id)"
+					@remove="emit('remove', scope.row.id)"
+				/>
 			</template>
 		</el-table-column>
 	</el-table>
@@ -234,11 +208,13 @@ import { ElButton, ElIcon, ElLink, ElResult, ElTable, ElTableColumn, ElText, vLo
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { IconWithChild, useBreakpoints } from '../../../../common';
+import { IconWithChild, TableSelectionColumn, useBreakpoints, useListRowActivation, vTableRowActivation } from '../../../../common';
 import { DevicesModuleChannelCategory } from '../../../../openapi.constants';
 import type { IChannelsFilter } from '../../composables/types';
 import type { IChannel } from '../../store/channels.store.types';
 import type { IDevice } from '../../store/devices.store.types';
+
+import DevicesRowActions from '../devices-row-actions.vue';
 
 import ChannelsTableColumnDevice from './channels-table-column-device.vue';
 import ChannelsTableColumnIcon from './channels-table-column-icon.vue';
@@ -278,9 +254,11 @@ const onSelectionChange = (selected: IChannel[]): void => {
 	emit('selected-changes', selected);
 };
 
-const onRowClick = (row: IChannel): void => {
-	emit('detail', row.id);
-};
+// A row opens the record's primary view (spec section 5, list page)
+const { onRowActivate, tableRowActivation } = useListRowActivation<IChannel>({
+	primary: (row) => (): void => emit('detail', row.id),
+	edit: (row) => (): void => emit('edit', row.id),
+});
 
 const onFilterBy = (column: string, data: string, add?: boolean): void => {
 	if (column === 'device') {
@@ -305,4 +283,7 @@ const onFilterBy = (column: string, data: string, add?: boolean): void => {
 		innerFilters.value.categories = Array.from(new Set(filteredCategories));
 	}
 };
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: IChannel): string => row.name;
 </script>

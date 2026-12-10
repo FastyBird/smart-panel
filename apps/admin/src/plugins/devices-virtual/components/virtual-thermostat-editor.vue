@@ -640,14 +640,14 @@
 								:disabled="busy"
 								@edit="step = 0"
 							>
-								<virtual-wizard-descriptions
-									:column="2"
+								<kv-grid
+									class="p-3"
 									data-test-id="thermostat-summary"
 								>
-									<el-descriptions-item :label="t('devicesModule.fields.devices.name.title')">{{ name }}</el-descriptions-item>
-									<el-descriptions-item :label="t('devicesModule.fields.devices.room.title')">{{ roomName(roomId) }}</el-descriptions-item>
-									<el-descriptions-item :label="t('devicesModule.fields.devices.zones.title')">{{ zoneNames(zoneIds) }}</el-descriptions-item>
-								</virtual-wizard-descriptions>
+									<kv-grid-row :label="t('devicesModule.fields.devices.name.title')">{{ name }}</kv-grid-row>
+									<kv-grid-row :label="t('devicesModule.fields.devices.room.title')">{{ roomName(roomId) }}</kv-grid-row>
+									<kv-grid-row :label="t('devicesModule.fields.devices.zones.title')">{{ zoneNames(zoneIds) }}</kv-grid-row>
+								</kv-grid>
 							</virtual-wizard-review-section>
 							<virtual-wizard-review-section
 								:title="stepLabels[1]"
@@ -662,23 +662,18 @@
 									read-only
 									data-test-id="thermostat-review-sources"
 								/>
-								<virtual-wizard-descriptions
-									:column="2"
-									class="thermostat-editor__review-settings"
-								>
+								<kv-grid class="p-3">
 									<template
 										v-for="(source, index) in draft.sources"
 										:key="`${source.role}-${index}`"
 									>
-										<el-descriptions-item :label="`${roleLabel(source.role)} · ${tt('sources.maximumAge')}`">
-											{{ source.maximum_age_seconds }} s
-										</el-descriptions-item>
+										<kv-grid-row :label="`${roleLabel(source.role)} · ${tt('sources.maximumAge')}`">{{ source.maximum_age_seconds }} s</kv-grid-row>
 										<template v-if="source.role === 'contact'">
-											<el-descriptions-item :label="tt('sources.openValue')">{{ formatContactValue(source.open_value) }}</el-descriptions-item>
-											<el-descriptions-item :label="tt('sources.closedValue')">{{ formatContactValue(source.closed_value) }}</el-descriptions-item>
+											<kv-grid-row :label="tt('sources.openValue')">{{ formatContactValue(source.open_value) }}</kv-grid-row>
+											<kv-grid-row :label="tt('sources.closedValue')">{{ formatContactValue(source.closed_value) }}</kv-grid-row>
 										</template>
 									</template>
-								</virtual-wizard-descriptions>
+								</kv-grid>
 							</virtual-wizard-review-section>
 							<virtual-wizard-review-section
 								:title="stepLabels[2]"
@@ -693,45 +688,42 @@
 									read-only
 									data-test-id="thermostat-review-actuators"
 								/>
-								<virtual-wizard-descriptions
-									:column="2"
-									class="thermostat-editor__review-settings"
-								>
+								<kv-grid class="p-3">
 									<template
 										v-for="(member, index) in draft.actuators"
 										:key="member.retained?.id ?? `${member.role}-${index}`"
 									>
-										<el-descriptions-item :label="`${roleLabel(member.role)} · ${memberLabel('profile')}`">
+										<kv-grid-row :label="`${roleLabel(member.role)} · ${memberLabel('profile')}`">
 											{{ isSupervisedMember(member) ? memberLabel('supervised') : member.provider_profile }}
-										</el-descriptions-item>
-										<el-descriptions-item
+										</kv-grid-row>
+										<kv-grid-row
 											v-if="isSupervisedMember(member)"
 											:label="memberLabel('independentProtection')"
 										>
 											{{ memberLabel(member.independent_protection_acknowledged ? 'acknowledged' : 'ackRequired') }}
-										</el-descriptions-item>
-										<el-descriptions-item
+										</kv-grid-row>
+										<kv-grid-row
 											v-else
 											:label="memberLabel('lease')"
 										>
 											{{ member.lease_seconds }} s
-										</el-descriptions-item>
-										<el-descriptions-item
+										</kv-grid-row>
+										<kv-grid-row
 											v-if="member.protection"
 											:label="memberLabel('localProtection')"
 										>
 											{{ memberSourceLabel(member.protection.source_property) }} · {{ member.protection.maximum_age_seconds }} s
-										</el-descriptions-item>
+										</kv-grid-row>
 										<template v-if="member.cooling_protection">
-											<el-descriptions-item :label="t('devicesVirtualPlugin.dewPoint.title')">
+											<kv-grid-row :label="t('devicesVirtualPlugin.dewPoint.title')">
 												{{ memberSourceLabel(member.cooling_protection.dew_point_property) }}
-											</el-descriptions-item>
-											<el-descriptions-item :label="t('devicesVirtualPlugin.dewPoint.surface')">
+											</kv-grid-row>
+											<kv-grid-row :label="t('devicesVirtualPlugin.dewPoint.surface')">
 												{{ memberSourceLabel(member.cooling_protection.surface_property) }} · {{ member.cooling_protection.maximum_age_seconds }} s
-											</el-descriptions-item>
+											</kv-grid-row>
 										</template>
 									</template>
-								</virtual-wizard-descriptions>
+								</kv-grid>
 							</virtual-wizard-review-section>
 							<virtual-wizard-review-section
 								:title="tt('wizard.configurationStep')"
@@ -739,18 +731,18 @@
 								icon="mdi:tune"
 								@edit="step = 3"
 							>
-								<virtual-wizard-descriptions
-									:column="2"
+								<kv-grid
+									class="p-3"
 									data-test-id="thermostat-processing-summary"
 								>
-									<el-descriptions-item
+									<kv-grid-row
 										v-for="item in policyReviewItems"
 										:key="item.label"
 										:label="item.label"
 									>
 										{{ item.value }}
-									</el-descriptions-item>
-								</virtual-wizard-descriptions>
+									</kv-grid-row>
+								</kv-grid>
 							</virtual-wizard-review-section>
 						</template>
 					</div>
@@ -789,20 +781,16 @@
 								:closable="false"
 								show-icon
 							/>
-							<virtual-wizard-descriptions
-								v-if="preview"
-								:column="1"
-								card-inset
-							>
-								<el-descriptions-item :label="t('devicesVirtualPlugin.wizard.layout.state')">
+							<kv-grid v-if="preview">
+								<kv-grid-row :label="t('devicesVirtualPlugin.wizard.layout.state')">
 									<el-tag
 										type="info"
 										size="small"
 									>
 										{{ tt('draft.title') }}
 									</el-tag>
-								</el-descriptions-item>
-								<el-descriptions-item
+								</kv-grid-row>
+								<kv-grid-row
 									v-if="preview.reasons.length"
 									:label="t('devicesVirtualPlugin.measurement.help.diagnostics')"
 								>
@@ -816,8 +804,8 @@
 											{{ translateThermostatError(t, reason) }}
 										</el-tag>
 									</el-space>
-								</el-descriptions-item>
-							</virtual-wizard-descriptions>
+								</kv-grid-row>
+							</kv-grid>
 						</virtual-wizard-card>
 					</template>
 				</virtual-wizard-layout>
@@ -878,7 +866,6 @@ import {
 	ElButton,
 	ElCard,
 	ElCheckbox,
-	ElDescriptionsItem,
 	ElDivider,
 	ElForm,
 	ElFormItem,
@@ -893,6 +880,8 @@ import {
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
 import { getErrorReason, getRequestTimeoutMessage, injectSockets, injectStoresManager, useBackend } from '../../../common';
+import KvGridRow from '../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../common/components/kv-grid.vue';
 import { useSession } from '../../../modules/auth/composables/useSession';
 import DeviceWizardSteps from '../../../modules/devices/components/wizard/device-wizard-steps.vue';
 import type { IWizardAction } from '../../../modules/devices/components/wizard/device-wizard.types';
@@ -944,7 +933,6 @@ import VirtualPlacementFields from './virtual-placement-fields.vue';
 import VirtualThermostatComfort from './virtual-thermostat-comfort.vue';
 import VirtualThermostatWizardSelection from './virtual-thermostat-wizard-selection.vue';
 import VirtualWizardCard from './virtual-wizard-card.vue';
-import VirtualWizardDescriptions from './virtual-wizard-descriptions.vue';
 import VirtualWizardLayout from './virtual-wizard-layout.vue';
 import VirtualWizardRemoveButton from './virtual-wizard-remove-button.vue';
 import VirtualWizardReviewSection from './virtual-wizard-review-section.vue';
@@ -1501,8 +1489,5 @@ useVirtualWizardError(() => loadError.value ?? requestError.value);
 }
 .thermostat-editor__fields :deep(.el-input-number) {
 	width: 100%;
-}
-.thermostat-editor__review-settings :deep(.virtual-wizard-descriptions .el-descriptions__table) {
-	border-top: 1px solid var(--el-border-color-lighter);
 }
 </style>

@@ -44,7 +44,9 @@
 		"formFooter": {
 			"save": "Zapisz",
 			"discard": "Odrzuć",
-			"close": "Zamknij"
+			"close": "Zamknij",
+			"unsaved": "Niezapisane zmiany",
+			"saved": "Wszystkie zmiany zapisane"
 		},
 		"secretInput": {
 			"saved": "Zapisano",
@@ -71,7 +73,36 @@
 		},
 		"appBar": {
 			"back": "Wstecz",
-			"close": "Zamknij"
+			"close": "Zamknij",
+			"darkMode": "Tryb ciemny"
+		},
+		"table": {
+			"selectAll": "Zaznacz wszystko",
+			"selectRow": "Zaznacz {name}"
+		},
+		"pagination": {
+			"pageSize": "Elementów na stronę"
+		},
+		"aria": {
+			"edit": "Edytuj {name}",
+			"remove": "Usuń {name}",
+			"more": "Więcej akcji dla {name}",
+			"details": "Szczegóły: {name}",
+			"copy": "Kopiuj {name}",
+			"clear": "Wyczyść {name}",
+			"refresh": "Odśwież",
+			"rename": "Zmień nazwę {name}",
+			"resetFilters": "Resetuj filtry",
+			"enable": "Włącz {name}"
+		},
+		"a11y": {
+			"skipToContent": "Przejdź do treści głównej",
+			"scrollableTable": "Przewijana tabela",
+			"scrollableRegion": "Przewijana zawartość",
+			"rowActivation": {
+				"primary": "Naciśnij Enter, aby otworzyć",
+				"edit": "Naciśnij Enter, aby edytować"
+			}
 		},
 		"testConnection": {
 			"button": "Testuj połączenie",
@@ -113,6 +144,7 @@
 		},
 		"navigation": {
 			"label": "Główne",
+			"unread": "{count} nieprzeczytane",
 			"groups": {
 				"home": "Dom",
 				"wallDisplays": "Wyświetlacze ścienne",

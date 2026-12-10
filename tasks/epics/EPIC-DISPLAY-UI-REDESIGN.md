@@ -89,8 +89,8 @@ behaviour in `display-app-design-spec.md`, and updates all six locales.
 | DR-11 | #1721 | 3 | `feat(panel): move the room overview onto the redesign` | DR-5, DR-6, DR-7, DR-9, DR-10 | done |
 | DR-12 | #1722 | 3 | `feat(panel): move the lights, climate and shading views onto the redesign` | DR-5, DR-6, DR-7, DR-9 | done |
 | DR-13 | #1723 | 3 | `feat(panel): move overlays and interrupts onto one overlay layout` | DR-8, DR-9 | done |
-| DR-14 | #1724 | 3 | `feat(panel): move the security view and entry overview onto the redesign` | DR-5, DR-6, DR-9 | in review |
-| DR-15 | #1725 | 3 | `feat(panel): move thermostat control onto one dial layout` | DR-7, DR-8, DR-9, DR-12 | open |
+| DR-14 | #1724 | 3 | `feat(panel): move the security view and entry overview onto the redesign` | DR-5, DR-6, DR-9 | done |
+| DR-15 | #1725 | 3 | `feat(panel): move thermostat control onto one dial layout` | DR-7, DR-8, DR-9, DR-12 | done |
 | DR-16 | #1726 | 3 | `feat(panel): move the media, sensors and energy views onto the redesign` | DR-5, DR-6, DR-7, DR-9 | open |
 | DR-17 | #1727 | 3 | `feat(panel): move lighting, cover, media and sensor device details onto the redesign` | DR-5 … DR-9 | open |
 | DR-18 | #1728 | 3 | `feat(panel): move the remaining device details onto the redesign` | DR-17 | open |

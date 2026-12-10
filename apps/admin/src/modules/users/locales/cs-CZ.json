@@ -71,6 +71,7 @@
 		"role": {
 			"title": "Role uživatele",
 			"placeholder": "Vyberte roli",
+			"several": "Více rolí",
 			"validation": {
 				"required": "Vyberte prosím roli uživatele"
 			},
@@ -136,14 +137,8 @@
 	},
 	"table": {
 		"columns": {
-			"username": {
-				"title": "Uživatelské jméno"
-			},
-			"firstName": {
-				"title": "Jméno"
-			},
-			"lastName": {
-				"title": "Příjmení"
+			"user": {
+				"title": "Uživatel"
 			},
 			"email": {
 				"title": "E-mail"

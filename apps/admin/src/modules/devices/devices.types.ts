@@ -34,6 +34,7 @@ export type IDevicePluginsComponents = {
 	deviceEditForm?: DefineComponent<IDeviceEditFormProps, {}, {}, {}, {}, ComponentOptionsMixin, ComponentOptionsMixin, typeof deviceEditFormEmits>;
 	deviceWizard?: IDeviceWizardDefinition;
 	deviceDetailTabs?: IDeviceDetailTab[];
+	deviceRemoveDialog?: IDeviceRemoveDialog;
 };
 
 export type IDevicePluginsSchemas = {
@@ -78,6 +79,22 @@ export interface IDeviceDetailTab {
 	icon: string;
 	component: Component;
 	visible?: (device: IDevice) => boolean;
+}
+
+/** Props passed to a plugin-owned device delete dialog. */
+export interface IDeviceRemoveDialogProps {
+	device: IDevice;
+}
+
+/**
+ * A plugin-owned delete dialog, opened instead of the generic confirmation for devices whose deletion needs a
+ * preparation step first (a virtual thermostat must release its actuators). The component receives
+ * `IDeviceRemoveDialogProps`, deletes the device itself, and emits `removed` once it is gone or `close` when
+ * dismissed. `applies` narrows it to some devices of the type; without it every device of the type uses it.
+ */
+export interface IDeviceRemoveDialog {
+	component: Component;
+	applies?: (device: IDevice) => boolean;
 }
 
 /**

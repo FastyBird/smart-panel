@@ -86,6 +86,7 @@
 		}
 	},
 	"texts": {
+		"refreshFailed": "No se pudo actualizar el resumen.",
 		"updated": "Actualizado {time}",
 		"noLogs": "No se han registrado registros de la aplicación.",
 		"noFilteredLogs": "No se encontraron registros de la aplicación que coincidan con los criterios de filtro activos",

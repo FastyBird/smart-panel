@@ -92,6 +92,27 @@ describe('AppTopBar.vue', () => {
 		expect(wrapper.text()).toContain('John Doe');
 	});
 
+	it('shows the account chip as initials plus the name, without a Gravatar', () => {
+		expect(wrapper.find('[data-test-id="top-bar-account-initials"]').text()).toBe('J');
+		expect(wrapper.find('[data-test-id="top-bar-account"]').text()).toContain('John Doe');
+		expect(wrapper.find('img').exists()).toBe(false);
+	});
+
+	it('lets the controls group shrink and truncates the account name instead of pushing the controls off-screen', () => {
+		const controls = wrapper.find('[data-test-id="top-bar-controls"]');
+
+		expect(controls.classes()).toContain('min-w-0');
+		expect(controls.classes()).not.toContain('shrink-0');
+		expect(wrapper.find('[data-test-id="top-bar-menu-button"]').classes()).toContain('shrink-0');
+
+		const name = wrapper.find('[data-test-id="top-bar-account-name"]');
+
+		expect(name.classes()).toContain('el-app-top-bar__account-name');
+		expect(name.text()).toBe('John Doe');
+		// The name hides below tablet landscape, so the chip keeps it as its accessible name
+		expect(wrapper.find('[data-test-id="top-bar-account"]').attributes('aria-label')).toBe('John Doe');
+	});
+
 	it('switches theme when clicking switch', async () => {
 		await wrapper.findComponent(ElSwitch).trigger('click');
 		await nextTick();

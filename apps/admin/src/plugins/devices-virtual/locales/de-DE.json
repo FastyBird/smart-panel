@@ -950,5 +950,34 @@
 			"title": "Der Raumsensor meldet zu selten für die Fenstererkennung",
 			"message": "Er meldet etwa alle {typical}, und die Erkennung braucht mindestens alle {required} einen Wert. Sensoren, die bei Änderung melden, werden schneller, während die Temperatur fällt, aber selten so sehr. Ohne genug Werte pausiert die Erkennung den Thermostat nie; sie übersieht nur offene Fenster. Für eine zuverlässige Erkennung füge einen Fensterkontakt hinzu."
 		}
+	},
+	"thermostatRemoval": {
+		"title": "{device} löschen",
+		"confirm": "Thermostat {device} löschen? Dies kann nicht rückgängig gemacht werden.",
+		"explain": "Dieses Thermostat reserviert noch seine Heiz- oder Kühlausgänge ({count}). Vor dem Löschen schaltet das Panel sie aus, wartet, bis kein EIN-Befehl mehr aussteht, und bestätigt, dass jeder Ausgang AUS meldet. Das Thermostat wird gelöscht, sobald das nachgewiesen ist.",
+		"releasing": "Ausgänge werden freigegeben. Es wird gewartet, bis jeder Ausgang AUS meldet; das Thermostat wird gelöscht, sobald die Freigabe nachgewiesen ist.",
+		"deleting": "Thermostat wird gelöscht…",
+		"actuators": "Reservierte Ausgänge",
+		"roles": {
+			"heating": "Heizen",
+			"cooling": "Kühlen"
+		},
+		"states": {
+			"reserved": "Reserviert",
+			"releasing": "Wird ausgeschaltet",
+			"suspended": "Ausgesetzt",
+			"missing": "Endpunkt fehlt",
+			"released": "Freigegeben"
+		},
+		"missing": "Das Gerät eines Ausgangs ist nicht mehr bekannt und kann AUS nicht bestätigen. Stellen Sie zuerst denselben Schalter auf der Detailseite des Thermostats wieder her; bis dahin kann das Thermostat nicht gelöscht werden.",
+		"reservedAgain": "Das Thermostat hat seine Ausgänge erneut reserviert, bevor die Freigabe abgeschlossen war, zum Beispiel weil seine Konfiguration gespeichert wurde. Geben Sie sie erneut frei, um es zu löschen.",
+		"slow": "Es wird weiter gewartet. Jeder Ausgang muss online sein und AUS melden. Prüfen Sie, ob die Schaltgeräte verbunden sind.",
+		"failed": "Die Anfrage ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
+		"delete": "Thermostat löschen",
+		"releaseAndDelete": "Freigeben und löschen",
+		"retry": "Erneut versuchen",
+		"close": "Schließen",
+		"removed": "Thermostat {device} wurde gelöscht.",
+		"continues": "Die Ausgänge von {device} werden im Hintergrund weiter freigegeben. Löschen Sie das Thermostat erneut, sobald sie freigegeben sind."
 	}
 }

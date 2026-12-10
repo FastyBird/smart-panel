@@ -103,6 +103,69 @@ describe('SettingsPasswordForm', (): void => {
 		expect(mockFlashMessage.success).toHaveBeenCalledWith('authModule.messages.passwordEdited');
 	});
 
+	it('keeps passwords typed while the save request is pending', async (): Promise<void> => {
+		await wrapper.find('input[name="currentPassword"]').setValue('oldpassword');
+		await wrapper.find('input[name="newPassword"]').setValue('newpassword123');
+		await wrapper.find('input[name="repeatPassword"]').setValue('newpassword123');
+
+		let resolveEdit: (value: unknown) => void = () => {};
+
+		(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
+
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		expect(mockSessionStore.edit).toHaveBeenCalledWith(
+			expect.objectContaining({ data: { password: { current: 'oldpassword', new: 'newpassword123' } } })
+		);
+
+		await wrapper.find('input[name="newPassword"]').setValue('another-password');
+
+		resolveEdit({});
+		await flushPromises();
+
+		expect(wrapper.emitted('update:remoteFormResult')?.[1]).toEqual([FormResult.OK]);
+		expect((wrapper.find('input[name="newPassword"]').element as HTMLInputElement).value).toBe('another-password');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+	});
+
+	it('clears the now stale current password while keeping passwords typed during the save', async (): Promise<void> => {
+		await wrapper.find('input[name="currentPassword"]').setValue('oldpassword');
+		await wrapper.find('input[name="newPassword"]').setValue('newpassword123');
+		await wrapper.find('input[name="repeatPassword"]').setValue('newpassword123');
+
+		let resolveEdit: (value: unknown) => void = () => {};
+
+		(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
+
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		await wrapper.find('input[name="newPassword"]').setValue('another-password');
+		await wrapper.find('input[name="repeatPassword"]').setValue('another-password');
+
+		resolveEdit({});
+		await flushPromises();
+
+		expect((wrapper.find('input[name="currentPassword"]').element as HTMLInputElement).value).toBe('');
+		expect((wrapper.find('input[name="newPassword"]').element as HTMLInputElement).value).toBe('another-password');
+		expect((wrapper.find('input[name="repeatPassword"]').element as HTMLInputElement).value).toBe('another-password');
+	});
+
+	it('clears the passwords after a successful save', async (): Promise<void> => {
+		await wrapper.find('input[name="currentPassword"]').setValue('oldpassword');
+		await wrapper.find('input[name="newPassword"]').setValue('newpassword123');
+		await wrapper.find('input[name="repeatPassword"]').setValue('newpassword123');
+
+		(mockSessionStore.edit as Mock).mockResolvedValueOnce({});
+
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		expect((wrapper.find('input[name="newPassword"]').element as HTMLInputElement).value).toBe('');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
+	});
+
 	it('handles submission failure', async (): Promise<void> => {
 		await wrapper.find('input[name="currentPassword"]').setValue('oldpassword');
 		await wrapper.find('input[name="newPassword"]').setValue('newpassword123');

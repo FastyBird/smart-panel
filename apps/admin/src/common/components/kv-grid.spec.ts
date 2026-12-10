@@ -1,3 +1,4 @@
+import { h } from 'vue';
 import { createI18n } from 'vue-i18n';
 
 import { describe, expect, it } from 'vitest';
@@ -6,6 +7,7 @@ import { mount } from '@vue/test-utils';
 
 import enUS from '../../locales/en-US.json';
 
+import KvGridRow from './kv-grid-row.vue';
 import type { KvGridProps } from './kv-grid.types';
 import KvGrid from './kv-grid.vue';
 
@@ -71,5 +73,25 @@ describe('KvGrid.vue', () => {
 
 		expect(wrapper.classes()).toContain('grid-cols-1');
 		expect(wrapper.classes()).toContain(cls);
+	});
+
+	it('renders kv-grid-row children after the items, keeping their markup', () => {
+		const wrapper = mount(KvGrid, {
+			props: { items: [{ label: 'Model', value: 'Shelly Plus 1' }] },
+			slots: {
+				default: () => h(KvGridRow, { label: 'State' }, () => h('span', { 'data-test-id': 'state-tag' }, 'Online')),
+			},
+			global: { plugins: [i18n] },
+		});
+
+		expect(wrapper.findAll('dt').map((node) => node.text())).toEqual(['Model', 'State']);
+		expect(wrapper.find('dd [data-test-id="state-tag"]').text()).toBe('Online');
+	});
+
+	it('uses the mono style for mono kv-grid-row children', () => {
+		const wrapper = mount(KvGridRow, { props: { label: 'ID', mono: true }, slots: { default: 'abc-123' } });
+
+		expect(wrapper.find('dd').classes()).toContain('text-mono');
+		expect(wrapper.find('dd').text()).toBe('abc-123');
 	});
 });

@@ -283,7 +283,7 @@ import {
 
 import { Icon } from '@iconify/vue';
 
-import { IconWithChild, useFlashMessage } from '../../../../common';
+import { IconWithChild, useClipboard, useFlashMessage } from '../../../../common';
 import type { IPersonalToken } from '../../composables/usePersonalTokens';
 import { usePersonalTokens } from '../../composables/usePersonalTokens';
 
@@ -299,6 +299,7 @@ defineOptions({
 
 const { t } = useI18n();
 const flashMessage = useFlashMessage();
+const { copy } = useClipboard();
 
 const { tokens, loading, fetchTokens, createToken, revokeToken } = usePersonalTokens();
 
@@ -394,10 +395,9 @@ const onCreateToken = async (): Promise<void> => {
 };
 
 const onCopyToken = async (): Promise<void> => {
-	try {
-		await navigator.clipboard.writeText(createdTokenValue.value);
+	if (await copy(createdTokenValue.value)) {
 		tokenCopied.value = true;
-	} catch {
+	} else {
 		flashMessage.error(
 			t('authModule.tokens.messages.copyError'),
 		);

@@ -46,7 +46,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type { InternalRuleItem } from 'async-validator';
@@ -73,6 +73,7 @@ const emit = defineEmits<{
 	(e: 'update:remoteFormSubmit', remoteFormSubmit: boolean): void;
 	(e: 'update:remoteFormResult', remoteFormResult: FormResultType): void;
 	(e: 'update:remoteFormReset', remoteFormReset: boolean): void;
+	(e: 'update:remoteFormChanged', remoteFormChanged: boolean): void;
 }>();
 
 const { t } = useI18n();
@@ -109,6 +110,19 @@ const passwordForm = reactive<SettingsPasswordFormFields>({
 	repeatPassword: '',
 });
 
+// Something is typed in; the page's footer offers Discard and says whether everything is saved
+const formChanged = computed<boolean>(
+	(): boolean => passwordForm.currentPassword !== '' || passwordForm.newPassword !== '' || passwordForm.repeatPassword !== ''
+);
+
+watch(
+	formChanged,
+	(val: boolean): void => {
+		emit('update:remoteFormChanged', val);
+	},
+	{ immediate: true }
+);
+
 let timer: number;
 
 const clearResult = (): void => {
@@ -134,18 +148,40 @@ watch(
 
 				const errorMessage = t('authModule.messages.passwordNotEdited');
 
+				// What goes to the server; the fields stay editable while the request runs
+				const submitted: SettingsPasswordFormFields = { ...passwordForm };
+
 				try {
 					await sessionStore.edit({
 						id: props.profile.id,
 						data: {
 							password: {
-								current: passwordForm.currentPassword,
-								new: passwordForm.newPassword,
+								current: submitted.currentPassword,
+								new: submitted.newPassword,
 							},
 						},
 					});
 
 					emit('update:remoteFormResult', FormResult.OK);
+
+					// The new password is saved; the typed passwords do not stay on screen. A field typed into while the request
+					// ran holds newer, unsaved input and is kept; the others are cleared, including the current password, which
+					// the change has just made stale
+					if (passwordForm.currentPassword === submitted.currentPassword) {
+						passwordForm.currentPassword = '';
+					}
+
+					if (passwordForm.newPassword === submitted.newPassword) {
+						passwordForm.newPassword = '';
+					}
+
+					if (passwordForm.repeatPassword === submitted.repeatPassword) {
+						passwordForm.repeatPassword = '';
+					}
+
+					if (!formChanged.value) {
+						passwordFormEl.value?.resetFields();
+					}
 
 					flashMessage.success(t('authModule.messages.passwordEdited'));
 

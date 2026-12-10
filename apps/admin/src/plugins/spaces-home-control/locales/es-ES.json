@@ -450,7 +450,11 @@
 		"invalid": "Revisa los ajustes antes de guardar.",
 		"readOnly": "No tienes permiso para editar los modos de actividad.",
 		"refresh": "Actualizar",
-		"previewDescription": "Comprueba los ajustes guardados sin cambiarlos ni controlar dispositivos.",
+		"editTitle": "Editar modos",
+		"previewTitle": "Vista previa de los ajustes guardados",
+		"close": "Cerrar",
+		"switchTitle": "Cambios sin guardar",
+		"switchConfirm": "Al abrir otro modo se descartan los cambios sin guardar de este.",
 		"missing": "No disponible",
 		"modes": {
 			"work": "Trabajo",
@@ -508,6 +512,9 @@
 		"clockPolicy": "Las horas que no existen por el cambio de hora se omiten; las horas repetidas se ejecutan solo la primera vez. La selección manual dura hasta el siguiente evento. Los cambios perdidos no se repiten tras reiniciar.",
 		"weeklyView": "Programación semanal de actividades",
 		"entryDisabled": "Desactivado",
+		"entryActive": "Activado",
+		"state": "Estado",
+		"overlap": "Hora solapada",
 		"empty": "No hay cambios programados. Añade el primero.",
 		"add": "Añadir cambio programado",
 		"save": "Guardar programación",
@@ -564,6 +571,13 @@
 		"restore": "Restaurar la actividad anterior",
 		"noChange": "Mantener la actividad actual",
 		"missingSensor": "Sensor ausente",
+		"noSensors": "No hay sensores de movimiento ni de presencia disponibles en este espacio.",
+		"select": "Seleccionar",
+		"sensor": "Sensor",
+		"missing": "Ausente",
+		"selected": "Seleccionado",
+		"notSelected": "No seleccionado",
+		"state": "Estado",
 		"invalid": "Selecciona un sensor y una validez superior a la espera de desocupación.",
 		"refresh": "Actualizar",
 		"save": "Guardar ocupación",
@@ -698,6 +712,8 @@
 		"configure": "Configurar",
 		"scheduleDescription": "Elige cuándo cambian automáticamente los modos del espacio.",
 		"presenceTitle": "Según la presencia",
-		"presenceDescription": "Elige cómo responde el espacio cuando llegan o se van personas."
+		"presenceDescription": "Elige cómo responde el espacio cuando llegan o se van personas.",
+		"loading": "Cargando",
+		"unavailable": "No disponible"
 	}
 }

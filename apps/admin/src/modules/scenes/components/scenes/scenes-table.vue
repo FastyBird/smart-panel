@@ -2,6 +2,7 @@
 	<el-table
 		ref="tableEl"
 		v-loading="props.loading && props.items.length > 0"
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('scenes.texts.loadingScenes')"
 		:data="props.items"
 		:default-sort="
@@ -16,7 +17,7 @@
 		:max-height="tableHeight"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
-		@row-click="onRowClick"
+		@row-click="onRowActivate"
 	>
 		<template #empty>
 			<scenes-empty
@@ -26,10 +27,10 @@
 			/>
 		</template>
 
-		<el-table-column
-			type="selection"
+		<table-selection-column
 			fixed="left"
 			:width="40"
+			:item-name="selectionName"
 		/>
 
 		<el-table-column
@@ -143,7 +144,7 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { StatusTag, useSizeClass } from '../../../../common';
+import { StatusTag, TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../../common';
 import type { IScenesFilter } from '../../composables/types';
 import type { IScene } from '../../store/scenes.store.types';
 
@@ -206,11 +207,10 @@ const onSelectionChange = (selected: IScene[]): void => {
 	emit('selected-changes', selected);
 };
 
-const onRowClick = (row: IScene): void => {
-	if (row.editable) {
-		emit('edit', row.id);
-	}
-};
+// Scenes have no detail page: a row opens the Edit drawer when the scene can be edited
+const { onRowActivate, tableRowActivation } = useListRowActivation<IScene>({
+	edit: (row) => (row.editable ? (): void => emit('edit', row.id) : null),
+});
 
 // The filter bar's Clear selection
 const clearSelection = (): void => {
@@ -218,4 +218,7 @@ const clearSelection = (): void => {
 };
 
 defineExpose({ clearSelection, getSpaceName });
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: IScene): string => row.name;
 </script>

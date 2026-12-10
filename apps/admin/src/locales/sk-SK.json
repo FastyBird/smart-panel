@@ -44,7 +44,9 @@
 		"formFooter": {
 			"save": "Uložiť",
 			"discard": "Zahodiť",
-			"close": "Zavrieť"
+			"close": "Zavrieť",
+			"unsaved": "Neuložené zmeny",
+			"saved": "Všetky zmeny uložené"
 		},
 		"secretInput": {
 			"saved": "Uložené",
@@ -71,7 +73,36 @@
 		},
 		"appBar": {
 			"back": "Späť",
-			"close": "Zavrieť"
+			"close": "Zavrieť",
+			"darkMode": "Tmavý režim"
+		},
+		"table": {
+			"selectAll": "Vybrať všetko",
+			"selectRow": "Vybrať {name}"
+		},
+		"pagination": {
+			"pageSize": "Položiek na stránku"
+		},
+		"aria": {
+			"edit": "Upraviť {name}",
+			"remove": "Odstrániť {name}",
+			"more": "Ďalšie akcie pre {name}",
+			"details": "Podrobnosti: {name}",
+			"copy": "Kopírovať {name}",
+			"clear": "Vymazať {name}",
+			"refresh": "Obnoviť",
+			"rename": "Premenovať {name}",
+			"resetFilters": "Zrušiť filtre",
+			"enable": "Povoliť {name}"
+		},
+		"a11y": {
+			"skipToContent": "Prejsť na hlavný obsah",
+			"scrollableTable": "Posúvateľná tabuľka",
+			"scrollableRegion": "Posúvateľný obsah",
+			"rowActivation": {
+				"primary": "Stlačte Enter na otvorenie",
+				"edit": "Stlačte Enter na úpravu"
+			}
 		},
 		"testConnection": {
 			"button": "Otestovať pripojenie",
@@ -113,6 +144,7 @@
 		},
 		"navigation": {
 			"label": "Hlavné",
+			"unread": "{count} neprečítané",
 			"groups": {
 				"home": "Domov",
 				"wallDisplays": "Nástenné displeje",
