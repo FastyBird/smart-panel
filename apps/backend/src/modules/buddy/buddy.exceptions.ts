@@ -125,7 +125,7 @@ export class BuddyMessageRequestFailedException extends HttpException {
 		super(
 			{
 				statusCode: status,
-				message: 'The original request with this idempotency key failed. Send the message again with a new key.',
+				message: 'The original request with this idempotency key failed. Some of its actions may already have run.',
 			},
 			status,
 		);

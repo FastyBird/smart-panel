@@ -91,10 +91,10 @@ describe('BuddyMessageRequestService', () => {
 		await expect(service.claim('c-1', 'k-1', 'b')).rejects.toBeInstanceOf(BuddyIdempotencyKeyReusedException);
 	});
 
-	it('treats the same text with surrounding whitespace as the same content', async () => {
+	it('rejects a key reused with content that differs only in surrounding whitespace', async () => {
 		await service.claim('c-1', 'k-1', ' a ');
 
-		await expect(service.claim('c-1', 'k-1', 'a')).resolves.toEqual({ kind: 'pending' });
+		await expect(service.claim('c-1', 'k-1', 'a')).rejects.toThrow(BuddyIdempotencyKeyReusedException);
 	});
 
 	it('keeps keys of different conversations apart', async () => {
@@ -194,7 +194,7 @@ describe('BuddyMessageRequestService', () => {
 
 		expect(exception.getStatus()).toBe(503);
 		expect(exception.message).toBe(
-			'The original request with this idempotency key failed. Send the message again with a new key.',
+			'The original request with this idempotency key failed. Some of its actions may already have run.',
 		);
 	});
 
@@ -202,7 +202,7 @@ describe('BuddyMessageRequestService', () => {
 	it('answers a replayed failure with a JSON object', () => {
 		expect(new BuddyMessageRequestFailedException(504).getResponse()).toEqual({
 			statusCode: 504,
-			message: 'The original request with this idempotency key failed. Send the message again with a new key.',
+			message: 'The original request with this idempotency key failed. Some of its actions may already have run.',
 		});
 	});
 });

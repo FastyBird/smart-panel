@@ -16,7 +16,7 @@ export type BuddyMessageRequestClaim =
 	| { kind: 'failed'; status: number };
 
 export const hashBuddyMessageContent = (content: string): string =>
-	createHash('sha256').update(content.trim()).digest('hex');
+	createHash('sha256').update(content).digest('hex');
 
 const isUniqueViolation = (error: unknown): boolean =>
 	error instanceof QueryFailedError &&
