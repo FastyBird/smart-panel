@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { API_REQUEST_TIMEOUT_MESSAGE_KEY, ApiRequestTimeoutError } from '../../../common';
 import { DevicesVirtualPluginNumericTransformPolicyOperator } from '../../../openapi';
 import { DevicesVirtualPluginDeviceMode } from '../../../openapi.constants';
 
 import { useMeasurementAuthoring } from './use-measurement-authoring';
 
 const { client } = vi.hoisted(() => ({ client: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() } }));
-vi.mock('../../../common', () => ({ useBackend: () => ({ client }) }));
+vi.mock('../../../common', async () => ({
+	...(await vi.importActual<object>('../../../common')),
+	useBackend: () => ({ client }),
+}));
 const config = () => ({
 	output_property: 'output',
 	schema_version: 1,
@@ -694,5 +698,13 @@ describe('conversion calculation failure gate', () => {
 		expect(authoring.lastPreview.value).toMatchObject({ preview_result: { error: 'nonfinite_output' } });
 		expect(authoring.canSavePreview.value).toBe(false);
 		authoring.invalidatePreview();
+	});
+
+	it('stores the timeout message key when a request times out', async () => {
+		client.GET.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		const authoring = useMeasurementAuthoring(DevicesVirtualPluginDeviceMode.sensor_transform, 'output');
+		await authoring.load();
+		expect(authoring.error.value).toBe(API_REQUEST_TIMEOUT_MESSAGE_KEY);
+		expect(authoring.conflict.value).toBe(false);
 	});
 });

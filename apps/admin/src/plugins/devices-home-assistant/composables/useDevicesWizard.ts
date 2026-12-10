@@ -4,7 +4,15 @@ import { useI18n } from 'vue-i18n';
 import { orderBy } from 'natural-orderby';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getErrorReason, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../common';
+import {
+	DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
+	getErrorReason,
+	getRequestErrorMessage,
+	injectStoresManager,
+	useBackend,
+	useFlashMessage,
+	useLogger,
+} from '../../../common';
 import { RouteNames as ConfigRouteNames } from '../../../modules/config';
 import {
 	RouteNames as DevicesRouteNames,
@@ -220,7 +228,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			started = await backend.client.POST(`/${PLUGINS_PREFIX}/${DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX}/wizard`);
 		} catch (transportError: unknown) {
 			const fallback = t('devicesHomeAssistantPlugin.wizard.messages.sessionNotStarted');
-			const reason = transportError instanceof Error && transportError.message ? transportError.message : fallback;
+			const reason = getRequestErrorMessage(transportError, fallback, t);
 			formResult.value = FormResult.ERROR;
 			sessionError.value = reason;
 			flashMessage.error(reason);
@@ -301,7 +309,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			});
 		} catch (transportError: unknown) {
 			const fallback = t('devicesHomeAssistantPlugin.wizard.messages.adoptionFailed');
-			const reason = transportError instanceof Error && transportError.message ? transportError.message : fallback;
+			const reason = getRequestErrorMessage(transportError, fallback, t);
 			formResult.value = FormResult.ERROR;
 			flashMessage.error(reason);
 			throw new DevicesHomeAssistantApiException(reason, null, transportError instanceof Error ? transportError : null);

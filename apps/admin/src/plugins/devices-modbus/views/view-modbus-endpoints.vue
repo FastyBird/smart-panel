@@ -109,7 +109,7 @@ import { type RouteLocationResolvedGeneric, useRouter } from 'vue-router';
 
 import { ElAlert, ElButton, ElDialog, ElMessageBox, vLoading } from 'element-plus';
 
-import { AppBreadcrumbs, ViewHeader, injectStoresManager, useFlashMessage } from '../../../common';
+import { AppBreadcrumbs, ViewHeader, getRequestErrorMessage, getRequestTimeoutMessage, injectStoresManager, useFlashMessage } from '../../../common';
 import EmptyState from '../../../common/components/empty-state.vue';
 import { RouteNames as DevicesRouteNames, type IDevice } from '../../../modules/devices';
 import { devicesStoreKey } from '../../../modules/devices/store/keys';
@@ -139,7 +139,7 @@ const loading = ref<boolean>(true);
 const loadError = ref<string | null>(null);
 const devicesLoadFailed = ref<boolean>(false);
 
-const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const errorText = (error: unknown): string => getRequestTimeoutMessage(error, t) ?? (error instanceof Error ? error.message : String(error));
 const dialogVisible = ref<boolean>(false);
 const submitting = ref<boolean>(false);
 const editing = ref<IModbusEndpoint | null>(null);
@@ -217,7 +217,7 @@ const onToggle = async (endpoint: IModbusEndpoint, enabled: boolean): Promise<vo
 	try {
 		await endpointsStore.edit(endpoint.id, { enabled });
 	} catch (error: unknown) {
-		flashMessage.error(error instanceof Error ? error.message : t('devicesModbusPlugin.endpoints.messages.notSaved'));
+		flashMessage.error(getRequestErrorMessage(error, t('devicesModbusPlugin.endpoints.messages.notSaved'), t));
 	}
 };
 
@@ -241,7 +241,7 @@ const onRemove = async (endpoint: IModbusEndpoint): Promise<void> => {
 		flashMessage.success(t('devicesModbusPlugin.endpoints.messages.removed'));
 	} catch (error: unknown) {
 		// A 400/409 carries the backend reason, which lists the devices still using the endpoint.
-		flashMessage.error(error instanceof Error ? error.message : t('devicesModbusPlugin.endpoints.messages.notRemoved'), { duration: 0 });
+		flashMessage.error(getRequestErrorMessage(error, t('devicesModbusPlugin.endpoints.messages.notRemoved'), t), { duration: 0 });
 	}
 };
 

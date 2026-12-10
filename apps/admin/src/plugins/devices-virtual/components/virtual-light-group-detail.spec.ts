@@ -3,10 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises, mount } from '@vue/test-utils';
 
+import { ApiRequestTimeoutError } from '../../../common';
+
 import VirtualLightGroupDetail from './virtual-light-group-detail.vue';
 
 const mocks = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), on: vi.fn(), off: vi.fn(), controls: ['on'] as string[] }));
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
+}));
 vi.mock('../composables/useGroupCatalog', async () => {
 	const { ref } = await import('vue');
 	return {
@@ -18,7 +23,8 @@ vi.mock('../../../modules/devices/store/keys', () => ({
 	channelsStoreKey: 'channels',
 	channelsPropertiesStoreKey: 'properties',
 }));
-vi.mock('../../../common', () => ({
+vi.mock('../../../common', async () => ({
+	...(await vi.importActual<object>('../../../common')),
 	useBackend: () => ({ client: mocks }),
 	injectSockets: () => ({ on: mocks.on, off: mocks.off }),
 	injectStoresManager: () => ({
@@ -380,6 +386,12 @@ describe('light group actual state and command detail', () => {
 		const save = wrapper.findAll('button').find((button) => button.text() === 'devicesVirtualPlugin.lightGroup.save');
 		expect(save?.attributes('disabled')).toBeDefined();
 		expect(mocks.PUT).not.toHaveBeenCalled();
+		wrapper.unmount();
+	});
+	it('shows the translated timeout message when loading the group times out', async () => {
+		mocks.GET.mockReset().mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		const wrapper = await mountDetail();
+		expect(wrapper.text()).toContain('application.messages.requestTimedOut');
 		wrapper.unmount();
 	});
 });

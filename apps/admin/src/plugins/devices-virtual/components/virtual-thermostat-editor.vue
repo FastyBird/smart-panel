@@ -879,7 +879,7 @@ import {
 } from 'element-plus';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, injectSockets, injectStoresManager, useBackend } from '../../../common';
+import { getErrorReason, getRequestTimeoutMessage, injectSockets, injectStoresManager, useBackend } from '../../../common';
 import KvGridRow from '../../../common/components/kv-grid-row.vue';
 import KvGrid from '../../../common/components/kv-grid.vue';
 import { useSession } from '../../../modules/auth/composables/useSession';
@@ -1198,12 +1198,14 @@ const reload = async (): Promise<void> => {
 			draft.value = draftFromConfiguration(data.data);
 		} else loadError.value = getErrorReason<operations['get-devices-virtual-plugin-thermostat-configuration']>(error, tt('loadFailed'));
 	} catch (error) {
-		if (sequence === requestSequence) loadError.value = String(error);
+		if (sequence === requestSequence) loadError.value = getRequestTimeoutMessage(error, t) ?? String(error);
 	} finally {
 		if (sequence === requestSequence) loading.value = false;
 	}
 };
 const errorText = (error: unknown): string => {
+	const timeoutMessage = getRequestTimeoutMessage(error, t);
+	if (timeoutMessage !== null) return timeoutMessage;
 	if (typeof error === 'object' && error !== null && 'message' in error) {
 		const message = (error as { message: unknown }).message;
 		if (typeof message === 'string') return message;

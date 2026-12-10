@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import { pluginsManagerKey } from '../../../common/services/plugins';
 import { channelsPropertiesStoreKey, channelsStoreKey, devicesStoreKey } from '../../../modules/devices/store/keys';
 import ThermostatMemberInstallation from '../../devices-shelly-ng/components/thermostat-member-installation.vue';
@@ -29,9 +30,13 @@ const mocks = vi.hoisted(() => ({
 	on: vi.fn(),
 	off: vi.fn(),
 }));
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
+}));
 vi.mock('../../../modules/auth/composables/useSession', () => ({ useSession: () => ({ profile: ref(mocks.profile) }) }));
-vi.mock('../../../common', () => ({
+vi.mock('../../../common', async () => ({
+	...(await vi.importActual<typeof import('../../../common')>('../../../common')),
 	useFlashMessage: () => ({ error: mocks.flashError }),
 	useBackend: () => ({ client: { GET: mocks.get, PUT: mocks.put, POST: mocks.post } }),
 	getErrorReason: () => 'failure',
@@ -840,6 +845,48 @@ describe('actual mandatory-member authoring forms', () => {
 				disconnection_acknowledged: true,
 			},
 		});
+	});
+	it('shows the translated timeout message when a member recovery request times out', async () => {
+		current = configuration(8, true);
+		const editor = await open();
+		const recovery = editor.findComponent(ThermostatMemberRecovery);
+		recovery.findComponent(ThermostatPropertyPicker).vm.$emit('update:modelValue', 'restored-property');
+		recovery.findComponent(ElInput).vm.$emit('update:modelValue', 'operator checked physical identity');
+		recovery.findComponent(ElCheckbox).vm.$emit('update:modelValue', true);
+		await flushPromises();
+		mocks.post.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		await button(recovery, 'devicesVirtualPlugin.members.recover').trigger('click');
+		await flushPromises();
+		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
+	});
+	it('reports the translated timeout message when the thermostat configuration read times out', async () => {
+		mocks.get.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		await open();
+		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
+	});
+	it('reports the translated timeout message when the preview times out', async () => {
+		const editor = await open();
+		mocks.post.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		await button(editor, 'devicesVirtualPlugin.thermostat.actions.preview').trigger('click');
+		await flushPromises();
+		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
+	});
+	it('reports the translated timeout message when the save times out', async () => {
+		const editor = await open();
+		await button(editor, 'devicesVirtualPlugin.thermostat.actions.preview').trigger('click');
+		await flushPromises();
+		mocks.put.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		await button(editor, 'devicesVirtualPlugin.thermostat.actions.save').trigger('click');
+		await flushPromises();
+		expect(mocks.put).toHaveBeenCalledTimes(1);
+		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
+	});
+	it('reports the translated timeout message when the release times out', async () => {
+		const editor = await open();
+		mocks.post.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		await button(editor, 'devicesVirtualPlugin.thermostat.actions.release').trigger('click');
+		await flushPromises();
+		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
 	});
 	it('preserves edits already present before requesting release', async () => {
 		const editor = await open();
