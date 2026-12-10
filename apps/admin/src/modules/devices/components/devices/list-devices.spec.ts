@@ -3,7 +3,7 @@ import { computed, defineComponent, ref } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 
 import type { SizeClass } from '../../../../common/composables/types';
 import { DevicesModuleDeviceCategory } from '../../../../openapi.constants';
@@ -16,6 +16,17 @@ import ListDevices from './list-devices.vue';
 const sizeClass = ref<SizeClass>('dt');
 const clearSelection = vi.fn();
 const focusSearch = vi.fn();
+const fetchSpaces = vi.fn(() => Promise.resolve([]));
+const flashError = vi.fn();
+const spacesLoaded = ref<boolean>(true);
+const spaces = ref([
+	{ id: 'space-kitchen', name: 'Kitchen' },
+	{ id: 'space-attic', name: 'Attic' },
+]);
+
+vi.mock('../../../spaces/composables/useSpaces', () => ({
+	useSpaces: () => ({ spaces, firstLoadFinished: spacesLoaded, fetchSpaces }),
+}));
 
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
@@ -36,6 +47,7 @@ vi.mock('../../../../common', async () => {
 			isTouch: computed(() => false),
 		}),
 		useBreakpoints: () => ({ isMDDevice: computed(() => sizeClass.value !== 'phone') }),
+		useFlashMessage: () => ({ success: vi.fn(), info: vi.fn(), warning: vi.fn(), error: flashError }),
 		// Renders the slots and re-emits, so the wiring between the list and its bar can be checked
 		ListFilterBar: defineComponent({
 			name: 'ListFilterBar',
@@ -103,6 +115,7 @@ const bar = (wrapper: ReturnType<typeof render>) => wrapper.findComponent({ name
 describe('ListDevices', () => {
 	beforeEach(() => {
 		sizeClass.value = 'dt';
+		spacesLoaded.value = true;
 		vi.clearAllMocks();
 	});
 
@@ -128,16 +141,60 @@ describe('ListDevices', () => {
 		expect(wrapper.find('[data-test-id="devices-table"]').exists()).toBe(false);
 	});
 
-	it('offers the connection state as the quick filter and sets it', async () => {
+	it('offers the connection state and the space as the quick filters and sets them', async () => {
 		// The filters object is shared with the data source and changed in place, as the other list filters do
 		const current = filters({ state: 'offline' });
 		const wrapper = render({ filters: current });
 
-		expect(bar(wrapper).props('quickFilters')).toEqual([expect.objectContaining({ id: 'state', value: 'offline' })]);
+		expect(bar(wrapper).props('quickFilters')).toEqual([
+			expect.objectContaining({ id: 'state', value: 'offline' }),
+			expect.objectContaining({ id: 'space', value: null }),
+		]);
 
 		bar(wrapper).vm.$emit('quick-filter', 'state', null);
 
 		expect(current.state).toBe('all');
+
+		bar(wrapper).vm.$emit('quick-filter', 'space', 'space-kitchen');
+
+		expect(current.space).toBe('space-kitchen');
+
+		bar(wrapper).vm.$emit('quick-filter', 'space', null);
+
+		expect(current.space).toBeUndefined();
+	});
+
+	it('lists the spaces by name, then No space', () => {
+		const spaceFilter = (bar(render()).props('quickFilters') as { id: string; options: { value: string }[] }[]).find((filter) => filter.id === 'space');
+
+		expect(spaceFilter?.options.map((option) => option.value)).toEqual(['space-attic', 'space-kitchen', 'none']);
+	});
+
+	it('loads the spaces only when they are not loaded yet', () => {
+		render();
+
+		expect(fetchSpaces).not.toHaveBeenCalled();
+
+		spacesLoaded.value = false;
+		render();
+
+		expect(fetchSpaces).toHaveBeenCalledTimes(1);
+	});
+
+	// A failed load leaves the Space filter with only No space, so the list says so, and the header Refresh retries it
+	it('says when the spaces fail to load, and loads them again when asked', async () => {
+		spacesLoaded.value = false;
+		fetchSpaces.mockRejectedValueOnce(new Error('offline'));
+
+		const wrapper = render();
+		await flushPromises();
+
+		expect(flashError).toHaveBeenCalledWith('devicesModule.messages.devices.spacesNotLoaded');
+
+		await (wrapper.vm as unknown as { loadSpaces: () => Promise<void> }).loadSpaces();
+
+		expect(fetchSpaces).toHaveBeenCalledTimes(2);
+		expect(flashError).toHaveBeenCalledTimes(1);
 	});
 
 	it('counts the active filters without the search', () => {
@@ -146,6 +203,8 @@ describe('ListDevices', () => {
 		});
 
 		expect(bar(wrapper).props('activeCount')).toBe(3);
+
+		expect(bar(render({ filters: filters({ space: 'none' }) })).props('activeCount')).toBe(1);
 	});
 
 	it('passes the search through, clearing it to undefined', async () => {

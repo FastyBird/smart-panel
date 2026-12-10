@@ -32,6 +32,21 @@ interface IUseChannelsPropertiesDataSourceProps {
 	key?: string;
 }
 
+// The properties table sorts by Name, Data type and Value: a property's value is an object around the scalar it shows
+export const channelPropertySortValue = (property: IChannelProperty, key: string | undefined): string | number | boolean => {
+	if (typeof key === 'undefined') {
+		return '';
+	}
+
+	if (key === 'value') {
+		return property.value?.value ?? '';
+	}
+
+	const value = property[key as keyof IChannelProperty];
+
+	return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : '';
+};
+
 export const useChannelsPropertiesDataSource = ({
 	channelId,
 	key = 'list',
@@ -100,7 +115,7 @@ export const useChannelsPropertiesDataSource = ({
 						(filters.value.dataTypes.length === 0 || filters.value.dataTypes.includes(property.dataType)) &&
 						(filters.value.permissions.length === 0 || property.permissions.some((perm) => filters.value.permissions.includes(perm)))
 				),
-			[(property: IChannelProperty) => property[sortBy.value as keyof IChannelProperty] ?? ''],
+			[(property: IChannelProperty) => channelPropertySortValue(property, sortBy.value)],
 			[sortDir.value === 'asc' ? 'asc' : 'desc']
 		);
 	});

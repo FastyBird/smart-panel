@@ -423,6 +423,7 @@ export class DevicesController {
 	@ApiNoContentResponse({ description: 'Device deleted successfully' })
 	@ApiBadRequestResponse('Invalid UUID format')
 	@ApiNotFoundResponse('Device not found')
+	@ApiUnprocessableEntityResponse('Device can not be deleted yet, for example while it holds actuator reservations')
 	@ApiInternalServerErrorResponse('Internal server error')
 	@Delete(':id')
 	@HttpCode(204)
@@ -431,7 +432,18 @@ export class DevicesController {
 
 		const device = await this.getOneOrThrow(id);
 
-		await this.devicesService.remove(device.id);
+		try {
+			await this.devicesService.remove(device.id);
+		} catch (error) {
+			// A persistence guard refused the deletion (a thermostat that still reserves actuators,
+			// for example). Without this branch the refusal escaped as a generic 500 and the admin
+			// could only say "device not removed", hiding the one step that unblocks it.
+			if (error instanceof DevicesValidationException) {
+				throw new UnprocessableEntityException(error.message);
+			}
+
+			throw error;
+		}
 
 		this.logger.debug(`Successfully deleted device id=${id}`);
 	}

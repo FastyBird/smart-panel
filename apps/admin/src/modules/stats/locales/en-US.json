@@ -86,6 +86,7 @@
 		}
 	},
 	"texts": {
+		"refreshFailed": "Could not refresh the overview.",
 		"updated": "Updated {time}",
 		"noLogs": "No any application logs were recorded.",
 		"noFilteredLogs": "No any application logs found matching the active filter criteria",

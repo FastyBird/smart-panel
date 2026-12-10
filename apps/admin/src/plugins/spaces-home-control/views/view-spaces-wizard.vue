@@ -57,6 +57,7 @@
 									class="flex items-center gap-3 flex-wrap p-2"
 								>
 									<el-checkbox
+										:aria-label="t('application.table.selectRow', { name: space.name })"
 										:model-value="space.selected"
 										@change="() => toggleProposedSpace(index)"
 									/>
@@ -65,6 +66,7 @@
 										<template v-if="!space.editing">
 											{{ space.name }}
 											<el-button
+												:aria-label="t('application.aria.rename', { name: space.name })"
 												link
 												size="small"
 												@click="handleStartEditingProposedName(index)"
@@ -157,6 +159,7 @@
 										</template>
 									</el-select>
 									<el-button
+										:aria-label="t('application.aria.remove', { name: space.name })"
 										size="small"
 										type="warning"
 										plain
@@ -190,6 +193,7 @@
 									class="flex items-center gap-3 flex-wrap p-2"
 								>
 									<el-checkbox
+										:aria-label="t('application.table.selectRow', { name: aggregated.existingSpace.name })"
 										:model-value="true"
 										disabled
 									/>
@@ -253,6 +257,7 @@
 									class="flex items-center gap-3 flex-wrap p-2"
 								>
 									<el-checkbox
+										:aria-label="t('application.table.selectRow', { name: space.name })"
 										:model-value="space.selected"
 										@change="() => toggleCustomSpace(index)"
 									/>
@@ -261,6 +266,7 @@
 										<template v-if="!space.editing">
 											{{ space.name }}
 											<el-button
+												:aria-label="t('application.aria.rename', { name: space.name })"
 												link
 												size="small"
 												@click="handleStartEditingCustomName(index)"
@@ -347,6 +353,7 @@
 										</template>
 									</el-select>
 									<el-button
+										:aria-label="t('application.aria.remove', { name: space.name })"
 										size="small"
 										type="warning"
 										plain

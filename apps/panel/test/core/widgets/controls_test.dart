@@ -1495,10 +1495,22 @@ void main() {
       double min = 10,
       double max = 30,
       double step = 0.5,
+      double? secondStep,
+      double? stepOrigin,
+      double? secondStepOrigin,
+      double? thumbMin,
+      double? thumbMax,
+      double? secondMin,
       bool showButtons = true,
     }) => CircularControlDial(
       value: value,
       secondValue: second,
+      secondStep: secondStep,
+      stepOrigin: stepOrigin,
+      secondStepOrigin: secondStepOrigin,
+      thumbMinValue: thumbMin,
+      thumbMaxValue: thumbMax,
+      secondMinValue: secondMin,
       currentValue: 21.4,
       minValue: min,
       maxValue: max,
@@ -1637,6 +1649,31 @@ void main() {
       expect(cool, [24, 24.5]);
     });
 
+    testWidgets('two thumbs: each thumb steps on its own grid', (tester) async {
+      final handle = tester.ensureSemantics();
+      final heat = <double>[];
+      final cool = <double>[];
+      await _pump(
+        tester,
+        dial(value: 20, second: 25, secondStep: 1, onChanged: heat.add, onSecondChanged: cool.add),
+      );
+
+      Semantics thumb(String label) => tester.widget<Semantics>(
+        find.byWidgetPredicate((w) => w is Semantics && w.properties.label == label),
+      );
+
+      // Cool moves a whole degree each way, heat half a degree.
+      thumb('Cooling setpoint').properties.onDecrease!();
+      await tester.pump(const Duration(milliseconds: 600));
+      thumb('Cooling setpoint').properties.onIncrease!();
+      await tester.pump(const Duration(milliseconds: 600));
+      thumb('Heating setpoint').properties.onDecrease!();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(cool, [24, 25]);
+      expect(heat, [19.5]);
+      handle.dispose();
+    });
+
     testWidgets('two thumbs: each setpoint is its own slider for screen readers', (tester) async {
       final handle = tester.ensureSemantics();
       final heat = <double>[];
@@ -1755,6 +1792,93 @@ void main() {
       find.byWidgetPredicate((w) => w is Semantics && w.properties.label == label),
     );
 
+    testWidgets('two coincident thumbs: a short drag up moves cool on its finer grid', (tester) async {
+      final heat = <double>[];
+      final cool = <double>[];
+      await _pump(
+        tester,
+        dial(value: 20, second: 20, step: 2, secondStep: 0.5, onChanged: heat.add, onSecondChanged: cool.add),
+      );
+
+      // 20.5 is no heat step (2), but it is a cool step (0.5).
+      final gesture = await tester.startGesture(onArc(tester, 20));
+      await gesture.moveTo(onArc(tester, 20.5));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(cool, [20.5]);
+      expect(heat, isEmpty);
+    });
+
+    testWidgets('two thumbs: each thumb stays inside its own bounds', (tester) async {
+      final heat = <double>[];
+      final cool = <double>[];
+      await _pump(
+        tester,
+        dial(value: 15, second: 29, step: 1, thumbMax: 25, secondMin: 15, onChanged: heat.add, onSecondChanged: cool.add),
+      );
+
+      // One arc from 10 to 30, but heating ends at 25.
+      final gesture = await tester.startGesture(onArc(tester, 15));
+      await gesture.moveTo(onArc(tester, 20));
+      await tester.pump();
+      await gesture.moveTo(onArc(tester, 28));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(heat, [25]);
+      expect(cool, isEmpty);
+    });
+
+    testWidgets('two thumbs: a thumb held by the other stays on its own grid', (tester) async {
+      final heat = <double>[];
+      final cool = <double>[];
+      await _pump(
+        tester,
+        dial(value: 18, second: 20.5, step: 1, secondStep: 0.5, onChanged: heat.add, onSecondChanged: cool.add),
+      );
+
+      // Heat on whole degrees stops at 20 under cool at 20.5, not on 20.5.
+      final gesture = await tester.startGesture(onArc(tester, 18));
+      await gesture.moveTo(onArc(tester, 19));
+      await tester.pump();
+      await gesture.moveTo(onArc(tester, 23));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(heat, [20]);
+      expect(cool, isEmpty);
+    });
+
+    testWidgets('two thumbs: each thumb snaps from its own grid origin', (tester) async {
+      final heat = <double>[];
+      final cool = <double>[];
+      await _pump(
+        tester,
+        dial(
+          value: 15,
+          second: 20.5,
+          step: 1,
+          secondStep: 1,
+          stepOrigin: 10,
+          secondStepOrigin: 10.5,
+          onChanged: heat.add,
+          onSecondChanged: cool.add,
+        ),
+      );
+
+      // Cool's grid is 10.5, 11.5, …: a drag to 22.4 lands on 22.5.
+      final gesture = await tester.startGesture(onArc(tester, 20.5));
+      await gesture.moveTo(onArc(tester, 21.5));
+      await tester.pump();
+      await gesture.moveTo(onArc(tester, 22.4));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(cool, [22.5]);
+      expect(heat, isEmpty);
+    });
+
     testWidgets('plus takes a tap where it overlaps the arc', (tester) async {
       final reported = <double>[];
       await _pump(tester, dial(onChanged: reported.add));
@@ -1787,6 +1911,38 @@ void main() {
       await tester.tap(find.byIcon(MdiIcons.plus));
       await tester.pump(const Duration(milliseconds: 600));
       expect(reported, [31.25]);
+    });
+
+    testWidgets('on a declared grid, plus and minus move an off-grid value to the next grid point', (tester) async {
+      final reported = <double>[];
+      await _pump(tester, dial(value: 20.3, step: 0.5, stepOrigin: 10, onChanged: reported.add));
+
+      await tester.tap(find.byIcon(MdiIcons.plus));
+      await tester.pump(const Duration(milliseconds: 600));
+      await _pump(tester, dial(value: 20.3, step: 0.5, stepOrigin: 10, onChanged: reported.add));
+      await tester.tap(find.byIcon(MdiIcons.minus));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(reported, [20.5, 20]);
+    });
+
+    testWidgets('a thumb whose range holds one grid point stays on it', (tester) async {
+      final reported = <double>[];
+      // 10 to 10.5 at step 1: 10 is the only grid point.
+      await _pump(tester, dial(value: 10, min: 10, max: 10.5, step: 1, thumbMax: 10, onChanged: reported.add));
+
+      await tester.tapAt(onArc(tester, 10.5, max: 10.5));
+      await tester.pump();
+      expect(reported, [10]);
+    });
+
+    testWidgets('a one-point range at the top of the arc stays on it', (tester) async {
+      final reported = <double>[];
+      // 10 to 30, with the thumb's own range 30 to 30.
+      await _pump(tester, dial(value: 30, min: 10, max: 30, thumbMin: 30, thumbMax: 30, onChanged: reported.add));
+
+      await tester.tapAt(onArc(tester, 20, min: 10, max: 30));
+      await tester.pump();
+      expect(reported, [30]);
     });
 
     testWidgets('disabled mid-drag: the drag ends without reporting', (tester) async {
@@ -1945,13 +2101,14 @@ void main() {
           dial(value: value, second: cool, step: 1, onChanged: heat.add, onSecondChanged: (_) {});
       await _pump(tester, at(22, 26));
 
-      // Cool drops under the edit: heat follows it, and sends what it shows.
+      // Cool drops under the edit: heat follows it onto its own grid, the
+      // last whole degree under 22.5, and sends what it shows.
       await tester.tap(find.byIcon(MdiIcons.plus));
       await tester.pump();
       await _pump(tester, at(22, 22.5));
-      expect(numeral('22.5–22.5°'), findsOneWidget);
+      expect(numeral('22–22.5°'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 600));
-      expect(heat, [22.5]);
+      expect(heat, [22]);
 
       // Cool still above the edit: heat keeps it.
       await _pump(tester, at(21, 26));
@@ -1960,7 +2117,25 @@ void main() {
       await _pump(tester, at(21, 24));
       expect(numeral('22–24°'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 600));
-      expect(heat, [22.5, 22]);
+      expect(heat, [22, 22]);
+    });
+
+    testWidgets('a cool edit still waiting stays over a heat setpoint the parent moves, on its grid', (tester) async {
+      final handle = tester.ensureSemantics();
+      final cool = <double>[];
+      Widget at(double heat) =>
+          dial(value: heat, second: 24, step: 1, secondStep: 1, onChanged: (_) {}, onSecondChanged: cool.add);
+      await _pump(tester, at(20));
+
+      // Cool steps down to 23; heat moves over it to 23.5, so cool stops on
+      // the first whole degree over heat.
+      thumbSemantics(tester, 'Cooling setpoint').properties.onDecrease!();
+      await tester.pump();
+      await _pump(tester, at(23.5));
+      expect(numeral('23.5–24°'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(cool, [24]);
+      handle.dispose();
     });
 
     testWidgets('two thumbs: a press takes the thumb nearer the pointer before snapping', (tester) async {

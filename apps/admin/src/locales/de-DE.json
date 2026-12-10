@@ -44,7 +44,9 @@
 		"formFooter": {
 			"save": "Speichern",
 			"discard": "Verwerfen",
-			"close": "Schließen"
+			"close": "Schließen",
+			"unsaved": "Ungespeicherte Änderungen",
+			"saved": "Alle Änderungen gespeichert"
 		},
 		"secretInput": {
 			"saved": "Gespeichert",
@@ -71,7 +73,36 @@
 		},
 		"appBar": {
 			"back": "Zurück",
-			"close": "Schließen"
+			"close": "Schließen",
+			"darkMode": "Dunkelmodus"
+		},
+		"table": {
+			"selectAll": "Alle auswählen",
+			"selectRow": "{name} auswählen"
+		},
+		"pagination": {
+			"pageSize": "Einträge pro Seite"
+		},
+		"aria": {
+			"edit": "{name} bearbeiten",
+			"remove": "{name} entfernen",
+			"more": "Weitere Aktionen für {name}",
+			"details": "Details zu {name}",
+			"copy": "{name} kopieren",
+			"clear": "{name} leeren",
+			"refresh": "Aktualisieren",
+			"rename": "{name} umbenennen",
+			"resetFilters": "Filter zurücksetzen",
+			"enable": "{name} aktivieren"
+		},
+		"a11y": {
+			"skipToContent": "Zum Hauptinhalt springen",
+			"scrollableTable": "Scrollbare Tabelle",
+			"scrollableRegion": "Scrollbarer Inhalt",
+			"rowActivation": {
+				"primary": "Zum Öffnen die Eingabetaste drücken",
+				"edit": "Zum Bearbeiten die Eingabetaste drücken"
+			}
 		},
 		"testConnection": {
 			"button": "Verbindung testen",
@@ -113,6 +144,7 @@
 		},
 		"navigation": {
 			"label": "Hauptmenü",
+			"unread": "{count} ungelesen",
 			"groups": {
 				"home": "Zuhause",
 				"wallDisplays": "Wanddisplays",

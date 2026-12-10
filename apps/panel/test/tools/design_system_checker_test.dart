@@ -483,6 +483,15 @@ allow:
       expect(config.isStrict('lib/features/gallery/gallery.dart'), isTrue);
     });
 
+    test('every strict entry names a file or a folder that exists', () {
+      for (final pattern in config.strict.where((pattern) => !pattern.startsWith('*'))) {
+        final exists = pattern.endsWith('/')
+            ? Directory('$root/$pattern').existsSync()
+            : File('$root/$pattern').existsSync();
+        expect(exists, isTrue, reason: pattern);
+      }
+    });
+
     test('the strict folders have no findings', () {
       final files = Directory('$root/lib')
           .listSync(recursive: true)

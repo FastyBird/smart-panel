@@ -43,11 +43,23 @@ export const useBackups = (): IUseBackups => {
 	// can infer the correct request/response shapes without `as any` casts.
 	const backupsFetchBase = `${window.location.origin}${ingressBase}/api/v1/${MODULES_PREFIX}/${SYSTEM_MODULE_PREFIX}/backups`;
 
+	// A create, upload and delete can each start a read while another is still in flight. Loading stays on until the
+	// last one settles, and only the newest read writes the list, so an older, slower answer cannot overwrite it
+	let pendingReads = 0;
+	let readSequence = 0;
+
 	const fetchBackups = async (): Promise<void> => {
+		const sequence = ++readSequence;
+
+		pendingReads++;
 		loading.value = true;
 
 		try {
 			const { data: responseData, error } = await backend.client.GET('/modules/system/backups', {});
+
+			if (sequence !== readSequence) {
+				return;
+			}
 
 			if (error || !responseData?.data) {
 				failed.value = true;
@@ -58,9 +70,12 @@ export const useBackups = (): IUseBackups => {
 			backups.value = responseData.data;
 			failed.value = false;
 		} catch {
-			failed.value = true;
+			if (sequence === readSequence) {
+				failed.value = true;
+			}
 		} finally {
-			loading.value = false;
+			pendingReads--;
+			loading.value = pendingReads > 0;
 		}
 	};
 

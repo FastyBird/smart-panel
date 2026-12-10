@@ -5,12 +5,15 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/bottom_sheet_dialog.dart';
+import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
 import 'package:fastybird_smart_panel/core/widgets/right_drawer.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery_scope.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery_sections.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_layout.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_lists.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -77,19 +80,19 @@ void main() {
     expect(appRoutes.containsKey(AppRouteNames.gallery), kDebugMode);
   });
 
-  test('has one section per component task, DR-5 to DR-10, the overlays of DR-13 and the security parts of DR-14', () {
+  test('has one section per component task, DR-5 to DR-10, the overlays of DR-13, the security parts of DR-14 and the thermostat parts of DR-15', () {
     expect(
       gallerySections.map((section) => section.task),
-      ['DR-5', 'DR-6', 'DR-7', 'DR-8', 'DR-9', 'DR-10', 'DR-13', 'DR-14'],
+      ['DR-5', 'DR-6', 'DR-7', 'DR-8', 'DR-9', 'DR-10', 'DR-13', 'DR-14', 'DR-15'],
     );
     expect(
       gallerySections.map((section) => section.issue),
-      [1715, 1716, 1717, 1718, 1719, 1720, 1723, 1724],
+      [1715, 1716, 1717, 1718, 1719, 1720, 1723, 1724, 1725],
     );
     // Sections fill as their tasks land.
     expect(
       gallerySections.where((section) => section.entries.isNotEmpty).map((section) => section.task),
-      ['DR-5', 'DR-6', 'DR-7', 'DR-8', 'DR-9', 'DR-10', 'DR-13', 'DR-14'],
+      ['DR-5', 'DR-6', 'DR-7', 'DR-8', 'DR-9', 'DR-10', 'DR-13', 'DR-14', 'DR-15'],
     );
   });
 
@@ -123,7 +126,7 @@ void main() {
     }
   });
 
-  for (final id in ['controls', 'lists', 'states', 'navigation', 'security']) {
+  for (final id in ['controls', 'lists', 'states', 'navigation', 'security', 'thermostat']) {
   testWidgets('the $id entries fit the Compact portrait and square canvases', (tester) async {
     await _pump(tester);
     await _tap(tester, 'gallery-section-$id');
@@ -158,6 +161,62 @@ void main() {
     }
   });
   }
+
+  testWidgets('the thermostat layout samples show the square layout on the square canvas', (tester) async {
+    await _pump(tester);
+    await _tap(tester, 'gallery-section-thermostat');
+    expect(find.byType(ThermostatRailButton), findsNothing);
+
+    await _tap(tester, 'gallery-canvas-square');
+    // The dial with its rail of mode and Details buttons.
+    expect(find.byType(ThermostatRailButton), findsWidgets);
+    // The mode button names the mode in the panel's language.
+    final labels = tester
+        .widgetList<ThermostatRailButton>(find.byType(ThermostatRailButton))
+        .map((button) => button.semanticLabel);
+    expect(labels, contains('Mode: Heat'));
+    expect(labels, isNot(contains('Mode: heat')));
+  });
+
+  testWidgets('the square waiting sample shows its outcome over the note', (tester) async {
+    await _pump(tester);
+    await _tap(tester, 'gallery-section-thermostat');
+    await _tap(tester, 'gallery-canvas-square');
+
+    // The square shows no controls: the waiting outcome is in the one row
+    // under the dial, not hidden behind the sample's note.
+    final position = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('gallery-section-view-thermostat')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    position.jumpTo(0);
+    await tester.pumpAndSettle();
+    final waiting = find.byWidgetPredicate(
+      (w) => w is ThermostatStatusLine && w.text == 'Sent · waiting for the thermostat',
+      skipOffstage: false,
+    );
+    while (waiting.evaluate().isEmpty && position.pixels < position.maxScrollExtent) {
+      position.jumpTo((position.pixels + 100).clamp(0, position.maxScrollExtent).toDouble());
+      await tester.pumpAndSettle();
+    }
+    expect(waiting, findsOneWidget);
+  });
+
+  testWidgets('the thermostat layout samples are portrait on a portrait canvas', (tester) async {
+    await _pump(tester);
+    await _tap(tester, 'gallery-section-thermostat');
+    await _tap(tester, 'gallery-orientation-portrait');
+    // The first sample: its mode row sits under the dial, not beside it.
+    final dial = tester.getRect(find.byType(CircularControlDial).first);
+    final modes = tester.getRect(find.byType(ThermostatModeRow<String>).first);
+    expect(modes.top, greaterThanOrEqualTo(dial.bottom));
+  });
 
   testWidgets('the narrow security samples keep their width on a wide canvas', (tester) async {
     await _pump(tester);

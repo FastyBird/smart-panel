@@ -71,6 +71,7 @@
     "role": {
       "title": "Rola użytkownika",
       "placeholder": "Wybierz rolę",
+      "several": "Kilka ról",
       "validation": {
         "required": "Proszę wybrać rolę użytkownika"
       },
@@ -136,14 +137,8 @@
   },
   "table": {
     "columns": {
-      "username": {
-        "title": "Nazwa użytkownika"
-      },
-      "firstName": {
-        "title": "Imię"
-      },
-      "lastName": {
-        "title": "Nazwisko"
+      "user": {
+        "title": "Użytkownik"
       },
       "email": {
         "title": "E-mail"

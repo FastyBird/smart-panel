@@ -45,16 +45,23 @@
 				v-if="occupancySupported"
 				id="modes"
 				:title="t('spacesHomeControlPlugin.activityModes.title')"
+				:description="t('spacesHomeControlPlugin.activityModes.description')"
 				icon="mdi:home-switch"
 			>
 				<div class="flex flex-col gap-4">
 					<space-activity-modes-section :space-id="props.space.id" />
 
-					<div class="grid gap-3 tp:grid-cols-2">
-						<div class="flex flex-col gap-2 p-4 border border-solid border-light rounded-lg">
-							<h3 class="m-0 text-card-title">{{ t('spacesHomeControlPlugin.schedules.title') }}</h3>
+					<div class="grid gap-4 tp:grid-cols-2">
+						<div class="flex flex-col gap-3 p-4 border border-solid border-light rounded-lg">
+							<div class="flex flex-wrap items-center gap-2">
+								<h3 class="m-0 flex-1 min-w-0 text-card-title">{{ t('spacesHomeControlPlugin.schedules.title') }}</h3>
+								<status-tag
+									:status="activationState('schedule').status"
+									:label="activationState('schedule').label"
+									data-test-id="configure-schedule-state"
+								/>
+							</div>
 							<p class="m-0 text-help">{{ t('spacesHomeControlPlugin.modesLayout.scheduleDescription') }}</p>
-							<p class="m-0 text-body">{{ activationSummary('schedule') }}</p>
 							<div>
 								<el-button
 									data-test-id="configure-schedule"
@@ -64,10 +71,16 @@
 								</el-button>
 							</div>
 						</div>
-						<div class="flex flex-col gap-2 p-4 border border-solid border-light rounded-lg">
-							<h3 class="m-0 text-card-title">{{ t('spacesHomeControlPlugin.modesLayout.presenceTitle') }}</h3>
+						<div class="flex flex-col gap-3 p-4 border border-solid border-light rounded-lg">
+							<div class="flex flex-wrap items-center gap-2">
+								<h3 class="m-0 flex-1 min-w-0 text-card-title">{{ t('spacesHomeControlPlugin.modesLayout.presenceTitle') }}</h3>
+								<status-tag
+									:status="activationState('occupancy').status"
+									:label="activationState('occupancy').label"
+									data-test-id="configure-presence-state"
+								/>
+							</div>
 							<p class="m-0 text-help">{{ t('spacesHomeControlPlugin.modesLayout.presenceDescription') }}</p>
-							<p class="m-0 text-body">{{ activationSummary('occupancy') }}</p>
 							<div>
 								<el-button
 									data-test-id="configure-presence"
@@ -175,13 +188,20 @@
 			v-if="occupancySupported"
 			ref="scheduleSectionRef"
 			:space-id="props.space.id"
+			:footer-target="scheduleFooter"
 		/>
+		<template #footer>
+			<div
+				ref="scheduleFooter"
+				data-test-id="schedule-dialog-footer"
+			/>
+		</template>
 	</el-dialog>
 	<el-dialog
 		v-model="showOccupancy"
 		destroy-on-close
 		:title="t('spacesHomeControlPlugin.modesLayout.presenceTitle')"
-		width="min(720px, 96vw)"
+		width="min(900px, 96vw)"
 		:close-on-click-modal="false"
 		:before-close="closeOccupancy"
 	>
@@ -190,7 +210,14 @@
 			ref="occupancySectionRef"
 			:space-id="props.space.id"
 			:supported="occupancySupported"
+			:footer-target="occupancyFooter"
 		/>
+		<template #footer>
+			<div
+				ref="occupancyFooter"
+				data-test-id="occupancy-dialog-footer"
+			/>
+		</template>
 	</el-dialog>
 
 	<space-add-device-dialog
@@ -276,7 +303,16 @@ import { ElButton, ElDialog, ElDrawer, ElMessageBox } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { AppBarScope, SettingsLayout, type SettingsLayoutSection, SettingsSection, ViewError, useBreakpoints } from '../../../common';
+import {
+	AppBarScope,
+	SettingsLayout,
+	type SettingsLayoutSection,
+	SettingsSection,
+	StatusTag,
+	type StatusTagStatus,
+	ViewError,
+	useBreakpoints,
+} from '../../../common';
 import { useDevices } from '../../../modules/devices/composables/useDevices';
 import { useDisplays } from '../../../modules/displays/composables/useDisplays';
 import { useScenes } from '../../../modules/scenes/composables/useScenes';
@@ -328,6 +364,9 @@ const showAddDisplayDialog = ref<boolean>(false);
 const displaysSectionRef = ref<InstanceType<typeof SpaceDisplaysSection> | null>(null);
 const remoteFormChanged = ref<boolean>(false);
 const scheduleSectionRef = ref<InstanceType<typeof SpaceModeScheduleSection> | null>(null);
+// The dialog footers the editors render their actions into
+const scheduleFooter = ref<HTMLElement | null>(null);
+const occupancyFooter = ref<HTMLElement | null>(null);
 const occupancySupported = computed(() => [SpaceType.ROOM, SpaceType.ZONE].includes(props.space.type));
 
 // The anchor nav of template 5, in the order of the cards
@@ -388,11 +427,13 @@ onScopeDispose(() => occupancyTypeGeneration++);
 
 const scheduleSource = provideSpaceSchedule(computed(() => (occupancySupported.value ? props.space.id : undefined)));
 const occupancySource = provideSpaceOccupancy(computed(() => occupancyEditorSpaceId.value ?? undefined));
-const activationSummary = (kind: 'schedule' | 'occupancy'): string => {
+const activationState = (kind: 'schedule' | 'occupancy'): { status: StatusTagStatus; label: string } => {
 	const source = kind === 'schedule' ? scheduleSource : occupancySource;
-	if (source.error.value) return t('spacesHomeControlPlugin.activityModes.loadFailed');
-	if (source.loading.value || !source.configuration.value) return t('spacesHomeControlPlugin.activityModes.loading');
-	return t(`spacesHomeControlPlugin.activityModes.${source.configuration.value.enabled ? 'enabled' : 'disabled'}`);
+	if (source.error.value) return { status: 'warn', label: t('spacesHomeControlPlugin.modesLayout.unavailable') };
+	if (source.loading.value || !source.configuration.value) return { status: 'info', label: t('spacesHomeControlPlugin.modesLayout.loading') };
+	return source.configuration.value.enabled
+		? { status: 'ok', label: t('spacesHomeControlPlugin.activityModes.enabled') }
+		: { status: 'info', label: t('spacesHomeControlPlugin.activityModes.disabled') };
 };
 
 const isSpaceEditRoute = computed<boolean>(

@@ -950,5 +950,34 @@
 			"title": "Czujnik w pomieszczeniu zgłasza się zbyt rzadko do wykrywania okna",
 			"message": "Zgłasza się mniej więcej co {typical}, a wykrywanie wymaga odczytu co najmniej co {required}. Czujniki zgłaszające zmiany przyspieszają, gdy temperatura spada, ale rzadko aż tak. Bez wystarczającej liczby odczytów wykrywanie nigdy nie wstrzymuje termostatu; jedynie przeoczy otwarte okno. Aby wykrywanie było niezawodne, dodaj kontaktron okienny."
 		}
+	},
+	"thermostatRemoval": {
+		"title": "Usuń {device}",
+		"confirm": "Usunąć termostat {device}? Tej operacji nie można cofnąć.",
+		"explain": "Ten termostat nadal rezerwuje swoje wyjścia grzania lub chłodzenia ({count}). Przed usunięciem panel je wyłącza, czeka, aż nie będzie oczekującego polecenia WŁ, i potwierdza, że każde wyjście zgłasza WYŁ. Termostat zostanie usunięty, gdy tylko zostanie to potwierdzone.",
+		"releasing": "Zwalnianie wyjść. Oczekiwanie, aż każde wyjście zgłosi WYŁ; termostat zostanie usunięty po potwierdzeniu zwolnienia.",
+		"deleting": "Usuwanie termostatu…",
+		"actuators": "Zarezerwowane wyjścia",
+		"roles": {
+			"heating": "Grzanie",
+			"cooling": "Chłodzenie"
+		},
+		"states": {
+			"reserved": "Zarezerwowane",
+			"releasing": "Wyłączanie",
+			"suspended": "Wstrzymane",
+			"missing": "Brak punktu końcowego",
+			"released": "Zwolnione"
+		},
+		"missing": "Urządzenie jednego z wyjść nie jest już znane, więc nie może potwierdzić WYŁ. Najpierw przywróć ten sam przełącznik na stronie szczegółów termostatu; do tego czasu termostatu nie można usunąć.",
+		"reservedAgain": "Termostat ponownie zarezerwował swoje wyjścia przed zakończeniem zwalniania, na przykład dlatego, że zapisano jego konfigurację. Zwolnij je ponownie, aby go usunąć.",
+		"slow": "Nadal trwa oczekiwanie. Każde wyjście musi być online i zgłaszać WYŁ. Sprawdź, czy przełączniki są podłączone.",
+		"failed": "Żądanie nie powiodło się. Spróbuj ponownie.",
+		"delete": "Usuń termostat",
+		"releaseAndDelete": "Zwolnij i usuń",
+		"retry": "Spróbuj ponownie",
+		"close": "Zamknij",
+		"removed": "Termostat {device} został usunięty.",
+		"continues": "Wyjścia termostatu {device} są nadal zwalniane w tle. Usuń termostat ponownie, gdy zostaną zwolnione."
 	}
 }

@@ -4366,29 +4366,6 @@ class AppLocalizationsPl extends AppLocalizations {
   String get groupStopAll => 'Zatrzymaj wszystkie';
 
   @override
-  String get thermostatComfortTitle => 'Komfort termostatu';
-
-  @override
-  String get thermostatComfortHelp =>
-      'Żądanie komfortu, tryb HVAC i aktywność fizyczna są rozdzielone. Zabezpieczenia obowiązują zawsze.';
-
-  @override
-  String get thermostatComfortUnconfigured =>
-      'Komfort nie jest skonfigurowany. Dotychczasowe ustawienia ręczne pozostają dostępne.';
-
-  @override
-  String get thermostatComfortHeating => 'Ogrzewanie';
-
-  @override
-  String get thermostatComfortCooling => 'Chłodzenie';
-
-  @override
-  String get thermostatComfortMinimum => 'Minimum';
-
-  @override
-  String get thermostatComfortMaximum => 'Maksimum';
-
-  @override
   String get thermostatComfortComfort => 'Komfort';
 
   @override
@@ -4396,265 +4373,6 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get thermostatComfortAway => 'Nieobecność';
-
-  @override
-  String get thermostatComfortManual => 'Podstawa ręczna';
-
-  @override
-  String get thermostatComfortSelected => 'Profil bazowy';
-
-  @override
-  String get thermostatComfortChoose => 'Wybierz podstawę';
-
-  @override
-  String get thermostatComfortConfigure => 'Konfiguruj komfort';
-
-  @override
-  String get thermostatComfortAutomation => 'Jawnie włącz automatykę klimatu';
-
-  @override
-  String get thermostatComfortSave => 'Zapisz konfigurację komfortu';
-
-  @override
-  String get thermostatComfortReload => 'Odśwież z serwera';
-
-  @override
-  String get thermostatComfortOverride => 'Tymczasowe nadpisanie';
-
-  @override
-  String get thermostatComfortExplicit => 'Jawne nastawy';
-
-  @override
-  String get thermostatComfortDuration => 'Czas (minuty, 1–10080)';
-
-  @override
-  String get thermostatComfortCreate => 'Utwórz nadpisanie';
-
-  @override
-  String get thermostatComfortCancel => 'Anuluj to nadpisanie';
-
-  @override
-  String get thermostatComfortClearOff => 'Usuń blokadę wyłączenia użytkownika';
-
-  @override
-  String get thermostatComfortOffHeld =>
-      'Wyłączenie użytkownika jest zatrzaśnięte. Profile ani automatyka nie mogą wznowić wyjścia.';
-
-  @override
-  String get thermostatComfortEffective => 'Obowiązujące żądanie komfortu';
-
-  @override
-  String get thermostatComfortExpires => 'Bezwzględny termin wygaśnięcia';
-
-  @override
-  String get thermostatComfortRemaining => 'Pozostały czas';
-
-  @override
-  String get thermostatComfortExpiryHint =>
-      'Odliczanie ma charakter informacyjny. Wymagane jest potwierdzenie serwera; nie potwierdza ono aktywności wyjścia.';
-
-  @override
-  String get thermostatComfortStatus => 'Stan serwera';
-
-  @override
-  String get thermostatComfortSource => 'Źródło';
-
-  @override
-  String get thermostatComfortActor => 'Uwierzytelniony użytkownik';
-
-  @override
-  String get thermostatComfortIdentity => 'Identyfikator nadpisania';
-
-  @override
-  String get thermostatComfortRevision => 'Rewizja';
-
-  @override
-  String get thermostatComfortClockPolicy => 'Polityka zegara serwera';
-
-  @override
-  String get thermostatComfortUncertain =>
-      'Stan nadpisania wymaga uwagi. Niepewny zegar blokuje wyjście; nieznane stany wymagają potwierdzenia serwera.';
-
-  @override
-  String get thermostatComfortError =>
-      'Żądanie nie powiodło się; odśwież przed ponowieniem';
-
-  @override
-  String get thermostatComfortOffClearHelp =>
-      'Usunięcie wyłączenia jest oddzielnym jawnym działaniem i nie zmienia żądanego trybu HVAC.';
-
-  @override
-  String get thermostatComfortConfigHint =>
-      'Wprowadź tylko zakresy obsługiwanych gałęzi i jawnie wybrane temperatury profili w stopniach Celsjusza. Nie ma domyślnych temperatur.';
-
-  @override
-  String get thermostatComfortServerValidation =>
-      'Serwer sprawdza obsługiwane gałęzie, zakresy, strefę neutralną i rewizje.';
-
-  @override
-  String get thermostatComfortRequested => 'Żądany tryb HVAC';
-
-  @override
-  String get thermostatComfortActivity => 'Zgłoszona aktywność wyjścia';
-
-  @override
-  String get thermostatMemberUnavailable => 'Niedostępne';
-
-  @override
-  String get thermostatMemberClaim => 'Rezerwacja';
-
-  @override
-  String get thermostatMemberState => 'Stan rezerwacji';
-
-  @override
-  String get thermostatMemberSource => 'Zachowana właściwość przekaźnika';
-
-  @override
-  String get thermostatMemberRequested => 'Tryb żądany przez regulator';
-
-  @override
-  String get thermostatMemberObserved => 'Zgłoszona obserwacja';
-
-  @override
-  String get thermostatMemberPending => 'Nierozstrzygnięte ON';
-
-  @override
-  String get thermostatMemberBlockers => 'Blokada serwera';
-
-  @override
-  String get thermostatMemberProfile => 'Profil dostawcy';
-
-  @override
-  String get thermostatMemberQualification =>
-      'Kontrola zabezpieczenia/celu nie oznacza pełnego dopuszczenia regulatora, gotowości instalacji ani certyfikacji fizycznej. Sprawdź instalację w Admin.';
-
-  @override
-  String get thermostatMemberProtectionSource => 'Zachowane źródło ochrony';
-
-  @override
-  String get thermostatMemberReading => 'Aktualny odczyt ochronny';
-
-  @override
-  String get thermostatMemberQuality => 'Jakość';
-
-  @override
-  String get thermostatMemberFreshness => 'Aktualność';
-
-  @override
-  String get thermostatMemberAge => 'Wiek próbki (s)';
-
-  @override
-  String get thermostatMemberSample => 'Pierwotny czas próbki';
-
-  @override
-  String get thermostatMemberHistoryReading => 'Tylko odczyt historyczny';
-
-  @override
-  String get thermostatMemberCutoff => 'Efektywny limit (°C)';
-
-  @override
-  String get thermostatMemberLatch => 'Ochrona zatrzaśnięta';
-
-  @override
-  String get thermostatMemberProtectionReady =>
-      'Gotowość ochrony według serwera';
-
-  @override
-  String get thermostatMemberReleasePending => 'Zwolnienie w toku';
-
-  @override
-  String get thermostatMemberAttempts => 'Próby zwolnienia';
-
-  @override
-  String get thermostatMemberNextRelease => 'Następna próba zwolnienia';
-
-  @override
-  String get thermostatMemberDrain => 'Dowód OFF / opróżnienia z serwera';
-
-  @override
-  String get thermostatMemberGeneration => 'Zachowana generacja odzyskiwania';
-
-  @override
-  String get thermostatMemberLastOff => 'Ostatnie zweryfikowane OFF (historia)';
-
-  @override
-  String get thermostatMemberReleaseRequested => 'Zwolnienie zażądane o';
-
-  @override
-  String get thermostatMemberReleasedAt => 'Zwolniono o';
-
-  @override
-  String get thermostatMemberEvidence =>
-      'Zachowany dowód OFF / opróżnienia (historia, nie bieżąca kwalifikacja)';
-
-  @override
-  String get thermostatMemberMandatory => 'Obowiązkowi członkowie gałęzi';
-
-  @override
-  String get thermostatMemberWholeBranch =>
-      'Każdy członek jest wymagany. Awaria członka blokuje całą jego gałąź. Żądany tryb nie oznacza aktywności fizycznej.';
-
-  @override
-  String get thermostatMemberExpired =>
-      'Bieżąca diagnostyka niedostępna; zachowane dane są historyczne.';
-
-  @override
-  String get thermostatMemberReleasedHistory =>
-      'Zwolnieni członkowie — historia, poza aktywną wydajnością';
-
-  @override
-  String get thermostatMemberAdmin =>
-      'Użyj aplikacji Admin jako właściciel lub administrator do naprawy powiązań, przeglądu instalacji lub odzyskiwania. Własność pozostaje zarezerwowana do potwierdzenia zwolnienia przez serwer.';
-
-  @override
-  String get thermostatMemberRoom => 'Regulacja pomieszczenia';
-
-  @override
-  String get thermostatMemberPolicy =>
-      'Wspólny żądany limit podłogi / histereza odzyskiwania';
-
-  @override
-  String get thermostatMemberSelectedFloor =>
-      'Podłoga wybranego członka (nie średnia)';
-
-  @override
-  String get thermostatMemberGroup => 'Grupa gałęzi';
-
-  @override
-  String get thermostatMemberVersion => 'Wersja profilu';
-
-  @override
-  String get thermostatMemberMaximumAge => 'Maksymalny wiek próbki (s)';
-
-  @override
-  String get thermostatMemberExpiry => 'Pierwotny termin ważności próbki';
-
-  @override
-  String get thermostatMemberNoBlocker => 'Nie zgłoszono blokady';
-
-  @override
-  String get thermostatMemberHistoryPending =>
-      'Ostatnie zgłoszone nierozstrzygnięte ON (historia)';
-
-  @override
-  String get thermostatMemberHistoryRelease =>
-      'Ostatnie zgłoszone oczekujące zwolnienie (historia)';
-
-  @override
-  String get thermostatMemberActivitySnapshot =>
-      'Aktywność wymaga pierwotnej, niewygasłej obserwacji przekaźnika. Kontrola zabezpieczenia/celu jest oddzielną migawką serwera; żadna nie dowodzi pełnego dopuszczenia.';
-
-  @override
-  String get thermostatMemberQualificationCheck =>
-      'Kontrola zabezpieczenia/celu przez serwer (migawka)';
-
-  @override
-  String get thermostatMemberActivitySample =>
-      'Pierwotna obserwacja przekaźnika (metadane historyczne)';
-
-  @override
-  String get thermostatMemberActivityExpiry =>
-      'Pierwotny termin ważności obserwacji przekaźnika';
 
   @override
   String get space_activity_title => 'Tryby';
@@ -4737,28 +4455,8 @@ class AppLocalizationsPl extends AppLocalizations {
   String get dewPointHumidity => 'Wilgotność względna (%)';
 
   @override
-  String get dewPointSkew => 'Maksymalne przesunięcie czasu próbek (s)';
-
-  @override
-  String get dewPointRetained => 'Zachowana tożsamość źródła';
-
-  @override
   String get dewPointBoundary =>
       'Punkt rosy to odrębna wielkość. Wymaga obu świeżych wejść; nie jest temperaturą pomieszczenia ani podłogi.';
-
-  @override
-  String get dewPointCooling => 'Ochrona chłodzenia przed kondensacją';
-
-  @override
-  String get dewPointSurface => 'UUID lokalnej sondy chłodzonej powierzchni';
-
-  @override
-  String get dewPointSurfaceTemperature =>
-      'Temperatura chłodzonej powierzchni (°C)';
-
-  @override
-  String get dewPointInstallation =>
-      'Zainstalowane chłodzenie pozostaje niedopuszczone do czasu kwalifikacji powierzchni, uwierzytelniania, synchronizacji czasowej, izolacji zapisu i opróżnienia po restarcie po wersji alfa.';
 
   @override
   String get space_schedule_title => 'Harmonogram';
@@ -4845,87 +4543,6 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get space_automations_toggle_not_found =>
       'Ta automatyzacja już nie istnieje.';
-
-  @override
-  String get native_thermostat_title => 'Termostat natywny';
-
-  @override
-  String get native_thermostat_explanation =>
-      'Temperaturę reguluje fizyczne urządzenie. Ta strategia nie zapewnia zastępowania czujnika zewnętrznego ani zabezpieczeń. Temperatury są podane w °C.';
-
-  @override
-  String get native_thermostat_binding => 'Powiązanie';
-
-  @override
-  String get native_thermostat_requested_mode => 'Żądany tryb';
-
-  @override
-  String get native_thermostat_requested_heat =>
-      'Żądana temperatura ogrzewania';
-
-  @override
-  String get native_thermostat_requested_cool =>
-      'Żądana temperatura chłodzenia';
-
-  @override
-  String get native_thermostat_observed_temperature =>
-      'Zaobserwowana temperatura';
-
-  @override
-  String get native_thermostat_observed_mode => 'Zaobserwowany tryb';
-
-  @override
-  String get native_thermostat_observed_heat =>
-      'Zaobserwowana temperatura ogrzewania';
-
-  @override
-  String get native_thermostat_observed_cool =>
-      'Zaobserwowana temperatura chłodzenia';
-
-  @override
-  String get native_thermostat_activity => 'Zaobserwowana aktywność';
-
-  @override
-  String get native_thermostat_observed_at => 'Czas obserwacji';
-
-  @override
-  String get native_thermostat_drift => 'Zmiany zewnętrzne';
-
-  @override
-  String get native_thermostat_accepted => 'Przyjęto / niepotwierdzone';
-
-  @override
-  String get native_thermostat_refused => 'Odrzucono';
-
-  @override
-  String get native_thermostat_unknown =>
-      'Nieznany wynik — odśwież przed kolejnym żądaniem';
-
-  @override
-  String get native_thermostat_stale =>
-      'Bieżący stan niedostępny — sterowanie wyłączone';
-
-  @override
-  String get native_thermostat_auto =>
-      'Zastosuj automatykę z obiema wpisanymi temperaturami';
-
-  @override
-  String get native_thermostat_refresh => 'Odśwież stan';
-
-  @override
-  String get native_thermostat_decrease => 'Zmniejsz temperaturę';
-
-  @override
-  String get native_thermostat_increase => 'Zwiększ temperaturę';
-
-  @override
-  String get native_thermostat_draft => 'Wpisz temperaturę (°C)';
-
-  @override
-  String get native_thermostat_apply => 'Zastosuj temperaturę';
-
-  @override
-  String get native_thermostat_request_state => 'Stan żądania';
 
   @override
   String get state_loading => 'Ładowanie';
@@ -5532,4 +5149,383 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get entry_house_modes_not_set =>
       'Tryby domu: skonfiguruj w panelu administracyjnym';
+
+  @override
+  String get thermostat_details => 'Szczegóły';
+
+  @override
+  String get thermostat_details_show => 'Pokaż szczegóły';
+
+  @override
+  String get thermostat_details_hide => 'Ukryj szczegóły';
+
+  @override
+  String get thermostat_details_now => 'Teraz';
+
+  @override
+  String get thermostat_details_last_command => 'Ostatnie polecenie';
+
+  @override
+  String get thermostat_details_installers => 'Dla instalatorów';
+
+  @override
+  String get thermostat_details_doing => 'Działanie';
+
+  @override
+  String get thermostat_details_target => 'Cel';
+
+  @override
+  String get thermostat_details_mode => 'Tryb';
+
+  @override
+  String get thermostat_details_room => 'Temperatura w pokoju';
+
+  @override
+  String get thermostat_details_reported_mode => 'Tryb na termostacie';
+
+  @override
+  String get thermostat_details_reported_heating =>
+      'Cel grzania na termostacie';
+
+  @override
+  String get thermostat_details_reported_cooling =>
+      'Cel chłodzenia na termostacie';
+
+  @override
+  String get thermostat_details_last_report => 'Ostatni raport';
+
+  @override
+  String get thermostat_details_request => 'Żądanie';
+
+  @override
+  String get thermostat_details_link => 'Powiązanie';
+
+  @override
+  String get thermostat_details_integration => 'Integracja';
+
+  @override
+  String get thermostat_details_regulation => 'Regulacja';
+
+  @override
+  String get thermostat_details_reported => 'Zgłoszone';
+
+  @override
+  String get thermostat_regulation_native => 'Przez sam termostat, w °C';
+
+  @override
+  String get thermostat_link_bound => 'Powiązany';
+
+  @override
+  String get thermostat_link_releasing => 'Zwalnianie';
+
+  @override
+  String get thermostat_link_released => 'Zwolniony';
+
+  @override
+  String get thermostat_request_answered => 'Odpowiedziano';
+
+  @override
+  String get thermostat_request_interrupted => 'Przerwano';
+
+  @override
+  String get thermostat_answer_accepted => 'Przyjęto';
+
+  @override
+  String get thermostat_answer_unknown => 'Brak odpowiedzi';
+
+  @override
+  String get thermostat_heating_target => 'Cel grzania';
+
+  @override
+  String get thermostat_cooling_target => 'Cel chłodzenia';
+
+  @override
+  String get thermostat_activity_idle => 'Bezczynny';
+
+  @override
+  String get thermostat_inside_range => 'W zakresie · nic do zrobienia';
+
+  @override
+  String thermostat_keeping_range(String low, String high) {
+    return 'Utrzymuje $low–$high';
+  }
+
+  @override
+  String get thermostat_sent_waiting => 'Wysłano · czekam na termostat';
+
+  @override
+  String get thermostat_result_unknown => 'Wynik nieznany';
+
+  @override
+  String get thermostat_note_stale =>
+      'Brak danych z termostatu. Sterowanie jest wstrzymane.';
+
+  @override
+  String get thermostat_note_unknown =>
+      'Termostat nie odpowiedział. Zmiana mogła nie zostać ustawiona.';
+
+  @override
+  String get thermostat_note_refused => 'Termostat odrzucił zmianę.';
+
+  @override
+  String get thermostat_note_changed => 'Zmieniono poza panelem';
+
+  @override
+  String get thermostat_note_crossed =>
+      'Cel ogrzewania musi być poniżej celu chłodzenia. Zmień go, aby ustawić zakres.';
+
+  @override
+  String get thermostat_note_start_range =>
+      'Ustaw cel ogrzewania i cel chłodzenia, aby ustawić zakres.';
+
+  @override
+  String get thermostat_reason_offline => 'Termostat jest offline';
+
+  @override
+  String get thermostat_reason_link =>
+      'Połączenie z urządzeniem nie jest gotowe';
+
+  @override
+  String get thermostat_reason_stale => 'Ostatni raport jest zbyt stary';
+
+  @override
+  String get thermostat_reason_no_data => 'Termostat nie wysyła danych';
+
+  @override
+  String get thermostat_reason_busy => 'Poprzednie polecenie wciąż trwa';
+
+  @override
+  String get thermostat_note_unlinked =>
+      'Ten termostat nie jest powiązany ze swoim urządzeniem. Sprawdź go w panelu administracyjnym.';
+
+  @override
+  String get thermostat_check_again => 'Sprawdź ponownie';
+
+  @override
+  String get thermostat_turn_on => 'Włącz';
+
+  @override
+  String thermostat_off_latch(String time) {
+    return 'Wyłączono tutaj o $time. Pozostanie wyłączony, dopóki ktoś go nie włączy.';
+  }
+
+  @override
+  String get thermostat_presets_label => 'Ustawienie komfortu';
+
+  @override
+  String get thermostat_override_label => 'Nadpisanie';
+
+  @override
+  String thermostat_override_holding(String temperature, String time) {
+    return 'Utrzymuje $temperature do $time';
+  }
+
+  @override
+  String thermostat_override_change(String label) {
+    return '$label. Zmień czas';
+  }
+
+  @override
+  String thermostat_keep_for(String temperature) {
+    return 'Utrzymuj $temperature przez';
+  }
+
+  @override
+  String thermostat_duration_minutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minut',
+      few: '$count minuty',
+      one: '1 minuta',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String thermostat_duration_hours(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count godzin',
+      few: '$count godziny',
+      one: '1 godzina',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String thermostat_duration_until(String duration, String time) {
+    return '$duration · do $time';
+  }
+
+  @override
+  String get thermostat_back => 'Wstecz';
+
+  @override
+  String get thermostat_keep => 'Utrzymaj';
+
+  @override
+  String thermostat_rail_mode(String mode) {
+    return 'Tryb: $mode';
+  }
+
+  @override
+  String thermostat_child_lock_state(String state) {
+    return 'Blokada rodzicielska: $state';
+  }
+
+  @override
+  String get thermostat_off_latch_held =>
+      'Wyłączony. Pozostanie wyłączony, dopóki ktoś go nie włączy.';
+
+  @override
+  String get thermostat_presets_paused => 'Ustawienia wstępne są wstrzymane';
+
+  @override
+  String thermostat_members_on(String activity, int on, int total) {
+    return '$activity · włączone $on z $total';
+  }
+
+  @override
+  String thermostat_override_short(String temperature, String time) {
+    return '$temperature do $time';
+  }
+
+  @override
+  String thermostat_override_uncertain(String temperature) {
+    return 'Utrzymuje $temperature · koniec niepotwierdzony';
+  }
+
+  @override
+  String thermostat_rail_presets(String preset) {
+    return 'Ustawienie komfortu: $preset';
+  }
+
+  @override
+  String get thermostat_note_floor =>
+      'Podłoga jest zbyt ciepła. Ogrzewanie jest wstrzymane.';
+
+  @override
+  String get thermostat_note_locked =>
+      'Sterowanie jest zablokowane. Odblokuj je, aby wprowadzić zmiany.';
+
+  @override
+  String thermostat_paused_because(String reason) {
+    return 'Wstrzymano · $reason';
+  }
+
+  @override
+  String get thermostat_details_why => 'Dlaczego';
+
+  @override
+  String get thermostat_details_controller => 'Regulator';
+
+  @override
+  String get thermostat_details_floor => 'Temperatura podłogi';
+
+  @override
+  String thermostat_details_member_floor(String name) {
+    return '$name · podłoga';
+  }
+
+  @override
+  String thermostat_details_member_dew(String name) {
+    return '$name · punkt rosy';
+  }
+
+  @override
+  String get thermostat_details_sensor_room => 'Czujnik pokojowy';
+
+  @override
+  String get thermostat_details_sensor_floor => 'Czujnik podłogowy';
+
+  @override
+  String get thermostat_details_sensor_contact => 'Kontaktron okienny';
+
+  @override
+  String get thermostat_controller_ready => 'Gotowy';
+
+  @override
+  String get thermostat_controller_paused => 'Wstrzymany';
+
+  @override
+  String get thermostat_controller_draft => 'Nieskonfigurowany';
+
+  @override
+  String get thermostat_controller_not_ready => 'Niegotowy';
+
+  @override
+  String get thermostat_member_on => 'Włączony';
+
+  @override
+  String get thermostat_member_off => 'Wyłączony';
+
+  @override
+  String get thermostat_member_missing => 'Brak';
+
+  @override
+  String get thermostat_member_unchecked => 'niesprawdzony';
+
+  @override
+  String get thermostat_guard_floor => 'ochrona podłogi';
+
+  @override
+  String get thermostat_guard_dew => 'ochrona punktu rosy';
+
+  @override
+  String thermostat_sensor_fresh(int seconds) {
+    return 'Aktualny, $seconds s temu';
+  }
+
+  @override
+  String get thermostat_sensor_fresh_now => 'Aktualny';
+
+  @override
+  String get thermostat_sensor_stale => 'Zbyt stary';
+
+  @override
+  String get thermostat_sensor_missing => 'Brak';
+
+  @override
+  String get thermostat_sensor_unusable => 'Nieużyteczny';
+
+  @override
+  String get thermostat_why_off => 'Wyłączony';
+
+  @override
+  String get thermostat_why_window => 'Okno jest otwarte';
+
+  @override
+  String get thermostat_why_dew => 'Ochrona punktu rosy';
+
+  @override
+  String get thermostat_why_floor => 'Podłoga zbyt ciepła';
+
+  @override
+  String get thermostat_why_sensor => 'Czujnik nie wysyła danych';
+
+  @override
+  String get thermostat_why_starting => 'Oczekiwanie na uruchomienie systemu';
+
+  @override
+  String get thermostat_why_setup =>
+      'Wymaga konfiguracji w panelu administracyjnym';
+
+  @override
+  String climate_comfort_badge(String preset) {
+    return 'Ustawienie komfortu: $preset. Zmień';
+  }
+
+  @override
+  String get thermostat_details_relay => 'Przekaźnik';
+
+  @override
+  String get thermostat_override_end => 'Zakończ nadpisanie';
+
+  @override
+  String get thermostat_guard_sensor => 'brak danych z czujnika';
+
+  @override
+  String get thermostat_guard_setup => 'wymaga konfiguracji';
 }

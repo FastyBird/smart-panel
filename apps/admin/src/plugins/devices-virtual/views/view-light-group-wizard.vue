@@ -161,15 +161,15 @@
 						:disabled="authoring.pending.value"
 						@edit="step = 0"
 					>
-						<virtual-wizard-descriptions
-							:column="2"
+						<kv-grid
+							class="p-3"
 							data-test-id="group-summary"
 						>
-							<el-descriptions-item :label="t('devicesModule.fields.devices.name.title')">{{ name }}</el-descriptions-item>
-							<el-descriptions-item :label="text('groupOf')">{{ groupName(profile) }}</el-descriptions-item>
-							<el-descriptions-item :label="t('devicesModule.fields.devices.room.title')">{{ roomName(roomId) }}</el-descriptions-item>
-							<el-descriptions-item :label="t('devicesModule.fields.devices.zones.title')">{{ zoneNames(zoneIds) }}</el-descriptions-item>
-						</virtual-wizard-descriptions>
+							<kv-grid-row :label="t('devicesModule.fields.devices.name.title')">{{ name }}</kv-grid-row>
+							<kv-grid-row :label="text('groupOf')">{{ groupName(profile) }}</kv-grid-row>
+							<kv-grid-row :label="t('devicesModule.fields.devices.room.title')">{{ roomName(roomId) }}</kv-grid-row>
+							<kv-grid-row :label="t('devicesModule.fields.devices.zones.title')">{{ zoneNames(zoneIds) }}</kv-grid-row>
+						</kv-grid>
 					</virtual-wizard-review-section>
 					<div class="grid grid-cols-1 tp:grid-cols-2 gap-4">
 						<virtual-wizard-review-section
@@ -199,18 +199,18 @@
 							:disabled="authoring.pending.value"
 							@edit="step = 1"
 						>
-							<virtual-wizard-descriptions
-								:column="1"
+							<kv-grid
+								class="p-3"
 								data-test-id="group-review-controls"
 							>
-								<el-descriptions-item
+								<kv-grid-row
 									v-for="capability in reviewControls"
 									:key="capability.category"
 									:label="categoryLabel(capability.category)"
 								>
 									{{ capabilityValue(capability) }}
-								</el-descriptions-item>
-							</virtual-wizard-descriptions>
+								</kv-grid-row>
+							</kv-grid>
 						</virtual-wizard-review-section>
 					</div>
 				</template>
@@ -234,7 +234,6 @@ import {
 	ElAlert,
 	ElButton,
 	ElCard,
-	ElDescriptionsItem,
 	ElForm,
 	ElFormItem,
 	ElInput,
@@ -248,6 +247,8 @@ import {
 } from 'element-plus';
 
 import { injectStoresManager } from '../../../common';
+import KvGridRow from '../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../common/components/kv-grid.vue';
 import { RouteNames as DevicesRouteNames } from '../../../modules/devices';
 import { useDeviceWizardComplete } from '../../../modules/devices/components/wizard/device-wizard-flow';
 import DeviceWizardSteps from '../../../modules/devices/components/wizard/device-wizard-steps.vue';
@@ -260,7 +261,6 @@ import VirtualGroupCapabilityMatrix from '../components/virtual-group-capability
 import VirtualPlacementFields from '../components/virtual-placement-fields.vue';
 import VirtualWizardAddSources from '../components/virtual-wizard-add-sources.vue';
 import VirtualWizardCard from '../components/virtual-wizard-card.vue';
-import VirtualWizardDescriptions from '../components/virtual-wizard-descriptions.vue';
 import VirtualWizardLayout from '../components/virtual-wizard-layout.vue';
 import VirtualWizardReviewSection from '../components/virtual-wizard-review-section.vue';
 import VirtualWizardSummary from '../components/virtual-wizard-summary.vue';

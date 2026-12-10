@@ -5,6 +5,7 @@ export { default as DeviceControlForm } from './device-control-form.vue';
 export { default as DeviceDetail } from './device-detail.vue';
 export { default as DevicePropertyPicker } from './device-property-picker.vue';
 export { default as DeviceLogs } from './device-logs.vue';
+export { default as DeviceProperties } from './device-properties.vue';
 export { default as DevicesRowList } from './devices-row-list.vue';
 export { default as DevicesTable } from './devices-table.vue';
 export { default as DevicesTableColumnIcon } from './devices-table-column-icon.vue';

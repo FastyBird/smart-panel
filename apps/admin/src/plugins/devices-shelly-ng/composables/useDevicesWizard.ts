@@ -508,11 +508,14 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	const adopt = async (selection: IWizardAdoptSelection[]): Promise<IWizardResult[]> => {
 		formResult.value = FormResult.WORKING;
 
+		const requestGeneration = sessionGeneration;
+
 		// Snapshot the descriptors BEFORE refreshing. The shell already captured the user's
 		// intent (name / category) in `selection`, but the refresh below can drop a device from
 		// the live list entirely, and we still need its identifier to adopt the device the user
-		// chose.
+		// chose. The passwords go with them: a rescan during the refresh clears them.
 		const snapshot = devices.value.slice();
+		const passwordSnapshot: Record<string, string | null> = { ...passwordByHostname };
 
 		if (session.value !== null) {
 			try {
@@ -531,9 +534,13 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 			password?: string | null;
 		}[] = [];
 
+		// After a close or rescan during the refresh, the live list belongs to the new session and may hold another
+		// device at the same hostname. The request is still sent, but only for what the user chose in this session.
+		const liveDevices = sessionGeneration === requestGeneration ? devices.value : [];
+
 		for (const item of selection) {
 			const device =
-				devices.value.find((candidate) => candidate.hostname === item.key) ?? snapshot.find((candidate) => candidate.hostname === item.key);
+				liveDevices.find((candidate) => candidate.hostname === item.key) ?? snapshot.find((candidate) => candidate.hostname === item.key);
 
 			if (device === undefined || device.identifier === null) {
 				outcomes.push({
@@ -553,7 +560,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				// the backend — fall back to the same chain that seeded the field.
 				name: item.name.trim() || suggestedNameFor(device),
 				category: item.category,
-				password: passwordByHostname[device.hostname] ?? null,
+				password: passwordSnapshot[device.hostname] ?? null,
 			});
 		}
 
@@ -571,6 +578,11 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 					body: { data: { devices: payload } },
 					requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 				});
+
+				// The wizard was closed or rescanned meanwhile: its state is no longer this request's to change
+				if (sessionGeneration !== requestGeneration) {
+					return [];
+				}
 
 				if (typeof responseBody === 'undefined' || !response.ok) {
 					const errorReason = error
@@ -590,13 +602,28 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				}
 
 				await devicesStore.fetch();
+
+				// Same again: the wizard may have been closed or rescanned while the devices list was refreshing
+				if (sessionGeneration !== requestGeneration) {
+					return [];
+				}
 			} catch (error: unknown) {
+				// Same again: a failure of a request from a session that was closed or replaced is stale too
+				if (sessionGeneration !== requestGeneration) {
+					return [];
+				}
+
 				const reason = error instanceof Error ? error.message : t('devicesShellyNgPlugin.messages.wizard.adoptionNotCreated');
 
 				for (const item of payload) {
 					outcomes.push({ hostname: item.hostname, name: item.name, status: 'failed', error: reason });
 				}
 			}
+		}
+
+		// Same again: with no request sent, the lookup failures above belong to a session that was closed or rescanned during the refresh
+		if (sessionGeneration !== requestGeneration) {
+			return [];
 		}
 
 		adoptionResults.value = outcomes;

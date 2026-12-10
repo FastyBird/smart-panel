@@ -58,6 +58,7 @@ vi.mock('../components/components', async () => {
 		SystemHealthBanner: stub('SystemHealthBanner', ['throttleStatus']),
 		SystemInfoDetail: stub('SystemInfoDetail', ['systemInfo', 'throttleStatus']),
 		UpdateStatus: stub('UpdateStatus'),
+		SystemTabs: stub('SystemTabs', ['active', 'backupsCount']),
 	};
 });
 
@@ -91,6 +92,13 @@ describe('ViewSystemInfo', () => {
 
 		expect(wrapper.findComponent({ name: 'SystemHealthBanner' }).props('throttleStatus')).toEqual(HEALTHY);
 		expect(wrapper.findComponent({ name: 'SystemInfoDetail' }).props('throttleStatus')).toEqual(HEALTHY);
+	});
+
+	it('shows the System tabs with Info active', async () => {
+		const wrapper = mount(ViewSystemInfo);
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'SystemTabs' }).props('active')).toBe('info');
 	});
 
 	it('does not pass off the previous reading as current when the throttle read fails', async () => {

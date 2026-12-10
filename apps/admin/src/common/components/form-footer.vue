@@ -1,14 +1,31 @@
 <template>
 	<div
 		:style="keyboardOffset > 0 ? { transform: `translateY(-${keyboardOffset}px)` } : undefined"
-		class="sticky bottom-0 z-10 flex items-center justify-end gap-2 h-14 px-4 shrink-0 border-t border-t-solid border-light shadow-top bg-[var(--el-bg-color)]"
+		class="sticky bottom-0 z-10 flex items-center justify-end gap-2 h-14 px-5 shrink-0 border-t border-t-solid border-light shadow-top bg-[var(--el-bg-color)]"
 		data-test-id="form-footer"
 	>
 		<slot name="start" />
 
+		<span
+			v-if="props.dirty"
+			class="flex-1 min-w-0 truncate text-[13px] text-warning"
+			data-test-id="form-footer-status"
+		>
+			{{ t('application.formFooter.unsaved') }}
+		</span>
+		<span
+			v-else-if="props.showSaved"
+			class="flex-1 min-w-0 truncate text-[13px] text-muted"
+			data-test-id="form-footer-status"
+		>
+			{{ t('application.formFooter.saved') }}
+		</span>
+
 		<el-button
 			v-if="props.dirty"
 			:disabled="props.saving"
+			type="primary"
+			text
 			data-test-id="form-footer-discard"
 			@click="emit('discard')"
 		>
@@ -58,6 +75,7 @@ const props = withDefaults(defineProps<FormFooterProps>(), {
 	dirty: false,
 	saving: false,
 	canSave: true,
+	showSaved: false,
 	saveLabel: undefined,
 });
 

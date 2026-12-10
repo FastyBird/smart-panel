@@ -17,6 +17,7 @@
 				/>
 
 				<el-button
+					:aria-label="t('application.aria.refresh')"
 					plain
 					class="px-2! mt-1 mr-1"
 					@click="onRefresh"

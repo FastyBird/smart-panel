@@ -1,5 +1,15 @@
 <template>
 	<div class="h-full min-h-full max-h-full w-full min-w-full max-w-full">
+		<!-- The first Tab stop on every page: past the sidebar and the top bar, straight to the page (spec section 6) -->
+		<a
+			:href="`#${MAIN_CONTENT_ID}`"
+			:class="[ns.e('skip-link')]"
+			data-test-id="layout-skip-link"
+			@click.prevent="onSkipToContent"
+		>
+			{{ t('application.a11y.skipToContent') }}
+		</a>
+
 		<!-- One skeleton for every size class: only the chrome around the page changes, so crossing 720 px keeps the
 		     routed page mounted (and an open form with what was typed in it) -->
 		<el-container
@@ -60,7 +70,10 @@
 					@open-menu="onOpenMenu"
 				/>
 
-				<el-main class="flex-1">
+				<el-main
+					:id="MAIN_CONTENT_ID"
+					class="flex-1"
+				>
 					<!-- The phone page scrolls in the main area as before; larger screens give it a column of its own -->
 					<div :class="isPhone ? 'contents' : 'flex flex-col overflow-hidden h-full'">
 						<router-view />
@@ -108,9 +121,37 @@ defineOptions({
 	name: 'LayoutDefault',
 });
 
+const MAIN_CONTENT_ID = 'main-content';
+
 const ns = useNamespace('app-layout-default');
 const { t } = useI18n();
 const { sizeClass, isPhone, isTabletPortrait, isTabletLandscape, isDesktop } = useSizeClass();
+
+// Moves the focus to the page itself, so the next Tab is the page's first control. `main` takes the focus for the
+// moment only, unless it is a Tab stop of its own already (a scrolling page with nothing focusable on it)
+const onSkipToContent = (): void => {
+	const main = document.getElementById(MAIN_CONTENT_ID);
+
+	if (!main) {
+		return;
+	}
+
+	if (!main.hasAttribute('tabindex')) {
+		main.setAttribute('tabindex', '-1');
+
+		main.addEventListener(
+			'blur',
+			(): void => {
+				if (main.getAttribute('tabindex') === '-1') {
+					main.removeAttribute('tabindex');
+				}
+			},
+			{ once: true }
+		);
+	}
+
+	main.focus({ preventScroll: true });
+};
 
 // The modal menu drawer
 const menuState = ref<boolean>(false);

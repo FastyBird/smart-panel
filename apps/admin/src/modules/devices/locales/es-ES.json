@@ -141,7 +141,8 @@
 			"notLoaded": "Error al cargar el dispositivo. Por favor inténtelo de nuevo más tarde.",
 			"unhidden": "El dispositivo {device} vuelve a ser visible",
 			"notUnhidden": "No se pudo mostrar el dispositivo {device}",
-			"hiddenNotLoaded": "No se han podido cargar los dispositivos ocultos. Inténtalo de nuevo más tarde."
+			"hiddenNotLoaded": "No se han podido cargar los dispositivos ocultos. Inténtalo de nuevo más tarde.",
+			"spacesNotLoaded": "No se han podido cargar los espacios, así que el filtro Espacio solo ofrece Sin espacio. Usa Actualizar para volver a intentarlo."
 		},
 		"channels": {
 			"notFound": "El canal que busca no existe o pudo haber sido eliminado.",
@@ -236,7 +237,9 @@
 				"noMessage": "(sin mensaje)",
 				"noMoreEntries": "No hay más entradas de registro",
 				"detail": "Detalles del registro"
-			}
+			},
+			"overviewEmpty": "Nada requiere atención",
+			"overviewEmptyHint": "Los canales, las propiedades y los registros tienen sus propias pestañas."
 		},
 		"channels": {
 			"noChannels": "No tiene ningún canal de dispositivo configurado",
@@ -557,6 +560,13 @@
 				},
 				"validation": {
 					"title": "Validación"
+				},
+				"integration": {
+					"title": "Integración"
+				},
+				"lastSeen": {
+					"title": "Visto por última vez",
+					"now": "Ahora"
 				}
 			}
 		},
@@ -642,6 +652,10 @@
 			"permission": {
 				"title": "Filtrar por permiso de propiedad"
 			}
+		},
+		"space": {
+			"title": "Espacio",
+			"none": "Sin espacio"
 		}
 	},
 	"buttons": {
@@ -713,6 +727,12 @@
 		},
 		"retry": {
 			"title": "Reintentar"
+		},
+		"more": {
+			"title": "Más acciones"
+		},
+		"showChannels": {
+			"title": "Mostrar canales"
 		}
 	},
 	"sections": {
@@ -724,7 +744,9 @@
 		"paused": "Pausado",
 		"overview": "Resumen",
 		"validation": "Validación",
-		"logs": "Registros"
+		"logs": "Registros",
+		"channelsCount": "Canales · {count}",
+		"properties": "Propiedades"
 	},
 	"states": {
 		"online": "En línea",

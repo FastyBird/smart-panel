@@ -15,9 +15,7 @@
 	"headings": {
 		"list": "Extensions",
 		"detail": "Extension Detail",
-		"adjustFilters": "Adjust Filters",
-		"bulkEnable": "Enable extensions",
-		"bulkDisable": "Disable extensions"
+		"adjustFilters": "Adjust Filters"
 	},
 	"subHeadings": {
 		"list": "Manage your application modules and plugins",
@@ -77,28 +75,6 @@
 	"states": {
 		"all": "All"
 	},
-	"table": {
-		"columns": {
-			"name": {
-				"title": "Name"
-			},
-			"type": {
-				"title": "Type"
-			},
-			"kind": {
-				"title": "Kind"
-			},
-			"version": {
-				"title": "Version"
-			},
-			"core": {
-				"title": "Core"
-			},
-			"enabled": {
-				"title": "Enabled"
-			}
-		}
-	},
 	"texts": {
 		"loadingExtensions": "Loading extensions...",
 		"noExtensions": "No extensions installed",
@@ -143,8 +119,6 @@
 		"resetFilters": {
 			"title": "Reset Filters"
 		},
-		"yes": "Yes",
-		"no": "No",
 		"more": {
 			"title": "More actions"
 		}
@@ -165,17 +139,7 @@
 		"coreExtensionError": "Core extensions cannot be modified",
 		"notConfigurableError": "This extension does not support enable/disable",
 		"loadError": "Failed to load extensions",
-		"noMatchingExtensions": "No extensions match your filters",
-		"confirmBulkEnable": "Are you sure you want to enable {count} extension(s)?",
-		"confirmBulkDisable": "Are you sure you want to disable {count} extension(s)?",
-		"bulkEnabled": "{count} extension(s) have been enabled",
-		"bulkDisabled": "{count} extension(s) have been disabled",
-		"bulkEnableFailed": "Failed to enable {count} extension(s)",
-		"bulkDisableFailed": "Failed to disable {count} extension(s)",
-		"bulkEnableCanceled": "Bulk enable was canceled",
-		"bulkDisableCanceled": "Bulk disable was canceled",
-		"noExtensionsToEnable": "No extensions to enable (all selected are already enabled or cannot be toggled)",
-		"noExtensionsToDisable": "No extensions to disable (all selected are already disabled or cannot be toggled)"
+		"noMatchingExtensions": "No extensions match your filters"
 	},
 	"actions": {
 		"labels": {
@@ -273,11 +237,6 @@
 			"extensionDisabled": "Extension disabled",
 			"alwaysActiveDescription": "Always-active services keep running even when their owning extension is disabled, so discovery and setup remain available."
 		}
-	},
-	"viewMode": {
-		"title": "View",
-		"cards": "Cards",
-		"table": "Table"
 	},
 	"aria": {
 		"enable": "Enable {name}",

@@ -126,7 +126,7 @@
 		},
 		"buttons": {
 			"add": {
-				"title": "Añadir automatización"
+				"title": "Nueva automatización"
 			},
 			"save": {
 				"title": "Guardar"
@@ -155,11 +155,17 @@
 			"retry": {
 				"title": "Reintentar"
 			},
+			"edit": {
+				"title": "Editar"
+			},
 			"flow": {
 				"title": "Editar flujo"
 			},
 			"fromTemplate": {
 				"title": "Desde plantilla"
+			},
+			"more": {
+				"title": "Más acciones"
 			},
 			"importYaml": {
 				"title": "Importar YAML"

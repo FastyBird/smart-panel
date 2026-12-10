@@ -647,5 +647,12 @@
 			"title": "Obnovování továrního nastavení"
 		},
 		"waitingSubtitle": "Jakmile bude Smart Panel opět dostupný, stránka bude pokračovat sama."
+	},
+	"tabs": {
+		"label": "Části systému",
+		"info": "Informace",
+		"backups": "Zálohy",
+		"backupsCount": "Zálohy · {count}",
+		"logs": "Protokoly"
 	}
 }
