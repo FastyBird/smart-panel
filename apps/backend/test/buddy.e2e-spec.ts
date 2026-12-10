@@ -294,11 +294,14 @@ describe('Buddy module (e2e)', () => {
 				.expect(422);
 		});
 
-		it('rejects an invalid idempotency key with 400', async () => {
+		it.each([
+			['not a UUID', 'not-a-uuid'],
+			['null', null],
+		])('rejects an idempotency key that is %s with 400', async (_label, idempotencyKey) => {
 			const id = await createConversation('Invalid key');
 
 			await authPost(`/modules/buddy/conversations/${id}/messages`)
-				.send({ data: { content: 'Hi', idempotency_key: 'not-a-uuid' } })
+				.send({ data: { content: 'Hi', idempotency_key: idempotencyKey } })
 				.expect(400);
 		});
 	});

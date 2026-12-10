@@ -83,5 +83,12 @@ describe('SendMessageDto', () => {
 			expect(errors).toHaveLength(1);
 			expect(errors[0].property).toBe('idempotencyKey');
 		});
+
+		it('rejects a null idempotency key', async () => {
+			const errors = await validate(toKeyedDto(null), { whitelist: true });
+
+			expect(errors).toHaveLength(1);
+			expect(errors[0].property).toBe('idempotencyKey');
+		});
 	});
 });

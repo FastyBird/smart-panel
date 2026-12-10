@@ -3,10 +3,10 @@ import {
 	IsDefined,
 	IsNotEmpty,
 	IsObject,
-	IsOptional,
 	IsString,
 	IsUUID,
 	MaxLength,
+	ValidateIf,
 	ValidateNested,
 } from 'class-validator';
 
@@ -34,7 +34,8 @@ export class SendMessageDto {
 		format: 'uuid',
 	})
 	@Expose({ name: 'idempotency_key' })
-	@IsOptional()
+	// Only a missing key is optional: IsOptional would let null through to the ledger's primary key
+	@ValidateIf((_, value) => value !== undefined)
 	@IsUUID('4', { message: '[{"field":"idempotency_key","reason":"Idempotency key must be a valid UUID v4."}]' })
 	idempotencyKey?: string;
 }
