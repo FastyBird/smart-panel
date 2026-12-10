@@ -37,6 +37,12 @@ class _FakeAdapter implements HttpClientAdapter {
   /// Whether GET requests fail on the network.
   bool failGets = false;
 
+  /// How long a GET takes to be answered.
+  Duration getDuration = Duration.zero;
+
+  /// The paths of the GET requests.
+  final List<String> getPaths = [];
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -44,11 +50,19 @@ class _FakeAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     if (options.method == 'GET') {
+      getPaths.add(options.path);
+
+      final answer = {'data': storedMessages};
+
+      if (getDuration > Duration.zero) {
+        await Future<void>.delayed(getDuration);
+      }
+
       if (failGets) {
         throw const SocketException('connection lost');
       }
 
-      return _json(200, {'data': storedMessages});
+      return _json(200, answer);
     }
 
     if (options.method == 'DELETE') {
@@ -284,6 +298,88 @@ void main() {
       expect(repository.errorType, BuddyErrorType.requestTimeout);
       expect(repository.isSendingMessage, isFalse);
       expect(adapter.postBodies, hasLength(1));
+    });
+  });
+
+  group('another conversation opened during a send', () {
+    Map<String, dynamic> stored(String id, String conversationId) => {
+      'id': id,
+      'conversation_id': conversationId,
+      'role': 'assistant',
+      'content': 'hello',
+      'created_at': '2026-12-06T10:00:00.000Z',
+    };
+
+    test('keeps its messages when the reply arrives', () {
+      fakeAsync((async) {
+        final adapter = _FakeAdapter([409, 201]);
+        final repository = BuddyRepository(dio: _dio(adapter));
+        BuddyMessageModel? result;
+
+        repository.fetchConversationMessages('c1');
+        async.elapse(const Duration(milliseconds: 10));
+        repository.sendMessage('c1', 'hi').then((m) => result = m);
+        async.elapse(const Duration(milliseconds: 10));
+
+        adapter.storedMessages = [stored('other', 'c2')];
+        repository.fetchConversationMessages('c2');
+        async.elapse(const Duration(milliseconds: 10));
+        adapter.storedMessages = [stored('assistant-1', 'c1')];
+        adapter.getPaths.clear();
+
+        async.elapse(BuddyModuleConstants.replyPollInterval);
+
+        expect(result?.id, 'assistant-1');
+        expect(repository.messages.map((m) => m.id), ['other']);
+        expect(adapter.getPaths, isEmpty);
+        expect(repository.isSendingMessage, isFalse);
+      });
+    });
+
+    test('keeps its messages when the reconcile after the reply answers', () {
+      fakeAsync((async) {
+        final adapter = _FakeAdapter([201]);
+        final repository = BuddyRepository(dio: _dio(adapter));
+
+        repository.fetchConversationMessages('c1');
+        async.elapse(const Duration(milliseconds: 10));
+
+        adapter
+          ..storedMessages = [stored('assistant-0', 'c1')]
+          ..getDuration = const Duration(seconds: 5);
+        repository.sendMessage('c1', 'hi');
+        async.elapse(const Duration(seconds: 1));
+
+        adapter
+          ..storedMessages = [stored('other', 'c2')]
+          ..getDuration = Duration.zero;
+        repository.fetchConversationMessages('c2');
+        async.elapse(const Duration(seconds: 10));
+
+        expect(repository.messages.map((m) => m.id), ['other']);
+      });
+    });
+  });
+
+  test('bounds the reconcile after the reply by replySettleDeadline', () {
+    fakeAsync((async) {
+      final adapter = _FakeAdapter([201]);
+      final repository = BuddyRepository(dio: _dio(adapter));
+      BuddyMessageModel? result;
+
+      repository.fetchConversationMessages('c1');
+      async.elapse(const Duration(milliseconds: 10));
+
+      adapter.getDuration = const Duration(days: 1);
+      repository.sendMessage('c1', 'hi').then((m) => result = m);
+
+      async.elapse(
+        BuddyModuleConstants.replySettleDeadline + const Duration(seconds: 1),
+      );
+
+      expect(result?.id, 'assistant-0');
+      expect(repository.messages.map((m) => m.id), ['assistant-0']);
+      expect(repository.errorType, isNull);
     });
   });
 

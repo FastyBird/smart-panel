@@ -348,7 +348,8 @@ class BuddyRepository extends ChangeNotifier {
 					// Add the assistant message to the local list immediately
 					// so it's visible even if the subsequent refresh fails. A
 					// refresh during the send may have loaded it already.
-					if (!_messages.any((m) => m.id == assistantMessage.id)) {
+					if (_activeConversationId == conversationId &&
+						!_messages.any((m) => m.id == assistantMessage.id)) {
 						_messages.add(assistantMessage);
 					}
 
@@ -368,7 +369,7 @@ class BuddyRepository extends ChangeNotifier {
 					// state. This must NOT reset _error or toggle
 					// _isLoadingMessages — a fetch failure here should not
 					// overwrite the successful send context.
-					await _reconcileMessages(conversationId);
+					await _reconcileMessages(conversationId, cancelToken: cancelToken);
 
 					return assistantMessage;
 				}
@@ -381,7 +382,7 @@ class BuddyRepository extends ChangeNotifier {
 			decremented = true;
 			notifyListeners();
 
-			await _reconcileMessages(conversationId);
+			await _reconcileMessages(conversationId, cancelToken: cancelToken);
 		} on DioException catch (e) {
 			if (!_settlesSend(e)) {
 				_unsettledSends[unsettledId] = sendKey;
@@ -560,7 +561,10 @@ class BuddyRepository extends ChangeNotifier {
 				if (data is Map<String, dynamic>) {
 					final assistantMessage = BuddyMessageModel.fromJson(data);
 
-					_messages.add(assistantMessage);
+					if (_activeConversationId == conversationId) {
+						_messages.add(assistantMessage);
+					}
+
 					_messages.removeWhere((m) => m.id == userMessage.id);
 
 					_activeSendCount--;
@@ -849,11 +853,26 @@ class BuddyRepository extends ChangeNotifier {
 	/// Any optimistic `pending_*` messages that were added by concurrent
 	/// [sendMessage] calls are preserved and appended after the server data
 	/// so they are not silently dropped.
-	Future<void> _reconcileMessages(String conversationId) async {
+	///
+	/// Does nothing when another conversation is on screen, before or after the
+	/// request: a send can outlive its conversation there by minutes.
+	Future<void> _reconcileMessages(
+		String conversationId, {
+		CancelToken? cancelToken,
+	}) async {
+		if (_activeConversationId != conversationId) {
+			return;
+		}
+
 		try {
 			final response = await _dio.get(
 				'${BuddyModuleConstants.conversationsPath}/$conversationId/messages',
+				cancelToken: cancelToken,
 			);
+
+			if (_activeConversationId != conversationId) {
+				return;
+			}
 
 			if (response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300 && response.data != null) {
 				final data = response.data['data'];
