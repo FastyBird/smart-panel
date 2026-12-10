@@ -331,8 +331,12 @@ class BuddyRepository extends ChangeNotifier {
 			if (unsettled != null && shownIds.contains(_replyId(response))) {
 				// The earlier send had gone through and its reply was already
 				// on screen. Whether the user meant to repeat it is not known,
-				// so nothing runs again until the text is sent once more.
-				_sendErrorType = BuddyErrorType.alreadyAnswered;
+				// so nothing runs again until the text is sent once more. The
+				// notice means nothing in another conversation.
+				if (_activeConversationId == conversationId) {
+					_sendErrorType = BuddyErrorType.alreadyAnswered;
+				}
+
 				_messages.removeWhere((m) => m.id == userMessage.id);
 
 				return null;

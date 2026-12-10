@@ -361,6 +361,39 @@ void main() {
     });
   });
 
+  test('shows no alreadyAnswered notice in a conversation opened during the send', () {
+    fakeAsync((async) {
+      final adapter = _FakeAdapter([_dropped, 409, 201])
+        ..storedMessages = [
+          {
+            'id': 'assistant-2',
+            'conversation_id': 'c1',
+            'role': 'assistant',
+            'content': 'hello',
+            'created_at': '2026-12-06T10:00:00.000Z',
+          },
+        ];
+      final repository = BuddyRepository(dio: _dio(adapter));
+      var done = false;
+
+      repository.fetchConversationMessages('c1');
+      async.elapse(const Duration(milliseconds: 10));
+      repository.sendMessage('c1', 'hi');
+      async.elapse(const Duration(milliseconds: 10));
+      repository.sendMessage('c1', 'hi').then((_) => done = true);
+      async.elapse(const Duration(milliseconds: 10));
+
+      adapter.storedMessages = [];
+      repository.fetchConversationMessages('c2');
+      async.elapse(BuddyModuleConstants.replyPollInterval);
+
+      expect(done, isTrue);
+      expect(adapter.postBodies, hasLength(3));
+      expect(repository.errorType, isNull);
+      expect(repository.messages, isEmpty);
+    });
+  });
+
   test('bounds the reconcile after the reply by replySettleDeadline', () {
     fakeAsync((async) {
       final adapter = _FakeAdapter([201]);
