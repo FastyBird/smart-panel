@@ -1187,6 +1187,65 @@ describe('Scenes store', () => {
 		expect(scenesStore.findById(SCENE_ID)).toBeNull();
 	});
 
+	it('retries the read back of a confirmed deletion when it fails, and drops the scene once it finds it gone', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		vi.useFakeTimers();
+
+		try {
+			const del = deferred();
+
+			mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+			const removal = scenesStore.remove({ id: SCENE_ID });
+
+			scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Renamed' } });
+
+			// The first read back fails: the confirmed deletion stays pending instead of keeping the scene for good
+			mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, error: { message: 'Unavailable' }, response: { status: 503 } });
+			mockBackendClient.GET.mockResolvedValueOnce(notFound);
+
+			del.resolve({ error: undefined, response: { status: 204 } });
+			await removal;
+
+			expect(scenesStore.findById(SCENE_ID)?.name).toBe('Renamed');
+
+			await vi.advanceTimersByTimeAsync(1000);
+
+			expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+			expect(scenesStore.findById(SCENE_ID)).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('reads a scene back when an event blocked its confirmed bulk disable, keeping both the rename and the change', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const bulk = deferred();
+
+		mockBackendClient.POST.mockReturnValueOnce(bulk.promise);
+		const update = scenesStore.bulkSetEnabled({ ids: [SCENE_ID], enabled: false });
+
+		// Renamed by another admin before the server disabled it: the event still says enabled
+		scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Renamed' } });
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: { ...sceneRes(SCENE_ID, []), name: 'Renamed', enabled: false } }, response: { status: 200 } });
+
+		bulk.resolve({ data: { data: { succeeded: [SCENE_ID], failed: [] } }, error: undefined });
+
+		await expect(update).resolves.toEqual({ succeeded: [SCENE_ID], failed: [] });
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
+		expect(scenesStore.findById(SCENE_ID)).toMatchObject({ name: 'Renamed', enabled: false });
+		expect(scenesStore.semaphore.updating).toEqual([]);
+	});
+
 	it('drops a scene an event renamed while its bulk removal was on its way once the read back finds it gone', async () => {
 		const scenesStore = useScenesStore();
 
@@ -1380,6 +1439,45 @@ describe('Scenes store', () => {
 
 		expect(actionsStore.findForScene(SCENE_ID)).toEqual([]);
 		expect(actionsStore.findForScene(GONE_SCENE_ID)).toEqual([]);
+	});
+
+	it('drops the actions of every scene a bulk removal or a list omission deleted in one pass, not one per scene', async () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		const seedScenes = async (): Promise<void> => {
+			mockBackendClient.GET.mockResolvedValueOnce({
+				data: {
+					data: [
+						sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]),
+						sceneRes(GONE_SCENE_ID, [actionRes(GONE_SCENE_ACTION_ID, GONE_SCENE_ID, 0)]),
+					],
+				},
+			});
+			await scenesStore.fetch();
+		};
+
+		const perScene = vi.spyOn(actionsStore, 'unset');
+		const batched = vi.spyOn(actionsStore, 'unsetForScenes');
+
+		await seedScenes();
+
+		mockBackendClient.POST.mockResolvedValueOnce({ data: { data: { succeeded: [SCENE_ID, GONE_SCENE_ID], failed: [] } }, error: undefined });
+		await scenesStore.bulkRemove({ ids: [SCENE_ID, GONE_SCENE_ID] });
+
+		expect(batched).toHaveBeenCalledTimes(1);
+		expect(batched).toHaveBeenLastCalledWith([SCENE_ID, GONE_SCENE_ID]);
+
+		await seedScenes();
+
+		// A newer list no longer has either scene
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [] } });
+		await scenesStore.fetch();
+
+		expect(batched).toHaveBeenCalledTimes(2);
+		expect(batched).toHaveBeenLastCalledWith([SCENE_ID, GONE_SCENE_ID]);
+		expect(perScene).not.toHaveBeenCalled();
+		expect(actionsStore.findAll()).toEqual([]);
 	});
 
 	it('does not let an older action list or single action read insert an uncached action of a deleted scene', async () => {

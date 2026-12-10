@@ -587,6 +587,38 @@ describe('WeatherLocations Store', () => {
 			await promise1;
 		});
 
+		it('completes the removal without putting the location back when the delete request returns 404', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			(backendClient.DELETE as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+
+			await expect(store.remove({ id: mockLocation.id })).resolves.toBe(true);
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+			expect(backendClient.GET).not.toHaveBeenCalled();
+		});
+
+		it('does not put the location back after a lost delete response when a newer list no longer had it', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const del = deferred();
+
+			(backendClient.DELETE as Mock).mockReturnValueOnce(del.promise);
+			const removal = store.remove({ id: mockLocation.id });
+
+			// The user returns to the list while the delete is on its way: the server has already deleted the location
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [] }, error: undefined, response: { status: 200 } });
+			await store.fetch();
+
+			// The delete response is lost and the refresh after it fails too
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Unavailable' }, response: { status: 503 } });
+			del.reject(new TypeError('Failed to fetch'));
+
+			await expect(removal).resolves.toBe(true);
+
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
+
 		it('puts the location back when the delete request and the refresh both get no response', async () => {
 			store.set({ id: mockLocation.id, data: mockLocation });
 
@@ -754,6 +786,37 @@ describe('WeatherLocations Store', () => {
 
 			expect(store.findById(mockLocation.id)).toBeNull();
 			expect(store.semaphore.deleting).toEqual([]);
+		});
+
+		it('retries the read back of a confirmed bulk deletion when it fails, and drops the location once it finds it gone', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			vi.useFakeTimers();
+
+			try {
+				const bulk = deferred();
+
+				(backendClient.POST as Mock).mockReturnValueOnce(bulk.promise);
+				const removal = store.bulkRemove({ ids: [mockLocation.id] });
+
+				store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Renamed' } });
+
+				// The first read back fails: the confirmed deletion stays pending instead of keeping the location for good
+				(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Unavailable' }, response: { status: 503 } });
+				(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+
+				bulk.resolve({ data: { data: { succeeded: [mockLocation.id], failed: [] } }, error: undefined });
+				await expect(removal).resolves.toEqual({ succeeded: [mockLocation.id], failed: [] });
+
+				expect(store.findById(mockLocation.id)?.name).toBe('Renamed');
+
+				await vi.advanceTimersByTimeAsync(1000);
+
+				expect(backendClient.GET).toHaveBeenCalledTimes(2);
+				expect(store.findById(mockLocation.id)).toBeNull();
+			} finally {
+				vi.useRealTimers();
+			}
 		});
 
 		it('removes a location named twice in a bulk removal once and frees its lock', async () => {

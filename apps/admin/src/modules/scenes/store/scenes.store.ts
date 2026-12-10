@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger, useSockets } from '../../../common';
+import { createReadBackRetry, createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger, useSockets } from '../../../common';
 import { CommandHandlerName, CommandType, SCENES_MODULE_PREFIX } from '../scenes.constants';
 import { ScenesApiException, ScenesException, ScenesValidationException } from '../scenes.exceptions';
 import { SceneExecutionResultStatus } from '../../../openapi.constants';
@@ -140,10 +140,18 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	const pendingFetchPromises: Record<string, Promise<IScene[]>> = {};
 
 	const onEvent = (payload: IScenesOnEventActionPayload): IScene => {
-		return set({
+		const scene = set({
 			id: payload.id,
 			data: transformSceneResponse(payload.data as ISceneRes, SceneSchema),
 		});
+
+		// The backend sends no event of their own for the actions created with a scene: the scene's event is their
+		// only report, so its action list is reconciled as the newest snapshot of them
+		if (payload.withActions && Array.isArray(payload.data.actions)) {
+			syncSceneActions(scene.id, payload.data.actions as ISceneActionRes[], actionsStore.changeMark());
+		}
+
+		return scene;
 	};
 
 	const set = (payload: IScenesSetActionPayload): IScene => {
@@ -208,10 +216,22 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// The scene is gone - by its event, a list without it, or a removal the server confirmed: so are its actions, even
 	// one whose write is still on its way, and an older read of the scene's actions cannot bring any of them back. Its
 	// order is the caller's: each path records the deletion its own way
+	// Drops the scenes with their actions, the actions of all of them in one pass
+	const dropScenes = (ids: IScene['id'][]): void => {
+		if (ids.length === 0) {
+			return;
+		}
+
+		for (const id of ids) {
+			data.value.delete(id);
+			triggeredAt.delete(id);
+		}
+
+		actionsStore.unsetForScenes(ids);
+	};
+
 	const dropScene = (id: IScene['id']): void => {
-		data.value.delete(id);
-		triggeredAt.delete(id);
-		actionsStore.unset({ sceneId: id });
+		dropScenes([id]);
 	};
 
 	const unset = (payload: IScenesUnsetActionPayload): void => {
@@ -285,12 +305,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		}
 	};
 
-	// A delete the server confirmed, whose eviction a write made during the request blocked (an event renaming the
-	// scene before the server deleted it): read each one back, settled first so the read is newer than the removal.
-	// A 404 drops it with its actions, a scene that is really there (recreated) stays, a failed read keeps the cache
-	const confirmRemoved = async (ids: IScene['id'][]): Promise<void> => {
-		await Promise.all(ids.map((id) => readBack(id)));
-	};
+	// A write the server confirmed whose result a write made during the request blocked (an event renaming the scene
+	// before the server deleted, enabled or disabled it): read each one back, settled first so the read is newer than
+	// the write. A 404 drops it with its actions, a scene that is there is stored as the server holds it. A failed read
+	// keeps the scene pending and reads it again later, so one failed read-back does not keep a stale scene cached
+	const confirmedReadBacks = createReadBackRetry<IScene['id']>((id) => readBack(id));
+
+	const confirmRemoved = (ids: IScene['id'][]): Promise<void> => confirmedReadBacks.confirm(ids);
 
 	const get = async (payload: IScenesGetActionPayload): Promise<IScene> => {
 		const existingPromise = pendingGetPromises[payload.id];
@@ -420,7 +441,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				// The response is the whole collection, so anything missing from it is gone.
 				// Merging alone would keep a deleted scene on screen whenever its event was
 				// missed - which is exactly the case after the browser has been asleep.
-				for (const [knownId, known] of [...data.value.entries()]) {
+				const missing: IScene['id'][] = [];
+
+				for (const [knownId, known] of data.value.entries()) {
 					// A draft lives only here, and a scene still being created, or written or read after the request
 					// started, is newer than the response. The drop is recorded, so an older read does not restore it
 					if (known.draft || fetched.has(knownId)) {
@@ -428,9 +451,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					}
 
 					if (order.read(knownId, sceneStartMark, true)) {
-						dropScene(knownId);
+						missing.push(knownId);
 					}
 				}
+
+				dropScenes(missing);
 
 				// A detail read sent before this list cannot bring back a scene the list did not have, cached or not
 				order.collection(sceneStartMark, fetched);
@@ -843,6 +868,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			const result = ScenesBulkResultSchema.parse(responseBody.data);
 
+			const removed: IScene['id'][] = [];
 			const blocked: string[] = [];
 
 			for (const id of result.succeeded) {
@@ -854,11 +880,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 				// An event written after the request was sent (a recreated or updated scene) is newer than this outcome
 				if (order.result(id, mark, true)) {
-					dropScene(id);
+					removed.push(id);
 				} else if (data.value.has(id)) {
 					blocked.push(id);
 				}
 			}
+
+			dropScenes(removed);
 
 			// Those are read back once their own write has settled
 			for (const id of blocked) {
@@ -923,6 +951,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 		const marks = order.beginAll(persisted);
 
+		// The writes settled early, before their read-back
+		const settledIds = new Set<IScene['id']>();
+
 		try {
 			const { data: responseBody, error } = await backend.client.POST(
 				`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/bulk-update`,
@@ -939,21 +970,41 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			// to the state the backend just confirmed instead of being re-fetched one
 			// by one - which would reintroduce the request storm this endpoint exists
 			// to remove.
+			const blocked: IScene['id'][] = [];
+
 			for (const id of result.succeeded) {
 				const record = data.value.get(id);
 
+				if (record === undefined) {
+					continue;
+				}
+
 				// An event written after the request was sent is newer than this outcome
-				if (record !== undefined && order.result(id, marks.get(id) ?? 0)) {
+				if (order.result(id, marks.get(id) ?? 0)) {
 					data.value.set(id, { ...record, enabled: payload.enabled });
+				} else {
+					blocked.push(id);
 				}
 			}
+
+			// The event may predate the change (a rename sent before the server enabled the scene), so the confirmed
+			// value is not lost: each one is read back once its own write has settled, newer than both
+			for (const id of blocked) {
+				order.settle(id);
+				settledIds.add(id);
+			}
+
+			await confirmedReadBacks.confirm(blocked);
 
 			return { succeeded: result.succeeded, failed: [...refused, ...result.failed] };
 		} catch (e) {
 			throw new ScenesApiException('Failed to update scenes.', null, e as Error);
 		} finally {
 			for (const [id, token] of tokens) {
-				order.settle(id);
+				if (!settledIds.has(id)) {
+					order.settle(id);
+				}
+
 				locks.release(id, token);
 			}
 

@@ -177,7 +177,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, ref, watch } from 'vue';
+import { computed, onBeforeMount, provide, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
@@ -202,7 +202,7 @@ import DisplayOverview from '../components/display-overview.vue';
 import DisplaySummary from '../components/display-summary.vue';
 import DisplayTokens from '../components/display-tokens.vue';
 import { useDisplay, useDisplaysActions } from '../composables/composables';
-import { RouteNames } from '../displays.constants';
+import { DISPLAY_OWN_REMOVAL_KEY, RouteNames } from '../displays.constants';
 import type { IDisplay } from '../store/displays.store.types';
 
 import type { IViewDisplayProps } from './view-display.types';
@@ -239,6 +239,8 @@ const wasDisplayLoaded = computed<boolean>((): boolean => loadedDisplayId.value 
 const removingIds = ref<IDisplay['id'][]>([]);
 
 const isRemoving = computed<boolean>((): boolean => removingIds.value.includes(props.id));
+
+provide(DISPLAY_OWN_REMOVAL_KEY, (id: string): boolean => removingIds.value.includes(id));
 
 // The displays with a removal under way, from its first dialog until its request settles. A second Remove of one of them
 // is ignored, so it cannot open another confirmation whose ending would clear the first removal's state early
@@ -420,18 +422,29 @@ const removeFlow = async (removedId: IDisplay['id']): Promise<void> => {
 		},
 	});
 
-	removingIds.value = removingIds.value.filter((id) => id !== removedId);
-
 	// The request can take a while and Back and the breadcrumbs stay usable: leave only from this display's own page
 	const current = router.currentRoute.value;
+	const onOwnPage = current.params.id === removedId && current.matched.some((record) => record.name === RouteNames.DISPLAY);
 
-	if (current.params.id !== removedId || !current.matched.some((record) => record.name === RouteNames.DISPLAY)) {
+	if (removed && onOwnPage) {
+		// The removal stays this page's own until the list is shown: an edit form still open on the display (the
+		// request settled before it closed) must not report it as a deletion made elsewhere
+		try {
+			await router.replace({ name: RouteNames.DISPLAYS });
+		} finally {
+			removingIds.value = removingIds.value.filter((id) => id !== removedId);
+		}
+
 		return;
 	}
 
-	if (removed) {
-		router.replace({ name: RouteNames.DISPLAYS });
-	} else if (display.value === null) {
+	removingIds.value = removingIds.value.filter((id) => id !== removedId);
+
+	if (!onOwnPage) {
+		return;
+	}
+
+	if (!removed && display.value === null) {
 		// The removal failed, yet the refresh after it found the display gone: the watcher kept quiet while the
 		// request was pending, so this is the deletion it would have reported
 		onDisplayGone();

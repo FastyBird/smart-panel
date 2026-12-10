@@ -44,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, onMounted, ref, watch } from 'vue';
+import { computed, inject, onBeforeMount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
@@ -57,7 +57,7 @@ import { useSpaces } from '../../spaces/composables';
 import { useLocations as useWeatherLocations } from '../../weather/composables/composables';
 import { DisplayEditForm } from '../components/components';
 import { useDisplay } from '../composables/composables';
-import { FormResult, type FormResultType, RouteNames } from '../displays.constants';
+import { DISPLAY_OWN_REMOVAL_KEY, FormResult, type FormResultType, RouteNames } from '../displays.constants';
 import { DisplaysApiException, DisplaysException } from '../displays.exceptions';
 import type { IDisplay } from '../store/displays.store.types';
 
@@ -90,6 +90,12 @@ const wasDisplayLoaded = ref<boolean>(false);
 
 const displayId = computed(() => props.id);
 const { display, isLoading, isRemoving, fetchDisplay } = useDisplay(displayId);
+
+// The detail page this form is open in removes the display itself: from its confirmation until it has left for the
+// list, so a removal that settles before the form closes is not reported as a deletion made elsewhere
+const isOwnRemoval = inject(DISPLAY_OWN_REMOVAL_KEY, (): boolean => false);
+
+const isRemovedFromPage = computed<boolean>((): boolean => isOwnRemoval(props.id));
 
 // The display the form edits. While a removal started elsewhere is on its way the store has already dropped the
 // display, so the last one seen stays here and the form keeps its unsaved input; if the removal fails the store
@@ -257,7 +263,7 @@ watch(
 // that removal settles, so one confirmed gone by the refresh after a failed removal still warns and leaves. And the
 // loading state: a display that went missing while a list was loading is checked again once that list settles
 watch(
-	(): [IDisplay | null, boolean, boolean] => [display.value, isRemoving.value, isLoading.value],
+	(): [IDisplay | null, boolean, boolean] => [display.value, isRemoving.value || isRemovedFromPage.value, isLoading.value],
 	([val, , loading]: [IDisplay | null, boolean, boolean], previous?: [IDisplay | null, boolean, boolean]): void => {
 		// A load ending on a display that never loaded is the loading watcher's to report
 		if (val === null && !wasDisplayLoaded.value && previous !== undefined && previous[2] !== loading) {
@@ -268,7 +274,7 @@ watch(
 			wasDisplayLoaded.value = true;
 			lastDisplay.value = val;
 			meta.title = t('displaysModule.meta.displays.edit.title', { display: display.value?.name || display.value?.macAddress });
-		} else if (isRemoving.value) {
+		} else if (isRemoving.value || isRemovedFromPage.value) {
 			// Removed from here: the store drops the display while the request is on its way and puts it back if it
 			// fails, and the detail page leaves once it succeeds - so this form neither warns nor leaves
 			return;

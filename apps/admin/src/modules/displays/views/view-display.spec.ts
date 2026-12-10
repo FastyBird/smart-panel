@@ -501,7 +501,7 @@ describe('ViewDisplay', () => {
 		await flushPromises();
 	});
 
-	it('warns and leaves when the remove request fails and the refresh after it finds the display gone', async () => {
+	it('leaves without the deleted warning when the remove request fails and the refresh after it finds the display gone', async () => {
 		let failRequest: () => void = () => {};
 
 		remove.mockImplementation(
@@ -509,8 +509,8 @@ describe('ViewDisplay', () => {
 				new Promise<boolean>((resolve) => {
 					options?.onConfirmed?.();
 					displayRef.value = null;
-					// The refresh got a 404: the store keeps the display out
-					failRequest = (): void => resolve(false);
+					// The refresh got a 404: the store keeps the display out and counts the removal as done
+					failRequest = (): void => resolve(true);
 				})
 		);
 
@@ -522,7 +522,7 @@ describe('ViewDisplay', () => {
 		failRequest();
 		await flushPromises();
 
-		expect(warning).toHaveBeenCalledTimes(1);
+		expect(warning).not.toHaveBeenCalled();
 		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
 	});
 

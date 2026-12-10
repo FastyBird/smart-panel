@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createRecordLocks, createRecordOrder, uniqueIds } from './record-order.utils';
+import { createReadBackRetry, createRecordLocks, createRecordOrder, uniqueIds } from './record-order.utils';
 
 describe('createRecordOrder', () => {
 	it('applies a read only when nothing touched the record after it was sent', () => {
@@ -149,6 +149,34 @@ describe('createRecordOrder', () => {
 	});
 });
 
+describe('createRecordOrder omittedSince', () => {
+	it('reports a record a newer whole-collection read did not have, until something writes it again', () => {
+		const order = createRecordOrder();
+
+		const mark = order.begin('a');
+
+		order.collection(order.mark(), ['b']);
+
+		expect(order.omittedSince('a', mark)).toBe(true);
+		expect(order.omittedSince('b', mark)).toBe(false);
+
+		order.write('a');
+
+		expect(order.omittedSince('a', mark)).toBe(false);
+	});
+
+	it('does not report a record an older collection read did not have', () => {
+		const order = createRecordOrder();
+
+		const listMark = order.mark();
+		const mark = order.begin('a');
+
+		order.collection(listMark, []);
+
+		expect(order.omittedSince('a', mark)).toBe(false);
+	});
+});
+
 describe('uniqueIds', () => {
 	it('keeps the first occurrence of every ID in order', () => {
 		expect(uniqueIds(['b', 'a', 'b', 'c', 'a'])).toEqual(['b', 'a', 'c']);
@@ -207,5 +235,46 @@ describe('createRecordLocks', () => {
 
 		expect(locks.acquireAll(['a', 'b'])).toBeNull();
 		expect(locks.held('a')).toBe(false);
+	});
+});
+
+describe('createReadBackRetry', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('keeps a failed read-back pending and retries it until it settles', async () => {
+		vi.useFakeTimers();
+
+		const readBack = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('503')).mockResolvedValue(true);
+		const retry = createReadBackRetry(readBack, { attempts: 4, delayMs: 100 });
+
+		await retry.confirm(['a', 'a']);
+
+		expect(readBack).toHaveBeenCalledTimes(1);
+		expect(retry.pending('a')).toBe(true);
+
+		await vi.advanceTimersByTimeAsync(100);
+
+		expect(readBack).toHaveBeenCalledTimes(2);
+		expect(retry.pending('a')).toBe(true);
+
+		await vi.advanceTimersByTimeAsync(200);
+
+		expect(readBack).toHaveBeenCalledTimes(3);
+		expect(retry.pending('a')).toBe(false);
+	});
+
+	it('gives up after the bounded number of reads', async () => {
+		vi.useFakeTimers();
+
+		const readBack = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(false);
+		const retry = createReadBackRetry(readBack, { attempts: 2, delayMs: 100 });
+
+		await retry.confirm(['a']);
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		expect(readBack).toHaveBeenCalledTimes(2);
+		expect(retry.pending('a')).toBe(false);
 	});
 });

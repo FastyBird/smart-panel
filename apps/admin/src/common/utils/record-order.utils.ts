@@ -51,6 +51,11 @@ export interface IRecordOrder<Id extends string = string> {
 	/** Whether the record was deleted after `mark` and nothing has written it since */
 	removedSince: (id: Id, mark: number) => boolean;
 	/**
+	 * Whether the newest applied read of the whole collection started after `mark`, did not have the record, and
+	 * nothing has touched the record since that read started: it was gone then and nothing brought it back
+	 */
+	omittedSince: (id: Id, mark: number) => boolean;
+	/**
 	 * Asks to apply a read's response to the record. Refused while a write is pending or when anything touched
 	 * the record after the read started; when allowed, the record is marked with the read's start. Pass
 	 * `removal` when the response drops the record (a list that no longer has it)
@@ -136,6 +141,8 @@ export const createRecordOrder = <Id extends string = string>(): IRecordOrder<Id
 		pending,
 		newer: staleRead,
 		removedSince: (id: Id, mark: number): boolean => (removedAt.get(id) ?? 0) > mark,
+		omittedSince: (id: Id, mark: number): boolean =>
+			lastCollection !== null && missingFromCollection(id, mark) && !after(id, lastCollection.mark),
 		read: (id: Id, mark: number, removal = false): boolean => {
 			if (staleRead(id, mark)) {
 				return false;
@@ -235,5 +242,70 @@ export const createRecordLocks = <Id extends string = string, Kind extends strin
 		release,
 		held: (id: Id): boolean => owners.has(id),
 		holder: (id: Id): Kind | null => owners.get(id)?.kind ?? null,
+	};
+};
+
+/**
+ * Reads back records whose cached state a confirmed write left unresolved, such as a deletion the server confirmed
+ * whose eviction an event made during the request blocked. The first read of each record is awaited. When it fails
+ * (a 5xx, a lost connection) the record stays pending and is read again later, with a doubling delay, up to
+ * `attempts` reads in all, so one failed read-back does not leave a deleted record cached. `readBack` resolves true
+ * once the record is settled: its response was applied or refused for something newer, or a 404 dropped it.
+ * Asking again for a pending record cancels its scheduled retry and reads it now.
+ */
+export interface IReadBackRetry<Id extends string = string> {
+	confirm: (ids: Iterable<Id>) => Promise<void>;
+	/** Whether a failed read-back of the record waits for its retry */
+	pending: (id: Id) => boolean;
+}
+
+export const createReadBackRetry = <Id extends string = string>(
+	readBack: (id: Id) => Promise<boolean>,
+	options: { attempts?: number; delayMs?: number } = {}
+): IReadBackRetry<Id> => {
+	const attempts = options.attempts ?? 4;
+	const delayMs = options.delayMs ?? 1000;
+
+	const timers = new Map<Id, ReturnType<typeof setTimeout>>();
+
+	const attempt = async (id: Id, made: number): Promise<void> => {
+		let settled = false;
+
+		try {
+			settled = await readBack(id);
+		} catch {
+			settled = false;
+		}
+
+		if (settled || made + 1 >= attempts) {
+			return;
+		}
+
+		timers.set(
+			id,
+			setTimeout(() => {
+				timers.delete(id);
+
+				void attempt(id, made + 1);
+			}, delayMs * 2 ** made)
+		);
+	};
+
+	return {
+		confirm: async (ids: Iterable<Id>): Promise<void> => {
+			await Promise.all(
+				uniqueIds(ids).map((id) => {
+					const timer = timers.get(id);
+
+					if (timer !== undefined) {
+						clearTimeout(timer);
+						timers.delete(id);
+					}
+
+					return attempt(id, 0);
+				})
+			);
+		},
+		pending: (id: Id): boolean => timers.has(id),
 	};
 };

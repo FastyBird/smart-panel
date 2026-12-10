@@ -85,6 +85,7 @@ export interface IScenesActionsStoreActions {
 	onEvent: (payload: IScenesActionsOnEventActionPayload) => ISceneAction;
 	set: (payload: IScenesActionsSetActionPayload) => ISceneAction;
 	unset: (payload: IScenesActionsUnsetActionPayload) => void;
+	unsetForScenes: (sceneIds: Iterable<IScene['id']>) => void;
 	get: (payload: IScenesActionsGetActionPayload) => Promise<ISceneAction>;
 	fetch: (payload: IScenesActionsFetchActionPayload) => Promise<ISceneAction[]>;
 	add: (payload: IScenesActionsAddActionPayload) => Promise<ISceneAction>;

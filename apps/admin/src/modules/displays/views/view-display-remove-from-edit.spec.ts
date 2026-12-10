@@ -156,6 +156,34 @@ describe('ViewDisplay removal with the edit form open', () => {
 		expect(warning).not.toHaveBeenCalled();
 	});
 
+	it('leaves without the deleted warning when the removal started from the page succeeds before the edit form closes', async () => {
+		// As the store does on success, but the request settles before the navigation closing the form has finished
+		remove.mockImplementation((_id: string, options?: { onConfirmed?: () => void }) => {
+			options?.onConfirmed?.();
+			removingRef.value = true;
+			displayRef.value = null;
+			removingRef.value = false;
+
+			return Promise.resolve(true);
+		});
+
+		const router = makeRouter();
+
+		await router.push(`/display/${ID}/edit`);
+
+		const wrapper = mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		expect(wrapper.findComponent(ViewDisplayEdit).exists()).toBe(true);
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(warning).not.toHaveBeenCalled();
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
+	});
+
 	it('warns and leaves once a removal started elsewhere settles with the display gone', async () => {
 		// The form in the list page's drawer: the list's row menu removes the display, not this page
 		const router = createRouter({

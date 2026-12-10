@@ -144,8 +144,11 @@ describe('Displays store remove', () => {
 
 		const removal = store.remove({ id: ID });
 
-		// The DELETE failed and the record is back while the refresh is pending: a second removal must not start
-		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(1));
+		// The DELETE failed and the record is back while the refresh is pending: a second removal must not start.
+		// The seed made the first GET, so the second one is the refresh
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+		expect(store.findById(ID)?.name).toBe('Kitchen');
 
 		await expect(store.remove({ id: ID })).rejects.toThrow('Display is already being removed.');
 		expect(mockBackendClient.DELETE).toHaveBeenCalledTimes(1);
@@ -378,6 +381,40 @@ describe('Displays store remove', () => {
 		await expect(removal).resolves.toBe(true);
 
 		expect(store.findById(ID)).toBeNull();
+	});
+
+	it('retries the read back of a confirmed deletion when it fails, and drops the display once it finds it gone', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		vi.useFakeTimers();
+
+		try {
+			const del = deferred();
+
+			mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+			const removal = store.remove({ id: ID });
+
+			store.onEvent({ id: ID, data: displayData('Renamed') });
+
+			// The first read back fails: the confirmed deletion stays pending instead of keeping the display for good
+			mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, error: { message: 'Unavailable' }, response: { status: 503 } });
+			mockBackendClient.GET.mockResolvedValueOnce(notFound);
+
+			del.resolve({ response: { status: 204 } });
+
+			await expect(removal).resolves.toBe(true);
+
+			expect(store.findById(ID)?.name).toBe('Renamed');
+
+			await vi.advanceTimersByTimeAsync(1000);
+
+			expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+			expect(store.findById(ID)).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('drops a display an event renamed while its bulk removal was on its way once the read back finds it gone', async () => {

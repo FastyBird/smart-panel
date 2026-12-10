@@ -4,7 +4,7 @@ import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { isUndefined, omitBy } from 'lodash';
 
-import { createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger } from '../../../common';
+import { createReadBackRetry, createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { DISPLAYS_MODULE_PREFIX } from '../displays.constants';
 import { DisplaysApiException, DisplaysException, DisplaysValidationException } from '../displays.exceptions';
@@ -190,18 +190,19 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 	// A delete the server confirmed, whose eviction a write made during the request blocked (an event renaming the
 	// display before the server deleted it): read each one back, settled first so the read is newer than the
-	// removal. A 404 drops it, a display that is really there (recreated) stays, a failed read keeps what is cached
-	const confirmRemoved = async (ids: IDisplay['id'][]): Promise<void> => {
-		await Promise.all(
-			ids.map(async (id) => {
-				try {
-					await read(id, { dropMissing: true });
-				} catch {
-					// Dropped when missing; any other failure keeps the cached display
-				}
-			})
-		);
-	};
+	// removal. A 404 drops it, a display that is really there (recreated) stays. A failed read keeps the display
+	// pending and reads it again later, so a deleted display does not stay cached because one read-back failed
+	const removalReadBacks = createReadBackRetry<IDisplay['id']>(async (id) => {
+		try {
+			await read(id, { dropMissing: true });
+
+			return true;
+		} catch (e) {
+			return e instanceof DisplaysApiException && e.code === 404;
+		}
+	});
+
+	const confirmRemoved = (ids: IDisplay['id'][]): Promise<void> => removalReadBacks.confirm(ids);
 
 	const get = async (payload: IDisplaysGetActionPayload): Promise<IDisplay> => {
 		const existingPromise = pendingGetPromises[payload.id];

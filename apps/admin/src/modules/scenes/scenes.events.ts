@@ -65,6 +65,8 @@ export const handleScenesSocketEvent = (
 				scenesStore.onEvent({
 					id: data.payload.id,
 					data: data.payload,
+					// A created scene's bundled actions get no events of their own; later changes of them do
+					withActions: data.event === EventType.SCENE_CREATED,
 				});
 			} catch (error) {
 				console.warn(`Failed to process ${data.event} event:`, error);

@@ -1,6 +1,12 @@
+import type { InjectionKey } from 'vue';
+
 import { DisplaysModuleDeploymentMode } from '../../openapi.constants';
 
 export const DISPLAYS_MODULE_PREFIX = 'displays';
+
+// Whether the display detail page itself is removing the display, from its confirmation until the page has left
+// for the list. Its edit form reads it, so its own removal is never reported as a deletion made elsewhere
+export const DISPLAY_OWN_REMOVAL_KEY: InjectionKey<(id: string) => boolean> = Symbol('displays-module-own-removal');
 
 export const DISPLAYS_MODULE_NAME = 'displays-module';
 

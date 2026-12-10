@@ -259,23 +259,34 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 				return;
 			} else if (payload.sceneId !== undefined) {
-				// The scene is gone: an older list or single read of its actions, sent before now, cannot insert any of
-				// them, not even one that was never cached
-				order.remove(sceneKey(payload.sceneId));
-
-				const items = findForScene(payload.sceneId);
-
-				for (const item of items) {
-					if (item.id in (data.value ?? {})) {
-						delete (data.value ?? {})[item.id];
-						order.remove(item.id);
-					}
-				}
+				unsetForScenes([payload.sceneId]);
 
 				return;
 			}
 
 			throw new ScenesException('You have to provide at least scene or action id');
+		};
+
+		// The scenes are gone: drops all their actions in one pass over the cache, so dropping many scenes at once
+		// (a list omitting them, a bulk removal) does not rebuild the per-scene index once per scene. An older list or
+		// single read of their actions, sent before now, cannot insert any of them, not even one that was never cached
+		const unsetForScenes = (sceneIds: Iterable<IScene['id']>): void => {
+			const scenes = new Set(sceneIds);
+
+			if (scenes.size === 0 || !data.value) {
+				return;
+			}
+
+			for (const sceneId of scenes) {
+				order.remove(sceneKey(sceneId));
+			}
+
+			for (const [id, action] of Object.entries(data.value)) {
+				if (scenes.has(action.scene)) {
+					delete data.value[id];
+					order.remove(id);
+				}
+			}
 		};
 
 		// One GET of an action, never shared with another. It is applied only when nothing newer touched the action
@@ -857,6 +868,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			onEvent,
 			set,
 			unset,
+			unsetForScenes,
 			get,
 			fetch,
 			add,

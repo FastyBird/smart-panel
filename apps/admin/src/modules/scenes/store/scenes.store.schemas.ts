@@ -62,6 +62,8 @@ export const ScenesStateSemaphoreSchema = z.object({
 export const ScenesOnEventActionPayloadSchema = z.object({
 	id: ItemIdSchema,
 	data: z.looseObject({}),
+	// The event carries the scene's whole action list as the only report of them (a created scene's bundled actions)
+	withActions: z.boolean().optional(),
 });
 
 export const ScenesSetActionPayloadSchema = z.object({

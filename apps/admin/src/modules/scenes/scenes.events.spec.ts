@@ -75,6 +75,20 @@ describe('Scenes socket events', () => {
 		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([ACTION_ID]);
 	});
 
+	it('stores the actions bundled with a scene another admin created, so the scene action count is right', () => {
+		const scenesStore = useScenesStore();
+		const actionsStore = useScenesActionsStore();
+
+		handleScenesSocketEvent(
+			{ event: EventType.SCENE_CREATED, payload: { ...sceneRes(), actions: [actionRes(ACTION_ID), actionRes(OTHER_ACTION_ID, 1)] }, metadata: {} },
+			scenesStore,
+			actionsStore
+		);
+
+		expect(scenesStore.findById(SCENE_ID)).not.toBeNull();
+		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([ACTION_ID, OTHER_ACTION_ID]);
+	});
+
 	it('ignores an action event it cannot read', () => {
 		const scenesStore = useScenesStore();
 		const actionsStore = useScenesActionsStore();

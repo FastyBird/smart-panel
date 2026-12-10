@@ -4,7 +4,7 @@ import { type Pinia, type Store, defineStore } from 'pinia';
 
 import { isUndefined, omitBy } from 'lodash';
 
-import { createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger } from '../../../common';
+import { createReadBackRetry, createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { WEATHER_MODULE_PREFIX } from '../weather.constants';
 import { WeatherApiException, WeatherValidationException } from '../weather.exceptions';
@@ -217,18 +217,19 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 		// A delete the server confirmed, whose eviction a write made during the request blocked (an event renaming the
 		// location before the server deleted it): read each one back, settled first so the read is newer than the
-		// removal. A 404 drops it, a location that is really there (recreated) stays, a failed read keeps what is cached
-		const confirmRemoved = async (ids: IWeatherLocation['id'][]): Promise<void> => {
-			await Promise.all(
-				ids.map(async (id) => {
-					try {
-						await read(id, { dropMissing: true });
-					} catch {
-						// Dropped when missing; any other failure keeps the cached location
-					}
-				})
-			);
-		};
+		// removal. A 404 drops it, a location that is really there (recreated) stays. A failed read keeps the location
+		// pending and reads it again later, so a deleted location does not stay cached because one read-back failed
+		const removalReadBacks = createReadBackRetry<IWeatherLocation['id']>(async (id) => {
+			try {
+				await read(id, { dropMissing: true });
+
+				return true;
+			} catch (e) {
+				return e instanceof WeatherApiException && e.code === 404;
+			}
+		});
+
+		const confirmRemoved = (ids: IWeatherLocation['id'][]): Promise<void> => removalReadBacks.confirm(ids);
 
 		const get = async (payload: IWeatherLocationsGetActionPayload): Promise<IWeatherLocation> => {
 			const existingPromise = pendingGetPromises[payload.id];
@@ -621,7 +622,8 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 						},
 					});
 
-					if (response.status === 204) {
+					// A 404 says the location is already gone (its deletion event was missed): the removal is done as well
+					if (response.status === 204 || response.status === 404) {
 						// Recorded as a deletion, so no read sent before this point can bring the location back - unless an
 						// event wrote the location after the request was sent: that recreated or updated location is newer
 						if (order.result(payload.id, mark, true)) {
@@ -650,6 +652,14 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				// A deletion event arrived while the request was pending: the location is gone whatever the request said
 				if (order.removedSince(payload.id, mark)) {
+					delete data.value[payload.id];
+
+					return true;
+				}
+
+				// A full list sent after the request no longer had the location and nothing wrote it since: the delete went
+				// through though its response was lost, so the location is not put back
+				if (order.omittedSince(payload.id, mark)) {
 					delete data.value[payload.id];
 
 					return true;
