@@ -1029,6 +1029,38 @@ describe('StepIntegrations.vue', () => {
 					expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(false);
 					expect(mockConfigPluginsStore.get.mock.calls.length).toBeGreaterThan(configReads);
 				});
+
+				it('keeps the suggestion and starts nothing when the late enable is reversed before its follow-up runs', async () => {
+					const { wrapper, first, configReads } = await runToDeadline();
+					await first;
+					await flushPromises();
+
+					// Both events arrive in one task: the wait has seen the enable, its follow-up has not run yet
+					mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = true;
+					mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = false;
+					await flushPromises();
+
+					expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(true);
+					expect(mockConfigPluginsStore.get.mock.calls.length).toBe(configReads);
+				});
+
+				it('keeps the suggestion and starts nothing when a newer toggle starts before the follow-up of the late enable', async () => {
+					const { wrapper, first, configReads } = await runToDeadline();
+					await first;
+					await flushPromises();
+
+					mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = true;
+					mockExtensionsStore.semaphore.updating.push(DEVICES_UNIFI_PROTECT_PLUGIN_NAME);
+					await flushPromises();
+
+					// An enabled row hides its suggestion, so the newer toggle has to finish before it can be seen
+					mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = false;
+					mockExtensionsStore.semaphore.updating = [];
+					await flushPromises();
+
+					expect(wrapper.find('[data-test-id="integration-suggestion-reason"]').exists()).toBe(true);
+					expect(mockConfigPluginsStore.get.mock.calls.length).toBe(configReads);
+				});
 			});
 
 			it('aborts a running enable when the step is unmounted and re-reads the plugin without starting anything', async () => {
@@ -1224,6 +1256,105 @@ describe('StepIntegrations.vue', () => {
 
 				expect(mockExtensionsStore.get).toHaveBeenCalledTimes(2);
 				expect(mockDevicesStore.fetch).toHaveBeenCalledWith({ hidden: DevicesModuleDevicesHiddenFilter.all });
+			});
+
+			it('cleans nothing up when a late disable is reversed before its follow-up runs', async () => {
+				readsReporting(true);
+
+				const wrapper = await mountWith(true);
+				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
+
+				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', false);
+				await flushPromises();
+
+				mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = false;
+				mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = true;
+				await flushPromises();
+
+				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
+				expect(mockRemove).not.toHaveBeenCalled();
+			});
+
+			it('cleans nothing up when an answered disable is reversed before its follow-up runs', async () => {
+				const wrapper = await mountWith(true);
+				const devicesFetches = mockDevicesStore.fetch.mock.calls.length;
+
+				// The request answers, and an event shows the plugin enabled again before the follow-up runs
+				mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
+					mockExtensionsStore.data[type]!.enabled = false;
+					mockExtensionsStore.data[type]!.enabled = true;
+				});
+
+				wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', false);
+				await flushPromises();
+
+				expect(mockExtensionsStore.update).toHaveBeenCalledTimes(1);
+				expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(devicesFetches);
+				expect(mockRemove).not.toHaveBeenCalled();
+			});
+
+			// The configuration read that follows an enable is held back, so the state can change while it runs
+			describe.each([
+				['a late enable', true],
+				['an answered enable', false],
+			])('while the configuration read of %s runs', (_name, late) => {
+				const enableReadingConfig = async () => {
+					const config = deferred();
+					mockConfigPluginsStore.get.mockReturnValue(config.promise);
+
+					if (!late) {
+						mockExtensionsStore.update.mockImplementation(async ({ type }: { type: string }) => {
+							mockExtensionsStore.data[type] = { ...mockExtensionsStore.data[type]!, enabled: true };
+						});
+					}
+
+					const wrapper = await mountWith(false);
+
+					wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:model-value', true);
+					await flushPromises();
+
+					if (late) {
+						mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = true;
+						await flushPromises();
+					}
+
+					expect(mockConfigPluginsStore.get).toHaveBeenCalledTimes(1);
+
+					const finishRead = async () => {
+						config.resolve({ type: DEVICES_UNIFI_PROTECT_PLUGIN_NAME, host: '192.168.1.10', apiKeyConfigured: true });
+						await flushPromises();
+						await vi.advanceTimersByTimeAsync(5_000);
+					};
+
+					return { wrapper, finishRead };
+				};
+
+				it('starts discovery when nothing changed meanwhile', async () => {
+					const { wrapper, finishRead } = await enableReadingConfig();
+
+					await finishRead();
+
+					expect(mockDevicesStore.fetch).toHaveBeenCalledTimes(1);
+					expect(wrapper.text()).toContain('onboardingModule.integrations.searching');
+				});
+
+				it('starts no discovery when the plugin is disabled meanwhile', async () => {
+					const { finishRead } = await enableReadingConfig();
+
+					mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = false;
+					await finishRead();
+
+					expect(mockDevicesStore.fetch).not.toHaveBeenCalled();
+				});
+
+				it('starts no discovery when a newer toggle starts meanwhile', async () => {
+					const { finishRead } = await enableReadingConfig();
+
+					mockExtensionsStore.semaphore.updating.push(DEVICES_UNIFI_PROTECT_PLUGIN_NAME);
+					await finishRead();
+
+					expect(mockDevicesStore.fetch).not.toHaveBeenCalled();
+				});
 			});
 		});
 

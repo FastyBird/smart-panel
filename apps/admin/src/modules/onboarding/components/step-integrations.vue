@@ -608,15 +608,21 @@ const onSwitch = async (type: string, enabled: boolean): Promise<void> => {
 	await onToggle(type, enabled);
 };
 
+// An event or a newer toggle can reverse a toggle before its follow-up runs, or while the follow-up waits for a read
+const isToggleCurrent = (type: string, enabled: boolean): boolean =>
+	extensionsStore.data[type]?.enabled === enabled && !extensionsStore.semaphore.updating.includes(type);
+
 // What follows a toggle that took effect, whether the request answered or a re-read showed it applied
 const afterToggle = async (type: string, enabled: boolean): Promise<void> => {
+	if (!isToggleCurrent(type, enabled)) return;
+
 	if (enabled) {
 		// The step may have unmounted while the request ran; its cleanup already ran, so start nothing new.
 		if (!mounted) return;
 
 		await checkPluginConfig(type);
 
-		if (!mounted) return;
+		if (!mounted || !isToggleCurrent(type, enabled)) return;
 
 		if (!requiresConfiguration(type) || isConfigured(type)) startDiscovery(type);
 	} else {
@@ -665,7 +671,7 @@ const onToggle = async (type: string, enabled: boolean, signal: AbortSignal = st
 				// confirmed disable still removes the plugin's devices after the step is gone; `afterToggle` keeps the enable
 				// follow-up (configuration check, discovery) behind the mounted guard.
 				void waitForExtensionEnabled(extensionsStore, type, enabled).then(async (lateApplied) => {
-					if (!lateApplied) return;
+					if (!lateApplied || !isToggleCurrent(type, enabled)) return;
 
 					if (enabled) delete suggestions[type];
 
