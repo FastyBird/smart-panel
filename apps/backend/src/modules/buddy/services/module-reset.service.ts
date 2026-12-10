@@ -17,12 +17,8 @@ export class BuddyModuleResetService {
 	private readonly logger = createExtensionLogger(BUDDY_MODULE_NAME, 'BuddyModuleResetService');
 
 	constructor(
-		@InjectRepository(BuddyMessageEntity)
-		private readonly messagesRepository: Repository<BuddyMessageEntity>,
 		@InjectRepository(BuddyConversationEntity)
 		private readonly conversationsRepository: Repository<BuddyConversationEntity>,
-		@InjectRepository(BuddySuggestionEntity)
-		private readonly suggestionsRepository: Repository<BuddySuggestionEntity>,
 		private readonly shortIdMapping: ShortIdMappingService,
 		private readonly messageRequests: BuddyMessageRequestService,
 	) {}
@@ -34,11 +30,15 @@ export class BuddyModuleResetService {
 		this.shortIdMapping.clearAllScopes();
 
 		try {
-			await this.messageRequests.clear();
-			// Delete messages first (foreign key to conversations)
-			await this.messagesRepository.clear();
-			await this.conversationsRepository.clear();
-			await this.suggestionsRepository.clear();
+			// One transaction: conversations that stay keep their ledger too, so a repeated send still replays its reply
+			await this.conversationsRepository.manager.transaction(async (manager) => {
+				await this.messageRequests.clear(manager);
+				// Delete messages first (foreign key to conversations)
+				await manager.clear(BuddyMessageEntity);
+				await manager.clear(BuddyConversationEntity);
+				await manager.clear(BuddySuggestionEntity);
+			});
+
 			this.logger.log('[RESET] Buddy module factory reset completed successfully');
 
 			return { success: true };

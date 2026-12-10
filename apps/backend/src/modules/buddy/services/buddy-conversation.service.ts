@@ -321,12 +321,13 @@ export class BuddyConversationService {
 		// leave action references for a conversation the user asked to remove.
 		this.shortIdMapping.clearScope(conversation.id);
 
-		// Ledger rows first, so none can point at a deleted message
-		await this.messageRequests.removeForConversation(conversation.id);
-
-		// Delete messages first (cascade)
-		await this.messageRepository.delete({ conversationId: conversation.id });
-		await this.conversationRepository.delete(conversation.id);
+		// One transaction: a conversation that stays keeps its ledger too, so a repeated send still replays its reply
+		await this.dataSource.transaction(async (manager) => {
+			await this.messageRequests.removeForConversation(manager, conversation.id);
+			// Messages before their conversation (foreign key)
+			await manager.delete(BuddyMessageEntity, { conversationId: conversation.id });
+			await manager.delete(BuddyConversationEntity, conversation.id);
+		});
 
 		this.logger.debug(`Deleted conversation id=${id}`);
 	}

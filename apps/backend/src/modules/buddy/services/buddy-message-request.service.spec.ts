@@ -144,7 +144,7 @@ describe('BuddyMessageRequestService', () => {
 		await service.claim('c-1', 'k-2', 'a');
 		await service.claim('c-2', 'k-1', 'a');
 
-		await service.removeForConversation('c-1');
+		await service.removeForConversation(dataSource.manager, 'c-1');
 
 		await expect(repository.count()).resolves.toBe(1);
 		await expect(repository.findOneBy({ conversationId: 'c-2', idempotencyKey: 'k-1' })).resolves.not.toBeNull();
@@ -154,7 +154,7 @@ describe('BuddyMessageRequestService', () => {
 		await service.claim('c-1', 'k-1', 'a');
 		await service.claim('c-2', 'k-1', 'a');
 
-		await service.clear();
+		await service.clear(dataSource.manager);
 
 		await expect(repository.count()).resolves.toBe(0);
 	});
@@ -196,5 +196,13 @@ describe('BuddyMessageRequestService', () => {
 		expect(exception.message).toBe(
 			'The original request with this idempotency key failed. Send the message again with a new key.',
 		);
+	});
+
+	// The HTTP exception filter sends the response of a 5xx as it is: a bare string is not a JSON body for the clients
+	it('answers a replayed failure with a JSON object', () => {
+		expect(new BuddyMessageRequestFailedException(504).getResponse()).toEqual({
+			statusCode: 504,
+			message: 'The original request with this idempotency key failed. Send the message again with a new key.',
+		});
 	});
 });

@@ -1369,22 +1369,31 @@ describe('BuddyConversationService', () => {
 	});
 
 	describe('remove', () => {
-		it('removes the ledger rows of a deleted conversation before its messages', async () => {
-			await service.remove('conv-1');
+		let manager: Record<string, jest.Mock>;
 
-			expect(messageRequests.removeForConversation).toHaveBeenCalledWith('conv-1');
-			expect(messageRequests.removeForConversation.mock.invocationCallOrder[0]).toBeLessThan(
-				messageRepo.delete.mock.invocationCallOrder[0],
+		beforeEach(() => {
+			manager = { delete: jest.fn().mockResolvedValue({ affected: 1 }) };
+			dataSource.transaction.mockImplementation((fn: (manager: Record<string, jest.Mock>) => Promise<unknown>) =>
+				fn(manager),
 			);
 		});
 
-		it('should delete conversation and its messages', async () => {
+		it('removes the ledger rows, the messages and the conversation in one transaction', async () => {
+			await service.remove('conv-1');
+
+			expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+			expect(messageRequests.removeForConversation).toHaveBeenCalledWith(manager, 'conv-1');
+			expect(manager.delete.mock.calls).toEqual([
+				[BuddyMessageEntity, { conversationId: 'conv-1' }],
+				[BuddyConversationEntity, 'conv-1'],
+			]);
+		});
+
+		it('clears the scoped action references of the deleted conversation', async () => {
 			const exposed = shortIdMapping.exposeScoped('conv-1', 'property-1', ScopedShortIdTargetKind.PROPERTY);
 
 			await service.remove('conv-1');
 
-			expect(messageRepo.delete).toHaveBeenCalledWith({ conversationId: 'conv-1' });
-			expect(conversationRepo.delete).toHaveBeenCalledWith('conv-1');
 			expect(shortIdMapping.resolveScoped('conv-1', exposed, ScopedShortIdTargetKind.PROPERTY)).toBeNull();
 		});
 
@@ -1396,11 +1405,11 @@ describe('BuddyConversationService', () => {
 
 		it('clears scoped action references before a persistent deletion can fail', async () => {
 			const exposed = shortIdMapping.exposeScoped('conv-1', 'property-1', ScopedShortIdTargetKind.PROPERTY);
-			messageRepo.delete.mockRejectedValue(new Error('database unavailable'));
+			manager.delete.mockRejectedValue(new Error('database unavailable'));
 
 			await expect(service.remove('conv-1')).rejects.toThrow('database unavailable');
 			expect(shortIdMapping.resolveScoped('conv-1', exposed, ScopedShortIdTargetKind.PROPERTY)).toBeNull();
-			expect(conversationRepo.delete).not.toHaveBeenCalled();
+			expect(manager.delete).toHaveBeenCalledTimes(1);
 		});
 	});
 });

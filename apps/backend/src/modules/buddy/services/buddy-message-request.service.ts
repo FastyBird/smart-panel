@@ -115,12 +115,14 @@ export class BuddyMessageRequestService implements OnApplicationBootstrap {
 		return result.affected ?? 0;
 	}
 
-	async removeForConversation(conversationId: string): Promise<void> {
-		await this.repository.delete({ conversationId });
+	/** Called inside the transaction that deletes the conversation. */
+	async removeForConversation(manager: EntityManager, conversationId: string): Promise<void> {
+		await manager.delete(BuddyMessageRequestEntity, { conversationId });
 	}
 
-	async clear(): Promise<void> {
-		await this.repository.clear();
+	/** Called inside the transaction that clears the messages and conversations. */
+	async clear(manager: EntityManager): Promise<void> {
+		await manager.clear(BuddyMessageRequestEntity);
 	}
 
 	async onApplicationBootstrap(): Promise<void> {
