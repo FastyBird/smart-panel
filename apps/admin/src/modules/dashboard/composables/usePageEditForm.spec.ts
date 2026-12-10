@@ -1,4 +1,4 @@
-import { nextTick } from 'vue';
+import { nextTick, reactive } from 'vue';
 
 import type { FormInstance } from 'element-plus';
 import { v4 as uuid } from 'uuid';
@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DASHBOARD_MODULE_NAME, FormResult } from '../dashboard.constants';
 import { DashboardValidationException } from '../dashboard.exceptions';
+import type { IPageEditForm } from '../schemas/pages.types';
 import { PageSchema } from '../store/pages.store.schemas';
 import type { IPage } from '../store/pages.store.types';
 
@@ -30,7 +31,7 @@ const mockInfo = vi.fn();
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
 	useI18n: () => ({
-		t: (key: string) => key,
+		t: (key: string, params?: { page?: string }) => (params?.page !== undefined ? `${key} ${params.page}` : key),
 	}),
 }));
 
@@ -207,5 +208,68 @@ describe('usePageEditForm', () => {
 			id: page.id,
 			data: expect.objectContaining({ order: 5 }),
 		});
+	});
+
+	it('keeps unsaved edits out of the store record', async () => {
+		const displays = [uuid(), uuid()];
+		const stored = reactive({ ...mockPage, draft: false, order: 3, displays: [...displays], grid: { rows: 2 } }) as unknown as IPage;
+		const before = JSON.stringify(stored);
+
+		const form = usePageEditForm<IPageEditForm & { grid: { rows: number } }>({ page: stored });
+
+		form.model.title = 'Typed title';
+		form.model.order = 42;
+		form.model.showTopBar = false;
+		form.model.displays!.pop();
+		form.model.grid.rows = 8;
+
+		await nextTick();
+
+		expect(form.formChanged.value).toBe(true);
+		expect(JSON.stringify(stored)).toBe(before);
+
+		// Back to the opened values: nothing is left to save
+		Object.assign(form.model, { title: stored.title, order: 3, showTopBar: true, displays: [...displays], grid: { rows: 2 } });
+
+		await nextTick();
+
+		expect(form.formChanged.value).toBe(false);
+	});
+
+	it('keeps edits made after a save out of the store record', async () => {
+		const displays = [uuid(), uuid()];
+		const stored = reactive({ ...mockPage, draft: false, displays: [...displays] }) as IPage;
+
+		mockEdit.mockResolvedValueOnce(stored);
+
+		const form = usePageEditForm({ page: { ...mockPage, draft: false } });
+
+		form.formEl.value = {
+			clearValidate: vi.fn(),
+			validate: vi.fn().mockResolvedValue(true),
+		} as unknown as FormInstance;
+
+		await form.submit();
+
+		expect(form.model.displays).toEqual(displays);
+
+		form.model.displays!.pop();
+
+		expect(stored.displays).toEqual(displays);
+	});
+
+	it('names the page by the submitted title in the success message', async () => {
+		const form = usePageEditForm({ page: { ...mockPage, draft: false } });
+
+		form.formEl.value = {
+			clearValidate: vi.fn(),
+			validate: vi.fn().mockResolvedValue(true),
+		} as unknown as FormInstance;
+
+		form.model.title = 'Renamed';
+
+		await form.submit();
+
+		expect(mockSuccess).toHaveBeenCalledWith('dashboardModule.messages.pages.edited Renamed');
 	});
 });
