@@ -21,3 +21,7 @@ export enum TokenOwnerType {
 }
 
 export const ACCESS_TOKEN_TYPE = 'Bearer';
+
+export const REFRESH_TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
+
+export const REFRESH_TOKEN_REUSE_GRACE_MS = 60_000;
