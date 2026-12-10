@@ -1204,6 +1204,8 @@ const reload = async (): Promise<void> => {
 	}
 };
 const errorText = (error: unknown): string => {
+	const timeoutMessage = getRequestTimeoutMessage(error, t);
+	if (timeoutMessage !== null) return timeoutMessage;
 	if (typeof error === 'object' && error !== null && 'message' in error) {
 		const message = (error as { message: unknown }).message;
 		if (typeof message === 'string') return message;

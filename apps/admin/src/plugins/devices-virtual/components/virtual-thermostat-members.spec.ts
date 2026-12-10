@@ -864,6 +864,30 @@ describe('actual mandatory-member authoring forms', () => {
 		await open();
 		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
 	});
+	it('reports the translated timeout message when the preview times out', async () => {
+		const editor = await open();
+		mocks.post.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		await button(editor, 'devicesVirtualPlugin.thermostat.actions.preview').trigger('click');
+		await flushPromises();
+		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
+	});
+	it('reports the translated timeout message when the save times out', async () => {
+		const editor = await open();
+		await button(editor, 'devicesVirtualPlugin.thermostat.actions.preview').trigger('click');
+		await flushPromises();
+		mocks.put.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		await button(editor, 'devicesVirtualPlugin.thermostat.actions.save').trigger('click');
+		await flushPromises();
+		expect(mocks.put).toHaveBeenCalledTimes(1);
+		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
+	});
+	it('reports the translated timeout message when the release times out', async () => {
+		const editor = await open();
+		mocks.post.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		await button(editor, 'devicesVirtualPlugin.thermostat.actions.release').trigger('click');
+		await flushPromises();
+		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
+	});
 	it('preserves edits already present before requesting release', async () => {
 		const editor = await open();
 		setNumber(editor, 'devicesVirtualPlugin.thermostat.heatingSetpoint', 22);
