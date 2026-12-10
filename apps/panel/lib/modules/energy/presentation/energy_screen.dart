@@ -8,8 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/energy/presentation/widgets/energy_view.dart';
 import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
+import 'package:fastybird_smart_panel/modules/energy/utils/energy_meters.dart';
 
 const String _homeSpaceId = 'home';
 
@@ -41,6 +43,10 @@ class _EnergyScreenState extends State<EnergyScreen> {
   @override
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context)!;
+    // Rebuilds when a meter's first reading arrives, not on every update.
+    final meters = context.select<DevicesService, EnergyMeters>(
+      (devices) => energyMetersOf(devices.devicesList),
+    );
 
     return Consumer<EnergyRepository>(
       builder: (context, repo, _) {
@@ -53,6 +59,7 @@ class _EnergyScreenState extends State<EnergyScreen> {
                 summary: repo.summary,
                 timeseries: repo.timeseries,
                 breakdown: repo.breakdown,
+                meters: meters,
               );
 
         return EnergyView(

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
@@ -7,19 +9,92 @@ import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/view.dart';
 import 'package:fastybird_smart_panel/modules/energy/models/energy_breakdown.dart';
 import 'package:fastybird_smart_panel/modules/energy/models/energy_summary.dart';
 import 'package:fastybird_smart_panel/modules/energy/models/energy_timeseries.dart';
+import 'package:fastybird_smart_panel/modules/energy/presentation/energy_screen.dart';
 import 'package:fastybird_smart_panel/modules/energy/presentation/widgets/energy_view.dart';
+import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
 import 'package:fastybird_smart_panel/modules/energy/services/energy_service.dart';
 import 'package:fastybird_smart_panel/modules/energy/utils/energy_format.dart';
+import 'package:fastybird_smart_panel/modules/energy/utils/energy_meters.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/energy_domain_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:provider/provider.dart';
 
 class _EnergyService extends Mock implements EnergyService {}
+
+/// The devices the pages look for meters in: [meter] in any room.
+class _Devices extends ChangeNotifier with Fake implements DevicesService {
+  List<DeviceView> _list = const [];
+
+  @override
+  List<DeviceView> get devicesList => _list;
+
+  @override
+  List<DeviceView> getDevicesForRoom(String roomId) => _list;
+
+  /// A consumption meter; [reading] null is one that has not reported yet.
+  void meter({num? reading}) {
+    _list = [
+      DeviceView(
+        id: 'meter',
+        type: 'test',
+        name: 'Meter',
+        channels: [
+          ChannelView(
+            id: 'energy',
+            type: 'test',
+            category: DevicesModuleChannelCategory.electricalEnergy,
+            device: 'meter',
+            properties: [
+              ChannelPropertyView(
+                id: 'consumption',
+                type: 'test',
+                channel: 'energy',
+                category: DevicesModulePropertyCategory.consumption,
+                valueState: reading == null
+                    ? null
+                    : PropertyValueState(value: NumberValueType(reading)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ];
+    notifyListeners();
+  }
+}
+
+/// What the gateway sends for a range nothing moved in.
+EnergyTimeseries _zeros() => EnergyTimeseries(
+  range: 'today',
+  interval: '1h',
+  points: [
+    for (var i = 0; i < 24; i++)
+      EnergyTimeseriesPoint(
+        timestamp: DateTime(2026, 12, 9, i),
+        consumption: 0,
+        production: 0,
+      ),
+  ],
+);
+
+EnergyViewData _zeroRange(EnergyMeters meters) => EnergyViewData(
+  range: EnergyRange.today,
+  summary: const EnergySummary(consumption: 0, range: 'today'),
+  timeseries: _zeros(),
+  meters: meters,
+);
 
 /// A moment on a panel set to [timeZoneOffset], whatever zone the test
 /// runner is in.
@@ -550,6 +625,40 @@ void main() {
       expect(find.text('vs yesterday'), findsOneWidget);
     });
 
+    testWidgets('a zero range with a consumption meter is 0 kWh', (
+      tester,
+    ) async {
+      // Nothing to see in the gateway's data, not even the period before.
+      await mount(
+        tester,
+        view(data: _zeroRange((consumption: true, any: true))),
+      );
+
+      expect(find.text('No energy data yet'), findsNothing);
+      expect(find.text('0.00 kWh used'), findsOneWidget);
+      expect(find.text('0.00 kWh'), findsOneWidget);
+    });
+
+    testWidgets('a zero range with only other meters leaves the use unknown', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        view(data: _zeroRange((consumption: false, any: true))),
+      );
+
+      expect(find.text('No energy data yet'), findsNothing);
+      expect(find.text('– kWh used'), findsOneWidget);
+      expect(find.text('– kWh'), findsOneWidget);
+    });
+
+    testWidgets('a zero range with no meter is no data', (tester) async {
+      await mount(tester, view(data: _zeroRange(noEnergyMeters)));
+
+      expect(find.text('No data for today'), findsOneWidget);
+      expect(find.text('No energy data yet'), findsOneWidget);
+    });
+
     testWidgets('a missing summary is also no data', (tester) async {
       await mount(
         tester,
@@ -893,6 +1002,71 @@ void main() {
       await tester.pump();
       expect(find.text('4.82 kWh used'), findsOneWidget);
       expect(calls, 2);
+    });
+
+    testWidgets('a meter\'s first reading, of 0, makes a zero range data', (
+      tester,
+    ) async {
+      final devices = _Devices()..meter();
+      addTearDown(devices.dispose);
+      locator.registerSingleton<DevicesService>(devices);
+      var calls = 0;
+      when(() => service.fetchSummary(room, EnergyRange.today)).thenAnswer((
+        _,
+      ) async {
+        calls++;
+        return summary(0, 'today');
+      });
+      when(
+        () => service.fetchTimeseries(room, any()),
+      ).thenAnswer((_) async => _zeros());
+
+      await mount(tester, EnergyDomainViewPage(viewItem: item));
+      await tester.pump();
+      expect(find.text('No energy data yet'), findsOneWidget);
+
+      devices.meter(reading: 0);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('No energy data yet'), findsNothing);
+      expect(find.text('0.00 kWh used'), findsOneWidget);
+      // The room has the same devices: nothing to fetch again.
+      expect(calls, 1);
+    });
+  });
+
+  group('EnergyScreen', () {
+    testWidgets('a meter that reads 0 makes a zero range data', (tester) async {
+      final service = _EnergyService();
+      final devices = _Devices()..meter(reading: 0);
+      final repository = EnergyRepository(service: service);
+      addTearDown(devices.dispose);
+      addTearDown(repository.dispose);
+      registerFallbackValue(EnergyRange.today);
+      when(() => service.fetchSummary('home', any())).thenAnswer(
+        (_) async => const EnergySummary(consumption: 0, range: 'today'),
+      );
+      when(
+        () => service.fetchTimeseries('home', any()),
+      ).thenAnswer((_) async => _zeros());
+      when(
+        () => service.fetchBreakdown('home', any(), limit: any(named: 'limit')),
+      ).thenAnswer((_) async => null);
+
+      await mount(
+        tester,
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<DevicesService>.value(value: devices),
+            ChangeNotifierProvider<EnergyRepository>.value(value: repository),
+          ],
+          child: const EnergyScreen(embedded: true),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('No energy data yet'), findsNothing);
+      expect(find.text('0.00 kWh used'), findsOneWidget);
     });
   });
 }
