@@ -2,6 +2,8 @@ import { createPinia, setActivePinia } from 'pinia';
 
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { flushPromises } from '@vue/test-utils';
+
 import { MODULES_PREFIX } from '../../../app.constants';
 import { EXTENSIONS_MODULE_PREFIX, ExtensionKind } from '../extensions.constants';
 import { ExtensionsApiException, ExtensionsValidationException } from '../extensions.exceptions';
@@ -668,6 +670,212 @@ describe('Extensions Store', () => {
 			await readingList;
 
 			expect(store.findByType(type)?.enabled).toBe(true);
+		});
+	});
+
+	describe('an update that answers after an event with another state', () => {
+		const type = mockPluginRes.type;
+		const otherType = mockExtensionRes.type;
+
+		// A request whose answer is held back until the test sends it
+		const hold = (method: Mock) => {
+			let resolve!: (value: unknown) => void;
+			let reject!: (reason: unknown) => void;
+
+			method.mockReturnValueOnce(
+				new Promise((onResolve, onReject) => {
+					resolve = onResolve;
+					reject = onReject;
+				})
+			);
+
+			return {
+				answer: (data: unknown) => resolve({ data: { data }, error: undefined, response: { status: 200 } }),
+				fail: () => resolve({ data: undefined, error: new Error('Server error'), response: { status: 500 } }),
+				reject: () => reject(new Error('Network error')),
+			};
+		};
+
+		const seed = (seeded: string, enabled = true) =>
+			store.set({
+				type: seeded,
+				data: { type: seeded, kind: ExtensionKind.plugin, name: 'Stored name', enabled, isCore: true, canToggleEnabled: true },
+			});
+
+		// Disables the extension; another client enables it, and that event arrives before the answer to the update
+		const updateMeetingEvent = async () => {
+			const patch = hold(backendClient.PATCH);
+			const read = hold(backendClient.GET);
+			const updating = store.update({ type, data: { enabled: false } });
+
+			store.applyEnabled({ type, enabled: true });
+			patch.answer({ ...mockPluginRes, enabled: false });
+			await flushPromises();
+
+			return { updating, read };
+		};
+
+		const bulkMeetingEvent = async () => {
+			const post = hold(backendClient.POST);
+			const read = hold(backendClient.GET);
+			const updating = store.bulkSetEnabled({ types: [type, otherType], enabled: false });
+
+			store.applyEnabled({ type, enabled: true });
+			post.answer({ succeeded: [type, otherType], failed: [] });
+			await flushPromises();
+
+			return { updating, read };
+		};
+
+		beforeEach(() => {
+			backendClient.GET.mockReset();
+			backendClient.PATCH.mockReset();
+			backendClient.POST.mockReset();
+
+			seed(type);
+			seed(otherType);
+		});
+
+		describe('update', () => {
+			it.each([true, false])('keeps the event until a re-read, then shows what the re-read answered (enabled: %s)', async (enabled) => {
+				const { updating, read } = await updateMeetingEvent();
+
+				// The other fields of the answer are applied, and the extension counts as updating until the re-read is done
+				expect(store.findByType(type)).toMatchObject({ name: mockPluginRes.name, enabled: true });
+				expect(store.semaphore.updating).toContain(type);
+				expect(backendClient.GET).toHaveBeenCalledTimes(1);
+				expect(backendClient.GET).toHaveBeenCalledWith('/modules/extensions/extensions/{type}', { params: { path: { type } } });
+
+				read.answer({ ...mockPluginRes, enabled });
+
+				expect((await updating).enabled).toBe(enabled);
+				expect(store.findByType(type)?.enabled).toBe(enabled);
+				expect(store.semaphore.updating).not.toContain(type);
+			});
+
+			it('does not re-read after an event with the same state', async () => {
+				const patch = hold(backendClient.PATCH);
+				const updating = store.update({ type, data: { enabled: false } });
+
+				store.applyEnabled({ type, enabled: false });
+				patch.answer({ ...mockPluginRes, enabled: false });
+
+				expect((await updating).enabled).toBe(false);
+				expect(store.findByType(type)?.enabled).toBe(false);
+				expect(backendClient.GET).not.toHaveBeenCalled();
+			});
+
+			it('does not re-read for an event from before the update', async () => {
+				store.applyEnabled({ type, enabled: true });
+
+				const patch = hold(backendClient.PATCH);
+				const updating = store.update({ type, data: { enabled: false } });
+
+				patch.answer({ ...mockPluginRes, enabled: false });
+
+				expect((await updating).enabled).toBe(false);
+				expect(backendClient.GET).not.toHaveBeenCalled();
+			});
+
+			it.each(['fail', 'reject'] as const)('keeps the event and still succeeds when the re-read does not answer (%s)', async (outcome) => {
+				const { updating, read } = await updateMeetingEvent();
+
+				read[outcome]();
+
+				expect((await updating).enabled).toBe(true);
+				expect(store.findByType(type)?.enabled).toBe(true);
+				expect(store.semaphore.updating).not.toContain(type);
+			});
+
+			it('keeps an event that arrives during the re-read', async () => {
+				const { updating, read } = await updateMeetingEvent();
+
+				store.applyEnabled({ type, enabled: false });
+				read.answer({ ...mockPluginRes, enabled: true });
+
+				expect((await updating).enabled).toBe(false);
+				expect(store.findByType(type)?.enabled).toBe(false);
+			});
+
+			it('re-reads on its own when an older read is pending, and that read does not undo it', async () => {
+				const older = hold(backendClient.GET);
+				const reading = store.get({ type });
+
+				const { updating, read } = await updateMeetingEvent();
+
+				expect(backendClient.GET).toHaveBeenCalledTimes(2);
+
+				read.answer({ ...mockPluginRes, enabled: false });
+
+				expect((await updating).enabled).toBe(false);
+
+				older.answer({ ...mockPluginRes, enabled: true });
+				await reading;
+
+				expect(store.findByType(type)?.enabled).toBe(false);
+			});
+		});
+
+		describe('bulkSetEnabled', () => {
+			it.each([true, false])('covers the conflicting types with one list read and applies what it answered (enabled: %s)', async (enabled) => {
+				const { updating, read } = await bulkMeetingEvent();
+
+				expect(store.findByType(type)?.enabled).toBe(true);
+				expect(store.findByType(otherType)?.enabled).toBe(false);
+				expect(store.semaphore.updating).toContain(type);
+				expect(backendClient.GET).toHaveBeenCalledTimes(1);
+				expect(backendClient.GET).toHaveBeenCalledWith('/modules/extensions/extensions');
+
+				read.answer([
+					{ ...mockPluginRes, enabled },
+					{ ...mockExtensionRes, enabled: false },
+				]);
+
+				expect(await updating).toEqual({ succeeded: [type, otherType], failed: [] });
+				expect(store.findByType(type)?.enabled).toBe(enabled);
+				expect(store.findByType(otherType)?.enabled).toBe(false);
+				expect(store.semaphore.updating).not.toContain(type);
+			});
+
+			it('does not re-read after events with the same state', async () => {
+				const post = hold(backendClient.POST);
+				const updating = store.bulkSetEnabled({ types: [type, otherType], enabled: false });
+
+				store.applyEnabled({ type, enabled: false });
+				store.applyEnabled({ type: otherType, enabled: false });
+				post.answer({ succeeded: [type, otherType], failed: [] });
+				await updating;
+
+				expect(store.findByType(type)?.enabled).toBe(false);
+				expect(backendClient.GET).not.toHaveBeenCalled();
+			});
+
+			it('keeps the event and still succeeds when the re-read fails', async () => {
+				const { updating, read } = await bulkMeetingEvent();
+
+				read.fail();
+
+				expect(await updating).toEqual({ succeeded: [type, otherType], failed: [] });
+				expect(store.findByType(type)?.enabled).toBe(true);
+				expect(store.semaphore.updating).not.toContain(type);
+			});
+
+			it.each([undefined, ExtensionKind.module])('re-reads on its own when an older list read is pending (kind: %s)', async (kind) => {
+				const older = hold(backendClient.GET);
+				const reading = store.fetch(kind ? { kind } : undefined);
+
+				const { updating, read } = await bulkMeetingEvent();
+
+				expect(backendClient.GET).toHaveBeenCalledTimes(2);
+
+				read.answer([{ ...mockPluginRes, enabled: false }]);
+				await updating;
+
+				older.answer([{ ...mockPluginRes, enabled: true }]);
+				await reading;
+
+				expect(store.findByType(type)?.enabled).toBe(false);
+			});
 		});
 	});
 
