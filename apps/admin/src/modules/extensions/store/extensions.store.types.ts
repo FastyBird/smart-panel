@@ -54,6 +54,11 @@ export interface IExtensionsSetActionPayload {
 	data: IExtension;
 }
 
+export interface IExtensionsApplyEnabledActionPayload {
+	type: IExtension['type'];
+	enabled: boolean;
+}
+
 export interface IExtensionsUpdateActionOptions {
 	signal?: AbortSignal;
 }
@@ -85,10 +90,13 @@ export interface IExtensionsStoreActions {
 	findByKind: (kind: ExtensionKind) => IExtension[];
 	findByType: (type: IExtension['type']) => IExtension | null;
 	set: (payload: IExtensionsSetActionPayload) => IExtension;
+	applyEnabled: (payload: IExtensionsApplyEnabledActionPayload) => IExtension | null;
 	get: (payload: IExtensionsGetActionPayload) => Promise<IExtension>;
 	fetch: (payload?: IExtensionsFetchActionPayload) => Promise<IExtension[]>;
 	update: (payload: IExtensionsUpdateActionPayload, options?: IExtensionsUpdateActionOptions) => Promise<IExtension>;
 	bulkSetEnabled: (payload: IExtensionsBulkSetEnabledActionPayload) => Promise<IExtensionsBulkResult>;
+	isLoaded: () => boolean;
+	refresh: () => Promise<unknown>;
 }
 
 export type ExtensionsStoreSetup = IExtensionsStoreState & IExtensionsStoreActions;

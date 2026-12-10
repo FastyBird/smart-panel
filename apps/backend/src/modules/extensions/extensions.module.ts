@@ -25,6 +25,7 @@ import {
 	EXTENSIONS_MODULE_NAME,
 } from './extensions.constants';
 import { EXTENSIONS_SWAGGER_EXTRA_MODELS } from './extensions.openapi';
+import { ExtensionStateListener } from './listeners/extension-state.listener';
 import { ExtensionsConfigModel } from './models/config.model';
 import { ExtensionsStatsProvider } from './providers/extensions-stats.provider';
 import { ActionAuditService } from './services/action-audit.service';
@@ -50,6 +51,7 @@ import { ModuleResetService } from './services/module-reset.service';
 		ExtensionActionRegistryService,
 		ActionAuditService,
 		ExtensionsStatsProvider,
+		ExtensionStateListener,
 		// CLI commands
 		ListServicesCommand,
 		StartServiceCommand,

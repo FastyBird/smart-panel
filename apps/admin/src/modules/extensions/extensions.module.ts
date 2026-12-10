@@ -5,7 +5,16 @@ import { defaultsDeep } from 'lodash';
 
 import { RouteNames as AppRouteNames } from '../../app.constants';
 import type { IModuleOptions } from '../../app.types';
-import { injectLogger, injectModulesManager, injectStoresManager, type IModule, type ModuleInjectionKey } from '../../common';
+import {
+	type IModule,
+	type ModuleInjectionKey,
+	injectDataRefreshRegistry,
+	injectLogger,
+	injectModulesManager,
+	injectSockets,
+	injectStoresManager,
+	refreshLoadedStores,
+} from '../../common';
 
 import { EXTENSIONS_MODULE_NAME } from './extensions.constants';
 import { locales } from './locales';
@@ -14,14 +23,17 @@ import { registerDiscoveredExtensionsStore } from './store/discovered-extensions
 import { registerExtensionsStore } from './store/extensions.store';
 import { discoveredExtensionsStoreKey, extensionsStoreKey, servicesStoreKey } from './store/keys';
 import { registerServicesStore } from './store/services.store';
+import { handleExtensionChangeEvent } from './utils/extension-change-event';
 
 const extensionsAdminModuleKey: ModuleInjectionKey<IModule> = Symbol('FB-Module-Extensions');
 
 export default {
 	install: (app: App, options: IModuleOptions): void => {
 		const storesManager = injectStoresManager(app);
+		const sockets = injectSockets(app);
 		const logger = injectLogger(app);
 		const modulesManager = injectModulesManager(app);
+		const dataRefreshRegistry = injectDataRefreshRegistry(app);
 
 		for (const [locale, translations] of Object.entries(locales)) {
 			const currentMessages = options.i18n.global.getLocaleMessage(locale);
@@ -60,6 +72,13 @@ export default {
 				options.router.addRoute(AppRouteNames.ROOT, route);
 			});
 		}
+
+		// Events emitted while the browser was suspended are gone for good - re-read what we hold.
+		dataRefreshRegistry.register(extensionsAdminModuleKey, (): Promise<void> => refreshLoadedStores([extensionsStore]));
+
+		sockets.on('event', (data: { event: string; payload: Record<string, unknown>; metadata: object }): void =>
+			handleExtensionChangeEvent(data, { extensionsStore, logger })
+		);
 
 		logger.info('Extensions module has been installed');
 	},
