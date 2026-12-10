@@ -347,4 +347,117 @@ describe('ViewSpaces', () => {
 
 		expect(mocks.flashError).toHaveBeenCalledTimes(1);
 	});
+
+	it('opens no counts failure message for an older load that fails after a newer one succeeded', async () => {
+		let rejectFirst: (error: Error) => void = () => undefined;
+
+		mocks.fetchCounts.mockImplementationOnce(
+			() =>
+				new Promise<void>((_, reject) => {
+					rejectFirst = reject;
+				})
+		);
+
+		mountView();
+		await flushPromises();
+
+		// The list comes back while the first load is still pending, and the new load succeeds
+		mocks.route.name = 'spaces-edit';
+		mocks.route.path = '/spaces/s1/edit';
+		await nextTick();
+
+		mocks.route.name = 'spaces';
+		mocks.route.path = '/spaces';
+		await flushPromises();
+
+		expect(mocks.fetchCounts).toHaveBeenCalledTimes(2);
+
+		rejectFirst(new Error('offline'));
+		await flushPromises();
+
+		expect(mocks.flashError).not.toHaveBeenCalled();
+	});
+
+	it('keeps a newer counts failure message open when an older load succeeds after it', async () => {
+		let resolveFirst: () => void = () => undefined;
+
+		mocks.fetchCounts
+			.mockImplementationOnce(
+				() =>
+					new Promise<void>((resolve) => {
+						resolveFirst = resolve;
+					})
+			)
+			.mockRejectedValueOnce(new Error('offline'));
+
+		mountView();
+		await flushPromises();
+
+		mocks.route.name = 'spaces-edit';
+		mocks.route.path = '/spaces/s1/edit';
+		await nextTick();
+
+		mocks.route.name = 'spaces';
+		mocks.route.path = '/spaces';
+		await flushPromises();
+
+		expect(mocks.flashError).toHaveBeenCalledTimes(1);
+
+		resolveFirst();
+		await flushPromises();
+
+		expect(mocks.flashClose).not.toHaveBeenCalled();
+	});
+
+	it('closes the counts failure message when the list is left for the wizard', async () => {
+		mocks.fetchCounts.mockRejectedValueOnce(new Error('offline'));
+
+		mountView();
+		await flushPromises();
+
+		expect(mocks.flashError).toHaveBeenCalledTimes(1);
+
+		mocks.route.name = 'spaces-wizard';
+		mocks.route.path = '/spaces/wizard/spaces-home-control-plugin';
+		await flushPromises();
+
+		expect(mocks.flashClose).toHaveBeenCalledTimes(1);
+	});
+
+	it('closes the counts failure message on a phone form and opens none for a load that fails there', async () => {
+		mocks.fetchCounts.mockRejectedValueOnce(new Error('offline'));
+
+		mountView();
+		await flushPromises();
+
+		let rejectLate: (error: Error) => void = () => undefined;
+
+		mocks.fetchCounts.mockImplementationOnce(
+			() =>
+				new Promise<void>((_, reject) => {
+					rejectLate = reject;
+				})
+		);
+
+		// Try again from the message, then open a form as its own page before the load answers
+		(mocks.flashError.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick();
+
+		mocks.route.name = 'spaces-edit';
+		mocks.route.path = '/spaces/s1/edit';
+		await flushPromises();
+
+		expect(mocks.flashClose).toHaveBeenCalledTimes(1);
+
+		rejectLate(new Error('offline'));
+		await flushPromises();
+
+		expect(mocks.flashError).toHaveBeenCalledTimes(1);
+
+		// The list comes back and tries again
+		mocks.route.name = 'spaces';
+		mocks.route.path = '/spaces';
+		await flushPromises();
+
+		expect(mocks.fetchCounts).toHaveBeenCalledTimes(3);
+	});
 });

@@ -400,10 +400,16 @@ const onStartWizard = (type: string): void => {
  * The Devices and Displays columns stay a dash while their devices or displays are not loaded; the list itself still
  * works. A failed load says so, with a button to try again in place, and is also tried again each time the list comes
  * back (a form or the wizard closed, the view entered again). Stores already loaded are not fetched again. Only one
- * failure message is shown: a later failure replaces it, a load that succeeds closes it, and so does leaving the view.
+ * failure message is shown: a later failure replaces it, a load that succeeds closes it, and so does leaving the list
+ * (for the wizard, a phone form or another view). Only the latest load decides the message, and a load that answers
+ * while the list is not shown opens none; the list tries again when it comes back.
  */
 let countsError: IFlashMessageHandle | null = null;
+let countsLoad = 0;
 let unmounted = false;
+
+// The list stays shown next to a docked form, not behind the wizard or a phone form
+const isListShown = computed<boolean>((): boolean => (isSpacesListRoute.value || inDrawer.value) && !isWizardRoute.value);
 
 const closeCountsError = (): void => {
 	countsError?.close();
@@ -412,16 +418,26 @@ const closeCountsError = (): void => {
 };
 
 const loadCounts = (): void => {
+	const load = ++countsLoad;
+
 	fetchCounts()
 		.then((): void => {
+			if (load !== countsLoad) {
+				return;
+			}
+
 			closeCountsError();
 		})
 		.catch((error: unknown): void => {
 			logger.warn('[SPACES] Failed to load devices or displays for the spaces list counts', error);
 
+			if (load !== countsLoad) {
+				return;
+			}
+
 			closeCountsError();
 
-			if (unmounted) {
+			if (unmounted || !isListShown.value) {
 				return;
 			}
 
@@ -440,6 +456,12 @@ onBeforeUnmount((): void => {
 watch(isSpacesListRoute, (value: boolean): void => {
 	if (value) {
 		loadCounts();
+	}
+});
+
+watch(isListShown, (value: boolean): void => {
+	if (!value) {
+		closeCountsError();
 	}
 });
 
