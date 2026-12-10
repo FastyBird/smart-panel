@@ -353,6 +353,8 @@ export const useBuddyChat = (): IUseBuddyChat => {
 				return;
 			}
 
+			let reply: IMessage | undefined;
+
 			for (;;) {
 				const remaining = deadline - Date.now();
 
@@ -372,7 +374,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 					return;
 				}
 
-				let result: { data?: { data?: { id: string } }; error?: unknown; response: Response } | undefined;
+				let result: { data?: { data?: unknown }; error?: unknown; response: Response } | undefined;
 
 				try {
 					result = await backend.client.POST(`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations/{id}/messages`, {
@@ -388,6 +390,8 @@ export const useBuddyChat = (): IUseBuddyChat => {
 					}
 				}
 
+				reply = result?.data?.data as IMessage | undefined;
+
 				const outcome = result ? getSendOutcome(result.response.status, result.error) : 'running';
 
 				if (outcome === 'stored' || outcome === 'failed') {
@@ -398,7 +402,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 					return;
 				}
 
-				if (outcome === 'stored' && send.reused && shownIds.has(result?.data?.data?.id ?? '')) {
+				if (outcome === 'stored' && send.reused && shownIds.has(reply?.id ?? '')) {
 					// The earlier send had gone through and its reply was already on screen. Whether the user meant to repeat it
 					// is not known, so nothing runs again until the text is sent once more
 					dropPending();
@@ -441,12 +445,20 @@ export const useBuddyChat = (): IUseBuddyChat => {
 			}
 
 			// Re-fetch messages to get the real IDs and assistant response.
-			// If fetchMessages fails silently, clean up the pending placeholder.
 			pendingMessages.delete(conversationId);
 
 			if (activeConversationId.value === conversationId) {
 				await fetchMessages(conversationId);
-				messages.value = messages.value.filter((m) => m.id !== pendingId);
+
+				// The messages could not be read: the reply that came with the answer stands in, after the message it answers, so
+				// the message does not look lost and is not sent again
+				if (messages.value.some((m) => m.id === pendingId)) {
+					if (reply) {
+						messages.value.push(reply);
+					} else {
+						dropPending();
+					}
+				}
 			}
 
 			// Update conversation's updated_at locally so the sidebar reflects latest activity

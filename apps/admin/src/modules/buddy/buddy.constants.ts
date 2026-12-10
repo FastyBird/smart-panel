@@ -33,6 +33,9 @@ export const BUDDY_REPLY_POLL_INTERVAL_MS = 5_000;
 /** Longest a send is awaited: (5 tool rounds + 1) LLM calls of up to 120 s each, plus context and tools. */
 export const BUDDY_REPLY_SETTLE_DEADLINE_MS = 900_000;
 
+/** The code of the backend's own answer that a send has ended with an error; an error of a gateway in between has none. */
+export const BUDDY_MESSAGE_REQUEST_FAILED_CODE = 'message-request-failed';
+
 /** How long the key of a send that did not settle is reused when the same text is sent again. */
 export const BUDDY_UNSETTLED_SEND_REUSE_MS = 3_600_000;
 

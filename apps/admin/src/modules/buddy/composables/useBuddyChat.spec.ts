@@ -269,7 +269,12 @@ describe('useBuddyChat', () => {
 		const ok = { data: undefined, error: undefined, response: { status: 201 } };
 		const busy = { data: undefined, error: {}, response: { status: 409 } };
 		const gateway = (status: number): unknown => ({ data: undefined, error: '<html>Bad Gateway</html>', response: { status } });
-		const backendError = (status: number): unknown => ({ data: undefined, error: { statusCode: status, message: 'x' }, response: { status } });
+		const jsonGateway = (status: number): unknown => ({ data: undefined, error: { statusCode: status, message: 'x' }, response: { status } });
+		const backendError = (status: number): unknown => ({
+			data: undefined,
+			error: { statusCode: status, code: 'message-request-failed', message: 'x' },
+			response: { status },
+		});
 		const list = (...ids: string[]): unknown => ({
 			data: { data: ids.map((id) => message(id, 'c-1')) },
 			error: undefined,
@@ -561,10 +566,48 @@ describe('useBuddyChat', () => {
 			expect(keyOf(1)).toBe(keyOf(0));
 		});
 
+		it('treats a JSON error of a gateway as unsettled too', async () => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValueOnce(jsonGateway(504)).mockResolvedValueOnce(ok);
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			const sending = chat.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(BUDDY_REPLY_POLL_INTERVAL_MS);
+			await sending;
+
+			expect(mocks.POST).toHaveBeenCalledTimes(2);
+			expect(keyOf(1)).toBe(keyOf(0));
+		});
+
+		it.each([
+			['answers with an error', () => mocks.GET.mockResolvedValueOnce({ data: undefined, error: {}, response: { status: 500 } })],
+			['fails on the network', () => mocks.GET.mockRejectedValueOnce(new TypeError('network down'))],
+		])('shows the message and its reply when the reload after the answer %s', async (_name, failReload) => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValueOnce({ ...ok, data: { data: { ...message('m-3', 'c-1'), role: 'assistant' } } });
+			failReload();
+
+			await chat.sendMessage('Hello');
+
+			expect(chat.messages.value).toHaveLength(3);
+			expect(chat.messages.value[1]).toMatchObject({ role: 'user', content: 'Hello' });
+			expect(chat.messages.value[2]).toMatchObject({ id: 'm-3', role: 'assistant' });
+			expect(chat.isSending.value).toBe(false);
+
+			// The next read replaces both with what is stored
+			mocks.GET.mockResolvedValueOnce(list('m-1', 'm-2', 'm-3'));
+			await chat.refreshMessages('c-1');
+
+			expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', 'm-3']);
+		});
+
 		it('keeps the key when an answer does not come from the send, such as 401', async () => {
 			const chat = await open();
 
-			mocks.POST.mockResolvedValueOnce(backendError(401)).mockResolvedValueOnce(ok);
+			mocks.POST.mockResolvedValueOnce(jsonGateway(401)).mockResolvedValueOnce(ok);
 			mocks.GET.mockResolvedValue(list('m-1'));
 
 			await chat.sendMessage('Hello');

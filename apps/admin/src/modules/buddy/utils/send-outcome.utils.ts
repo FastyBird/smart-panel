@@ -1,3 +1,5 @@
+import { BUDDY_MESSAGE_REQUEST_FAILED_CODE } from '../buddy.constants';
+
 /**
  * What the answer to a posted message says about its send:
  * - `stored`: the message and its reply are stored
@@ -7,20 +9,21 @@
  */
 export type SendOutcome = 'stored' | 'failed' | 'refused' | 'running';
 
-// The backend answers an error as JSON: its envelope, or the bare exception. A gateway answers with a page or its own body
-const isBackendError = (body: unknown): boolean => {
-	if (typeof body !== 'object' || body === null) {
-		return false;
-	}
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
-	const { status, error, statusCode } = body as { status?: unknown; error?: unknown; statusCode?: unknown };
+// The backend's own answer that the send has ended
+const isEndedSend = (body: unknown): boolean => isObject(body) && body.code === BUDDY_MESSAGE_REQUEST_FAILED_CODE;
 
-	return typeof statusCode === 'number' || (status === 'error' && typeof error === 'object' && error !== null);
-};
+// The error envelope of the backend. A gateway answers with a page or JSON of its own
+const isBackendError = (body: unknown): boolean => isObject(body) && body.status === 'error' && isObject(body.error);
 
 export const getSendOutcome = (status: number, error: unknown): SendOutcome => {
 	if (status < 400) {
 		return 'stored';
+	}
+
+	if (isEndedSend(error)) {
+		return 'failed';
 	}
 
 	if (status === 409 || status === 408 || (status >= 500 && !isBackendError(error))) {
