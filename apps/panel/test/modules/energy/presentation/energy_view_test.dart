@@ -540,6 +540,24 @@ void main() {
       expect(find.text('1.42 kWh'), findsOneWidget);
     });
 
+    testWidgets('the list opened during a reload names its own range', (
+      tester,
+    ) async {
+      // Week is on its way; the rankings on screen are still today's.
+      await mount(
+        tester,
+        view(data: _used(), selectedRange: EnergyRange.week, reloading: true),
+      );
+      final todayBefore = find.text('Today').evaluate().length;
+
+      await tester.tap(find.text('Top consumers'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Oven'), findsOneWidget);
+      expect(find.text('Today'), findsNWidgets(todayBefore + 1));
+      expect(find.text('Week'), findsOneWidget);
+    });
+
     for (final entry in _sizes.entries) {
       for (final dark in [false, true]) {
         testWidgets(

@@ -354,6 +354,7 @@ class EnergyView extends StatelessWidget {
                   onTap: () => showEnergyTopConsumers(
                     context,
                     data!.breakdown!,
+                    range: data!.range,
                     landscape: landscape,
                   ),
                 ),
@@ -441,6 +442,7 @@ class _EnergyBody extends StatelessWidget {
             onTap: () => showEnergyTopConsumers(
               context,
               data.breakdown!,
+              range: data.range,
               landscape: landscape,
             ),
             sizeClass: sizeClass,
@@ -816,14 +818,18 @@ class EnergyTopConsumersRow extends StatelessWidget {
 }
 
 /// The top consumers: a sheet in portrait, a drawer in landscape.
+/// The list names the [range] it belongs to: while another range loads, the
+/// row still opens the old list, and an open list stays as it was.
 void showEnergyTopConsumers(
   BuildContext context,
   EnergyBreakdown breakdown, {
+  required EnergyRange range,
   required bool landscape,
 }) {
   if (breakdown.isEmpty) return;
 
   final localizations = AppLocalizations.of(context)!;
+  final rangeLabel = energyRangeLabel(localizations, range);
   final devices = breakdown.devices;
   final maxConsumption = devices
       .map((d) => d.consumption)
@@ -838,6 +844,7 @@ void showEnergyTopConsumers(
     DeckItemDrawer.showItemDrawer(
       context,
       title: localizations.energy_top_consumers,
+      subtitle: rangeLabel,
       icon: MdiIcons.podium,
       itemCount: devices.length,
       itemBuilder: item,
@@ -846,6 +853,7 @@ void showEnergyTopConsumers(
     DeckItemSheet.showItemSheet(
       context,
       title: localizations.energy_top_consumers,
+      subtitle: rangeLabel,
       icon: MdiIcons.podium,
       itemCount: devices.length,
       itemBuilder: item,
