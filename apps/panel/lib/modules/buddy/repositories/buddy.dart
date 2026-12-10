@@ -346,8 +346,11 @@ class BuddyRepository extends ChangeNotifier {
 					final assistantMessage = BuddyMessageModel.fromJson(data);
 
 					// Add the assistant message to the local list immediately
-					// so it's visible even if the subsequent refresh fails.
-					_messages.add(assistantMessage);
+					// so it's visible even if the subsequent refresh fails. A
+					// refresh during the send may have loaded it already.
+					if (!_messages.any((m) => m.id == assistantMessage.id)) {
+						_messages.add(assistantMessage);
+					}
 
 					// Remove the optimistic user message — the server data
 					// from reconciliation will contain the real version with
@@ -480,16 +483,20 @@ class BuddyRepository extends ChangeNotifier {
 			return false;
 		}
 
+		final body = e.response?.data;
+
+		// The backend's own answer that the send has ended.
+		if (body is Map && body['code'] == BuddyModuleConstants.messageRequestFailedCode) {
+			return true;
+		}
+
 		if (status < 500) {
 			return status >= 400 && !const {401, 403, 408, 409, 429}.contains(status);
 		}
 
-		// The backend answers an error as JSON: its envelope, or the bare
-		// exception. A gateway answers with a page or its own body.
-		final body = e.response?.data;
-
-		return body is Map &&
-			(body['statusCode'] is num || (body['status'] == 'error' && body['error'] is Map));
+		// The error envelope of the backend. A gateway answers with a page or
+		// JSON of its own.
+		return body is Map && body['status'] == 'error' && body['error'] is Map;
 	}
 
 	/// The id of the reply in the answer to a posted message.

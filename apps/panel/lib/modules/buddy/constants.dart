@@ -15,6 +15,9 @@ class BuddyModuleConstants {
 	static const Duration replyPollInterval = Duration(seconds: 5);
 	static const Duration replySettleDeadline = Duration(minutes: 15);
 
+	// The code of the backend's own answer that a send has ended with an error
+	static const String messageRequestFailedCode = 'message-request-failed';
+
 	// How long the key of a send that did not settle is reused when the same
 	// text is sent again
 	static const Duration unsettledSendReuse = Duration(hours: 1);

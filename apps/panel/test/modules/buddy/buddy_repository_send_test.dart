@@ -34,6 +34,9 @@ class _FakeAdapter implements HttpClientAdapter {
 
   List<Map<String, dynamic>> storedMessages = [];
 
+  /// Whether GET requests fail on the network.
+  bool failGets = false;
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -41,6 +44,10 @@ class _FakeAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     if (options.method == 'GET') {
+      if (failGets) {
+        throw const SocketException('connection lost');
+      }
+
       return _json(200, {'data': storedMessages});
     }
 
@@ -334,8 +341,8 @@ void main() {
       (404, {'message': 'x'}),
       (422, {'message': 'x'}),
       (500, {'status': 'error', 'error': <String, dynamic>{}}),
-      (503, {'statusCode': 503, 'message': 'x'}),
-      (504, {'statusCode': 504, 'message': 'x'}),
+      (503, {'statusCode': 503, 'code': 'message-request-failed', 'message': 'x'}),
+      (504, {'statusCode': 504, 'code': 'message-request-failed', 'message': 'x'}),
     ]) {
       test('uses a new key after the backend failed with $status', () async {
         final adapter = _FakeAdapter([status, 201])
@@ -348,6 +355,52 @@ void main() {
         expect(keyOf(adapter, 1), isNot(keyOf(adapter, 0)));
       });
     }
+
+    for (final status in [502, 504]) {
+      test('reuses the key after a JSON $status of a gateway', () async {
+        final adapter = _FakeAdapter([status, 201])
+          ..errorBodies = {
+            status: {'statusCode': status, 'message': 'x'},
+          };
+        final repository = BuddyRepository(dio: _dio(adapter));
+
+        await repository.sendMessage('c1', 'hi');
+        await repository.sendMessage('c1', 'hi');
+
+        expect(keyOf(adapter, 1), keyOf(adapter, 0));
+      });
+    }
+
+    test('shows a reply once that a refresh loaded while it was asked for', () async {
+      final adapter = _FakeAdapter([_dropped, 201])
+        ..postDuration = const Duration(milliseconds: 50);
+      final repository = BuddyRepository(dio: _dio(adapter));
+
+      await repository.sendMessage('c1', 'hi');
+
+      adapter.storedMessages = [
+        {
+          'id': 'assistant-1',
+          'conversation_id': 'c1',
+          'role': 'assistant',
+          'content': 'hello',
+          'created_at': '2026-12-06T10:00:00.000Z',
+        },
+      ];
+
+      final sending = repository.sendMessage('c1', 'hi');
+
+      await repository.fetchConversationMessages('c1');
+
+      // Nothing replaces the list after the reply arrives
+      adapter.failGets = true;
+
+      final result = await sending;
+
+      expect(result?.id, 'assistant-1');
+      expect(repository.errorType, isNull);
+      expect(repository.messages.map((m) => m.id), ['assistant-1']);
+    });
 
     test('reuses the key after replySettleDeadline', () {
       fakeAsync((async) {
