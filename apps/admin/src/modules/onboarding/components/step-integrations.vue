@@ -239,7 +239,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, onBeforeUnmount, reactive, ref } from 'vue';
+import { computed, onBeforeMount, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElButton, ElIcon, ElScrollbar, ElSwitch, vLoading } from 'element-plus';
@@ -663,17 +663,29 @@ const onToggle = async (type: string, enabled: boolean, signal: AbortSignal = st
 
 			// The backend may still apply the change: read the plugin once. This is not tied to the step's signal: the shared
 			// store has to end up right even after the step is gone.
-			// The wait starts before the read, so it also notices a newer toggle that starts and ends during it.
-			const settling = waitForExtensionEnabled(extensionsStore, type, enabled);
+			let replaced = false;
+
+			const stopWatching = watch(
+				() => extensionsStore.semaphore.updating.includes(type),
+				(updating) => {
+					if (updating) replaced = true;
+				},
+				{ flush: 'sync' }
+			);
 
 			const applied = await readExtensionEnabled(extensionsStore, type, enabled);
+
+			stopWatching();
+
+			// A newer toggle started during the read: what follows is up to that one
+			if (replaced) return;
 
 			if (!applied) {
 				// The row is released now and shows what the backend last reported. A late commit reaches the store through the
 				// extension event, and the follow-up then runs as after a success. A newer toggle of the plugin ends the wait. A
 				// confirmed disable still removes the plugin's devices after the step is gone; `afterToggle` keeps the enable
 				// follow-up (configuration check, discovery) behind the mounted guard.
-				void settling.then(async (lateApplied) => {
+				void waitForExtensionEnabled(extensionsStore, type, enabled).then(async (lateApplied) => {
 					if (!lateApplied || !isToggleCurrent(type, enabled)) return;
 
 					if (enabled) delete suggestions[type];
@@ -687,9 +699,6 @@ const onToggle = async (type: string, enabled: boolean, signal: AbortSignal = st
 
 				return;
 			}
-
-			// The state is there, so the wait is over: false means that a newer toggle replaced this one
-			if (!(await settling)) return;
 		}
 
 		await afterToggle(type, enabled);

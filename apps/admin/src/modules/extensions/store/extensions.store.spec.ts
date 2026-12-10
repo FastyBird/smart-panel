@@ -815,6 +815,42 @@ describe('Extensions Store', () => {
 				expect(store.findByType(type)?.enabled).toBe(false);
 			});
 
+			it.each([true, false])('re-reads when a read that answered meanwhile shows another state (re-read shows enabled: %s)', async (enabled) => {
+				const patch = hold(backendClient.PATCH);
+				const meanwhile = hold(backendClient.GET);
+				const read = hold(backendClient.GET);
+				const updating = store.update({ type, data: { enabled: false } });
+				const reading = store.get({ type });
+
+				meanwhile.answer({ ...mockPluginRes, enabled: true });
+				await reading;
+				patch.answer({ ...mockPluginRes, enabled: false });
+				await flushPromises();
+
+				expect(store.findByType(type)?.enabled).toBe(true);
+				expect(backendClient.GET).toHaveBeenCalledTimes(2);
+
+				read.answer({ ...mockPluginRes, enabled });
+
+				expect((await updating).enabled).toBe(enabled);
+				expect(store.findByType(type)?.enabled).toBe(enabled);
+			});
+
+			it('does not re-read when a read that answered meanwhile shows the same state', async () => {
+				const patch = hold(backendClient.PATCH);
+				const meanwhile = hold(backendClient.GET);
+				const updating = store.update({ type, data: { enabled: false } });
+				const reading = store.get({ type });
+
+				meanwhile.answer({ ...mockPluginRes, enabled: false });
+				await reading;
+				patch.answer({ ...mockPluginRes, enabled: false });
+				await updating;
+
+				expect(store.findByType(type)?.enabled).toBe(false);
+				expect(backendClient.GET).toHaveBeenCalledTimes(1);
+			});
+
 			it('is not undone by an older read when the re-read confirms the event', async () => {
 				const patch = hold(backendClient.PATCH);
 				const older = hold(backendClient.GET);
@@ -858,6 +894,30 @@ describe('Extensions Store', () => {
 				expect(store.findByType(type)?.enabled).toBe(enabled);
 				expect(store.findByType(otherType)?.enabled).toBe(false);
 				expect(store.semaphore.updating).not.toContain(type);
+			});
+
+			it('re-reads when a read that answered meanwhile shows another state', async () => {
+				const post = hold(backendClient.POST);
+				const meanwhile = hold(backendClient.GET);
+				const read = hold(backendClient.GET);
+				const updating = store.bulkSetEnabled({ types: [type, otherType], enabled: false });
+				const reading = store.get({ type });
+
+				meanwhile.answer({ ...mockPluginRes, enabled: true });
+				await reading;
+				post.answer({ succeeded: [type, otherType], failed: [] });
+				await flushPromises();
+
+				expect(backendClient.GET).toHaveBeenCalledTimes(2);
+
+				read.answer([
+					{ ...mockPluginRes, enabled: true },
+					{ ...mockExtensionRes, enabled: false },
+				]);
+				await updating;
+
+				expect(store.findByType(type)?.enabled).toBe(true);
+				expect(store.findByType(otherType)?.enabled).toBe(false);
 			});
 
 			it('does not re-read after events with the same state', async () => {

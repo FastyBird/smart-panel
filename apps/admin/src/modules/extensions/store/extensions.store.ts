@@ -66,30 +66,29 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 			enabledChanges[type] = { sequence: ++enabledSequence, enabled };
 		};
 
-		// The enabled state of a type after an answer to a request started at `startedAt`. A state that arrived after the start
-		// may be newer than the answer, so it is kept.
+		// The enabled state of a type after an answer to a request started at `startedAt`. A state that arrived after the start, or
+		// was read by a request that started later, may be newer than the answer, so the stored one is kept.
 		const resolveEnabled = (type: IExtension['type'], answered: boolean, startedAt: number): boolean => {
 			const change = enabledChanges[type];
 
-			return typeof change !== 'undefined' && change.sequence > startedAt ? change.enabled : answered;
+			if (Math.max(change?.sequence ?? 0, answeredReads[type] ?? 0) <= startedAt) {
+				return answered;
+			}
+
+			return data.value[type]?.enabled ?? change?.enabled ?? answered;
 		};
 
 		// Stores the answer to a request started at `startedAt`
 		const applyAnswer = (answer: IExtension, startedAt: number): IExtension =>
 			(data.value[answer.type] = { ...answer, enabled: resolveEnabled(answer.type, answer.enabled, startedAt) });
 
-		// Stores the answer to a read started at `startedAt`. A read that started later and has answered already knows the enabled
-		// state better, so the stored one is kept.
+		// Stores the answer to a read started at `startedAt`
 		const applyRead = (answer: IExtension, startedAt: number): IExtension => {
-			const stored = data.value[answer.type];
+			const extension = applyAnswer(answer, startedAt);
 
-			if (typeof stored !== 'undefined' && (answeredReads[answer.type] ?? 0) > startedAt) {
-				return (data.value[answer.type] = { ...answer, enabled: stored.enabled });
-			}
+			answeredReads[answer.type] = Math.max(answeredReads[answer.type] ?? 0, startedAt);
 
-			answeredReads[answer.type] = startedAt;
-
-			return applyAnswer(answer, startedAt);
+			return extension;
 		};
 
 		const requestItem = async (type: IExtension['type']): Promise<IExtension> => {
@@ -151,15 +150,15 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 		};
 
 		/**
-		 * Settles an update that answered one state while an event announced the other: either may be the later one, so the
-		 * event's state stays until `read` tells. `read` has to be a request of its own, because `get` and `fetch` can join
+		 * Settles an update that answered one state while an event or a read showed the other: either may be the later one, so
+		 * the stored state stays until `read` tells. `read` has to be a request of its own, because `get` and `fetch` can join
 		 * one that started before the answer. Best effort: the update itself succeeded, so a failed read changes nothing.
 		 */
 		const settleConflict = async (read: () => Promise<unknown>): Promise<void> => {
 			try {
 				await read();
 			} catch {
-				// The event's state stays
+				// The stored state stays
 			}
 		};
 

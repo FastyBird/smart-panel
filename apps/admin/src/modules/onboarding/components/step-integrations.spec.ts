@@ -1043,6 +1043,33 @@ describe('StepIntegrations.vue', () => {
 					}
 				);
 
+				it('starts nothing for a toggle whose event came first and that a newer one replaced during the read', async () => {
+					const read = deferred();
+					mockExtensionsStore.get.mockImplementation(() => read.promise);
+
+					// The event of the enable arrives while its request still runs
+					const { first, configReads } = await runToDeadline(() => {
+						mockExtensionsStore.update.mockImplementation(
+							({ type }: { type: string }, options?: { signal?: AbortSignal }) =>
+								new Promise((_resolve, reject) => {
+									mockExtensionsStore.data[type]!.enabled = true;
+									options?.signal?.addEventListener('abort', () => reject(options.signal?.reason));
+								})
+						);
+					});
+					await flushPromises();
+					expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
+
+					mockExtensionsStore.semaphore.updating.push(DEVICES_UNIFI_PROTECT_PLUGIN_NAME);
+					mockExtensionsStore.semaphore.updating = [];
+
+					read.resolve(undefined);
+					await first;
+					await flushPromises();
+
+					expect(mockConfigPluginsStore.get.mock.calls.length).toBe(configReads);
+				});
+
 				it('drops the suggestion and starts discovery when the enable commits later', async () => {
 					const { wrapper, first, configReads } = await runToDeadline();
 					await first;
