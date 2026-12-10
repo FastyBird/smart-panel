@@ -3950,6 +3950,10 @@ class AppLocalizationsPl extends AppLocalizations {
   String get buddy_error_connection_error => 'Błąd połączenia. Sprawdź sieć.';
 
   @override
+  String get buddy_error_already_answered =>
+      'Buddy już odpowiedział na tę wiadomość. Ponowne wysłanie wykona ją jeszcze raz.';
+
+  @override
   String get buddy_error_generic => 'Coś poszło nie tak. Spróbuj ponownie.';
 
   @override

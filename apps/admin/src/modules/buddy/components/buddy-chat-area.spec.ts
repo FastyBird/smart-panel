@@ -56,7 +56,14 @@ const message = (index: number): IMessage => ({
 const messages = (count: number): IMessage[] => Array.from({ length: count }, (_, index) => message(index));
 
 // The parent keeps the draft (v-model:draft), as the conversation view does
-const mountArea = (props: { messages: IMessage[]; loaded: boolean; failed?: boolean; isSending?: boolean; draft?: string }) => {
+const mountArea = (props: {
+	messages: IMessage[];
+	loaded: boolean;
+	failed?: boolean;
+	isSending?: boolean;
+	isAwaitingReply?: boolean;
+	draft?: string;
+}) => {
 	const wrapper = mount(BuddyChatArea, {
 		props: {
 			isSending: false,
@@ -142,5 +149,25 @@ describe('BuddyChatArea', () => {
 		await wrapper.get('[data-test-id="buddy-chat-composer"]').trigger('submit');
 
 		expect(wrapper.emitted('send')).toBeUndefined();
+	});
+
+	it('shows the thinking text while sending', () => {
+		const wrapper = mountArea({ messages: messages(2), loaded: true, isSending: true });
+
+		expect(wrapper.get('[role="status"]').text()).toBe('buddyModule.texts.thinking');
+	});
+
+	it('shows the still-working text while the reply is awaited', () => {
+		const wrapper = mountArea({ messages: messages(2), loaded: true, isSending: true, isAwaitingReply: true });
+
+		expect(wrapper.get('[role="status"]').text()).toBe('buddyModule.texts.stillWorking');
+	});
+
+	it('keeps the composer disabled while the reply is awaited', async () => {
+		const wrapper = mountArea({ messages: messages(2), loaded: true, isSending: true, isAwaitingReply: true });
+
+		await wrapper.get('textarea').setValue('Again');
+
+		expect(wrapper.get('[data-test-id="buddy-chat-send"]').attributes('disabled')).toBeDefined();
 	});
 });

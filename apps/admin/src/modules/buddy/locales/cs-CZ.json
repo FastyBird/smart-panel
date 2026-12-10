@@ -27,12 +27,13 @@
 			"loadMessages": "Nepodařilo se načíst zprávy",
 			"providerUnavailable": "AI poskytovatel je dočasně nedostupný. Zkuste to prosím později.",
 			"sendMessage": "Nepodařilo se odeslat zprávu",
-			"replyTimedOut": "Asistent neodpověděl včas. Konverzace teď ukazuje, co se uložilo; před dalším odesláním ji zkontrolujte.",
+			"replyTimedOut": "Asistent neodpověděl včas. Konverzace teď ukazuje, co se uložilo. Opětovné odeslání stejné zprávy z této stránky do hodiny od prvního odeslání ji nezopakuje.",
 			"deleteConversation": "Nepodařilo se smazat konverzaci",
 			"audioPlayback": "Nepodařilo se přehrát zvuk",
 			"loadPersonality": "Nepodařilo se načíst osobnost",
 			"savePersonality": "Nepodařilo se uložit osobnost"
 		},
+		"alreadyAnswered": "Buddy už na tuto zprávu odpověděl. Když ji odešlete znovu, provede se ještě jednou.",
 		"confirmDeleteConversation": "Smazat konverzaci „{title}“? Smažou se i její zprávy."
 	},
 	"buttons": {
@@ -152,6 +153,7 @@
 		"emptyChat": "Vyberte nebo vytvořte konverzaci pro zahájení chatu",
 		"startConversation": "Zeptejte se mě na cokoli ohledně vaší domácnosti!",
 		"thinking": "Přemýšlím...",
+		"stillWorking": "Na vaší zprávě se stále pracuje...",
 		"newConversation": "Nová konverzace",
 		"confirmDelete": "Smazat tuto konverzaci?",
 		"providerNotConfigured": "AI poskytovatel není nakonfigurován",

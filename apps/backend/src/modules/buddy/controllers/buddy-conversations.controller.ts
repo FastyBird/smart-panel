@@ -9,11 +9,13 @@ import { setLocationHeader } from '../../api/utils/location-header.utils';
 import {
 	ApiBadRequestResponse,
 	ApiBinarySuccessResponse,
+	ApiConflictResponse,
 	ApiCreatedSuccessResponse,
 	ApiInternalServerErrorResponse,
 	ApiNotFoundResponse,
 	ApiServiceUnavailableResponse,
 	ApiSuccessResponse,
+	ApiUnprocessableEntityResponse,
 } from '../../swagger/decorators/api-documentation.decorator';
 import {
 	BUDDY_MODULE_API_TAG_NAME,
@@ -177,7 +179,7 @@ export class BuddyConversationsController {
 		tags: [BUDDY_MODULE_API_TAG_NAME],
 		summary: 'Send a message to the buddy',
 		description:
-			'Sends a user message to the buddy in a specific conversation. The buddy processes the message using the configured AI provider and returns a response. The user message and assistant response are both persisted.',
+			'Sends a user message to the buddy in a specific conversation. The buddy processes the message using the configured AI provider and returns a response. The user message and assistant response are both persisted. An optional idempotency key makes the send safe to repeat: the same key returns the stored reply instead of running the buddy again.',
 		operationId: 'send-buddy-module-conversation-message',
 	})
 	@ApiParam({ name: 'id', type: 'string', format: 'uuid', description: 'Conversation ID' })
@@ -185,6 +187,8 @@ export class BuddyConversationsController {
 	@ApiCreatedSuccessResponse(MessageResponseModel, 'The message was sent and the buddy responded successfully.')
 	@ApiBadRequestResponse('Invalid request data')
 	@ApiNotFoundResponse('Conversation not found')
+	@ApiConflictResponse('The message with this idempotency key is still being processed')
+	@ApiUnprocessableEntityResponse('The idempotency key was already used for a different message')
 	@ApiServiceUnavailableResponse('AI provider not configured')
 	@ApiInternalServerErrorResponse('Internal server error')
 	@Post(':id/messages')
@@ -194,7 +198,9 @@ export class BuddyConversationsController {
 	): Promise<MessageResponseModel> {
 		this.logger.debug(`Incoming message for conversation id=${id}`);
 
-		const assistantMessage = await this.conversationService.sendMessage(id, body.data.content);
+		const assistantMessage = await this.conversationService.sendMessage(id, body.data.content, {
+			idempotencyKey: body.data.idempotencyKey,
+		});
 
 		this.logger.debug(`Buddy responded in conversation id=${id}, message id=${assistantMessage.id}`);
 

@@ -7048,6 +7048,12 @@ abstract class AppLocalizations {
   /// **'Connection error. Please check your network.'**
   String get buddy_error_connection_error;
 
+  /// Notice when a repeated message had been answered before and did not run again
+  ///
+  /// In en, this message translates to:
+  /// **'Buddy already answered this message. Send it again to run it once more.'**
+  String get buddy_error_already_answered;
+
   /// Generic buddy error message
   ///
   /// In en, this message translates to:
