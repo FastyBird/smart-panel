@@ -3914,6 +3914,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Error de conexión. Compruebe su red.';
 
   @override
+  String get buddy_error_already_answered =>
+      'Buddy ya respondió a este mensaje. Si lo envía de nuevo, se ejecutará otra vez.';
+
+  @override
   String get buddy_error_generic => 'Algo salió mal. Inténtelo de nuevo.';
 
   @override

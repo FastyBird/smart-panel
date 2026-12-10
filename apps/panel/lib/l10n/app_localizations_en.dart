@@ -3884,6 +3884,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Connection error. Please check your network.';
 
   @override
+  String get buddy_error_already_answered =>
+      'Buddy already answered this message. Send it again to run it once more.';
+
+  @override
   String get buddy_error_generic => 'Something went wrong. Please try again.';
 
   @override

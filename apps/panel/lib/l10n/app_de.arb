@@ -1157,6 +1157,7 @@
   "buddy_error_provider_not_configured": "KI-Anbieter nicht konfiguriert",
   "buddy_error_request_timeout": "Zeitüberschreitung. Bitte versuchen Sie es erneut.",
   "buddy_error_connection_error": "Verbindungsfehler. Bitte prüfen Sie Ihr Netzwerk.",
+  "buddy_error_already_answered": "Buddy hat diese Nachricht bereits beantwortet. Wenn Sie sie erneut senden, wird sie noch einmal ausgeführt.",
   "buddy_error_generic": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
   "buddy_hint_recording": "Audio wird aufgenommen...",
   "buddy_recording_progress": "Aufnahme... {seconds}s / {maxSeconds}s",

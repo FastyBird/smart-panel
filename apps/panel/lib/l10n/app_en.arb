@@ -4485,6 +4485,10 @@
   "@buddy_error_connection_error": {
     "description": "Error when buddy has connection issues"
   },
+  "buddy_error_already_answered": "Buddy already answered this message. Send it again to run it once more.",
+  "@buddy_error_already_answered": {
+    "description": "Notice when a repeated message had been answered before and did not run again"
+  },
   "buddy_error_generic": "Something went wrong. Please try again.",
   "@buddy_error_generic": {
     "description": "Generic buddy error message"

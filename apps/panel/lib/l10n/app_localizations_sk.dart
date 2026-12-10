@@ -3921,6 +3921,10 @@ class AppLocalizationsSk extends AppLocalizations {
       'Chyba pripojenia. Skontrolujte prosím sieť.';
 
   @override
+  String get buddy_error_already_answered =>
+      'Buddy už na túto správu odpovedal. Ak ju odošlete znova, vykoná sa ešte raz.';
+
+  @override
   String get buddy_error_generic =>
       'Niečo sa pokazilo. Skúste to prosím znova.';
 

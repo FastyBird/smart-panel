@@ -21,6 +21,9 @@ enum BuddyErrorType {
 	providerNotConfigured,
 	requestTimeout,
 	connectionError,
+	/// Not a failure: the message had been answered before, so it did not run
+	/// again.
+	alreadyAnswered,
 	generic,
 }
 
@@ -299,7 +302,7 @@ class BuddyRepository extends ChangeNotifier {
 		// backend never runs the message twice.
 		final unsettledId = (conversationId, content.trim());
 		final unsettled = _takeUnsettledSend(unsettledId);
-		var sendKey = unsettled ?? _newSendKey();
+		final sendKey = unsettled ?? (key: _idempotencyKeyFactory(), at: _now());
 
 		final shownIds = _messages.map((m) => m.id).toSet();
 
@@ -323,13 +326,16 @@ class BuddyRepository extends ChangeNotifier {
 		notifyListeners();
 
 		try {
-			var response = await _postMessage(conversationId, content, sendKey.key, cancelToken);
+			final response = await _postMessage(conversationId, content, sendKey.key, cancelToken);
 
 			if (unsettled != null && shownIds.contains(_replyId(response))) {
 				// The earlier send had gone through and its reply was already
-				// on screen: this text was sent anew.
-				sendKey = _newSendKey();
-				response = await _postMessage(conversationId, content, sendKey.key, cancelToken);
+				// on screen. Whether the user meant to repeat it is not known,
+				// so nothing runs again until the text is sent once more.
+				_sendErrorType = BuddyErrorType.alreadyAnswered;
+				_messages.removeWhere((m) => m.id == userMessage.id);
+
+				return null;
 			}
 
 			if ((response.statusCode == 200 || response.statusCode == 201) &&
@@ -452,8 +458,6 @@ class BuddyRepository extends ChangeNotifier {
 			}
 		}
 	}
-
-	_SendKey _newSendKey() => (key: _idempotencyKeyFactory(), at: _now());
 
 	/// Removes and returns the key of an unsettled send, unless it expired.
 	_SendKey? _takeUnsettledSend((String, String) id) {

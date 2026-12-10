@@ -3918,6 +3918,10 @@ class AppLocalizationsCs extends AppLocalizations {
       'Chyba připojení. Zkontrolujte prosím síť.';
 
   @override
+  String get buddy_error_already_answered =>
+      'Buddy už na tuto zprávu odpověděl. Když ji odešlete znovu, provede se ještě jednou.';
+
+  @override
   String get buddy_error_generic => 'Něco se pokazilo. Zkuste to prosím znovu.';
 
   @override

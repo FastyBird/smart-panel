@@ -1157,6 +1157,7 @@
   "buddy_error_provider_not_configured": "AI poskytovateľ nie je nakonfigurovaný",
   "buddy_error_request_timeout": "Požiadavka vypršala. Skúste to prosím znova.",
   "buddy_error_connection_error": "Chyba pripojenia. Skontrolujte prosím sieť.",
+  "buddy_error_already_answered": "Buddy už na túto správu odpovedal. Ak ju odošlete znova, vykoná sa ešte raz.",
   "buddy_error_generic": "Niečo sa pokazilo. Skúste to prosím znova.",
   "buddy_hint_recording": "Nahrávanie zvuku...",
   "buddy_recording_progress": "Nahrávanie... {seconds}s / {maxSeconds}s",

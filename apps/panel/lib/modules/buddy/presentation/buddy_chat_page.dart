@@ -158,7 +158,16 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 			final localizations = AppLocalizations.of(context)!;
 			final errorMessage = _localizedBuddyError(localizations, _buddyService.errorType);
 
-			Toast.showError(context, message: errorMessage);
+			if (_buddyService.errorType == BuddyErrorType.alreadyAnswered) {
+				Toast.showInfo(
+					context,
+					message: errorMessage,
+					duration: const Duration(seconds: 6),
+				);
+			} else {
+				Toast.showError(context, message: errorMessage);
+			}
+
 			_buddyService.clearError();
 		}
 
@@ -514,6 +523,8 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 				return localizations.buddy_error_request_timeout;
 			case BuddyErrorType.connectionError:
 				return localizations.buddy_error_connection_error;
+			case BuddyErrorType.alreadyAnswered:
+				return localizations.buddy_error_already_answered;
 			case BuddyErrorType.generic:
 				return localizations.buddy_error_generic;
 		}
