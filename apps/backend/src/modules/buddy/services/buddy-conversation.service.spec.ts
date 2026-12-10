@@ -2,6 +2,7 @@
 import { DataSource as OrmDataSource, Repository } from 'typeorm';
 import { z } from 'zod';
 
+import { BadRequestException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { ConfigService } from '../../config/services/config.service';
@@ -13,7 +14,7 @@ import {
 	ShortIdMappingService,
 } from '../../tools/services/short-id-mapping.service';
 import { ToolProviderRegistryService } from '../../tools/services/tool-provider-registry.service';
-import { EventType, MessageRole } from '../buddy.constants';
+import { BUDDY_MESSAGE_REQUEST_FAILED_CODE, EventType, MessageRole } from '../buddy.constants';
 import {
 	BuddyConversationNotFoundException,
 	BuddyIdempotencyKeyReusedException,
@@ -1286,28 +1287,57 @@ describe('BuddyConversationService', () => {
 			expect(llmProvider.sendMessage).not.toHaveBeenCalled();
 		});
 
-		it('marks the key failed with the error status and rethrows the original error', async () => {
+		it('marks the key failed and answers with the status and message of the error, recognisable as the end of the send', async () => {
 			const failure = new BuddyProviderTimeoutException();
 
 			llmProvider.sendMessage.mockRejectedValue(failure);
 
 			const error = await service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY }).catch((e: unknown) => e);
 
-			expect(error).toBe(failure);
+			expect(error).toBeInstanceOf(BuddyMessageRequestFailedException);
+			expect((error as BuddyMessageRequestFailedException).getResponse()).toEqual({
+				statusCode: 504,
+				code: BUDDY_MESSAGE_REQUEST_FAILED_CODE,
+				message: failure.message,
+			});
 			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 504);
 			expect(messageRequests.complete).not.toHaveBeenCalled();
 		});
 
-		it('marks the key failed with 500 for an error that is not an HttpException', async () => {
-			const failure = new Error('boom');
+		it('marks the key failed with 500 for an error that is not an HttpException, and keeps its message to the log', async () => {
+			const logged = jest
+				.spyOn((service as unknown as { logger: { error: (message: string) => void } }).logger, 'error')
+				.mockImplementation();
+
+			llmProvider.sendMessage.mockRejectedValue(new Error('boom'));
+
+			const error = await service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY }).catch((e: unknown) => e);
+
+			expect(error).toBeInstanceOf(BuddyMessageRequestFailedException);
+			expect((error as BuddyMessageRequestFailedException).getStatus()).toBe(500);
+			expect(JSON.stringify((error as BuddyMessageRequestFailedException).getResponse())).not.toContain('boom');
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 500);
+		});
+
+		it('rethrows an error below 500 unchanged, as its status tells the end of the send', async () => {
+			const failure = new BadRequestException('not this way');
 
 			llmProvider.sendMessage.mockRejectedValue(failure);
 
 			await expect(service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY })).rejects.toBe(failure);
-			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 500);
+			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 400);
 		});
 
-		it('rethrows the original error when marking the key failed also fails', async () => {
+		it('rethrows the original error of a send without a key', async () => {
+			const failure = new BuddyProviderTimeoutException();
+
+			llmProvider.sendMessage.mockRejectedValue(failure);
+
+			await expect(service.sendMessage('conv-1', 'Hello')).rejects.toBe(failure);
+		});
+
+		it('still answers with the failure when marking the key failed also fails', async () => {
 			const failure = new Error('boom');
 
 			llmProvider.sendMessage.mockRejectedValue(failure);
@@ -1317,7 +1347,9 @@ describe('BuddyConversationService', () => {
 				.spyOn((service as unknown as { logger: { warn: (message: string) => void } }).logger, 'warn')
 				.mockImplementation();
 
-			await expect(service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY })).rejects.toBe(failure);
+			await expect(service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY })).rejects.toBeInstanceOf(
+				BuddyMessageRequestFailedException,
+			);
 
 			expect(warn).toHaveBeenCalledTimes(1);
 

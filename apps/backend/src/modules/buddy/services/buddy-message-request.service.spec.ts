@@ -194,7 +194,7 @@ describe('BuddyMessageRequestService', () => {
 
 		expect(exception.getStatus()).toBe(503);
 		expect(exception.message).toBe(
-			'The original request with this idempotency key failed. Some of its actions may already have run.',
+			'The request with this idempotency key failed. Some of its actions may already have run.',
 		);
 	});
 
@@ -202,7 +202,8 @@ describe('BuddyMessageRequestService', () => {
 	it('answers a replayed failure with a JSON object', () => {
 		expect(new BuddyMessageRequestFailedException(504).getResponse()).toEqual({
 			statusCode: 504,
-			message: 'The original request with this idempotency key failed. Some of its actions may already have run.',
+			code: 'message-request-failed',
+			message: 'The request with this idempotency key failed. Some of its actions may already have run.',
 		});
 	});
 });

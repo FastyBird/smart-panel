@@ -11,6 +11,8 @@ import {
 	UnsupportedMediaTypeException,
 } from '@nestjs/common';
 
+import { BUDDY_MESSAGE_REQUEST_FAILED_CODE } from './buddy.constants';
+
 export class BuddyProviderNotConfiguredException extends ServiceUnavailableException {
 	constructor() {
 		super('No AI provider is configured. Configure an AI provider in admin settings to enable chat.');
@@ -120,14 +122,11 @@ export class BuddyIdempotencyKeyReusedException extends UnprocessableEntityExcep
 }
 
 export class BuddyMessageRequestFailedException extends HttpException {
-	constructor(status: number) {
+	constructor(
+		status: number,
+		message = 'The request with this idempotency key failed. Some of its actions may already have run.',
+	) {
 		// An object, not a string: the HTTP exception filter sends it unchanged as the JSON body
-		super(
-			{
-				statusCode: status,
-				message: 'The original request with this idempotency key failed. Some of its actions may already have run.',
-			},
-			status,
-		);
+		super({ statusCode: status, code: BUDDY_MESSAGE_REQUEST_FAILED_CODE, message }, status);
 	}
 }

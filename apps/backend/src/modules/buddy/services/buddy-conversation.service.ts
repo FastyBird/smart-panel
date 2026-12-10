@@ -187,7 +187,23 @@ export class BuddyConversationService {
 				this.logger.warn(`Could not mark the message request failed in conversation id=${conversation.id}`);
 			});
 
-			throw error;
+			// The status alone tells the client that the send has ended
+			if (status < 500) {
+				throw error;
+			}
+
+			// Wrapped below, so the global error filter no longer logs it
+			if (!(error instanceof HttpException)) {
+				this.logger.error(
+					`Message send failed in conversation id=${conversation.id}`,
+					error instanceof Error ? error : undefined,
+				);
+			}
+
+			// As everywhere, what is behind a 500 stays out of the answer
+			throw error instanceof HttpException && status !== 500
+				? new BuddyMessageRequestFailedException(status, error.message)
+				: new BuddyMessageRequestFailedException(status);
 		}
 	}
 
