@@ -53,6 +53,28 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 
 		const pendingFetchPromises: Record<string, Promise<IExtension[]>> = {};
 
+		// The latest enabled state of each type that came from an event or an answered update, numbered in order of arrival.
+		// A read compares the numbers to tell whether a state is newer than its own request.
+		const enabledChanges: Record<IExtension['type'], { sequence: number; enabled: boolean }> = {};
+
+		let enabledSequence = 0;
+
+		const recordEnabled = (type: IExtension['type'], enabled: boolean): void => {
+			enabledChanges[type] = { sequence: ++enabledSequence, enabled };
+		};
+
+		/**
+		 * Stores what a read answered. When the enabled state changed after the read started (`startedAt`), the answer may
+		 * predate the change, so the newer state is kept and only the other fields are taken from the answer.
+		 */
+		const applyRead = (answer: IExtension, startedAt: number): IExtension => {
+			const change = enabledChanges[answer.type];
+
+			const extension = typeof change !== 'undefined' && change.sequence > startedAt ? { ...answer, enabled: change.enabled } : answer;
+
+			return (data.value[extension.type] = extension);
+		};
+
 		const firstLoadFinished = (): boolean => firstLoad.value;
 
 		const getting = (type: IExtension['type']): boolean => semaphore.value.fetching.item.includes(type);
@@ -95,10 +117,13 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 		 * Applies an enabled state announced by the backend (websocket event).
 		 *
 		 * Only an entry the store already holds is changed: the event lacks the fields needed to build a new one, and
-		 * the next list read brings it in. Deliberately ignores `semaphore.updating` - an in-flight update ends with
-		 * the server's own answer, which carries the same or a later committed value.
+		 * a list read brings it in. The state is recorded either way, so a read already in flight does not undo it.
+		 * Deliberately ignores `semaphore.updating` - an in-flight update ends with the server's own answer, which
+		 * carries the same or a later committed value.
 		 */
 		const applyEnabled = (payload: IExtensionsApplyEnabledActionPayload): IExtension | null => {
+			recordEnabled(payload.type, payload.enabled);
+
 			const existing = data.value[payload.type];
 
 			if (typeof existing === 'undefined') {
@@ -129,6 +154,8 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 
 				semaphore.value.fetching.item.push(payload.type);
 
+				const startedAt = enabledSequence;
+
 				try {
 					const {
 						data: responseData,
@@ -141,11 +168,7 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 					});
 
 					if (typeof responseData !== 'undefined') {
-						const extension = transformExtensionResponse(responseData.data);
-
-						data.value[extension.type] = extension;
-
-						return extension;
+						return applyRead(transformExtensionResponse(responseData.data), startedAt);
 					}
 
 					let errorReason: string | null = 'Failed to fetch extension.';
@@ -184,6 +207,8 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 
 				semaphore.value.fetching.items = true;
 
+				const startedAt = enabledSequence;
+
 				try {
 					let responseData;
 					let error;
@@ -198,12 +223,7 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 					}
 
 					if (responseData?.data) {
-						const extensions = responseData.data.map((ext) => transformExtensionResponse(ext));
-
-						// Update store data
-						for (const extension of extensions) {
-							data.value[extension.type] = extension;
-						}
+						const extensions = responseData.data.map((ext) => applyRead(transformExtensionResponse(ext), startedAt));
 
 						firstLoad.value = true;
 
@@ -266,6 +286,8 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 				if (typeof responseData !== 'undefined') {
 					const extension = transformExtensionResponse(responseData.data);
 
+					recordEnabled(extension.type, extension.enabled);
+
 					data.value[extension.type] = extension;
 
 					return extension;
@@ -319,6 +341,8 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 				// re-fetched one by one - which would reintroduce the request storm
 				// this endpoint exists to remove.
 				for (const type of result.succeeded) {
+					recordEnabled(type, payload.enabled);
+
 					const record = data.value[type];
 
 					if (typeof record !== 'undefined') {

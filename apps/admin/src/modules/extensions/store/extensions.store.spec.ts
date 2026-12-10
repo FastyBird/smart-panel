@@ -35,6 +35,7 @@ const mockPluginRes: IExtensionRes = {
 const backendClient = {
 	GET: vi.fn(),
 	PATCH: vi.fn(),
+	POST: vi.fn(),
 };
 
 vi.mock('../../../common', async () => {
@@ -550,6 +551,123 @@ describe('Extensions Store', () => {
 			store.applyEnabled({ type: entry.type, enabled: false });
 
 			expect(store.findByType(entry.type)?.enabled).toBe(false);
+		});
+	});
+
+	describe('a read that answers after a newer change', () => {
+		const type = mockPluginRes.type;
+
+		// A read whose answer is held back, so a change can be applied while it is in flight
+		const holdRead = () => {
+			let answer!: (data: unknown) => void;
+
+			(backendClient.GET as Mock).mockReturnValueOnce(
+				new Promise((resolve) => {
+					answer = (data: unknown) => resolve({ data: { data }, error: undefined, response: { status: 200 } });
+				})
+			);
+
+			return (data: unknown) => answer(data);
+		};
+
+		const seed = () =>
+			store.set({
+				type,
+				data: { type, kind: ExtensionKind.plugin, name: 'Stored name', enabled: true, isCore: true, canToggleEnabled: true },
+			});
+
+		const changes: [string, () => Promise<unknown>][] = [
+			['an event', async () => store.applyEnabled({ type, enabled: false })],
+			[
+				'an update',
+				async () => {
+					(backendClient.PATCH as Mock).mockResolvedValueOnce({
+						data: { data: { ...mockPluginRes, enabled: false } },
+						error: undefined,
+						response: { status: 200 },
+					});
+
+					await store.update({ type, data: { enabled: false } });
+				},
+			],
+			[
+				'a bulk update',
+				async () => {
+					(backendClient.POST as Mock).mockResolvedValueOnce({
+						data: { data: { succeeded: [type], failed: [] } },
+						error: undefined,
+						response: { status: 200 },
+					});
+
+					await store.bulkSetEnabled({ types: [type], enabled: false });
+				},
+			],
+		];
+
+		it.each(changes)('a list read keeps the enabled state of %s and takes every other field', async (_name, change) => {
+			seed();
+
+			const answer = holdRead();
+			const reading = store.fetch();
+
+			await change();
+			answer([mockPluginRes, mockExtensionRes]);
+
+			const result = await reading;
+
+			expect(store.findByType(type)).toMatchObject({ name: mockPluginRes.name, enabled: false });
+			expect(store.findByType(mockExtensionRes.type)?.enabled).toBe(true);
+			expect(result.find((extension) => extension.type === type)?.enabled).toBe(false);
+		});
+
+		it.each(changes)('an item read keeps the enabled state of %s and takes every other field', async (_name, change) => {
+			seed();
+
+			const answer = holdRead();
+			const reading = store.get({ type });
+
+			await change();
+			answer(mockPluginRes);
+
+			const result = await reading;
+
+			expect(store.findByType(type)).toMatchObject({ name: mockPluginRes.name, enabled: false });
+			expect(result.enabled).toBe(false);
+		});
+
+		it('the first list read keeps the state of an event for a type the store did not hold yet', async () => {
+			const answer = holdRead();
+			const reading = store.fetch();
+
+			expect(store.applyEnabled({ type, enabled: false })).toBeNull();
+			answer([mockPluginRes]);
+
+			await reading;
+
+			expect(store.findByType(type)?.enabled).toBe(false);
+		});
+
+		it('a read started after the change is applied as it is', async () => {
+			seed();
+			store.applyEnabled({ type, enabled: false });
+
+			const answerItem = holdRead();
+			const readingItem = store.get({ type });
+
+			answerItem(mockPluginRes);
+			await readingItem;
+
+			expect(store.findByType(type)?.enabled).toBe(true);
+
+			store.applyEnabled({ type, enabled: false });
+
+			const answerList = holdRead();
+			const readingList = store.fetch();
+
+			answerList([mockPluginRes]);
+			await readingList;
+
+			expect(store.findByType(type)?.enabled).toBe(true);
 		});
 	});
 
