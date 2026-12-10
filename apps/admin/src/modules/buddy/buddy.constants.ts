@@ -35,3 +35,6 @@ export const BUDDY_REPLY_SETTLE_DEADLINE_MS = 900_000;
 
 /** How long the key of a send that did not settle is reused when the same text is sent again. */
 export const BUDDY_UNSETTLED_SEND_REUSE_MS = 3_600_000;
+
+/** Where the tab keeps the keys of its unsettled sends, so a reload does not lose them. */
+export const BUDDY_UNSETTLED_SENDS_STORAGE_KEY = 'fb-buddy-unsettled-sends';

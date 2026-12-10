@@ -1,8 +1,6 @@
 import { type ComputedRef, type Ref, computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { v4 as uuid } from 'uuid';
-
 import { MODULES_PREFIX } from '../../../app.constants';
 import { isApiRequestTimeout, useBackend, useFlashMessage } from '../../../common';
 import {
@@ -10,9 +8,10 @@ import {
 	BUDDY_REPLY_POLL_INTERVAL_MS,
 	BUDDY_REPLY_REQUEST_TIMEOUT_MS,
 	BUDDY_REPLY_SETTLE_DEADLINE_MS,
-	BUDDY_UNSETTLED_SEND_REUSE_MS,
 } from '../buddy.constants';
 import type { IConversation, IMessage } from '../buddy.types';
+import { acquireSendKey, forgetConversationSends, settleSendKey } from '../services/unsettled-sends.service';
+import { getSendOutcome } from '../utils/send-outcome.utils';
 
 import { type IProviderStatus, useBuddyProviders } from './useBuddyProviders';
 import { useBuddyTtsProviders } from './useBuddyTtsProviders';
@@ -78,14 +77,13 @@ export const useBuddyChat = (): IUseBuddyChat => {
 	const drafts = ref<Record<string, string>>({});
 	// Sends in flight by conversation id: every conversation sends, waits and settles on its own
 	const sendStates = ref<Record<string, 'sending' | 'awaiting'>>({});
-	// The optimistic user message of each send in flight, shown again when its conversation is reopened
-	const pendingMessages = ref<Record<string, IMessage>>({});
+	// The optimistic user message of each send in flight, shown again when its conversation is reopened, with the ids of
+	// the messages that were stored before it
+	const pendingMessages = new Map<string, { message: IMessage; storedBefore: Set<string> }>();
 
 	const isSending = computed<boolean>(() => activeConversationId.value !== null && sendStates.value[activeConversationId.value] !== undefined);
 	const isAwaitingReply = computed<boolean>(() => activeConversationId.value !== null && sendStates.value[activeConversationId.value] === 'awaiting');
 
-	// A send that did not settle keeps its key, so sending the same text again asks for the same reply
-	const unsettledSends = new Map<string, { content: string; key: string; at: number }>();
 	let disposed = false;
 	// Every loop in flight owns one wait at a time; unmount ends all of them
 	const waits = new Set<{ timer: ReturnType<typeof setTimeout>; done: () => void }>();
@@ -208,6 +206,23 @@ export const useBuddyChat = (): IUseBuddyChat => {
 		return undefined;
 	};
 
+	// A send in flight shows its message until the stored ones include it: the backend stores it before its reply arrives
+	const showPending = (conversationId: string): void => {
+		const pending = pendingMessages.get(conversationId);
+
+		if (!pending || messages.value.some((m) => m.id === pending.message.id)) {
+			return;
+		}
+
+		const isStored = messages.value.some((m) => m.role === 'user' && m.content === pending.message.content && !pending.storedBefore.has(m.id));
+
+		if (isStored) {
+			pendingMessages.delete(conversationId);
+		} else {
+			messages.value.push(pending.message);
+		}
+	};
+
 	const fetchMessagesInternal = async (conversationId: string, quiet: boolean): Promise<void> => {
 		if (!quiet) {
 			isLoadingMessages.value = true;
@@ -249,12 +264,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 				messages.value = responseData.data as IMessage[];
 				messagesLoadedFor.value = conversationId;
 
-				// A send still in flight shows its message until the stored ones include it
-				const pending = pendingMessages.value[conversationId];
-
-				if (pending) {
-					messages.value.push(pending);
-				}
+				showPending(conversationId);
 			}
 		} catch (err: unknown) {
 			if (!quiet) {
@@ -288,11 +298,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 
 		activeConversationId.value = id;
 
-		const pending = pendingMessages.value[id];
-
-		if (pending && !messages.value.some((m) => m.id === pending.id)) {
-			messages.value.push(pending);
-		}
+		showPending(id);
 
 		await fetchMessages(id);
 	};
@@ -307,13 +313,7 @@ export const useBuddyChat = (): IUseBuddyChat => {
 		const pendingId = `pending_${Date.now()}`;
 		const startedAt = Date.now();
 
-		const remembered = unsettledSends.get(conversationId);
-		const reuse = remembered !== undefined && remembered.content === text && startedAt - remembered.at < BUDDY_UNSETTLED_SEND_REUSE_MS;
-		const key = reuse ? remembered.key : uuid();
-
-		// Kept until the send settles or the backend answers with an error: a send that stops waiting or fails on the
-		// network may still be running, and sending the same text again must not run it twice
-		unsettledSends.set(conversationId, { content: text, key, at: reuse ? remembered.at : startedAt });
+		const shownIds = new Set(messages.value.map((m) => m.id));
 
 		// Optimistic: add user message immediately
 		const userMessage: IMessage = {
@@ -325,12 +325,12 @@ export const useBuddyChat = (): IUseBuddyChat => {
 		};
 
 		messages.value.push(userMessage);
-		pendingMessages.value[conversationId] = userMessage;
+		pendingMessages.set(conversationId, { message: userMessage, storedBefore: shownIds });
 		sendStates.value[conversationId] = 'sending';
 
 		// The placeholder goes away from the open messages and from what a reopened conversation shows
 		const dropPending = (): void => {
-			delete pendingMessages.value[conversationId];
+			pendingMessages.delete(conversationId);
 
 			messages.value = messages.value.filter((m) => m.id !== pendingId);
 		};
@@ -340,13 +340,17 @@ export const useBuddyChat = (): IUseBuddyChat => {
 		const deadline = startedAt + BUDDY_REPLY_SETTLE_DEADLINE_MS;
 
 		try {
+			// Kept until the outcome is known: a send that stops waiting or fails on the network may still be running, and
+			// sending the same text again must not run it twice
+			let send = await acquireSendKey(conversationId, text);
+
 			for (;;) {
 				const remaining = deadline - Date.now();
 
 				if (remaining <= 0) {
 					// The backend may still answer and store both messages. Show what it has stored instead of guessing, and
 					// keep sending blocked until that read settles
-					delete pendingMessages.value[conversationId];
+					pendingMessages.delete(conversationId);
 
 					if (activeConversationId.value === conversationId) {
 						await fetchMessagesQuiet(conversationId);
@@ -359,14 +363,14 @@ export const useBuddyChat = (): IUseBuddyChat => {
 					return;
 				}
 
-				let result: { error?: unknown; response?: Response } | undefined;
+				let result: { data?: { data?: { id: string } }; error?: unknown; response: Response } | undefined;
 
 				try {
 					result = await backend.client.POST(`/${MODULES_PREFIX}/${BUDDY_MODULE_PREFIX}/conversations/{id}/messages`, {
 						params: {
 							path: { id: conversationId },
 						},
-						body: { data: { content: text, idempotency_key: key } },
+						body: { data: { content: text, idempotency_key: send.key } },
 						requestTimeoutMs: Math.min(BUDDY_REPLY_REQUEST_TIMEOUT_MS, remaining),
 					});
 				} catch (err: unknown) {
@@ -375,51 +379,56 @@ export const useBuddyChat = (): IUseBuddyChat => {
 					}
 				}
 
-				if (disposed) {
-					return;
+				const outcome = result ? getSendOutcome(result.response.status, result.error) : 'running';
+
+				if (outcome === 'stored' || outcome === 'failed') {
+					settleSendKey(send.key);
 				}
 
-				if (result === undefined) {
-					// The reply did not arrive in time: ask for it again with the same key
-					sendStates.value[conversationId] = 'awaiting';
+				if (outcome === 'stored' && send.reused && shownIds.has(result?.data?.data?.id ?? '')) {
+					// The earlier send had gone through and its reply was already on screen: this text was sent anew
+					send = await acquireSendKey(conversationId, text);
 
 					continue;
 				}
 
-				if (result.error) {
-					if (result.response?.status === 409) {
-						// The backend still runs this send
-						sendStates.value[conversationId] = 'awaiting';
+				if (disposed) {
+					return;
+				}
 
+				if (outcome === 'running') {
+					sendStates.value[conversationId] = 'awaiting';
+
+					// The backend still runs this send, or a gateway in between cannot tell. A reply that did not arrive in time
+					// has been waited for already: ask for it again at once
+					if (result) {
 						await wait(Math.min(BUDDY_REPLY_POLL_INTERVAL_MS, Math.max(deadline - Date.now(), 0)));
 
 						if (disposed) {
 							return;
 						}
-
-						continue;
 					}
 
-					unsettledSends.delete(conversationId);
+					continue;
+				}
 
+				if (outcome !== 'stored') {
 					// Remove optimistic message on error
 					dropPending();
 
 					flashMessage.error(
-						result.response?.status === 503 ? t('buddyModule.messages.errors.providerUnavailable') : t('buddyModule.messages.errors.sendMessage')
+						result?.response.status === 503 ? t('buddyModule.messages.errors.providerUnavailable') : t('buddyModule.messages.errors.sendMessage')
 					);
 
 					return;
 				}
-
-				unsettledSends.delete(conversationId);
 
 				break;
 			}
 
 			// Re-fetch messages to get the real IDs and assistant response.
 			// If fetchMessages fails silently, clean up the pending placeholder.
-			delete pendingMessages.value[conversationId];
+			pendingMessages.delete(conversationId);
 
 			if (activeConversationId.value === conversationId) {
 				await fetchMessages(conversationId);
@@ -466,7 +475,9 @@ export const useBuddyChat = (): IUseBuddyChat => {
 			conversations.value = conversations.value.filter((c) => c.id !== id);
 
 			delete drafts.value[id];
-			delete pendingMessages.value[id];
+			pendingMessages.delete(id);
+
+			forgetConversationSends(id);
 
 			if (activeConversationId.value === id) {
 				activeConversationId.value = null;

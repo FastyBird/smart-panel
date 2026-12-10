@@ -12,6 +12,7 @@ import {
 	BUDDY_UNSETTLED_SEND_REUSE_MS,
 } from '../buddy.constants';
 import type { IConversation, IMessage } from '../buddy.types';
+import { forgetConversationSends } from '../services/unsettled-sends.service';
 
 import { type IUseBuddyChat, useBuddyChat } from './useBuddyChat';
 
@@ -125,12 +126,18 @@ describe('useBuddyChat', () => {
 		audio.play.mockResolvedValue(undefined);
 
 		vi.stubGlobal('Audio', AudioMock);
+		// Without subtle the text is hashed synchronously, so the fake timers alone decide when a post is sent
+		vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
 		URL.createObjectURL = vi.fn(() => 'blob:audio');
 		URL.revokeObjectURL = vi.fn();
 	});
 
 	afterEach(() => {
 		vi.unstubAllGlobals();
+
+		// The unsettled sends outlive the chat
+		forgetConversationSends('c-1');
+		forgetConversationSends('c-2');
 	});
 
 	describe('message reads', () => {
@@ -257,6 +264,8 @@ describe('useBuddyChat', () => {
 		const POST_URL = expect.stringContaining('/conversations/{id}/messages');
 		const ok = { data: undefined, error: undefined, response: { status: 201 } };
 		const busy = { data: undefined, error: {}, response: { status: 409 } };
+		const gateway = (status: number): unknown => ({ data: undefined, error: '<html>Bad Gateway</html>', response: { status } });
+		const backendError = (status: number): unknown => ({ data: undefined, error: { statusCode: status, message: 'x' }, response: { status } });
 		const list = (...ids: string[]): unknown => ({
 			data: { data: ids.map((id) => message(id, 'c-1')) },
 			error: undefined,
@@ -489,7 +498,7 @@ describe('useBuddyChat', () => {
 		it('drops the remembered key after an API error answer and flashes sendMessage', async () => {
 			const chat = await open();
 
-			mocks.POST.mockResolvedValueOnce({ data: undefined, error: {}, response: { status: 500 } }).mockResolvedValueOnce(ok);
+			mocks.POST.mockResolvedValueOnce(backendError(500)).mockResolvedValueOnce(ok);
 			mocks.GET.mockResolvedValue(list('m-1'));
 
 			await chat.sendMessage('Hello');
@@ -505,11 +514,215 @@ describe('useBuddyChat', () => {
 		it('keeps the providerUnavailable message for a 503', async () => {
 			const chat = await open();
 
-			mocks.POST.mockResolvedValueOnce({ data: undefined, error: {}, response: { status: 503 } });
+			mocks.POST.mockResolvedValueOnce(backendError(503));
 
 			await chat.sendMessage('Hello');
 
 			expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.providerUnavailable');
+		});
+
+		it.each([502, 503, 504])('keeps asking with the same key after a gateway answers %i, as the backend may still run the send', async (status) => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValueOnce(gateway(status)).mockResolvedValueOnce(busy).mockResolvedValueOnce(ok);
+			mocks.GET.mockResolvedValue(list('m-1', 'm-2', 'm-3'));
+
+			const sending = chat.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(chat.isAwaitingReply.value).toBe(true);
+
+			await vi.advanceTimersByTimeAsync(2 * BUDDY_REPLY_POLL_INTERVAL_MS);
+			await sending;
+
+			expect(mocks.POST).toHaveBeenCalledTimes(3);
+			expect(new Set([keyOf(0), keyOf(1), keyOf(2)]).size).toBe(1);
+			expect(mocks.flashError).not.toHaveBeenCalled();
+			expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', 'm-3']);
+		});
+
+		it('treats a gateway error without a body as unsettled too', async () => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValueOnce({ data: undefined, error: undefined, response: { status: 504 } }).mockResolvedValueOnce(ok);
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			const sending = chat.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(BUDDY_REPLY_POLL_INTERVAL_MS);
+			await sending;
+
+			expect(mocks.POST).toHaveBeenCalledTimes(2);
+			expect(keyOf(1)).toBe(keyOf(0));
+		});
+
+		it('keeps the key when an answer does not come from the send, such as 401', async () => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValueOnce(backendError(401)).mockResolvedValueOnce(ok);
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			await chat.sendMessage('Hello');
+
+			expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.sendMessage');
+
+			await chat.sendMessage('Hello');
+
+			expect(keyOf(1)).toBe(keyOf(0));
+		});
+
+		it('keeps the key of every unsettled text of a conversation', async () => {
+			const chat = await open();
+
+			mocks.POST.mockRejectedValueOnce(new TypeError('network down')).mockRejectedValueOnce(new TypeError('network down')).mockResolvedValue(ok);
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			await chat.sendMessage('First');
+			await chat.sendMessage('Second');
+			await chat.sendMessage('First');
+			await chat.sendMessage('Second');
+
+			expect(keyOf(2)).toBe(keyOf(0));
+			expect(keyOf(3)).toBe(keyOf(1));
+		});
+
+		it('reuses the key in a chat opened again after the first one was left', async () => {
+			mocks.GET.mockResolvedValue(list('m-1'));
+			mocks.POST.mockResolvedValue(busy);
+
+			const { chat: left, wrapper } = setupMounted();
+
+			await left.selectConversation('c-1');
+
+			const sending = left.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			wrapper.unmount();
+
+			await sending;
+
+			mocks.POST.mockResolvedValue(ok);
+
+			const chat = await open();
+
+			await chat.sendMessage('Hello');
+
+			expect(keyOf(1)).toBe(keyOf(0));
+		});
+
+		it('settles the key when the answer arrives after the chat was left', async () => {
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			const { chat: left, wrapper } = setupMounted();
+
+			await left.selectConversation('c-1');
+
+			const post = deferred<unknown>();
+
+			mocks.POST.mockReturnValueOnce(post.promise);
+
+			const sending = left.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			wrapper.unmount();
+			post.resolve(ok);
+
+			await sending;
+
+			mocks.POST.mockResolvedValue(ok);
+
+			const chat = await open();
+
+			await chat.sendMessage('Hello');
+
+			expect(keyOf(1)).not.toBe(keyOf(0));
+		});
+
+		it('sends the text anew when the reused key answers with a reply that was already shown', async () => {
+			const chat = await open();
+
+			mocks.POST.mockRejectedValueOnce(new TypeError('network down'));
+
+			await chat.sendMessage('Turn on the lights');
+
+			// The first send went through after all and the user has seen its reply
+			mocks.GET.mockResolvedValue(list('m-1', 'm-2', 'm-3'));
+
+			await chat.refreshMessages('c-1');
+
+			mocks.POST.mockResolvedValueOnce({ ...ok, data: { data: message('m-3', 'c-1') } }).mockResolvedValueOnce({
+				...ok,
+				data: { data: message('m-5', 'c-1') },
+			});
+
+			await chat.sendMessage('Turn on the lights');
+
+			expect(mocks.POST).toHaveBeenCalledTimes(3);
+			expect(keyOf(1)).toBe(keyOf(0));
+			expect(keyOf(2)).not.toBe(keyOf(0));
+		});
+
+		describe('a message stored before its reply arrives', () => {
+			const userMessage = (id: string, content: string): IMessage => ({ ...message(id, 'c-1'), role: 'user', content });
+			const stored = (...items: IMessage[]): unknown => ({ data: { data: items }, error: undefined, response: { status: 200 } });
+
+			it('is shown once when the conversation is refreshed or opened again', async () => {
+				const chat = await open();
+
+				const post = deferred<unknown>();
+
+				mocks.POST.mockReturnValueOnce(post.promise);
+
+				const sending = chat.sendMessage('Hello');
+
+				await vi.advanceTimersByTimeAsync(0);
+
+				mocks.GET.mockResolvedValue(stored(message('m-1', 'c-1'), userMessage('m-2', 'Hello'), message('m-3', 'c-1')));
+
+				await chat.refreshMessages('c-1');
+
+				expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', 'm-3']);
+
+				const reopening = chat.selectConversation('c-1');
+
+				expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', 'm-3']);
+
+				await reopening;
+
+				expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', 'm-3']);
+
+				post.resolve(ok);
+
+				await sending;
+
+				expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', 'm-3']);
+			});
+
+			it('is not confused with an earlier message of the same text', async () => {
+				mocks.GET.mockResolvedValue(stored(userMessage('m-1', 'Hello'), message('m-2', 'c-1')));
+
+				const chat = setup();
+
+				await chat.selectConversation('c-1');
+
+				const post = deferred<unknown>();
+
+				mocks.POST.mockReturnValueOnce(post.promise);
+
+				const sending = chat.sendMessage('Hello');
+
+				await vi.advanceTimersByTimeAsync(0);
+				await chat.refreshMessages('c-1');
+
+				expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', expect.stringMatching(/^pending_/)]);
+
+				post.resolve(ok);
+
+				await sending;
+			});
 		});
 
 		it('stops posting when the chat is unmounted while it waits', async () => {
