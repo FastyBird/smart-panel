@@ -247,7 +247,7 @@ import { useI18n } from 'vue-i18n';
 import { ElAlert, ElButton, ElCard, ElInputNumber, ElOption, ElSelect } from 'element-plus';
 import { v4 as uuid } from 'uuid';
 
-import { injectSockets, injectStoresManager, useBackend } from '../../../common';
+import { getRequestTimeoutMessage, injectSockets, injectStoresManager, useBackend } from '../../../common';
 import type { IDevice } from '../../../modules/devices';
 import { channelsPropertiesStoreKey, channelsStoreKey, devicesStoreKey } from '../../../modules/devices/store/keys';
 import type { components } from '../../../openapi';
@@ -430,7 +430,8 @@ watch(
 		}
 	}
 );
-const describe = (cause: unknown) => (cause instanceof Error ? cause.message : t('devicesVirtualPlugin.lightGroup.loadFailed'));
+const describe = (cause: unknown) =>
+	getRequestTimeoutMessage(cause, t) ?? (cause instanceof Error ? cause.message : t('devicesVirtualPlugin.lightGroup.loadFailed'));
 const load = async () => {
 	const generation = ++requestGeneration;
 	busy.value = true;

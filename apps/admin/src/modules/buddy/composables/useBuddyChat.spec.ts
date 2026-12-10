@@ -25,8 +25,10 @@ vi.mock('vue-i18n', () => ({
 
 vi.mock('../../../common', async () => {
 	const { isApiRequestTimeout } = await import('../../../common/services/request-timeout');
+	const { getRequestErrorMessage } = await import('../../../common/utils/api-error.utils');
 
 	return {
+		getRequestErrorMessage,
 		isApiRequestTimeout,
 		useBackend: () => ({ client: { GET: mocks.GET, POST: mocks.POST, DELETE: mocks.DELETE } }),
 		useFlashMessage: () => ({ error: mocks.flashError, success: vi.fn(), info: vi.fn() }),
@@ -294,6 +296,25 @@ describe('useBuddyChat', () => {
 		expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1']);
 		expect(mocks.flashError).toHaveBeenCalledTimes(1);
 		expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.replyTimedOut');
+	});
+
+	describe('timeouts', () => {
+		it.each([
+			['fetchConversations', (chat: IUseBuddyChat) => chat.fetchConversations(), 'GET'],
+			['createConversation', (chat: IUseBuddyChat) => chat.createConversation(), 'POST'],
+			['fetchMessages', (chat: IUseBuddyChat) => chat.selectConversation('c-1'), 'GET'],
+			['deleteConversation', (chat: IUseBuddyChat) => chat.deleteConversation('c-1'), 'DELETE'],
+		] as const)('shows the translated timeout message when %s times out', async (_name, run, method) => {
+			mocks[method].mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+			const chat = setup();
+
+			chat.conversations.value = [conversation('c-1')];
+
+			await run(chat);
+
+			expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
+		});
 	});
 
 	it('removes a deleted conversation with its draft, and closes it when it was open', async () => {

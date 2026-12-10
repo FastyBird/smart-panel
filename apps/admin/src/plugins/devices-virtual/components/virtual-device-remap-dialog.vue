@@ -136,7 +136,7 @@ import { ElAlert, ElButton, ElDialog, ElOption, ElSelect, ElText } from 'element
 import { orderBy } from 'natural-orderby';
 
 import { PLUGINS_PREFIX } from '../../../app.constants';
-import { getErrorReason, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../common';
+import { getErrorReason, getRequestErrorMessage, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../common';
 import type { IChannel, IChannelProperty, IChannelsPropertiesEditActionPayload, IDevice } from '../../../modules/devices';
 import { channelsPropertiesStoreKey, channelsStoreKey, devicesStoreKey } from '../../../modules/devices/store/keys';
 import {
@@ -470,7 +470,7 @@ const confirm = async (): Promise<void> => {
 	} catch (err: unknown) {
 		logger.error('Failed to remap virtual device property', err);
 
-		confirmError.value = err instanceof Error ? err.message : t('devicesVirtualPlugin.remap.errors.updateFailed');
+		confirmError.value = getRequestErrorMessage(err, t('devicesVirtualPlugin.remap.errors.updateFailed'), t);
 
 		flashMessage.error(confirmError.value);
 	} finally {

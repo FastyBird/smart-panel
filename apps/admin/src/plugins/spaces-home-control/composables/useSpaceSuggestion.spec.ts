@@ -1,19 +1,33 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { ref, nextTick } from 'vue';
 
+import { ApiRequestTimeoutError } from '../../../common';
+
 import { useSpaceSuggestion } from './useSpaceSuggestion';
 
 const mockGet = vi.fn();
 const mockPost = vi.fn();
 
-vi.mock('../../../common', () => ({
-	useBackend: () => ({
-		client: {
-			GET: mockGet,
-			POST: mockPost,
-		},
-	}),
+const TIMEOUT_TEXT = 'application.messages.requestTimedOut';
+
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
 }));
+
+vi.mock('../../../common', async () => {
+	const actual = await vi.importActual('../../../common');
+
+	return {
+		...actual,
+		useBackend: () => ({
+			client: {
+				GET: mockGet,
+				POST: mockPost,
+			},
+		}),
+	};
+});
 
 describe('useSpaceSuggestion', () => {
 	beforeEach(() => {
@@ -333,6 +347,46 @@ describe('useSpaceSuggestion', () => {
 			resolveSecond!(createMockSuggestionResponse());
 			await fetch2;
 			expect(isLoading.value).toBe(false);
+		});
+	});
+
+	describe('request timeouts', () => {
+		it('sets the error to the translated timeout message when fetchSuggestion times out', async () => {
+			mockGet.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { fetchSuggestion, error } = useSpaceSuggestion(spaceId);
+
+			const result = await fetchSuggestion();
+
+			expect(result).toBeNull();
+			expect(error.value).toBe(TIMEOUT_TEXT);
+		});
+
+		it('sets the error to the translated timeout message when submitFeedback times out', async () => {
+			mockGet.mockResolvedValueOnce(createMockSuggestionResponse());
+			mockPost.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { fetchSuggestion, applySuggestion, error } = useSpaceSuggestion(spaceId);
+
+			await fetchSuggestion();
+
+			const result = await applySuggestion();
+
+			expect(result).toBeNull();
+			expect(error.value).toBe(TIMEOUT_TEXT);
+		});
+
+		it('keeps the error text of other failures', async () => {
+			mockGet.mockRejectedValueOnce(new Error('boom'));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { fetchSuggestion, error } = useSpaceSuggestion(spaceId);
+
+			await fetchSuggestion();
+
+			expect(error.value).toBe('boom');
 		});
 	});
 });

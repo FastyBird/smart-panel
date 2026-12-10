@@ -1,17 +1,31 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { ref, nextTick } from 'vue';
 
+import { ApiRequestTimeoutError } from '../../../common';
+
 import { useSpaceIntents } from './useSpaceIntents';
 
 const mockPost = vi.fn();
 
-vi.mock('../../../common', () => ({
-	useBackend: () => ({
-		client: {
-			POST: mockPost,
-		},
-	}),
+const TIMEOUT_TEXT = 'application.messages.requestTimedOut';
+
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
 }));
+
+vi.mock('../../../common', async () => {
+	const actual = await vi.importActual('../../../common');
+
+	return {
+		...actual,
+		useBackend: () => ({
+			client: {
+				POST: mockPost,
+			},
+		}),
+	};
+});
 
 describe('useSpaceIntents', () => {
 	beforeEach(() => {
@@ -363,6 +377,43 @@ describe('useSpaceIntents', () => {
 			resolveSecond!(createMockClimateIntentResponse());
 			await exec2;
 			expect(isExecuting.value).toBe(false);
+		});
+	});
+
+	describe('request timeouts', () => {
+		it('sets the error to the translated timeout message when executeLightingIntent times out', async () => {
+			mockPost.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { executeLightingIntent, error } = useSpaceIntents(spaceId);
+
+			const result = await executeLightingIntent({ type: 'off' });
+
+			expect(result).toBeNull();
+			expect(error.value).toBe(TIMEOUT_TEXT);
+		});
+
+		it('sets the error to the translated timeout message when executeClimateIntent times out', async () => {
+			mockPost.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { executeClimateIntent, error } = useSpaceIntents(spaceId);
+
+			const result = await executeClimateIntent({ type: 'setpoint_set', heatingSetpoint: 22.5 });
+
+			expect(result).toBeNull();
+			expect(error.value).toBe(TIMEOUT_TEXT);
+		});
+
+		it('keeps the error text of other failures', async () => {
+			mockPost.mockRejectedValueOnce(new Error('boom'));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { executeLightingIntent, error } = useSpaceIntents(spaceId);
+
+			await executeLightingIntent({ type: 'off' });
+
+			expect(error.value).toBe('boom');
 		});
 	});
 });

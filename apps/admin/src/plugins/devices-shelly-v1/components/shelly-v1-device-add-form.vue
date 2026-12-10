@@ -59,7 +59,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
 
-import { PluginFormSection, TestConnection, type TestConnectionResult, router, useFlashMessage } from '../../../common';
+import { PluginFormSection, TestConnection, type TestConnectionResult, getRequestErrorMessage, router, useFlashMessage } from '../../../common';
 import { DeviceFormFrame, RouteNames as DevicesRouteNames, FormResult, type FormResultType, useDevices } from '../../../modules/devices';
 import { DevicesModuleDeviceCategory } from '../../../openapi.constants';
 import { useDeviceAddForm } from '../composables/useDeviceAddForm';
@@ -126,7 +126,7 @@ const onTestConnection = async (): Promise<TestConnectionResult> => {
 	try {
 		await checkDevice();
 	} catch (error: unknown) {
-		return { ok: false, message: error instanceof Error ? error.message : t('devicesShellyV1Plugin.fields.devices.hostname.validation.required') };
+		return { ok: false, message: getRequestErrorMessage(error, t('devicesShellyV1Plugin.fields.devices.hostname.validation.required'), t) };
 	}
 
 	// Not supported is a fact about the device only once the list of supported devices is here

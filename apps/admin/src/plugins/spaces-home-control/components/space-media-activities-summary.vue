@@ -281,7 +281,7 @@ import { Icon } from '@iconify/vue';
 import { ElAlert, ElBadge, ElButton, ElCard, ElDialog, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 
-import { useFlashMessage } from '../../../common';
+import { getRequestErrorMessage, useFlashMessage } from '../../../common';
 import {
 	getActivityColor,
 	getActivityIcon,
@@ -454,7 +454,7 @@ const onPreviewActivity = async (activityKey: string): Promise<void> => {
 		]);
 		previewData.value = previewResult;
 	} catch (e: unknown) {
-		previewError.value = e instanceof Error ? e.message : 'Unknown error';
+		previewError.value = getRequestErrorMessage(e, 'Unknown error', t);
 	} finally {
 		previewLoading.value = false;
 	}

@@ -987,7 +987,7 @@ import {
 	vLoading,
 } from 'element-plus';
 
-import { injectStoresManager } from '../../../common';
+import { API_REQUEST_TIMEOUT_MESSAGE_KEY, injectStoresManager } from '../../../common';
 import KvGridRow from '../../../common/components/kv-grid-row.vue';
 import KvGrid from '../../../common/components/kv-grid.vue';
 import type { IWizardReviewCheck } from '../../../modules/devices/components/wizard/device-wizard-review-checks.types';
@@ -1349,7 +1349,8 @@ const beforeNext = async (): Promise<boolean> => {
 };
 const transformOperators = Object.values(TransformOperator),
 	aggregateOperators = computed(() => selectedProfile.value?.operators ?? []);
-const message = (key: string | null) => (key?.startsWith('measurement') ? t(`devicesVirtualPlugin.measurement.${key}`) : (key ?? ''));
+const message = (key: string | null) =>
+	key === API_REQUEST_TIMEOUT_MESSAGE_KEY ? t(key) : key?.startsWith('measurement') ? t(`devicesVirtualPlugin.measurement.${key}`) : (key ?? '');
 const diagnosticLabel = (value: string | null | undefined): string => {
 	if (!value) return '—';
 	const [code, identity] = value.split(':', 2);

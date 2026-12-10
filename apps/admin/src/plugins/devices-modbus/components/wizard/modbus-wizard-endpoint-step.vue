@@ -111,7 +111,7 @@ import { useRouter } from 'vue-router';
 
 import { ElAlert, ElButton, ElDivider, ElForm, ElFormItem, ElInputNumber, ElOption, ElRadioButton, ElRadioGroup, ElSelect } from 'element-plus';
 
-import { injectStoresManager, useFlashMessage } from '../../../../common';
+import { getRequestErrorMessage, injectStoresManager, useFlashMessage } from '../../../../common';
 import { useWizardFieldError } from '../../../../modules/devices/components/wizard/use-wizard-validation';
 import { RouteNames } from '../../devices-modbus.constants';
 import type { IModbusEndpoint } from '../../store/endpoints.types';
@@ -147,7 +147,7 @@ const onRefresh = async (): Promise<void> => {
 	try {
 		await endpointsStore.fetch();
 	} catch (error: unknown) {
-		flashMessage.error(error instanceof Error ? error.message : t('devicesModbusPlugin.wizard.endpoint.select.loadFailed'));
+		flashMessage.error(getRequestErrorMessage(error, t('devicesModbusPlugin.wizard.endpoint.select.loadFailed'), t));
 	} finally {
 		loading.value = false;
 	}

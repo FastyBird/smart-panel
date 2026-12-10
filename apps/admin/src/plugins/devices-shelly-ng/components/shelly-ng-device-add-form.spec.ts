@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises, mount } from '@vue/test-utils';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import { DEVICES_SHELLY_NG_TYPE } from '../devices-shelly-ng.constants';
 
 import ShellyNgDeviceAddForm from './shelly-ng-device-add-form.vue';
@@ -150,6 +151,15 @@ describe('ShellyNgDeviceAddForm.vue', () => {
 		await flushPromises();
 
 		expect(wrapper.get('[data-test-id="test-connection-result"]').text()).toContain('Invalid password');
+	});
+
+	it('returns the translated timeout message when the connection test times out', async () => {
+		mockCheck.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+		await wrapper.get('[data-test-id="test-connection-button"]').trigger('click');
+		await flushPromises();
+
+		expect(wrapper.get('[data-test-id="test-connection-result"]').text()).toContain('application.messages.requestTimedOut');
 	});
 
 	it('fills the name from the device only while the field is empty', async () => {

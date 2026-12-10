@@ -1,11 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import { DevicesModbusPluginFraming } from '../../../openapi.constants';
 import { DevicesModbusApiException } from '../devices-modbus.exceptions';
 import type { IModbusEndpoint } from '../store/endpoints.types';
 import { modbusEndpointsStoreKey } from '../store/keys';
 
 import { useModbusEndpointForm } from './useModbusEndpointForm';
+
+vi.mock('vue-i18n', async () => {
+	const actual = await vi.importActual('vue-i18n');
+
+	return { ...actual, useI18n: () => ({ t: (key: string) => key }) };
+});
 
 const endpointsStore = { add: vi.fn(), edit: vi.fn() };
 const configPluginsStore = {
@@ -179,5 +186,27 @@ describe('useModbusEndpointForm', () => {
 
 		expect(fieldErrors.host).toBeUndefined();
 		expect(formAlert.value).toBe('Something broke.');
+	});
+
+	it('shows the translated timeout message in the form alert when saving times out', async () => {
+		endpointsStore.add.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		const { model, formAlert, submit } = useModbusEndpointForm();
+		model.name = 'x';
+		model.host = '10.0.0.1';
+
+		await expect(submit()).rejects.toBeInstanceOf(ApiRequestTimeoutError);
+
+		expect(formAlert.value).toBe('application.messages.requestTimedOut');
+	});
+
+	it('keeps showing an unmapped validation error as before', async () => {
+		endpointsStore.add.mockRejectedValue(new Error('x'));
+		const { model, formAlert, submit } = useModbusEndpointForm();
+		model.name = 'x';
+		model.host = '10.0.0.1';
+
+		await expect(submit()).rejects.toThrow('x');
+
+		expect(formAlert.value).toBe('x');
 	});
 });

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises } from '@vue/test-utils';
 
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
+import { ApiRequestTimeoutError, DEVICE_OPERATION_REQUEST_TIMEOUT_MS, getRequestErrorMessage } from '../../../common';
 import { FormResult } from '../../../modules/devices';
 import { DevicesModuleDeviceCategory } from '../../../openapi.constants';
 import { DEVICES_SHELLY_NG_PLUGIN_PREFIX, DEVICES_SHELLY_NG_TYPE } from '../devices-shelly-ng.constants';
@@ -402,5 +402,26 @@ describe('useDeviceAddForm', () => {
 		await first;
 
 		expect(mockAdd).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps a timeout of the device probe, so the connection test can report it', async () => {
+		backendClient.POST.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+		form.model.hostname = '192.168.0.1';
+
+		const error: unknown = await form.checkDevice().catch((reason: unknown) => reason);
+
+		expect(error).toMatchObject({ name: 'DevicesShellyNgApiException', code: 500, message: 'devicesShellyNgPlugin.messages.devices.notChecked' });
+		expect(getRequestErrorMessage(error, 'fallback', (key) => key)).toBe('application.messages.requestTimedOut');
+	});
+
+	it('keeps the ordinary message when the device probe fails for another reason', async () => {
+		backendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+		form.model.hostname = '192.168.0.1';
+
+		const error: unknown = await form.checkDevice().catch((reason: unknown) => reason);
+
+		expect(getRequestErrorMessage(error, 'fallback', (key) => key)).toBe('devicesShellyNgPlugin.messages.devices.notChecked');
 	});
 });

@@ -2,6 +2,7 @@ import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mount } from '@vue/test-utils';
 
+import { ApiRequestTimeoutError } from '../../../../common';
 import type { IChannelProperty } from '../../../../modules/devices/store/channels.properties.store.types';
 import type { IChannel } from '../../../../modules/devices/store/channels.store.types';
 import { DeviceUpdateReqSchema } from '../../../../modules/devices/store/devices.store.schemas';
@@ -576,6 +577,21 @@ describe('VirtualWizardReviewStep', () => {
 
 		expect(hideState.value).toBe('hidden');
 		expect(backendClient.POST).toHaveBeenCalledTimes(1);
+	});
+
+	it('shows the translated timeout message when hiding the source devices times out', async () => {
+		devicesStore.edit.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+		const { wrapper, hideState } = mountReviewStep({
+			mappings: [mapping(DevicesModuleChannelCategory.light, DevicesModuleChannelPropertyCategory.on, PROPERTY_RELAY_0_ON)],
+		});
+
+		await wrapper.get('[data-test-id="hide-source-checkbox"]').find('input').setValue(true);
+		await wrapper.get('[data-test-id="create-device"]').trigger('click');
+		await flushAsync();
+
+		expect(hideState.value).toBe('failed');
+		expect((wrapper.vm as unknown as { hideError: string | null }).hideError).toBe('application.messages.requestTimedOut');
 	});
 
 	it('shows the backend error and allows retrying when creation itself fails', async () => {

@@ -1,6 +1,7 @@
 import { type InjectionKey, type Ref, inject, provide, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-import { useBackend } from '../../../common';
+import { getRequestErrorMessage, useBackend } from '../../../common';
 import { EXTENSION_ACTION_TIMEOUT_MS } from '../extensions.constants';
 
 /**
@@ -92,6 +93,7 @@ export interface IUseActions {
  * part of the generated OpenAPI types.
  */
 export const useActions = (): IUseActions => {
+	const { t } = useI18n();
 	const backend = useBackend();
 
 	const actions = ref<IExtensionActionDescriptor[]>([]);
@@ -159,7 +161,7 @@ export const useActions = (): IUseActions => {
 		} catch (err) {
 			return {
 				success: false,
-				message: err instanceof Error ? err.message : 'Action execution failed',
+				message: getRequestErrorMessage(err, 'Action execution failed', t),
 			};
 		} finally {
 			const remaining = (executingActions.value.get(actionId) ?? 1) - 1;

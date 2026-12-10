@@ -1,19 +1,33 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { type EffectScope, effectScope, ref, nextTick } from 'vue';
 
+import { ApiRequestTimeoutError } from '../../../common';
+
 import { useSpaceUndo } from './useSpaceUndo';
 
 const mockGet = vi.fn();
 const mockPost = vi.fn();
 
-vi.mock('../../../common', () => ({
-	useBackend: () => ({
-		client: {
-			GET: mockGet,
-			POST: mockPost,
-		},
-	}),
+const TIMEOUT_TEXT = 'application.messages.requestTimedOut';
+
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
 }));
+
+vi.mock('../../../common', async () => {
+	const actual = await vi.importActual('../../../common');
+
+	return {
+		...actual,
+		useBackend: () => ({
+			client: {
+				GET: mockGet,
+				POST: mockPost,
+			},
+		}),
+	};
+});
 
 describe('useSpaceUndo', () => {
 	let scope: EffectScope;
@@ -302,6 +316,43 @@ describe('useSpaceUndo', () => {
 
 			expect(isLightingUndo.value).toBe(false);
 			expect(isClimateUndo.value).toBe(true);
+		});
+	});
+
+	describe('request timeouts', () => {
+		it('sets the error to the translated timeout message when fetchUndoState times out', async () => {
+			mockGet.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { fetchUndoState, error } = scope.run(() => useSpaceUndo(spaceId))!;
+
+			const result = await fetchUndoState();
+
+			expect(result).toBeNull();
+			expect(error.value).toBe(TIMEOUT_TEXT);
+		});
+
+		it('sets the error to the translated timeout message when executeUndo times out', async () => {
+			mockPost.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { executeUndo, error } = scope.run(() => useSpaceUndo(spaceId))!;
+
+			const result = await executeUndo();
+
+			expect(result).toBeNull();
+			expect(error.value).toBe(TIMEOUT_TEXT);
+		});
+
+		it('keeps the error text of other failures', async () => {
+			mockGet.mockRejectedValueOnce(new Error('boom'));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { fetchUndoState, error } = scope.run(() => useSpaceUndo(spaceId))!;
+
+			await fetchUndoState();
+
+			expect(error.value).toBe('boom');
 		});
 	});
 });

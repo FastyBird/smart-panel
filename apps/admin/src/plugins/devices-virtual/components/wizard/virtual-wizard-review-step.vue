@@ -130,7 +130,7 @@ import { useI18n } from 'vue-i18n';
 import { ElAlert, ElButton, ElCheckbox, ElTable, ElTableColumn } from 'element-plus';
 
 import { MODULES_PREFIX } from '../../../../app.constants';
-import { getErrorReason, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../../common';
+import { getErrorReason, getRequestErrorMessage, injectStoresManager, useBackend, useFlashMessage, useLogger } from '../../../../common';
 import KvGridRow from '../../../../common/components/kv-grid-row.vue';
 import KvGrid from '../../../../common/components/kv-grid.vue';
 import { DEVICES_MODULE_PREFIX } from '../../../../modules/devices/devices.constants';
@@ -483,7 +483,7 @@ const attemptHide = async (): Promise<void> => {
 		logger.error(`Failed to hide the source device id=${device.id}`, error);
 
 		hideState.value = 'failed';
-		hideError.value = error instanceof Error ? error.message : t('devicesVirtualPlugin.wizard.review.errors.hideFailed');
+		hideError.value = getRequestErrorMessage(error, t('devicesVirtualPlugin.wizard.review.errors.hideFailed'), t);
 
 		flashMessage.error(t('devicesVirtualPlugin.wizard.review.errors.hideFailedFlash', { device: device.name }));
 	}
