@@ -520,6 +520,26 @@ describe('useBuddyChat', () => {
 			expect(keyOf(1)).not.toBe(keyOf(0));
 		});
 
+		it('keeps the key after a backend error that does not end the send, and stops asking', async () => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValueOnce({
+				data: undefined,
+				error: { status: 'error', error: { code: 'InternalServerError', message: 'x' } },
+				response: { status: 500 },
+			}).mockResolvedValueOnce(ok);
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			await chat.sendMessage('Hello');
+
+			expect(mocks.POST).toHaveBeenCalledTimes(1);
+			expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.sendMessage');
+
+			await chat.sendMessage('Hello');
+
+			expect(keyOf(1)).toBe(keyOf(0));
+		});
+
 		it('keeps the providerUnavailable message for a 503', async () => {
 			const chat = await open();
 

@@ -4,7 +4,7 @@ import { BUDDY_MESSAGE_REQUEST_FAILED_CODE } from '../buddy.constants';
  * What the answer to a posted message says about its send:
  * - `stored`: the message and its reply are stored
  * - `failed`: the backend ended the send with an error
- * - `refused`: answered before the backend looked at the key; an earlier post of it may still run
+ * - `refused`: the backend did not get to the send; an earlier post of it may still run
  * - `running`: the send runs, or a gateway gave up waiting for it
  */
 export type SendOutcome = 'stored' | 'failed' | 'refused' | 'running';
@@ -26,7 +26,12 @@ export const getSendOutcome = (status: number, error: unknown): SendOutcome => {
 		return 'failed';
 	}
 
-	if (status === 409 || status === 408 || (status >= 500 && !isBackendError(error))) {
+	if (status >= 500) {
+		// A send that ended says so above. This one failed before it, as when the key could not be looked up
+		return isBackendError(error) ? 'refused' : 'running';
+	}
+
+	if (status === 409 || status === 408) {
 		return 'running';
 	}
 

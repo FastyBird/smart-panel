@@ -26,7 +26,6 @@ describe('getSendOutcome', () => {
 	});
 
 	it.each([
-		[500, envelope],
 		[500, ended(500)],
 		[503, ended(503)],
 		[504, ended(504)],
@@ -37,8 +36,8 @@ describe('getSendOutcome', () => {
 		expect(getSendOutcome(status, body)).toBe('failed');
 	});
 
-	// Answered before the backend looks at the key: says nothing about a send that may still run
-	it.each([401, 403, 429])('reads %i as refused', (status) => {
+	// Says nothing about an earlier post of the key, which may still run
+	it.each([401, 403, 429, 500, 503])('reads %i as refused', (status) => {
 		expect(getSendOutcome(status, envelope)).toBe('refused');
 	});
 });

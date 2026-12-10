@@ -474,8 +474,8 @@ class BuddyRepository extends ChangeNotifier {
 	}
 
 	/// Whether a failed post tells how its send ended. Network errors,
-	/// timeouts, gateway errors and answers given before the backend looks at
-	/// the key do not: the send may still be running.
+	/// timeouts, gateway errors and backend errors from before the send do not:
+	/// an earlier post of the same key may still be running.
 	bool _settlesSend(DioException e) {
 		final status = e.response?.statusCode;
 
@@ -490,13 +490,9 @@ class BuddyRepository extends ChangeNotifier {
 			return true;
 		}
 
-		if (status < 500) {
-			return status >= 400 && !const {401, 403, 408, 409, 429}.contains(status);
-		}
-
-		// The error envelope of the backend. A gateway answers with a page or
-		// JSON of its own.
-		return body is Map && body['status'] == 'error' && body['error'] is Map;
+		return status >= 400 &&
+			status < 500 &&
+			!const {401, 403, 408, 409, 429}.contains(status);
 	}
 
 	/// The id of the reply in the answer to a posted message.

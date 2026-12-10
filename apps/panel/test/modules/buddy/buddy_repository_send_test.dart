@@ -340,7 +340,7 @@ void main() {
       (400, {'message': 'x'}),
       (404, {'message': 'x'}),
       (422, {'message': 'x'}),
-      (500, {'status': 'error', 'error': <String, dynamic>{}}),
+      (500, {'statusCode': 500, 'code': 'message-request-failed', 'message': 'x'}),
       (503, {'statusCode': 503, 'code': 'message-request-failed', 'message': 'x'}),
       (504, {'statusCode': 504, 'code': 'message-request-failed', 'message': 'x'}),
     ]) {
@@ -356,12 +356,14 @@ void main() {
       });
     }
 
-    for (final status in [502, 504]) {
-      test('reuses the key after a JSON $status of a gateway', () async {
+    for (final (status, body) in [
+      (502, {'statusCode': 502, 'message': 'x'}),
+      (504, {'statusCode': 504, 'message': 'x'}),
+      (500, {'status': 'error', 'error': <String, dynamic>{}}),
+    ]) {
+      test('reuses the key after a JSON $status that does not end the send', () async {
         final adapter = _FakeAdapter([status, 201])
-          ..errorBodies = {
-            status: {'statusCode': status, 'message': 'x'},
-          };
+          ..errorBodies = {status: body};
         final repository = BuddyRepository(dio: _dio(adapter));
 
         await repository.sendMessage('c1', 'hi');
