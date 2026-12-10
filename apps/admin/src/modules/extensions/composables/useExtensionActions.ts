@@ -21,15 +21,15 @@ export const useExtensionActions = (): IUseExtensionActions => {
 
 	const toggleEnabled = async (type: IExtension['type'], enabled: boolean): Promise<boolean> => {
 		try {
-			await extensionsStore.update({
+			const extension = await extensionsStore.update({
 				type,
 				data: { enabled },
 			});
 
 			flashMessage.success(enabled ? t('extensionsModule.messages.extensionEnabled') : t('extensionsModule.messages.extensionDisabled'));
 
-			// After enabling, re-fetch services to check for startup errors
-			if (enabled) {
+			// After enabling, re-fetch services to check for startup errors. Another client may have disabled it again meanwhile.
+			if (enabled && extension.enabled) {
 				setTimeout(() => {
 					void servicesStore
 						.fetch()

@@ -84,6 +84,24 @@ describe('useExtensionActions', () => {
 			expect(mockFlashMessage.success).toHaveBeenCalledWith('extensionsModule.messages.extensionEnabled');
 		});
 
+		it('does not check the services of an extension that another client disabled again meanwhile', async () => {
+			vi.useFakeTimers();
+
+			try {
+				mockExtensionsStore.update.mockResolvedValue({ type: 'test-module', enabled: false });
+
+				const { toggleEnabled } = useExtensionActions();
+
+				expect(await toggleEnabled('test-module', true)).toBe(true);
+
+				await vi.advanceTimersByTimeAsync(1_500);
+
+				expect(mockServicesStore.fetch).not.toHaveBeenCalled();
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
 		it('should disable extension successfully', async () => {
 			mockExtensionsStore.update.mockResolvedValue({ type: 'test-module', enabled: false });
 
