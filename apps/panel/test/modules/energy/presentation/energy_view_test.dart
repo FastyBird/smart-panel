@@ -481,6 +481,48 @@ void main() {
       expect(find.text('vs yesterday'), findsOneWidget);
     });
 
+    testWidgets('a zero use with grid export and use before is 0 kWh', (
+      tester,
+    ) async {
+      // The consumption meter read yesterday, so today's 0 is measured,
+      // even though only the grid export moved.
+      await mount(
+        tester,
+        view(
+          data: EnergyViewData(
+            range: EnergyRange.today,
+            summary: const EnergySummary(
+              consumption: 0,
+              range: 'today',
+              gridExport: 2,
+              netGrid: -2,
+              hasGridMetrics: true,
+              previousConsumption: 3.1,
+              consumptionChangePercent: -100,
+            ),
+            timeseries: EnergyTimeseries(
+              range: 'today',
+              interval: '1h',
+              points: [
+                for (var i = 0; i < 24; i++)
+                  EnergyTimeseriesPoint(
+                    timestamp: DateTime(2026, 12, 9, i),
+                    consumption: 0,
+                    production: 0,
+                    gridExport: i < 8 ? 0.25 : 0,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Used today'), findsOneWidget);
+      expect(find.textContaining('–'), findsNothing);
+      expect(find.text('2.00 kWh exported'), findsNWidgets(2));
+      expect(find.text('vs yesterday'), findsOneWidget);
+    });
+
     testWidgets('a missing summary is also no data', (tester) async {
       await mount(
         tester,

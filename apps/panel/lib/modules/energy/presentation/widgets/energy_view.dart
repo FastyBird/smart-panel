@@ -164,12 +164,14 @@ class EnergyViewData {
 
   /// Only grid meters report: the gateway sends 0 for consumption, but no
   /// meter measured it, and the grid exchange cannot stand in for it (a
-  /// battery or generation sits between the two).
+  /// battery or generation sits between the two). A consumption meter that
+  /// read in the period before is there, so its 0 is a real 0 kWh.
   bool get consumptionUnknown {
     final s = summary;
 
     return s != null &&
         s.consumption == 0 &&
+        s.previousConsumption == null &&
         s.hasGridMetrics &&
         (s.gridImport > 0 || s.gridExport > 0);
   }
