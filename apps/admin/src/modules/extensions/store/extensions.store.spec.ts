@@ -814,6 +814,29 @@ describe('Extensions Store', () => {
 
 				expect(store.findByType(type)?.enabled).toBe(false);
 			});
+
+			it('is not undone by an older read when the re-read confirms the event', async () => {
+				const patch = hold(backendClient.PATCH);
+				const older = hold(backendClient.GET);
+				const read = hold(backendClient.GET);
+				const updating = store.update({ type, data: { enabled: false } });
+
+				store.applyEnabled({ type, enabled: true });
+
+				// Starts after the event, so the event alone does not make it an older read
+				const reading = store.get({ type });
+
+				patch.answer({ ...mockPluginRes, enabled: false });
+				await flushPromises();
+
+				read.answer({ ...mockPluginRes, enabled: true });
+				await updating;
+
+				older.answer({ ...mockPluginRes, enabled: false });
+				await reading;
+
+				expect(store.findByType(type)?.enabled).toBe(true);
+			});
 		});
 
 		describe('bulkSetEnabled', () => {
@@ -904,6 +927,33 @@ describe('Extensions Store', () => {
 			await store.refresh();
 
 			expect(backendClient.GET).toHaveBeenCalledWith(`/${MODULES_PREFIX}/${EXTENSIONS_MODULE_PREFIX}/extensions`);
+		});
+
+		it.each([undefined, ExtensionKind.module])('refresh reads on its own when an older list read is pending (kind: %s)', async (kind) => {
+			const answers: ((enabled: boolean) => void)[] = [];
+
+			(backendClient.GET as Mock).mockImplementation(
+				() =>
+					new Promise((resolve) => {
+						answers.push((enabled) => resolve({ data: { data: [{ ...mockExtensionRes, enabled }] }, error: undefined, response: { status: 200 } }));
+					})
+			);
+
+			const reading = store.fetch(kind ? { kind } : undefined);
+			const refreshing = store.refresh();
+
+			expect(backendClient.GET).toHaveBeenCalledTimes(2);
+
+			answers[1]!(true);
+			await refreshing;
+
+			expect(store.findByType(mockExtensionRes.type)?.enabled).toBe(true);
+
+			// The read from before the reconnect answers last and shows the older state
+			answers[0]!(false);
+			await reading;
+
+			expect(store.findByType(mockExtensionRes.type)?.enabled).toBe(true);
 		});
 	});
 });

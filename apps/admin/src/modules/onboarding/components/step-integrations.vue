@@ -663,6 +663,9 @@ const onToggle = async (type: string, enabled: boolean, signal: AbortSignal = st
 
 			// The backend may still apply the change: read the plugin once. This is not tied to the step's signal: the shared
 			// store has to end up right even after the step is gone.
+			// The wait starts before the read, so it also notices a newer toggle that starts and ends during it.
+			const settling = waitForExtensionEnabled(extensionsStore, type, enabled);
+
 			const applied = await readExtensionEnabled(extensionsStore, type, enabled);
 
 			if (!applied) {
@@ -670,7 +673,7 @@ const onToggle = async (type: string, enabled: boolean, signal: AbortSignal = st
 				// extension event, and the follow-up then runs as after a success. A newer toggle of the plugin ends the wait. A
 				// confirmed disable still removes the plugin's devices after the step is gone; `afterToggle` keeps the enable
 				// follow-up (configuration check, discovery) behind the mounted guard.
-				void waitForExtensionEnabled(extensionsStore, type, enabled).then(async (lateApplied) => {
+				void settling.then(async (lateApplied) => {
 					if (!lateApplied || !isToggleCurrent(type, enabled)) return;
 
 					if (enabled) delete suggestions[type];
@@ -684,6 +687,9 @@ const onToggle = async (type: string, enabled: boolean, signal: AbortSignal = st
 
 				return;
 			}
+
+			// The state is there, so the wait is over: false means that a newer toggle replaced this one
+			if (!(await settling)) return;
 		}
 
 		await afterToggle(type, enabled);

@@ -57,6 +57,9 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 		// A request compares the numbers to tell whether a state arrived after it started.
 		const enabledChanges: Record<IExtension['type'], { sequence: number; enabled: boolean }> = {};
 
+		// The number of the latest started read that answered for each type. Reads are numbered in order of their start.
+		const answeredReads: Record<IExtension['type'], number> = {};
+
 		let enabledSequence = 0;
 
 		const recordEnabled = (type: IExtension['type'], enabled: boolean): void => {
@@ -75,8 +78,22 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 		const applyAnswer = (answer: IExtension, startedAt: number): IExtension =>
 			(data.value[answer.type] = { ...answer, enabled: resolveEnabled(answer.type, answer.enabled, startedAt) });
 
+		// Stores the answer to a read started at `startedAt`. A read that started later and has answered already knows the enabled
+		// state better, so the stored one is kept.
+		const applyRead = (answer: IExtension, startedAt: number): IExtension => {
+			const stored = data.value[answer.type];
+
+			if (typeof stored !== 'undefined' && (answeredReads[answer.type] ?? 0) > startedAt) {
+				return (data.value[answer.type] = { ...answer, enabled: stored.enabled });
+			}
+
+			answeredReads[answer.type] = startedAt;
+
+			return applyAnswer(answer, startedAt);
+		};
+
 		const requestItem = async (type: IExtension['type']): Promise<IExtension> => {
-			const startedAt = enabledSequence;
+			const startedAt = ++enabledSequence;
 
 			const {
 				data: responseData,
@@ -89,7 +106,7 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 			});
 
 			if (typeof responseData !== 'undefined') {
-				return applyAnswer(transformExtensionResponse(responseData.data), startedAt);
+				return applyRead(transformExtensionResponse(responseData.data), startedAt);
 			}
 
 			let errorReason: string | null = 'Failed to fetch extension.';
@@ -102,7 +119,7 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 		};
 
 		const requestList = async (kind?: ExtensionKind): Promise<IExtension[]> => {
-			const startedAt = enabledSequence;
+			const startedAt = ++enabledSequence;
 
 			let responseData;
 			let error;
@@ -117,7 +134,7 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 			}
 
 			if (responseData?.data) {
-				const extensions = responseData.data.map((ext) => applyAnswer(transformExtensionResponse(ext), startedAt));
+				const extensions = responseData.data.map((ext) => applyRead(transformExtensionResponse(ext), startedAt));
 
 				firstLoad.value = true;
 
@@ -134,24 +151,15 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 		};
 
 		/**
-		 * Settles types whose update answered one state while an event announced the other: either may be the later one, so the
+		 * Settles an update that answered one state while an event announced the other: either may be the later one, so the
 		 * event's state stays until `read` tells. `read` has to be a request of its own, because `get` and `fetch` can join
 		 * one that started before the answer. Best effort: the update itself succeeded, so a failed read changes nothing.
 		 */
-		const settleConflicts = async (types: IExtension['type'][], read: () => Promise<unknown>): Promise<void> => {
+		const settleConflict = async (read: () => Promise<unknown>): Promise<void> => {
 			try {
 				await read();
 			} catch {
-				return;
-			}
-
-			// Recorded, so an older read that is still pending does not bring the other state back
-			for (const type of types) {
-				const enabled = data.value[type]?.enabled;
-
-				if (typeof enabled !== 'undefined' && enabled !== enabledChanges[type]?.enabled) {
-					recordEnabled(type, enabled);
-				}
+				// The event's state stays
 			}
 		};
 
@@ -325,7 +333,7 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 						return extension;
 					}
 
-					await settleConflicts([extension.type], () => requestItem(extension.type));
+					await settleConflict(() => requestItem(extension.type));
 
 					return data.value[extension.type] ?? extension;
 				}
@@ -375,7 +383,7 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 
 				const result = ExtensionsBulkResultSchema.parse(responseBody.data);
 
-				const conflicts: IExtension['type'][] = [];
+				let conflict = false;
 
 				// The response carries only the outcome, so the local records are
 				// nudged to the state the backend just confirmed instead of being
@@ -383,7 +391,7 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 				// this endpoint exists to remove.
 				for (const type of result.succeeded) {
 					if (resolveEnabled(type, payload.enabled, startedAt) !== payload.enabled) {
-						conflicts.push(type);
+						conflict = true;
 
 						continue;
 					}
@@ -397,9 +405,9 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 					}
 				}
 
-				// One list read covers them all, however many there are
-				if (conflicts.length > 0) {
-					await settleConflicts(conflicts, () => requestList());
+				// One list read covers every conflicting type
+				if (conflict) {
+					await settleConflict(() => requestList());
 				}
 
 				return result;
@@ -411,7 +419,8 @@ export const useExtensions = defineStore<'extensions_module-extensions', Extensi
 		// Reconnect refresh contract: the store says whether it holds anything worth re-reading.
 		const isLoaded = (): boolean => firstLoadFinished() || findAll().length > 0;
 
-		const refresh = (): Promise<unknown> => fetch();
+		// A request of its own: a list read already pending may have started before the events a reconnect makes up for.
+		const refresh = (): Promise<unknown> => requestList();
 
 		return {
 			semaphore,

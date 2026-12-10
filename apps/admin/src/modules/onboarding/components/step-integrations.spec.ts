@@ -1015,6 +1015,34 @@ describe('StepIntegrations.vue', () => {
 					expect(mockExtensionsStore.update).toHaveBeenCalledTimes(2);
 				});
 
+				it.each([true, false])(
+					'starts nothing for a toggle that a newer one replaced during the first read (read shows enabled: %s)',
+					async (shown) => {
+						const read = deferred();
+						mockExtensionsStore.get.mockImplementation(() => read.promise);
+
+						const { wrapper, first, configReads } = await runToDeadline();
+						await flushPromises();
+						expect(mockExtensionsStore.get).toHaveBeenCalledTimes(1);
+
+						// Another view's toggle starts and ends while the read is pending
+						mockExtensionsStore.semaphore.updating.push(DEVICES_UNIFI_PROTECT_PLUGIN_NAME);
+						mockExtensionsStore.semaphore.updating = [];
+						mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = shown;
+
+						read.resolve(undefined);
+						await first;
+						await flushPromises();
+
+						// A state that comes up afterwards is not this toggle's commit either
+						mockExtensionsStore.data[DEVICES_UNIFI_PROTECT_PLUGIN_NAME]!.enabled = true;
+						await flushPromises();
+
+						expect(mockConfigPluginsStore.get.mock.calls.length).toBe(configReads);
+						expect(wrapper.findComponent({ name: 'ElSwitch' }).props('loading')).toBe(false);
+					}
+				);
+
 				it('drops the suggestion and starts discovery when the enable commits later', async () => {
 					const { wrapper, first, configReads } = await runToDeadline();
 					await first;
