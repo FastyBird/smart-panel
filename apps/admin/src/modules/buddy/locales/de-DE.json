@@ -33,6 +33,7 @@
 			"loadPersonality": "Persönlichkeit konnte nicht geladen werden",
 			"savePersonality": "Persönlichkeit konnte nicht gespeichert werden"
 		},
+		"alreadyAnswered": "Buddy hat diese Nachricht bereits beantwortet. Wenn Sie sie erneut senden, wird sie noch einmal ausgeführt.",
 		"confirmDeleteConversation": "Den Chat „{title}“ löschen? Seine Nachrichten werden mit gelöscht."
 	},
 	"buttons": {

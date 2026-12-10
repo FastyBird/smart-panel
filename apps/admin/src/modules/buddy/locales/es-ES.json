@@ -33,6 +33,7 @@
 			"loadPersonality": "Error al cargar la personalidad",
 			"savePersonality": "Error al guardar la personalidad"
 		},
+		"alreadyAnswered": "Buddy ya respondió a este mensaje. Si lo envías de nuevo, se ejecutará otra vez.",
 		"confirmDeleteConversation": "¿Eliminar el chat «{title}»? Sus mensajes se eliminan con él."
 	},
 	"buttons": {

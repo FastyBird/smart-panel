@@ -342,7 +342,16 @@ export const useBuddyChat = (): IUseBuddyChat => {
 		try {
 			// Kept until the outcome is known: a send that stops waiting or fails on the network may still be running, and
 			// sending the same text again must not run it twice
-			let send = await acquireSendKey(conversationId, text);
+			const send = await acquireSendKey(conversationId, text);
+
+			// The chat was left before the message was posted: it is not sent, and only an earlier send still needs the key
+			if (disposed) {
+				if (!send.reused) {
+					settleSendKey(send.key);
+				}
+
+				return;
+			}
 
 			for (;;) {
 				const remaining = deadline - Date.now();
@@ -385,14 +394,19 @@ export const useBuddyChat = (): IUseBuddyChat => {
 					settleSendKey(send.key);
 				}
 
-				if (outcome === 'stored' && send.reused && shownIds.has(result?.data?.data?.id ?? '')) {
-					// The earlier send had gone through and its reply was already on screen: this text was sent anew
-					send = await acquireSendKey(conversationId, text);
-
-					continue;
+				if (disposed) {
+					return;
 				}
 
-				if (disposed) {
+				if (outcome === 'stored' && send.reused && shownIds.has(result?.data?.data?.id ?? '')) {
+					// The earlier send had gone through and its reply was already on screen. Whether the user meant to repeat it
+					// is not known, so nothing runs again until the text is sent once more
+					dropPending();
+
+					drafts.value[conversationId] ||= text;
+
+					flashMessage.info(t('buddyModule.messages.alreadyAnswered'));
+
 					return;
 				}
 

@@ -9,6 +9,7 @@ import {
 	BUDDY_REPLY_POLL_INTERVAL_MS,
 	BUDDY_REPLY_REQUEST_TIMEOUT_MS,
 	BUDDY_REPLY_SETTLE_DEADLINE_MS,
+	BUDDY_UNSETTLED_SENDS_STORAGE_KEY,
 	BUDDY_UNSETTLED_SEND_REUSE_MS,
 } from '../buddy.constants';
 import type { IConversation, IMessage } from '../buddy.types';
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
 	POST: vi.fn(),
 	DELETE: vi.fn(),
 	flashError: vi.fn(),
+	flashInfo: vi.fn(),
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -37,7 +39,7 @@ vi.mock('../../../common', async () => {
 		getRequestErrorMessage,
 		isApiRequestTimeout,
 		useBackend: () => ({ client: { GET: mocks.GET, POST: mocks.POST, DELETE: mocks.DELETE } }),
-		useFlashMessage: () => ({ error: mocks.flashError, success: vi.fn(), info: vi.fn() }),
+		useFlashMessage: () => ({ error: mocks.flashError, success: vi.fn(), info: mocks.flashInfo }),
 	};
 });
 
@@ -643,28 +645,128 @@ describe('useBuddyChat', () => {
 			expect(keyOf(1)).not.toBe(keyOf(0));
 		});
 
-		it('sends the text anew when the reused key answers with a reply that was already shown', async () => {
+		it('does not post again when the reused key answers with a reply that was already shown', async () => {
 			const chat = await open();
 
 			mocks.POST.mockRejectedValueOnce(new TypeError('network down'));
 
 			await chat.sendMessage('Turn on the lights');
 
-			// The first send went through after all and the user has seen its reply
+			// The first send went through after all and its reply is on screen
 			mocks.GET.mockResolvedValue(list('m-1', 'm-2', 'm-3'));
 
 			await chat.refreshMessages('c-1');
 
-			mocks.POST.mockResolvedValueOnce({ ...ok, data: { data: message('m-3', 'c-1') } }).mockResolvedValueOnce({
-				...ok,
-				data: { data: message('m-5', 'c-1') },
-			});
+			mocks.flashError.mockClear();
+			mocks.POST.mockResolvedValue({ ...ok, data: { data: message('m-3', 'c-1') } });
 
 			await chat.sendMessage('Turn on the lights');
 
-			expect(mocks.POST).toHaveBeenCalledTimes(3);
+			expect(mocks.POST).toHaveBeenCalledTimes(2);
 			expect(keyOf(1)).toBe(keyOf(0));
+			expect(chat.isSending.value).toBe(false);
+			expect(chat.messages.value.map((item) => item.id)).toEqual(['m-1', 'm-2', 'm-3']);
+			expect(chat.drafts.value).toEqual({ 'c-1': 'Turn on the lights' });
+			expect(mocks.flashInfo).toHaveBeenCalledTimes(1);
+			expect(mocks.flashInfo).toHaveBeenCalledWith('buddyModule.messages.alreadyAnswered');
+			expect(mocks.flashError).not.toHaveBeenCalled();
+
+			// Sending it once more is an explicit new send
+			await chat.sendMessage('Turn on the lights');
+
+			expect(mocks.POST).toHaveBeenCalledTimes(3);
 			expect(keyOf(2)).not.toBe(keyOf(0));
+		});
+
+		it('keeps what was typed in the meantime when the message was already answered', async () => {
+			const chat = await open();
+
+			mocks.POST.mockRejectedValueOnce(new TypeError('network down'));
+
+			await chat.sendMessage('Hello');
+
+			mocks.POST.mockResolvedValueOnce({ ...ok, data: { data: message('m-1', 'c-1') } });
+
+			const sending = chat.sendMessage('Hello');
+
+			chat.drafts.value['c-1'] = 'Something else';
+
+			await sending;
+
+			expect(chat.drafts.value).toEqual({ 'c-1': 'Something else' });
+		});
+
+		it('neither posts nor tells anything when an already shown reply arrives after the chat was left', async () => {
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			const { chat, wrapper } = setupMounted();
+
+			await chat.selectConversation('c-1');
+
+			mocks.POST.mockRejectedValueOnce(new TypeError('network down'));
+
+			await chat.sendMessage('Hello');
+
+			const post = deferred<unknown>();
+
+			mocks.POST.mockReturnValueOnce(post.promise);
+
+			const sending = chat.sendMessage('Hello');
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			wrapper.unmount();
+			post.resolve({ ...ok, data: { data: message('m-1', 'c-1') } });
+
+			await sending;
+
+			expect(mocks.POST).toHaveBeenCalledTimes(2);
+			expect(mocks.flashInfo).not.toHaveBeenCalled();
+		});
+
+		it('posts nothing when the chat is left before the message is posted, and forgets the key', async () => {
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			const { chat, wrapper } = setupMounted();
+
+			await chat.selectConversation('c-1');
+
+			const sending = chat.sendMessage('Hello');
+
+			wrapper.unmount();
+
+			await sending;
+
+			expect(mocks.POST).not.toHaveBeenCalled();
+			expect(sessionStorage.getItem(BUDDY_UNSETTLED_SENDS_STORAGE_KEY)).toBeNull();
+		});
+
+		it('keeps the key of an earlier send when the chat is left before its message is posted again', async () => {
+			mocks.GET.mockResolvedValue(list('m-1'));
+
+			const { chat: left, wrapper } = setupMounted();
+
+			await left.selectConversation('c-1');
+
+			mocks.POST.mockRejectedValueOnce(new TypeError('network down'));
+
+			await left.sendMessage('Hello');
+
+			const sending = left.sendMessage('Hello');
+
+			wrapper.unmount();
+
+			await sending;
+
+			expect(mocks.POST).toHaveBeenCalledTimes(1);
+
+			mocks.POST.mockResolvedValue(ok);
+
+			const chat = await open();
+
+			await chat.sendMessage('Hello');
+
+			expect(keyOf(1)).toBe(keyOf(0));
 		});
 
 		describe('a message stored before its reply arrives', () => {

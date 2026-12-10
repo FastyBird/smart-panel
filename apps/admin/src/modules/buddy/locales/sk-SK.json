@@ -33,6 +33,7 @@
 			"loadPersonality": "Nepodarilo sa načítať osobnosť",
 			"savePersonality": "Nepodarilo sa uložiť osobnosť"
 		},
+		"alreadyAnswered": "Buddy už na túto správu odpovedal. Ak ju odošlete znova, vykoná sa ešte raz.",
 		"confirmDeleteConversation": "Odstrániť chat „{title}“? Odstránia sa aj jeho správy."
 	},
 	"buttons": {

@@ -33,6 +33,7 @@
 			"loadPersonality": "Nepodařilo se načíst osobnost",
 			"savePersonality": "Nepodařilo se uložit osobnost"
 		},
+		"alreadyAnswered": "Buddy už na tuto zprávu odpověděl. Když ji odešlete znovu, provede se ještě jednou.",
 		"confirmDeleteConversation": "Smazat konverzaci „{title}“? Smažou se i její zprávy."
 	},
 	"buttons": {

@@ -33,6 +33,7 @@
 			"loadPersonality": "Nie udało się wczytać osobowości",
 			"savePersonality": "Nie udało się zapisać osobowości"
 		},
+		"alreadyAnswered": "Buddy już odpowiedział na tę wiadomość. Ponowne wysłanie wykona ją jeszcze raz.",
 		"confirmDeleteConversation": "Usunąć czat „{title}”? Jego wiadomości zostaną usunięte razem z nim."
 	},
 	"buttons": {

@@ -33,6 +33,7 @@
 			"loadPersonality": "Failed to load personality",
 			"savePersonality": "Failed to save personality"
 		},
+		"alreadyAnswered": "Buddy already answered this message. Send it again to run it once more.",
 		"confirmDeleteConversation": "Delete the chat \"{title}\"? Its messages are removed with it."
 	},
 	"buttons": {
