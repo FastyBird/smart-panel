@@ -428,5 +428,43 @@ void main() {
         expect(keyOf(adapter, 2), isNot(keyOf(adapter, 0)));
       },
     );
+
+    test('keeps one replySettleDeadline when the text is sent anew', () {
+      fakeAsync((async) {
+        final adapter = _FakeAdapter([
+          _dropped,
+          ...List.filled(120, 409),
+          201,
+          409,
+        ]);
+        final repository = BuddyRepository(dio: _dio(adapter));
+
+        repository.sendMessage('c1', 'hi');
+        async.elapse(const Duration(seconds: 1));
+
+        adapter.storedMessages = [
+          {
+            'id': 'assistant-121',
+            'conversation_id': 'c1',
+            'role': 'assistant',
+            'content': 'hello',
+            'created_at': '2026-12-06T10:00:00.000Z',
+          },
+        ];
+        repository.fetchConversationMessages('c1');
+        async.elapse(const Duration(seconds: 1));
+
+        var done = false;
+
+        repository.sendMessage('c1', 'hi').then((_) => done = true);
+        async.elapse(
+          BuddyModuleConstants.replySettleDeadline + const Duration(seconds: 1),
+        );
+
+        expect(keyOf(adapter, 122), isNot(keyOf(adapter, 0)));
+        expect(done, isTrue);
+        expect(repository.errorType, BuddyErrorType.requestTimeout);
+      });
+    });
   });
 }

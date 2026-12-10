@@ -303,6 +303,14 @@ class BuddyRepository extends ChangeNotifier {
 
 		final shownIds = _messages.map((m) => m.id).toSet();
 
+		// Ends the send at the deadline, whatever it waits for: the posts, the
+		// attempts of the retry interceptor and the waits between them.
+		final cancelToken = CancelToken();
+		final deadline = Timer(
+			BuddyModuleConstants.replySettleDeadline,
+			cancelToken.cancel,
+		);
+
 		// Add user message immediately for optimistic UI
 		final userMessage = BuddyMessageModel(
 			id: 'pending_${DateTime.now().millisecondsSinceEpoch}',
@@ -315,13 +323,13 @@ class BuddyRepository extends ChangeNotifier {
 		notifyListeners();
 
 		try {
-			var response = await _postMessage(conversationId, content, sendKey.key);
+			var response = await _postMessage(conversationId, content, sendKey.key, cancelToken);
 
 			if (unsettled != null && shownIds.contains(_replyId(response))) {
 				// The earlier send had gone through and its reply was already
 				// on screen: this text was sent anew.
 				sendKey = _newSendKey();
-				response = await _postMessage(conversationId, content, sendKey.key);
+				response = await _postMessage(conversationId, content, sendKey.key, cancelToken);
 			}
 
 			if ((response.statusCode == 200 || response.statusCode == 201) &&
@@ -391,6 +399,8 @@ class BuddyRepository extends ChangeNotifier {
 				debugPrint('[BUDDY MODULE] Error sending message: $e');
 			}
 		} finally {
+			deadline.cancel();
+
 			if (!decremented) {
 				_activeSendCount--;
 			}
@@ -402,56 +412,44 @@ class BuddyRepository extends ChangeNotifier {
 
 	/// Posts a message and, while the backend answers 409 (the first send with
 	/// this key is still running), waits [BuddyModuleConstants.replyPollInterval]
-	/// and posts again with the same key, up to
-	/// [BuddyModuleConstants.replySettleDeadline]. The deadline surfaces as a
-	/// receive timeout, which maps to [BuddyErrorType.requestTimeout].
-	///
-	/// The deadline covers the whole loop: it also ends a request that is still
-	/// on its way, including the attempts of the retry interceptor.
+	/// and posts again with the same key, until [deadline] is cancelled. The
+	/// deadline surfaces as a receive timeout, which maps to
+	/// [BuddyErrorType.requestTimeout].
 	Future<Response<dynamic>> _postMessage(
 		String conversationId,
 		String content,
 		String idempotencyKey,
+		CancelToken deadline,
 	) async {
-		final cancelToken = CancelToken();
-		final deadline = Timer(
-			BuddyModuleConstants.replySettleDeadline,
-			cancelToken.cancel,
-		);
+		while (true) {
+			try {
+				return await _dio.post(
+					'${BuddyModuleConstants.conversationsPath}/$conversationId/messages',
+					data: {
+						'data': {'content': content, 'idempotency_key': idempotencyKey},
+					},
+					cancelToken: deadline,
+				);
+			} on DioException catch (e) {
+				if (!deadline.isCancelled) {
+					if (e.response?.statusCode != 409) {
+						rethrow;
+					}
 
-		try {
-			while (true) {
-				try {
-					return await _dio.post(
-						'${BuddyModuleConstants.conversationsPath}/$conversationId/messages',
-						data: {
-							'data': {'content': content, 'idempotency_key': idempotencyKey},
-						},
-						cancelToken: cancelToken,
+					await Future.any<void>([
+						Future.delayed(BuddyModuleConstants.replyPollInterval),
+						deadline.whenCancel,
+					]);
+				}
+
+				if (deadline.isCancelled) {
+					throw DioException(
+						requestOptions: e.requestOptions,
+						response: e.response,
+						type: DioExceptionType.receiveTimeout,
 					);
-				} on DioException catch (e) {
-					if (!cancelToken.isCancelled) {
-						if (e.response?.statusCode != 409) {
-							rethrow;
-						}
-
-						await Future.any<void>([
-							Future.delayed(BuddyModuleConstants.replyPollInterval),
-							cancelToken.whenCancel,
-						]);
-					}
-
-					if (cancelToken.isCancelled) {
-						throw DioException(
-							requestOptions: e.requestOptions,
-							response: e.response,
-							type: DioExceptionType.receiveTimeout,
-						);
-					}
 				}
 			}
-		} finally {
-			deadline.cancel();
 		}
 	}
 
