@@ -106,6 +106,17 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 		// an action a newer list no longer had, even one that was never cached
 		const sceneKey = (sceneId: IScene['id']): string => `scene:${sceneId}`;
 
+		// Whether the scene was dropped (its deletion confirmed, see unset) after `mark` and not read back since. A
+		// response to a request sent before then belongs to a scene that is gone, so none of its actions may come back
+		// from it, not even one that was never cached or that the server gave a new ID
+		const sceneDroppedSince = (sceneId: IScene['id'], mark: number): boolean => order.removedSince(sceneKey(sceneId), mark);
+
+		// Asks to apply the response of an action's own write request (create, update, save, removal), started at
+		// `mark`, or the rollback after its failure: refused once the action's scene was dropped after the request was
+		// sent, otherwise ordered like any write result (see createRecordOrder)
+		const writeResult = (sceneId: IScene['id'], id: ISceneAction['id'], mark: number, removal = false): boolean =>
+			!sceneDroppedSince(sceneId, mark) && order.result(id, mark, removal);
+
 		const changeMark = (): number => order.mark();
 
 		const changedSince = (id: ISceneAction['id'], mark: number): boolean => order.newer(id, mark);
@@ -250,8 +261,12 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 		// One GET of an action, never shared with another. It is applied only when nothing newer touched the action
 		// since it was sent, neither a write nor a snapshot of its scene, and it never blocks a newer snapshot. With
-		// `dropMissing`, a 404 drops the action under the same rule
-		const read = async (payload: IScenesActionsGetActionPayload, options: { dropMissing?: boolean } = {}): Promise<ISceneAction> => {
+		// `dropMissing`, a 404 drops the action under the same rule. A read recovering after a write request passes that
+		// request's mark as `since`: its response is refused too when the scene was dropped after the request was sent
+		const read = async (
+			payload: IScenesActionsGetActionPayload,
+			options: { dropMissing?: boolean; since?: number } = {}
+		): Promise<ISceneAction> => {
 			semaphore.value.fetching.item.push(payload.id);
 
 			const mark = order.mark();
@@ -270,7 +285,14 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformSceneActionResponse(responseData.data);
 
-					if (!order.newer(sceneKey(transformed.scene), mark) && order.read(transformed.id, mark)) {
+					const from = Math.min(mark, options.since ?? mark);
+
+					if (
+						!order.newer(sceneKey(transformed.scene), mark) &&
+						!sceneDroppedSince(payload.sceneId, from) &&
+						!sceneDroppedSince(transformed.scene, from) &&
+						order.read(transformed.id, mark)
+					) {
 						data.value[transformed.id] = transformed;
 					}
 
@@ -457,8 +479,9 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 							order.remove(id);
 						}
 
-						// An event written after the request was sent is newer than this response
-						if (order.result(transformed.id, mark)) {
+						// An event written after the request was sent is newer than this response, and a scene dropped
+						// since then takes the action with it
+						if (writeResult(payload.sceneId, transformed.id, mark)) {
 							data.value[transformed.id] = transformed;
 						}
 
@@ -560,7 +583,8 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						const transformed = transformSceneActionResponse(responseData.data);
 
 						// An event written after the request was sent (another admin's edit or removal) is newer than this response
-						if (order.result(transformed.id, mark)) {
+						// A scene dropped since then takes the action with it
+						if (writeResult(payload.sceneId, transformed.id, mark)) {
 							data.value[transformed.id] = transformed;
 						}
 
@@ -586,11 +610,11 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				settled = true;
 
 				try {
-					await read({ id: payload.id, sceneId: payload.sceneId }, { dropMissing: true });
+					await read({ id: payload.id, sceneId: payload.sceneId }, { dropMissing: true, since: mark });
 				} catch {
 					// The read failed too: put back the version from before the change, unless the read dropped the
-					// action or an event wrote a newer version meanwhile
-					if (previous && order.result(payload.id, mark)) {
+					// action, an event wrote a newer version or its scene was dropped meanwhile
+					if (previous && writeResult(payload.sceneId, payload.id, mark)) {
 						data.value[payload.id] = previous;
 					}
 				}
@@ -653,8 +677,9 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						unset({ sceneId: parsedSaveItem.data.scene, id: payload.id });
 					}
 
-					// An event written after the request was sent is newer than this response
-					if (order.result(transformed.id, mark)) {
+					// An event written after the request was sent is newer than this response, and a scene dropped
+					// since then takes the action with it
+					if (writeResult(parsedSaveItem.data.scene, transformed.id, mark)) {
 						data.value[transformed.id] = transformed;
 					}
 
@@ -722,7 +747,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					if (response.status === 204) {
 						// Recorded as a deletion, so no read sent before this point can bring the action back - unless an
 						// event wrote the action after the request was sent: that recreated or updated action is newer
-						if (order.result(payload.id, mark, true)) {
+						if (writeResult(payload.sceneId, payload.id, mark, true)) {
 							delete data.value[payload.id];
 						} else if (payload.id in data.value) {
 							// A write made during the request blocked the eviction (an event editing the action before the
@@ -732,7 +757,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 							settled = true;
 
 							try {
-								await read({ id: payload.id, sceneId: payload.sceneId }, { dropMissing: true });
+								await read({ id: payload.id, sceneId: payload.sceneId }, { dropMissing: true, since: mark });
 							} catch {
 								// Dropped when missing; any other failure keeps the cached action
 							}
@@ -753,15 +778,16 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					failure = new ScenesApiException('Remove action failed.', null, e as Error);
 				}
 
-				// A deletion event arrived while the request was pending: the action is gone whatever the request said
-				if (order.removedSince(payload.id, mark)) {
+				// A deletion event arrived while the request was pending, or the action's scene was dropped: the action
+				// is gone whatever the request said
+				if (order.removedSince(payload.id, mark) || sceneDroppedSince(payload.sceneId, mark)) {
 					delete data.value[payload.id];
 
 					return true;
 				}
 
 				// Deleting failed: put the record back, unless an event wrote a newer one meanwhile
-				if (recordToRemove && order.result(payload.id, mark)) {
+				if (recordToRemove && writeResult(payload.sceneId, payload.id, mark)) {
 					data.value[payload.id] = recordToRemove;
 				}
 
@@ -771,13 +797,13 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				settled = true;
 
 				try {
-					await read({ id: payload.id, sceneId: payload.sceneId }, { dropMissing: true });
+					await read({ id: payload.id, sceneId: payload.sceneId }, { dropMissing: true, since: mark });
 				} catch {
 					// Handled below from what the store holds
 				}
 
-				// Gone: the read found it missing, or a deletion event arrived while the read was pending
-				if (!(payload.id in data.value) && order.removedSince(payload.id, mark)) {
+				// Gone: the read found it missing, or a deletion event or its scene's drop arrived while the read was pending
+				if (!(payload.id in data.value) && (order.removedSince(payload.id, mark) || sceneDroppedSince(payload.sceneId, mark))) {
 					return true;
 				}
 

@@ -1411,6 +1411,108 @@ describe('Scenes store', () => {
 		expect(actionsStore.findById(NEW_ACTION_ID)).toBeNull();
 	});
 
+	describe('an action write whose scene is dropped while it is on its way', () => {
+		const SERVER_ACTION_ID = 'd194a213-c5d6-4be8-92f9-736451a4b1c8';
+
+		const loadScene = async (actions: ReturnType<typeof actionRes>[]): Promise<void> => {
+			mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, actions)] } });
+			await useScenesStore().fetch();
+		};
+
+		it('does not insert a created action the server gave another ID', async () => {
+			const scenesStore = useScenesStore();
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([]);
+
+			const post = deferred();
+
+			mockBackendClient.POST.mockReturnValueOnce(post.promise);
+			const creating = actionsStore.add({
+				id: NEW_ACTION_ID,
+				sceneId: SCENE_ID,
+				draft: false,
+				data: { type: 'local', configuration: {}, order: 0 },
+			});
+
+			scenesStore.unset({ id: SCENE_ID });
+
+			post.resolve({ data: { data: actionRes(SERVER_ACTION_ID, SCENE_ID, 0) }, error: undefined, response: { status: 201 } });
+			await creating;
+
+			expect(actionsStore.findById(NEW_ACTION_ID)).toBeNull();
+			expect(actionsStore.findById(SERVER_ACTION_ID)).toBeNull();
+			expect(actionsStore.findForScene(SCENE_ID)).toEqual([]);
+		});
+
+		it('does not insert a saved draft the server gave another ID', async () => {
+			const scenesStore = useScenesStore();
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([]);
+
+			await actionsStore.add({ id: NEW_ACTION_ID, sceneId: SCENE_ID, draft: true, data: { type: 'local', configuration: {}, order: 0 } });
+
+			const post = deferred();
+
+			mockBackendClient.POST.mockReturnValueOnce(post.promise);
+			const saving = actionsStore.save({ id: NEW_ACTION_ID, sceneId: SCENE_ID });
+
+			scenesStore.unset({ id: SCENE_ID });
+
+			post.resolve({ data: { data: actionRes(SERVER_ACTION_ID, SCENE_ID, 0) }, error: undefined, response: { status: 201 } });
+			await saving;
+
+			expect(actionsStore.findById(NEW_ACTION_ID)).toBeNull();
+			expect(actionsStore.findById(SERVER_ACTION_ID)).toBeNull();
+			expect(actionsStore.findForScene(SCENE_ID)).toEqual([]);
+		});
+
+		it('does not bring a failed edit back from its recovery read', async () => {
+			const scenesStore = useScenesStore();
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]);
+
+			const patch = deferred();
+
+			mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+			const editing = actionsStore.edit({ id: KEPT_ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', enabled: false } });
+
+			scenesStore.unset({ id: SCENE_ID });
+
+			// The recovery read still finds the action: the server had not removed it yet when the read was served
+			mockBackendClient.GET.mockResolvedValueOnce({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 0) }, response: { status: 200 } });
+			patch.resolve({ data: undefined, error: { message: 'Failed' }, response: { status: 500 } });
+
+			await expect(editing).rejects.toThrow();
+
+			expect(actionsStore.findById(KEPT_ACTION_ID)).toBeNull();
+			expect(actionsStore.findForScene(SCENE_ID)).toEqual([]);
+		});
+
+		it('does not put back a failed removal, and reports the action gone', async () => {
+			const scenesStore = useScenesStore();
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]);
+
+			const del = deferred();
+
+			mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+			const removing = actionsStore.remove({ id: KEPT_ACTION_ID, sceneId: SCENE_ID });
+
+			scenesStore.unset({ id: SCENE_ID });
+
+			del.resolve({ error: { message: 'Failed' }, response: { status: 500 } });
+
+			await expect(removing).resolves.toBe(true);
+
+			expect(actionsStore.findById(KEPT_ACTION_ID)).toBeNull();
+			expect(actionsStore.findForScene(SCENE_ID)).toEqual([]);
+		});
+	});
+
 	it('keeps the trigger time over a list, detail or edit response sent before the trigger', async () => {
 		const scenesStore = useScenesStore();
 
