@@ -2,7 +2,7 @@ import { ref } from 'vue';
 
 import { type Pinia, type Store, defineStore } from 'pinia';
 
-import { isUndefined, omitBy } from 'lodash';
+import { isEqual, isUndefined, omitBy, once } from 'lodash';
 
 import { createReadBackRetry, createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
@@ -178,8 +178,11 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 		// One GET of a location, never shared with another and never served from the cache. Its response is applied
 		// only when nothing touched the location since it was sent. With `dropMissing`, a 404 drops the location
-		// under the same rule
-		const read = async (id: IWeatherLocation['id'], options: { dropMissing?: boolean } = {}): Promise<IWeatherLocation> => {
+		// under the same rule. Resolves with the location and whether the response was applied to the cache
+		const read = async (
+			id: IWeatherLocation['id'],
+			options: { dropMissing?: boolean } = {}
+		): Promise<{ location: IWeatherLocation; applied: boolean }> => {
 			semaphore.value.fetching.item.push(id);
 
 			const mark = order.mark();
@@ -194,7 +197,12 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformLocationResponse(responseData.data);
 
-					return order.read(transformed.id, mark) ? store({ id: transformed.id, data: transformed }) : (findById(transformed.id) ?? transformed);
+					const applied = order.read(transformed.id, mark);
+
+					return {
+						location: applied ? store({ id: transformed.id, data: transformed }) : (findById(transformed.id) ?? transformed),
+						applied,
+					};
 				}
 
 				if (options.dropMissing && response?.status === 404 && order.read(id, mark, true)) {
@@ -215,21 +223,33 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			}
 		};
 
-		// A delete the server confirmed, whose eviction a write made during the request blocked (an event renaming the
-		// location before the server deleted it): read each one back, settled first so the read is newer than the
-		// removal. A 404 drops it, a location that is really there (recreated) stays. A failed read keeps the location
-		// pending and reads it again later, so a deleted location does not stay cached because one read-back failed
-		const removalReadBacks = createReadBackRetry<IWeatherLocation['id']>(async (id) => {
-			try {
-				await read(id, { dropMissing: true });
-
-				return true;
-			} catch (e) {
-				return e instanceof WeatherApiException && e.code === 404;
-			}
+		// A write the server confirmed whose result a write made during the request blocked (an event renaming the
+		// location before the server deleted or edited it), or a failed write whose outcome is unknown: read each one back,
+		// settled first so the read is newer than the write. A 404 drops it, a location that is there is stored as the
+		// server holds it. A read that failed, or was refused because an event arrived meanwhile, is sent again later, so
+		// a stale or deleted location does not stay cached. A draft lives only here and is never read back
+		const readBacks = createReadBackRetry<IWeatherLocation['id']>(async (id) => (await read(id, { dropMissing: true })).applied, {
+			needed: (id) => findById(id)?.draft === false,
 		});
 
-		const confirmRemoved = (ids: IWeatherLocation['id'][]): Promise<void> => removalReadBacks.confirm(ids);
+		// Applies the response of a create, edit or save the server confirmed, started at `mark`. An event written after the
+		// request was sent keeps its version, but it may predate the change, so unless it says the same the location is read
+		// back once the write has settled. A location an event deleted meanwhile stays deleted
+		const applyConfirmed = async (location: IWeatherLocation, mark: number, settle: () => void): Promise<IWeatherLocation> => {
+			if (order.result(location.id, mark)) {
+				return store({ id: location.id, data: location });
+			}
+
+			const known = findById(location.id);
+
+			if (known !== null && !isEqual(known, location)) {
+				settle();
+
+				await readBacks.confirm([location.id]);
+			}
+
+			return findById(location.id) ?? location;
+		};
 
 		const get = async (payload: IWeatherLocationsGetActionPayload): Promise<IWeatherLocation> => {
 			const existingPromise = pendingGetPromises[payload.id];
@@ -248,7 +268,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 					return location;
 				}
 
-				return read(payload.id);
+				return (await read(payload.id)).location;
 			})();
 
 			pendingGetPromises[payload.id] = getPromise;
@@ -392,6 +412,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			semaphore.value.creating.push(parsedPayload.id);
 
 			const mark = order.begin(parsedPayload.id);
+			const settle = once(() => order.settle(parsedPayload.id));
 
 			try {
 				const createReq = transformLocationCreateRequest({
@@ -410,8 +431,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformLocationResponse(responseData.data);
 
-					// An event written after the request was sent is newer than this response
-					return order.result(transformed.id, mark) ? store({ id: transformed.id, data: transformed }) : (findById(transformed.id) ?? transformed);
+					return await applyConfirmed(transformed, mark, settle);
 				}
 
 				throw new WeatherApiException('Received invalid response');
@@ -431,7 +451,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				throw new WeatherApiException(errorReason);
 			} finally {
 				semaphore.value.creating = semaphore.value.creating.filter((item) => item !== parsedPayload.id);
-				order.settle(parsedPayload.id);
+				settle();
 				locks.release(parsedPayload.id, token);
 			}
 		};
@@ -474,6 +494,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			semaphore.value.updating.push(parsedPayload.id);
 
 			const mark = order.begin(parsedPayload.id);
+			const settle = once(() => order.settle(parsedPayload.id));
 
 			try {
 				const updateReq = transformLocationUpdateRequest({
@@ -493,8 +514,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformLocationResponse(responseData.data);
 
-					// An event written after the request was sent is newer than this response
-					return order.result(transformed.id, mark) ? store({ id: transformed.id, data: transformed }) : (findById(transformed.id) ?? transformed);
+					return await applyConfirmed(transformed, mark, settle);
 				}
 
 				throw new WeatherApiException('Received invalid response');
@@ -514,7 +534,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				throw new WeatherApiException(errorReason);
 			} finally {
-				order.settle(parsedPayload.id);
+				settle();
 				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== parsedPayload.id);
 				locks.release(parsedPayload.id, token);
 			}
@@ -542,6 +562,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			semaphore.value.updating.push(payload.id);
 
 			const mark = order.begin(payload.id);
+			const settle = once(() => order.settle(payload.id));
 
 			try {
 				const createReq = transformLocationCreateRequest({
@@ -559,8 +580,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformLocationResponse(responseData.data);
 
-					// An event written after the request was sent is newer than this response
-					return order.result(transformed.id, mark) ? store({ id: transformed.id, data: transformed }) : (findById(transformed.id) ?? transformed);
+					return await applyConfirmed(transformed, mark, settle);
 				}
 
 				throw new WeatherApiException('Received invalid response');
@@ -575,7 +595,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				throw new WeatherApiException(errorReason);
 			} finally {
-				order.settle(payload.id);
+				settle();
 				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
 				locks.release(payload.id, token);
 			}
@@ -610,7 +630,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			// While the request is on its way no read may put the location back
 			const mark = order.begin(payload.id);
 
-			let settled = false;
+			const settle = once(() => order.settle(payload.id));
 
 			try {
 				let failure: WeatherApiException;
@@ -629,10 +649,9 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 						if (order.result(payload.id, mark, true)) {
 							delete data.value[payload.id];
 						} else if (payload.id in data.value) {
-							order.settle(payload.id);
-							settled = true;
+							settle();
 
-							await confirmRemoved([payload.id]);
+							await readBacks.confirm([payload.id]);
 						}
 
 						return true;
@@ -673,14 +692,9 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				// Then read it back with a fresh request (not the cache, not an older pending read), settled first so the
 				// read is newer than the removal. A 404 says the location is gone, which completes the removal
-				order.settle(payload.id);
-				settled = true;
+				settle();
 
-				try {
-					await read(payload.id, { dropMissing: true });
-				} catch {
-					// Handled below from what the store holds
-				}
+				await readBacks.confirm([payload.id]);
 
 				// Gone: the read found it missing, or a deletion event arrived while the read was pending
 				if (!(payload.id in data.value) && order.removedSince(payload.id, mark)) {
@@ -689,9 +703,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				throw failure;
 			} finally {
-				if (!settled) {
-					order.settle(payload.id);
-				}
+				settle();
 
 				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 				locks.release(payload.id, token);
@@ -790,7 +802,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 					settledIds.add(id);
 				}
 
-				await confirmRemoved(blocked);
+				await readBacks.confirm(blocked);
 
 				return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
 			} catch (error: unknown) {

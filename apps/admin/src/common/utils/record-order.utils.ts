@@ -246,39 +246,59 @@ export const createRecordLocks = <Id extends string = string, Kind extends strin
 };
 
 /**
- * Reads back records whose cached state a confirmed write left unresolved, such as a deletion the server confirmed
- * whose eviction an event made during the request blocked. The first read of each record is awaited. When it fails
- * (a 5xx, a lost connection) the record stays pending and is read again later, with a doubling delay, up to
- * `attempts` reads in all, so one failed read-back does not leave a deleted record cached. `readBack` resolves true
- * once the record is settled: its response was applied or refused for something newer, or a 404 dropped it.
- * Asking again for a pending record cancels its scheduled retry and reads it now.
+ * Reads back records whose cached state a write left unresolved: the server confirmed a create, an edit or a deletion
+ * whose result an event made during the request blocked, or a failed write's outcome is unknown. The first read of each
+ * record is awaited. When it does not settle the record it stays pending and is read again later, with a doubling
+ * delay, up to `attempts` reads in all, so one lost read-back does not keep a stale or deleted record cached.
+ *
+ * `readBack` resolves true only when its response was applied. A read that failed (a 5xx, a lost connection) and a
+ * response refused for something that touched the record during the read (an event, which may itself be older than
+ * the confirmed write) both leave the record unsettled. `needed` says whether the record is still worth reading: once
+ * it is not - a 404 or a deletion event dropped it - it is settled whatever the read said.
+ *
+ * Asking again for a record replaces its chain: a scheduled retry is cancelled, and a read still on its way schedules
+ * none, so a record never has more than one chain.
  */
 export interface IReadBackRetry<Id extends string = string> {
-	confirm: (ids: Iterable<Id>) => Promise<void>;
-	/** Whether a failed read-back of the record waits for its retry */
+	/** Reads each record back now. Resolves whether the first read settled all of them */
+	confirm: (ids: Iterable<Id>) => Promise<boolean>;
+	/** Whether an unsettled read-back of the record waits for its retry */
 	pending: (id: Id) => boolean;
 }
 
 export const createReadBackRetry = <Id extends string = string>(
 	readBack: (id: Id) => Promise<boolean>,
-	options: { attempts?: number; delayMs?: number } = {}
+	options: { attempts?: number; delayMs?: number; needed?: (id: Id) => boolean } = {}
 ): IReadBackRetry<Id> => {
 	const attempts = options.attempts ?? 4;
 	const delayMs = options.delayMs ?? 1000;
+	const needed = options.needed ?? ((): boolean => true);
 
 	const timers = new Map<Id, ReturnType<typeof setTimeout>>();
 
-	const attempt = async (id: Id, made: number): Promise<void> => {
-		let settled = false;
+	// The chain each record is on. Only it may schedule a retry: a read of a replaced chain that fails late does not
+	const chains = new Map<Id, symbol>();
 
+	const settles = async (id: Id): Promise<boolean> => {
 		try {
-			settled = await readBack(id);
+			return (await readBack(id)) || !needed(id);
 		} catch {
-			settled = false;
+			return !needed(id);
+		}
+	};
+
+	const attempt = async (id: Id, made: number, chain: symbol): Promise<boolean> => {
+		// Asked for, the first read is always sent; a retry only while the record still needs it
+		const settled = (made > 0 && !needed(id)) || (await settles(id));
+
+		if (chains.get(id) !== chain) {
+			return settled;
 		}
 
 		if (settled || made + 1 >= attempts) {
-			return;
+			chains.delete(id);
+
+			return settled;
 		}
 
 		timers.set(
@@ -286,25 +306,29 @@ export const createReadBackRetry = <Id extends string = string>(
 			setTimeout(() => {
 				timers.delete(id);
 
-				void attempt(id, made + 1);
+				void attempt(id, made + 1, chain);
 			}, delayMs * 2 ** made)
 		);
+
+		return false;
 	};
 
 	return {
-		confirm: async (ids: Iterable<Id>): Promise<void> => {
-			await Promise.all(
+		confirm: async (ids: Iterable<Id>): Promise<boolean> => {
+			const outcomes = await Promise.all(
 				uniqueIds(ids).map((id) => {
-					const timer = timers.get(id);
+					clearTimeout(timers.get(id));
+					timers.delete(id);
 
-					if (timer !== undefined) {
-						clearTimeout(timer);
-						timers.delete(id);
-					}
+					const chain = Symbol(id);
 
-					return attempt(id, 0);
+					chains.set(id, chain);
+
+					return attempt(id, 0, chain);
 				})
 			);
+
+			return outcomes.every((settled) => settled);
 		},
 		pending: (id: Id): boolean => timers.has(id),
 	};

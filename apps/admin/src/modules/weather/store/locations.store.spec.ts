@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
 
-import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WeatherApiException, WeatherValidationException } from '../weather.exceptions';
 
@@ -81,6 +81,15 @@ const deferred = <T = unknown>(): { promise: Promise<T>; resolve: (value: T) => 
 
 	return { promise, resolve, reject };
 };
+
+// A read-back that does not settle schedules retries: none may fire into a later test
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe('WeatherLocations Store', () => {
 	let store: ReturnType<typeof useWeatherLocations>;
@@ -440,6 +449,8 @@ describe('WeatherLocations Store', () => {
 		});
 
 		it('should throw error if already updating', async () => {
+			vi.useRealTimers();
+
 			store.set({ id: mockLocation.id, data: mockLocation });
 
 			(backendClient.PATCH as Mock).mockImplementation(
@@ -563,6 +574,8 @@ describe('WeatherLocations Store', () => {
 		});
 
 		it('should throw error if already deleting', async () => {
+			vi.useRealTimers();
+
 			store.set({ id: mockLocation.id, data: mockLocation });
 
 			(backendClient.DELETE as Mock).mockImplementation(
@@ -1101,5 +1114,157 @@ describe('WeatherLocations Store', () => {
 
 			expect(store.findById(mockLocation.id)?.name).toBe('Theirs');
 		});
+	});
+});
+
+describe('WeatherLocations Store writes an event blocks', () => {
+	const ID = mockLocation.id;
+	const createData = { type: mockLocation.type, name: 'Mine' };
+
+	const response = (name: string): unknown => ({ data: { data: { ...mockLocationRes, name } }, error: undefined, response: { status: 200 } });
+
+	const notFound = { data: undefined, error: { message: 'Not found' }, response: { status: 404 } };
+
+	let store: ReturnType<typeof useWeatherLocations>;
+
+	const event = (name: string): void => {
+		store.onEvent({ id: ID, type: mockLocation.type, data: { ...mockLocationRes, name } });
+	};
+
+	const writes: [string, 'POST' | 'PATCH', () => Promise<unknown>][] = [
+		[
+			'edit',
+			'PATCH',
+			() => {
+				store.set({ id: ID, data: mockLocation });
+
+				return store.edit({ id: ID, data: createData });
+			},
+		],
+		['create', 'POST', () => store.add({ id: ID, draft: false, data: createData })],
+		[
+			'save',
+			'POST',
+			() => {
+				store.set({ id: ID, data: { ...mockLocation, draft: true } });
+
+				return store.save({ id: ID });
+			},
+		],
+	];
+
+	beforeEach(() => {
+		setActivePinia(createPinia());
+
+		store = useWeatherLocations();
+
+		vi.resetAllMocks();
+	});
+
+	it.each(writes)('reads the location back after a successful %s an event blocked, and retries until it is applied', async (_, method, run) => {
+		const request = deferred();
+
+		(backendClient[method] as Mock).mockReturnValueOnce(request.promise);
+
+		const write = run();
+
+		event('Theirs');
+
+		const readBack = deferred();
+
+		(backendClient.GET as Mock).mockReturnValueOnce(readBack.promise);
+		request.resolve(response('Mine'));
+
+		await vi.waitFor(() => expect(backendClient.GET).toHaveBeenCalledTimes(1));
+
+		// Another delayed event refuses the read back, which is sent again
+		event('Theirs again');
+		(backendClient.GET as Mock).mockResolvedValueOnce(response('Mine'));
+		readBack.resolve(response('Mine'));
+		await write;
+
+		expect(store.findById(ID)?.name).toBe('Theirs again');
+		expect(store.semaphore.updating).toEqual([]);
+		expect(store.semaphore.creating).toEqual([]);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(backendClient.GET).toHaveBeenCalledTimes(2);
+		expect(store.findById(ID)).toMatchObject({ name: 'Mine', draft: false });
+	});
+
+	it('does not read the location back when the event says the same as the response', async () => {
+		const request = deferred();
+
+		(backendClient.PATCH as Mock).mockReturnValueOnce(request.promise);
+
+		store.set({ id: ID, data: mockLocation });
+
+		const edit = store.edit({ id: ID, data: createData });
+
+		event('Mine');
+		request.resolve(response('Mine'));
+		await edit;
+
+		expect(backendClient.GET).not.toHaveBeenCalled();
+	});
+
+	it('does not drop a draft that took the place of a location waiting for its read-back retry', async () => {
+		const request = deferred();
+
+		(backendClient.DELETE as Mock).mockReturnValueOnce(request.promise);
+
+		store.set({ id: ID, data: mockLocation });
+
+		const removal = store.remove({ id: ID });
+
+		event('Renamed');
+
+		(backendClient.GET as Mock).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		request.resolve({ response: { status: 204 } });
+		await removal;
+
+		await store.add({ id: ID, draft: true, data: createData });
+		(backendClient.GET as Mock).mockResolvedValue(notFound);
+
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		expect(store.findById(ID)).toMatchObject({ name: 'Mine', draft: true });
+	});
+
+	it.each(['remove', 'bulk remove', 'failed remove'])('retries a 404 an event refused to apply after a %s', async (kind) => {
+		const request = deferred();
+
+		(backendClient.DELETE as Mock).mockReturnValueOnce(request.promise);
+		(backendClient.POST as Mock).mockReturnValueOnce(request.promise);
+
+		store.set({ id: ID, data: mockLocation });
+
+		const removal = kind === 'bulk remove' ? store.bulkRemove({ ids: [ID] }) : store.remove({ id: ID });
+		const outcome = removal.catch(() => undefined);
+
+		event('Renamed');
+
+		const readBack = deferred();
+
+		(backendClient.GET as Mock).mockReturnValueOnce(readBack.promise);
+		request.resolve(
+			kind === 'bulk remove'
+				? { data: { data: { succeeded: [ID], failed: [] } }, error: undefined }
+				: { response: { status: kind === 'remove' ? 204 : 500 } }
+		);
+
+		await vi.waitFor(() => expect(backendClient.GET).toHaveBeenCalledTimes(1));
+
+		event('Renamed again');
+		(backendClient.GET as Mock).mockResolvedValueOnce(notFound);
+		readBack.resolve(notFound);
+		await outcome;
+
+		expect(store.findById(ID)?.name).toBe('Renamed again');
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findById(ID)).toBeNull();
 	});
 });

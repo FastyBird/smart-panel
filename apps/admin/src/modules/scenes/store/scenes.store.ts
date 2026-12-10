@@ -2,6 +2,8 @@ import { ref } from 'vue';
 
 import { type Pinia, type Store, defineStore } from 'pinia';
 
+import { isEqual, once } from 'lodash';
+
 import { MODULES_PREFIX } from '../../../app.constants';
 import { createReadBackRetry, createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger, useSockets } from '../../../common';
 import { CommandHandlerName, CommandType, SCENES_MODULE_PREFIX } from '../scenes.constants';
@@ -263,8 +265,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 	// Reads a scene back from the server, to learn what it really holds after a write whose outcome is unknown. The
 	// caller settles its own write first, so the read is newer than it, while a write made during the read still wins.
-	// A found scene is stored with its actions reconciled as `get` does, a 404 drops it with its actions; resolves false
-	// when the read itself failed. Always a request of its own, never one sent before the caller's write
+	// A found scene is stored with its actions reconciled as `get` does, a 404 drops it with its actions; resolves whether
+	// the response was applied, so false when the read itself failed or something newer touched the scene. Always a request of its own, never one sent before the caller's write
 	const readBack = async (id: IScene['id']): Promise<boolean> => {
 		const actionsMark = actionsStore.changeMark();
 		const mark = order.mark();
@@ -277,7 +279,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			if (typeof responseData !== 'undefined') {
 				const transformed = transformSceneResponse(responseData.data, SceneSchema);
 
-				if (order.read(transformed.id, mark)) {
+				const applied = order.read(transformed.id, mark);
+
+				if (applied) {
 					store({ id: transformed.id, data: transformed });
 				}
 
@@ -286,13 +290,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					syncSceneActions(transformed.id, responseData.data.actions as ISceneActionRes[], actionsMark);
 				}
 
-				return true;
+				return applied;
 			}
 
-			if (response.status === 404) {
-				if (order.read(id, mark, true)) {
-					dropScene(id);
-				}
+			if (response.status === 404 && order.read(id, mark, true)) {
+				dropScene(id);
 
 				return true;
 			}
@@ -306,12 +308,30 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	};
 
 	// A write the server confirmed whose result a write made during the request blocked (an event renaming the scene
-	// before the server deleted, enabled or disabled it): read each one back, settled first so the read is newer than
-	// the write. A 404 drops it with its actions, a scene that is there is stored as the server holds it. A failed read
-	// keeps the scene pending and reads it again later, so one failed read-back does not keep a stale scene cached
-	const confirmedReadBacks = createReadBackRetry<IScene['id']>((id) => readBack(id));
+	// before the server deleted, edited, enabled or disabled it), or an edit whose outcome is unknown: read each one
+	// back, settled first so the read is newer than the write. A 404 drops it with its actions, a scene that is there is
+	// stored as the server holds it. A read that failed, or was refused because an event arrived meanwhile, is sent again
+	// later, so a stale or deleted scene does not stay cached. A draft lives only here and is never read back
+	const readBacks = createReadBackRetry<IScene['id']>((id) => readBack(id), { needed: (id) => findById(id)?.draft === false });
 
-	const confirmRemoved = (ids: IScene['id'][]): Promise<void> => confirmedReadBacks.confirm(ids);
+	// Applies the response of a create, edit or save the server confirmed, started at `mark`. An event written after the
+	// request was sent keeps its version, but it may predate the change, so unless it says the same the scene is read
+	// back once the write has settled. A scene an event deleted meanwhile stays deleted
+	const applyConfirmed = async (scene: IScene, mark: number, settle: () => void): Promise<IScene> => {
+		if (order.result(scene.id, mark)) {
+			return store({ id: scene.id, data: scene });
+		}
+
+		const known = findById(scene.id);
+
+		if (known !== null && !isEqual(known, scene)) {
+			settle();
+
+			await readBacks.confirm([scene.id]);
+		}
+
+		return findById(scene.id) ?? scene;
+	};
 
 	const get = async (payload: IScenesGetActionPayload): Promise<IScene> => {
 		const existingPromise = pendingGetPromises[payload.id];
@@ -507,7 +527,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			throw new ScenesException(busyReason);
 		}
 
-		let scene = set({
+		const scene = set({
 			id,
 			data: {
 				...sceneData,
@@ -534,6 +554,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 		// While the request is on its way no read may drop the new scene
 		const mark = order.begin(id);
+		const settle = once(() => order.settle(id));
 
 		try {
 			const createData = transformSceneCreateRequest(sceneData, SceneCreateReqSchema);
@@ -553,17 +574,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				unset({ id });
 			}
 
-			// An event written after the request was sent is newer than this response
-			if (order.result(transformed.id, mark)) {
-				store({
-					id: transformed.id,
-					data: transformed,
-				});
-			}
-
-			scene = data.value.get(transformed.id) ?? transformed;
-
-			return scene;
+			return await applyConfirmed(transformed, mark, settle);
 		} catch (e) {
 			if (order.result(id, mark, true)) {
 				data.value.delete(id);
@@ -572,7 +583,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			throw new ScenesApiException('Failed to create scene.', null, e as Error);
 		} finally {
 			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== id);
-			order.settle(id);
+			settle();
 			locks.release(id, token);
 		}
 	};
@@ -600,7 +611,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			throw new ScenesApiException('Scene not found.');
 		}
 
-		let scene = set({
+		const scene = set({
 			id,
 			data: {
 				...existingRecord,
@@ -618,8 +629,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 		const mark = order.begin(id);
 
+		const settle = once(() => order.settle(id));
+
 		let noResponse = false;
-		let settled = false;
 
 		try {
 			const updateData = transformSceneUpdateRequest(sceneData, SceneUpdateReqSchema);
@@ -641,26 +653,15 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			const transformed = transformSceneResponse(responseData.data, SceneSchema);
 
-			// An event written after the request was sent is newer than this response
-			if (order.result(transformed.id, mark)) {
-				store({
-					id: transformed.id,
-					data: transformed,
-				});
-			}
-
-			scene = data.value.get(transformed.id) ?? transformed;
-
-			return scene;
+			return await applyConfirmed(transformed, mark, settle);
 		} catch (e) {
 			// The request never got a response (network error): the server may well have saved the change. Settle
 			// first, so a fresh read of the server version is newer than the change, and keep what it finds (a 404
 			// drops the scene); only when that read fails too is the change undone below
 			if (noResponse) {
-				order.settle(id);
-				settled = true;
+				settle();
 
-				if (await readBack(id)) {
+				if (await readBacks.confirm([id])) {
 					throw new ScenesApiException('Failed to update scene.', null, e as Error);
 				}
 			}
@@ -678,9 +679,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		} finally {
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== id);
 
-			if (!settled) {
-				order.settle(id);
-			}
+			settle();
 			locks.release(id, token);
 		}
 	};
@@ -707,6 +706,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		semaphore.value.creating.push(payload.id);
 
 		const mark = order.begin(payload.id);
+		const settle = once(() => order.settle(payload.id));
 
 		try {
 			const createData = transformSceneCreateRequest(existingRecord, SceneCreateReqSchema);
@@ -726,20 +726,12 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				unset({ id: payload.id });
 			}
 
-			// An event written after the request was sent is newer than this response
-			if (order.result(transformed.id, mark)) {
-				store({
-					id: transformed.id,
-					data: transformed,
-				});
-			}
-
-			return data.value.get(transformed.id) ?? transformed;
+			return await applyConfirmed(transformed, mark, settle);
 		} catch (e) {
 			throw new ScenesApiException('Failed to save scene.', null, e as Error);
 		} finally {
 			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== payload.id);
-			order.settle(payload.id);
+			settle();
 			locks.release(payload.id, token);
 		}
 	};
@@ -769,7 +761,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		// While the request is on its way no read may overwrite the scene; its success is recorded as a deletion
 		const mark = order.begin(payload.id);
 
-		let settled = false;
+		const settle = once(() => order.settle(payload.id));
 
 		try {
 			const { error: apiError } = await backend.client.DELETE(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
@@ -784,17 +776,14 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			if (order.result(payload.id, mark, true)) {
 				dropScene(payload.id);
 			} else if (data.value.has(payload.id)) {
-				order.settle(payload.id);
-				settled = true;
+				settle();
 
-				await confirmRemoved([payload.id]);
+				await readBacks.confirm([payload.id]);
 			}
 		} catch (e) {
 			throw new ScenesApiException('Failed to remove scene.', null, e as Error);
 		} finally {
-			if (!settled) {
-				order.settle(payload.id);
-			}
+			settle();
 
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 			locks.release(payload.id, token);
@@ -894,7 +883,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				settledIds.add(id);
 			}
 
-			await confirmRemoved(blocked);
+			await readBacks.confirm(blocked);
 
 			return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
 		} catch (e) {
@@ -994,7 +983,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				settledIds.add(id);
 			}
 
-			await confirmedReadBacks.confirm(blocked);
+			await readBacks.confirm(blocked);
 
 			return { succeeded: result.succeeded, failed: [...refused, ...result.failed] };
 		} catch (e) {

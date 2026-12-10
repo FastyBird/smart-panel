@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SceneCategory } from '../../../openapi.constants';
 
@@ -55,6 +55,22 @@ const sceneRes = (id: string, actions: ReturnType<typeof actionRes>[]) => ({
 	created_at: '2026-12-01T10:00:00Z',
 	updated_at: null,
 	actions,
+});
+
+const deferred = (): { promise: Promise<unknown>; resolve: (value: unknown) => void } => {
+	let resolve: (value: unknown) => void = () => {};
+	const promise = new Promise<unknown>((r) => (resolve = r));
+
+	return { promise, resolve };
+};
+
+// A read-back that does not settle schedules retries: none may fire into a later test
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 describe('Scenes store', () => {
@@ -130,13 +146,6 @@ describe('Scenes store', () => {
 
 	// The scene request starts, then an action is created (its event lands) and another is removed before the
 	// older response arrives: the response must neither drop the new action nor bring back the removed one
-	const deferred = (): { promise: Promise<unknown>; resolve: (value: unknown) => void } => {
-		let resolve: (value: unknown) => void = () => {};
-		const promise = new Promise<unknown>((r) => (resolve = r));
-
-		return { promise, resolve };
-	};
-
 	const NEW_ACTION_ID = 'ae617f80-92a3-4eb5-8fc6-40312c1d0e95';
 
 	const changeWhileInFlight = (actionsStore: ReturnType<typeof useScenesActionsStore>): void => {
@@ -1928,3 +1937,270 @@ describe('Scenes store', () => {
 	});
 });
 
+describe('Scenes store writes an event blocks', () => {
+	const ID = KEPT_ACTION_ID;
+
+	const missing = { data: undefined, error: { message: 'Not found' }, response: { status: 404 } };
+
+	const scene = (name: string) => ({ ...sceneRes(SCENE_ID, []), name });
+
+	const sceneData = { category: SceneCategory.generic, name: 'Mine' };
+
+	const action = (order: number) => actionRes(ID, SCENE_ID, order);
+
+	const actionData = { type: 'local', configuration: {}, order: 1 };
+
+	const ok = (value: unknown): unknown => ({ data: { data: value }, error: undefined, response: { status: 200 } });
+
+	const sceneEvent = (name: string): void => {
+		useScenesStore().onEvent({ id: SCENE_ID, data: scene(name) });
+	};
+
+	const actionEvent = (order: number): void => {
+		useScenesActionsStore().onEvent({ id: ID, type: 'local', data: action(order) });
+	};
+
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		vi.resetAllMocks();
+	});
+
+	const sceneWrites: [string, 'POST' | 'PATCH', () => Promise<() => Promise<unknown>>][] = [
+		[
+			'edit',
+			'PATCH',
+			() => {
+				sceneEvent('Morning');
+
+				return Promise.resolve(() => useScenesStore().edit({ id: SCENE_ID, data: { name: 'Mine' } } as never));
+			},
+		],
+		['create', 'POST', () => Promise.resolve(() => useScenesStore().add({ id: SCENE_ID, draft: false, data: sceneData } as never))],
+		[
+			'save',
+			'POST',
+			async () => {
+				await useScenesStore().add({ id: SCENE_ID, draft: true, data: sceneData } as never);
+
+				return () => useScenesStore().save({ id: SCENE_ID });
+			},
+		],
+	];
+
+	it.each(sceneWrites)('reads the scene back after a successful %s an event blocked, and retries until it is applied', async (_, method, prepare) => {
+		const run = await prepare();
+		const store = useScenesStore();
+		const request = deferred();
+
+		mockBackendClient[method].mockReturnValueOnce(request.promise);
+
+		const write = run();
+
+		sceneEvent('Theirs');
+
+		const readBack = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(readBack.promise);
+		request.resolve(ok(scene('Mine')));
+
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(1));
+
+		// Another delayed event refuses the read back, which is sent again
+		sceneEvent('Theirs again');
+		mockBackendClient.GET.mockResolvedValueOnce(ok(scene('Mine')));
+		readBack.resolve(ok(scene('Mine')));
+		await write;
+
+		expect(store.findById(SCENE_ID)?.name).toBe('Theirs again');
+		expect(store.semaphore.updating).toEqual([]);
+		expect(store.semaphore.creating).toEqual([]);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
+		expect(store.findById(SCENE_ID)).toMatchObject({ name: 'Mine', draft: false });
+	});
+
+	it('does not read the scene or the action back when the event says the same as the response', async () => {
+		sceneEvent('Morning');
+		actionEvent(0);
+
+		const scenePatch = deferred();
+		const actionPatch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(scenePatch.promise).mockReturnValueOnce(actionPatch.promise);
+
+		const sceneEdit = useScenesStore().edit({ id: SCENE_ID, data: { name: 'Mine' } } as never);
+		const actionEdit = useScenesActionsStore().edit({ id: ID, sceneId: SCENE_ID, data: { type: 'local', order: 1 } });
+
+		sceneEvent('Mine');
+		actionEvent(1);
+		scenePatch.resolve(ok(scene('Mine')));
+		actionPatch.resolve(ok(action(1)));
+		await Promise.all([sceneEdit, actionEdit]);
+
+		expect(mockBackendClient.GET).not.toHaveBeenCalled();
+	});
+
+	it.each(['remove', 'bulk remove'])('retries a 404 an event refused to apply after a scene %s', async (kind) => {
+		sceneEvent('Morning');
+
+		const store = useScenesStore();
+		const request = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(request.promise);
+		mockBackendClient.POST.mockReturnValueOnce(request.promise);
+
+		const removal: Promise<unknown> = kind === 'remove' ? store.remove({ id: SCENE_ID }) : store.bulkRemove({ ids: [SCENE_ID] });
+
+		sceneEvent('Renamed');
+
+		const readBack = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(readBack.promise);
+		request.resolve({ data: { data: { succeeded: [SCENE_ID], failed: [] } }, error: undefined, response: { status: 204 } });
+
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(1));
+
+		sceneEvent('Renamed again');
+		mockBackendClient.GET.mockResolvedValueOnce(missing);
+		readBack.resolve(missing);
+		await removal;
+
+		expect(store.findById(SCENE_ID)?.name).toBe('Renamed again');
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findById(SCENE_ID)).toBeNull();
+	});
+
+	const actionWrites: [string, 'POST' | 'PATCH', () => Promise<() => Promise<unknown>>][] = [
+		[
+			'edit',
+			'PATCH',
+			() => {
+				actionEvent(0);
+
+				return Promise.resolve(() => useScenesActionsStore().edit({ id: ID, sceneId: SCENE_ID, data: { type: 'local', order: 1 } }));
+			},
+		],
+		['create', 'POST', () => Promise.resolve(() => useScenesActionsStore().add({ id: ID, sceneId: SCENE_ID, draft: false, data: actionData }))],
+		[
+			'save',
+			'POST',
+			async () => {
+				await useScenesActionsStore().add({ id: ID, sceneId: SCENE_ID, draft: true, data: actionData });
+
+				return () => useScenesActionsStore().save({ id: ID, sceneId: SCENE_ID });
+			},
+		],
+	];
+
+	it.each(actionWrites)('reads the action back after a successful %s an event blocked, and retries until it is applied', async (_, method, prepare) => {
+		const run = await prepare();
+		const store = useScenesActionsStore();
+		const request = deferred();
+
+		mockBackendClient[method].mockReturnValueOnce(request.promise);
+
+		const write = run();
+
+		actionEvent(5);
+
+		const readBack = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(readBack.promise);
+		request.resolve(ok(action(1)));
+
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(1));
+
+		// Another delayed event refuses the read back, which is sent again
+		actionEvent(6);
+		mockBackendClient.GET.mockResolvedValueOnce(ok(action(1)));
+		readBack.resolve(ok(action(1)));
+		await write;
+
+		expect(store.findById(ID)?.order).toBe(6);
+		expect(store.semaphore.updating).toEqual([]);
+		expect(store.semaphore.creating).toEqual([]);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
+		expect(store.findById(ID)).toMatchObject({ order: 1, draft: false });
+	});
+
+	it('reads back a temporary action an event kept when the server gave it another ID, and drops it once gone', async () => {
+		const store = useScenesActionsStore();
+		const request = deferred();
+
+		mockBackendClient.POST.mockReturnValueOnce(request.promise);
+
+		const adding = store.add({ id: ID, sceneId: SCENE_ID, draft: false, data: actionData });
+
+		actionEvent(5);
+		mockBackendClient.GET.mockResolvedValueOnce(missing);
+		request.resolve(ok(actionRes(DELETED_ACTION_ID, SCENE_ID, 1)));
+		await adding;
+
+		expect(store.findAll().map((item) => item.id)).toEqual([DELETED_ACTION_ID]);
+	});
+
+	it('retries the read back of a confirmed action deletion when it fails, and drops the action once it finds it gone', async () => {
+		actionEvent(0);
+
+		const store = useScenesActionsStore();
+		const request = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(request.promise);
+
+		const removal = store.remove({ id: ID, sceneId: SCENE_ID });
+
+		actionEvent(5);
+		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(missing);
+		request.resolve({ error: undefined, response: { status: 204 } });
+
+		await expect(removal).resolves.toBe(true);
+
+		expect(store.countForScene(SCENE_ID)).toBe(1);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
+		expect(store.countForScene(SCENE_ID)).toBe(0);
+	});
+
+	it.each([
+		['confirmed', 204],
+		['failed', 500],
+	])('retries a 404 an event refused to apply after a %s action removal', async (_, status) => {
+		actionEvent(0);
+
+		const store = useScenesActionsStore();
+		const request = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(request.promise);
+
+		const removal = store.remove({ id: ID, sceneId: SCENE_ID }).catch(() => undefined);
+
+		actionEvent(5);
+
+		const readBack = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(readBack.promise);
+		request.resolve({ error: undefined, response: { status } });
+
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(1));
+
+		actionEvent(6);
+		mockBackendClient.GET.mockResolvedValueOnce(missing);
+		readBack.resolve(missing);
+		await removal;
+
+		expect(store.findById(ID)?.order).toBe(6);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findById(ID)).toBeNull();
+	});
+});

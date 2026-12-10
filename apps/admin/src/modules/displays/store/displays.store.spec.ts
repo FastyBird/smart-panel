@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DisplaysApiException } from '../displays.exceptions';
 
@@ -33,6 +33,8 @@ const deferred = <T = unknown>(): { promise: Promise<T>; resolve: (value: T) => 
 	return { promise, resolve, reject };
 };
 
+const notFound = { data: undefined, error: { message: 'Not found' }, response: { status: 404 } };
+
 const displayData = (name: string): Record<string, unknown> => ({
 	id: ID,
 	mac_address: 'aa:bb:cc:dd:ee:ff',
@@ -55,6 +57,15 @@ const seed = async (store: ReturnType<typeof useDisplays>): Promise<void> => {
 
 	await store.get({ id: ID });
 };
+
+// A read-back that does not settle schedules retries: none may fire into a later test
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe('Displays store remove', () => {
 	beforeEach(() => {
@@ -358,8 +369,6 @@ describe('Displays store remove', () => {
 
 		expect(store.findById(ID)?.name).toBe('Recreated');
 	});
-
-	const notFound = { data: undefined, error: { message: 'Not found' }, response: { status: 404 } };
 
 	it('drops a display an event renamed while its delete was on its way once the read back finds it gone', async () => {
 		const store = useDisplays();
@@ -685,5 +694,153 @@ describe('Displays store ordering', () => {
 		await edit;
 
 		expect(store.findById(ID)?.name).toBe('Theirs');
+	});
+});
+
+describe('Displays store writes an event blocks', () => {
+	const createData = { macAddress: 'aa:bb:cc:dd:ee:ff', name: 'Mine', version: '1.0.0' };
+
+	const registered = (name: string): unknown => ({ data: { data: { display: displayData(name) } }, error: undefined, response: { status: 201 } });
+
+	// Each starts its write with the event's older name in the way of the response
+	const writes: [string, (store: ReturnType<typeof useDisplays>) => Promise<{ run: () => Promise<unknown>; answer: () => unknown; method: 'POST' | 'PATCH' }>][] = [
+		[
+			'edit',
+			async (store) => {
+				await seed(store);
+
+				return { run: () => store.edit({ id: ID, data: { name: 'Mine' } } as never), answer: () => displayResponse('Mine'), method: 'PATCH' };
+			},
+		],
+		[
+			'create',
+			(store) =>
+				Promise.resolve({
+					run: () => store.add({ id: ID, draft: false, data: createData } as never),
+					answer: () => registered('Mine'),
+					method: 'POST',
+				}),
+		],
+		[
+			'save',
+			async (store) => {
+				await store.add({ id: ID, draft: true, data: createData } as never);
+
+				return { run: () => store.save({ id: ID }), answer: () => registered('Mine'), method: 'POST' };
+			},
+		],
+	];
+
+	beforeEach(() => {
+		setActivePinia(createPinia());
+		vi.resetAllMocks();
+	});
+
+	it.each(writes)('reads the display back after a successful %s an event blocked, and retries until it is applied', async (_, prepare) => {
+		const store = useDisplays();
+		const { run, answer, method } = await prepare(store);
+		const request = deferred();
+
+		mockBackendClient.GET.mockReset();
+		mockBackendClient[method].mockReturnValueOnce(request.promise);
+
+		const write = run();
+
+		store.onEvent({ id: ID, data: displayData('Theirs') });
+
+		const readBack = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(readBack.promise);
+		request.resolve(answer());
+
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(1));
+
+		// Another delayed event refuses the read back, which is sent again
+		store.onEvent({ id: ID, data: displayData('Theirs again') });
+		mockBackendClient.GET.mockResolvedValueOnce(displayResponse('Mine'));
+		readBack.resolve(displayResponse('Mine'));
+		await write;
+
+		expect(store.findById(ID)?.name).toBe('Theirs again');
+		expect(store.semaphore.updating).toEqual([]);
+		expect(store.semaphore.creating).toEqual([]);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
+		expect(store.findById(ID)).toMatchObject({ name: 'Mine', draft: false });
+	});
+
+	it('does not read the display back when the event says the same as the response', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = store.edit({ id: ID, data: { name: 'Mine' } } as never);
+
+		store.onEvent({ id: ID, data: displayData('Mine') });
+		patch.resolve(displayResponse('Mine'));
+		await edit;
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not read back a display an event deleted during its successful edit', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = store.edit({ id: ID, data: { name: 'Mine' } } as never);
+
+		store.unset({ id: ID });
+		patch.resolve(displayResponse('Mine'));
+		await edit;
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(1);
+		expect(store.findById(ID)).toBeNull();
+	});
+
+	it.each(['remove', 'bulk remove', 'failed remove'])('retries a 404 an event refused to apply after a %s', async (kind) => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const request = deferred();
+
+		mockBackendClient.DELETE.mockReturnValueOnce(request.promise);
+		mockBackendClient.POST.mockReturnValueOnce(request.promise);
+
+		const removal = kind === 'bulk remove' ? store.bulkRemove({ ids: [ID] }) : store.remove({ id: ID });
+		const outcome = removal.catch(() => undefined);
+
+		store.onEvent({ id: ID, data: displayData('Renamed') });
+
+		const readBack = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(readBack.promise);
+		request.resolve(
+			kind === 'bulk remove'
+				? { data: { data: { succeeded: [ID], failed: [] } }, error: undefined }
+				: { response: { status: kind === 'remove' ? 204 : 500 } }
+		);
+
+		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+		store.onEvent({ id: ID, data: displayData('Renamed again') });
+		mockBackendClient.GET.mockResolvedValueOnce(notFound);
+		readBack.resolve(notFound);
+		await outcome;
+
+		expect(store.findById(ID)?.name).toBe('Renamed again');
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findById(ID)).toBeNull();
 	});
 });

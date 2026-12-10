@@ -2,7 +2,7 @@ import { ref } from 'vue';
 
 import { type Pinia, type Store, defineStore } from 'pinia';
 
-import { isUndefined, omitBy } from 'lodash';
+import { isEqual, isUndefined, omitBy, once } from 'lodash';
 
 import { createReadBackRetry, createRecordLocks, createRecordOrder, uniqueIds, useBackend, useLogger } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
@@ -144,8 +144,9 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 	};
 
 	// One GET of a display, never shared with another. Its response is applied only when nothing touched the
-	// display since it was sent. With `dropMissing`, a 404 drops the display under the same rule
-	const read = async (id: IDisplay['id'], options: { dropMissing?: boolean } = {}): Promise<IDisplay> => {
+	// display since it was sent. With `dropMissing`, a 404 drops the display under the same rule. Resolves with the display read
+	// and whether its response was applied to the cache
+	const read = async (id: IDisplay['id'], options: { dropMissing?: boolean } = {}): Promise<{ display: IDisplay; applied: boolean }> => {
 		semaphore.value.fetching.item.push(id);
 
 		const mark = order.mark();
@@ -164,11 +165,13 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			if (typeof responseData !== 'undefined') {
 				const display = transformDisplayResponse(responseData.data as IDisplayRes);
 
-				if (order.read(display.id, mark)) {
+				const applied = order.read(display.id, mark);
+
+				if (applied) {
 					data.value[display.id] = display;
 				}
 
-				return display;
+				return { display, applied };
 			}
 
 			if (options.dropMissing && response.status === 404 && order.read(id, mark, true)) {
@@ -188,21 +191,33 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		}
 	};
 
-	// A delete the server confirmed, whose eviction a write made during the request blocked (an event renaming the
-	// display before the server deleted it): read each one back, settled first so the read is newer than the
-	// removal. A 404 drops it, a display that is really there (recreated) stays. A failed read keeps the display
-	// pending and reads it again later, so a deleted display does not stay cached because one read-back failed
-	const removalReadBacks = createReadBackRetry<IDisplay['id']>(async (id) => {
-		try {
-			await read(id, { dropMissing: true });
-
-			return true;
-		} catch (e) {
-			return e instanceof DisplaysApiException && e.code === 404;
-		}
+	// A write the server confirmed whose result a write made during the request blocked (an event renaming the
+	// display before the server deleted or edited it), or a failed write whose outcome is unknown: read each one back,
+	// settled first so the read is newer than the write. A 404 drops it, a display that is there is stored as the
+	// server holds it. A read that failed, or was refused because an event arrived meanwhile, is sent again later, so
+	// a stale or deleted display does not stay cached. A draft lives only here and is never read back
+	const readBacks = createReadBackRetry<IDisplay['id']>(async (id) => (await read(id, { dropMissing: true })).applied, {
+		needed: (id) => findById(id)?.draft === false,
 	});
 
-	const confirmRemoved = (ids: IDisplay['id'][]): Promise<void> => removalReadBacks.confirm(ids);
+	// Applies the response of a create, edit or save the server confirmed, started at `mark`. An event written after the
+	// request was sent keeps its version, but it may predate the change, so unless it says the same the display is read
+	// back once the write has settled. A display an event deleted meanwhile stays deleted
+	const applyConfirmed = async (display: IDisplay, mark: number, settle: () => void): Promise<IDisplay> => {
+		if (order.result(display.id, mark)) {
+			data.value[display.id] = display;
+		} else {
+			const known = findById(display.id);
+
+			if (known !== null && !isEqual(known, display)) {
+				settle();
+
+				await readBacks.confirm([display.id]);
+			}
+		}
+
+		return findById(display.id) ?? display;
+	};
 
 	const get = async (payload: IDisplaysGetActionPayload): Promise<IDisplay> => {
 		const existingPromise = pendingGetPromises[payload.id];
@@ -215,7 +230,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				throw new DisplaysApiException('Already fetching display.');
 			}
 
-			return read(payload.id);
+			return (await read(payload.id)).display;
 		})();
 
 		pendingGetPromises[payload.id] = getPromise;
@@ -336,6 +351,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		semaphore.value.creating.push(id);
 
 		const mark = order.begin(id);
+		const settle = once(() => order.settle(id));
 
 		try {
 			const {
@@ -356,12 +372,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			if (typeof responseData !== 'undefined' && responseData.data.display.id === payload.id) {
 				const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
 
-				// An event written after the request was sent is newer than this response
-				if (order.result(display.id, mark)) {
-					data.value[display.id] = display;
-				}
-
-				return data.value[display.id] ?? display;
+				return await applyConfirmed(display, mark, settle);
 			}
 
 			// Record could not be created on api, we have to remove it from database
@@ -374,7 +385,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			throw new DisplaysApiException(errorReason, response.status);
 		} finally {
 			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== id);
-			order.settle(id);
+			settle();
 			locks.release(id, token);
 		}
 	};
@@ -425,7 +436,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 		const mark = order.begin(payload.id);
 
-		let settled = false;
+		const settle = once(() => order.settle(payload.id));
 
 		try {
 			let failure: DisplaysApiException;
@@ -445,12 +456,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				if (typeof responseData !== 'undefined') {
 					const display = transformDisplayResponse(responseData.data as IDisplayRes);
 
-					// An event written after the request was sent is newer than this response
-					if (order.result(display.id, mark)) {
-						data.value[display.id] = display;
-					}
-
-					return data.value[display.id] ?? display;
+					return await applyConfirmed(display, mark, settle);
 				}
 
 				failure = new DisplaysApiException('Failed to update display.', response.status);
@@ -462,24 +468,17 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			// Updating the record on api failed: settle first, so the fresh read of the server version is newer than
 			// the rejected change and undoes it, while a write made during that read still wins over it. A 404 says
 			// the display is gone (removed elsewhere), so it is dropped instead of keeping the unsaved change
-			order.settle(payload.id);
-			settled = true;
+			settle();
 
-			try {
-				await read(payload.id, { dropMissing: true });
-			} catch {
-				// The read failed too: put back the version from before the change, unless the read dropped the
-				// display or an event wrote a newer version meanwhile
-				if (order.result(payload.id, mark)) {
-					data.value[payload.id] = previous;
-				}
+			// The read failed too: put back the version from before the change, unless an event wrote a newer version
+			// meanwhile
+			if (!(await readBacks.confirm([payload.id])) && order.result(payload.id, mark)) {
+				data.value[payload.id] = previous;
 			}
 
 			throw failure;
 		} finally {
-			if (!settled) {
-				order.settle(payload.id);
-			}
+			settle();
 
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
 			locks.release(payload.id, token);
@@ -510,6 +509,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		semaphore.value.updating.push(payload.id);
 
 		const mark = order.begin(payload.id);
+		const settle = once(() => order.settle(payload.id));
 
 		try {
 			const {
@@ -530,19 +530,14 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			if (typeof responseData !== 'undefined' && responseData.data.display.id === payload.id) {
 				const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
 
-				// An event written after the request was sent is newer than this response
-				if (order.result(display.id, mark)) {
-					data.value[display.id] = display;
-				}
-
-				return data.value[display.id] ?? display;
+				return await applyConfirmed(display, mark, settle);
 			}
 
 			const errorReason: string | null = error ? 'Failed to create display.' : 'Failed to create display.';
 
 			throw new DisplaysApiException(errorReason, response.status);
 		} finally {
-			order.settle(payload.id);
+			settle();
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
 			locks.release(payload.id, token);
 		}
@@ -577,7 +572,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		// While the request is on its way no read may put the display back
 		const mark = order.begin(payload.id);
 
-		let settled = false;
+		const settle = once(() => order.settle(payload.id));
 
 		try {
 			let failure: DisplaysApiException;
@@ -597,10 +592,9 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 					if (order.result(payload.id, mark, true)) {
 						delete data.value[payload.id];
 					} else if (payload.id in data.value) {
-						order.settle(payload.id);
-						settled = true;
+						settle();
 
-						await confirmRemoved([payload.id]);
+						await readBacks.confirm([payload.id]);
 					}
 
 					return true;
@@ -626,14 +620,9 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 			// Then read it back with a fresh request, settled first so the read is newer than the removal. A 404
 			// says the display is gone, which completes the removal; any other failure keeps the restored record
-			order.settle(payload.id);
-			settled = true;
+			settle();
 
-			try {
-				await read(payload.id, { dropMissing: true });
-			} catch {
-				// Handled below from what the store holds
-			}
+			await readBacks.confirm([payload.id]);
 
 			// Gone: the read found it missing, or a deletion event arrived while the read was pending
 			if (!(payload.id in data.value) && order.removedSince(payload.id, mark)) {
@@ -642,9 +631,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 			throw failure;
 		} finally {
-			if (!settled) {
-				order.settle(payload.id);
-			}
+			settle();
 
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 			locks.release(payload.id, token);
@@ -739,7 +726,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				settledIds.add(id);
 			}
 
-			await confirmRemoved(blocked);
+			await readBacks.confirm(blocked);
 
 			return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
 		} catch (e) {

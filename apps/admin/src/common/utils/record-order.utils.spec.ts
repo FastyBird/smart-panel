@@ -277,4 +277,69 @@ describe('createReadBackRetry', () => {
 		expect(readBack).toHaveBeenCalledTimes(2);
 		expect(retry.pending('a')).toBe(false);
 	});
+
+	it('leaves one retry chain when a record is confirmed again while its read is on its way', async () => {
+		vi.useFakeTimers();
+
+		const answers: ((settled: boolean) => void)[] = [];
+		const readBack = vi.fn<(id: string) => Promise<boolean>>(() => new Promise((resolve) => answers.push(resolve)));
+		const retry = createReadBackRetry(readBack, { attempts: 4, delayMs: 100 });
+
+		const first = retry.confirm(['a']);
+		const second = retry.confirm(['a']);
+
+		// Both reads fail: only the newer chain schedules a retry, whichever of them fails last
+		answers[1](false);
+		await second;
+
+		expect(retry.pending('a')).toBe(true);
+
+		answers[0](false);
+		await first;
+
+		await vi.advanceTimersByTimeAsync(100);
+
+		expect(readBack).toHaveBeenCalledTimes(3);
+		expect(retry.pending('a')).toBe(false);
+
+		// Settled by the newer chain: nothing is left of the replaced one
+		answers[2](true);
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		expect(readBack).toHaveBeenCalledTimes(3);
+		expect(retry.pending('a')).toBe(false);
+	});
+
+	it('cancels a scheduled retry when the record is confirmed again and settles', async () => {
+		vi.useFakeTimers();
+
+		const readBack = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValue(true);
+		const retry = createReadBackRetry(readBack, { attempts: 4, delayMs: 100 });
+
+		await expect(retry.confirm(['a'])).resolves.toBe(false);
+		await expect(retry.confirm(['a'])).resolves.toBe(true);
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		expect(readBack).toHaveBeenCalledTimes(2);
+	});
+
+	it('settles a record that is no longer needed without reading it again', async () => {
+		vi.useFakeTimers();
+
+		let needed = true;
+
+		const readBack = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(false);
+		const retry = createReadBackRetry(readBack, { attempts: 4, delayMs: 100, needed: () => needed });
+
+		await retry.confirm(['a']);
+
+		expect(retry.pending('a')).toBe(true);
+
+		needed = false;
+
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		expect(readBack).toHaveBeenCalledTimes(1);
+		expect(retry.pending('a')).toBe(false);
+	});
 });
