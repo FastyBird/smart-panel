@@ -1,12 +1,14 @@
 import { getCurrentScope, onScopeDispose, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useBackend } from '../../../common';
+import { ApiRequestTimeoutError, getRequestErrorMessage, useBackend } from '../../../common';
 import type { components } from '../../../openapi';
 
 type Request = components['schemas']['DevicesVirtualPluginGroupCatalog'];
 export type GroupProfile = NonNullable<Request['profile']>;
 export type GroupCatalog = components['schemas']['DevicesVirtualPluginDataGroupCatalog'];
+export const GROUP_CATALOG_TIMEOUT_MS = 10_000;
+
 /** A delayed response from a previous profile/member selection cannot replace current compatibility. */
 export const useGroupCatalog = () => {
 	const backend = useBackend();
@@ -28,7 +30,7 @@ export const useGroupCatalog = () => {
 		const current = ++generation;
 		request?.abort();
 		const controller = (request = new AbortController());
-		const timeout = setTimeout(() => controller.abort(), 10000);
+		const timeout = setTimeout(() => controller.abort(new ApiRequestTimeoutError(GROUP_CATALOG_TIMEOUT_MS)), GROUP_CATALOG_TIMEOUT_MS);
 		catalog.value = null;
 		pending.value = true;
 		error.value = null;
@@ -45,7 +47,7 @@ export const useGroupCatalog = () => {
 			profiles.value = result.data.data.profiles;
 			return result.data.data;
 		} catch (cause) {
-			if (current === generation) error.value = cause instanceof Error ? cause.message : t('devicesVirtualPlugin.lightGroup.readinessUnavailable');
+			if (current === generation) error.value = getRequestErrorMessage(cause, t('devicesVirtualPlugin.lightGroup.readinessUnavailable'), t);
 			return null;
 		} finally {
 			clearTimeout(timeout);

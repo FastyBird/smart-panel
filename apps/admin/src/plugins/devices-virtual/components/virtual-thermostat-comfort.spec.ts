@@ -8,8 +8,15 @@ import type { ComfortSnapshot } from '../services/thermostat-comfort';
 import VirtualThermostatComfort from './virtual-thermostat-comfort.vue';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn(), on: vi.fn(), off: vi.fn() }));
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-vi.mock('../../../common', () => ({ useBackend: () => ({}), injectSockets: () => ({ on: mocks.on, off: mocks.off }) }));
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
+}));
+vi.mock('../../../common', async () => ({
+	...(await vi.importActual<typeof import('../../../common')>('../../../common')),
+	useBackend: () => ({}),
+	injectSockets: () => ({ on: mocks.on, off: mocks.off }),
+}));
 vi.mock('../services/thermostat-comfort', async (original) => ({ ...(await original<object>()), thermostatComfortTransport: () => mocks }));
 const legacy = (cooling = false): ComfortSnapshot =>
 	({

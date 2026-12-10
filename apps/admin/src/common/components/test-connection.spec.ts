@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 
 import enUS from '../../locales/en-US.json';
+import { ApiRequestTimeoutError } from '../services/request-timeout';
 
 import type { TestConnectionProps, TestConnectionResult } from './test-connection.types';
 import TestConnection from './test-connection.vue';
@@ -149,5 +150,15 @@ describe('TestConnection.vue', () => {
 		await flushPromises();
 
 		expect(wrapper.emitted('result')).toBeUndefined();
+	});
+
+	it('shows the translated timeout message when the test times out', async () => {
+		const wrapper = render({ run: () => Promise.reject(new ApiRequestTimeoutError(30_000)) });
+
+		await button(wrapper).trigger('click');
+		await flushPromises();
+
+		expect(result(wrapper).find('[data-ok]').text()).toBe('The server did not answer in time. Please try again.');
+		expect(result(wrapper).text()).not.toContain('The request timed out.');
 	});
 });

@@ -143,7 +143,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElButton, ElCard, ElTag } from 'element-plus';
 
-import { injectStoresManager, useFlashMessage } from '../../../../common';
+import { getRequestErrorMessage, injectStoresManager, useFlashMessage } from '../../../../common';
 import { useWizardFieldError } from '../../../../modules/devices/components/wizard/use-wizard-validation';
 import { modbusTemplatesStoreKey } from '../../store/keys';
 import type { IModbusTemplateSummary } from '../../store/templates.types';
@@ -180,7 +180,7 @@ const onSelect = async (id: string): Promise<void> => {
 	try {
 		await props.wizard.applyTemplate(id);
 	} catch (error: unknown) {
-		flashMessage.error(error instanceof Error ? error.message : t('devicesModbusPlugin.wizard.template.applyFailed'));
+		flashMessage.error(getRequestErrorMessage(error, t('devicesModbusPlugin.wizard.template.applyFailed'), t));
 	}
 };
 
@@ -203,7 +203,7 @@ onMounted(async () => {
 	try {
 		await templatesStore.fetch();
 	} catch (error: unknown) {
-		loadError.value = error instanceof Error ? error.message : t('devicesModbusPlugin.wizard.template.loadFailed');
+		loadError.value = getRequestErrorMessage(error, t('devicesModbusPlugin.wizard.template.loadFailed'), t);
 	} finally {
 		loading.value = false;
 	}

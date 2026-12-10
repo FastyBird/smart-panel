@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DEVICE_OPERATION_REQUEST_TIMEOUT_MS } from '../../../common';
+import { ApiRequestTimeoutError, DEVICE_OPERATION_REQUEST_TIMEOUT_MS, isApiRequestTimeout } from '../../../common';
 import type { IWizardBannerControl } from '../../../modules/devices';
 import {
 	DevicesHomeAssistantPluginDataWizardCandidateKind,
@@ -9,6 +9,7 @@ import {
 	DevicesModuleDeviceCategory,
 } from '../../../openapi.constants';
 import { DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX } from '../devices-home-assistant.constants';
+import { DevicesHomeAssistantApiException } from '../devices-home-assistant.exceptions';
 
 import { useDevicesWizard } from './useDevicesWizard';
 
@@ -240,6 +241,35 @@ describe('useDevicesWizard', () => {
 		).rejects.toThrow('Connection dropped');
 
 		expect(adapter.busy.value).toBe(false);
+	});
+
+	it('rethrows a timeout as DevicesHomeAssistantApiException with the translated message and the timeout as its cause when the session start times out', async () => {
+		backendClient.POST.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		const adapter = useDevicesWizard();
+
+		const thrown = await adapter.start().catch((error: unknown) => error);
+
+		expect(thrown).toBeInstanceOf(DevicesHomeAssistantApiException);
+		expect((thrown as DevicesHomeAssistantApiException).message).toBe('application.messages.requestTimedOut');
+		expect(isApiRequestTimeout((thrown as DevicesHomeAssistantApiException).exception)).toBe(true);
+		expect(flashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
+		expect((adapter.controls.value[0] as IWizardBannerControl).message).toBe('application.messages.requestTimedOut');
+	});
+
+	it('rethrows a timeout as DevicesHomeAssistantApiException with the translated message and the timeout as its cause when adoption times out', async () => {
+		backendClient.POST.mockResolvedValueOnce({ data: { data: wizardSession }, response: { status: 201 } });
+		backendClient.POST.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+		const adapter = useDevicesWizard();
+		await adapter.start();
+
+		const thrown = await adapter
+			.adopt([{ key: readyCandidate.key, name: readyCandidate.name, category: DevicesModuleDeviceCategory.generic }])
+			.catch((error: unknown) => error);
+
+		expect(thrown).toBeInstanceOf(DevicesHomeAssistantApiException);
+		expect((thrown as DevicesHomeAssistantApiException).message).toBe('application.messages.requestTimedOut');
+		expect(isApiRequestTimeout((thrown as DevicesHomeAssistantApiException).exception)).toBe(true);
+		expect(flashMessage.error).toHaveBeenCalledWith('application.messages.requestTimedOut');
 	});
 
 	it('rescans by replacing the server-side snapshot', async () => {

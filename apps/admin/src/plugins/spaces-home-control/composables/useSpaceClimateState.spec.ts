@@ -1,17 +1,31 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { ref, nextTick } from 'vue';
 
+import { ApiRequestTimeoutError } from '../../../common';
+
 import { useSpaceClimateState } from './useSpaceClimateState';
 
 const mockGet = vi.fn();
 
-vi.mock('../../../common', () => ({
-	useBackend: () => ({
-		client: {
-			GET: mockGet,
-		},
-	}),
+const TIMEOUT_TEXT = 'application.messages.requestTimedOut';
+
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
 }));
+
+vi.mock('../../../common', async () => {
+	const actual = await vi.importActual('../../../common');
+
+	return {
+		...actual,
+		useBackend: () => ({
+			client: {
+				GET: mockGet,
+			},
+		}),
+	};
+});
 
 describe('useSpaceClimateState', () => {
 	beforeEach(() => {
@@ -242,6 +256,31 @@ describe('useSpaceClimateState', () => {
 			resolveSecond!(createMockClimateStateResponse());
 			await fetch2;
 			expect(isLoading.value).toBe(false);
+		});
+	});
+
+	describe('request timeouts', () => {
+		it('sets the error to the translated timeout message when fetchClimateState times out', async () => {
+			mockGet.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { fetchClimateState, error } = useSpaceClimateState(spaceId);
+
+			const result = await fetchClimateState();
+
+			expect(result).toBeNull();
+			expect(error.value).toBe(TIMEOUT_TEXT);
+		});
+
+		it('keeps the error text of other failures', async () => {
+			mockGet.mockRejectedValueOnce(new Error('boom'));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { fetchClimateState, error } = useSpaceClimateState(spaceId);
+
+			await fetchClimateState();
+
+			expect(error.value).toBe('boom');
 		});
 	});
 });

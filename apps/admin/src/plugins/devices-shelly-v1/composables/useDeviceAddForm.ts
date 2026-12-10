@@ -198,7 +198,7 @@ export const useDeviceAddForm = ({ id }: IUseDeviceAddFormProps): IUseDeviceAddF
 				throw error;
 			}
 
-			throw new DevicesShellyV1ApiException(errorMessage, 500);
+			throw new DevicesShellyV1ApiException(errorMessage, 500, error instanceof Error ? error : null);
 		}
 	};
 

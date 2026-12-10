@@ -1,14 +1,21 @@
 import { reactive, ref } from 'vue';
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises, mount } from '@vue/test-utils';
 
+import { ApiRequestTimeoutError } from '../../../common/services/request-timeout';
 import type { IConfigPlugin } from '../../../modules/config/store/config-plugins.store.types';
 
 import OpenAiCodexConfigForm from './openai-codex-config-form.vue';
 
 const useConfigPluginEditForm = vi.hoisted(() => vi.fn());
+
+const mocks = vi.hoisted(() => ({
+	GET: vi.fn(),
+	POST: vi.fn(),
+	flashError: vi.fn(),
+}));
 
 vi.mock('vue-i18n', async () => {
 	const actual = await vi.importActual('vue-i18n');
@@ -19,11 +26,11 @@ vi.mock('vue-i18n', async () => {
 vi.mock('../../../common', async () => {
 	const actual = await vi.importActual('../../../common');
 
-	return { ...actual, useBackend: () => ({ client: { GET: vi.fn(), POST: vi.fn() } }) };
+	return { ...actual, useBackend: () => ({ client: { GET: mocks.GET, POST: mocks.POST } }) };
 });
 
 vi.mock('../../../common/composables/useFlashMessage', () => ({
-	useFlashMessage: () => ({ success: vi.fn(), error: vi.fn() }),
+	useFlashMessage: () => ({ success: vi.fn(), error: mocks.flashError }),
 }));
 
 vi.mock('../../../common/services/store', () => ({
@@ -36,7 +43,7 @@ vi.mock('../../../modules/config', () => ({
 	useConfigPluginEditForm,
 }));
 
-const mountForm = () => {
+const mountForm = (connected: boolean = true) => {
 	const model = reactive({
 		type: 'buddy-openai-codex-plugin',
 		enabled: true,
@@ -45,9 +52,9 @@ const mountForm = () => {
 		clientSecret: undefined as string | null | undefined,
 		clientSecretConfigured: true,
 		accessToken: undefined as string | null | undefined,
-		accessTokenConfigured: true,
+		accessTokenConfigured: connected,
 		refreshToken: undefined as string | null | undefined,
-		refreshTokenConfigured: true,
+		refreshTokenConfigured: connected,
 	});
 	const formResult = ref<string>('none');
 
@@ -69,6 +76,10 @@ const mountForm = () => {
 };
 
 describe('OpenAiCodexConfigForm', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
 	it('keeps the client secret and the tokens in an advanced section that starts closed', async () => {
 		const { wrapper } = mountForm();
 
@@ -107,6 +118,39 @@ describe('OpenAiCodexConfigForm', () => {
 		await flushPromises();
 
 		expect(wrapper.findAll('[data-test-id="secret-input-saved"]')).toHaveLength(3);
+
+		wrapper.unmount();
+	});
+
+	it('shows the translated timeout message when the authorize request times out', async () => {
+		mocks.GET.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+		const { wrapper } = mountForm(false);
+
+		await wrapper.get('button.el-button--primary').trigger('click');
+		await flushPromises();
+
+		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
+
+		wrapper.unmount();
+	});
+
+	it('shows the translated timeout message when the code exchange times out', async () => {
+		mocks.GET.mockResolvedValueOnce({ data: { data: { authorize_url: 'https://auth.example/authorize' } } });
+		mocks.POST.mockRejectedValueOnce(new ApiRequestTimeoutError(30_000));
+
+		const { wrapper } = mountForm(false);
+
+		await wrapper.get('button.el-button--primary').trigger('click');
+		await flushPromises();
+
+		await wrapper
+			.get('input[placeholder="buddyOpenaiCodexPlugin.fields.config.callbackUrl.placeholder"]')
+			.setValue('https://callback.example/?code=1');
+		await wrapper.get('button.el-button--success').trigger('click');
+		await flushPromises();
+
+		expect(mocks.flashError).toHaveBeenCalledWith('application.messages.requestTimedOut');
 
 		wrapper.unmount();
 	});

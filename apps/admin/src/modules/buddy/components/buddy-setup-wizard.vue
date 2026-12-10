@@ -225,7 +225,7 @@ import { ElButton, ElIcon } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { StateView, WizardShell, injectStoresManager, useFlashMessage } from '../../../common';
+import { StateView, WizardShell, getRequestErrorMessage, injectStoresManager, useFlashMessage } from '../../../common';
 import type { WizardShellStep } from '../../../common/components/wizard-shell.types';
 import { usePlugins } from '../../config/composables/usePlugins';
 import { CONFIG_MODULE_PLUGIN_TYPE } from '../../config/config.constants';
@@ -632,7 +632,7 @@ const saveModuleConfig = async (includeAll: boolean = false): Promise<boolean> =
 
 		return true;
 	} catch (err: unknown) {
-		flashMessage.error(err instanceof Error ? err.message : t('buddyModule.wizard.saveError'));
+		flashMessage.error(getRequestErrorMessage(err, t('buddyModule.wizard.saveError'), t));
 
 		return false;
 	} finally {
