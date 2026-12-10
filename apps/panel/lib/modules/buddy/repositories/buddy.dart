@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -22,6 +24,9 @@ enum BuddyErrorType {
 	generic,
 }
 
+/// The idempotency key of a message and when it was first sent with it.
+typedef _SendKey = ({String key, DateTime at});
+
 /// Repository for managing buddy module data.
 ///
 /// Handles API calls to backend buddy endpoints and processes
@@ -31,6 +36,8 @@ class BuddyRepository extends ChangeNotifier {
 
 	/// Creates the idempotency key for one sendMessage call.
 	final String Function() _idempotencyKeyFactory;
+
+	final DateTime Function() _now;
 
 	/// Callback invoked when a new suggestion arrives via WebSocket.
 	/// Used by the notification service to show toast notifications.
@@ -56,6 +63,11 @@ class BuddyRepository extends ChangeNotifier {
 	/// Number of in-flight sendMessage calls. The UI treats > 0 as "sending".
 	int _activeSendCount = 0;
 
+	/// Keys of the sends whose outcome is not known, by conversation and text.
+	/// Such a send may still be running on the backend, so the same text sent
+	/// again carries the same key instead of running twice.
+	final Map<(String, String), _SendKey> _unsettledSends = {};
+
 	/// Per-operation error type fields for localization.
 	BuddyErrorType? _conversationsErrorType;
 	BuddyErrorType? _messagesErrorType;
@@ -74,7 +86,9 @@ class BuddyRepository extends ChangeNotifier {
 	BuddyRepository({
 		required Dio dio,
 		String Function()? idempotencyKeyFactory,
+		DateTime Function()? now,
 	}) : _dio = dio,
+		_now = now ?? DateTime.now,
 		_idempotencyKeyFactory = idempotencyKeyFactory ?? (() => const Uuid().v4());
 
 	/// Get the current Bearer token from Dio's default headers.
@@ -280,6 +294,15 @@ class BuddyRepository extends ChangeNotifier {
 		// so the finally block doesn't double-decrement.
 		bool decremented = false;
 
+		// One key per message: a resend of the same request (by the retry
+		// interceptor or the 409 wait below) carries the same key, so the
+		// backend never runs the message twice.
+		final unsettledId = (conversationId, content.trim());
+		final unsettled = _takeUnsettledSend(unsettledId);
+		var sendKey = unsettled ?? _newSendKey();
+
+		final shownIds = _messages.map((m) => m.id).toSet();
+
 		// Add user message immediately for optimistic UI
 		final userMessage = BuddyMessageModel(
 			id: 'pending_${DateTime.now().millisecondsSinceEpoch}',
@@ -292,11 +315,14 @@ class BuddyRepository extends ChangeNotifier {
 		notifyListeners();
 
 		try {
-			// One key per message: a resend of the same request (by the retry
-			// interceptor or the 409 wait below) carries the same key, so the
-			// backend never runs the message twice.
-			final idempotencyKey = _idempotencyKeyFactory();
-			final response = await _postMessage(conversationId, content, idempotencyKey);
+			var response = await _postMessage(conversationId, content, sendKey.key);
+
+			if (unsettled != null && shownIds.contains(_replyId(response))) {
+				// The earlier send had gone through and its reply was already
+				// on screen: this text was sent anew.
+				sendKey = _newSendKey();
+				response = await _postMessage(conversationId, content, sendKey.key);
+			}
 
 			if ((response.statusCode == 200 || response.statusCode == 201) &&
 				response.data != null) {
@@ -340,6 +366,10 @@ class BuddyRepository extends ChangeNotifier {
 
 			await _reconcileMessages(conversationId);
 		} on DioException catch (e) {
+			if (!_settlesSend(e)) {
+				_unsettledSends[unsettledId] = sendKey;
+			}
+
 			_sendErrorType = _parseErrorType(e);
 			_isProviderNotConfiguredSend = e.response?.statusCode == 503;
 
@@ -376,41 +406,97 @@ class BuddyRepository extends ChangeNotifier {
 	/// [BuddyModuleConstants.replySettleDeadline]. The deadline surfaces as a
 	/// receive timeout, which maps to [BuddyErrorType.requestTimeout].
 	///
-	/// The wait is measured by summing the poll intervals, so it does not
-	/// depend on a wall clock.
+	/// The deadline covers the whole loop: it also ends a request that is still
+	/// on its way, including the attempts of the retry interceptor.
 	Future<Response<dynamic>> _postMessage(
 		String conversationId,
 		String content,
 		String idempotencyKey,
 	) async {
-		Duration waited = Duration.zero;
+		final cancelToken = CancelToken();
+		final deadline = Timer(
+			BuddyModuleConstants.replySettleDeadline,
+			cancelToken.cancel,
+		);
 
-		while (true) {
-			try {
-				return await _dio.post(
-					'${BuddyModuleConstants.conversationsPath}/$conversationId/messages',
-					data: {
-						'data': {'content': content, 'idempotency_key': idempotencyKey},
-					},
-				);
-			} on DioException catch (e) {
-				if (e.response?.statusCode != 409) {
-					rethrow;
-				}
-
-				if (waited >= BuddyModuleConstants.replySettleDeadline) {
-					throw DioException(
-						requestOptions: e.requestOptions,
-						response: e.response,
-						type: DioExceptionType.receiveTimeout,
-						error: e.error,
+		try {
+			while (true) {
+				try {
+					return await _dio.post(
+						'${BuddyModuleConstants.conversationsPath}/$conversationId/messages',
+						data: {
+							'data': {'content': content, 'idempotency_key': idempotencyKey},
+						},
+						cancelToken: cancelToken,
 					);
-				}
+				} on DioException catch (e) {
+					if (!cancelToken.isCancelled) {
+						if (e.response?.statusCode != 409) {
+							rethrow;
+						}
 
-				await Future.delayed(BuddyModuleConstants.replyPollInterval);
-				waited += BuddyModuleConstants.replyPollInterval;
+						await Future.any<void>([
+							Future.delayed(BuddyModuleConstants.replyPollInterval),
+							cancelToken.whenCancel,
+						]);
+					}
+
+					if (cancelToken.isCancelled) {
+						throw DioException(
+							requestOptions: e.requestOptions,
+							response: e.response,
+							type: DioExceptionType.receiveTimeout,
+						);
+					}
+				}
 			}
+		} finally {
+			deadline.cancel();
 		}
+	}
+
+	_SendKey _newSendKey() => (key: _idempotencyKeyFactory(), at: _now());
+
+	/// Removes and returns the key of an unsettled send, unless it expired.
+	_SendKey? _takeUnsettledSend((String, String) id) {
+		final now = _now();
+
+		_unsettledSends.removeWhere(
+			(_, send) => now.difference(send.at) >= BuddyModuleConstants.unsettledSendReuse,
+		);
+
+		return _unsettledSends.remove(id);
+	}
+
+	/// Whether a failed post tells how its send ended. Network errors,
+	/// timeouts, gateway errors and answers given before the backend looks at
+	/// the key do not: the send may still be running.
+	bool _settlesSend(DioException e) {
+		final status = e.response?.statusCode;
+
+		if (e.type != DioExceptionType.badResponse || status == null) {
+			return false;
+		}
+
+		if (status < 500) {
+			return status >= 400 && !const {401, 403, 408, 409, 429}.contains(status);
+		}
+
+		// The backend answers an error as JSON: its envelope, or the bare
+		// exception. A gateway answers with a page or its own body.
+		final body = e.response?.data;
+
+		return body is Map &&
+			(body['statusCode'] is num || (body['status'] == 'error' && body['error'] is Map));
+	}
+
+	/// The id of the reply in the answer to a posted message.
+	String? _replyId(Response<dynamic> response) {
+		final body = response.data;
+		final data = body is Map ? body['data'] : null;
+		final id = data is Map ? data['id'] : null;
+
+		return id is String ? id : null;
 	}
 
 	/// Send an audio message — uploads audio, backend transcribes and responds.
@@ -534,6 +620,7 @@ class BuddyRepository extends ChangeNotifier {
 
 			if (response.statusCode == 204 || response.statusCode == 200) {
 				_conversations.removeWhere((c) => c.id == conversationId);
+				_unsettledSends.removeWhere((id, _) => id.$1 == conversationId);
 
 				if (_activeConversationId == conversationId) {
 					_activeConversationId = null;
@@ -819,6 +906,7 @@ class BuddyRepository extends ChangeNotifier {
 		_conversations = [];
 		_messages = [];
 		_suggestions = [];
+		_unsettledSends.clear();
 		super.dispose();
 	}
 

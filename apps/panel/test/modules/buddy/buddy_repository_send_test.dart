@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -10,8 +11,11 @@ import 'package:fastybird_smart_panel/modules/buddy/models/message.dart';
 import 'package:fastybird_smart_panel/modules/buddy/repositories/buddy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// A POST with this status fails on the network instead of being answered.
+const int _dropped = 0;
+
 /// Records POST bodies and answers with queued status codes. GET requests
-/// (the silent reconcile) answer with an empty list.
+/// (the silent reconcile) answer with [storedMessages].
 class _FakeAdapter implements HttpClientAdapter {
   final List<int> statuses;
   final List<Map<String, dynamic>> postBodies = [];
@@ -22,6 +26,14 @@ class _FakeAdapter implements HttpClientAdapter {
   /// When true, the last status repeats forever.
   bool repeatLast = true;
 
+  /// How long a POST takes to be answered.
+  Duration postDuration = Duration.zero;
+
+  /// The bodies of error answers by status; others answer as a gateway does.
+  Map<int, Map<String, dynamic>> errorBodies = {};
+
+  List<Map<String, dynamic>> storedMessages = [];
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -29,7 +41,11 @@ class _FakeAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     if (options.method == 'GET') {
-      return _json(200, {'data': []});
+      return _json(200, {'data': storedMessages});
+    }
+
+    if (options.method == 'DELETE') {
+      return _json(204, {});
     }
 
     postBodies.add(
@@ -44,6 +60,14 @@ class _FakeAdapter implements HttpClientAdapter {
 
     final status = statuses[index];
 
+    if (postDuration > Duration.zero) {
+      await Future<void>.delayed(postDuration);
+    }
+
+    if (status == _dropped) {
+      throw const SocketException('connection lost');
+    }
+
     if (status == 201) {
       return _json(201, {
         'data': {
@@ -56,7 +80,7 @@ class _FakeAdapter implements HttpClientAdapter {
       });
     }
 
-    return _json(status, {'message': 'x'});
+    return _json(status, errorBodies[status] ?? {'message': 'x'});
   }
 
   ResponseBody _json(int status, Map<String, dynamic> body) {
@@ -206,5 +230,203 @@ void main() {
     expect(repository.errorType, BuddyErrorType.providerNotConfigured);
     expect(repository.isProviderNotConfigured, isTrue);
     expect(repository.messages, isEmpty);
+  });
+
+  test('measures replySettleDeadline across the requests and the waits', () {
+    fakeAsync((async) {
+      final adapter = _FakeAdapter([409])
+        ..postDuration = const Duration(seconds: 4);
+      final repository = BuddyRepository(dio: _dio(adapter));
+      var done = false;
+
+      repository.sendMessage('c1', 'hi').then((_) => done = true);
+
+      async.elapse(
+        BuddyModuleConstants.replySettleDeadline - const Duration(seconds: 1),
+      );
+
+      expect(done, isFalse);
+
+      async.elapse(const Duration(seconds: 2));
+
+      expect(done, isTrue);
+      expect(repository.errorType, BuddyErrorType.requestTimeout);
+
+      final posts = adapter.postBodies.length;
+
+      async.elapse(const Duration(minutes: 1));
+
+      expect(adapter.postBodies, hasLength(posts));
+    });
+  });
+
+  test('bounds a stalled request by replySettleDeadline', () {
+    fakeAsync((async) {
+      final adapter = _FakeAdapter([409])
+        ..postDuration = const Duration(days: 1);
+      final repository = BuddyRepository(dio: _dio(adapter, retry: true));
+      var done = false;
+
+      repository.sendMessage('c1', 'hi').then((_) => done = true);
+
+      async.elapse(
+        BuddyModuleConstants.replySettleDeadline + const Duration(seconds: 1),
+      );
+
+      expect(done, isTrue);
+      expect(repository.errorType, BuddyErrorType.requestTimeout);
+      expect(repository.isSendingMessage, isFalse);
+      expect(adapter.postBodies, hasLength(1));
+    });
+  });
+
+  group('unsettled sends', () {
+    String keyOf(_FakeAdapter adapter, int index) =>
+        (adapter.postBodies[index]['data'] as Map)['idempotency_key'] as String;
+
+    test(
+      'reuses the key after the connection dropped, until the send settles',
+      () async {
+        final adapter = _FakeAdapter([_dropped, 201]);
+        final repository = BuddyRepository(dio: _dio(adapter));
+
+        await repository.sendMessage('c1', 'hi');
+        await repository.sendMessage('c1', 'hi');
+        await repository.sendMessage('c1', 'hi');
+
+        expect(keyOf(adapter, 1), keyOf(adapter, 0));
+        expect(keyOf(adapter, 2), isNot(keyOf(adapter, 0)));
+      },
+    );
+
+    test('keeps one key per text and conversation', () async {
+      final adapter = _FakeAdapter([_dropped]);
+      final repository = BuddyRepository(dio: _dio(adapter));
+
+      await repository.sendMessage('c1', 'first');
+      await repository.sendMessage('c1', 'second');
+      await repository.sendMessage('c2', 'first');
+      await repository.sendMessage('c1', 'first');
+      await repository.sendMessage('c1', 'second');
+
+      expect(
+        {keyOf(adapter, 0), keyOf(adapter, 1), keyOf(adapter, 2)},
+        hasLength(3),
+      );
+      expect(keyOf(adapter, 3), keyOf(adapter, 0));
+      expect(keyOf(adapter, 4), keyOf(adapter, 1));
+    });
+
+    for (final status in [401, 403, 408, 429, 500, 502, 503, 504]) {
+      test('reuses the key after $status that the send did not answer', () async {
+        final adapter = _FakeAdapter([status, 201]);
+        final repository = BuddyRepository(dio: _dio(adapter));
+
+        await repository.sendMessage('c1', 'hi');
+        await repository.sendMessage('c1', 'hi');
+
+        expect(keyOf(adapter, 1), keyOf(adapter, 0));
+      });
+    }
+
+    for (final (status, body) in [
+      (400, {'message': 'x'}),
+      (404, {'message': 'x'}),
+      (422, {'message': 'x'}),
+      (500, {'status': 'error', 'error': <String, dynamic>{}}),
+      (503, {'statusCode': 503, 'message': 'x'}),
+      (504, {'statusCode': 504, 'message': 'x'}),
+    ]) {
+      test('uses a new key after the backend failed with $status', () async {
+        final adapter = _FakeAdapter([status, 201])
+          ..errorBodies = {status: body};
+        final repository = BuddyRepository(dio: _dio(adapter));
+
+        await repository.sendMessage('c1', 'hi');
+        await repository.sendMessage('c1', 'hi');
+
+        expect(keyOf(adapter, 1), isNot(keyOf(adapter, 0)));
+      });
+    }
+
+    test('reuses the key after replySettleDeadline', () {
+      fakeAsync((async) {
+        final adapter = _FakeAdapter([409]);
+        final repository = BuddyRepository(dio: _dio(adapter));
+
+        repository.sendMessage('c1', 'hi');
+        async.elapse(
+          BuddyModuleConstants.replySettleDeadline + const Duration(seconds: 6),
+        );
+
+        final posts = adapter.postBodies.length;
+
+        repository.sendMessage('c1', 'hi');
+        async.elapse(const Duration(seconds: 1));
+
+        expect(adapter.postBodies, hasLength(posts + 1));
+        expect(keyOf(adapter, posts), keyOf(adapter, 0));
+      });
+    });
+
+    test('uses a new key once unsettledSendReuse passed', () async {
+      var now = DateTime(2026, 12, 6, 10);
+      final adapter = _FakeAdapter([_dropped]);
+      final repository = BuddyRepository(dio: _dio(adapter), now: () => now);
+
+      await repository.sendMessage('c1', 'hi');
+
+      now = now.add(
+        BuddyModuleConstants.unsettledSendReuse - const Duration(seconds: 1),
+      );
+
+      await repository.sendMessage('c1', 'hi');
+
+      now = now.add(const Duration(seconds: 1));
+
+      await repository.sendMessage('c1', 'hi');
+
+      expect(keyOf(adapter, 1), keyOf(adapter, 0));
+      expect(keyOf(adapter, 2), isNot(keyOf(adapter, 0)));
+    });
+
+    test('forgets the keys of a deleted conversation', () async {
+      final adapter = _FakeAdapter([_dropped]);
+      final repository = BuddyRepository(dio: _dio(adapter));
+
+      await repository.sendMessage('c1', 'hi');
+      await repository.deleteConversation('c1');
+      await repository.sendMessage('c1', 'hi');
+
+      expect(keyOf(adapter, 1), isNot(keyOf(adapter, 0)));
+    });
+
+    test(
+      'sends the text anew when the reused key answers with a reply already shown',
+      () async {
+        final adapter = _FakeAdapter([_dropped, 201]);
+        final repository = BuddyRepository(dio: _dio(adapter));
+
+        await repository.sendMessage('c1', 'turn on the lights');
+
+        // The first send went through after all and its reply is on screen
+        adapter.storedMessages = [
+          {
+            'id': 'assistant-1',
+            'conversation_id': 'c1',
+            'role': 'assistant',
+            'content': 'hello',
+            'created_at': '2026-12-06T10:00:00.000Z',
+          },
+        ];
+        await repository.fetchConversationMessages('c1');
+
+        await repository.sendMessage('c1', 'turn on the lights');
+
+        expect(adapter.postBodies, hasLength(3));
+        expect(keyOf(adapter, 1), keyOf(adapter, 0));
+        expect(keyOf(adapter, 2), isNot(keyOf(adapter, 0)));
+      },
+    );
   });
 }

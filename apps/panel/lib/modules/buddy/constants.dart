@@ -14,4 +14,8 @@ class BuddyModuleConstants {
 	// Waiting for a send that the backend is still processing (HTTP 409)
 	static const Duration replyPollInterval = Duration(seconds: 5);
 	static const Duration replySettleDeadline = Duration(minutes: 15);
+
+	// How long the key of a send that did not settle is reused when the same
+	// text is sent again
+	static const Duration unsettledSendReuse = Duration(hours: 1);
 }
