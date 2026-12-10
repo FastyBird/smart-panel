@@ -306,6 +306,19 @@ void main() {
       expect(find.text('No data for today'), findsNothing);
       expect(find.text('No energy data yet'), findsNothing);
       expect(find.text('2.00 kWh imported'), findsNWidgets(2));
+
+      // The chart draws the grid import, named as such, not flat zeros.
+      final heights = tester
+          .widgetList<FractionallySizedBox>(
+            find.descendant(
+              of: find.byType(EnergyBarChart),
+              matching: find.byType(FractionallySizedBox),
+            ),
+          )
+          .map((box) => box.heightFactor ?? 0);
+      expect(heights.where((h) => h > 0), hasLength(8));
+      expect(find.text('Imported'), findsOneWidget);
+      expect(find.text('Used'), findsNothing);
     });
 
     testWidgets('without grid meters the balance is not called an export', (
@@ -617,28 +630,53 @@ void main() {
       expect(EnergyBarChart.scaleDecimals(50), 0);
     });
 
+    // The offset is passed in, so these run the conversion the same way on a
+    // runner set to UTC.
     test('hour labels read in the panel\'s time, not UTC', () {
       final l = lookupAppLocalizations(const Locale('en'));
-      // 06:00 local, as the gateway sends it: in UTC.
-      final sixLocal = DateTime(2026, 12, 9, 6).toUtc();
+      String? label(DateTime utc, Duration offset) => EnergyBarChart.axisLabel(
+        l,
+        EnergyRange.today,
+        utc,
+        utcOffset: offset,
+      );
 
-      expect(EnergyBarChart.axisLabel(l, EnergyRange.today, sixLocal), '6');
+      // 05:00 UTC is 06:00 in Prague and 00:00 in New York.
       expect(
-        EnergyBarChart.axisLabel(
-          l,
-          EnergyRange.today,
-          DateTime(2026, 12, 9, 7).toUtc(),
-        ),
+        label(DateTime.utc(2026, 12, 9, 5), const Duration(hours: 1)),
+        '6',
+      );
+      expect(
+        label(DateTime.utc(2026, 12, 9, 5), const Duration(hours: -5)),
+        '0',
+      );
+      // 06:00 UTC is 07:00 in Prague: no label there.
+      expect(
+        label(DateTime.utc(2026, 12, 9, 6), const Duration(hours: 1)),
         isNull,
       );
     });
 
     test('a half-hour zone keeps its hour labels, with the minutes', () {
       final l = lookupAppLocalizations(const Locale('en'));
-      // A UTC hour bucket in a +5:30 zone starts at :30 local.
-      final sixThirty = DateTime(2026, 12, 9, 6, 30).toUtc();
 
-      expect(EnergyBarChart.axisLabel(l, EnergyRange.today, sixThirty), '6:30');
+      // A UTC hour bucket in a +5:30 zone starts at :30 local.
+      expect(
+        EnergyBarChart.axisLabel(
+          l,
+          EnergyRange.today,
+          DateTime.utc(2026, 12, 9, 1),
+          utcOffset: const Duration(hours: 5, minutes: 30),
+        ),
+        '6:30',
+      );
+    });
+
+    test('without an offset the panel\'s own zone applies', () {
+      final l = lookupAppLocalizations(const Locale('en'));
+      final sixLocal = DateTime(2026, 12, 9, 6).toUtc();
+
+      expect(EnergyBarChart.axisLabel(l, EnergyRange.today, sixLocal), '6');
     });
 
     test('day buckets are named by their own day in any panel zone', () {

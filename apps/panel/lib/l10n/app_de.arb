@@ -1673,5 +1673,7 @@
   "energy_range_change": "Zeitraum: {range}. Ändern",
   "energy_load_failed_message": "Prüfen Sie die Verbindung und versuchen Sie es erneut.",
   "energy_net_surplus": "{value} Überschuss",
-  "energy_net_deficit": "{value} Defizit"
+  "energy_net_deficit": "{value} Defizit",
+  "energy_legend_imported": "Bezogen",
+  "energy_legend_exported": "Eingespeist"
 }

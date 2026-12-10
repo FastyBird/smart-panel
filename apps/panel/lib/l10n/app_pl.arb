@@ -1673,5 +1673,7 @@
   "energy_range_change": "Zakres: {range}. Zmień",
   "energy_load_failed_message": "Sprawdź połączenie i spróbuj ponownie.",
   "energy_net_surplus": "{value} nadwyżki",
-  "energy_net_deficit": "{value} niedoboru"
+  "energy_net_deficit": "{value} niedoboru",
+  "energy_legend_imported": "Pobrano z sieci",
+  "energy_legend_exported": "Oddano do sieci"
 }

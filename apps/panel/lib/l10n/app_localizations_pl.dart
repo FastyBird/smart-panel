@@ -5613,4 +5613,10 @@ class AppLocalizationsPl extends AppLocalizations {
   String energy_net_deficit(String value) {
     return '$value niedoboru';
   }
+
+  @override
+  String get energy_legend_imported => 'Pobrano z sieci';
+
+  @override
+  String get energy_legend_exported => 'Oddano do sieci';
 }

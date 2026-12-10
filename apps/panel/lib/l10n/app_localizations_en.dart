@@ -5519,4 +5519,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String energy_net_deficit(String value) {
     return '$value deficit';
   }
+
+  @override
+  String get energy_legend_imported => 'Imported';
+
+  @override
+  String get energy_legend_exported => 'Exported';
 }

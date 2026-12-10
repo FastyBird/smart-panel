@@ -6305,5 +6305,13 @@
         "type": "String"
       }
     }
+  },
+  "energy_legend_imported": "Imported",
+  "@energy_legend_imported": {
+    "description": "Energy chart legend: grid import, when only grid meters report"
+  },
+  "energy_legend_exported": "Exported",
+  "@energy_legend_exported": {
+    "description": "Energy chart legend: grid export, when only grid meters report"
   }
 }

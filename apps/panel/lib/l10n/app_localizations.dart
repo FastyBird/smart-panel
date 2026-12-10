@@ -9819,6 +9819,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{value} deficit'**
   String energy_net_deficit(String value);
+
+  /// Energy chart legend: grid import, when only grid meters report
+  ///
+  /// In en, this message translates to:
+  /// **'Imported'**
+  String get energy_legend_imported;
+
+  /// Energy chart legend: grid export, when only grid meters report
+  ///
+  /// In en, this message translates to:
+  /// **'Exported'**
+  String get energy_legend_exported;
 }
 
 class _AppLocalizationsDelegate

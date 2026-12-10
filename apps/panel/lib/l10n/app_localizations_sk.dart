@@ -5570,4 +5570,10 @@ class AppLocalizationsSk extends AppLocalizations {
   String energy_net_deficit(String value) {
     return 'Deficit $value';
   }
+
+  @override
+  String get energy_legend_imported => 'Zo siete';
+
+  @override
+  String get energy_legend_exported => 'Do siete';
 }

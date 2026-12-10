@@ -5557,4 +5557,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String energy_net_deficit(String value) {
     return 'Schodek $value';
   }
+
+  @override
+  String get energy_legend_imported => 'Ze sítě';
+
+  @override
+  String get energy_legend_exported => 'Do sítě';
 }

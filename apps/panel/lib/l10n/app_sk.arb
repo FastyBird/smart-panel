@@ -1673,5 +1673,7 @@
   "energy_range_change": "Obdobie: {range}. Zmeniť",
   "energy_load_failed_message": "Skontrolujte pripojenie a skúste to znova.",
   "energy_net_surplus": "Prebytok {value}",
-  "energy_net_deficit": "Deficit {value}"
+  "energy_net_deficit": "Deficit {value}",
+  "energy_legend_imported": "Zo siete",
+  "energy_legend_exported": "Do siete"
 }

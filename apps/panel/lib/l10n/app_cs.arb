@@ -1724,5 +1724,7 @@
   "energy_range_change": "Období: {range}. Změnit",
   "energy_load_failed_message": "Zkontrolujte připojení a zkuste to znovu.",
   "energy_net_surplus": "Přebytek {value}",
-  "energy_net_deficit": "Schodek {value}"
+  "energy_net_deficit": "Schodek {value}",
+  "energy_legend_imported": "Ze sítě",
+  "energy_legend_exported": "Do sítě"
 }

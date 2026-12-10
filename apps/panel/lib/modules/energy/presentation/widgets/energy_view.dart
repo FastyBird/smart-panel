@@ -930,9 +930,7 @@ class EnergyChartCard extends StatelessWidget {
                     range: data.range,
                     reloading: reloading,
                     sizeClass: sizeClass,
-                    legend:
-                        data.hasProduction &&
-                        sizeClass != ScreenSizeClass.compact,
+                    legend: sizeClass != ScreenSizeClass.compact,
                   ),
           ),
         ],
@@ -1025,8 +1023,11 @@ class EnergyBarChart extends StatelessWidget {
   final EnergyRange range;
   final ScreenSizeClass sizeClass;
 
-  /// The used bars turn grey while another range loads.
+  /// The bars turn grey while another range loads.
   final bool reloading;
+
+  /// Room for a legend under the axis; it shows when the bars need naming:
+  /// with production, or with grid bars standing in for usage.
   final bool legend;
 
   /// The top of the scale: the largest value rounded up to 1, 2, 2.5 or 5
@@ -1074,13 +1075,18 @@ class EnergyBarChart extends StatelessWidget {
   /// Day buckets start at the gateway's midnight. Read 12 h later in UTC,
   /// that is the gateway's own calendar day for any gateway zone from UTC−11
   /// to UTC+12, whatever the panel's zone.
+  ///
+  /// [utcOffset] is the panel's offset at [timestamp]; tests pass one so the
+  /// conversion runs the same way on a runner set to UTC.
   static String? axisLabel(
     AppLocalizations l,
     EnergyRange range,
-    DateTime timestamp,
-  ) {
-    final local = timestamp.toLocal();
-    final day = timestamp.toUtc().add(const Duration(hours: 12));
+    DateTime timestamp, {
+    Duration? utcOffset,
+  }) {
+    final utc = timestamp.toUtc();
+    final local = utc.add(utcOffset ?? timestamp.toLocal().timeZoneOffset);
+    final day = utc.add(const Duration(hours: 12));
     final minutes = local.minute.toString().padLeft(2, '0');
 
     return switch (range) {
@@ -1103,12 +1109,21 @@ class EnergyBarChart extends StatelessWidget {
     final family = theme.domain(ThemeColors.energy);
     final localizations = AppLocalizations.of(context)!;
     final points = timeseries.points;
-    final hasProduction = timeseries.hasProduction;
+    // With only grid meters, the grid import and export are the bars, so
+    // the chart matches the "imported" header instead of lying flat.
+    final gridOnly =
+        !points.any((p) => p.consumption > 0 || p.production > 0) &&
+        points.any((p) => p.gridImport > 0 || p.gridExport > 0);
+    double first(EnergyTimeseriesPoint p) =>
+        gridOnly ? p.gridImport : p.consumption;
+    double second(EnergyTimeseriesPoint p) =>
+        gridOnly ? p.gridExport : p.production;
+    final hasSecond = points.any((p) => second(p) > 0);
 
     var peak = 0.0;
     for (final p in points) {
-      peak = math.max(peak, p.consumption);
-      if (hasProduction) peak = math.max(peak, p.production);
+      peak = math.max(peak, first(p));
+      if (hasSecond) peak = math.max(peak, second(p));
     }
     final top = scaleMax(peak);
     // Both labels in the top value's unit: "1.0 kWh" and "0.5".
@@ -1198,15 +1213,14 @@ class EnergyBarChart extends StatelessWidget {
                         Expanded(
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: hasProduction
+                            spacing: hasSecond
                                 ? AppSpacings.scale(
                                     EnergyViewMetrics.barPairGap,
                                   )
                                 : 0,
                             children: [
-                              bar(p.consumption, produced: false),
-                              if (hasProduction)
-                                bar(p.production, produced: true),
+                              bar(first(p), produced: false),
+                              if (hasSecond) bar(second(p), produced: true),
                             ],
                           ),
                         ),
@@ -1265,11 +1279,19 @@ class EnergyBarChart extends StatelessWidget {
       children: [
         Expanded(child: chart),
         axis,
-        if (legend)
+        if (legend && (hasSecond || gridOnly))
           _EnergyLegend(
             used: family.base,
             produced: family.soft,
             outline: family.base,
+            firstLabel: gridOnly
+                ? localizations.energy_legend_imported
+                : localizations.energy_legend_used,
+            secondLabel: !hasSecond
+                ? null
+                : gridOnly
+                ? localizations.energy_legend_exported
+                : localizations.energy_produced,
           ),
       ],
     );
@@ -1317,16 +1339,23 @@ class _EnergyLegend extends StatelessWidget {
     required this.used,
     required this.produced,
     required this.outline,
+    required this.firstLabel,
+    this.secondLabel,
   });
 
   final Color used;
   final Color produced;
   final Color outline;
 
+  /// The solid bars: used, or imported when only grid meters report.
+  final String firstLabel;
+
+  /// The outlined bars: produced, or exported; null when there are none.
+  final String? secondLabel;
+
   @override
   Widget build(BuildContext context) {
     final neutrals = Theme.of(context).neutrals;
-    final localizations = AppLocalizations.of(context)!;
     final swatch = AppSpacings.scale(EnergyViewMetrics.legendSwatch);
     final style = TextStyle(
       fontSize: AppFontSize.extraSmall,
@@ -1358,20 +1387,24 @@ class _EnergyLegend extends StatelessWidget {
         children: [
           Flexible(
             child: item(
-              localizations.energy_legend_used,
+              firstLabel,
               BoxDecoration(color: used, borderRadius: radius),
             ),
           ),
-          Flexible(
-            child: item(
-              localizations.energy_produced,
-              BoxDecoration(
-                color: produced,
-                borderRadius: radius,
-                border: Border.all(color: outline, width: AppSpacings.scale(1)),
+          if (secondLabel case final label?)
+            Flexible(
+              child: item(
+                label,
+                BoxDecoration(
+                  color: produced,
+                  borderRadius: radius,
+                  border: Border.all(
+                    color: outline,
+                    width: AppSpacings.scale(1),
+                  ),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
