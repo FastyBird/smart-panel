@@ -162,6 +162,18 @@ class EnergyViewData {
       summary?.previousConsumption != null ||
       summary?.previousProduction != null;
 
+  /// Only grid meters report: the gateway sends 0 for consumption, but no
+  /// meter measured it, and the grid exchange cannot stand in for it (a
+  /// battery or generation sits between the two).
+  bool get consumptionUnknown {
+    final s = summary;
+
+    return s != null &&
+        s.consumption == 0 &&
+        s.hasGridMetrics &&
+        (s.gridImport > 0 || s.gridExport > 0);
+  }
+
   /// No meter has reported for the range: the calm resting state.
   bool get isEmpty =>
       summary == null ||
@@ -529,7 +541,8 @@ class EnergyUsageCard extends StatelessWidget {
       EnergyViewMetrics.cardPaddingFor(sizeClass, square: square),
     );
     final used = _usedLabel(localizations, data.range);
-    final scaled = summary == null
+    // "–" when nothing measured the use, rather than a made-up 0 kWh.
+    final scaled = summary == null || data.consumptionUnknown
         ? null
         : formatEnergyScaled(summary.consumption);
     final numeralSize = AppSpacings.scale(
@@ -1026,8 +1039,8 @@ class EnergyBarChart extends StatelessWidget {
   /// The bars turn grey while another range loads.
   final bool reloading;
 
-  /// Room for a legend under the axis; it shows when the bars need naming:
-  /// with production, or with grid bars standing in for usage.
+  /// Room for a legend under the axis, shown with production. Grid bars
+  /// standing in for usage are named whatever this says.
   final bool legend;
 
   /// The top of the scale: the largest value rounded up to 1, 2, 2.5 or 5
@@ -1279,7 +1292,9 @@ class EnergyBarChart extends StatelessWidget {
       children: [
         Expanded(child: chart),
         axis,
-        if (legend && (hasSecond || gridOnly))
+        // Grid bars always carry their names, even where a legend is
+        // otherwise left out: unnamed, they read as usage.
+        if (gridOnly || (legend && hasSecond))
           _EnergyLegend(
             used: family.base,
             produced: family.soft,
