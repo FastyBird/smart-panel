@@ -98,6 +98,7 @@
 						>
 							<template #header>
 								<el-checkbox
+									:aria-label="t('application.table.selectAll')"
 									:model-value="isAllSelected"
 									:indeterminate="isIndeterminate"
 									:disabled="filteredCompatibleCandidates.length === 0"
@@ -106,6 +107,7 @@
 							</template>
 							<template #default="{ row }">
 								<el-checkbox
+									:aria-label="t('application.table.selectRow', { name: row.name })"
 									:model-value="selectedDeviceIds.has(row.id)"
 									:disabled="!row.isCompatible && !selectedDeviceIds.has(row.id)"
 									@update:model-value="(val) => onToggleDevice(row.id, Boolean(val))"
@@ -251,6 +253,7 @@
 									{{ store.status?.pincode || '---' }}
 								</span>
 								<el-button
+									:aria-label="t('application.aria.copy', { name: t('devicesHomeKitPlugin.fields.config.pinCode.title') })"
 									size="small"
 									circle
 									@click="copyPinCode"
@@ -362,7 +365,7 @@ import {
 
 import { Icon } from '@iconify/vue';
 
-import { useFlashMessage } from '../../../common';
+import { useClipboard, useFlashMessage } from '../../../common';
 import { useHomeKitBridge } from '../store/homekit-bridge.store';
 
 import type { HomeKitWizardStep, IHomeKitSetupWizardProps } from './homekit-setup-wizard.types';
@@ -382,6 +385,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const flashMessage = useFlashMessage();
+const { copy } = useClipboard();
 const store = useHomeKitBridge();
 
 const steps: HomeKitWizardStep[] = ['devices', 'pairing'];
@@ -515,10 +519,9 @@ const refreshStatus = async (): Promise<void> => {
 const copyPinCode = async (): Promise<void> => {
 	if (!store.status?.pincode) return;
 
-	try {
-		await navigator.clipboard.writeText(store.status.pincode);
+	if (await copy(store.status.pincode)) {
 		flashMessage.success(t('devicesHomeKitPlugin.messages.pinCopied'));
-	} catch {
+	} else {
 		flashMessage.error(t('devicesHomeKitPlugin.messages.copyFailed'));
 	}
 };

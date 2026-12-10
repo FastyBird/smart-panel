@@ -22,7 +22,11 @@ import { UpdateShellyNgChannelPropertyDto } from '../../../plugins/devices-shell
 import { ShellyNgChannelPropertyEntity } from '../../../plugins/devices-shelly-ng/entities/devices-shelly-ng.entity';
 import { type StorageBackendBinding } from '../../storage/services/storage.service';
 import { ChannelCategory, DataTypeType, EventType, PermissionType, PropertyCategory } from '../devices.constants';
-import { DevicesException, DevicesValidationException } from '../devices.exceptions';
+import {
+	DevicesException,
+	DevicesPreconditionFailedException,
+	DevicesValidationException,
+} from '../devices.exceptions';
 import { CreateChannelPropertyDto } from '../dto/create-channel-property.dto';
 import { UpdateChannelPropertyDto } from '../dto/update-channel-property.dto';
 import { ChannelEntity, ChannelPropertyEntity } from '../entities/devices.entity';
@@ -2365,6 +2369,106 @@ describe('ChannelsPropertiesService', () => {
 			).rejects.toThrow(DevicesValidationException);
 
 			expect(repository.save).not.toHaveBeenCalled();
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		// A caller that decided to write from an earlier read hands the decision over as a precondition,
+		// judged on the row re-read under the lock the write holds. A row that no longer satisfies it —
+		// e.g. a property remapped by a concurrent PATCH — must receive nothing.
+		it('judges the precondition on the row re-read under the structural lock and writes nothing when it fails', async () => {
+			const stored = toInstance(MockChannelProperty, { ...mockChannelProperty, name: 'Remapped meanwhile' });
+			const queryBuilderMock: any = {
+				innerJoinAndSelect: jest.fn().mockReturnThis(),
+				leftJoinAndSelect: jest.fn().mockReturnThis(),
+				where: jest.fn().mockReturnThis(),
+				getOne: jest
+					.fn()
+					.mockResolvedValueOnce(toInstance(MockChannelProperty, mockChannelProperty))
+					.mockResolvedValue(stored),
+			};
+			const precondition = jest.fn((row: ChannelPropertyEntity) => row.name !== 'Remapped meanwhile');
+
+			jest.spyOn(mapper, 'getMapping').mockReturnValue({
+				type: 'mock',
+				class: MockChannelProperty,
+				createDto: CreateMockChannelPropertyDto,
+				updateDto: UpdateMockChannelPropertyDto,
+				beforeUpdate: jest.fn().mockResolvedValue(undefined),
+			});
+			jest.spyOn(dataSource, 'getRepository').mockReturnValue(repository);
+			jest.spyOn(repository, 'createQueryBuilder').mockReturnValue(queryBuilderMock);
+			jest.spyOn(repository, 'save').mockResolvedValue(toInstance(ChannelPropertyEntity, mockChannelProperty));
+
+			await expect(
+				channelsPropertiesService.update(
+					mockChannelProperty.id,
+					{ type: 'mock', value: 'new value' } as UpdateMockChannelPropertyDto,
+					{ precondition },
+				),
+			).rejects.toThrow(DevicesPreconditionFailedException);
+
+			expect(precondition).toHaveBeenCalledWith(stored);
+			expect(repository.save).not.toHaveBeenCalled();
+			expect(propertyValueService.write).not.toHaveBeenCalled();
+			expect(propertyValueService.writeWithState).not.toHaveBeenCalled();
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('writes the value when the precondition holds on the re-read row', async () => {
+			const queryBuilderMock: any = {
+				innerJoinAndSelect: jest.fn().mockReturnThis(),
+				leftJoinAndSelect: jest.fn().mockReturnThis(),
+				where: jest.fn().mockReturnThis(),
+				getOne: jest.fn().mockResolvedValue(toInstance(MockChannelProperty, mockChannelProperty)),
+			};
+			const precondition = jest.fn().mockReturnValue(true);
+
+			jest.spyOn(mapper, 'getMapping').mockReturnValue({
+				type: 'mock',
+				class: MockChannelProperty,
+				createDto: CreateMockChannelPropertyDto,
+				updateDto: UpdateMockChannelPropertyDto,
+				beforeUpdate: jest.fn().mockResolvedValue(undefined),
+			});
+			jest.spyOn(dataSource, 'getRepository').mockReturnValue(repository);
+			jest.spyOn(repository, 'createQueryBuilder').mockReturnValue(queryBuilderMock);
+			jest.spyOn(repository, 'save').mockResolvedValue(toInstance(ChannelPropertyEntity, mockChannelProperty));
+
+			await channelsPropertiesService.update(
+				mockChannelProperty.id,
+				{ type: 'mock', value: 'new value' } as UpdateMockChannelPropertyDto,
+				{ precondition },
+			);
+
+			expect(precondition).toHaveBeenCalledTimes(1);
+			expect(repository.save).toHaveBeenCalled();
+		});
+
+		it('judges the precondition on the value-only path as well, before writing', async () => {
+			const property = toInstance(MockChannelProperty, mockChannelProperty);
+			const queryBuilder = {
+				innerJoinAndSelect: jest.fn().mockReturnThis(),
+				where: jest.fn().mockReturnThis(),
+				callListeners: jest.fn().mockReturnThis(),
+				getOne: jest.fn().mockResolvedValue(property),
+			};
+			jest.spyOn(repository, 'createQueryBuilder').mockReturnValue(queryBuilder as any);
+			jest.spyOn(mapper, 'getMapping').mockReturnValue({
+				type: 'mock',
+				class: MockChannelProperty,
+				createDto: CreateMockChannelPropertyDto,
+				updateDto: UpdateMockChannelPropertyDto,
+			});
+
+			await expect(
+				channelsPropertiesService.update(
+					property.id,
+					{ type: 'mock', value: 'new value' } as UpdateMockChannelPropertyDto,
+					{ precondition: () => false },
+				),
+			).rejects.toThrow(DevicesPreconditionFailedException);
+
+			expect(propertyValueService.writeWithState).not.toHaveBeenCalled();
 			expect(eventEmitter.emit).not.toHaveBeenCalled();
 		});
 	});

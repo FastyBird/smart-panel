@@ -1,6 +1,7 @@
 <template>
 	<el-table
 		v-loading="props.loading"
+		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('devicesModule.texts.channelsProperties.loadingProperties')"
 		:data="props.items"
 		:default-sort="
@@ -13,6 +14,7 @@
 		class="flex-grow"
 		:style="{ maxHeight: tableHeight + 'px' }"
 		:max-height="tableHeight"
+		@row-click="onRowActivate"
 		@sort-change="onSortData"
 		@selection-change="onSelectionChange"
 	>
@@ -95,10 +97,10 @@
 			</div>
 		</template>
 
-		<el-table-column
-			v-if="isMDDevice"
-			type="selection"
+		<table-selection-column
+			v-if="isMDDevice && props.withSelection"
 			:width="30"
+			:item-name="selectionName"
 		/>
 
 		<el-table-column
@@ -269,32 +271,16 @@
 		</el-table-column>
 
 		<el-table-column
-			:width="100"
+			:width="90"
 			align="right"
 		>
 			<template #default="scope">
-				<el-button
-					size="small"
-					plain
-					data-test-id="edit-property"
-					@click.stop="emit('edit', scope.row.id)"
-				>
-					<template #icon>
-						<icon icon="mdi:pencil" />
-					</template>
-				</el-button>
-				<el-button
-					size="small"
-					type="warning"
-					data-test-id="remove-property"
-					plain
-					class="ml-1!"
-					@click.stop="emit('remove', scope.row.id)"
-				>
-					<template #icon>
-						<icon icon="mdi:trash" />
-					</template>
-				</el-button>
+				<devices-row-actions
+					kind="property"
+					:name="selectionName(scope.row)"
+					@edit="emit('edit', scope.row.id)"
+					@remove="emit('remove', scope.row.id)"
+				/>
 			</template>
 		</el-table-column>
 	</el-table>
@@ -309,7 +295,7 @@ import { ElButton, ElDivider, ElIcon, ElLink, ElResult, ElSpace, ElTable, ElTabl
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { IconWithChild, useBreakpoints } from '../../../../common';
+import { IconWithChild, TableSelectionColumn, useBreakpoints, useListRowActivation, vTableRowActivation } from '../../../../common';
 import {
 	DevicesModuleChannelPropertyCategory,
 	type DevicesModuleChannelPropertyDataType,
@@ -320,6 +306,8 @@ import type { IChannelsPropertiesFilter } from '../../composables/types';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
 import type { IDevice } from '../../store/devices.store.types';
+
+import DevicesRowActions from '../devices-row-actions.vue';
 
 import ChannelsPropertiesTableColumnChannel from './channels-properties-table-column-channel.vue';
 import ChannelsPropertiesTableColumnDataType from './channels-properties-table-column-data-type.vue';
@@ -334,6 +322,7 @@ defineOptions({
 const props = withDefaults(defineProps<IChannelsPropertiesTableProps>(), {
 	withChannelColumn: false,
 	withFilters: true,
+	withSelection: true,
 });
 
 const emit = defineEmits<{
@@ -365,6 +354,11 @@ const onSortData = ({ prop, order }: { prop: 'name' | 'category'; order: 'ascend
 const onSelectionChange = (selected: IChannel[]): void => {
 	emit('selected-changes', selected);
 };
+
+// Properties have no detail page: a row opens the Edit drawer
+const { onRowActivate, tableRowActivation } = useListRowActivation<IChannelProperty>({
+	edit: (row) => (): void => emit('edit', row.id),
+});
 
 const onFilterBy = (column: string, data: string, add?: boolean): void => {
 	if (column === 'channel') {
@@ -409,4 +403,7 @@ const onFilterBy = (column: string, data: string, add?: boolean): void => {
 		innerFilters.value.dataTypes = Array.from(new Set(filteredDataTypes));
 	}
 };
+
+// The row checkbox reads "Select <name>"
+const selectionName = (row: IChannelProperty): string => row.name || categoryLabel(row.category);
 </script>

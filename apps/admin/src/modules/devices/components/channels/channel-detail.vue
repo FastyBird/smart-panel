@@ -25,8 +25,6 @@
 
 					<div class="flex-grow flex flex-row items-center justify-end">
 						<el-button
-							type="primary"
-							plain
 							size="small"
 							:disabled="!canAddAnotherProperty"
 							data-test-id="add-property"
@@ -38,29 +36,13 @@
 
 							{{ t('devicesModule.buttons.addProperty.title') }}
 						</el-button>
-						<el-button
-							plain
-							class="ml-2!"
-							size="small"
-							data-test-id="edit-channel"
-							@click="emit('channel-edit', props.channel.id)"
-						>
-							<template #icon>
-								<icon icon="mdi:pencil" />
-							</template>
-						</el-button>
-						<el-button
-							type="warning"
-							plain
-							class="ml-2!"
-							size="small"
-							data-test-id="remove-channel"
-							@click="emit('channel-remove', props.channel.id)"
-						>
-							<template #icon>
-								<icon icon="mdi:trash" />
-							</template>
-						</el-button>
+						<devices-row-actions
+							kind="channel"
+							:name="props.channel.name"
+							class="ml-2"
+							@edit="emit('channel-edit', props.channel.id)"
+							@remove="emit('channel-remove', props.channel.id)"
+						/>
 					</div>
 				</div>
 			</template>
@@ -130,6 +112,8 @@ import { DevicesModuleChannelCategory } from '../../../../openapi.constants';
 import { useChannelSpecification, useChannelsPropertiesDataSource } from '../../composables/composables';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
+
+import DevicesRowActions from '../devices-row-actions.vue';
 
 import type { IChannelDetailProps } from './channel-detail.types';
 import ChannelInputDiagnostics from './channel-input-diagnostics.vue';

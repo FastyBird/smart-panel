@@ -183,19 +183,21 @@ Element Plus directly. Props are the minimum the designs need.
 | `list-filter-bar` | `search`, `quickFilters`, `activeCount` · slots `filters` (drawer body), `bulk` · emits `reset` | per-module filter cards and bulk toolbars |
 | `state-view` | `kind: 'empty' \| 'loading' \| 'error' \| 'not-found'`, `icon`, `title`, `description` · slot `action` | `el-result` (about 50 uses), `empty-state`, `entity-not-found`, ad-hoc grey text |
 | `status-tag` | `status: 'ok' \| 'warn' \| 'danger' \| 'info' \| 'critical' \| 'primary'`, `label` · always a dot plus text | coloured text and raw `el-tag` types |
-| `kv-grid` | `items: {label, value, mono?, href?}[]`, `cols` (2–4) | `el-descriptions`, hand-made info grids |
+| `kv-grid` | `items: {label, value, mono?, href?}[]`, `cols` (2–4) · default slot takes `kv-grid-row` (`label`, `mono?`, value in its slot) for values that need markup: tags, links, test ids | `el-descriptions`, hand-made info grids |
 | `copy-field` | `value`, `mono = true`, `label` · copy button with tooltip and toast | URL, token and ID boxes in MCP, remote access, devices |
 | `secret-input` | `modelValue`, `savedHint` (for example "ends in …k3Fq") · Replace button reveals an empty input | masked inputs that echo secrets |
-| `form-footer` | `dirty`, `saving`, `canSave` · emits `save`, `discard`, `close` · 56 px sticky, sticky shadow | drawer footers in each module |
+| `form-footer` | `dirty`, `saving`, `canSave`, `showSaved?` · emits `save`, `discard`, `close` · 56 px sticky, 20 px side padding, sticky shadow · status on the left ("Unsaved changes" in warning text while dirty; "All changes saved" in muted text while clean when `showSaved`), then Close (clean) or Discard as a text button (dirty), Save primary rightmost | drawer footers in each module |
 | `type-picker` | `options: {id, icon, name, description, badge?, disabled?}[]`, `modelValue` · dialog, skipped when there is one option | the six plugin-type pickers |
 | `wizard-shell` | `steps: {id, label}[]`, `current`, `canContinue`, `selectedCount?`, `skippable?` · default slot = step body · emits `back`, `next`, `cancel` | per-wizard steppers and footers |
 | `domain-icon` | `domain: 'lights' \| 'climate' \| 'covers' \| 'media' \| 'sensors' \| 'energy' \| 'cameras'`, `size` | ad-hoc domain icons in spaces, scenes, automations |
+| `table-selection-column` | `itemName: (row) => string`, `selectable?` · checkboxes named "Select all" and "Select <name>" | `el-table-column type="selection"` (its checkboxes all read "Select this row") |
 
 Plugins also get `plugin-form-section` and `test-connection` (section 7).
 
 Rules: one primary button per region, rightmost. Icon-only buttons only for edit, delete, refresh, copy and more,
-always with `aria-label` and a tooltip. Destructive actions live in the ⋯ menu and confirm in a dialog whose button
-repeats the verb and object ("Delete 3 devices").
+always with `aria-label` (naming the row's item: "Edit Attic") and a tooltip. Destructive actions live in the ⋯ menu
+and confirm in a dialog whose button repeats the verb and object ("Delete 3 devices"). Every control has a name: list
+tables select rows with `table-selection-column`, and `el-pagination` takes `v-pagination-sizes-label`.
 
 ## 5. Page templates
 
@@ -215,10 +217,35 @@ Every screen is one of ten templates; a new module picks one and fills its slots
 | 9 Wizard | header · stepper card · centred step card (max 720 px for form steps, 960 px for steps with a table: Select, Confirm) · sticky footer | progress bar and one column | device wizards, Buddy setup, Onboarding (no shell) |
 | 10 Standalone | centred card 400–480 px, brand mark, large buttons | same | Sign in, Lock, OAuth consent, Rebooting |
 
-Page padding is 12 px on phone, 16 px from tablet portrait, 24 px from desktop (`page-pad`); card gap 16 px. Long
-lists keep pagination; only chronological feeds (notifications, run history, chat) use "Load more".
+**List page rows (template 1).** Activating a row opens the record's primary view (its detail page or its
+configuration page) when it has one, and the Edit drawer otherwise; Edit stays in the row actions either way. A
+click, a tap on a phone row and Enter on a focused table row all follow this rule. Tables bind
+`useListRowActivation` (`primary` and `edit` resolvers per row) to `@row-click` and the phone row button, and set
+`v-table-row-activation="tableRowActivation(rows)"` on `el-table` so each row that opens something is in the Tab
+order, Enter opens it, and screen readers hear what Enter does (`aria-keyshortcuts` and an `aria-describedby` hint:
+"Press Enter to open" or "Press Enter to edit"). A row with neither view opens nothing and is not a Tab stop. A click
+on a control inside a row (switch, checkbox, link, popover trigger, action button) never opens the row:
+`onRowActivate` ignores it even when the control does not stop the click.
 
-## 6. Screen sizes and touch
+| List | Row opens |
+| --- | --- |
+| Devices, Channels, Displays, Pages, Weather locations, Extensions | detail page |
+| Spaces | configure page when the space type has one, otherwise Edit |
+| Automations | flow editor |
+| Scenes, Users, MCP clients | Edit (no detail page; scenes that cannot be edited open nothing) |
+
+Page padding is 12 px on phone, 16 px from tablet portrait, 24 px from desktop (`page-pad`); card gap 16 px. Long
+lists keep pagination; only chronological feeds (notifications, run history, chat) use "Load more". The body's top
+padding is 12 px on every size, under a `view-header` padded `16px 16px 8px` on tablets and `20px 24px 8px` from
+desktop, so the title and the content share one left edge.
+
+The top bar (tablet and desktop) is 56 px high, padded `0 16px` with 8 px gaps: menu button, breadcrumbs, then the
+notification bell, language, the theme switch, and the account chip (28 px initials avatar plus the name) that opens
+the user menu. When space runs short, only the chip gives way: the name truncates at 240 px and hides below tablet
+landscape, leaving the initials. The sidebar's Notifications item shows the same unread count as the bell: a red count badge, or an
+8 px dot on the 64 px rail.
+
+## 6. Screen sizes, touch and keyboard
 
 The main target is a large desktop monitor; tablets come second (people configure the house while walking around
 it); phones are for checking and quick fixes. Five size classes are the only widths any layout rule may use. The
@@ -251,6 +278,34 @@ design rule refers to 768, 992 or 1200.
 - **Automation editor** is editable on tablets. Landscape narrows the palette to 208 px and keeps the inspector at
   340 px. Portrait hides the palette behind an "Add block" button (bottom sheet) and opens the inspector as a
   drawer over the canvas. Drag and drop uses a 400 ms long press on touch.
+- **Keyboard.** Every screen works without a pointer.
+  - *Skip link.* The first Tab stop on every page of the app layout is "Skip to main content"
+    (`application.a11y.skipToContent`). It sits off screen until it has the focus, then shows as a pill in the
+    top-left corner, and moves the focus to `main#main-content`, so the next Tab is the page's first control.
+  - *Focus ring.* Every control shows the same ring on keyboard focus: `--fb-focus-ring-width` (2 px) solid
+    `--fb-focus-ring-color` (the primary token), offset `--fb-focus-ring-offset` (1 px). Element Plus draws it on
+    buttons, links and switches; `base.scss` adds it to checkboxes, radios, inputs, textareas and selects. Text
+    fields show it after a click as well, as browsers treat them. Text fields and selects draw it inside their own
+    box, over the border (offset minus the width), because a full-width field sits flush with a scrolling container
+    that would cut a ring drawn outside. Custom controls use the same tokens on
+    `:focus-visible`, never `outline: none` without a replacement.
+  - *Drawers and dialogs.* Opening one moves the focus inside, Tab stays inside, Escape closes it and the focus goes
+    back to the control that opened it. `el-drawer` and `el-dialog` trap and restore the focus;
+    `edit-drawer-layout` puts the focus on the form's first tabbable control (usually its first field; a form that
+    starts with a button, such as a copy button above the fields, starts there) rather than on the drawer's bar, and
+    gives the docked form on wide screens (no trap, as the list beside it stays usable) Escape and the focus return.
+    Two kinds of dialog keep Escape on purpose (`close-on-press-escape` false): one that shows a secret only once,
+    such as a new token, and one that is busy with an operation that must not be abandoned halfway. They close from
+    their own button instead.
+    Element Plus selects swallow Escape even with their list closed, so an app-wide relay
+    (`common/utils/escape-relay.utils.ts`) passes it on to the drawer or dialog; a field with an open popup or a
+    typed filter keeps its Escape.
+  - *Scroll regions.* A region that scrolls with nothing focusable inside is a Tab stop of its own, with
+    `role="region"` and a name, so arrow keys scroll it. `main` is the exception: it is a landmark already, so it
+    gets only the Tab stop, without a role or name of its own. The app watches `main`, table bodies and scrollbars in
+    `main` and drawers (`common/utils/scroll-region.utils.ts`) and adds the Tab stop only while it is needed; a list
+    with no controls of its own, such as the Overview logs, sets `role="region"`, `aria-label` and
+    `data-scroll-region`, and the watcher gives it the Tab stop while it overflows.
 
 ## 7. Plugin slot contract
 

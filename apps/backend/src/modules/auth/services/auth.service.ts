@@ -12,7 +12,7 @@ import { NotificationsService } from '../../notifications/services/notifications
 import { UserEntity } from '../../users/entities/users.entity';
 import { UsersService } from '../../users/services/users.service';
 import { UserRole } from '../../users/users.constants';
-import { ACCESS_TOKEN_TYPE, AUTH_MODULE_NAME, TokenType } from '../auth.constants';
+import { ACCESS_TOKEN_TYPE, AUTH_MODULE_NAME, REFRESH_TOKEN_REUSE_GRACE_MS, TokenType } from '../auth.constants';
 import {
 	AuthException,
 	AuthNotFoundException,
@@ -21,14 +21,14 @@ import {
 } from '../auth.exceptions';
 import { CheckEmailDto } from '../dto/check-email.dto';
 import { CheckUsernameDto } from '../dto/check-username.dto';
-import { CreateAccessTokenDto, CreateRefreshTokenDto } from '../dto/create-token.dto';
 import { LoginDto } from '../dto/login.dto';
 import { RegisterDto } from '../dto/register.dto';
-import { UpdateRefreshTokenDto } from '../dto/update-token.dto';
-import { AccessTokenEntity, RefreshTokenEntity } from '../entities/auth.entity';
+import { RefreshTokenEntity } from '../entities/auth.entity';
 import { CheckModel, LoggedInModel, RefreshTokenModel } from '../models/auth.model';
 import { hashToken } from '../utils/token.utils';
+import { describeValidationErrors } from '../utils/validation-errors.utils';
 
+import { IssuedTokenPair, TokenPairService } from './token-pair.service';
 import { TokensService } from './tokens.service';
 
 /** Caller-supplied request context `login()` needs only to report a failed attempt. */
@@ -38,6 +38,9 @@ export interface LoginContext {
 
 /** Short snake_case token for `data.reason` on a `login-failed` event - never user input. */
 type FailedLoginReason = 'user_not_found' | 'inactive' | 'wrong_password';
+
+/** Why a replay of an already rotated refresh token was not answered. Logged as a code, never a value. */
+type RotatedTokenRejection = 'grace_expired' | 'successor_invalid' | 'successor_rotated' | 'reissue_mismatch';
 
 /**
  * Hard bound on {@link AuthService.failedLoginCounts} so a flood of distinct usernames or IPs
@@ -61,6 +64,7 @@ export class AuthService {
 		private readonly tokensService: TokensService,
 		private readonly jwtService: JwtService,
 		private readonly notifications: NotificationsService,
+		private readonly tokenPairService: TokenPairService,
 	) {}
 
 	generateToken(user: UserEntity, role?: UserRole, options?: JwtSignOptions): string {
@@ -156,7 +160,8 @@ export class AuthService {
 			throw new AuthNotFoundException('Invalid email or password');
 		}
 
-		const tokens = await this.createTokenPair(account);
+		const { accessToken, refreshToken } = await this.tokenPairService.issue(account);
+		const tokens = { accessToken, refreshToken };
 
 		this.logger.debug(`Successful login for user=${account.id}`);
 
@@ -222,112 +227,213 @@ export class AuthService {
 			throw new AuthUnauthorizedException('Invalid or expired token');
 		}
 
-		const existingRefreshTokens = await this.tokensService.findAllByOwner<RefreshTokenEntity>(
-			payload.sub,
-			RefreshTokenEntity,
-		);
-
-		let existingRefreshToken: RefreshTokenEntity | null = null;
-
-		for (const refreshToken of existingRefreshTokens) {
-			if (hashToken(token) === refreshToken.hashedToken) {
-				existingRefreshToken = refreshToken;
-
-				break;
-			}
-		}
+		const row = await this.tokensService.findRefreshTokenByHash(hashToken(token));
 
 		if (
-			!existingRefreshToken ||
-			existingRefreshToken.expiresAt < new Date() ||
-			existingRefreshToken.revoked ||
-			existingRefreshToken.type !== TokenType.REFRESH ||
-			existingRefreshToken.owner === null
+			!row ||
+			row.type !== TokenType.REFRESH ||
+			row.expiresAt < new Date() ||
+			!row.owner ||
+			row.owner.id !== payload.sub
 		) {
 			throw new AuthUnauthorizedException('Invalid or expired token');
 		}
 
-		const user = await this.usersService.getOneOrThrow(existingRefreshToken.owner.id);
+		// A rotated token is always answered as a replay, even if its revoked flag was cleared since.
+		if (row.revoked || row.rotatedAt) {
+			// Only a rotated token can be answered again; a token revoked any other way is final.
+			if (!row.rotatedAt) {
+				throw new AuthUnauthorizedException('Invalid or expired token');
+			}
+
+			const rotatedOwner = await this.usersService.getOneOrThrow(row.owner.id);
+
+			return this.answerRotatedToken(row, rotatedOwner);
+		}
+
+		const user = await this.usersService.getOneOrThrow(row.owner.id);
+		const pair = await this.tokenPairService.issue(user);
+
+		let claimed: boolean;
 
 		try {
-			await this.tokensService.update<RefreshTokenEntity, UpdateRefreshTokenDto>(existingRefreshToken.id, {
-				type: TokenType.REFRESH,
-				revoked: true,
+			claimed = await this.tokensService.claimRefreshRotation({
+				refreshTokenId: row.id,
+				parentAccessTokenId: row.parent?.id ?? null,
+				successorId: pair.refreshTokenId,
 			});
 		} catch (error) {
 			const err = error as Error;
 
-			this.logger.error('Failed to revoke user refresh token', { message: err.message, stack: err.stack });
+			this.logger.error(`Failed to claim rotation of refresh token id=${row.id}`, {
+				message: err.message,
+				stack: err.stack,
+			});
 
-			throw new AuthException('Something went wrong. Token can not be refreshed.');
-		}
+			// The claim may have committed before the error surfaced; keep the pair if the row points at it.
+			const outcome = await this.claimOutcome(row.id, pair.refreshTokenId);
 
-		const tokens = await this.createTokenPair(user);
-
-		if (existingRefreshToken.parent) {
-			try {
-				await this.tokensService.remove(existingRefreshToken.parent.id);
-			} catch (error) {
-				const err = error as Error;
-
-				this.logger.error('Failed to remove user access token', { message: err.message, stack: err.stack });
+			if (outcome === 'unknown') {
+				// Keep the pair: if the claim committed, a retry within the grace period recovers it; if not, the
+				// presented token is still unrotated and a retry claims it again. The kept pair was never sent.
+				this.logger.warn(`Rotation claim of refresh token id=${row.id} has an unknown outcome; issued pair kept`);
 
 				throw new AuthException('Something went wrong. Token can not be refreshed.');
 			}
+
+			if (outcome === 'not_committed') {
+				await this.discardIssuedPair(pair, row.id);
+
+				throw new AuthException('Something went wrong. Token can not be refreshed.');
+			}
+
+			this.logger.warn(`Rotation claim of refresh token id=${row.id} committed despite an error`);
+
+			claimed = true;
 		}
 
-		const accessTokenExpiresAt = this.getExpiryDate(tokens.accessToken) || new Date();
+		if (!claimed) {
+			// A concurrent request rotated the token first: drop our pair and answer like a replay.
+			this.logger.debug(`Lost the rotation claim for refresh token id=${row.id} userId=${user.id}`);
+
+			await this.discardIssuedPair(pair, row.id);
+
+			const current = await this.tokensService.findOne(row.id, RefreshTokenEntity);
+
+			// Revoked without rotation in the meantime (password reset, admin revoke): final, not a replay.
+			if (!current || !current.rotatedAt) {
+				throw new AuthUnauthorizedException('Invalid or expired token');
+			}
+
+			// Reload the owner, as the replay path does, so a role change committed meanwhile is not answered.
+			const rotatedOwner = await this.usersService.getOneOrThrow(user.id);
+
+			return this.answerRotatedToken(current, rotatedOwner);
+		}
+
+		this.logger.debug(`Rotated refresh token id=${row.id} userId=${user.id}`);
+
+		try {
+			await this.tokensService.removeRotatedRefreshTokens(user.id, new Date(Date.now() - REFRESH_TOKEN_REUSE_GRACE_MS));
+		} catch (error) {
+			const err = error as Error;
+
+			this.logger.warn(`Failed to remove rotated refresh tokens userId=${user.id}`, { message: err.message });
+		}
+
+		return this.buildRefreshModel(pair);
+	}
+
+	/**
+	 * Answers a presented token that was already rotated with the pair its successor row stands for, or rejects it.
+	 * Checks run in this order, so the logged reason is stable: grace, successor validity, successor rotated, re-sign.
+	 * A rotated successor is itself revoked (and so is its access token), so "rotated" is tested before "revoked".
+	 */
+	private async answerRotatedToken(row: RefreshTokenEntity, user: UserEntity): Promise<RefreshTokenModel> {
+		const reject = (reason: RotatedTokenRejection): never => {
+			this.logger.warn('Rotated refresh token rejected', { tokenId: row.id, userId: user.id, reason });
+
+			throw new AuthUnauthorizedException('Invalid or expired token');
+		};
+
+		// Inclusive boundary: a replay is accepted while now <= rotatedAt + grace.
+		if (!row.rotatedAt || Date.now() > row.rotatedAt.getTime() + REFRESH_TOKEN_REUSE_GRACE_MS) {
+			return reject('grace_expired');
+		}
+
+		const successor = row.successorId ? await this.tokensService.findOne(row.successorId, RefreshTokenEntity) : null;
+		const parent = successor?.parent;
+		const ownerId = row.owner?.id ?? row.ownerId;
+
+		if (
+			!successor ||
+			!successor.owner ||
+			successor.owner.id !== ownerId ||
+			!parent ||
+			!successor.expiresAt ||
+			successor.expiresAt < new Date()
+		) {
+			return reject('successor_invalid');
+		}
+
+		if (successor.rotatedAt) {
+			return reject('successor_rotated');
+		}
+
+		if (successor.revoked || parent.revoked || !parent.expiresAt || parent.expiresAt < new Date()) {
+			return reject('successor_invalid');
+		}
+
+		const pair = this.tokenPairService.reissue(user, successor);
+
+		if (!pair) {
+			return reject('reissue_mismatch');
+		}
+
+		this.logger.debug('Rotated refresh token replayed within its grace period', { tokenId: row.id, userId: user.id });
+
+		return this.buildRefreshModel(pair);
+	}
+
+	private buildRefreshModel(pair: IssuedTokenPair): RefreshTokenModel {
+		const { accessToken, refreshToken } = pair;
 
 		return toInstance(RefreshTokenModel, {
-			...tokens,
+			accessToken,
+			refreshToken,
 			type: ACCESS_TOKEN_TYPE,
-			expiration: accessTokenExpiresAt,
+			expiration: this.getExpiryDate(accessToken) || new Date(),
 		});
 	}
 
-	private async createTokenPair(user: UserEntity): Promise<{ accessToken: string; refreshToken: string }> {
-		const accessToken = this.generateToken(user);
-		const accessTokenExpiresAt = this.getExpiryDate(accessToken) || new Date();
-
-		let accessTokenEntity: AccessTokenEntity;
-
+	/** Whether the presented row is linked to the successor this request issued; 'unknown' when the re-read fails. */
+	private async claimOutcome(
+		presentedRefreshId: string,
+		successorId: string,
+	): Promise<'committed' | 'not_committed' | 'unknown'> {
 		try {
-			// Pass user entity directly to ensure relation is properly set
-			accessTokenEntity = await this.tokensService.create<AccessTokenEntity, CreateAccessTokenDto>({
-				token: accessToken,
-				type: TokenType.ACCESS,
-				owner: user,
-				expiresAt: accessTokenExpiresAt,
-			});
+			const current = await this.tokensService.findOne(presentedRefreshId, RefreshTokenEntity);
+
+			return current?.successorId === successorId ? 'committed' : 'not_committed';
 		} catch (error) {
 			const err = error as Error;
 
-			this.logger.error('Failed to create access token', { message: err.message, stack: err.stack });
-
-			throw new AuthException('Access token can not be saved');
-		}
-
-		const refreshToken = this.generateToken(user, user.role, { expiresIn: '30d' });
-		const refreshTokenExpiresAt = this.getExpiryDate(refreshToken) || new Date();
-
-		try {
-			// Pass user entity and parent token entity directly to ensure relations are properly set
-			await this.tokensService.create<RefreshTokenEntity, CreateRefreshTokenDto>({
-				token: refreshToken,
-				type: TokenType.REFRESH,
-				owner: user,
-				parent: accessTokenEntity,
-				expiresAt: refreshTokenExpiresAt,
+			this.logger.error(`Failed to re-read refresh token id=${presentedRefreshId} after a failed claim`, {
+				message: err.message,
 			});
+
+			return 'unknown';
+		}
+	}
+
+	/**
+	 * Removes a pair issued by a request that lost or failed its claim. If removal fails the pair is revoked instead,
+	 * so no live orphan remains. Failures are logged (ids only), never thrown.
+	 */
+	private async discardIssuedPair(pair: IssuedTokenPair, presentedRefreshId: string): Promise<void> {
+		try {
+			await this.tokensService.remove(pair.accessTokenId);
+
+			return;
 		} catch (error) {
 			const err = error as Error;
 
-			this.logger.error('Failed to create refresh token', { message: err.message, stack: err.stack });
-
-			throw new AuthException('Refresh token can not be saved');
+			this.logger.error(
+				`Failed to remove unused access token id=${pair.accessTokenId} after refresh token id=${presentedRefreshId}`,
+				{ message: err.message },
+			);
 		}
 
-		return { accessToken, refreshToken };
+		try {
+			await this.tokensService.revokeIssuedPair(pair.accessTokenId, pair.refreshTokenId);
+		} catch (error) {
+			const err = error as Error;
+
+			this.logger.error(
+				`Failed to revoke unused pair access id=${pair.accessTokenId} refresh id=${pair.refreshTokenId}`,
+				{ message: err.message },
+			);
+		}
 	}
 
 	private async validateDto<T extends object>(DtoClass: new () => T, dto: any): Promise<T> {
@@ -344,7 +450,7 @@ export class AuthService {
 		});
 
 		if (errors.length) {
-			this.logger.error(`Validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed: ${describeValidationErrors(errors)}`);
 
 			throw new AuthValidationException('Provided user data are invalid.');
 		}

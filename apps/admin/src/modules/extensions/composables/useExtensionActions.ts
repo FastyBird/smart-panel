@@ -1,7 +1,5 @@
 import { useI18n } from 'vue-i18n';
 
-import { ElMessageBox } from 'element-plus';
-
 import { injectStoresManager, isApiRequestTimeout, useFlashMessage } from '../../../common';
 import { ExtensionsApiException } from '../extensions.exceptions';
 import type { IExtension } from '../store/extensions.store.types';
@@ -10,8 +8,6 @@ import { readExtensionEnabled, waitForExtensionEnabled } from '../utils/settle-e
 
 interface IUseExtensionActions {
 	toggleEnabled: (type: IExtension['type'], enabled: boolean) => Promise<boolean>;
-	bulkEnable: (extensions: IExtension[]) => Promise<void>;
-	bulkDisable: (extensions: IExtension[]) => Promise<void>;
 }
 
 export const useExtensionActions = (): IUseExtensionActions => {
@@ -77,101 +73,7 @@ export const useExtensionActions = (): IUseExtensionActions => {
 		}
 	};
 
-	const bulkEnable = async (extensions: IExtension[]): Promise<void> => {
-		// Filter to only extensions that can be toggled and are currently disabled
-		const togglableExtensions = extensions.filter((ext) => ext.canToggleEnabled && !ext.enabled);
-
-		if (togglableExtensions.length === 0) {
-			flashMessage.info(t('extensionsModule.messages.noExtensionsToEnable'));
-			return;
-		}
-
-		try {
-			await ElMessageBox.confirm(
-				t('extensionsModule.messages.confirmBulkEnable', { count: togglableExtensions.length }),
-				t('extensionsModule.headings.bulkEnable'),
-				{
-					confirmButtonText: t('extensionsModule.buttons.yes'),
-					cancelButtonText: t('extensionsModule.buttons.no'),
-					type: 'info',
-				}
-			);
-		} catch {
-			flashMessage.info(t('extensionsModule.messages.bulkEnableCanceled'));
-
-			return;
-		}
-
-		// One request for the whole selection. Sending one per extension tripped the
-		// backend's shared rate limit once a selection went past thirty, which left
-		// the rest of the selection silently unprocessed.
-		try {
-			const result = await extensionsStore.bulkSetEnabled({
-				types: togglableExtensions.map((extension) => extension.type),
-				enabled: true,
-			});
-
-			if (result.succeeded.length > 0) {
-				flashMessage.success(t('extensionsModule.messages.bulkEnabled', { count: result.succeeded.length }));
-			}
-
-			if (result.failed.length > 0) {
-				flashMessage.error(t('extensionsModule.messages.bulkEnableFailed', { count: result.failed.length }));
-			}
-		} catch {
-			flashMessage.error(t('extensionsModule.messages.bulkEnableFailed', { count: togglableExtensions.length }));
-		}
-	};
-
-	const bulkDisable = async (extensions: IExtension[]): Promise<void> => {
-		// Filter to only extensions that can be toggled and are currently enabled
-		const togglableExtensions = extensions.filter((ext) => ext.canToggleEnabled && ext.enabled);
-
-		if (togglableExtensions.length === 0) {
-			flashMessage.info(t('extensionsModule.messages.noExtensionsToDisable'));
-			return;
-		}
-
-		try {
-			await ElMessageBox.confirm(
-				t('extensionsModule.messages.confirmBulkDisable', { count: togglableExtensions.length }),
-				t('extensionsModule.headings.bulkDisable'),
-				{
-					confirmButtonText: t('extensionsModule.buttons.yes'),
-					cancelButtonText: t('extensionsModule.buttons.no'),
-					type: 'warning',
-				}
-			);
-		} catch {
-			flashMessage.info(t('extensionsModule.messages.bulkDisableCanceled'));
-
-			return;
-		}
-
-		// One request for the whole selection. Sending one per extension tripped the
-		// backend's shared rate limit once a selection went past thirty, which left
-		// the rest of the selection silently unprocessed.
-		try {
-			const result = await extensionsStore.bulkSetEnabled({
-				types: togglableExtensions.map((extension) => extension.type),
-				enabled: false,
-			});
-
-			if (result.succeeded.length > 0) {
-				flashMessage.success(t('extensionsModule.messages.bulkDisabled', { count: result.succeeded.length }));
-			}
-
-			if (result.failed.length > 0) {
-				flashMessage.error(t('extensionsModule.messages.bulkDisableFailed', { count: result.failed.length }));
-			}
-		} catch {
-			flashMessage.error(t('extensionsModule.messages.bulkDisableFailed', { count: togglableExtensions.length }));
-		}
-	};
-
 	return {
 		toggleEnabled,
-		bulkEnable,
-		bulkDisable,
 	};
 };

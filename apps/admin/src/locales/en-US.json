@@ -44,7 +44,9 @@
 		"formFooter": {
 			"save": "Save",
 			"discard": "Discard",
-			"close": "Close"
+			"close": "Close",
+			"unsaved": "Unsaved changes",
+			"saved": "All changes saved"
 		},
 		"secretInput": {
 			"saved": "Saved",
@@ -71,7 +73,36 @@
 		},
 		"appBar": {
 			"back": "Back",
-			"close": "Close"
+			"close": "Close",
+			"darkMode": "Dark mode"
+		},
+		"table": {
+			"selectAll": "Select all",
+			"selectRow": "Select {name}"
+		},
+		"pagination": {
+			"pageSize": "Items per page"
+		},
+		"aria": {
+			"edit": "Edit {name}",
+			"remove": "Remove {name}",
+			"more": "More actions for {name}",
+			"details": "Details of {name}",
+			"copy": "Copy {name}",
+			"clear": "Clear {name}",
+			"refresh": "Refresh",
+			"rename": "Rename {name}",
+			"resetFilters": "Reset filters",
+			"enable": "Enable {name}"
+		},
+		"a11y": {
+			"skipToContent": "Skip to main content",
+			"scrollableTable": "Scrollable table",
+			"scrollableRegion": "Scrollable content",
+			"rowActivation": {
+				"primary": "Press Enter to open",
+				"edit": "Press Enter to edit"
+			}
 		},
 		"testConnection": {
 			"button": "Test connection",
@@ -113,6 +144,7 @@
 		},
 		"navigation": {
 			"label": "Main",
+			"unread": "{count} unread",
 			"groups": {
 				"home": "Home",
 				"wallDisplays": "Wall displays",

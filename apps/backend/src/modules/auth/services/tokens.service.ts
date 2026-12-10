@@ -1,7 +1,7 @@
 import { validate } from 'class-validator';
 import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, IsNull, LessThan, Repository } from 'typeorm';
 
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -15,6 +15,7 @@ import { CreateTokenDto } from '../dto/create-token.dto';
 import { UpdateTokenDto } from '../dto/update-token.dto';
 import { AccessTokenEntity, LongLiveTokenEntity, RefreshTokenEntity, TokenEntity } from '../entities/auth.entity';
 import { hashToken } from '../utils/token.utils';
+import { describeValidationErrors } from '../utils/validation-errors.utils';
 
 import { AuthenticationAccessToken, AuthenticationToken, TokenMetadataService } from './token-metadata.service';
 import { TokenUsageService } from './token-usage.service';
@@ -111,6 +112,91 @@ export class TokensService {
 			.where('owner.id = :ownerId', { ownerId })
 			.andWhere('token.hashedToken = :hashedToken', { hashedToken })
 			.getOne();
+	}
+
+	/** Looks a refresh token up by its stored hash, with its owner and parent access token. */
+	async findRefreshTokenByHash(hashedToken: string): Promise<RefreshTokenEntity | null> {
+		return this.dataSource
+			.getRepository(RefreshTokenEntity)
+			.createQueryBuilder('token')
+			.leftJoinAndSelect('token.owner', 'owner')
+			.leftJoinAndSelect('token.parent', 'parent')
+			.where('token.hashedToken = :hashedToken', { hashedToken })
+			.getOne();
+	}
+
+	/**
+	 * Atomically marks a refresh token as rotated and links its successor, then revokes its parent access token.
+	 * Returns false when the token was already revoked or rotated, so exactly one concurrent caller wins. A rotated row
+	 * is never claimed again, even if its revoked flag was cleared later.
+	 */
+	async claimRefreshRotation(claim: {
+		refreshTokenId: string;
+		parentAccessTokenId: string | null;
+		successorId: string;
+	}): Promise<boolean> {
+		const claimed = await this.dataSource.transaction(async (manager) => {
+			// Stamped once the write is admitted, so a queued claim does not start its grace period early.
+			const rotatedAt = new Date();
+			const result = await manager
+				.getRepository(RefreshTokenEntity)
+				.update(
+					{ id: claim.refreshTokenId, revoked: false, rotatedAt: IsNull() },
+					{ revoked: true, rotatedAt, successorId: claim.successorId },
+				);
+
+			if (result.affected !== 1) {
+				return false;
+			}
+
+			if (claim.parentAccessTokenId) {
+				await manager.getRepository(AccessTokenEntity).update({ id: claim.parentAccessTokenId }, { revoked: true });
+			}
+
+			return true;
+		});
+
+		this.logger.debug(`Refresh token id=${claim.refreshTokenId} rotation ${claimed ? 'claimed' : 'not claimed'}`);
+
+		return claimed;
+	}
+
+	/** Revokes a just-issued access and refresh pair by id, in one transaction. */
+	async revokeIssuedPair(accessTokenId: string, refreshTokenId: string): Promise<void> {
+		await this.dataSource.transaction(async (manager) => {
+			await manager.getRepository(AccessTokenEntity).update({ id: accessTokenId }, { revoked: true });
+			await manager.getRepository(RefreshTokenEntity).update({ id: refreshTokenId }, { revoked: true });
+		});
+	}
+
+	/**
+	 * Removes an owner's refresh tokens rotated before the cut-off, through their parent access tokens.
+	 * Lookup errors propagate; a failing row is logged and skipped. Returns the number of rows removed.
+	 */
+	async removeRotatedRefreshTokens(ownerId: string, rotatedBefore: Date): Promise<number> {
+		const rotated = await this.dataSource
+			.getRepository(RefreshTokenEntity)
+			.find({ where: { ownerId, rotatedAt: LessThan(rotatedBefore) } });
+
+		let removed = 0;
+
+		for (const token of rotated) {
+			try {
+				await this.remove(token.parentId ?? token.id);
+
+				removed++;
+			} catch (error) {
+				const err = error as Error;
+
+				this.logger.warn(`Failed to remove rotated refresh token id=${token.id} userId=${ownerId}`, {
+					message: err.message,
+				});
+			}
+		}
+
+		this.logger.debug(`Removed ${removed} rotated refresh tokens for userId=${ownerId}`);
+
+		return removed;
 	}
 
 	async findAllByOwnerType(ownerType: TokenOwnerType): Promise<LongLiveTokenEntity[]> {
@@ -496,7 +582,7 @@ export class TokensService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed: ${describeValidationErrors(errors)}`);
 
 			throw new AuthValidationException('Provided token data are invalid.');
 		}

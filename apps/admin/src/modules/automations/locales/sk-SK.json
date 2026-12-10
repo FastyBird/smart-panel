@@ -126,7 +126,7 @@
 		},
 		"buttons": {
 			"add": {
-				"title": "Pridať automatizáciu"
+				"title": "Nová automatizácia"
 			},
 			"save": {
 				"title": "Uložiť"
@@ -155,11 +155,17 @@
 			"retry": {
 				"title": "Skúsiť znova"
 			},
+			"edit": {
+				"title": "Upraviť"
+			},
 			"flow": {
 				"title": "Upraviť priebeh"
 			},
 			"fromTemplate": {
 				"title": "Zo šablóny"
+			},
+			"more": {
+				"title": "Ďalšie akcie"
 			},
 			"importYaml": {
 				"title": "Importovať YAML"

@@ -1,5 +1,5 @@
 <template>
-	<!-- Phone (template 1): a list of rows instead of the table; a row opens the automation -->
+	<!-- Phone (template 1): a list of rows instead of the table; a row opens the automation's flow editor -->
 	<state-view
 		v-if="props.loading && props.items.length === 0"
 		kind="loading"
@@ -61,7 +61,7 @@
 				class="flex items-center gap-3 flex-1 min-w-0 p-0 border-0 bg-transparent text-left font-inherit cursor-pointer"
 				type="button"
 				data-test-id="automations-row"
-				@click="emit('edit', automation.id)"
+				@click="onRowActivate(automation)"
 			>
 				<span
 					class="flex items-center justify-center shrink-0 w-8 h-8 rounded-full bg-fill-light text-regular"
@@ -94,7 +94,8 @@
 				@change="(value: string | number | boolean): void => emit('toggle-enabled', automation.id, value === true)"
 			/>
 
-			<!-- The table's row actions: the flow, YAML export and remove (destructive, so last and in the menu) -->
+			<!-- The table's row actions: edit, YAML export and remove (destructive, so last and in the menu); the row itself
+			     opens the flow -->
 			<el-dropdown
 				trigger="click"
 				placement="bottom-end"
@@ -113,10 +114,10 @@
 				<template #dropdown>
 					<el-dropdown-menu>
 						<el-dropdown-item
-							command="flow"
-							data-test-id="automation-row-flow"
+							command="edit"
+							data-test-id="automation-row-edit"
 						>
-							{{ t('automations.buttons.flow.title') }}
+							{{ t('automations.buttons.edit.title') }}
 						</el-dropdown-item>
 						<el-dropdown-item
 							command="export"
@@ -147,7 +148,7 @@ import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElSwitch } from '
 
 import { Icon } from '@iconify/vue';
 
-import { StateView, StatusTag } from '../../../../common';
+import { StateView, StatusTag, useListRowActivation } from '../../../../common';
 import { AUTOMATION_DEFAULT_ICON, AUTOMATION_STATUS_TAGS } from '../../automations.constants';
 import type { IAutomation } from '../../store/automations.store.types';
 
@@ -171,11 +172,17 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n();
 
-type RowCommand = 'flow' | 'export' | 'remove';
+// An automation's primary view is its flow editor
+const { onRowActivate } = useListRowActivation<IAutomation>({
+	primary: (automation) => (): void => emit('flow', automation.id),
+	edit: (automation) => (): void => emit('edit', automation.id),
+});
+
+type RowCommand = 'edit' | 'export' | 'remove';
 
 const onCommand = (command: RowCommand, id: IAutomation['id']): void => {
-	if (command === 'flow') {
-		emit('flow', id);
+	if (command === 'edit') {
+		emit('edit', id);
 	} else if (command === 'export') {
 		emit('export', id);
 	} else {

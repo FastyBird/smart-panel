@@ -1,7 +1,7 @@
 import { nextTick } from 'vue';
 import { createI18n } from 'vue-i18n';
 
-import { ElButton, ElDialog, ElInputNumber, ElSelect, ElSwitch } from 'element-plus';
+import { ElButton, ElCollapse, ElDialog, ElInputNumber, ElMessageBox, ElSelect, ElSwitch } from 'element-plus';
 import createClient from 'openapi-fetch';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,7 +19,10 @@ import sk from '../locales/sk-SK.json';
 import SpaceActivityModesSection from './space-activity-modes-section.vue';
 
 const harness = vi.hoisted(() => ({ client: null as unknown, role: 'owner', localized: false }));
-vi.mock('../../../common', () => ({ useBackend: () => ({ client: harness.client }) }));
+vi.mock('../../../common', async () => ({
+	StatusTag: (await import('../../../common/components/status-tag.vue')).default,
+	useBackend: () => ({ client: harness.client }),
+}));
 vi.mock('../../../modules/auth/composables/useSession', async () => {
 	const { computed } = await import('vue');
 	return { useSession: () => ({ profile: computed(() => ({ role: harness.role })) }) };
@@ -58,6 +61,10 @@ let fetchMock: (request: Request) => Promise<Response>;
 const json = (data: unknown, status = 200) => new Response(JSON.stringify({ data }), { status, headers: { 'Content-Type': 'application/json' } });
 const render = () =>
 	mount(SpaceActivityModesSection, { props: { spaceId: 'space' }, global: { stubs: { teleport: false } }, attachTo: document.body });
+const openPanel = async (wrapper: ReturnType<typeof render>, mode: string) => {
+	await wrapper.get(`[data-testid="panel-${mode}"] .el-collapse-item__header`).trigger('click');
+	await flushPromises();
+};
 const click = async (wrapper: ReturnType<typeof render>, id: string) => {
 	await wrapper.get(`[data-testid="${id}"]`).trigger('click');
 	await flushPromises();
@@ -96,7 +103,8 @@ afterEach(() => {
 	document.body.innerHTML = '';
 });
 
-describe('actual activity mode section and saved API editor', () => {
+// Each case mounts the whole accordion editor and often its preview dialog, which is slow under a parallel run
+describe('actual activity mode section and saved API editor', { timeout: 15_000 }, () => {
 	it.each([
 		['cs-CZ', cs],
 		['de-DE', de],
@@ -143,6 +151,72 @@ describe('actual activity mode section and saved API editor', () => {
 		} finally {
 			wrapper.unmount();
 		}
+	});
+	it('lists modes without a nested card and edits them in an accordion with one mode open', async () => {
+		const wrapper = render();
+		await flushPromises();
+		expect(wrapper.find('.el-card').exists()).toBe(false);
+		expect(wrapper.findAll('[data-test-id="status-tag"]')).toHaveLength(5);
+		await click(wrapper, 'edit-relax');
+		const dialog = wrapper.findComponent(ElDialog);
+		expect(dialog.props('title')).toBe('editTitle');
+		expect(wrapper.getComponent(ElCollapse).props('modelValue')).toBe('relax');
+		expect(wrapper.findAll('[data-testid^="panel-"]')).toHaveLength(5);
+		expect(wrapper.get('[data-testid="panel-relax"]').find('[data-testid="mode-enabled"]').exists()).toBe(true);
+		expect(wrapper.get('[data-testid="panel-work"]').find('[data-testid="mode-enabled"]').exists()).toBe(false);
+		await openPanel(wrapper, 'work');
+		expect(wrapper.getComponent(ElCollapse).props('modelValue')).toBe('work');
+		expect(wrapper.get('[data-testid="panel-work"]').find('[data-testid="mode-enabled"]').exists()).toBe(true);
+		expect(wrapper.get('[data-testid="panel-relax"]').find('[data-testid="mode-enabled"]').exists()).toBe(false);
+		await openPanel(wrapper, 'work');
+		expect(wrapper.find('[data-testid="mode-enabled"]').exists()).toBe(false);
+		expect(wrapper.get('[data-testid="save"]').attributes('disabled')).toBeDefined();
+		expect(wrapper.get('[data-testid="preview"]').attributes('disabled')).toBeDefined();
+		wrapper.unmount();
+	});
+	it('asks before switching modes away from unsaved changes and keeps the draft when cancelled', async () => {
+		const confirm = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel');
+		try {
+			const wrapper = render();
+			await flushPromises();
+			await click(wrapper, 'edit-work');
+			wrapper.findAllComponents(ElInputNumber)[0].vm.$emit('update:modelValue', 7);
+			await nextTick();
+			await openPanel(wrapper, 'relax');
+			expect(confirm).toHaveBeenCalledTimes(1);
+			expect(wrapper.getComponent(ElCollapse).props('modelValue')).toBe('work');
+			expect(wrapper.get('[data-testid="panel-relax"] .el-collapse-item__header').classes()).not.toContain('is-active');
+			expect(wrapper.get('[data-testid="panel-work"] .el-collapse-item__header').classes()).toContain('is-active');
+			expect(wrapper.findAllComponents(ElInputNumber)[0].props('modelValue')).toBe(7);
+			confirm.mockResolvedValue('confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>);
+			await openPanel(wrapper, 'relax');
+			expect(confirm).toHaveBeenCalledTimes(2);
+			expect(wrapper.getComponent(ElCollapse).props('modelValue')).toBe('relax');
+			expect(wrapper.findAllComponents(ElInputNumber)[0].props('modelValue')).toBe(1);
+			expect(requests.filter((request) => request.method !== 'GET')).toHaveLength(0);
+			wrapper.unmount();
+		} finally {
+			confirm.mockRestore();
+		}
+	});
+	it('keeps Preview in the footer and shows the results in their own dialog with alerts', async () => {
+		const wrapper = render();
+		await flushPromises();
+		await click(wrapper, 'edit-work');
+		const [editor, preview] = wrapper.findAllComponents(ElDialog);
+		expect(editor.get('.el-dialog__footer').find('[data-testid="preview"]').exists()).toBe(true);
+		expect(wrapper.text()).not.toContain('previewDescription');
+		expect(preview.props('modelValue')).toBe(false);
+		await click(wrapper, 'preview');
+		expect(preview.props('modelValue')).toBe(true);
+		expect(preview.props('title')).toBe('previewTitle: modes.work');
+		const result = preview.get('[data-testid="domain-result"]');
+		expect(editor.find('[data-testid="domain-result"]').exists()).toBe(false);
+		expect(result.get('h3').text()).toBe('climate');
+		expect(result.get('[data-test-id="status-tag"]').attributes('data-status')).toBe('warn');
+		expect(result.get('[data-test-id="status-tag"]').text()).toBe('statuses.unsupported');
+		expect(result.get('.el-alert').text()).toContain('climateUnsupported');
+		wrapper.unmount();
 	});
 	it('reads all five config endpoints including disabled modes, with no initialization writes', async () => {
 		const wrapper = render();

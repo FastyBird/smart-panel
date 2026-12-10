@@ -92,6 +92,36 @@
 		height: 20px;
 	}
 
+	// Unread count on the Notifications item; the rail shows an 8 px dot instead (canvas Sidebar board)
+	@include e(badge) {
+		display: flex;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		min-width: 18px;
+		height: 18px;
+		padding: 0 5px;
+		box-sizing: border-box;
+		border-radius: 9px;
+		background: var(--el-color-danger);
+		color: var(--el-color-white);
+		font-size: 11px;
+		font-weight: 600;
+		line-height: 1;
+	}
+
+	@include e(dot) {
+		position: absolute;
+		top: 6px;
+		right: 8px;
+		width: 8px;
+		height: 8px;
+		box-sizing: content-box;
+		border: 2px solid var(--fb-sidebar-bg);
+		border-radius: 50%;
+		background: var(--el-color-danger);
+	}
+
 	@include e(label) {
 		flex: 1;
 		min-width: 0;

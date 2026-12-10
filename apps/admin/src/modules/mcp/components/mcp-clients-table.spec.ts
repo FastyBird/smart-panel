@@ -13,7 +13,10 @@ vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock('../../../common', () => ({
+vi.mock('../../../common', async () => ({
+	useListRowActivation: (await import('../../../common/composables/useListRowActivation')).useListRowActivation,
+	vTableRowActivation: (await import('../../../common/directives/table-row-activation.directive')).vTableRowActivation,
+	TableSelectionColumn: { name: 'TableSelectionColumn', props: ['itemName', 'fixed', 'width'], template: '<div />' },
 	useSizeClass: () => ({ isTabletPortrait: ref(false) }),
 	StatusTag: { name: 'StatusTag', props: ['status', 'label'], template: '<span />' },
 	StateView: { name: 'StateView', props: ['kind', 'title', 'icon'], template: '<div />' },

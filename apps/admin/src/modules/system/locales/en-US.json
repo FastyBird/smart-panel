@@ -647,5 +647,12 @@
       "title": "Resetting to factory settings"
     },
     "waitingSubtitle": "This page carries on by itself once the Smart Panel is back."
+  },
+  "tabs": {
+    "label": "System sections",
+    "info": "Info",
+    "backups": "Backups",
+    "backupsCount": "Backups · {count}",
+    "logs": "Logs"
   }
 }

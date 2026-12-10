@@ -450,7 +450,11 @@
 		"invalid": "Před uložením zkontrolujte nastavení.",
 		"readOnly": "Nemáte oprávnění upravovat režimy aktivit.",
 		"refresh": "Obnovit",
-		"previewDescription": "Ověří uložené nastavení, aniž by ho měnil nebo ovládal zařízení.",
+		"editTitle": "Upravit režimy",
+		"previewTitle": "Náhled uloženého nastavení",
+		"close": "Zavřít",
+		"switchTitle": "Neuložené změny",
+		"switchConfirm": "Otevřením jiného režimu zahodíte neuložené změny tohoto režimu.",
 		"missing": "Není k dispozici",
 		"modes": {
 			"work": "Práce",
@@ -508,6 +512,9 @@
 		"clockPolicy": "Časy přeskočené při změně času se neprovedou; při opakování hodiny se použije jen první výskyt. Ruční volba platí do dalšího spuštění. Zmeškané změny se po restartu nepřehrávají.",
 		"weeklyView": "Týdenní plán aktivit",
 		"entryDisabled": "Vypnuto",
+		"entryActive": "Zapnuto",
+		"state": "Stav",
+		"overlap": "Překrývající se čas",
 		"empty": "Zatím nejsou naplánované žádné změny. Přidejte první termín.",
 		"add": "Přidat naplánovanou změnu",
 		"save": "Uložit plán",
@@ -564,6 +571,13 @@
 		"restore": "Obnovit předchozí režim",
 		"noChange": "Ponechat aktuální režim",
 		"missingSensor": "Chybějící senzor",
+		"noSensors": "V tomto prostoru nejsou k dispozici žádné senzory pohybu ani přítomnosti.",
+		"select": "Vybrat",
+		"sensor": "Senzor",
+		"missing": "Chybí",
+		"selected": "Vybráno",
+		"notSelected": "Nevybráno",
+		"state": "Stav",
 		"invalid": "Vyberte senzor a nastavte platnost měření delší než prodlevu do uvolnění.",
 		"refresh": "Obnovit",
 		"save": "Uložit obsazenost",
@@ -698,6 +712,8 @@
 		"configure": "Nastavit",
 		"scheduleDescription": "Zvolte, kdy se mají režimy prostoru automaticky měnit.",
 		"presenceTitle": "Podle přítomnosti",
-		"presenceDescription": "Zvolte, jak má prostor reagovat na příchod a odchod."
+		"presenceDescription": "Zvolte, jak má prostor reagovat na příchod a odchod.",
+		"loading": "Načítání",
+		"unavailable": "Nedostupné"
 	}
 }

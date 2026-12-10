@@ -44,7 +44,9 @@
 		"formFooter": {
 			"save": "Guardar",
 			"discard": "Descartar",
-			"close": "Cerrar"
+			"close": "Cerrar",
+			"unsaved": "Cambios sin guardar",
+			"saved": "Todos los cambios guardados"
 		},
 		"secretInput": {
 			"saved": "Guardado",
@@ -71,7 +73,36 @@
 		},
 		"appBar": {
 			"back": "Atrás",
-			"close": "Cerrar"
+			"close": "Cerrar",
+			"darkMode": "Modo oscuro"
+		},
+		"table": {
+			"selectAll": "Seleccionar todo",
+			"selectRow": "Seleccionar {name}"
+		},
+		"pagination": {
+			"pageSize": "Elementos por página"
+		},
+		"aria": {
+			"edit": "Editar {name}",
+			"remove": "Eliminar {name}",
+			"more": "Más acciones para {name}",
+			"details": "Detalles de {name}",
+			"copy": "Copiar {name}",
+			"clear": "Borrar {name}",
+			"refresh": "Actualizar",
+			"rename": "Renombrar {name}",
+			"resetFilters": "Restablecer filtros",
+			"enable": "Activar {name}"
+		},
+		"a11y": {
+			"skipToContent": "Saltar al contenido principal",
+			"scrollableTable": "Tabla desplazable",
+			"scrollableRegion": "Contenido desplazable",
+			"rowActivation": {
+				"primary": "Pulse Intro para abrir",
+				"edit": "Pulse Intro para editar"
+			}
 		},
 		"testConnection": {
 			"button": "Probar conexión",
@@ -113,6 +144,7 @@
 		},
 		"navigation": {
 			"label": "Principal",
+			"unread": "{count} sin leer",
 			"groups": {
 				"home": "Inicio",
 				"wallDisplays": "Pantallas de pared",

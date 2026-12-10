@@ -58,14 +58,14 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElForm, ElFormItem, ElInput, ElOption, ElSelect, type FormInstance, type FormRules } from 'element-plus';
 
 import { injectStoresManager, useFlashMessage } from '../../../../common';
-import { type AppLocale, LOCALE_LANGUAGE_MAP, SUPPORTED_LOCALES } from '../../../../locales';
 import { applyLocale } from '../../../../common/composables/useLanguage';
+import { type AppLocale, LOCALE_LANGUAGE_MAP, SUPPORTED_LOCALES } from '../../../../locales';
 import { FormResult, type FormResultType, Layout } from '../../auth.constants';
 import { sessionStoreKey } from '../../store/keys';
 
@@ -86,6 +86,7 @@ const emit = defineEmits<{
 	(e: 'update:remoteFormSubmit', remoteFormSubmit: boolean): void;
 	(e: 'update:remoteFormResult', remoteFormResult: FormResultType): void;
 	(e: 'update:remoteFormReset', remoteFormReset: boolean): void;
+	(e: 'update:remoteFormChanged', remoteFormChanged: boolean): void;
 }>();
 
 const { t, locale } = useI18n();
@@ -124,6 +125,83 @@ const profileForm = reactive<SettingsProfileFormFields>({
 	lastName: props.profile.lastName,
 	language: langToLocale(props.profile.language ?? null),
 });
+
+// The form differs from the saved profile; the page's footer offers Discard and says whether everything is saved
+const formChanged = computed<boolean>(
+	(): boolean =>
+		profileForm.email !== (props.profile.email ?? '@') ||
+		(profileForm.firstName ?? '') !== (props.profile.firstName ?? '') ||
+		(profileForm.lastName ?? '') !== (props.profile.lastName ?? '') ||
+		// A cleared select holds undefined, the saved profile null: both mean no language
+		(profileForm.language ?? null) !== langToLocale(props.profile.language ?? null)
+);
+
+// Fields the user typed into since the form last took the saved profile; a field typed back to its old value still
+// counts, so a profile arriving later never overwrites it
+const edited = reactive<Record<keyof SettingsProfileFormFields, boolean>>({
+	email: false,
+	firstName: false,
+	lastName: false,
+	language: false,
+});
+
+// Set while the form copies the saved profile in, so those writes are not taken for the user's edits
+let syncing = false;
+
+(Object.keys(edited) as (keyof SettingsProfileFormFields)[]).forEach((field): void => {
+	watch(
+		(): SettingsProfileFormFields[typeof field] => profileForm[field],
+		(): void => {
+			if (!syncing) {
+				edited[field] = true;
+			}
+		},
+		{ flush: 'sync' }
+	);
+});
+
+const profileValues = (profile: SettingsProfileFormProps['profile']): SettingsProfileFormFields => ({
+	email: profile.email ?? '@',
+	firstName: profile.firstName,
+	lastName: profile.lastName,
+	language: langToLocale(profile.language ?? null),
+});
+
+const sameValue = (a: string | null | undefined, b: string | null | undefined): boolean => (a ?? '') === (b ?? '');
+
+// A save can settle after this form was built from the profile it replaces (switching tabs while it runs remounts the
+// form). Fields the user has not typed into follow the saved profile; fields typed into keep the newer input, and are
+// clean again once they match it
+watch(
+	(): SettingsProfileFormProps['profile'] => props.profile,
+	(val: SettingsProfileFormProps['profile'], oldVal: SettingsProfileFormProps['profile']): void => {
+		if (val === oldVal) {
+			return;
+		}
+
+		const saved = profileValues(val);
+
+		syncing = true;
+
+		(Object.keys(edited) as (keyof SettingsProfileFormFields)[]).forEach((field): void => {
+			if (!edited[field]) {
+				profileForm[field] = saved[field];
+			} else if (sameValue(profileForm[field], saved[field])) {
+				edited[field] = false;
+			}
+		});
+
+		syncing = false;
+	}
+);
+
+watch(
+	formChanged,
+	(val: boolean): void => {
+		emit('update:remoteFormChanged', val);
+	},
+	{ immediate: true }
+);
 
 let timer: number;
 
@@ -194,10 +272,15 @@ watch(
 		emit('update:remoteFormReset', false);
 
 		if (val) {
-			profileForm.email = props.profile.email ?? '@';
-			profileForm.firstName = props.profile.firstName;
-			profileForm.lastName = props.profile.lastName;
-			profileForm.language = langToLocale(props.profile.language ?? null);
+			syncing = true;
+
+			Object.assign(profileForm, profileValues(props.profile));
+
+			syncing = false;
+
+			(Object.keys(edited) as (keyof SettingsProfileFormFields)[]).forEach((field): void => {
+				edited[field] = false;
+			});
 		}
 	}
 );

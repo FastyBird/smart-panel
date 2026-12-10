@@ -115,7 +115,10 @@ const RouterView = {
 			slots.default?.({ Component: undefined }),
 };
 
-const mountView = () => mount(ViewSystemLogs, { global: { stubs: { RouterView } } });
+// The tabs read the backups on their own; they have a spec of their own
+const SystemTabs = { name: 'SystemTabs', props: ['active', 'backupsCount'], template: '<div />' };
+
+const mountView = () => mount(ViewSystemLogs, { global: { stubs: { RouterView, SystemTabs } } });
 
 describe('ViewSystemLogs', () => {
 	beforeEach(() => {
@@ -140,6 +143,13 @@ describe('ViewSystemLogs', () => {
 		expect(wrapper.find('[data-test-id="system-logs-two-pane"]').exists()).toBe(true);
 		expect(wrapper.find('[data-test-id="system-logs-no-selection"]').exists()).toBe(true);
 		expect(wrapper.findAll('[data-test-id="system-logs-row"]')).toHaveLength(2);
+	});
+
+	it('shows the System tabs with Logs active', async () => {
+		const wrapper = mountView();
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'SystemTabs' }).props('active')).toBe('logs');
 	});
 
 	it('opens an entry on its route, keeping the list query', async () => {

@@ -1,3 +1,6 @@
+import { v4 as uuid } from 'uuid';
+
+import { DevicesVirtualPluginThermostatSettingSetting as ThermostatSetting } from '../../../openapi';
 import {
 	DevicesModuleChannelCategory as Channel,
 	DevicesModuleChannelPropertyDataType as DataType,
@@ -8,7 +11,6 @@ import {
 	DevicesModuleChannelPropertyPermissions as Permission,
 	DevicesModuleChannelPropertyCategory as Property,
 } from '../../../openapi.constants';
-import { DevicesVirtualPluginThermostatSettingSetting as ThermostatSetting } from '../../../openapi';
 import type { ThermostatRequest } from '../services/thermostat-authoring';
 
 type Setting = ThermostatRequest['settings'][number];
@@ -24,7 +26,7 @@ export function thermostatDeviceDraft(
 } {
 	const settings: Setting[] = [];
 	const property = (category: Property, data_type: DataType, format?: (string | number)[], setting?: Setting['setting']) => {
-		const id = crypto.randomUUID();
+		const id = uuid();
 		if (setting) settings.push({ setting, property: id });
 		return {
 			id,
@@ -38,7 +40,7 @@ export function thermostatDeviceDraft(
 		};
 	};
 	const channel = (category: Channel, properties: ReturnType<typeof property>[]) => ({
-		id: crypto.randomUUID(),
+		id: uuid(),
 		type: 'virtual' as const,
 		identifier: category,
 		name: category === Channel.device_information ? 'Device Information' : category,
@@ -84,7 +86,7 @@ export function thermostatDeviceDraft(
 		);
 	return {
 		device: {
-			id: crypto.randomUUID(),
+			id: uuid(),
 			type: 'virtual',
 			mode: Mode.climate_controller,
 			name,

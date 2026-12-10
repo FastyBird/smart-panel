@@ -16,7 +16,8 @@ export type CameraSnapshotLoadResult = 'loaded' | 'failed' | 'superseded';
 export interface IUseCameraSnapshotOptions {
 	profile?: MaybeRefOrGetter<string | null>;
 	hq?: boolean;
-	refreshMs?: number | null;
+	/** How often the image refreshes on its own; `null` or 0 never. It may change while the snapshot is shown. */
+	refreshMs?: MaybeRefOrGetter<number | null>;
 	active?: MaybeRefOrGetter<boolean>;
 }
 
@@ -81,6 +82,7 @@ export const useCameraSnapshot = (deviceId: MaybeRefOrGetter<string>, options: I
 	/** Set by an answer that will not change on its own (no camera, module off); only another device or profile clears it. */
 	let halted = false;
 
+	const refreshInterval = (): number | null => (options.refreshMs === undefined ? SNAPSHOT_REFRESH_MS : toValue(options.refreshMs));
 	const isActive = (): boolean => (options.active === undefined ? true : toValue(options.active));
 	const isVisible = (): boolean => typeof document === 'undefined' || document.visibilityState === 'visible';
 
@@ -205,7 +207,7 @@ export const useCameraSnapshot = (deviceId: MaybeRefOrGetter<string>, options: I
 	};
 
 	const startTimer = (): void => {
-		const interval = options.refreshMs === undefined ? SNAPSHOT_REFRESH_MS : options.refreshMs;
+		const interval = refreshInterval();
 
 		if (timer === null && interval !== null && interval > 0) {
 			timer = setInterval(onTick, interval);
@@ -259,6 +261,15 @@ export const useCameraSnapshot = (deviceId: MaybeRefOrGetter<string>, options: I
 			}
 		}
 	);
+
+	// Another interval takes effect at once: the running timer is replaced, the shown image stays
+	watch(refreshInterval, () => {
+		stopTimer();
+
+		if (!halted && !disposed) {
+			startTimer();
+		}
+	});
 
 	watch(isActive, (active) => {
 		if (active && !halted && !inFlight && isVisible()) {

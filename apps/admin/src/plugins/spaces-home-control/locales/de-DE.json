@@ -450,7 +450,11 @@
 		"invalid": "Prüfen Sie die Einstellungen vor dem Speichern.",
 		"readOnly": "Sie haben keine Berechtigung, Aktivitätsmodi zu bearbeiten.",
 		"refresh": "Aktualisieren",
-		"previewDescription": "Prüft die gespeicherten Einstellungen, ohne sie zu ändern oder Geräte zu steuern.",
+		"editTitle": "Modi bearbeiten",
+		"previewTitle": "Gespeicherte Einstellungen prüfen",
+		"close": "Schließen",
+		"switchTitle": "Nicht gespeicherte Änderungen",
+		"switchConfirm": "Wenn Sie einen anderen Modus öffnen, werden die nicht gespeicherten Änderungen an diesem Modus verworfen.",
 		"missing": "Nicht verfügbar",
 		"modes": {
 			"work": "Arbeiten",
@@ -508,6 +512,9 @@
 		"clockPolicy": "Bei der Zeitumstellung entfallende Uhrzeiten werden übersprungen; doppelte Uhrzeiten werden nur beim ersten Auftreten ausgeführt. Manuelle Auswahl gilt bis zum nächsten Termin. Nach einem Neustart werden verpasste Änderungen nicht nachgeholt.",
 		"weeklyView": "Wöchentlicher Aktivitätsplan",
 		"entryDisabled": "Deaktiviert",
+		"entryActive": "Aktiviert",
+		"state": "Status",
+		"overlap": "Überschneidende Zeit",
 		"empty": "Noch keine Änderungen geplant. Fügen Sie einen Termin hinzu.",
 		"add": "Geplante Änderung hinzufügen",
 		"save": "Zeitplan speichern",
@@ -564,6 +571,13 @@
 		"restore": "Vorherige Aktivität wiederherstellen",
 		"noChange": "Aktuelle Aktivität beibehalten",
 		"missingSensor": "Fehlender Sensor",
+		"noSensors": "In diesem Raum sind keine Bewegungs- oder Anwesenheitssensoren verfügbar.",
+		"select": "Auswählen",
+		"sensor": "Sensor",
+		"missing": "Fehlt",
+		"selected": "Ausgewählt",
+		"notSelected": "Nicht ausgewählt",
+		"state": "Status",
 		"invalid": "Wählen Sie einen Sensor. Seine Gültigkeit muss länger als die Leerstandsverzögerung sein.",
 		"refresh": "Aktualisieren",
 		"save": "Belegungseinstellungen speichern",
@@ -698,6 +712,8 @@
 		"configure": "Konfigurieren",
 		"scheduleDescription": "Festlegen, wann die Raummodi automatisch wechseln.",
 		"presenceTitle": "Nach Anwesenheit",
-		"presenceDescription": "Festlegen, wie der Raum auf Ankunft und Verlassen reagiert."
+		"presenceDescription": "Festlegen, wie der Raum auf Ankunft und Verlassen reagiert.",
+		"loading": "Wird geladen",
+		"unavailable": "Nicht verfügbar"
 	}
 }

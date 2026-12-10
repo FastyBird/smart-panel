@@ -111,9 +111,9 @@
 					:disabled="busy"
 					@edit="step = 1"
 				>
-					<virtual-wizard-descriptions :column="1">
-						<el-descriptions-item :label="t('devicesModule.fields.devices.name.title')">{{ name }}</el-descriptions-item>
-					</virtual-wizard-descriptions>
+					<kv-grid class="p-3">
+						<kv-grid-row :label="t('devicesModule.fields.devices.name.title')">{{ name }}</kv-grid-row>
+					</kv-grid>
 					<el-alert
 						:title="label('acceptance')"
 						class="m-4"
@@ -138,9 +138,9 @@
 						:disabled="busy"
 						@edit="step = 0"
 					>
-						<virtual-wizard-descriptions :column="1">
-							<el-descriptions-item :label="label('unit')">{{ selected?.name ?? '—' }}</el-descriptions-item>
-						</virtual-wizard-descriptions>
+						<kv-grid class="p-3">
+							<kv-grid-row :label="label('unit')">{{ selected?.name ?? '—' }}</kv-grid-row>
+						</kv-grid>
 					</virtual-wizard-review-section>
 				</div>
 			</template>
@@ -152,17 +152,18 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElButton, ElDescriptionsItem, ElForm, ElFormItem, ElInput, ElOption, ElOptionGroup, ElSelect } from 'element-plus';
+import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, ElOption, ElOptionGroup, ElSelect } from 'element-plus';
 
 import { useBackend } from '../../../common';
 import EmptyState from '../../../common/components/empty-state.vue';
+import KvGridRow from '../../../common/components/kv-grid-row.vue';
+import KvGrid from '../../../common/components/kv-grid.vue';
 import DeviceWizardSteps from '../../../modules/devices/components/wizard/device-wizard-steps.vue';
 import type { IWizardAction } from '../../../modules/devices/components/wizard/device-wizard.types';
 import { useWizardValidation } from '../../../modules/devices/components/wizard/use-wizard-validation';
 import { useVirtualWizardError } from '../composables/use-virtual-wizard-error';
 import { type NativeCandidate, type NativeRange, nativeThermostatTransport } from '../services/native-thermostat';
 
-import VirtualWizardDescriptions from './virtual-wizard-descriptions.vue';
 import VirtualWizardLayout from './virtual-wizard-layout.vue';
 import VirtualWizardReviewSection from './virtual-wizard-review-section.vue';
 import VirtualWizardSummary from './virtual-wizard-summary.vue';

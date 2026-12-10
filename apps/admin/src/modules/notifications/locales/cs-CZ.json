@@ -200,6 +200,9 @@
 		},
 		"backToList": {
 			"title": "Zpět na oznámení"
+		},
+		"settings": {
+			"title": "Nastavení oznámení"
 		}
 	},
 	"aria": {

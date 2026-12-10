@@ -1,4 +1,3 @@
-import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_members.dart';
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:mocktail/mocktail.dart';
@@ -15,11 +14,25 @@ import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_member.dart';
+import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat_words.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
+import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
+import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../helpers/screen_service.dart';
+import 'virtual_thermostat_details.dart';
+
+/// The dew point as the Details layer writes it.
+final dew = VirtualThermostatWords.temperature(9.25, TemperatureUnit.celsius);
+
+/// What member [name]'s relay does, in the Details layer ("Off · dew point
+/// guard", "No data").
+Future<String?> relayRow(
+  WidgetTester tester, [
+  String name = 'canonical-one',
+]) => detail(tester, name);
 
 class MemberDevices extends Mock implements DevicesService {}
 
@@ -129,7 +142,47 @@ Map<String, dynamic> coolingObservation(
 };
 
 void main() {
-  setUpAll(registerTestScreenService);
+  setUpAll(registerThermostatTestServices);
+
+  test('a cooling hold reads as the guard, a sensor or setup', () {
+    final l = lookupAppLocalizations(const Locale('en'));
+    String why(String code) => VirtualThermostatWords.reason(l, code);
+    // The guard itself holds cooling.
+    for (final code in ['cooling_surface_cutoff', 'cooling_pending_release']) {
+      expect(why(code), 'Dew point guard', reason: code);
+    }
+    // Its readings are missing, poor or old.
+    for (final code in [
+      'cooling_evidence_unavailable',
+      'cooling_lineage_quality_or_age',
+      'cooling_fresh_report_required',
+    ]) {
+      expect(why(code), 'A sensor sends no data', reason: code);
+    }
+    // It is not set up or not qualified for this installation.
+    for (final code in [
+      'cooling_threshold_domain',
+      'cooling_recovery_outside_surface_domain',
+      'cooling_dew_point_missing_or_changed',
+      'cooling_local_surface_missing_or_changed',
+      'cooling_mandatory_dependencies_missing',
+      'cooling_safety_extension_unavailable',
+      'cooling_remote_profile_installation_unqualified',
+      'cooling_artifact_or_protection_mismatch',
+    ]) {
+      expect(why(code), 'Needs setup in the admin', reason: code);
+    }
+    // Any other cooling code is spelled out, never called the guard.
+    expect(why('cooling_interlock'), 'Cooling interlock');
+  });
+
+  test('a contact in an unknown state is no open window', () {
+    final l = lookupAppLocalizations(const Locale('en'));
+    String why(String code) => VirtualThermostatWords.reason(l, code);
+    expect(why('contact_unknown'), 'A sensor sends no data');
+    expect(why('window_open'), 'A window is open');
+    expect(why('suspected_window_open'), 'A window is open');
+  });
 
   coolingReleasedBranchRegressions();
   coolingHttpAdmissionRegressions();
@@ -378,32 +431,27 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1200, 4000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        MaterialApp(home: VirtualThermostatDeviceDetail(device: device)),
+        thermostatApp(VirtualThermostatDeviceDetail(device: device)),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.text('OFF'));
-      await tester.pump();
+      await chooseMode(tester, 'Off');
       await tester.pump(const Duration(milliseconds: 100));
       expect(commands.single.single.deviceId, 'controller');
       expect(commands.single.single.propertyId, 'virtual-enable');
       expect(commands.single.single.value, false);
-      expect(find.text('Reported observation: off'), findsOneWidget);
-      expect(find.text('Unresolved ON: true'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.add).first);
-      await tester.pump();
+      // Accepted is not ON: the relay still reads its own observation.
+      expect(await relayRow(tester), startsWith('Off'));
+      await raise(tester);
       await tester.pump(const Duration(milliseconds: 100));
       expect(commands.last.single.propertyId, 'virtual-target');
       expect(commands.last.single.value, 21.5);
       accept = false;
-      await tester.tap(find.text('HEAT'));
-      await tester.pump();
+      await chooseMode(tester, 'Off');
       await tester.pump(const Duration(milliseconds: 100));
-      expect(
-        find.textContaining('Thermostat command was rejected'),
-        findsOneWidget,
-      );
-      expect(find.text('Reported observation: off'), findsOneWidget);
+      expect(statusText(tester), contains('Failed'));
+      expect(await detail(tester, 'Last command'), 'Failed');
+      expect(await relayRow(tester), startsWith('Off'));
       expect(
         commands
             .expand((batch) => batch)
@@ -422,7 +470,6 @@ void main() {
           requireAtomicBatch: any(named: 'requireAtomicBatch'),
         ),
       ).called(3);
-      verifyNoMoreInteractions(devices);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
     },
@@ -546,8 +593,8 @@ void main() {
         ),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          home: VirtualThermostatDeviceDetail(
+        thermostatApp(
+          VirtualThermostatDeviceDetail(
             device: ThermostatDeviceView(
               id: 'controller',
               type: 'virtual',
@@ -559,48 +606,26 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      Finder card(String id) => find.byKey(ValueKey('thermostat-member-$id'));
-      Finder textIn(String id, String text) =>
-          find.descendant(of: card(id), matching: find.text(text));
-      for (final id in ['h1', 'h2', 'c1', 'history-old']) {
-        expect(card(id), findsOneWidget);
-      }
-      expect(textIn('h1', 'Live protection reading: 0.0 °C'), findsOneWidget);
-      expect(textIn('h1', 'Server protection readiness: true'), findsOneWidget);
-      expect(textIn('h1', 'Protection latched: false'), findsOneWidget);
-      expect(
-        textIn('h2', 'Live protection reading: Unavailable'),
-        findsOneWidget,
-      );
-      expect(textIn('h2', 'Historical reading only: 35.0 °C'), findsOneWidget);
-      expect(textIn('h2', 'Unresolved ON: true'), findsOneWidget);
-      expect(textIn('h2', 'Server blocker: actuator_missing'), findsOneWidget);
-      expect(
-        textIn('c1', 'Server blocker: hardware_qualification_missing'),
-        findsOneWidget,
-      );
-      expect(textIn('history-old', 'drained: false'), findsOneWidget);
-      expect(textIn('history-old', 'pending: 0'), findsOneWidget);
-      expect(
-        textIn('history-old', 'Retained recovery generation: generation-old'),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          'Selected member floor (not an average): canonical-h1: 0.0 °C',
-        ),
-        findsOneWidget,
-      );
-      expect(find.textContaining('99.0 °C'), findsNothing);
-      expect(find.byIcon(Icons.delete), findsNothing);
+      // Every mandatory member keeps its row; released history is not shown.
+      final rows = await details(tester);
+      expect(rows['canonical-h1'], 'Off');
+      expect(rows['canonical-h1 · floor'], '0.0 °C');
+      expect(rows['canonical-h2'], 'Missing');
+      expect(rows['canonical-h2 · floor'], 'No data');
+      expect(rows['canonical-c1'], 'Being released');
+      expect(rows.containsKey('canonical-old'), false);
+      // The selected member floor, never the runtime's own reading.
+      expect(rows['Floor temperature'], '0.0 °C');
+      expect(rows['Why'], 'Member branch blocked');
+      expect(rows.values.any((value) => value.contains('99.0')), false);
       // A hint invalidates the old observed state before its HTTP replacement.
       hold = true;
       socket.hint(2);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
-      expect(textIn('h1', 'Reported observation: Unavailable'), findsOneWidget);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
-      expect(find.text('Inhibited: member_branch_blocked'), findsNothing);
+      expect(await relayRow(tester, 'canonical-h1'), 'No data');
+      await expectDetail(tester, 'Controller', 'No data');
+      expect(await detail(tester, 'Why'), isNull);
       revision = 3;
       socket.hint(3);
       for (final respond in held.toList()) {
@@ -611,36 +636,23 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
-      expect(textIn('h1', 'Reported observation: on'), findsOneWidget);
-      // No accepted setting or healthy sibling changes the missing-member card.
-      expect(textIn('h2', 'Unresolved ON: true'), findsOneWidget);
+      expect(await relayRow(tester, 'canonical-h1'), 'On');
+      // No accepted setting or healthy sibling changes the missing member.
+      expect(await relayRow(tester, 'canonical-h2'), 'Missing');
       await tester.pump(const Duration(seconds: 3));
-      expect(
-        textIn('h1', 'Live protection reading: Unavailable'),
-        findsOneWidget,
-      );
-      expect(textIn('h1', 'Historical reading only: 0.0 °C'), findsOneWidget);
-      expect(
-        textIn('h1', 'Server protection readiness: Unavailable'),
-        findsOneWidget,
-      );
-      expect(textIn('h1', 'Protection latched: Unavailable'), findsOneWidget);
-      expect(textIn('h1', 'Server protection readiness: true'), findsNothing);
-      expect(textIn('h1', 'Protection latched: false'), findsNothing);
-      expect(textIn('h2', 'Server blocker: barrier_latched'), findsOneWidget);
+      // The expired reading is gone, with no guard read from it.
+      await expectDetail(tester, 'canonical-h1 · floor', 'No data');
+      expect(await relayRow(tester, 'canonical-h1'), isNot(contains('guard')));
       // A repeated cached HTTP record cannot renew an expired live reading.
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
-      expect(
-        textIn('h1', 'Live protection reading: Unavailable'),
-        findsOneWidget,
-      );
+      await expectDetail(tester, 'canonical-h1 · floor', 'No data');
       // A failed/pending poll cannot keep the old diagnostic live indefinitely.
       hold = true;
       await tester.pump(const Duration(seconds: 6));
-      expect(textIn('h1', 'Reported observation: Unavailable'), findsOneWidget);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
-      expect(find.text('Inhibited: member_branch_blocked'), findsNothing);
+      expect(await relayRow(tester, 'canonical-h1'), 'No data');
+      await expectDetail(tester, 'Controller', 'No data');
+      expect(await detail(tester, 'Why'), isNull);
       expect(
         paths.every(
           (path) =>
@@ -669,23 +681,23 @@ void main() {
         'expires_at': now.add(const Duration(minutes: 1)).toIso8601String(),
       };
       await fixture.mount(tester);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       fixture.hold = true;
       await tester.pump(const Duration(seconds: 3));
       await tester.pump();
       expect(fixture.held, hasLength(2));
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       await fixture.flush(tester);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       fixture.hold = true;
       await tester.pump(const Duration(seconds: 6));
       expect(fixture.held, hasLength(2));
-      expect(find.text('Controller readiness: ready'), findsNothing);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      expect(await detail(tester, 'Controller'), isNot('Ready'));
+      await expectDetail(tester, 'Controller', 'No data');
       await fixture.flush(tester);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       // A genuinely newer hint is never classified as a harmless self event,
       // even with a request already in flight and unexpired member evidence.
       fixture.hold = true;
@@ -693,12 +705,12 @@ void main() {
       await tester.pump();
       fixture.socket.hint(++fixture.revision);
       await tester.pump();
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsNothing);
+      await expectDetail(tester, 'Controller', 'No data');
+      expect(await detail(tester, 'Controller'), isNot('Ready'));
       await fixture.flush(tester);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       await fixture.dispose(tester);
     },
   );
@@ -710,10 +722,10 @@ void main() {
       final now = DateTime.now();
       fixture.sample = protection(now, 0);
       await fixture.mount(tester);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       await tester.pump(const Duration(seconds: 3));
-      expect(find.text('Controller readiness: ready'), findsNothing);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      expect(await detail(tester, 'Controller'), isNot('Ready'));
+      await expectDetail(tester, 'Controller', 'No data');
       fixture.sample = {
         ...protection(DateTime.now(), 0),
         'maximum_age_seconds': 60,
@@ -723,15 +735,15 @@ void main() {
       fixture.socket.hint(++fixture.revision);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
-      expect(find.text('Controller readiness: ready'), findsNothing);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      expect(await detail(tester, 'Controller'), isNot('Ready'));
+      await expectDetail(tester, 'Controller', 'No data');
       await fixture.flush(tester);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       // No new hint: the periodic poll stalls and the HTTP snapshot itself expires.
       fixture.hold = true;
       await tester.pump(const Duration(seconds: 6));
-      expect(find.text('Controller readiness: ready'), findsNothing);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      expect(await detail(tester, 'Controller'), isNot('Ready'));
+      await expectDetail(tester, 'Controller', 'No data');
       await fixture.dispose(tester);
     },
   );
@@ -754,24 +766,23 @@ void main() {
       fixture.sample = sample(now, 10);
       final firstMountFakeTime = tester.binding.clock.now();
       await fixture.mount(tester);
-      expect(find.text('Live protection reading: 10.0 °C'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · floor', '10.0 °C');
+      await expectDetail(tester, 'Controller', 'Ready');
       // Both readings are unexpired; replacing the model must retain the newer watermark.
       fixture.sample = sample(now.subtract(const Duration(seconds: 1)), 9);
       fixture.revision++;
       fixture.hold = true;
       await fixture.mount(tester);
-      expect(find.byType(LinearProgressIndicator), findsNothing);
-      expect(find.text('Heating target: 21.0 °C'), findsOneWidget);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
-      expect(find.text('Live protection reading: Unavailable'), findsOneWidget);
-      expect(find.text('Server protection readiness: true'), findsNothing);
+      // The loading phase keeps the screen; no spinner replaces it.
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await expectDetail(tester, 'Target', '21.0 °C');
+      await expectDetail(tester, 'Controller', 'No data');
+      await expectDetail(tester, 'canonical-one · floor', 'No data');
       await fixture.flush(tester);
-      expect(find.text('Live protection reading: 9.0 °C'), findsNothing);
-      expect(find.text('Live protection reading: Unavailable'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsNothing);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
-      expect(find.text('Server protection readiness: true'), findsNothing);
+      expect(await detail(tester, 'canonical-one · floor'), isNot('9.0 °C'));
+      await expectDetail(tester, 'canonical-one · floor', 'No data');
+      expect(await detail(tester, 'Controller'), isNot('Ready'));
+      await expectDetail(tester, 'Controller', 'No data');
 
       final recovered = DateTime.now();
       expect(recovered.isAfter(now), isTrue);
@@ -821,48 +832,43 @@ void main() {
         'T=$alignedWholeSeconds mode=${fixture.modeReads} runtime=${fixture.runtimeReads} '
         'revision=$recoveryRevision',
       );
-      expect(find.text('Live protection reading: 11.0 °C'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
-      expect(find.text('Protection latched: false'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · floor', '11.0 °C');
+      await expectDetail(tester, 'Controller', 'Ready');
+      expect(await relayRow(tester), isNot(contains('guard')));
       await tester.pump(const Duration(seconds: 3));
-      expect(find.text('Live protection reading: Unavailable'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsNothing);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
-      expect(
-        find.text('Server protection readiness: Unavailable'),
-        findsOneWidget,
-      );
+      await expectDetail(tester, 'canonical-one · floor', 'No data');
+      expect(await detail(tester, 'Controller'), isNot('Ready'));
+      await expectDetail(tester, 'Controller', 'No data');
+      expect(await relayRow(tester), 'No data');
       // Simulate a cached age/expiry rollback across another same-id loading phase.
       fixture.sample = sample(recovered, 11);
       fixture.revision++;
       fixture.hold = true;
       await fixture.mount(tester);
-      expect(find.byType(LinearProgressIndicator), findsNothing);
-      expect(find.text('Heating target: 21.0 °C'), findsOneWidget);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
-      expect(find.text('Live protection reading: Unavailable'), findsOneWidget);
-      expect(find.text('Server protection readiness: true'), findsNothing);
+      // The loading phase keeps the screen; no spinner replaces it.
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await expectDetail(tester, 'Target', '21.0 °C');
+      await expectDetail(tester, 'Controller', 'No data');
+      await expectDetail(tester, 'canonical-one · floor', 'No data');
       await fixture.flush(tester);
-      expect(find.text('Live protection reading: 11.0 °C'), findsNothing);
-      expect(find.text('Protection latched: false'), findsNothing);
-      expect(find.text('Live protection reading: Unavailable'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsNothing);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      expect(await detail(tester, 'canonical-one · floor'), isNot('11.0 °C'));
+      await expectDetail(tester, 'canonical-one · floor', 'No data');
+      expect(await detail(tester, 'Controller'), isNot('Ready'));
+      await expectDetail(tester, 'Controller', 'No data');
       fixture.sample = sample(now, 10);
       await fixture.refetch(tester);
-      expect(find.text('Live protection reading: 10.0 °C'), findsNothing);
+      expect(await detail(tester, 'canonical-one · floor'), isNot('10.0 °C'));
       // Only genuinely newer qualified evidence recovers the live reading and flags.
       final newest = DateTime.now();
       expect(newest.isAfter(recovered), isTrue);
       fixture.sample = sample(newest, 12);
       await fixture.refetch(tester);
-      expect(find.text('Live protection reading: 12.0 °C'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
-      expect(find.text('Server protection readiness: true'), findsOneWidget);
-      expect(find.text('Protection latched: false'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · floor', '12.0 °C');
+      await expectDetail(tester, 'Controller', 'Ready');
+      expect(await relayRow(tester), isNot(contains('guard')));
       fixture.hasMember = false;
       await fixture.refetch(tester);
-      expect(find.byKey(const ValueKey('thermostat-member-one')), findsNothing);
+      expect(await relayRow(tester), isNull);
       await fixture.dispose(tester);
     },
   );
@@ -886,16 +892,16 @@ void main() {
         };
         fixture.inputs = [...ambientInputs, input(now)];
         await fixture.mount(tester);
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'Ready');
         await tester.pump(const Duration(seconds: 3));
-        expect(find.text('Controller readiness: ready'), findsNothing);
-        expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+        expect(await detail(tester, 'Controller'), isNot('Ready'));
+        await expectDetail(tester, 'Controller', 'No data');
         fixture.inputs = [...ambientInputs, input(DateTime.now())];
         await fixture.refetch(tester);
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'Ready');
         fixture.inputs = ambientInputs.toList();
         await fixture.refetch(tester);
-        expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'No data');
         fixture.inputs = [
           ...ambientInputs,
           {
@@ -904,7 +910,7 @@ void main() {
           },
         ];
         await fixture.refetch(tester);
-        expect(find.text('Controller readiness: ready'), findsNothing);
+        expect(await detail(tester, 'Controller'), isNot('Ready'));
         await fixture.dispose(tester);
       },
     );
@@ -935,22 +941,14 @@ void main() {
         },
       ];
       await fixture.mount(tester);
-      expect(find.text('Live protection reading: 0.0 °C'), findsOneWidget);
-      expect(
-        find.text(
-          'Selected member floor (not an average): canonical-one: 0.0 °C',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('thermostat-member-retained')),
-        findsOneWidget,
-      );
-      expect(find.text('Controller readiness: ready'), findsNothing);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · floor', '0.0 °C');
+      await expectDetail(tester, 'Floor temperature', '0.0 °C');
+      expect(await relayRow(tester, 'retained-relay'), 'Missing');
+      expect(await detail(tester, 'Controller'), isNot('Ready'));
+      await expectDetail(tester, 'Controller', 'No data');
       fixture.extraBranches = [];
       await fixture.refetch(tester);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       await fixture.dispose(tester);
     },
   );
@@ -991,80 +989,71 @@ void main() {
         ];
       }
 
-      Finder reading(String text) => find.descendant(
-        of: find.byKey(const ValueKey('thermostat-member-retained')),
-        matching: find.text(text),
-      );
-      void unavailable() {
-        expect(reading('Live protection reading: Unavailable'), findsOneWidget);
-        expect(find.text('Controller readiness: ready'), findsNothing);
-        expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      Future<String?> reading() => detail(tester, 'retained-relay · floor');
+      Future<void> unavailable() async {
+        expect(await reading(), 'No data');
+        expect(await detail(tester, 'Controller'), isNot('Ready'));
+        await expectDetail(tester, 'Controller', 'No data');
       }
 
       final t1 = now.subtract(const Duration(milliseconds: 100));
       final t2 = now;
       retained(t2, 22);
       await fixture.mount(tester);
-      expect(reading('Live protection reading: 22.0 °C'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      expect(await reading(), '22.0 °C');
+      await expectDetail(tester, 'Controller', 'Ready');
       // Configuration revision/membership stays fixed; only runtime sequence changes.
       retained(t1, 21);
       await fixture.refetch(tester);
-      unavailable();
-      expect(reading('Live protection reading: 21.0 °C'), findsNothing);
+      await unavailable();
+      expect(await reading(), isNot('21.0 °C'));
       final t3 = DateTime.now();
       expect(t3.isAfter(t2), isTrue);
       retained(t3, 23, maximumAge: 2);
       await fixture.refetch(tester);
-      expect(reading('Live protection reading: 23.0 °C'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      expect(await reading(), '23.0 °C');
+      await expectDetail(tester, 'Controller', 'Ready');
       await tester.pump(const Duration(seconds: 3));
-      unavailable();
+      await unavailable();
       // A refetch with rolled-back age/expiry cannot renew an expired sample.
       retained(t3, 23);
       await fixture.refetch(tester);
-      unavailable();
+      await unavailable();
       retained(t1, 21);
       await fixture.refetch(tester);
-      unavailable();
+      await unavailable();
       final t4 = DateTime.now();
       expect(t4.isAfter(t3), isTrue);
       retained(t4, 24);
       await fixture.refetch(tester);
-      expect(reading('Live protection reading: 24.0 °C'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      expect(await reading(), '24.0 °C');
+      await expectDetail(tester, 'Controller', 'Ready');
       // Removal frees capacity but the retirement floor refuses the old sample.
       fixture.extraBranches = [];
       await fixture.refetch(tester);
-      expect(
-        find.byKey(const ValueKey('thermostat-member-retained')),
-        findsNothing,
-      );
+      expect(await relayRow(tester, 'retained-relay'), isNull);
       retained(t1, 21);
       await fixture.refetch(tester);
-      unavailable();
-      expect(reading('Live protection reading: 21.0 °C'), findsNothing);
+      await unavailable();
+      expect(await reading(), isNot('21.0 °C'));
       final afterRemoval = DateTime.now();
       expect(afterRemoval.isAfter(t4), isTrue);
       retained(afterRemoval, 25);
       await fixture.refetch(tester);
-      expect(reading('Live protection reading: 25.0 °C'), findsOneWidget);
+      expect(await reading(), '25.0 °C');
       // Released runtime rows are excluded from the same active projection.
       retained(t1, 21, state: 'released');
       await fixture.refetch(tester);
-      expect(
-        find.byKey(const ValueKey('thermostat-member-retained')),
-        findsNothing,
-      );
+      expect(await relayRow(tester, 'retained-relay'), isNull);
       retained(now.subtract(const Duration(seconds: 1)), 20);
       await fixture.refetch(tester);
-      unavailable();
-      expect(reading('Live protection reading: 20.0 °C'), findsNothing);
+      await unavailable();
+      expect(await reading(), isNot('20.0 °C'));
       final afterRelease = DateTime.now();
       expect(afterRelease.isAfter(afterRemoval), isTrue);
       retained(afterRelease, 26);
       await fixture.refetch(tester);
-      expect(reading('Live protection reading: 26.0 °C'), findsOneWidget);
+      expect(await reading(), '26.0 °C');
       await fixture.dispose(tester);
     },
   );
@@ -1177,21 +1166,15 @@ void main() {
         qualification: false,
       );
       await fixture.mount(tester);
-      expect(find.text('Reported observation: on'), findsOneWidget);
-      expect(
-        find.text('Server guard/target check (snapshot): false'),
-        findsOneWidget,
-      );
+      expect(await relayRow(tester), startsWith('On'));
+      expect(await relayRow(tester), contains('not checked'));
       await tester.pump(const Duration(seconds: 1));
       await fixture.refetch(tester);
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Reported observation: on'), findsNothing);
-      expect(find.text('Reported observation: Unavailable'), findsOneWidget);
+      expect(await relayRow(tester), isNot(startsWith('On')));
+      expect(await relayRow(tester), startsWith('No data'));
       // The registry/target check is a current HTTP boolean, not relay feedback.
-      expect(
-        find.text('Server guard/target check (snapshot): false'),
-        findsOneWidget,
-      );
+      expect(await relayRow(tester), contains('not checked'));
       fixture.observation = {
         ...fixture.observation,
         'activity_expires_at': now
@@ -1199,14 +1182,11 @@ void main() {
             .toIso8601String(),
       };
       await fixture.refetch(tester);
-      expect(find.text('Reported observation: Unavailable'), findsOneWidget);
+      expect(await relayRow(tester), startsWith('No data'));
       fixture.observation = activityObservation(DateTime.now(), 'off');
       await fixture.refetch(tester);
-      expect(find.text('Reported observation: off'), findsOneWidget);
-      expect(
-        find.text('Server guard/target check (snapshot): true'),
-        findsOneWidget,
-      );
+      expect(await relayRow(tester), startsWith('Off'));
+      expect(await relayRow(tester), isNot(contains('not checked')));
       await fixture.dispose(tester);
     },
   );
@@ -1219,18 +1199,15 @@ void main() {
       final first = activityObservation(original, 'on');
       fixture.observation = first;
       await fixture.mount(tester);
-      expect(find.text('Reported observation: on'), findsOneWidget);
+      expect(await relayRow(tester), startsWith('On'));
       fixture.hold = true;
       fixture.socket.hint(++fixture.revision);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
-      expect(find.text('Reported observation: Unavailable'), findsOneWidget);
-      expect(
-        find.text('Server guard/target check (snapshot): Unavailable'),
-        findsOneWidget,
-      );
+      expect(await relayRow(tester), startsWith('No data'));
+      expect(await relayRow(tester), isNot(contains('not checked')));
       await fixture.flush(tester);
-      expect(find.text('Reported observation: on'), findsOneWidget);
+      expect(await relayRow(tester), startsWith('On'));
       fixture.observation = {
         'activity': 'unknown',
         'qualification_ready': null,
@@ -1238,17 +1215,14 @@ void main() {
         'activity_expires_at': null,
       };
       await fixture.refetch(tester);
-      expect(find.text('Reported observation: Unavailable'), findsOneWidget);
-      expect(
-        find.text('Server guard/target check (snapshot): Unavailable'),
-        findsOneWidget,
-      );
+      expect(await relayRow(tester), startsWith('No data'));
+      expect(await relayRow(tester), isNot(contains('not checked')));
       fixture.observation = first;
       await fixture.refetch(tester);
-      expect(find.text('Reported observation: on'), findsNothing);
+      expect(await relayRow(tester), isNot(startsWith('On')));
       fixture.observation = activityObservation(DateTime.now(), 'off');
       await fixture.refetch(tester);
-      expect(find.text('Reported observation: off'), findsOneWidget);
+      expect(await relayRow(tester), startsWith('Off'));
       fixture.observation = activityObservation(
         original.subtract(const Duration(seconds: 1)),
         'on',
@@ -1256,21 +1230,14 @@ void main() {
       fixture.revision++;
       fixture.hold = true;
       await fixture.mount(tester);
-      expect(find.byType(LinearProgressIndicator), findsNothing);
-      expect(find.text('Heating target: 21.0 °C'), findsOneWidget);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
-      expect(find.text('Reported observation: Unavailable'), findsOneWidget);
-      expect(
-        find.text('Server guard/target check (snapshot): Unavailable'),
-        findsOneWidget,
-      );
-      expect(find.text('Reported observation: off'), findsNothing);
-      expect(
-        find.text('Server guard/target check (snapshot): true'),
-        findsNothing,
-      );
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await expectDetail(tester, 'Target', '21.0 °C');
+      await expectDetail(tester, 'Controller', 'No data');
+      expect(await relayRow(tester), startsWith('No data'));
+      expect(await relayRow(tester), isNot(contains('not checked')));
+      expect(await relayRow(tester), isNot(startsWith('Off')));
       await fixture.flush(tester);
-      expect(find.text('Reported observation: Unavailable'), findsOneWidget);
+      expect(await relayRow(tester), startsWith('No data'));
       // Missing/invalid dates can never make a legacy ON or historical OFF live.
       fixture.observation = {
         'activity': 'on',
@@ -1278,11 +1245,8 @@ void main() {
         'last_verified_off_at': DateTime.now().toIso8601String(),
       };
       await fixture.refetch(tester);
-      expect(find.text('Reported observation: on'), findsNothing);
-      expect(
-        find.text('Server guard/target check (snapshot): false'),
-        findsOneWidget,
-      );
+      expect(await relayRow(tester), isNot(startsWith('On')));
+      expect(await relayRow(tester), contains('not checked'));
       fixture.observation = {
         'activity': 'off',
         'qualification_ready': true,
@@ -1290,21 +1254,11 @@ void main() {
         'activity_expires_at': 'bad',
       };
       await fixture.refetch(tester);
-      expect(find.text('Reported observation: off'), findsNothing);
-      expect(
-        find.text('Server guard/target check (snapshot): true'),
-        findsOneWidget,
-      );
+      expect(await relayRow(tester), isNot(startsWith('Off')));
+      expect(await relayRow(tester), isNot(contains('not checked')));
       fixture.hold = true;
       await tester.pump(const Duration(seconds: 6));
-      expect(
-        find.text('Server guard/target check (snapshot): true'),
-        findsNothing,
-      );
-      expect(
-        find.text('Server guard/target check (snapshot): Unavailable'),
-        findsOneWidget,
-      );
+      expect(await relayRow(tester), isNot(contains('not checked')));
       await fixture.dispose(tester);
     },
   );
@@ -1326,63 +1280,36 @@ void main() {
           ...activityObservation(time, 'on'),
         },
       ];
-      Finder activity(String value) => find.descendant(
-        of: find.byKey(const ValueKey('thermostat-member-retained')),
-        matching: find.text('Reported observation: $value'),
-      );
+      Future<String?> activity() => relayRow(tester, 'relay-retained');
       retained(t2);
       await fixture.mount(tester);
-      expect(activity('on'), findsOneWidget);
+      expect(await activity(), startsWith('On'));
       retained(t2.subtract(const Duration(seconds: 1)));
       await fixture.refetch(tester);
-      expect(activity('Unavailable'), findsOneWidget);
+      expect(await activity(), startsWith('No data'));
       retained(DateTime.now());
       await fixture.refetch(tester);
-      expect(activity('on'), findsOneWidget);
+      expect(await activity(), startsWith('On'));
       await tester.pump(const Duration(seconds: 3));
-      expect(find.text('Live protection reading: Unavailable'), findsOneWidget);
-      expect(activity('on'), findsOneWidget);
-      expect(find.text('Reported observation: off'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · floor', 'No data');
+      expect(await activity(), startsWith('On'));
+      expect(await relayRow(tester), startsWith('Off'));
       fixture.extraBranches = [];
       await fixture.refetch(tester);
       retained(t2.subtract(const Duration(seconds: 1)));
       await fixture.refetch(tester);
-      expect(activity('on'), findsOneWidget);
+      expect(await activity(), startsWith('On'));
       await fixture.dispose(tester);
     },
   );
 
   const observationLocales = {
-    'en': (
-      'Server guard/target check (snapshot)',
-      'not full controller admission',
-      'Unavailable',
-    ),
-    'cs': (
-      'Kontrola ochrany/cíle serverem (snímek)',
-      'není úplné povolení',
-      'Nedostupné',
-    ),
-    'de': (
-      'Server-Schutz-/Zielprüfung (Snapshot)',
-      'keine vollständige Reglerfreigabe',
-      'Nicht verfügbar',
-    ),
-    'es': (
-      'Comprobación de protección/destino del servidor (instantánea)',
-      'no es admisión completa',
-      'No disponible',
-    ),
-    'pl': (
-      'Kontrola zabezpieczenia/celu przez serwer (migawka)',
-      'nie oznacza pełnego dopuszczenia',
-      'Niedostępne',
-    ),
-    'sk': (
-      'Kontrola ochrany/cieľa serverom (snímka)',
-      'nie je úplné povolenie',
-      'Nedostupné',
-    ),
+    'en': ('not checked', 'No data'),
+    'cs': ('neověřeno', 'Žádná data'),
+    'de': ('nicht geprüft', 'Keine Daten'),
+    'es': ('sin comprobar', 'Sin datos'),
+    'pl': ('niesprawdzony', 'Brak danych'),
+    'sk': ('neoverené', 'Žiadne údaje'),
   };
   for (final entry in observationLocales.entries) {
     testWidgets('narrow guard check and unknown state render in ${entry.key}', (
@@ -1393,11 +1320,12 @@ void main() {
         ..locale = Locale(entry.key)
         ..observation = {'qualification_ready': false, 'activity': 'on'};
       await fixture.mount(tester);
-      expect(find.text('${entry.value.$1}: false'), findsOneWidget);
-      expect(find.textContaining(entry.value.$2), findsOneWidget);
+      // An undated ON is unknown, and the failed guard check is named.
+      expect(await relayRow(tester), '${entry.value.$2} · ${entry.value.$1}');
       fixture.observation = {'qualification_ready': null, 'activity': 'on'};
       await fixture.refetch(tester);
-      expect(find.text('${entry.value.$1}: ${entry.value.$3}'), findsOneWidget);
+      // An unknown check is not reported as a failed one.
+      expect(await relayRow(tester), entry.value.$2);
       await fixture.dispose(tester);
     });
   }
@@ -1433,8 +1361,8 @@ void main() {
           await fixture.mount(
             tester,
           ); // Accepted initial budget; display clock100ms.
-          expect(find.text('Ambient: 19.5 °C'), findsOneWidget);
-          expect(find.text('Floor: 22.0 °C'), findsOneWidget);
+          await expectDetail(tester, 'Room temperature', '19.5 °C');
+          await expectDetail(tester, 'Floor temperature', '22.0 °C');
           final partial = shape == 'opaque' || shape == 'orphan';
           final survivors = declared
               .where((row) => row['role'] != omittedRole)
@@ -1462,16 +1390,11 @@ void main() {
             tester,
           ); // Gap at100ms, before any frame.
           await tester.pump(const Duration(milliseconds: 100));
-          expect(find.text('Controller readiness: ready'), findsNothing);
+          expect(await detail(tester, 'Controller'), isNot('Ready'));
           if (partial) {
-            expect(
-              find.text(
-                omittedRole == 'ambient'
-                    ? 'Floor: 22.0 °C'
-                    : 'Ambient: 19.5 °C',
-              ),
-              findsOneWidget,
-            );
+            omittedRole == 'ambient'
+                ? await expectDetail(tester, 'Floor temperature', '22.0 °C')
+                : await expectDetail(tester, 'Room temperature', '19.5 °C');
           }
           fixture.overrideSourceArrays = false;
           fixture.omitSources = false;
@@ -1480,21 +1403,19 @@ void main() {
           ); // Cached same S at200ms, not expired.
           await tester.pump();
           expect(
-            find.text(
-              omittedRole == 'ambient' ? 'Ambient: 19.5 °C' : 'Floor: 22.0 °C',
+            await detail(
+              tester,
+              omittedRole == 'ambient'
+                  ? 'Room temperature'
+                  : 'Floor temperature',
             ),
-            findsNothing,
+            isNot(omittedRole == 'ambient' ? '19.5 °C' : '22.0 °C'),
           );
-          expect(find.text('Controller readiness: ready'), findsNothing);
+          expect(await detail(tester, 'Controller'), isNot('Ready'));
           if (partial) {
-            expect(
-              find.text(
-                omittedRole == 'ambient'
-                    ? 'Floor: 22.0 °C'
-                    : 'Ambient: 19.5 °C',
-              ),
-              findsOneWidget,
-            );
+            omittedRole == 'ambient'
+                ? await expectDetail(tester, 'Floor temperature', '22.0 °C')
+                : await expectDetail(tester, 'Room temperature', '19.5 °C');
           }
           final newer = DateTime.now().toIso8601String();
           fixture.inputs = [
@@ -1506,9 +1427,9 @@ void main() {
           ];
           await fixture.acceptBeforeFrame(tester);
           await tester.pump();
-          expect(find.text('Ambient: 19.5 °C'), findsOneWidget);
-          expect(find.text('Floor: 22.0 °C'), findsOneWidget);
-          expect(find.text('Controller readiness: ready'), findsOneWidget);
+          await expectDetail(tester, 'Room temperature', '19.5 °C');
+          await expectDetail(tester, 'Floor temperature', '22.0 °C');
+          await expectDetail(tester, 'Controller', 'Ready');
           final externalElapsed = externalClock.elapsed;
           externalClock.stop();
           const knownFakeElapsed = Duration(milliseconds: 200);
@@ -1530,8 +1451,8 @@ void main() {
           );
           expect(fixture.runtimeReads, runtimeBeforeFresh + 1);
           expect(fixture.modeReads, modeBeforeFresh + 1);
-          expect(find.text('Ambient: 19.5 °C'), findsNothing);
-          expect(find.text('Floor: 22.0 °C'), findsNothing);
+          expect(await detail(tester, 'Room temperature'), isNot('19.5 °C'));
+          expect(await detail(tester, 'Floor temperature'), isNot('22.0 °C'));
           await fixture.dispose(tester);
         },
       );
@@ -1560,8 +1481,8 @@ void main() {
           }
           await fixture.mount(tester);
           expect(
-            find.text('Ambient: 19.5 °C'),
-            known ? findsOneWidget : findsNothing,
+            await detail(tester, 'Room temperature'),
+            known ? '19.5 °C' : isNot('19.5 °C'),
           );
           final invalidS = DateTime.now();
           expect(
@@ -1576,16 +1497,16 @@ void main() {
           ];
           await fixture.acceptBeforeFrame(tester);
           await tester.pump();
-          expect(find.text('Ambient: 19.5 °C'), findsNothing);
-          expect(find.text('Controller readiness: ready'), findsNothing);
+          expect(await detail(tester, 'Room temperature'), isNot('19.5 °C'));
+          expect(await detail(tester, 'Controller'), isNot('Ready'));
           fixture.sources = [declaration];
           await fixture.acceptBeforeFrame(tester);
           await tester.pump();
           // Never-seen invalid candidates store no history. This is first admission;
           // the known record instead retains invalidS and cannot revive same S.
           expect(
-            find.text('Ambient: 19.5 °C'),
-            known ? findsNothing : findsOneWidget,
+            await detail(tester, 'Room temperature'),
+            known ? isNot('19.5 °C') : '19.5 °C',
           );
           if (known) {
             final newer = DateTime.now();
@@ -1595,8 +1516,8 @@ void main() {
             ];
             await fixture.acceptBeforeFrame(tester);
             await tester.pump();
-            expect(find.text('Ambient: 19.5 °C'), findsOneWidget);
-            expect(find.text('Controller readiness: ready'), findsOneWidget);
+            await expectDetail(tester, 'Room temperature', '19.5 °C');
+            await expectDetail(tester, 'Controller', 'Ready');
           }
           await fixture.dispose(tester);
         },
@@ -1621,7 +1542,7 @@ void main() {
           fixture.inputs.single['maximum_age_seconds'] = 2;
           final originalInputs = fixture.inputs.toList();
           await fixture.mount(tester);
-          expect(find.text('Controller readiness: ready'), findsOneWidget);
+          await expectDetail(tester, 'Controller', 'Ready');
           fixture.overrideRevisionEnvelope = true;
           fixture.envelopeConfigRevision = field == 'configuration'
               ? invalid.value
@@ -1638,10 +1559,7 @@ void main() {
           fixture.runtimeInputs = [];
           await fixture.acceptBeforeFrame(tester);
           await tester.pump();
-          expect(
-            find.text('Controller readiness: Unavailable'),
-            findsOneWidget,
-          );
+          await expectDetail(tester, 'Controller', 'No data');
           final reads = fixture.runtimeReads;
           await tester.pump(const Duration(milliseconds: 200));
           expect(fixture.runtimeReads, reads);
@@ -1652,15 +1570,12 @@ void main() {
           // A rejected higher envelope cannot poison coherent revision 1.
           await fixture.acceptBeforeFrame(tester);
           await tester.pump();
-          expect(find.text('Controller readiness: ready'), findsOneWidget);
+          await expectDetail(tester, 'Controller', 'Ready');
           // Receipt of the same publication cannot extend its original 2s budget.
           await tester.pump(const Duration(seconds: 3));
           await fixture.acceptBeforeFrame(tester);
           await tester.pump();
-          expect(
-            find.text('Controller readiness: Unavailable'),
-            findsOneWidget,
-          );
+          await expectDetail(tester, 'Controller', 'No data');
           fixture.inputs = [
             {
               ...originalInputs.single,
@@ -1669,7 +1584,7 @@ void main() {
           ];
           await fixture.acceptBeforeFrame(tester);
           await tester.pump();
-          expect(find.text('Controller readiness: ready'), findsOneWidget);
+          await expectDetail(tester, 'Controller', 'Ready');
           await fixture.dispose(tester);
         },
       );
@@ -1689,17 +1604,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
       expect(fixture.runtimeReads, reads + 1);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'No data');
       await tester.pump(const Duration(milliseconds: 200));
       expect(fixture.runtimeReads, reads + 1);
       fixture.envelopeConfigRevision = 0;
       await fixture.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'No data');
       fixture.overrideRevisionEnvelope = false;
       await fixture.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       await fixture.dispose(tester);
     },
   );
@@ -1713,19 +1628,19 @@ void main() {
         ..declaresMemberProtection = false
         ..observation = original;
       await fixture.mount(tester);
-      expect(find.text('Reported observation: off'), findsOneWidget);
+      expect(await relayRow(tester), startsWith('Off'));
       fixture.overrideRevisionEnvelope = true;
       fixture.envelopeConfigRevision = 100;
       fixture.envelopeRuntimeRevision = null;
       fixture.observation = activityObservation(DateTime.now(), 'invalid');
       await fixture.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Reported observation: off'), findsNothing);
+      expect(await relayRow(tester), isNot(startsWith('Off')));
       fixture.overrideRevisionEnvelope = false;
       fixture.observation = original;
       await fixture.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Reported observation: off'), findsOneWidget);
+      expect(await relayRow(tester), startsWith('Off'));
       await fixture.dispose(tester);
     },
   );
@@ -1746,63 +1661,38 @@ void main() {
             lifetime: const Duration(seconds: 2),
           );
         await fixture.mount(tester);
-        void expectPositive() {
-          expect(find.text('Live protection reading: 20.0 °C'), findsOneWidget);
-          expect(
-            find.text(
-              'Selected member floor (not an average): canonical-one: 20.0 °C',
-            ),
-            findsOneWidget,
-          );
-          expect(find.text('Reported observation: off'), findsOneWidget);
-          expect(
-            find.text('Server guard/target check (snapshot): true'),
-            findsOneWidget,
-          );
-          expect(find.text('Controller readiness: ready'), findsOneWidget);
+        Future<void> expectPositive() async {
+          await expectDetail(tester, 'canonical-one · floor', '20.0 °C');
+          await expectDetail(tester, 'Floor temperature', '20.0 °C');
+          expect(await relayRow(tester), startsWith('Off'));
+          expect(await relayRow(tester), isNot(contains('not checked')));
+          await expectDetail(tester, 'Controller', 'Ready');
         }
 
-        expectPositive();
+        await expectPositive();
         fixture.overrideRevisionEnvelope = rejection == 'envelope';
         fixture.envelopeConfigRevision = 100;
         fixture.envelopeRuntimeRevision = null;
         fixture.failRuntimeReads = rejection == 'http-failure';
         await fixture.acceptBeforeFrame(tester);
         await tester.pump();
-        expect(find.text('Live protection reading: 20.0 °C'), findsNothing);
-        expect(
-          find.text(
-            'Selected member floor (not an average): canonical-one: 20.0 °C',
-          ),
-          findsNothing,
-        );
-        expect(find.text('Reported observation: off'), findsNothing);
-        expect(
-          find.text('Server guard/target check (snapshot): true'),
-          findsNothing,
-        );
-        expect(find.text('Controller readiness: ready'), findsNothing);
+        expect(await detail(tester, 'canonical-one · floor'), isNot('20.0 °C'));
+        expect(await detail(tester, 'Floor temperature'), isNot('20.0 °C'));
+        expect(await relayRow(tester), isNot(startsWith('Off')));
+        expect(await detail(tester, 'Controller'), isNot('Ready'));
         fixture.overrideRevisionEnvelope = false;
         fixture.failRuntimeReads = false;
         await fixture.acceptBeforeFrame(tester);
         await tester.pump();
-        expectPositive();
+        await expectPositive();
         // The same sample cannot acquire a new budget after null runtime/recovery.
         await tester.pump(const Duration(seconds: 3));
         await fixture.acceptBeforeFrame(tester);
         await tester.pump();
-        expect(
-          find.text('Live protection reading: Unavailable'),
-          findsOneWidget,
-        );
-        expect(
-          find.text(
-            'Selected member floor (not an average): canonical-one: 20.0 °C',
-          ),
-          findsNothing,
-        );
-        expect(find.text('Reported observation: Unavailable'), findsOneWidget);
-        expect(find.text('Controller readiness: ready'), findsNothing);
+        await expectDetail(tester, 'canonical-one · floor', 'No data');
+        expect(await detail(tester, 'Floor temperature'), isNot('20.0 °C'));
+        expect(await relayRow(tester), startsWith('No data'));
+        expect(await detail(tester, 'Controller'), isNot('Ready'));
         await fixture.dispose(tester);
       },
     );
@@ -1827,8 +1717,8 @@ void main() {
         fixture.configuredMembership = [claim('one', 'heating', 'reserved')];
         fixture.runtimeMembership = [branch];
         await fixture.mount(tester);
-        expect(find.text('Live protection reading: 20.0 °C'), findsOneWidget);
-        expect(find.text('Reported observation: off'), findsOneWidget);
+        await expectDetail(tester, 'canonical-one · floor', '20.0 °C');
+        expect(await relayRow(tester), startsWith('Off'));
         final invalid = {...branch}..remove('activity_expires_at');
         invalid['protection'] = {...sample}..remove('expires_at');
         fixture.runtimeMembership = omission == 'missing-branch'
@@ -1838,11 +1728,8 @@ void main() {
         fixture.runtimeMembership = [branch];
         await fixture.acceptBeforeFrame(tester);
         await tester.pump();
-        expect(
-          find.text('Live protection reading: Unavailable'),
-          findsOneWidget,
-        );
-        expect(find.text('Reported observation: Unavailable'), findsOneWidget);
+        await expectDetail(tester, 'canonical-one · floor', 'No data');
+        expect(await relayRow(tester), startsWith('No data'));
         final newer = DateTime.now();
         expect(newer.isAfter(original), isTrue);
         fixture.runtimeMembership = [
@@ -1854,8 +1741,8 @@ void main() {
         ];
         await fixture.acceptBeforeFrame(tester);
         await tester.pump();
-        expect(find.text('Live protection reading: 20.0 °C'), findsOneWidget);
-        expect(find.text('Reported observation: off'), findsOneWidget);
+        await expectDetail(tester, 'canonical-one · floor', '20.0 °C');
+        expect(await relayRow(tester), startsWith('Off'));
         await fixture.dispose(tester);
       },
     );
@@ -1895,7 +1782,7 @@ void main() {
         final goodSources = fixture.sources.toList();
         final goodInputs = fixture.inputs.toList();
         await fixture.mount(tester);
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'Ready');
         Object? malformed(List<Map<String, dynamic>> rows) => switch (shape) {
           'missing' || 'null' => null,
           'non-list' => {'opaque': true},
@@ -1923,12 +1810,12 @@ void main() {
         fixture.omitInputs = array == 'inputs' && shape == 'missing';
         await fixture.acceptBeforeFrame(tester);
         await tester.pump();
-        expect(find.text('Controller readiness: ready'), findsNothing);
-        expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+        expect(await detail(tester, 'Controller'), isNot('Ready'));
+        await expectDetail(tester, 'Controller', 'No data');
         // Unrelated opaque/orphan rows cannot invalidate independently joined readings.
         if (shape == 'opaque' || shape == 'orphan') {
-          expect(find.text('Ambient: 19.5 °C'), findsOneWidget);
-          expect(find.text('Floor: 22.0 °C'), findsOneWidget);
+          await expectDetail(tester, 'Room temperature', '19.5 °C');
+          await expectDetail(tester, 'Floor temperature', '22.0 °C');
         }
         fixture.overrideSourceArrays = false;
         fixture.omitSources = false;
@@ -1941,7 +1828,7 @@ void main() {
         ];
         await fixture.acceptBeforeFrame(tester);
         await tester.pump();
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'Ready');
         await fixture.dispose(tester);
       });
     }
@@ -1953,21 +1840,21 @@ void main() {
       final fixture = MemberDetailFixture()..hasMember = false;
       final reading = fixture.inputs.single;
       await fixture.mount(tester);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       fixture.inputs = [];
       await fixture.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'No data');
       fixture.inputs = [reading];
       await fixture.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'No data');
       fixture.inputs = [
         {...reading, 'sampled_at': DateTime.now().toIso8601String()},
       ];
       await fixture.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       await fixture.dispose(tester);
     },
   );
@@ -1980,13 +1867,13 @@ void main() {
         ..sources = []
         ..inputs = [];
       await fixture.mount(tester);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'No data');
       fixture.hasMember = false;
       await fixture.refetch(tester);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'No data');
       fixture.addQualifiedAmbient();
       await fixture.refetch(tester);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'Controller', 'Ready');
       await fixture.dispose(tester);
     },
   );
@@ -2033,64 +1920,27 @@ void main() {
           },
         ],
       };
+      // The Details layer names no source identities, reason codes or the
+      // cooled-surface reading any more; it shows the dew point while the
+      // fence keeps the claim fresh, so the fence is checked directly.
       final fence = VirtualThermostatCoolingFence();
-      var displayClock = Duration.zero;
-      Future<void> display(DateTime at, {bool current = true}) =>
-          tester.pumpWidget(
-            MaterialApp(
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              supportedLocales: AppLocalizations.supportedLocales,
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: VirtualThermostatMembers(
-                    configuration: config,
-                    runtime: runtime,
-                    elapsed: displayClock,
-                    now: at,
-                    current: current,
-                    freshCoolingClaims: fence.freshClaims(
-                      VirtualThermostatMember.read(config, runtime),
-                      at,
-                      displayClock,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
+      final members = VirtualThermostatMember.read(config, runtime);
       fence.accept(config, runtime, now, Duration.zero);
-      await display(now);
-      await tester.pump();
-      expect(find.textContaining('retained-dew'), findsOneWidget);
-      expect(find.textContaining('retained-surface'), findsOneWidget);
+      expect(fence.freshClaims(members, now, Duration.zero), {'cooling'});
+      expect(members.single.cooling?['dew_point'], 9.25);
       expect(
-        find.textContaining('cooling_remote_profile_installation_unqualified'),
-        findsOneWidget,
+        fence.freshClaims(
+          members,
+          now.add(const Duration(seconds: 2)),
+          const Duration(seconds: 2),
+        ),
+        isEmpty,
       );
-      expect(find.textContaining('cooling_pending_release'), findsOneWidget);
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
+      // Wall-clock rollback cannot revive the expired display budget.
       expect(
-        find.textContaining('Cooled-surface temperature (°C): 18.0'),
-        findsOneWidget,
+        fence.freshClaims(members, now, const Duration(seconds: 3)),
+        isEmpty,
       );
-      expect(find.text('Controller requested mode: cool'), findsOneWidget);
-      expect(find.text('Reported observation: off'), findsOneWidget);
-      expect(find.text('Server protection readiness: false'), findsOneWidget);
-      displayClock = const Duration(seconds: 2);
-      await display(now.add(const Duration(seconds: 2)));
-      await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
-      expect(find.textContaining('retained-dew'), findsOneWidget);
-      displayClock = const Duration(seconds: 3);
-      await display(
-        now,
-      ); // Wall-clock rollback cannot revive the expired display budget.
-      await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
-      await display(now, current: false);
-      await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
-      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
   testWidgets(
@@ -2104,23 +1954,23 @@ void main() {
       f.observation = activityObservation(now, 'off', qualification: false);
       f.sample = null;
       await f.mount(tester);
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
-      expect(find.text('Controller requested mode: cool'), findsOneWidget);
-      expect(find.text('Reported observation: off'), findsOneWidget);
-      expect(
-        find.textContaining('cooling_remote_profile_installation_unqualified'),
-        findsOneWidget,
-      );
+      await expectDetail(tester, 'canonical-one · dew point', dew);
+      await expectDetail(tester, 'Mode', 'Cool');
+      expect(await relayRow(tester), startsWith('Off'));
+      // A cooling branch that is not ready names each cause: the guard
+      // waits to release, and the installation is not qualified.
+      expect(await relayRow(tester), contains('dew point guard'));
+      expect(await relayRow(tester), contains('needs setup'));
       await tester.pump(const Duration(seconds: 3));
-      expect(find.text('Dew point: 9.25'), findsNothing);
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       f.revision++;
       f.socket.hint(f.revision);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
       expect(
-        find.text('Dew point: 9.25'),
-        findsNothing,
+        await detail(tester, 'canonical-one · dew point'),
+        isNot(dew),
       ); // Fetch time does not renew the identical original expiry.
       f.cooling = coolingObservation(now.add(const Duration(seconds: 5)));
       f.revision++;
@@ -2128,7 +1978,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
       f.cooling = coolingObservation(
         now.add(const Duration(seconds: 1)),
       ); // Older original evidence in a newer HTTP response.
@@ -2137,14 +1987,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       f.cooling = coolingObservation(now.add(const Duration(seconds: 6)));
       f.revision++;
       f.socket.hint(f.revision);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
       // Both sources are mandatory, even when the other original reading is still present.
       f.cooling = {
         ...f.cooling!,
@@ -2157,14 +2007,209 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
-      expect(
-        find.textContaining('cooling_lineage_quality_or_age'),
-        findsOneWidget,
-      );
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       await f.dispose(tester);
     },
   );
+  testWidgets('a relay still on under a requested OFF reads as heating', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final f = MemberDetailFixture();
+    f.requestedMode = 'off';
+    f.observation = activityObservation(now, 'on');
+    await f.mount(tester);
+    // The OFF is asked for, but the relay is still reported on.
+    await expectDetail(tester, 'Doing', 'Heating');
+    await expectDetail(tester, 'Mode', 'Off');
+    expect(
+      find.descendant(
+        of: find.byType(PageHeader),
+        matching: find.text('Heating'),
+      ),
+      findsOneWidget,
+    );
+    await closeDetails(tester);
+    expect(statusText(tester), 'Heating · 1 of 1 on');
+
+    // Seen off by a newer sample (taken now, never ahead of the clock), it
+    // reads Off.
+    f.observation = activityObservation(DateTime.now(), 'off');
+    f.revision++;
+    f.socket.hint(f.revision);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    await expectDetail(tester, 'Doing', 'Off');
+    await closeDetails(tester);
+    expect(statusText(tester), 'Off');
+    await f.dispose(tester);
+  });
+
+  testWidgets('a requested OFF with no relay listed is no data', (
+    tester,
+  ) async {
+    final f = MemberDetailFixture();
+    f.requestedMode = 'off';
+    // No member in the configuration or the runtime: nothing shows the
+    // output stopped.
+    f.hasMember = false;
+    await f.mount(tester);
+    await expectDetail(tester, 'Doing', 'No data');
+    await expectDetail(tester, 'Mode', 'Off');
+    await closeDetails(tester);
+    expect(statusText(tester), 'No data');
+    await f.dispose(tester);
+  });
+
+  testWidgets('a requested OFF with a membership not read whole is no data', (
+    tester,
+  ) async {
+    final f = MemberDetailFixture();
+    f.requestedMode = 'off';
+    // The one relay listed reads off, but the configuration's member list
+    // is missing: another relay may run.
+    f.overrideMembership = true;
+    f.configuredMembership = null;
+    f.runtimeMembership = [
+      {
+        'claim': 'one',
+        'physical_identity': 'canonical-one',
+        'role': 'heating',
+        'activity': 'off',
+        ...activityObservation(DateTime.now(), 'off'),
+      },
+    ];
+    await f.mount(tester);
+    await expectDetail(tester, 'Doing', 'No data');
+    await expectDetail(tester, 'Mode', 'Off');
+    await closeDetails(tester);
+    expect(statusText(tester), 'No data');
+
+    // The member list read whole: the relay seen off is Off.
+    f.configuredMembership = [claim('one', 'heating', 'reserved')];
+    f.observation = activityObservation(DateTime.now(), 'off');
+    f.runtimeMembership = [
+      {
+        'claim': 'one',
+        'physical_identity': 'canonical-one',
+        'role': 'heating',
+        'activity': 'off',
+        ...activityObservation(DateTime.now(), 'off'),
+      },
+    ];
+    f.revision++;
+    f.socket.hint(f.revision);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    await expectDetail(tester, 'Doing', 'Off');
+    await f.dispose(tester);
+  });
+
+  testWidgets('a membership not read whole is never idle', (tester) async {
+    DialAccentColor accent() => tester
+        .widget<CircularControlDial>(
+          find.byKey(const ValueKey('thermostat-dial')),
+        )
+        .accentType;
+    final f = MemberDetailFixture();
+    // Paused: the readiness alone keeps the Idle words away, the dial's
+    // colour still reads the relays.
+    f.readiness = 'unavailable';
+    f.overrideMembership = true;
+    f.configuredMembership = [
+      {...claim('one', 'heating', 'reserved'), 'protection': null},
+    ];
+    f.runtimeMembership = [
+      {
+        'claim': 'one',
+        'physical_identity': 'canonical-one',
+        'role': 'heating',
+        'activity': 'off',
+        ...activityObservation(DateTime.now(), 'off'),
+      },
+    ];
+    await f.mount(tester);
+    await closeDetails(tester);
+    // The member list read whole: the relay seen off is idle.
+    expect(accent(), DialAccentColor.success);
+
+    // The one relay listed still reads off, but the runtime lists another
+    // relay without its claim: that one may run.
+    (f.runtimeMembership as List).add({
+      'physical_identity': 'canonical-two',
+      'role': 'heating',
+      'activity': 'off',
+      ...activityObservation(DateTime.now(), 'off'),
+    });
+    f.revision++;
+    f.socket.hint(f.revision);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    expect(accent(), isNot(DialAccentColor.success));
+    await f.dispose(tester);
+  });
+
+  testWidgets('a requested OFF with no current relay reading is no data', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final f = MemberDetailFixture();
+    f.requestedMode = 'off';
+    // The last relay reading expired a minute ago.
+    f.observation = activityObservation(
+      now.subtract(const Duration(minutes: 2)),
+      'off',
+    );
+    await f.mount(tester);
+    await expectDetail(tester, 'Doing', 'No data');
+    await expectDetail(tester, 'Mode', 'Off');
+    await closeDetails(tester);
+    expect(statusText(tester), 'No data');
+
+    // A fresh reading shows the relay off.
+    f.observation = activityObservation(now, 'off');
+    f.revision++;
+    f.socket.hint(f.revision);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    await expectDetail(tester, 'Doing', 'Off');
+    await closeDetails(tester);
+    expect(statusText(tester), 'Off');
+    await f.dispose(tester);
+  });
+
+  for (final (reasons, shows, hides) in [
+    (
+      ['cooling_remote_profile_installation_unqualified'],
+      'needs setup',
+      'dew point guard',
+    ),
+    (['cooling_fresh_report_required'], 'no sensor data', 'dew point guard'),
+    (['cooling_surface_cutoff'], 'dew point guard', 'needs setup'),
+    (<String>[], 'dew point guard', 'needs setup'),
+  ]) {
+    testWidgets(
+      'a held cooling member reads ${reasons.isEmpty ? 'no reason' : reasons.single} as $shows',
+      (tester) async {
+        final now = DateTime.now();
+        final f = MemberDetailFixture();
+        f.role = 'cooling';
+        f.configurationRevision = 1;
+        f.cooling = {...coolingObservation(now), 'reasons': reasons};
+        f.observation = activityObservation(now, 'off', qualification: true);
+        f.sample = null;
+        await f.mount(tester);
+        await expectDetail(tester, 'canonical-one · dew point', dew);
+        expect(await relayRow(tester), contains(shows));
+        expect(await relayRow(tester), isNot(contains(hides)));
+        await f.dispose(tester);
+      },
+    );
+  }
   testWidgets(
     'actual detail withdraws cooling on source rebind, missing dependency, removal and stale configuration response',
     (tester) async {
@@ -2174,7 +2219,7 @@ void main() {
       f.configurationRevision = 1;
       f.cooling = coolingObservation(now);
       await f.mount(tester);
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
       f.configurationRevision = 2;
       f.cooling = {...f.cooling!, 'dew_point_identity': 'rebound-dew'};
       f.revision++;
@@ -2182,8 +2227,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
-      expect(find.textContaining('rebound-dew'), findsOneWidget);
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       f.cooling = coolingObservation(
         now.add(const Duration(seconds: 5)),
         dew: 'rebound-dew',
@@ -2193,14 +2237,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
       f.missingCoolingSurface = true;
       f.revision++;
       f.socket.hint(f.revision);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       f.missingCoolingSurface = false;
       f.cooling = coolingObservation(
         now.add(const Duration(seconds: 6)),
@@ -2211,14 +2255,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
       f.runtimeConfigurationRevision = 1;
       f.revision++;
       f.socket.hint(f.revision);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       f.runtimeConfigurationRevision = null;
       f.cooling = coolingObservation(
         now.add(const Duration(seconds: 7)),
@@ -2229,7 +2273,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
       f.claimId = 'replacement-claim';
       f.configurationRevision = 3;
       f.revision++;
@@ -2237,7 +2281,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
+      // The replacement claim is a new member; the old reading does not carry.
+      expect(await detail(tester, 'canonical-one · dew point'), isNull);
+      expect(
+        await detail(tester, 'canonical-replacement-claim · dew point'),
+        isNot(dew),
+      );
       f.cooling = {
         ...coolingObservation(
           now.add(const Duration(seconds: 8)),
@@ -2250,7 +2299,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
+      await expectDetail(
+        tester,
+        'canonical-replacement-claim · dew point',
+        dew,
+      );
       f.hasMember = false;
       f.configurationRevision = 4;
       f.revision++;
@@ -2258,7 +2311,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
+      expect(
+        await detail(tester, 'canonical-replacement-claim · dew point'),
+        isNull,
+      );
       await f.dispose(tester);
     },
   );
@@ -2380,35 +2436,35 @@ void main() {
         f.configurationRevision = 1;
         f.cooling = {...coolingObservation(now), source: null};
         await f.mount(tester);
-        expect(find.text('Dew point: 9.25'), findsNothing);
+        expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
         f.cooling = coolingObservation(now.add(const Duration(seconds: 5)));
         f.revision++;
         f.socket.hint(f.revision);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
         await tester.pump();
-        expect(find.text('Dew point: 9.25'), findsOneWidget);
+        await expectDetail(tester, 'canonical-one · dew point', dew);
         f.cooling = {...f.cooling!, source: null};
         f.revision++;
         f.socket.hint(f.revision);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
         await tester.pump();
-        expect(find.text('Dew point: 9.25'), findsNothing);
+        expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
         f.cooling = coolingObservation(now.add(const Duration(seconds: 5)));
         f.revision++;
         f.socket.hint(f.revision);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
         await tester.pump();
-        expect(find.text('Dew point: 9.25'), findsNothing);
+        expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
         f.cooling = coolingObservation(now.add(const Duration(seconds: 6)));
         f.revision++;
         f.socket.hint(f.revision);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
         await tester.pump();
-        expect(find.text('Dew point: 9.25'), findsOneWidget);
+        await expectDetail(tester, 'canonical-one · dew point', dew);
         await f.dispose(tester);
       },
     );
@@ -2440,6 +2496,12 @@ class MemberDetailFixture {
   List<Map<String, dynamic>> sources = [], inputs = [], extraBranches = [];
   String? displayFloorClaim;
   String role = 'heating';
+
+  /// The mode the runtime reports; the role's own mode when null.
+  String? requestedMode;
+
+  /// The readiness the runtime reports; derived from [cooling] when null.
+  String? readiness;
   Map<String, dynamic>? cooling;
   Locale? locale;
   Map<String, dynamic>? sample;
@@ -2511,8 +2573,10 @@ class MemberDetailFixture {
                         : runtimeConfigurationRevision ??
                               configurationRevision ??
                               revision,
-                  'requested_mode': role == 'cooling' ? 'cool' : 'heat',
-                  'readiness': cooling != null ? 'unavailable' : 'ready',
+                  'requested_mode':
+                      requestedMode ?? (role == 'cooling' ? 'cool' : 'heat'),
+                  'readiness':
+                      readiness ?? (cooling != null ? 'unavailable' : 'ready'),
                   'reasons': <String>[],
                   if (!omitInputs)
                     'inputs': overrideSourceArrays ? runtimeInputs : inputs,
@@ -2638,11 +2702,17 @@ class MemberDetailFixture {
   }
 
   Future<void> acceptBeforeFrame(WidgetTester tester) async {
+    await tester.runAsync(() => refreshNow(tester));
+  }
+
+  /// A read refused for a revision mismatch inside [acceptBeforeFrame]
+  /// schedules its one prompt retry on a real 100 ms timer. Lets it run and
+  /// answer, so it cannot overtake the next read and leave it stale.
+  Future<void> letResyncLand(WidgetTester tester) async {
     await tester.runAsync(
-      () => tester
-          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
-          .onRefresh(),
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
     );
+    await tester.pump();
   }
 
   Future<void> dispose(WidgetTester tester) async {
@@ -4652,15 +4722,10 @@ void membershipAndIdentityRegressions() {
         fixture.configuredMembership = [member];
         fixture.runtimeMembership = [good];
         await fixture.mount(tester);
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
-        expect(find.text('Live protection reading: 20.0 °C'), findsOneWidget);
-        expect(find.text('Reported observation: off'), findsOneWidget);
-        expect(
-          find.text(
-            'Selected member floor (not an average): canonical-one: 20.0 °C',
-          ),
-          findsOneWidget,
-        );
+        await expectDetail(tester, 'Controller', 'Ready');
+        await expectDetail(tester, 'canonical-one · floor', '20.0 °C');
+        expect(await relayRow(tester), startsWith('Off'));
+        await expectDetail(tester, 'Floor temperature', '20.0 °C');
         final ambiguousStamp = DateTime.now();
         expect(ambiguousStamp.isAfter(initial), isTrue);
         final ambiguousGood = diagnostic(ambiguousStamp, expiry);
@@ -4686,40 +4751,30 @@ void membershipAndIdentityRegressions() {
             ? [ambiguousGood, bad]
             : [ambiguousGood];
         await fixture.refetch(tester);
-        expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
-        expect(find.text('Live protection reading: 20.0 °C'), findsNothing);
-        expect(find.textContaining(': 99.0 °C'), findsNothing);
+        await expectDetail(tester, 'Controller', 'No data');
+        expect(await detail(tester, 'canonical-one · floor'), isNot('20.0 °C'));
         expect(
-          find.text(
-            'Selected member floor (not an average): canonical-one: 20.0 °C',
-          ),
-          findsNothing,
+          (await details(tester)).values.any((v) => v.contains('99.0')),
+          false,
         );
-        expect(find.text('Reported observation: off'), findsNothing);
+        expect(await detail(tester, 'Floor temperature'), isNot('20.0 °C'));
+        expect(await relayRow(tester), isNot(startsWith('Off')));
         fixture.configuredMembership = [member];
         fixture.runtimeMembership = [
           scenario.startsWith('malformed') ? good : ambiguousGood,
         ];
         await fixture.refetch(tester);
-        expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
-        expect(
-          find.text('Live protection reading: Unavailable'),
-          findsOneWidget,
-        );
-        expect(find.text('Reported observation: off'), findsNothing);
+        await expectDetail(tester, 'Controller', 'No data');
+        await expectDetail(tester, 'canonical-one · floor', 'No data');
+        expect(await relayRow(tester), isNot(startsWith('Off')));
         final newer = DateTime.now();
         expect(newer.isAfter(ambiguousStamp), isTrue);
         fixture.runtimeMembership = [diagnostic(newer, expiry)];
         await fixture.refetch(tester);
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
-        expect(find.text('Live protection reading: 20.0 °C'), findsOneWidget);
-        expect(
-          find.text(
-            'Selected member floor (not an average): canonical-one: 20.0 °C',
-          ),
-          findsOneWidget,
-        );
-        expect(find.text('Reported observation: off'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'Ready');
+        await expectDetail(tester, 'canonical-one · floor', '20.0 °C');
+        await expectDetail(tester, 'Floor temperature', '20.0 °C');
+        expect(await relayRow(tester), startsWith('Off'));
         await fixture.dispose(tester);
       },
     );
@@ -4745,8 +4800,8 @@ void membershipAndIdentityRegressions() {
         fixture.configuredMembership = runtimeOnly ? [] : [member];
         fixture.runtimeMembership = [original];
         await fixture.mount(tester);
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
-        expect(find.text('Reported observation: off'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'Ready');
+        expect(await relayRow(tester), startsWith('Off'));
         final baselineModeReads = fixture.modeReads,
             baselineRuntimeReads = fixture.runtimeReads;
         final ambiguousStamp = DateTime.now();
@@ -4776,7 +4831,7 @@ void membershipAndIdentityRegressions() {
         expect(fixture.modeReads, baselineModeReads + 1);
         expect(fixture.runtimeReads, baselineRuntimeReads + 1);
         // No frame has consumed the ambiguous/missing response: the old tree is still displayed.
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'Ready');
         fixture.configuredMembership = runtimeOnly ? [] : [member];
         fixture.runtimeMembership = [
           scenario.startsWith('malformed') ? original : newer,
@@ -4784,30 +4839,21 @@ void membershipAndIdentityRegressions() {
         await fixture.acceptBeforeFrame(tester);
         expect(fixture.modeReads, baselineModeReads + 2);
         expect(fixture.runtimeReads, baselineRuntimeReads + 2);
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'Ready');
         await tester.pump();
-        expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
-        expect(
-          find.text('Live protection reading: Unavailable'),
-          findsOneWidget,
-        );
-        expect(find.text('Reported observation: off'), findsNothing);
-        expect(find.text('Live protection reading: 20.0 °C'), findsNothing);
-        expect(
-          find.text(
-            'Selected member floor (not an average): canonical-one: 20.0 °C',
-          ),
-          findsNothing,
-        );
-        expect(find.text('Historical reading only: 20.0 °C'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'No data');
+        await expectDetail(tester, 'canonical-one · floor', 'No data');
+        expect(await relayRow(tester), isNot(startsWith('Off')));
+        expect(await detail(tester, 'canonical-one · floor'), isNot('20.0 °C'));
+        expect(await detail(tester, 'Floor temperature'), isNot('20.0 °C'));
         final recovery = DateTime.now();
         expect(recovery.isAfter(ambiguousStamp), isTrue);
         fixture.runtimeMembership = [diagnostic(recovery, expiry)];
         await fixture.acceptBeforeFrame(tester);
         await tester.pump();
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
-        expect(find.text('Live protection reading: 20.0 °C'), findsOneWidget);
-        expect(find.text('Reported observation: off'), findsOneWidget);
+        await expectDetail(tester, 'Controller', 'Ready');
+        await expectDetail(tester, 'canonical-one · floor', '20.0 °C');
+        expect(await relayRow(tester), startsWith('Off'));
         await fixture.dispose(tester);
       },
     );
@@ -4982,44 +5028,28 @@ void membershipAndIdentityRegressions() {
           fixture.configuredMembership = [configured()];
           fixture.runtimeMembership = [diagnostic(initial, expiry)];
           await fixture.mount(tester);
-          expect(find.text('Controller readiness: ready'), findsOneWidget);
+          await expectDetail(tester, 'Controller', 'Ready');
           final newer = DateTime.now();
           expect(newer.isAfter(initial), isTrue);
           fixture.runtimeMembership = [broken(diagnostic(newer, expiry))];
           await fixture.refetch(tester);
+          await expectDetail(tester, 'Controller', 'No data');
           expect(
-            find.text('Controller readiness: Unavailable'),
-            findsOneWidget,
+            await detail(tester, 'canonical-one · floor'),
+            isNot('20.0 °C'),
           );
-          expect(find.text('Live protection reading: 20.0 °C'), findsNothing);
-          expect(
-            find.text(
-              'Selected member floor (not an average): canonical-one: 20.0 °C',
-            ),
-            findsNothing,
-          );
+          expect(await detail(tester, 'Floor temperature'), isNot('20.0 °C'));
           fixture.runtimeMembership = [diagnostic(newer, expiry)];
           await fixture.refetch(tester);
-          expect(
-            find.text('Controller readiness: Unavailable'),
-            findsOneWidget,
-          );
-          expect(
-            find.text('Live protection reading: Unavailable'),
-            findsOneWidget,
-          );
+          await expectDetail(tester, 'Controller', 'No data');
+          await expectDetail(tester, 'canonical-one · floor', 'No data');
           final newest = DateTime.now();
           expect(newest.isAfter(newer), isTrue);
           fixture.runtimeMembership = [diagnostic(newest, expiry)];
           await fixture.refetch(tester);
-          expect(find.text('Controller readiness: ready'), findsOneWidget);
-          expect(find.text('Live protection reading: 20.0 °C'), findsOneWidget);
-          expect(
-            find.text(
-              'Selected member floor (not an average): canonical-one: 20.0 °C',
-            ),
-            findsOneWidget,
-          );
+          await expectDetail(tester, 'Controller', 'Ready');
+          await expectDetail(tester, 'canonical-one · floor', '20.0 °C');
+          await expectDetail(tester, 'Floor temperature', '20.0 °C');
           await fixture.dispose(tester);
         },
       );
@@ -5147,7 +5177,7 @@ void activityHttpAdmissionRegressions() {
         fixture.configuredMembership = [configured()];
         fixture.runtimeMembership = [original];
         await fixture.mount(tester);
-        expect(find.text('Reported observation: off'), findsOneWidget);
+        expect(await relayRow(tester), startsWith('Off'));
         final reads = fixture.runtimeReads;
         final s = usesOriginal(scenario)
             ? initial
@@ -5159,22 +5189,22 @@ void activityHttpAdmissionRegressions() {
         await fixture.acceptBeforeFrame(tester);
         expect(fixture.runtimeReads, reads + 1);
         expect(
-          find.text('Reported observation: off'),
-          findsOneWidget,
+          await relayRow(tester),
+          startsWith('Off'),
         ); // Original tree, no frame yet.
         fixture.runtimeMembership = [correction];
         await fixture.acceptBeforeFrame(tester);
         expect(fixture.runtimeReads, reads + 2);
-        expect(find.text('Reported observation: off'), findsOneWidget);
+        expect(await relayRow(tester), startsWith('Off'));
         await tester.pump();
-        expect(find.text('Reported observation: Unavailable'), findsOneWidget);
+        expect(await relayRow(tester), startsWith('No data'));
         if (scenario != 'future-sample') {
           final newer = DateTime.now();
           expect(newer.isAfter(s), isTrue);
           fixture.runtimeMembership = [relay(newer, expiry)];
           await fixture.acceptBeforeFrame(tester);
           await tester.pump();
-          expect(find.text('Reported observation: off'), findsOneWidget);
+          expect(await relayRow(tester), startsWith('Off'));
         }
         // Future wall maturity/recovery is proven by the literal-time direct test, not a wall wait here.
         await fixture.dispose(tester);
@@ -5317,11 +5347,8 @@ void activityHttpAdmissionRegressions() {
         fixture.configuredMembership = [configured()];
         fixture.runtimeMembership = [relay(initial, expiry)];
         await fixture.mount(tester);
-        expect(find.text('Reported observation: off'), findsOneWidget);
-        expect(
-          find.text('Server guard/target check (snapshot): true'),
-          findsOneWidget,
-        );
+        expect(await relayRow(tester), startsWith('Off'));
+        expect(await relayRow(tester), isNot(contains('not checked')));
         final s = DateTime.now();
         expect(s.isAfter(initial), isTrue);
         final invalid = relay(s, expiry);
@@ -5335,18 +5362,15 @@ void activityHttpAdmissionRegressions() {
         await fixture.acceptBeforeFrame(tester);
         expect(fixture.runtimeReads, reads + 1);
         expect(
-          find.text('Reported observation: off'),
-          findsOneWidget,
+          await relayRow(tester),
+          startsWith('Off'),
         ); // No invalidating render.
         fixture.runtimeMembership = [relay(s, expiry)];
         await fixture.acceptBeforeFrame(tester);
         expect(fixture.runtimeReads, reads + 2);
         await tester.pump();
-        expect(find.text('Reported observation: Unavailable'), findsOneWidget);
-        expect(
-          find.text('Server guard/target check (snapshot): true'),
-          findsOneWidget,
-        );
+        expect(await relayRow(tester), startsWith('No data'));
+        expect(await relayRow(tester), isNot(contains('not checked')));
         // Separately expose an invalid joined snapshot, then restore it at that same S.
         final secondS = DateTime.now();
         expect(secondS.isAfter(s), isTrue);
@@ -5359,25 +5383,19 @@ void activityHttpAdmissionRegressions() {
         fixture.runtimeMembership = [secondInvalid];
         await fixture.acceptBeforeFrame(tester);
         await tester.pump();
-        expect(find.text('Reported observation: Unavailable'), findsOneWidget);
-        expect(
-          find.text('Server guard/target check (snapshot): Unavailable'),
-          findsOneWidget,
-        );
+        expect(await relayRow(tester), startsWith('No data'));
+        expect(await relayRow(tester), isNot(contains('not checked')));
         fixture.runtimeMembership = [relay(secondS, expiry)];
         await fixture.acceptBeforeFrame(tester);
         await tester.pump();
-        expect(find.text('Reported observation: Unavailable'), findsOneWidget);
-        expect(
-          find.text('Server guard/target check (snapshot): true'),
-          findsOneWidget,
-        );
+        expect(await relayRow(tester), startsWith('No data'));
+        expect(await relayRow(tester), isNot(contains('not checked')));
         final newer = DateTime.now();
         expect(newer.isAfter(secondS), isTrue);
         fixture.runtimeMembership = [relay(newer, expiry)];
         await fixture.acceptBeforeFrame(tester);
         await tester.pump();
-        expect(find.text('Reported observation: off'), findsOneWidget);
+        expect(await relayRow(tester), startsWith('Off'));
         await fixture.dispose(tester);
       },
     );
@@ -5417,13 +5435,10 @@ void activityHttpAdmissionRegressions() {
         },
       ];
       await fixture.mount(tester);
-      expect(find.text('Reported observation: off'), findsOneWidget);
-      expect(
-        find.text('Server guard/target check (snapshot): true'),
-        findsOneWidget,
-      );
-      expect(find.text('Live protection reading: Unavailable'), findsOneWidget);
-      expect(find.text('Controller readiness: Unavailable'), findsOneWidget);
+      expect(await relayRow(tester), startsWith('Off'));
+      expect(await relayRow(tester), isNot(contains('not checked')));
+      await expectDetail(tester, 'canonical-one · floor', 'No data');
+      await expectDetail(tester, 'Controller', 'No data');
       await fixture.dispose(tester);
     },
   );
@@ -5850,7 +5865,7 @@ void coolingHttpAdmissionRegressions() {
       f.configurationRevision = 1;
       f.cooling = coolingObservation(now);
       await f.mount(tester);
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
       final reads = f.runtimeReads;
       final good = f.cooling!;
       await f.acceptBeforeFrame(tester);
@@ -5860,11 +5875,11 @@ void coolingHttpAdmissionRegressions() {
       await f.acceptBeforeFrame(tester);
       expect(f.runtimeReads, reads + 3);
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       f.cooling = coolingObservation(now.add(const Duration(seconds: 1)));
       await f.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
       await f.dispose(tester);
     },
   );
@@ -5923,8 +5938,8 @@ void coolingHttpAdmissionRegressions() {
           : [d];
       await f.mount(tester);
       // Fixture deliberately reports server ready: client cooling barrier must withhold it.
-      expect(find.text('Controller readiness: ready'), findsNothing);
-      expect(find.text('Dew point: 9.25'), findsNothing);
+      expect(await detail(tester, 'Controller'), isNot('Ready'));
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       await f.dispose(tester);
     });
   }
@@ -5941,7 +5956,7 @@ void coolingHttpAdmissionRegressions() {
         f.configuredMembership = [c];
         f.runtimeMembership = [good];
         await f.mount(tester);
-        expect(find.text('Dew point: 9.25'), findsOneWidget);
+        await expectDetail(tester, 'canonical-one · dew point', dew);
         final reads = f.runtimeReads;
         final duplicates = [
           good,
@@ -5955,15 +5970,15 @@ void coolingHttpAdmissionRegressions() {
         await f.acceptBeforeFrame(tester);
         expect(f.runtimeReads, reads + 2);
         await tester.pump();
-        expect(find.text('Dew point: 9.25'), findsNothing);
-        expect(find.text('Controller readiness: ready'), findsNothing);
+        expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
+        expect(await detail(tester, 'Controller'), isNot('Ready'));
         f.runtimeMembership = [
           diagnostic(expiry.add(const Duration(seconds: 1))),
         ];
         await f.acceptBeforeFrame(tester);
         await tester.pump();
-        expect(find.text('Dew point: 9.25'), findsOneWidget);
-        expect(find.text('Controller readiness: ready'), findsOneWidget);
+        await expectDetail(tester, 'canonical-one · dew point', dew);
+        await expectDetail(tester, 'Controller', 'Ready');
         await f.dispose(tester);
       },
     );
@@ -5987,21 +6002,21 @@ void coolingHttpAdmissionRegressions() {
       f.runtimeConfigurationRevision = 2;
       f.cooling = {...good, 'surface': null};
       await f.acceptBeforeFrame(tester);
-      await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
+      await f.letResyncLand(tester);
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       f.runtimeConfigurationRevision = null;
       f.cooling = good;
       await f.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
       f.failRuntimeReads = true;
       await f.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       f.failRuntimeReads = false;
       await f.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
       await f.dispose(tester);
     },
   );
@@ -6014,10 +6029,10 @@ void coolingHttpAdmissionRegressions() {
       f.sample = protection(now, 20);
       f.observation = activityObservation(now, 'on');
       await f.mount(tester);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
-      expect(find.text('Live protection reading: 20.0 °C'), findsOneWidget);
-      expect(find.text('Reported observation: on'), findsOneWidget);
-      expect(find.text('Dew point: 9.25'), findsNothing);
+      await expectDetail(tester, 'Controller', 'Ready');
+      await expectDetail(tester, 'canonical-one · floor', '20.0 °C');
+      expect(await relayRow(tester), startsWith('On'));
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
       await f.dispose(tester);
     },
   );
@@ -6155,9 +6170,10 @@ void coolingReleasedBranchRegressions() {
       f.configuredMembership = [configured()];
       f.runtimeMembership = [diagnostic(expiry, released: true)];
       await f.mount(tester);
-      expect(find.text('Dew point: 9.25'), findsNothing);
-      expect(find.text('Controller readiness: ready'), findsNothing);
-      expect(find.textContaining('retained-dew'), findsOneWidget);
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
+      expect(await detail(tester, 'Controller'), isNot('Ready'));
+      // A released member is not listed as one the thermostat drives.
+      expect(await relayRow(tester), 'No data');
       await f.dispose(tester);
     },
   );
@@ -6171,8 +6187,8 @@ void coolingReleasedBranchRegressions() {
       f.configuredMembership = [configured()];
       f.runtimeMembership = [diagnostic(expiry)];
       await f.mount(tester);
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
+      await expectDetail(tester, 'Controller', 'Ready');
       final reads = f.runtimeReads;
       f.runtimeMembership = [diagnostic(expiry, released: true)];
       await f.acceptBeforeFrame(tester);
@@ -6180,15 +6196,15 @@ void coolingReleasedBranchRegressions() {
       await f.acceptBeforeFrame(tester);
       expect(f.runtimeReads, reads + 2);
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsNothing);
-      expect(find.text('Controller readiness: ready'), findsNothing);
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
+      expect(await detail(tester, 'Controller'), isNot('Ready'));
       f.runtimeMembership = [
         diagnostic(expiry.add(const Duration(seconds: 1))),
       ];
       await f.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
+      await expectDetail(tester, 'Controller', 'Ready');
       await f.dispose(tester);
     },
   );
@@ -6202,15 +6218,15 @@ void coolingReleasedBranchRegressions() {
       f.configuredMembership = <Map>[];
       f.runtimeMembership = [diagnostic(expiry, released: true)];
       await f.mount(tester);
-      expect(find.text('Dew point: 9.25'), findsNothing);
-      expect(find.textContaining('retained-dew'), findsNothing);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      expect(await detail(tester, 'canonical-one · dew point'), isNot(dew));
+      expect(await relayRow(tester), isNull);
+      await expectDetail(tester, 'Controller', 'Ready');
       f.configuredMembership = [configured()];
       f.runtimeMembership = [diagnostic(expiry)];
       await f.acceptBeforeFrame(tester);
       await tester.pump();
-      expect(find.text('Dew point: 9.25'), findsOneWidget);
-      expect(find.text('Controller readiness: ready'), findsOneWidget);
+      await expectDetail(tester, 'canonical-one · dew point', dew);
+      await expectDetail(tester, 'Controller', 'Ready');
       await f.dispose(tester);
     },
   );

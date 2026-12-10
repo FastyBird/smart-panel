@@ -3,9 +3,9 @@
 		<app-breadcrumbs :items="breadcrumbs" />
 
 		<view-header
-			:title="t('systemModule.headings.systemLogs.list')"
+			:title="t('systemModule.headings.system.system')"
 			:subtitle="t('systemModule.subHeadings.systemLogs.list')"
-			icon="mdi:console"
+			icon="mdi:wrench-outline"
 			:actions="[
 				{
 					icon: live ? 'mdi:pause' : 'mdi:play',
@@ -36,6 +36,8 @@
 				</el-button>
 			</template>
 		</view-header>
+
+		<system-tabs active="logs" />
 	</template>
 
 	<!-- Template 7 from tablet landscape: the entries in a 320 px pane and the open one beside it, each scrolling on its
@@ -149,7 +151,7 @@ import { ElButton, ElSwitch } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { AppBreadcrumbs, ListFilterBar, StateView, ViewHeader, useFlashMessage, useSizeClass } from '../../../common';
-import { SystemLogsFilters, SystemLogsList } from '../components/components';
+import { SystemLogsFilters, SystemLogsList, SystemTabs } from '../components/components';
 import { useSystemLogsDataSource } from '../composables/useSystemLogsDataSource';
 import type { ILogEntry } from '../store/logs-entries.store.types';
 import { RouteNames } from '../system.constants';

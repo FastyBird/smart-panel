@@ -31,7 +31,13 @@
 		"unavailable": "Captura no disponible",
 		"failed": "No se pudo cargar la captura"
 	},
+	"snapshotInterval": {
+		"label": "Intervalo de actualización de capturas",
+		"seconds": "Capturas cada {seconds} s",
+		"minute": "Capturas cada minuto"
+	},
 	"buttons": {
+		"addCamera": "Añadir cámara",
 		"retry": "Reintentar",
 		"openSettings": "Abrir ajustes de cámaras",
 		"snapshot": "Captura",

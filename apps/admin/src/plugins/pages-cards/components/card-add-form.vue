@@ -61,6 +61,7 @@
 						name="rows"
 					/>
 					<el-button
+						:aria-label="t('application.aria.clear', { name: t('pagesCardsPlugin.fields.cards.rows.title') })"
 						plain
 						class="ml-2 px-3!"
 						@click="model.rows = null"
@@ -83,6 +84,7 @@
 						name="cols"
 					/>
 					<el-button
+						:aria-label="t('application.aria.clear', { name: t('pagesCardsPlugin.fields.cards.cols.title') })"
 						plain
 						class="ml-2 px-3!"
 						@click="model.cols = null"

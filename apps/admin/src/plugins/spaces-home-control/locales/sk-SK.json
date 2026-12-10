@@ -450,7 +450,11 @@
 		"invalid": "Pred uložením skontrolujte nastavenia.",
 		"readOnly": "Nemáte oprávnenie upravovať režimy aktivít.",
 		"refresh": "Obnoviť",
-		"previewDescription": "Overí uložené nastavenia bez ich zmeny alebo ovládania zariadení.",
+		"editTitle": "Upraviť režimy",
+		"previewTitle": "Náhľad uložených nastavení",
+		"close": "Zavrieť",
+		"switchTitle": "Neuložené zmeny",
+		"switchConfirm": "Otvorením iného režimu zahodíte neuložené zmeny tohto režimu.",
 		"missing": "Nie je k dispozícii",
 		"modes": {
 			"work": "Práca",
@@ -508,6 +512,9 @@
 		"clockPolicy": "Časy preskočené pri zmene času sa nevykonajú; pri opakovaní hodiny sa použije len prvý výskyt. Ručná voľba platí do ďalšieho spustenia. Zmeškané zmeny sa po reštarte neopakujú.",
 		"weeklyView": "Týždenný plán aktivít",
 		"entryDisabled": "Vypnuté",
+		"entryActive": "Zapnuté",
+		"state": "Stav",
+		"overlap": "Prekrývajúci sa čas",
 		"empty": "Zatiaľ nie sú naplánované žiadne zmeny. Pridajte prvý termín.",
 		"add": "Pridať naplánovanú zmenu",
 		"save": "Uložiť plán",
@@ -564,6 +571,13 @@
 		"restore": "Obnoviť predchádzajúci režim",
 		"noChange": "Ponechať aktuálny režim",
 		"missingSensor": "Chýbajúci snímač",
+		"noSensors": "V tomto priestore nie sú k dispozícii žiadne snímače pohybu ani prítomnosti.",
+		"select": "Vybrať",
+		"sensor": "Snímač",
+		"missing": "Chýba",
+		"selected": "Vybrané",
+		"notSelected": "Nevybrané",
+		"state": "Stav",
 		"invalid": "Vyberte snímač a nastavte platnosť merania dlhšiu než oneskorenie uvoľnenia.",
 		"refresh": "Obnoviť",
 		"save": "Uložiť obsadenosť",
@@ -698,6 +712,8 @@
 		"configure": "Nastaviť",
 		"scheduleDescription": "Zvoľte, kedy sa majú režimy priestoru automaticky meniť.",
 		"presenceTitle": "Podľa prítomnosti",
-		"presenceDescription": "Zvoľte, ako má priestor reagovať na príchod a odchod."
+		"presenceDescription": "Zvoľte, ako má priestor reagovať na príchod a odchod.",
+		"loading": "Načítava sa",
+		"unavailable": "Nedostupné"
 	}
 }

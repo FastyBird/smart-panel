@@ -950,5 +950,34 @@
 			"title": "El sensor de la habitación informa demasiado poco para detectar ventanas",
 			"message": "Informa aproximadamente cada {typical}, y la detección necesita una lectura al menos cada {required}. Los sensores que informan al cambiar aceleran mientras la temperatura baja, pero rara vez tanto. Sin lecturas suficientes la detección nunca pausa el termostato; solo pasa por alto ventanas abiertas. Para una detección fiable, añade un contacto de ventana."
 		}
+	},
+	"thermostatRemoval": {
+		"title": "Eliminar {device}",
+		"confirm": "¿Eliminar el termostato {device}? Esta acción no se puede deshacer.",
+		"explain": "Este termostato aún reserva sus salidas de calefacción o refrigeración ({count}). Antes de eliminarlo, el panel las apaga, espera a que no quede ninguna orden de ENCENDIDO pendiente y confirma que cada salida indica APAGADO. El termostato se elimina en cuanto se demuestra.",
+		"releasing": "Liberando las salidas. Esperando a que cada salida indique APAGADO; el termostato se elimina en cuanto se demuestra la liberación.",
+		"deleting": "Eliminando el termostato…",
+		"actuators": "Salidas reservadas",
+		"roles": {
+			"heating": "Calefacción",
+			"cooling": "Refrigeración"
+		},
+		"states": {
+			"reserved": "Reservada",
+			"releasing": "Apagando",
+			"suspended": "Suspendida",
+			"missing": "Falta el punto final",
+			"released": "Liberada"
+		},
+		"missing": "El dispositivo de una salida ya no es conocido, por lo que no puede confirmar APAGADO. Restaure primero el mismo interruptor en la página de detalle del termostato; hasta entonces el termostato no se puede eliminar.",
+		"reservedAgain": "El termostato volvió a reservar sus salidas antes de terminar la liberación, por ejemplo porque se guardó su configuración. Libérelas de nuevo para eliminarlo.",
+		"slow": "Aún esperando. Cada salida debe estar en línea e indicar APAGADO. Compruebe que los interruptores estén conectados.",
+		"failed": "La solicitud ha fallado. Inténtelo de nuevo.",
+		"delete": "Eliminar termostato",
+		"releaseAndDelete": "Liberar y eliminar",
+		"retry": "Reintentar",
+		"close": "Cerrar",
+		"removed": "Se eliminó el termostato {device}.",
+		"continues": "Las salidas de {device} se siguen liberando en segundo plano. Elimine el termostato de nuevo cuando estén liberadas."
 	}
 }

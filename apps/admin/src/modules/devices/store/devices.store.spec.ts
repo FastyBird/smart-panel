@@ -771,4 +771,95 @@ describe('Devices Store', () => {
 			expect(store.findAll()).toHaveLength(2);
 		});
 	});
+
+	// A refused or failed delete must not leave the device forgotten: the next `remove` would then answer
+	// success without sending another DELETE, and a caller would announce a removal that never happened.
+	describe('remove', () => {
+		const seedOne = (): IDeviceRes => {
+			const device = deviceFixture('kept-on-failure');
+
+			store.onEvent({ id: device.id, type: device.type, data: device });
+
+			return device;
+		};
+
+		it('restores the device and retries the DELETE after the request rejects', async () => {
+			const device = seedOne();
+
+			mockBackendClient.DELETE.mockRejectedValueOnce(new Error('network down'));
+
+			await expect(store.remove({ id: device.id })).rejects.toThrow('network down');
+
+			expect(store.findById(device.id)?.name).toBe('kept-on-failure');
+
+			mockBackendClient.DELETE.mockResolvedValueOnce({ error: undefined, response: { status: 204 } });
+
+			await expect(store.remove({ id: device.id })).resolves.toBe(true);
+
+			expect(mockBackendClient.DELETE).toHaveBeenCalledTimes(2);
+			expect(store.findById(device.id)).toBeNull();
+		});
+
+		it('restores the device when the backend refuses and the refresh fails too', async () => {
+			const device = seedOne();
+
+			mockBackendClient.DELETE.mockResolvedValueOnce({ error: { detail: 'reserved' }, response: { status: 422 } });
+			mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, error: { detail: 'offline' }, response: { status: 500 } });
+
+			await expect(store.remove({ id: device.id })).rejects.toMatchObject({ code: 422 });
+
+			expect(store.findById(device.id)?.name).toBe('kept-on-failure');
+		});
+
+		it('does not restore a device the refresh reports gone', async () => {
+			const device = seedOne();
+
+			mockBackendClient.DELETE.mockResolvedValueOnce({ error: { detail: 'reserved' }, response: { status: 422 } });
+			mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, error: { detail: 'gone' }, response: { status: 404 } });
+
+			await expect(store.remove({ id: device.id })).rejects.toMatchObject({ code: 422 });
+
+			expect(store.findById(device.id)).toBeNull();
+		});
+
+		// A collection refresh that lands while the DELETE is pending is newer than the forgotten row. It
+		// does not stamp rows, so the restore has to notice it separately or it would undo what it decided.
+		const failDeleteAround = async (deviceId: string, during: () => Promise<unknown>): Promise<void> => {
+			let rejectDelete!: (reason: unknown) => void;
+
+			mockBackendClient.DELETE.mockReturnValueOnce(
+				new Promise((_resolve, reject) => {
+					rejectDelete = reject;
+				})
+			);
+
+			const removal = store.remove({ id: deviceId });
+
+			await during();
+
+			rejectDelete(new Error('network down'));
+
+			await expect(removal).rejects.toThrow('network down');
+		};
+
+		it('does not resurrect a device a refresh omitted while the DELETE was pending', async () => {
+			const device = seedOne();
+
+			(mockBackendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [] } });
+
+			await failDeleteAround(device.id, () => store.fetch({ hidden: DevicesModuleDevicesHiddenFilter.all }));
+
+			expect(store.findById(device.id)).toBeNull();
+		});
+
+		it('keeps the refreshed row rather than the forgotten one after a failed DELETE', async () => {
+			const device = seedOne();
+
+			(mockBackendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [{ ...device, name: 'renamed-meanwhile' }] } });
+
+			await failDeleteAround(device.id, () => store.fetch({ hidden: DevicesModuleDevicesHiddenFilter.all }));
+
+			expect(store.findById(device.id)?.name).toBe('renamed-meanwhile');
+		});
+	});
 });

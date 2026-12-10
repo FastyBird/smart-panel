@@ -568,7 +568,17 @@ const openCreateDialog = (): void => {
 	showCreateDialog.value = true;
 };
 
-defineExpose({ openCreateDialog, openUploadPicker });
+// The System tabs count the backups; null while a read is in flight and whenever the last read failed, since the list
+// kept from before may no longer match what is on the server (a create, upload or delete re-reads it)
+const backupsCount = computed<number | null>((): number | null => {
+	if (failed.value || loading.value) {
+		return null;
+	}
+
+	return backups.value.length;
+});
+
+defineExpose({ openCreateDialog, openUploadPicker, backupsCount });
 
 onMounted(async () => {
 	await fetchBackups();

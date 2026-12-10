@@ -43,6 +43,7 @@
 				<el-pagination
 					v-model:current-page="paginatePage"
 					v-model:page-size="paginateSize"
+					v-pagination-sizes-label="t('application.pagination.pageSize')"
 					:layout="isMDDevice ? 'total, sizes, prev, pager, next, jumper' : 'total, sizes, prev, pager, next'"
 					:total="props.allItems.length"
 					@size-change="onPaginatePageSize"
@@ -55,12 +56,13 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import { ElCard, ElPagination } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { useBreakpoints } from '../../../../common';
+import { useBreakpoints, vPaginationSizesLabel } from '../../../../common';
 import type { IChannelsPropertiesFilter } from '../../composables/types';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 
@@ -86,6 +88,8 @@ const emit = defineEmits<{
 	(e: 'update:sort-by', dir: 'name' | 'category' | undefined): void;
 	(e: 'update:sort-dir', dir: 'asc' | 'desc' | null): void;
 }>();
+
+const { t } = useI18n();
 
 const { isMDDevice } = useBreakpoints();
 

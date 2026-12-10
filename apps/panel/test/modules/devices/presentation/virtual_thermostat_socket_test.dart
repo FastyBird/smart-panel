@@ -6,7 +6,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.d
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../helpers/screen_service.dart';
+import 'virtual_thermostat_details.dart';
 
 const runtimeEvent = 'DevicesVirtualPlugin.Thermostat.RuntimeChanged';
 
@@ -55,7 +55,7 @@ class ThermostatSocket extends SocketService {
 }
 
 void main() {
-  setUpAll(registerTestScreenService);
+  setUpAll(registerThermostatTestServices);
 
   testWidgets(
     'socket hints fence older reads, acknowledge self events and resync across epochs and device lifecycle',
@@ -159,8 +159,8 @@ void main() {
           },
         ),
       );
-      Widget detail(String id) => MaterialApp(
-        home: VirtualThermostatDeviceDetail(
+      Widget screen(String id) => thermostatApp(
+        VirtualThermostatDeviceDetail(
           device: ThermostatDeviceView(
             id: id,
             type: 'virtual',
@@ -169,11 +169,11 @@ void main() {
           ),
         ),
       );
-      await tester.pumpWidget(detail('controller'));
+      await tester.pumpWidget(screen('controller'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       expect(runtimeReads, 1);
-      expect(find.text('Requested mode: off'), findsOneWidget);
+      await expectDetail(tester, 'Mode', 'Off');
       socket.hint('unrelated', epoch, 100);
       await tester.pump(const Duration(milliseconds: 200));
       expect(runtimeReads, 1);
@@ -194,7 +194,7 @@ void main() {
       // The old OFF response cannot be applied after a newer hint.
       await tester.pump(const Duration(milliseconds: 150));
       await tester.pump();
-      expect(find.text('Requested mode: heat'), findsOneWidget);
+      await expectDetail(tester, 'Mode', 'Heat');
       expect(runtimeReads, 3);
       // Remain before t6: a covered inspect hint does not create a fetch loop.
       await tester.pump(const Duration(milliseconds: 200));
@@ -216,7 +216,7 @@ void main() {
       socket.connection(true);
       await tester.pump(const Duration(milliseconds: 150));
       await tester.pump();
-      expect(find.text('Requested mode: cool'), findsOneWidget);
+      await expectDetail(tester, 'Mode', 'Cool');
       expect(runtimeReads, 6);
       // Old connection responses arriving last cannot overwrite the new epoch.
       for (final respond in held.toList()) {
@@ -224,13 +224,13 @@ void main() {
       }
       held.clear();
       await tester.pump();
-      expect(find.text('Requested mode: cool'), findsOneWidget);
+      await expectDetail(tester, 'Mode', 'Cool');
       // A delayed event from a previous epoch is just a hint, never a rollback.
       socket.hint('controller', 'first', 99999);
       await tester.pump(const Duration(milliseconds: 150));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Requested mode: cool'), findsOneWidget);
+      await expectDetail(tester, 'Mode', 'Cool');
       expect(runtimeReads, 7);
 
       staleConfigurationOnce = true;
@@ -240,13 +240,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 150));
       await tester.pump();
       // A configuration/runtime pair spanning an edit must not be applied.
-      expect(find.text('Requested mode: cool'), findsOneWidget);
+      await expectDetail(tester, 'Mode', 'Cool');
       await tester.pump(const Duration(milliseconds: 150));
       await tester.pump();
-      expect(find.text('Requested mode: heat'), findsOneWidget);
+      await expectDetail(tester, 'Mode', 'Heat');
       expect(runtimeReads, 9);
 
-      await tester.pumpWidget(detail('other'));
+      await tester.pumpWidget(screen('other'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
       final afterChange = runtimeReads;

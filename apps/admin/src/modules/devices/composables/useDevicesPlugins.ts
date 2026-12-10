@@ -14,7 +14,13 @@ export const useDevicesPlugins = (): IUseDevicesPlugins => {
 
 	const { enabled } = useConfigPlugins();
 
-	const pluginComponents: (keyof IDevicePluginsComponents)[] = ['deviceAddForm', 'deviceEditForm', 'deviceWizard', 'deviceDetailTabs'];
+	const pluginComponents: (keyof IDevicePluginsComponents)[] = [
+		'deviceAddForm',
+		'deviceEditForm',
+		'deviceWizard',
+		'deviceDetailTabs',
+		'deviceRemoveDialog',
+	];
 	const typeOptionComponents: (keyof IDevicePluginsComponents)[] = ['deviceAddForm', 'deviceEditForm'];
 
 	const pluginSchemas: (keyof IDevicePluginsSchemas)[] = [

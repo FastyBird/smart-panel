@@ -13,6 +13,7 @@
 				handler: onMarkAllRead,
 				disabled: unreadCount === 0,
 			},
+			{ icon: 'mdi:cog-outline', label: t('notificationsModule.buttons.settings.title'), handler: onOpenSettings },
 		]"
 	>
 		<template #actions>
@@ -28,6 +29,23 @@
 
 				{{ t('notificationsModule.buttons.markAllRead.title') }}
 			</el-button>
+
+			<!-- Opens the notifications module's settings on the Configuration page -->
+			<el-tooltip
+				:content="t('notificationsModule.buttons.settings.title')"
+				placement="top"
+			>
+				<el-button
+					:aria-label="t('notificationsModule.buttons.settings.title')"
+					plain
+					data-test-id="notifications-settings"
+					@click="onOpenSettings"
+				>
+					<template #icon>
+						<icon icon="mdi:cog-outline" />
+					</template>
+				</el-button>
+			</el-tooltip>
 		</template>
 	</view-header>
 
@@ -137,15 +155,16 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
 
-import { ElButton } from 'element-plus';
+import { ElButton, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
 import { AppBreadcrumbs, StateView, ViewHeader, injectStoresManager, useSizeClass } from '../../../common';
+import { RouteNames as ConfigRouteNames } from '../../config/config.constants';
 import NotificationsFilter from '../components/notifications-filter.vue';
 import NotificationsInboxList from '../components/notifications-inbox-list.vue';
 import { type NotificationsBulkActionOutcome, useNotificationsActions, useNotificationsDataSource } from '../composables/composables';
-import { RouteNames } from '../notifications.constants';
+import { NOTIFICATIONS_MODULE_NAME, RouteNames } from '../notifications.constants';
 import { NotificationsException } from '../notifications.exceptions';
 import { notificationsStoreKey } from '../store/keys';
 import type { INotification } from '../store/notifications.store.schemas';
@@ -206,6 +225,10 @@ const onOpen = (id: INotification['id']): void => {
 
 const onCloseDetail = (): void => {
 	void router.push({ name: RouteNames.NOTIFICATIONS, query: route.query });
+};
+
+const onOpenSettings = (): void => {
+	router.push({ name: ConfigRouteNames.CONFIG_MODULE_EDIT, params: { module: NOTIFICATIONS_MODULE_NAME } });
 };
 
 const onMarkAllRead = (): void => {
