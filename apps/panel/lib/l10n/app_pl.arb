@@ -1157,6 +1157,7 @@
   "buddy_error_provider_not_configured": "Dostawca AI nie jest skonfigurowany",
   "buddy_error_request_timeout": "Upłynął limit czasu żądania. Spróbuj ponownie.",
   "buddy_error_connection_error": "Błąd połączenia. Sprawdź sieć.",
+  "buddy_error_already_answered": "Buddy już odpowiedział na tę wiadomość. Ponowne wysłanie wykona ją jeszcze raz.",
   "buddy_error_generic": "Coś poszło nie tak. Spróbuj ponownie.",
   "buddy_hint_recording": "Nagrywanie dźwięku...",
   "buddy_recording_progress": "Nagrywanie... {seconds}s / {maxSeconds}s",

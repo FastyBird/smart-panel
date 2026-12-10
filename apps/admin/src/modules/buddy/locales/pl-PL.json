@@ -27,12 +27,13 @@
 			"loadMessages": "Nie udało się wczytać wiadomości",
 			"providerUnavailable": "Dostawca AI jest tymczasowo niedostępny. Spróbuj ponownie później.",
 			"sendMessage": "Nie udało się wysłać wiadomości",
-			"replyTimedOut": "Asystent nie odpowiedział na czas. Rozmowa pokazuje teraz, co zostało zapisane; sprawdź ją przed ponownym wysłaniem.",
+			"replyTimedOut": "Asystent nie odpowiedział na czas. Rozmowa pokazuje teraz, co zostało zapisane. Ponowne wysłanie tej samej wiadomości z tej strony w ciągu godziny od pierwszego wysłania jej nie powtórzy.",
 			"deleteConversation": "Nie udało się usunąć konwersacji",
 			"audioPlayback": "Nie udało się odtworzyć audio",
 			"loadPersonality": "Nie udało się wczytać osobowości",
 			"savePersonality": "Nie udało się zapisać osobowości"
 		},
+		"alreadyAnswered": "Buddy już odpowiedział na tę wiadomość. Ponowne wysłanie wykona ją jeszcze raz.",
 		"confirmDeleteConversation": "Usunąć czat „{title}”? Jego wiadomości zostaną usunięte razem z nim."
 	},
 	"buttons": {
@@ -152,6 +153,7 @@
 		"emptyChat": "Wybierz lub utwórz konwersację, aby rozpocząć czat",
 		"startConversation": "Zapytaj mnie o cokolwiek dotyczącego Twojego domu!",
 		"thinking": "Myślę...",
+		"stillWorking": "Twoja wiadomość jest nadal przetwarzana...",
 		"newConversation": "Nowa konwersacja",
 		"confirmDelete": "Usunąć tę konwersację?",
 		"providerNotConfigured": "Dostawca AI nie jest skonfigurowany",

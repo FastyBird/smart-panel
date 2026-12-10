@@ -147,3 +147,14 @@ export const TRACKER_MAX_STALE_CYCLES = 10; // Remove entries not seen for this 
 export const TRACKER_MAX_SIZE = 1000; // Hard maximum entries in tracker maps
 
 export const DEFAULT_CONTEXT_WINDOW_TOKENS = 8_000; // Default LLM context window size in tokens
+
+export enum BuddyMessageRequestStatus {
+	PENDING = 'pending',
+	COMPLETED = 'completed',
+	FAILED = 'failed',
+}
+
+export const BUDDY_MESSAGE_REQUEST_TTL_MS = 86_400_000; // 24 hours
+
+// Tells a client that the send with its idempotency key has ended, which an error of a gateway in between cannot
+export const BUDDY_MESSAGE_REQUEST_FAILED_CODE = 'message-request-failed';

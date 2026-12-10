@@ -16,6 +16,7 @@ describe('Buddy module (e2e)', () => {
 	let app: INestApplication;
 	let actionObserver: ActionObserverService;
 	let accessToken: string;
+	let llmSendMessage: jest.Mock;
 
 	beforeAll(async () => {
 		const dynamicAppModule = AppModule.register({
@@ -61,6 +62,7 @@ describe('Buddy module (e2e)', () => {
 		await new Promise((resolve) => setTimeout(resolve, 100));
 
 		actionObserver = moduleFixture.get<ActionObserverService>(ActionObserverService);
+		llmSendMessage = moduleFixture.get<{ sendMessage: jest.Mock }>(LlmProviderService).sendMessage;
 
 		// Register and login to obtain an access token
 		await request(app.getHttpServer())
@@ -203,6 +205,106 @@ describe('Buddy module (e2e)', () => {
 
 			await authPost(`/modules/buddy/conversations/${conversationId}/messages`)
 				.send({ data: { content: '' } })
+				.expect(400);
+		});
+	});
+
+	describe('POST /modules/buddy/conversations/:id/messages idempotency', () => {
+		async function createConversation(title: string): Promise<string> {
+			const res = await authPost('/modules/buddy/conversations').send({ data: { title } }).expect(201);
+
+			return res.body.data.id as string;
+		}
+
+		const key = () => crypto.randomUUID();
+
+		it('returns the stored reply for a repeated idempotency key without asking the provider again', async () => {
+			const id = await createConversation('Idempotent');
+			const idempotencyKey = key();
+			const before = llmSendMessage.mock.calls.length;
+
+			const first = await authPost(`/modules/buddy/conversations/${id}/messages`)
+				.send({ data: { content: 'Hello', idempotency_key: idempotencyKey } })
+				.expect(201);
+			const second = await authPost(`/modules/buddy/conversations/${id}/messages`)
+				.send({ data: { content: 'Hello', idempotency_key: idempotencyKey } })
+				.expect(201);
+
+			expect(second.body.data.id).toBe(first.body.data.id);
+			expect(llmSendMessage.mock.calls.length - before).toBe(1);
+
+			const messages = await authGet(`/modules/buddy/conversations/${id}/messages`).expect(200);
+
+			expect(messages.body.data).toHaveLength(2);
+		});
+
+		it('answers 409 while the first send with the key is still running', async () => {
+			const id = await createConversation('In progress');
+			const idempotencyKey = key();
+
+			let release!: (value: unknown) => void;
+			const gate = new Promise((resolve) => {
+				release = resolve;
+			});
+
+			llmSendMessage.mockImplementationOnce(async () => {
+				await gate;
+
+				return {
+					content: 'Late reply',
+					meta: { provider: 'mock', model: null, inputTokens: null, outputTokens: null, finishReason: null },
+				};
+			});
+
+			const callsBefore = llmSendMessage.mock.calls.length;
+
+			const firstPromise = authPost(`/modules/buddy/conversations/${id}/messages`)
+				.send({ data: { content: 'Slow', idempotency_key: idempotencyKey } })
+				.then((res) => res);
+
+			// The first send is running once it has reached the LLM
+			for (let i = 0; i < 100 && llmSendMessage.mock.calls.length <= callsBefore; i++) {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+
+			try {
+				expect(llmSendMessage.mock.calls.length).toBeGreaterThan(callsBefore);
+
+				await authPost(`/modules/buddy/conversations/${id}/messages`)
+					.send({ data: { content: 'Slow', idempotency_key: idempotencyKey } })
+					.expect(409);
+			} finally {
+				release(undefined);
+				await firstPromise;
+			}
+
+			const first = await firstPromise;
+
+			expect(first.status).toBe(201);
+			expect(first.body.data.content).toBe('Late reply');
+		});
+
+		it('answers 422 when a key is reused with different content', async () => {
+			const id = await createConversation('Reused');
+			const idempotencyKey = key();
+
+			await authPost(`/modules/buddy/conversations/${id}/messages`)
+				.send({ data: { content: 'One', idempotency_key: idempotencyKey } })
+				.expect(201);
+
+			await authPost(`/modules/buddy/conversations/${id}/messages`)
+				.send({ data: { content: 'Two', idempotency_key: idempotencyKey } })
+				.expect(422);
+		});
+
+		it.each([
+			['not a UUID', 'not-a-uuid'],
+			['null', null],
+		])('rejects an idempotency key that is %s with 400', async (_label, idempotencyKey) => {
+			const id = await createConversation('Invalid key');
+
+			await authPost(`/modules/buddy/conversations/${id}/messages`)
+				.send({ data: { content: 'Hi', idempotency_key: idempotencyKey } })
 				.expect(400);
 		});
 	});

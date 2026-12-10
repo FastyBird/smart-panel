@@ -3921,6 +3921,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Verbindungsfehler. Bitte prüfen Sie Ihr Netzwerk.';
 
   @override
+  String get buddy_error_already_answered =>
+      'Buddy hat diese Nachricht bereits beantwortet. Wenn Sie sie erneut senden, wird sie noch einmal ausgeführt.';
+
+  @override
   String get buddy_error_generic =>
       'Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.';
 

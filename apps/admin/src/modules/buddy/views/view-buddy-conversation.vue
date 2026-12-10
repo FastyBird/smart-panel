@@ -35,6 +35,7 @@
 						:key="conversation.id"
 						:messages="messages"
 						:is-sending="isSending"
+						:is-awaiting-reply="isAwaitingReply"
 						:loaded="messagesLoadedFor === conversation.id"
 						:failed="messagesFailedFor === conversation.id"
 						:draft="drafts[conversation.id] ?? ''"
@@ -122,6 +123,7 @@ const {
 	messagesFailedFor,
 	drafts,
 	isSending,
+	isAwaitingReply,
 	isTtsConfigured,
 	playingMessageId,
 	audioLoading,

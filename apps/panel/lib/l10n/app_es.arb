@@ -1157,6 +1157,7 @@
   "buddy_error_provider_not_configured": "Proveedor de IA no configurado",
   "buddy_error_request_timeout": "Tiempo de espera agotado. Inténtelo de nuevo.",
   "buddy_error_connection_error": "Error de conexión. Compruebe su red.",
+  "buddy_error_already_answered": "Buddy ya respondió a este mensaje. Si lo envía de nuevo, se ejecutará otra vez.",
   "buddy_error_generic": "Algo salió mal. Inténtelo de nuevo.",
   "buddy_hint_recording": "Grabando audio...",
   "buddy_recording_progress": "Grabando... {seconds}s / {maxSeconds}s",

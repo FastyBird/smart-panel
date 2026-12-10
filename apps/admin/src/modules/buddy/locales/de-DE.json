@@ -27,12 +27,13 @@
 			"loadMessages": "Nachrichten konnten nicht geladen werden",
 			"providerUnavailable": "Der KI-Anbieter ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut.",
 			"sendMessage": "Nachricht konnte nicht gesendet werden",
-			"replyTimedOut": "Der Assistent hat nicht rechtzeitig geantwortet. Die Unterhaltung zeigt jetzt, was gespeichert wurde; prüfen Sie sie, bevor Sie erneut senden.",
+			"replyTimedOut": "Der Assistent hat nicht rechtzeitig geantwortet. Die Unterhaltung zeigt jetzt, was gespeichert wurde. Wenn Sie dieselbe Nachricht innerhalb einer Stunde nach dem ersten Senden erneut von dieser Seite senden, wird sie nicht wiederholt.",
 			"deleteConversation": "Konversation konnte nicht gelöscht werden",
 			"audioPlayback": "Audiowiedergabe fehlgeschlagen",
 			"loadPersonality": "Persönlichkeit konnte nicht geladen werden",
 			"savePersonality": "Persönlichkeit konnte nicht gespeichert werden"
 		},
+		"alreadyAnswered": "Buddy hat diese Nachricht bereits beantwortet. Wenn Sie sie erneut senden, wird sie noch einmal ausgeführt.",
 		"confirmDeleteConversation": "Den Chat „{title}“ löschen? Seine Nachrichten werden mit gelöscht."
 	},
 	"buttons": {
@@ -152,6 +153,7 @@
 		"emptyChat": "Wählen Sie eine Konversation aus oder erstellen Sie eine neue, um zu chatten",
 		"startConversation": "Fragen Sie mich alles über Ihr Zuhause!",
 		"thinking": "Denkt nach...",
+		"stillWorking": "Ihre Nachricht wird noch bearbeitet...",
 		"newConversation": "Neue Konversation",
 		"confirmDelete": "Diese Konversation löschen?",
 		"providerNotConfigured": "KI-Anbieter nicht konfiguriert",
