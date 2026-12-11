@@ -85,6 +85,8 @@ export interface IWeatherLocationsStoreActions {
 	fetching: () => boolean;
 	findAll: () => IWeatherLocation[];
 	findById: (id: IWeatherLocation['id']) => IWeatherLocation | null;
+	/** Whether the location is gone, or may still be found gone, by a removal made here that was reported as failed */
+	removedHere: (id: IWeatherLocation['id']) => boolean;
 	// Actions
 	onEvent: (payload: IWeatherLocationsOnEventActionPayload) => IWeatherLocation;
 	set: (payload: IWeatherLocationsSetActionPayload) => IWeatherLocation;

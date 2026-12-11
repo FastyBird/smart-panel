@@ -221,7 +221,7 @@ const flashMessage = useFlashMessage();
 
 const displayId = computed(() => props.id);
 // `isRemoving` is the store's: a removal of this display started anywhere (the list, the edit form) is on its way
-const { display, isLoading, isRemoving: isStoreRemoving } = useDisplay(displayId);
+const { display, isLoading, isRemoving: isStoreRemoving, wasRemovedHere } = useDisplay(displayId);
 const displayActions = useDisplaysActions();
 
 // The Overview tab names the assigned space and the home page
@@ -465,7 +465,12 @@ const onDisplayGone = (): void => {
 		return;
 	}
 
-	flashMessage.warning(t('displaysModule.messages.deletedWhileEditing'), { duration: 0 });
+	// A removal made here that was reported as failed, yet went through after all, is no deletion made elsewhere
+	if (wasRemovedHere()) {
+		flashMessage.success(t('displaysModule.messages.removed'));
+	} else {
+		flashMessage.warning(t('displaysModule.messages.deletedWhileEditing'), { duration: 0 });
+	}
 
 	router.replace({ name: RouteNames.DISPLAYS });
 };

@@ -257,7 +257,7 @@ export const createRecordLocks = <Id extends string = string, Kind extends strin
  * it is not - a 404 or a deletion event dropped it - it is settled whatever the read said.
  *
  * Asking again for a record replaces its chain: a scheduled retry is cancelled, and a read still on its way schedules
- * none, so a record never has more than one chain.
+ * none, so a record never has more than one chain. `ended` is told when a record's chain is over, settled or not.
  */
 export interface IReadBackRetry<Id extends string = string> {
 	/**
@@ -271,7 +271,7 @@ export interface IReadBackRetry<Id extends string = string> {
 
 export const createReadBackRetry = <Id extends string = string>(
 	readBack: (id: Id) => Promise<boolean>,
-	options: { attempts?: number; delayMs?: number; needed?: (id: Id) => boolean } = {}
+	options: { attempts?: number; delayMs?: number; needed?: (id: Id) => boolean; ended?: (id: Id) => void } = {}
 ): IReadBackRetry<Id> => {
 	const attempts = options.attempts ?? 4;
 	const delayMs = options.delayMs ?? 1000;
@@ -300,6 +300,7 @@ export const createReadBackRetry = <Id extends string = string>(
 
 		if (settled || made + 1 >= attempts) {
 			chains.delete(id);
+			options.ended?.(id);
 
 			return settled;
 		}
@@ -342,8 +343,8 @@ export const createReadBackRetry = <Id extends string = string>(
  *
  * Every store recovers from a failed create, edit, removal or bulk write the same way: it takes its optimistic change
  * back (unless something newer touched the record), and when `unresolved` it settles the write and reads the record
- * back, so the cache ends with what the server holds. The caller still gets the original error. A draft is never read
- * back: it lives only here and keeps its data for the next try.
+ * back, so the cache ends with what the server holds. The caller still gets the original error. A draft keeps
+ * its data for the next try, unless the read back finds that its save went through: then that save succeeded.
  */
 export interface IWriteRequest {
 	/** Passes the request through and notes that it was sent and how it was answered */
@@ -377,7 +378,8 @@ export const createWriteRequest = (): IWriteRequest => {
 /**
  * Reads the records of a bulk write back with one read of the whole collection, instead of one request each that the
  * backend would throttle. A list that does not load is read again later like any read-back; a record whose entry the
- * list could not apply (something touched it meanwhile) is handed to `records` and read back on its own.
+ * list could not apply (something touched it meanwhile) is handed to `records` and read back on its own. `confirm`
+ * resolves true only when the list loaded and settled every record it was asked for, or their own reads did.
  *
  * `readList` sends a list request of its own and resolves with the records it could not apply, or with null when the
  * list loaded but could not be read, so every record is read back on its own.
@@ -393,6 +395,9 @@ export const createListReadBack = <Id extends string = string>(
 	// confirmation asked for the same record leaves it waiting, so the newer one still reads the list until it loads
 	const awaiting = new Map<Id, number>();
 
+	// The records whose own read-back did not settle them. It retries on its own, so the list is not read again for them
+	const unsettled = new Set<Id>();
+
 	let confirmations = 0;
 
 	const list = createReadBackRetry<'list'>(
@@ -407,7 +412,15 @@ export const createListReadBack = <Id extends string = string>(
 				awaiting.delete(id);
 			}
 
-			await records.confirm(settled.filter((id) => (refused === null || refused.has(id)) && needed(id)));
+			await Promise.all(
+				settled
+					.filter((id) => (refused === null || refused.has(id)) && needed(id))
+					.map(async (id) => {
+						if (!(await records.confirm([id]))) {
+							unsettled.add(id);
+						}
+					})
+			);
 
 			return true;
 		},
@@ -415,14 +428,23 @@ export const createListReadBack = <Id extends string = string>(
 	);
 
 	return {
-		confirm: (ids: Iterable<Id>): Promise<boolean> => {
-			confirmations++;
+		confirm: async (ids: Iterable<Id>): Promise<boolean> => {
+			const asked = uniqueIds(ids);
 
-			for (const id of ids) {
-				awaiting.set(id, confirmations);
+			if (asked.length === 0) {
+				return true;
 			}
 
-			return list.confirm(['list']);
+			confirmations++;
+
+			for (const id of asked) {
+				awaiting.set(id, confirmations);
+				unsettled.delete(id);
+			}
+
+			const loaded = await list.confirm(['list']);
+
+			return loaded && asked.every((id) => !unsettled.has(id));
 		},
 	};
 };

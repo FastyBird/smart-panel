@@ -17,6 +17,9 @@ const displayRef = ref<{ id: string; name: string; macAddress: string } | null>(
 
 const remove = vi.fn();
 
+// Whether a removal made from here, first reported as failed, took the record after all
+const removedHere = ref<boolean>(false);
+
 // IDs the store has no display for, whatever `displayRef` holds
 const missingIds = new Set<string>();
 
@@ -69,6 +72,7 @@ vi.mock('../composables/composables', () => ({
 		display: computed(() => (missingIds.has(id.value) ? null : displayRef.value)),
 		isLoading: ref(false),
 		isRemoving: ref(false),
+		wasRemovedHere: (): boolean => removedHere.value,
 	}),
 	useDisplaysActions: () => ({ remove }),
 }));
@@ -130,6 +134,7 @@ describe('ViewDisplay', () => {
 		confirm.mockReset();
 		warning.mockReset();
 		remove.mockReset();
+		removedHere.value = false;
 		missingIds.clear();
 		displayRef.value = { id: ID, name: 'Kitchen', macAddress: 'aa:bb' };
 	});

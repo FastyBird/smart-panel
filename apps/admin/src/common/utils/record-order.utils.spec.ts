@@ -458,4 +458,30 @@ describe('createListReadBack', () => {
 
 		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
 	});
+
+	it('resolves false while the own read-back of a refused record has not settled it, without reading the list again', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValue(true);
+		const readList = vi.fn<() => Promise<Set<string> | null>>().mockResolvedValue(new Set(['a']));
+		const readBack = createListReadBack(readList, createReadBackRetry(readOne, { delayMs: 100 }));
+
+		await expect(readBack.confirm(['a', 'b'])).resolves.toBe(false);
+
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		// The record's own chain went on
+		expect(readOne.mock.calls).toEqual([['a'], ['a']]);
+		expect(readList).toHaveBeenCalledTimes(1);
+
+		await expect(readBack.confirm(['a', 'b'])).resolves.toBe(true);
+	});
+
+	it('reads nothing when there is nothing to confirm', async () => {
+		const readList = vi.fn<() => Promise<Set<string> | null>>().mockResolvedValue(new Set());
+
+		await expect(createListReadBack(readList, createReadBackRetry(() => Promise.resolve(true))).confirm([])).resolves.toBe(true);
+
+		expect(readList).not.toHaveBeenCalled();
+	});
 });

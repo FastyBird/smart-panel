@@ -95,8 +95,8 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 	const registrationLocks = createRecordLocks<string>();
 
 	// Registrations whose outcome is unknown, by MAC address: the displays cached with it before the request, and the
-	// draft being registered. A later registration of that MAC address looks for the display the lost one created
-	// before it sends another request
+	// draft being registered. The next registration of that MAC address resolves with the display the server has for it,
+	// if any, instead of sending another request; one after that is a new decision
 	const lostRegistrations = new Map<string, { known: Set<IDisplay['id']>; draft: IDisplay['id'] | null }>();
 
 	const macKey = (macAddress: string): string => {
@@ -111,6 +111,14 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				.filter((display) => !display.draft && macKey(display.macAddress) === mac)
 				.map((display) => display.id)
 		);
+
+	// The display a registration sent again would register again, so its tokens would be revoked: one with the MAC
+	// address, also when it was known before the lost registration, which may have gone through without showing it
+	const findWithMac = (mac: string, requestedId: IDisplay['id']): IDisplay | null => {
+		const id = [...idsWithMac(mac)].find((known) => known !== requestedId);
+
+		return id === undefined ? null : findById(id);
+	};
 
 	// The display a lost registration of the MAC address created, once one that was not cached before it shows up
 	const findRegistered = (mac: string, requestedId: IDisplay['id']): IDisplay | null => {
@@ -219,7 +227,14 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 					data.value[display.id] = display;
 				}
 
-				return { display, applied };
+				const known = findById(display.id);
+
+				// Refused because the display was removed, or a newer list no longer had it: it is gone
+				if (known === null && (order.removedSince(display.id, mark) || order.omittedSince(display.id, mark))) {
+					throw new DisplaysApiException('Display not found.', 404);
+				}
+
+				return { display: known ?? display, applied };
 			}
 
 			if (options.dropMissing && response.status === 404 && order.read(id, mark, true)) {
@@ -246,8 +261,19 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 	// a stale or deleted display does not stay cached. A draft lives only here and is never read back
 	const worthReading = (id: IDisplay['id']): boolean => findById(id)?.draft === false;
 
+	// Displays removed here whose removal failed and is still being read back. One that goes missing meanwhile stays
+	// listed: its deletion is the one asked for here, not one made elsewhere
+	const unconfirmedRemovals = new Set<IDisplay['id']>();
+
+	const removedHere = (id: IDisplay['id']): boolean => unconfirmedRemovals.has(id);
+
 	const readBacks = createReadBackRetry<IDisplay['id']>(async (id) => (await read(id, { dropMissing: true })).applied, {
 		needed: worthReading,
+		ended: (id) => {
+			if (findById(id) !== null) {
+				unconfirmedRemovals.delete(id);
+			}
+		},
 	});
 
 	// A bulk removal or a registration whose outcome is unknown: one list read finds what the server holds. A create cannot be
@@ -490,7 +516,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			if (lostRegistrations.has(mac)) {
 				await readList();
 
-				const registered = findRegistered(mac, id);
+				const registered = findWithMac(mac, id);
 
 				if (registered !== null) {
 					if (order.result(id, mark, true)) {
@@ -518,10 +544,15 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				},
 			}));
 
-			if (typeof responseData !== 'undefined' && responseData.data.display.id === payload.id) {
+			if (typeof responseData !== 'undefined') {
+				const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
+
 				lostRegistrations.delete(mac);
 
-				const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
+				// The server gave the display an ID of its own: the local entry goes
+				if (display.id !== id) {
+					unset({ id });
+				}
 
 				return await applyConfirmed(display, mark, settle);
 			}
@@ -694,7 +725,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			if (isDraft && lostRegistrations.has(mac)) {
 				await readList();
 
-				const registered = findRegistered(mac, payload.id);
+				const registered = findWithMac(mac, payload.id);
 
 				if (registered !== null) {
 					unset({ id: payload.id });
@@ -719,10 +750,15 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				},
 			}));
 
-			if (typeof responseData !== 'undefined' && responseData.data.display.id === payload.id) {
+			if (typeof responseData !== 'undefined') {
+				const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
+
 				lostRegistrations.delete(mac);
 
-				const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
+				// The server gave the display an ID of its own: the local entry goes
+				if (display.id !== payload.id) {
+					unset({ id: payload.id });
+				}
 
 				return await applyConfirmed(display, mark, settle);
 			}
@@ -838,11 +874,16 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			// says the display is gone, which completes the removal; any other failure keeps the restored record
 			settle();
 
-			await readBacks.confirm([payload.id]);
+			const confirmed = await readBacks.confirm([payload.id]);
 
 			// Gone: the read found it missing, or a deletion event arrived while the read was pending
 			if (!(payload.id in data.value) && order.removedSince(payload.id, mark)) {
 				return true;
+			}
+
+			// The read is sent again later and may still find the display gone
+			if (!confirmed) {
+				unconfirmedRemovals.add(payload.id);
 			}
 
 			throw failure;
@@ -940,13 +981,13 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				}
 			}
 
-			// Those are read back once their own write has settled
+			// Those are read back once their own write has settled, with one list read: one request each would be throttled
 			for (const id of blocked) {
 				order.settle(id);
 				settledIds.add(id);
 			}
 
-			await readBacks.confirm(blocked);
+			await listReadBacks.confirm(blocked);
 
 			return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
 		} catch (e) {
@@ -1079,6 +1120,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		getTokens,
 		revokeToken,
 		refreshTokensForDisplay,
+		removedHere,
 	};
 });
 

@@ -74,11 +74,12 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// A scene response carries the scene's whole action list: store it, and drop the cached actions it no
 	// longer has, so a deletion missed while the socket was down does not linger in counts and lists. An action
 	// written after the request started (created, edited, removed or an event) is newer than the response: it
-	// stays as the store has it
+	// stays as the store has it. Null when an entry does not even name its action: the list then cannot tell which
+	// cached actions are gone
 	const readSceneActions = (
 		sceneId: IScene['id'],
 		actionsData: ISceneActionRes[]
-	): { sceneId: IScene['id']; actions: ISceneAction[]; unreadableIds: ISceneAction['id'][] } => {
+	): { sceneId: IScene['id']; actions: ISceneAction[]; unreadableIds: ISceneAction['id'][] } | null => {
 		const actions: ISceneAction[] = [];
 		const unreadable: ISceneAction['id'][] = [];
 
@@ -86,9 +87,15 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			try {
 				actions.push(transformSceneActionResponse(actionData));
 			} catch (e) {
-				unreadable.push(actionData.id);
-
 				logger.error('Failed to transform scene action:', e);
+
+				const id: unknown = (actionData as Partial<ISceneActionRes> | null)?.id;
+
+				if (typeof id !== 'string') {
+					return null;
+				}
+
+				unreadable.push(id);
 			}
 		}
 
@@ -96,9 +103,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	};
 
 	const syncSceneActions = (sceneId: IScene['id'], actionsData: ISceneActionRes[], startMark: number): void => {
-		const { actions, unreadableIds } = readSceneActions(sceneId, actionsData);
+		const snapshot = readSceneActions(sceneId, actionsData);
 
-		actionsStore.reconcileScene(sceneId, actions, startMark, unreadableIds);
+		if (snapshot !== null) {
+			actionsStore.reconcileScene(sceneId, snapshot.actions, startMark, snapshot.unreadableIds);
+		}
 	};
 
 	const { sendCommand } = useSockets();
@@ -303,6 +312,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				return applied;
 			}
 
+			// A draft is not on the server until its save goes through
+			if (response.status === 404 && findById(id)?.draft) {
+				return true;
+			}
+
 			if (response.status === 404 && order.read(id, mark, true)) {
 				dropScene(id);
 
@@ -321,7 +335,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// before the server deleted, edited, enabled or disabled it), or an edit whose outcome is unknown: read each one
 	// back, settled first so the read is newer than the write. A 404 drops it with its actions, a scene that is there is
 	// stored as the server holds it. A read that failed, or was refused because an event arrived meanwhile, is sent again
-	// later, so a stale or deleted scene does not stay cached. A draft lives only here and is never read back
+	// later, so a stale or deleted scene does not stay cached. A draft is read back only after its save may have gone
+	// through (see confirmDraft), and a 404 leaves it as it is
 	const worthReading = (id: IScene['id']): boolean => findById(id)?.draft === false;
 
 	const readBacks = createReadBackRetry<IScene['id']>((id) => readBack(id), { needed: worthReading });
@@ -329,6 +344,14 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// A create that failed, yet may have gone through: nothing is cached for it, so it is worth reading until a draft
 	// takes its ID
 	const confirmCreate = (id: IScene['id']): Promise<boolean> => readBacks.confirm([id], (known) => findById(known)?.draft !== true);
+
+	// A draft whose save failed, yet may have gone through under the draft's ID: read back until it is found saved or
+	// missing, or the draft is changed or dropped. Found, it takes the draft's place
+	const confirmDraft = (id: IScene['id']): Promise<boolean> => {
+		const draft = findById(id);
+
+		return readBacks.confirm([id], (known) => draft !== null && findById(known) === draft);
+	};
 
 	// A bulk write whose outcome is unknown: one list read tells what the server holds
 	const listReadBacks = createListReadBack<IScene['id']>(
@@ -384,6 +407,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			const startMark = actionsStore.changeMark();
 			const sceneReadMark = order.mark();
 
+			// The scene was removed, or a newer list no longer had it, after this read was sent
+			const gone = (): boolean => order.removedSince(payload.id, sceneReadMark) || order.omittedSince(payload.id, sceneReadMark);
+
 			try {
 				const { data: responseData } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
 					params: { path: { id: payload.id } },
@@ -412,13 +438,18 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					syncSceneActions(transformed.id, sceneData.actions as ISceneActionRes[], startMark);
 				}
 
+				// Refused because the scene was removed, or a newer list no longer had it
+				if (!scene && gone()) {
+					throw new ScenesApiException('Scene not found.', 404);
+				}
+
 				return scene ?? transformed;
 			} catch (e) {
-				if (existingRecord) {
+				if (existingRecord && !gone()) {
 					return existingRecord;
 				}
 
-				throw new ScenesApiException('Failed to get scene.', null, e as Error);
+				throw e instanceof ScenesApiException && e.code === 404 ? e : new ScenesApiException('Failed to get scene.', null, e as Error);
 			} finally {
 				semaphore.value.fetching.item = semaphore.value.fetching.item.filter((id) => id !== payload.id);
 			}
@@ -448,7 +479,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		const scenes: IScene[] = [];
 		const fetched = new Set<IScene['id']>();
 		const refused = new Set<IScene['id']>();
-		const actionSnapshots: ReturnType<typeof readSceneActions>[] = [];
+		const actionSnapshots: NonNullable<ReturnType<typeof readSceneActions>>[] = [];
 
 		// Every scene is read before any is applied: one the store cannot read fails the whole list and leaves the
 		// cache as it was
@@ -477,7 +508,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			scenes.push(scene);
 
 			if (sceneData.actions && Array.isArray(sceneData.actions)) {
-				actionSnapshots.push(readSceneActions(transformed.id, sceneData.actions as ISceneActionRes[]));
+				const snapshot = readSceneActions(transformed.id, sceneData.actions as ISceneActionRes[]);
+
+				if (snapshot !== null) {
+					actionSnapshots.push(snapshot);
+				}
 			}
 		}
 
@@ -756,12 +791,16 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		const mark = order.begin(payload.id);
 		const settle = once(() => order.settle(payload.id));
 
+		const request = createWriteRequest();
+
 		try {
 			const createData = transformSceneCreateRequest(existingRecord, SceneCreateReqSchema);
 
-			const { data: responseData } = await backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes`, {
-				body: { data: createData },
-			});
+			const { data: responseData } = await request.send(
+				backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes`, {
+					body: { data: createData },
+				})
+			);
 
 			if (typeof responseData === 'undefined') {
 				throw new ScenesApiException('Received unexpected response.');
@@ -776,7 +815,19 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			return await applyConfirmed(transformed, mark, settle);
 		} catch (e) {
-			// The draft keeps its data for another try, so it is never read back
+			// The server may have saved it all the same. Otherwise the draft keeps its data for another try
+			if (request.unresolved()) {
+				settle();
+
+				await confirmDraft(payload.id);
+
+				const saved = findById(payload.id);
+
+				if (saved !== null && !saved.draft) {
+					return saved;
+				}
+			}
+
 			throw new ScenesApiException('Failed to save scene.', null, e as Error);
 		} finally {
 			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== payload.id);
@@ -946,13 +997,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			dropScenes(removed);
 
-			// Those are read back once their own write has settled
+			// Those are read back once their own write has settled, with one list read: one request each would be throttled
 			for (const id of blocked) {
 				order.settle(id);
 				settledIds.add(id);
 			}
 
-			await readBacks.confirm(blocked);
+			await listReadBacks.confirm(blocked);
 
 			return { succeeded: [...drafts, ...result.succeeded], failed: [...refused, ...result.failed] };
 		} catch (e) {
@@ -1061,13 +1112,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			}
 
 			// The event may predate the change (a rename sent before the server enabled the scene), so the confirmed
-			// value is not lost: each one is read back once its own write has settled, newer than both
+			// value is not lost: they are read back with one list read once their own write has settled, newer than both
 			for (const id of blocked) {
 				order.settle(id);
 				settledIds.add(id);
 			}
 
-			await readBacks.confirm(blocked);
+			await listReadBacks.confirm(blocked);
 
 			return { succeeded: result.succeeded, failed: [...refused, ...result.failed] };
 		} catch (e) {

@@ -21,6 +21,9 @@ const loadingRef = ref<boolean>(false);
 
 const remove = vi.fn();
 
+// Whether a removal made from here, first reported as failed, took the record after all
+const removedHere = ref<boolean>(false);
+
 const ID = '00000000-0000-4000-8000-00000000d001';
 
 vi.mock('vue-i18n', () => ({
@@ -79,6 +82,7 @@ vi.mock('../composables/composables', () => ({
 		display: displayRef,
 		isLoading: loadingRef,
 		isRemoving: removingRef,
+		wasRemovedHere: (): boolean => removedHere.value,
 		fetchDisplay: (): Promise<void> => Promise.resolve(),
 	}),
 	useDisplaysActions: () => ({ remove }),
@@ -113,6 +117,7 @@ describe('ViewDisplay removal with the edit form open', () => {
 	beforeEach(() => {
 		warning.mockReset();
 		remove.mockReset();
+		removedHere.value = false;
 		removingRef.value = false;
 		loadingRef.value = false;
 		displayRef.value = { id: ID, name: 'Kitchen', macAddress: 'aa:bb' };
@@ -416,6 +421,26 @@ describe('ViewDisplay removal with the edit form open', () => {
 
 		expect(wrapper.findComponent(ViewDisplayEdit).props('id')).toBe(OTHER_ID);
 		expect(wrapper.findComponent({ name: 'DisplayEditForm' }).exists()).toBe(false);
+		expect(warning).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['detail page', `/display/${ID}`],
+		['edit form', `/display/${ID}/edit`],
+	])('leaves the %s without the deleted warning once a removal made here, reported as failed, took the display after all', async (_, path) => {
+		const router = makeRouter();
+
+		await router.push(path);
+
+		mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		removedHere.value = true;
+		displayRef.value = null;
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAYS);
 		expect(warning).not.toHaveBeenCalled();
 	});
 });

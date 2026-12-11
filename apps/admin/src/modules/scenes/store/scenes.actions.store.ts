@@ -113,10 +113,16 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 		// an action a newer list no longer had, even one that was never cached
 		const sceneKey = (sceneId: IScene['id']): string => `scene:${sceneId}`;
 
-		// Whether the scene was dropped (its deletion confirmed, see unset) after `mark` and not read back since. A
-		// response to a request sent before then belongs to a scene that is gone, so none of its actions may come back
+		// When each scene was last dropped. Kept when a scene comes back under the same ID: that one is another scene
+		const sceneDroppedAt = new Map<IScene['id'], number>();
+
+		// Whether the scene was dropped (its deletion confirmed, see unset) after `mark`, also when it was recreated since.
+		// A response to a request sent before then belongs to a scene that is gone, so none of its actions may come back
 		// from it, not even one that was never cached or that the server gave a new ID
-		const sceneDroppedSince = (sceneId: IScene['id'], mark: number): boolean => order.removedSince(sceneKey(sceneId), mark);
+		const sceneDroppedSince = (sceneId: IScene['id'], mark: number): boolean => (sceneDroppedAt.get(sceneId) ?? 0) > mark;
+
+		// Actions a scene snapshot no longer had while their edit was on its way: read back once the edit has settled
+		const omittedWhileEdited = new Set<ISceneAction['id']>();
 
 		// Asks to apply the response of an action's own write request (create, update, save, removal), started at
 		// `mark`, or the rollback after its failure: refused once the action's scene was dropped after the request was
@@ -195,8 +201,14 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				// touched after it started. A draft lives only here: the backend never returns it, so it stays until
 				// it is saved or discarded
 				for (const id of cachedByScene.get(sceneId) ?? []) {
-					if (!next[id]?.draft && !returned.has(id) && order.read(id, mark, true)) {
+					if (next[id]?.draft || returned.has(id)) {
+						continue;
+					}
+
+					if (order.read(id, mark, true)) {
 						delete next[id];
+					} else if (locks.holder(id) === 'update') {
+						omittedWhileEdited.add(id);
 					}
 				}
 
@@ -291,7 +303,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			}
 
 			for (const sceneId of scenes) {
-				order.remove(sceneKey(sceneId));
+				sceneDroppedAt.set(sceneId, order.remove(sceneKey(sceneId)));
 			}
 
 			for (const [id, action] of Object.entries(data.value)) {
@@ -335,7 +347,14 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 						data.value[transformed.id] = transformed;
 					}
 
-					return { action: transformed, applied };
+					const known = findById(transformed.id);
+
+					// Refused because the action was removed, or its scene was: it is gone
+					if (known === null && (order.removedSince(transformed.id, mark) || sceneDroppedSince(transformed.scene, mark))) {
+						throw new ScenesApiException('Scene action not found.', 404);
+					}
+
+					return { action: known ?? transformed, applied };
 				}
 
 				if (options.dropMissing && response.status === 404 && readResult([payload.sceneId], payload.id, mark, { removal: true })) {
@@ -690,6 +709,8 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 			const token = locks.acquire(payload.id, 'update') as symbol;
 
+			omittedWhileEdited.delete(payload.id);
+
 			semaphore.value.updating.push(payload.id);
 
 			const mark = order.begin(payload.id);
@@ -716,7 +737,16 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 					if (typeof responseData !== 'undefined') {
 						const transformed = transformSceneActionResponse(responseData.data);
 
-						return await applyConfirmed(payload.sceneId, transformed, mark, settle);
+						const updated = await applyConfirmed(payload.sceneId, transformed, mark, settle);
+
+						// A scene snapshot refused during the edit did not have the action: the server may have deleted it since
+						if (omittedWhileEdited.has(payload.id) && findById(payload.id) !== null) {
+							settle();
+
+							await confirmAction(payload.id, payload.sceneId, mark);
+						}
+
+						return updated;
 					}
 
 					let errorReason: string | null = 'Failed to update scene action.';
@@ -910,10 +940,14 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				}
 
 				// A deletion event arrived while the request was pending, or the action's scene was dropped: the action
-				// is gone whatever the request said
-				if (order.removedSince(payload.id, mark) || sceneDroppedSince(payload.sceneId, mark)) {
+				// is gone whatever the request said. One cached since the scene was dropped belongs to its recreation
+				if (order.removedSince(payload.id, mark)) {
 					delete data.value[payload.id];
 
+					return true;
+				}
+
+				if (sceneDroppedSince(payload.sceneId, mark)) {
 					return true;
 				}
 

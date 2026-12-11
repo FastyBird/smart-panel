@@ -25,6 +25,9 @@ const hasError = ref<boolean>(false);
 const inDrawer = ref<boolean>(true);
 const primaryLocationId = ref<string | null>('location-1');
 const remove = vi.fn();
+
+// Whether a removal made from here, first reported as failed, took the record after all
+const removedHere = ref<boolean>(false);
 const warning = vi.fn();
 const removing = ref<boolean>(false);
 const loading = ref<boolean>(false);
@@ -81,11 +84,11 @@ vi.mock('../../config', () => ({
 }));
 
 vi.mock('../composables/useLocation', () => ({
-	useLocation: () => ({ location, isLoading: loading, isRemoving: removing, fetchLocation }),
+	useLocation: () => ({ location, isLoading: loading, isRemoving: removing, wasRemovedHere: (): boolean => removedHere.value, fetchLocation }),
 }));
 
 vi.mock('../composables', () => ({
-	useLocation: () => ({ location, isLoading: loading, isRemoving: removing, fetchLocation }),
+	useLocation: () => ({ location, isLoading: loading, isRemoving: removing, wasRemovedHere: (): boolean => removedHere.value, fetchLocation }),
 }));
 
 vi.mock('../composables/useLocationWeather', () => ({
@@ -150,6 +153,7 @@ describe('ViewLocation removal with the edit form open', () => {
 		removing.value = false;
 		loading.value = false;
 		remove.mockReset();
+		removedHere.value = false;
 	});
 
 	it('keeps the user on the location, without the deleted warning, when the removal started from it fails', async () => {
@@ -338,6 +342,23 @@ describe('ViewLocation removal with the edit form open', () => {
 
 		expect(wrapper.findComponent(ViewLocationEdit).props('id')).toBe('location-2');
 		expect(wrapper.findComponent({ name: 'LocationEditForm' }).exists()).toBe(false);
+		expect(warning).not.toHaveBeenCalled();
+	});
+
+	it('leaves without the deleted warning once a removal made here, reported as failed, took the location after all', async () => {
+		const router = makeRouter();
+
+		await router.push('/weather/location/location-1/edit');
+
+		mount(defineComponent({ render: () => h(RouterView) }), { global: { plugins: [router] } });
+
+		await flushPromises();
+
+		removedHere.value = true;
+		location.value = null;
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATIONS);
 		expect(warning).not.toHaveBeenCalled();
 	});
 });

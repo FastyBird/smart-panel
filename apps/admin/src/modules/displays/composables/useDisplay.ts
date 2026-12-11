@@ -38,6 +38,8 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 
 	const isRemoving = computed<boolean>((): boolean => id.value !== null && (semaphore.value?.deleting ?? []).includes(id.value));
 
+	const wasRemovedHere = (): boolean => id.value !== null && displaysStore.removedHere(id.value);
+
 	const fetchDisplay = async (): Promise<void> => {
 		if (id.value === null) {
 			return;
@@ -128,6 +130,7 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 		tokens,
 		isLoading,
 		isRemoving,
+		wasRemovedHere,
 		fetchDisplay,
 		fetchTokens,
 		revokeToken,

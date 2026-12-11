@@ -720,7 +720,7 @@ describe('WeatherLocations Store', () => {
 			expect(store.findById(mockLocation.id)).toBeNull();
 
 			afterSuccess.resolve({ data: { data: mockLocationRes }, response: { status: 200 } });
-			await staleGet;
+			await expect(staleGet).rejects.toMatchObject({ code: 404 });
 
 			expect(store.findById(mockLocation.id)).toBeNull();
 		});
@@ -755,7 +755,7 @@ describe('WeatherLocations Store', () => {
 			store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Recreated' } });
 
 			// The read back finds the recreated location
-			(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: { ...mockLocationRes, name: 'Recreated' } }, response: { status: 200 } });
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [{ ...mockLocationRes, name: 'Recreated' }] }, response: { status: 200 } });
 
 			bulk.resolve({ data: { data: { succeeded: [mockLocation.id], failed: [] } }, error: undefined });
 			await expect(removal).resolves.toEqual({ succeeded: [mockLocation.id], failed: [] });
@@ -792,7 +792,7 @@ describe('WeatherLocations Store', () => {
 
 			store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Renamed' } });
 
-			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [] }, response: { status: 200 } });
 
 			bulk.resolve({ data: { data: { succeeded: [mockLocation.id], failed: [] } }, error: undefined });
 			await expect(removal).resolves.toEqual({ succeeded: [mockLocation.id], failed: [] });
@@ -816,7 +816,7 @@ describe('WeatherLocations Store', () => {
 
 				// The first read back fails: the confirmed deletion stays pending instead of keeping the location for good
 				(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Unavailable' }, response: { status: 503 } });
-				(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+				(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [] }, response: { status: 200 } });
 
 				bulk.resolve({ data: { data: { succeeded: [mockLocation.id], failed: [] } }, error: undefined });
 				await expect(removal).resolves.toEqual({ succeeded: [mockLocation.id], failed: [] });
@@ -1241,7 +1241,10 @@ describe('WeatherLocations Store writes an event blocks', () => {
 		store.set({ id: ID, data: mockLocation });
 
 		const removal = kind === 'bulk remove' ? store.bulkRemove({ ids: [ID] }) : store.remove({ id: ID });
-		const outcome = removal.catch(() => undefined);
+		const outcome =
+			kind === 'failed remove'
+				? expect(removal).rejects.toBeInstanceOf(WeatherApiException)
+				: expect(removal).resolves.toEqual(kind === 'remove' ? true : { succeeded: [ID], failed: [] });
 
 		event('Renamed');
 
@@ -1257,8 +1260,16 @@ describe('WeatherLocations Store writes an event blocks', () => {
 		await vi.waitFor(() => expect(backendClient.GET).toHaveBeenCalledTimes(1));
 
 		event('Renamed again');
+
+		if (kind === 'bulk remove') {
+			// The list without it is refused too, and the location's own read fails
+			(backendClient.GET as Mock).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+			readBack.resolve({ data: { data: [] }, response: { status: 200 } });
+		} else {
+			readBack.resolve(notFound);
+		}
+
 		(backendClient.GET as Mock).mockResolvedValueOnce(notFound);
-		readBack.resolve(notFound);
 		await outcome;
 
 		expect(store.findById(ID)?.name).toBe('Renamed again');
@@ -1325,15 +1336,72 @@ describe('WeatherLocations Store writes with an unknown outcome', () => {
 		expect(backendClient.GET).toHaveBeenCalledTimes(1);
 	});
 
-	it.each(failures)('keeps a draft whose save %s and never reads it back', async (_, fail) => {
+	it.each(failures)('keeps a draft whose save %s when the server does not have it', async (_, fail) => {
 		await store.add({ ...addPayload, draft: true });
 
 		fail(backendClient.POST);
+		backendClient.GET.mockResolvedValueOnce(gone);
 
 		await expect(store.save({ id: ID })).rejects.toThrow();
+		await vi.advanceTimersByTimeAsync(10_000);
 
 		expect(store.findById(ID)).toMatchObject({ draft: true, name: 'Home' });
-		expect(backendClient.GET).not.toHaveBeenCalled();
+		expect(backendClient.GET).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(failures)('resolves a draft save that %s with the location the server saved', async (_, fail) => {
+		await store.add({ ...addPayload, draft: true });
+
+		fail(backendClient.POST);
+		backendClient.GET.mockResolvedValueOnce(ok({ ...mockLocationRes, name: 'Saved' }));
+
+		await expect(store.save({ id: ID })).resolves.toMatchObject({ id: ID, name: 'Saved', draft: false });
+
+		expect(store.findById(ID)).toMatchObject({ name: 'Saved', draft: false });
+		expect(store.semaphore.updating).toEqual([]);
+	});
+
+	it('reads the list once, not each location, after a confirmed bulk removal that events blocked', async () => {
+		const ids = [ID, OTHER];
+
+		store.set({ id: ID, data: mockLocation });
+		store.set({ id: OTHER, data: mockLocation2 });
+
+		const request = deferred();
+
+		backendClient.POST.mockReturnValueOnce(request.promise);
+		const removal = store.bulkRemove({ ids });
+
+		store.onEvent({ id: ID, type: mockLocation.type, data: { ...mockLocationRes, name: 'Renamed' } });
+		store.onEvent({ id: OTHER, type: mockLocation.type, data: { ...mockLocationRes2, name: 'Renamed' } });
+
+		backendClient.GET.mockResolvedValueOnce(ok([]));
+		request.resolve({ data: { data: { succeeded: ids, failed: [] } }, error: undefined, response: { status: 200 } });
+
+		await expect(removal).resolves.toEqual({ succeeded: ids, failed: [] });
+
+		expect(backendClient.GET).toHaveBeenCalledTimes(1);
+		expect(store.findAll()).toEqual([]);
+	});
+
+	it.each([
+		['finds the location gone', gone, true],
+		['finds the location still there', ok(mockLocationRes), false],
+	])('keeps a failed removal as made here while its read back is retried, until that %s', async (_, answer, removedHere) => {
+		store.set({ id: ID, data: mockLocation });
+
+		backendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		backendClient.GET.mockResolvedValueOnce({ error: { message: 'Unavailable' }, response: { status: 503 } }).mockResolvedValueOnce(answer);
+
+		await expect(store.remove({ id: ID })).rejects.toBeInstanceOf(WeatherApiException);
+
+		expect(store.findById(ID)).not.toBeNull();
+		expect(store.removedHere(ID)).toBe(true);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findById(ID) === null).toBe(removedHere);
+		expect(store.removedHere(ID)).toBe(removedHere);
 	});
 
 	it.each(failures)('shows what the server saved when an update %s', async (_, fail) => {

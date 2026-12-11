@@ -17,6 +17,8 @@ export interface IUseDisplay {
 	isLoading: ComputedRef<boolean>;
 	/** Whether this display's removal is on its way: the store drops it until the request settles */
 	isRemoving: ComputedRef<boolean>;
+	/** Whether this display went missing by a removal made here that was first reported as failed. Not reactive */
+	wasRemovedHere: () => boolean;
 	fetchDisplay: () => Promise<void>;
 	fetchTokens: () => Promise<void>;
 	revokeToken: () => Promise<boolean>;

@@ -134,7 +134,7 @@ describe('Displays store remove', () => {
 
 		// The older read lands afterwards and does not bring the display back
 		older.resolve(displayResponse('Kitchen'));
-		await staleRead;
+		await expect(staleRead).rejects.toMatchObject({ code: 404 });
 
 		expect(store.findById(ID)).toBeNull();
 	});
@@ -228,7 +228,7 @@ describe('Displays store remove', () => {
 			error: undefined,
 			response: { status: 200 },
 		});
-		await staleRead;
+		await expect(staleRead).rejects.toMatchObject({ code: 404 });
 
 		rejectDelete(new TypeError('Failed to fetch'));
 
@@ -361,7 +361,7 @@ describe('Displays store remove', () => {
 		store.onEvent({ id: ID, data: displayData('Recreated') });
 
 		// The read back finds the recreated display
-		mockBackendClient.GET.mockResolvedValueOnce(displayResponse('Recreated'));
+		mockBackendClient.GET.mockResolvedValueOnce(listResponse('Recreated'));
 
 		bulk.resolve({ data: { data: { succeeded: [ID], failed: [] } }, error: undefined });
 
@@ -438,7 +438,7 @@ describe('Displays store remove', () => {
 
 		store.onEvent({ id: ID, data: displayData('Renamed') });
 
-		mockBackendClient.GET.mockResolvedValueOnce(notFound);
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [] }, error: undefined, response: { status: 200 } });
 
 		bulk.resolve({ data: { data: { succeeded: [ID], failed: [] } }, error: undefined });
 
@@ -702,6 +702,9 @@ describe('Displays store writes an event blocks', () => {
 
 	const registered = (name: string): unknown => ({ data: { data: { display: displayData(name) } }, error: undefined, response: { status: 201 } });
 
+	// The server registers a display under an ID of its own, never under the local one
+	const LOCAL = '00000000-0000-4000-8000-00000000d00f';
+
 	// Each starts its write with the event's older name in the way of the response
 	const writes: [string, (store: ReturnType<typeof useDisplays>) => Promise<{ run: () => Promise<unknown>; answer: () => unknown; method: 'POST' | 'PATCH' }>][] = [
 		[
@@ -716,7 +719,7 @@ describe('Displays store writes an event blocks', () => {
 			'create',
 			(store) =>
 				Promise.resolve({
-					run: () => store.add({ id: ID, draft: false, data: createData } as never),
+					run: () => store.add({ id: LOCAL, draft: false, data: createData } as never),
 					answer: () => registered('Mine'),
 					method: 'POST',
 				}),
@@ -724,9 +727,9 @@ describe('Displays store writes an event blocks', () => {
 		[
 			'save',
 			async (store) => {
-				await store.add({ id: ID, draft: true, data: createData } as never);
+				await store.add({ id: LOCAL, draft: true, data: createData } as never);
 
-				return { run: () => store.save({ id: ID }), answer: () => registered('Mine'), method: 'POST' };
+				return { run: () => store.save({ id: LOCAL }), answer: () => registered('Mine'), method: 'POST' };
 			},
 		],
 	];
@@ -769,6 +772,7 @@ describe('Displays store writes an event blocks', () => {
 
 		expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
 		expect(store.findById(ID)).toMatchObject({ name: 'Mine', draft: false });
+		expect(store.findById(LOCAL)).toBeNull();
 	});
 
 	it('does not read the display back when the event says the same as the response', async () => {
@@ -817,7 +821,10 @@ describe('Displays store writes an event blocks', () => {
 		mockBackendClient.POST.mockReturnValueOnce(request.promise);
 
 		const removal = kind === 'bulk remove' ? store.bulkRemove({ ids: [ID] }) : store.remove({ id: ID });
-		const outcome = removal.catch(() => undefined);
+		const outcome =
+			kind === 'failed remove'
+				? expect(removal).rejects.toBeInstanceOf(DisplaysApiException)
+				: expect(removal).resolves.toEqual(kind === 'remove' ? true : { succeeded: [ID], failed: [] });
 
 		store.onEvent({ id: ID, data: displayData('Renamed') });
 
@@ -833,8 +840,16 @@ describe('Displays store writes an event blocks', () => {
 		await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
 
 		store.onEvent({ id: ID, data: displayData('Renamed again') });
+
+		if (kind === 'bulk remove') {
+			// The list without it is refused too, and the display's own read fails
+			mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+			readBack.resolve({ data: { data: [] }, error: undefined, response: { status: 200 } });
+		} else {
+			readBack.resolve(notFound);
+		}
+
 		mockBackendClient.GET.mockResolvedValueOnce(notFound);
-		readBack.resolve(notFound);
 		await outcome;
 
 		expect(store.findById(ID)?.name).toBe('Renamed again');
@@ -934,6 +949,45 @@ describe('Displays store writes with an unknown outcome', () => {
 		expect(store.findById(ID)?.draft).toBe(true);
 	});
 
+	it.each(['save', 'add'] as const)('puts the display under the ID the server gave it after a successful %s, with no read', async (kind) => {
+		const store = useDisplays();
+
+		if (kind === 'save') {
+			await store.add(draftPayload);
+		}
+
+		mockBackendClient.POST.mockResolvedValueOnce({ data: { data: { display: onServer() } }, response: { status: 201 } });
+
+		await expect(kind === 'save' ? store.save({ id: ID }) : store.add(addPayload)).resolves.toMatchObject({ id: OTHER, draft: false });
+
+		expect(store.findAll().map((display) => display.id)).toEqual([OTHER]);
+		expect(mockBackendClient.GET).not.toHaveBeenCalled();
+		expect(store.semaphore.creating).toEqual([]);
+		expect(store.semaphore.updating).toEqual([]);
+	});
+
+	it.each(['save', 'add'] as const)('does not register a known MAC address again after a lost %s, which would revoke its tokens', async (kind) => {
+		const store = useDisplays();
+
+		store.onEvent({ id: OTHER, data: onServer() });
+
+		if (kind === 'save') {
+			await store.add(draftPayload);
+		}
+
+		const run = (): Promise<unknown> => (kind === 'save' ? store.save({ id: ID }) : store.add(addPayload));
+
+		mockBackendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockResolvedValue(list(onServer()));
+
+		// The same ID as before does not tell whether the registration went through
+		await expect(run()).rejects.toThrow('Failed to fetch');
+
+		await expect(run()).resolves.toMatchObject({ id: OTHER });
+		expect(mockBackendClient.POST).toHaveBeenCalledTimes(1);
+		expect(store.findAll().map((display) => display.id)).toEqual([OTHER]);
+	});
+
 	it.each(['save', 'add'] as const)('looks for the display a lost %s created before it registers again', async (kind) => {
 		const store = useDisplays();
 
@@ -973,10 +1027,15 @@ describe('Displays store writes with an unknown outcome', () => {
 
 		await expect(store.save({ id: ID })).rejects.toThrow('Failed to fetch');
 
-		mockBackendClient.POST.mockResolvedValueOnce({ data: { data: { display: displayData('Mine') } }, response: { status: 201 } });
+		mockBackendClient.POST.mockResolvedValueOnce({ data: { data: { display: onServer() } }, response: { status: 201 } });
+		mockBackendClient.GET.mockClear();
 
-		await expect(store.save({ id: ID })).resolves.toMatchObject({ id: ID, draft: false });
+		await expect(store.save({ id: ID })).resolves.toMatchObject({ id: OTHER, draft: false });
 		expect(mockBackendClient.POST).toHaveBeenCalledTimes(2);
+		expect(store.findAll().map((display) => display.id)).toEqual([OTHER]);
+
+		// Only the look for the lost one before the request
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(1);
 	});
 
 	it('replaces the draft of a lost save once a later list shows its display', async () => {
@@ -1006,7 +1065,7 @@ describe('Displays store writes with an unknown outcome', () => {
 		await expect(store.add({ ...(addPayload as object), id: OTHER } as never)).rejects.toThrow('Display is already being created.');
 		expect(store.findById(OTHER)).toBeNull();
 
-		post.resolve({ data: { data: { display: displayData('Mine') } }, response: { status: 201 } });
+		post.resolve({ data: { data: { display: onServer() } }, response: { status: 201 } });
 		await saving;
 
 		expect(mockBackendClient.POST).toHaveBeenCalledTimes(1);
@@ -1091,5 +1150,81 @@ describe('Displays store writes with an unknown outcome', () => {
 		await vi.advanceTimersByTimeAsync(1000);
 
 		expect(store.findById(ID)).toBeNull();
+	});
+
+	it('reads the list once, not each display, after a confirmed bulk removal that events blocked', async () => {
+		const store = useDisplays();
+
+		const ids = [ID, OTHER, '00000000-0000-4000-8000-00000000d003'];
+		const events = (name: string): void => ids.forEach((id) => void store.onEvent({ id, data: { ...displayData(name), id } }));
+
+		events('Kitchen');
+
+		const request = deferred();
+
+		mockBackendClient.POST.mockReturnValueOnce(request.promise);
+		const removal = store.bulkRemove({ ids });
+
+		events('Renamed');
+
+		mockBackendClient.GET.mockResolvedValueOnce(list());
+		request.resolve({ data: { data: { succeeded: ids, failed: [] } }, error: undefined, response: { status: 200 } });
+
+		await expect(removal).resolves.toEqual({ succeeded: ids, failed: [] });
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(1);
+		expect(store.findAll()).toEqual([]);
+	});
+
+	it.each([
+		['finds the display gone', notFound, true],
+		['finds the display still there', displayResponse('Kitchen'), false],
+	])('keeps a failed removal as made here while its read back is retried, until that %s', async (_, answer, removedHere) => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		mockBackendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockResolvedValueOnce({ error: { message: 'Unavailable' }, response: { status: 503 } }).mockResolvedValueOnce(answer);
+
+		await expect(store.remove({ id: ID })).rejects.toBeInstanceOf(DisplaysApiException);
+
+		expect(store.findById(ID)).not.toBeNull();
+		expect(store.removedHere(ID)).toBe(true);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findById(ID) === null).toBe(removedHere);
+		expect(store.removedHere(ID)).toBe(removedHere);
+	});
+
+	it('does not count a deletion as made here once the retried read back of a failed removal gave up', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		mockBackendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockRejectedValue(new TypeError('Failed to fetch'));
+
+		await expect(store.remove({ id: ID })).rejects.toBeInstanceOf(DisplaysApiException);
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		store.unset({ id: ID });
+
+		expect(store.removedHere(ID)).toBe(false);
+	});
+
+	it('returns the newer cached display from a read that landed late', async () => {
+		const store = useDisplays();
+
+		const detail = deferred();
+
+		mockBackendClient.GET.mockReturnValueOnce(detail.promise);
+		const reading = store.get({ id: ID });
+
+		store.onEvent({ id: ID, data: displayData('Newer') });
+		detail.resolve(displayResponse('Older'));
+
+		await expect(reading).resolves.toMatchObject({ name: 'Newer' });
 	});
 });
