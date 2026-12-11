@@ -83,9 +83,15 @@
 			"category": "Kategorie",
 			"order": "Reihenfolge",
 			"devices": "Geräte",
-			"displays": "Zeigt an"
+			"displays": "Displays",
+			"space": "Bereich",
+			"parentZone": "Übergeordnete Zone"
 		},
-		"empty": "Keine Bereiche gefunden. Erstellen Sie Ihren ersten Bereich, um zu beginnen."
+		"empty": "Keine Bereiche gefunden. Erstellen Sie Ihren ersten Bereich, um zu beginnen.",
+		"groups": {
+			"noZone": "Keiner Zone zugeordnet",
+			"rooms": "{count} Räume | {count} Raum | {count} Räume"
+		}
 	},
 	"fields": {
 		"search": {
@@ -225,6 +231,9 @@
 		"selectPlugin": "Wählen Sie einen Bereichstyp zur Konfiguration. Das Formular unten passt sich dem gewählten Typ an."
 	},
 	"buttons": {
+		"retry": {
+			"title": "Erneut versuchen"
+		},
 		"add": {
 			"title": "Hinzufügen"
 		},
@@ -324,7 +333,7 @@
 			"select": "Stockwerk auswählen"
 		},
 		"displays": {
-			"title": "Zeigt an",
+			"title": "Displays",
 			"add": "Display hinzufügen",
 			"empty": "Diesem Bereich sind keine Displays zugewiesen",
 			"loading": "Displays werden geladen...",
@@ -347,6 +356,7 @@
 	"messages": {
 		"notFound": "Bereich nicht gefunden",
 		"loadError": "Bereiche konnten nicht geladen werden",
+		"countsNotLoaded": "Geräte oder Displays konnten nicht geladen werden, daher werden ihre Anzahlen nicht angezeigt.",
 		"notLoaded": "Bereich konnte nicht geladen werden. Bitte versuchen Sie es später erneut.",
 		"confirmRemove": "Sind Sie sicher, dass Sie den Bereich \"{name}\" entfernen möchten? Diese Aktion kann nicht rückgängig gemacht werden.",
 		"confirmDelete": "Sind Sie sicher, dass Sie diesen Bereich löschen möchten?",
@@ -451,5 +461,10 @@
 	"aria": {
 		"edit": "{space} bearbeiten",
 		"more": "Weitere Aktionen für {space}"
+	},
+	"viewMode": {
+		"title": "Listenansicht",
+		"zones": "Nach Zone",
+		"flat": "Flach"
 	}
 }

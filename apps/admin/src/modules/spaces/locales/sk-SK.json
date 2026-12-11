@@ -83,9 +83,15 @@
 			"category": "Kategória",
 			"order": "Poradie",
 			"devices": "Zariadenia",
-			"displays": "Displeje"
+			"displays": "Displeje",
+			"space": "Priestor",
+			"parentZone": "Nadradená zóna"
 		},
-		"empty": "Neboli nájdené žiadne priestory. Vytvorte svoj prvý priestor."
+		"empty": "Neboli nájdené žiadne priestory. Vytvorte svoj prvý priestor.",
+		"groups": {
+			"noZone": "Mimo zóny",
+			"rooms": "miestnosti: {count}"
+		}
 	},
 	"fields": {
 		"search": {
@@ -225,6 +231,9 @@
 		"selectPlugin": "Vyberte typ priestoru na konfiguráciu. Formulár nižšie sa prispôsobí zvolenému typu."
 	},
 	"buttons": {
+		"retry": {
+			"title": "Skúsiť znova"
+		},
 		"add": {
 			"title": "Pridať"
 		},
@@ -347,6 +356,7 @@
 	"messages": {
 		"notFound": "Priestor nebol nájdený",
 		"loadError": "Nepodarilo sa načítať priestory",
+		"countsNotLoaded": "Zariadenia alebo displeje sa nepodarilo načítať, preto sa ich počty nezobrazujú.",
 		"notLoaded": "Nepodarilo sa načítať priestor. Skúste to prosím neskôr.",
 		"confirmRemove": "Naozaj chcete odstrániť priestor \"{name}\"? Túto akciu nie je možné vrátiť.",
 		"confirmDelete": "Naozaj chcete odstrániť tento priestor?",
@@ -451,5 +461,10 @@
 	"aria": {
 		"edit": "Upraviť {space}",
 		"more": "Ďalšie akcie pre {space}"
+	},
+	"viewMode": {
+		"title": "Zobrazenie zoznamu",
+		"zones": "Podľa zón",
+		"flat": "Plochý zoznam"
 	}
 }

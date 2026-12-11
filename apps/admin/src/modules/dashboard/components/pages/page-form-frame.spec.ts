@@ -63,6 +63,17 @@ describe('PageFormFrame', () => {
 		expect(state.title).toBe('Kitchen');
 	});
 
+	it('takes a whole number for the order', async () => {
+		const { wrapper, state } = render();
+
+		const order = wrapper.get('input[name="order"]');
+
+		await order.setValue('2.6');
+		await order.trigger('change');
+
+		expect(state.order).toBe(3);
+	});
+
 	it('shows the page id fixed under Identifiers', () => {
 		const { wrapper } = render(false);
 

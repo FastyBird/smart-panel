@@ -18,6 +18,7 @@ import {
 	PagesRemoveActionPayloadSchema,
 	PagesSaveActionPayloadSchema,
 	PagesSetActionPayloadSchema,
+	PagesSetOrderActionPayloadSchema,
 	PagesStateSemaphoreSchema,
 	PagesUnsetActionPayloadSchema,
 } from './pages.store.schemas';
@@ -40,9 +41,16 @@ export type IPagesUnsetActionPayload = z.infer<typeof PagesUnsetActionPayloadSch
 
 export type IPagesGetActionPayload = z.infer<typeof PagesGetActionPayloadSchema>;
 
+// `fresh`: send a list read of its own rather than share one already on its way (sent before the caller's changes)
+export interface IPagesFetchActionPayload {
+	fresh?: boolean;
+}
+
 export type IPagesAddActionPayload = z.infer<typeof PagesAddActionPayloadSchema>;
 
 export type IPagesEditActionPayload = z.infer<typeof PagesEditActionPayloadSchema>;
+
+export type IPagesSetOrderActionPayload = z.infer<typeof PagesSetOrderActionPayloadSchema>;
 
 export type IPagesSaveActionPayload = z.infer<typeof PagesSaveActionPayloadSchema>;
 
@@ -66,6 +74,8 @@ export interface IPagesStoreActions {
 	firstLoadFinished: () => boolean;
 	getting: (id: IPage['id']) => boolean;
 	fetching: () => boolean;
+	// Whether a create, edit, order change or removal of the page is on its way (the read after a failed one included)
+	saving: (id: IPage['id']) => boolean;
 	findById: (id: IPage['id']) => IPage | null;
 	findAll: () => IPage[];
 	// Actions
@@ -73,9 +83,11 @@ export interface IPagesStoreActions {
 	set: (payload: IPagesSetActionPayload) => IPage;
 	unset: (payload: IPagesUnsetActionPayload) => void;
 	get: (payload: IPagesGetActionPayload) => Promise<IPage>;
-	fetch: () => Promise<IPage[]>;
+	fetch: (payload?: IPagesFetchActionPayload) => Promise<IPage[]>;
 	add: (payload: IPagesAddActionPayload) => Promise<IPage>;
 	edit: (payload: IPagesEditActionPayload) => Promise<IPage>;
+	// Null when the page was removed while its order was saving
+	setOrder: (payload: IPagesSetOrderActionPayload) => Promise<IPage | null>;
 	save: (payload: IPagesSaveActionPayload) => Promise<IPage>;
 	remove: (payload: IPagesRemoveActionPayload) => Promise<boolean>;
 	bulkRemove: (payload: IPagesBulkRemoveActionPayload) => Promise<IPagesBulkResult>;

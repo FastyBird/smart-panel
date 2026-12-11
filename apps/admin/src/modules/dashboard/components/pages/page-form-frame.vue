@@ -34,6 +34,7 @@
 			<el-input-number
 				v-model="props.model.order"
 				:placeholder="t('dashboardModule.fields.pages.order.placeholder')"
+				:precision="0"
 				name="order"
 			/>
 		</el-form-item>

@@ -124,7 +124,10 @@
       "deletedWhileEditing": "This page was deleted and is no longer available.",
       "bulkRemoved": "{count} pages were successfully removed.",
       "bulkRemoveFailed": "Failed to remove {count} pages.",
-      "bulkRemoveCanceled": "Bulk page removal has been canceled."
+      "bulkRemoveCanceled": "Bulk page removal has been canceled.",
+      "notReordered": "Something went wrong. The new order of {page} was not saved.",
+      "reorderPartlySaved": "The order of {pages} could not be put back, so the page order may be partly saved. The next time you move a page, they are put back first.",
+      "reorderConflict": "The page order was changed elsewhere while {page} was moving, so the move was undone. Check the order and move the page again."
     },
     "tiles": {
       "notFound": "The tile you are looking for doesn’t exist or may have been removed.",
@@ -293,13 +296,13 @@
     "pages": {
       "columns": {
         "title": {
-          "title": "Title"
+          "title": "Page"
         },
         "type": {
           "title": "Type"
         },
         "display": {
-          "title": "Displays",
+          "title": "Shown on",
           "all": "All displays"
         },
         "order": {
@@ -307,7 +310,17 @@
         },
         "showTopBar": {
           "title": "Show top bar"
+        },
+        "state": {
+          "title": "State",
+          "shown": "Shown"
         }
+      },
+      "reorder": {
+        "hint": "Drag, or focus and use the arrow keys, to change the swipe order",
+        "disabled": "Sort by order and clear the filters to change the swipe order",
+        "saving": "Saving the new order…",
+        "handle": "Move {page}, position {order}"
       }
     },
     "tiles": {
@@ -350,6 +363,9 @@
       },
       "type": {
         "title": "Type"
+      },
+      "display": {
+        "title": "Display"
       }
     },
     "tiles": {

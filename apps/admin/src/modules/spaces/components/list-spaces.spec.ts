@@ -17,7 +17,7 @@ vi.mock('../../../common', () => ({
 		name: 'ListFilterBar',
 		props: ['search', 'searchPlaceholder', 'quickFilters', 'activeCount', 'selectedCount'],
 		emits: ['quick-filter', 'reset', 'clear-selection', 'update:search'],
-		template: '<div />',
+		template: '<div><slot name="end" /></div>',
 	},
 	useSizeClass: () => ({ isPhone: ref(false) }),
 }));
@@ -33,10 +33,26 @@ vi.mock('../composables', () => ({
 	}),
 }));
 
-const mountList = (filters = reactive<{ search?: string; types: string[] }>({ search: undefined, types: [] })) =>
+const groups = [{ id: 'zone:zone-1', zone: null, spaceIds: ['room-1'] }];
+
+const mountList = (
+	filters = reactive<{ search?: string; types: string[] }>({ search: undefined, types: [] }),
+	viewMode: 'zones' | 'flat' = 'zones'
+) =>
 	shallowMount(ListSpaces, {
-		props: { items: [], allItems: [], totalRows: 0, loading: false, filtersActive: false, filters, paginatePage: 1, paginateSize: 10 },
-		global: { stubs: { ElCard: { template: '<div><slot /></div>' } } },
+		props: {
+			items: [],
+			allItems: [],
+			totalRows: 0,
+			loading: false,
+			filtersActive: false,
+			filters,
+			paginatePage: 1,
+			paginateSize: 10,
+			viewMode,
+			groups,
+		},
+		global: { stubs: { ElCard: { template: '<div><slot /></div>' }, ListFilterBar: false } },
 	});
 
 describe('ListSpaces', () => {
@@ -66,5 +82,23 @@ describe('ListSpaces', () => {
 		await nextTick();
 
 		expect(filters.search).toBeUndefined();
+	});
+
+	it('switches between the By zone and the flat list, and groups the table only By zone', async () => {
+		const wrapper = mountList();
+
+		const toggle = wrapper.find('[data-test-id="spaces-view-mode"]');
+
+		expect(toggle.exists()).toBe(true);
+		expect(wrapper.findComponent({ name: 'SpacesTable' }).props('groups')).toEqual(groups);
+
+		wrapper.findComponent({ name: 'ElRadioGroup' }).vm.$emit('update:model-value', 'flat');
+		await nextTick();
+
+		expect(wrapper.emitted('update:view-mode')).toEqual([['flat']]);
+
+		await wrapper.setProps({ viewMode: 'flat' });
+
+		expect(wrapper.findComponent({ name: 'SpacesTable' }).props('groups')).toEqual([]);
 	});
 });

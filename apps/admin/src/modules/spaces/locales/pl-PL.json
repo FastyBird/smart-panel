@@ -83,9 +83,15 @@
 			"category": "Kategoria",
 			"order": "Kolejnosc",
 			"devices": "Urzadzenia",
-			"displays": "Wyswietlacze"
+			"displays": "Wyświetlacze",
+			"space": "Przestrzeń",
+			"parentZone": "Strefa nadrzędna"
 		},
-		"empty": "Nie znaleziono przestrzeni. Utworz pierwsza przestrzen, aby rozpoczac."
+		"empty": "Nie znaleziono przestrzeni. Utwórz pierwszą przestrzeń, aby rozpocząć.",
+		"groups": {
+			"noZone": "Poza strefą",
+			"rooms": "pomieszczenia: {count}"
+		}
 	},
 	"fields": {
 		"search": {
@@ -225,6 +231,9 @@
 		"selectPlugin": "Wybierz typ przestrzeni do skonfigurowania. Formularz poniżej zmieni się zgodnie z wybranym typem."
 	},
 	"buttons": {
+		"retry": {
+			"title": "Spróbuj ponownie"
+		},
 		"add": {
 			"title": "Dodaj"
 		},
@@ -347,6 +356,7 @@
 	"messages": {
 		"notFound": "Przestrzen nie znaleziona",
 		"loadError": "Nie udalo sie wczytac przestrzeni",
+		"countsNotLoaded": "Nie udało się wczytać urządzeń lub wyświetlaczy, dlatego ich liczby nie są wyświetlane.",
 		"notLoaded": "Nie udalo sie wczytac przestrzeni. Sprobuj ponownie pozniej.",
 		"confirmRemove": "Czy na pewno chcesz usunac przestrzen \"{name}\"? Tej operacji nie mozna cofnac.",
 		"confirmDelete": "Czy na pewno chcesz usunac te przestrzen?",
@@ -451,5 +461,10 @@
 	"aria": {
 		"edit": "Edytuj {space}",
 		"more": "Więcej akcji dla {space}"
+	},
+	"viewMode": {
+		"title": "Widok listy",
+		"zones": "Według stref",
+		"flat": "Płaska lista"
 	}
 }

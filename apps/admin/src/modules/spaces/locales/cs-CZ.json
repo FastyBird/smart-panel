@@ -83,9 +83,15 @@
 			"category": "Kategorie",
 			"order": "Pořadí",
 			"devices": "Zařízení",
-			"displays": "Displeje"
+			"displays": "Displeje",
+			"space": "Prostor",
+			"parentZone": "Nadřazená zóna"
 		},
-		"empty": "Nebyly nalezeny žádné prostory. Vytvořte svůj první prostor a začněte."
+		"empty": "Nebyly nalezeny žádné prostory. Vytvořte svůj první prostor a začněte.",
+		"groups": {
+			"noZone": "Mimo zónu",
+			"rooms": "místnosti: {count}"
+		}
 	},
 	"fields": {
 		"search": {
@@ -225,6 +231,9 @@
 		"selectPlugin": "Vyberte typ prostoru, který chcete nakonfigurovat. Formulář níže se přizpůsobí zvolenému typu."
 	},
 	"buttons": {
+		"retry": {
+			"title": "Zkusit znovu"
+		},
 		"add": {
 			"title": "Přidat"
 		},
@@ -347,6 +356,7 @@
 	"messages": {
 		"notFound": "Prostor nebyl nalezen",
 		"loadError": "Nepodařilo se načíst prostory",
+		"countsNotLoaded": "Zařízení nebo displeje se nepodařilo načíst, proto se jejich počty nezobrazují.",
 		"notLoaded": "Nepodařilo se načíst prostor. Zkuste to prosím později.",
 		"confirmRemove": "Opravdu chcete odebrat prostor \"{name}\"? Tuto akci nelze vrátit zpět.",
 		"confirmDelete": "Opravdu chcete smazat tento prostor?",
@@ -451,5 +461,10 @@
 	"aria": {
 		"edit": "Upravit {space}",
 		"more": "Další akce pro {space}"
+	},
+	"viewMode": {
+		"title": "Zobrazení seznamu",
+		"zones": "Podle zón",
+		"flat": "Plochý seznam"
 	}
 }

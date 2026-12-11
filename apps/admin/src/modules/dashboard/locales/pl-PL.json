@@ -124,7 +124,10 @@
       "deletedWhileEditing": "Ta strona została usunięta i nie jest już dostępna.",
       "bulkRemoved": "{count} stron zostało pomyślnie usuniętych.",
       "bulkRemoveFailed": "Nie udało się usunąć {count} stron.",
-      "bulkRemoveCanceled": "Masowe usuwanie stron zostało anulowane."
+      "bulkRemoveCanceled": "Masowe usuwanie stron zostało anulowane.",
+      "notReordered": "Coś poszło nie tak. Nowa kolejność strony {page} nie została zapisana.",
+      "reorderPartlySaved": "Nie udało się przywrócić kolejności stron {pages}, więc kolejność stron mogła zostać zapisana tylko częściowo. Przy następnym przeniesieniu strony zostaną najpierw przywrócone.",
+      "reorderConflict": "Kolejność stron została zmieniona w innym miejscu podczas przenoszenia strony {page}, więc przeniesienie zostało cofnięte. Sprawdź kolejność i przenieś stronę ponownie."
     },
     "tiles": {
       "notFound": "Kafelek, którego szukasz, nie istnieje lub mógł zostać usunięty.",
@@ -293,13 +296,13 @@
     "pages": {
       "columns": {
         "title": {
-          "title": "Tytuł"
+          "title": "Strona"
         },
         "type": {
           "title": "Typ"
         },
         "display": {
-          "title": "Wyświetlacze",
+          "title": "Wyświetlana na",
           "all": "Wszystkie wyświetlacze"
         },
         "order": {
@@ -307,7 +310,17 @@
         },
         "showTopBar": {
           "title": "Pokaż górny pasek"
+        },
+        "state": {
+          "title": "Stan",
+          "shown": "Wyświetlana"
         }
+      },
+      "reorder": {
+        "hint": "Przeciągnij lub użyj strzałek po zaznaczeniu, aby zmienić kolejność przewijania",
+        "disabled": "Posortuj według kolejności i wyczyść filtry, aby zmienić kolejność przewijania",
+        "saving": "Zapisywanie nowej kolejności…",
+        "handle": "Przenieś {page}, pozycja {order}"
       }
     },
     "tiles": {
@@ -350,6 +363,9 @@
       },
       "type": {
         "title": "Typ"
+      },
+      "display": {
+        "title": "Wyświetlacz"
       }
     },
     "tiles": {

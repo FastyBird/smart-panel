@@ -49,10 +49,12 @@
 				:total-rows="totalRows"
 				:loading="areLoading"
 				:filters-active="filtersActive"
+				:reorder-busy="reorderBusy"
 				@configure="onPageConfigure"
 				@detail="onPageDetail"
 				@edit="onPageEdit"
 				@remove="onPageRemove"
+				@reorder="onPageReorder"
 				@reset-filters="onResetFilters"
 				@bulk-action="onBulkAction"
 			/>
@@ -131,6 +133,8 @@ useMeta({
 const { fetchPages, pages, pagesPaginated, totalRows, filters, filtersActive, sortBy, sortDir, paginateSize, paginatePage, areLoading, resetFilter } =
 	usePagesDataSource();
 const pageActions = usePagesActions();
+
+const reorderBusy = pageActions.reordering;
 const { fetchDisplays } = useDisplays();
 
 const list = ref<InstanceType<typeof ListPages> | null>(null);
@@ -232,6 +236,10 @@ const onPageCreate = async (): Promise<void> => {
 	}
 
 	navigate({ name: RouteNames.PAGES_ADD });
+};
+
+const onPageReorder = (id: IPage['id'], targetId: IPage['id']): void => {
+	pageActions.reorder(id, targetId);
 };
 
 const onPageRemove = (id: IPage['id']): void => {

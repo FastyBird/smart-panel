@@ -124,7 +124,10 @@
 			"deletedWhileEditing": "Diese Seite wurde gelöscht und ist nicht mehr verfügbar.",
 			"bulkRemoved": "{count} Seiten wurden erfolgreich entfernt.",
 			"bulkRemoveFailed": "Entfernung von {count} Seiten fehlgeschlagen.",
-			"bulkRemoveCanceled": "Massenentfernung von Seiten wurde abgebrochen."
+			"bulkRemoveCanceled": "Massenentfernung von Seiten wurde abgebrochen.",
+			"notReordered": "Etwas ist schiefgelaufen. Die neue Reihenfolge von {page} wurde nicht gespeichert.",
+			"reorderPartlySaved": "Die Reihenfolge von {pages} konnte nicht zurückgesetzt werden, daher wurde die Seitenreihenfolge möglicherweise nur teilweise gespeichert. Beim nächsten Verschieben einer Seite werden sie zuerst zurückgesetzt.",
+			"reorderConflict": "Die Seitenreihenfolge wurde während des Verschiebens von {page} an anderer Stelle geändert, daher wurde das Verschieben rückgängig gemacht. Prüfen Sie die Reihenfolge und verschieben Sie die Seite erneut."
 		},
 		"tiles": {
 			"notFound": "Die gesuchte Kachel existiert nicht oder wurde entfernt.",
@@ -293,13 +296,13 @@
 		"pages": {
 			"columns": {
 				"title": {
-					"title": "Titel"
+					"title": "Seite"
 				},
 				"type": {
 					"title": "Typ"
 				},
 				"display": {
-					"title": "Zeigt an",
+					"title": "Angezeigt auf",
 					"all": "Alle Displays"
 				},
 				"order": {
@@ -307,7 +310,17 @@
 				},
 				"showTopBar": {
 					"title": "Obere Leiste anzeigen"
+				},
+				"state": {
+					"title": "Status",
+					"shown": "Angezeigt"
 				}
+			},
+			"reorder": {
+				"hint": "Ziehen oder nach dem Fokussieren die Pfeiltasten nutzen, um die Wischreihenfolge zu ändern",
+				"disabled": "Nach Reihenfolge sortieren und Filter zurücksetzen, um die Wischreihenfolge zu ändern",
+				"saving": "Neue Reihenfolge wird gespeichert…",
+				"handle": "{page} verschieben, Position {order}"
 			}
 		},
 		"tiles": {
@@ -350,6 +363,9 @@
 			},
 			"type": {
 				"title": "Typ"
+			},
+			"display": {
+				"title": "Display"
 			}
 		},
 		"tiles": {

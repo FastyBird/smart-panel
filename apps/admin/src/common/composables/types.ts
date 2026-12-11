@@ -50,14 +50,25 @@ export interface IUseEventBus {
 
 export interface IFlashMessageOptions {
 	duration?: number; // Duration in milliseconds. 0 means it won't close automatically
+	// A button under the message; pressing it closes the message and runs `onClick`. Such a message stays until closed
+	// unless a duration is given
+	action?: {
+		label: string;
+		onClick: () => void;
+	};
+}
+
+// Closes the message it was returned for; closing one already closed does nothing
+export interface IFlashMessageHandle {
+	close: () => void;
 }
 
 export interface IUseFlashMessage {
-	success: (message: string, options?: IFlashMessageOptions) => void;
-	info: (message: string, options?: IFlashMessageOptions) => void;
-	error: (message: string, options?: IFlashMessageOptions) => void;
-	warning: (message: string, options?: IFlashMessageOptions) => void;
-	exception: (errorMessage: string, options?: IFlashMessageOptions) => void;
+	success: (message: string, options?: IFlashMessageOptions) => IFlashMessageHandle;
+	info: (message: string, options?: IFlashMessageOptions) => IFlashMessageHandle;
+	error: (message: string, options?: IFlashMessageOptions) => IFlashMessageHandle;
+	warning: (message: string, options?: IFlashMessageOptions) => IFlashMessageHandle;
+	exception: (errorMessage: string, options?: IFlashMessageOptions) => IFlashMessageHandle;
 }
 
 export interface IUseListQuery<F, V extends string = string> {

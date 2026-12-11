@@ -83,9 +83,15 @@
 			"category": "Category",
 			"order": "Order",
 			"devices": "Devices",
-			"displays": "Displays"
+			"displays": "Displays",
+			"space": "Space",
+			"parentZone": "Parent zone"
 		},
-		"empty": "No spaces found. Create your first space to get started."
+		"empty": "No spaces found. Create your first space to get started.",
+		"groups": {
+			"noZone": "Not in a zone",
+			"rooms": "{count} rooms | {count} room | {count} rooms"
+		}
 	},
 	"fields": {
 		"search": {
@@ -225,6 +231,9 @@
 		"confirmDiscard": "You have unsaved changes. Are you sure you want to discard them?"
 	},
 	"buttons": {
+		"retry": {
+			"title": "Try again"
+		},
 		"add": {
 			"title": "Add"
 		},
@@ -347,6 +356,7 @@
 	"messages": {
 		"notFound": "Space not found",
 		"loadError": "Failed to load spaces",
+		"countsNotLoaded": "Failed to load devices or displays, so their counts are not shown.",
 		"notLoaded": "Failed to load space. Please try again later.",
 		"confirmRemove": "Are you sure you want to remove space \"{name}\"? This action cannot be undone.",
 		"confirmDelete": "Are you sure you want to delete this space?",
@@ -451,5 +461,10 @@
 	"aria": {
 		"edit": "Edit {space}",
 		"more": "More actions for {space}"
+	},
+	"viewMode": {
+		"title": "List view",
+		"zones": "By zone",
+		"flat": "Flat"
 	}
 }

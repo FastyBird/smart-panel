@@ -83,9 +83,15 @@
 			"category": "Categoría",
 			"order": "Orden",
 			"devices": "Dispositivos",
-			"displays": "Pantallas"
+			"displays": "Pantallas",
+			"space": "Espacio",
+			"parentZone": "Zona superior"
 		},
-		"empty": "No se encontraron espacios. Cree su primer espacio para comenzar."
+		"empty": "No se encontraron espacios. Cree su primer espacio para comenzar.",
+		"groups": {
+			"noZone": "Sin zona",
+			"rooms": "{count} habitaciones | {count} habitación | {count} habitaciones"
+		}
 	},
 	"fields": {
 		"search": {
@@ -225,6 +231,9 @@
 		"selectPlugin": "Elija un tipo de espacio para configurar. El formulario siguiente cambia según el tipo elegido."
 	},
 	"buttons": {
+		"retry": {
+			"title": "Reintentar"
+		},
 		"add": {
 			"title": "Añadir"
 		},
@@ -347,6 +356,7 @@
 	"messages": {
 		"notFound": "Espacio no encontrado",
 		"loadError": "Error al cargar los espacios",
+		"countsNotLoaded": "No se pudieron cargar los dispositivos o las pantallas, por lo que no se muestran sus recuentos.",
 		"notLoaded": "Error al cargar el espacio. Por favor, inténtelo de nuevo más tarde.",
 		"confirmRemove": "¿Está seguro de que desea eliminar el espacio \"{name}\"? Esta acción no se puede deshacer.",
 		"confirmDelete": "¿Está seguro de que desea eliminar este espacio?",
@@ -451,5 +461,10 @@
 	"aria": {
 		"edit": "Editar {space}",
 		"more": "Más acciones para {space}"
+	},
+	"viewMode": {
+		"title": "Vista de la lista",
+		"zones": "Por zona",
+		"flat": "Plana"
 	}
 }

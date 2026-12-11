@@ -79,8 +79,11 @@
 				v-model:sort-dir="sortDir"
 				v-model:paginate-size="paginateSize"
 				v-model:paginate-page="paginatePage"
+				v-model:view-mode="viewMode"
 				:items="spacesPaginated"
 				:all-items="spaces"
+				:groups="spaceGroups"
+				:page-count="spacesPageCount"
 				:total-rows="totalRows"
 				:loading="areLoading"
 				:filters-active="filtersActive"
@@ -139,7 +142,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, ref, watch } from 'vue';
+import { computed, onBeforeMount, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationRaw, type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
@@ -151,16 +154,18 @@ import { Icon } from '@iconify/vue';
 import {
 	AppBreadcrumbs,
 	EditDrawerLayout,
+	type IFlashMessageHandle,
 	TypePicker,
 	type TypePickerOption,
 	ViewError,
 	ViewHeader,
 	provideEditDrawer,
 	useFlashMessage,
+	useLogger,
 	useSizeClass,
 } from '../../../common';
 import { ListSpaces } from '../components/components';
-import { useSpacesActions, useSpacesDataSource, useSpacesPlugins } from '../composables';
+import { useSpacesActions, useSpacesDataSource, useSpacesListCounts, useSpacesPlugins } from '../composables';
 import { RouteNames } from '../spaces.constants';
 import type { ISpace } from '../store/spaces.store.types';
 
@@ -172,6 +177,7 @@ const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 const flashMessage = useFlashMessage();
+const logger = useLogger();
 
 useMeta({
 	title: t('spacesModule.meta.spaces.list.title'),
@@ -183,6 +189,9 @@ const {
 	fetchSpaces,
 	spaces,
 	spacesPaginated,
+	spacesPageCount,
+	spaceGroups,
+	viewMode,
 	totalRows,
 	filters,
 	filtersActive,
@@ -194,6 +203,7 @@ const {
 	resetFilter,
 } = useSpacesDataSource();
 const spacesActions = useSpacesActions();
+const { fetchCounts } = useSpacesListCounts();
 const { wizardOptions } = useSpacesPlugins();
 const enabledWizardOptions = computed(() => wizardOptions.value.filter((item) => !item.disabled));
 
@@ -386,10 +396,95 @@ const onStartWizard = (type: string): void => {
 	});
 };
 
+/*
+ * The Devices and Displays columns stay a dash while their devices or displays are not loaded; the list itself still
+ * works. A failed load says so, with a button to try again in place, and is also tried again each time the list comes
+ * back (a form or the wizard closed, the view entered again). Stores already loaded are not fetched again. Only one
+ * failure message is shown: a later failure replaces it, a load that succeeds closes it, and so does leaving the list
+ * (for the wizard, a phone form or another view). Only the latest load decides the message, and a load that answers
+ * while the list is not shown opens none; the list tries again when it comes back. The list can also come back beside a
+ * docked form without its own route (the wizard or a phone form going straight to an edit drawer): it then tries
+ * again only when the counts are not loaded yet, so going back to the list route does not load them twice.
+ */
+let countsError: IFlashMessageHandle | null = null;
+let countsLoad = 0;
+let countsLoaded = false;
+let unmounted = false;
+
+// The list stays shown next to a docked form, not behind the wizard or a phone form
+const isListShown = computed<boolean>((): boolean => (isSpacesListRoute.value || inDrawer.value) && !isWizardRoute.value);
+
+const closeCountsError = (): void => {
+	countsError?.close();
+
+	countsError = null;
+};
+
+const loadCounts = (): void => {
+	const load = ++countsLoad;
+
+	fetchCounts()
+		.then((): void => {
+			if (load !== countsLoad) {
+				return;
+			}
+
+			countsLoaded = true;
+
+			closeCountsError();
+		})
+		.catch((error: unknown): void => {
+			logger.warn('[SPACES] Failed to load devices or displays for the spaces list counts', error);
+
+			if (load !== countsLoad) {
+				return;
+			}
+
+			countsLoaded = false;
+
+			closeCountsError();
+
+			if (unmounted || !isListShown.value) {
+				return;
+			}
+
+			countsError = flashMessage.error(t('spacesModule.messages.countsNotLoaded'), {
+				action: { label: t('spacesModule.buttons.retry.title'), onClick: loadCounts },
+			});
+		});
+};
+
+onBeforeUnmount((): void => {
+	unmounted = true;
+
+	closeCountsError();
+});
+
+watch(isSpacesListRoute, (value: boolean): void => {
+	if (value) {
+		loadCounts();
+	}
+});
+
+watch(isListShown, (value: boolean): void => {
+	if (!value) {
+		closeCountsError();
+
+		return;
+	}
+
+	// The list route watcher already loads them when the list comes back on its own route
+	if (!isSpacesListRoute.value && !countsLoaded) {
+		loadCounts();
+	}
+});
+
 onBeforeMount((): void => {
 	fetchSpaces().catch((): void => {
 		flashMessage.error(t('spacesModule.messages.loadError'));
 	});
+
+	loadCounts();
 
 	showDrawer.value = route.matched.find((matched) => matched.name === RouteNames.SPACES_ADD || matched.name === RouteNames.SPACES_EDIT) !== undefined;
 });

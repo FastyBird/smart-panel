@@ -108,6 +108,9 @@
 			>
 				{{ t('application.listFilterBar.reset') }}
 			</el-button>
+
+			<!-- A control for the whole list, such as a view toggle, at the end of the filter row -->
+			<slot name="end" />
 		</div>
 
 		<transition name="list-filter-bar-bulk">

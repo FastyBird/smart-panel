@@ -10,4 +10,8 @@ export interface IPagesTableProps {
 	filters: IPagesFilter;
 	filtersActive: boolean;
 	tableHeight?: number;
+	// Drag and arrow-key reorder works only on the full list in its swipe order (sorted by order, ascending, no filters)
+	reorderable?: boolean;
+	// Why the handles are disabled; the general sort and filter hint when not given
+	reorderDisabledHint?: string;
 }

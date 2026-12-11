@@ -36,10 +36,11 @@ export const usePageEditForm = <TForm extends IPageEditForm = IPageEditForm>({ p
 
 	let timer: number;
 
-	const model = reactive<TForm>(page as unknown as TForm);
+	// A copy, never the store's record: what is typed here must not show up in the list, or pass for the saved value in a
+	// reorder, before it is submitted
+	const model = reactive<TForm>(deepClone<TForm>(page as unknown as TForm));
 
 	let initialModel: Reactive<TForm> = deepClone<Reactive<TForm>>(toRaw(model));
-
 
 	const formEl = ref<FormInstance | undefined>(undefined);
 
@@ -52,8 +53,8 @@ export const usePageEditForm = <TForm extends IPageEditForm = IPageEditForm>({ p
 			messages && messages.error
 				? messages.error
 				: page.draft
-					? t('dashboardModule.messages.pages.notCreated', { page: page.title })
-					: t('dashboardModule.messages.pages.notEdited', { page: page.title });
+					? t('dashboardModule.messages.pages.notCreated', { page: model.title })
+					: t('dashboardModule.messages.pages.notEdited', { page: model.title });
 
 		formEl.value!.clearValidate();
 
@@ -74,10 +75,15 @@ export const usePageEditForm = <TForm extends IPageEditForm = IPageEditForm>({ p
 		try {
 			let updatedPage: IPage;
 
+			// A saved page's order left as the form opened with is not sent: the page may have been reordered in the list
+			// since, and the store keeps the order it holds now
+			const orderUntouched = !page.draft && parsedModel.data.order === (initialModel as unknown as IPageEditForm).order;
+
 			updatedPage = await pagesStore.edit({
 				id: page.id,
 				data: {
 					...parsedModel.data,
+					...(orderUntouched ? { order: undefined } : {}),
 					type: page.type,
 				},
 			});
@@ -91,7 +97,8 @@ export const usePageEditForm = <TForm extends IPageEditForm = IPageEditForm>({ p
 			// Update model with the response from the store to ensure it's in sync
 			// This ensures the form reflects the actual saved state (e.g., displays: null)
 			if (updatedPage) {
-				const updatedFormData = updatedPage as unknown as TForm;
+				// A copy again, so later edits do not reach the store's record
+				const updatedFormData = deepClone<TForm>(updatedPage as unknown as TForm);
 				// Use Object.assign to update all properties, preserving reactivity
 				Object.assign(model, updatedFormData);
 			}
@@ -116,7 +123,7 @@ export const usePageEditForm = <TForm extends IPageEditForm = IPageEditForm>({ p
 		if (isDraft) {
 			flashMessage.success(
 				t(messages && messages.success ? messages.success : 'dashboardModule.messages.pages.created', {
-					page: page.title,
+					page: model.title,
 				})
 			);
 
@@ -125,7 +132,7 @@ export const usePageEditForm = <TForm extends IPageEditForm = IPageEditForm>({ p
 
 		flashMessage.success(
 			t(messages && messages.success ? messages.success : 'dashboardModule.messages.pages.edited', {
-				page: page.title,
+				page: model.title,
 			})
 		);
 

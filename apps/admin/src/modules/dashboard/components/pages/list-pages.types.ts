@@ -12,4 +12,6 @@ export interface IListPagesProps {
 	sortBy: 'title' | 'type' | 'order' | undefined;
 	sortDir: 'asc' | 'desc' | null;
 	loading: boolean;
+	// A reorder is saving; the handles wait until it is done
+	reorderBusy?: boolean;
 }
