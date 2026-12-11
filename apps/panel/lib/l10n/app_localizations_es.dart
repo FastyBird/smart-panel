@@ -5594,4 +5594,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String media_remote_for(String device) {
     return 'Mando de $device';
   }
+
+  @override
+  String media_activity_not_started(String activityName) {
+    return '$activityName no se inició';
+  }
+
+  @override
+  String get media_gateway_error => 'La pasarela no pudo terminar';
 }

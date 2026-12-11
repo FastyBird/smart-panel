@@ -299,6 +299,50 @@ void main() {
       });
     });
 
+    test('a failure of the gateway itself has a row of its own', () {
+      final state = _state(
+        MediaActivationState.failed,
+        failures: [_failure(null)],
+      );
+
+      expect(
+        mediaOutcomeRows(
+          _labels(),
+          state,
+        ).map((row) => (row.label, row.status)),
+        [('The gateway could not finish', null)],
+      );
+      expect(_build(state).hasDetails, isTrue);
+    });
+
+    test('an activity the gateway refused did not start', () {
+      MediaViewData failed({MediaStepStatus? step, bool hasResult = false}) =>
+          _build(
+            MediaActiveStateModel(
+              spaceId: 'room',
+              activityKey: MediaActivityKey.watch,
+              state: MediaActivationState.failed,
+              lastResult: hasResult
+                  ? const MediaActivityLastResultModel(stepsTotal: 1)
+                  : null,
+              planSteps: [
+                if (step != null)
+                  MediaActivationPlanStepModel(
+                    index: 0,
+                    label: 'Power on TV',
+                    status: step,
+                  ),
+              ],
+            ),
+          );
+
+      expect(failed().started, isFalse);
+      expect(failed(step: MediaStepStatus.skipped).started, isFalse);
+      expect(failed(step: MediaStepStatus.failed).started, isTrue);
+      expect(failed(hasResult: true).started, isTrue);
+      expect(mediaStateLine(_en, failed()), 'Watch did not start');
+    });
+
     test('the details list every step and what else was reported', () {
       final rows = mediaOutcomeRows(
         _labels(),

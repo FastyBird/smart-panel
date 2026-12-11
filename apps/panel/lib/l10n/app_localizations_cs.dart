@@ -5583,4 +5583,12 @@ class AppLocalizationsCs extends AppLocalizations {
   String media_remote_for(String device) {
     return 'Ovladač pro $device';
   }
+
+  @override
+  String media_activity_not_started(String activityName) {
+    return '$activityName: nepodařilo se spustit';
+  }
+
+  @override
+  String get media_gateway_error => 'Brána akci nedokončila';
 }

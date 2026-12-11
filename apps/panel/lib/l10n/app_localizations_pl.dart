@@ -5644,4 +5644,12 @@ class AppLocalizationsPl extends AppLocalizations {
   String media_remote_for(String device) {
     return 'Pilot do $device';
   }
+
+  @override
+  String media_activity_not_started(String activityName) {
+    return '$activityName: nie uruchomiono';
+  }
+
+  @override
+  String get media_gateway_error => 'Bramka nie dokończyła działania';
 }

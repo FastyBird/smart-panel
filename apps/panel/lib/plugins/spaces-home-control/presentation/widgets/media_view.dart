@@ -90,6 +90,9 @@ class MediaViewMetrics {
   /// A bar that seeks is one touch target high.
   static const double seekHeight = 36;
 
+  /// How far a screen reader's step seeks, in seconds.
+  static const double seekStep = 10;
+
   static const double volumeRow = 36;
   static const double volumeIcon = 18;
   static const double volumeValue = 18;
@@ -231,6 +234,7 @@ class MediaViewData {
     required this.status,
     this.activity,
     this.activities = const [],
+    this.started = true,
     this.steps = const [],
     this.nowPlaying = const MediaNowPlaying(),
     this.transport = const [],
@@ -253,6 +257,9 @@ class MediaViewData {
 
   /// The activities the room can start, without Off.
   final List<MediaActivityKey> activities;
+
+  /// False for a failed activity none of whose steps ran.
+  final bool started;
 
   final List<MediaStepData> steps;
   final MediaNowPlaying nowPlaying;
@@ -333,15 +340,19 @@ String? mediaProblemText(AppLocalizations l, MediaViewData data) {
 }
 
 /// The title over the steps: "Starting Watch", "Watch started with a
-/// problem".
+/// problem", "Watch did not start".
 String mediaStepsTitle(AppLocalizations l, MediaViewData data) {
   final activity = data.activity;
   if (activity == null) return l.media_turn_off_failed;
   final name = mediaActivityLabel(l, activity);
 
-  return data.status == MediaViewStatus.problem
+  if (data.status != MediaViewStatus.problem) {
+    return l.media_starting_activity(name);
+  }
+
+  return data.started
       ? l.media_activity_failed(name)
-      : l.media_starting_activity(name);
+      : l.media_activity_not_started(name);
 }
 
 /// The header's state line.
@@ -1004,13 +1015,24 @@ class MediaProgressRow extends StatelessWidget {
       ),
     );
 
+    final canSeek = playing.canSeek && duration > 0;
+    final back = math.max(0.0, position - MediaViewMetrics.seekStep);
+    final ahead = math.min(duration, position + MediaViewMetrics.seekStep);
+
+    String value(double at) => localizations.media_progress_value(
+      mediaTimeText(at),
+      mediaTimeText(duration),
+    );
+
     return Semantics(
       container: true,
       label: localizations.media_progress,
-      value: localizations.media_progress_value(
-        mediaTimeText(position),
-        mediaTimeText(duration),
-      ),
+      value: value(position),
+      slider: canSeek,
+      decreasedValue: canSeek ? value(back) : null,
+      increasedValue: canSeek ? value(ahead) : null,
+      onDecrease: canSeek ? () => onSeek(back) : null,
+      onIncrease: canSeek ? () => onSeek(ahead) : null,
       excludeSemantics: true,
       child: Row(
         spacing: AppSpacings.scale(MediaViewMetrics.rowGap),
@@ -1598,14 +1620,11 @@ class MediaStepsPanel extends StatelessWidget {
                   ),
                 ),
               Expanded(
-                child: IgnorePointer(
-                  ignoring: onRetry == null,
-                  child: AppDialogButton(
-                    label: localizations.media_activity_retry,
-                    primary: true,
-                    onTap: onRetry ?? () {},
-                    sizeClass: resolvedClass,
-                  ),
+                child: AppDialogButton(
+                  label: localizations.media_activity_retry,
+                  primary: true,
+                  onTap: onRetry,
+                  sizeClass: resolvedClass,
                 ),
               ),
             ],

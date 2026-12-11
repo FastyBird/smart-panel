@@ -5598,4 +5598,12 @@ class AppLocalizationsSk extends AppLocalizations {
   String media_remote_for(String device) {
     return 'Ovládač pre $device';
   }
+
+  @override
+  String media_activity_not_started(String activityName) {
+    return '$activityName: nepodarilo sa spustiť';
+  }
+
+  @override
+  String get media_gateway_error => 'Brána akciu nedokončila';
 }

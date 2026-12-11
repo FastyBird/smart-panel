@@ -6361,5 +6361,18 @@
         "type": "String"
       }
     }
+  },
+  "media_activity_not_started": "{activityName} did not start",
+  "@media_activity_not_started": {
+    "description": "Media title: an activity none of whose steps ran",
+    "placeholders": {
+      "activityName": {
+        "type": "String"
+      }
+    }
+  },
+  "media_gateway_error": "The gateway could not finish",
+  "@media_gateway_error": {
+    "description": "Media details row: the gateway itself failed, not a device"
   }
 }

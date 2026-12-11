@@ -43,6 +43,9 @@ class MediaRemoteMetrics {
   /// A short page shrinks the keys down to this.
   static const double keyMin = 44;
 
+  /// The least width of a side key.
+  static const double sideKeyMinWidth = MediaViewMetrics.touch;
+
   static double sideKeyFor(ScreenSizeClass c, {required bool square}) {
     if (square) return 40;
 
@@ -147,6 +150,7 @@ class MediaRemoteView extends StatelessWidget {
     required this.keys,
     required this.onKey,
     this.isOn = false,
+    this.hasPower = false,
     this.onPower,
     this.sizeClass,
     this.square,
@@ -157,11 +161,16 @@ class MediaRemoteView extends StatelessWidget {
 
   /// The keys the device supports.
   final Set<TelevisionRemoteKeyValue> keys;
-  final ValueChanged<TelevisionRemoteKeyValue> onKey;
+
+  /// Null disables the keys.
+  final ValueChanged<TelevisionRemoteKeyValue>? onKey;
 
   final bool isOn;
 
-  /// Turns the device on or off; null hides the button.
+  /// The device can be turned on and off.
+  final bool hasPower;
+
+  /// Turns the device on or off; null disables the button.
   final VoidCallback? onPower;
 
   /// Overrides for tests and the gallery; default to the screen's.
@@ -174,7 +183,7 @@ class MediaRemoteView extends StatelessWidget {
     final screen = locator<ScreenService>();
     final resolvedClass = sizeClass ?? screen.sizeClass;
     final isSquare = square ?? screen.isSquare;
-    final beside = isSquare || (landscape ?? screen.isLandscape);
+    final wide = isSquare || (landscape ?? screen.isLandscape);
     final localizations = AppLocalizations.of(context)!;
     final pad = AppSpacings.scale(MediaViewMetrics.padFor(resolvedClass));
 
@@ -188,11 +197,13 @@ class MediaRemoteView extends StatelessWidget {
               title: deviceName,
               subtitle: localizations.media_remote_control,
               leading: const HeaderBackButton(),
-              trailing: onPower == null
+              trailing: !hasPower
                   ? null
                   : HeaderIconButton(
                       icon: MdiIcons.power,
-                      color: isOn ? ThemeColors.media : ThemeColors.neutral,
+                      color: isOn && onPower != null
+                          ? ThemeColors.media
+                          : ThemeColors.neutral,
                       semanticLabel: isOn
                           ? localizations.media_action_power_off
                           : localizations.media_action_power_on,
@@ -209,7 +220,7 @@ class MediaRemoteView extends StatelessWidget {
                     constraints,
                     sizeClass: resolvedClass,
                     square: isSquare,
-                    beside: beside,
+                    wide: wide,
                   ),
                 ),
               ),
@@ -239,19 +250,29 @@ class MediaRemoteView extends StatelessWidget {
     BoxConstraints constraints, {
     required ScreenSizeClass sizeClass,
     required bool square,
-    required bool beside,
+    required bool wide,
   }) {
     final gap = MediaRemoteMetrics.gapFor(sizeClass);
     final sideKeys = _shownSideKeys(square: square);
-    final columns = square ? 2 : 3;
+    final hasPad = _padKeys.expand((row) => row).any(keys.contains);
+    final width = AppSpacings.unscale(constraints.maxWidth);
+
+    // Beside the smallest pad there must be room to touch the side keys; a
+    // dense small screen has them under it.
+    final besideColumns = square ? 2 : 3;
+    final sideWidth =
+        width -
+        (hasPad ? 3 * MediaRemoteMetrics.keyMin + 4 * gap : 0) -
+        (besideColumns - 1) * gap;
+    final beside =
+        wide && sideWidth >= besideColumns * MediaRemoteMetrics.sideKeyMinWidth;
+    final columns = beside ? besideColumns : 3;
     final sideKey = MediaRemoteMetrics.sideKeyFor(sizeClass, square: square);
     final rows = (sideKeys.length / columns).ceil();
-    final hasPad = _padKeys.expand((row) => row).any(keys.contains);
 
     // The pad shrinks to the height and width there is, down to a touch
     // target; a page that is still too short scrolls.
     final height = AppSpacings.unscale(constraints.maxHeight);
-    final width = AppSpacings.unscale(constraints.maxWidth);
     final sideHeight = beside || rows == 0 ? 0 : rows * (sideKey + gap);
     final key = math.max(
       MediaRemoteMetrics.keyMin,
@@ -329,7 +350,7 @@ class _RemotePad extends StatelessWidget {
   });
 
   final Set<TelevisionRemoteKeyValue> keys;
-  final ValueChanged<TelevisionRemoteKeyValue> onKey;
+  final ValueChanged<TelevisionRemoteKeyValue>? onKey;
 
   /// In design px.
   final double size;
@@ -365,13 +386,13 @@ class _RemotePad extends StatelessWidget {
     final label = _keyLabel(AppLocalizations.of(context)!, key);
     final isOk = key == TelevisionRemoteKeyValue.select;
     final line = BorderSide(
-      color: isOk ? media.base : neutrals.borderLight,
+      color: isOk && onKey != null ? media.base : neutrals.borderLight,
       width: AppSpacings.scale(1),
     );
 
     return MediaPressButton(
       label: label,
-      onTap: () => onKey(key),
+      onTap: onKey == null ? null : () => onKey!(key),
       width: size,
       height: size,
       background: isOk ? media.soft : neutrals.surfaceCard,
@@ -387,13 +408,15 @@ class _RemotePad extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppSpacings.scale(MediaRemoteMetrics.ok),
                 fontWeight: FontWeight.w500,
-                color: media.base,
+                color: onKey == null ? neutrals.textDisabled : media.base,
               ),
             )
           : Icon(
               _keyIcon(key),
               size: AppSpacings.scale(MediaRemoteMetrics.iconFor(sizeClass)),
-              color: neutrals.textPrimary,
+              color: onKey == null
+                  ? neutrals.textDisabled
+                  : neutrals.textPrimary,
             ),
     );
   }
@@ -411,7 +434,7 @@ class _RemoteSideKeys extends StatelessWidget {
   });
 
   final List<TelevisionRemoteKeyValue> keys;
-  final ValueChanged<TelevisionRemoteKeyValue> onKey;
+  final ValueChanged<TelevisionRemoteKeyValue>? onKey;
   final int columns;
 
   /// In design px.
@@ -432,7 +455,7 @@ class _RemoteSideKeys extends StatelessWidget {
         height: AppSpacings.scale(height),
         child: MediaPressButton(
           label: label,
-          onTap: () => onKey(key),
+          onTap: onKey == null ? null : () => onKey!(key),
           background: neutrals.surfaceCard,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppBorderRadius.base),
@@ -452,7 +475,9 @@ class _RemoteSideKeys extends StatelessWidget {
                   size: AppSpacings.scale(
                     MediaRemoteMetrics.sideIconFor(sizeClass),
                   ),
-                  color: neutrals.textPrimary,
+                  color: onKey == null
+                      ? neutrals.textDisabled
+                      : neutrals.textPrimary,
                 ),
                 // A Compact key has no room for its label.
                 if (sizeClass != ScreenSizeClass.compact)

@@ -1675,5 +1675,7 @@
   "media_progress": "Posición de reproducción",
   "media_progress_value": "{position} de {duration}",
   "media_stop": "Detener",
-  "media_remote_for": "Mando de {device}"
+  "media_remote_for": "Mando de {device}",
+  "media_activity_not_started": "{activityName} no se inició",
+  "media_gateway_error": "La pasarela no pudo terminar"
 }

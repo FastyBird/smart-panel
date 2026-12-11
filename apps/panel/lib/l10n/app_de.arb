@@ -1675,5 +1675,7 @@
   "media_progress": "Wiedergabeposition",
   "media_progress_value": "{position} von {duration}",
   "media_stop": "Stopp",
-  "media_remote_for": "Fernbedienung für {device}"
+  "media_remote_for": "Fernbedienung für {device}",
+  "media_activity_not_started": "{activityName} wurde nicht gestartet",
+  "media_gateway_error": "Das Gateway konnte nicht fertigstellen"
 }

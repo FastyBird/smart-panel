@@ -126,6 +126,7 @@ MediaViewData buildMediaViewData({
         ? null
         : state.activityKey,
     activities: startable,
+    started: _hasStarted(state),
     steps: mediaSteps(labels, state),
     nowPlaying: MediaNowPlaying(
       title: _orNull(playback.track),
@@ -206,6 +207,17 @@ List<MediaTransport> mediaTransport(MediaPlaybackSnapshot playback) {
     if (commands.contains('next')) MediaTransport.next,
   ];
 }
+
+/// Whether any step of [state]'s activity ran. The gateway can refuse an
+/// activity before its first one.
+bool _hasStarted(MediaActiveStateModel state) =>
+    !state.isFailed ||
+    state.lastResult != null ||
+    state.planSteps.any(
+      (step) =>
+          step.status != MediaStepStatus.pending &&
+          step.status != MediaStepStatus.skipped,
+    );
 
 /// The devices of [state]'s activity that did not answer.
 Set<String> _silentDevices(MediaActiveStateModel state) =>
@@ -313,6 +325,13 @@ List<String> _notes(MediaActiveStateModel state) => [
       warning,
 ];
 
+/// Whether something failed that is no step of [state]'s activity.
+bool _gatewayFailed(MediaActiveStateModel state) =>
+    (state.isActive || state.isFailed) &&
+    (state.lastResult?.failures ?? const <MediaStepFailureModel>[]).any(
+      (failure) => failure.targetDeviceId == null && failure.label == null,
+    );
+
 /// The rows of the details: every step, or what did not answer, and then
 /// anything else the gateway reported.
 List<OutcomeDetailRow> mediaOutcomeRows(
@@ -336,6 +355,12 @@ List<OutcomeDetailRow> mediaOutcomeRows(
         MediaStepState.waiting => labels.l.media_step_waiting,
         MediaStepState.skipped => labels.l.media_step_skipped,
       },
+    ),
+  if (_gatewayFailed(state))
+    OutcomeDetailRow(
+      icon: MdiIcons.alertOutline,
+      label: labels.l.media_gateway_error,
+      outcome: AppOutcome.failed,
     ),
   for (final note in _notes(state))
     OutcomeDetailRow(

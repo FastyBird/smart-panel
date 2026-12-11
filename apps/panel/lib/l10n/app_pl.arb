@@ -1675,5 +1675,7 @@
   "media_progress": "Pozycja odtwarzania",
   "media_progress_value": "{position} z {duration}",
   "media_stop": "Zatrzymaj",
-  "media_remote_for": "Pilot do {device}"
+  "media_remote_for": "Pilot do {device}",
+  "media_activity_not_started": "{activityName}: nie uruchomiono",
+  "media_gateway_error": "Bramka nie dokończyła działania"
 }

@@ -619,8 +619,14 @@ class MediaActiveStateModel {
 		if (steps.isEmpty) return this;
 		if (isActivating) return copyWithSteps(steps);
 		if (!isActive && !isFailed) return this;
+		// The gateway ran another plan than the one these steps are of.
+		if (lastResult != null && lastResult!.stepsTotal != steps.length) return this;
 
-		final failures = lastResult?.failures ?? const <MediaStepFailureModel>[];
+		// A failure without a device is the gateway's own, not a step's.
+		final failures = [
+			for (final failure in lastResult?.failures ?? const <MediaStepFailureModel>[])
+				if (failure.targetDeviceId != null) failure,
+		];
 		final failed = {for (final failure in failures) failure.stepIndex};
 		// A critical failure ends the activation: the steps after it never ran.
 		int? endedAt;

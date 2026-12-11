@@ -703,6 +703,10 @@ void main() {
       await mount(tester, card(620));
       expect(find.text(' · Offline · last seen 5 min ago'), findsOneWidget);
 
+      // The whole caption fits, but the note is over its share of it.
+      await mount(tester, card(400));
+      expect(find.text(' · Offline'), findsOneWidget);
+
       await mount(tester, card(260));
       expect(find.text(' · Offline'), findsOneWidget);
       expect(

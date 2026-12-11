@@ -61,6 +61,9 @@ class _Repository extends MediaActivityRepository {
 
   bool loaded = true;
   bool hasEndpoints = true;
+
+  /// The TV has a volume of its own.
+  bool tvVolume = false;
   MediaActiveStateModel state = _watching;
 
   /// What the page asked for: an activity, or 'off', or 'fetch'.
@@ -113,17 +116,21 @@ class _Repository extends MediaActivityRepository {
   @override
   List<MediaEndpointModel> getEndpoints(String spaceId) => !hasEndpoints
       ? const []
-      : const [
+      : [
           MediaEndpointModel(
             endpointId: 'tv',
             spaceId: 'room',
             deviceId: 'tv',
             type: MediaEndpointType.display,
             name: 'TV',
-            capabilities: MediaCapabilitiesModel(power: true),
-            links: MediaLinksModel(),
+            capabilities: MediaCapabilitiesModel(power: true, volume: tvVolume),
+            links: const MediaLinksModel(
+              raw: {
+                'volume': {'property_id': 'tv-volume'},
+              },
+            ),
           ),
-          MediaEndpointModel(
+          const MediaEndpointModel(
             endpointId: 'bar',
             spaceId: 'room',
             deviceId: 'bar',
@@ -143,7 +150,7 @@ class _Repository extends MediaActivityRepository {
               },
             ),
           ),
-          MediaEndpointModel(
+          const MediaEndpointModel(
             endpointId: 'remote',
             spaceId: 'room',
             deviceId: 'tv',
@@ -165,7 +172,14 @@ void main() {
   late _Device tv;
   late _Device bar;
   late _Socket socket;
-  late void Function(bool isConnected) connectionChanged;
+  late List<void Function(bool)> connectionListeners;
+
+  void connectionChanged(bool isConnected) {
+    when(() => socket.isConnected).thenReturn(isConnected);
+    for (final listener in [...connectionListeners]) {
+      listener(isConnected);
+    }
+  }
 
   _Property property(String id, {ValueType? value, FormatType? format}) {
     final property = _Property();
@@ -196,6 +210,7 @@ void main() {
   setUp(() {
     repository = _Repository();
     devices = _Devices();
+    connectionListeners = [];
     socket = _Socket();
     final spaces = _Spaces();
 
@@ -220,8 +235,9 @@ void main() {
     when(() => spaces.getSpace(any())).thenReturn(null);
     when(() => socket.isConnected).thenReturn(true);
     when(() => socket.addConnectionListener(any())).thenAnswer((invocation) {
-      connectionChanged =
-          invocation.positionalArguments.single as void Function(bool);
+      connectionListeners.add(
+        invocation.positionalArguments.single as void Function(bool),
+      );
     });
 
     locator
@@ -243,8 +259,11 @@ void main() {
 
   tearDown(() async => locator.reset());
 
-  Future<void> mount(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 800);
+  Future<void> mount(
+    WidgetTester tester, {
+    Size size = const Size(1280, 800),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
 
@@ -348,6 +367,25 @@ void main() {
       expect(repository.calls, [MediaActivityKey.listen, 'off']);
     });
 
+    testWidgets('a picker left open starts nothing without a connection', (
+      tester,
+    ) async {
+      await locator.unregister<ScreenService>();
+      locator.registerSingleton<ScreenService>(
+        ScreenService(screenWidth: 480, screenHeight: 480, pixelRatio: 2),
+        dispose: (screen) => screen.dispose(),
+      );
+      await mount(tester, size: const Size(480, 480));
+      await tester.tap(find.byIcon(MdiIcons.television));
+      await tester.pumpAndSettle();
+
+      connectionChanged(false);
+      await settle(tester);
+      await tester.tap(find.text('Listen'));
+      await tester.pumpAndSettle();
+      expect(repository.calls, isEmpty);
+    });
+
     testWidgets('Retry starts the failed activity again', (tester) async {
       repository.state = const MediaActiveStateModel(
         spaceId: 'room',
@@ -358,6 +396,53 @@ void main() {
 
       await tester.tap(find.text('Retry'));
       await settle(tester);
+      expect(repository.calls, [MediaActivityKey.watch]);
+    });
+
+    testWidgets('Retry in the details does nothing once the failure is over', (
+      tester,
+    ) async {
+      const failed = MediaActiveStateModel(
+        spaceId: 'room',
+        activityKey: MediaActivityKey.watch,
+        state: MediaActivationState.failed,
+        lastResult: MediaActivityLastResultModel(
+          failures: [
+            MediaStepFailureModel(
+              stepIndex: 0,
+              critical: true,
+              reason: 'x',
+              targetDeviceId: 'bar',
+              label: 'Power on Soundbar',
+            ),
+          ],
+        ),
+      );
+      repository.state = failed;
+      await mount(tester);
+
+      Future<void> retryAfter(MediaActiveStateModel state) async {
+        await tester.tap(find.text('Details'));
+        await tester.pumpAndSettle();
+        repository.push(state);
+        await settle(tester);
+        // The last one is over the page.
+        await tester.tap(find.text('Retry').last);
+        await tester.pumpAndSettle();
+        repository.push(failed);
+        await settle(tester);
+      }
+
+      await retryAfter(_off);
+      await retryAfter(
+        const MediaActiveStateModel(
+          spaceId: 'room',
+          state: MediaActivationState.failed,
+        ),
+      );
+      expect(repository.calls, isEmpty);
+
+      await retryAfter(failed);
       expect(repository.calls, [MediaActivityKey.watch]);
     });
 
@@ -457,7 +542,6 @@ void main() {
       expect(find.text('60'), findsOneWidget);
 
       slider(tester).onChangeEnd!(0.6);
-      devices.changed();
       await settle(tester);
       expect(find.text('34'), findsOneWidget);
     });
@@ -473,9 +557,34 @@ void main() {
       connectionChanged(false);
       await tester.pump();
       connectionChanged(true);
-      devices.changed();
       await settle(tester);
       expect(find.text('34'), findsOneWidget);
+    });
+
+    testWidgets('a volume still to be sent does not hide another device\'s', (
+      tester,
+    ) async {
+      property('tv-volume', value: NumberValueType(12));
+      await mount(tester);
+      slider(tester).onChanged!(0.6);
+
+      repository
+        ..tvVolume = true
+        ..push(
+          const MediaActiveStateModel(
+            spaceId: 'room',
+            activityKey: MediaActivityKey.listen,
+            state: MediaActivationState.active,
+            resolved: MediaActivityResolvedModel(displayDeviceId: 'tv'),
+          ),
+        );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(find.text('12'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 200));
+      verifySent('volume', 60);
+      expect(find.text('12'), findsOneWidget);
     });
 
     testWidgets('leaving the page still sends it', (tester) async {
@@ -545,6 +654,24 @@ void main() {
       verify(() => devices.toggleDeviceOnState('tv')).called(1);
     });
 
+    testWidgets('pauses while the connection is lost', (tester) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.remote));
+      await tester.pumpAndSettle();
+
+      connectionChanged(false);
+      await settle(tester);
+      await tester.tap(find.text('OK'), warnIfMissed: false);
+      await tester.tap(find.byIcon(MdiIcons.power).last, warnIfMissed: false);
+      verifyNothingSent('remote');
+      verifyNever(() => devices.toggleDeviceOnState(any()));
+
+      connectionChanged(true);
+      await settle(tester);
+      await tester.tap(find.text('OK'));
+      verifySent('remote', 'select');
+    });
+
     testWidgets('is not offered for a device that lists none', (tester) async {
       property('remote', format: StringListFormatType(['unknown']));
       await mount(tester);
@@ -559,8 +686,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        tester.widget<MediaRemoteView>(find.byType(MediaRemoteView)).onPower,
-        isNull,
+        tester.widget<MediaRemoteView>(find.byType(MediaRemoteView)).hasPower,
+        isFalse,
       );
     });
   });
@@ -594,6 +721,26 @@ void main() {
       await settle(tester);
       expect(find.text('On'), findsOneWidget);
       expect(find.text('Off'), findsOneWidget);
+
+      // The header counts them again too.
+      expect(find.text('2 devices'), findsOneWidget);
+      when(() => bar.isOnline).thenReturn(false);
+      devices.changed();
+      await settle(tester);
+      expect(find.text('2 devices · 1 device offline'), findsOneWidget);
+    });
+
+    testWidgets('the switches pause while the connection is lost', (
+      tester,
+    ) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.speakerMultiple));
+      await tester.pumpAndSettle();
+
+      connectionChanged(false);
+      await settle(tester);
+      await tester.tap(find.byType(AppSwitch).first, warnIfMissed: false);
+      verifyNever(() => devices.toggleDeviceOnState(any()));
     });
 
     testWidgets('the playing devices say what each does', (tester) async {

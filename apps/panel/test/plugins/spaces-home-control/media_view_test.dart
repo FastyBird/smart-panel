@@ -10,6 +10,7 @@ import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/w
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/media_view.dart';
 import 'package:fastybird_smart_panel/spec/channels_properties_payloads_spec.g.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
@@ -44,11 +45,13 @@ MediaViewData _data(
   int offline = 0,
   bool hasDetails = true,
   bool muted = false,
+  bool started = true,
   String? remoteName = 'TV',
 }) => MediaViewData(
   status: status,
   activity: activity,
   activities: _activities,
+  started: started,
   steps: steps,
   nowPlaying: playing,
   transport: const [
@@ -92,8 +95,10 @@ void main() {
     Widget child, {
     String board = 'M+ landscape',
     bool dark = false,
+    Size? size,
   }) async {
-    final (canvas, view) = _boards[board]!;
+    final (canvas, boardView) = _boards[board]!;
+    final view = size ?? boardView;
     // The service observes the binding until disposed: drop the last one.
     if (locator.isRegistered<ScreenService>()) {
       await locator.unregister<ScreenService>();
@@ -324,6 +329,71 @@ void main() {
       expect(find.text('Details'), findsNothing);
     });
 
+    testWidgets('an activity that never ran does not say it started', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        view(_data(MediaViewStatus.problem, started: false, steps: const [])),
+      );
+
+      // In the header and over the steps.
+      expect(find.text('Watch did not start'), findsNWidgets(2));
+    });
+
+    testWidgets('Retry is disabled while a request is under way', (
+      tester,
+    ) async {
+      await mount(tester, view(_data(MediaViewStatus.problem), busy: true));
+
+      expect(
+        colorOf(tester, 'Retry'),
+        AppTheme.lightTheme.neutrals.textDisabled,
+      );
+      await tester.tap(find.text('Retry'), warnIfMissed: false);
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('a screen reader seeks in steps', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await mount(tester, view(_data(MediaViewStatus.active)));
+      final row = find.byType(MediaProgressRow);
+      expect(
+        tester.getSemantics(row),
+        isSemantics(
+          isSlider: true,
+          value: '01:00 of 04:00',
+          increasedValue: '01:10 of 04:00',
+          decreasedValue: '00:50 of 04:00',
+          hasIncreaseAction: true,
+          hasDecreaseAction: true,
+        ),
+      );
+      final node = tester.getSemantics(row);
+      node.owner!
+        ..performAction(node.id, SemanticsAction.increase)
+        ..performAction(node.id, SemanticsAction.decrease);
+      expect(calls, [70.0, 50.0]);
+
+      await mount(
+        tester,
+        view(
+          _data(
+            MediaViewStatus.active,
+            playing: const MediaNowPlaying(position: 60, duration: 240),
+          ),
+        ),
+      );
+      expect(
+        tester
+            .getSemantics(row)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.increase),
+        isFalse,
+      );
+      semantics.dispose();
+    });
+
     testWidgets('a request under way locks the activities, not the controls', (
       tester,
     ) async {
@@ -447,11 +517,13 @@ void main() {
       Set<TelevisionRemoteKeyValue>? keys,
       VoidCallback? onPower,
       bool isOn = true,
+      bool enabled = true,
     }) => MediaRemoteView(
       deviceName: 'TV',
       keys: keys ?? TelevisionRemoteKeyValue.values.toSet(),
-      onKey: calls.add,
-      onPower: onPower,
+      onKey: enabled ? calls.add : null,
+      hasPower: onPower != null,
+      onPower: enabled ? onPower : null,
       isOn: isOn,
     );
 
@@ -468,6 +540,52 @@ void main() {
         TelevisionRemoteKeyValue.back,
         'power',
       ]);
+    });
+
+    testWidgets('a lost connection pauses every key', (tester) async {
+      await mount(
+        tester,
+        remote(onPower: () => calls.add('power'), enabled: false),
+      );
+
+      await tester.tap(find.byIcon(MdiIcons.chevronUp), warnIfMissed: false);
+      await tester.tap(find.text('OK'), warnIfMissed: false);
+      await tester.tap(find.text('Back'), warnIfMissed: false);
+      await tester.tap(find.byIcon(MdiIcons.power), warnIfMissed: false);
+      expect(calls, isEmpty);
+      final disabled = AppTheme.lightTheme.neutrals.textDisabled;
+      expect(colorOf(tester, 'OK'), disabled);
+      expect(
+        tester.widget<Icon>(find.byIcon(MdiIcons.chevronUp)).color,
+        disabled,
+      );
+    });
+
+    testWidgets('a dense small square has the side keys under the pad', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        remote(),
+        board: 'square',
+        size: const Size(209, 169),
+      );
+
+      expect(tester.takeException(), isNull);
+      for (final icon in [MdiIcons.arrowLeft, MdiIcons.play]) {
+        final key = find.ancestor(
+          of: find.byIcon(icon),
+          matching: find.byType(MediaPressButton),
+        );
+        expect(
+          tester.getSize(key).width,
+          greaterThanOrEqualTo(AppSpacings.scale(36)),
+        );
+        expect(
+          tester.getTopLeft(key).dy,
+          greaterThan(tester.getCenter(find.byIcon(MdiIcons.chevronDown)).dy),
+        );
+      }
     });
 
     testWidgets('shows only the keys the device takes', (tester) async {

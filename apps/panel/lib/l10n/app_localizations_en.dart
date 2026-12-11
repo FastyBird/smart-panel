@@ -5545,4 +5545,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String media_remote_for(String device) {
     return 'Remote for $device';
   }
+
+  @override
+  String media_activity_not_started(String activityName) {
+    return '$activityName did not start';
+  }
+
+  @override
+  String get media_gateway_error => 'The gateway could not finish';
 }

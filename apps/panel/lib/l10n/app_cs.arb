@@ -1726,5 +1726,7 @@
   "media_progress": "Pozice přehrávání",
   "media_progress_value": "{position} z {duration}",
   "media_stop": "Zastavit",
-  "media_remote_for": "Ovladač pro {device}"
+  "media_remote_for": "Ovladač pro {device}",
+  "media_activity_not_started": "{activityName}: nepodařilo se spustit",
+  "media_gateway_error": "Brána akci nedokončila"
 }

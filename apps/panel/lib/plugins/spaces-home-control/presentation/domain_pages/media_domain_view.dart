@@ -28,6 +28,7 @@ import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_switch.dart';
+import 'package:fastybird_smart_panel/core/widgets/bottom_sheet_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/core/widgets/offline_note.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_details_sheet.dart';
@@ -91,6 +92,9 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
 
   Timer? _volumeTimer;
   VoidCallback? _sendVolume;
+
+  /// The property [_sendVolume] sends to.
+  String? _sendingVolumeTo;
   bool _draggingVolume = false;
   Timer? _playbackTimer;
 
@@ -187,7 +191,11 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   }
 
   void _onConnectionChanged(bool isConnected) {
-    if (mounted) setState(() => _connected = isConnected);
+    if (!mounted) return;
+    setState(() {
+      _connected = isConnected;
+      _syncDeviceState();
+    });
   }
 
   /// The page has no mode for the bottom bar.
@@ -209,7 +217,11 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
       _muted = false;
     }
     if (volumeLinks != null) {
-      if (!_draggingVolume && !(_volumeTimer?.isActive ?? false)) {
+      // A volume still to be sent to another device says nothing of this one.
+      final isSending =
+          (_volumeTimer?.isActive ?? false) &&
+          _sendingVolumeTo == _volumePropertyId;
+      if (!_draggingVolume && !isSending) {
         _volume = _number(volumeLinks.volumePropertyId)?.round() ?? _volume;
       }
       _muted = _boolean(volumeLinks.mutePropertyId) ?? _muted;
@@ -260,7 +272,8 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   /// [MediaActivityKey.off].
   Future<void> _start(MediaActivityKey activity) async {
     final service = _mediaService;
-    if (service == null || _sending) return;
+    // A picker may still be open when the connection drops.
+    if (service == null || _sending || !_connected) return;
 
     final state = service.getActiveState(_roomId);
     final isRunning =
@@ -323,8 +336,12 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
     setState(() => _volume = volume);
 
     _volumeTimer?.cancel();
+    _sendingVolumeTo = propertyId;
     _sendVolume = () => _setProperty(propertyId, volume);
-    _volumeTimer = Timer(_volumeDebounce, () => _sendVolume?.call());
+    _volumeTimer = Timer(_volumeDebounce, () {
+      _sendVolume?.call();
+      if (mounted) setState(_syncDeviceState);
+    });
   }
 
   void _toggleMute() {
@@ -389,9 +406,9 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
     Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => ListenableBuilder(
+        builder: (_) => _LiveBuilder(
           listenable: devicesService,
-          builder: (_, _) {
+          builder: (_, isConnected) {
             final hasPower =
                 (devicesService.getDevice(target.deviceId)?.isOnline ??
                     false) &&
@@ -400,9 +417,12 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
             return MediaRemoteView(
               deviceName: _deviceName(target.deviceId) ?? target.name,
               keys: keys,
-              onKey: (key) => _setProperty(propertyId, key.value),
+              onKey: isConnected
+                  ? (key) => _setProperty(propertyId, key.value)
+                  : null,
               isOn: devicesService.getDevice(target.deviceId)?.isOn ?? false,
-              onPower: hasPower
+              hasPower: hasPower,
+              onPower: hasPower && isConnected
                   ? () => unawaited(
                       devicesService.toggleDeviceOnState(target.deviceId),
                     )
@@ -439,15 +459,17 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
         ) ??
         const [];
 
-    final all = groups();
-    final offline = all.where((group) => !_isOnline(group.deviceId)).length;
-
     _showDeviceList(
       title: localizations.media_room_devices,
-      subtitle: [
-        localizations.media_room_devices_count(all.length),
-        if (offline > 0) localizations.media_offline_count(offline),
-      ].join(' · '),
+      subtitle: () {
+        final all = groups();
+        final offline = all.where((g) => !_isOnline(g.deviceId)).length;
+
+        return [
+          localizations.media_room_devices_count(all.length),
+          if (offline > 0) localizations.media_offline_count(offline),
+        ].join(' · ');
+      },
       count: () => groups().length,
       row: (index) {
         final current = groups();
@@ -474,7 +496,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
         localizations,
         service.getActiveState(_roomId)?.activityKey,
       ),
-      subtitle: localizations.media_playing_on,
+      subtitle: () => localizations.media_playing_on,
       count: () => entries.length,
       row: (index) => _DeviceRowData(
         deviceId: entries[index].deviceId,
@@ -493,7 +515,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   /// devices while it is open.
   void _showDeviceList({
     required String title,
-    required String subtitle,
+    required String Function() subtitle,
     required int Function() count,
     required _DeviceRowData? Function(int index) row,
   }) {
@@ -508,11 +530,21 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
           : _deviceRow(sheetContext, devicesService, data);
     }
 
+    // The header follows the devices too.
+    final header = ListenableBuilder(
+      listenable: devicesService,
+      builder: (_, _) => SheetHeader(
+        title: title,
+        subtitle: subtitle(),
+        showCloseButton: false,
+      ),
+    );
+
     if (locator<ScreenService>().isLandscape) {
       DeckItemDrawer.showItemDrawerWithUpdates(
         context,
         title: title,
-        subtitle: subtitle,
+        titleWidget: header,
         rebuildWhen: devicesService,
         getItemCount: count,
         itemBuilder: build,
@@ -521,7 +553,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
       DeckItemSheet.showItemSheetWithUpdates(
         context,
         title: title,
-        subtitle: subtitle,
+        titleWidget: header,
         rebuildWhen: devicesService,
         getItemCount: count,
         itemBuilder: build,
@@ -564,12 +596,17 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
           isOn ? localizations.on_state_on : localizations.on_state_off,
       ].join(' · '),
       trailing: hasSwitch
-          ? AppSwitch(
-              value: isOn,
-              color: ThemeColors.media,
-              semanticLabel: data.name,
-              onChanged: (_) =>
-                  unawaited(devicesService.toggleDeviceOnState(data.deviceId)),
+          ? _LiveBuilder(
+              builder: (_, isConnected) => AppSwitch(
+                value: isOn,
+                color: ThemeColors.media,
+                semanticLabel: data.name,
+                onChanged: isConnected
+                    ? (_) => unawaited(
+                        devicesService.toggleDeviceOnState(data.deviceId),
+                      )
+                    : null,
+              ),
             )
           : Icon(MdiIcons.chevronRight),
       onTap: () {
@@ -600,7 +637,14 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
         rows: mediaOutcomeRows(_labels(localizations), state),
         // A running activity has nothing to start again.
         actionLabel: state.isFailed ? localizations.media_activity_retry : null,
-        onAction: state.isFailed ? _retry : null,
+        onAction: state.isFailed
+            ? () {
+                // The activity may have changed under the open details.
+                final now = _mediaService?.getActiveState(_roomId);
+                if (now == null || !now.isFailed) return;
+                if (now.activityKey == state.activityKey) _retry();
+              }
+            : null,
       ),
     );
   }
@@ -690,12 +734,63 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
       onSeek: _seek,
       onVolume: _setVolume,
       onVolumeStart: () => _draggingVolume = true,
-      onVolumeEnd: () => _draggingVolume = false,
+      onVolumeEnd: () => setState(() {
+        _draggingVolume = false;
+        _syncDeviceState();
+      }),
       onMute: _toggleMute,
       onDetails: _showDetails,
       onRetry: _sending ? null : _retry,
     );
   }
+}
+
+/// Builds with whether the panel has a live connection, for what opens over
+/// the page: that stays open when the connection drops. Also rebuilds with
+/// [listenable].
+class _LiveBuilder extends StatefulWidget {
+  const _LiveBuilder({required this.builder, this.listenable});
+
+  final Widget Function(BuildContext context, bool isConnected) builder;
+  final Listenable? listenable;
+
+  @override
+  State<_LiveBuilder> createState() => _LiveBuilderState();
+}
+
+class _LiveBuilderState extends State<_LiveBuilder> {
+  SocketService? _socket;
+
+  @override
+  void initState() {
+    super.initState();
+    if (locator.isRegistered<SocketService>()) {
+      _socket = locator<SocketService>()..addConnectionListener(_onChanged);
+    }
+    widget.listenable?.addListener(_rebuild);
+  }
+
+  @override
+  void dispose() {
+    _socket?.removeConnectionListener(_onChanged);
+    widget.listenable?.removeListener(_rebuild);
+    super.dispose();
+  }
+
+  void _onChanged(bool isConnected) => _rebuild();
+
+  /// The services may notify while the tree builds.
+  void _rebuild() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      })
+      ..ensureVisualUpdate();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, _socket?.isConnected ?? true);
 }
 
 /// One row of a device list.

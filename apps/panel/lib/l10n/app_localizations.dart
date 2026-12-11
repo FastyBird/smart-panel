@@ -9831,6 +9831,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remote for {device}'**
   String media_remote_for(String device);
+
+  /// Media title: an activity none of whose steps ran
+  ///
+  /// In en, this message translates to:
+  /// **'{activityName} did not start'**
+  String media_activity_not_started(String activityName);
+
+  /// Media details row: the gateway itself failed, not a device
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway could not finish'**
+  String get media_gateway_error;
 }
 
 class _AppLocalizationsDelegate

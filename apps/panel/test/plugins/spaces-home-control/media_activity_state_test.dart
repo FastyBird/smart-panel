@@ -24,9 +24,12 @@ Map<String, dynamic> _failure(int step, {bool critical = false}) => {
   'target_device_id': 'bar',
 };
 
-Map<String, dynamic> _summary(List<Map<String, dynamic>> failures) => {
-  'steps_total': 3,
-  'steps_succeeded': 3 - failures.length,
+Map<String, dynamic> _summary(
+  List<Map<String, dynamic>> failures, {
+  int total = 3,
+}) => {
+  'steps_total': total,
+  'steps_succeeded': total - failures.length,
   'steps_failed': failures.length,
   'failures': failures,
 };
@@ -110,6 +113,36 @@ void main() {
       ]);
     });
 
+    test('a plan the gateway did not run leaves no steps behind', () {
+      repository
+        ..updateActiveState('room', _event('activating', steps: steps))
+        ..updateActiveState(
+          'room',
+          _event('active', summary: {'steps_total': 0}),
+        );
+
+      expect(state().planSteps, isEmpty);
+    });
+
+    test('a failure of the gateway itself is no step\'s', () {
+      repository
+        ..updateActiveState('room', _event('activating', steps: steps))
+        ..updateStepProgress('room', {'step_index': 0, 'status': 'succeeded'})
+        ..updateStepProgress('room', {'step_index': 1, 'status': 'succeeded'})
+        ..updateStepProgress('room', {'step_index': 2, 'status': 'succeeded'})
+        ..updateActiveState(
+          'room',
+          _event(
+            'failed',
+            summary: _summary([
+              {'step_index': 0, 'critical': true, 'reason': 'database'},
+            ]),
+          ),
+        );
+
+      expect(statuses().toSet(), {MediaStepStatus.succeeded});
+    });
+
     test('another activity does not take over the steps', () {
       repository
         ..updateActiveState('room', _event('activating', steps: steps))
@@ -173,7 +206,7 @@ void main() {
         _ok({
           'activity_key': 'watch',
           'state': 'active',
-          'summary': _summary([_failure(1)]),
+          'summary': _summary([_failure(1)], total: 2),
         }),
       );
       await done;

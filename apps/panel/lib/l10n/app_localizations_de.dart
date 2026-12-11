@@ -5606,4 +5606,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String media_remote_for(String device) {
     return 'Fernbedienung für $device';
   }
+
+  @override
+  String media_activity_not_started(String activityName) {
+    return '$activityName wurde nicht gestartet';
+  }
+
+  @override
+  String get media_gateway_error => 'Das Gateway konnte nicht fertigstellen';
 }

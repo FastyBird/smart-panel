@@ -858,23 +858,23 @@ class _CardCaption extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final note =
-            brief == null ||
-                _fits(context, '$name · $fullNote', style, constraints)
-            ? fullNote
-            : brief;
+        final width = constraints.maxWidth;
         final narrow =
-            constraints.maxWidth <
-            AppSpacings.scale(SensorsViewMetrics.splitCaptionMinWidth);
+            width < AppSpacings.scale(SensorsViewMetrics.splitCaptionMinWidth);
+        final noteWidth = width * SensorsViewMetrics.noteShare;
+        final showsFull =
+            brief == null ||
+            (_widthOf(context, '$name · $fullNote', style) <= width &&
+                (narrow ||
+                    _widthOf(context, ' · $fullNote', style) <= noteWidth));
+        final note = showsFull ? fullNote : brief;
         if (narrow) return text('$name · $note');
 
         return Row(
           children: [
             Flexible(child: text(name)),
             ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: constraints.maxWidth * SensorsViewMetrics.noteShare,
-              ),
+              constraints: BoxConstraints(maxWidth: noteWidth),
               child: text(' · $note'),
             ),
           ],
@@ -883,12 +883,7 @@ class _CardCaption extends StatelessWidget {
     );
   }
 
-  bool _fits(
-    BuildContext context,
-    String value,
-    TextStyle style,
-    BoxConstraints constraints,
-  ) {
+  double _widthOf(BuildContext context, String value, TextStyle style) {
     final painter = TextPainter(
       text: TextSpan(
         text: value,
@@ -901,7 +896,7 @@ class _CardCaption extends StatelessWidget {
     final width = painter.width;
     painter.dispose();
 
-    return width <= constraints.maxWidth;
+    return width;
   }
 }
 
