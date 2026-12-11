@@ -13,6 +13,7 @@ import { Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
 
+import { AllowedOriginService } from '../../api/services/allowed-origin.service';
 import { ClientAddressService } from '../../api/services/client-address.service';
 import { TrustedProxyRegistryService } from '../../api/services/trusted-proxy-registry.service';
 import { TokenOwnerType } from '../../auth/auth.constants';
@@ -121,6 +122,12 @@ describe('WebsocketGateway', () => {
 				},
 				TrustedProxyRegistryService,
 				ClientAddressService,
+				{
+					provide: AllowedOriginService,
+					useValue: {
+						isAllowedOrigin: jest.fn((origin: string | undefined) => !origin || origin === 'http://allowed.example'),
+					},
+				},
 			],
 		}).compile();
 
@@ -161,6 +168,53 @@ describe('WebsocketGateway', () => {
 			gateway.afterInit();
 
 			expect(mockServer.use).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	describe('origin policy', () => {
+		type AllowRequest = (
+			req: { headers: Record<string, string | undefined> },
+			callback: (err: string | null | undefined, success: boolean) => void,
+		) => void;
+
+		const buildEngineServer = () => {
+			const engine = { opts: {} as { allowRequest?: AllowRequest }, use: jest.fn() };
+
+			return { server: { use: jest.fn(), engine } as unknown as Server, engine };
+		};
+
+		const runAllowRequest = (allowRequest: AllowRequest, origin?: string): Promise<[unknown, boolean]> =>
+			new Promise((resolve) => {
+				allowRequest({ headers: origin === undefined ? {} : { origin } }, (err, success) => resolve([err, success]));
+			});
+
+		it('installs an allowRequest check and a CORS middleware on the engine', () => {
+			const { server, engine } = buildEngineServer();
+
+			gateway.afterInit(server);
+
+			expect(typeof engine.opts.allowRequest).toBe('function');
+			expect(engine.use).toHaveBeenCalledTimes(1);
+		});
+
+		it('admits a handshake without an Origin header or from an allowed origin', async () => {
+			const { server, engine } = buildEngineServer();
+
+			gateway.afterInit(server);
+
+			await expect(runAllowRequest(engine.opts.allowRequest)).resolves.toEqual([null, true]);
+			await expect(runAllowRequest(engine.opts.allowRequest, 'http://allowed.example')).resolves.toEqual([null, true]);
+		});
+
+		it('refuses a handshake from a disallowed origin', async () => {
+			const { server, engine } = buildEngineServer();
+
+			gateway.afterInit(server);
+
+			const [err, success] = await runAllowRequest(engine.opts.allowRequest, 'https://evil.example');
+
+			expect(success).toBe(false);
+			expect(err).toBe('Origin not allowed');
 		});
 	});
 

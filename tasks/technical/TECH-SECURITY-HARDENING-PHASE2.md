@@ -36,14 +36,14 @@ This task covers the remaining actionable findings that require more careful imp
 
 - L3 done (#1142, #1145, #1150, #1151): hashed-token lookup.
 - L4 done (#919): client address resolution ignores untrusted forwarded headers.
-- Open findings: H2 CORS -> #1331; H6 exchange room -> #1332; M3 InfluxDB auth -> #1333 (installer) + #1334 (plugin); H4 cookie flags -> #1335 (SameSite, Secure) + #1363 (HttpOnly via server-issued cookies).
+- Open findings: H2 CORS -> #1331 (done); H6 exchange room -> #1332; M3 InfluxDB auth -> #1333 (installer) + #1334 (plugin); H4 cookie flags -> #1335 (SameSite, Secure) + #1363 (HttpOnly via server-issued cookies).
 - Remote access and MCP OAuth proxy setups affect the CORS design (H2); account for them.
 
 ## 3. Scope
 
 **In scope**
 
-### H2. CORS — restrict allowed origins (open, #1331)
+### H2. CORS — restrict allowed origins — DONE (#1331)
 - Add `FB_CORS_ORIGIN` environment variable
 - Default to same-origin (reject cross-origin requests)
 - When set, allow only the specified origin(s)
@@ -88,8 +88,8 @@ This task covers the remaining actionable findings that require more careful imp
 
 ## 4. Acceptance criteria
 
-- [ ] CORS rejects cross-origin requests by default; configurable via FB_CORS_ORIGIN
-- [ ] WebSocket gateway also respects CORS configuration
+- [x] CORS rejects cross-origin requests by default; configurable via FB_CORS_ORIGIN
+- [x] WebSocket gateway also respects CORS configuration
 - [ ] JWT cookies have SameSite=Lax; Secure when HTTPS detected (#1335)
 - [ ] Tokens are not readable from JavaScript: HttpOnly server-set cookie or memory-only access token (#1363)
 - [ ] WebSocket exchange room requires OWNER or ADMIN role

@@ -324,6 +324,7 @@ Backend configuration is stored in `/etc/smart-panel/environment`:
 | `FB_DB_PATH` | `/var/lib/smart-panel/data` | SQLite database directory |
 | `FB_CONFIG_PATH` | `/var/lib/smart-panel/config` | Configuration files directory |
 | `FB_TOKEN_SECRET` | Auto-generated | JWT signing secret (generated on first boot) |
+| `FB_CORS_ORIGIN` | Same origin only | Comma-separated browser origins allowed to call the API and websocket cross-origin (see [Network Requirements](/docs/get-started/network-requirements#allowed-browser-origins-cors)) |
 
 Apply changes with:
 

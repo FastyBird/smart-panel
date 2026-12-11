@@ -8,6 +8,7 @@ import { Socket } from 'socket.io';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 
+import { AllowedOriginService } from '../../api/services/allowed-origin.service';
 import { ClientAddressService } from '../../api/services/client-address.service';
 import { TokenOwnerType } from '../../auth/auth.constants';
 import { UserRole } from '../../users/users.constants';
@@ -162,6 +163,7 @@ describe('WebsocketGateway acknowledgement trace adapter loopback', () => {
 			{} as WsAuthService,
 			{ resolve: () => ({ address: '127.0.0.1' }) } as unknown as ClientAddressService,
 			trace,
+			{} as AllowedOriginService,
 		);
 		await gateway.handleConnection(socket as unknown as Socket);
 

@@ -326,6 +326,11 @@ its own reverse-proxy trust, and the same one the display-registration guard and
 real client address through — see the [Network Requirements](/docs/get-started/network-requirements) page
 for the general reverse-proxy setup.
 
+Browsers can only use the admin from an origin Smart Panel allows. The internal URL, the **External URL**
+and every connected provider endpoint are allowed automatically, and so is any address the admin is served
+on directly or through a trusted proxy. To call the API from any other site, add its origin to
+`FB_CORS_ORIGIN`. See [Allowed Browser Origins](/docs/get-started/network-requirements#allowed-browser-origins-cors).
+
 ---
 
 ## Docker and Home Assistant Deployments

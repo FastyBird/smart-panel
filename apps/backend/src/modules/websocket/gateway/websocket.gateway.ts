@@ -1,5 +1,6 @@
 import { instanceToPlain } from 'class-transformer';
 import { isArray } from 'class-validator';
+import { IncomingMessage } from 'node:http';
 import { Server, Socket } from 'socket.io';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -17,7 +18,9 @@ import {
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { AllowedOriginService } from '../../api/services/allowed-origin.service';
 import { ClientAddressService } from '../../api/services/client-address.service';
+import { createEngineCorsMiddleware } from '../../api/utils/cors.utils';
 import { TokenOwnerType } from '../../auth/auth.constants';
 import { UserRole } from '../../users/users.constants';
 import { ClientUserDto } from '../dto/client-user.dto';
@@ -37,16 +40,18 @@ import {
 } from '../websocket.constants';
 import { WebsocketNotAllowedException } from '../websocket.exceptions';
 
+// Bound on the "refused origin" warning set so a flood of distinct origins can't grow it without limit.
+const REFUSED_ORIGIN_WARNING_MAX_ENTRIES = 100;
+
 interface ClientData {
 	user?: ClientUserDto;
 }
 
+// No static `cors` option: allowed origins depend on `FB_CORS_ORIGIN` and on the request
+// (same-origin, trusted proxy), so CORS headers and the origin check are installed on the
+// engine in `afterInit`, through `AllowedOriginService`.
 @SkipThrottle()
-@WebSocketGateway({
-	cors: {
-		origin: '*',
-	},
-})
+@WebSocketGateway()
 export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
 	private gatewayEnabled = false;
 
@@ -54,12 +59,15 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 	private readonly server: Server;
 	private readonly logger = createExtensionLogger(WEBSOCKET_MODULE_NAME, 'WebsocketGateway');
 
+	private readonly warnedRefusedOrigins = new Set<string>();
+
 	constructor(
 		private readonly commandEventRegistry: CommandEventRegistryService,
 		private readonly eventEmitter: EventEmitter2,
 		private readonly wsAuthService: WsAuthService,
 		private readonly clientAddressService: ClientAddressService,
 		private readonly commandAcknowledgementTrace: CommandAcknowledgementTraceService,
+		private readonly allowedOriginService: AllowedOriginService,
 	) {
 		this.eventEmitter.onAny((event: string, payload: Record<string, any>) => {
 			this.handleBusEvent(event, payload);
@@ -84,6 +92,8 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
 	afterInit(server?: Server): void {
 		const io = server ?? this.server;
+
+		this.installOriginPolicy(io);
 
 		// Authenticate during the handshake, before the namespace sends its CONNECT packet.
 		//
@@ -120,6 +130,56 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		});
 
 		this.logger.debug('Websockets gateway started');
+	}
+
+	/**
+	 * Refuses an engine.io handshake (polling or websocket) whose `Origin` is not allowed,
+	 * before any session exists, and gives allowed cross-origin clients their CORS headers.
+	 * Clients without an `Origin` header (the panel app, server-to-server) are unaffected.
+	 */
+	private installOriginPolicy(io: Server | undefined): void {
+		const engine = io?.engine;
+
+		if (!engine) {
+			return;
+		}
+
+		engine.opts.allowRequest = (req, callback): void => {
+			const allowed = this.isHandshakeOriginAllowed(req);
+
+			if (!allowed) {
+				this.warnRefusedOrigin(req.headers.origin);
+			}
+
+			callback(allowed ? null : 'Origin not allowed', allowed);
+		};
+
+		engine.use(createEngineCorsMiddleware(this.allowedOriginService));
+	}
+
+	private isHandshakeOriginAllowed(req: IncomingMessage): boolean {
+		try {
+			return this.allowedOriginService.isAllowedOrigin(req.headers.origin, req);
+		} catch {
+			return false;
+		}
+	}
+
+	private warnRefusedOrigin(origin: string | string[] | undefined): void {
+		const key = String(origin);
+
+		if (this.warnedRefusedOrigins.has(key)) {
+			return;
+		}
+
+		if (this.warnedRefusedOrigins.size >= REFUSED_ORIGIN_WARNING_MAX_ENTRIES) {
+			this.warnedRefusedOrigins.clear();
+		}
+
+		this.warnedRefusedOrigins.add(key);
+		this.logger.warn(
+			`Refused websocket handshake from origin ${JSON.stringify(key)}; add it to FB_CORS_ORIGIN to allow it`,
+		);
 	}
 
 	// Only reached by clients the handshake middleware in afterInit already cleared, so this

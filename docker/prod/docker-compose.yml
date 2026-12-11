@@ -32,6 +32,8 @@ services:
       FB_DB_PATH: /data/db
       FB_CONFIG_PATH: /data/config
       FB_ADMIN_UI_PATH: /app/static
+      # Extra browser origins allowed to call the API cross-origin (comma-separated). Empty = same origin only.
+      FB_CORS_ORIGIN: "${FB_CORS_ORIGIN:-}"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/v1/modules/system/system/health"]
       interval: 30s
