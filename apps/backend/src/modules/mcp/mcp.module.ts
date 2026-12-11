@@ -60,6 +60,7 @@ import { MCP_SWAGGER_EXTRA_MODELS } from './mcp.openapi';
 import { McpConfigModel } from './models/config.model';
 import { McpOAuthProviderFactory } from './oauth/mcp-oauth-provider.factory';
 import { McpStatsProvider } from './providers/mcp-stats.provider';
+import { McpAllowedOriginContributionService } from './services/mcp-allowed-origin-contribution.service';
 import { McpAuditService } from './services/mcp-audit.service';
 import { McpClientService } from './services/mcp-client.service';
 import { McpContextService } from './services/mcp-context.service';
@@ -166,6 +167,7 @@ import { McpTargetDiscoveryToolService } from './tools/mcp-target-discovery-tool
 		McpPolicyService,
 		McpServerService,
 		McpAuditService,
+		McpAllowedOriginContributionService,
 		McpStatsProvider,
 		McpSubscriptionRegistryService,
 		McpReadToolService,

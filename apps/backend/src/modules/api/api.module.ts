@@ -22,6 +22,7 @@ import { LocationReplaceInterceptor } from './interceptors/location-replace.inte
 import { OpenApiResponseInterceptor } from './interceptors/open-api-response.interceptor';
 import { TransformResponseInterceptor } from './interceptors/transform-response.interceptor';
 import { ApiStatsProvider } from './providers/api-stats.provider';
+import { AllowedOriginService } from './services/allowed-origin.service';
 import { ApiMetricsService } from './services/api-metrics.service';
 import { ClientAddressService } from './services/client-address.service';
 import { TrustedProxyRegistryService } from './services/trusted-proxy-registry.service';
@@ -34,12 +35,13 @@ import { isValidTrustedProxyEntry } from './utils/ip-match.utils';
 		ApiMetricsService,
 		TrustedProxyRegistryService,
 		ClientAddressService,
+		AllowedOriginService,
 		{ provide: APP_INTERCEPTOR, useClass: OpenApiResponseInterceptor },
 		{ provide: APP_INTERCEPTOR, useClass: TransformResponseInterceptor },
 		{ provide: APP_INTERCEPTOR, useClass: LocationReplaceInterceptor },
 		{ provide: APP_INTERCEPTOR, useClass: ApiMetricsInterceptor },
 	],
-	exports: [TrustedProxyRegistryService, ClientAddressService],
+	exports: [TrustedProxyRegistryService, ClientAddressService, AllowedOriginService],
 })
 export class ApiModule {
 	private readonly logger = createExtensionLogger(API_MODULE_NAME, 'ApiModule');
@@ -57,6 +59,7 @@ export class ApiModule {
 		private readonly swaggerRegistry: SwaggerModelsRegistryService,
 		private readonly trustedProxyRegistry: TrustedProxyRegistryService,
 		private readonly nestConfigService: NestConfigService,
+		private readonly allowedOriginService: AllowedOriginService,
 	) {}
 
 	onModuleInit() {
@@ -84,6 +87,10 @@ export class ApiModule {
 		// still guards against a second warning when that getter is later
 		// called per-request.
 		this.readEnvTrustedProxies();
+
+		// Parse `FB_CORS_ORIGIN` now so malformed entries are warned about at
+		// startup rather than on the first cross-origin request.
+		this.allowedOriginService.getConfiguredOrigins();
 	}
 
 	private readEnvTrustedProxies(): string[] {

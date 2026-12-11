@@ -45,6 +45,8 @@ const HEADER_X_FORWARDED_FOR = 'x-forwarded-for';
 const HEADER_X_REAL_IP = 'x-real-ip';
 const HEADER_CF_CONNECTING_IP = 'cf-connecting-ip';
 const HEADER_X_FORWARDED_PROTO = 'x-forwarded-proto';
+const HEADER_X_FORWARDED_HOST = 'x-forwarded-host';
+const HEADER_HOST = 'host';
 // RFC 7239 `Forwarded`. Never parsed for address resolution (the four
 // headers above cover every proxy this backend actually needs to trust),
 // but its presence still means a proxy is in front of the connection, so an
@@ -110,6 +112,30 @@ export class ClientAddressService {
 		const secure = this.resolveSecure(normalized.headers, normalized.secure);
 
 		return { address, forwarded, secure, peer, ignoredForwardedHeaders: false };
+	}
+
+	/**
+	 * The host (`host[:port]`) the client addressed: the first
+	 * `X-Forwarded-Host` entry when the peer is a trusted proxy, otherwise
+	 * the `Host` header. `null` when neither is present. Used together with
+	 * `resolve().secure` to rebuild the origin the request was served under
+	 * (see `AllowedOriginService`).
+	 */
+	resolveHost(request: FastifyRequest | IncomingMessage | ClientHandshake): string | null {
+		const normalized = this.normalizeRequest(request);
+
+		if (this.trustedProxyRegistry.isTrusted(normalized.peerAddress)) {
+			const forwardedHost = this.headerToEntries(normalized.headers[HEADER_X_FORWARDED_HOST])[0]?.trim();
+
+			if (forwardedHost) {
+				return forwardedHost;
+			}
+		}
+
+		const host = normalized.headers[HEADER_HOST];
+		const value = typeof host === 'string' ? host.trim() : '';
+
+		return value !== '' ? value : null;
 	}
 
 	private normalizeRequest(request: FastifyRequest | IncomingMessage | ClientHandshake): NormalizedRequest {
@@ -200,6 +226,7 @@ export class ClientAddressService {
 			headers[HEADER_X_REAL_IP] !== undefined ||
 			headers[HEADER_CF_CONNECTING_IP] !== undefined ||
 			headers[HEADER_X_FORWARDED_PROTO] !== undefined ||
+			headers[HEADER_X_FORWARDED_HOST] !== undefined ||
 			headers[HEADER_FORWARDED] !== undefined
 		);
 	}

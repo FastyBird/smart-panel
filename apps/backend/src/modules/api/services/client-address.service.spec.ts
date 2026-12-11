@@ -420,4 +420,38 @@ describe('ClientAddressService', () => {
 			});
 		});
 	});
+	describe('resolveHost', () => {
+		it('returns the Host header for an untrusted peer and ignores X-Forwarded-Host', () => {
+			const request = fastifyRequest({ host: 'panel.local:3000', 'x-forwarded-host': 'evil.example' }, '198.51.100.1');
+
+			expect(service.resolveHost(request)).toBe('panel.local:3000');
+		});
+
+		it('treats X-Forwarded-Host from an untrusted peer as a forwarding header', () => {
+			const request = fastifyRequest({ 'x-forwarded-host': 'evil.example' }, '127.0.0.1');
+
+			expect(service.resolve(request).ignoredForwardedHeaders).toBe(true);
+		});
+
+		it('returns the first X-Forwarded-Host entry for a trusted peer', () => {
+			trust('127.0.0.1');
+
+			const request = incomingMessage(
+				{ host: '127.0.0.1:3000', 'x-forwarded-host': 'panel.example.com, inner.example' },
+				'127.0.0.1',
+			);
+
+			expect(service.resolveHost(request)).toBe('panel.example.com');
+		});
+
+		it('falls back to Host for a trusted peer without X-Forwarded-Host', () => {
+			trust('127.0.0.1');
+
+			expect(service.resolveHost(handshake({ host: 'panel.example.com' }, '127.0.0.1'))).toBe('panel.example.com');
+		});
+
+		it('returns null without any host header', () => {
+			expect(service.resolveHost(incomingMessage({}, '198.51.100.1'))).toBeNull();
+		});
+	});
 });

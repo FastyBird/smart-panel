@@ -10,6 +10,19 @@ export const TRUSTED_PROXIES_ENV_KEY = 'FB_TRUSTED_PROXIES';
 /** `TrustedProxyRegistryService` source id for the `FB_TRUSTED_PROXIES` env contribution. */
 export const ENV_TRUSTED_PROXY_SOURCE_ID = 'env';
 
+/**
+ * Comma-separated browser origins (`scheme://host[:port]`) allowed to call the
+ * HTTP API and the websocket gateway cross-origin. Unset means same-origin only
+ * (plus the Vite dev admin when `NODE_ENV=development`); `*` admits every origin.
+ */
+export const CORS_ORIGIN_ENV_KEY = 'FB_CORS_ORIGIN';
+
+/** Port the Vite dev admin listens on when `FB_ADMIN_PORT` is unset (see `apps/admin/vite.config.ts`). */
+export const DEV_ADMIN_DEFAULT_PORT = 3003;
+
+/** Methods a listed cross-origin client may use; the API needs more than the `@fastify/cors` default `GET,HEAD,POST`. */
+export const CORS_ALLOWED_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
+
 export const ApiStatsStorageSchema: StorageMeasurementSchema = {
 	measurement: 'api_minute',
 	fields: {

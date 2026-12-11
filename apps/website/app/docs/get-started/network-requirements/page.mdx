@@ -100,6 +100,41 @@ Tailscale Serve or Cloudflare Tunnel contributes trusted local proxy addresses w
 module is enabled. Configure a hand-built proxy explicitly. Provider connectivity does not itself verify
 the public hostname, TLS or origin route; test HTTPS, login and live WebSocket updates from outside the LAN.
 
+## Allowed Browser Origins (CORS)
+
+Browsers only let a web page on one origin (`scheme://host:port`) call the Smart Panel API or open its
+WebSocket when the backend allows that origin. By default only the **same origin** is allowed:
+
+- The admin served by the backend itself, e.g. `http://192.168.1.100:3000`.
+- The admin reached through a reverse proxy or a remote-access tunnel. The backend rebuilds the origin from
+  the `Host` header, or from `X-Forwarded-Host` and `X-Forwarded-Proto` when the proxy is trusted (see
+  above). Your own remote-access URLs (internal URL, **External URL**, and connected provider endpoints) are
+  always allowed too.
+- Clients that send no `Origin` header at all, such as the panel display app, `curl` and server-to-server
+  integrations. They are not affected.
+
+Any other web page gets no CORS headers, so the browser blocks it from reading API responses, and its
+WebSocket handshake is refused.
+
+To let another site call the API from the browser, for example a Home Assistant dashboard or a custom web
+app, list its origins in `FB_CORS_ORIGIN`, separated by commas:
+
+```bash
+FB_CORS_ORIGIN=https://ha.example.com:8123,http://192.168.1.20:8123
+```
+
+- Each entry must be an exact origin: scheme, host and port, with no path. `https://ha.example.com` and
+  `https://ha.example.com:8123` are different origins, and so are `http://` and `https://`.
+- Wildcard subdomains such as `https://*.example.com` are not supported.
+- The opaque origin `null` (sandboxed frames, `file:` pages) is only allowed when listed literally as `null`.
+- `*` allows every origin. It switches the protection off, so use it only as a temporary workaround.
+- Malformed entries are logged at startup and ignored.
+
+Restart the backend after changing it. If the admin opened through a proxy can't connect to live updates
+and the backend logs `Refused websocket handshake from origin ...`, either add the proxy to the trusted
+proxies so `X-Forwarded-Host` is honoured, have it forward the original `Host` header, or add that origin to
+`FB_CORS_ORIGIN`.
+
 ---
 
 ## What's Next?

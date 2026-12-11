@@ -17,6 +17,8 @@ import { createGlobalExceptionFilters } from './common/filters/global-filters';
 import { AppInstanceHolder } from './common/services/app-instance-holder.service';
 import { getEnvValue } from './common/utils/config.utils';
 import { ValidationExceptionFactory } from './common/validation/validation-exception-factory';
+import { AllowedOriginService } from './modules/api/services/allowed-origin.service';
+import { createHttpCorsOptionsDelegate } from './modules/api/utils/cors.utils';
 import { OAuthCallbackService } from './modules/buddy/services/oauth-callback.service';
 import { getDiscoveredExtensions } from './modules/extensions/services/extensions-discovery-cache';
 import { MCP_MODULE_PREFIX, MCP_REQUEST_BODY_LIMIT_BYTES } from './modules/mcp/mcp.constants';
@@ -152,7 +154,9 @@ async function bootstrap() {
 
 	app.get(McpOAuthBootstrapService).register(fastifyInstance);
 
-	app.enableCors();
+	// Cross-origin access is limited to same-origin requests, requests without an
+	// `Origin` header and the `FB_CORS_ORIGIN` allowlist (see `AllowedOriginService`).
+	app.enableCors({ delegator: createHttpCorsOptionsDelegate(app.get(AllowedOriginService)) });
 
 	// Swagger UI is not loaded during normal startup — use the CLI command
 	// 'pnpm run cli swagger:serve' to start a standalone Swagger UI server.

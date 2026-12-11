@@ -16,6 +16,7 @@ import { SwaggerModelsRegistryService } from '../swagger/services/swagger-models
 
 import { ApiModule } from './api.module';
 import { ApiStatsProvider } from './providers/api-stats.provider';
+import { AllowedOriginService } from './services/allowed-origin.service';
 import { TrustedProxyRegistryService } from './services/trusted-proxy-registry.service';
 
 function buildApiModule(envTrustedProxies: string): {
@@ -32,6 +33,7 @@ function buildApiModule(envTrustedProxies: string): {
 		{ register: jest.fn() } as unknown as SwaggerModelsRegistryService,
 		trustedProxyRegistry,
 		nestConfigService,
+		{ getConfiguredOrigins: jest.fn().mockReturnValue([]) } as unknown as AllowedOriginService,
 	);
 
 	return { apiModule, trustedProxyRegistry };

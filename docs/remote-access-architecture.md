@@ -33,6 +33,7 @@ modules/remote-access                             (owns the URL/status/proxy-tru
 ├── RemoteAccessUrlService                         internal/external ranking, getUrl()
 ├── RemoteAccessPostureService                     module + pass-through advisories
 ├── RemoteAccessProxyContributionService  ───────► modules/api TrustedProxyRegistryService
+├── RemoteAccessOriginContributionService ───────► modules/api AllowedOriginService
 └── REST  /api/v1/modules/remote-access/*          status · providers · providers/:type · urls
 
 plugins/remote-access-tailscale                    (a provider, registered at onModuleInit)
@@ -224,6 +225,37 @@ registration guard's localhost bypass) MUST refuse that bypass in that case — 
 local proxy would turn every remote client reaching it into "localhost". Connected providers contribute their declared local proxy addresses automatically: Tailscale while
 Serve is active and Cloudflare Tunnel while its connector is connected. These contributions disappear
 when the provider disconnects, is disabled, or the module is disabled.
+
+## Allowed Origins (CORS)
+
+`AllowedOriginService` (`apps/backend/src/modules/api/services/allowed-origin.service.ts`) is the single
+answer to "may a browser page on this `Origin` talk to the backend". The HTTP CORS layer (`main.ts`,
+`@fastify/cors` options delegate from `api/utils/cors.utils.ts`) and the websocket gateway (engine.io
+`allowRequest` plus a CORS middleware, installed in `WebsocketGateway.afterInit`) both call
+`isAllowedOrigin(origin, request)`; later `Origin` checks (admin session endpoints, frame-ancestors) should
+call it too rather than re-deriving the policy. An origin is allowed when it is:
+
+- **absent** — no `Origin` header: the panel app, curl, server-to-server;
+- **same-origin** — equal to the origin the request was served under, rebuilt from `Host` (or the first
+  `X-Forwarded-Host` entry when the peer is trusted, via `ClientAddressService.resolveHost()`) and the
+  trust-aware `secure` flag. A request known to be HTTPS only matches an `https` origin; a plain-HTTP one also
+  matches the `https` origin of the same host, because a TLS-terminating proxy that isn't trusted can't
+  report the original scheme;
+- **configured** — listed in `FB_CORS_ORIGIN` (comma-separated, WHATWG-normalised, exact
+  scheme + host + port; `null` only as a literal entry; `*` admits everything; malformed entries are warned
+  about at startup and ignored). Unset means none, except that `NODE_ENV=development` admits the Vite dev
+  admin on `localhost`/`127.0.0.1`/`[::1]` and `FB_ADMIN_PORT` (default 3003), whose proxy keeps the browser's
+  `Origin` while rewriting `Host`;
+- **contributed** — returned by a registered `AllowedOriginSource` (`{ id, origins(context) }`, read live,
+  may scope by request path). `RemoteAccessOriginContributionService` contributes the internal URL and every
+  external endpoint from `RemoteAccessUrlService.getUrls()`, so the admin opened through a tunnel works even
+  when the tunnel rewrites `Host`; `McpAllowedOriginContributionService` contributes the MCP
+  `allowed_origins` and the OAuth public base origin, scoped to the MCP endpoint path only.
+
+A disallowed origin gets no CORS headers (the request is still answered; the browser withholds the
+response) and its engine.io handshake is refused (403 on polling, aborted upgrade on websocket) before any
+session exists. The camera live-view websocket authenticates with a per-session URL token instead and is
+not origin-checked.
 
 ## Privileged Worker
 

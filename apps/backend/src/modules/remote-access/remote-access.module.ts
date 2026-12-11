@@ -16,6 +16,7 @@ import {
 	REMOTE_ACCESS_MODULE_NAME,
 } from './remote-access.constants';
 import { REMOTE_ACCESS_SWAGGER_EXTRA_MODELS } from './remote-access.openapi';
+import { RemoteAccessOriginContributionService } from './services/remote-access-origin-contribution.service';
 import { RemoteAccessPostureService } from './services/remote-access-posture.service';
 import { RemoteAccessProviderRegistryService } from './services/remote-access-provider-registry.service';
 import { RemoteAccessProxyContributionService } from './services/remote-access-proxy-contribution.service';
@@ -36,6 +37,7 @@ import { RemoteAccessUrlService } from './services/remote-access-url.service';
 		RemoteAccessUrlService,
 		RemoteAccessPostureService,
 		RemoteAccessProxyContributionService,
+		RemoteAccessOriginContributionService,
 	],
 	exports: [
 		RemoteAccessProviderRegistryService,
