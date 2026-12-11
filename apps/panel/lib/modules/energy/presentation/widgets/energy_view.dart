@@ -40,7 +40,6 @@ import 'package:fastybird_smart_panel/modules/energy/models/energy_timeseries.da
 import 'package:fastybird_smart_panel/modules/energy/presentation/widgets/energy_consumer_tile.dart';
 import 'package:fastybird_smart_panel/modules/energy/services/energy_service.dart';
 import 'package:fastybird_smart_panel/modules/energy/utils/energy_format.dart';
-import 'package:fastybird_smart_panel/modules/energy/utils/energy_meters.dart';
 
 // =============================================================================
 // METRICS
@@ -133,7 +132,6 @@ class EnergyViewData {
     this.summary,
     this.timeseries,
     this.breakdown,
-    this.meters = noEnergyMeters,
   });
 
   /// The range these numbers belong to; while another range loads the view
@@ -142,9 +140,6 @@ class EnergyViewData {
   final EnergySummary? summary;
   final EnergyTimeseries? timeseries;
   final EnergyBreakdown? breakdown;
-
-  /// The meters with a reading now; beside one, an all-zero range is data.
-  final EnergyMeters meters;
 
   bool get hasProduction => summary?.hasProduction ?? false;
 
@@ -162,26 +157,23 @@ class EnergyViewData {
 
   /// The period before had readings, so a meter is there and a zero range is
   /// a real 0 kWh. The gateway drops zero deltas and zero-fills the
-  /// timeseries, so this and [meters] are the only signs of a meter in an
-  /// all-zero range.
+  /// timeseries, so this is the only sign of a meter in an all-zero range.
   bool get _hasMeterHistory =>
       summary?.previousConsumption != null ||
       summary?.previousProduction != null;
 
-  /// Only other meters report: the gateway sends 0 for consumption, but no
+  /// Only grid meters report: the gateway sends 0 for consumption, but no
   /// meter measured it, and the grid exchange cannot stand in for it (a
   /// battery or generation sits between the two). A consumption meter that
-  /// reads now or read in the period before is there, so its 0 is a real
-  /// 0 kWh.
+  /// read in the period before is there, so its 0 is a real 0 kWh.
   bool get consumptionUnknown {
     final s = summary;
 
     return s != null &&
         s.consumption == 0 &&
         s.previousConsumption == null &&
-        !meters.consumption &&
-        (meters.any ||
-            (s.hasGridMetrics && (s.gridImport > 0 || s.gridExport > 0)));
+        s.hasGridMetrics &&
+        (s.gridImport > 0 || s.gridExport > 0);
   }
 
   /// No meter has reported for the range: the calm resting state.
@@ -191,8 +183,7 @@ class EnergyViewData {
           !summary!.hasProduction &&
           !summary!.hasGridMetrics &&
           !_hasReadings &&
-          !_hasMeterHistory &&
-          !meters.any);
+          !_hasMeterHistory);
 }
 
 /// What the view shows under its header.
@@ -286,11 +277,7 @@ String energyStateLine(
   if (data.isEmpty) return _noDataLabel(l, data.range);
 
   return _netLine(l, data.summary!) ??
-      l.energy_state_used(
-        data.consumptionUnknown
-            ? '– ${l.energy_unit_kwh}'
-            : _energy(data.summary!.consumption),
-      );
+      l.energy_state_used(_energy(data.summary!.consumption));
 }
 
 // =============================================================================

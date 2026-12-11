@@ -10,8 +10,7 @@
 //   change, starts a new fetch, and older answers are dropped.
 // - While a range reloads the previous data stays, greyed and labelled with
 //   its own range; a failed fetch shows the error card.
-// - A change in the room's energy device count refetches; a meter's first
-//   reading redraws, so an all-zero range reads as data.
+// - A change in the room's energy device count refetches.
 
 import 'dart:async';
 
@@ -24,7 +23,6 @@ import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
 import 'package:fastybird_smart_panel/modules/devices/export.dart';
 import 'package:fastybird_smart_panel/modules/energy/export.dart';
 import 'package:fastybird_smart_panel/modules/energy/presentation/widgets/energy_view.dart';
-import 'package:fastybird_smart_panel/modules/energy/utils/energy_meters.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/services/room_domain_classifier.dart';
 
 /// Energy domain page for a room.
@@ -42,14 +40,7 @@ class _EnergyDomainViewPageState extends State<EnergyDomainViewPage> {
   DevicesService? _devicesService;
 
   EnergyRange _selectedRange = EnergyRange.today;
-  EnergySummary? _summary;
-  EnergyTimeseries? _timeseries;
-  EnergyBreakdown? _breakdown;
-
-  /// The range the numbers belong to; null until a load lands and after a
-  /// failed one.
-  EnergyRange? _dataRange;
-  EnergyMeters _meters = noEnergyMeters;
+  EnergyViewData? _data;
   bool _loading = true;
   bool _failed = false;
 
@@ -69,9 +60,9 @@ class _EnergyDomainViewPageState extends State<EnergyDomainViewPage> {
     if (locator.isRegistered<DevicesService>()) {
       _devicesService = locator<DevicesService>();
       // Seed the count so only a real change refetches.
-      final devices = _devicesService!.getDevicesForRoom(_roomId);
-      _lastEnergyDeviceCount = countEnergyDevices(devices);
-      _meters = energyMetersOf(devices);
+      _lastEnergyDeviceCount = countEnergyDevices(
+        _devicesService!.getDevicesForRoom(_roomId),
+      );
       _devicesService!.addListener(_onDevicesChanged);
     }
 
@@ -120,10 +111,12 @@ class _EnergyDomainViewPageState extends State<EnergyDomainViewPage> {
       if (!mounted || generation != _generation) return;
 
       setState(() {
-        _dataRange = range;
-        _summary = results[0] as EnergySummary?;
-        _timeseries = results[1] as EnergyTimeseries?;
-        _breakdown = results[2] as EnergyBreakdown?;
+        _data = EnergyViewData(
+          range: range,
+          summary: results[0] as EnergySummary?,
+          timeseries: results[1] as EnergyTimeseries?,
+          breakdown: results[2] as EnergyBreakdown?,
+        );
         _loading = false;
       });
     } catch (e) {
@@ -133,7 +126,7 @@ class _EnergyDomainViewPageState extends State<EnergyDomainViewPage> {
       if (!mounted || generation != _generation) return;
 
       setState(() {
-        _dataRange = null;
+        _data = null;
         _loading = false;
         _failed = true;
       });
@@ -147,30 +140,20 @@ class _EnergyDomainViewPageState extends State<EnergyDomainViewPage> {
     unawaited(_load());
   }
 
-  /// Refetches when the room's energy device count changes and redraws when
-  /// its meters do, not on every device property update.
+  /// Refetches when the room's energy device count changes, not on every
+  /// device property update.
   void _onDevicesChanged() {
     if (!mounted) return;
 
-    final devices =
-        _devicesService?.getDevicesForRoom(_roomId) ?? const <DeviceView>[];
-    final count = countEnergyDevices(devices);
-    final meters = energyMetersOf(devices);
-    final countChanged = count != _lastEnergyDeviceCount;
-    if (!countChanged && meters == _meters) return;
+    final count = countEnergyDevices(
+      _devicesService?.getDevicesForRoom(_roomId) ?? const [],
+    );
+    if (count == _lastEnergyDeviceCount) return;
     _lastEnergyDeviceCount = count;
-    _meters = meters;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (countChanged) {
-        unawaited(_load());
-      } else {
-        setState(() {});
-      }
+      if (mounted) unawaited(_load());
     });
-    // A property update alone may not bring a frame.
-    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   // ---------------------------------------------------------------------------
@@ -180,25 +163,15 @@ class _EnergyDomainViewPageState extends State<EnergyDomainViewPage> {
   @override
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context)!;
-    final dataRange = _dataRange;
-    final data = dataRange == null
-        ? null
-        : EnergyViewData(
-            range: dataRange,
-            summary: _summary,
-            timeseries: _timeseries,
-            breakdown: _breakdown,
-            meters: _meters,
-          );
 
     return EnergyView(
       title: localizations.domain_energy,
       status: _failed
           ? EnergyViewStatus.failed
-          : data == null
+          : _data == null
           ? EnergyViewStatus.loading
           : EnergyViewStatus.ready,
-      data: data,
+      data: _data,
       selectedRange: _selectedRange,
       reloading: _loading,
       onRangeChanged: _onRangeChanged,
