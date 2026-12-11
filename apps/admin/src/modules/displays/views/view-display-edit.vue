@@ -1,6 +1,6 @@
 <template>
 	<view-header
-		:title="display?.name || display?.macAddress || ''"
+		:title="shownDisplay?.name || shownDisplay?.macAddress || ''"
 		:subtitle="t('displaysModule.breadcrumbs.displays.edit')"
 		icon="mdi:monitor"
 		left="close"
@@ -11,26 +11,27 @@
 	<app-breadcrumbs :items="breadcrumbs" />
 
 	<div
-		v-loading="isLoading || display === null"
+		v-loading="isLoading || shownDisplay === null"
 		:element-loading-text="t('displaysModule.texts.loadingDisplay')"
 		class="flex flex-col overflow-hidden h-full"
 	>
 		<el-scrollbar
-			v-if="display !== null"
+			v-if="shownDisplay !== null"
 			class="grow-1 p-2 tp:px-4"
 		>
 			<display-edit-form
+				:key="shownDisplay.id"
 				v-model:remote-form-submit="remoteFormSubmit"
 				v-model:remote-form-result="remoteFormResult"
 				v-model:remote-form-reset="remoteFormReset"
 				v-model:remote-form-changed="remoteFormChanged"
-				:display="display"
+				:display="shownDisplay"
 			/>
 		</el-scrollbar>
 
 		<!-- Wherever the phone app bar is not there to carry Save: in the drawer, and on a page kept open past 720 px -->
 		<form-footer
-			v-if="display !== null"
+			v-if="shownDisplay !== null"
 			v-show="inDrawer || !isPhone"
 			:dirty="remoteFormChanged"
 			:saving="remoteFormResult === FormResult.WORKING"
@@ -43,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, onMounted, ref, watch } from 'vue';
+import { computed, inject, onBeforeMount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
@@ -56,7 +57,7 @@ import { useSpaces } from '../../spaces/composables';
 import { useLocations as useWeatherLocations } from '../../weather/composables/composables';
 import { DisplayEditForm } from '../components/components';
 import { useDisplay } from '../composables/composables';
-import { FormResult, type FormResultType, RouteNames } from '../displays.constants';
+import { DISPLAY_OWN_REMOVAL_KEY, FormResult, type FormResultType, RouteNames } from '../displays.constants';
 import { DisplaysApiException, DisplaysException } from '../displays.exceptions';
 import type { IDisplay } from '../store/displays.store.types';
 
@@ -88,7 +89,23 @@ const { isPhone } = useSizeClass();
 const wasDisplayLoaded = ref<boolean>(false);
 
 const displayId = computed(() => props.id);
-const { display, isLoading, fetchDisplay } = useDisplay(displayId);
+const { display, isLoading, isRemoving, fetchDisplay } = useDisplay(displayId);
+
+// The detail page this form is open in removes the display itself: from its confirmation until it has left for the
+// list, so a removal that settles before the form closes is not reported as a deletion made elsewhere
+const isOwnRemoval = inject(DISPLAY_OWN_REMOVAL_KEY, (): boolean => false);
+
+const isRemovedFromPage = computed<boolean>((): boolean => isOwnRemoval(props.id));
+
+// The display the form edits. While a removal started elsewhere is on its way the store has already dropped the
+// display, so the last one seen stays here and the form keeps its unsaved input; if the removal fails the store
+// puts the display back, and once it is confirmed the watcher below discards the form. It is used only under the
+// route of the display it was taken from
+const lastDisplay = ref<IDisplay | null>(display.value);
+
+const shownDisplay = computed<IDisplay | null>(
+	() => display.value ?? (isRemoving.value && lastDisplay.value?.id === props.id ? lastDisplay.value : null)
+);
 
 // Cross-module data needed by display edit form
 const { fetchSpaces, firstLoadFinished: spacesLoaded } = useSpaces();
@@ -103,6 +120,19 @@ const remoteFormSubmit = ref<boolean>(false);
 const remoteFormResult = ref<FormResultType>(FormResult.NONE);
 const remoteFormReset = ref<boolean>(false);
 const remoteFormChanged = ref<boolean>(false);
+
+// The router keeps this view mounted when it moves to another display: nothing kept for the previous one carries
+// over - neither its retained record, its loaded flag (which would read the new one as deleted) nor its form state.
+// Declared before the display watcher, so that one already sees the new display's state
+watch(
+	(): string => props.id,
+	(): void => {
+		lastDisplay.value = display.value;
+		wasDisplayLoaded.value = display.value !== null;
+		remoteFormChanged.value = false;
+		remoteFormResult.value = FormResult.NONE;
+	}
+);
 
 const isDetailRoute = computed<boolean>(
 	(): boolean =>
@@ -229,12 +259,25 @@ watch(
 	}
 );
 
+// Also follows the removal state: a display that went missing while a removal was pending is checked again once
+// that removal settles, so one confirmed gone by the refresh after a failed removal still warns and leaves. And the
+// loading state: a display that went missing while a list was loading is checked again once that list settles
 watch(
-	(): IDisplay | null => display.value,
-	(val: IDisplay | null): void => {
+	(): [IDisplay | null, boolean, boolean] => [display.value, isRemoving.value || isRemovedFromPage.value, isLoading.value],
+	([val, , loading]: [IDisplay | null, boolean, boolean], previous?: [IDisplay | null, boolean, boolean]): void => {
+		// A load ending on a display that never loaded is the loading watcher's to report
+		if (val === null && !wasDisplayLoaded.value && previous !== undefined && previous[2] !== loading) {
+			return;
+		}
+
 		if (val !== null) {
 			wasDisplayLoaded.value = true;
+			lastDisplay.value = val;
 			meta.title = t('displaysModule.meta.displays.edit.title', { display: display.value?.name || display.value?.macAddress });
+		} else if (isRemoving.value || isRemovedFromPage.value) {
+			// Removed from here: the store drops the display while the request is on its way and puts it back if it
+			// fails, and the detail page leaves once it succeeds - so this form neither warns nor leaves
+			return;
 		} else if (wasDisplayLoaded.value && !isLoading.value) {
 			// Display was previously loaded but is now null - it was deleted
 			flashMessage.warning(t('displaysModule.messages.deletedWhileEditing'), { duration: 0 });

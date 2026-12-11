@@ -163,11 +163,18 @@
 	},
 	"table": {
 		"columns": {
-			"name": {
-				"title": "Nazwa"
+			"location": {
+				"title": "Lokalizacja",
+				"primary": "Główna · używana przez wyświetlacze"
+			},
+			"now": {
+				"title": "Teraz"
+			},
+			"state": {
+				"title": "Stan",
+				"updated": "Zaktualizowano {time}"
 			},
 			"weather": {
-				"title": "Pogoda",
 				"failed": "Błąd",
 				"error": "Nie udało się załadować danych pogodowych. Sprawdź konfigurację API."
 			},
@@ -175,7 +182,6 @@
 				"title": "Dostawca"
 			},
 			"primary": {
-				"title": "Główna",
 				"values": {
 					"yes": "Tak"
 				}

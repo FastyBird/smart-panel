@@ -41,6 +41,8 @@ export interface IUseWeatherLocations {
 export interface IUseWeatherLocation {
 	location: ComputedRef<IWeatherLocation | null>;
 	isLoading: ComputedRef<boolean>;
+	/** Whether this location's removal is on its way: the store drops it until the request settles */
+	isRemoving: ComputedRef<boolean>;
 	fetchLocation: () => Promise<void>;
 }
 
@@ -69,7 +71,7 @@ export interface IUseWeatherLocationEditForm {
 export interface IUseWeatherLocationsActions {
 	add: (payload: { id: IWeatherLocation['id']; draft: boolean; data: { name: string; type: string } & Record<string, unknown> }) => Promise<IWeatherLocation>;
 	edit: (payload: { id: IWeatherLocation['id']; data: { type: string; name?: string } & Record<string, unknown> }) => Promise<IWeatherLocation>;
-	remove: (id: IWeatherLocation['id']) => Promise<void>;
+	remove: (id: IWeatherLocation['id'], options?: { onConfirmed?: () => void }) => Promise<boolean>;
 	bulkRemove: (locations: IWeatherLocation[]) => Promise<void>;
 }
 

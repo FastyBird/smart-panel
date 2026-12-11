@@ -66,11 +66,26 @@ export interface IScenesActionsStoreActions {
 	fetching: (sceneId: IScene['id']) => boolean;
 	findById: (id: ISceneAction['id']) => ISceneAction | null;
 	findForScene: (sceneId: IScene['id']) => ISceneAction[];
+	/** How many actions of the scene are cached, read from the same per-scene index as findForScene */
+	countForScene: (sceneId: IScene['id']) => number;
 	findAll: () => ISceneAction[];
+	/** Takes a mark when a read starts; pass it to changedSince or reconcileScene once the read returns */
+	changeMark: () => number;
+	/** Whether the action was written (set, created, edited or removed) after the mark was taken, or has a write still on its way */
+	changedSince: (id: ISceneAction['id'], mark: number) => boolean;
+	/**
+	 * Applies a read of a scene's whole action list taken at the mark: stores the returned actions and drops the
+	 * cached ones it no longer has, leaving alone actions written after the mark. A read older than one already
+	 * applied to the scene changes nothing. IDs in unreadableIds were returned but could not be parsed: they are kept
+	 */
+	reconcileScene: (sceneId: IScene['id'], actions: ISceneAction[], mark: number, unreadableIds?: ISceneAction['id'][]) => void;
+	/** Applies reconcileScene to several scenes read at the same mark in one pass over the cached actions */
+	reconcileScenes: (snapshots: { sceneId: IScene['id']; actions: ISceneAction[]; unreadableIds?: ISceneAction['id'][] }[], mark: number) => void;
 	// Actions
 	onEvent: (payload: IScenesActionsOnEventActionPayload) => ISceneAction;
 	set: (payload: IScenesActionsSetActionPayload) => ISceneAction;
 	unset: (payload: IScenesActionsUnsetActionPayload) => void;
+	unsetForScenes: (sceneIds: Iterable<IScene['id']>) => void;
 	get: (payload: IScenesActionsGetActionPayload) => Promise<ISceneAction>;
 	fetch: (payload: IScenesActionsFetchActionPayload) => Promise<ISceneAction[]>;
 	add: (payload: IScenesActionsAddActionPayload) => Promise<ISceneAction>;

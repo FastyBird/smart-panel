@@ -14,7 +14,7 @@
 		</span>
 	</div>
 	<el-tooltip
-		v-else-if="props.fetchCompleted"
+		v-else-if="props.fetchCompleted && props.showFailure"
 		:content="t('weatherModule.table.columns.weather.error')"
 		placement="top"
 	>
@@ -57,7 +57,9 @@ defineOptions({
 	name: 'LocationsTableColumnWeather',
 });
 
-const props = defineProps<ILocationsTableColumnWeatherProps>();
+const props = withDefaults(defineProps<ILocationsTableColumnWeatherProps>(), {
+	showFailure: true,
+});
 
 const { t } = useI18n();
 const { format } = useNumberFormat();
@@ -75,11 +77,7 @@ const iconType = computed<string>(() => {
 		return 'wi:na';
 	}
 
-	return getWeatherIcon(
-		weatherData.value.current.weather.code,
-		weatherData.value.current.sunrise,
-		weatherData.value.current.sunset
-	);
+	return getWeatherIcon(weatherData.value.current.weather.code, weatherData.value.current.sunrise, weatherData.value.current.sunset);
 });
 
 const unit = computed<string>(() => {

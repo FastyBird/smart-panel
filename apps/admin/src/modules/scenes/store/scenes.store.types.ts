@@ -77,6 +77,11 @@ export interface IScenesStoreActions {
 	onEvent: (payload: IScenesOnEventActionPayload) => IScene;
 	set: (payload: IScenesSetActionPayload) => IScene;
 	unset: (payload: IScenesUnsetActionPayload) => void;
+	/**
+	 * Records that the scene was triggered at `at`. Only the trigger time changes, and it is not a write of the
+	 * scene's settings, so it never blocks an edit's rollback or a read. Returns the scene, or null when it is not cached
+	 */
+	markTriggered: (payload: { id: IScene['id']; at: Date }) => IScene | null;
 	get: (payload: IScenesGetActionPayload) => Promise<IScene>;
 	fetch: () => Promise<IScene[]>;
 	add: (payload: IScenesAddActionPayload) => Promise<IScene>;

@@ -17,4 +17,5 @@ export interface IListLocationsProps {
 	weatherByLocation: Record<string, ILocationWeatherData>;
 	temperatureUnit: 'celsius' | 'fahrenheit';
 	weatherFetchCompleted: boolean;
+	weatherFetchFailed?: boolean;
 }

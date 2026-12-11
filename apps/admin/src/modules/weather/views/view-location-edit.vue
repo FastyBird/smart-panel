@@ -1,7 +1,7 @@
 <template>
 	<view-header
 		:title="t('weatherModule.headings.editLocation')"
-		:subtitle="location?.name ?? t('weatherModule.subHeadings.editLocation')"
+		:subtitle="shownLocation?.name ?? t('weatherModule.subHeadings.editLocation')"
 		icon="mdi:map-marker"
 		left="close"
 		:primary="{ label: t('weatherModule.buttons.save.title'), handler: onSubmit }"
@@ -12,23 +12,24 @@
 
 	<div class="flex flex-col overflow-hidden h-full">
 		<el-scrollbar class="grow-1 p-2 tp:px-4">
-			<template v-if="location">
+			<template v-if="shownLocation">
 				<!-- Plugin-provided form component -->
 				<component
 					:is="locationEditFormComponent"
 					v-if="hasPluginForm"
+					:key="shownLocation.id"
 					v-model:remote-form-submit="remoteFormSubmit"
 					v-model:remote-form-result="remoteFormResult"
 					v-model:remote-form-reset="remoteFormReset"
 					v-model:remote-form-changed="remoteFormChanged"
-					:location="location"
+					:location="shownLocation"
 				/>
 
 				<!-- Fallback for unknown providers -->
 				<el-alert
 					v-else
 					:title="t('weatherModule.headings.unsupportedProvider')"
-					:description="t('weatherModule.texts.unsupportedProvider', { provider: location.type })"
+					:description="t('weatherModule.texts.unsupportedProvider', { provider: shownLocation.type })"
 					:closable="false"
 					show-icon
 					type="warning"
@@ -43,7 +44,7 @@
 
 		<!-- Wherever the phone app bar is not there to carry Save: in the drawer, and on a page kept open past 720 px -->
 		<form-footer
-			v-if="location !== null"
+			v-if="shownLocation !== null"
 			v-show="inDrawer || !isPhone"
 			:dirty="remoteFormChanged"
 			:saving="remoteFormResult === FormResult.WORKING"
@@ -103,16 +104,26 @@ const isDetailRoute = computed<boolean>(
 );
 
 const locationId = computed(() => props.id);
-const { location, isLoading, fetchLocation } = useLocation({ id: locationId });
+const { location, isLoading, isRemoving, fetchLocation } = useLocation({ id: locationId });
 
 // Track if location was previously loaded to detect deletion vs not found
 const wasLocationLoaded = ref<boolean>(false);
 
+// The location the form edits. While a removal started elsewhere is on its way the store has already dropped the
+// location, so the last one seen stays here and the form keeps its unsaved input; if the removal fails the store
+// puts the location back, and once it is confirmed the watcher below discards the form. It is used only under the
+// route of the location it was taken from
+const lastLocation = ref<IWeatherLocation | null>(location.value);
+
+const shownLocation = computed<IWeatherLocation | null>(
+	() => location.value ?? (isRemoving.value && lastLocation.value?.id === props.id ? lastLocation.value : null)
+);
+
 const { getElement } = useWeatherLocationsPlugins();
 
 const locationEditFormComponent = computed(() => {
-	if (!location.value) return undefined;
-	const element = getElement(location.value.type);
+	if (!shownLocation.value) return undefined;
+	const element = getElement(shownLocation.value.type);
 	return element?.components?.locationEditForm;
 });
 
@@ -122,6 +133,19 @@ const remoteFormSubmit = ref<boolean>(false);
 const remoteFormResult = ref<FormResultType>(FormResult.NONE);
 const remoteFormReset = ref<boolean>(false);
 const remoteFormChanged = ref<boolean>(false);
+
+// The router keeps this view mounted when it moves to another location: nothing kept for the previous one carries
+// over - neither its retained record, its loaded flag (which would read the new one as deleted) nor its form state.
+// Declared before the location watcher, so that one already sees the new location's state
+watch(
+	(): string => props.id,
+	(): void => {
+		lastLocation.value = location.value;
+		wasLocationLoaded.value = location.value !== null;
+		remoteFormChanged.value = false;
+		remoteFormResult.value = FormResult.NONE;
+	}
+);
 
 const breadcrumbs = computed<{ label: string; route: RouteLocationResolvedGeneric }[]>(
 	(): { label: string; route: RouteLocationResolvedGeneric }[] => {
@@ -275,11 +299,24 @@ watch(
 	}
 );
 
+// Also follows the removal state: a location that went missing while a removal was pending is checked again once
+// that removal settles, so one confirmed gone by the refresh after a failed removal still warns and leaves. And the
+// loading state: a location that went missing while a list was loading is checked again once that list settles
 watch(
-	(): IWeatherLocation | null => location.value,
-	(val: IWeatherLocation | null): void => {
+	(): [IWeatherLocation | null, boolean, boolean] => [location.value, isRemoving.value, isLoading.value],
+	([val, , loading]: [IWeatherLocation | null, boolean, boolean], previous?: [IWeatherLocation | null, boolean, boolean]): void => {
+		// A load ending on a location that never loaded is the loading watcher's to report
+		if (val === null && !wasLocationLoaded.value && previous !== undefined && previous[2] !== loading) {
+			return;
+		}
+
 		if (val !== null) {
 			wasLocationLoaded.value = true;
+			lastLocation.value = val;
+		} else if (isRemoving.value) {
+			// Removed from here: the store drops the location while the request is on its way and puts it back if it
+			// fails, and the detail page leaves once it succeeds - so this form neither warns nor leaves
+			return;
 		} else if (wasLocationLoaded.value && !isLoading.value) {
 			// Location was previously loaded but is now null - it was deleted
 			releaseForm();

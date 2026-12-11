@@ -6,17 +6,15 @@
 		:title="display?.name || display?.macAddress || t('displaysModule.detail.title')"
 		:subtitle="t('displaysModule.detail.title')"
 		icon="mdi:monitor"
-		:actions="display ? [{ icon: 'mdi:pencil', label: t('displaysModule.buttons.edit.title'), handler: onEdit }] : []"
+		:actions="appBarActions"
 		@back="onBack"
 	>
+		<!-- Labelled Edit and Manage tokens; Remove (destructive) lives in the more menu (spec section 4) -->
 		<template #actions>
-			<el-tooltip
-				v-if="display"
-				:content="t('displaysModule.buttons.edit.title')"
-				placement="top"
-			>
+			<template v-if="display">
 				<el-button
 					:aria-label="t('displaysModule.aria.edit', { display: display.name || display.macAddress })"
+					:disabled="isRemoving"
 					plain
 					data-test-id="display-edit"
 					@click="onEdit"
@@ -24,8 +22,53 @@
 					<template #icon>
 						<icon icon="mdi:pencil" />
 					</template>
+					{{ t('displaysModule.buttons.edit.title') }}
 				</el-button>
-			</el-tooltip>
+
+				<el-button
+					plain
+					data-test-id="display-manage-tokens"
+					@click="onManageTokens"
+				>
+					<template #icon>
+						<icon icon="mdi:key" />
+					</template>
+					{{ t('displaysModule.buttons.manageTokens.title') }}
+				</el-button>
+
+				<el-tooltip
+					:content="t('displaysModule.buttons.more.title')"
+					placement="top"
+				>
+					<el-dropdown
+						trigger="click"
+						placement="bottom-end"
+						@command="onMoreCommand"
+					>
+						<el-button
+							:aria-label="t('displaysModule.aria.more', { display: display.name || display.macAddress })"
+							plain
+							data-test-id="display-more"
+						>
+							<template #icon>
+								<icon icon="mdi:dots-horizontal" />
+							</template>
+						</el-button>
+
+						<template #dropdown>
+							<el-dropdown-menu>
+								<el-dropdown-item
+									command="remove"
+									class="text-danger!"
+									data-test-id="display-remove"
+								>
+									{{ t('displaysModule.buttons.remove.title') }}
+								</el-dropdown-item>
+							</el-dropdown-menu>
+						</template>
+					</el-dropdown>
+				</el-tooltip>
+			</template>
 		</template>
 	</view-header>
 
@@ -81,7 +124,7 @@
 			</div>
 
 			<state-view
-				v-else-if="isLoading"
+				v-else-if="isLoading || isRemoving || isStoreRemoving"
 				kind="loading"
 				icon="mdi:monitor"
 				:title="t('displaysModule.texts.loadingDisplay')"
@@ -134,23 +177,32 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, ref, watch } from 'vue';
+import { computed, onBeforeMount, provide, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
 
-import { ElButton, ElMessageBox, ElTabPane, ElTabs, ElTooltip } from 'element-plus';
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessageBox, ElTabPane, ElTabs, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { AppBreadcrumbs, EditDrawerLayout, StateView, ViewError, ViewHeader, provideEditDrawer, useFlashMessage } from '../../../common';
+import {
+	type AppBarAction,
+	AppBreadcrumbs,
+	EditDrawerLayout,
+	StateView,
+	ViewError,
+	ViewHeader,
+	provideEditDrawer,
+	useFlashMessage,
+} from '../../../common';
 import { usePages } from '../../dashboard/composables/composables';
 import { useSpaces } from '../../spaces/composables';
 import DisplayOverview from '../components/display-overview.vue';
 import DisplaySummary from '../components/display-summary.vue';
 import DisplayTokens from '../components/display-tokens.vue';
-import { useDisplay } from '../composables/composables';
-import { RouteNames } from '../displays.constants';
+import { useDisplay, useDisplaysActions } from '../composables/composables';
+import { DISPLAY_OWN_REMOVAL_KEY, RouteNames } from '../displays.constants';
 import type { IDisplay } from '../store/displays.store.types';
 
 import type { IViewDisplayProps } from './view-display.types';
@@ -168,14 +220,31 @@ const { meta } = useMeta({});
 const flashMessage = useFlashMessage();
 
 const displayId = computed(() => props.id);
-const { display, isLoading } = useDisplay(displayId);
+// `isRemoving` is the store's: a removal of this display started anywhere (the list, the edit form) is on its way
+const { display, isLoading, isRemoving: isStoreRemoving } = useDisplay(displayId);
+const displayActions = useDisplaysActions();
 
 // The Overview tab names the assigned space and the home page
 const { fetchSpaces, firstLoadFinished: spacesLoaded } = useSpaces();
 const { fetchPages, loaded: pagesLoaded } = usePages();
 
-// Track if display was previously loaded to detect deletion
-const wasDisplayLoaded = ref<boolean>(false);
+// Track which display was loaded, to detect its deletion. The router reuses this page across display IDs: a display
+// loaded under another ID says nothing about the shown one, so a missing ID shows the not-found state, not a deletion
+const loadedDisplayId = ref<IDisplay['id'] | null>(null);
+
+const wasDisplayLoaded = computed<boolean>((): boolean => loadedDisplayId.value === props.id);
+
+// The displays whose removal this page confirmed: leaving for the list then is no surprise to warn about. The
+// router reuses this page across display IDs, so only the shown display's own removal counts
+const removingIds = ref<IDisplay['id'][]>([]);
+
+const isRemoving = computed<boolean>((): boolean => removingIds.value.includes(props.id));
+
+provide(DISPLAY_OWN_REMOVAL_KEY, (id: string): boolean => removingIds.value.includes(id));
+
+// The displays with a removal under way, from its first dialog until its request settles. A second Remove of one of them
+// is ignored, so it cannot open another confirmation whose ending would clear the first removal's state early
+const removalsInFlight = new Set<IDisplay['id']>();
 
 const remoteFormChanged = ref<boolean>(false);
 
@@ -279,7 +348,7 @@ const onCloseDrawer = async (done?: () => void): Promise<void> => {
 };
 
 const onEdit = (): void => {
-	if (showDrawer.value) {
+	if (showDrawer.value || isRemoving.value) {
 		return;
 	}
 
@@ -292,6 +361,115 @@ const onEdit = (): void => {
 	}
 };
 
+// The phone bar holds two icons and no menu: Edit and Remove. Manage tokens is the Access tokens tab under it
+const appBarActions = computed<AppBarAction[]>((): AppBarAction[] =>
+	display.value
+		? [
+				{ icon: 'mdi:pencil', label: t('displaysModule.buttons.edit.title'), handler: onEdit, disabled: isRemoving.value },
+				{ icon: 'mdi:trash-can-outline', label: t('displaysModule.buttons.remove.title'), handler: (): void => void onMoreCommand('remove') },
+			]
+		: []
+);
+
+const onManageTokens = (): void => {
+	onTabChange('tokens');
+};
+
+const onMoreCommand = async (command: 'remove'): Promise<void> => {
+	if (command !== 'remove') {
+		return;
+	}
+
+	// Taken before any dialog: the page can move on to another display while one is open
+	const removedId = props.id;
+
+	if (removalsInFlight.has(removedId)) {
+		return;
+	}
+
+	removalsInFlight.add(removedId);
+
+	try {
+		await removeFlow(removedId);
+	} finally {
+		removalsInFlight.delete(removedId);
+	}
+};
+
+const removeFlow = async (removedId: IDisplay['id']): Promise<void> => {
+	// Removing leaves the page: unsaved changes in the open edit form are confirmed first, as on Back
+	if (showDrawer.value && remoteFormChanged.value && !(await confirmDiscard())) {
+		return;
+	}
+
+	// The page moved on to another display while the discard dialog was open: Remove was meant for this one
+	if (props.id !== removedId) {
+		return;
+	}
+
+	// The form closes before the removal is confirmed, so nothing can be typed into it that would then be lost
+	if (showDrawer.value) {
+		await router.replace(tabRoute(activeTab.value));
+
+		if (props.id !== removedId || showDrawer.value) {
+			return;
+		}
+	}
+
+	// Confirms first; a cancel or a failure leaves the display in the store. The flag is set only once the user
+	// confirms, so a deletion from elsewhere while the dialog is open still warns. The store drops the display before
+	// the request ends and puts it back when the request fails, so the page leaves only once the request succeeded.
+	// Once confirmed the edit form closes (it holds nothing unsaved by now) and Edit stays off until the request settles
+	const removed = await displayActions.remove(removedId, {
+		onConfirmed: (): void => {
+			removingIds.value = [...removingIds.value, removedId];
+
+			// Only this display's own form: the page may have moved on while the confirmation was open
+			if (showDrawer.value && props.id === removedId) {
+				router.replace({ name: RouteNames.DISPLAY, params: { id: removedId } });
+			}
+		},
+	});
+
+	// The request can take a while and Back and the breadcrumbs stay usable: leave only from this display's own page
+	const current = router.currentRoute.value;
+	const onOwnPage = current.params.id === removedId && current.matched.some((record) => record.name === RouteNames.DISPLAY);
+
+	if (removed && onOwnPage) {
+		// The removal stays this page's own until the list is shown: an edit form still open on the display (the
+		// request settled before it closed) must not report it as a deletion made elsewhere
+		try {
+			await router.replace({ name: RouteNames.DISPLAYS });
+		} finally {
+			removingIds.value = removingIds.value.filter((id) => id !== removedId);
+		}
+
+		return;
+	}
+
+	removingIds.value = removingIds.value.filter((id) => id !== removedId);
+
+	if (!onOwnPage) {
+		return;
+	}
+
+	if (!removed && display.value === null) {
+		// The removal failed, yet the refresh after it found the display gone: the watcher kept quiet while the
+		// request was pending, so this is the deletion it would have reported
+		onDisplayGone();
+	}
+};
+
+const onDisplayGone = (): void => {
+	if (!wasDisplayLoaded.value || isLoading.value) {
+		return;
+	}
+
+	flashMessage.warning(t('displaysModule.messages.deletedWhileEditing'), { duration: 0 });
+
+	router.replace({ name: RouteNames.DISPLAYS });
+};
+
 const onBack = async (): Promise<void> => {
 	if (showDrawer.value && remoteFormChanged.value && !(await confirmDiscard())) {
 		return;
@@ -302,7 +480,7 @@ const onBack = async (): Promise<void> => {
 
 onBeforeMount((): void => {
 	if (display.value !== null) {
-		wasDisplayLoaded.value = true;
+		loadedDisplayId.value = display.value.id;
 	}
 
 	if (!spacesLoaded.value) {
@@ -314,17 +492,22 @@ onBeforeMount((): void => {
 	}
 });
 
+// Also follows the store's removal state: the store drops a display while its removal is on its way and puts it back
+// when that fails, so a missing display is checked again once a removal started elsewhere settles. And the loading
+// state: a display that went missing while its read was on its way is checked again once that read settles
 watch(
-	(): IDisplay | null => display.value,
-	(val: IDisplay | null): void => {
+	(): [IDisplay | null, boolean, boolean] => [display.value, isStoreRemoving.value, isLoading.value],
+	([val]: [IDisplay | null, boolean, boolean]): void => {
 		if (val !== null) {
-			wasDisplayLoaded.value = true;
+			loadedDisplayId.value = val.id;
 			meta.title = t('displaysModule.meta.displays.detail.title', { display: val.name || val.macAddress });
-		} else if (wasDisplayLoaded.value && !isLoading.value) {
+		} else if (isRemoving.value || isStoreRemoving.value) {
+			// A removal is on its way: this page's own leaves once the request succeeded, and one started elsewhere is
+			// checked again when it settles
+			return;
+		} else {
 			// The display was deleted while it was open
-			flashMessage.warning(t('displaysModule.messages.deletedWhileEditing'), { duration: 0 });
-
-			router.replace({ name: RouteNames.DISPLAYS });
+			onDisplayGone();
 		}
 	},
 	{ immediate: true }

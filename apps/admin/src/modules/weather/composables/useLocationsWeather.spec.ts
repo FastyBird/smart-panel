@@ -113,6 +113,30 @@ describe('useLocationsWeather', () => {
 		expect(fetchCompleted.value).toBe(true);
 	});
 
+	it('keeps the weather already shown when a refresh returns no usable data', async () => {
+		(backendClient.GET as Mock).mockResolvedValueOnce({
+			data: { data: mockLocationsWeatherRes },
+			error: undefined,
+			response: { status: 200 },
+		});
+
+		const { weatherByLocation, hasError, fetchLocationsWeather } = useLocationsWeather();
+
+		await fetchLocationsWeather();
+
+		(backendClient.GET as Mock).mockResolvedValueOnce({
+			data: { data: [] },
+			error: undefined,
+			response: { status: 200 },
+		});
+
+		await fetchLocationsWeather();
+
+		expect(hasError.value).toBe(true);
+		expect(Object.keys(weatherByLocation.value)).toHaveLength(2);
+		expect(weatherByLocation.value['123e4567-e89b-12d3-a456-426614174000']?.locationName).toBe('Home');
+	});
+
 	it('should set hasError on API failure', async () => {
 		(backendClient.GET as Mock).mockResolvedValue({
 			data: undefined,
@@ -142,6 +166,42 @@ describe('useLocationsWeather', () => {
 
 		expect(weatherByLocation.value).toEqual({});
 		expect(hasError.value).toBe(true);
+	});
+
+	it('keeps the failure while a retry runs, and clears it once the retry succeeds', async () => {
+		(backendClient.GET as Mock).mockResolvedValueOnce({
+			data: undefined,
+			error: { message: 'Network error' },
+			response: { status: 500 },
+		});
+
+		const { hasError, fetchLocationsWeather } = useLocationsWeather();
+
+		await expect(fetchLocationsWeather()).rejects.toThrow(WeatherApiException);
+
+		expect(hasError.value).toBe(true);
+
+		let resolveRetry: (value: unknown) => void = () => {};
+
+		(backendClient.GET as Mock).mockReturnValueOnce(
+			new Promise((resolve) => {
+				resolveRetry = resolve;
+			})
+		);
+
+		const retry = fetchLocationsWeather();
+
+		expect(hasError.value).toBe(true);
+
+		resolveRetry({
+			data: { data: mockLocationsWeatherRes },
+			error: undefined,
+			response: { status: 200 },
+		});
+
+		await retry;
+
+		expect(hasError.value).toBe(false);
 	});
 
 	it('should set isLoading during fetch', async () => {

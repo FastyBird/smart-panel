@@ -163,11 +163,18 @@
 	},
 	"table": {
 		"columns": {
-			"name": {
-				"title": "Nombre"
+			"location": {
+				"title": "Ubicación",
+				"primary": "Principal · la usan las pantallas"
+			},
+			"now": {
+				"title": "Ahora"
+			},
+			"state": {
+				"title": "Estado",
+				"updated": "Actualizado {time}"
 			},
 			"weather": {
-				"title": "Clima",
 				"failed": "Error",
 				"error": "Error al cargar datos meteorológicos. Por favor verifica tu configuración de API."
 			},
@@ -175,7 +182,6 @@
 				"title": "Proveedor"
 			},
 			"primary": {
-				"title": "Principal",
 				"values": {
 					"yes": "Sí"
 				}

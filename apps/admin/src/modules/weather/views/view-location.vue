@@ -6,17 +6,15 @@
 		:title="location?.name ?? t('weatherModule.meta.locations.detail.title')"
 		:subtitle="t('weatherModule.subHeadings.locationDetail', { location: location?.name ?? '' })"
 		icon="mdi:map-marker"
-		:actions="location ? [{ icon: 'mdi:pencil', label: t('weatherModule.buttons.edit.title'), handler: onEdit }] : []"
+		:actions="appBarActions"
 		@back="onBack"
 	>
+		<!-- Labelled Edit; Remove (destructive) lives in the more menu (spec section 4) -->
 		<template #actions>
-			<el-tooltip
-				v-if="location"
-				:content="t('weatherModule.buttons.edit.title')"
-				placement="top"
-			>
+			<template v-if="location">
 				<el-button
 					:aria-label="t('weatherModule.aria.edit', { location: location.name })"
+					:disabled="isRemoving"
 					plain
 					data-test-id="location-edit"
 					@click="onEdit"
@@ -24,8 +22,44 @@
 					<template #icon>
 						<icon icon="mdi:pencil" />
 					</template>
+					{{ t('weatherModule.buttons.edit.title') }}
 				</el-button>
-			</el-tooltip>
+
+				<el-tooltip
+					:content="t('weatherModule.buttons.more.title')"
+					placement="top"
+				>
+					<el-dropdown
+						trigger="click"
+						placement="bottom-end"
+						@command="onMoreCommand"
+					>
+						<el-button
+							:aria-label="t('weatherModule.aria.more', { location: location.name })"
+							plain
+							data-test-id="location-more"
+						>
+							<template #icon>
+								<icon icon="mdi:dots-horizontal" />
+							</template>
+						</el-button>
+
+						<template #dropdown>
+							<el-dropdown-menu>
+								<!-- The backend keeps the primary location: another one has to become primary first -->
+								<el-dropdown-item
+									command="remove"
+									:disabled="isPrimary"
+									class="text-danger!"
+									data-test-id="location-remove"
+								>
+									{{ t('weatherModule.buttons.remove.title') }}
+								</el-dropdown-item>
+							</el-dropdown-menu>
+						</template>
+					</el-dropdown>
+				</el-tooltip>
+			</template>
 		</template>
 	</view-header>
 
@@ -46,7 +80,7 @@
 			>
 				<location-summary
 					:location="location"
-					:primary="location.id === primaryLocationId"
+					:primary="isPrimary"
 					:provider-name="providerName"
 				/>
 
@@ -120,7 +154,7 @@
 			</div>
 
 			<state-view
-				v-else-if="isLocationLoading"
+				v-else-if="isLocationLoading || isRemoving || isStoreRemoving"
 				kind="loading"
 				icon="mdi:map-marker"
 				:title="t('weatherModule.texts.misc.loadingLocation')"
@@ -184,11 +218,11 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
 
-import { ElButton, ElCard, ElMessageBox, ElTooltip } from 'element-plus';
+import { ElButton, ElCard, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessageBox, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { AppBreadcrumbs, EditDrawerLayout, StateView, ViewError, ViewHeader, provideEditDrawer } from '../../../common';
+import { type AppBarAction, AppBreadcrumbs, EditDrawerLayout, StateView, ViewError, ViewHeader, provideEditDrawer } from '../../../common';
 import { useConfigModule } from '../../config';
 import LocationDetail from '../components/location-detail.vue';
 import LocationForecast from '../components/location-forecast.vue';
@@ -196,6 +230,7 @@ import LocationHourlyForecast from '../components/location-hourly-forecast.vue';
 import LocationSummary from '../components/location-summary.vue';
 import { useLocation } from '../composables/useLocation';
 import { useLocationWeather } from '../composables/useLocationWeather';
+import { useLocationsActions } from '../composables/useLocationsActions';
 import { useWeatherLocationsPlugins } from '../composables/useWeatherLocationsPlugins';
 import { RouteNames, WEATHER_MODULE_NAME } from '../weather.constants';
 
@@ -217,12 +252,24 @@ const { meta } = useMeta({
 
 const locationId = computed(() => props.id);
 
-const { location, isLoading: isLocationLoading, fetchLocation } = useLocation({ id: locationId });
+// `isRemoving` is the store's: a removal of this location started anywhere is on its way
+const { location, isLoading: isLocationLoading, isRemoving: isStoreRemoving, fetchLocation } = useLocation({ id: locationId });
 const { weather, isLoading: isWeatherLoading, hasError: hasWeatherError, fetchLocationWeather } = useLocationWeather();
 const { configModule: weatherConfig } = useConfigModule({ type: WEATHER_MODULE_NAME });
 const { options: providerOptions } = useWeatherLocationsPlugins();
+const locationsActions = useLocationsActions();
 
 const remoteFormChanged = ref<boolean>(false);
+
+// The locations whose removal this page confirmed. Edit stays off until the request settles, so nothing typed
+// meanwhile is lost when the page leaves. The router reuses this page across location IDs: only the shown one counts
+const removingIds = ref<string[]>([]);
+
+const isRemoving = computed<boolean>((): boolean => removingIds.value.includes(props.id));
+
+// The locations with a removal under way, from its first dialog until its request settles. A second Remove of one of them
+// is ignored, so it cannot open another confirmation whose ending would clear the first removal's state early
+const removalsInFlight = new Set<string>();
 
 const isLocationRoute = computed<boolean>((): boolean => route.name === RouteNames.WEATHER_LOCATION);
 
@@ -236,6 +283,8 @@ const primaryLocationId = computed<string | null>((): string | null => {
 
 	return config?.primaryLocationId ?? null;
 });
+
+const isPrimary = computed<boolean>((): boolean => location.value !== null && location.value.id === primaryLocationId.value);
 
 const providerName = computed<string>((): string => {
 	const type = location.value?.type ?? '';
@@ -283,7 +332,7 @@ const onCloseDrawer = async (done?: () => void): Promise<void> => {
 };
 
 const onEdit = (): void => {
-	if (showDrawer.value) {
+	if (showDrawer.value || isRemoving.value) {
 		return;
 	}
 
@@ -303,6 +352,85 @@ const onBack = async (): Promise<void> => {
 
 	router.push({ name: RouteNames.WEATHER_LOCATIONS });
 };
+
+const onMoreCommand = async (command: 'remove'): Promise<void> => {
+	if (command !== 'remove' || isPrimary.value) {
+		return;
+	}
+
+	// Taken before any dialog: the page can move on to another location while one is open
+	const removedId = props.id;
+
+	if (removalsInFlight.has(removedId)) {
+		return;
+	}
+
+	removalsInFlight.add(removedId);
+
+	try {
+		await removeFlow(removedId);
+	} finally {
+		removalsInFlight.delete(removedId);
+	}
+};
+
+const removeFlow = async (removedId: string): Promise<void> => {
+	// Removing leaves the page: unsaved changes in the open edit form are confirmed first, as on Back
+	if (showDrawer.value && remoteFormChanged.value && !(await confirmDiscard())) {
+		return;
+	}
+
+	// The page moved on to another location while the discard dialog was open: Remove was meant for this one
+	if (props.id !== removedId) {
+		return;
+	}
+
+	// The form closes before the removal is confirmed, so nothing can be typed into it that would then be lost
+	if (showDrawer.value) {
+		await router.replace({ name: RouteNames.WEATHER_LOCATION, params: { id: removedId } });
+
+		if (props.id !== removedId || showDrawer.value) {
+			return;
+		}
+	}
+
+	// Confirms first; a cancel or a failure leaves the location in the store and the page where it is. Once confirmed
+	// the edit form closes (it holds nothing unsaved by now) and Edit stays off until the request settles
+	const removed = await locationsActions.remove(removedId, {
+		onConfirmed: (): void => {
+			removingIds.value = [...removingIds.value, removedId];
+
+			// Only this location's own form: the page may have moved on while the confirmation was open
+			if (showDrawer.value && props.id === removedId) {
+				router.replace({ name: RouteNames.WEATHER_LOCATION, params: { id: removedId } });
+			}
+		},
+	});
+
+	removingIds.value = removingIds.value.filter((id) => id !== removedId);
+
+	// The request can take a while and Back and the breadcrumbs stay usable: leave only from this location's own page
+	const current = router.currentRoute.value;
+
+	if (removed && current.params.id === removedId && current.matched.some((record) => record.name === RouteNames.WEATHER_LOCATION)) {
+		router.replace({ name: RouteNames.WEATHER_LOCATIONS });
+	}
+};
+
+// The phone bar holds two icons and no menu: Edit and Remove, which stays off for the primary location
+const appBarActions = computed<AppBarAction[]>((): AppBarAction[] =>
+	location.value
+		? [
+				{ icon: 'mdi:pencil', label: t('weatherModule.buttons.edit.title'), handler: onEdit, disabled: isRemoving.value },
+				{
+					icon: 'mdi:trash-can-outline',
+					label: t('weatherModule.buttons.remove.title'),
+					handler: (): void => void onMoreCommand('remove'),
+					disabled: isPrimary.value,
+				},
+			]
+		: []
+);
 
 const onRetry = async (): Promise<void> => {
 	await fetchLocationWeather(props.id).catch(() => {
