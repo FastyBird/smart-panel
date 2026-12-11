@@ -5601,5 +5601,13 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String media_activity_unconfirmed(String activityName) {
+    return '$activityName: inicio sin confirmar';
+  }
+
+  @override
+  String get media_turn_off_unconfirmed => 'Apagado sin confirmar';
+
+  @override
   String get media_gateway_error => 'La pasarela no pudo terminar';
 }

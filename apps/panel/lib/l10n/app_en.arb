@@ -6371,6 +6371,19 @@
       }
     }
   },
+  "media_activity_unconfirmed": "{activityName}: start not confirmed",
+  "@media_activity_unconfirmed": {
+    "description": "Media title: the gateway's answer never came, so the activity may be running",
+    "placeholders": {
+      "activityName": {
+        "type": "String"
+      }
+    }
+  },
+  "media_turn_off_unconfirmed": "Turning off not confirmed",
+  "@media_turn_off_unconfirmed": {
+    "description": "Media title: the gateway's answer never came, so media may be off"
+  },
   "media_gateway_error": "The gateway could not finish",
   "@media_gateway_error": {
     "description": "Media details row: the gateway itself failed, not a device"

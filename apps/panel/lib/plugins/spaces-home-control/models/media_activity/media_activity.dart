@@ -511,6 +511,10 @@ class MediaActiveStateModel {
 	final List<String> warnings;
 	final List<MediaActivationPlanStepModel> planSteps;
 
+	/// Failed because the gateway's answer never came: what was asked for may
+	/// have happened all the same.
+	final bool isUnconfirmed;
+
 	const MediaActiveStateModel({
 		this.id,
 		required this.spaceId,
@@ -521,6 +525,7 @@ class MediaActiveStateModel {
 		this.lastResult,
 		this.warnings = const [],
 		this.planSteps = const [],
+		this.isUnconfirmed = false,
 	});
 
 	bool get isActive => state == MediaActivationState.active;
@@ -617,7 +622,7 @@ class MediaActiveStateModel {
 						: const <MediaActivationPlanStepModel>[];
 
 		if (steps.isEmpty) return this;
-		if (isActivating) return copyWithSteps(steps);
+		if (isActivating || isUnconfirmed) return copyWithSteps(steps);
 		if (!isActive && !isFailed) return this;
 		// The gateway ran another plan than the one these steps are of.
 		if (lastResult != null && lastResult!.stepsTotal != steps.length) return this;
@@ -667,6 +672,7 @@ class MediaActiveStateModel {
 			lastResult: lastResult,
 			warnings: warnings,
 			planSteps: steps,
+			isUnconfirmed: isUnconfirmed,
 		);
 	}
 }

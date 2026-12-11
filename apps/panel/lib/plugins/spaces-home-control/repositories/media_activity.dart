@@ -269,13 +269,7 @@ class MediaActivityRepository extends ChangeNotifier {
 				notifyListeners();
 				return result;
 			} else {
-				// Non-2xx: revert to failed
-				_activeStates[spaceId] = MediaActiveStateModel(
-					spaceId: spaceId,
-					activityKey: activityKey,
-					state: MediaActivationState.failed,
-				).continuing(_activeStates[spaceId]);
-				notifyListeners();
+				_fail(spaceId, activityKey: activityKey, statusCode: statusCode);
 			}
 		} on DioException catch (e) {
 			if (kDebugMode) {
@@ -283,25 +277,14 @@ class MediaActivityRepository extends ChangeNotifier {
 					'[MEDIA ACTIVITY] API error activating $activityKey for $spaceId: ${e.response?.statusCode}',
 				);
 			}
-			// Revert to failed state
-			_activeStates[spaceId] = MediaActiveStateModel(
-				spaceId: spaceId,
-				activityKey: activityKey,
-				state: MediaActivationState.failed,
-			).continuing(_activeStates[spaceId]);
-			notifyListeners();
+			_fail(spaceId, activityKey: activityKey, statusCode: e.response?.statusCode);
 		} catch (e) {
 			if (kDebugMode) {
 				debugPrint(
 					'[MEDIA ACTIVITY] Error activating $activityKey for $spaceId: $e',
 				);
 			}
-			_activeStates[spaceId] = MediaActiveStateModel(
-				spaceId: spaceId,
-				activityKey: activityKey,
-				state: MediaActivationState.failed,
-			).continuing(_activeStates[spaceId]);
-			notifyListeners();
+			_fail(spaceId, activityKey: activityKey);
 		}
 		return null;
 	}
@@ -365,12 +348,7 @@ class MediaActivityRepository extends ChangeNotifier {
 				notifyListeners();
 				return result;
 			} else {
-				// Non-2xx: revert to failed
-				_activeStates[spaceId] = MediaActiveStateModel(
-					spaceId: spaceId,
-					state: MediaActivationState.failed,
-				);
-				notifyListeners();
+				_fail(spaceId, statusCode: statusCode);
 			}
 		} on DioException catch (e) {
 			if (kDebugMode) {
@@ -378,24 +356,40 @@ class MediaActivityRepository extends ChangeNotifier {
 					'[MEDIA ACTIVITY] API error deactivating for $spaceId: ${e.response?.statusCode}',
 				);
 			}
-			_activeStates[spaceId] = MediaActiveStateModel(
-				spaceId: spaceId,
-				state: MediaActivationState.failed,
-			);
-			notifyListeners();
+			_fail(spaceId, statusCode: e.response?.statusCode);
 		} catch (e) {
 			if (kDebugMode) {
 				debugPrint(
 					'[MEDIA ACTIVITY] Error deactivating for $spaceId: $e',
 				);
 			}
-			_activeStates[spaceId] = MediaActiveStateModel(
-				spaceId: spaceId,
-				state: MediaActivationState.failed,
-			);
-			notifyListeners();
+			_fail(spaceId);
 		}
 		return null;
+	}
+
+	/// Fails the request to start [activityKey], or to turn everything off.
+	///
+	/// Only a client error is the gateway's refusal. After anything else (no
+	/// answer, a server error) the request may have gone through.
+	void _fail(String spaceId, {MediaActivityKey? activityKey, int? statusCode}) {
+		final isRefused = statusCode != null && statusCode >= 400 && statusCode < 500 && statusCode != 408;
+		final current = _activeStates[spaceId];
+		final isWaiting = current == null ||
+				(activityKey == null
+						? current.isDeactivating
+						: current.isActivating && current.activityKey == activityKey);
+
+		// The gateway's event already brought the outcome.
+		if (!isRefused && !isWaiting) return;
+
+		_activeStates[spaceId] = MediaActiveStateModel(
+			spaceId: spaceId,
+			activityKey: activityKey,
+			state: MediaActivationState.failed,
+			isUnconfirmed: !isRefused,
+		).continuing(current);
+		notifyListeners();
 	}
 
 	// ============================================

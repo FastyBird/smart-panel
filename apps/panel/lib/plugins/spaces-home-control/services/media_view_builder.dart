@@ -127,6 +127,7 @@ MediaViewData buildMediaViewData({
         : state.activityKey,
     activities: startable,
     started: _hasStarted(state),
+    isUnconfirmed: state.isUnconfirmed,
     steps: mediaSteps(labels, state),
     nowPlaying: MediaNowPlaying(
       title: _orNull(playback.track),
@@ -234,7 +235,8 @@ Set<String> _silentDevices(MediaActiveStateModel state) =>
 // =============================================================================
 
 /// The steps of a starting or failed activity. One that failed before the
-/// panel saw its steps shows those that did not answer.
+/// panel saw its steps shows those that did not answer, and an unconfirmed
+/// one those whose outcome is known.
 List<MediaStepData> mediaSteps(
   MediaLabels labels,
   MediaActiveStateModel state,
@@ -249,16 +251,19 @@ List<MediaStepData> mediaSteps(
 
   return [
     for (final step in state.planSteps)
-      MediaStepData(
-        label: mediaStepLabel(labels, step.label),
-        state: switch (step.status) {
-          MediaStepStatus.pending => MediaStepState.waiting,
-          MediaStepStatus.executing => MediaStepState.working,
-          MediaStepStatus.succeeded => MediaStepState.done,
-          MediaStepStatus.failed => MediaStepState.noAnswer,
-          MediaStepStatus.skipped => MediaStepState.skipped,
-        },
-      ),
+      if (!state.isUnconfirmed ||
+          step.status == MediaStepStatus.succeeded ||
+          step.status == MediaStepStatus.failed)
+        MediaStepData(
+          label: mediaStepLabel(labels, step.label),
+          state: switch (step.status) {
+            MediaStepStatus.pending => MediaStepState.waiting,
+            MediaStepStatus.executing => MediaStepState.working,
+            MediaStepStatus.succeeded => MediaStepState.done,
+            MediaStepStatus.failed => MediaStepState.noAnswer,
+            MediaStepStatus.skipped => MediaStepState.skipped,
+          },
+        ),
   ];
 }
 

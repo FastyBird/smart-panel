@@ -1677,5 +1677,7 @@
   "media_stop": "Zastaviť",
   "media_remote_for": "Ovládač pre {device}",
   "media_activity_not_started": "{activityName}: nepodarilo sa spustiť",
+  "media_activity_unconfirmed": "{activityName}: spustenie nepotvrdené",
+  "media_turn_off_unconfirmed": "Vypnutie médií nepotvrdené",
   "media_gateway_error": "Brána akciu nedokončila"
 }

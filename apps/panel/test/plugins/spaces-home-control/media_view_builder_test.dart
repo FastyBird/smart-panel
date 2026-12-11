@@ -343,6 +343,52 @@ void main() {
       expect(mediaStateLine(_en, failed()), 'Watch did not start');
     });
 
+    test('a request without an answer is not confirmed', () {
+      MediaViewData unconfirmed(
+        MediaActivityKey? activity, [
+        List<MediaStepStatus> steps = const [],
+      ]) => _build(
+        MediaActiveStateModel(
+          spaceId: 'room',
+          activityKey: activity,
+          state: MediaActivationState.failed,
+          isUnconfirmed: true,
+          planSteps: [
+            for (final (index, status) in steps.indexed)
+              MediaActivationPlanStepModel(
+                index: index,
+                label: 'Step ${index + 1}',
+                status: status,
+              ),
+          ],
+        ),
+      );
+
+      final waiting = unconfirmed(MediaActivityKey.watch, [
+        MediaStepStatus.pending,
+      ]);
+      expect(mediaStateLine(_en, waiting), 'Watch: start not confirmed');
+      expect(waiting.steps, isEmpty);
+      expect(
+        mediaStateLine(_en, unconfirmed(null)),
+        'Turning off not confirmed',
+      );
+
+      // A step the gateway reported did start it. Only those that ended are
+      // known.
+      final underway = unconfirmed(MediaActivityKey.watch, [
+        MediaStepStatus.succeeded,
+        MediaStepStatus.failed,
+        MediaStepStatus.executing,
+        MediaStepStatus.pending,
+      ]);
+      expect(mediaStateLine(_en, underway), 'Watch started with a problem');
+      expect(underway.steps.map((step) => step.state), [
+        MediaStepState.done,
+        MediaStepState.noAnswer,
+      ]);
+    });
+
     test('the details list every step and what else was reported', () {
       final rows = mediaOutcomeRows(
         _labels(),

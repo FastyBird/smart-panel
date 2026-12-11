@@ -1677,5 +1677,7 @@
   "media_stop": "Zatrzymaj",
   "media_remote_for": "Pilot do {device}",
   "media_activity_not_started": "{activityName}: nie uruchomiono",
+  "media_activity_unconfirmed": "{activityName}: uruchomienie niepotwierdzone",
+  "media_turn_off_unconfirmed": "Wyłączenie niepotwierdzone",
   "media_gateway_error": "Bramka nie dokończyła działania"
 }

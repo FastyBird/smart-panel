@@ -5552,5 +5552,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String media_activity_unconfirmed(String activityName) {
+    return '$activityName: start not confirmed';
+  }
+
+  @override
+  String get media_turn_off_unconfirmed => 'Turning off not confirmed';
+
+  @override
   String get media_gateway_error => 'The gateway could not finish';
 }

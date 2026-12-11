@@ -17,6 +17,14 @@ Response<dynamic> _ok(Object? data) => Response(
   data: {'data': data},
 );
 
+/// A request that failed with [status]; null got no answer.
+DioException _error(int? status) => DioException(
+  requestOptions: RequestOptions(),
+  response: status == null
+      ? null
+      : Response(requestOptions: RequestOptions(), statusCode: status),
+);
+
 Map<String, dynamic> _failure(int step, {bool critical = false}) => {
   'step_index': step,
   'critical': critical,
@@ -233,7 +241,7 @@ void main() {
       await done;
     });
 
-    test('a request that failed shows how far it got', () async {
+    test('a request without an answer shows how far it got', () async {
       final done = repository.activateActivity(
         'room',
         MediaActivityKey.watch,
@@ -248,11 +256,121 @@ void main() {
       activate.completeError(DioException(requestOptions: RequestOptions()));
       await done;
       expect(state().isFailed, isTrue);
+      expect(state().isUnconfirmed, isTrue);
+      // It may still go on: what was not reported stays open.
+      expect(statuses(), [
+        MediaStepStatus.succeeded,
+        MediaStepStatus.executing,
+        MediaStepStatus.pending,
+      ]);
+
+      // The gateway's late event settles it.
+      repository.updateActiveState(
+        'room',
+        _event('active', summary: _summary([_failure(1)])),
+      );
+      expect(state().isUnconfirmed, isFalse);
       expect(statuses(), [
         MediaStepStatus.succeeded,
         MediaStepStatus.failed,
-        MediaStepStatus.skipped,
+        MediaStepStatus.succeeded,
       ]);
+    });
+
+    test('only a refusal is sure not to have started', () async {
+      for (final (status, isUnconfirmed) in [
+        (404, false),
+        (422, false),
+        (408, true),
+        (500, true),
+        (504, true),
+        (null, true),
+      ]) {
+        repository.clearAll();
+        preview = Completer()..complete(_ok(plan(['One'])));
+        activate = Completer()
+          ..future.ignore()
+          ..completeError(_error(status));
+        await repository.activateActivity(
+          'room',
+          MediaActivityKey.watch,
+          localizations: en,
+        );
+
+        expect(state().isFailed, isTrue, reason: '$status');
+        expect(state().isUnconfirmed, isUnconfirmed, reason: '$status');
+        expect(statuses(), [
+          isUnconfirmed ? MediaStepStatus.pending : MediaStepStatus.skipped,
+        ], reason: '$status');
+      }
+    });
+
+    test('an answer the panel cannot read confirms nothing', () async {
+      preview.complete(_ok(plan([])));
+      activate.complete(_ok('nonsense'));
+      await repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+
+      expect(state().isUnconfirmed, isTrue);
+    });
+
+    test('a lost answer does not undo what the event said', () async {
+      final done = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      preview.complete(_ok(plan(['One'])));
+      await pumpEventQueue();
+      repository.updateActiveState(
+        'room',
+        _event('active', summary: _summary([], total: 1)),
+      );
+
+      activate.completeError(_error(null));
+      await done;
+      expect(state().isActive, isTrue);
+    });
+  });
+
+  group('deactivateActivity', () {
+    late Completer<Response<dynamic>> answer;
+
+    setUp(() {
+      answer = Completer();
+      when(
+        () =>
+            dio.post('$_base/activities/deactivate', data: any(named: 'data')),
+      ).thenAnswer((_) => answer.future);
+    });
+
+    test('only a refusal is sure to have left it on', () async {
+      for (final (status, isUnconfirmed) in [
+        (404, false),
+        (500, true),
+        (null, true),
+      ]) {
+        answer = Completer()
+          ..future.ignore()
+          ..completeError(_error(status));
+        await repository.deactivateActivity('room');
+
+        expect(state().isFailed, isTrue, reason: '$status');
+        expect(state().activityKey, isNull, reason: '$status');
+        expect(state().isUnconfirmed, isUnconfirmed, reason: '$status');
+      }
+    });
+
+    test('a lost answer does not undo what the event said', () async {
+      final done = repository.deactivateActivity('room');
+      repository.updateActiveState('room', {'state': 'deactivated'});
+
+      answer.completeError(_error(null));
+      await done;
+      expect(state().isDeactivated, isTrue);
     });
   });
 

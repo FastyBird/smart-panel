@@ -70,7 +70,6 @@ class MediaRemoteMetrics {
 
   static const double ok = 14;
   static const double label = 10;
-  static const int squareKeys = 6;
 }
 
 /// The side keys, in order.
@@ -86,15 +85,13 @@ const List<TelevisionRemoteKeyValue> _sideKeys = [
   TelevisionRemoteKeyValue.fastForward,
 ];
 
-/// The six the square keeps, before any other the device supports.
-const List<TelevisionRemoteKeyValue> _squareKeys = [
-  TelevisionRemoteKeyValue.back,
-  TelevisionRemoteKeyValue.exit,
-  TelevisionRemoteKeyValue.play,
-  TelevisionRemoteKeyValue.pause,
-  TelevisionRemoteKeyValue.previous,
-  TelevisionRemoteKeyValue.next,
-];
+/// The square shows six keys at once: these come after the others, where the
+/// page scrolls to them.
+const Set<TelevisionRemoteKeyValue> _squareLastKeys = {
+  TelevisionRemoteKeyValue.info,
+  TelevisionRemoteKeyValue.rewind,
+  TelevisionRemoteKeyValue.fastForward,
+};
 
 /// The D-pad, row by row; null leaves the corner empty.
 const List<List<TelevisionRemoteKeyValue?>> _padKeys = [
@@ -233,16 +230,12 @@ class MediaRemoteView extends StatelessWidget {
 
   List<TelevisionRemoteKeyValue> _shownSideKeys({required bool square}) {
     final supported = _sideKeys.where(keys.contains).toList();
-    if (!square || supported.length <= MediaRemoteMetrics.squareKeys) {
-      return supported;
-    }
+    if (!square) return supported;
 
-    final kept = [
-      ..._squareKeys.where(keys.contains),
-      ...supported.where((key) => !_squareKeys.contains(key)),
-    ].take(MediaRemoteMetrics.squareKeys).toSet();
-
-    return supported.where(kept.contains).toList();
+    return [
+      ...supported.where((key) => !_squareLastKeys.contains(key)),
+      ...supported.where(_squareLastKeys.contains),
+    ];
   }
 
   Widget _keys(
@@ -273,12 +266,13 @@ class MediaRemoteView extends StatelessWidget {
     // The pad shrinks to the height and width there is, down to a touch
     // target; a page that is still too short scrolls.
     final height = AppSpacings.unscale(constraints.maxHeight);
-    final sideHeight = beside || rows == 0 ? 0 : rows * (sideKey + gap);
+    final sideHeight = rows * (sideKey + gap);
+    final heightUnder = beside ? 0 : sideHeight;
     final key = math.max(
       MediaRemoteMetrics.keyMin,
       math.min(
         MediaRemoteMetrics.keyFor(sizeClass, square: square, landscape: beside),
-        math.min((height - sideHeight - 2 * gap) / 3, (width - 2 * gap) / 3),
+        math.min((height - heightUnder - 2 * gap) / 3, (width - 2 * gap) / 3),
       ),
     );
 
@@ -317,6 +311,10 @@ class MediaRemoteView extends StatelessWidget {
         child: beside
             ? Row(
                 mainAxisAlignment: MainAxisAlignment.center,
+                // Side keys that scroll leave the pad at the top, in view.
+                crossAxisAlignment: sideHeight - gap > height
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
                 spacing: AppSpacings.scale(2 * gap),
                 children: [
                   ?pad,

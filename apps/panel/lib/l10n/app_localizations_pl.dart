@@ -5651,5 +5651,13 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
+  String media_activity_unconfirmed(String activityName) {
+    return '$activityName: uruchomienie niepotwierdzone';
+  }
+
+  @override
+  String get media_turn_off_unconfirmed => 'Wyłączenie niepotwierdzone';
+
+  @override
   String get media_gateway_error => 'Bramka nie dokończyła działania';
 }

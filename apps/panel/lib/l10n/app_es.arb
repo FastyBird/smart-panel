@@ -1677,5 +1677,7 @@
   "media_stop": "Detener",
   "media_remote_for": "Mando de {device}",
   "media_activity_not_started": "{activityName} no se inició",
+  "media_activity_unconfirmed": "{activityName}: inicio sin confirmar",
+  "media_turn_off_unconfirmed": "Apagado sin confirmar",
   "media_gateway_error": "La pasarela no pudo terminar"
 }

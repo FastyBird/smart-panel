@@ -9838,6 +9838,18 @@ abstract class AppLocalizations {
   /// **'{activityName} did not start'**
   String media_activity_not_started(String activityName);
 
+  /// Media title: the gateway's answer never came, so the activity may be running
+  ///
+  /// In en, this message translates to:
+  /// **'{activityName}: start not confirmed'**
+  String media_activity_unconfirmed(String activityName);
+
+  /// Media title: the gateway's answer never came, so media may be off
+  ///
+  /// In en, this message translates to:
+  /// **'Turning off not confirmed'**
+  String get media_turn_off_unconfirmed;
+
   /// Media details row: the gateway itself failed, not a device
   ///
   /// In en, this message translates to:

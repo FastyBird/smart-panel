@@ -606,30 +606,61 @@ void main() {
       expect(find.byIcon(MdiIcons.power), findsNothing);
     });
 
-    testWidgets('the square keeps the pad and six keys', (tester) async {
+    testWidgets('the square shows the pad and six keys, and scrolls to the '
+        'rest', (tester) async {
       await mount(tester, remote(), board: 'square');
 
-      expect(find.byType(MediaPressButton), findsNWidgets(5 + 6));
-      expect(find.byIcon(MdiIcons.rewind), findsNothing);
-
-      // With fewer preferred keys the others move up.
-      await mount(
-        tester,
-        remote(
-          keys: {
-            TelevisionRemoteKeyValue.back,
-            TelevisionRemoteKeyValue.rewind,
-            TelevisionRemoteKeyValue.info,
-          },
+      Rect keyOf(IconData icon) => tester.getRect(
+        find.ancestor(
+          of: find.byIcon(icon),
+          matching: find.byType(MediaPressButton),
         ),
-        board: 'square',
       );
-      expect(find.byIcon(MdiIcons.rewind), findsOneWidget);
+      expect(find.byType(MediaPressButton), findsNWidgets(5 + 9));
+      final page = tester.getRect(find.byType(SingleChildScrollView));
+      for (final icon in [
+        MdiIcons.chevronUp,
+        MdiIcons.chevronDown,
+        MdiIcons.arrowLeft,
+        MdiIcons.exitToApp,
+        MdiIcons.skipPrevious,
+        MdiIcons.play,
+        MdiIcons.skipNext,
+        MdiIcons.pause,
+      ]) {
+        final key = keyOf(icon);
+        expect(key.top, greaterThanOrEqualTo(page.top), reason: '$icon');
+        expect(key.bottom, lessThanOrEqualTo(page.bottom), reason: '$icon');
+      }
+
+      for (final (icon, key) in [
+        (MdiIcons.informationOutline, TelevisionRemoteKeyValue.info),
+        (MdiIcons.rewind, TelevisionRemoteKeyValue.rewind),
+        (MdiIcons.fastForward, TelevisionRemoteKeyValue.fastForward),
+      ]) {
+        await tester.ensureVisible(find.byIcon(icon));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(icon));
+        expect(calls.last, key);
+      }
     });
 
     for (final board in _boards.keys) {
       testWidgets('fits $board without a scroll', (tester) async {
-        await mount(tester, remote(onPower: () {}), board: board);
+        await mount(
+          tester,
+          board == 'square'
+              ? remote(
+                  keys: {...TelevisionRemoteKeyValue.values}.difference({
+                    TelevisionRemoteKeyValue.info,
+                    TelevisionRemoteKeyValue.rewind,
+                    TelevisionRemoteKeyValue.fastForward,
+                  }),
+                  onPower: () {},
+                )
+              : remote(onPower: () {}),
+          board: board,
+        );
 
         expect(tester.takeException(), isNull);
         expect(

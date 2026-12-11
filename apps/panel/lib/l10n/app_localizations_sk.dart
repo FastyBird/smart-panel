@@ -5605,5 +5605,13 @@ class AppLocalizationsSk extends AppLocalizations {
   }
 
   @override
+  String media_activity_unconfirmed(String activityName) {
+    return '$activityName: spustenie nepotvrdené';
+  }
+
+  @override
+  String get media_turn_off_unconfirmed => 'Vypnutie médií nepotvrdené';
+
+  @override
   String get media_gateway_error => 'Brána akciu nedokončila';
 }

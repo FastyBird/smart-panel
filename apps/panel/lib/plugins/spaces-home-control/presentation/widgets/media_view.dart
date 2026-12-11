@@ -235,6 +235,7 @@ class MediaViewData {
     this.activity,
     this.activities = const [],
     this.started = true,
+    this.isUnconfirmed = false,
     this.steps = const [],
     this.nowPlaying = const MediaNowPlaying(),
     this.transport = const [],
@@ -260,6 +261,9 @@ class MediaViewData {
 
   /// False for a failed activity none of whose steps ran.
   final bool started;
+
+  /// The gateway's answer never came, so whether it worked is not known.
+  final bool isUnconfirmed;
 
   final List<MediaStepData> steps;
   final MediaNowPlaying nowPlaying;
@@ -340,18 +344,24 @@ String? mediaProblemText(AppLocalizations l, MediaViewData data) {
 }
 
 /// The title over the steps: "Starting Watch", "Watch started with a
-/// problem", "Watch did not start".
+/// problem", "Watch did not start", "Watch: start not confirmed".
 String mediaStepsTitle(AppLocalizations l, MediaViewData data) {
   final activity = data.activity;
-  if (activity == null) return l.media_turn_off_failed;
+  if (activity == null) {
+    return data.isUnconfirmed
+        ? l.media_turn_off_unconfirmed
+        : l.media_turn_off_failed;
+  }
   final name = mediaActivityLabel(l, activity);
 
   if (data.status != MediaViewStatus.problem) {
     return l.media_starting_activity(name);
   }
 
-  return data.started
-      ? l.media_activity_failed(name)
+  if (data.started) return l.media_activity_failed(name);
+
+  return data.isUnconfirmed
+      ? l.media_activity_unconfirmed(name)
       : l.media_activity_not_started(name);
 }
 
