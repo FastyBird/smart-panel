@@ -135,6 +135,42 @@ and the backend logs `Refused websocket handshake from origin ...`, either add t
 proxies so `X-Forwarded-Host` is honoured, have it forward the original `Host` header, or add that origin to
 `FB_CORS_ORIGIN`.
 
+## Admin Sign-In Session
+
+When you sign in, the backend keeps the admin's long-lived sign-in (refresh) token in an `HttpOnly`,
+`SameSite=Strict` cookie that page scripts can't read and that is only sent to the sign-in endpoints. It is
+marked `Secure` when the admin is reached over HTTPS, including through a trusted reverse proxy or a
+remote-access tunnel. **Sign out** ends the session on the server too, not only in the browser.
+
+The panel display app and other API clients that send tokens themselves are not affected.
+
+## Embed the Admin in Home Assistant
+
+You can show the admin inside a Home Assistant dashboard, for example with a **Webpage** card or a
+**Webpage** panel. Embedding is off by default: browsers only let the admin itself frame its pages. To allow
+Home Assistant, list its origin, exactly as you open Home Assistant in the browser, in
+`FB_ADMIN_FRAME_ANCESTORS` and restart the backend:
+
+```bash
+FB_ADMIN_FRAME_ANCESTORS=http://homeassistant.local:8123
+```
+
+- Use the same entry format as `FB_CORS_ORIGIN`: scheme, host and port, no path, no wildcards. Separate
+  several origins with commas, e.g. the local and the remote Home Assistant address.
+- Only the listed origins can frame the admin, which keeps other sites from tricking you into clicking
+  inside it (clickjacking).
+- **HTTPS:** if you open Home Assistant over `https://`, the admin must be served over HTTPS too, through
+  a reverse proxy or [Remote Access](/docs/admin-management/remote-access). Browsers block an `http://` page
+  inside an `https://` page (mixed content) before it loads, and nothing on the Smart Panel side can change
+  that. Use the admin's HTTPS address in the card.
+- **Same host:** if Home Assistant and Smart Panel run on the same host and only the port differs (e.g.
+  `http://192.168.1.10:8123` and `http://192.168.1.10:3000`), the browser treats them as the same site and
+  the normal sign-in session works inside the frame.
+- **Different host:** cookies don't work inside a frame from another site in most browsers. With
+  `FB_ADMIN_FRAME_ANCESTORS` set, the framed admin keeps its session in browser storage instead. The
+  browser keeps that storage separate for each embedding site, so Home Assistant and other sites can't read
+  it. It survives reloads and new Home Assistant tabs until you sign out.
+
 ---
 
 ## What's Next?

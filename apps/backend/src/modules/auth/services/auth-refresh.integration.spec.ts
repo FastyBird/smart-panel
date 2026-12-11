@@ -233,7 +233,7 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 		expect(windows.some(({ start, end }) => rotatedAt >= start && rotatedAt <= end)).toBe(true);
 	});
 
-	it('removes rotated tokens whose grace has passed on the next rotation', async () => {
+	it('keeps rotated tokens whose grace has passed as tombstones and removes their access tokens', async () => {
 		const first = await signIn();
 		const second = await authService.refreshAccessToken(first.refreshToken);
 		const firstRow = await tokens.findRefreshTokenByHash(hashToken(first.refreshToken));
@@ -244,8 +244,84 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 
 		await authService.refreshAccessToken(second.refreshToken);
 
-		expect(await database.getRepository(RefreshTokenEntity).findOneBy({ id: firstRow?.id })).toBeNull();
+		const tombstone = await database.getRepository(RefreshTokenEntity).findOneBy({ id: firstRow?.id });
+		expect(tombstone?.revoked).toBe(true);
+		expect(tombstone?.parentId).toBeNull();
 		expect(await database.getRepository(AccessTokenEntity).findOneBy({ id: firstRow?.parent.id })).toBeNull();
+	});
+
+	it('passes the login family on through every rotation', async () => {
+		const first = await signIn();
+		const second = await authService.refreshAccessToken(first.refreshToken);
+		const third = await authService.refreshAccessToken(second.refreshToken);
+		const firstRow = await tokens.findRefreshTokenByHash(hashToken(first.refreshToken));
+
+		expect(firstRow?.familyId).toBe(firstRow?.id);
+		expect((await tokens.findRefreshTokenByHash(hashToken(second.refreshToken)))?.familyId).toBe(firstRow?.id);
+		expect((await tokens.findRefreshTokenByHash(hashToken(third.refreshToken)))?.familyId).toBe(firstRow?.id);
+
+		const otherLogin = await tokens.findRefreshTokenByHash(hashToken((await signIn()).refreshToken));
+
+		expect(otherLogin?.familyId).toBe(otherLogin?.id);
+	});
+
+	it('treats a token issued before families existed as the root of its own family', async () => {
+		const legacy = await signIn();
+		const legacyRow = await tokens.findRefreshTokenByHash(hashToken(legacy.refreshToken));
+
+		await database.getRepository(RefreshTokenEntity).update({ id: legacyRow?.id }, { familyId: null });
+
+		const next = await authService.refreshAccessToken(legacy.refreshToken);
+
+		expect((await tokens.findRefreshTokenByHash(hashToken(next.refreshToken)))?.familyId).toBe(legacyRow?.id);
+
+		await authService.logout(legacy.refreshToken);
+
+		await expect(authService.refreshAccessToken(next.refreshToken)).rejects.toBeInstanceOf(AuthUnauthorizedException);
+	});
+
+	describe('logout', () => {
+		it('revokes the session: its refresh tokens and access tokens, but not other sessions', async () => {
+			const first = await signIn();
+			const second = await authService.refreshAccessToken(first.refreshToken);
+			const other = await signIn();
+
+			await authService.logout(second.refreshToken);
+
+			await expect(authService.refreshAccessToken(second.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			const secondRow = await tokens.findRefreshTokenByHash(hashToken(second.refreshToken));
+			expect(secondRow?.revoked).toBe(true);
+			expect(secondRow?.parent.revoked).toBe(true);
+			// The rotated predecessor can no longer be answered with the revoked successor within the grace period.
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			await expect(authService.refreshAccessToken(other.refreshToken)).resolves.toBeDefined();
+		});
+
+		it('ends the session when given a rotated token of it', async () => {
+			const first = await signIn();
+			const second = await authService.refreshAccessToken(first.refreshToken);
+
+			await authService.logout(first.refreshToken);
+
+			await expect(authService.refreshAccessToken(second.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+		});
+
+		it('is a silent no-op for an invalid, foreign-signed or access token', async () => {
+			const first = await signIn();
+			const foreign = new JwtService({ secret: 'other-secret' }).sign({ sub: user.id });
+
+			for (const token of ['not-a-jwt', foreign, first.accessToken]) {
+				await expect(authService.logout(token)).resolves.toBeUndefined();
+			}
+
+			await expect(authService.refreshAccessToken(first.refreshToken)).resolves.toBeDefined();
+		});
 	});
 
 	describe('rejecting a presented token', () => {
@@ -538,17 +614,38 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 			await expect(authService.refreshAccessToken(first.refreshToken)).resolves.toEqual(second);
 		});
 
-		it('rejects a replay after the grace period and keeps the successor working', async () => {
+		it('rejects a replay after the grace period as reuse and revokes the whole session', async () => {
 			const first = await signIn();
 			const second = await authService.refreshAccessToken(first.refreshToken);
+			const third = await authService.refreshAccessToken(second.refreshToken);
+			const other = await signIn();
+			const presentedId = (await tokens.findRefreshTokenByHash(hashToken(first.refreshToken)))?.id;
 
 			await backdate(first.refreshToken, new Date(Date.now() - REFRESH_TOKEN_REUSE_GRACE_MS - 1000));
 
 			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
 				AuthUnauthorizedException,
 			);
-			await rejectionOf('grace_expired', first.refreshToken);
-			await expect(authService.refreshAccessToken(second.refreshToken)).resolves.toBeDefined();
+			expect(warnSpy).toHaveBeenCalledWith(
+				'Rotated refresh token reused after its grace period; revoking its session',
+				{
+					tokenId: presentedId,
+					userId: user.id,
+				},
+			);
+			expect(warnSpy).toHaveBeenLastCalledWith('Rotated refresh token rejected', {
+				tokenId: presentedId,
+				userId: user.id,
+				reason: 'grace_expired',
+			});
+
+			// The live token of the session, held by whoever rotated last, is revoked with its access token.
+			await expect(authService.refreshAccessToken(third.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			expect((await tokens.findRefreshTokenByHash(hashToken(third.refreshToken)))?.parent.revoked).toBe(true);
+			// Another login session of the same user is untouched.
+			await expect(authService.refreshAccessToken(other.refreshToken)).resolves.toBeDefined();
 		});
 
 		it('rejects a replay after the successor was rotated', async () => {
@@ -789,6 +886,7 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 			reason: 'grace_expired',
 		});
 		expect(await database.getRepository(RefreshTokenEntity).count()).toBe(2);
-		await expect(authService.refreshAccessToken(second.refreshToken)).resolves.toBeDefined();
+		// Presented after its grace period, it is reuse: the session it belongs to is revoked.
+		await expect(authService.refreshAccessToken(second.refreshToken)).rejects.toBeInstanceOf(AuthUnauthorizedException);
 	});
 });

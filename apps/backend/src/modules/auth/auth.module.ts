@@ -32,6 +32,7 @@ import { UpdateAuthConfigDto } from './dto/update-config.dto';
 import { UpdateAccessTokenDto, UpdateLongLiveTokenDto, UpdateRefreshTokenDto } from './dto/update-token.dto';
 import { AccessTokenEntity, LongLiveTokenEntity, RefreshTokenEntity, TokenEntity } from './entities/auth.entity';
 import { AuthConfigModel } from './models/config.model';
+import { AuthSessionService } from './services/auth-session.service';
 import { AuthService } from './services/auth.service';
 import { CryptoService } from './services/crypto.service';
 import { TokenMetadataService } from './services/token-metadata.service';
@@ -88,6 +89,7 @@ import { TokensService } from './services/tokens.service';
 	],
 	providers: [
 		AuthService,
+		AuthSessionService,
 		TokensService,
 		TokenPairService,
 		TokenUsageService,

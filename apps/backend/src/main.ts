@@ -17,8 +17,10 @@ import { createGlobalExceptionFilters } from './common/filters/global-filters';
 import { AppInstanceHolder } from './common/services/app-instance-holder.service';
 import { getEnvValue } from './common/utils/config.utils';
 import { ValidationExceptionFactory } from './common/validation/validation-exception-factory';
+import { AdminFrameAncestorsService } from './modules/api/services/admin-frame-ancestors.service';
 import { AllowedOriginService } from './modules/api/services/allowed-origin.service';
 import { createHttpCorsOptionsDelegate } from './modules/api/utils/cors.utils';
+import { registerFrameAncestorsHook } from './modules/api/utils/frame-ancestors.utils';
 import { OAuthCallbackService } from './modules/buddy/services/oauth-callback.service';
 import { getDiscoveredExtensions } from './modules/extensions/services/extensions-discovery-cache';
 import { MCP_MODULE_PREFIX, MCP_REQUEST_BODY_LIMIT_BYTES } from './modules/mcp/mcp.constants';
@@ -82,10 +84,15 @@ async function bootstrap() {
 	);
 
 	// Add security headers via Helmet. CSP is disabled because the admin SPA
-	// needs inline scripts/styles.
+	// needs inline scripts/styles. Framing is controlled by `frame-ancestors`
+	// instead of Helmet's `X-Frame-Options`, so `FB_ADMIN_FRAME_ANCESTORS` can let
+	// a dashboard (e.g. Home Assistant) frame the admin; see the hook below.
 	await app.register(helmet, {
 		contentSecurityPolicy: false,
+		frameguard: false,
 	});
+
+	registerFrameAncestorsHook(fastifyInstance, app.get(AdminFrameAncestorsService));
 
 	// Register multipart support for file uploads — this adds the content-type
 	// parser that sets req[kMultipart] = true, which req.file() relies on.

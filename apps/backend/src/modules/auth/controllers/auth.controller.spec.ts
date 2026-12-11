@@ -6,9 +6,9 @@ eslint-disable @typescript-eslint/unbound-method,
 Reason: The mocking and test setup requires dynamic assignment and
 handling of Jest mocks, which ESLint rules flag unnecessarily.
 */
-import { FastifyRequest } from 'fastify';
+import { FastifyReply, FastifyRequest } from 'fastify';
 
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, UnsupportedMediaTypeException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { toInstance } from '../../../common/utils/transform.utils';
@@ -16,6 +16,7 @@ import { ClientAddressService } from '../../api/services/client-address.service'
 import { UserEntity } from '../../users/entities/users.entity';
 import { UsersService } from '../../users/services/users.service';
 import { UserRole } from '../../users/users.constants';
+import { AuthUnauthorizedException } from '../auth.exceptions';
 import { CheckEmailDto } from '../dto/check-email.dto';
 import { CheckUsernameDto } from '../dto/check-username.dto';
 import { LoginDto } from '../dto/login.dto';
@@ -26,7 +27,8 @@ import {
 	LoginResponseModel,
 	ProfileResponseModel,
 } from '../models/auth-response.model';
-import { CheckModel, LoggedInModel } from '../models/auth.model';
+import { CheckModel, LoggedInModel, RefreshTokenModel } from '../models/auth.model';
+import { AuthSessionService } from '../services/auth-session.service';
 import { AuthService } from '../services/auth.service';
 
 import { AuthController } from './auth.controller';
@@ -37,6 +39,17 @@ describe('AuthController', () => {
 	let authService: AuthService;
 	let usersService: UsersService;
 	let clientAddressService: ClientAddressService;
+	let session: jest.Mocked<
+		Pick<
+			AuthSessionService,
+			| 'readRefreshCookie'
+			| 'useStorageTransport'
+			| 'setRefreshCookie'
+			| 'clearRefreshCookie'
+			| 'assertCookieRequestAllowed'
+		>
+	>;
+	const reply = {} as FastifyReply;
 
 	beforeEach(async () => {
 		module = await Test.createTestingModule({
@@ -50,6 +63,18 @@ describe('AuthController', () => {
 						checkUsername: jest.fn(),
 						checkEmail: jest.fn(),
 						getProfile: jest.fn(),
+						refreshAccessToken: jest.fn(),
+						logout: jest.fn(),
+					},
+				},
+				{
+					provide: AuthSessionService,
+					useValue: {
+						readRefreshCookie: jest.fn().mockReturnValue(null),
+						useStorageTransport: jest.fn().mockReturnValue(false),
+						setRefreshCookie: jest.fn(),
+						clearRefreshCookie: jest.fn(),
+						assertCookieRequestAllowed: jest.fn(),
 					},
 				},
 				{
@@ -78,6 +103,7 @@ describe('AuthController', () => {
 		authService = module.get<AuthService>(AuthService);
 		usersService = module.get<UsersService>(UsersService);
 		clientAddressService = module.get<ClientAddressService>(ClientAddressService);
+		session = module.get(AuthSessionService);
 	});
 
 	afterEach(async () => {
@@ -96,15 +122,140 @@ describe('AuthController', () => {
 	describe('login', () => {
 		it('should return a valid token', async () => {
 			const loginDto: LoginDto = { username: 'testuser', password: 'password' };
-			const serviceResponse = toInstance(LoggedInModel, { accessToken: 'valid-token' });
+			const serviceResponse = toInstance(LoggedInModel, { accessToken: 'valid-token', refreshToken: 'refresh-token' });
 			const expectedResponse = toInstance(LoginResponseModel, { data: serviceResponse });
 			const request = {} as FastifyRequest;
 
 			jest.spyOn(authService, 'login').mockResolvedValue(serviceResponse);
 
-			await expect(controller.login({ data: loginDto }, request)).resolves.toEqual(expectedResponse);
+			await expect(controller.login({ data: loginDto }, request, reply)).resolves.toEqual(expectedResponse);
 			expect(clientAddressService.resolve).toHaveBeenCalledWith(request);
 			expect(authService.login).toHaveBeenCalledWith(loginDto, { ip: '203.0.113.5' });
+			expect(session.setRefreshCookie).toHaveBeenCalledWith(request, reply, 'refresh-token');
+		});
+
+		it('does not set the cookie when the storage transport is granted, but still returns both tokens', async () => {
+			const serviceResponse = toInstance(LoggedInModel, { accessToken: 'valid-token', refreshToken: 'refresh-token' });
+			const request = {} as FastifyRequest;
+
+			jest.spyOn(authService, 'login').mockResolvedValue(serviceResponse);
+			session.useStorageTransport.mockReturnValue(true);
+
+			const response = await controller.login({ data: { username: 'u', password: 'p' } }, request, reply);
+
+			expect(response.data.refreshToken).toBe('refresh-token');
+			expect(session.setRefreshCookie).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('refresh', () => {
+		const pair = toInstance(RefreshTokenModel, { accessToken: 'new-access', refreshToken: 'new-refresh' });
+		const request = {} as FastifyRequest;
+
+		it('refreshes a body token without the cookie CSRF checks and sets the new cookie', async () => {
+			jest.spyOn(authService, 'refreshAccessToken').mockResolvedValue(pair);
+
+			const response = await controller.refreshAccessToken({ data: { token: 'body-token' } }, request, reply);
+
+			expect(response.data).toEqual(pair);
+			expect(authService.refreshAccessToken).toHaveBeenCalledWith('body-token');
+			expect(session.assertCookieRequestAllowed).not.toHaveBeenCalled();
+			expect(session.readRefreshCookie).not.toHaveBeenCalled();
+			expect(session.setRefreshCookie).toHaveBeenCalledWith(request, reply, 'new-refresh');
+		});
+
+		it('falls back to the cookie when the body has no token, after the CSRF checks', async () => {
+			jest.spyOn(authService, 'refreshAccessToken').mockResolvedValue(pair);
+			session.readRefreshCookie.mockReturnValue('cookie-token');
+
+			await controller.refreshAccessToken({}, request, reply);
+
+			expect(session.assertCookieRequestAllowed).toHaveBeenCalledWith(request);
+			expect(authService.refreshAccessToken).toHaveBeenCalledWith('cookie-token');
+			expect(session.setRefreshCookie).toHaveBeenCalledWith(request, reply, 'new-refresh');
+		});
+
+		it('refuses a cookie request that fails the CSRF checks without reading the cookie', async () => {
+			session.assertCookieRequestAllowed.mockImplementation(() => {
+				throw new UnsupportedMediaTypeException();
+			});
+
+			await expect(controller.refreshAccessToken({ data: {} }, request, reply)).rejects.toThrow(
+				UnsupportedMediaTypeException,
+			);
+			expect(session.readRefreshCookie).not.toHaveBeenCalled();
+			expect(authService.refreshAccessToken).not.toHaveBeenCalled();
+		});
+
+		it('answers 403 when there is neither a body token nor a cookie', async () => {
+			await expect(controller.refreshAccessToken({}, request, reply)).rejects.toThrow(ForbiddenException);
+			expect(authService.refreshAccessToken).not.toHaveBeenCalled();
+		});
+
+		it('clears a rejected cookie', async () => {
+			session.readRefreshCookie.mockReturnValue('cookie-token');
+			jest.spyOn(authService, 'refreshAccessToken').mockRejectedValue(new AuthUnauthorizedException('nope'));
+
+			await expect(controller.refreshAccessToken({}, request, reply)).rejects.toThrow(ForbiddenException);
+			expect(session.clearRefreshCookie).toHaveBeenCalledWith(request, reply);
+		});
+
+		it('does not clear the cookie when a rejected token came from the body', async () => {
+			jest.spyOn(authService, 'refreshAccessToken').mockRejectedValue(new AuthUnauthorizedException('nope'));
+
+			await expect(controller.refreshAccessToken({ data: { token: 'body' } }, request, reply)).rejects.toThrow(
+				ForbiddenException,
+			);
+			expect(session.clearRefreshCookie).not.toHaveBeenCalled();
+		});
+
+		it('does not set the cookie when the storage transport is granted', async () => {
+			jest.spyOn(authService, 'refreshAccessToken').mockResolvedValue(pair);
+			session.useStorageTransport.mockReturnValue(true);
+
+			const response = await controller.refreshAccessToken({ data: { token: 'body-token' } }, request, reply);
+
+			expect(response.data.refreshToken).toBe('new-refresh');
+			expect(session.setRefreshCookie).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('logout', () => {
+		const request = {} as FastifyRequest;
+
+		it('revokes a body token and clears the cookie', async () => {
+			await expect(controller.logout({ data: { token: 'body-token' } }, request, reply)).resolves.toBeUndefined();
+
+			expect(session.assertCookieRequestAllowed).not.toHaveBeenCalled();
+			expect(authService.logout).toHaveBeenCalledWith('body-token');
+			expect(session.clearRefreshCookie).toHaveBeenCalledWith(request, reply);
+		});
+
+		it('revokes the cookie token after the CSRF checks', async () => {
+			session.readRefreshCookie.mockReturnValue('cookie-token');
+
+			await controller.logout({}, request, reply);
+
+			expect(session.assertCookieRequestAllowed).toHaveBeenCalledWith(request);
+			expect(authService.logout).toHaveBeenCalledWith('cookie-token');
+			expect(session.clearRefreshCookie).toHaveBeenCalled();
+		});
+
+		it('still clears the cookie when there is no token to revoke', async () => {
+			await controller.logout({}, request, reply);
+
+			expect(authService.logout).not.toHaveBeenCalled();
+			expect(session.clearRefreshCookie).toHaveBeenCalled();
+		});
+
+		it('neither revokes nor clears on a cookie request that fails the CSRF checks', async () => {
+			session.assertCookieRequestAllowed.mockImplementation(() => {
+				throw new ForbiddenException();
+			});
+
+			await expect(controller.logout({}, request, reply)).rejects.toThrow(ForbiddenException);
+			expect(authService.logout).not.toHaveBeenCalled();
+			expect(session.clearRefreshCookie).not.toHaveBeenCalled();
 		});
 	});
 
