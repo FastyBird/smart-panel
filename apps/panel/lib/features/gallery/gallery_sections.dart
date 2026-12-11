@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/features/gallery/entries/list_entries.dart
 import 'package:fastybird_smart_panel/features/gallery/entries/navigation_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/overlay_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/security_entries.dart';
+import 'package:fastybird_smart_panel/features/gallery/entries/sensors_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/state_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/thermostat_entries.dart';
 import 'package:flutter/widgets.dart';
@@ -120,5 +121,12 @@ const List<GallerySection> gallerySections = [
     issue: 1726,
     title: 'Energy: consumption card, chart, range and top consumers',
     entries: energyEntries,
+  ),
+  GallerySection(
+    id: 'sensors',
+    task: 'DR-16',
+    issue: 1726,
+    title: 'Sensors: cards, summary, alert banner and filter',
+    entries: sensorsEntries,
   ),
 ];

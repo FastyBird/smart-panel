@@ -6010,18 +6010,6 @@ abstract class AppLocalizations {
   /// **'All'**
   String get filter_all;
 
-  /// Title for high sensor alert banner
-  ///
-  /// In en, this message translates to:
-  /// **'High {name} Alert'**
-  String sensor_alert_high_title(String name);
-
-  /// Description for sensor alert when threshold exceeded
-  ///
-  /// In en, this message translates to:
-  /// **'{name} exceeded threshold'**
-  String sensor_alert_exceeded_threshold(String name);
-
   /// No description provided for @sensor_state_detected.
   ///
   /// In en, this message translates to:
@@ -6472,12 +6460,6 @@ abstract class AppLocalizations {
   /// **'Retry'**
   String get sensor_status_retry;
 
-  /// No description provided for @sensors_domain_title.
-  ///
-  /// In en, this message translates to:
-  /// **'Sensors'**
-  String get sensors_domain_title;
-
   /// No description provided for @sensors_domain_empty_title.
   ///
   /// In en, this message translates to:
@@ -6490,65 +6472,11 @@ abstract class AppLocalizations {
   /// **'Sensor roles have not been set up for this room. Configure sensor assignments in the administration.'**
   String get sensors_domain_empty_description;
 
-  /// No description provided for @sensors_domain_alerts_active.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{Alert Active} other{Alerts Active}}'**
-  String sensors_domain_alerts_active(int count);
-
-  /// Message shown when no summary data (temperature, humidity, etc.) is available for the room
-  ///
-  /// In en, this message translates to:
-  /// **'No environment data available'**
-  String get sensors_domain_no_summary;
-
-  /// No description provided for @sensors_domain_no_sensors.
-  ///
-  /// In en, this message translates to:
-  /// **'No sensors configured'**
-  String get sensors_domain_no_sensors;
-
-  /// No description provided for @sensors_domain_health_stale.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} stale'**
-  String sensors_domain_health_stale(int count);
-
-  /// No description provided for @sensors_domain_health_offline.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} offline'**
-  String sensors_domain_health_offline(int count);
-
-  /// No description provided for @sensors_domain_health_normal.
-  ///
-  /// In en, this message translates to:
-  /// **'All normal'**
-  String get sensors_domain_health_normal;
-
-  /// No description provided for @sensors_domain_avg_temperature.
-  ///
-  /// In en, this message translates to:
-  /// **'Avg Temperature'**
-  String get sensors_domain_avg_temperature;
-
-  /// No description provided for @sensors_domain_avg_humidity.
-  ///
-  /// In en, this message translates to:
-  /// **'Avg Humidity'**
-  String get sensors_domain_avg_humidity;
-
   /// No description provided for @sensors_domain_all_sensors.
   ///
   /// In en, this message translates to:
   /// **'All sensors'**
   String get sensors_domain_all_sensors;
-
-  /// No description provided for @sensors_domain_sensor_count.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} sensors'**
-  String sensors_domain_sensor_count(int count);
 
   /// Title for security domain view in room navigation
   ///
@@ -9837,6 +9765,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Exported'**
   String get energy_legend_exported;
+
+  /// Sensors header, every sensor reports: "8 sensors · all reporting"
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 sensor} other{{count} sensors}} · all reporting'**
+  String sensors_state_all_reporting(int count);
+
+  /// Sensors header, some sensors are offline or silent: "8 sensors · 1 not reporting"
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 sensor} other{{count} sensors}} · {silent} not reporting'**
+  String sensors_state_not_reporting(int count, int silent);
+
+  /// Sensors header, safety alerts: "1 alert"
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 alert} other{{count} alerts}}'**
+  String sensors_state_alerts(int count);
+
+  /// Title of the sensor category list
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get sensors_filter_title;
+
+  /// Sensors filter button: screen reader label
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by category: {category}'**
+  String sensors_filter_change(String category);
+
+  /// Sensor category filter: air quality sensors
+  ///
+  /// In en, this message translates to:
+  /// **'Air quality'**
+  String get sensors_filter_air_quality;
+
+  /// Sensor category filter: motion, occupancy and contact sensors
+  ///
+  /// In en, this message translates to:
+  /// **'Presence'**
+  String get sensors_filter_presence;
+
+  /// Sensors error state title
+  ///
+  /// In en, this message translates to:
+  /// **'Sensors did not load'**
+  String get sensors_load_failed_title;
 }
 
 class _AppLocalizationsDelegate

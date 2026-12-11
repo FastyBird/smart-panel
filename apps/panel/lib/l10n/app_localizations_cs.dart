@@ -3307,16 +3307,6 @@ class AppLocalizationsCs extends AppLocalizations {
   String get filter_all => 'Vše';
 
   @override
-  String sensor_alert_high_title(String name) {
-    return 'Výstraha: vysoká hodnota $name';
-  }
-
-  @override
-  String sensor_alert_exceeded_threshold(String name) {
-    return '$name překročil prahovou hodnotu';
-  }
-
-  @override
   String get sensor_state_detected => 'Detekováno';
 
   @override
@@ -3550,9 +3540,6 @@ class AppLocalizationsCs extends AppLocalizations {
   String get sensor_status_retry => 'Opakovat';
 
   @override
-  String get sensors_domain_title => 'Senzory';
-
-  @override
   String get sensors_domain_empty_title => 'Senzory nenastaveny';
 
   @override
@@ -3560,49 +3547,7 @@ class AppLocalizationsCs extends AppLocalizations {
       'Role senzorů nebyly pro tuto místnost nastaveny. Nakonfigurujte přiřazení senzorů v administraci.';
 
   @override
-  String sensors_domain_alerts_active(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Aktivních výstrah',
-      few: 'Aktivní výstrahy',
-      one: 'Aktivní výstraha',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get sensors_domain_no_summary => 'Žádná data o prostředí';
-
-  @override
-  String get sensors_domain_no_sensors => 'Žádné senzory';
-
-  @override
-  String sensors_domain_health_stale(int count) {
-    return '$count zastaralých';
-  }
-
-  @override
-  String sensors_domain_health_offline(int count) {
-    return '$count offline';
-  }
-
-  @override
-  String get sensors_domain_health_normal => 'Vše v pořádku';
-
-  @override
-  String get sensors_domain_avg_temperature => 'Prům. teplota';
-
-  @override
-  String get sensors_domain_avg_humidity => 'Prům. vlhkost';
-
-  @override
   String get sensors_domain_all_sensors => 'Všechny senzory';
-
-  @override
-  String sensors_domain_sensor_count(int count) {
-    return '$count senzorů';
-  }
 
   @override
   String get domain_security => 'Zabezpečení';
@@ -5567,4 +5512,57 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get energy_legend_exported => 'Do sítě';
+
+  @override
+  String sensors_state_all_reporting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count senzorů',
+      few: '$count senzory',
+      one: '1 senzor',
+    );
+    return '$_temp0 · vše hlásí';
+  }
+
+  @override
+  String sensors_state_not_reporting(int count, int silent) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count senzorů',
+      few: '$count senzory',
+      one: '1 senzor',
+    );
+    return '$_temp0 · nehlásí se: $silent';
+  }
+
+  @override
+  String sensors_state_alerts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count výstrah',
+      few: '$count výstrahy',
+      one: '1 výstraha',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get sensors_filter_title => 'Zobrazit';
+
+  @override
+  String sensors_filter_change(String category) {
+    return 'Filtr podle kategorie: $category';
+  }
+
+  @override
+  String get sensors_filter_air_quality => 'Kvalita vzduchu';
+
+  @override
+  String get sensors_filter_presence => 'Přítomnost';
+
+  @override
+  String get sensors_load_failed_title => 'Senzory se nenačetly';
 }

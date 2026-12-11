@@ -3336,16 +3336,6 @@ class AppLocalizationsPl extends AppLocalizations {
   String get filter_all => 'Wszystko';
 
   @override
-  String sensor_alert_high_title(String name) {
-    return 'Wysoka wartość $name';
-  }
-
-  @override
-  String sensor_alert_exceeded_threshold(String name) {
-    return '$name przekroczyło próg';
-  }
-
-  @override
   String get sensor_state_detected => 'Wykryto';
 
   @override
@@ -3579,9 +3569,6 @@ class AppLocalizationsPl extends AppLocalizations {
   String get sensor_status_retry => 'Ponów';
 
   @override
-  String get sensors_domain_title => 'Czujniki';
-
-  @override
   String get sensors_domain_empty_title => 'Czujniki nie skonfigurowane';
 
   @override
@@ -3589,50 +3576,7 @@ class AppLocalizationsPl extends AppLocalizations {
       'Role czujników nie zostały ustawione dla tego pokoju. Skonfiguruj przypisania czujników w administracji.';
 
   @override
-  String sensors_domain_alerts_active(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Aktywnych alertów',
-      many: 'Aktywnych alertów',
-      few: 'Aktywne alerty',
-      one: 'Aktywny alert',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get sensors_domain_no_summary => 'Brak danych o środowisku';
-
-  @override
-  String get sensors_domain_no_sensors => 'Brak skonfigurowanych czujników';
-
-  @override
-  String sensors_domain_health_stale(int count) {
-    return '$count nieaktualnych';
-  }
-
-  @override
-  String sensors_domain_health_offline(int count) {
-    return '$count offline';
-  }
-
-  @override
-  String get sensors_domain_health_normal => 'Wszystko w porządku';
-
-  @override
-  String get sensors_domain_avg_temperature => 'Średnia temperatura';
-
-  @override
-  String get sensors_domain_avg_humidity => 'Średnia wilgotność';
-
-  @override
   String get sensors_domain_all_sensors => 'Wszystkie czujniki';
-
-  @override
-  String sensors_domain_sensor_count(int count) {
-    return '$count czujników';
-  }
 
   @override
   String get domain_security => 'Bezpieczeństwo';
@@ -5623,4 +5567,60 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get energy_legend_exported => 'Oddano do sieci';
+
+  @override
+  String sensors_state_all_reporting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count czujnika',
+      many: '$count czujników',
+      few: '$count czujniki',
+      one: '1 czujnik',
+    );
+    return '$_temp0 · wszystkie raportują';
+  }
+
+  @override
+  String sensors_state_not_reporting(int count, int silent) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count czujnika',
+      many: '$count czujników',
+      few: '$count czujniki',
+      one: '1 czujnik',
+    );
+    return '$_temp0 · bez odczytu: $silent';
+  }
+
+  @override
+  String sensors_state_alerts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alertu',
+      many: '$count alertów',
+      few: '$count alerty',
+      one: '1 alert',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get sensors_filter_title => 'Pokaż';
+
+  @override
+  String sensors_filter_change(String category) {
+    return 'Filtr kategorii: $category';
+  }
+
+  @override
+  String get sensors_filter_air_quality => 'Jakość powietrza';
+
+  @override
+  String get sensors_filter_presence => 'Obecność';
+
+  @override
+  String get sensors_load_failed_title => 'Czujniki się nie wczytały';
 }
