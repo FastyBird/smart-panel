@@ -23,51 +23,19 @@
 			row-key="id"
 		>
 			<template #empty>
-				<div
+				<state-view
 					v-if="availableDisplays.length === 0"
-					class="h-full w-full leading-normal"
-				>
-					<el-result class="h-full w-full">
-						<template #icon>
-							<icon-with-child :size="80">
-								<template #primary>
-									<icon icon="mdi:monitor" />
-								</template>
-								<template #secondary>
-									<icon icon="mdi:information" />
-								</template>
-							</icon-with-child>
-						</template>
+					kind="empty"
+					icon="mdi:monitor"
+					:title="t('spacesModule.detail.displays.noAvailable')"
+				/>
 
-						<template #title>
-							{{ t('spacesModule.detail.displays.noAvailable') }}
-						</template>
-					</el-result>
-				</div>
-
-				<div
+				<state-view
 					v-else-if="searchQuery.trim() && filteredAvailableDisplays.length === 0"
-					class="h-full w-full leading-normal"
-				>
-					<el-result class="h-full w-full">
-						<template #icon>
-							<icon-with-child :size="80">
-								<template #primary>
-									<icon icon="mdi:monitor" />
-								</template>
-								<template #secondary>
-									<icon icon="mdi:filter-multiple" />
-								</template>
-							</icon-with-child>
-						</template>
-
-						<template #title>
-							<el-text class="block">
-								{{ t('displaysModule.texts.noFilteredDisplays') }}
-							</el-text>
-						</template>
-					</el-result>
-				</div>
+					kind="empty"
+					icon="mdi:filter-multiple"
+					:title="t('displaysModule.texts.noFilteredDisplays')"
+				/>
 			</template>
 
 			<el-table-column :label="t('spacesModule.wizard.displayName')" min-width="200">
@@ -134,11 +102,11 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAvatar, ElButton, ElDialog, ElInput, ElResult, ElTable, ElTableColumn, ElTag, ElText } from 'element-plus';
+import { ElAvatar, ElButton, ElDialog, ElInput, ElTable, ElTableColumn, ElTag, ElText } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { IconWithChild, useFlashMessage } from '../../../common';
+import { StateView, useFlashMessage } from '../../../common';
 import { useDisplays } from '../../../modules/displays/composables/composables';
 import type { IDisplay } from '../../../modules/displays/store/displays.store.types';
 import { useSpaceDisplays, useSpaces } from '../../../modules/spaces/composables';

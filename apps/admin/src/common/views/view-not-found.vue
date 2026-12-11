@@ -1,29 +1,13 @@
 <template>
 	<div class="flex flex-col items-center justify-center w-full h-full">
-		<el-result>
-			<template #icon>
-				<icon-with-child
-					type="primary"
-					:size="80"
-				>
-					<template #primary>
-						<icon icon="mdi:file-search-outline" />
-					</template>
-					<template #secondary>
-						<icon icon="mdi:help" />
-					</template>
-				</icon-with-child>
-			</template>
-
-			<template #title>
-				<h1>{{ t('application.headings.notFound') }}</h1>
-			</template>
-
-			<template #sub-title>
-				{{ t('application.messages.notFound') }}
-			</template>
-
-			<template #extra>
+		<state-view
+			kind="not-found"
+			icon="mdi:file-search-outline"
+			:title="t('application.headings.notFound')"
+			:description="t('application.messages.notFound')"
+			:heading-level="1"
+		>
+			<template #action>
 				<el-button
 					type="primary"
 					@click="router.push({ name: RouteNames.ROOT })"
@@ -31,7 +15,7 @@
 					{{ t('application.buttons.home.title') }}
 				</el-button>
 			</template>
-		</el-result>
+		</state-view>
 	</div>
 </template>
 
@@ -39,12 +23,10 @@
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
-import { ElButton, ElResult } from 'element-plus';
-
-import { Icon } from '@iconify/vue';
+import { ElButton } from 'element-plus';
 
 import { RouteNames } from '../../app.constants';
-import IconWithChild from '../components/icon-with-child.vue';
+import StateView from '../components/state-view.vue';
 
 defineOptions({
 	name: 'ViewNotFound',

@@ -1,16 +1,16 @@
 <template>
-	<div
+	<state-view
 		v-if="loadError === 'module_disabled'"
+		kind="empty"
+		icon="mdi:power-plug-off-outline"
+		:title="t('camerasModule.states.moduleDisabled')"
 		data-test-id="cameras-grid-module-disabled"
 	>
-		<empty-state
-			:description="t('camerasModule.states.moduleDisabled')"
-			icon="mdi:power-plug-off-outline"
+		<template
+			v-if="canOpenSettings"
+			#action
 		>
-			<router-link
-				v-if="canOpenSettings"
-				:to="settingsRoute"
-			>
+			<router-link :to="settingsRoute">
 				<el-link
 					type="primary"
 					:underline="'never'"
@@ -18,17 +18,16 @@
 					{{ t('camerasModule.buttons.openSettings') }}
 				</el-link>
 			</router-link>
-		</empty-state>
-	</div>
+		</template>
+	</state-view>
 
-	<div
+	<state-view
 		v-else-if="loadError === 'failed' && cameras.length === 0"
+		kind="error"
+		:title="t('camerasModule.grid.loadFailed')"
 		data-test-id="cameras-grid-load-failed"
 	>
-		<empty-state
-			:description="t('camerasModule.grid.loadFailed')"
-			icon="mdi:alert-circle-outline"
-		>
+		<template #action>
 			<el-button
 				:loading="loading"
 				data-test-id="cameras-grid-retry"
@@ -36,18 +35,16 @@
 			>
 				{{ t('camerasModule.buttons.retry') }}
 			</el-button>
-		</empty-state>
-	</div>
+		</template>
+	</state-view>
 
-	<div
+	<state-view
 		v-else-if="loaded && cameras.length === 0"
+		kind="empty"
+		icon="mdi:cctv"
+		:title="t('camerasModule.grid.empty')"
 		data-test-id="cameras-grid-empty"
-	>
-		<empty-state
-			:description="t('camerasModule.grid.empty')"
-			icon="mdi:cctv"
-		/>
-	</div>
+	/>
 
 	<div
 		v-else-if="cameras.length > 0"
@@ -126,7 +123,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElButton, ElCheckTag, ElLink } from 'element-plus';
 
-import { EmptyState, injectStoresManager } from '../../../common';
+import { StateView, injectStoresManager } from '../../../common';
 import { devicesStoreKey } from '../../devices/store/keys';
 import { spacesStoreKey } from '../../spaces/store/keys';
 import { isModuleDisabledException } from '../cameras.utils';

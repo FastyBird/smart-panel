@@ -9,7 +9,7 @@
 		</div>
 
 		<div
-			v-loading="loading"
+			v-loading="loading && tokens.length > 0"
 			class="min-h-[100px]"
 		>
 			<el-table
@@ -18,45 +18,17 @@
 				table-layout="fixed"
 			>
 				<template #empty>
-					<div
+					<state-view
 						v-if="loading"
-						class="h-full w-full leading-normal"
-					>
-						<el-result class="h-full w-full">
-							<template #icon>
-								<icon-with-child :size="80">
-									<template #primary>
-										<icon icon="mdi:key" />
-									</template>
-									<template #secondary>
-										<icon icon="mdi:database-refresh" />
-									</template>
-								</icon-with-child>
-							</template>
-						</el-result>
-					</div>
+						kind="loading"
+					/>
 
-					<div
+					<state-view
 						v-else
-						class="h-full w-full leading-normal"
-					>
-						<el-result class="h-full w-full">
-							<template #icon>
-								<icon-with-child :size="80">
-									<template #primary>
-										<icon icon="mdi:key" />
-									</template>
-									<template #secondary>
-										<icon icon="mdi:information" />
-									</template>
-								</icon-with-child>
-							</template>
-
-							<template #title>
-								{{ t('authModule.tokens.noTokens') }}
-							</template>
-						</el-result>
-					</div>
+						kind="empty"
+						icon="mdi:key"
+						:title="t('authModule.tokens.noTokens')"
+					/>
 				</template>
 
 				<el-table-column
@@ -271,7 +243,6 @@ import {
 	ElInput,
 	ElMessageBox,
 	ElOption,
-	ElResult,
 	ElSelect,
 	ElTable,
 	ElTableColumn,
@@ -283,7 +254,7 @@ import {
 
 import { Icon } from '@iconify/vue';
 
-import { IconWithChild, useClipboard, useFlashMessage } from '../../../../common';
+import { StateView, useClipboard, useFlashMessage } from '../../../../common';
 import type { IPersonalToken } from '../../composables/usePersonalTokens';
 import { usePersonalTokens } from '../../composables/usePersonalTokens';
 

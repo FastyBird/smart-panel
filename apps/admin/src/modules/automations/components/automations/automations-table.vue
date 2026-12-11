@@ -1,6 +1,6 @@
 <template>
 	<el-table
-		v-loading="props.loading"
+		v-loading="props.loading && props.items.length > 0"
 		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('automations.texts.loadingAutomations')"
 		:data="props.items"
@@ -18,123 +18,57 @@
 		@row-click="onRowActivate"
 	>
 		<template #empty>
-			<div
+			<state-view
 				v-if="props.loading"
-				class="h-full w-full leading-normal"
-			>
-				<el-result class="h-full w-full">
-					<template #icon>
-						<icon-with-child :size="80">
-							<template #primary>
-								<icon :icon="AUTOMATION_DEFAULT_ICON" />
-							</template>
-							<template #secondary>
-								<icon icon="mdi:database-refresh" />
-							</template>
-						</icon-with-child>
-					</template>
-				</el-result>
-			</div>
+				kind="loading"
+			/>
 
-			<div
+			<state-view
 				v-else-if="props.loadFailed"
-				class="h-full w-full leading-normal"
+				kind="error"
+				:title="t('automations.texts.loadFailed')"
 			>
-				<el-result class="h-full w-full">
-					<template #icon>
-						<icon-with-child
-							type="danger"
-							:size="80"
-						>
-							<template #primary>
-								<icon :icon="AUTOMATION_DEFAULT_ICON" />
-							</template>
-							<template #secondary>
-								<icon icon="mdi:alert-circle" />
-							</template>
-						</icon-with-child>
-					</template>
+				<template #action>
+					<el-button
+						plain
+						data-test-id="retry-load"
+						@click="emit('retry')"
+					>
+						<template #icon>
+							<icon icon="mdi:refresh" />
+						</template>
 
-					<template #title>
-						<el-text class="block">
-							{{ t('automations.texts.loadFailed') }}
-						</el-text>
+						{{ t('automations.buttons.retry.title') }}
+					</el-button>
+				</template>
+			</state-view>
 
-						<el-button
-							type="primary"
-							plain
-							class="mt-4"
-							data-test-id="retry-load"
-							@click="emit('retry')"
-						>
-							<template #icon>
-								<icon icon="mdi:refresh" />
-							</template>
+			<state-view
+				v-else-if="noResults"
+				kind="empty"
+				:icon="AUTOMATION_DEFAULT_ICON"
+				:title="t('automations.texts.noAutomations')"
+			/>
 
-							{{ t('automations.buttons.retry.title') }}
-						</el-button>
-					</template>
-				</el-result>
-			</div>
-
-			<div
-				v-else-if="noResults && !props.loading"
-				class="h-full w-full leading-normal"
+			<state-view
+				v-else-if="props.filtersActive"
+				kind="empty"
+				icon="mdi:filter-multiple"
+				:title="t('automations.texts.noFilteredAutomations')"
 			>
-				<el-result class="h-full w-full">
-					<template #icon>
-						<icon-with-child :size="80">
-							<template #primary>
-								<icon :icon="AUTOMATION_DEFAULT_ICON" />
-							</template>
-							<template #secondary>
-								<icon icon="mdi:information" />
-							</template>
-						</icon-with-child>
-					</template>
+				<template #action>
+					<el-button
+						plain
+						@click="emit('reset-filters')"
+					>
+						<template #icon>
+							<icon icon="mdi:filter-off" />
+						</template>
 
-					<template #title>
-						{{ t('automations.texts.noAutomations') }}
-					</template>
-				</el-result>
-			</div>
-
-			<div
-				v-else-if="props.filtersActive && !props.loading"
-				class="h-full w-full leading-normal"
-			>
-				<el-result class="h-full w-full">
-					<template #icon>
-						<icon-with-child :size="80">
-							<template #primary>
-								<icon :icon="AUTOMATION_DEFAULT_ICON" />
-							</template>
-							<template #secondary>
-								<icon icon="mdi:filter-multiple" />
-							</template>
-						</icon-with-child>
-					</template>
-
-					<template #title>
-						<el-text class="block">
-							{{ t('automations.texts.noFilteredAutomations') }}
-						</el-text>
-
-						<el-button
-							type="primary"
-							plain
-							class="mt-4"
-							@click="emit('reset-filters')"
-						>
-							<template #icon>
-								<icon icon="mdi:filter-off" />
-							</template>
-
-							{{ t('automations.buttons.resetFilters.title') }}
-						</el-button>
-					</template>
-				</el-result>
-			</div>
+						{{ t('automations.buttons.resetFilters.title') }}
+					</el-button>
+				</template>
+			</state-view>
 		</template>
 
 		<el-table-column
@@ -352,12 +286,12 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAvatar, ElButton, ElIcon, ElLink, ElResult, ElSwitch, ElTable, ElTableColumn, ElText, ElTooltip, vLoading } from 'element-plus';
+import { ElAvatar, ElButton, ElIcon, ElLink, ElSwitch, ElTable, ElTableColumn, ElText, ElTooltip, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { IconWithChild, StatusTag, useListRowActivation, vTableRowActivation } from '../../../../common';
+import { StateView, StatusTag, useListRowActivation, vTableRowActivation } from '../../../../common';
 import {
 	AUTOMATION_DEFAULT_ICON,
 	AUTOMATION_FLOW_ICON,

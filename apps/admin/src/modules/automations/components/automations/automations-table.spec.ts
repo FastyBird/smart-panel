@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
+import { StateView } from '../../../../common';
 import { AutomationMode, AutomationRunStatus, AutomationStatus, WHOLE_HOME_SPACE_FILTER } from '../../automations.constants';
 import type { IAutomation } from '../../store/automations.store.types';
 
@@ -238,6 +239,20 @@ describe('AutomationsTable', (): void => {
 		await createWrapper({ items: [], totalRows: 0 });
 
 		expect(wrapper.text()).toContain('automations.texts.noAutomations');
+	});
+
+	it('shows the loading state, without a second spinner over it, until there are rows', async (): Promise<void> => {
+		await createWrapper({ items: [], totalRows: 0, loading: true });
+
+		expect(wrapper.findComponent(StateView).props('kind')).toBe('loading');
+		expect(wrapper.find('.el-loading-mask').exists()).toBe(false);
+
+		wrapper.unmount();
+
+		await createWrapper({ loading: true });
+
+		expect(wrapper.findComponent(StateView).exists()).toBe(false);
+		expect(wrapper.find('.el-loading-mask').exists()).toBe(true);
 	});
 
 	it('says that the list could not be loaded and offers to try again', async (): Promise<void> => {

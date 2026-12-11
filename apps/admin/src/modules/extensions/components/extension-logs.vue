@@ -66,87 +66,43 @@
 		</div>
 
 		<!-- Loading state -->
-		<div
+		<state-view
 			v-if="!loaded && isLoading"
-			class="flex-1 flex items-center justify-center"
-		>
-			<el-result>
-				<template #icon>
-					<icon-with-child :size="80">
-						<template #primary>
-							<icon icon="mdi:console" />
-						</template>
-						<template #secondary>
-							<icon icon="mdi:database-refresh" />
-						</template>
-					</icon-with-child>
-				</template>
-			</el-result>
-		</div>
+			kind="loading"
+			class="flex-1"
+		/>
 
 		<!-- No filtered logs state -->
-		<div
+		<state-view
 			v-else-if="filtersActive && logs.length === 0"
-			class="flex-1 flex items-center justify-center"
+			kind="empty"
+			icon="mdi:filter-multiple"
+			:title="t('extensionsModule.texts.logs.noFilteredLogs')"
+			class="flex-1"
 		>
-			<el-result>
-				<template #icon>
-					<icon-with-child :size="80">
-						<template #primary>
-							<icon icon="mdi:console" />
-						</template>
-						<template #secondary>
-							<icon icon="mdi:filter-multiple" />
-						</template>
-					</icon-with-child>
-				</template>
+			<template #action>
+				<el-button
+					plain
+					@click="clearFilters"
+				>
+					<template #icon>
+						<icon icon="mdi:filter-off" />
+					</template>
 
-				<template #title>
-					{{ t('extensionsModule.texts.logs.noFilteredLogs') }}
-				</template>
-
-				<template #sub-title>
-					<el-button
-						type="primary"
-						plain
-						class="mt-2"
-						@click="clearFilters"
-					>
-						<template #icon>
-							<icon icon="mdi:filter-off" />
-						</template>
-						{{ t('extensionsModule.buttons.resetFilters.title') }}
-					</el-button>
-				</template>
-			</el-result>
-		</div>
+					{{ t('extensionsModule.buttons.resetFilters.title') }}
+				</el-button>
+			</template>
+		</state-view>
 
 		<!-- No logs state -->
-		<div
+		<state-view
 			v-else-if="logs.length === 0"
-			class="flex-1 flex items-center justify-center"
-		>
-			<el-result>
-				<template #icon>
-					<icon-with-child :size="80">
-						<template #primary>
-							<icon icon="mdi:console" />
-						</template>
-						<template #secondary>
-							<icon icon="mdi:information" />
-						</template>
-					</icon-with-child>
-				</template>
-
-				<template #title>
-					{{ t('extensionsModule.texts.logs.noLogs') }}
-				</template>
-
-				<template #sub-title>
-					{{ t('extensionsModule.texts.logs.noLogsDescription') }}
-				</template>
-			</el-result>
-		</div>
+			kind="empty"
+			icon="mdi:console"
+			:title="t('extensionsModule.texts.logs.noLogs')"
+			:description="t('extensionsModule.texts.logs.noLogsDescription')"
+			class="flex-1"
+		/>
 
 		<!-- Logs list -->
 		<el-scrollbar
@@ -240,12 +196,12 @@
 import { type Ref, computed, onBeforeMount, ref, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElDrawer, ElOption, ElResult, ElScrollbar, ElSelect, ElSwitch, ElTag, ElTooltip, vLoading } from 'element-plus';
+import { ElButton, ElDrawer, ElOption, ElScrollbar, ElSelect, ElSwitch, ElTag, ElTooltip, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 import { formatTimeAgo, useVModel } from '@vueuse/core';
 
-import { AppBarScope, IconWithChild, ViewHeader } from '../../../common';
+import { AppBarScope, StateView, ViewHeader } from '../../../common';
 import { SystemLogDetail } from '../../../modules/system';
 import type { ILogEntry } from '../../../modules/system/store/logs-entries.store.types';
 import { SystemModuleLogEntryType } from '../../../openapi.constants';

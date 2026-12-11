@@ -153,10 +153,11 @@
 			</div>
 		</el-alert>
 
-		<empty-state
+		<state-view
 			v-if="wizard.state.points.length === 0"
+			kind="empty"
 			icon="mdi:format-list-bulleted"
-			:description="t('devicesModbusPlugin.wizard.points.empty')"
+			:title="t('devicesModbusPlugin.wizard.points.empty')"
 		/>
 
 		<el-alert
@@ -480,8 +481,7 @@ import {
 	ElText,
 } from 'element-plus';
 
-import { useFlashMessage } from '../../../../common';
-import EmptyState from '../../../../common/components/empty-state.vue';
+import { StateView, useFlashMessage } from '../../../../common';
 import { useWizardFieldError } from '../../../../modules/devices/components/wizard/use-wizard-validation';
 import { DevicesModbusPluginRegisterType } from '../../../../openapi.constants';
 import { useModbusLiveValues } from '../../composables/useModbusLiveValues';

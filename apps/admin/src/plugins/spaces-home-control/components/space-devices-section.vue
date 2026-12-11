@@ -1,6 +1,6 @@
 <template>
 	<el-table
-		v-loading="loading"
+		v-loading="loading && devices.length > 0"
 		:element-loading-text="t('spacesModule.detail.devices.loading')"
 		:data="devices"
 		table-layout="fixed"
@@ -96,59 +96,32 @@
 		</el-table-column>
 
 		<template #empty>
-			<div
+			<state-view
 				v-if="loading"
-				class="h-full w-full leading-normal"
-			>
-				<el-result class="h-full w-full">
-					<template #icon>
-						<icon-with-child :size="80">
-							<template #primary>
-								<icon icon="mdi:devices" />
-							</template>
-							<template #secondary>
-								<icon icon="mdi:database-refresh" />
-							</template>
-						</icon-with-child>
-					</template>
-				</el-result>
-			</div>
+				kind="loading"
+				:title="t('spacesModule.detail.devices.loading')"
+			/>
 
-			<div
+			<state-view
 				v-else
-				class="h-full w-full leading-normal"
+				kind="empty"
+				icon="mdi:devices"
+				:title="t('spacesModule.detail.devices.empty')"
 			>
-				<el-result class="h-full w-full">
-					<template #icon>
-						<icon-with-child :size="80">
-							<template #primary>
-								<icon icon="mdi:devices" />
-							</template>
-							<template #secondary>
-								<icon icon="mdi:information" />
-							</template>
-						</icon-with-child>
-					</template>
+				<template #action>
+					<el-button
+						type="primary"
+						plain
+						@click="openAddDialog"
+					>
+						<template #icon>
+							<icon icon="mdi:plus" />
+						</template>
 
-					<template #title>
-						{{ t('spacesModule.detail.devices.empty') }}
-					</template>
-
-					<template #extra>
-						<el-button
-							type="primary"
-							plain
-							@click="openAddDialog"
-						>
-							<template #icon>
-								<icon icon="mdi:plus" />
-							</template>
-
-							{{ t('spacesModule.detail.devices.add') }}
-						</el-button>
-					</template>
-				</el-result>
-			</div>
+						{{ t('spacesModule.detail.devices.add') }}
+					</el-button>
+				</template>
+			</state-view>
 		</template>
 	</el-table>
 
@@ -194,11 +167,11 @@
 import { onMounted, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAvatar, ElButton, ElDialog, ElMessageBox, ElOption, ElResult, ElSelect, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
+import { ElAvatar, ElButton, ElDialog, ElMessageBox, ElOption, ElSelect, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { IconWithChild, useFlashMessage } from '../../../common';
+import { StateView, useFlashMessage } from '../../../common';
 import type { IDevice } from '../../../modules/devices/store/devices.store.types';
 import { useSpaceDevices, useSpaces } from '../../../modules/spaces/composables';
 import { SpaceType } from '../../../modules/spaces/spaces.constants';

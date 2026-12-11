@@ -61,19 +61,13 @@
 		/>
 	</div>
 
-	<div
+	<state-view
 		v-else
-		class="text-center py-8 text-secondary"
-	>
-		<el-icon
-			:size="48"
-			class="mb-4"
-		>
-			<icon icon="mdi:information-outline" />
-		</el-icon>
-		<p>{{ t('devicesZigbee2mqttPlugin.messages.mapping.noPreview') }}</p>
-		<p class="text-sm mt-2">{{ t('devicesZigbee2mqttPlugin.messages.mapping.selectDeviceFirst') }}</p>
-	</div>
+		kind="empty"
+		icon="mdi:information-outline"
+		:title="t('devicesZigbee2mqttPlugin.messages.mapping.noPreview')"
+		:description="t('devicesZigbee2mqttPlugin.messages.mapping.selectDeviceFirst')"
+	/>
 </template>
 
 <script setup lang="ts">
@@ -83,6 +77,7 @@ import { ElAlert, ElIcon } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
+import { StateView } from '../../../../common';
 import type { IMappingPreviewResponse } from '../../schemas/mapping-preview.types';
 import ExposeMappingCard from '../mapping-preview/expose-mapping-card.vue';
 import MappingSummary from '../mapping-preview/mapping-summary.vue';

@@ -1,6 +1,6 @@
 <template>
 	<el-table
-		v-loading="props.loading"
+		v-loading="props.loading && props.items.length > 0"
 		v-table-row-activation="tableRowActivation(props.items)"
 		:element-loading-text="t('devicesModule.texts.channels.loadingChannels')"
 		:data="props.items"
@@ -19,82 +19,37 @@
 		@row-click="onRowActivate"
 	>
 		<template #empty>
-			<div
+			<state-view
 				v-if="props.loading"
-				class="h-full w-full leading-normal"
+				kind="loading"
+			/>
+
+			<state-view
+				v-else-if="noResults"
+				kind="empty"
+				icon="mdi:chip"
+				:title="t('devicesModule.texts.channels.noChannels')"
+			/>
+
+			<state-view
+				v-else-if="props.filtersActive"
+				kind="empty"
+				icon="mdi:filter-multiple"
+				:title="t('devicesModule.texts.channels.noFilteredChannels')"
 			>
-				<el-result class="h-full w-full">
-					<template #icon>
-						<icon-with-child :size="80">
-							<template #primary>
-								<icon icon="mdi:chip" />
-							</template>
-							<template #secondary>
-								<icon icon="mdi:database-refresh" />
-							</template>
-						</icon-with-child>
-					</template>
-				</el-result>
-			</div>
+				<template #action>
+					<el-button
+						plain
+						@click="emit('reset-filters')"
+					>
+						<template #icon>
+							<icon icon="mdi:filter-off" />
+						</template>
 
-			<div
-				v-else-if="noResults && !props.loading"
-				class="h-full w-full leading-normal"
-			>
-				<el-result class="h-full w-full">
-					<template #icon>
-						<icon-with-child :size="80">
-							<template #primary>
-								<icon icon="mdi:chip" />
-							</template>
-							<template #secondary>
-								<icon icon="mdi:information" />
-							</template>
-						</icon-with-child>
-					</template>
-
-					<template #title>
-						{{ t('devicesModule.texts.channels.noChannels') }}
-					</template>
-				</el-result>
-			</div>
-
-			<div
-				v-else-if="props.filtersActive && !props.loading"
-				class="h-full w-full leading-normal"
-			>
-				<el-result class="h-full w-full">
-					<template #icon>
-						<icon-with-child :size="80">
-							<template #primary>
-								<icon icon="mdi:chip" />
-							</template>
-							<template #secondary>
-								<icon icon="mdi:filter-multiple" />
-							</template>
-						</icon-with-child>
-					</template>
-
-					<template #title>
-						<el-text class="block">
-							{{ t('devicesModule.texts.channels.noFilteredChannels') }}
-						</el-text>
-
-						<el-button
-							type="primary"
-							plain
-							class="mt-4"
-							@click="emit('reset-filters')"
-						>
-							<template #icon>
-								<icon icon="mdi:filter-off" />
-							</template>
-
-							{{ t('devicesModule.buttons.resetFilters.title') }}
-						</el-button>
-					</template>
-				</el-result>
-			</div>
+						{{ t('devicesModule.buttons.resetFilters.title') }}
+					</el-button>
+				</template>
+			</state-view>
 		</template>
 
 		<table-selection-column
@@ -203,12 +158,12 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElIcon, ElLink, ElResult, ElTable, ElTableColumn, ElText, vLoading } from 'element-plus';
+import { ElButton, ElIcon, ElLink, ElTable, ElTableColumn, ElText, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { IconWithChild, TableSelectionColumn, useBreakpoints, useListRowActivation, vTableRowActivation } from '../../../../common';
+import { StateView, TableSelectionColumn, useBreakpoints, useListRowActivation, vTableRowActivation } from '../../../../common';
 import { DevicesModuleChannelCategory } from '../../../../openapi.constants';
 import type { IChannelsFilter } from '../../composables/types';
 import type { IChannel } from '../../store/channels.store.types';

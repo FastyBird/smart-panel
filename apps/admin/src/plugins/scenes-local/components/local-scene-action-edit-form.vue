@@ -1,24 +1,11 @@
 <template>
 	<!-- Empty state when no devices available -->
-	<el-result
+	<state-view
 		v-if="!loadingDevices && !hasDevices"
-		class="h-full w-full"
-	>
-		<template #icon>
-			<icon-with-child :size="80">
-				<template #primary>
-					<icon icon="mdi:devices" />
-				</template>
-				<template #secondary>
-					<icon icon="mdi:information" />
-				</template>
-			</icon-with-child>
-		</template>
-
-		<template #title>
-			{{ t('scenesLocalPlugin.messages.noDevices') }}
-		</template>
-	</el-result>
+		kind="empty"
+		icon="mdi:devices"
+		:title="t('scenesLocalPlugin.messages.noDevices')"
+	/>
 
 	<el-form
 		v-else
@@ -63,11 +50,9 @@
 import { computed, onBeforeMount, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElResult, type FormInstance, type FormRules } from 'element-plus';
+import { ElAlert, ElForm, ElFormItem, type FormInstance, type FormRules } from 'element-plus';
 
-import { Icon } from '@iconify/vue';
-
-import { IconWithChild } from '../../../common';
+import { StateView } from '../../../common';
 import {
 	DevicePropertyPicker,
 	DevicesException,

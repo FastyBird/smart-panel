@@ -40,12 +40,13 @@ vi.mock('../../../common', async () => {
 
 	return {
 		injectStoresManager: () => ({ getStore: (key: symbol) => stores.get(key) }),
-		EmptyState: define({
-			props: ['description'],
+		StateView: define({
+			name: 'StateView',
+			props: ['kind', 'title'],
 			setup:
 				(props, { slots }) =>
 				() =>
-					render('div', [render('p', { 'data-test-id': 'empty-state' }, props.description), slots.default?.()]),
+					render('div', [render('p', { 'data-test-id': 'state-title' }, props.title), slots.action?.()]),
 		}),
 	};
 });
@@ -170,7 +171,7 @@ describe('CamerasGrid', () => {
 
 		const wrapper = await mountGrid();
 
-		expect(wrapper.find('[data-test-id="cameras-grid-empty"] [data-test-id="empty-state"]').text()).toBe('camerasModule.grid.empty');
+		expect(wrapper.find('[data-test-id="cameras-grid-empty"] [data-test-id="state-title"]').text()).toBe('camerasModule.grid.empty');
 	});
 
 	it('shows the module turned off state with a settings link for admins', async () => {

@@ -3,29 +3,18 @@
 		v-if="error"
 		class="flex flex-col items-center justify-center w-full h-full"
 	>
-		<el-result>
+		<state-view
+			:kind="isNotFound ? 'not-found' : 'error'"
+			:title="isNotFound ? t('application.headings.notFound') : t('application.headings.loadingFailed')"
+		>
 			<template #icon>
-				<icon-with-child
-					type="primary"
-					:size="80"
-				>
-					<template #primary>
-						<slot name="icon" />
-					</template>
-					<template #secondary>
-						<icon :icon="isNotFound ? 'mdi:help' : 'mdi:error'" />
-					</template>
-				</icon-with-child>
+				<slot name="icon" />
 			</template>
 
-			<template #title>
-				<h1>{{ isNotFound ? t('application.headings.notFound') : t('application.headings.loadingFailed') }}</h1>
-			</template>
-
-			<template #sub-title>
+			<template #description>
 				<slot name="message" />
 			</template>
-		</el-result>
+		</state-view>
 	</div>
 
 	<template v-else>
@@ -38,13 +27,9 @@ import { computed, onErrorCaptured, ref } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElResult } from 'element-plus';
-
-import { Icon } from '@iconify/vue';
-
 import { useLogger } from '../composables/useLogger';
 
-import IconWithChild from './icon-with-child.vue';
+import StateView from './state-view.vue';
 
 defineOptions({
 	name: 'ViewError',

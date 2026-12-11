@@ -53,13 +53,22 @@
 			</template>
 		</state-view>
 
-		<entity-not-found
+		<state-view
 			v-else-if="notFound || !automation"
+			kind="not-found"
 			icon="mdi:robot-off-outline"
-			:message="t('automations.messages.notFound')"
-			:button-label="t('automations.buttons.backToList.title')"
-			@back="onClose"
-		/>
+			:title="t('automations.messages.notFound')"
+			data-test-id="not-found"
+		>
+			<template #action>
+				<el-button
+					plain
+					@click="onClose"
+				>
+					{{ t('automations.buttons.backToList.title') }}
+				</el-button>
+			</template>
+		</state-view>
 
 		<div
 			v-else
@@ -461,7 +470,7 @@ import {
 import { Icon } from '@iconify/vue';
 import { useEventListener } from '@vueuse/core';
 
-import { AppBreadcrumbs, EntityNotFound, StateView, ViewHeader, useFlashMessage, useSizeClass } from '../../../common';
+import { AppBreadcrumbs, StateView, ViewHeader, useFlashMessage, useSizeClass } from '../../../common';
 import {
 	AUTOMATION_FLOW_ICON,
 	AUTOMATION_STATUS_COLORS,

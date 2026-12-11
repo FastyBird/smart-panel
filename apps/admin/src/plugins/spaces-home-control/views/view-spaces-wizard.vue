@@ -402,24 +402,11 @@
 							table-layout="fixed"
 						>
 							<template #empty>
-								<div class="h-full w-full leading-normal">
-									<el-result class="h-full w-full">
-										<template #icon>
-											<icon-with-child :size="80">
-												<template #primary>
-													<icon icon="mdi:monitor" />
-												</template>
-												<template #secondary>
-													<icon icon="mdi:information" />
-												</template>
-											</icon-with-child>
-										</template>
-
-										<template #title>
-											{{ t('spacesModule.wizard.steps.displays.noDisplays') }}
-										</template>
-									</el-result>
-								</div>
+								<state-view
+									kind="empty"
+									icon="mdi:monitor"
+									:title="t('spacesModule.wizard.steps.displays.noDisplays')"
+								/>
 							</template>
 
 							<el-table-column
@@ -491,24 +478,11 @@
 							table-layout="fixed"
 						>
 							<template #empty>
-								<div class="h-full w-full leading-normal">
-									<el-result class="h-full w-full">
-										<template #icon>
-											<icon-with-child :size="80">
-												<template #primary>
-													<icon icon="mdi:devices" />
-												</template>
-												<template #secondary>
-													<icon icon="mdi:information" />
-												</template>
-											</icon-with-child>
-										</template>
-
-										<template #title>
-											{{ t('spacesModule.wizard.steps.devices.noDevices') }}
-										</template>
-									</el-result>
-								</div>
+								<state-view
+									kind="empty"
+									icon="mdi:devices"
+									:title="t('spacesModule.wizard.steps.devices.noDevices')"
+								/>
 							</template>
 
 							<el-table-column
@@ -830,7 +804,6 @@ import {
 	ElInput,
 	ElOption,
 	ElOptionGroup,
-	ElResult,
 	ElScrollbar,
 	ElSelect,
 	ElTable,
@@ -842,7 +815,7 @@ import {
 
 import { Icon } from '@iconify/vue';
 
-import { AppBreadcrumbs, IconWithChild, ViewHeader, WizardShell, type WizardShellStep, useFlashMessage, useSizeClass } from '../../../common';
+import { AppBreadcrumbs, StateView, ViewHeader, WizardShell, type WizardShellStep, useFlashMessage, useSizeClass } from '../../../common';
 import { useSpaceCategories } from '../../../modules/spaces/composables';
 import {
 	RouteNames,

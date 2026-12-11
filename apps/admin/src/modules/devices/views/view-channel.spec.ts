@@ -47,7 +47,7 @@ vi.mock('../../../common', async () => {
 	return {
 		AppBreadcrumbs: stub,
 		EditDrawerLayout: stub,
-		EntityNotFound: stub,
+		StateView: stub,
 		ViewError: stub,
 		ViewHeader: stub,
 		provideEditDrawer: (open: () => boolean) => ({ opened: open(), inDrawer: ref(true), mode: ref('drawer'), drawerSize: ref('640px') }),

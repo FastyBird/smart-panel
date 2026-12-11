@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { mount } from '@vue/test-utils';
 
+import { StateView } from '../../../../common';
 import { ChannelsPropertiesFilterSchema } from '../../composables/schemas';
 
 import ChannelsPropertiesTable from './channels-properties-table.vue';
@@ -22,7 +23,7 @@ vi.mock('../../../../common', async () => {
 	};
 });
 
-const mountTable = (withSelection?: boolean) =>
+const mountTable = (withSelection?: boolean, props: Record<string, unknown> = {}) =>
 	mount(ChannelsPropertiesTable, {
 		props: {
 			items: [],
@@ -34,6 +35,7 @@ const mountTable = (withSelection?: boolean) =>
 			filtersActive: false,
 			withFilters: false,
 			...(withSelection === undefined ? {} : { withSelection }),
+			...props,
 		},
 		global: { stubs: { TableSelectionColumn: { name: 'TableSelectionColumn', template: '<div />' }, DevicesRowActions: true } },
 	});
@@ -46,5 +48,24 @@ describe('ChannelsPropertiesTable', () => {
 	// A table with no bulk actions, such as the device Properties tab, leaves them out
 	it('leaves the selection checkboxes out when asked', () => {
 		expect(mountTable(false).findComponent({ name: 'TableSelectionColumn' }).exists()).toBe(false);
+	});
+
+	it('tells loading, no properties yet and no results for the filters apart', async () => {
+		const loading = mountTable(undefined, { loading: true }).findComponent(StateView);
+
+		expect(loading.props('kind')).toBe('loading');
+
+		const none = mountTable().findComponent(StateView);
+
+		expect(none.props()).toMatchObject({ kind: 'empty', title: 'devicesModule.texts.channelsProperties.noProperties' });
+
+		const wrapper = mountTable(undefined, { totalRows: 3, filtersActive: true });
+		const filtered = wrapper.findComponent(StateView);
+
+		expect(filtered.props()).toMatchObject({ kind: 'empty', title: 'devicesModule.texts.channelsProperties.noFilteredProperties' });
+
+		await filtered.find('button').trigger('click');
+
+		expect(wrapper.emitted('reset-filters')).toHaveLength(1);
 	});
 });

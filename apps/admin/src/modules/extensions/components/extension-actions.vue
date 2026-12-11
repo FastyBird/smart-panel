@@ -6,10 +6,11 @@
 			animated
 		/>
 
-		<empty-state
+		<state-view
 			v-else-if="actions.length === 0"
+			kind="empty"
 			icon="mdi:puzzle-outline"
-			:description="t('extensionsModule.actions.messages.noActions')"
+			:title="t('extensionsModule.actions.messages.noActions')"
 		/>
 
 		<template v-else>
@@ -285,7 +286,7 @@ import {
 
 import { Icon } from '@iconify/vue';
 
-import EmptyState from '../../../common/components/empty-state.vue';
+import StateView from '../../../common/components/state-view.vue';
 import type { IActionHistoryRecord, IActionResult, IExtensionActionDescriptor } from '../composables/useActions';
 import { useActionsInjection } from '../composables/useActions';
 

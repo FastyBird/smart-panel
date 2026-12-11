@@ -10,7 +10,8 @@ import type { NativeCandidate } from '../services/native-thermostat';
 import NativeThermostatWizard from './native-thermostat-wizard.vue';
 
 const mocks = vi.hoisted(() => ({ flashError: vi.fn(), candidates: vi.fn(), create: vi.fn() }));
-vi.mock('../../../common', () => ({
+vi.mock('../../../common', async () => ({
+	StateView: (await import('../../../common/components/state-view.vue')).default,
 	useFlashMessage: () => ({ error: mocks.flashError }),
 	useBackend: () => ({}),
 }));

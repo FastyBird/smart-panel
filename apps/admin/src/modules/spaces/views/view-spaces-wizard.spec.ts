@@ -37,9 +37,10 @@ vi.mock('../../../common', async () => {
 	const { defineComponent: defineVueComponent } = await import('vue');
 
 	return {
-		EntityNotFound: defineVueComponent({
-			name: 'EntityNotFound',
-			template: '<div data-test-id="entity-not-found" />',
+		StateView: defineVueComponent({
+			name: 'StateView',
+			props: { kind: { type: String, default: 'empty' }, title: { type: String, default: '' } },
+			template: '<div data-test-id="state-view">{{ kind }}: {{ title }}<slot name="action" /></div>',
 		}),
 	};
 });
@@ -88,5 +89,15 @@ describe('ViewSpacesWizard', () => {
 
 		expect(wrapper.find('[data-test-id="spaces-wizard"]').exists()).toBe(true);
 		expect(wrapper.find('[data-test-id="other-wizard"]').exists()).toBe(false);
+	});
+
+	it('shows a not-found state with a way back when the space type has no wizard', async () => {
+		const wrapper = mount(ViewSpacesWizard, { props: { type: 'unknown-plugin' } });
+
+		expect(wrapper.find('[data-test-id="state-view"]').text()).toContain('not-found: spacesModule.texts.noWizardForSpaceType');
+
+		await wrapper.find('button').trigger('click');
+
+		expect(mocks.routerPush).toHaveBeenCalledWith({ name: 'spaces' });
 	});
 });

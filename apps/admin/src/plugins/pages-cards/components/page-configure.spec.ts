@@ -46,10 +46,6 @@ vi.mock('../../../common', () => ({
 	injectStoresManager: () => ({ getStore: () => tilesStore }),
 }));
 
-vi.mock('../../../common/components/empty-state.vue', () => ({
-	default: { name: 'EmptyState', template: '<div />' },
-}));
-
 vi.mock('../../../modules/dashboard', () => ({
 	DashboardException: class extends Error {},
 	DisplaySurface: { name: 'DisplaySurface', template: '<div><slot /></div>' },

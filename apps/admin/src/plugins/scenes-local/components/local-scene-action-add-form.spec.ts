@@ -22,7 +22,7 @@ const mountForm = (sceneCategory?: SceneCategory) =>
 		props: { id: 'action-1', sceneId: 'scene-1', sceneCategory },
 		global: {
 			provide: { [backendKey as symbol]: mockBackend, [socketsKey as symbol]: mockSockets },
-			stubs: { Icon: true, IconWithChild: true },
+			stubs: { Icon: true },
 		},
 	});
 const mockFetchDevices = vi.fn().mockResolvedValue(undefined);

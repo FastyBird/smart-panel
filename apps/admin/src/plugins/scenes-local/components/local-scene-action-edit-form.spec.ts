@@ -1,11 +1,11 @@
 import { ref } from 'vue';
 
-import { ElAlert, ElForm, ElResult } from 'element-plus';
+import { ElAlert, ElForm } from 'element-plus';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises, mount } from '@vue/test-utils';
 
-import { IconWithChild } from '../../../common';
+import { StateView } from '../../../common';
 
 import LocalSceneActionEditForm from './local-scene-action-edit-form.vue';
 
@@ -68,7 +68,7 @@ describe('local scene action edit form', () => {
 		const wrapper = mount(LocalSceneActionEditForm, { props: { sceneId: 'scene', action } });
 		await flushPromises();
 		expect(mockFetchDevices).toHaveBeenCalledTimes(1);
-		expect(wrapper.findComponent(ElResult).exists()).toBe(false);
+		expect(wrapper.findComponent(StateView).exists()).toBe(false);
 		expect(wrapper.findComponent(ElForm).exists()).toBe(true);
 		wrapper.unmount();
 	});
@@ -95,17 +95,17 @@ describe('local scene action edit form', () => {
 	it('renders only the empty state, with its real icon components resolved, when there are no devices', async () => {
 		mockDevices.value = [];
 		const warn = vi.fn();
-		// Deliberately no Icon / IconWithChild stubs: a stub would resolve the tag even if the component forgot to import it.
+		// Deliberately no Icon / StateView stubs: a stub would resolve the tag even if the component forgot to import it.
 		const wrapper = mount(LocalSceneActionEditForm, {
 			props: { sceneId: 'scene', action },
 			global: { config: { warnHandler: warn } },
 		});
 		await flushPromises();
-		const result = wrapper.findComponent(ElResult);
+		const result = wrapper.findComponent(StateView);
 		expect(result.exists()).toBe(true);
 		expect(result.text()).toContain('scenesLocalPlugin.messages.noDevices');
-		expect(result.findComponent(IconWithChild).exists()).toBe(true);
-		expect(wrapper.find('icon-with-child').exists()).toBe(false);
+		expect(result.props('kind')).toBe('empty');
+		expect(wrapper.find('state-view').exists()).toBe(false);
 		expect(wrapper.find('icon').exists()).toBe(false);
 		expect(wrapper.findComponent(ElForm).exists()).toBe(false);
 		expect(warn.mock.calls.flat().join(' ')).not.toContain('Failed to resolve component');

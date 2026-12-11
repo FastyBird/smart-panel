@@ -43,7 +43,6 @@ vi.mock('../../../common', async () => {
 	return {
 		injectPluginsManager: () => mocks.pluginsManager,
 		AppBreadcrumbs: stub,
-		EntityNotFound: stub,
 		StateView: defineComponent({
 			name: 'StateView',
 			props: { kind: { type: String, default: 'empty' }, title: { type: String, default: '' }, description: { type: String, default: '' } },

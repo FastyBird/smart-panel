@@ -23,13 +23,13 @@
 			class="h-[160px]"
 		/>
 
-		<el-result
+		<state-view
 			v-else-if="content === null"
-			icon="error"
+			kind="error"
 			:title="t('automations.transfer.messages.exportFailed')"
 			data-test-id="yaml-failed"
 		>
-			<template #extra>
+			<template #action>
 				<el-button
 					type="primary"
 					@click="onOpen"
@@ -37,7 +37,7 @@
 					{{ t('automations.buttons.retry.title') }}
 				</el-button>
 			</template>
-		</el-result>
+		</state-view>
 
 		<el-scrollbar
 			v-else
@@ -76,10 +76,11 @@
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElButton, ElDialog, ElResult, ElScrollbar, vLoading } from 'element-plus';
+import { ElAlert, ElButton, ElDialog, ElScrollbar, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
+import StateView from '../../../../common/components/state-view.vue';
 import { useAutomationExport } from '../../composables/useAutomationExport';
 
 import type { IAutomationYamlDialogProps } from './automation-yaml-dialog.types';

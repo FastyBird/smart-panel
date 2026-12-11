@@ -121,27 +121,12 @@
 			</el-card>
 		</el-space>
 
-		<el-result
+		<state-view
 			v-else
-			class="h-full"
-		>
-			<template #icon>
-				<icon-with-child :size="80">
-					<template #primary>
-						<icon icon="mdi:tune-variant" />
-					</template>
-					<template #secondary>
-						<icon icon="mdi:information" />
-					</template>
-				</icon-with-child>
-			</template>
-
-			<template #title>
-				<el-text class="block">
-					{{ t('devicesModule.texts.devices.noControllableProperties') }}
-				</el-text>
-			</template>
-		</el-result>
+			kind="empty"
+			icon="mdi:tune-variant"
+			:title="t('devicesModule.texts.devices.noControllableProperties')"
+		/>
 	</el-scrollbar>
 </template>
 
@@ -156,7 +141,6 @@ import {
 	ElInput,
 	ElInputNumber,
 	ElOption,
-	ElResult,
 	ElScrollbar,
 	ElSelect,
 	ElSlider,
@@ -167,7 +151,7 @@ import {
 
 import { Icon } from '@iconify/vue';
 
-import { IconWithChild } from '../../../../common';
+import { StateView } from '../../../../common';
 import { DevicesModuleChannelPropertyDataType } from '../../../../openapi.constants';
 import { useChannelPropertyLabel } from '../../composables/composables';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';

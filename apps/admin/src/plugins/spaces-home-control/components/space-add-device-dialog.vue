@@ -23,51 +23,19 @@
 			row-key="id"
 		>
 			<template #empty>
-				<div
+				<state-view
 					v-if="availableDevices.length === 0"
-					class="h-full w-full leading-normal"
-				>
-					<el-result class="h-full w-full">
-						<template #icon>
-							<icon-with-child :size="80">
-								<template #primary>
-									<icon icon="mdi:devices" />
-								</template>
-								<template #secondary>
-									<icon icon="mdi:information" />
-								</template>
-							</icon-with-child>
-						</template>
+					kind="empty"
+					icon="mdi:devices"
+					:title="t('spacesModule.detail.devices.noAvailable')"
+				/>
 
-						<template #title>
-							{{ t('spacesModule.detail.devices.noAvailable') }}
-						</template>
-					</el-result>
-				</div>
-
-				<div
+				<state-view
 					v-else-if="searchQuery.trim() && filteredAvailableDevices.length === 0"
-					class="h-full w-full leading-normal"
-				>
-					<el-result class="h-full w-full">
-						<template #icon>
-							<icon-with-child :size="80">
-								<template #primary>
-									<icon icon="mdi:devices" />
-								</template>
-								<template #secondary>
-									<icon icon="mdi:filter-multiple" />
-								</template>
-							</icon-with-child>
-						</template>
-
-						<template #title>
-							<el-text class="block">
-								{{ t('devicesModule.texts.devices.noFilteredDevices') }}
-							</el-text>
-						</template>
-					</el-result>
-				</div>
+					kind="empty"
+					icon="mdi:filter-multiple"
+					:title="t('devicesModule.texts.devices.noFilteredDevices')"
+				/>
 			</template>
 			<el-table-column :label="t('spacesModule.wizard.deviceName')" min-width="200">
 				<template #default="{ row }">
@@ -135,11 +103,11 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAvatar, ElButton, ElDialog, ElInput, ElResult, ElTable, ElTableColumn, ElTag, ElText } from 'element-plus';
+import { ElAvatar, ElButton, ElDialog, ElInput, ElTable, ElTableColumn, ElTag, ElText } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { IconWithChild, useFlashMessage } from '../../../common';
+import { StateView, useFlashMessage } from '../../../common';
 import { useDevices } from '../../../modules/devices/composables/composables';
 import type { IDevice } from '../../../modules/devices/store/devices.store.types';
 import { useSpaceDevices, useSpaces } from '../../../modules/spaces/composables';

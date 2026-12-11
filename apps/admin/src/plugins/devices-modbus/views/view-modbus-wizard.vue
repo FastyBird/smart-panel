@@ -15,17 +15,17 @@
 			v-loading="wizard.loading.value"
 			class="min-h-30"
 		>
-			<el-result
+			<state-view
 				v-if="wizard.loadError.value"
-				icon="error"
+				kind="error"
 				:title="t('devicesModbusPlugin.wizard.edit.loadFailed')"
-				:sub-title="wizard.loadError.value"
+				:description="wizard.loadError.value"
 				data-test-id="wizard-load-error"
 			>
-				<template #extra>
+				<template #action>
 					<el-button @click="onRetryLoad">{{ t('devicesModbusPlugin.wizard.edit.retry') }}</el-button>
 				</template>
-			</el-result>
+			</state-view>
 		</div>
 		<div v-else>
 			<modbus-wizard-endpoint-step
@@ -61,9 +61,9 @@
 import { computed, onBeforeMount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElResult, vLoading } from 'element-plus';
+import { ElButton, vLoading } from 'element-plus';
 
-import { useLogger } from '../../../common';
+import { StateView, useLogger } from '../../../common';
 import { RouteNames as DevicesRouteNames } from '../../../modules/devices';
 import DeviceWizardSteps from '../../../modules/devices/components/wizard/device-wizard-steps.vue';
 import type { IWizardAction } from '../../../modules/devices/components/wizard/device-wizard.types';
