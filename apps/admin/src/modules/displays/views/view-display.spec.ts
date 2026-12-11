@@ -313,6 +313,26 @@ describe('ViewDisplay', () => {
 		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY_EDIT);
 	});
 
+	it.each([true, false])('closes the edit form before the removal is confirmed, so nothing typed meanwhile is lost (changed: %s)', async (changed) => {
+		confirm.mockResolvedValue('confirm');
+
+		// Still waiting for the removal to be confirmed
+		remove.mockImplementation(() => new Promise<boolean>(() => {}));
+
+		const { wrapper, router } = await mountAt(`/display/${ID}/edit`);
+
+		wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', changed);
+		await flushPromises();
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(confirm).toHaveBeenCalledTimes(changed ? 1 : 0);
+		expect(remove).toHaveBeenCalledTimes(1);
+		expect(wrapper.findComponent(RoutedForm).exists()).toBe(false);
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
+	});
+
 	it('does not remove another display when the page moved on while the discard dialog was open', async () => {
 		let acceptDiscard: () => void = () => {};
 

@@ -423,6 +423,33 @@ describe('createListReadBack', () => {
 		expect(readOne).not.toHaveBeenCalled();
 	});
 
+	it('keeps a newer confirmation of a record waiting when an older list read finishes', async () => {
+		vi.useFakeTimers();
+
+		const lists: { resolve: (refused: Set<string>) => void; reject: (reason: Error) => void }[] = [];
+		const readList = vi.fn(() => new Promise<Set<string>>((resolve, reject) => lists.push({ resolve, reject })));
+		const readBack = createListReadBack(readList, createReadBackRetry(() => Promise.resolve(true)), { attempts: 3, delayMs: 100 });
+
+		const older = readBack.confirm(['a']);
+		const newer = readBack.confirm(['a']);
+
+		lists[0]!.resolve(new Set());
+		await older;
+
+		lists[1]!.reject(new Error('503'));
+		await expect(newer).resolves.toBe(false);
+
+		await vi.advanceTimersByTimeAsync(100);
+
+		expect(readList).toHaveBeenCalledTimes(3);
+
+		// The newer confirmation's own read settles it
+		lists[2]!.resolve(new Set());
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		expect(readList).toHaveBeenCalledTimes(3);
+	});
+
 	it('reads every record on its own when the list cannot be read', async () => {
 		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
 		const readBack = createListReadBack(() => Promise.resolve(null), createReadBackRetry(readOne));

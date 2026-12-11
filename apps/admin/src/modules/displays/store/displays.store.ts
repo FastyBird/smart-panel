@@ -90,6 +90,45 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		return kind === null ? null : busyReasons[kind];
 	};
 
+	// The server knows a display by its MAC address and registers it under an ID of its own. Registering one again
+	// revokes the tokens of the display already there, so only one registration of a MAC address runs at a time
+	const registrationLocks = createRecordLocks<string>();
+
+	// Registrations whose outcome is unknown, by MAC address: the displays cached with it before the request, and the
+	// draft being registered. A later registration of that MAC address looks for the display the lost one created
+	// before it sends another request
+	const lostRegistrations = new Map<string, { known: Set<IDisplay['id']>; draft: IDisplay['id'] | null }>();
+
+	const macKey = (macAddress: string): string => {
+		const digits = macAddress.toLowerCase().replace(/[^0-9a-f]/g, '');
+
+		return digits.length === 12 ? digits : macAddress.trim().toLowerCase();
+	};
+
+	const idsWithMac = (mac: string): Set<IDisplay['id']> =>
+		new Set(
+			findAll()
+				.filter((display) => !display.draft && macKey(display.macAddress) === mac)
+				.map((display) => display.id)
+		);
+
+	// The display a lost registration of the MAC address created, once one that was not cached before it shows up
+	const findRegistered = (mac: string, requestedId: IDisplay['id']): IDisplay | null => {
+		const lost = lostRegistrations.get(mac);
+
+		if (lost === undefined) {
+			return null;
+		}
+
+		for (const id of idsWithMac(mac)) {
+			if (id !== requestedId && !lost.known.has(id)) {
+				return findById(id);
+			}
+		}
+
+		return null;
+	};
+
 	const firstLoadFinished = (): boolean => firstLoad.value;
 
 	const getting = (id: IDisplay['id']): boolean => semaphore.value.fetching.item.includes(id);
@@ -211,7 +250,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		needed: worthReading,
 	});
 
-	// A bulk removal or a create whose outcome is unknown: one list read finds what the server holds. A create cannot be
+	// A bulk removal or a registration whose outcome is unknown: one list read finds what the server holds. A create cannot be
 	// read back by its ID, because the server registers the display under an ID of its own
 	const listReadBacks = createListReadBack<IDisplay['id']>(
 		async () => {
@@ -316,6 +355,16 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		// A single read sent before this list cannot bring back a display the list did not have
 		order.collection(mark, returned);
 
+		// The display a lost registration created takes the place of its draft, unless the draft is being written now
+		for (const [mac, { draft }] of lostRegistrations) {
+			const known = draft === null ? null : findById(draft);
+
+			if (known?.draft && !locks.held(known.id) && macKey(known.macAddress) === mac && findRegistered(mac, known.id) !== null) {
+				unset({ id: known.id });
+				lostRegistrations.delete(mac);
+			}
+		}
+
 		firstLoad.value = true;
 
 		return refused;
@@ -351,6 +400,31 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		}
 	};
 
+	// A registration whose outcome is unknown: reads the list for the display it may have created. One that was cached
+	// before the request is not taken for it. Resolves with the display found, or null when there is none or the list
+	// did not load; the registration is remembered then, so the next one looks again first
+	const recoverRegistration = async (
+		mac: string,
+		requestedId: IDisplay['id'],
+		known: Set<IDisplay['id']>,
+		draft: IDisplay['id'] | null,
+		settle: () => void
+	): Promise<IDisplay | null> => {
+		lostRegistrations.set(mac, { known: lostRegistrations.get(mac)?.known ?? known, draft });
+
+		settle();
+
+		await listReadBacks.confirm([requestedId]);
+
+		const registered = findRegistered(mac, requestedId);
+
+		if (registered !== null) {
+			lostRegistrations.delete(mac);
+		}
+
+		return registered;
+	};
+
 	const add = async (payload: IDisplaysAddActionPayload): Promise<IDisplay> => {
 		const parsedPayload = DisplaysAddActionPayloadSchema.safeParse(payload);
 
@@ -381,13 +455,25 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			throw new DisplaysException(busyReason);
 		}
 
-		data.value[id] = parsedNewDisplay.data;
-
 		if (parsedNewDisplay.data.draft) {
+			data.value[id] = parsedNewDisplay.data;
+
 			order.write(id);
 
 			return parsedNewDisplay.data;
 		}
+
+		const mac = macKey(parsedNewDisplay.data.macAddress);
+
+		const registrationToken = registrationLocks.acquire(mac);
+
+		if (registrationToken === null) {
+			throw new DisplaysException(busyReasons.create);
+		}
+
+		const known = idsWithMac(mac);
+
+		data.value[id] = parsedNewDisplay.data;
 
 		// Held until the request settles, so the display cannot be edited or removed before it exists on the server
 		const token = locks.acquire(id, 'create') as symbol;
@@ -400,6 +486,23 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		const request = createWriteRequest();
 
 		try {
+			// An earlier registration of this MAC address may have gone through: its display is the one to add
+			if (lostRegistrations.has(mac)) {
+				await readList();
+
+				const registered = findRegistered(mac, id);
+
+				if (registered !== null) {
+					if (order.result(id, mark, true)) {
+						delete data.value[id];
+					}
+
+					lostRegistrations.delete(mac);
+
+					return registered;
+				}
+			}
+
 			const {
 				data: responseData,
 				error,
@@ -416,6 +519,8 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			}));
 
 			if (typeof responseData !== 'undefined' && responseData.data.display.id === payload.id) {
+				lostRegistrations.delete(mac);
+
 				const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
 
 				return await applyConfirmed(display, mark, settle);
@@ -430,11 +535,13 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				delete data.value[id];
 			}
 
-			// The server may have created it all the same
+			// The server may have created it all the same: the list shows it under the ID the server gave it
 			if (request.unresolved()) {
-				settle();
+				const registered = await recoverRegistration(mac, id, known, null, settle);
 
-				await listReadBacks.confirm([id]);
+				if (registered !== null) {
+					return registered;
+				}
 			}
 
 			throw e;
@@ -442,6 +549,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== id);
 			settle();
 			locks.release(id, token);
+			registrationLocks.release(mac, registrationToken);
 		}
 	};
 
@@ -560,6 +668,18 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			throw new DisplaysValidationException('Failed to save display.');
 		}
 
+		const isDraft = parsedSaveDisplay.data.draft;
+
+		const mac = macKey(parsedSaveDisplay.data.macAddress);
+
+		const registrationToken = registrationLocks.acquire(mac);
+
+		if (registrationToken === null) {
+			throw new DisplaysException(busyReasons.create);
+		}
+
+		const known = idsWithMac(mac);
+
 		const token = locks.acquire(payload.id, 'save') as symbol;
 
 		semaphore.value.updating.push(payload.id);
@@ -570,6 +690,20 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		const request = createWriteRequest();
 
 		try {
+			// An earlier registration of this draft may have gone through: its display takes the draft's place
+			if (isDraft && lostRegistrations.has(mac)) {
+				await readList();
+
+				const registered = findRegistered(mac, payload.id);
+
+				if (registered !== null) {
+					unset({ id: payload.id });
+					lostRegistrations.delete(mac);
+
+					return registered;
+				}
+			}
+
 			const {
 				data: responseData,
 				error,
@@ -586,6 +720,8 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			}));
 
 			if (typeof responseData !== 'undefined' && responseData.data.display.id === payload.id) {
+				lostRegistrations.delete(mac);
+
 				const display = transformDisplayResponse(responseData.data.display as IDisplayRes);
 
 				return await applyConfirmed(display, mark, settle);
@@ -595,11 +731,23 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 			throw new DisplaysApiException(errorReason, response.status);
 		} catch (e) {
-			// A draft keeps its data for another try; a display that was cached as saved may have been written
-			if (!parsedSaveDisplay.data.draft && request.unresolved()) {
-				settle();
+			if (request.unresolved()) {
+				if (isDraft) {
+					// The server may have created it under an ID of its own, which then takes the draft's place. Otherwise
+					// the draft keeps its data for another try
+					const registered = await recoverRegistration(mac, payload.id, known, payload.id, settle);
 
-				await readBacks.confirm([payload.id]);
+					if (registered !== null) {
+						unset({ id: payload.id });
+
+						return registered;
+					}
+				} else {
+					// A display that was cached as saved may have been written
+					settle();
+
+					await readBacks.confirm([payload.id]);
+				}
 			}
 
 			throw e;
@@ -607,6 +755,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			settle();
 			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== payload.id);
 			locks.release(payload.id, token);
+			registrationLocks.release(mac, registrationToken);
 		}
 	};
 

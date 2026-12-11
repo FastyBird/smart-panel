@@ -863,13 +863,13 @@ describe('Displays store writes with an unknown outcome', () => {
 		vi.resetAllMocks();
 	});
 
-	it.each(failures)('removes the optimistic display of a create that %s and reads the list for the one the server has', async (_, fail) => {
+	it.each(failures)('removes the optimistic display of a create that %s and resolves with the one the list has', async (_, fail) => {
 		const store = useDisplays();
 
 		fail(mockBackendClient.POST);
 		mockBackendClient.GET.mockResolvedValueOnce(list({ ...displayData('Mine'), id: OTHER }));
 
-		await expect(store.add(addPayload)).rejects.toThrow();
+		await expect(store.add(addPayload)).resolves.toMatchObject({ id: OTHER });
 
 		expect(store.findById(ID)).toBeNull();
 		expect(store.findById(OTHER)?.name).toBe('Mine');
@@ -902,17 +902,127 @@ describe('Displays store writes with an unknown outcome', () => {
 		expect(mockBackendClient.GET).not.toHaveBeenCalled();
 	});
 
-	it.each(failures)('keeps a draft whose save %s and never reads it back', async (_, fail) => {
+	const draftPayload = { id: ID, draft: true, data: { macAddress: 'AA-BB-CC-DD-EE-FF', name: 'Draft', version: '1.0.0' } } as never;
+
+	const onServer = (): Record<string, unknown> => ({ ...displayData('Mine'), id: OTHER });
+
+	it.each(failures)('replaces a draft whose save %s by the display the server registered under its own ID', async (_, fail) => {
+		const store = useDisplays();
+
+		await store.add(draftPayload);
+
+		fail(mockBackendClient.POST);
+		mockBackendClient.GET.mockResolvedValueOnce(list(onServer()));
+
+		await expect(store.save({ id: ID })).resolves.toMatchObject({ id: OTHER, draft: false });
+
+		expect(store.findAll().map((display) => display.id)).toEqual([OTHER]);
+		expect(store.semaphore.updating).toEqual([]);
+	});
+
+	it('keeps a draft whose lost save finds only a display that was known before it', async () => {
+		const store = useDisplays();
+
+		store.onEvent({ id: OTHER, data: onServer() });
+		await store.add(draftPayload);
+
+		mockBackendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockResolvedValueOnce(list(onServer()));
+
+		await expect(store.save({ id: ID })).rejects.toThrow('Failed to fetch');
+
+		expect(store.findById(ID)?.draft).toBe(true);
+	});
+
+	it.each(['save', 'add'] as const)('looks for the display a lost %s created before it registers again', async (kind) => {
+		const store = useDisplays();
+
+		const payload = kind === 'save' ? draftPayload : addPayload;
+		const run = (): Promise<unknown> => (kind === 'save' ? store.save({ id: ID }) : store.add(payload));
+
+		if (kind === 'save') {
+			await store.add(draftPayload);
+		}
+
+		mockBackendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+		await expect(run()).rejects.toThrow('Failed to fetch');
+
+		// The list still does not load: registering again could revoke the tokens of the display already there
+		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Still offline'));
+
+		await expect(run()).rejects.toThrow('Still offline');
+		expect(mockBackendClient.POST).toHaveBeenCalledTimes(1);
+
+		mockBackendClient.GET.mockResolvedValueOnce(list(onServer()));
+
+		await expect(run()).resolves.toMatchObject({ id: OTHER });
+
+		expect(mockBackendClient.POST).toHaveBeenCalledTimes(1);
+		expect(store.findAll().map((display) => display.id)).toEqual([OTHER]);
+	});
+
+	it('registers a draft again once the list shows its lost save did not go through', async () => {
+		const store = useDisplays();
+
+		await store.add(draftPayload);
+
+		mockBackendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockResolvedValue(list());
+
+		await expect(store.save({ id: ID })).rejects.toThrow('Failed to fetch');
+
+		mockBackendClient.POST.mockResolvedValueOnce({ data: { data: { display: displayData('Mine') } }, response: { status: 201 } });
+
+		await expect(store.save({ id: ID })).resolves.toMatchObject({ id: ID, draft: false });
+		expect(mockBackendClient.POST).toHaveBeenCalledTimes(2);
+	});
+
+	it('replaces the draft of a lost save once a later list shows its display', async () => {
+		const store = useDisplays();
+
+		await store.add(draftPayload);
+
+		mockBackendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(list(onServer()));
+
+		await expect(store.save({ id: ID })).rejects.toThrow('Failed to fetch');
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findAll().map((display) => display.id)).toEqual([OTHER]);
+	});
+
+	it('refuses a second registration of a MAC address while one is on its way', async () => {
+		const store = useDisplays();
+
+		await store.add(draftPayload);
+
+		const post = deferred();
+
+		mockBackendClient.POST.mockReturnValueOnce(post.promise);
+		const saving = store.save({ id: ID });
+
+		await expect(store.add({ ...(addPayload as object), id: OTHER } as never)).rejects.toThrow('Display is already being created.');
+		expect(store.findById(OTHER)).toBeNull();
+
+		post.resolve({ data: { data: { display: displayData('Mine') } }, response: { status: 201 } });
+		await saving;
+
+		expect(mockBackendClient.POST).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(failures)('keeps a draft whose save %s when the server does not have it', async (_, fail) => {
 		const store = useDisplays();
 
 		await store.add({ id: ID, draft: true, data: { macAddress: 'aa:bb:cc:dd:ee:ff', name: 'Draft', version: '1.0.0' } } as never);
 
 		fail(mockBackendClient.POST);
+		mockBackendClient.GET.mockResolvedValueOnce(list());
 
 		await expect(store.save({ id: ID })).rejects.toThrow();
 
 		expect(store.findById(ID)).toMatchObject({ draft: true, macAddress: 'aa:bb:cc:dd:ee:ff' });
-		expect(mockBackendClient.GET).not.toHaveBeenCalled();
 	});
 
 	it.each(failures)('shows what the server saved when an update %s', async (_, fail) => {

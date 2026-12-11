@@ -1721,6 +1721,29 @@ describe('Scenes store', () => {
 			expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(true);
 		});
 
+		it('rolls a failed edit back when a snapshot holds its action as unreadable while the edit is on its way', async () => {
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]);
+
+			const patch = deferred();
+
+			mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+
+			const editing = actionsStore.edit({ id: KEPT_ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', enabled: false } });
+
+			// The snapshot has no value the store can read, so it says nothing about the edit
+			actionsStore.reconcileScene(SCENE_ID, [], actionsStore.changeMark(), [KEPT_ACTION_ID]);
+
+			mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+			patch.resolve({ data: undefined, error: { message: 'Failed' }, response: { status: 500 } });
+
+			await expect(editing).rejects.toThrow();
+
+			// Not the unsaved value the server refused
+			expect(actionsStore.findById(KEPT_ACTION_ID)?.enabled).toBe(true);
+		});
+
 		it('orders an action a snapshot holds as unreadable like the others it returned', async () => {
 			const actionsStore = useScenesActionsStore();
 
@@ -2411,15 +2434,55 @@ describe('Scenes store writes with an unknown outcome', () => {
 		expect(store.findById(ID)?.order).toBe(4);
 	});
 
-	it.each(failures)('keeps a draft action whose save %s and never reads it back', async (_, fail) => {
+	it.each(failures)('replaces a draft action whose save %s by the one the server saved', async (_, fail) => {
 		const store = useScenesActionsStore();
 
 		await store.add({ id: ID, sceneId: SCENE_ID, draft: true, data: actionData } as never);
 		fail(mockBackendClient.POST);
+		mockBackendClient.GET.mockResolvedValueOnce(ok(actionRes(ID, SCENE_ID, 4)));
+
+		await expect(store.save({ id: ID, sceneId: SCENE_ID })).resolves.toMatchObject({ id: ID, order: 4, draft: false });
+
+		expect(store.findById(ID)).toMatchObject({ draft: false, order: 4 });
+	});
+
+	it('reads a draft action whose lost save could not be read back again later, but not once the draft changed', async () => {
+		const store = useScenesActionsStore();
+
+		await store.add({ id: ID, sceneId: SCENE_ID, draft: true, data: actionData } as never);
+
+		const lose = async (): Promise<void> => {
+			mockBackendClient.POST.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+			mockBackendClient.GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+			await expect(store.save({ id: ID, sceneId: SCENE_ID })).rejects.toThrow('Failed to fetch');
+		};
+
+		await lose();
+		await store.edit({ id: ID, sceneId: SCENE_ID, data: { type: 'local', order: 2 } });
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(1);
+		expect(store.findById(ID)).toMatchObject({ draft: true, order: 2 });
+
+		await lose();
+		mockBackendClient.GET.mockResolvedValueOnce(ok(actionRes(ID, SCENE_ID, 4)));
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findById(ID)).toMatchObject({ draft: false, order: 4 });
+	});
+
+	it.each(failures)('keeps a draft action whose save %s when the server does not have it', async (_, fail) => {
+		const store = useScenesActionsStore();
+
+		await store.add({ id: ID, sceneId: SCENE_ID, draft: true, data: actionData } as never);
+		fail(mockBackendClient.POST);
+		mockBackendClient.GET.mockResolvedValueOnce(missing);
 
 		await expect(store.save({ id: ID, sceneId: SCENE_ID })).rejects.toThrow();
+		await vi.advanceTimersByTimeAsync(10_000);
 
 		expect(store.findById(ID)).toMatchObject({ draft: true, order: 1 });
-		expect(mockBackendClient.GET).not.toHaveBeenCalled();
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(1);
 	});
 });

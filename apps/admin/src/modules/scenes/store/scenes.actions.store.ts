@@ -360,13 +360,14 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 		};
 
 		// The request each action's read-back follows: where to read the action, and the mark of the write it recovers from
-		const readBackOrigins = new Map<ISceneAction['id'], { sceneId: IScene['id']; since: number }>();
+		const readBackOrigins = new Map<ISceneAction['id'], { sceneId: IScene['id']; since: number; draft?: boolean }>();
 
 		// A write the server confirmed whose result a write made during the request blocked (an event renaming the
 		// action before the server deleted or edited it), or a failed write whose outcome is unknown: read each one back,
 		// settled first so the read is newer than the write. A 404 drops it, an action that is there is stored as the
 		// server holds it. A read that failed, or was refused because an event arrived meanwhile, is sent again later, so
-		// a stale or deleted action does not stay cached. A draft lives only here and is never read back
+		// a stale or deleted action does not stay cached. A draft is read back only after its save may have gone through
+		// (see confirmDraft), and a 404 leaves it as it is
 		const readBacks = createReadBackRetry<ISceneAction['id']>(
 			async (id) => {
 				const origin = readBackOrigins.get(id);
@@ -376,10 +377,10 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 				}
 
 				try {
-					return (await read({ id, sceneId: origin.sceneId }, { dropMissing: true, since: origin.since })).applied;
+					return (await read({ id, sceneId: origin.sceneId }, { dropMissing: !origin.draft, since: origin.since })).applied;
 				} catch (e) {
-					// Gone from the server, and nothing is cached here
-					if (e instanceof ScenesApiException && e.code === 404 && findById(id) === null) {
+					// Not on the server, and nothing but a draft is cached here
+					if (e instanceof ScenesApiException && e.code === 404 && (origin.draft || findById(id) === null)) {
 						return true;
 					}
 
@@ -401,6 +402,16 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 			readBackOrigins.set(id, { sceneId, since });
 
 			return readBacks.confirm([id], (known) => findById(known)?.draft !== true && !sceneDroppedSince(sceneId, since));
+		};
+
+		// A draft whose save failed, yet may have gone through under the draft's ID: read back until it is found saved or
+		// missing, the draft is changed or dropped, or its scene is gone. Found, it takes the draft's place
+		const confirmDraft = (id: ISceneAction['id'], sceneId: IScene['id'], since: number): Promise<boolean> => {
+			const draft = findById(id);
+
+			readBackOrigins.set(id, { sceneId, since, draft: true });
+
+			return readBacks.confirm([id], (known) => draft !== null && findById(known) === draft && !sceneDroppedSince(sceneId, since));
 		};
 
 		// Applies the response of a create, edit or save the server confirmed, started at `mark`. An event written after the
@@ -799,11 +810,22 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 				throw new ScenesApiException(errorReason, response.status);
 			} catch (e) {
-				// A draft keeps its data for another try; an action that was cached as saved may have been written
-				if (!parsedSaveItem.data.draft && request.unresolved()) {
+				if (request.unresolved()) {
 					settle();
 
-					await confirmAction(payload.id, parsedSaveItem.data.scene, mark);
+					if (parsedSaveItem.data.draft) {
+						// The server may have saved it all the same. Otherwise the draft keeps its data for another try
+						await confirmDraft(payload.id, parsedSaveItem.data.scene, mark);
+
+						const saved = findById(payload.id);
+
+						if (saved !== null && !saved.draft) {
+							return saved;
+						}
+					} else {
+						// An action that was cached as saved may have been written
+						await confirmAction(payload.id, parsedSaveItem.data.scene, mark);
+					}
 				}
 
 				throw e;

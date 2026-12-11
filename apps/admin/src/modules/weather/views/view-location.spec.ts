@@ -404,6 +404,28 @@ describe('ViewLocation', () => {
 		expect(remove).toHaveBeenCalledWith('location-1', expect.objectContaining({ onConfirmed: expect.any(Function) }));
 	});
 
+	it.each([true, false])('closes the edit form before the removal is confirmed, so nothing typed meanwhile is lost (changed: %s)', async (changed) => {
+		primaryLocationId.value = 'location-2';
+
+		confirm.mockResolvedValue('confirm');
+
+		// Still waiting for the removal to be confirmed
+		remove.mockImplementation(() => new Promise<boolean>(() => {}));
+
+		const { wrapper, router } = await mountAt('/weather/location/location-1/edit');
+
+		wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', changed);
+		await flushPromises();
+
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(confirm).toHaveBeenCalledTimes(changed ? 1 : 0);
+		expect(remove).toHaveBeenCalledTimes(1);
+		expect(wrapper.findComponent(RoutedForm).exists()).toBe(false);
+		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION);
+	});
+
 	it('does not remove another location when the page moved on while the discard dialog was open', async () => {
 		primaryLocationId.value = 'location-3';
 

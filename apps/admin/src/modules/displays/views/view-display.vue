@@ -407,6 +407,15 @@ const removeFlow = async (removedId: IDisplay['id']): Promise<void> => {
 		return;
 	}
 
+	// The form closes before the removal is confirmed, so nothing can be typed into it that would then be lost
+	if (showDrawer.value) {
+		await router.replace(tabRoute(activeTab.value));
+
+		if (props.id !== removedId || showDrawer.value) {
+			return;
+		}
+	}
+
 	// Confirms first; a cancel or a failure leaves the display in the store. The flag is set only once the user
 	// confirms, so a deletion from elsewhere while the dialog is open still warns. The store drops the display before
 	// the request ends and puts it back when the request fails, so the page leaves only once the request succeeded.

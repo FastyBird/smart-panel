@@ -389,19 +389,25 @@ export const createListReadBack = <Id extends string = string>(
 ): Pick<IReadBackRetry<Id>, 'confirm'> => {
 	const needed = options.needed ?? ((): boolean => true);
 
-	const awaiting = new Set<Id>();
+	// The records waiting for a list read, each with its newest confirmation: an older read that finishes after a newer
+	// confirmation asked for the same record leaves it waiting, so the newer one still reads the list until it loads
+	const awaiting = new Map<Id, number>();
+
+	let confirmations = 0;
 
 	const list = createReadBackRetry<'list'>(
 		async () => {
-			const ids = [...awaiting];
+			const asked = [...awaiting];
 
 			const refused = await readList();
 
-			for (const id of ids) {
+			const settled = asked.filter(([id, confirmation]) => awaiting.get(id) === confirmation).map(([id]) => id);
+
+			for (const id of settled) {
 				awaiting.delete(id);
 			}
 
-			await records.confirm(ids.filter((id) => (refused === null || refused.has(id)) && needed(id)));
+			await records.confirm(settled.filter((id) => (refused === null || refused.has(id)) && needed(id)));
 
 			return true;
 		},
@@ -410,8 +416,10 @@ export const createListReadBack = <Id extends string = string>(
 
 	return {
 		confirm: (ids: Iterable<Id>): Promise<boolean> => {
+			confirmations++;
+
 			for (const id of ids) {
-				awaiting.add(id);
+				awaiting.set(id, confirmations);
 			}
 
 			return list.confirm(['list']);

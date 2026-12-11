@@ -384,6 +384,15 @@ const removeFlow = async (removedId: string): Promise<void> => {
 		return;
 	}
 
+	// The form closes before the removal is confirmed, so nothing can be typed into it that would then be lost
+	if (showDrawer.value) {
+		await router.replace({ name: RouteNames.WEATHER_LOCATION, params: { id: removedId } });
+
+		if (props.id !== removedId || showDrawer.value) {
+			return;
+		}
+	}
+
 	// Confirms first; a cancel or a failure leaves the location in the store and the page where it is. Once confirmed
 	// the edit form closes (it holds nothing unsaved by now) and Edit stays off until the request settles
 	const removed = await locationsActions.remove(removedId, {
