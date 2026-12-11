@@ -144,6 +144,7 @@ void main() {
     onShowPlaying: () => calls.add('playing'),
     onTransport: calls.add,
     onSeek: calls.add,
+    onSeekBy: (seconds) => calls.add('seek by $seconds'),
     onVolume: calls.add,
     onMute: () => calls.add('mute'),
     onDetails: () => calls.add('details'),
@@ -373,7 +374,9 @@ void main() {
       node.owner!
         ..performAction(node.id, SemanticsAction.increase)
         ..performAction(node.id, SemanticsAction.decrease);
-      expect(calls, [70.0, 50.0]);
+      // The page adds the steps up: the second may come before the first
+      // shows.
+      expect(calls, ['seek by 10.0', 'seek by -10.0']);
 
       await mount(
         tester,

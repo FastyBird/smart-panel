@@ -78,6 +78,7 @@ Widget _nowPlaying(BuildContext context) {
       ),
       onTransport: (_) {},
       onSeek: (_) {},
+      onSeekBy: (_) {},
       onVolume: (_) {},
       onMute: _none,
       onDetails: _none,

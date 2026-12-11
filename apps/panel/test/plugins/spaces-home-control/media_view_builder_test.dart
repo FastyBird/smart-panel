@@ -316,32 +316,73 @@ void main() {
     });
 
     test('an activity the gateway refused did not start', () {
-      MediaViewData failed({MediaStepStatus? step, bool hasResult = false}) =>
-          _build(
-            MediaActiveStateModel(
-              spaceId: 'room',
-              activityKey: MediaActivityKey.watch,
-              state: MediaActivationState.failed,
-              lastResult: hasResult
-                  ? const MediaActivityLastResultModel(stepsTotal: 1)
-                  : null,
-              planSteps: [
-                if (step != null)
-                  MediaActivationPlanStepModel(
-                    index: 0,
-                    label: 'Power on TV',
-                    status: step,
-                  ),
-              ],
-            ),
-          );
+      MediaViewData failed({MediaStepStatus? step, int? stepsTotal}) => _build(
+        MediaActiveStateModel(
+          spaceId: 'room',
+          activityKey: MediaActivityKey.watch,
+          state: MediaActivationState.failed,
+          lastResult: stepsTotal == null
+              ? null
+              : MediaActivityLastResultModel(
+                  stepsTotal: stepsTotal,
+                  failures: [_failure(null)],
+                ),
+          planSteps: [
+            if (step != null)
+              MediaActivationPlanStepModel(
+                index: 0,
+                label: 'Power on TV',
+                status: step,
+              ),
+          ],
+        ),
+      );
 
       expect(failed().started, isFalse);
       expect(failed(step: MediaStepStatus.skipped).started, isFalse);
       expect(failed(step: MediaStepStatus.failed).started, isTrue);
-      expect(failed(hasResult: true).started, isTrue);
+      expect(failed(stepsTotal: 1).started, isTrue);
       expect(mediaStateLine(_en, failed()), 'Watch did not start');
+      // The gateway failed on a plan without a single step.
+      expect(failed(stepsTotal: 0).started, isFalse);
+      expect(mediaStateLine(_en, failed(stepsTotal: 0)), 'Watch did not start');
     });
+
+    test(
+      'after a failure of the gateway only the steps reported are known',
+      () {
+        final state = MediaActiveStateModel(
+          spaceId: 'room',
+          activityKey: MediaActivityKey.watch,
+          state: MediaActivationState.failed,
+          lastResult: MediaActivityLastResultModel(
+            stepsTotal: 3,
+            failures: [_failure(null)],
+          ),
+          planSteps: const [
+            MediaActivationPlanStepModel(
+              index: 0,
+              label: 'Power on TV',
+              status: MediaStepStatus.succeeded,
+            ),
+            MediaActivationPlanStepModel(
+              index: 1,
+              label: 'Power on Soundbar',
+              status: MediaStepStatus.executing,
+            ),
+            MediaActivationPlanStepModel(index: 2, label: 'Set volume to 25%'),
+          ],
+        );
+
+        expect(
+          mediaOutcomeRows(
+            _labels(),
+            state,
+          ).map((row) => (row.label, row.status)),
+          [('Turn on TV', 'Done'), ('The gateway could not finish', null)],
+        );
+      },
+    );
 
     test('a request without an answer is not confirmed', () {
       MediaViewData unconfirmed(

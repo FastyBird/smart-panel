@@ -515,6 +515,10 @@ class MediaActiveStateModel {
 	/// have happened all the same.
 	final bool isUnconfirmed;
 
+	/// The steps are the preview's: the gateway builds its plan again when it
+	/// runs it, and may run another one.
+	final bool isPreviewPlan;
+
 	const MediaActiveStateModel({
 		this.id,
 		required this.spaceId,
@@ -526,6 +530,7 @@ class MediaActiveStateModel {
 		this.warnings = const [],
 		this.planSteps = const [],
 		this.isUnconfirmed = false,
+		this.isPreviewPlan = false,
 	});
 
 	bool get isActive => state == MediaActivationState.active;
@@ -615,23 +620,33 @@ class MediaActiveStateModel {
 	/// its plan steps (only the activating event sends them), and an activation
 	/// that ended settles each of them from its result.
 	MediaActiveStateModel continuing(MediaActiveStateModel? previous) {
+		final isPrevious = planSteps.isEmpty &&
+				previous != null &&
+				activityKey != null &&
+				previous.activityKey == activityKey;
 		final steps = planSteps.isNotEmpty
 				? planSteps
-				: previous != null && activityKey != null && previous.activityKey == activityKey
+				: isPrevious
 						? previous.planSteps
 						: const <MediaActivationPlanStepModel>[];
+		final isPreview = isPrevious ? previous.isPreviewPlan : isPreviewPlan;
 
 		if (steps.isEmpty) return this;
-		if (isActivating || isUnconfirmed) return copyWithSteps(steps);
+		if (isActivating || isUnconfirmed) return copyWithSteps(steps, isPreviewPlan: isPreview);
 		if (!isActive && !isFailed) return this;
-		// The gateway ran another plan than the one these steps are of.
-		if (lastResult != null && lastResult!.stepsTotal != steps.length) return this;
+		// The result counts the steps of the plan the gateway ran. Only that
+		// plan's own steps say which step an index is: not a preview, nor a
+		// plan of another length.
+		if (lastResult != null && (isPreview || lastResult!.stepsTotal != steps.length)) return this;
 
 		// A failure without a device is the gateway's own, not a step's.
 		final failures = [
 			for (final failure in lastResult?.failures ?? const <MediaStepFailureModel>[])
 				if (failure.targetDeviceId != null) failure,
 		];
+		// A failure of the gateway's own says nothing of how a step the panel
+		// heard nothing of ended.
+		final isGatewayFailure = failures.length != (lastResult?.failures.length ?? 0);
 		final failed = {for (final failure in failures) failure.stepIndex};
 		// A critical failure ends the activation: the steps after it never ran.
 		int? endedAt;
@@ -642,6 +657,7 @@ class MediaActiveStateModel {
 		MediaStepStatus settle(MediaActivationPlanStepModel step) {
 			if (failed.contains(step.index)) return MediaStepStatus.failed;
 			if (endedAt != null && step.index > endedAt) return MediaStepStatus.skipped;
+			if (isFailed && endedAt == null && isGatewayFailure) return step.status;
 			// Without a result (the request itself failed) only what was reported
 			// while it ran is known.
 			if (isFailed && endedAt == null) {
@@ -660,8 +676,9 @@ class MediaActiveStateModel {
 		]);
 	}
 
-	/// Create a copy with other plan steps.
-	MediaActiveStateModel copyWithSteps(List<MediaActivationPlanStepModel> steps) {
+	/// Create a copy with other plan steps; [isPreviewPlan] when they are the
+	/// preview's.
+	MediaActiveStateModel copyWithSteps(List<MediaActivationPlanStepModel> steps, {bool? isPreviewPlan}) {
 		return MediaActiveStateModel(
 			id: id,
 			spaceId: spaceId,
@@ -673,6 +690,7 @@ class MediaActiveStateModel {
 			warnings: warnings,
 			planSteps: steps,
 			isUnconfirmed: isUnconfirmed,
+			isPreviewPlan: isPreviewPlan ?? this.isPreviewPlan,
 		);
 	}
 }

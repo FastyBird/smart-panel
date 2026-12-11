@@ -19,6 +19,10 @@ class MediaActivityRepository extends ChangeNotifier {
 	/// Cached active state by space ID
 	final Map<String, MediaActiveStateModel> _activeStates = {};
 
+	/// The spaces whose active state has been fetched. An event or a request
+	/// of the panel's own can fill [_activeStates] without it.
+	final Set<String> _fetchedStates = {};
+
 	/// The latest start or turn-off request by space: an answer to an older
 	/// one is out of date.
 	final Map<String, int> _requests = {};
@@ -37,7 +41,7 @@ class MediaActivityRepository extends ChangeNotifier {
 	bool isLoaded(String spaceId) =>
 			_endpoints.containsKey(spaceId) &&
 			_bindings.containsKey(spaceId) &&
-			_activeStates.containsKey(spaceId);
+			_fetchedStates.contains(spaceId);
 
 	// ============================================
 	// ENDPOINTS
@@ -138,12 +142,14 @@ class MediaActivityRepository extends ChangeNotifier {
 				if (data != null && data is Map<String, dynamic>) {
 					final state = MediaActiveStateModel.fromJson(data, spaceId: spaceId);
 					_activeStates[spaceId] = state;
+					_fetchedStates.add(spaceId);
 					notifyListeners();
 					return state;
 				} else {
 					// No active activity
 					final state = MediaActiveStateModel.empty(spaceId);
 					_activeStates[spaceId] = state;
+					_fetchedStates.add(spaceId);
 					notifyListeners();
 					return state;
 				}
@@ -188,6 +194,11 @@ class MediaActivityRepository extends ChangeNotifier {
 
 			// Only while it runs: a request that got no answer may run on.
 			if (current == null || !(current.isActivating || current.isUnconfirmed)) return;
+			// A step of another activity, which may run alongside.
+			if (json['activity_key'] != null &&
+					mediaActivityKeyFromString(json['activity_key'] as String?) != current.activityKey) {
+				return;
+			}
 
 			final stepIndex = json['step_index'] as int?;
 			final statusStr = json['status'] as String?;
@@ -250,9 +261,12 @@ class MediaActivityRepository extends ChangeNotifier {
 				starting.isActivating &&
 				starting.activityKey == activityKey &&
 				starting.planSteps.isEmpty) {
-			_activeStates[spaceId] = starting.copyWithSteps(previewSteps);
+			_activeStates[spaceId] = starting.copyWithSteps(previewSteps, isPreviewPlan: true);
 			notifyListeners();
 		}
+
+		// A newer request of the panel's took over while the preview loaded.
+		if (!_isLatest(spaceId, request)) return null;
 
 		try {
 			final keyStr = mediaActivityKeyToString(activityKey);
@@ -262,7 +276,12 @@ class MediaActivityRepository extends ChangeNotifier {
 			if (statusCode >= 200 && statusCode < 300) {
 				final data = response.data['data'] as Map<String, dynamic>;
 				final result = MediaActivationResultModel.fromJson(data);
-				if (!_isLatest(spaceId, request)) return result;
+				final current = _activeStates[spaceId];
+				// A later request, or an event of another activity, has said what is
+				// going on.
+				if (!_isLatest(spaceId, request) || (current != null && current.activityKey != activityKey)) {
+					return result;
+				}
 
 				// Update state from result
 				_activeStates[spaceId] = MediaActiveStateModel(
@@ -344,7 +363,13 @@ class MediaActivityRepository extends ChangeNotifier {
 			if (statusCode >= 200 && statusCode < 300) {
 				final data = response.data['data'] as Map<String, dynamic>;
 				final result = MediaActivationResultModel.fromJson(data);
-				if (!_isLatest(spaceId, request)) return result;
+				final current = _activeStates[spaceId];
+				// A later request, or an event of an activity started since, has said
+				// what is going on.
+				if (!_isLatest(spaceId, request) ||
+						(current != null && !current.isDeactivating && !current.isDeactivated)) {
+					return result;
+				}
 
 				_activeStates[spaceId] = MediaActiveStateModel(
 					spaceId: spaceId,
@@ -431,6 +456,7 @@ class MediaActivityRepository extends ChangeNotifier {
 		_endpoints.clear();
 		_bindings.clear();
 		_activeStates.clear();
+		_fetchedStates.clear();
 		_isLoading = false;
 		notifyListeners();
 	}
@@ -456,6 +482,7 @@ class MediaActivityRepository extends ChangeNotifier {
 		_endpoints.remove(spaceId);
 		_bindings.remove(spaceId);
 		_activeStates.remove(spaceId);
+		_fetchedStates.remove(spaceId);
 		notifyListeners();
 	}
 }

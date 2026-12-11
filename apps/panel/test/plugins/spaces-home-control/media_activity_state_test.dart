@@ -151,6 +151,28 @@ void main() {
       expect(statuses().toSet(), {MediaStepStatus.succeeded});
     });
 
+    test('nor does it say how the steps not reported ended', () {
+      repository
+        ..updateActiveState('room', _event('activating', steps: steps))
+        ..updateStepProgress('room', {'step_index': 0, 'status': 'succeeded'})
+        ..updateStepProgress('room', {'step_index': 1, 'status': 'executing'})
+        ..updateActiveState(
+          'room',
+          _event(
+            'failed',
+            summary: _summary([
+              {'step_index': 0, 'critical': true, 'reason': 'database'},
+            ]),
+          ),
+        );
+
+      expect(statuses(), [
+        MediaStepStatus.succeeded,
+        MediaStepStatus.executing,
+        MediaStepStatus.pending,
+      ]);
+    });
+
     test('another activity does not take over the steps', () {
       repository
         ..updateActiveState('room', _event('activating', steps: steps))
@@ -219,6 +241,33 @@ void main() {
       );
       await done;
       expect(state().isActive, isTrue);
+      // The gateway builds its plan again: the preview does not say which
+      // step the result's index is. The failure names its own.
+      expect(state().planSteps, isEmpty);
+      expect(state().lastResult?.failures.single.targetDeviceId, 'bar');
+    });
+
+    test('the plan of the gateway\'s event settles from the result', () async {
+      final done = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      preview.complete(_ok(plan(['Power on TV', 'Power on Soundbar'])));
+      await pumpEventQueue();
+      repository.updateActiveState(
+        'room',
+        _event('activating', steps: ['Power on TV', 'Power on Soundbar']),
+      );
+
+      activate.complete(
+        _ok({
+          'activity_key': 'watch',
+          'state': 'active',
+          'summary': _summary([_failure(1)], total: 2),
+        }),
+      );
+      await done;
       expect(statuses(), [MediaStepStatus.succeeded, MediaStepStatus.failed]);
     });
 
@@ -264,17 +313,15 @@ void main() {
         MediaStepStatus.pending,
       ]);
 
-      // The gateway's late event settles it.
+      // The gateway's late event settles it, with the failures it names: the
+      // panel only saw the preview of the plan.
       repository.updateActiveState(
         'room',
         _event('active', summary: _summary([_failure(1)])),
       );
       expect(state().isUnconfirmed, isFalse);
-      expect(statuses(), [
-        MediaStepStatus.succeeded,
-        MediaStepStatus.failed,
-        MediaStepStatus.succeeded,
-      ]);
+      expect(state().planSteps, isEmpty);
+      expect(state().lastResult?.failures, hasLength(1));
     });
 
     test('only a refusal is sure not to have started', () async {
@@ -405,11 +452,76 @@ void main() {
       await done;
 
       repository.updateStepProgress('room', {
+        'activity_key': 'watch',
         'step_index': 0,
         'status': 'succeeded',
       });
       expect(state().isUnconfirmed, isTrue);
       expect(statuses(), [MediaStepStatus.succeeded, MediaStepStatus.pending]);
+    });
+
+    test('but not the steps of another activity', () async {
+      final done = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      preview.complete(_ok(plan(['One', 'Two'])));
+      await pumpEventQueue();
+      activate.completeError(_error(null));
+      await done;
+
+      repository.updateStepProgress('room', {
+        'activity_key': 'listen',
+        'step_index': 0,
+        'status': 'succeeded',
+      });
+      expect(statuses(), [MediaStepStatus.pending, MediaStepStatus.pending]);
+    });
+
+    test('a request taken over while its preview loads is not sent', () async {
+      final older = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      await pumpEventQueue();
+      final newer = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+
+      preview.complete(_ok(plan([])));
+      activate.complete(_ok({'activity_key': 'watch', 'state': 'active'}));
+      expect(await older, isNull);
+      await newer;
+      verify(
+        () => dio.post(
+          '$_base/activities/watch/activate',
+          data: any(named: 'data'),
+        ),
+      ).called(1);
+    });
+
+    test('a success does not undo an event of another activity', () async {
+      final done = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      preview.complete(_ok(plan([])));
+      await pumpEventQueue();
+      // Someone else started another one, after this one.
+      repository.updateActiveState(
+        'room',
+        _event('activating', activity: 'listen'),
+      );
+
+      activate.complete(_ok({'activity_key': 'watch', 'state': 'active'}));
+      await done;
+      expect(state().isActivating, isTrue);
+      expect(state().activityKey, MediaActivityKey.listen);
     });
   });
 
@@ -439,6 +551,28 @@ void main() {
         expect(state().activityKey, isNull, reason: '$status');
         expect(state().isUnconfirmed, isUnconfirmed, reason: '$status');
       }
+    });
+
+    test('a success does not undo an activity started since', () async {
+      final done = repository.deactivateActivity('room');
+      repository.updateActiveState('room', _event('activating'));
+
+      answer.complete(_ok({'state': 'deactivated'}));
+      await done;
+      expect(state().isActivating, isTrue);
+      expect(state().activityKey, MediaActivityKey.watch);
+    });
+
+    test('but follows its own event', () async {
+      final done = repository.deactivateActivity('room');
+      repository.updateActiveState('room', {'state': 'deactivated'});
+
+      answer.complete(
+        _ok({'state': 'deactivated', 'summary': _summary([], total: 0)}),
+      );
+      await done;
+      expect(state().isDeactivated, isTrue);
+      expect(state().lastResult, isNotNull);
     });
 
     test('a lost answer does not undo what the event said', () async {
@@ -475,6 +609,23 @@ void main() {
 
       await repository.fetchAllForSpace('room');
       expect(repository.isLoaded('room'), isFalse);
+    });
+
+    test('not when only an event brought the state', () async {
+      answer('endpoints', {'endpoints': []});
+      answer('bindings', []);
+      when(
+        () => dio.get('$_base/activities/active'),
+      ).thenThrow(DioException(requestOptions: RequestOptions()));
+
+      await repository.fetchAllForSpace('room');
+      repository.updateActiveState('room', _event('active'));
+      expect(repository.getActiveState('room'), isNotNull);
+      expect(repository.isLoaded('room'), isFalse);
+
+      answer('activities/active', null);
+      await repository.fetchAllForSpace('room');
+      expect(repository.isLoaded('room'), isTrue);
     });
   });
 }

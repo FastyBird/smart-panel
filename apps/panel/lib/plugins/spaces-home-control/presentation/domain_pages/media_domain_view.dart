@@ -381,6 +381,17 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
     );
   }
 
+  /// Moves by [seconds] from the position last asked for: steps that come
+  /// faster than the page shows them add up.
+  void _seekBy(double seconds) {
+    final duration =
+        _number(
+          _targets.playbackTarget?.links.durationPropertyId,
+        )?.toDouble() ??
+        0;
+    _seek(((_position ?? 0) + seconds).clamp(0.0, duration).toDouble());
+  }
+
   // ---------------------------------------------------------------------------
   // REMOTE, DEVICES AND DETAILS
   // ---------------------------------------------------------------------------
@@ -732,6 +743,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
       onShowPlaying: _showPlaying,
       onTransport: _sendTransport,
       onSeek: _seek,
+      onSeekBy: _seekBy,
       onVolume: _setVolume,
       onVolumeStart: () => _draggingVolume = true,
       onVolumeEnd: () => setState(() {

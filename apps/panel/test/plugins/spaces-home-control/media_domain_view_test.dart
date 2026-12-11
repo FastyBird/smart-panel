@@ -18,7 +18,9 @@ import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/export.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/media_domain_view.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/media_remote_view.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/media_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:mocktail/mocktail.dart';
@@ -147,6 +149,8 @@ class _Repository extends MediaActivityRepository {
                 'mute': {'property_id': 'mute'},
                 'playback': {'property_id': 'command'},
                 'playback_state': {'property_id': 'state'},
+                'position': {'property_id': 'position'},
+                'duration': {'property_id': 'duration'},
               },
             ),
           ),
@@ -622,6 +626,27 @@ void main() {
 
       await tester.pump(const Duration(seconds: 3));
       expect(find.byIcon(MdiIcons.pause), findsOneWidget);
+    });
+
+    testWidgets('a screen reader\'s steps add up', (tester) async {
+      final semantics = tester.ensureSemantics();
+      property('position', value: NumberValueType(60));
+      property('duration', value: NumberValueType(240));
+      await mount(tester);
+
+      final row = find.byType(MediaProgressRow);
+      final node = tester.getSemantics(row);
+      node.owner!.performAction(node.id, SemanticsAction.increase);
+      verifySent('position', 70);
+
+      // Both before the page shows the first.
+      node.owner!
+        ..performAction(node.id, SemanticsAction.increase)
+        ..performAction(node.id, SemanticsAction.decrease);
+      verifySent('position', 80);
+      verifySent('position', 70);
+      await tester.pump();
+      semantics.dispose();
     });
 
     testWidgets('offers the commands the device lists', (tester) async {

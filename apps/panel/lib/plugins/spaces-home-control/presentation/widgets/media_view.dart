@@ -445,6 +445,7 @@ class MediaView extends StatelessWidget {
     required this.onShowPlaying,
     required this.onTransport,
     required this.onSeek,
+    required this.onSeekBy,
     required this.onVolume,
     required this.onMute,
     required this.onDetails,
@@ -480,6 +481,9 @@ class MediaView extends StatelessWidget {
 
   /// The new position, in seconds.
   final ValueChanged<double> onSeek;
+
+  /// Seconds to move from where it plays now; back when negative.
+  final ValueChanged<double> onSeekBy;
 
   /// The new volume, 0 to 100.
   final ValueChanged<int> onVolume;
@@ -759,6 +763,7 @@ class MediaView extends StatelessWidget {
           data: data,
           onTransport: onTransport,
           onSeek: onSeek,
+          onSeekBy: onSeekBy,
           onVolume: onVolume,
           onVolumeStart: onVolumeStart,
           onVolumeEnd: onVolumeEnd,
@@ -787,6 +792,7 @@ class MediaNowPlayingPanel extends StatelessWidget {
     required this.data,
     required this.onTransport,
     required this.onSeek,
+    required this.onSeekBy,
     required this.onVolume,
     required this.onMute,
     required this.onDetails,
@@ -799,6 +805,7 @@ class MediaNowPlayingPanel extends StatelessWidget {
   final MediaViewData data;
   final ValueChanged<MediaTransport> onTransport;
   final ValueChanged<double> onSeek;
+  final ValueChanged<double> onSeekBy;
   final ValueChanged<int> onVolume;
   final VoidCallback? onVolumeStart;
   final VoidCallback? onVolumeEnd;
@@ -890,7 +897,11 @@ class MediaNowPlayingPanel extends StatelessWidget {
                   ),
                 ),
               if (!square && playing.hasProgress)
-                MediaProgressRow(playing: playing, onSeek: onSeek),
+                MediaProgressRow(
+                  playing: playing,
+                  onSeek: onSeek,
+                  onSeekBy: onSeekBy,
+                ),
               if (data.transport.isNotEmpty)
                 MediaTransportRow(
                   buttons: data.transport,
@@ -992,10 +1003,17 @@ class MediaProgressRow extends StatelessWidget {
     super.key,
     required this.playing,
     required this.onSeek,
+    required this.onSeekBy,
   });
 
   final MediaNowPlaying playing;
+
+  /// The new position, in seconds.
   final ValueChanged<double> onSeek;
+
+  /// A screen reader's step, which may come before the position it moved
+  /// from shows: seconds to move from where it plays now.
+  final ValueChanged<double> onSeekBy;
 
   @override
   Widget build(BuildContext context) {
@@ -1041,8 +1059,8 @@ class MediaProgressRow extends StatelessWidget {
       slider: canSeek,
       decreasedValue: canSeek ? value(back) : null,
       increasedValue: canSeek ? value(ahead) : null,
-      onDecrease: canSeek ? () => onSeek(back) : null,
-      onIncrease: canSeek ? () => onSeek(ahead) : null,
+      onDecrease: canSeek ? () => onSeekBy(-MediaViewMetrics.seekStep) : null,
+      onIncrease: canSeek ? () => onSeekBy(MediaViewMetrics.seekStep) : null,
       excludeSemantics: true,
       child: Row(
         spacing: AppSpacings.scale(MediaViewMetrics.rowGap),

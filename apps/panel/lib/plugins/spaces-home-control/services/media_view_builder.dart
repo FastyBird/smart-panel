@@ -210,10 +210,10 @@ List<MediaTransport> mediaTransport(MediaPlaybackSnapshot playback) {
 }
 
 /// Whether any step of [state]'s activity ran. The gateway can refuse an
-/// activity before its first one.
+/// activity before its first one, or fail on a plan without any.
 bool _hasStarted(MediaActiveStateModel state) =>
     !state.isFailed ||
-    state.lastResult != null ||
+    (state.lastResult?.stepsTotal ?? 0) > 0 ||
     state.planSteps.any(
       (step) =>
           step.status != MediaStepStatus.pending &&
@@ -235,8 +235,8 @@ Set<String> _silentDevices(MediaActiveStateModel state) =>
 // =============================================================================
 
 /// The steps of a starting or failed activity. One that failed before the
-/// panel saw its steps shows those that did not answer, and an unconfirmed
-/// one those whose outcome is known.
+/// panel saw its steps shows those that did not answer, and one that ended
+/// without word of each step those whose outcome is known.
 List<MediaStepData> mediaSteps(
   MediaLabels labels,
   MediaActiveStateModel state,
@@ -251,9 +251,9 @@ List<MediaStepData> mediaSteps(
 
   return [
     for (final step in state.planSteps)
-      if (!state.isUnconfirmed ||
-          step.status == MediaStepStatus.succeeded ||
-          step.status == MediaStepStatus.failed)
+      if (state.isActivating ||
+          (step.status != MediaStepStatus.pending &&
+              step.status != MediaStepStatus.executing))
         MediaStepData(
           label: mediaStepLabel(labels, step.label),
           state: switch (step.status) {
