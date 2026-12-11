@@ -13,6 +13,8 @@ import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
 import 'package:fastybird_smart_panel/modules/devices/export.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/properties/generic_properties.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/properties/properties.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/export.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/sensors_domain_view.dart';
@@ -30,6 +32,8 @@ class _Device extends Mock implements DeviceView {}
 class _Spaces extends Mock implements SpacesService {}
 
 class _Display extends Mock implements DisplayRepository {}
+
+class _Properties extends Mock implements ChannelPropertiesRepository {}
 
 class _Config extends Mock implements ConfigModuleService {}
 
@@ -119,23 +123,38 @@ SensorsViewData _build(
   SensorStateModel state, {
   DisplayUnits units = DisplayUnits.metric,
   bool Function(String id)? isOnline,
-  String? Function(String id)? unitOf,
+  ChannelPropertyModel? Function(String id)? propertyOf,
   String? roomName,
 }) => buildSensorsViewData(
   state,
   localizations: _en,
   units: units,
   isOnline: isOnline ?? (_) => true,
-  unitOf: unitOf,
+  propertyOf: propertyOf,
   roomName: roomName,
   now: _now,
 );
 
-SensorCardData _card(SensorReadingModel reading, {DisplayUnits? units}) =>
-    _build(
-      _state([reading]),
-      units: units ?? DisplayUnits.metric,
-    ).sensors.single;
+SensorCardData _card(
+  SensorReadingModel reading, {
+  ChannelPropertyModel? property,
+}) => _build(_state([reading]), propertyOf: (_) => property).sensors.single;
+
+ChannelPropertyModel _property(
+  DevicesModulePropertyCategory category, {
+  DevicesModuleDataType dataType = DevicesModuleDataType.float,
+  String? unit,
+}) => GenericChannelPropertyModel(
+  id: '6f1c2f0e-6a52-4a53-9d0c-0d6f5b0f2a11',
+  type: 'test',
+  channel: '6f1c2f0e-6a52-4a53-9d0c-0d6f5b0f2a12',
+  category: category,
+  dataType: dataType,
+  unit: unit,
+);
+
+ChannelPropertyModel _pressure(String? unit) =>
+    _property(DevicesModulePropertyCategory.pressure, unit: unit);
 
 SensorCardData _data(
   String id,
@@ -322,26 +341,37 @@ void main() {
       String value(String? unit, double pressure, DisplayUnits units) => _build(
         _state([_reading('pressure', pressure, unit: 'hPa')]),
         units: units,
-        unitOf: (_) => unit,
+        propertyOf: (_) => _pressure(unit),
       ).sensors.single.value;
 
       expect(value('kPa', 101.3, DisplayUnits.metric), '1,013 hPa');
       expect(value('hPa', 1013, DisplayUnits.metric), '1,013 hPa');
       expect(value('hPa', 1013, _imperial), '29.91 inHg');
-      // Not known: as it came.
-      expect(value(null, 1013, _imperial), '1,013.0 hPa');
+      // Not one the panel converts: as it came.
+      expect(value('Pa', 101300, _imperial), '101,300.0 Pa');
     });
 
-    test('a pressure average of mixed units is left out', () {
+    test('a pressure in an unknown unit does not claim one', () {
+      // The backend says hPa for every pressure, also for 101.3 kPa.
+      final reading = _reading('pressure', 101.3, unit: 'hPa');
+
+      expect(_card(reading).value, '101.3');
+      expect(_card(reading, property: _pressure(null)).value, '101.3');
+      expect(_card(reading, property: _pressure(' ')).value, '101.3');
+    });
+
+    test('a pressure average of mixed or unknown units is left out', () {
       SensorsViewData data(Map<String, String> units) => _build(
         _state([
           _reading('pressure', 101.3, id: 'a'),
           _reading('pressure', 1013, id: 'b'),
         ], environment: SensorEnvironmentModel(averagePressure: 557)),
-        unitOf: (id) => units[id],
+        propertyOf: (id) => units[id] == null ? null : _pressure(units[id]),
       );
 
       expect(data({'property-a': 'kPa', 'property-b': 'hPa'}).summary, isEmpty);
+      expect(data({'property-a': 'kPa'}).summary, isEmpty);
+      expect(data({}).summary, isEmpty);
       expect(
         data({'property-a': 'hPa', 'property-b': 'hPa'}).summary.single.value,
         '557 hPa',
@@ -371,10 +401,15 @@ void main() {
 
     test('a measured value that got old is not reporting', () {
       final fresh = _card(
-        _reading('temperature', 20, age: const Duration(minutes: 29)),
+        _reading(
+          'temperature',
+          20,
+          unit: '°C',
+          age: const Duration(minutes: 29),
+        ),
       );
       final old = _card(
-        _reading('temperature', 20, age: const Duration(hours: 3)),
+        _reading('temperature', 20, unit: '°C', age: const Duration(hours: 3)),
       );
 
       expect(fresh.state, SensorCardState.normal);
@@ -397,6 +432,64 @@ void main() {
           SensorCardState.normal,
           reason: category,
         );
+      }
+    });
+
+    test('a state sent as a number is still a state', () {
+      // The backend makes a number of "0" and "1" too.
+      for (final (category, property) in [
+        ('motion', null),
+        ('leak', null),
+        ('motion', _property(DevicesModulePropertyCategory.detected)),
+        (
+          'carbon_monoxide',
+          _property(
+            DevicesModulePropertyCategory.generic,
+            dataType: DevicesModuleDataType.valueBool,
+          ),
+        ),
+      ]) {
+        SensorCardData card(num value) => _card(
+          _reading(
+            category,
+            value,
+            age: const Duration(days: 2),
+            trend: 'stable',
+          ),
+          property: property,
+        );
+
+        expect(card(0).state, SensorCardState.normal, reason: category);
+        expect(card(0).value, 'Clear', reason: category);
+        expect(card(1).value, 'Detected', reason: category);
+        expect(card(1).trend, isNull, reason: category);
+      }
+
+      final level = _card(
+        _reading('air_quality', 1, age: const Duration(days: 2)),
+        property: _property(DevicesModulePropertyCategory.level),
+      );
+      expect(level.state, SensorCardState.normal);
+      expect(level.value, '1');
+    });
+
+    test('a level in a safety channel gets old', () {
+      for (final property in [
+        null,
+        _property(DevicesModulePropertyCategory.concentration),
+      ]) {
+        final card = _card(
+          _reading(
+            'carbon_monoxide',
+            1,
+            unit: 'ppm',
+            age: const Duration(hours: 3),
+          ),
+          property: property,
+        );
+
+        expect(card.state, SensorCardState.notReporting);
+        expect(card.value, '1.0 ppm');
       }
     });
 
@@ -444,7 +537,7 @@ void main() {
 
     test('a trend only for measured values, and only a known one', () {
       expect(
-        _card(_reading('temperature', 20, trend: 'rising')).trend,
+        _card(_reading('temperature', 20, unit: '°C', trend: 'rising')).trend,
         SensorTrend.rising,
       );
       expect(_card(_reading('temperature', 20)).trend, isNull);
@@ -863,6 +956,20 @@ void main() {
       await mount(tester, page);
 
       expect(find.text('68.0°'), findsOneWidget);
+    });
+
+    testWidgets('reads the property for the unit of a pressure', (
+      tester,
+    ) async {
+      final properties = _Properties();
+      when(
+        () => properties.getItem('property-pressure'),
+      ).thenReturn(_pressure('kPa'));
+      locator.registerSingleton<ChannelPropertiesRepository>(properties);
+      states.state = _state([_reading('pressure', 101.3, unit: 'hPa')]);
+      await mount(tester, page);
+
+      expect(find.textContaining('1,013'), findsOneWidget);
     });
 
     testWidgets('loads, fails, and Try again loads again', (tester) async {

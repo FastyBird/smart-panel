@@ -160,7 +160,7 @@ class _SensorsDomainViewPageState extends State<SensorsDomainViewPage> {
             localizations: AppLocalizations.of(context)!,
             units: DisplayUnits.fromLocator(),
             isOnline: (id) => _devicesService?.getDevice(id)?.isOnline ?? false,
-            unitOf: (id) => _propertiesRepository?.getItem(id)?.unit,
+            propertyOf: (id) => _propertiesRepository?.getItem(id),
             roomName: _spacesService?.getSpace(_roomId)?.name,
           );
 

@@ -8,6 +8,7 @@ import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/sensor_category.dart';
 import 'package:fastybird_smart_panel/modules/devices/export.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/properties/properties.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_freshness.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/sensor_state/sensor_state.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/sensors_view.dart';
@@ -27,7 +28,7 @@ class SensorsViewData {
 /// Builds the cards and the summary from [state].
 ///
 /// - [isOnline] says whether a device is connected.
-/// - [unitOf] is a property's own unit, when the panel knows the property.
+/// - [propertyOf] is the property behind a reading, when the panel knows it.
 /// - [roomName] is dropped from the front of device names: the page is
 ///   already the room's.
 SensorsViewData buildSensorsViewData(
@@ -35,7 +36,7 @@ SensorsViewData buildSensorsViewData(
   required AppLocalizations localizations,
   required DisplayUnits units,
   required bool Function(String deviceId) isOnline,
-  String? Function(String propertyId)? unitOf,
+  ChannelPropertyModel? Function(String propertyId)? propertyOf,
   String? roomName,
   DateTime? now,
 }) {
@@ -57,7 +58,7 @@ SensorsViewData buildSensorsViewData(
         l: localizations,
         units: units,
         online: isOnline(reading.deviceId),
-        unitOf: unitOf,
+        property: _propertyOf(reading, propertyOf),
         roomName: roomName,
         ambiguous: names[reading.channelName]! > 1,
         at: at,
@@ -71,7 +72,7 @@ SensorsViewData buildSensorsViewData(
       readings,
       localizations,
       units,
-      unitOf,
+      propertyOf,
     ),
   );
 }
@@ -82,7 +83,7 @@ SensorCardData _buildCard(
   required AppLocalizations l,
   required DisplayUnits units,
   required bool online,
-  required String? Function(String propertyId)? unitOf,
+  required ChannelPropertyModel? property,
   required String? roomName,
   required bool ambiguous,
   required DateTime at,
@@ -94,7 +95,15 @@ SensorCardData _buildCard(
     (a) => a.channelId == reading.channelId && a.triggered,
   );
   final device = sensorDeviceLabel(reading.deviceName, roomName);
-  final note = _noteFor(reading, category, l, online: online, at: at);
+  final measured = _isMeasured(reading, property);
+  final note = _noteFor(
+    reading,
+    category,
+    l,
+    measured: measured,
+    online: online,
+    at: at,
+  );
 
   return SensorCardData(
     id: reading.channelId,
@@ -103,11 +112,11 @@ SensorCardData _buildCard(
     icon: buildChannelIcon(category),
     value: sensorValueText(
       l,
-      reading.value,
+      measured ? reading.value : _stateValue(reading, category, property),
       category: category,
       unit: reading.unit,
       units: units,
-      sourceUnit: _sourceUnit(reading.propertyId, unitOf),
+      sourceUnit: _unitOf(property),
     ),
     name: ambiguous && device.isNotEmpty && device != reading.channelName
         ? '$device · ${reading.channelName}'
@@ -124,7 +133,7 @@ SensorCardData _buildCard(
     alertText: alert
         ? SensorUtils.translateBinaryState(l, category, true, short: false)
         : null,
-    trend: reading.value is num
+    trend: measured
         ? switch (reading.trend) {
             'rising' => SensorTrend.rising,
             'falling' => SensorTrend.falling,
@@ -135,6 +144,61 @@ SensorCardData _buildCard(
   );
 }
 
+/// The property behind [reading], or null when the panel does not know it.
+ChannelPropertyModel? _propertyOf(
+  SensorReadingModel reading,
+  ChannelPropertyModel? Function(String propertyId)? propertyOf,
+) {
+  final id = reading.propertyId;
+
+  return id == null ? null : propertyOf?.call(id);
+}
+
+/// The unit [property] is in, or null when it is not known.
+String? _unitOf(ChannelPropertyModel? property) {
+  final unit = property?.unit?.trim() ?? '';
+
+  return unit.isEmpty ? null : unit;
+}
+
+/// Whether [reading] is a level ("21.4°") and not a state ("Closed").
+///
+/// The value alone does not say: some integrations send a state as 0 and 1.
+bool _isMeasured(SensorReadingModel reading, ChannelPropertyModel? property) {
+  if (reading.value is! num) return false;
+  // The backend gives a unit to levels only.
+  if (property == null) return reading.unit?.isNotEmpty ?? false;
+
+  return switch (property.category) {
+    DevicesModulePropertyCategory.detected ||
+    DevicesModulePropertyCategory.status ||
+    DevicesModulePropertyCategory.level => false,
+    _ =>
+      property.dataType != DevicesModuleDataType.valueBool &&
+          property.dataType != DevicesModuleDataType.valueEnum,
+  };
+}
+
+/// A state's value, with a yes or no sent as 1 or 0 made one.
+Object? _stateValue(
+  SensorReadingModel reading,
+  DevicesModuleChannelCategory category,
+  ChannelPropertyModel? property,
+) {
+  final value = reading.value;
+  if (value is! num || (value != 0 && value != 1)) return value;
+
+  final isBinary = property == null
+      ? const {
+          SensorFilter.safety,
+          SensorFilter.presence,
+        }.contains(sensorFilterFor(category))
+      : property.category == DevicesModulePropertyCategory.detected ||
+            property.dataType == DevicesModuleDataType.valueBool;
+
+  return isBinary ? value == 1 : value;
+}
+
 /// Why the sensor does not report, or null while it does.
 ///
 /// Only a measured value ages: a door that stays shut, or a room nobody
@@ -143,6 +207,7 @@ String? _noteFor(
   SensorReadingModel reading,
   DevicesModuleChannelCategory category,
   AppLocalizations l, {
+  required bool measured,
   required bool online,
   required DateTime at,
 }) {
@@ -150,7 +215,7 @@ String? _noteFor(
   if (reading.value == null) return l.outcome_no_data;
 
   final updated = reading.updatedAt;
-  if (updated == null || reading.value is! num) return null;
+  if (updated == null || !measured) return null;
 
   final freshness = SensorFreshnessUtils.evaluate(
     updated,
@@ -168,7 +233,7 @@ List<SensorSummaryData> _buildSummary(
   List<SensorReadingModel> readings,
   AppLocalizations l,
   DisplayUnits units,
-  String? Function(String propertyId)? unitOf,
+  ChannelPropertyModel? Function(String propertyId)? propertyOf,
 ) {
   if (environment == null) return const [];
 
@@ -196,12 +261,14 @@ List<SensorSummaryData> _buildSummary(
   final illuminance = environment.averageIlluminance;
   final pressure = environment.averagePressure;
 
-  // An average of readings in different units means nothing.
+  // An average of readings in different units, or in units the panel does not
+  // know yet, means nothing.
   final pressureUnits = {
     for (final reading in readings)
       if (reading.channelCategory == 'pressure' && reading.value is num)
-        _sourceUnit(reading.propertyId, unitOf),
+        _unitOf(_propertyOf(reading, propertyOf)),
   };
+  final pressureUnit = pressureUnits.length == 1 ? pressureUnits.single : null;
 
   return [
     if (temperature != null)
@@ -225,13 +292,13 @@ List<SensorSummaryData> _buildSummary(
         MdiIcons.weatherSunny,
         l.sensor_label_light,
       )
-    else if (pressure != null && pressureUnits.length <= 1)
+    else if (pressure != null && pressureUnit != null)
       item(
         pressure,
         DevicesModuleChannelCategory.pressure,
         MdiIcons.gauge,
         l.sensor_label_pressure,
-        sourceUnit: pressureUnits.firstOrNull,
+        sourceUnit: pressureUnit,
       ),
   ];
 }
@@ -244,8 +311,9 @@ List<SensorSummaryData> _buildSummary(
 /// without a value.
 ///
 /// Temperature and pressure follow the display's units. [unit] is the
-/// reading's own; [sourceUnit] the property's, which says whether a pressure
-/// is in hPa or kPa (integrations use both).
+/// reading's own. The backend calls every pressure hPa, but integrations send
+/// kPa too: [sourceUnit], the property's, says which. A pressure without it is
+/// a plain number.
 String sensorValueText(
   AppLocalizations l,
   Object? value, {
@@ -265,6 +333,8 @@ String sensorValueText(
   }
   if (!value.isFinite) return _noValue;
 
+  var suffix = unit == 'lux' ? 'lx' : unit;
+
   switch (category) {
     case DevicesModuleChannelCategory.temperature:
       final converted = UnitConverter.convertTemperature(
@@ -279,7 +349,10 @@ String sensorValueText(
         'kpa' => 10.0,
         _ => null,
       };
-      if (perUnit == null) break;
+      if (perUnit == null) {
+        suffix = sourceUnit;
+        break;
+      }
 
       final number = NumberUtils.formatNumber(
         UnitConverter.convertPressure(value * perUnit, units.pressure),
@@ -292,7 +365,6 @@ String sensorValueText(
   }
 
   final number = SensorUtils.formatNumericValue(value, category);
-  final suffix = unit == 'lux' ? 'lx' : unit;
 
   return suffix == null || suffix.isEmpty ? number : '$number $suffix';
 }
@@ -315,11 +387,6 @@ String sensorDeviceLabel(String deviceName, String? roomName) {
 
   return label.isEmpty ? name : label;
 }
-
-String? _sourceUnit(
-  String? propertyId,
-  String? Function(String propertyId)? unitOf,
-) => propertyId == null ? null : unitOf?.call(propertyId);
 
 // =============================================================================
 // CATEGORIES
