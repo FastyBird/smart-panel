@@ -3308,16 +3308,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get filter_all => 'Todo';
 
   @override
-  String sensor_alert_high_title(String name) {
-    return 'Alerta de $name alta';
-  }
-
-  @override
-  String sensor_alert_exceeded_threshold(String name) {
-    return '$name superó el umbral';
-  }
-
-  @override
   String get sensor_state_detected => 'Detectado';
 
   @override
@@ -3551,9 +3541,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sensor_status_retry => 'Reintentar';
 
   @override
-  String get sensors_domain_title => 'Sensores';
-
-  @override
   String get sensors_domain_empty_title => 'Sensores no configurados';
 
   @override
@@ -3561,48 +3548,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Los roles de sensores no se han configurado para esta habitación. Configure las asignaciones de sensores en la administración.';
 
   @override
-  String sensors_domain_alerts_active(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Alertas activas',
-      one: 'Alerta activa',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get sensors_domain_no_summary => 'Sin datos del entorno disponibles';
-
-  @override
-  String get sensors_domain_no_sensors => 'Sin sensores configurados';
-
-  @override
-  String sensors_domain_health_stale(int count) {
-    return '$count obsoletos';
-  }
-
-  @override
-  String sensors_domain_health_offline(int count) {
-    return '$count sin conexión';
-  }
-
-  @override
-  String get sensors_domain_health_normal => 'Todo normal';
-
-  @override
-  String get sensors_domain_avg_temperature => 'Temp. media';
-
-  @override
-  String get sensors_domain_avg_humidity => 'Humedad media';
-
-  @override
   String get sensors_domain_all_sensors => 'Todos los sensores';
-
-  @override
-  String sensors_domain_sensor_count(int count) {
-    return '$count sensores';
-  }
 
   @override
   String get domain_security => 'Seguridad';
@@ -5578,4 +5524,54 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get energy_legend_exported => 'Exportado';
+
+  @override
+  String sensors_state_all_reporting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sensores',
+      one: '1 sensor',
+    );
+    return '$_temp0 · todos informan';
+  }
+
+  @override
+  String sensors_state_not_reporting(int count, int silent) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sensores',
+      one: '1 sensor',
+    );
+    return '$_temp0 · $silent sin informar';
+  }
+
+  @override
+  String sensors_state_alerts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alertas',
+      one: '1 alerta',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get sensors_filter_title => 'Mostrar';
+
+  @override
+  String sensors_filter_change(String category) {
+    return 'Filtrar por categoría: $category';
+  }
+
+  @override
+  String get sensors_filter_air_quality => 'Calidad del aire';
+
+  @override
+  String get sensors_filter_presence => 'Presencia';
+
+  @override
+  String get sensors_load_failed_title => 'No se cargaron los sensores';
 }

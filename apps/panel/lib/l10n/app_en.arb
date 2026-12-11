@@ -3898,26 +3898,6 @@
   "@filter_all": {
     "description": "Label for 'All' filter option"
   },
-  "sensor_alert_high_title": "High {name} Alert",
-  "@sensor_alert_high_title": {
-    "description": "Title for high sensor alert banner",
-    "placeholders": {
-      "name": {
-        "type": "String",
-        "example": "Temperature"
-      }
-    }
-  },
-  "sensor_alert_exceeded_threshold": "{name} exceeded threshold",
-  "@sensor_alert_exceeded_threshold": {
-    "description": "Description for sensor alert when threshold exceeded",
-    "placeholders": {
-      "name": {
-        "type": "String",
-        "example": "Temperature"
-      }
-    }
-  },
   "sensor_state_detected": "Detected",
   "sensor_state_not_detected": "Not Detected",
   "sensor_state_clear": "Clear",
@@ -4021,50 +4001,9 @@
   "sensor_status_loading": "Loading data...",
   "sensor_status_failed": "Failed to load data",
   "sensor_status_retry": "Retry",
-  "sensors_domain_title": "Sensors",
   "sensors_domain_empty_title": "Sensors Not Configured",
   "sensors_domain_empty_description": "Sensor roles have not been set up for this room. Configure sensor assignments in the administration.",
-  "sensors_domain_alerts_active": "{count, plural, =1{Alert Active} other{Alerts Active}}",
-  "@sensors_domain_alerts_active": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "sensors_domain_no_summary": "No environment data available",
-  "@sensors_domain_no_summary": {
-    "description": "Message shown when no summary data (temperature, humidity, etc.) is available for the room"
-  },
-  "sensors_domain_no_sensors": "No sensors configured",
-  "sensors_domain_health_stale": "{count} stale",
-  "@sensors_domain_health_stale": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "sensors_domain_health_offline": "{count} offline",
-  "@sensors_domain_health_offline": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "sensors_domain_health_normal": "All normal",
-  "sensors_domain_avg_temperature": "Avg Temperature",
-  "sensors_domain_avg_humidity": "Avg Humidity",
   "sensors_domain_all_sensors": "All sensors",
-  "sensors_domain_sensor_count": "{count} sensors",
-  "@sensors_domain_sensor_count": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "domain_security": "Security",
   "@domain_security": {
     "description": "Title for security domain view in room navigation"
@@ -6317,5 +6256,60 @@
   "energy_legend_exported": "Exported",
   "@energy_legend_exported": {
     "description": "Energy chart legend: grid export, when only grid meters report"
+  },
+  "sensors_state_all_reporting": "{count, plural, =1{1 sensor} other{{count} sensors}} · all reporting",
+  "@sensors_state_all_reporting": {
+    "description": "Sensors header, every sensor reports: \"8 sensors · all reporting\"",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sensors_state_not_reporting": "{count, plural, =1{1 sensor} other{{count} sensors}} · {silent} not reporting",
+  "@sensors_state_not_reporting": {
+    "description": "Sensors header, some sensors are offline or silent: \"8 sensors · 1 not reporting\"",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "silent": {
+        "type": "int"
+      }
+    }
+  },
+  "sensors_state_alerts": "{count, plural, =1{1 alert} other{{count} alerts}}",
+  "@sensors_state_alerts": {
+    "description": "Sensors header, safety alerts: \"1 alert\"",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sensors_filter_title": "Show",
+  "@sensors_filter_title": {
+    "description": "Title of the sensor category list"
+  },
+  "sensors_filter_change": "Filter by category: {category}",
+  "@sensors_filter_change": {
+    "description": "Sensors filter button: screen reader label",
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "sensors_filter_air_quality": "Air quality",
+  "@sensors_filter_air_quality": {
+    "description": "Sensor category filter: air quality sensors"
+  },
+  "sensors_filter_presence": "Presence",
+  "@sensors_filter_presence": {
+    "description": "Sensor category filter: motion, occupancy and contact sensors"
+  },
+  "sensors_load_failed_title": "Sensors did not load",
+  "@sensors_load_failed_title": {
+    "description": "Sensors error state title"
   }
 }

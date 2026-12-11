@@ -80,10 +80,14 @@ class SensorFreshnessUtils {
 
   /// Evaluate data age freshness (fresh/recent/stale).
   /// Does NOT return offline — offline is determined by device connectivity.
-  static SensorFreshness evaluate(DateTime? lastUpdated, SensorCategory category) {
+  static SensorFreshness evaluate(
+    DateTime? lastUpdated,
+    SensorCategory category, {
+    DateTime? now,
+  }) {
     if (lastUpdated == null) return SensorFreshness.stale;
 
-    final age = DateTime.now().difference(lastUpdated);
+    final age = (now ?? DateTime.now()).difference(lastUpdated);
     final thresholds = FreshnessThresholds.forCategory(category);
 
     if (age <= thresholds.fresh) return SensorFreshness.fresh;
@@ -112,15 +116,16 @@ class SensorFreshnessUtils {
       case SensorFreshness.fresh:
         return l.sensor_freshness_live;
       case SensorFreshness.recent:
-        return _formatAge(age, l);
+        return formatAge(age, l);
       case SensorFreshness.stale:
-        return '${l.sensor_freshness_stale} · ${_formatAge(age, l)}';
+        return '${l.sensor_freshness_stale} · ${formatAge(age, l)}';
       case SensorFreshness.offline:
         return l.sensor_freshness_offline;
     }
   }
 
-  static String _formatAge(Duration age, AppLocalizations l) {
+  /// "3 h ago".
+  static String formatAge(Duration age, AppLocalizations l) {
     if (age.inMinutes < 1) return l.time_ago_just_now;
     if (age.inMinutes < 60) return l.time_ago_minutes(age.inMinutes);
     if (age.inHours < 24) return l.time_ago_hours(age.inHours);
