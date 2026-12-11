@@ -45,7 +45,12 @@ vi.mock('../../../common', async () => {
 		AppBreadcrumbs: stub,
 		StateView: defineComponent({
 			name: 'StateView',
-			props: { kind: { type: String, default: 'empty' }, title: { type: String, default: '' }, description: { type: String, default: '' } },
+			props: {
+				kind: { type: String, default: 'empty' },
+				title: { type: String, default: '' },
+				description: { type: String, default: '' },
+				headingLevel: { type: Number, default: 2 },
+			},
 			setup:
 				(_, { slots }) =>
 				() =>
@@ -191,6 +196,16 @@ describe('ViewDevice plugin detail section mount gate', () => {
 		await flushPromises();
 		expect(wrapper.findComponent({ name: 'CustomDetailSection' }).exists()).toBe(true);
 		expect(wrapper.findComponent({ name: 'VirtualDeviceSources' }).exists()).toBe(false);
+	});
+
+	// Not found hides the view header, and the device route has no parent view, so the state is the page's only heading
+	it('heads the not-found state with an h1 as no view header is left on the page', async () => {
+		mocks.device.value = null;
+		const wrapper = mountView();
+		await flushPromises();
+		const notFound = wrapper.findAllComponents({ name: 'StateView' }).find((view) => view.props('kind') === 'not-found');
+		expect(notFound?.props('headingLevel')).toBe(1);
+		expect(wrapper.findComponent({ name: 'ViewHeader' }).exists()).toBe(false);
 	});
 
 	// `sortedChannels` is always an array: an empty one must still show the empty state and its Add channel

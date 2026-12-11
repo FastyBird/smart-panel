@@ -22,6 +22,7 @@
 		kind="not-found"
 		icon="mdi:home-group"
 		:title="t('spacesModule.messages.notFound')"
+		:heading-level="1"
 		data-test-id="space-not-found"
 	>
 		<template #action>

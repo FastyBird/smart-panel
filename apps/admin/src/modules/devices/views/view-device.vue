@@ -91,6 +91,7 @@
 		kind="not-found"
 		icon="mdi:devices"
 		:title="t('devicesModule.messages.devices.notFound')"
+		:heading-level="1"
 	>
 		<template #action>
 			<el-button

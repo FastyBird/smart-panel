@@ -79,7 +79,7 @@ vi.mock('../../../common', async () => {
 		}),
 		StateView: defineComponent({
 			name: 'StateView',
-			props: { kind: { type: String, required: true }, title: { type: String, required: true } },
+			props: { kind: { type: String, required: true }, title: { type: String, required: true }, headingLevel: { type: Number, default: 2 } },
 			template: '<div />',
 		}),
 		AppBarScope: StubComponent,
@@ -143,7 +143,12 @@ describe('ViewSpacePlugin', () => {
 
 		await flushPromises();
 
-		expect(wrapper.findComponent({ name: 'StateView' }).props()).toMatchObject({ kind: 'not-found', title: 'spacesModule.messages.notFound' });
+		// The view header is hidden and the route has no parent view, so the state heads the page
+		expect(wrapper.findComponent({ name: 'StateView' }).props()).toMatchObject({
+			kind: 'not-found',
+			title: 'spacesModule.messages.notFound',
+			headingLevel: 1,
+		});
 		expect(wrapper.find('[data-test-id="space-plugin-route"]').exists()).toBe(false);
 	});
 

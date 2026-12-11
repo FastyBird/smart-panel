@@ -39,8 +39,8 @@ vi.mock('../../../common', async () => {
 	return {
 		StateView: defineVueComponent({
 			name: 'StateView',
-			props: { kind: { type: String, default: 'empty' }, title: { type: String, default: '' } },
-			template: '<div data-test-id="state-view">{{ kind }}: {{ title }}<slot name="action" /></div>',
+			props: { kind: { type: String, default: 'empty' }, title: { type: String, default: '' }, headingLevel: { type: Number, default: 2 } },
+			template: '<div data-test-id="state-view" :data-heading-level="headingLevel">{{ kind }}: {{ title }}<slot name="action" /></div>',
 		}),
 	};
 });
@@ -95,6 +95,8 @@ describe('ViewSpacesWizard', () => {
 		const wrapper = mount(ViewSpacesWizard, { props: { type: 'unknown-plugin' } });
 
 		expect(wrapper.find('[data-test-id="state-view"]').text()).toContain('not-found: spacesModule.texts.noWizardForSpaceType');
+		// The spaces list drops its view header on the wizard route, so the state heads the page
+		expect(wrapper.find('[data-test-id="state-view"]').attributes('data-heading-level')).toBe('1');
 
 		await wrapper.find('button').trigger('click');
 

@@ -9,6 +9,7 @@
 		kind="not-found"
 		icon="mdi:wizard-hat"
 		:title="t('spacesModule.texts.noWizardForSpaceType', { type })"
+		:heading-level="1"
 	>
 		<template #action>
 			<el-button

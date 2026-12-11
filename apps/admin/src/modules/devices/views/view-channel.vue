@@ -51,6 +51,7 @@
 		kind="not-found"
 		icon="mdi:chip"
 		:title="t('devicesModule.messages.channels.notFound')"
+		:heading-level="1"
 	>
 		<template #action>
 			<el-button
