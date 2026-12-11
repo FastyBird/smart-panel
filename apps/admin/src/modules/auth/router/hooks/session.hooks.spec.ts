@@ -25,13 +25,12 @@ describe('sessionHook', (): void => {
 	const mockSessionStore: SessionStore = {
 		initialize: vi.fn().mockResolvedValue(true),
 		accessToken: vi.fn().mockReturnValue(null),
-		refreshToken: vi.fn().mockReturnValue(null),
 		clear: vi.fn(),
 		refresh: vi.fn(),
 		get: vi.fn(),
 		isSignedIn: vi.fn().mockReturnValue(false),
 		profile: null,
-	} as SessionStore;
+	} as unknown as SessionStore;
 
 	let isProd: boolean | undefined;
 
@@ -67,25 +66,20 @@ describe('sessionHook', (): void => {
 		expect(mockSessionStore.initialize).toHaveBeenCalled();
 	});
 
-	it('should clear session and return undefined if refresh token is expired', async (): Promise<void> => {
+	it('continues with a valid access token without holding a refresh token or refreshing', async (): Promise<void> => {
 		(mockSessionStore.accessToken as Mock).mockReturnValue('valid_access_token');
-		(mockSessionStore.refreshToken as Mock).mockReturnValue('expired_refresh_token');
+		(mockSessionStore.get as Mock).mockResolvedValue(true);
 
-		vi.mocked(jwtDecode).mockImplementation(
-			(token) =>
-				token === 'expired_refresh_token'
-					? { exp: Math.floor(Date.now() / 1000) - 1000 } // Expired
-					: { exp: Math.floor(Date.now() / 1000) + 1000 } // Valid
-		);
+		vi.mocked(jwtDecode).mockImplementation(() => ({ exp: Math.floor(Date.now() / 1000) + 1000 }));
 
 		expect(await sessionHook(mockStoresManager, mockLogger)).toBeUndefined();
 
-		expect(mockSessionStore.clear).toHaveBeenCalled();
+		expect(mockSessionStore.refresh).not.toHaveBeenCalled();
+		expect(mockSessionStore.clear).not.toHaveBeenCalled();
 	});
 
 	it('should refresh session if access token is expired', async (): Promise<void> => {
 		(mockSessionStore.accessToken as Mock).mockReturnValue('expired_access_token');
-		(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
 
 		vi.mocked(jwtDecode).mockImplementation(
 			(token) =>
@@ -103,7 +97,6 @@ describe('sessionHook', (): void => {
 
 	it('should clear session and return undefined if session refresh fails', async (): Promise<void> => {
 		(mockSessionStore.accessToken as Mock).mockReturnValue('expired_access_token');
-		(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
 		(mockSessionStore.refresh as Mock).mockResolvedValue(false);
 
 		vi.mocked(jwtDecode).mockImplementation(() => ({ exp: Math.floor(Date.now() / 1000) - 1000 }));
@@ -115,7 +108,6 @@ describe('sessionHook', (): void => {
 
 	it('should fetch profile if not loaded', async (): Promise<void> => {
 		(mockSessionStore.accessToken as Mock).mockReturnValue('valid_access_token');
-		(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
 
 		vi.mocked(jwtDecode).mockImplementation(() => ({ exp: Math.floor(Date.now() / 1000) + 1000 }));
 
@@ -130,7 +122,6 @@ describe('sessionHook', (): void => {
 
 	it('should clear session and return undefined if fetching profile fails', async (): Promise<void> => {
 		(mockSessionStore.accessToken as Mock).mockReturnValue('valid_access_token');
-		(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
 
 		vi.mocked(jwtDecode).mockImplementation(() => ({ exp: Math.floor(Date.now() / 1000) + 1000 }));
 
@@ -143,27 +134,13 @@ describe('sessionHook', (): void => {
 		expect(mockSessionStore.clear).toHaveBeenCalled();
 	});
 
-	it('should refresh session if only refresh token is available', async (): Promise<void> => {
+	it('clears the session without another refresh when initialization restored no access token', async (): Promise<void> => {
 		(mockSessionStore.accessToken as Mock).mockReturnValue(null);
-		(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
-
-		vi.mocked(jwtDecode).mockImplementation(() => ({ exp: Math.floor(Date.now() / 1000) + 1000 }));
-
-		(mockSessionStore.refresh as Mock).mockResolvedValue(true);
 
 		await sessionHook(mockStoresManager, mockLogger);
 
-		expect(mockSessionStore.refresh).toHaveBeenCalled();
-	});
-
-	it('should clear session if both tokens are missing', async (): Promise<void> => {
-		(mockSessionStore.accessToken as Mock).mockReturnValue(null);
-		(mockSessionStore.refreshToken as Mock).mockReturnValue(null);
-
-		vi.mocked(jwtDecode).mockImplementation(() => ({ exp: Math.floor(Date.now() / 1000) + 1000 }));
-
-		await sessionHook(mockStoresManager, mockLogger);
-
+		// initialize() already tried the refresh cookie or the stored refresh token
+		expect(mockSessionStore.refresh).not.toHaveBeenCalled();
 		expect(mockSessionStore.clear).toHaveBeenCalled();
 	});
 
@@ -171,7 +148,6 @@ describe('sessionHook', (): void => {
 		import.meta.env.PROD = true;
 
 		(mockSessionStore.accessToken as Mock).mockReturnValue('expired_access_token');
-		(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
 
 		vi.mocked(jwtDecode).mockImplementation(
 			(token) =>
@@ -188,13 +164,9 @@ describe('sessionHook', (): void => {
 		expect(Sentry.captureException).toHaveBeenCalledWith(new Error('Refresh failed'));
 	});
 
-	describe.each([
-		['access token expired', 'expired_access_token'],
-		['access token missing', null],
-	])('refresh timeout (%s)', (_name, accessToken): void => {
+	describe.each([['access token expired', 'expired_access_token']])('refresh timeout (%s)', (_name, accessToken): void => {
 		const arrange = (): void => {
 			(mockSessionStore.accessToken as Mock).mockReturnValue(accessToken);
-			(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
 
 			vi.mocked(jwtDecode).mockImplementation(
 				(token) =>
@@ -328,24 +300,9 @@ describe('sessionHook', (): void => {
 			expect(nav.onTimeout).not.toHaveBeenCalled();
 		});
 
-		it('handles a refresh timeout with only the refresh token the same way', async (): Promise<void> => {
-			(mockSessionStore.accessToken as Mock).mockReturnValue(null);
-			(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
-			(mockSessionStore.refresh as Mock).mockRejectedValueOnce(new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS));
-			(mockSessionStore.isSignedIn as Mock).mockReturnValue(false);
-
-			const nav = navigation('current');
-
-			expect(await sessionHook(mockStoresManager, mockLogger, nav)).toBe(false);
-
-			expect(nav.onTimeout).toHaveBeenCalledTimes(1);
-			expect(mockSessionStore.clear).not.toHaveBeenCalled();
-		});
-
 		describe('refresh timeout of a signed-in session whose access token has expired', (): void => {
 			const arrangeExpiredSessionRefreshTimeout = (): void => {
 				(mockSessionStore.accessToken as Mock).mockReturnValue('expired_access_token');
-				(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
 				vi.mocked(jwtDecode).mockImplementation(
 					(token: string) =>
 						token === 'expired_access_token'
@@ -385,7 +342,6 @@ describe('sessionHook', (): void => {
 
 		it('keeps the session when loading the profile times out', async (): Promise<void> => {
 			(mockSessionStore.accessToken as Mock).mockReturnValue('valid_access_token');
-			(mockSessionStore.refreshToken as Mock).mockReturnValue('valid_refresh_token');
 			vi.mocked(jwtDecode).mockImplementation(() => ({ exp: Math.floor(Date.now() / 1000) + 1000 }));
 			mockSessionStore.profile = null;
 			(mockSessionStore.get as Mock).mockRejectedValueOnce(new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS));

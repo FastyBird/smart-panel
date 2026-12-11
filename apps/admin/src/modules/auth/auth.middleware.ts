@@ -6,6 +6,10 @@ import { AUTH_MODULE_PREFIX } from './auth.constants';
 import type { SessionStore } from './store/session.store.types';
 
 const REFRESH_PATH = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/refresh`;
+const LOGOUT_PATH = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/logout`;
+// Both authenticate with the refresh token (cookie or body), never with the access token: they must not wait for a
+// refresh, carry the access token or be retried after one
+const SESSION_PATHS = new Set([REFRESH_PATH, LOGOUT_PATH]);
 const SESSION_REJECTIONS = new Set([
 	'Token not found',
 	'Token revoked',
@@ -64,8 +68,8 @@ export const createSessionMiddleware = (sessionStore: SessionStore, onSessionExp
 	};
 	return {
 		async onRequest({ request, schemaPath }) {
-			// Refresh authenticates with its body token; it must never await itself.
-			if (schemaPath === REFRESH_PATH) return request;
+			// Refresh must never await itself, and sign-out runs after the session was already cleared.
+			if (SESSION_PATHS.has(schemaPath)) return request;
 			const generation = sessionStore.sessionGeneration;
 			if (sessionStore.tokenPair !== null && sessionStore.isExpired()) {
 				// Do not rotate the token for a request nobody waits for any more.
@@ -82,7 +86,7 @@ export const createSessionMiddleware = (sessionStore: SessionStore, onSessionExp
 		async onResponse({ request, response, schemaPath }) {
 			const replay = replays.get(request);
 			replays.delete(request);
-			if (schemaPath === REFRESH_PATH) return;
+			if (SESSION_PATHS.has(schemaPath)) return;
 			if (response.status !== 401) {
 				if (response.ok && sessionStore.tokenPair !== null) expirationReported = false;
 				return;

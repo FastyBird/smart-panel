@@ -10,9 +10,28 @@ export enum AccessTokenType {
 // The refresh request itself keeps the default limit, so a late answer with the rotated tokens is still saved.
 export const SESSION_REFRESH_TIMEOUT_MS = 10_000;
 
-export const ACCESS_TOKEN_COOKIE_NAME = 'token';
+/**
+ * Request header that asks the backend for the storage session transport: the refresh token comes back in the body
+ * only and no cookie is set. Sent by the admin inside a frame (a cross-site embed or Home Assistant ingress), where the
+ * `HttpOnly` refresh cookie cannot work. The backend honours it only with embedding enabled and a trusted origin.
+ */
+export const SESSION_TRANSPORT_HEADER = 'X-FB-Session-Transport';
 
-export const REFRESH_TOKEN_COOKIE_NAME = 'refresh_token';
+export const SESSION_TRANSPORT_STORAGE = 'storage';
+
+/**
+ * `localStorage` key of the refresh token in the storage session transport. Browsers partition the storage of a
+ * third-party frame by the top-level site, so only the admin framed by that site can read it.
+ */
+export const REFRESH_TOKEN_STORAGE_KEY = 'fb_session_refresh_token';
+
+/**
+ * Script-readable cookies earlier admin versions kept both tokens in. They are deleted on the first load, and the
+ * refresh token is used once to move the session onto the current transport.
+ */
+export const LEGACY_ACCESS_TOKEN_COOKIE_NAME = 'token';
+
+export const LEGACY_REFRESH_TOKEN_COOKIE_NAME = 'refresh_token';
 
 export enum FormResult {
 	NONE = 'none',

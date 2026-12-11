@@ -188,7 +188,7 @@ export default {
 					localStorage.removeItem(LOCK_SCREEN_STORAGE_KEY);
 					clearStoredLocale();
 
-					sessionStore.clear();
+					await sessionStore.logout();
 
 					return true;
 				} catch {

@@ -7,7 +7,6 @@ import type { IAuthTokenPairRes, ISessionCreateActionPayload, ISessionLoginReq, 
 export const transformTokenPairResponse = (response: IAuthTokenPairRes): ITokenPair => {
 	const parsedTokenPair = TokenPairSchema.safeParse({
 		accessToken: response.access_token,
-		refreshToken: response.refresh_token,
 		expiration: response.expiration,
 		type: response.type,
 	});

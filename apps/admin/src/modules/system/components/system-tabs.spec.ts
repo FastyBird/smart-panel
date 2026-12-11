@@ -22,16 +22,15 @@ vi.mock('vue-i18n', () => ({
 	}),
 }));
 
-vi.mock('vue3-cookies', () => ({
-	useCookies: () => ({ cookies: { get: vi.fn() } }),
-}));
-
 vi.mock('../../../common', async () => {
 	const actual = await vi.importActual<typeof import('../../../common')>('../../../common');
 
 	return {
 		...actual,
 		useBackend: () => ({ client: { GET: mocks.get } }),
+		injectStoresManager: () => ({
+			getStore: () => ({ accessToken: () => null, isExpired: () => false, refresh: () => Promise.resolve(false) }),
+		}),
 	};
 });
 

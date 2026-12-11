@@ -89,88 +89,23 @@ const sessionHook = async (
 		return;
 	}
 
-	// ///////////////////////////////
-	// Both tokens cookies are present
-	// ///////////////////////////////
-	if (sessionStore.accessToken() && sessionStore.refreshToken()) {
-		const decodedAccessToken = jwtDecode<ITokenPayload>(sessionStore.accessToken()!);
-		const decodedRefreshToken = jwtDecode<ITokenPayload>(sessionStore.refreshToken()!);
+	// //////////////////////////////////////////////////////////////////////
+	// No access token: there is no session to continue with
+	// (the refresh token is never held by the client; initialize() tried it)
+	// //////////////////////////////////////////////////////////////////////
+	const accessToken = sessionStore.accessToken();
 
-		// Check if the refresh token is expired
-		if (new Date().getTime() / 1000 >= new Date(decodedRefreshToken.exp * 1000).getTime() / 1000) {
-			sessionStore.clear();
+	if (accessToken === null) {
+		sessionStore.clear();
 
-			logger.debug('ROUTE GUARD: Refresh token is expired');
+		return;
+	}
 
-			return;
-		}
-
-		// Check if access token is expired
-		if (new Date().getTime() / 1000 >= new Date(decodedAccessToken.exp * 1000).getTime() / 1000) {
-			// ///////////////////////////////
-			// Perform session refresh process
-			// ///////////////////////////////
-			try {
-				if (!(await sessionStore.refresh())) {
-					// Session refreshing failed
-					sessionStore.clear();
-
-					logger.debug('ROUTE GUARD: Session refresh failed');
-
-					return;
-				}
-			} catch (error: unknown) {
-				if (isApiRequestTimeout(error)) {
-					return timedOut(sessionStore, logger, 'Session refresh', navigation);
-				}
-
-				// Session refreshing failed
-				sessionStore.clear();
-
-				if (import.meta.env.PROD) {
-					Sentry.captureException(error);
-				} else {
-					logger.debug('ROUTE GUARD: Session refresh failed with unknown error');
-				}
-
-				return;
-			}
-		}
-
-		if (sessionStore.profile === null) {
-			// ///////////////////////////////////////
-			// Session profile is not loaded in store
-			// Try to load session profile from server
-			// ///////////////////////////////////////
-			try {
-				if (!(await sessionStore.get())) {
-					// Fetching profile failed
-					sessionStore.clear();
-
-					logger.debug('ROUTE GUARD: User fetch failed');
-
-					return;
-				}
-			} catch (error: unknown) {
-				if (isApiRequestTimeout(error)) {
-					return timedOut(sessionStore, logger, 'User fetch', navigation);
-				}
-
-				// Fetching user failed
-				sessionStore.clear();
-
-				if (import.meta.env.PROD) {
-					Sentry.captureException(error);
-				} else {
-					logger.debug('ROUTE GUARD: User fetch failed with unknown error');
-				}
-			}
-		}
-
-		// /////////////////////////////////////////
-		// Try to refresh session with refresh token
-		// /////////////////////////////////////////
-	} else if (sessionStore.refreshToken() !== null) {
+	// Check if access token is expired
+	if (isTokenExpired(accessToken)) {
+		// ///////////////////////////////
+		// Perform session refresh process
+		// ///////////////////////////////
 		try {
 			if (!(await sessionStore.refresh())) {
 				// Session refreshing failed
@@ -193,13 +128,39 @@ const sessionHook = async (
 			} else {
 				logger.debug('ROUTE GUARD: Session refresh failed with unknown error');
 			}
-		}
 
-		// ///////////////////////////////////////////////////////////////////////
-		// Both tokens are missing, we could not continue with authenticated user
-		// ///////////////////////////////////////////////////////////////////////
-	} else {
-		sessionStore.clear();
+			return;
+		}
+	}
+
+	if (sessionStore.profile === null) {
+		// ///////////////////////////////////////
+		// Session profile is not loaded in store
+		// Try to load session profile from server
+		// ///////////////////////////////////////
+		try {
+			if (!(await sessionStore.get())) {
+				// Fetching profile failed
+				sessionStore.clear();
+
+				logger.debug('ROUTE GUARD: User fetch failed');
+
+				return;
+			}
+		} catch (error: unknown) {
+			if (isApiRequestTimeout(error)) {
+				return timedOut(sessionStore, logger, 'User fetch', navigation);
+			}
+
+			// Fetching user failed
+			sessionStore.clear();
+
+			if (import.meta.env.PROD) {
+				Sentry.captureException(error);
+			} else {
+				logger.debug('ROUTE GUARD: User fetch failed with unknown error');
+			}
+		}
 	}
 };
 
