@@ -163,11 +163,18 @@
 	},
 	"table": {
 		"columns": {
-			"name": {
-				"title": "Name"
+			"location": {
+				"title": "Location",
+				"primary": "Primary · used by displays"
+			},
+			"now": {
+				"title": "Now"
+			},
+			"state": {
+				"title": "State",
+				"updated": "Updated {time}"
 			},
 			"weather": {
-				"title": "Weather",
 				"failed": "Failed",
 				"error": "Failed to load weather data. Please check your API configuration."
 			},
@@ -175,7 +182,6 @@
 				"title": "Provider"
 			},
 			"primary": {
-				"title": "Primary",
 				"values": {
 					"yes": "Yes"
 				}

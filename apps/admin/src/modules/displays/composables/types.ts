@@ -15,6 +15,8 @@ export interface IUseDisplay {
 	display: ComputedRef<IDisplay | null>;
 	tokens: Ref<IDisplayToken[]>;
 	isLoading: ComputedRef<boolean>;
+	/** Whether this display's removal is on its way: the store drops it until the request settles */
+	isRemoving: ComputedRef<boolean>;
 	fetchDisplay: () => Promise<void>;
 	fetchTokens: () => Promise<void>;
 	revokeToken: () => Promise<boolean>;
@@ -45,7 +47,8 @@ export interface IUseDisplaysDataSource {
 }
 
 export interface IUseDisplaysActions {
-	remove: (id: IDisplay['id']) => Promise<void>;
+	// onConfirmed runs once the user confirms, right before the display leaves the store
+	remove: (id: IDisplay['id'], options?: { onConfirmed?: () => void }) => Promise<boolean>;
 	bulkRemove: (displays: IDisplay[]) => Promise<void>;
 }
 

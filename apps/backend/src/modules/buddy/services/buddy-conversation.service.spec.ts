@@ -2,6 +2,7 @@
 import { DataSource as OrmDataSource, Repository } from 'typeorm';
 import { z } from 'zod';
 
+import { BadRequestException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { ConfigService } from '../../config/services/config.service';
@@ -13,8 +14,16 @@ import {
 	ShortIdMappingService,
 } from '../../tools/services/short-id-mapping.service';
 import { ToolProviderRegistryService } from '../../tools/services/tool-provider-registry.service';
-import { EventType, MessageRole } from '../buddy.constants';
-import { BuddyConversationNotFoundException, BuddyProviderNotConfiguredException } from '../buddy.exceptions';
+import { BUDDY_MESSAGE_REQUEST_FAILED_CODE, EventType, MessageRole } from '../buddy.constants';
+import {
+	BuddyConversationNotFoundException,
+	BuddyIdempotencyKeyReusedException,
+	BuddyMessageInProgressException,
+	BuddyMessageNotFoundException,
+	BuddyMessageRequestFailedException,
+	BuddyProviderNotConfiguredException,
+	BuddyProviderTimeoutException,
+} from '../buddy.exceptions';
 import { BuddyConversationEntity } from '../entities/buddy-conversation.entity';
 import { BuddyMessageEntity } from '../entities/buddy-message.entity';
 import { buildOpenAiRequestPayload } from '../platforms/openai-sdk.utils';
@@ -31,6 +40,7 @@ import {
 
 import { BuddyContextService } from './buddy-context.service';
 import { BuddyConversationService } from './buddy-conversation.service';
+import { BuddyMessageRequestService } from './buddy-message-request.service';
 import { BuddyPersonalityService } from './buddy-personality.service';
 import { BuddyToolSelectionService } from './buddy-tool-selection.service';
 import { QUERY_HOME_STATE_TOOL_NAME, SEARCH_HOME_TOOL_NAME } from './home-context-tool-provider.service';
@@ -125,6 +135,7 @@ describe('BuddyConversationService', () => {
 	let shortIdMapping: ShortIdMappingService;
 	let configService: Record<string, jest.Mock>;
 	let toolSelection: BuddyToolSelectionService;
+	let messageRequests: Record<string, jest.Mock>;
 
 	const mockConversation: BuddyConversationEntity = {
 		id: 'conv-1',
@@ -145,7 +156,15 @@ describe('BuddyConversationService', () => {
 
 		messageRepo = {
 			find: jest.fn().mockResolvedValue([]),
+			findOne: jest.fn().mockResolvedValue(null),
 			delete: jest.fn().mockResolvedValue({ affected: 0 }),
+		};
+
+		messageRequests = {
+			claim: jest.fn().mockResolvedValue({ kind: 'new' }),
+			complete: jest.fn().mockResolvedValue(undefined),
+			fail: jest.fn().mockResolvedValue(undefined),
+			removeForConversation: jest.fn().mockResolvedValue(undefined),
 		};
 
 		const mockQueryBuilder = {
@@ -234,6 +253,7 @@ describe('BuddyConversationService', () => {
 			shortIdMapping,
 			configService as unknown as ConfigService,
 			toolSelection,
+			messageRequests as unknown as BuddyMessageRequestService,
 		);
 	});
 
@@ -1192,14 +1212,220 @@ describe('BuddyConversationService', () => {
 		});
 	});
 
+	describe('idempotent sends', () => {
+		const KEY = '5b2f8f0e-4b8c-4f43-9a38-2d3f1c0a7e11';
+		const llmResponse = {
+			content: 'Mocked response',
+			meta: { provider: 'p', model: 'm', inputTokens: 1, outputTokens: 1, finishReason: 'stop', durationMs: 1 },
+		};
+
+		it('sends without a key exactly as before and never touches the ledger', async () => {
+			await service.sendMessage('conv-1', 'Hello');
+
+			expect(messageRequests.claim).not.toHaveBeenCalled();
+			expect(messageRequests.complete).not.toHaveBeenCalled();
+			expect(messageRequests.fail).not.toHaveBeenCalled();
+			expect(llmProvider.sendMessage).toHaveBeenCalledTimes(1);
+		});
+
+		it('claims the key after the conversation is found and completes it in the persistence transaction', async () => {
+			const saved = await service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY });
+
+			expect(messageRequests.claim).toHaveBeenCalledWith('conv-1', KEY, 'Hello');
+			expect(messageRequests.claim.mock.invocationCallOrder[0]).toBeLessThan(
+				llmProvider.sendMessage.mock.invocationCallOrder[0],
+			);
+			expect(messageRequests.complete).toHaveBeenCalledWith(
+				expect.objectContaining({ save: expect.any(Function) }),
+				'conv-1',
+				KEY,
+				saved.id,
+			);
+			expect(messageRequests.fail).not.toHaveBeenCalled();
+		});
+
+		it('returns the stored reply for a completed key without calling the LLM or emitting events', async () => {
+			const stored = { id: 'm-2', conversationId: 'conv-1', role: MessageRole.ASSISTANT, content: 'Old reply' };
+
+			messageRequests.claim.mockResolvedValue({ kind: 'completed', assistantMessageId: 'm-2' });
+			messageRepo.findOne.mockResolvedValue(stored);
+
+			await expect(service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY })).resolves.toBe(stored);
+
+			expect(messageRepo.findOne).toHaveBeenCalledWith({ where: { id: 'm-2', conversationId: 'conv-1' } });
+			expect(llmProvider.sendMessage).not.toHaveBeenCalled();
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('throws BuddyMessageInProgressException for a pending key without calling the LLM', async () => {
+			messageRequests.claim.mockResolvedValue({ kind: 'pending' });
+
+			await expect(service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY })).rejects.toBeInstanceOf(
+				BuddyMessageInProgressException,
+			);
+			expect(llmProvider.sendMessage).not.toHaveBeenCalled();
+			expect(messageRequests.fail).not.toHaveBeenCalled();
+		});
+
+		it('replays a failed key as BuddyMessageRequestFailedException with its status', async () => {
+			messageRequests.claim.mockResolvedValue({ kind: 'failed', status: 504 });
+
+			const error = await service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY }).catch((e: unknown) => e);
+
+			expect(error).toBeInstanceOf(BuddyMessageRequestFailedException);
+			expect((error as BuddyMessageRequestFailedException).getStatus()).toBe(504);
+			expect(llmProvider.sendMessage).not.toHaveBeenCalled();
+			expect(messageRequests.fail).not.toHaveBeenCalled();
+		});
+
+		it('propagates a reused key with different content', async () => {
+			messageRequests.claim.mockRejectedValue(new BuddyIdempotencyKeyReusedException());
+
+			await expect(service.sendMessage('conv-1', 'Other', { idempotencyKey: KEY })).rejects.toBeInstanceOf(
+				BuddyIdempotencyKeyReusedException,
+			);
+			expect(llmProvider.sendMessage).not.toHaveBeenCalled();
+		});
+
+		it('marks the key failed and answers with the status and message of the error, recognisable as the end of the send', async () => {
+			const failure = new BuddyProviderTimeoutException();
+
+			llmProvider.sendMessage.mockRejectedValue(failure);
+
+			const error = await service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY }).catch((e: unknown) => e);
+
+			expect(error).toBeInstanceOf(BuddyMessageRequestFailedException);
+			expect((error as BuddyMessageRequestFailedException).getResponse()).toEqual({
+				statusCode: 504,
+				code: BUDDY_MESSAGE_REQUEST_FAILED_CODE,
+				message: failure.message,
+			});
+			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 504);
+			expect(messageRequests.complete).not.toHaveBeenCalled();
+		});
+
+		it('marks the key failed with 500 for an error that is not an HttpException, and keeps its message to the log', async () => {
+			const logged = jest
+				.spyOn((service as unknown as { logger: { error: (message: string) => void } }).logger, 'error')
+				.mockImplementation();
+
+			llmProvider.sendMessage.mockRejectedValue(new Error('boom'));
+
+			const error = await service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY }).catch((e: unknown) => e);
+
+			expect(error).toBeInstanceOf(BuddyMessageRequestFailedException);
+			expect((error as BuddyMessageRequestFailedException).getStatus()).toBe(500);
+			expect(JSON.stringify((error as BuddyMessageRequestFailedException).getResponse())).not.toContain('boom');
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 500);
+		});
+
+		it('rethrows an error below 500 unchanged, as its status tells the end of the send', async () => {
+			const failure = new BadRequestException('not this way');
+
+			llmProvider.sendMessage.mockRejectedValue(failure);
+
+			await expect(service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY })).rejects.toBe(failure);
+			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 400);
+		});
+
+		it('rethrows the original error of a send without a key', async () => {
+			const failure = new BuddyProviderTimeoutException();
+
+			llmProvider.sendMessage.mockRejectedValue(failure);
+
+			await expect(service.sendMessage('conv-1', 'Hello')).rejects.toBe(failure);
+		});
+
+		it('still answers with the failure when marking the key failed also fails', async () => {
+			const failure = new Error('boom');
+
+			llmProvider.sendMessage.mockRejectedValue(failure);
+			messageRequests.fail.mockRejectedValue(new Error('ledger down'));
+
+			const warn = jest
+				.spyOn((service as unknown as { logger: { warn: (message: string) => void } }).logger, 'warn')
+				.mockImplementation();
+
+			await expect(service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY })).rejects.toBeInstanceOf(
+				BuddyMessageRequestFailedException,
+			);
+
+			expect(warn).toHaveBeenCalledTimes(1);
+
+			const logged = String(warn.mock.calls[0][0]);
+
+			expect(logged).toContain('conv-1');
+			expect(logged).not.toContain(KEY);
+			expect(logged).not.toContain('ledger down');
+			expect(logged).not.toContain('Hello');
+		});
+
+		it('does not claim a key for a conversation that does not exist', async () => {
+			conversationRepo.findOne.mockResolvedValue(null);
+
+			await expect(service.sendMessage('nope', 'Hello', { idempotencyKey: KEY })).rejects.toThrow(
+				BuddyConversationNotFoundException,
+			);
+			expect(messageRequests.claim).not.toHaveBeenCalled();
+		});
+
+		it('throws BuddyMessageNotFoundException when a completed key points at a missing message', async () => {
+			messageRequests.claim.mockResolvedValue({ kind: 'completed', assistantMessageId: 'gone' });
+			messageRepo.findOne.mockResolvedValue(null);
+
+			await expect(service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY })).rejects.toBeInstanceOf(
+				BuddyMessageNotFoundException,
+			);
+			expect(llmProvider.sendMessage).not.toHaveBeenCalled();
+		});
+
+		it('runs the LLM once for two concurrent sends of one key', async () => {
+			let release!: (value: typeof llmResponse) => void;
+
+			llmProvider.sendMessage.mockReturnValue(new Promise((resolve) => (release = resolve)));
+			messageRequests.claim.mockResolvedValueOnce({ kind: 'new' }).mockResolvedValueOnce({ kind: 'pending' });
+
+			const first = service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY });
+			const second = service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY });
+
+			const secondError = await second.catch((e: unknown) => e);
+
+			expect(secondError).toBeInstanceOf(BuddyMessageInProgressException);
+			expect((secondError as BuddyMessageInProgressException).getStatus()).toBe(409);
+
+			release(llmResponse);
+			await expect(first).resolves.toEqual(expect.objectContaining({ role: MessageRole.ASSISTANT }));
+			expect(llmProvider.sendMessage).toHaveBeenCalledTimes(1);
+		});
+	});
+
 	describe('remove', () => {
-		it('should delete conversation and its messages', async () => {
+		let manager: Record<string, jest.Mock>;
+
+		beforeEach(() => {
+			manager = { delete: jest.fn().mockResolvedValue({ affected: 1 }) };
+			dataSource.transaction.mockImplementation((fn: (manager: Record<string, jest.Mock>) => Promise<unknown>) =>
+				fn(manager),
+			);
+		});
+
+		it('removes the ledger rows, the messages and the conversation in one transaction', async () => {
+			await service.remove('conv-1');
+
+			expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+			expect(messageRequests.removeForConversation).toHaveBeenCalledWith(manager, 'conv-1');
+			expect(manager.delete.mock.calls).toEqual([
+				[BuddyMessageEntity, { conversationId: 'conv-1' }],
+				[BuddyConversationEntity, 'conv-1'],
+			]);
+		});
+
+		it('clears the scoped action references of the deleted conversation', async () => {
 			const exposed = shortIdMapping.exposeScoped('conv-1', 'property-1', ScopedShortIdTargetKind.PROPERTY);
 
 			await service.remove('conv-1');
 
-			expect(messageRepo.delete).toHaveBeenCalledWith({ conversationId: 'conv-1' });
-			expect(conversationRepo.delete).toHaveBeenCalledWith('conv-1');
 			expect(shortIdMapping.resolveScoped('conv-1', exposed, ScopedShortIdTargetKind.PROPERTY)).toBeNull();
 		});
 
@@ -1211,11 +1437,11 @@ describe('BuddyConversationService', () => {
 
 		it('clears scoped action references before a persistent deletion can fail', async () => {
 			const exposed = shortIdMapping.exposeScoped('conv-1', 'property-1', ScopedShortIdTargetKind.PROPERTY);
-			messageRepo.delete.mockRejectedValue(new Error('database unavailable'));
+			manager.delete.mockRejectedValue(new Error('database unavailable'));
 
 			await expect(service.remove('conv-1')).rejects.toThrow('database unavailable');
 			expect(shortIdMapping.resolveScoped('conv-1', exposed, ScopedShortIdTargetKind.PROPERTY)).toBeNull();
-			expect(conversationRepo.delete).not.toHaveBeenCalled();
+			expect(manager.delete).toHaveBeenCalledTimes(1);
 		});
 	});
 });

@@ -38,6 +38,13 @@
 						status="ok"
 						:label="t('weatherModule.table.columns.primary.values.yes')"
 					/>
+					<!-- As the table's State column: a failed refresh is reported even while the weather from before it is shown -->
+					<status-tag
+						v-if="props.weatherFetchFailed && props.weatherByLocation[location.id]"
+						status="danger"
+						:label="t('weatherModule.table.columns.weather.failed')"
+						data-test-id="locations-row-weather-failed"
+					/>
 				</span>
 
 				<locations-table-column-weather
@@ -84,6 +91,7 @@ const props = defineProps<{
 	weatherByLocation: Record<string, ILocationWeatherData>;
 	temperatureUnit: 'celsius' | 'fahrenheit';
 	weatherFetchCompleted: boolean;
+	weatherFetchFailed?: boolean;
 	providerName: (type: string) => string;
 }>();
 

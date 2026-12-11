@@ -325,6 +325,9 @@
 		"edit": {
 			"title": "Edit"
 		},
+		"manageTokens": {
+			"title": "Manage tokens"
+		},
 		"more": {
 			"title": "More actions"
 		},
@@ -459,6 +462,7 @@
 		"confirmRemove": "Are you sure you want to remove display \"{name}\"? This action cannot be undone.",
 		"confirmBulkRemove": "Are you sure you want to remove {count} display(s)? This action cannot be undone.",
 		"removed": "Display removed successfully",
+		"removeFailed": "Failed to remove the display",
 		"bulkRemoved": "{count} display(s) have been removed",
 		"bulkRemoveFailed": "Failed to remove {count} display(s)",
 		"edited": "Display {display} has been updated",

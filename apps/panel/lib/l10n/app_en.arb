@@ -2377,11 +2377,11 @@
   "@energy_range_month": {
     "description": "Label for month energy range"
   },
-  "energy_top_consumers": "Top Consumers",
+  "energy_top_consumers": "Top consumers",
   "@energy_top_consumers": {
     "description": "Section title for top energy consuming devices"
   },
-  "energy_chart_title": "Usage Over Time",
+  "energy_chart_title": "Usage over time",
   "@energy_chart_title": {
     "description": "Section title for energy timeseries chart"
   },
@@ -4485,6 +4485,10 @@
   "@buddy_error_connection_error": {
     "description": "Error when buddy has connection issues"
   },
+  "buddy_error_already_answered": "Buddy already answered this message. Send it again to run it once more.",
+  "@buddy_error_already_answered": {
+    "description": "Notice when a repeated message had been answered before and did not run again"
+  },
   "buddy_error_generic": "Something went wrong. Please try again.",
   "@buddy_error_generic": {
     "description": "Generic buddy error message"
@@ -6179,5 +6183,139 @@
   "thermostat_guard_setup": "needs setup",
   "@thermostat_guard_setup": {
     "description": "Thermostat details: a member cooling is held until its protection is set up in the admin"
+  },
+  "energy_whole_home": "Whole-home energy",
+  "@energy_whole_home": {
+    "description": "Title of the standalone Energy view, outside a room"
+  },
+  "energy_used_today": "Used today",
+  "@energy_used_today": {
+    "description": "Energy card label: energy used today"
+  },
+  "energy_used_week": "Used this week",
+  "@energy_used_week": {
+    "description": "Energy card label: energy used this week"
+  },
+  "energy_used_month": "Used this month",
+  "@energy_used_month": {
+    "description": "Energy card label: energy used this month"
+  },
+  "energy_state_used": "{value} used",
+  "@energy_state_used": {
+    "description": "Energy header line: the energy used in the range, for example \"4.82 kWh used\"",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "energy_net_exported": "{value} exported",
+  "@energy_net_exported": {
+    "description": "Energy net: more produced than used, for example \"1.28 kWh exported\"",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "energy_net_imported": "{value} imported",
+  "@energy_net_imported": {
+    "description": "Energy net: more used than produced, for example \"0.90 kWh imported\"",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "energy_loading_today": "Loading today",
+  "@energy_loading_today": {
+    "description": "Energy header line while today's data loads"
+  },
+  "energy_loading_week": "Loading this week",
+  "@energy_loading_week": {
+    "description": "Energy header line while this week's data loads"
+  },
+  "energy_loading_month": "Loading this month",
+  "@energy_loading_month": {
+    "description": "Energy header line while this month's data loads"
+  },
+  "energy_no_data_today": "No data for today",
+  "@energy_no_data_today": {
+    "description": "Energy header line: no readings for today"
+  },
+  "energy_no_data_week": "No data for this week",
+  "@energy_no_data_week": {
+    "description": "Energy header line: no readings for this week"
+  },
+  "energy_no_data_month": "No data for this month",
+  "@energy_no_data_month": {
+    "description": "Energy header line: no readings for this month"
+  },
+  "energy_state_failed": "Could not load",
+  "@energy_state_failed": {
+    "description": "Energy header line: the data did not load"
+  },
+  "energy_load_failed_title": "Energy did not load",
+  "@energy_load_failed_title": {
+    "description": "Energy error state title"
+  },
+  "energy_produced": "Produced",
+  "@energy_produced": {
+    "description": "Energy card row and chart legend: energy produced"
+  },
+  "energy_legend_used": "Used",
+  "@energy_legend_used": {
+    "description": "Energy chart legend: energy used"
+  },
+  "energy_comparison_same_short": "Same",
+  "@energy_comparison_same_short": {
+    "description": "Energy card row: the same use as the period before"
+  },
+  "energy_no_data_title": "No energy data yet",
+  "@energy_no_data_title": {
+    "description": "Energy chart card: no readings for the range"
+  },
+  "energy_no_data_message": "Nothing has been recorded for this range.",
+  "@energy_no_data_message": {
+    "description": "Energy chart card: when readings appear"
+  },
+  "energy_range_change": "Range: {range}. Change",
+  "@energy_range_change": {
+    "description": "Square Energy header: screen reader label of the range button",
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "energy_load_failed_message": "Check the connection and try again.",
+  "@energy_load_failed_message": {
+    "description": "Energy error state message"
+  },
+  "energy_net_surplus": "{value} surplus",
+  "@energy_net_surplus": {
+    "description": "Energy balance without grid meters: more produced than used, for example \"1.28 kWh surplus\"",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "energy_net_deficit": "{value} deficit",
+  "@energy_net_deficit": {
+    "description": "Energy balance without grid meters: more used than produced, for example \"0.90 kWh deficit\"",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "energy_legend_imported": "Imported",
+  "@energy_legend_imported": {
+    "description": "Energy chart legend: grid import, when only grid meters report"
+  },
+  "energy_legend_exported": "Exported",
+  "@energy_legend_exported": {
+    "description": "Energy chart legend: grid export, when only grid meters report"
   }
 }

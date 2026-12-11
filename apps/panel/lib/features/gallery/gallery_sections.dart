@@ -1,5 +1,6 @@
 import 'package:fastybird_smart_panel/features/gallery/entries/card_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/control_entries.dart';
+import 'package:fastybird_smart_panel/features/gallery/entries/energy_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/header_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/list_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/navigation_entries.dart';
@@ -112,5 +113,12 @@ const List<GallerySection> gallerySections = [
     issue: 1725,
     title: 'Thermostat: one dial layout, presets, override and details',
     entries: thermostatEntries,
+  ),
+  GallerySection(
+    id: 'energy',
+    task: 'DR-16',
+    issue: 1726,
+    title: 'Energy: consumption card, chart, range and top consumers',
+    entries: energyEntries,
   ),
 ];

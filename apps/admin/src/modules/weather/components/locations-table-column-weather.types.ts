@@ -5,4 +5,6 @@ export interface ILocationsTableColumnWeatherProps {
 	weatherByLocation: Record<string, ILocationWeatherData>;
 	temperatureUnit: 'celsius' | 'fahrenheit';
 	fetchCompleted: boolean;
+	/** Off where another column (the table's State) reports a failed load */
+	showFailure?: boolean;
 }

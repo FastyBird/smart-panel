@@ -163,11 +163,18 @@
 	},
 	"table": {
 		"columns": {
-			"name": {
-				"title": "Název"
+			"location": {
+				"title": "Lokalita",
+				"primary": "Primární · používají ji displeje"
+			},
+			"now": {
+				"title": "Nyní"
+			},
+			"state": {
+				"title": "Stav",
+				"updated": "Aktualizováno {time}"
 			},
 			"weather": {
-				"title": "Počasí",
 				"failed": "Selhalo",
 				"error": "Nepodařilo se načíst data o počasí. Zkontrolujte prosím konfiguraci API."
 			},
@@ -175,7 +182,6 @@
 				"title": "Poskytovatel"
 			},
 			"primary": {
-				"title": "Primární",
 				"values": {
 					"yes": "Ano"
 				}

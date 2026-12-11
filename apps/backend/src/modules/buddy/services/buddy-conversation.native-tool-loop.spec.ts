@@ -80,6 +80,7 @@ describe('BuddyConversationService native tool loop', () => {
 			{} as never,
 			{} as never,
 			new BuddyToolSelectionService(),
+			{} as never,
 		);
 	});
 

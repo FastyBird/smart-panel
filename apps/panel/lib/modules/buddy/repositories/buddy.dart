@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:fastybird_smart_panel/modules/buddy/constants.dart';
 import 'package:fastybird_smart_panel/modules/buddy/models/conversation.dart';
@@ -18,8 +21,14 @@ enum BuddyErrorType {
 	providerNotConfigured,
 	requestTimeout,
 	connectionError,
+	/// Not a failure: the message had been answered before, so it did not run
+	/// again.
+	alreadyAnswered,
 	generic,
 }
+
+/// The idempotency key of a message and when it was first sent with it.
+typedef _SendKey = ({String key, DateTime at});
 
 /// Repository for managing buddy module data.
 ///
@@ -27,6 +36,11 @@ enum BuddyErrorType {
 /// WebSocket events for real-time updates.
 class BuddyRepository extends ChangeNotifier {
 	final Dio _dio;
+
+	/// Creates the idempotency key for one sendMessage call.
+	final String Function() _idempotencyKeyFactory;
+
+	final DateTime Function() _now;
 
 	/// Callback invoked when a new suggestion arrives via WebSocket.
 	/// Used by the notification service to show toast notifications.
@@ -52,6 +66,11 @@ class BuddyRepository extends ChangeNotifier {
 	/// Number of in-flight sendMessage calls. The UI treats > 0 as "sending".
 	int _activeSendCount = 0;
 
+	/// Keys of the sends whose outcome is not known, by conversation and text.
+	/// Such a send may still be running on the backend, so the same text sent
+	/// again carries the same key instead of running twice.
+	final Map<(String, String), _SendKey> _unsettledSends = {};
+
 	/// Per-operation error type fields for localization.
 	BuddyErrorType? _conversationsErrorType;
 	BuddyErrorType? _messagesErrorType;
@@ -69,7 +88,11 @@ class BuddyRepository extends ChangeNotifier {
 
 	BuddyRepository({
 		required Dio dio,
-	}) : _dio = dio;
+		String Function()? idempotencyKeyFactory,
+		DateTime Function()? now,
+	}) : _dio = dio,
+		_now = now ?? DateTime.now,
+		_idempotencyKeyFactory = idempotencyKeyFactory ?? (() => const Uuid().v4());
 
 	/// Get the current Bearer token from Dio's default headers.
 	///
@@ -274,6 +297,23 @@ class BuddyRepository extends ChangeNotifier {
 		// so the finally block doesn't double-decrement.
 		bool decremented = false;
 
+		// One key per message: a resend of the same request (by the retry
+		// interceptor or the 409 wait below) carries the same key, so the
+		// backend never runs the message twice.
+		final unsettledId = (conversationId, content.trim());
+		final unsettled = _takeUnsettledSend(unsettledId);
+		final sendKey = unsettled ?? (key: _idempotencyKeyFactory(), at: _now());
+
+		final shownIds = _messages.map((m) => m.id).toSet();
+
+		// Ends the send at the deadline, whatever it waits for: the posts, the
+		// attempts of the retry interceptor and the waits between them.
+		final cancelToken = CancelToken();
+		final deadline = Timer(
+			BuddyModuleConstants.replySettleDeadline,
+			cancelToken.cancel,
+		);
+
 		// Add user message immediately for optimistic UI
 		final userMessage = BuddyMessageModel(
 			id: 'pending_${DateTime.now().millisecondsSinceEpoch}',
@@ -286,12 +326,21 @@ class BuddyRepository extends ChangeNotifier {
 		notifyListeners();
 
 		try {
-			final response = await _dio.post(
-				'${BuddyModuleConstants.conversationsPath}/$conversationId/messages',
-				data: {
-					'data': {'content': content},
-				},
-			);
+			final response = await _postMessage(conversationId, content, sendKey.key, cancelToken);
+
+			if (unsettled != null && shownIds.contains(_replyId(response))) {
+				// The earlier send had gone through and its reply was already
+				// on screen. Whether the user meant to repeat it is not known,
+				// so nothing runs again until the text is sent once more. The
+				// notice means nothing in another conversation.
+				if (_activeConversationId == conversationId) {
+					_sendErrorType = BuddyErrorType.alreadyAnswered;
+				}
+
+				_messages.removeWhere((m) => m.id == userMessage.id);
+
+				return null;
+			}
 
 			if ((response.statusCode == 200 || response.statusCode == 201) &&
 				response.data != null) {
@@ -301,8 +350,12 @@ class BuddyRepository extends ChangeNotifier {
 					final assistantMessage = BuddyMessageModel.fromJson(data);
 
 					// Add the assistant message to the local list immediately
-					// so it's visible even if the subsequent refresh fails.
-					_messages.add(assistantMessage);
+					// so it's visible even if the subsequent refresh fails. A
+					// refresh during the send may have loaded it already.
+					if (_activeConversationId == conversationId &&
+						!_messages.any((m) => m.id == assistantMessage.id)) {
+						_messages.add(assistantMessage);
+					}
 
 					// Remove the optimistic user message — the server data
 					// from reconciliation will contain the real version with
@@ -320,7 +373,7 @@ class BuddyRepository extends ChangeNotifier {
 					// state. This must NOT reset _error or toggle
 					// _isLoadingMessages — a fetch failure here should not
 					// overwrite the successful send context.
-					await _reconcileMessages(conversationId);
+					await _reconcileMessages(conversationId, cancelToken: cancelToken);
 
 					return assistantMessage;
 				}
@@ -333,8 +386,12 @@ class BuddyRepository extends ChangeNotifier {
 			decremented = true;
 			notifyListeners();
 
-			await _reconcileMessages(conversationId);
+			await _reconcileMessages(conversationId, cancelToken: cancelToken);
 		} on DioException catch (e) {
+			if (!_settlesSend(e)) {
+				_unsettledSends[unsettledId] = sendKey;
+			}
+
 			_sendErrorType = _parseErrorType(e);
 			_isProviderNotConfiguredSend = e.response?.statusCode == 503;
 
@@ -356,6 +413,8 @@ class BuddyRepository extends ChangeNotifier {
 				debugPrint('[BUDDY MODULE] Error sending message: $e');
 			}
 		} finally {
+			deadline.cancel();
+
 			if (!decremented) {
 				_activeSendCount--;
 			}
@@ -363,6 +422,91 @@ class BuddyRepository extends ChangeNotifier {
 		}
 
 		return null;
+	}
+
+	/// Posts a message and, while the backend answers 409 (the first send with
+	/// this key is still running), waits [BuddyModuleConstants.replyPollInterval]
+	/// and posts again with the same key, until [deadline] is cancelled. The
+	/// deadline surfaces as a receive timeout, which maps to
+	/// [BuddyErrorType.requestTimeout].
+	Future<Response<dynamic>> _postMessage(
+		String conversationId,
+		String content,
+		String idempotencyKey,
+		CancelToken deadline,
+	) async {
+		while (true) {
+			try {
+				return await _dio.post(
+					'${BuddyModuleConstants.conversationsPath}/$conversationId/messages',
+					data: {
+						'data': {'content': content, 'idempotency_key': idempotencyKey},
+					},
+					cancelToken: deadline,
+				);
+			} on DioException catch (e) {
+				if (!deadline.isCancelled) {
+					if (e.response?.statusCode != 409) {
+						rethrow;
+					}
+
+					await Future.any<void>([
+						Future.delayed(BuddyModuleConstants.replyPollInterval),
+						deadline.whenCancel,
+					]);
+				}
+
+				if (deadline.isCancelled) {
+					throw DioException(
+						requestOptions: e.requestOptions,
+						response: e.response,
+						type: DioExceptionType.receiveTimeout,
+					);
+				}
+			}
+		}
+	}
+
+	/// Removes and returns the key of an unsettled send, unless it expired.
+	_SendKey? _takeUnsettledSend((String, String) id) {
+		final now = _now();
+
+		_unsettledSends.removeWhere(
+			(_, send) => now.difference(send.at) >= BuddyModuleConstants.unsettledSendReuse,
+		);
+
+		return _unsettledSends.remove(id);
+	}
+
+	/// Whether a failed post tells how its send ended. Network errors,
+	/// timeouts, gateway errors and backend errors from before the send do not:
+	/// an earlier post of the same key may still be running.
+	bool _settlesSend(DioException e) {
+		final status = e.response?.statusCode;
+
+		if (e.type != DioExceptionType.badResponse || status == null) {
+			return false;
+		}
+
+		final body = e.response?.data;
+
+		// The backend's own answer that the send has ended.
+		if (body is Map && body['code'] == BuddyModuleConstants.messageRequestFailedCode) {
+			return true;
+		}
+
+		return status >= 400 &&
+			status < 500 &&
+			!const {401, 403, 408, 409, 429}.contains(status);
+	}
+
+	/// The id of the reply in the answer to a posted message.
+	String? _replyId(Response<dynamic> response) {
+		final body = response.data;
+		final data = body is Map ? body['data'] : null;
+		final id = data is Map ? data['id'] : null;
+
+		return id is String ? id : null;
 	}
 
 	/// Send an audio message — uploads audio, backend transcribes and responds.
@@ -421,7 +565,10 @@ class BuddyRepository extends ChangeNotifier {
 				if (data is Map<String, dynamic>) {
 					final assistantMessage = BuddyMessageModel.fromJson(data);
 
-					_messages.add(assistantMessage);
+					if (_activeConversationId == conversationId) {
+						_messages.add(assistantMessage);
+					}
+
 					_messages.removeWhere((m) => m.id == userMessage.id);
 
 					_activeSendCount--;
@@ -486,6 +633,7 @@ class BuddyRepository extends ChangeNotifier {
 
 			if (response.statusCode == 204 || response.statusCode == 200) {
 				_conversations.removeWhere((c) => c.id == conversationId);
+				_unsettledSends.removeWhere((id, _) => id.$1 == conversationId);
 
 				if (_activeConversationId == conversationId) {
 					_activeConversationId = null;
@@ -709,11 +857,26 @@ class BuddyRepository extends ChangeNotifier {
 	/// Any optimistic `pending_*` messages that were added by concurrent
 	/// [sendMessage] calls are preserved and appended after the server data
 	/// so they are not silently dropped.
-	Future<void> _reconcileMessages(String conversationId) async {
+	///
+	/// Does nothing when another conversation is on screen, before or after the
+	/// request: a send can outlive its conversation there by minutes.
+	Future<void> _reconcileMessages(
+		String conversationId, {
+		CancelToken? cancelToken,
+	}) async {
+		if (_activeConversationId != conversationId) {
+			return;
+		}
+
 		try {
 			final response = await _dio.get(
 				'${BuddyModuleConstants.conversationsPath}/$conversationId/messages',
+				cancelToken: cancelToken,
 			);
+
+			if (_activeConversationId != conversationId) {
+				return;
+			}
 
 			if (response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300 && response.data != null) {
 				final data = response.data['data'];
@@ -771,6 +934,7 @@ class BuddyRepository extends ChangeNotifier {
 		_conversations = [];
 		_messages = [];
 		_suggestions = [];
+		_unsettledSends.clear();
 		super.dispose();
 	}
 

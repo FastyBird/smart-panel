@@ -19,7 +19,8 @@ import { CONFIG_MODULE_MODULE_TYPE, CONFIG_MODULE_NAME } from '../config';
 import { ScenesConfigForm } from './components/components';
 import { locales } from './locales';
 import { ModuleRoutes } from './router';
-import { EventType, SCENES_MODULE_EVENT_PREFIX, SCENES_MODULE_NAME } from './scenes.constants';
+import { SCENES_MODULE_NAME } from './scenes.constants';
+import { type IScenesSocketEvent, handleScenesSocketEvent } from './scenes.events';
 import { ScenesConfigEditFormSchema } from './schemas/config.schemas';
 import { ScenesConfigSchema, ScenesConfigUpdateReqSchema } from './store/config.store.schemas';
 import { scenesActionsStoreKey, scenesStoreKey } from './store/keys';
@@ -84,55 +85,8 @@ export default {
 		// Events emitted while the browser was suspended are gone for good - re-read what we hold.
 		dataRefreshRegistry.register(scenesAdminModuleKey, (): Promise<void> => refreshLoadedStores([scenesStore]));
 
-		sockets.on('event', (data: { event: string; payload: Record<string, unknown>; metadata: object }): void => {
-			if (!data?.event?.startsWith(SCENES_MODULE_EVENT_PREFIX)) {
-				return;
-			}
-
-			if (data.payload === null || typeof data.payload !== 'object' || !('id' in data.payload) || typeof data.payload.id !== 'string') {
-				return;
-			}
-
-			switch (data.event) {
-				case EventType.SCENE_CREATED:
-				case EventType.SCENE_UPDATED:
-					try {
-						scenesStore.onEvent({
-							id: data.payload.id,
-							data: data.payload,
-						});
-					} catch (error) {
-						console.warn(`Failed to process ${data.event} event:`, error);
-					}
-					break;
-
-				case EventType.SCENE_TRIGGERED:
-					// SCENE_TRIGGERED has a different payload structure { id, result }
-					// Only update lastTriggeredAt for the existing scene
-					{
-						const existingScene = scenesStore.findById(data.payload.id);
-						if (existingScene) {
-							scenesStore.set({
-								id: data.payload.id,
-								data: {
-									...existingScene,
-									lastTriggeredAt: new Date(),
-								},
-							});
-						}
-					}
-					break;
-
-				case EventType.SCENE_DELETED:
-					scenesStore.unset({
-						id: data.payload.id,
-					});
-					break;
-
-				default:
-					// Ignore other events
-					break;
-			}
+		sockets.on('event', (data: IScenesSocketEvent): void => {
+			handleScenesSocketEvent(data, scenesStore, scenesActionsStore);
 		});
 	},
 };

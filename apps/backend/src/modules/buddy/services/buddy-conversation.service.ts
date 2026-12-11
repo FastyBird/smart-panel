@@ -1,7 +1,7 @@
 import { DataSource as OrmDataSource, Repository } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 
@@ -17,7 +17,13 @@ import {
 	EventType,
 	MessageRole,
 } from '../buddy.constants';
-import { BuddyConversationNotFoundException, BuddyProviderErrorException } from '../buddy.exceptions';
+import {
+	BuddyConversationNotFoundException,
+	BuddyMessageInProgressException,
+	BuddyMessageNotFoundException,
+	BuddyMessageRequestFailedException,
+	BuddyProviderErrorException,
+} from '../buddy.exceptions';
 import { BuddyConversationEntity } from '../entities/buddy-conversation.entity';
 import { BuddyMessageEntity } from '../entities/buddy-message.entity';
 import { BuddyConfigModel } from '../models/config.model';
@@ -41,10 +47,15 @@ import {
 } from '../platforms/llm-provider.platform';
 
 import { BuddyContext, BuddyContextService } from './buddy-context.service';
+import { BuddyMessageRequestService } from './buddy-message-request.service';
 import { BuddyPersonalityService } from './buddy-personality.service';
 import { BuddyToolSelectionService } from './buddy-tool-selection.service';
 import { QUERY_HOME_STATE_TOOL_NAME, SEARCH_HOME_TOOL_NAME } from './home-context-tool-provider.service';
 import { ChatMessage, LlmProviderService } from './llm-provider.service';
+
+export interface BuddySendMessageOptions {
+	idempotencyKey?: string;
+}
 
 const MAX_HISTORY_MESSAGES = 20;
 
@@ -80,6 +91,7 @@ export class BuddyConversationService {
 		private readonly shortIdMapping: ShortIdMappingService,
 		private readonly configService: ConfigService,
 		private readonly toolSelection: BuddyToolSelectionService,
+		private readonly messageRequests: BuddyMessageRequestService,
 	) {}
 
 	async findAll(spaceId?: string): Promise<BuddyConversationEntity[]> {
@@ -130,8 +142,76 @@ export class BuddyConversationService {
 		return saved;
 	}
 
-	async sendMessage(conversationId: string, content: string): Promise<BuddyMessageEntity> {
+	async sendMessage(
+		conversationId: string,
+		content: string,
+		options?: BuddySendMessageOptions,
+	): Promise<BuddyMessageEntity> {
 		const conversation = await this.findOneOrThrow(conversationId);
+		const idempotencyKey = options?.idempotencyKey;
+
+		if (idempotencyKey === undefined) {
+			return this.executeSend(conversation, content);
+		}
+
+		const claim = await this.messageRequests.claim(conversation.id, idempotencyKey, content);
+
+		if (claim.kind !== 'new') {
+			this.logger.debug(`Repeated message request in conversation id=${conversation.id}, claim=${claim.kind}`);
+		}
+
+		switch (claim.kind) {
+			case 'completed': {
+				const stored = await this.messageRepository.findOne({
+					where: { id: claim.assistantMessageId, conversationId: conversation.id },
+				});
+
+				if (!stored) {
+					throw new BuddyMessageNotFoundException(claim.assistantMessageId);
+				}
+
+				return stored;
+			}
+			case 'pending':
+				throw new BuddyMessageInProgressException();
+			case 'failed':
+				throw new BuddyMessageRequestFailedException(claim.status);
+		}
+
+		try {
+			return await this.executeSend(conversation, content, idempotencyKey);
+		} catch (error) {
+			const status = error instanceof HttpException ? error.getStatus() : 500;
+
+			await this.messageRequests.fail(conversation.id, idempotencyKey, status).catch(() => {
+				this.logger.warn(`Could not mark the message request failed in conversation id=${conversation.id}`);
+			});
+
+			// The status alone tells the client that the send has ended
+			if (status < 500) {
+				throw error;
+			}
+
+			// Wrapped below, so the global error filter no longer logs it
+			if (!(error instanceof HttpException)) {
+				this.logger.error(
+					`Message send failed in conversation id=${conversation.id}`,
+					error instanceof Error ? error : undefined,
+				);
+			}
+
+			// As everywhere, what is behind a 500 stays out of the answer
+			throw error instanceof HttpException && status !== 500
+				? new BuddyMessageRequestFailedException(status, error.message)
+				: new BuddyMessageRequestFailedException(status);
+		}
+	}
+
+	private async executeSend(
+		conversation: BuddyConversationEntity,
+		content: string,
+		idempotencyKey?: string,
+	): Promise<BuddyMessageEntity> {
 		const supportsTools = this.llmProvider.supportsTools();
 		const supportsNativeToolResults = supportsTools && this.llmProvider.supportsNativeToolResults();
 		const availableTools = supportsTools
@@ -207,6 +287,10 @@ export class BuddyConversationService {
 
 			const persistedAssistant = await manager.save(assistantMsg);
 
+			if (idempotencyKey !== undefined) {
+				await this.messageRequests.complete(manager, conversation.id, idempotencyKey, persistedAssistant.id);
+			}
+
 			// Always touch updatedAt so conversations sort by last activity
 			await manager.update(BuddyConversationEntity, conversation.id, { updatedAt: new Date() });
 
@@ -253,9 +337,13 @@ export class BuddyConversationService {
 		// leave action references for a conversation the user asked to remove.
 		this.shortIdMapping.clearScope(conversation.id);
 
-		// Delete messages first (cascade)
-		await this.messageRepository.delete({ conversationId: conversation.id });
-		await this.conversationRepository.delete(conversation.id);
+		// One transaction: a conversation that stays keeps its ledger too, so a repeated send still replays its reply
+		await this.dataSource.transaction(async (manager) => {
+			await this.messageRequests.removeForConversation(manager, conversation.id);
+			// Messages before their conversation (foreign key)
+			await manager.delete(BuddyMessageEntity, { conversationId: conversation.id });
+			await manager.delete(BuddyConversationEntity, conversation.id);
+		});
 
 		this.logger.debug(`Deleted conversation id=${id}`);
 	}

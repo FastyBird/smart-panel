@@ -80,19 +80,19 @@ void main() {
     expect(appRoutes.containsKey(AppRouteNames.gallery), kDebugMode);
   });
 
-  test('has one section per component task, DR-5 to DR-10, the overlays of DR-13, the security parts of DR-14 and the thermostat parts of DR-15', () {
+  test('has one section per component task, DR-5 to DR-10, the overlays of DR-13, the security parts of DR-14, the thermostat parts of DR-15 and the energy parts of DR-16', () {
     expect(
       gallerySections.map((section) => section.task),
-      ['DR-5', 'DR-6', 'DR-7', 'DR-8', 'DR-9', 'DR-10', 'DR-13', 'DR-14', 'DR-15'],
+      ['DR-5', 'DR-6', 'DR-7', 'DR-8', 'DR-9', 'DR-10', 'DR-13', 'DR-14', 'DR-15', 'DR-16'],
     );
     expect(
       gallerySections.map((section) => section.issue),
-      [1715, 1716, 1717, 1718, 1719, 1720, 1723, 1724, 1725],
+      [1715, 1716, 1717, 1718, 1719, 1720, 1723, 1724, 1725, 1726],
     );
     // Sections fill as their tasks land.
     expect(
       gallerySections.where((section) => section.entries.isNotEmpty).map((section) => section.task),
-      ['DR-5', 'DR-6', 'DR-7', 'DR-8', 'DR-9', 'DR-10', 'DR-13', 'DR-14', 'DR-15'],
+      ['DR-5', 'DR-6', 'DR-7', 'DR-8', 'DR-9', 'DR-10', 'DR-13', 'DR-14', 'DR-15', 'DR-16'],
     );
   });
 

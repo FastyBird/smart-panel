@@ -28,6 +28,7 @@ import { BuddyProvidersController } from './controllers/buddy-providers.controll
 import { BuddySuggestionsController } from './controllers/buddy-suggestions.controller';
 import { UpdateBuddyConfigDto } from './dto/update-config.dto';
 import { BuddyConversationEntity } from './entities/buddy-conversation.entity';
+import { BuddyMessageRequestEntity } from './entities/buddy-message-request.entity';
 import { BuddyMessageEntity } from './entities/buddy-message.entity';
 import { BuddySuggestionEntity } from './entities/buddy-suggestion.entity';
 import { BuddyContextCacheListener } from './listeners/buddy-context-cache.listener';
@@ -40,6 +41,7 @@ import { AutomationSuggestionEvaluator } from './services/automation-suggestion-
 import { BuddyContextPlannerService } from './services/buddy-context-planner.service';
 import { BuddyContextService } from './services/buddy-context.service';
 import { BuddyConversationService } from './services/buddy-conversation.service';
+import { BuddyMessageRequestService } from './services/buddy-message-request.service';
 import { BuddyPersonalityService } from './services/buddy-personality.service';
 import { BuddyProviderStatusService } from './services/buddy-provider-status.service';
 import { BuddyToolSelectionService } from './services/buddy-tool-selection.service';
@@ -71,7 +73,12 @@ import { EvaluatorRulesLoaderService } from './spec/evaluator-rules-loader.servi
 })
 @Module({
 	imports: [
-		TypeOrmModule.forFeature([BuddyConversationEntity, BuddyMessageEntity, BuddySuggestionEntity]),
+		TypeOrmModule.forFeature([
+			BuddyConversationEntity,
+			BuddyMessageEntity,
+			BuddyMessageRequestEntity,
+			BuddySuggestionEntity,
+		]),
 		SwaggerModule,
 		SpacesModule,
 		DevicesModule,
@@ -101,6 +108,7 @@ import { EvaluatorRulesLoaderService } from './spec/evaluator-rules-loader.servi
 		MediaActivityEventListener,
 		LlmProviderRegistryService,
 		LlmProviderService,
+		BuddyMessageRequestService,
 		BuddyConversationService,
 		BuddyToolSelectionService,
 		HomeContextToolProviderService,
