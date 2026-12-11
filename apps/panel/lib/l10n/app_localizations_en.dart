@@ -1909,10 +1909,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get energy_range_month => 'Month';
 
   @override
-  String get energy_top_consumers => 'Top Consumers';
+  String get energy_top_consumers => 'Top consumers';
 
   @override
-  String get energy_chart_title => 'Usage Over Time';
+  String get energy_chart_title => 'Usage over time';
 
   @override
   String get energy_summary_title => 'Summary';
@@ -5437,4 +5437,96 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get thermostat_guard_setup => 'needs setup';
+
+  @override
+  String get energy_whole_home => 'Whole-home energy';
+
+  @override
+  String get energy_used_today => 'Used today';
+
+  @override
+  String get energy_used_week => 'Used this week';
+
+  @override
+  String get energy_used_month => 'Used this month';
+
+  @override
+  String energy_state_used(String value) {
+    return '$value used';
+  }
+
+  @override
+  String energy_net_exported(String value) {
+    return '$value exported';
+  }
+
+  @override
+  String energy_net_imported(String value) {
+    return '$value imported';
+  }
+
+  @override
+  String get energy_loading_today => 'Loading today';
+
+  @override
+  String get energy_loading_week => 'Loading this week';
+
+  @override
+  String get energy_loading_month => 'Loading this month';
+
+  @override
+  String get energy_no_data_today => 'No data for today';
+
+  @override
+  String get energy_no_data_week => 'No data for this week';
+
+  @override
+  String get energy_no_data_month => 'No data for this month';
+
+  @override
+  String get energy_state_failed => 'Could not load';
+
+  @override
+  String get energy_load_failed_title => 'Energy did not load';
+
+  @override
+  String get energy_produced => 'Produced';
+
+  @override
+  String get energy_legend_used => 'Used';
+
+  @override
+  String get energy_comparison_same_short => 'Same';
+
+  @override
+  String get energy_no_data_title => 'No energy data yet';
+
+  @override
+  String get energy_no_data_message =>
+      'Nothing has been recorded for this range.';
+
+  @override
+  String energy_range_change(String range) {
+    return 'Range: $range. Change';
+  }
+
+  @override
+  String get energy_load_failed_message =>
+      'Check the connection and try again.';
+
+  @override
+  String energy_net_surplus(String value) {
+    return '$value surplus';
+  }
+
+  @override
+  String energy_net_deficit(String value) {
+    return '$value deficit';
+  }
+
+  @override
+  String get energy_legend_imported => 'Imported';
+
+  @override
+  String get energy_legend_exported => 'Exported';
 }

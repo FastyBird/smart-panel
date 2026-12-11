@@ -1,17 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
-
 
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/base_card.dart';
-
+import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/modules/energy/models/energy_breakdown.dart';
 import 'package:fastybird_smart_panel/modules/energy/utils/energy_format.dart';
 
-/// Single device tile with name, consumption value, and progress bar.
-///
-/// Used in the top consumers sheet/drawer by both the standalone energy
-/// screen and the domain view.
+/// One device in the Top consumers list: the list row (spec §5) with the
+/// device, its room and the energy it used, over a bar for its share of the
+/// largest consumer.
 class EnergyConsumerTile extends StatelessWidget {
   final EnergyBreakdownDevice device;
   final double maxConsumption;
@@ -22,87 +18,70 @@ class EnergyConsumerTile extends StatelessWidget {
     required this.maxConsumption,
   });
 
+  /// The device name without a leading room name ("Kitchen Oven" in the
+  /// kitchen reads "Oven").
+  String get _name {
+    final room = device.roomName;
+    if (room == null || !device.deviceName.startsWith(room)) {
+      return device.deviceName;
+    }
+    final rest = device.deviceName.substring(room.length).trimLeft();
+
+    return rest.isEmpty ? device.deviceName : rest;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final infoFamily = ThemeColorFamily.get(
-      isDark ? Brightness.dark : Brightness.light,
-      ThemeColors.info,
-    );
+    final theme = Theme.of(context);
+    final neutrals = theme.neutrals;
+    final family = theme.domain(ThemeColors.energy);
+    final scaled = formatEnergyScaled(device.consumption);
+    final ratio = maxConsumption > 0
+        ? (device.consumption / maxConsumption).clamp(0.0, 1.0)
+        : 0.0;
+    final barHeight = AppSpacings.scale(4);
+    final radius = BorderRadius.circular(AppSpacings.scale(2));
 
-    final ratio =
-        maxConsumption > 0 ? device.consumption / maxConsumption : 0.0;
-
-    return BaseCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: AppSpacings.pSm,
-        children: [
-          Row(
-            spacing: AppSpacings.pSm,
-            children: [
-              Container(
-                width: AppSpacings.scale(32),
-                height: AppSpacings.scale(32),
-                decoration: BoxDecoration(
-                  color: infoFamily.light8,
-                  borderRadius: BorderRadius.circular(AppBorderRadius.base),
-                ),
-                child: Icon(
-                  MdiIcons.flashOutline,
-                  size: AppSpacings.scale(24),
-                  color: infoFamily.base,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  device.roomName != null &&
-                          device.deviceName.startsWith(device.roomName!)
-                      ? device.deviceName
-                          .substring(device.roomName!.length)
-                          .trimLeft()
-                      : device.deviceName,
-                  style: TextStyle(
-                    fontSize: AppFontSize.base,
-                    fontWeight: FontWeight.w500,
-                    color: isDark
-                        ? AppTextColorDark.primary
-                        : AppTextColorLight.primary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Builder(
-                builder: (context) {
-                  final scaled = formatEnergyScaled(device.consumption);
-                  return Text(
-                    '${scaled.value} ${scaled.unit}',
-                    style: TextStyle(
-                      fontSize: AppFontSize.base,
-                      fontWeight: FontWeight.w600,
-                      color: infoFamily.base,
-                    ),
-                  );
-                },
-              ),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacings.scale(4),
+      children: [
+        AppListRow(
+          title: _name,
+          subtitle: device.roomName,
+          trailing: Text(
+            '${scaled.value} ${scaled.unit}',
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: AppFontSize.small,
+              fontWeight: FontWeight.w500,
+              color: neutrals.textPrimary,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppSpacings.scale(2)),
-            child: LinearProgressIndicator(
-              value: ratio,
-              minHeight: AppSpacings.scale(4),
-              backgroundColor:
-                  isDark ? AppFillColorDark.darker : AppBorderColorLight.base,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                infoFamily.light3,
+        ),
+        ExcludeSemantics(
+          child: Container(
+            height: barHeight,
+            decoration: BoxDecoration(
+              color: neutrals.fillBase,
+              borderRadius: radius,
+            ),
+            alignment: AlignmentDirectional.centerStart,
+            child: FractionallySizedBox(
+              widthFactor: ratio,
+              heightFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: family.base,
+                  borderRadius: radius,
+                ),
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
