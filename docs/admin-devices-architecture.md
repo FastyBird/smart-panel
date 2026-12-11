@@ -58,7 +58,7 @@ Configuration validity is independent of runtime sample quality. Offline sources
 
 Numeric conversion groups input/output ranges and operator parameters into responsive columns. Thermistor operators require a temperature output and an eligible raw-voltage source, including identified Shelly voltmeters; Celsius sources are already converted. `DeviceWizardReviewChecks` shows field-specific problems in Processing; the final review displays settings in their own cards without a duplicate checks table. An invalid numeric configuration or explicitly entered test value must be corrected before proceeding. Inline editors retain the check table alongside their result.
 
-Empty lists and selectors use the common `EmptyState` (`ElResult` and `IconWithChild`), matching data tables. Do not use `ElEmpty`. A failed review is not an empty list: keep the configuration and validation results visible.
+Empty lists and selectors use the common `state-view`, matching data tables. Do not use `ElResult` or `ElEmpty`. A failed review is not an empty list: keep the configuration and validation results visible.
 
 ## Device add and edit forms
 

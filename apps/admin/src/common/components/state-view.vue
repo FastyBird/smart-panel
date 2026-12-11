@@ -16,17 +16,24 @@
 				:size="28"
 				:class="{ 'is-loading': props.kind === 'loading' }"
 			>
-				<icon :icon="iconName" />
+				<slot name="icon">
+					<icon :icon="iconName" />
+				</slot>
 			</el-icon>
 		</div>
 
 		<div class="flex flex-col items-center gap-1 max-w-[480px]">
-			<h2 class="text-section m-0">{{ heading }}</h2>
+			<component
+				:is="`h${props.headingLevel}`"
+				class="text-section m-0"
+			>
+				{{ heading }}
+			</component>
 			<p
-				v-if="props.description"
+				v-if="props.description || $slots.description"
 				class="text-help m-0"
 			>
-				{{ props.description }}
+				<slot name="description">{{ props.description }}</slot>
 			</p>
 		</div>
 
@@ -58,6 +65,7 @@ const props = withDefaults(defineProps<StateViewProps>(), {
 	icon: undefined,
 	title: undefined,
 	description: undefined,
+	headingLevel: 2,
 });
 
 const { t } = useI18n();

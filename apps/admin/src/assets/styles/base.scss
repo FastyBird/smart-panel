@@ -309,6 +309,11 @@ body {
 	box-shadow: var(--fb-shadow-overlay);
 }
 
+// Element Plus gives the empty slot half of the table, which squeezes a state-view on a phone.
+.el-table .el-table__empty-text {
+	width: 100%;
+}
+
 .el-popover.el-popper,
 .el-dropdown__popper.el-popper,
 .el-select__popper.el-popper {

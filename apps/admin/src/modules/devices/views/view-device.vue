@@ -86,13 +86,22 @@
 	</template>
 
 	<!-- Device not found -->
-	<entity-not-found
+	<state-view
 		v-if="notFound"
+		kind="not-found"
 		icon="mdi:devices"
-		:message="t('devicesModule.messages.devices.notFound')"
-		:button-label="t('devicesModule.buttons.back.title')"
-		@back="onClose"
-	/>
+		:title="t('devicesModule.messages.devices.notFound')"
+		:heading-level="1"
+	>
+		<template #action>
+			<el-button
+				plain
+				@click="onClose"
+			>
+				{{ t('devicesModule.buttons.back.title') }}
+			</el-button>
+		</template>
+	</state-view>
 
 	<div
 		v-else-if="isDeviceRoute || inDrawer"
@@ -457,7 +466,6 @@ import {
 	type AppBarAction,
 	AppBreadcrumbs,
 	EditDrawerLayout,
-	EntityNotFound,
 	StateView,
 	StatusTag,
 	ViewError,

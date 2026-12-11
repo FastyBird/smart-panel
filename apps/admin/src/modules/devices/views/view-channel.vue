@@ -46,13 +46,22 @@
 	</template>
 
 	<!-- Channel not found -->
-	<entity-not-found
+	<state-view
 		v-if="notFound"
+		kind="not-found"
 		icon="mdi:chip"
-		:message="t('devicesModule.messages.channels.notFound')"
-		:button-label="t('devicesModule.buttons.back.title')"
-		@back="onClose"
-	/>
+		:title="t('devicesModule.messages.channels.notFound')"
+		:heading-level="1"
+	>
+		<template #action>
+			<el-button
+				plain
+				@click="onClose"
+			>
+				{{ t('devicesModule.buttons.back.title') }}
+			</el-button>
+		</template>
+	</state-view>
 
 	<div
 		v-else-if="isChannelRoute || inDrawer"
@@ -138,16 +147,7 @@ import { ElButton, ElMessageBox } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import {
-	AppBreadcrumbs,
-	EditDrawerLayout,
-	EntityNotFound,
-	ViewError,
-	ViewHeader,
-	provideEditDrawer,
-	useFlashMessage,
-	useUuid,
-} from '../../../common';
+import { AppBreadcrumbs, EditDrawerLayout, StateView, ViewError, ViewHeader, provideEditDrawer, useFlashMessage, useUuid } from '../../../common';
 import { ListChannelsProperties, ListChannelsPropertiesAdjust } from '../components/components';
 import {
 	useChannel,

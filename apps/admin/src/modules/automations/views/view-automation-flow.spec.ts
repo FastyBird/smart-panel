@@ -147,11 +147,6 @@ vi.mock('../../../common', async () => {
 		AppBreadcrumbs: Stub,
 		AppBarScope: Stub,
 		ViewHeader: Stub,
-		EntityNotFound: defineComponent({
-			props: { message: { type: String, required: true } },
-			emits: ['back'],
-			template: '<div data-test-id="not-found">{{ message }}</div>',
-		}),
 		// Editable from tablet portrait up; on phone the flow is read as a list of steps
 		useSizeClass: () => ({
 			sizeClass: vueComputed(() => (tp.value ? 'tp' : md.value ? 'dt' : 'phone')),
@@ -440,7 +435,7 @@ describe('ViewAutomationFlow', (): void => {
 
 		await createWrapper();
 
-		expect(wrapper.find('[data-test-id="not-found"]').text()).toBe('automations.messages.notFound');
+		expect(wrapper.find('[data-test-id="not-found"] h2').text()).toBe('automations.messages.notFound');
 		expect(wrapper.find('[data-test-id="load-failed"]').exists()).toBe(false);
 		expect(wrapper.find('[data-test-id="canvas-stub"]').exists()).toBe(false);
 	});

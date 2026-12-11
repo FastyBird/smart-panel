@@ -29,7 +29,7 @@ vi.mock('../../../common', async () => {
 
 	return {
 		AppBreadcrumbs: { name: 'AppBreadcrumbs', template: '<nav />' },
-		IconWithChild: { name: 'IconWithChild', template: '<span />' },
+		StateView: { name: 'StateView', props: ['kind', 'icon', 'title'], template: '<div />' },
 		ViewHeader: { name: 'ViewHeader', props: ['title', 'subtitle', 'icon', 'left', 'onBack'], template: '<header />' },
 		WizardShell: {
 			name: 'WizardShell',

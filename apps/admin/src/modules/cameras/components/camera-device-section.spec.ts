@@ -31,12 +31,13 @@ vi.mock('../../../common', async () => {
 				findById: (id: string) => mocks.cameras[id] ?? null,
 			}),
 		}),
-		EmptyState: define({
-			props: ['description'],
+		StateView: define({
+			name: 'StateView',
+			props: ['kind', 'title'],
 			setup:
 				(props, { slots }) =>
 				() =>
-					render('div', [render('p', { 'data-test-id': 'empty-state' }, props.description), slots.default?.()]),
+					render('div', [render('p', { 'data-test-id': 'state-title' }, props.title), slots.action?.()]),
 		}),
 	};
 });
@@ -186,7 +187,7 @@ describe('CameraDeviceSection', () => {
 
 		const wrapper = await mountSection();
 
-		expect(wrapper.find('[data-test-id="empty-state"]').text()).toBe('camerasModule.section.noStream');
+		expect(wrapper.find('[data-test-id="state-title"]').text()).toBe('camerasModule.section.noStream');
 		expect(wrapper.findComponent(CameraPlayerStub).exists()).toBe(false);
 	});
 
@@ -195,7 +196,7 @@ describe('CameraDeviceSection', () => {
 
 		const wrapper = await mountSection();
 
-		expect(wrapper.find('[data-test-id="empty-state"]').text()).toBe('camerasModule.states.moduleDisabled');
+		expect(wrapper.find('[data-test-id="state-title"]').text()).toBe('camerasModule.states.moduleDisabled');
 		expect(wrapper.find('[data-test-id="settings-link"]').exists()).toBe(true);
 	});
 
@@ -211,7 +212,7 @@ describe('CameraDeviceSection', () => {
 
 		const wrapper = await mountSection();
 
-		expect(wrapper.find('[data-test-id="empty-state"]').text()).toBe('camerasModule.section.loadFailed');
+		expect(wrapper.find('[data-test-id="state-title"]').text()).toBe('camerasModule.section.loadFailed');
 
 		mocks.cameras['cam-1'] = camera();
 
@@ -219,7 +220,7 @@ describe('CameraDeviceSection', () => {
 		await flushPromises();
 
 		expect(mocks.get).toHaveBeenCalledTimes(2);
-		expect(wrapper.find('[data-test-id="empty-state"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test-id="state-title"]').exists()).toBe(false);
 		expect(wrapper.findComponent(CameraPlayerStub).exists()).toBe(true);
 	});
 
@@ -232,13 +233,13 @@ describe('CameraDeviceSection', () => {
 
 		const wrapper = await mountSection();
 
-		expect(wrapper.find('[data-test-id="empty-state"]').text()).toBe(sentence);
+		expect(wrapper.find('[data-test-id="state-title"]').text()).toBe(sentence);
 
 		// What the store does when a reconnect refresh or the cameras list reads the camera again.
 		mocks.cameras['cam-1'] = camera();
 		await flushPromises();
 
-		expect(wrapper.find('[data-test-id="empty-state"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test-id="state-title"]').exists()).toBe(false);
 		expect(wrapper.findComponent(CameraPlayerStub).exists()).toBe(true);
 		expect(mocks.get).toHaveBeenCalledTimes(1);
 	});
@@ -248,7 +249,7 @@ describe('CameraDeviceSection', () => {
 
 		const wrapper = await mountSection();
 
-		expect(wrapper.find('[data-test-id="empty-state"]').text()).toBe('camerasModule.section.loadFailed');
+		expect(wrapper.find('[data-test-id="state-title"]').text()).toBe('camerasModule.section.loadFailed');
 		expect(wrapper.find('[data-test-id="camera-section-retry"]').exists()).toBe(true);
 	});
 
@@ -267,6 +268,6 @@ describe('CameraDeviceSection', () => {
 		rejectFirst(new CamerasApiException('Service unavailable', 503));
 		await flushPromises();
 
-		expect(wrapper.find('[data-test-id="empty-state"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test-id="state-title"]').exists()).toBe(false);
 	});
 });

@@ -1,6 +1,6 @@
 <template>
 	<el-table
-		v-loading="loading"
+		v-loading="loading && scenes.length > 0"
 		:element-loading-text="t('spacesHomeControlPlugin.detail.scenes.loading')"
 		:data="scenes"
 		table-layout="fixed"
@@ -71,59 +71,32 @@
 		</el-table-column>
 
 		<template #empty>
-			<div
+			<state-view
 				v-if="loading"
-				class="h-full w-full leading-normal"
-			>
-				<el-result class="h-full w-full">
-					<template #icon>
-						<icon-with-child :size="80">
-							<template #primary>
-								<icon icon="mdi:play-box-multiple" />
-							</template>
-							<template #secondary>
-								<icon icon="mdi:database-refresh" />
-							</template>
-						</icon-with-child>
-					</template>
-				</el-result>
-			</div>
+				kind="loading"
+				:title="t('spacesHomeControlPlugin.detail.scenes.loading')"
+			/>
 
-			<div
+			<state-view
 				v-else
-				class="h-full w-full leading-normal"
+				kind="empty"
+				icon="mdi:play-box-multiple"
+				:title="t('spacesHomeControlPlugin.detail.scenes.empty')"
 			>
-				<el-result class="h-full w-full">
-					<template #icon>
-						<icon-with-child :size="80">
-							<template #primary>
-								<icon icon="mdi:play-box-multiple" />
-							</template>
-							<template #secondary>
-								<icon icon="mdi:information" />
-							</template>
-						</icon-with-child>
-					</template>
+				<template #action>
+					<el-button
+						type="primary"
+						plain
+						@click="openAddDialog"
+					>
+						<template #icon>
+							<icon icon="mdi:plus" />
+						</template>
 
-					<template #title>
-						{{ t('spacesHomeControlPlugin.detail.scenes.empty') }}
-					</template>
-
-					<template #extra>
-						<el-button
-							type="primary"
-							plain
-							@click="openAddDialog"
-						>
-							<template #icon>
-								<icon icon="mdi:plus" />
-							</template>
-
-							{{ t('spacesModule.detail.scenes.add') }}
-						</el-button>
-					</template>
-				</el-result>
-			</div>
+						{{ t('spacesModule.detail.scenes.add') }}
+					</el-button>
+				</template>
+			</state-view>
 		</template>
 	</el-table>
 
@@ -171,7 +144,6 @@ import {
 	ElDialog,
 	ElMessageBox,
 	ElOption,
-	ElResult,
 	ElSelect,
 	ElTable,
 	ElTableColumn,
@@ -180,7 +152,7 @@ import {
 } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 
-import { IconWithChild, useFlashMessage } from '../../../common';
+import { StateView, useFlashMessage } from '../../../common';
 import { SCENE_CATEGORY_ICONS, SceneCategory } from '../../../modules/scenes/scenes.constants';
 import type { IScene } from '../../../modules/scenes/store/scenes.store.types';
 import { useSpaces } from '../../../modules/spaces/composables';

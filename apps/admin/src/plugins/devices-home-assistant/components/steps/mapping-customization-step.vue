@@ -1,17 +1,11 @@
 <template>
-	<div
+	<state-view
 		v-if="!preview"
-		class="text-center py-8 text-secondary"
-	>
-		<el-icon
-			:size="48"
-			class="mb-4"
-		>
-			<icon icon="mdi:information-outline" />
-		</el-icon>
-		<p>{{ t('devicesHomeAssistantPlugin.messages.mapping.noPreview') }}</p>
-		<p class="text-sm mt-2">{{ t('devicesHomeAssistantPlugin.messages.mapping.selectDeviceFirst') }}</p>
-	</div>
+		kind="empty"
+		icon="mdi:information-outline"
+		:title="t('devicesHomeAssistantPlugin.messages.mapping.noPreview')"
+		:description="t('devicesHomeAssistantPlugin.messages.mapping.selectDeviceFirst')"
+	/>
 
 	<div
 		v-else
@@ -84,10 +78,9 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElCheckbox, ElForm, ElFormItem, ElIcon, ElOption, ElSelect, ElTag, type FormInstance, type FormRules } from 'element-plus';
+import { ElAlert, ElCheckbox, ElForm, ElFormItem, ElOption, ElSelect, ElTag, type FormInstance, type FormRules } from 'element-plus';
 
-import { Icon } from '@iconify/vue';
-
+import { StateView } from '../../../../common';
 import { DevicesModuleChannelCategory } from '../../../../openapi.constants';
 import type { IMappingEntityOverride, IMappingPreviewResponse } from '../../schemas/mapping-preview.types';
 

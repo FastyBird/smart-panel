@@ -1,5 +1,5 @@
 /* eslint-disable vue/one-component-per-file -- stubs of the child components */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises, shallowMount } from '@vue/test-utils';
 
@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 	routerReplace: vi.fn(),
 	routerPush: vi.fn(),
 	confirmDiscard: vi.fn(() => Promise.resolve(true)),
+	validUuid: true,
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -47,12 +48,25 @@ vi.mock('../../../common', async () => {
 	return {
 		AppBreadcrumbs: stub,
 		EditDrawerLayout: stub,
-		EntityNotFound: stub,
+		StateView: defineComponent({
+			name: 'StateView',
+			props: { kind: { type: String, default: 'empty' }, headingLevel: { type: Number, default: 2 } },
+			setup:
+				(_, { slots }) =>
+				() =>
+					h('div', slots.action?.()),
+		}),
 		ViewError: stub,
-		ViewHeader: stub,
+		ViewHeader: defineComponent({
+			name: 'ViewHeader',
+			setup:
+				(_, { slots }) =>
+				() =>
+					h('div', slots.default?.()),
+		}),
 		provideEditDrawer: (open: () => boolean) => ({ opened: open(), inDrawer: ref(true), mode: ref('drawer'), drawerSize: ref('640px') }),
 		useFlashMessage: () => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }),
-		useUuid: () => ({ validate: () => true }),
+		useUuid: () => ({ validate: () => mocks.validUuid }),
 	};
 });
 
@@ -96,6 +110,25 @@ vi.mock('../composables/composables', async () => {
 });
 
 describe('ViewChannel', () => {
+	afterEach(() => {
+		mocks.validUuid = true;
+	});
+
+	// Not found hides the view header, and the channel route has no parent view, so the state is the page's only heading
+	it('heads the not-found state with an h1 as no view header is left on the page', async () => {
+		mocks.validUuid = false;
+
+		const wrapper = shallowMount(ViewChannel, { props: { id: 'not-a-uuid' } });
+
+		await flushPromises();
+
+		const notFound = wrapper.findComponent({ name: 'StateView' });
+
+		expect(notFound.props('kind')).toBe('not-found');
+		expect(notFound.props('headingLevel')).toBe(1);
+		expect(wrapper.findComponent({ name: 'ViewHeader' }).exists()).toBe(false);
+	});
+
 	// The property-list adjustment has no route of its own: on the base channel route it opens at once
 	it('opens the property list adjustment from the channel page', async () => {
 		const wrapper = shallowMount(ViewChannel, { props: { id: CHANNEL_ID } });

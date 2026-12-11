@@ -42,7 +42,7 @@ vi.mock('vue-router', () => ({
 	useRouter: () => ({ push: mocks.push, replace: mocks.replace, resolve: () => ({ href: '/devices' }) }),
 }));
 vi.mock('../../../common', () => ({
-	EntityNotFound: defineComponent({ template: '<div data-test-id="unavailable" />' }),
+	StateView: defineComponent({ name: 'StateView', template: '<div data-test-id="unavailable"><slot name="action" /></div>' }),
 	AppBreadcrumbs: defineComponent({ template: '<div />' }),
 	ViewHeader: defineComponent({
 		props: { title: { type: String, default: '' } },

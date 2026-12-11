@@ -55,6 +55,21 @@ describe('StateView.vue', () => {
 		expect(wrapper.find('button').exists()).toBe(false);
 	});
 
+	it('is an h2, or an h1 where the state is the whole page', () => {
+		const page = render({ headingLevel: 1 });
+
+		expect(render().find('h1').exists()).toBe(false);
+		expect(page.find('h1').text()).toBe('Nothing here yet');
+		expect(page.find('h2').exists()).toBe(false);
+	});
+
+	it('takes the icon and the description as markup', () => {
+		const wrapper = render({}, { icon: '<svg data-test-id="icon" />', description: '<em>Try again</em>' });
+
+		expect(wrapper.find('[aria-hidden="true"] [data-test-id="icon"]').exists()).toBe(true);
+		expect(wrapper.find('p em').text()).toBe('Try again');
+	});
+
 	it('uses the danger tint only for errors', () => {
 		expect(render({ kind: 'error' }).find('[aria-hidden="true"]').classes()).toContain('bg-danger-soft');
 		expect(render({ kind: 'empty' }).find('[aria-hidden="true"]').classes()).toContain('bg-fill-light');

@@ -23,12 +23,11 @@
 					:config="formConfig"
 					:remote-form-errors="formFieldErrors"
 				/>
-				<empty-state
+				<state-view
 					v-else-if="visible && !isLoading"
-					:icon="loadFailed ? 'mdi:alert-circle-outline' : 'mdi:puzzle-outline'"
-					:description="
-						t(loadFailed ? 'onboardingModule.integrations.configDialog.loadFailed' : 'onboardingModule.integrations.configDialog.noConfig')
-					"
+					:kind="loadFailed ? 'error' : 'empty'"
+					:icon="loadFailed ? undefined : 'mdi:puzzle-outline'"
+					:title="t(loadFailed ? 'onboardingModule.integrations.configDialog.loadFailed' : 'onboardingModule.integrations.configDialog.noConfig')"
 					data-test-id="integration-config-empty"
 				/>
 			</div>
@@ -69,8 +68,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElButton, ElDialog, ElScrollbar, vLoading } from 'element-plus';
 
-import { deepClone, injectStoresManager, useFlashMessage } from '../../../common';
-import EmptyState from '../../../common/components/empty-state.vue';
+import { StateView, deepClone, injectStoresManager, useFlashMessage } from '../../../common';
 import { usePlugins } from '../../../modules/config/composables/usePlugins';
 import { CONFIG_MODULE_PLUGIN_TYPE, FormResult, type FormResultType } from '../../../modules/config/config.constants';
 import type { IPluginsComponents, IPluginsSchemas } from '../../../modules/config/config.types';

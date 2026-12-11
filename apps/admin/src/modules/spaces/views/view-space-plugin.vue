@@ -17,13 +17,23 @@
 		</view-header>
 	</template>
 
-	<entity-not-found
+	<state-view
 		v-if="notFound"
+		kind="not-found"
 		icon="mdi:home-group"
-		:message="t('spacesModule.messages.notFound')"
-		:button-label="t('spacesModule.buttons.back.title')"
-		@back="onClose"
-	/>
+		:title="t('spacesModule.messages.notFound')"
+		:heading-level="1"
+		data-test-id="space-not-found"
+	>
+		<template #action>
+			<el-button
+				plain
+				@click="onClose"
+			>
+				{{ t('spacesModule.buttons.back.title') }}
+			</el-button>
+		</template>
+	</state-view>
 
 	<div
 		v-else
@@ -49,7 +59,9 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationRaw, type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
 
-import { AppBreadcrumbs, EntityNotFound, ViewHeader, useBreakpoints } from '../../../common';
+import { ElButton } from 'element-plus';
+
+import { AppBreadcrumbs, StateView, ViewHeader, useBreakpoints } from '../../../common';
 import { useSpace } from '../composables';
 import { RouteNames, SpaceRoomCategory, SpaceZoneCategory, getSpaceIcon } from '../spaces.constants';
 import type { ISpace } from '../store';

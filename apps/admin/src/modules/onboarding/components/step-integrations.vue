@@ -190,12 +190,12 @@
 					</div>
 				</div>
 
-				<div
+				<state-view
 					v-if="devicePlugins.length === 0 && !isFetching"
-					class="text-center text-secondary py-4"
-				>
-					{{ t('onboardingModule.integrations.noPlugins') }}
-				</div>
+					kind="empty"
+					icon="mdi:toy-brick"
+					:title="t('onboardingModule.integrations.noPlugins')"
+				/>
 			</div>
 		</el-scrollbar>
 
@@ -249,6 +249,7 @@ import { Icon } from '@iconify/vue';
 import {
 	ApiRequestTimeoutError,
 	type IPluginOnboardingSuggestion,
+	StateView,
 	combineAbortSignals,
 	injectStoresManager,
 	isApiRequestTimeout,

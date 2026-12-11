@@ -24,13 +24,21 @@
 			v-else-if="content && enabled(type)"
 			v-bind="contentProps"
 		/>
-		<entity-not-found
+		<state-view
 			v-else
+			kind="not-found"
 			icon="mdi:wizard-hat"
-			:message="t('devicesModule.texts.devices.noWizardForDevicePlugin', { type })"
-			:button-label="t('devicesModule.buttons.back.title')"
-			@back="router.push({ name: RouteNames.DEVICES_WIZARD_SELECT })"
-		/>
+			:title="t('devicesModule.texts.devices.noWizardForDevicePlugin', { type })"
+		>
+			<template #action>
+				<el-button
+					plain
+					@click="router.push({ name: RouteNames.DEVICES_WIZARD_SELECT })"
+				>
+					{{ t('devicesModule.buttons.back.title') }}
+				</el-button>
+			</template>
+		</state-view>
 	</device-wizard-shell>
 </template>
 <script setup lang="ts">
@@ -40,7 +48,7 @@ import { useRoute, useRouter } from 'vue-router';
 
 import { ElAlert, ElButton, vLoading } from 'element-plus';
 
-import { EntityNotFound } from '../../../common';
+import { StateView } from '../../../common';
 import { useConfigPlugins } from '../../config';
 import DeviceWizardShell from '../components/wizard/device-wizard-shell.vue';
 import { useDevicesPlugins } from '../composables/useDevicesPlugins';

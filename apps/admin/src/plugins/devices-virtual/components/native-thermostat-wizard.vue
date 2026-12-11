@@ -72,10 +72,11 @@
 						</el-select>
 					</el-form-item>
 				</el-form>
-				<empty-state
+				<state-view
 					v-if="!loading && !error && !candidates.length"
+					kind="empty"
 					icon="mdi:thermostat"
-					:description="tt('noCandidates')"
+					:title="tt('noCandidates')"
 					data-test-id="native-wizard-empty"
 				/>
 			</div>
@@ -154,8 +155,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElButton, ElForm, ElFormItem, ElInput, ElOption, ElOptionGroup, ElSelect } from 'element-plus';
 
-import { useBackend } from '../../../common';
-import EmptyState from '../../../common/components/empty-state.vue';
+import { StateView, useBackend } from '../../../common';
 import KvGridRow from '../../../common/components/kv-grid-row.vue';
 import KvGrid from '../../../common/components/kv-grid.vue';
 import DeviceWizardSteps from '../../../modules/devices/components/wizard/device-wizard-steps.vue';

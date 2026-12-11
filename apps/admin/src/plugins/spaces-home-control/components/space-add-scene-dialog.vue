@@ -23,51 +23,19 @@
 			row-key="id"
 		>
 			<template #empty>
-				<div
+				<state-view
 					v-if="availableScenes.length === 0"
-					class="h-full w-full leading-normal"
-				>
-					<el-result class="h-full w-full">
-						<template #icon>
-							<icon-with-child :size="80">
-								<template #primary>
-									<icon icon="mdi:play-box-multiple" />
-								</template>
-								<template #secondary>
-									<icon icon="mdi:information" />
-								</template>
-							</icon-with-child>
-						</template>
+					kind="empty"
+					icon="mdi:play-box-multiple"
+					:title="t('spacesHomeControlPlugin.detail.scenes.noAvailable')"
+				/>
 
-						<template #title>
-							{{ t('spacesHomeControlPlugin.detail.scenes.noAvailable') }}
-						</template>
-					</el-result>
-				</div>
-
-				<div
+				<state-view
 					v-else-if="searchQuery.trim() && filteredAvailableScenes.length === 0"
-					class="h-full w-full leading-normal"
-				>
-					<el-result class="h-full w-full">
-						<template #icon>
-							<icon-with-child :size="80">
-								<template #primary>
-									<icon icon="mdi:play-box-multiple" />
-								</template>
-								<template #secondary>
-									<icon icon="mdi:filter-multiple" />
-								</template>
-							</icon-with-child>
-						</template>
-
-						<template #title>
-							<el-text class="block">
-								{{ t('spacesHomeControlPlugin.detail.scenes.noFilteredScenes') }}
-							</el-text>
-						</template>
-					</el-result>
-				</div>
+					kind="empty"
+					icon="mdi:filter-multiple"
+					:title="t('spacesHomeControlPlugin.detail.scenes.noFilteredScenes')"
+				/>
 			</template>
 			<el-table-column :label="t('spacesHomeControlPlugin.detail.scenes.name')" min-width="200">
 				<template #default="{ row }">
@@ -133,11 +101,11 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAvatar, ElButton, ElDialog, ElInput, ElResult, ElTable, ElTableColumn, ElTag, ElText } from 'element-plus';
+import { ElAvatar, ElButton, ElDialog, ElInput, ElTable, ElTableColumn, ElTag, ElText } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { IconWithChild, useFlashMessage } from '../../../common';
+import { StateView, useFlashMessage } from '../../../common';
 import { useScenes, useScenesActions } from '../../../modules/scenes/composables/composables';
 import { SCENE_CATEGORY_ICONS, SceneCategory } from '../../../modules/scenes/scenes.constants';
 import type { IScene } from '../../../modules/scenes/store/scenes.store.types';

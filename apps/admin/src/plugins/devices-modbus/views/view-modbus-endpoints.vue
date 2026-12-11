@@ -51,10 +51,11 @@
 			data-test-id="modbus-endpoints-devices-failed"
 		/>
 
-		<empty-state
+		<state-view
 			v-if="!loadError && !loading && endpoints.length === 0"
+			kind="empty"
 			icon="mdi:lan-connect"
-			:description="t('devicesModbusPlugin.endpoints.empty')"
+			:title="t('devicesModbusPlugin.endpoints.empty')"
 		/>
 
 		<modbus-endpoints-table
@@ -109,8 +110,15 @@ import { type RouteLocationResolvedGeneric, useRouter } from 'vue-router';
 
 import { ElAlert, ElButton, ElDialog, ElMessageBox, vLoading } from 'element-plus';
 
-import { AppBreadcrumbs, ViewHeader, getRequestErrorMessage, getRequestTimeoutMessage, injectStoresManager, useFlashMessage } from '../../../common';
-import EmptyState from '../../../common/components/empty-state.vue';
+import {
+	AppBreadcrumbs,
+	StateView,
+	ViewHeader,
+	getRequestErrorMessage,
+	getRequestTimeoutMessage,
+	injectStoresManager,
+	useFlashMessage,
+} from '../../../common';
 import { RouteNames as DevicesRouteNames, type IDevice } from '../../../modules/devices';
 import { devicesStoreKey } from '../../../modules/devices/store/keys';
 import ModbusEndpointForm from '../components/endpoints/modbus-endpoint-form.vue';

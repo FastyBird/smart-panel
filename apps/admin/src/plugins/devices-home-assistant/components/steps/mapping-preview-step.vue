@@ -104,19 +104,13 @@
 		</el-dialog>
 	</div>
 
-	<div
+	<state-view
 		v-else
-		class="text-center py-8 text-secondary"
-	>
-		<el-icon
-			:size="48"
-			class="mb-4"
-		>
-			<icon icon="mdi:information-outline" />
-		</el-icon>
-		<p>{{ t('devicesHomeAssistantPlugin.messages.mapping.noPreview') }}</p>
-		<p class="text-sm mt-2">{{ t('devicesHomeAssistantPlugin.messages.mapping.selectDeviceFirst') }}</p>
-	</div>
+		kind="empty"
+		icon="mdi:information-outline"
+		:title="t('devicesHomeAssistantPlugin.messages.mapping.noPreview')"
+		:description="t('devicesHomeAssistantPlugin.messages.mapping.selectDeviceFirst')"
+	/>
 </template>
 
 <script setup lang="ts">
@@ -127,7 +121,7 @@ import { ElAlert, ElButton, ElDialog, ElIcon, ElInput } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { useClipboard, useFlashMessage } from '../../../../common';
+import { StateView, useClipboard, useFlashMessage } from '../../../../common';
 import type { IMappingPreviewResponse } from '../../schemas/mapping-preview.types';
 import EntityMappingCard from '../mapping-preview/entity-mapping-card.vue';
 import MappingSummary from '../mapping-preview/mapping-summary.vue';

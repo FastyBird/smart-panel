@@ -26,13 +26,13 @@
 				data-test-id="templates-loading"
 			/>
 
-			<el-result
+			<state-view
 				v-else-if="loadFailed && templates.length === 0"
-				icon="error"
+				kind="error"
 				:title="t('automations.templates.texts.loadFailed')"
 				data-test-id="templates-load-failed"
 			>
-				<template #extra>
+				<template #action>
 					<el-button
 						type="primary"
 						@click="fetchTemplates"
@@ -40,12 +40,13 @@
 						{{ t('automations.buttons.retry.title') }}
 					</el-button>
 				</template>
-			</el-result>
+			</state-view>
 
-			<empty-state
+			<state-view
 				v-else-if="templates.length === 0"
+				kind="empty"
 				icon="mdi:graph-outline"
-				:description="t('automations.templates.texts.empty')"
+				:title="t('automations.templates.texts.empty')"
 				data-test-id="templates-empty"
 			/>
 
@@ -243,12 +244,12 @@
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElResult, ElText, vLoading } from 'element-plus';
+import { ElAlert, ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElText, vLoading } from 'element-plus';
 import { v4 as uuid } from 'uuid';
 
 import { Icon } from '@iconify/vue';
 
-import EmptyState from '../../../../common/components/empty-state.vue';
+import StateView from '../../../../common/components/state-view.vue';
 import type { IChannelProperty } from '../../../devices/store/channels.properties.store.types';
 import { AUTOMATION_DEFAULT_ICON, AutomationTemplateParameterType } from '../../automations.constants';
 import { stashAutomationDraft } from '../../automations.drafts';

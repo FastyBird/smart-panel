@@ -69,14 +69,6 @@ vi.mock('../../../common', async () => {
 		},
 	});
 
-	const EntityNotFound = defineComponent({
-		name: 'EntityNotFound',
-		props: {
-			message: { type: String, required: true },
-		},
-		template: '<div data-test-id="space-not-found">{{ message }}</div>',
-	});
-
 	return {
 		AppBreadcrumbs: defineComponent({
 			name: 'AppBreadcrumbs',
@@ -85,7 +77,11 @@ vi.mock('../../../common', async () => {
 			},
 			template: '<div />',
 		}),
-		EntityNotFound,
+		StateView: defineComponent({
+			name: 'StateView',
+			props: { kind: { type: String, required: true }, title: { type: String, required: true }, headingLevel: { type: Number, default: 2 } },
+			template: '<div />',
+		}),
 		AppBarScope: StubComponent,
 		ViewHeader: StubComponent,
 		useBreakpoints: () => ({
@@ -147,7 +143,12 @@ describe('ViewSpacePlugin', () => {
 
 		await flushPromises();
 
-		expect(wrapper.findComponent({ name: 'EntityNotFound' }).exists()).toBe(true);
+		// The view header is hidden and the route has no parent view, so the state heads the page
+		expect(wrapper.findComponent({ name: 'StateView' }).props()).toMatchObject({
+			kind: 'not-found',
+			title: 'spacesModule.messages.notFound',
+			headingLevel: 1,
+		});
 		expect(wrapper.find('[data-test-id="space-plugin-route"]').exists()).toBe(false);
 	});
 

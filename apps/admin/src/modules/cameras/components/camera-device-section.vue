@@ -26,39 +26,45 @@
 			</div>
 		</template>
 
-		<empty-state
+		<state-view
 			v-if="loadError === 'module_disabled'"
+			kind="empty"
 			icon="mdi:power-plug-off-outline"
-			:description="t('camerasModule.states.moduleDisabled')"
+			:title="t('camerasModule.states.moduleDisabled')"
 		>
-			<router-link
+			<template
 				v-if="canOpenSettings"
-				:to="settingsRoute"
+				#action
 			>
-				<el-link type="primary">
-					{{ t('camerasModule.buttons.openSettings') }}
-				</el-link>
-			</router-link>
-		</empty-state>
+				<router-link :to="settingsRoute">
+					<el-link type="primary">
+						{{ t('camerasModule.buttons.openSettings') }}
+					</el-link>
+				</router-link>
+			</template>
+		</state-view>
 
-		<empty-state
+		<state-view
 			v-else-if="loadError === 'not_found'"
+			kind="empty"
 			icon="mdi:cctv-off"
-			:description="t('camerasModule.section.noStream')"
+			:title="t('camerasModule.section.noStream')"
 		/>
 
-		<empty-state
+		<state-view
 			v-else-if="loadError === 'failed'"
-			icon="mdi:alert-circle-outline"
-			:description="t('camerasModule.section.loadFailed')"
+			kind="error"
+			:title="t('camerasModule.section.loadFailed')"
 		>
-			<el-button
-				data-test-id="camera-section-retry"
-				@click="load"
-			>
-				{{ t('camerasModule.buttons.retry') }}
-			</el-button>
-		</empty-state>
+			<template #action>
+				<el-button
+					data-test-id="camera-section-retry"
+					@click="load"
+				>
+					{{ t('camerasModule.buttons.retry') }}
+				</el-button>
+			</template>
+		</state-view>
 
 		<div
 			v-else-if="camera !== null"
@@ -86,7 +92,7 @@ import { ElButton, ElCard, ElLink, ElOption, ElSelect } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { EmptyState, injectStoresManager } from '../../../common';
+import { StateView, injectStoresManager } from '../../../common';
 import { CamerasApiException } from '../cameras.exceptions';
 import { cameraProfileLabel, isLiveViewAvailable, isModuleDisabledException } from '../cameras.utils';
 import { useCamerasSettingsLink } from '../composables/useCamerasSettingsLink';
