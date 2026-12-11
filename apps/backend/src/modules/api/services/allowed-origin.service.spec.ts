@@ -178,6 +178,17 @@ describe('AllowedOriginService', () => {
 			expect((Logger.prototype.warn as jest.Mock).mock.calls).toHaveLength(2);
 		});
 
+		it('warns about and ignores entries with characters outside a valid host', () => {
+			const { service } = build({
+				FB_CORS_ORIGIN:
+					"https://ok.example, https://example.com;script-src, https://exa'mple.com, https://ok.example:0",
+			});
+
+			expect(service.getConfiguredOrigins()).toEqual(['https://ok.example']);
+			expect((Logger.prototype.warn as jest.Mock).mock.calls).toHaveLength(3);
+			expect(service.isAllowedOrigin('https://example.com;script-src', direct)).toBe(false);
+		});
+
 		it('allows the null origin only when listed', () => {
 			expect(build({ FB_CORS_ORIGIN: 'https://ok.example' }).service.isAllowedOrigin('null', direct)).toBe(false);
 			expect(build({ FB_CORS_ORIGIN: 'null' }).service.isAllowedOrigin('null', direct)).toBe(true);

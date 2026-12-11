@@ -13,6 +13,12 @@ describe('origin utils', () => {
 			['http://[::1]:3003', 'http://[::1]:3003'],
 			['https://bücher.example', 'https://xn--bcher-kva.example'],
 			['  https://example.com  ', 'https://example.com'],
+			['http://LOCALHOST:3000/', 'http://localhost:3000'],
+			['http://smart_panel:3000', 'http://smart_panel:3000'],
+			['https://a-b.example.co.uk:65535', 'https://a-b.example.co.uk:65535'],
+			['http://10.0.0.1', 'http://10.0.0.1'],
+			['http://[2001:DB8::1]:8443', 'http://[2001:db8::1]:8443'],
+			['https://[::1]:443', 'https://[::1]'],
 		])('normalises %s to %s', (input, expected) => {
 			expect(normalizeOrigin(input)).toBe(expected);
 		});
@@ -32,8 +38,46 @@ describe('origin utils', () => {
 			['https://evil.example@example.com'],
 			['https://example.com, https://other.example'],
 			['https://exa mple.com'],
+			['https://example.com;script-src'],
+			['https://example.com;'],
+			['https://example.com,https://other.example'],
+			["https://example.com'"],
+			['https://example.com"'],
+			['https://example.com`'],
+			['https://<example>.com'],
+			['https://exa%3Bmple.com'],
+			['https://example.com\\evil'],
+			['https:\\\\example.com'],
+			['https://exa\tmple.com'],
+			['https://example.com\n.evil'],
+			['https://example.com//'],
+			['https://example.com:0'],
+			['https://example.com:65536'],
+			['https://example.com:abc'],
+			['https://-example.com'],
+			['https://example-.com'],
+			['https://example..com'],
+			['https://example.com.'],
+			['https://exa$mple.com'],
+			['https://exa!mple.com'],
+			['https://exa(mple).com'],
+			['https://exa&mple.com'],
+			['https://exa=mple.com'],
+			['https://exa+mple.com'],
+			['https://exa~mple.com'],
+			['http://256.1.1.1'],
+			['http://[::1'],
+			['http://[fe80::1%25eth0]'],
+			[`https://${'a'.repeat(64)}.example`],
+			['ws://example.com'],
+			['javascript://example.com'],
 		])('rejects %s', (input) => {
 			expect(normalizeOrigin(input)).toBeNull();
+		});
+
+		it('rejects non-string input', () => {
+			expect(normalizeOrigin(null)).toBeNull();
+			expect(normalizeOrigin(undefined)).toBeNull();
 		});
 
 		it('keeps hosts distinct instead of matching by substring', () => {

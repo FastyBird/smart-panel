@@ -9,11 +9,45 @@ export const NULL_ORIGIN = 'null';
 export const WILDCARD_ORIGIN = '*';
 
 /**
- * Normalises an HTTP(S) origin to its WHATWG serialisation (`scheme://host[:port]`,
- * lower-case host, punycode, default port dropped). Returns `null` for anything
- * that is not a bare origin: other schemes, credentials, a path other than `/`,
- * a query or a fragment. Comparing two normalised strings is then an exact
- * scheme + host + port match with no substring or pattern semantics.
+ * Raw shape of a bare origin before URL parsing: `http(s)://authority` with an optional single trailing slash. The
+ * authority may not contain path, query, fragment or userinfo markers, backslashes, whitespace or the CSP/list
+ * separators and quotes (`;`, `,`, `'`, `"`, `` ` ``, `<`, `>`) that could break out of a header value.
+ */
+const RAW_ORIGIN = /^https?:\/\/[^/\\?#@\s;,'"`<>%]+\/?$/i;
+
+/** One DNS label after IDNA/punycode: letters, digits, hyphens and underscores, no leading or trailing hyphen. */
+const HOSTNAME_LABEL = /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/;
+
+/** Dotted-decimal IPv4, as the WHATWG URL parser serialises every IPv4 host. */
+const IPV4_HOST = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+/** Bracketed IPv6 literal, as the WHATWG URL parser serialises it (already validated by the parser). */
+const IPV6_HOST = /^\[[0-9a-f:.]+\]$/;
+
+const isValidHost = (hostname: string): boolean => {
+	if (IPV6_HOST.test(hostname)) {
+		return true;
+	}
+
+	if (IPV4_HOST.test(hostname)) {
+		return hostname.split('.').every((octet) => Number(octet) <= 255);
+	}
+
+	if (hostname.length > 253) {
+		return false;
+	}
+
+	return hostname.split('.').every((label) => HOSTNAME_LABEL.test(label));
+};
+
+/**
+ * Normalises an HTTP(S) origin to its WHATWG serialisation (`scheme://host[:port]`, lower-case host, punycode,
+ * default port dropped). Strict: only `http`/`https`, a valid DNS hostname, IPv4 or bracketed IPv6 literal and an
+ * optional port 1-65535 are accepted. Returns `null` for anything else: other schemes, credentials, a path other
+ * than `/`, a query or fragment, whitespace, percent-escapes, or characters such as `;`, `,` or quotes in the host
+ * (`https://example.com;script-src` would otherwise survive the URL parser and inject into a CSP header). Comparing
+ * two normalised strings is then an exact scheme + host + port match with no substring or pattern semantics, and the
+ * result is always safe to place in a header value.
  */
 export const normalizeOrigin = (value: string | null | undefined): string | null => {
 	if (typeof value !== 'string') {
@@ -22,7 +56,7 @@ export const normalizeOrigin = (value: string | null | undefined): string | null
 
 	const trimmed = value.trim();
 
-	if (trimmed === '' || /\s/.test(trimmed)) {
+	if (!RAW_ORIGIN.test(trimmed)) {
 		return null;
 	}
 
@@ -46,16 +80,13 @@ export const normalizeOrigin = (value: string | null | undefined): string | null
 		return null;
 	}
 
-	// `new URL('https://example.com?')` keeps an empty search, which `search`
-	// reports as ''. Reject the raw markers too, so only a real bare origin
-	// (optionally with one trailing slash) is accepted.
-	if (trimmed.includes('?') || trimmed.includes('#')) {
+	// The URL parser accepts `*` and other non-hostname code points in a host; wildcard subdomains are not supported
+	// and anything outside the hostname / IP grammar is refused rather than silently matched literally.
+	if (url.hostname === '' || !isValidHost(url.hostname)) {
 		return null;
 	}
 
-	// WHATWG URL accepts `*` in a host, but wildcard subdomains are not supported:
-	// refuse them rather than silently matching only the literal `*` label.
-	if (url.hostname === '' || url.hostname.includes('*')) {
+	if (url.port !== '' && Number(url.port) < 1) {
 		return null;
 	}
 

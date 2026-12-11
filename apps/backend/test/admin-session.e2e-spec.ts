@@ -1,5 +1,5 @@
 import { useContainer } from 'class-validator';
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { AddressInfo } from 'net';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -44,6 +44,8 @@ const boot = async (env: Record<string, string>): Promise<Booted> => {
 	const adminRoot = mkdtempSync(path.join(tmpdir(), 'fb-admin-'));
 
 	writeFileSync(path.join(adminRoot, 'index.html'), '<!doctype html><title>admin</title>');
+	mkdirSync(path.join(adminRoot, 'assets'));
+	writeFileSync(path.join(adminRoot, 'assets', 'app.js'), 'void 0;');
 
 	Object.assign(process.env, env, { FB_ADMIN_UI_PATH: adminRoot });
 
@@ -329,6 +331,48 @@ describe('Admin session (e2e)', () => {
 					expect(response.headers['content-type']).toContain('text/html');
 					expect(response.headers['content-security-policy']).toBe(`frame-ancestors 'self' ${HA_ORIGIN}`);
 					expect(response.headers['x-frame-options']).toBeUndefined();
+				}
+			});
+
+			it('keeps the allowlist on a 304 revalidation of the admin page (no content type)', async () => {
+				for (const url of ['/', '/index.html']) {
+					const first = await request(server).get(url).expect(200);
+					const etag = first.headers['etag'];
+					const lastModified = first.headers['last-modified'];
+
+					expect(etag).toBeDefined();
+					expect(lastModified).toBeDefined();
+
+					for (const headers of [{ 'If-None-Match': etag }, { 'If-Modified-Since': lastModified }]) {
+						const response = await request(server).get(url).set(headers).expect(304);
+
+						expect(response.headers['content-type']).toBeUndefined();
+						expect(response.headers['content-security-policy']).toBe(`frame-ancestors 'self' ${HA_ORIGIN}`);
+						expect(response.headers['x-frame-options']).toBeUndefined();
+					}
+				}
+			});
+
+			it('sends the same policy for HEAD as for GET', async () => {
+				for (const url of ['/', '/index.html', '/devices/some-id']) {
+					const response = await request(server).head(url).expect(200);
+
+					expect(response.headers['content-security-policy']).toBe(`frame-ancestors 'self' ${HA_ORIGIN}`);
+					expect(response.headers['x-frame-options']).toBeUndefined();
+				}
+			});
+
+			it("keeps 'self' and X-Frame-Options on static assets, also when revalidated or fetched with HEAD", async () => {
+				const first = await request(server).get('/assets/app.js').expect(200);
+				const revalidated = await request(server)
+					.get('/assets/app.js')
+					.set('If-None-Match', first.headers['etag'])
+					.expect(304);
+				const head = await request(server).head('/assets/app.js').expect(200);
+
+				for (const response of [first, revalidated, head]) {
+					expect(response.headers['content-security-policy']).toBe("frame-ancestors 'self'");
+					expect(response.headers['x-frame-options']).toBe('SAMEORIGIN');
 				}
 			});
 

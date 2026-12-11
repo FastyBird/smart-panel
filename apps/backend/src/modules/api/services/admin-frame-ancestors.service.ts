@@ -10,13 +10,6 @@ import { normalizeOrigin } from '../utils/origin.utils';
 const SELF_SOURCE = "'self'";
 
 /**
- * A normalised origin that is also a safe CSP source expression: lower-case DNS name or bracketed IPv6 literal and
- * an optional port. `normalizeOrigin` alone admits hosts such as `example.com;script-src`, harmless for exact
- * origin matching but a directive injection inside a header value.
- */
-const CSP_SOURCE_ORIGIN = /^https?:\/\/(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])(?::\d{1,5})?$/;
-
-/**
  * Which pages may frame the admin (`FB_ADMIN_FRAME_ANCESTORS`), the clickjacking control that replaces
  * `X-Frame-Options`. Embedding is off by default: with the setting empty only the admin itself may frame it, exactly
  * what `X-Frame-Options: SAMEORIGIN` did before. Each entry must be a bare `http(s)://host[:port]` origin; anything
@@ -66,7 +59,8 @@ export class AdminFrameAncestorsService {
 
 			const origin = normalizeOrigin(entry);
 
-			if (origin === null || !CSP_SOURCE_ORIGIN.test(origin)) {
+			// `normalizeOrigin` is strict (valid host, no `;`, `,` or quotes), so its result is a safe CSP source.
+			if (origin === null) {
 				this.logger.warn(
 					`Ignoring malformed ${ADMIN_FRAME_ANCESTORS_ENV_KEY} entry (expected scheme://host[:port]): "${entry}"`,
 				);

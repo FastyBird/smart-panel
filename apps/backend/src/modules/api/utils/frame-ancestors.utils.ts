@@ -12,15 +12,53 @@ export const markAdminHtml = (request: FastifyRequest): void => {
 	adminHtmlRequests.add(request);
 };
 
-const isHtml = (reply: FastifyReply): boolean => {
-	const type = reply.getHeader('content-type');
+/** Methods that fetch the admin document; HEAD carries the same headers a GET would. */
+const DOCUMENT_METHODS = new Set(['GET', 'HEAD']);
 
-	return typeof type === 'string' && type.toLowerCase().startsWith('text/html');
+/**
+ * Statuses that deliver (or revalidate) the admin document. A `304 Not Modified` has no `Content-Type`, but the
+ * browser applies its headers to the cached page, so it must get the same framing policy as the `200`.
+ */
+const DOCUMENT_STATUSES = new Set([200, 206, 304]);
+
+/** Path prefixes the backend serves itself, never the admin build. */
+const BACKEND_PREFIXES = ['/api/', '/socket.io/'];
+
+/** A path `@fastify/static` answers with an HTML page of the admin build: a directory (`index.html`) or `*.html`. */
+const isAdminDocumentPath = (url: string): boolean => {
+	const pathname = url.split(/[?#]/, 1)[0];
+
+	if (BACKEND_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+		return false;
+	}
+
+	return pathname.endsWith('/') || /\.html?$/i.test(pathname);
 };
 
-/** The admin's HTML: served from the admin build by `@fastify/static`, or its SPA fallback for deep links. */
-export const isAdminHtml = (request: FastifyRequest, reply: FastifyReply): boolean =>
-	isHtml(reply) && (adminHtmlRequests.has(request) || request.routeOptions?.url === ADMIN_STATIC_ROUTE);
+/** `true` unless the reply declares a content type other than HTML (a `304` declares none). */
+const mayBeHtml = (reply: FastifyReply): boolean => {
+	const type = reply.getHeader('content-type');
+
+	return type === undefined || (typeof type === 'string' && type.toLowerCase().startsWith('text/html'));
+};
+
+/**
+ * The admin's HTML: the SPA fallback for deep links (marked by the not-found filter), or a page of the admin build
+ * served by `@fastify/static` (`/`, `/index.html`, …). Decided from the request (method, route and path) and the
+ * status, not from the `Content-Type` alone, so a `304 Not Modified` revalidation of the admin page, which has no
+ * content type, keeps the allowlist. Static assets (`/assets/*.js`, images) and API responses never qualify.
+ */
+export const isAdminHtml = (request: FastifyRequest, reply: FastifyReply): boolean => {
+	if (!DOCUMENT_METHODS.has(request.method) || !DOCUMENT_STATUSES.has(reply.statusCode) || !mayBeHtml(reply)) {
+		return false;
+	}
+
+	if (adminHtmlRequests.has(request)) {
+		return true;
+	}
+
+	return request.routeOptions?.url === ADMIN_STATIC_ROUTE && isAdminDocumentPath(request.url);
+};
 
 /**
  * Sends `Content-Security-Policy: frame-ancestors …` on every response, with the `FB_ADMIN_FRAME_ANCESTORS` allowlist
