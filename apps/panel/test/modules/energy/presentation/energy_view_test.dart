@@ -182,6 +182,32 @@ const _sizes = {
   'L landscape': Size(876, 540),
 };
 
+/// Only a production meter reported, and the gateway's 0 for consumption;
+/// [previous] is the use before, when a consumption meter measured it.
+EnergyViewData _productionOnly({double? previous}) => EnergyViewData(
+  range: EnergyRange.today,
+  summary: EnergySummary(
+    consumption: 0,
+    production: 2,
+    net: -2,
+    range: 'today',
+    previousConsumption: previous,
+    consumptionChangePercent: previous == null ? null : -100,
+  ),
+  timeseries: EnergyTimeseries(
+    range: 'today',
+    interval: '1h',
+    points: [
+      for (var i = 0; i < 24; i++)
+        EnergyTimeseriesPoint(
+          timestamp: DateTime(2026, 12, 9, i),
+          consumption: 0,
+          production: i < 8 ? 0.25 : 0,
+        ),
+    ],
+  ),
+);
+
 void main() {
   setUp(() {
     locator.registerSingleton<VisualDensityService>(
@@ -548,6 +574,46 @@ void main() {
       expect(find.textContaining('–'), findsNothing);
       expect(find.text('2.00 kWh exported'), findsNWidgets(2));
       expect(find.text('vs yesterday'), findsOneWidget);
+    });
+
+    testWidgets('production alone leaves the use and the balance unknown', (
+      tester,
+    ) async {
+      await mount(tester, view(data: _productionOnly()));
+
+      // Nothing measured the use: no 0 kWh, and no surplus worked out of it.
+      expect(find.text('– kWh'), findsOneWidget);
+      expect(find.text('– kWh used'), findsOneWidget);
+      expect(find.text('2.00 kWh'), findsOneWidget);
+      expect(find.textContaining('surplus'), findsNothing);
+      expect(find.text('Net'), findsNothing);
+      // The produced bars are named; there are no used bars to name.
+      expect(find.text('Produced'), findsNWidgets(2));
+      expect(find.text('Used'), findsNothing);
+    });
+
+    testWidgets('production alone on the square has no balance either', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        view(data: _productionOnly()),
+        screen: const Size(240, 240),
+        view: const Size(240, 200),
+      );
+
+      expect(find.text('– kWh'), findsOneWidget);
+      expect(find.textContaining('surplus'), findsNothing);
+    });
+
+    testWidgets('production beside a metered use of 0 keeps the balance', (
+      tester,
+    ) async {
+      await mount(tester, view(data: _productionOnly(previous: 3.1)));
+
+      expect(find.text('0.00 kWh'), findsOneWidget);
+      expect(find.text('2.00 kWh surplus'), findsNWidgets(2));
+      expect(find.text('Used'), findsOneWidget);
     });
 
     testWidgets('a missing summary is also no data', (tester) async {

@@ -162,18 +162,18 @@ class EnergyViewData {
       summary?.previousConsumption != null ||
       summary?.previousProduction != null;
 
-  /// Only grid meters report: the gateway sends 0 for consumption, but no
-  /// meter measured it, and the grid exchange cannot stand in for it (a
-  /// battery or generation sits between the two). A consumption meter that
-  /// read in the period before is there, so its 0 is a real 0 kWh.
+  /// Only production or grid meters reported in the range: the gateway sends
+  /// 0 for consumption, but no meter measured it, and neither can stand in
+  /// for it (a battery or the grid sits between the two). A consumption meter
+  /// that read in the period before is there, so its 0 is a real 0 kWh.
   bool get consumptionUnknown {
     final s = summary;
 
     return s != null &&
         s.consumption == 0 &&
         s.previousConsumption == null &&
-        s.hasGridMetrics &&
-        (s.gridImport > 0 || s.gridExport > 0);
+        (s.hasProduction ||
+            (s.hasGridMetrics && (s.gridImport > 0 || s.gridExport > 0)));
   }
 
   /// No meter has reported for the range: the calm resting state.
@@ -243,8 +243,10 @@ String _energy(double kWh) {
 /// "0.90 kWh imported"); otherwise the production balance ("1.28 kWh
 /// surplus", "0.90 kWh deficit"), since used minus produced is not the grid
 /// exchange once a battery is in the loop. The grid line shows whenever the
-/// grid meters report, production or not; the balance needs production.
-String? _netLine(AppLocalizations l, EnergySummary summary) {
+/// grid meters report, production or not; the balance needs production and
+/// a measured use.
+String? _netLine(AppLocalizations l, EnergyViewData data) {
+  final summary = data.summary!;
   if (summary.hasGridMetrics) {
     final grid = summary.netGrid;
     if (grid == 0) return _energy(0);
@@ -255,7 +257,9 @@ String? _netLine(AppLocalizations l, EnergySummary summary) {
   }
 
   final net = summary.net;
-  if (!summary.hasProduction || net == null) return null;
+  if (!summary.hasProduction || net == null || data.consumptionUnknown) {
+    return null;
+  }
   if (net == 0) return _energy(0);
 
   return net < 0
@@ -276,8 +280,12 @@ String energyStateLine(
   if (reloading || data == null) return _loadingLabel(l, selectedRange);
   if (data.isEmpty) return _noDataLabel(l, data.range);
 
-  return _netLine(l, data.summary!) ??
-      l.energy_state_used(_energy(data.summary!.consumption));
+  return _netLine(l, data) ??
+      l.energy_state_used(
+        data.consumptionUnknown
+            ? '– ${l.energy_unit_kwh}'
+            : _energy(data.summary!.consumption),
+      );
 }
 
 // =============================================================================
@@ -597,7 +605,7 @@ class EnergyUsageCard extends StatelessWidget {
 
     // The square: one line under the numeral instead of the rows.
     if (square) {
-      final net = summary == null ? null : _netLine(localizations, summary);
+      final net = summary == null ? null : _netLine(localizations, data);
       final line = net == null ? used : '$used · $net';
 
       return BaseCard(
@@ -628,7 +636,7 @@ class EnergyUsageCard extends StatelessWidget {
       if (summary != null && summary.hasProduction)
         (localizations.energy_produced, _energy(summary.production!)),
       if (summary != null)
-        if (_netLine(localizations, summary) case final net?)
+        if (_netLine(localizations, data) case final net?)
           (localizations.energy_net, net),
       if (summary?.consumptionChangePercent case final change?)
         (
@@ -946,6 +954,7 @@ class EnergyChartCard extends StatelessWidget {
                     reloading: reloading,
                     sizeClass: sizeClass,
                     legend: sizeClass != ScreenSizeClass.compact,
+                    usedKnown: !data.consumptionUnknown,
                   ),
           ),
         ],
@@ -1030,6 +1039,7 @@ class EnergyBarChart extends StatelessWidget {
     required this.sizeClass,
     this.reloading = false,
     this.legend = false,
+    this.usedKnown = true,
   });
 
   final EnergyTimeseries timeseries;
@@ -1044,6 +1054,9 @@ class EnergyBarChart extends StatelessWidget {
   /// Room for a legend under the axis, shown with production. Grid bars
   /// standing in for usage are named whatever this says.
   final bool legend;
+
+  /// Whether a meter measured the use; the legend names only bars that are.
+  final bool usedKnown;
 
   /// The top of the scale: the largest value rounded up to 1, 2, 2.5 or 5
   /// times a power of ten.
@@ -1303,7 +1316,9 @@ class EnergyBarChart extends StatelessWidget {
             outline: family.base,
             firstLabel: gridOnly
                 ? localizations.energy_legend_imported
-                : localizations.energy_legend_used,
+                : usedKnown
+                ? localizations.energy_legend_used
+                : null,
             secondLabel: !hasSecond
                 ? null
                 : gridOnly
@@ -1356,7 +1371,7 @@ class _EnergyLegend extends StatelessWidget {
     required this.used,
     required this.produced,
     required this.outline,
-    required this.firstLabel,
+    this.firstLabel,
     this.secondLabel,
   });
 
@@ -1364,8 +1379,9 @@ class _EnergyLegend extends StatelessWidget {
   final Color produced;
   final Color outline;
 
-  /// The solid bars: used, or imported when only grid meters report.
-  final String firstLabel;
+  /// The solid bars: used, or imported when only grid meters report; null
+  /// when there are none.
+  final String? firstLabel;
 
   /// The outlined bars: produced, or exported; null when there are none.
   final String? secondLabel;
@@ -1402,12 +1418,13 @@ class _EnergyLegend extends StatelessWidget {
       child: Row(
         spacing: AppSpacings.scale(EnergyViewMetrics.legendGap),
         children: [
-          Flexible(
-            child: item(
-              firstLabel,
-              BoxDecoration(color: used, borderRadius: radius),
+          if (firstLabel case final label?)
+            Flexible(
+              child: item(
+                label,
+                BoxDecoration(color: used, borderRadius: radius),
+              ),
             ),
-          ),
           if (secondLabel case final label?)
             Flexible(
               child: item(
