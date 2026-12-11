@@ -253,12 +253,14 @@ class MediaRemoteView extends StatelessWidget {
     // Beside the smallest pad there must be room to touch the side keys; a
     // dense small screen has them under it.
     final besideColumns = square ? 2 : 3;
-    final sideWidth =
-        width -
-        (hasPad ? 3 * MediaRemoteMetrics.keyMin + 4 * gap : 0) -
+    final sideMin =
+        besideColumns * MediaRemoteMetrics.sideKeyMinWidth +
         (besideColumns - 1) * gap;
+    // The pad's widest key with the side keys beside it.
+    final padRoom = (width - sideMin - 4 * gap) / 3;
     final beside =
-        wide && sideWidth >= besideColumns * MediaRemoteMetrics.sideKeyMinWidth;
+        wide &&
+        (hasPad ? padRoom >= MediaRemoteMetrics.keyMin : width >= sideMin);
     final columns = beside ? besideColumns : 3;
     final sideKey = MediaRemoteMetrics.sideKeyFor(sizeClass, square: square);
     final rows = (sideKeys.length / columns).ceil();
@@ -272,7 +274,10 @@ class MediaRemoteView extends StatelessWidget {
       MediaRemoteMetrics.keyMin,
       math.min(
         MediaRemoteMetrics.keyFor(sizeClass, square: square, landscape: beside),
-        math.min((height - heightUnder - 2 * gap) / 3, (width - 2 * gap) / 3),
+        math.min(
+          (height - heightUnder - 2 * gap) / 3,
+          beside ? padRoom : (width - 2 * gap) / 3,
+        ),
       ),
     );
 

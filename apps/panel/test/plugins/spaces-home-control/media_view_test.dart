@@ -588,6 +588,47 @@ void main() {
       }
     });
 
+    testWidgets('the side keys stay a touch target beside a big pad', (
+      tester,
+    ) async {
+      var besides = 0;
+      for (var width = 260.0; width <= 360; width += 10) {
+        await mount(
+          tester,
+          remote(),
+          board: 'XS landscape',
+          size: Size(width, 400),
+        );
+
+        expect(tester.takeException(), isNull);
+        final right = tester.getTopRight(find.byIcon(MdiIcons.chevronRight)).dx;
+        final bottom = tester
+            .getBottomLeft(find.byIcon(MdiIcons.chevronDown))
+            .dy;
+        for (final icon in [MdiIcons.arrowLeft, MdiIcons.play]) {
+          final key = tester.getRect(
+            find.ancestor(
+              of: find.byIcon(icon),
+              matching: find.byType(MediaPressButton),
+            ),
+          );
+          expect(
+            key.width,
+            greaterThanOrEqualTo(AppSpacings.scale(36) - 0.01),
+            reason: 'at $width',
+          );
+          expect(
+            key.left > right || key.top > bottom,
+            isTrue,
+            reason: 'beside or under the pad at $width',
+          );
+          if (key.left > right && icon == MdiIcons.play) besides++;
+        }
+      }
+      // The pad shrinks to leave room beside it.
+      expect(besides, greaterThan(0));
+    });
+
     testWidgets('shows only the keys the device takes', (tester) async {
       await mount(
         tester,

@@ -334,6 +334,83 @@ void main() {
       await done;
       expect(state().isActive, isTrue);
     });
+
+    test('nor does a late refusal', () async {
+      final done = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      preview.complete(_ok(plan(['One'])));
+      await pumpEventQueue();
+      // Someone else started another one meanwhile.
+      repository.updateActiveState(
+        'room',
+        _event('active', activity: 'listen'),
+      );
+
+      activate.completeError(_error(409));
+      await done;
+      expect(state().isActive, isTrue);
+      expect(state().activityKey, MediaActivityKey.listen);
+    });
+
+    test('the answer to an older request is out of date', () async {
+      preview.complete(_ok(plan([])));
+      final older = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      await pumpEventQueue();
+      final first = activate;
+      activate = Completer();
+      final newer = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      await pumpEventQueue();
+
+      first.completeError(_error(422));
+      await older;
+      expect(state().isActivating, isTrue);
+
+      // Nor does an older success count.
+      final third = activate;
+      activate = Completer();
+      final newest = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      await pumpEventQueue();
+      third.complete(_ok({'activity_key': 'watch', 'state': 'failed'}));
+      await newer;
+      expect(state().isActivating, isTrue);
+      activate.complete(_ok({'activity_key': 'watch', 'state': 'active'}));
+      await newest;
+      expect(state().isActive, isTrue);
+    });
+
+    test('a request without an answer still takes its steps', () async {
+      final done = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      preview.complete(_ok(plan(['One', 'Two'])));
+      await pumpEventQueue();
+      activate.completeError(_error(null));
+      await done;
+
+      repository.updateStepProgress('room', {
+        'step_index': 0,
+        'status': 'succeeded',
+      });
+      expect(state().isUnconfirmed, isTrue);
+      expect(statuses(), [MediaStepStatus.succeeded, MediaStepStatus.pending]);
+    });
   });
 
   group('deactivateActivity', () {

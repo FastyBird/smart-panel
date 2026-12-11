@@ -19,6 +19,10 @@ class MediaActivityRepository extends ChangeNotifier {
 	/// Cached active state by space ID
 	final Map<String, MediaActiveStateModel> _activeStates = {};
 
+	/// The latest start or turn-off request by space: an answer to an older
+	/// one is out of date.
+	final Map<String, int> _requests = {};
+
 	bool _isLoading = false;
 
 	MediaActivityRepository({
@@ -182,8 +186,8 @@ class MediaActivityRepository extends ChangeNotifier {
 		try {
 			final current = _activeStates[spaceId];
 
-			// Guard: only update if currently activating
-			if (current == null || !current.isActivating) return;
+			// Only while it runs: a request that got no answer may run on.
+			if (current == null || !(current.isActivating || current.isUnconfirmed)) return;
 
 			final stepIndex = json['step_index'] as int?;
 			final statusStr = json['status'] as String?;
@@ -212,6 +216,7 @@ class MediaActivityRepository extends ChangeNotifier {
 		MediaActivityKey activityKey, {
 		required AppLocalizations localizations,
 	}) async {
+		final request = _begin(spaceId);
 		// Optimistic update: the panel shows the activity starting at once; the
 		// preview below fills in its steps.
 		_activeStates[spaceId] = MediaActiveStateModel(
@@ -240,6 +245,7 @@ class MediaActivityRepository extends ChangeNotifier {
 		// The gateway's own event may have brought the steps in the meantime.
 		final starting = _activeStates[spaceId];
 		if (previewSteps.isNotEmpty &&
+				_isLatest(spaceId, request) &&
 				starting != null &&
 				starting.isActivating &&
 				starting.activityKey == activityKey &&
@@ -256,6 +262,7 @@ class MediaActivityRepository extends ChangeNotifier {
 			if (statusCode >= 200 && statusCode < 300) {
 				final data = response.data['data'] as Map<String, dynamic>;
 				final result = MediaActivationResultModel.fromJson(data);
+				if (!_isLatest(spaceId, request)) return result;
 
 				// Update state from result
 				_activeStates[spaceId] = MediaActiveStateModel(
@@ -269,7 +276,7 @@ class MediaActivityRepository extends ChangeNotifier {
 				notifyListeners();
 				return result;
 			} else {
-				_fail(spaceId, activityKey: activityKey, statusCode: statusCode);
+				_fail(spaceId, request, activityKey: activityKey, statusCode: statusCode);
 			}
 		} on DioException catch (e) {
 			if (kDebugMode) {
@@ -277,14 +284,14 @@ class MediaActivityRepository extends ChangeNotifier {
 					'[MEDIA ACTIVITY] API error activating $activityKey for $spaceId: ${e.response?.statusCode}',
 				);
 			}
-			_fail(spaceId, activityKey: activityKey, statusCode: e.response?.statusCode);
+			_fail(spaceId, request, activityKey: activityKey, statusCode: e.response?.statusCode);
 		} catch (e) {
 			if (kDebugMode) {
 				debugPrint(
 					'[MEDIA ACTIVITY] Error activating $activityKey for $spaceId: $e',
 				);
 			}
-			_fail(spaceId, activityKey: activityKey);
+			_fail(spaceId, request, activityKey: activityKey);
 		}
 		return null;
 	}
@@ -321,6 +328,7 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<MediaActivationResultModel?> deactivateActivity(String spaceId) async {
+		final request = _begin(spaceId);
 		// Optimistic update
 		_activeStates[spaceId] = MediaActiveStateModel(
 			spaceId: spaceId,
@@ -336,6 +344,7 @@ class MediaActivityRepository extends ChangeNotifier {
 			if (statusCode >= 200 && statusCode < 300) {
 				final data = response.data['data'] as Map<String, dynamic>;
 				final result = MediaActivationResultModel.fromJson(data);
+				if (!_isLatest(spaceId, request)) return result;
 
 				_activeStates[spaceId] = MediaActiveStateModel(
 					spaceId: spaceId,
@@ -348,7 +357,7 @@ class MediaActivityRepository extends ChangeNotifier {
 				notifyListeners();
 				return result;
 			} else {
-				_fail(spaceId, statusCode: statusCode);
+				_fail(spaceId, request, statusCode: statusCode);
 			}
 		} on DioException catch (e) {
 			if (kDebugMode) {
@@ -356,23 +365,27 @@ class MediaActivityRepository extends ChangeNotifier {
 					'[MEDIA ACTIVITY] API error deactivating for $spaceId: ${e.response?.statusCode}',
 				);
 			}
-			_fail(spaceId, statusCode: e.response?.statusCode);
+			_fail(spaceId, request, statusCode: e.response?.statusCode);
 		} catch (e) {
 			if (kDebugMode) {
 				debugPrint(
 					'[MEDIA ACTIVITY] Error deactivating for $spaceId: $e',
 				);
 			}
-			_fail(spaceId);
+			_fail(spaceId, request);
 		}
 		return null;
 	}
 
-	/// Fails the request to start [activityKey], or to turn everything off.
+	int _begin(String spaceId) => _requests[spaceId] = (_requests[spaceId] ?? 0) + 1;
+
+	bool _isLatest(String spaceId, int request) => _requests[spaceId] == request;
+
+	/// Fails [request], to start [activityKey] or to turn everything off.
 	///
 	/// Only a client error is the gateway's refusal. After anything else (no
 	/// answer, a server error) the request may have gone through.
-	void _fail(String spaceId, {MediaActivityKey? activityKey, int? statusCode}) {
+	void _fail(String spaceId, int request, {MediaActivityKey? activityKey, int? statusCode}) {
 		final isRefused = statusCode != null && statusCode >= 400 && statusCode < 500 && statusCode != 408;
 		final current = _activeStates[spaceId];
 		final isWaiting = current == null ||
@@ -380,8 +393,8 @@ class MediaActivityRepository extends ChangeNotifier {
 						? current.isDeactivating
 						: current.isActivating && current.activityKey == activityKey);
 
-		// The gateway's event already brought the outcome.
-		if (!isRefused && !isWaiting) return;
+		// A later request, or an event of the gateway, has said what is going on.
+		if (!_isLatest(spaceId, request) || !isWaiting) return;
 
 		_activeStates[spaceId] = MediaActiveStateModel(
 			spaceId: spaceId,
