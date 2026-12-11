@@ -3403,13 +3403,13 @@ abstract class AppLocalizations {
   /// Section title for top energy consuming devices
   ///
   /// In en, this message translates to:
-  /// **'Top Consumers'**
+  /// **'Top consumers'**
   String get energy_top_consumers;
 
   /// Section title for energy timeseries chart
   ///
   /// In en, this message translates to:
-  /// **'Usage Over Time'**
+  /// **'Usage over time'**
   String get energy_chart_title;
 
   /// Section title for energy summary
@@ -9681,6 +9681,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'needs setup'**
   String get thermostat_guard_setup;
+
+  /// Title of the standalone Energy view, outside a room
+  ///
+  /// In en, this message translates to:
+  /// **'Whole-home energy'**
+  String get energy_whole_home;
+
+  /// Energy card label: energy used today
+  ///
+  /// In en, this message translates to:
+  /// **'Used today'**
+  String get energy_used_today;
+
+  /// Energy card label: energy used this week
+  ///
+  /// In en, this message translates to:
+  /// **'Used this week'**
+  String get energy_used_week;
+
+  /// Energy card label: energy used this month
+  ///
+  /// In en, this message translates to:
+  /// **'Used this month'**
+  String get energy_used_month;
+
+  /// Energy header line: the energy used in the range, for example "4.82 kWh used"
+  ///
+  /// In en, this message translates to:
+  /// **'{value} used'**
+  String energy_state_used(String value);
+
+  /// Energy net: more produced than used, for example "1.28 kWh exported"
+  ///
+  /// In en, this message translates to:
+  /// **'{value} exported'**
+  String energy_net_exported(String value);
+
+  /// Energy net: more used than produced, for example "0.90 kWh imported"
+  ///
+  /// In en, this message translates to:
+  /// **'{value} imported'**
+  String energy_net_imported(String value);
+
+  /// Energy header line while today's data loads
+  ///
+  /// In en, this message translates to:
+  /// **'Loading today'**
+  String get energy_loading_today;
+
+  /// Energy header line while this week's data loads
+  ///
+  /// In en, this message translates to:
+  /// **'Loading this week'**
+  String get energy_loading_week;
+
+  /// Energy header line while this month's data loads
+  ///
+  /// In en, this message translates to:
+  /// **'Loading this month'**
+  String get energy_loading_month;
+
+  /// Energy header line: no readings for today
+  ///
+  /// In en, this message translates to:
+  /// **'No data for today'**
+  String get energy_no_data_today;
+
+  /// Energy header line: no readings for this week
+  ///
+  /// In en, this message translates to:
+  /// **'No data for this week'**
+  String get energy_no_data_week;
+
+  /// Energy header line: no readings for this month
+  ///
+  /// In en, this message translates to:
+  /// **'No data for this month'**
+  String get energy_no_data_month;
+
+  /// Energy header line: the data did not load
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load'**
+  String get energy_state_failed;
+
+  /// Energy error state title
+  ///
+  /// In en, this message translates to:
+  /// **'Energy did not load'**
+  String get energy_load_failed_title;
+
+  /// Energy card row and chart legend: energy produced
+  ///
+  /// In en, this message translates to:
+  /// **'Produced'**
+  String get energy_produced;
+
+  /// Energy chart legend: energy used
+  ///
+  /// In en, this message translates to:
+  /// **'Used'**
+  String get energy_legend_used;
+
+  /// Energy card row: the same use as the period before
+  ///
+  /// In en, this message translates to:
+  /// **'Same'**
+  String get energy_comparison_same_short;
+
+  /// Energy chart card: no readings for the range
+  ///
+  /// In en, this message translates to:
+  /// **'No energy data yet'**
+  String get energy_no_data_title;
+
+  /// Energy chart card: when readings appear
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been recorded for this range.'**
+  String get energy_no_data_message;
+
+  /// Square Energy header: screen reader label of the range button
+  ///
+  /// In en, this message translates to:
+  /// **'Range: {range}. Change'**
+  String energy_range_change(String range);
+
+  /// Energy error state message
+  ///
+  /// In en, this message translates to:
+  /// **'Check the connection and try again.'**
+  String get energy_load_failed_message;
+
+  /// Energy balance without grid meters: more produced than used, for example "1.28 kWh surplus"
+  ///
+  /// In en, this message translates to:
+  /// **'{value} surplus'**
+  String energy_net_surplus(String value);
+
+  /// Energy balance without grid meters: more used than produced, for example "0.90 kWh deficit"
+  ///
+  /// In en, this message translates to:
+  /// **'{value} deficit'**
+  String energy_net_deficit(String value);
+
+  /// Energy chart legend: grid import, when only grid meters report
+  ///
+  /// In en, this message translates to:
+  /// **'Imported'**
+  String get energy_legend_imported;
+
+  /// Energy chart legend: grid export, when only grid meters report
+  ///
+  /// In en, this message translates to:
+  /// **'Exported'**
+  String get energy_legend_exported;
 }
 
 class _AppLocalizationsDelegate

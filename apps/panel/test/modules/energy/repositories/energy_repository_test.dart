@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/modules/energy/models/energy_summary.dart';
 import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
@@ -145,6 +147,88 @@ void main() {
 
 			test('selectedRange defaults to today', () {
 				expect(repository.selectedRange, EnergyRange.today);
+			});
+		});
+
+		group('range changes', () {
+			EnergySummary summary(double kWh, String range) =>
+				EnergySummary(consumption: kWh, range: range);
+
+			setUp(() {
+				registerFallbackValue(EnergyRange.today);
+				when(() => mockService.fetchTimeseries('home', any())).thenAnswer((_) async => null);
+				when(() => mockService.fetchBreakdown('home', any(), limit: any(named: 'limit')))
+					.thenAnswer((_) async => null);
+			});
+
+			test('keeps the previous range\'s data while the new one loads', () async {
+				final week = Completer<EnergySummary?>();
+				when(() => mockService.fetchSummary('home', EnergyRange.today))
+					.thenAnswer((_) async => summary(4.82, 'today'));
+				when(() => mockService.fetchSummary('home', EnergyRange.week))
+					.thenAnswer((_) => week.future);
+
+				await repository.fetchData('home');
+				expect(repository.dataRange, EnergyRange.today);
+
+				final pending = repository.setRange('home', EnergyRange.week);
+				expect(repository.state, EnergyDataState.loading);
+				expect(repository.selectedRange, EnergyRange.week);
+				expect(repository.dataRange, EnergyRange.today);
+				expect(repository.summary!.consumption, 4.82);
+
+				week.complete(summary(30, 'week'));
+				await pending;
+				expect(repository.dataRange, EnergyRange.week);
+				expect(repository.summary!.consumption, 30);
+				expect(repository.state, EnergyDataState.loaded);
+			});
+
+			test('the last fetch wins over a slower earlier one', () async {
+				final week = Completer<EnergySummary?>();
+				when(() => mockService.fetchSummary('home', EnergyRange.week))
+					.thenAnswer((_) => week.future);
+				when(() => mockService.fetchSummary('home', EnergyRange.month))
+					.thenAnswer((_) async => summary(120, 'month'));
+
+				final slow = repository.setRange('home', EnergyRange.week);
+				await repository.setRange('home', EnergyRange.month);
+				week.complete(summary(30, 'week'));
+				await slow;
+
+				expect(repository.dataRange, EnergyRange.month);
+				expect(repository.summary!.consumption, 120);
+				expect(repository.state, EnergyDataState.loaded);
+			});
+
+			test('a retry of the same range drops the older answer', () async {
+				final first = Completer<EnergySummary?>();
+				var calls = 0;
+				when(() => mockService.fetchSummary('home', EnergyRange.today)).thenAnswer((_) {
+					calls++;
+					return calls == 1 ? first.future : Future.value(summary(5, 'today'));
+				});
+
+				final older = repository.fetchData('home');
+				await repository.fetchData('home');
+				first.complete(summary(1, 'today'));
+				await older;
+
+				expect(repository.summary!.consumption, 5);
+			});
+
+			test('a failed fetch clears the data', () async {
+				when(() => mockService.fetchSummary('home', EnergyRange.today))
+					.thenAnswer((_) async => summary(4.82, 'today'));
+				when(() => mockService.fetchSummary('home', EnergyRange.week))
+					.thenThrow(Exception('gateway'));
+
+				await repository.fetchData('home');
+				await repository.setRange('home', EnergyRange.week);
+
+				expect(repository.state, EnergyDataState.error);
+				expect(repository.dataRange, isNull);
+				expect(repository.summary, isNull);
 			});
 		});
 	});

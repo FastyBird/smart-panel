@@ -5532,4 +5532,95 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get thermostat_guard_setup => 'wymaga konfiguracji';
+
+  @override
+  String get energy_whole_home => 'Energia całego domu';
+
+  @override
+  String get energy_used_today => 'Zużyto dziś';
+
+  @override
+  String get energy_used_week => 'Zużyto w tym tygodniu';
+
+  @override
+  String get energy_used_month => 'Zużyto w tym miesiącu';
+
+  @override
+  String energy_state_used(String value) {
+    return 'Zużyto $value';
+  }
+
+  @override
+  String energy_net_exported(String value) {
+    return '$value oddano do sieci';
+  }
+
+  @override
+  String energy_net_imported(String value) {
+    return '$value pobrano z sieci';
+  }
+
+  @override
+  String get energy_loading_today => 'Wczytywanie dzisiejszych danych';
+
+  @override
+  String get energy_loading_week => 'Wczytywanie tego tygodnia';
+
+  @override
+  String get energy_loading_month => 'Wczytywanie tego miesiąca';
+
+  @override
+  String get energy_no_data_today => 'Brak danych za dziś';
+
+  @override
+  String get energy_no_data_week => 'Brak danych za ten tydzień';
+
+  @override
+  String get energy_no_data_month => 'Brak danych za ten miesiąc';
+
+  @override
+  String get energy_state_failed => 'Nie udało się wczytać';
+
+  @override
+  String get energy_load_failed_title => 'Nie wczytano danych energii';
+
+  @override
+  String get energy_produced => 'Wyprodukowano';
+
+  @override
+  String get energy_legend_used => 'Zużyto';
+
+  @override
+  String get energy_comparison_same_short => 'Tyle samo';
+
+  @override
+  String get energy_no_data_title => 'Brak danych o energii';
+
+  @override
+  String get energy_no_data_message => 'W tym okresie nic nie zarejestrowano.';
+
+  @override
+  String energy_range_change(String range) {
+    return 'Zakres: $range. Zmień';
+  }
+
+  @override
+  String get energy_load_failed_message =>
+      'Sprawdź połączenie i spróbuj ponownie.';
+
+  @override
+  String energy_net_surplus(String value) {
+    return '$value nadwyżki';
+  }
+
+  @override
+  String energy_net_deficit(String value) {
+    return '$value niedoboru';
+  }
+
+  @override
+  String get energy_legend_imported => 'Pobrano z sieci';
+
+  @override
+  String get energy_legend_exported => 'Oddano do sieci';
 }

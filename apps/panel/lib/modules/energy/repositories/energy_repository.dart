@@ -30,6 +30,8 @@ class EnergyRepository extends ChangeNotifier {
 	EnergyTimeseries? _timeseries;
 	EnergyBreakdown? _breakdown;
 	EnergyRange _selectedRange = EnergyRange.today;
+	EnergyRange? _dataRange;
+	int _fetchGeneration = 0;
 
 	EnergyRepository({required EnergyService service}) : _service = service;
 
@@ -44,6 +46,12 @@ class EnergyRepository extends ChangeNotifier {
 	EnergyTimeseries? get timeseries => _timeseries;
 	EnergyBreakdown? get breakdown => _breakdown;
 	EnergyRange get selectedRange => _selectedRange;
+
+	/// The range [summary], [timeseries] and [breakdown] belong to; null
+	/// before the first load lands and after a failed one. While another
+	/// range loads it stays on the previous one, so the screen keeps the
+	/// numbers and labels them correctly.
+	EnergyRange? get dataRange => _dataRange;
 
 	/// Summary for the header widget (fetched separately for "today" range).
 	EnergySummary? _headerSummary;
@@ -102,11 +110,13 @@ class EnergyRepository extends ChangeNotifier {
 
 	/// Fetches all energy data for the given space and current range.
 	///
-	/// Guards against stale responses: if the selected range changes while
-	/// a fetch is in-flight (e.g. rapid range taps), the outdated result is
-	/// discarded so the UI always reflects the latest selection.
+	/// The latest call wins: a response that lands after a newer fetch
+	/// started (rapid range taps, a retry) is discarded, so the screen
+	/// always shows the last selection. The previous data stays while the
+	/// fetch runs; a failed fetch clears it.
 	Future<void> fetchData(String spaceId) async {
 		final rangeAtStart = _selectedRange;
+		final generation = ++_fetchGeneration;
 
 		_state = EnergyDataState.loading;
 		notifyListeners();
@@ -118,34 +128,35 @@ class EnergyRepository extends ChangeNotifier {
 				_service.fetchBreakdown(spaceId, rangeAtStart, limit: 10),
 			]);
 
-			// Discard if the range changed while we were awaiting.
-			if (_selectedRange != rangeAtStart) return;
+			if (generation != _fetchGeneration) return;
 
 			_summary = results[0] as EnergySummary?;
 			_timeseries = results[1] as EnergyTimeseries?;
 			_breakdown = results[2] as EnergyBreakdown?;
+			_dataRange = rangeAtStart;
 			_state = EnergyDataState.loaded;
 		} catch (e) {
-			// Discard errors for a range that is no longer selected.
-			if (_selectedRange != rangeAtStart) return;
+			if (generation != _fetchGeneration) return;
 
 			if (kDebugMode) {
 				debugPrint('[ENERGY REPOSITORY] Error fetching data: $e');
 			}
+			_summary = null;
+			_timeseries = null;
+			_breakdown = null;
+			_dataRange = null;
 			_state = EnergyDataState.error;
 		}
 
 		notifyListeners();
 	}
 
-	/// Changes the selected range and re-fetches data.
+	/// Changes the selected range and re-fetches data; the previous range's
+	/// data stays until the new one lands.
 	Future<void> setRange(String spaceId, EnergyRange range) async {
 		if (range == _selectedRange) return;
 
 		_selectedRange = range;
-		_summary = null;
-		_timeseries = null;
-		_breakdown = null;
 
 		await fetchData(spaceId);
 	}
