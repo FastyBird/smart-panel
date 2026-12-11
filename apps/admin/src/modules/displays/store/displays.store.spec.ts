@@ -1179,7 +1179,7 @@ describe('Displays store writes with an unknown outcome', () => {
 	it.each([
 		['finds the display gone', notFound, true],
 		['finds the display still there', displayResponse('Kitchen'), false],
-	])('keeps a failed removal as made here while its read back is retried, until that %s', async (_, answer, removedHere) => {
+	])('keeps the display of a failed removal while its read back is retried, until that %s', async (_, answer, gone) => {
 		const store = useDisplays();
 
 		await seed(store);
@@ -1190,28 +1190,10 @@ describe('Displays store writes with an unknown outcome', () => {
 		await expect(store.remove({ id: ID })).rejects.toBeInstanceOf(DisplaysApiException);
 
 		expect(store.findById(ID)).not.toBeNull();
-		expect(store.removedHere(ID)).toBe(true);
 
 		await vi.advanceTimersByTimeAsync(1000);
 
-		expect(store.findById(ID) === null).toBe(removedHere);
-		expect(store.removedHere(ID)).toBe(removedHere);
-	});
-
-	it('does not count a deletion as made here once the retried read back of a failed removal gave up', async () => {
-		const store = useDisplays();
-
-		await seed(store);
-
-		mockBackendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-		mockBackendClient.GET.mockRejectedValue(new TypeError('Failed to fetch'));
-
-		await expect(store.remove({ id: ID })).rejects.toBeInstanceOf(DisplaysApiException);
-		await vi.advanceTimersByTimeAsync(10_000);
-
-		store.unset({ id: ID });
-
-		expect(store.removedHere(ID)).toBe(false);
+		expect(store.findById(ID) === null).toBe(gone);
 	});
 
 	it('returns the newer cached display from a read that landed late', async () => {

@@ -746,7 +746,7 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 							await confirmAction(payload.id, payload.sceneId, mark);
 						}
 
-						return updated;
+						return findById(payload.id) ?? updated;
 					}
 
 					let errorReason: string | null = 'Failed to update scene action.';
@@ -962,8 +962,9 @@ export const useScenesActionsStore = defineStore<'scenes_module-scenes_actions',
 
 				await confirmAction(payload.id, payload.sceneId, mark);
 
-				// Gone: the read found it missing, or a deletion event or its scene's drop arrived while the read was pending
-				if (!(payload.id in data.value) && (order.removedSince(payload.id, mark) || sceneDroppedSince(payload.sceneId, mark))) {
+				// Gone: the read found it missing, or a deletion event or its scene's drop arrived while the read was pending.
+				// One cached since the scene was dropped belongs to its recreation
+				if (sceneDroppedSince(payload.sceneId, mark) || (!(payload.id in data.value) && order.removedSince(payload.id, mark))) {
 					return true;
 				}
 

@@ -312,11 +312,6 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				return applied;
 			}
 
-			// A draft is not on the server until its save goes through
-			if (response.status === 404 && findById(id)?.draft) {
-				return true;
-			}
-
 			if (response.status === 404 && order.read(id, mark, true)) {
 				dropScene(id);
 
@@ -335,8 +330,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// before the server deleted, edited, enabled or disabled it), or an edit whose outcome is unknown: read each one
 	// back, settled first so the read is newer than the write. A 404 drops it with its actions, a scene that is there is
 	// stored as the server holds it. A read that failed, or was refused because an event arrived meanwhile, is sent again
-	// later, so a stale or deleted scene does not stay cached. A draft is read back only after its save may have gone
-	// through (see confirmDraft), and a 404 leaves it as it is
+	// later, so a stale or deleted scene does not stay cached. A draft lives only here and is never read back
 	const worthReading = (id: IScene['id']): boolean => findById(id)?.draft === false;
 
 	const readBacks = createReadBackRetry<IScene['id']>((id) => readBack(id), { needed: worthReading });
@@ -344,14 +338,6 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// A create that failed, yet may have gone through: nothing is cached for it, so it is worth reading until a draft
 	// takes its ID
 	const confirmCreate = (id: IScene['id']): Promise<boolean> => readBacks.confirm([id], (known) => findById(known)?.draft !== true);
-
-	// A draft whose save failed, yet may have gone through under the draft's ID: read back until it is found saved or
-	// missing, or the draft is changed or dropped. Found, it takes the draft's place
-	const confirmDraft = (id: IScene['id']): Promise<boolean> => {
-		const draft = findById(id);
-
-		return readBacks.confirm([id], (known) => draft !== null && findById(known) === draft);
-	};
 
 	// A bulk write whose outcome is unknown: one list read tells what the server holds
 	const listReadBacks = createListReadBack<IScene['id']>(
@@ -791,16 +777,12 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 		const mark = order.begin(payload.id);
 		const settle = once(() => order.settle(payload.id));
 
-		const request = createWriteRequest();
-
 		try {
 			const createData = transformSceneCreateRequest(existingRecord, SceneCreateReqSchema);
 
-			const { data: responseData } = await request.send(
-				backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes`, {
-					body: { data: createData },
-				})
-			);
+			const { data: responseData } = await backend.client.POST(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes`, {
+				body: { data: createData },
+			});
 
 			if (typeof responseData === 'undefined') {
 				throw new ScenesApiException('Received unexpected response.');
@@ -815,19 +797,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			return await applyConfirmed(transformed, mark, settle);
 		} catch (e) {
-			// The server may have saved it all the same. Otherwise the draft keeps its data for another try
-			if (request.unresolved()) {
-				settle();
-
-				await confirmDraft(payload.id);
-
-				const saved = findById(payload.id);
-
-				if (saved !== null && !saved.draft) {
-					return saved;
-				}
-			}
-
+			// The draft keeps its data for another try, so it is never read back
 			throw new ScenesApiException('Failed to save scene.', null, e as Error);
 		} finally {
 			semaphore.value.creating = semaphore.value.creating.filter((item) => item !== payload.id);

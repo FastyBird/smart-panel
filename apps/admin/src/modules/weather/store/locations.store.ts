@@ -244,53 +244,29 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 		// location before the server deleted or edited it), or a failed write whose outcome is unknown: read each one back,
 		// settled first so the read is newer than the write. A 404 drops it, a location that is there is stored as the
 		// server holds it. A read that failed, or was refused because an event arrived meanwhile, is sent again later, so
-		// a stale or deleted location does not stay cached. A draft is read back only after its save may have gone through
-		// (see confirmDraft), and a 404 leaves it as it is
+		// a stale or deleted location does not stay cached. A draft lives only here and is never read back
 		const worthReading = (id: IWeatherLocation['id']): boolean => findById(id)?.draft === false;
-
-		// Locations removed here whose removal failed and is still being read back. One that goes missing meanwhile stays
-		// listed: its deletion is the one asked for here, not one made elsewhere
-		const unconfirmedRemovals = new Set<IWeatherLocation['id']>();
-
-		const removedHere = (id: IWeatherLocation['id']): boolean => unconfirmedRemovals.has(id);
 
 		const readBacks = createReadBackRetry<IWeatherLocation['id']>(
 			async (id) => {
-				const draft = findById(id)?.draft === true;
-
 				try {
-					return (await read(id, { dropMissing: !draft })).applied;
+					return (await read(id, { dropMissing: true })).applied;
 				} catch (error: unknown) {
-					// Gone from the server, and nothing but a draft is cached here
-					if (error instanceof WeatherApiException && error.code === 404 && (draft || findById(id) === null)) {
+					// Gone from the server, and nothing is cached here
+					if (error instanceof WeatherApiException && error.code === 404 && findById(id) === null) {
 						return true;
 					}
 
 					throw error;
 				}
 			},
-			{
-				needed: worthReading,
-				ended: (id) => {
-					if (findById(id) !== null) {
-						unconfirmedRemovals.delete(id);
-					}
-				},
-			}
+			{ needed: worthReading }
 		);
 
 		// A create that failed, yet may have gone through: nothing is cached for it, so it is worth reading until a draft
 		// takes its ID
 		const confirmCreate = (id: IWeatherLocation['id']): Promise<boolean> =>
 			readBacks.confirm([id], (known) => findById(known)?.draft !== true);
-
-		// A draft whose save failed, yet may have gone through under the draft's ID: read back until it is found saved or
-		// missing, or the draft is changed or dropped. Found, it takes the draft's place
-		const confirmDraft = (id: IWeatherLocation['id']): Promise<boolean> => {
-			const draft = findById(id);
-
-			return readBacks.confirm([id], (known) => draft !== null && findById(known) === draft);
-		};
 
 		// A bulk removal whose outcome is unknown: one list read tells what the server still holds
 		const listReadBacks = createListReadBack<IWeatherLocation['id']>(
@@ -683,8 +659,6 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			const mark = order.begin(payload.id);
 			const settle = once(() => order.settle(payload.id));
 
-			const request = createWriteRequest();
-
 			try {
 				const createReq = transformLocationCreateRequest({
 					id: existing.id,
@@ -694,11 +668,9 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				const {
 					data: responseData,
-				} = await request.send(
-					backend.client.POST(`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations`, {
-						body: { data: createReq },
-					})
-				);
+				} = await backend.client.POST(`/${MODULES_PREFIX}/${WEATHER_MODULE_PREFIX}/locations`, {
+					body: { data: createReq },
+				});
 
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformLocationResponse(responseData.data);
@@ -708,19 +680,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				throw new WeatherApiException('Received invalid response');
 			} catch (error: unknown) {
-				// The server may have saved it all the same. Otherwise the draft keeps its data for another try
-				if (request.unresolved()) {
-					settle();
-
-					await confirmDraft(payload.id);
-
-					const saved = findById(payload.id);
-
-					if (saved !== null && !saved.draft) {
-						return saved;
-					}
-				}
-
+				// The draft keeps its data for another try, so it is never read back
 				const apiError = error as { status?: number; message?: string };
 
 				const errorReason = extractErrorMessage(error, 'Failed to save location');
@@ -830,16 +790,11 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				// read is newer than the removal. A 404 says the location is gone, which completes the removal
 				settle();
 
-				const confirmed = await readBacks.confirm([payload.id]);
+				await readBacks.confirm([payload.id]);
 
 				// Gone: the read found it missing, or a deletion event arrived while the read was pending
 				if (!(payload.id in data.value) && order.removedSince(payload.id, mark)) {
 					return true;
-				}
-
-				// The read is sent again later and may still find the location gone
-				if (!confirmed) {
-					unconfirmedRemovals.add(payload.id);
 				}
 
 				throw failure;
@@ -993,7 +948,6 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 			fetching,
 			findAll,
 			findById,
-			removedHere,
 			onEvent,
 			set,
 			unset,

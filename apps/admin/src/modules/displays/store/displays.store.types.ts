@@ -75,8 +75,6 @@ export interface IDisplaysStoreActions {
 	fetching: () => boolean;
 	findById: (id: IDisplay['id']) => IDisplay | null;
 	findAll: () => IDisplay[];
-	/** Whether the display is gone, or may still be found gone, by a removal made here that was reported as failed */
-	removedHere: (id: IDisplay['id']) => boolean;
 	// Actions
 	onEvent: (payload: IDisplaysOnEventActionPayload) => IDisplay;
 	set: (payload: IDisplaysSetActionPayload) => IDisplay;

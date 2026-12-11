@@ -17,8 +17,8 @@ const displayRef = ref<{ id: string; name: string; macAddress: string } | null>(
 
 const remove = vi.fn();
 
-// Whether a removal made from here, first reported as failed, took the record after all
-const removedHere = ref<boolean>(false);
+// A removal of the display, started anywhere, is on its way
+const storeRemoving = ref<boolean>(false);
 
 // IDs the store has no display for, whatever `displayRef` holds
 const missingIds = new Set<string>();
@@ -53,7 +53,7 @@ vi.mock('../../../common', () => ({
 	AppBreadcrumbs: { name: 'AppBreadcrumbs', props: ['items'], template: '<div />' },
 	ViewHeader: { name: 'ViewHeader', props: ['actions'], template: '<div><slot name="actions" /></div>' },
 	ViewError: { name: 'ViewError', template: '<div><slot /></div>' },
-	StateView: { name: 'StateView', template: '<div />' },
+	StateView: { name: 'StateView', props: ['kind'], template: '<div />' },
 	EditDrawerLayout: { name: 'EditDrawerLayout', props: ['open'], template: '<div><slot /><slot name="form" /></div>' },
 	provideEditDrawer: () => ({ inDrawer: computed<boolean>(() => true) }),
 	useFlashMessage: () => ({ success: vi.fn(), error: vi.fn(), warning }),
@@ -71,8 +71,7 @@ vi.mock('../composables/composables', () => ({
 	useDisplay: (id: { value: string }) => ({
 		display: computed(() => (missingIds.has(id.value) ? null : displayRef.value)),
 		isLoading: ref(false),
-		isRemoving: ref(false),
-		wasRemovedHere: (): boolean => removedHere.value,
+		isRemoving: storeRemoving,
 	}),
 	useDisplaysActions: () => ({ remove }),
 }));
@@ -134,7 +133,7 @@ describe('ViewDisplay', () => {
 		confirm.mockReset();
 		warning.mockReset();
 		remove.mockReset();
-		removedHere.value = false;
+		storeRemoving.value = false;
 		missingIds.clear();
 		displayRef.value = { id: ID, name: 'Kitchen', macAddress: 'aa:bb' };
 	});
@@ -275,6 +274,25 @@ describe('ViewDisplay', () => {
 		await flushPromises();
 
 		expect(router.currentRoute.value.name).toBe('elsewhere');
+	});
+
+	it('shows the loading state while a removal started elsewhere is on its way', async () => {
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		storeRemoving.value = true;
+		displayRef.value = null;
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'StateView' }).props('kind')).toBe('loading');
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
+
+		// The request failed: the store puts the display back
+		displayRef.value = { id: ID, name: 'Kitchen', macAddress: 'aa:bb' };
+		storeRemoving.value = false;
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'StateView' }).exists()).toBe(false);
+		expect(warning).not.toHaveBeenCalled();
 	});
 
 	it('stays on the display when the remove request fails and the store puts it back', async () => {

@@ -1850,6 +1850,51 @@ describe('Scenes store', () => {
 			expect(actionsStore.findForScene(SCENE_ID)).toHaveLength(count);
 		});
 
+		it('returns the action as its read back found it after an edit a scene snapshot omitted it during', async () => {
+			const scenesStore = useScenesStore();
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]);
+
+			const patch = deferred();
+
+			mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+			const editing = actionsStore.edit({ id: KEPT_ACTION_ID, sceneId: SCENE_ID, data: { type: 'local', enabled: false } });
+
+			mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+			await scenesStore.fetch();
+
+			mockBackendClient.GET.mockResolvedValueOnce({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 2) }, response: { status: 200 } });
+			patch.resolve({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 1) }, response: { status: 200 } });
+
+			await expect(editing).resolves.toMatchObject({ order: 2 });
+		});
+
+		it('completes a removal whose scene is recreated with the same action while it is read back', async () => {
+			const scenesStore = useScenesStore();
+			const actionsStore = useScenesActionsStore();
+
+			await loadScene([actionRes(KEPT_ACTION_ID, SCENE_ID, 0)]);
+
+			const recovery = deferred();
+
+			mockBackendClient.DELETE.mockResolvedValueOnce({ error: { message: 'Failed' }, response: { status: 500 } });
+			mockBackendClient.GET.mockReturnValueOnce(recovery.promise);
+
+			const removing = actionsStore.remove({ id: KEPT_ACTION_ID, sceneId: SCENE_ID });
+
+			await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+
+			// The scene goes, and comes back with the action
+			scenesStore.unset({ id: SCENE_ID });
+			scenesStore.onEvent({ id: SCENE_ID, data: sceneRes(SCENE_ID, [actionRes(KEPT_ACTION_ID, SCENE_ID, 5)]), withActions: true });
+
+			recovery.resolve({ data: { data: actionRes(KEPT_ACTION_ID, SCENE_ID, 0) }, response: { status: 200 } });
+
+			await expect(removing).resolves.toBe(true);
+			expect(actionsStore.findById(KEPT_ACTION_ID)).toMatchObject({ order: 5 });
+		});
+
 		it('keeps an event written during the recovery read of a failed edit', async () => {
 			const actionsStore = useScenesActionsStore();
 
@@ -2415,37 +2460,19 @@ describe('Scenes store writes with an unknown outcome', () => {
 		expect(store.findById(SCENE_ID)?.name).toBe('Saved');
 	});
 
-	it.each(failures)('keeps a draft scene whose save %s when the server does not have it', async (_, fail) => {
+	it.each(failures)('keeps a draft scene whose save %s and does not take a scene under its ID for it', async (_, fail) => {
 		const store = useScenesStore();
 
 		await store.add({ id: SCENE_ID, draft: true, data: sceneData } as never);
 		fail(mockBackendClient.POST);
-		mockBackendClient.GET.mockResolvedValueOnce(missing);
+		mockBackendClient.GET.mockResolvedValue(ok(scene(SCENE_ID, { name: 'Another' })));
 
 		await expect(store.save({ id: SCENE_ID })).rejects.toThrow('Failed to save scene.');
 		await vi.advanceTimersByTimeAsync(10_000);
 
 		expect(store.findById(SCENE_ID)).toMatchObject({ draft: true, name: 'Mine' });
-		expect(mockBackendClient.GET).toHaveBeenCalledTimes(1);
-	});
-
-	it.each(failures)('resolves a draft scene save that %s with the scene the server saved, over a list during it', async (_, fail) => {
-		const store = useScenesStore();
-
-		await store.add({ id: SCENE_ID, draft: true, data: sceneData } as never);
-
-		// A list sent while the save is on its way has the saved scene already, and is refused
-		mockBackendClient.GET.mockResolvedValueOnce(ok([scene(SCENE_ID, { name: 'Mine' })]));
-		fail(mockBackendClient.POST);
-		mockBackendClient.GET.mockResolvedValueOnce(ok(scene(SCENE_ID, { name: 'Saved' })));
-
-		const listing = store.fetch();
-
-		await expect(store.save({ id: SCENE_ID })).resolves.toMatchObject({ id: SCENE_ID, name: 'Saved', draft: false });
-		await listing;
-
-		expect(store.findById(SCENE_ID)).toMatchObject({ name: 'Saved', draft: false });
 		expect(store.semaphore.creating).toEqual([]);
+		expect(mockBackendClient.GET).not.toHaveBeenCalled();
 	});
 
 	it('keeps a draft scene whose save the server refused, with no read', async () => {

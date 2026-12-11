@@ -261,19 +261,8 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 	// a stale or deleted display does not stay cached. A draft lives only here and is never read back
 	const worthReading = (id: IDisplay['id']): boolean => findById(id)?.draft === false;
 
-	// Displays removed here whose removal failed and is still being read back. One that goes missing meanwhile stays
-	// listed: its deletion is the one asked for here, not one made elsewhere
-	const unconfirmedRemovals = new Set<IDisplay['id']>();
-
-	const removedHere = (id: IDisplay['id']): boolean => unconfirmedRemovals.has(id);
-
 	const readBacks = createReadBackRetry<IDisplay['id']>(async (id) => (await read(id, { dropMissing: true })).applied, {
 		needed: worthReading,
-		ended: (id) => {
-			if (findById(id) !== null) {
-				unconfirmedRemovals.delete(id);
-			}
-		},
 	});
 
 	// A bulk removal or a registration whose outcome is unknown: one list read finds what the server holds. A create cannot be
@@ -874,16 +863,11 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			// says the display is gone, which completes the removal; any other failure keeps the restored record
 			settle();
 
-			const confirmed = await readBacks.confirm([payload.id]);
+			await readBacks.confirm([payload.id]);
 
 			// Gone: the read found it missing, or a deletion event arrived while the read was pending
 			if (!(payload.id in data.value) && order.removedSince(payload.id, mark)) {
 				return true;
-			}
-
-			// The read is sent again later and may still find the display gone
-			if (!confirmed) {
-				unconfirmedRemovals.add(payload.id);
 			}
 
 			throw failure;
@@ -1120,7 +1104,6 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 		getTokens,
 		revokeToken,
 		refreshTokensForDisplay,
-		removedHere,
 	};
 });
 

@@ -89,7 +89,7 @@ const { isPhone } = useSizeClass();
 const wasDisplayLoaded = ref<boolean>(false);
 
 const displayId = computed(() => props.id);
-const { display, isLoading, isRemoving, wasRemovedHere, fetchDisplay } = useDisplay(displayId);
+const { display, isLoading, isRemoving, fetchDisplay } = useDisplay(displayId);
 
 // The detail page this form is open in removes the display itself: from its confirmation until it has left for the
 // list, so a removal that settles before the form closes is not reported as a deletion made elsewhere
@@ -279,13 +279,8 @@ watch(
 			// fails, and the detail page leaves once it succeeds - so this form neither warns nor leaves
 			return;
 		} else if (wasDisplayLoaded.value && !isLoading.value) {
-			// Display was previously loaded but is now null - it was deleted. A removal made here that was reported as
-			// failed, yet went through after all, is no deletion made elsewhere; the detail page says so itself
-			if (!wasRemovedHere()) {
-				flashMessage.warning(t('displaysModule.messages.deletedWhileEditing'), { duration: 0 });
-			} else if (!isDetailRoute.value) {
-				flashMessage.success(t('displaysModule.messages.removed'));
-			}
+			// Display was previously loaded but is now null - it was deleted
+			flashMessage.warning(t('displaysModule.messages.deletedWhileEditing'), { duration: 0 });
 			// Redirect to displays list
 			if (inDrawer.value) {
 				router.replace({ name: RouteNames.DISPLAYS });

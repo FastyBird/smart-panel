@@ -23,6 +23,9 @@ const inDrawer = ref<boolean>(true);
 const primaryLocationId = ref<string | null>('location-1');
 const remove = vi.fn();
 
+// A removal of the location, started anywhere, is on its way
+const storeRemoving = ref<boolean>(false);
+
 vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key }),
 }));
@@ -59,7 +62,7 @@ vi.mock('../../config', () => ({
 }));
 
 vi.mock('../composables/useLocation', () => ({
-	useLocation: () => ({ location, isLoading: ref(false), fetchLocation }),
+	useLocation: () => ({ location, isLoading: ref(false), isRemoving: storeRemoving, fetchLocation }),
 }));
 
 vi.mock('../composables/useLocationWeather', () => ({
@@ -147,6 +150,7 @@ describe('ViewLocation', () => {
 		inDrawer.value = true;
 		primaryLocationId.value = 'location-1';
 		remove.mockReset();
+		storeRemoving.value = false;
 	});
 
 	it('shows the summary with the provider and the primary flag, then the current weather and the forecasts', async () => {
@@ -182,6 +186,22 @@ describe('ViewLocation', () => {
 
 		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION_DETAIL_EDIT);
 		expect(wrapper.findComponent(RoutedForm).exists()).toBe(true);
+	});
+
+	it('shows the loading state while a removal started elsewhere is on its way', async () => {
+		const { wrapper } = await mountAt('/weather/location/location-1');
+
+		storeRemoving.value = true;
+		location.value = null;
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'StateView' }).props('kind')).toBe('loading');
+
+		// The request succeeded: the location is gone
+		storeRemoving.value = false;
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'StateView' }).props('kind')).toBe('not-found');
 	});
 
 	it('asks before the drawer closes a changed form, and returns to the detail', async () => {

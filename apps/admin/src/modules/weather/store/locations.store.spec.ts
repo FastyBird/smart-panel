@@ -1336,29 +1336,18 @@ describe('WeatherLocations Store writes with an unknown outcome', () => {
 		expect(backendClient.GET).toHaveBeenCalledTimes(1);
 	});
 
-	it.each(failures)('keeps a draft whose save %s when the server does not have it', async (_, fail) => {
+	it.each(failures)('keeps a draft whose save %s and does not take a location under its ID for it', async (_, fail) => {
 		await store.add({ ...addPayload, draft: true });
 
 		fail(backendClient.POST);
-		backendClient.GET.mockResolvedValueOnce(gone);
+		backendClient.GET.mockResolvedValue(ok({ ...mockLocationRes, name: 'Another' }));
 
 		await expect(store.save({ id: ID })).rejects.toThrow();
 		await vi.advanceTimersByTimeAsync(10_000);
 
 		expect(store.findById(ID)).toMatchObject({ draft: true, name: 'Home' });
-		expect(backendClient.GET).toHaveBeenCalledTimes(1);
-	});
-
-	it.each(failures)('resolves a draft save that %s with the location the server saved', async (_, fail) => {
-		await store.add({ ...addPayload, draft: true });
-
-		fail(backendClient.POST);
-		backendClient.GET.mockResolvedValueOnce(ok({ ...mockLocationRes, name: 'Saved' }));
-
-		await expect(store.save({ id: ID })).resolves.toMatchObject({ id: ID, name: 'Saved', draft: false });
-
-		expect(store.findById(ID)).toMatchObject({ name: 'Saved', draft: false });
 		expect(store.semaphore.updating).toEqual([]);
+		expect(backendClient.GET).not.toHaveBeenCalled();
 	});
 
 	it('reads the list once, not each location, after a confirmed bulk removal that events blocked', async () => {
@@ -1387,7 +1376,7 @@ describe('WeatherLocations Store writes with an unknown outcome', () => {
 	it.each([
 		['finds the location gone', gone, true],
 		['finds the location still there', ok(mockLocationRes), false],
-	])('keeps a failed removal as made here while its read back is retried, until that %s', async (_, answer, removedHere) => {
+	])('keeps the location of a failed removal while its read back is retried, until that %s', async (_, answer, isGone) => {
 		store.set({ id: ID, data: mockLocation });
 
 		backendClient.DELETE.mockRejectedValueOnce(new TypeError('Failed to fetch'));
@@ -1396,12 +1385,10 @@ describe('WeatherLocations Store writes with an unknown outcome', () => {
 		await expect(store.remove({ id: ID })).rejects.toBeInstanceOf(WeatherApiException);
 
 		expect(store.findById(ID)).not.toBeNull();
-		expect(store.removedHere(ID)).toBe(true);
 
 		await vi.advanceTimersByTimeAsync(1000);
 
-		expect(store.findById(ID) === null).toBe(removedHere);
-		expect(store.removedHere(ID)).toBe(removedHere);
+		expect(store.findById(ID) === null).toBe(isGone);
 	});
 
 	it.each(failures)('shows what the server saved when an update %s', async (_, fail) => {

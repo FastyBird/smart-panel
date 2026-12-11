@@ -43,8 +43,6 @@ export interface IUseWeatherLocation {
 	isLoading: ComputedRef<boolean>;
 	/** Whether this location's removal is on its way: the store drops it until the request settles */
 	isRemoving: ComputedRef<boolean>;
-	/** Whether this location went missing by a removal made here that was first reported as failed. Not reactive */
-	wasRemovedHere: () => boolean;
 	fetchLocation: () => Promise<void>;
 }
 

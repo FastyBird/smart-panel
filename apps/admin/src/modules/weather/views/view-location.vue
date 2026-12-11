@@ -154,7 +154,7 @@
 			</div>
 
 			<state-view
-				v-else-if="isLocationLoading"
+				v-else-if="isLocationLoading || isRemoving || isStoreRemoving"
 				kind="loading"
 				icon="mdi:map-marker"
 				:title="t('weatherModule.texts.misc.loadingLocation')"
@@ -252,7 +252,8 @@ const { meta } = useMeta({
 
 const locationId = computed(() => props.id);
 
-const { location, isLoading: isLocationLoading, fetchLocation } = useLocation({ id: locationId });
+// `isRemoving` is the store's: a removal of this location started anywhere is on its way
+const { location, isLoading: isLocationLoading, isRemoving: isStoreRemoving, fetchLocation } = useLocation({ id: locationId });
 const { weather, isLoading: isWeatherLoading, hasError: hasWeatherError, fetchLocationWeather } = useLocationWeather();
 const { configModule: weatherConfig } = useConfigModule({ type: WEATHER_MODULE_NAME });
 const { options: providerOptions } = useWeatherLocationsPlugins();

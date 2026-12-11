@@ -257,7 +257,7 @@ export const createRecordLocks = <Id extends string = string, Kind extends strin
  * it is not - a 404 or a deletion event dropped it - it is settled whatever the read said.
  *
  * Asking again for a record replaces its chain: a scheduled retry is cancelled, and a read still on its way schedules
- * none, so a record never has more than one chain. `ended` is told when a record's chain is over, settled or not.
+ * none, so a record never has more than one chain.
  */
 export interface IReadBackRetry<Id extends string = string> {
 	/**
@@ -271,7 +271,7 @@ export interface IReadBackRetry<Id extends string = string> {
 
 export const createReadBackRetry = <Id extends string = string>(
 	readBack: (id: Id) => Promise<boolean>,
-	options: { attempts?: number; delayMs?: number; needed?: (id: Id) => boolean; ended?: (id: Id) => void } = {}
+	options: { attempts?: number; delayMs?: number; needed?: (id: Id) => boolean } = {}
 ): IReadBackRetry<Id> => {
 	const attempts = options.attempts ?? 4;
 	const delayMs = options.delayMs ?? 1000;
@@ -300,7 +300,6 @@ export const createReadBackRetry = <Id extends string = string>(
 
 		if (settled || made + 1 >= attempts) {
 			chains.delete(id);
-			options.ended?.(id);
 
 			return settled;
 		}
@@ -344,7 +343,7 @@ export const createReadBackRetry = <Id extends string = string>(
  * Every store recovers from a failed create, edit, removal or bulk write the same way: it takes its optimistic change
  * back (unless something newer touched the record), and when `unresolved` it settles the write and reads the record
  * back, so the cache ends with what the server holds. The caller still gets the original error. A draft keeps
- * its data for the next try, unless the read back finds that its save went through: then that save succeeded.
+ * its data for the next try; a draft action is also read back, and a save found to have gone through succeeded.
  */
 export interface IWriteRequest {
 	/** Passes the request through and notes that it was sent and how it was answered */

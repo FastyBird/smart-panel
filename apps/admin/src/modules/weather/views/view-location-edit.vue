@@ -104,7 +104,7 @@ const isDetailRoute = computed<boolean>(
 );
 
 const locationId = computed(() => props.id);
-const { location, isLoading, isRemoving, wasRemovedHere, fetchLocation } = useLocation({ id: locationId });
+const { location, isLoading, isRemoving, fetchLocation } = useLocation({ id: locationId });
 
 // Track if location was previously loaded to detect deletion vs not found
 const wasLocationLoaded = ref<boolean>(false);
@@ -321,12 +321,7 @@ watch(
 			// Location was previously loaded but is now null - it was deleted
 			releaseForm();
 
-			// A removal made here that was reported as failed, yet went through after all, is no deletion made elsewhere
-			if (wasRemovedHere()) {
-				flashMessage.success(t('weatherModule.messages.locations.deleted'));
-			} else {
-				flashMessage.warning(t('weatherModule.messages.locations.deletedWhileEditing'), { duration: 0 });
-			}
+			flashMessage.warning(t('weatherModule.messages.locations.deletedWhileEditing'), { duration: 0 });
 			// Redirect to locations list
 			if (inDrawer.value) {
 				router.replace({ name: RouteNames.WEATHER_LOCATIONS });
