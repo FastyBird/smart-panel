@@ -2253,10 +2253,6 @@
   "@media_action_unmute": {
     "description": "Button label to unmute media devices"
   },
-  "media_mode_off": "Off",
-  "@media_mode_off": {
-    "description": "Media mode Off"
-  },
   "media_mode_background": "Background",
   "@media_mode_background": {
     "description": "Media mode Background"
@@ -2305,10 +2301,6 @@
   "@media_role_hidden": {
     "description": "Label for hidden media role"
   },
-  "media_targets_title": "Devices",
-  "@media_targets_title": {
-    "description": "Section heading for media targets/devices"
-  },
   "media_capability_power": "Power",
   "@media_capability_power": {
     "description": "Capability label - power"
@@ -2325,23 +2317,19 @@
   "@media_capability_none": {
     "description": "Shown when device has no media capabilities"
   },
-  "media_no_endpoints_title": "No Media Devices",
+  "media_no_endpoints_title": "No media devices in this room",
   "@media_no_endpoints_title": {
     "description": "Title shown when space has no media-capable devices"
   },
-  "media_no_endpoints_description": "This room has no media-capable devices. Add a TV, speaker, or streamer to get started.",
+  "media_no_endpoints_description": "Add a TV or a speaker to this room in the admin app.",
   "@media_no_endpoints_description": {
     "description": "Description shown when space has no media-capable devices"
   },
-  "media_no_bindings_description": "Media activities are being configured. Pull to refresh.",
-  "@media_no_bindings_description": {
-    "description": "Description shown when endpoints exist but no bindings are configured yet"
-  },
-  "media_ws_offline_title": "Connection Lost",
+  "media_ws_offline_title": "Media needs a live connection",
   "@media_ws_offline_title": {
     "description": "Title shown when WebSocket connection is unavailable"
   },
-  "media_ws_offline_description": "Media controls require a live connection. Reconnecting...",
+  "media_ws_offline_description": "The panel is reconnecting to the gateway. Playback on your devices is not affected.",
   "@media_ws_offline_description": {
     "description": "Description shown when WebSocket connection is unavailable"
   },
@@ -3580,23 +3568,19 @@
   "@media_input_other": {
     "description": "Label for unknown/other input source"
   },
-  "media_off_title": "Media Off",
-  "@media_off_title": {
-    "description": "Title when media is in off state"
-  },
-  "media_off_subtitle": "Select an activity to begin",
+  "media_off_subtitle": "Nothing is playing. Pick an activity.",
   "@media_off_subtitle": {
     "description": "Subtitle shown when media is off"
   },
-  "media_not_configured_title": "Media Not Configured",
+  "media_not_configured_title": "Media is not set up",
   "@media_not_configured_title": {
     "description": "Title shown when no media activity bindings are configured for this room"
   },
-  "media_not_configured_description": "Media activities have not been set up for this room. Configure activity bindings in the administration.",
+  "media_not_configured_description": "Choose which devices each activity uses in the admin app.",
   "@media_not_configured_description": {
     "description": "Description shown when no media activity bindings are configured for this room"
   },
-  "media_starting_activity": "Starting {activityName}...",
+  "media_starting_activity": "Starting {activityName}",
   "@media_starting_activity": {
     "description": "Shown when an activity is being activated",
     "placeholders": {
@@ -3605,7 +3589,7 @@
       }
     }
   },
-  "media_activity_failed": "{activityName} Failed",
+  "media_activity_failed": "{activityName} started with a problem",
   "@media_activity_failed": {
     "description": "Shown when an activity failed to apply",
     "placeholders": {
@@ -3614,34 +3598,9 @@
       }
     }
   },
-  "media_activity_failed_description": "Activity failed to apply. Check device connectivity.",
-  "@media_activity_failed_description": {
-    "description": "Description when activity fails"
-  },
   "media_activity_retry": "Retry",
   "@media_activity_retry": {
     "description": "Retry button label"
-  },
-  "media_activity_turn_off": "Turn Off",
-  "@media_activity_turn_off": {
-    "description": "Turn off button label"
-  },
-  "media_warning_audio_offline": "Audio output offline – using display speakers",
-  "@media_warning_audio_offline": {
-    "description": "Warning when audio output device is offline"
-  },
-  "media_warning_some_devices_offline": "Some devices offline",
-  "@media_warning_some_devices_offline": {
-    "description": "Warning when some devices are offline"
-  },
-  "media_warning_steps_failed": "Some steps failed ({count} {count, plural, =1{warning} other{warnings}})",
-  "@media_warning_steps_failed": {
-    "description": "Warning about failed activation steps",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
   },
   "media_warning_steps_had_issues": "Some steps had issues",
   "@media_warning_steps_had_issues": {
@@ -3664,67 +3623,6 @@
       }
     }
   },
-  "media_failure_details_title": "Activation Details",
-  "@media_failure_details_title": {
-    "description": "Title of the failure details bottom sheet"
-  },
-  "media_failure_summary_total": "Total",
-  "@media_failure_summary_total": {
-    "description": "Label for total steps count"
-  },
-  "media_failure_summary_ok": "OK",
-  "@media_failure_summary_ok": {
-    "description": "Label for successful steps count"
-  },
-  "media_failure_summary_errors": "Errors",
-  "@media_failure_summary_errors": {
-    "description": "Label for error count"
-  },
-  "media_failure_summary_warnings": "Warnings",
-  "@media_failure_summary_warnings": {
-    "description": "Label for warning count"
-  },
-  "media_failure_errors_critical": "Errors (critical)",
-  "@media_failure_errors_critical": {
-    "description": "Section heading for critical errors"
-  },
-  "media_failure_warnings_non_critical": "Warnings (non-critical)",
-  "@media_failure_warnings_non_critical": {
-    "description": "Section heading for non-critical warnings"
-  },
-  "media_failure_warnings_label": "Warnings",
-  "@media_failure_warnings_label": {
-    "description": "Section heading for legacy warnings"
-  },
-  "media_failure_retry_activity": "Retry activity",
-  "@media_failure_retry_activity": {
-    "description": "Button to retry the failed activity"
-  },
-  "media_failure_deactivate": "Deactivate",
-  "@media_failure_deactivate": {
-    "description": "Button to deactivate the activity"
-  },
-  "media_failure_device_label": "Device: {deviceId}",
-  "@media_failure_device_label": {
-    "description": "Device ID label in failure details",
-    "placeholders": {
-      "deviceId": {
-        "type": "String"
-      }
-    }
-  },
-  "media_failure_inline": "Activity failed to apply ({errors} {errors, plural, =1{error} other{errors}}, {warnings} {warnings, plural, =1{warning} other{warnings}})",
-  "@media_failure_inline": {
-    "description": "Inline failure summary",
-    "placeholders": {
-      "errors": {
-        "type": "int"
-      },
-      "warnings": {
-        "type": "int"
-      }
-    }
-  },
   "media_activity_watch": "Watch",
   "@media_activity_watch": {
     "description": "Watch activity label"
@@ -3737,7 +3635,7 @@
   "@media_activity_gaming": {
     "description": "Gaming activity label"
   },
-  "media_activity_background": "Bgnd",
+  "media_activity_background": "Background",
   "@media_activity_background": {
     "description": "Background activity label"
   },
@@ -3745,42 +3643,9 @@
   "@media_activity_off": {
     "description": "Off activity label"
   },
-  "media_activity_active": "{activityName} active",
-  "@media_activity_active": {
-    "description": "Header subtitle when activity is active",
-    "placeholders": {
-      "activityName": {
-        "type": "String"
-      }
-    }
-  },
-  "media_status_standby": "Standby",
-  "@media_status_standby": {
-    "description": "Device status: standby"
-  },
-  "media_status_activating": "Activating...",
-  "@media_status_activating": {
-    "description": "Device status: activating"
-  },
-  "media_status_failed": "Failed",
-  "@media_status_failed": {
-    "description": "Device status: failed"
-  },
-  "media_status_stopping": "Stopping...",
+  "media_status_stopping": "Turning off",
   "@media_status_stopping": {
     "description": "Device status: stopping"
-  },
-  "media_status_active_with_issues": "Active with issues",
-  "@media_status_active_with_issues": {
-    "description": "Device status: active with warnings"
-  },
-  "media_status_active": "Active",
-  "@media_status_active": {
-    "description": "Device status: active"
-  },
-  "media_status_ready": "Ready",
-  "@media_status_ready": {
-    "description": "Device status: ready"
   },
   "media_remote_up": "Up",
   "@media_remote_up": {
@@ -3818,7 +3683,7 @@
   "@media_remote_rewind": {
     "description": "Remote rewind button label"
   },
-  "media_remote_fast_forward": "FF",
+  "media_remote_fast_forward": "Forward",
   "@media_remote_fast_forward": {
     "description": "Remote fast forward button label"
   },
@@ -3834,7 +3699,7 @@
   "@media_remote_next": {
     "description": "Remote next button label"
   },
-  "media_remote_prev": "Prev",
+  "media_remote_prev": "Previous",
   "@media_remote_prev": {
     "description": "Remote previous button label"
   },
@@ -6311,5 +6176,190 @@
   "sensors_load_failed_title": "Sensors did not load",
   "@sensors_load_failed_title": {
     "description": "Sensors error state title"
+  },
+  "media_check_again": "Check again",
+  "@media_check_again": {
+    "description": "Media, no devices: button that loads the room again"
+  },
+  "media_load_failed_title": "Media did not load",
+  "@media_load_failed_title": {
+    "description": "Media error state title"
+  },
+  "media_state_reconnecting": "Reconnecting",
+  "@media_state_reconnecting": {
+    "description": "Media header while the panel has no live connection"
+  },
+  "media_state_unavailable": "Not available",
+  "@media_state_unavailable": {
+    "description": "Media header without devices or activities"
+  },
+  "media_names_and": "{names} and {last}",
+  "@media_names_and": {
+    "description": "Joins device names: \"TV and soundbar\"",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      }
+    }
+  },
+  "media_no_answer": "{count, plural, =1{1 device did not answer} other{{count} devices did not answer}}",
+  "@media_no_answer": {
+    "description": "Media header and details: devices that did not answer",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "media_offline_count": "{count, plural, =1{1 device offline} other{{count} devices offline}}",
+  "@media_offline_count": {
+    "description": "Media header: offline devices of the running activity",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "media_turn_off_failed": "Media did not turn off",
+  "@media_turn_off_failed": {
+    "description": "Media: turning everything off failed"
+  },
+  "media_turn_everything_off": "Turn everything off",
+  "@media_turn_everything_off": {
+    "description": "Media header power button, screen reader label"
+  },
+  "media_room_devices": "Media in this room",
+  "@media_room_devices": {
+    "description": "Title of the list of media devices"
+  },
+  "media_room_devices_count": "{count, plural, =1{1 device} other{{count} devices}}",
+  "@media_room_devices_count": {
+    "description": "Media device list: how many devices",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "media_activity_title": "Activity",
+  "@media_activity_title": {
+    "description": "Title of the activity list"
+  },
+  "media_activity_change": "Activity: {activity}. Change",
+  "@media_activity_change": {
+    "description": "Media header on the square screen: button that opens the activity list",
+    "placeholders": {
+      "activity": {
+        "type": "String"
+      }
+    }
+  },
+  "media_playing_on": "Playing on",
+  "@media_playing_on": {
+    "description": "Label of the card with the devices of the running activity"
+  },
+  "media_source_named": "Source {source}",
+  "@media_source_named": {
+    "description": "The running input: \"Source HDMI 1\"",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "media_step_done": "Done",
+  "@media_step_done": {
+    "description": "Activity step status"
+  },
+  "media_step_working": "Working",
+  "@media_step_working": {
+    "description": "Activity step status"
+  },
+  "media_step_waiting": "Waiting",
+  "@media_step_waiting": {
+    "description": "Activity step status"
+  },
+  "media_step_no_answer": "No answer",
+  "@media_step_no_answer": {
+    "description": "Activity step status: the device did not answer"
+  },
+  "media_step_skipped": "Skipped",
+  "@media_step_skipped": {
+    "description": "Activity step status: never ran"
+  },
+  "media_step_power_on": "Turn on {device}",
+  "@media_step_power_on": {
+    "description": "Activity step: turns a device on",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "media_step_input": "Set the input to {input}",
+  "@media_step_input": {
+    "description": "Activity step: sets an input",
+    "placeholders": {
+      "input": {
+        "type": "String"
+      }
+    }
+  },
+  "media_step_volume": "Set the volume to {volume} %",
+  "@media_step_volume": {
+    "description": "Activity step: sets the volume",
+    "placeholders": {
+      "volume": {
+        "type": "String"
+      }
+    }
+  },
+  "media_details": "Details",
+  "@media_details": {
+    "description": "Button that opens the details of a failed activity"
+  },
+  "media_role_display": "Display",
+  "@media_role_display": {
+    "description": "The device that shows the picture"
+  },
+  "media_role_audio": "Sound",
+  "@media_role_audio": {
+    "description": "The device that plays the sound"
+  },
+  "media_role_source": "Source",
+  "@media_role_source": {
+    "description": "The device that plays the content"
+  },
+  "media_progress": "Playback position",
+  "@media_progress": {
+    "description": "Progress bar, screen reader label"
+  },
+  "media_progress_value": "{position} of {duration}",
+  "@media_progress_value": {
+    "description": "Progress bar, screen reader value: \"1:24 of 3:48\"",
+    "placeholders": {
+      "position": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "media_stop": "Stop",
+  "@media_stop": {
+    "description": "Stop playback, screen reader label"
+  },
+  "media_remote_for": "Remote for {device}",
+  "@media_remote_for": {
+    "description": "Remote header button, screen reader label",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
   }
 }

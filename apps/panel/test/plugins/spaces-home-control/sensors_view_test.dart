@@ -123,6 +123,7 @@ SensorsViewData _build(
   SensorStateModel state, {
   DisplayUnits units = DisplayUnits.metric,
   bool Function(String id)? isOnline,
+  String? Function(String id)? lastSeen,
   ChannelPropertyModel? Function(String id)? propertyOf,
   String? roomName,
 }) => buildSensorsViewData(
@@ -130,6 +131,7 @@ SensorsViewData _build(
   localizations: _en,
   units: units,
   isOnline: isOnline ?? (_) => true,
+  lastSeen: lastSeen,
   propertyOf: propertyOf,
   roomName: roomName,
   now: _now,
@@ -162,6 +164,7 @@ SensorCardData _data(
   SensorFilter filter = SensorFilter.climate,
   SensorCardState state = SensorCardState.normal,
   String? note,
+  String? shortNote,
   bool offline = false,
   String? alertText,
   SensorTrend? trend,
@@ -174,6 +177,7 @@ SensorCardData _data(
   name: id,
   state: state,
   note: note,
+  shortNote: shortNote,
   offline: offline,
   alertText: alertText,
   deviceName: alertText == null ? '' : 'Bathroom sensor',
@@ -508,6 +512,17 @@ void main() {
       expect(empty.value, '–');
     });
 
+    test('an offline sensor says when it was last heard from', () {
+      final card = _build(
+        _state([_reading('temperature', 21.4, unit: '°C')]),
+        isOnline: (_) => false,
+        lastSeen: (id) => id == 'device-temperature' ? '5 min ago' : null,
+      ).sensors.single;
+
+      expect(card.note, 'Offline · last seen 5 min ago');
+      expect(card.shortNote, 'Offline');
+    });
+
     test('an alert wins over an offline device', () {
       final card = _build(
         _state(
@@ -662,6 +677,39 @@ void main() {
       expect(colorOf(tester, find.text(' · 3 h ago')), warning.text);
       expect(find.byIcon(MdiIcons.clockOutline), findsOneWidget);
       expect(find.byIcon(MdiIcons.arrowDown), findsNothing);
+    });
+
+    testWidgets('a narrow card keeps its name whole and shortens an offline '
+        'note', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final sensor = _data(
+        'Air',
+        '21.4°',
+        state: SensorCardState.notReporting,
+        offline: true,
+        note: 'Offline · last seen 5 min ago',
+        shortNote: 'Offline',
+      );
+      Widget card(double width) => Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: width,
+          child: Material(
+            child: SensorCard(sensor: sensor, onTap: () {}),
+          ),
+        ),
+      );
+
+      await mount(tester, card(620));
+      expect(find.text(' · Offline · last seen 5 min ago'), findsOneWidget);
+
+      await mount(tester, card(260));
+      expect(find.text(' · Offline'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Air, 21.4°, Offline · last seen 5 min ago'),
+        findsOneWidget,
+      );
+      semantics.dispose();
     });
 
     testWidgets('a card opens its sensor and says it to a screen reader', (
@@ -946,6 +994,24 @@ void main() {
       expect(find.text('21.4°'), findsOneWidget);
       expect(find.text('1 sensor · all reporting'), findsOneWidget);
       verifyNever(() => spaces.fetchSensorState(any()));
+    });
+
+    testWidgets('an offline device says when it was last seen', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final device = _Device();
+      when(() => device.isOnline).thenReturn(false);
+      when(
+        () => device.lastStateChange,
+      ).thenReturn(DateTime.now().subtract(const Duration(minutes: 5)));
+      when(() => devices.getDevice(any())).thenReturn(device);
+      states.state = room();
+      await mount(tester, page);
+
+      expect(
+        find.bySemanticsLabel(RegExp(r'Offline · last seen 5')),
+        findsOneWidget,
+      );
+      semantics.dispose();
     });
 
     testWidgets('follows the display units', (tester) async {

@@ -1,0 +1,615 @@
+import 'package:dio/dio.dart';
+import 'package:event_bus/event_bus.dart';
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/services/socket.dart';
+import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_switch.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
+import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
+import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
+import 'package:fastybird_smart_panel/modules/devices/export.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/export.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/media_domain_view.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/media_remote_view.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _Dio extends Mock implements Dio {}
+
+class _Devices extends Mock with ChangeNotifier implements DevicesService {
+  void changed() => notifyListeners();
+}
+
+class _Device extends Mock implements DeviceView {}
+
+class _Property extends Mock implements ChannelPropertyView {}
+
+class _Spaces extends Mock implements SpacesService {}
+
+class _Socket extends Mock implements SocketService {}
+
+const _resolved = MediaActivityResolvedModel(
+  displayDeviceId: 'tv',
+  audioDeviceId: 'bar',
+  remoteDeviceId: 'tv',
+);
+
+const _watching = MediaActiveStateModel(
+  spaceId: 'room',
+  activityKey: MediaActivityKey.watch,
+  state: MediaActivationState.active,
+  resolved: _resolved,
+);
+
+const _off = MediaActiveStateModel(
+  spaceId: 'room',
+  state: MediaActivationState.deactivated,
+);
+
+/// The room's media, set by the test.
+class _Repository extends MediaActivityRepository {
+  _Repository() : super(dio: _Dio());
+
+  bool loaded = true;
+  bool hasEndpoints = true;
+  MediaActiveStateModel state = _watching;
+
+  /// What the page asked for: an activity, or 'off', or 'fetch'.
+  final List<Object> calls = [];
+
+  void push(MediaActiveStateModel value) {
+    state = value;
+    notifyListeners();
+  }
+
+  @override
+  bool isLoaded(String spaceId) => loaded;
+
+  @override
+  Future<void> fetchAllForSpace(String spaceId) async => calls.add('fetch');
+
+  @override
+  Future<MediaActivationResultModel?> activateActivity(
+    String spaceId,
+    MediaActivityKey activityKey, {
+    required AppLocalizations localizations,
+  }) async {
+    calls.add(activityKey);
+    return null;
+  }
+
+  @override
+  Future<MediaActivationResultModel?> deactivateActivity(String spaceId) async {
+    calls.add('off');
+    return null;
+  }
+
+  @override
+  MediaActiveStateModel? getActiveState(String spaceId) => state;
+
+  @override
+  List<MediaActivityBindingModel> getBindings(String spaceId) => const [
+    MediaActivityBindingModel(
+      id: 'watch',
+      spaceId: 'room',
+      activityKey: MediaActivityKey.watch,
+    ),
+    MediaActivityBindingModel(
+      id: 'listen',
+      spaceId: 'room',
+      activityKey: MediaActivityKey.listen,
+    ),
+  ];
+
+  @override
+  List<MediaEndpointModel> getEndpoints(String spaceId) => !hasEndpoints
+      ? const []
+      : const [
+          MediaEndpointModel(
+            endpointId: 'tv',
+            spaceId: 'room',
+            deviceId: 'tv',
+            type: MediaEndpointType.display,
+            name: 'TV',
+            capabilities: MediaCapabilitiesModel(power: true),
+            links: MediaLinksModel(),
+          ),
+          MediaEndpointModel(
+            endpointId: 'bar',
+            spaceId: 'room',
+            deviceId: 'bar',
+            type: MediaEndpointType.audioOutput,
+            name: 'Soundbar',
+            capabilities: MediaCapabilitiesModel(
+              volume: true,
+              mute: true,
+              playback: true,
+            ),
+            links: MediaLinksModel(
+              raw: {
+                'volume': {'property_id': 'volume'},
+                'mute': {'property_id': 'mute'},
+                'playback': {'property_id': 'command'},
+                'playback_state': {'property_id': 'state'},
+              },
+            ),
+          ),
+          MediaEndpointModel(
+            endpointId: 'remote',
+            spaceId: 'room',
+            deviceId: 'tv',
+            type: MediaEndpointType.remoteTarget,
+            name: 'TV',
+            capabilities: MediaCapabilitiesModel(remote: true),
+            links: MediaLinksModel(
+              raw: {
+                'remote': {'property_id': 'remote'},
+              },
+            ),
+          ),
+        ];
+}
+
+void main() {
+  late _Repository repository;
+  late _Devices devices;
+  late _Device tv;
+  late _Device bar;
+  late _Socket socket;
+  late void Function(bool isConnected) connectionChanged;
+
+  _Property property(String id, {ValueType? value, FormatType? format}) {
+    final property = _Property();
+    when(() => property.value).thenReturn(value);
+    when(() => property.format).thenReturn(format);
+    when(() => property.isWritable).thenReturn(true);
+    when(() => devices.getChannelProperty(id)).thenReturn(property);
+    return property;
+  }
+
+  _Device device(String id, String name) {
+    final device = _Device();
+    when(() => device.id).thenReturn(id);
+    when(() => device.name).thenReturn(name);
+    when(() => device.isOnline).thenReturn(true);
+    when(() => device.isOn).thenReturn(true);
+    when(
+      () => device.category,
+    ).thenReturn(DevicesModuleDeviceCategory.television);
+    when(() => device.icon).thenReturn(null);
+    when(
+      () => device.lastStateChange,
+    ).thenReturn(DateTime.now().subtract(const Duration(minutes: 5)));
+    when(() => devices.getDevice(id)).thenReturn(device);
+    return device;
+  }
+
+  setUp(() {
+    repository = _Repository();
+    devices = _Devices();
+    socket = _Socket();
+    final spaces = _Spaces();
+
+    when(() => devices.getChannelProperty(any())).thenReturn(null);
+    when(() => devices.deviceSupportsPowerOn(any())).thenReturn(true);
+    when(
+      () => devices.setPropertyValue(any(), any<dynamic>()),
+    ).thenAnswer((_) async => true);
+    when(
+      () => devices.toggleDeviceOnState(any()),
+    ).thenAnswer((_) async => true);
+    tv = device('tv', 'TV');
+    bar = device('bar', 'Soundbar');
+    property('volume', value: NumberValueType(34));
+    property('mute', value: BooleanValueType(false));
+    property('state', value: StringValueType('playing'));
+    property(
+      'remote',
+      format: StringListFormatType(['arrow_up', 'select', 'back']),
+    );
+
+    when(() => spaces.getSpace(any())).thenReturn(null);
+    when(() => socket.isConnected).thenReturn(true);
+    when(() => socket.addConnectionListener(any())).thenAnswer((invocation) {
+      connectionChanged =
+          invocation.positionalArguments.single as void Function(bool);
+    });
+
+    locator
+      ..registerSingleton<VisualDensityService>(
+        VisualDensityService(pixelRatio: 2),
+      )
+      ..registerSingleton<ScreenService>(
+        ScreenService(screenWidth: 1280, screenHeight: 800, pixelRatio: 2),
+        dispose: (screen) => screen.dispose(),
+      )
+      ..registerSingleton<SpacesService>(spaces)
+      ..registerSingleton<SocketService>(socket)
+      ..registerSingleton<MediaActivityService>(
+        MediaActivityService(repository: repository),
+      )
+      ..registerSingleton<DevicesService>(devices)
+      ..registerSingleton<EventBus>(EventBus());
+  });
+
+  tearDown(() async => locator.reset());
+
+  Future<void> mount(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: const MediaDomainViewPage(
+          viewItem: DomainViewItem(
+            id: 'media',
+            domainType: DomainType.media,
+            roomId: 'room',
+            title: 'Media',
+            deviceCount: 2,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+  }
+
+  /// A change shows after the frame it is reported in.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump();
+  }
+
+  AppSlider slider(WidgetTester tester) =>
+      tester.widget<AppSlider>(find.byType(AppSlider));
+
+  void verifySent(String id, Object value) =>
+      verify(() => devices.setPropertyValue(id, value)).called(1);
+
+  void verifyNothingSent(String id) =>
+      verifyNever(() => devices.setPropertyValue(id, any<dynamic>()));
+
+  group('loading', () {
+    testWidgets('a loaded room shows at once', (tester) async {
+      await mount(tester);
+
+      expect(find.text('Watch · TV and Soundbar'), findsOneWidget);
+      expect(find.text('34'), findsOneWidget);
+      expect(repository.calls, isEmpty);
+    });
+
+    testWidgets('a room that did not load tries again', (tester) async {
+      repository.loaded = false;
+      await mount(tester);
+      expect(repository.calls, ['fetch']);
+      expect(find.text('Media did not load'), findsOneWidget);
+
+      repository.loaded = true;
+      await tester.tap(find.text('Try again'));
+      await settle(tester);
+      expect(repository.calls, ['fetch', 'fetch']);
+      expect(find.text('Watch · TV and Soundbar'), findsOneWidget);
+    });
+
+    testWidgets('a room without media devices checks again', (tester) async {
+      repository.hasEndpoints = false;
+      await mount(tester);
+      expect(find.text('No media devices in this room'), findsOneWidget);
+
+      repository.calls.clear();
+      repository.hasEndpoints = true;
+      await tester.tap(find.text('Check again'));
+      await settle(tester);
+      expect(repository.calls, ['fetch']);
+      expect(find.text('Watch · TV and Soundbar'), findsOneWidget);
+    });
+
+    testWidgets('a lost connection blocks the page until it is back', (
+      tester,
+    ) async {
+      await mount(tester);
+
+      connectionChanged(false);
+      await tester.pump();
+      expect(find.text('Media needs a live connection'), findsOneWidget);
+
+      connectionChanged(true);
+      await tester.pump();
+      expect(find.text('Watch · TV and Soundbar'), findsOneWidget);
+    });
+  });
+
+  group('activities', () {
+    testWidgets('starts one, and turns everything off', (tester) async {
+      await mount(tester);
+
+      await tester.tap(find.text('Listen'));
+      await settle(tester);
+      // The running one is not started again.
+      await tester.tap(find.text('Watch').first);
+      await settle(tester);
+      await tester.tap(find.byIcon(MdiIcons.power));
+      await settle(tester);
+      expect(repository.calls, [MediaActivityKey.listen, 'off']);
+    });
+
+    testWidgets('Retry starts the failed activity again', (tester) async {
+      repository.state = const MediaActiveStateModel(
+        spaceId: 'room',
+        activityKey: MediaActivityKey.watch,
+        state: MediaActivationState.failed,
+      );
+      await mount(tester);
+
+      await tester.tap(find.text('Retry'));
+      await settle(tester);
+      expect(repository.calls, [MediaActivityKey.watch]);
+    });
+
+    testWidgets('Retry after a failed turn-off turns off again', (
+      tester,
+    ) async {
+      repository.state = const MediaActiveStateModel(
+        spaceId: 'room',
+        state: MediaActivationState.failed,
+      );
+      await mount(tester);
+
+      await tester.tap(find.text('Retry'));
+      await settle(tester);
+      expect(repository.calls, ['off']);
+    });
+
+    testWidgets('the steps follow the activity as it starts', (tester) async {
+      repository.state = _off;
+      await mount(tester);
+      expect(
+        find.text('Nothing is playing. Pick an activity.'),
+        findsOneWidget,
+      );
+
+      repository.push(
+        const MediaActiveStateModel(
+          spaceId: 'room',
+          activityKey: MediaActivityKey.watch,
+          state: MediaActivationState.activating,
+          planSteps: [
+            MediaActivationPlanStepModel(index: 0, label: 'Power on TV'),
+          ],
+        ),
+      );
+      await settle(tester);
+      expect(find.text('Turn on TV'), findsOneWidget);
+      expect(find.text('Waiting'), findsOneWidget);
+    });
+
+    testWidgets('a step that did not answer shows in the details', (
+      tester,
+    ) async {
+      repository.state = const MediaActiveStateModel(
+        spaceId: 'room',
+        activityKey: MediaActivityKey.watch,
+        state: MediaActivationState.active,
+        resolved: _resolved,
+        lastResult: MediaActivityLastResultModel(
+          failures: [
+            MediaStepFailureModel(
+              stepIndex: 0,
+              critical: false,
+              reason: 'x',
+              targetDeviceId: 'bar',
+              label: 'Power on Soundbar',
+            ),
+          ],
+        ),
+      );
+      await mount(tester);
+
+      await tester.tap(find.byType(OutcomeIndicator));
+      await tester.pumpAndSettle();
+      expect(find.text('Turn on Soundbar'), findsOneWidget);
+      // A running activity has nothing to start again.
+      expect(find.text('Retry'), findsNothing);
+    });
+  });
+
+  group('volume', () {
+    testWidgets('is sent once the finger rests', (tester) async {
+      await mount(tester);
+
+      slider(tester).onChangeStart!(0.34);
+      slider(tester).onChanged!(0.5);
+      await tester.pump(const Duration(milliseconds: 100));
+      slider(tester).onChanged!(0.6);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('60'), findsOneWidget);
+      verifyNothingSent('volume');
+
+      await tester.pump(const Duration(milliseconds: 100));
+      verifySent('volume', 60);
+    });
+
+    testWidgets('a value from the device does not move a held slider', (
+      tester,
+    ) async {
+      await mount(tester);
+      slider(tester).onChangeStart!(0.34);
+      slider(tester).onChanged!(0.6);
+      await tester.pump(const Duration(milliseconds: 200));
+
+      devices.changed();
+      await settle(tester);
+      expect(find.text('60'), findsOneWidget);
+
+      slider(tester).onChangeEnd!(0.6);
+      devices.changed();
+      await settle(tester);
+      expect(find.text('34'), findsOneWidget);
+    });
+
+    testWidgets('a slider that went away mid-drag follows the device again', (
+      tester,
+    ) async {
+      await mount(tester);
+      slider(tester).onChangeStart!(0.34);
+      slider(tester).onChanged!(0.6);
+      await tester.pump(const Duration(milliseconds: 200));
+
+      connectionChanged(false);
+      await tester.pump();
+      connectionChanged(true);
+      devices.changed();
+      await settle(tester);
+      expect(find.text('34'), findsOneWidget);
+    });
+
+    testWidgets('leaving the page still sends it', (tester) async {
+      await mount(tester);
+      slider(tester).onChanged!(0.6);
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      verifySent('volume', 60);
+    });
+
+    testWidgets('mutes', (tester) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.volumeHigh));
+      await tester.pump();
+
+      expect(find.byIcon(MdiIcons.volumeOff), findsOneWidget);
+      verifySent('mute', true);
+    });
+  });
+
+  group('playback', () {
+    testWidgets('shows the state asked for, then the device\'s', (
+      tester,
+    ) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.pause));
+      await tester.pump();
+      verifySent('command', 'pause');
+      expect(find.byIcon(MdiIcons.play), findsOneWidget);
+
+      // The device still says what it did before.
+      devices.changed();
+      await settle(tester);
+      expect(find.byIcon(MdiIcons.play), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.byIcon(MdiIcons.pause), findsOneWidget);
+    });
+
+    testWidgets('offers the commands the device lists', (tester) async {
+      property('command', format: StringListFormatType(['play', 'stop']));
+      await mount(tester);
+
+      expect(find.byIcon(MdiIcons.stop), findsOneWidget);
+      expect(find.byIcon(MdiIcons.skipNext), findsNothing);
+      await tester.tap(find.byIcon(MdiIcons.stop));
+      verifySent('command', 'stop');
+      await tester.pump(const Duration(seconds: 3));
+    });
+  });
+
+  group('remote', () {
+    testWidgets('sends the keys the device lists', (tester) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.remote));
+      await tester.pumpAndSettle();
+
+      final remote = tester.widget<MediaRemoteView>(
+        find.byType(MediaRemoteView),
+      );
+      expect(remote.deviceName, 'TV');
+      expect(remote.keys, hasLength(3));
+      await tester.tap(find.text('OK'));
+      verifySent('remote', 'select');
+
+      await tester.tap(find.byIcon(MdiIcons.power).last);
+      verify(() => devices.toggleDeviceOnState('tv')).called(1);
+    });
+
+    testWidgets('is not offered for a device that lists none', (tester) async {
+      property('remote', format: StringListFormatType(['unknown']));
+      await mount(tester);
+
+      expect(find.byIcon(MdiIcons.remote), findsNothing);
+    });
+
+    testWidgets('an offline device has no power button', (tester) async {
+      when(() => tv.isOnline).thenReturn(false);
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.remote));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<MediaRemoteView>(find.byType(MediaRemoteView)).onPower,
+        isNull,
+      );
+    });
+  });
+
+  group('devices', () {
+    testWidgets('switches one, and an offline one says since when', (
+      tester,
+    ) async {
+      when(() => bar.isOnline).thenReturn(false);
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.speakerMultiple));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Media in this room'), findsOneWidget);
+      expect(find.text('2 devices · 1 device offline'), findsOneWidget);
+      expect(find.textContaining('Offline · last seen 5'), findsOneWidget);
+      expect(find.byType(AppSwitch), findsOneWidget);
+
+      await tester.tap(find.byType(AppSwitch));
+      verify(() => devices.toggleDeviceOnState('tv')).called(1);
+    });
+
+    testWidgets('the rows follow the devices', (tester) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.speakerMultiple));
+      await tester.pumpAndSettle();
+      expect(find.text('On'), findsNWidgets(2));
+
+      when(() => bar.isOn).thenReturn(false);
+      devices.changed();
+      await settle(tester);
+      expect(find.text('On'), findsOneWidget);
+      expect(find.text('Off'), findsOneWidget);
+    });
+
+    testWidgets('the playing devices say what each does', (tester) async {
+      await mount(tester);
+      await tester.tap(find.text('TV · Soundbar').first);
+      await tester.pumpAndSettle();
+
+      final en = AppLocalizationsEn();
+      for (final role in [
+        en.media_role_display,
+        en.media_role_audio,
+        en.media_role_source,
+      ]) {
+        expect(find.text(role), findsOneWidget);
+      }
+      expect(find.byType(AppSwitch), findsNothing);
+    });
+  });
+}

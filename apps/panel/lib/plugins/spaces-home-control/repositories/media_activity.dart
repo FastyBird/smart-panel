@@ -27,6 +27,14 @@ class MediaActivityRepository extends ChangeNotifier {
 
 	bool get isLoading => _isLoading;
 
+	/// Whether the room's endpoints, bindings and state have all been fetched.
+	/// A failed fetch leaves the room not loaded, so an empty list means "none"
+	/// only once this is true.
+	bool isLoaded(String spaceId) =>
+			_endpoints.containsKey(spaceId) &&
+			_bindings.containsKey(spaceId) &&
+			_activeStates.containsKey(spaceId);
+
 	// ============================================
 	// ENDPOINTS
 	// ============================================
@@ -157,27 +165,7 @@ class MediaActivityRepository extends ChangeNotifier {
 		try {
 			final newState = MediaActiveStateModel.fromJson(json, spaceId: spaceId);
 
-			// Preserve planSteps from existing activating state when the incoming
-			// event doesn't include steps (e.g. ACTIVATED/FAILED final events).
-			final existing = _activeStates[spaceId];
-			if (existing != null &&
-					existing.planSteps.isNotEmpty &&
-					newState.planSteps.isEmpty &&
-					newState.state == MediaActivationState.activating) {
-				_activeStates[spaceId] = MediaActiveStateModel(
-					id: newState.id,
-					spaceId: spaceId,
-					activityKey: newState.activityKey,
-					state: newState.state,
-					activatedAt: newState.activatedAt,
-					resolved: newState.resolved,
-					lastResult: newState.lastResult,
-					warnings: newState.warnings,
-					planSteps: existing.planSteps,
-				);
-			} else {
-				_activeStates[spaceId] = newState;
-			}
+			_activeStates[spaceId] = newState.continuing(_activeStates[spaceId]);
 
 			notifyListeners();
 		} catch (e) {
@@ -224,7 +212,15 @@ class MediaActivityRepository extends ChangeNotifier {
 		MediaActivityKey activityKey, {
 		required AppLocalizations localizations,
 	}) async {
-		// Fetch preview to get plan steps before the optimistic update
+		// Optimistic update: the panel shows the activity starting at once; the
+		// preview below fills in its steps.
+		_activeStates[spaceId] = MediaActiveStateModel(
+			spaceId: spaceId,
+			activityKey: activityKey,
+			state: MediaActivationState.activating,
+		);
+		notifyListeners();
+
 		List<MediaActivationPlanStepModel> previewSteps = [];
 		try {
 			final preview = await previewActivity(spaceId, activityKey);
@@ -241,14 +237,16 @@ class MediaActivityRepository extends ChangeNotifier {
 			// Preview failure is non-critical — proceed without steps
 		}
 
-		// Optimistic update: set activating state immediately with plan steps
-		_activeStates[spaceId] = MediaActiveStateModel(
-			spaceId: spaceId,
-			activityKey: activityKey,
-			state: MediaActivationState.activating,
-			planSteps: previewSteps,
-		);
-		notifyListeners();
+		// The gateway's own event may have brought the steps in the meantime.
+		final starting = _activeStates[spaceId];
+		if (previewSteps.isNotEmpty &&
+				starting != null &&
+				starting.isActivating &&
+				starting.activityKey == activityKey &&
+				starting.planSteps.isEmpty) {
+			_activeStates[spaceId] = starting.copyWithSteps(previewSteps);
+			notifyListeners();
+		}
 
 		try {
 			final keyStr = mediaActivityKeyToString(activityKey);
@@ -267,7 +265,7 @@ class MediaActivityRepository extends ChangeNotifier {
 					resolved: result.resolved,
 					lastResult: result.summary,
 					warnings: result.warnings,
-				);
+				).continuing(_activeStates[spaceId]);
 				notifyListeners();
 				return result;
 			} else {
@@ -276,7 +274,7 @@ class MediaActivityRepository extends ChangeNotifier {
 					spaceId: spaceId,
 					activityKey: activityKey,
 					state: MediaActivationState.failed,
-				);
+				).continuing(_activeStates[spaceId]);
 				notifyListeners();
 			}
 		} on DioException catch (e) {
@@ -290,7 +288,7 @@ class MediaActivityRepository extends ChangeNotifier {
 				spaceId: spaceId,
 				activityKey: activityKey,
 				state: MediaActivationState.failed,
-			);
+			).continuing(_activeStates[spaceId]);
 			notifyListeners();
 		} catch (e) {
 			if (kDebugMode) {
@@ -302,7 +300,7 @@ class MediaActivityRepository extends ChangeNotifier {
 				spaceId: spaceId,
 				activityKey: activityKey,
 				state: MediaActivationState.failed,
-			);
+			).continuing(_activeStates[spaceId]);
 			notifyListeners();
 		}
 		return null;

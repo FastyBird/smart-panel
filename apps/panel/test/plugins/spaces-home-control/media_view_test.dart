@@ -1,0 +1,527 @@
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
+import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/media_activity/media_activity.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/media_remote_view.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/media_view.dart';
+import 'package:fastybird_smart_panel/spec/channels_properties_payloads_spec.g.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+
+const _activities = [
+  MediaActivityKey.watch,
+  MediaActivityKey.listen,
+  MediaActivityKey.gaming,
+  MediaActivityKey.background,
+];
+
+const _steps = [
+  MediaStepData(label: 'Turn on TV', state: MediaStepState.done),
+  MediaStepData(label: 'Turn on Soundbar', state: MediaStepState.noAnswer),
+  MediaStepData(label: 'Set the volume', state: MediaStepState.skipped),
+];
+
+const _playing = MediaNowPlaying(
+  title: 'Planet Earth III',
+  line: 'BBC',
+  position: 60,
+  duration: 240,
+  canSeek: true,
+);
+
+MediaViewData _data(
+  MediaViewStatus status, {
+  MediaActivityKey? activity = MediaActivityKey.watch,
+  List<MediaStepData> steps = _steps,
+  MediaNowPlaying playing = _playing,
+  List<String> devices = const ['TV', 'Soundbar'],
+  int noAnswer = 0,
+  int offline = 0,
+  bool hasDetails = true,
+  bool muted = false,
+  String? remoteName = 'TV',
+}) => MediaViewData(
+  status: status,
+  activity: activity,
+  activities: _activities,
+  steps: steps,
+  nowPlaying: playing,
+  transport: const [
+    MediaTransport.previous,
+    MediaTransport.pause,
+    MediaTransport.next,
+  ],
+  volume: MediaVolumeData(value: 34, canMute: true, muted: muted),
+  devices: devices,
+  source: 'HDMI 1',
+  noAnswer: noAnswer,
+  offline: offline,
+  remoteName: remoteName,
+  hasDevices: true,
+  hasDetails: hasDetails,
+);
+
+/// Canvas sizes (design px) and the view's own box on them, beside the dock
+/// or above the bar.
+const _boards = {
+  'square': (Size(240, 240), Size(240, 200)),
+  'compact 208': (Size(208, 400), Size(208, 356)),
+  'XS portrait': (Size(240, 400), Size(240, 356)),
+  'XS landscape': (Size(400, 240), Size(356, 240)),
+  'M portrait': (Size(360, 640), Size(360, 588)),
+  'M+ landscape': (Size(640, 400), Size(584, 400)),
+  'L landscape': (Size(960, 540), Size(876, 540)),
+};
+
+void main() {
+  setUp(() {
+    locator.registerSingleton<VisualDensityService>(
+      VisualDensityService(pixelRatio: 2),
+    );
+  });
+
+  tearDown(() async => locator.reset());
+
+  Future<void> mount(
+    WidgetTester tester,
+    Widget child, {
+    String board = 'M+ landscape',
+    bool dark = false,
+  }) async {
+    final (canvas, view) = _boards[board]!;
+    // The service observes the binding until disposed: drop the last one.
+    if (locator.isRegistered<ScreenService>()) {
+      await locator.unregister<ScreenService>();
+    }
+    locator.registerSingleton<ScreenService>(
+      ScreenService(
+        screenWidth: canvas.width * 2,
+        screenHeight: canvas.height * 2,
+        pixelRatio: 2,
+      ),
+      dispose: (screen) => screen.dispose(),
+    );
+    tester.view.physicalSize = canvas * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox.fromSize(size: view, child: child),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  /// What the view called, in order.
+  late List<Object> calls;
+  setUp(() => calls = []);
+
+  MediaView view(MediaViewData data, {bool busy = false}) => MediaView(
+    data: data,
+    onReload: () => calls.add('reload'),
+    onActivity: busy ? null : calls.add,
+    onTurnOff: busy ? null : () => calls.add('off'),
+    onRemote: () => calls.add('remote'),
+    onShowDevices: () => calls.add('devices'),
+    onShowPlaying: () => calls.add('playing'),
+    onTransport: calls.add,
+    onSeek: calls.add,
+    onVolume: calls.add,
+    onMute: () => calls.add('mute'),
+    onDetails: () => calls.add('details'),
+    onRetry: busy ? null : () => calls.add('retry'),
+  );
+
+  Color? colorOf(WidgetTester tester, String text) =>
+      tester.widget<Text>(find.text(text)).style?.color;
+
+  List<IconData> headerIcons(WidgetTester tester) => [
+    for (final button in tester.widgetList<HeaderIconButton>(
+      find.byType(HeaderIconButton),
+    ))
+      button.icon,
+  ];
+
+  group('MediaView', () {
+    testWidgets('a running activity shows what plays and its controls', (
+      tester,
+    ) async {
+      await mount(tester, view(_data(MediaViewStatus.active)));
+
+      expect(find.text('Watch · TV and Soundbar'), findsOneWidget);
+      expect(find.text('Planet Earth III'), findsOneWidget);
+      expect(find.text('01:00'), findsOneWidget);
+      expect(find.text('04:00'), findsOneWidget);
+      expect(find.text('34'), findsOneWidget);
+      expect(find.text('TV · Soundbar'), findsOneWidget);
+      expect(find.text('Source HDMI 1'), findsOneWidget);
+      expect(headerIcons(tester), [
+        MdiIcons.speakerMultiple,
+        MdiIcons.remote,
+        MdiIcons.power,
+      ]);
+
+      await tester.tap(find.byIcon(MdiIcons.skipPrevious));
+      await tester.tap(find.byIcon(MdiIcons.pause));
+      await tester.tap(find.byIcon(MdiIcons.skipNext));
+      await tester.tap(find.byIcon(MdiIcons.volumeHigh));
+      await tester.tap(find.text('TV · Soundbar'));
+      await tester.tap(find.text('Listen'));
+      await tester.tap(find.byIcon(MdiIcons.speakerMultiple));
+      await tester.tap(find.byIcon(MdiIcons.remote));
+      await tester.tap(find.byIcon(MdiIcons.power));
+      expect(calls, [
+        MediaTransport.previous,
+        MediaTransport.pause,
+        MediaTransport.next,
+        'mute',
+        'playing',
+        MediaActivityKey.listen,
+        'devices',
+        'remote',
+        'off',
+      ]);
+    });
+
+    testWidgets('without a track the activity and its devices show', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        view(
+          _data(
+            MediaViewStatus.active,
+            playing: const MediaNowPlaying(),
+            devices: const ['Radio'],
+          ),
+        ),
+      );
+
+      // The tile and the title; the card and the line.
+      expect(find.text('Watch'), findsNWidgets(2));
+      expect(find.text('Radio'), findsNWidgets(2));
+      expect(find.byType(MediaProgressRow), findsNothing);
+    });
+
+    testWidgets('a tap on the progress seeks where the device can', (
+      tester,
+    ) async {
+      await mount(tester, view(_data(MediaViewStatus.active)));
+      final bar = find.descendant(
+        of: find.byType(MediaProgressRow),
+        matching: find.byType(GestureDetector),
+      );
+      await tester.tapAt(tester.getCenter(bar));
+      expect(calls, [120.0]);
+
+      await mount(
+        tester,
+        view(
+          _data(
+            MediaViewStatus.active,
+            playing: const MediaNowPlaying(position: 60, duration: 240),
+          ),
+        ),
+      );
+      expect(bar, findsNothing);
+    });
+
+    testWidgets('a device that did not answer opens the details', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        view(_data(MediaViewStatus.active, noAnswer: 1, offline: 1)),
+      );
+
+      expect(
+        colorOf(tester, 'Watch · 1 device did not answer'),
+        AppTheme.lightTheme.status(AppStatus.warning).text,
+      );
+      await tester.tap(find.byType(OutcomeIndicator));
+      expect(calls, ['details']);
+    });
+
+    testWidgets('a device that went offline opens the devices, not the steps '
+        'that went well', (tester) async {
+      await mount(tester, view(_data(MediaViewStatus.active, offline: 1)));
+
+      await tester.tap(find.byType(OutcomeIndicator));
+      expect(calls, ['playing']);
+    });
+
+    testWidgets('a short hero puts the problem in place of the artist', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        view(_data(MediaViewStatus.active, noAnswer: 1)),
+        board: 'XS landscape',
+      );
+
+      expect(find.byType(OutcomeIndicator), findsNothing);
+      expect(find.text('BBC'), findsNothing);
+      await tester.tap(find.text('1 device did not answer'));
+      expect(calls, ['details']);
+    });
+
+    testWidgets('nothing plays: the activities, and no power button', (
+      tester,
+    ) async {
+      await mount(tester, view(_data(MediaViewStatus.off)));
+
+      expect(find.byType(MediaActivityPicker), findsOneWidget);
+      expect(find.byType(MediaActivityTiles), findsNothing);
+      expect(headerIcons(tester), [MdiIcons.speakerMultiple]);
+      await tester.tap(find.text('Gaming'));
+      expect(calls, [MediaActivityKey.gaming]);
+    });
+
+    testWidgets('turning off takes no activity', (tester) async {
+      await mount(tester, view(_data(MediaViewStatus.turningOff)));
+
+      expect(find.text('Turning off'), findsOneWidget);
+      await tester.tap(find.text('Gaming'), warnIfMissed: false);
+      expect(calls, isEmpty);
+    });
+
+    testWidgets('a starting activity lists its steps', (tester) async {
+      await mount(tester, view(_data(MediaViewStatus.starting)));
+
+      // In the header and over the steps.
+      expect(find.text('Starting Watch'), findsNWidgets(2));
+      for (final text in ['Done', 'No answer', 'Skipped']) {
+        expect(find.text(text), findsOneWidget);
+      }
+      expect(find.text('Retry'), findsNothing);
+    });
+
+    testWidgets('a problem offers the details and Retry', (tester) async {
+      await mount(tester, view(_data(MediaViewStatus.problem, noAnswer: 1)));
+
+      expect(find.text('Watch started with a problem'), findsOneWidget);
+      await tester.tap(find.text('Details'));
+      await tester.tap(find.text('Retry'));
+      expect(calls, ['details', 'retry']);
+
+      await mount(
+        tester,
+        view(_data(MediaViewStatus.problem, hasDetails: false)),
+      );
+      expect(find.text('Details'), findsNothing);
+    });
+
+    testWidgets('a request under way locks the activities, not the controls', (
+      tester,
+    ) async {
+      await mount(tester, view(_data(MediaViewStatus.active), busy: true));
+
+      await tester.tap(find.text('Listen'), warnIfMissed: false);
+      await tester.tap(find.byIcon(MdiIcons.power), warnIfMissed: false);
+      expect(calls, isEmpty);
+      await tester.tap(find.byIcon(MdiIcons.pause));
+      await tester.tap(find.byIcon(MdiIcons.volumeHigh));
+      expect(calls, [MediaTransport.pause, 'mute']);
+    });
+
+    testWidgets('a room that did not load tries again', (tester) async {
+      await mount(tester, view(_data(MediaViewStatus.failed)));
+
+      expect(headerIcons(tester), isEmpty);
+      await tester.tap(find.text('Try again'));
+      expect(calls, ['reload']);
+    });
+
+    testWidgets('a room without media devices checks again', (tester) async {
+      await mount(tester, view(_data(MediaViewStatus.noDevices)));
+
+      expect(find.text('No media devices in this room'), findsOneWidget);
+      await tester.tap(find.text('Check again'));
+      expect(calls, ['reload']);
+    });
+
+    testWidgets('not set up and reconnecting have nothing to press', (
+      tester,
+    ) async {
+      for (final (status, title) in [
+        (MediaViewStatus.notConfigured, 'Media is not set up'),
+        (MediaViewStatus.blocked, 'Media needs a live connection'),
+      ]) {
+        await mount(tester, view(_data(status)));
+        expect(find.text(title), findsOneWidget);
+        expect(find.byType(InkWell), findsNothing);
+      }
+    });
+
+    testWidgets('the square picks the activity from the header', (
+      tester,
+    ) async {
+      await mount(tester, view(_data(MediaViewStatus.active)), board: 'square');
+
+      expect(find.byType(MediaActivityTiles), findsNothing);
+      expect(find.byType(MediaProgressRow), findsNothing);
+      expect(headerIcons(tester), [
+        MdiIcons.television,
+        MdiIcons.remote,
+        MdiIcons.power,
+      ]);
+      await tester.tap(find.byIcon(MdiIcons.television));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Listen'));
+      await tester.pumpAndSettle();
+      expect(calls, [MediaActivityKey.listen]);
+    });
+
+    testWidgets('the controls say what they do to a screen reader', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await mount(tester, view(_data(MediaViewStatus.active, muted: true)));
+
+      for (final label in ['Previous', 'Pause', 'Next', 'Unmute', 'Watch']) {
+        expect(find.bySemanticsLabel(label), findsWidgets, reason: label);
+      }
+      expect(
+        tester.getSemantics(find.byType(MediaProgressRow)).value,
+        '01:00 of 04:00',
+      );
+      expect(find.bySemanticsLabel('Turn everything off'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    for (final board in _boards.keys) {
+      for (final dark in [false, true]) {
+        testWidgets('fits $board${dark ? ' dark' : ''}', (tester) async {
+          const long = 'A very long name of something that plays right now';
+          for (final status in MediaViewStatus.values) {
+            for (final problems in [0, 3]) {
+              await mount(
+                tester,
+                view(
+                  _data(
+                    status,
+                    noAnswer: problems,
+                    playing: const MediaNowPlaying(
+                      title: long,
+                      line: long,
+                      position: 4000,
+                      duration: 9000,
+                    ),
+                    devices: const [long, long],
+                    steps: [
+                      for (final state in MediaStepState.values)
+                        MediaStepData(label: long, state: state),
+                    ],
+                  ),
+                ),
+                board: board,
+                dark: dark,
+              );
+              expect(
+                tester.takeException(),
+                isNull,
+                reason: '$status with $problems problems',
+              );
+            }
+          }
+        });
+      }
+    }
+  });
+
+  group('MediaRemoteView', () {
+    MediaRemoteView remote({
+      Set<TelevisionRemoteKeyValue>? keys,
+      VoidCallback? onPower,
+      bool isOn = true,
+    }) => MediaRemoteView(
+      deviceName: 'TV',
+      keys: keys ?? TelevisionRemoteKeyValue.values.toSet(),
+      onKey: calls.add,
+      onPower: onPower,
+      isOn: isOn,
+    );
+
+    testWidgets('sends its keys', (tester) async {
+      await mount(tester, remote(onPower: () => calls.add('power')));
+
+      await tester.tap(find.byIcon(MdiIcons.chevronUp));
+      await tester.tap(find.text('OK'));
+      await tester.tap(find.text('Back'));
+      await tester.tap(find.byIcon(MdiIcons.power));
+      expect(calls, [
+        TelevisionRemoteKeyValue.arrowUp,
+        TelevisionRemoteKeyValue.select,
+        TelevisionRemoteKeyValue.back,
+        'power',
+      ]);
+    });
+
+    testWidgets('shows only the keys the device takes', (tester) async {
+      await mount(
+        tester,
+        remote(
+          keys: {
+            TelevisionRemoteKeyValue.arrowUp,
+            TelevisionRemoteKeyValue.back,
+          },
+        ),
+      );
+
+      expect(find.byIcon(MdiIcons.chevronUp), findsOneWidget);
+      expect(find.byIcon(MdiIcons.chevronDown), findsNothing);
+      expect(find.text('OK'), findsNothing);
+      expect(find.byType(MediaPressButton), findsNWidgets(2));
+      expect(find.byIcon(MdiIcons.power), findsNothing);
+    });
+
+    testWidgets('the square keeps the pad and six keys', (tester) async {
+      await mount(tester, remote(), board: 'square');
+
+      expect(find.byType(MediaPressButton), findsNWidgets(5 + 6));
+      expect(find.byIcon(MdiIcons.rewind), findsNothing);
+
+      // With fewer preferred keys the others move up.
+      await mount(
+        tester,
+        remote(
+          keys: {
+            TelevisionRemoteKeyValue.back,
+            TelevisionRemoteKeyValue.rewind,
+            TelevisionRemoteKeyValue.info,
+          },
+        ),
+        board: 'square',
+      );
+      expect(find.byIcon(MdiIcons.rewind), findsOneWidget);
+    });
+
+    for (final board in _boards.keys) {
+      testWidgets('fits $board without a scroll', (tester) async {
+        await mount(tester, remote(onPower: () {}), board: board);
+
+        expect(tester.takeException(), isNull);
+        expect(
+          tester
+              .state<ScrollableState>(find.byType(Scrollable))
+              .position
+              .maxScrollExtent,
+          0,
+        );
+      });
+    }
+  });
+}

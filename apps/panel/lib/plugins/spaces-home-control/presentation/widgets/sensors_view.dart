@@ -146,6 +146,7 @@ class SensorCardData {
     required this.value,
     required this.name,
     this.note,
+    this.shortNote,
     this.state = SensorCardState.normal,
     this.offline = false,
     this.alertText,
@@ -168,6 +169,9 @@ class SensorCardData {
 
   /// Why it does not report: "3 h ago", "Offline", "No data".
   final String? note;
+
+  /// Stands in for [note] on a card that cannot show it and the name whole.
+  final String? shortNote;
 
   final SensorCardState state;
 
@@ -801,6 +805,7 @@ class SensorCard extends StatelessWidget {
                         _CardCaption(
                           name: sensor.name,
                           note: note,
+                          shortNote: sensor.shortNote,
                           color: captionColor,
                         ),
                       ],
@@ -828,10 +833,16 @@ class SensorCard extends StatelessWidget {
 
 /// "Pressure · 3 h ago": the name ellipsizes before the note does.
 class _CardCaption extends StatelessWidget {
-  const _CardCaption({required this.name, required this.color, this.note});
+  const _CardCaption({
+    required this.name,
+    required this.color,
+    this.note,
+    this.shortNote,
+  });
 
   final String name;
   final String? note;
+  final String? shortNote;
   final Color color;
 
   @override
@@ -841,10 +852,17 @@ class _CardCaption extends StatelessWidget {
     Widget text(String value) =>
         Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
 
-    if (note == null) return text(name);
+    final fullNote = note;
+    final brief = shortNote;
+    if (fullNote == null) return text(name);
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final note =
+            brief == null ||
+                _fits(context, '$name · $fullNote', style, constraints)
+            ? fullNote
+            : brief;
         final narrow =
             constraints.maxWidth <
             AppSpacings.scale(SensorsViewMetrics.splitCaptionMinWidth);
@@ -863,6 +881,27 @@ class _CardCaption extends StatelessWidget {
         );
       },
     );
+  }
+
+  bool _fits(
+    BuildContext context,
+    String value,
+    TextStyle style,
+    BoxConstraints constraints,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: value,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+
+    return width <= constraints.maxWidth;
   }
 }
 

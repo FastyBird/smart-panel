@@ -1814,9 +1814,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get media_action_unmute => 'Unmute';
 
   @override
-  String get media_mode_off => 'Off';
-
-  @override
   String get media_mode_background => 'Background';
 
   @override
@@ -1852,9 +1849,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get media_role_hidden => 'Hidden';
 
   @override
-  String get media_targets_title => 'Devices';
-
-  @override
   String get media_capability_power => 'Power';
 
   @override
@@ -1867,22 +1861,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get media_capability_none => 'No capabilities';
 
   @override
-  String get media_no_endpoints_title => 'No Media Devices';
+  String get media_no_endpoints_title => 'No media devices in this room';
 
   @override
   String get media_no_endpoints_description =>
-      'This room has no media-capable devices. Add a TV, speaker, or streamer to get started.';
+      'Add a TV or a speaker to this room in the admin app.';
 
   @override
-  String get media_no_bindings_description =>
-      'Media activities are being configured. Pull to refresh.';
-
-  @override
-  String get media_ws_offline_title => 'Connection Lost';
+  String get media_ws_offline_title => 'Media needs a live connection';
 
   @override
   String get media_ws_offline_description =>
-      'Media controls require a live connection. Reconnecting...';
+      'The panel is reconnecting to the gateway. Playback on your devices is not affected.';
 
   @override
   String get domain_sensors => 'Sensors';
@@ -3036,55 +3026,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get media_input_other => 'Other';
 
   @override
-  String get media_off_title => 'Media Off';
+  String get media_off_subtitle => 'Nothing is playing. Pick an activity.';
 
   @override
-  String get media_off_subtitle => 'Select an activity to begin';
-
-  @override
-  String get media_not_configured_title => 'Media Not Configured';
+  String get media_not_configured_title => 'Media is not set up';
 
   @override
   String get media_not_configured_description =>
-      'Media activities have not been set up for this room. Configure activity bindings in the administration.';
+      'Choose which devices each activity uses in the admin app.';
 
   @override
   String media_starting_activity(String activityName) {
-    return 'Starting $activityName...';
+    return 'Starting $activityName';
   }
 
   @override
   String media_activity_failed(String activityName) {
-    return '$activityName Failed';
+    return '$activityName started with a problem';
   }
-
-  @override
-  String get media_activity_failed_description =>
-      'Activity failed to apply. Check device connectivity.';
 
   @override
   String get media_activity_retry => 'Retry';
-
-  @override
-  String get media_activity_turn_off => 'Turn Off';
-
-  @override
-  String get media_warning_audio_offline =>
-      'Audio output offline – using display speakers';
-
-  @override
-  String get media_warning_some_devices_offline => 'Some devices offline';
-
-  @override
-  String media_warning_steps_failed(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'warnings',
-      one: 'warning',
-    );
-    return 'Some steps failed ($count $_temp0)';
-  }
 
   @override
   String get media_warning_steps_had_issues => 'Some steps had issues';
@@ -3101,58 +3063,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get media_failure_details_title => 'Activation Details';
-
-  @override
-  String get media_failure_summary_total => 'Total';
-
-  @override
-  String get media_failure_summary_ok => 'OK';
-
-  @override
-  String get media_failure_summary_errors => 'Errors';
-
-  @override
-  String get media_failure_summary_warnings => 'Warnings';
-
-  @override
-  String get media_failure_errors_critical => 'Errors (critical)';
-
-  @override
-  String get media_failure_warnings_non_critical => 'Warnings (non-critical)';
-
-  @override
-  String get media_failure_warnings_label => 'Warnings';
-
-  @override
-  String get media_failure_retry_activity => 'Retry activity';
-
-  @override
-  String get media_failure_deactivate => 'Deactivate';
-
-  @override
-  String media_failure_device_label(String deviceId) {
-    return 'Device: $deviceId';
-  }
-
-  @override
-  String media_failure_inline(int errors, int warnings) {
-    String _temp0 = intl.Intl.pluralLogic(
-      errors,
-      locale: localeName,
-      other: 'errors',
-      one: 'error',
-    );
-    String _temp1 = intl.Intl.pluralLogic(
-      warnings,
-      locale: localeName,
-      other: 'warnings',
-      one: 'warning',
-    );
-    return 'Activity failed to apply ($errors $_temp0, $warnings $_temp1)';
-  }
-
-  @override
   String get media_activity_watch => 'Watch';
 
   @override
@@ -3162,36 +3072,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get media_activity_gaming => 'Gaming';
 
   @override
-  String get media_activity_background => 'Bgnd';
+  String get media_activity_background => 'Background';
 
   @override
   String get media_activity_off => 'Off';
 
   @override
-  String media_activity_active(String activityName) {
-    return '$activityName active';
-  }
-
-  @override
-  String get media_status_standby => 'Standby';
-
-  @override
-  String get media_status_activating => 'Activating...';
-
-  @override
-  String get media_status_failed => 'Failed';
-
-  @override
-  String get media_status_stopping => 'Stopping...';
-
-  @override
-  String get media_status_active_with_issues => 'Active with issues';
-
-  @override
-  String get media_status_active => 'Active';
-
-  @override
-  String get media_status_ready => 'Ready';
+  String get media_status_stopping => 'Turning off';
 
   @override
   String get media_remote_up => 'Up';
@@ -3221,7 +3108,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get media_remote_rewind => 'Rewind';
 
   @override
-  String get media_remote_fast_forward => 'FF';
+  String get media_remote_fast_forward => 'Forward';
 
   @override
   String get media_remote_play => 'Play';
@@ -3233,7 +3120,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get media_remote_next => 'Next';
 
   @override
-  String get media_remote_prev => 'Prev';
+  String get media_remote_prev => 'Previous';
 
   @override
   String get media_detail_connection_lost => 'Connection lost';
@@ -5525,4 +5412,137 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sensors_load_failed_title => 'Sensors did not load';
+
+  @override
+  String get media_check_again => 'Check again';
+
+  @override
+  String get media_load_failed_title => 'Media did not load';
+
+  @override
+  String get media_state_reconnecting => 'Reconnecting';
+
+  @override
+  String get media_state_unavailable => 'Not available';
+
+  @override
+  String media_names_and(String names, String last) {
+    return '$names and $last';
+  }
+
+  @override
+  String media_no_answer(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count devices did not answer',
+      one: '1 device did not answer',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String media_offline_count(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count devices offline',
+      one: '1 device offline',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get media_turn_off_failed => 'Media did not turn off';
+
+  @override
+  String get media_turn_everything_off => 'Turn everything off';
+
+  @override
+  String get media_room_devices => 'Media in this room';
+
+  @override
+  String media_room_devices_count(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count devices',
+      one: '1 device',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get media_activity_title => 'Activity';
+
+  @override
+  String media_activity_change(String activity) {
+    return 'Activity: $activity. Change';
+  }
+
+  @override
+  String get media_playing_on => 'Playing on';
+
+  @override
+  String media_source_named(String source) {
+    return 'Source $source';
+  }
+
+  @override
+  String get media_step_done => 'Done';
+
+  @override
+  String get media_step_working => 'Working';
+
+  @override
+  String get media_step_waiting => 'Waiting';
+
+  @override
+  String get media_step_no_answer => 'No answer';
+
+  @override
+  String get media_step_skipped => 'Skipped';
+
+  @override
+  String media_step_power_on(String device) {
+    return 'Turn on $device';
+  }
+
+  @override
+  String media_step_input(String input) {
+    return 'Set the input to $input';
+  }
+
+  @override
+  String media_step_volume(String volume) {
+    return 'Set the volume to $volume %';
+  }
+
+  @override
+  String get media_details => 'Details';
+
+  @override
+  String get media_role_display => 'Display';
+
+  @override
+  String get media_role_audio => 'Sound';
+
+  @override
+  String get media_role_source => 'Source';
+
+  @override
+  String get media_progress => 'Playback position';
+
+  @override
+  String media_progress_value(String position, String duration) {
+    return '$position of $duration';
+  }
+
+  @override
+  String get media_stop => 'Stop';
+
+  @override
+  String media_remote_for(String device) {
+    return 'Remote for $device';
+  }
 }

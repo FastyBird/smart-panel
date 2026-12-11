@@ -145,6 +145,9 @@ enum MediaStepStatus {
 	executing,
 	succeeded,
 	failed,
+
+	/// The activation ended before this step ran.
+	skipped,
 }
 
 MediaStepStatus mediaStepStatusFromString(String? value) {
@@ -549,7 +552,8 @@ class MediaActiveStateModel {
 
 		// Parse last_result - could be a JSON string or a map
 		MediaActivityLastResultModel? lastResult;
-		final lastResultRaw = json['last_result'];
+		// The websocket events send the same object as `summary`.
+		final lastResultRaw = json['last_result'] ?? json['summary'];
 		if (lastResultRaw is Map<String, dynamic>) {
 			lastResult = MediaActivityLastResultModel.fromJson(lastResultRaw);
 		} else if (lastResultRaw is String && lastResultRaw.isNotEmpty) {
@@ -596,13 +600,57 @@ class MediaActiveStateModel {
 
 	/// Create a copy with an updated step status (immutable update).
 	MediaActiveStateModel copyWithStepStatus(int stepIndex, MediaStepStatus newStatus) {
-		final updatedSteps = planSteps.map((step) {
-			if (step.index == stepIndex) {
-				return step.copyWith(status: newStatus);
-			}
-			return step;
-		}).toList();
+		return copyWithSteps([
+			for (final step in planSteps)
+				step.index == stepIndex ? step.copyWith(status: newStatus) : step,
+		]);
+	}
 
+	/// Create a copy that carries on from [previous]: the same activity keeps
+	/// its plan steps (only the activating event sends them), and an activation
+	/// that ended settles each of them from its result.
+	MediaActiveStateModel continuing(MediaActiveStateModel? previous) {
+		final steps = planSteps.isNotEmpty
+				? planSteps
+				: previous != null && activityKey != null && previous.activityKey == activityKey
+						? previous.planSteps
+						: const <MediaActivationPlanStepModel>[];
+
+		if (steps.isEmpty) return this;
+		if (isActivating) return copyWithSteps(steps);
+		if (!isActive && !isFailed) return this;
+
+		final failures = lastResult?.failures ?? const <MediaStepFailureModel>[];
+		final failed = {for (final failure in failures) failure.stepIndex};
+		// A critical failure ends the activation: the steps after it never ran.
+		int? endedAt;
+		for (final failure in failures.where((f) => f.critical)) {
+			if (endedAt == null || failure.stepIndex < endedAt) endedAt = failure.stepIndex;
+		}
+
+		MediaStepStatus settle(MediaActivationPlanStepModel step) {
+			if (failed.contains(step.index)) return MediaStepStatus.failed;
+			if (endedAt != null && step.index > endedAt) return MediaStepStatus.skipped;
+			// Without a result (the request itself failed) only what was reported
+			// while it ran is known.
+			if (isFailed && endedAt == null) {
+				return switch (step.status) {
+					MediaStepStatus.executing => MediaStepStatus.failed,
+					MediaStepStatus.pending => MediaStepStatus.skipped,
+					_ => step.status,
+				};
+			}
+
+			return MediaStepStatus.succeeded;
+		}
+
+		return copyWithSteps([
+			for (final step in steps) step.copyWith(status: settle(step)),
+		]);
+	}
+
+	/// Create a copy with other plan steps.
+	MediaActiveStateModel copyWithSteps(List<MediaActivationPlanStepModel> steps) {
 		return MediaActiveStateModel(
 			id: id,
 			spaceId: spaceId,
@@ -612,7 +660,7 @@ class MediaActiveStateModel {
 			resolved: resolved,
 			lastResult: lastResult,
 			warnings: warnings,
-			planSteps: updatedSteps,
+			planSteps: steps,
 		);
 	}
 }
