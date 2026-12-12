@@ -45,6 +45,13 @@ export const PENDING_STORAGE_LOGOUT_STORAGE_KEY = 'fb_session_pending_logout_sto
 export const UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX = 'fb_session_unrevoked_refresh_token#';
 
 /**
+ * Web Locks name that serializes the requests changing the session (sign-in, refresh, sign-out) across the tabs of one
+ * browser profile: their answers set and clear the shared refresh cookie, and one arriving late would otherwise undo a
+ * newer one.
+ */
+export const SESSION_LOCK_NAME = 'fb_session_lock';
+
+/**
  * Script-readable cookie that stands in for the cookie transport's pending sign-out marker when `localStorage` refuses
  * it, so a reload still does not restore the session from the HttpOnly refresh cookie.
  */

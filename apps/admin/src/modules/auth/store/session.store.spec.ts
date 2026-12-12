@@ -14,6 +14,7 @@ import {
 	SESSION_TRANSPORT_STORAGE,
 } from '../auth.constants';
 import { AuthException, AuthLoginException, AuthPendingLogoutException, AuthSessionUnavailableException } from '../auth.exceptions';
+import { fakeLockManager } from '../utils/fake-lock-manager.test-helper';
 import {
 	type SessionTransport,
 	addUnrevokedRefreshToken,
@@ -22,6 +23,7 @@ import {
 	readUnrevokedRefreshTokens,
 	removeStoredRefreshToken,
 	removeUnrevokedRefreshToken,
+	writePendingLogout,
 	writeStoredRefreshToken,
 } from '../utils/session-transport';
 
@@ -217,6 +219,8 @@ describe('Session Store', (): void => {
 
 			const refreshing = sessionStore.refreshSession();
 
+			await vi.waitFor(() => expect(postsTo(REFRESH_PATH)).toHaveLength(1));
+
 			// The tab forgets the refresh, but its answer can still set a refresh cookie
 			sessionStore.clear();
 
@@ -319,6 +323,9 @@ describe('Session Store', (): void => {
 			// Synchronously: the router moves to sign-in without awaiting
 			expect(sessionStore.tokenPair).toBeNull();
 			expect(sessionStore.profile).toBeNull();
+
+			// Sent once the session lock is held
+			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(1));
 			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: {} });
 
 			answer({ response: new Response(null, { status: 204 }) });
@@ -432,6 +439,118 @@ describe('Session Store', (): void => {
 		});
 	});
 
+	describe('across tabs (Web Locks)', (): void => {
+		let otherTab: ReturnType<typeof useSession>;
+
+		const pending = (): { promise: Promise<unknown>; answer: (value: unknown) => void } => {
+			let answer!: (value: unknown) => void;
+			const promise = new Promise<unknown>((resolve) => (answer = resolve));
+
+			return { promise, answer };
+		};
+
+		beforeEach((): void => {
+			vi.stubGlobal('navigator', { ...navigator, locks: fakeLockManager() });
+
+			// Each tab has its own store; they share the browser's storage, cookies and locks
+			setActivePinia(createPinia());
+			sessionStore = useSession();
+			setActivePinia(createPinia());
+			otherTab = useSession();
+		});
+
+		afterEach((): void => {
+			vi.unstubAllGlobals();
+		});
+
+		it("holds a sign-in back until another tab's sign-out has answered, so it cannot clear the new cookie", async (): Promise<void> => {
+			const signOut = pending();
+
+			backendClient.POST.mockReturnValueOnce(signOut.promise)
+				.mockResolvedValueOnce({ response: new Response(null, { status: 204 }) })
+				.mockResolvedValueOnce(tokenPair('access-new', 'refresh-new'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			const signingOut = sessionStore.logout();
+			const signingIn = otherTab.create({ data: { username: 'test', password: 'password' } });
+
+			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(1));
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			// Nothing of the sign-in, and no second sign-out, goes out while the first one is on the wire
+			expect(backendClient.POST).toHaveBeenCalledTimes(1);
+
+			signOut.answer({ response: new Response(null, { status: 204 }) });
+
+			await expect(signingOut).resolves.toBe(true);
+			await signingIn;
+
+			expect(postsTo(LOGIN_PATH)).toHaveLength(1);
+			expect(backendClient.POST.mock.calls.map((call) => call[0]).at(-1)).toBe(LOGIN_PATH);
+			expect(otherTab.accessToken()).toBe('access-new');
+		});
+
+		it("holds a sign-in back until another tab's refresh has answered, so it cannot restore an older cookie", async (): Promise<void> => {
+			const refresh = pending();
+
+			backendClient.POST.mockReturnValueOnce(refresh.promise).mockResolvedValueOnce(tokenPair('access-new', 'refresh-new'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			const refreshing = sessionStore.refreshSession();
+			const signingIn = otherTab.create({ data: { username: 'test', password: 'password' } });
+
+			await vi.waitFor(() => expect(postsTo(REFRESH_PATH)).toHaveLength(1));
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(postsTo(LOGIN_PATH)).toHaveLength(0);
+
+			refresh.answer(tokenPair('access-old', 'refresh-old'));
+
+			await refreshing;
+			await signingIn;
+
+			expect(postsTo(LOGIN_PATH)).toHaveLength(1);
+			expect(otherTab.accessToken()).toBe('access-new');
+		});
+
+		it("does not refresh once the request it waited for was another tab's unconfirmed sign-out", async (): Promise<void> => {
+			const signOut = pending();
+
+			backendClient.POST.mockReturnValueOnce(signOut.promise);
+
+			const signingOut = sessionStore.logout();
+
+			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(1));
+
+			const refreshing = otherTab.refreshSession();
+
+			signOut.answer({ response: new Response(null, { status: 503 }) });
+
+			await expect(signingOut).resolves.toBe(false);
+			await expect(refreshing).resolves.toBe('rejected');
+			expect(postsTo(REFRESH_PATH)).toHaveLength(0);
+		});
+
+		it("refuses a sign-in that waited behind another tab's unconfirmed sign-out", async (): Promise<void> => {
+			const signOut = pending();
+
+			backendClient.POST.mockReturnValueOnce(signOut.promise);
+
+			const signingOut = sessionStore.logout();
+
+			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(1));
+
+			// The other tab started before it could see the pending marker
+			clearPendingLogout('cookie');
+			const signingIn = otherTab.create({ data: { username: 'test', password: 'password' } });
+			writePendingLogout('cookie', null);
+
+			signOut.answer({ response: new Response(null, { status: 503 }) });
+
+			await expect(signingOut).resolves.toBe(false);
+			await expect(signingIn).rejects.toBeInstanceOf(AuthPendingLogoutException);
+			expect(postsTo(LOGIN_PATH)).toHaveLength(0);
+		});
+	});
+
 	describe('inside a frame (storage transport)', (): void => {
 		const storageHeaders = { [SESSION_TRANSPORT_HEADER]: SESSION_TRANSPORT_STORAGE };
 
@@ -497,6 +616,7 @@ describe('Session Store', (): void => {
 
 			const refreshing = sessionStore.refresh();
 
+			await vi.waitFor(() => expect(postsTo(REFRESH_PATH)).toHaveLength(1));
 			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-2-from-other-tab');
 			answer(tokenPair('access-1', 'stored-2-from-this-tab'));
 
@@ -519,6 +639,7 @@ describe('Session Store', (): void => {
 
 			const refreshing = sessionStore.refresh();
 
+			await vi.waitFor(() => expect(postsTo(REFRESH_PATH)).toHaveLength(2));
 			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-3-from-other-tab');
 			answer(rejection(403));
 
@@ -684,9 +805,14 @@ describe('Session Store', (): void => {
 
 			const refreshing = sessionStore.refresh();
 
-			await sessionStore.logout();
+			await vi.waitFor(() => expect(postsTo(REFRESH_PATH)).toHaveLength(1));
+
+			// The sign-out waits for the session lock the refresh holds
+			const loggingOut = sessionStore.logout();
+
 			answer(tokenPair('access-1', 'stored-2'));
 
+			await expect(loggingOut).resolves.toBe(true);
 			await expect(refreshing).resolves.toBe(false);
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBeNull();
 			expect(sessionStore.tokenPair).toBeNull();
@@ -881,9 +1007,13 @@ describe('Session Store', (): void => {
 
 			const signingIn = sessionStore.create({ data: { username: 'tester', password: 'secret' } });
 
-			await sessionStore.logout();
+			await vi.waitFor(() => expect(postsTo(LOGIN_PATH)).toHaveLength(1));
+
+			// The sign-out waits for the session lock the sign-in holds, so it is answered after the sign-in
+			const loggingOut = sessionStore.logout();
 
 			answerLogin(tokenPair('access-late', 'refresh-late'));
+			await loggingOut;
 
 			await expect(signingIn).rejects.toBeInstanceOf(AuthException);
 			expect(sessionStore.isSignedIn()).toBe(false);
@@ -903,9 +1033,13 @@ describe('Session Store', (): void => {
 
 			const signingIn = sessionStore.create({ data: { username: 'tester', password: 'secret' } });
 
-			await sessionStore.logout();
+			await vi.waitFor(() => expect(postsTo(LOGIN_PATH)).toHaveLength(1));
+
+			// The sign-out waits for the session lock the sign-in holds, so it is answered after the sign-in
+			const loggingOut = sessionStore.logout();
 
 			answerLogin(tokenPair('access-late', 'refresh-late'));
+			await loggingOut;
 
 			await expect(signingIn).rejects.toBeInstanceOf(AuthException);
 			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(2));
@@ -932,13 +1066,13 @@ describe('Session Store', (): void => {
 			expect(readUnrevokedRefreshTokens()).toEqual([]);
 		});
 
-		it('holds a page load back no longer than a refresh when the revocation is not answered', async (): Promise<void> => {
+		it('holds a page load back no longer than a refresh, and then restores nothing while the revocation is unanswered', async (): Promise<void> => {
 			vi.useFakeTimers();
 
 			try {
 				addUnrevokedRefreshToken('refresh-late');
 
-				backendClient.POST.mockReturnValueOnce(new Promise(() => undefined)).mockResolvedValueOnce(rejection(403));
+				backendClient.POST.mockReturnValueOnce(new Promise(() => undefined));
 
 				const restoring = sessionStore.initialize();
 
@@ -948,11 +1082,59 @@ describe('Session Store', (): void => {
 				await vi.advanceTimersByTimeAsync(1);
 
 				await expect(restoring).resolves.toBe(false);
-				expect(postsTo(REFRESH_PATH)).toHaveLength(1);
+				// The refresh cookie may still hold the late session
+				expect(postsTo(REFRESH_PATH)).toHaveLength(0);
+				expect(sessionStore.isSignedIn()).toBe(false);
 				expect(readUnrevokedRefreshTokens()).toEqual(['refresh-late']);
 			} finally {
 				vi.useRealTimers();
 			}
+		});
+
+		it('restores nothing from the cookie while the backend refuses a listed revocation, and again once it confirms', async (): Promise<void> => {
+			addUnrevokedRefreshToken('refresh-late');
+
+			backendClient.POST.mockResolvedValueOnce({ response: new Response(null, { status: 503 }) });
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+			expect(postsTo(REFRESH_PATH)).toHaveLength(0);
+			expect(readUnrevokedRefreshTokens()).toEqual(['refresh-late']);
+
+			// The next page load, with the backend healthy again: it confirms the sign-out of any token it reads
+			setActivePinia(createPinia());
+			sessionStore = useSession();
+
+			backendClient.POST.mockResolvedValueOnce({ response: new Response(null, { status: 204 }) }).mockResolvedValueOnce(
+				tokenPair('access-token', 'refresh-token')
+			);
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
+			expect(readUnrevokedRefreshTokens()).toEqual([]);
+		});
+
+		it('revokes several listed sessions one after another, each holding the session lock', async (): Promise<void> => {
+			addUnrevokedRefreshToken('refresh-late-1');
+			addUnrevokedRefreshToken('refresh-late-2');
+
+			let answerFirst!: (value: unknown) => void;
+
+			backendClient.POST.mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+				.mockResolvedValueOnce({ response: new Response(null, { status: 204 }) })
+				.mockResolvedValueOnce(rejection(403));
+
+			const restoring = sessionStore.initialize();
+
+			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(1));
+			await Promise.resolve();
+			expect(postsTo(LOGOUT_PATH)).toHaveLength(1);
+
+			answerFirst({ response: new Response(null, { status: 204 }) });
+
+			await expect(restoring).resolves.toBe(false);
+			expect(postsTo(LOGOUT_PATH)).toHaveLength(2);
+			expect(postsTo(REFRESH_PATH)).toHaveLength(1);
+			expect(readUnrevokedRefreshTokens()).toEqual([]);
 		});
 
 		it('should throw error when session creation fails', async (): Promise<void> => {

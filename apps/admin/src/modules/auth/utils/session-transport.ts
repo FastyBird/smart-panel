@@ -8,6 +8,7 @@ import {
 	PENDING_LOGOUT_STORAGE_KEY,
 	PENDING_STORAGE_LOGOUT_STORAGE_KEY,
 	REFRESH_TOKEN_STORAGE_KEY,
+	SESSION_LOCK_NAME,
 	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
 } from '../auth.constants';
 
@@ -139,6 +140,9 @@ const removeItem = (key: string, expected?: string): void => {
 		memoryFallback.set(key, null);
 	}
 };
+
+/** Scoped like the storage keys: installations behind Home Assistant ingress share an origin, not their sessions. */
+export const sessionLockName = (): string => scopedKey(SESSION_LOCK_NAME);
 
 export const refreshTokenStorageKey = (): string => scopedKey(REFRESH_TOKEN_STORAGE_KEY);
 

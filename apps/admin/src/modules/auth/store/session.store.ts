@@ -8,6 +8,7 @@ import type { AuthModuleGetProfileOperation, AuthModuleRegisterOperation, UsersM
 import { type IUser, USERS_MODULE_PREFIX, transformUserResponse } from '../../users';
 import { AUTH_MODULE_PREFIX, SESSION_REFRESH_TIMEOUT_MS, SESSION_TRANSPORT_HEADER, SESSION_TRANSPORT_STORAGE } from '../auth.constants';
 import { AuthApiException, AuthException, AuthLoginException, AuthPendingLogoutException, AuthSessionUnavailableException } from '../auth.exceptions';
+import { createSessionLock } from '../utils/session-lock';
 import {
 	type SessionTransport,
 	addUnrevokedRefreshToken,
@@ -76,9 +77,10 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 	let pendingGetPromise: Promise<IUser> | undefined;
 	let pendingRefreshPromise: Promise<SessionRefreshResult> | undefined;
-	// The refresh request still on the wire, also one `clear` made this tab forget: its answer can still set a cookie
-	let refreshRequestInFlight: Promise<SessionRefreshResult> | undefined;
 	let pendingLogoutPromise: Promise<boolean> | undefined;
+
+	// Held by every request that changes the session (sign-in, refresh, sign-out), across the tabs of the browser
+	const sessionLock = createSessionLock();
 
 	/**
 	 * Restores the session after a page load. The access token only ever lives in memory, so this always refreshes: from the
@@ -99,6 +101,15 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		// back no longer than a refresh would.
 		await withinRefreshDeadline(retryUnrevokedRefreshTokens());
 		if (generation !== sessionGeneration.value) return false;
+
+		// A revocation the backend has not confirmed: the refresh cookie may still hold that late sign-in, so like an
+		// unconfirmed sign-out nothing is restored from it. The backend confirms the sign-out of any token it can read
+		// (an unknown, expired or revoked one included), so this lasts only while it cannot be reached.
+		if (resolveSessionTransport() === 'cookie' && readUnrevokedRefreshTokens().length > 0) {
+			clear();
+
+			return false;
+		}
 
 		if (readPendingLogout(resolveSessionTransport()) !== null) {
 			removeLegacySessionCookies();
@@ -190,11 +201,13 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	const postLogout = async (transport: SessionTransport, token: string | null): Promise<boolean> => {
 		try {
 			// The cookie endpoints need a JSON body, and Fastify rejects an empty one
-			const { response } = await backend.client.POST(`/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/logout`, {
-				body: token !== null ? { data: { token } } : {},
-				// A body token must not take an unrelated refresh cookie down with it (see `sessionRequestCredentials`)
-				...(token !== null ? sessionRequestCredentials(transport) : {}),
-			});
+			const { response } = await sessionLock(() =>
+				backend.client.POST(`/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/logout`, {
+					body: token !== null ? { data: { token } } : {},
+					// A body token must not take an unrelated refresh cookie down with it (see `sessionRequestCredentials`)
+					...(token !== null ? sessionRequestCredentials(transport) : {}),
+				})
+			);
 
 			if (!response.ok) {
 				logger.warn(`Sign-out was not confirmed by the backend (HTTP ${response.status}).`);
@@ -254,8 +267,9 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	let pendingUnrevokedRetry: Promise<void> | undefined;
 
 	/**
-	 * Revokes the refresh tokens of earlier storage-transport sessions that a sign-in replaced before their sign-out was
-	 * confirmed. Best effort and in the background: they hold back no session, and stay listed until the backend confirms.
+	 * Revokes the refresh tokens of earlier sessions that a sign-in replaced before their sign-out was confirmed, and of
+	 * sign-ins that answered only after a sign-out. They stay listed until the backend confirms. One after another: each
+	 * waits for the session lock, and waiting for all of it at once could run out the lock's wait limit.
 	 */
 	const retryUnrevokedRefreshTokens = (): Promise<void> => {
 		if (typeof pendingUnrevokedRetry !== 'undefined') {
@@ -269,13 +283,11 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		}
 
 		const retry = (async (): Promise<void> => {
-			await Promise.all(
-				tokens.map(async (token): Promise<void> => {
-					if (await postLogout('storage', token)) {
-						removeUnrevokedRefreshToken(token);
-					}
-				})
-			);
+			for (const token of tokens) {
+				if (await postLogout('storage', token)) {
+					removeUnrevokedRefreshToken(token);
+				}
+			}
 		})();
 
 		pendingUnrevokedRetry = retry;
@@ -427,56 +439,65 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 				}
 			}
 
-			// A refresh of the earlier session may still be on the wire (a sign-out does not cancel it). Its answer sets a
-			// refresh cookie too, and arriving after this sign-in's it would replace the new session's cookie with a
-			// revoked one. Let it settle first; the request timeout bounds the wait.
-			if (transport === 'cookie' && typeof refreshRequestInFlight !== 'undefined') {
-				await refreshRequestInFlight.catch((): void => undefined);
-
-				if (generation !== sessionGeneration.value) throw new AuthException('Session changed.');
-			}
-
+			// The session lock holds the sign-in back until an earlier refresh or sign-out, also another tab's, has been
+			// answered: arriving after this sign-in's answer, either would replace or clear the new session's cookie.
 			const {
 				data: responseData,
 				error,
 				response,
-			} = await backend.client.POST(`/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/login`, {
-				body: {
-					data: {
-						username: payload.data.username,
-						password: payload.data.password,
-					},
-				},
-				headers: transportHeaders(transport),
-				...sessionRequestCredentials(transport),
-			});
-
-			if (generation !== sessionGeneration.value) {
-				// A sign-out (or another session change) came while the sign-in was in flight, and the backend may already
-				// have set the refresh cookie of the new session: it is revoked, in the background and until confirmed.
-				if (typeof responseData !== 'undefined') revokeLateSession(transport, responseData.data.refresh_token);
-
-				throw new AuthException('Session changed.');
-			}
-
-			if (typeof responseData !== 'undefined') {
-				clear();
-				generation = sessionGeneration.value;
-				semaphore.value.creating = true;
-				tokenPair.value = transformTokenPairResponse(responseData.data);
-
-				// A new session: an unconfirmed sign-out of an earlier one must not end it, but a stored refresh token it
-				// held is still revoked in the background. Old cookies are of no use.
-				handOverPendingLogout(transport);
-				clearPendingLogout(transport);
-				removeLegacySessionCookies();
-				void retryUnrevokedRefreshTokens();
-
-				// Top level, the backend has set the HttpOnly cookie and the refresh token in the body is dropped here
-				if (transport === 'storage') {
-					writeStoredRefreshToken(responseData.data.refresh_token);
+			} = await sessionLock(async () => {
+				// Another tab signed out meanwhile and the backend has not confirmed it: the refresh cookie this sign-in
+				// replaces is the only way left to revoke that session
+				if (transport === 'cookie' && readPendingLogout(transport) !== null) {
+					throw new AuthPendingLogoutException('The sign-out of the previous session is not confirmed yet.');
 				}
 
+				if (generation !== sessionGeneration.value) throw new AuthException('Session changed.');
+
+				const result = await backend.client.POST(`/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/login`, {
+					body: {
+						data: {
+							username: payload.data.username,
+							password: payload.data.password,
+						},
+					},
+					headers: transportHeaders(transport),
+					...sessionRequestCredentials(transport),
+				});
+
+				if (generation !== sessionGeneration.value) {
+					// A sign-out (or another session change) came while the sign-in was in flight, and the backend may
+					// already have set the refresh cookie of the new session: it is revoked, in the background and until
+					// confirmed (queued behind this lock).
+					if (typeof result.data !== 'undefined') revokeLateSession(transport, result.data.data.refresh_token);
+
+					throw new AuthException('Session changed.');
+				}
+
+				if (typeof result.data !== 'undefined') {
+					clear();
+					generation = sessionGeneration.value;
+					semaphore.value.creating = true;
+					tokenPair.value = transformTokenPairResponse(result.data.data);
+
+					// A new session: an unconfirmed sign-out of an earlier one must not end it, but a stored refresh token
+					// it held is still revoked in the background. Old cookies are of no use.
+					handOverPendingLogout(transport);
+					clearPendingLogout(transport);
+					removeLegacySessionCookies();
+					void retryUnrevokedRefreshTokens();
+
+					// Top level, the backend has set the HttpOnly cookie and the refresh token in the body is dropped here
+					if (transport === 'storage') {
+						writeStoredRefreshToken(result.data.data.refresh_token);
+					}
+				}
+
+				return result;
+			});
+
+			if (typeof responseData !== 'undefined') {
+				// Outside the lock: a profile request the auth middleware has to refresh for takes the lock itself
 				return await get();
 			}
 
@@ -654,18 +675,22 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 			return withRefreshDeadline(pendingRefreshPromise);
 		}
 
-		// A sign-out the backend has not confirmed: the session must not come back, in this tab or any other
-		if (readPendingLogout(resolveSessionTransport()) !== null) {
-			return 'rejected';
-		}
-
 		const generation = sessionGeneration.value;
-		const refreshPromise = (async (): Promise<SessionRefreshResult> => {
+		const refreshPromise = sessionLock(async (): Promise<SessionRefreshResult> => {
+			// Checked once the lock is held: the request a refresh waited for may have been another tab's sign-out
+			if (generation !== sessionGeneration.value) return 'rejected';
+
+			const transport = resolveSessionTransport();
+
+			// A sign-out the backend has not confirmed: the session must not come back, in this tab or any other
+			if (readPendingLogout(transport) !== null) {
+				return 'rejected';
+			}
+
 			if (semaphore.value.updating) {
 				return 'unavailable';
 			}
 
-			const transport = resolveSessionTransport();
 			const bodyToken = legacyRefreshToken ?? (transport === 'storage' ? readStoredRefreshToken() : null);
 
 			if (transport === 'storage' && bodyToken === null) {
@@ -722,16 +747,14 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 			} finally {
 				if (generation === sessionGeneration.value) semaphore.value.updating = false;
 			}
-		})();
+		});
 
 		pendingRefreshPromise = refreshPromise;
-		refreshRequestInFlight = refreshPromise;
 
 		// Kept until the request itself settles, not until its callers give up. The handlers also keep a failure nobody waits
 		// for any more from surfacing as an unhandled rejection.
 		const settle = (): void => {
 			if (pendingRefreshPromise === refreshPromise) pendingRefreshPromise = undefined;
-			if (refreshRequestInFlight === refreshPromise) refreshRequestInFlight = undefined;
 		};
 
 		refreshPromise.then(settle, settle);
