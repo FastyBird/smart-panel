@@ -186,8 +186,8 @@ export class AuthSessionService {
 	 * a trusted proxy reporting `X-Forwarded-Proto: http`; an `http://` `Origin` on a request the browser marks
 	 * `Sec-Fetch-Site: same-origin` (browsers send `Origin` on every POST, and the cookie is only set on login and
 	 * refresh POSTs; an `http://` page calling another origin may reach an HTTPS destination); or a loopback `Host`
-	 * when the browser sends no Fetch Metadata, which local tools and development setups reach over plain HTTP. Every
-	 * other request gets `Secure`, including an `http://` `Origin` without `Sec-Fetch-Site` (an old browser, or a proxy
+	 * on a request without a real `Origin`, which local tools reach over plain HTTP. Every other request gets `Secure`,
+	 * including an `http://` `Origin` without `Sec-Fetch-Site`, even on a loopback `Host` (an old browser, or a proxy
 	 * stripping the header, in front of an HTTPS destination). A wrong guess either way can only make the cookie
 	 * stricter: a browser on HTTP rejects a `Secure` cookie, so the session is not kept, but the token is never sent in
 	 * cleartext.
@@ -225,10 +225,14 @@ export class AuthSessionService {
 			if (typeof fetchSite === 'string') {
 				return fetchSite.trim().toLowerCase() !== 'same-origin';
 			}
+
+			// A browser without Fetch Metadata, or a proxy stripping it: the destination may be on HTTPS even on a
+			// loopback Host (an HTTPS proxy in front of a local backend), so fail closed.
+			return true;
 		}
 
-		// No Fetch Metadata, or no real Origin (absent, `null` or opaque): the scheme is unknown. Fail closed, except on
-		// a loopback host.
+		// No real Origin (absent, `null` or opaque): the scheme is unknown. Fail closed, except on a loopback host, which
+		// local tools reach over plain HTTP without an Origin.
 		return !isLoopbackHost(request.headers.host);
 	}
 

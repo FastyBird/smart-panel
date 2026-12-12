@@ -206,14 +206,14 @@ describe('AuthSessionService', () => {
 		});
 
 		it.each(['localhost:3000', '127.0.0.1:3000', '[::1]:3000'])(
-			'leaves Secure out for an http Origin without Sec-Fetch-Site on the loopback host %s',
+			'adds Secure for an http Origin without Sec-Fetch-Site on the loopback host %s, as a proxy may serve HTTPS',
 			(host) => {
 				const { service } = build();
 				const reply = replyMock();
 
 				service.setRefreshCookie(request({ host, origin: `http://${host}` }), reply, token);
 
-				expect((reply.header.mock.calls[0] as string[])[1].split('; ')).not.toContain('Secure');
+				expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
 			},
 		);
 
