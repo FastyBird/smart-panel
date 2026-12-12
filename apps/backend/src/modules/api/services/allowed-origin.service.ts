@@ -145,6 +145,30 @@ export class AllowedOriginService {
 	}
 
 	/**
+	 * Stricter check for credential decisions, such as the cookie-authenticated session endpoints and the session
+	 * transport choice: the `Origin` header must be present and be the request's own origin, an `FB_CORS_ORIGIN`
+	 * entry or a contributed origin. A `*` entry does not count (it opens CORS, never ambient credentials), and
+	 * neither does `null` (an opaque origin is never a trusted admin).
+	 */
+	isTrustedOrigin(origin: string | string[] | null | undefined, request: OriginRequest): boolean {
+		if (typeof origin !== 'string' || origin === '' || origin === NULL_ORIGIN) {
+			return false;
+		}
+
+		const normalized = normalizeOrigin(origin);
+
+		if (normalized === null) {
+			return false;
+		}
+
+		return (
+			this.getConfigured().origins.has(normalized) ||
+			this.isSameOrigin(normalized, request) ||
+			this.isContributed(normalized, request)
+		);
+	}
+
+	/**
 	 * Same-origin check against the host the client addressed. When the
 	 * request is known to be HTTPS (direct TLS, or `X-Forwarded-Proto: https`
 	 * from a trusted proxy) only an `https` origin matches. A plain-HTTP

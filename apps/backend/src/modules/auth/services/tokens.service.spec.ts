@@ -63,6 +63,7 @@ describe('TokensService', () => {
 		const mockRepository = () => ({
 			find: jest.fn(),
 			findOne: jest.fn(),
+			exists: jest.fn(),
 			create: jest.fn(),
 			save: jest.fn(),
 			remove: jest.fn(),
@@ -197,11 +198,13 @@ describe('TokensService', () => {
 			jest.spyOn(repository, 'create').mockReturnValue(toInstance(LongLiveTokenEntity, mockCreatedToken));
 			jest.spyOn(repository, 'save').mockResolvedValue(toInstance(LongLiveTokenEntity, mockCreatedToken));
 
-			jest.spyOn(service, 'findAll').mockResolvedValue([]);
+			jest.spyOn(repository, 'exists').mockResolvedValue(false);
 
 			const result = await service.create(createDto);
 
 			expect(result).toEqual(toInstance(LongLiveTokenEntity, mockCreatedToken));
+			// The duplicate check is one indexed hash lookup, never a scan of every stored token.
+			expect(repository.exists).toHaveBeenCalledWith({ where: { hashedToken: 'hashed-test-token' } });
 			// Implementation creates entity directly using new mapping.class(), saves it, then fetches with relations
 			expect(repository.save).toHaveBeenCalled();
 			expect(repository.createQueryBuilder).toHaveBeenCalledWith('token');
@@ -213,7 +216,8 @@ describe('TokensService', () => {
 		it('should throw an error if token already exists', async () => {
 			const createDto: CreateTokenDto = { token: 'test-token', type: 'mock', expiresAt: new Date() };
 
-			jest.spyOn(service, 'findAll').mockResolvedValue([{} as TokenEntity]);
+			jest.spyOn(dataSource, 'getRepository').mockReturnValue(repository);
+			jest.spyOn(repository, 'exists').mockResolvedValue(true);
 
 			// @ts-expect-error: bcrypt is mocked, but TypeScript still reports an error when mocking the method
 			jest.spyOn(bcrypt, 'compare').mockResolvedValue(true);

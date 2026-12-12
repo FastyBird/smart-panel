@@ -1,7 +1,7 @@
 import { validate } from 'class-validator';
 import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
-import { DataSource, EntityManager, IsNull, LessThan, Repository } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere, In, IsNull, LessThan, Not, Repository } from 'typeorm';
 
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -20,6 +20,12 @@ import { describeValidationErrors } from '../utils/validation-errors.utils';
 import { AuthenticationAccessToken, AuthenticationToken, TokenMetadataService } from './token-metadata.service';
 import { TokenUsageService } from './token-usage.service';
 import { TokensTypeMapperService } from './tokens-type-mapper.service';
+
+/**
+ * Rows removed per transaction by the expired refresh token sweep. Each batch binds up to twice this many values
+ * (refresh ids, then their access-token ids), well below SQLite's historical limit of 999 bound parameters.
+ */
+export const EXPIRED_REFRESH_SWEEP_BATCH_SIZE = 400;
 
 @Injectable()
 export class TokensService {
@@ -170,33 +176,167 @@ export class TokensService {
 	}
 
 	/**
-	 * Removes an owner's refresh tokens rotated before the cut-off, through their parent access tokens.
-	 * Lookup errors propagate; a failing row is logged and skipped. Returns the number of rows removed.
+	 * Housekeeping after a rotation. An owner's refresh tokens rotated before the cut-off (the end of their grace
+	 * period) lose their access token, which is removed, but the refresh row itself stays as a revoked tombstone until
+	 * it expires, so a later replay of it is recognised as reuse and revokes its family. Expired detached tombstones
+	 * are removed; an expired row still linked to its access token is left to
+	 * {@link removeExpiredRotatedRefreshTokens}, which runs for every owner and removes both. Lookup errors
+	 * propagate; a failing row is logged and skipped, and keeps its link to the access token so the next pass retries
+	 * it. Returns the number of access tokens and tombstones removed.
 	 */
 	async removeRotatedRefreshTokens(ownerId: string, rotatedBefore: Date): Promise<number> {
-		const rotated = await this.dataSource
-			.getRepository(RefreshTokenEntity)
-			.find({ where: { ownerId, rotatedAt: LessThan(rotatedBefore) } });
+		const repository = this.dataSource.getRepository(RefreshTokenEntity);
+		const rotated = await repository.find({
+			where: { ownerId, rotatedAt: LessThan(rotatedBefore), parentId: Not(IsNull()) },
+		});
 
 		let removed = 0;
 
 		for (const token of rotated) {
 			try {
-				await this.remove(token.parentId ?? token.id);
+				// One transaction: a failed removal rolls the detach back, so the row is still found next time.
+				await this.dataSource.transaction(async (manager) => {
+					// Detach first: removing the access token would otherwise cascade to the refresh row.
+					await manager
+						.getRepository(RefreshTokenEntity)
+						.update({ id: token.id }, { parentId: null as unknown as string });
+					await manager.getRepository(AccessTokenEntity).delete({ id: token.parentId });
+				});
 
 				removed++;
 			} catch (error) {
 				const err = error as Error;
 
-				this.logger.warn(`Failed to remove rotated refresh token id=${token.id} userId=${ownerId}`, {
-					message: err.message,
-				});
+				this.logger.warn(
+					`Failed to remove the access token of rotated refresh token id=${token.id} userId=${ownerId}`,
+					{
+						message: err.message,
+					},
+				);
 			}
 		}
 
-		this.logger.debug(`Removed ${removed} rotated refresh tokens for userId=${ownerId}`);
+		try {
+			// Only detached tombstones: a row still linked to its access token (rotated within the grace period, or its
+			// detach above failed) is left to removeExpiredRotatedRefreshTokens, which removes both rows together.
+			const expired = await repository.delete({
+				ownerId,
+				rotatedAt: Not(IsNull()),
+				expiresAt: LessThan(new Date()),
+				parentId: IsNull(),
+			});
+
+			removed += expired.affected ?? 0;
+		} catch (error) {
+			const err = error as Error;
+
+			this.logger.warn(`Failed to remove expired rotated refresh tokens userId=${ownerId}`, { message: err.message });
+		}
+
+		this.logger.debug(`Removed ${removed} rotated refresh tokens or their access tokens for userId=${ownerId}`);
 
 		return removed;
+	}
+
+	/**
+	 * Periodic housekeeping, independent of any owner refreshing again: removes every expired rotated refresh
+	 * tombstone, together with its access token when it still has one. Returns the number of refresh rows removed.
+	 *
+	 * Works in batches of at most `batchSize` rows, each in its own transaction, so the `IN` lists (refresh ids, and
+	 * their access-token ids) stay below SQLite's bound-parameter limit however many tombstones have piled up, and a
+	 * failure in one batch keeps the batches already removed.
+	 */
+	async removeExpiredRotatedRefreshTokens(
+		now: Date = new Date(),
+		batchSize: number = EXPIRED_REFRESH_SWEEP_BATCH_SIZE,
+	): Promise<number> {
+		const size = Math.max(1, Math.floor(batchSize));
+		let removed = 0;
+
+		for (;;) {
+			const batch = await this.dataSource.transaction(async (manager) => {
+				const repository = manager.getRepository(RefreshTokenEntity);
+				const expired = await repository.find({
+					select: { id: true, parentId: true },
+					where: { rotatedAt: Not(IsNull()), expiresAt: LessThan(now) },
+					order: { id: 'ASC' },
+					take: size,
+				});
+
+				if (expired.length === 0) {
+					return 0;
+				}
+
+				const parentIds = expired
+					.map((token) => token.parentId)
+					.filter((id): id is string => typeof id === 'string' && id !== '');
+
+				await repository.delete({ id: In(expired.map((token) => token.id)) });
+
+				if (parentIds.length > 0) {
+					await manager.getRepository(AccessTokenEntity).delete({ id: In(parentIds) });
+				}
+
+				return expired.length;
+			});
+
+			removed += batch;
+
+			// A short batch was the last one: every row matching the filter has been removed.
+			if (batch < size) {
+				break;
+			}
+		}
+
+		this.logger.debug(`Removed ${removed} expired rotated refresh tokens`);
+
+		return removed;
+	}
+
+	/**
+	 * Revokes every refresh token of a login session (`familyId`, or the root token whose id is the family id) and
+	 * their access tokens. Used by logout and by reuse detection. Returns the number of refresh tokens revoked.
+	 *
+	 * Safe against a concurrent rotation without any locking: the refresh tokens are revoked by one conditional
+	 * statement, so every member that exists at that moment is revoked, including a successor a rotation has already
+	 * stored. A rotation that claims its token afterwards fails, because its claim requires an unrevoked token, and
+	 * drops its pair. The access tokens are revoked second, from the refresh tokens' current links, so they include
+	 * the access token of any successor revoked by the first statement. No rotation can interleave inside this: the
+	 * SQLite data source gives its one connection to a single owner until that owner's transaction settles, so the
+	 * successor insert and the claim each run wholly before or wholly after this transaction.
+	 */
+	async revokeRefreshFamily(familyId: string): Promise<number> {
+		const revoked = await this.dataSource.transaction(async (manager) => {
+			const result = await manager
+				.createQueryBuilder()
+				.update(RefreshTokenEntity)
+				.set({ revoked: true })
+				.where('familyId = :familyId OR id = :familyId', { familyId })
+				.execute();
+
+			// Raw subquery: a query-builder subquery would add the access token's type discriminator to the members.
+			const table = manager.getRepository(RefreshTokenEntity).metadata.tablePath;
+
+			await manager
+				.createQueryBuilder()
+				.update(AccessTokenEntity)
+				.set({ revoked: true })
+				.where(
+					`"id" IN (SELECT "member"."parentId" FROM "${table}" "member" WHERE ("member"."familyId" = :familyId ` +
+						`OR "member"."id" = :familyId) AND "member"."parentId" IS NOT NULL)`,
+					{ familyId },
+				)
+				.execute();
+
+			return result.affected ?? 0;
+		});
+
+		// Bulk updates: make sure no cached access credential of the family outlives the revocation.
+		this.tokenMetadata.invalidate();
+
+		this.logger.debug(`Revoked ${revoked} refresh tokens of family id=${familyId}`);
+
+		return revoked;
 	}
 
 	async findAllByOwnerType(ownerType: TokenOwnerType): Promise<LongLiveTokenEntity[]> {
@@ -309,7 +449,14 @@ export class TokensService {
 		return null;
 	}
 
-	async create<TToken extends TokenEntity, TCreateDTO extends CreateTokenDto>(createDto: TCreateDTO): Promise<TToken> {
+	/**
+	 * `options.familyId` is set on a refresh token only (see `RefreshTokenEntity.familyId`). It is a separate argument,
+	 * not a DTO field, so the public token API can never choose a family.
+	 */
+	async create<TToken extends TokenEntity, TCreateDTO extends CreateTokenDto>(
+		createDto: TCreateDTO,
+		options: { familyId?: string } = {},
+	): Promise<TToken> {
 		this.logger.debug('Creating new token');
 
 		const { type } = createDto;
@@ -347,19 +494,11 @@ export class TokensService {
 
 		const repository: Repository<TToken> = this.dataSource.getRepository(mapping.class);
 
-		const existingTokens = await this.findAll(mapping.class);
-
-		let existingToken: TToken | null = null;
-
-		const hashedToken = hashToken(dtoInstance.token);
-
-		for (const storedToken of existingTokens) {
-			if (hashedToken === storedToken.hashedToken) {
-				existingToken = storedToken;
-
-				break;
-			}
-		}
+		// Indexed lookup: rotated refresh tokens are kept until they expire (reuse detection), so loading every stored
+		// token of the type to compare hashes would grow with each refresh.
+		const existingToken = await repository.exists({
+			where: { hashedToken: hashToken(dtoInstance.token) } as FindOptionsWhere<TToken>,
+		});
 
 		if (existingToken) {
 			this.logger.warn('Token already exists.');
@@ -413,6 +552,10 @@ export class TokensService {
 		if (parentEntity) {
 			// eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
 			(token as any).parentId = parentEntity.id;
+		}
+
+		if (options.familyId && token instanceof RefreshTokenEntity) {
+			token.familyId = options.familyId;
 		}
 
 		// Save the token - save returns the entity with the generated ID

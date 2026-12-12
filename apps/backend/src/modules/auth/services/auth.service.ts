@@ -42,6 +42,9 @@ type FailedLoginReason = 'user_not_found' | 'inactive' | 'wrong_password';
 /** Why a replay of an already rotated refresh token was not answered. Logged as a code, never a value. */
 type RotatedTokenRejection = 'grace_expired' | 'successor_invalid' | 'successor_rotated' | 'reissue_mismatch';
 
+/** The family a refresh token row belongs to; a token issued before families existed is the root of its own. */
+const refreshFamilyOf = (row: RefreshTokenEntity): string => row.familyId ?? row.id;
+
 /**
  * Hard bound on {@link AuthService.failedLoginCounts} so a flood of distinct usernames or IPs
  * cannot grow it without limit - see {@link AuthService.pruneFailedLoginCounts}.
@@ -252,7 +255,7 @@ export class AuthService {
 		}
 
 		const user = await this.usersService.getOneOrThrow(row.owner.id);
-		const pair = await this.tokenPairService.issue(user);
+		const pair = await this.tokenPairService.issue(user, refreshFamilyOf(row));
 
 		let claimed: boolean;
 
@@ -338,6 +341,11 @@ export class AuthService {
 
 		// Inclusive boundary: a replay is accepted while now <= rotatedAt + grace.
 		if (!row.rotatedAt || Date.now() > row.rotatedAt.getTime() + REFRESH_TOKEN_REUSE_GRACE_MS) {
+			// Reuse detection: a rotated token presented after its grace period was copied by someone, either an attacker
+			// replaying a stolen token or the owner after an attacker rotated it. Whoever holds the live token of the
+			// family can no longer be trusted, so the whole login session ends.
+			await this.revokeFamilyOnReuse(row, user);
+
 			return reject('grace_expired');
 		}
 
@@ -373,6 +381,61 @@ export class AuthService {
 		this.logger.debug('Rotated refresh token replayed within its grace period', { tokenId: row.id, userId: user.id });
 
 		return this.buildRefreshModel(pair);
+	}
+
+	/**
+	 * Ends the login session of a refresh token: revokes every refresh token of its family and their access tokens.
+	 * Never tells the caller whether the token was valid: an invalid, expired, unknown or already revoked token is a
+	 * silent no-op. Throws only when the revocation itself fails. Accepts a rotated token too, so a client that missed
+	 * its last rotation still ends the session.
+	 */
+	async logout(token: string): Promise<void> {
+		let payload: { sub?: string };
+
+		try {
+			payload = await this.jwtService.verifyAsync(token);
+		} catch {
+			return;
+		}
+
+		try {
+			const row = await this.tokensService.findRefreshTokenByHash(hashToken(token));
+
+			if (!row || row.type !== TokenType.REFRESH || (row.owner?.id ?? row.ownerId) !== payload.sub) {
+				return;
+			}
+
+			await this.tokensService.revokeRefreshFamily(refreshFamilyOf(row));
+
+			this.logger.debug(`Logged out refresh token family of userId=${payload.sub}`);
+		} catch (error) {
+			const err = error as Error;
+
+			this.logger.error('Failed to revoke the refresh token family on logout', { message: err.message });
+
+			throw new AuthException('Something went wrong. Session can not be ended.');
+		}
+	}
+
+	private async revokeFamilyOnReuse(row: RefreshTokenEntity, user: UserEntity): Promise<void> {
+		const familyId = refreshFamilyOf(row);
+
+		this.logger.warn('Rotated refresh token reused after its grace period; revoking its session', {
+			tokenId: row.id,
+			userId: user.id,
+		});
+
+		try {
+			await this.tokensService.revokeRefreshFamily(familyId);
+		} catch (error) {
+			const err = error as Error;
+
+			this.logger.error(`Failed to revoke refresh token family of token id=${row.id}`, { message: err.message });
+
+			// Operational, not a credential rejection: the family is still live, so a client keeps its token for a
+			// retry, which detects the reuse again and revokes the family once the database recovers.
+			throw new AuthException('Something went wrong. Token can not be refreshed.');
+		}
 	}
 
 	private buildRefreshModel(pair: IssuedTokenPair): RefreshTokenModel {

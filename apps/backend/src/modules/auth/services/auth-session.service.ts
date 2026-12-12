@@ -1,0 +1,244 @@
+import { FastifyReply, FastifyRequest } from 'fastify';
+
+import { ForbiddenException, Injectable, UnsupportedMediaTypeException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+
+import { createExtensionLogger } from '../../../common/logger';
+import { AdminFrameAncestorsService } from '../../api/services/admin-frame-ancestors.service';
+import { AllowedOriginService } from '../../api/services/allowed-origin.service';
+import { ClientAddressService } from '../../api/services/client-address.service';
+import {
+	AUTH_MODULE_NAME,
+	REFRESH_TOKEN_COOKIE_NAME,
+	REFRESH_TOKEN_COOKIE_PATH,
+	SESSION_TRANSPORT_HEADER,
+	SESSION_TRANSPORT_STORAGE,
+} from '../auth.constants';
+
+/** A JWT in compact serialisation: three base64url parts. Nothing else is read from or written to the cookie. */
+const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
+/** Longest value accepted from the cookie; a real refresh token is a few hundred bytes. */
+const MAX_COOKIE_TOKEN_LENGTH = 4096;
+
+/**
+ * Whether a `Host` header names a loopback host, which browsers treat as potentially trustworthy over plain HTTP. A
+ * missing or unparsable host counts as loopback: without any other hint it leaves `Secure` out.
+ */
+const isLoopbackHost = (host: string | undefined): boolean => {
+	if (typeof host !== 'string' || host.trim() === '') {
+		return true;
+	}
+
+	let hostname: string;
+
+	try {
+		hostname = new URL(`http://${host.trim()}`).hostname.toLowerCase();
+	} catch {
+		return true;
+	}
+
+	return (
+		hostname === 'localhost' ||
+		hostname.endsWith('.localhost') ||
+		hostname === '[::1]' ||
+		/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname)
+	);
+};
+
+/**
+ * The browser side of the admin session (#1363, #1815): the refresh token in an `HttpOnly; SameSite=Strict` cookie
+ * scoped to the auth controller, the CSRF checks on the endpoints that read that cookie, and the opt-in storage
+ * transport for the admin inside a cross-site frame. Bearer and body-token clients (the panel app, scripts) never
+ * depend on any of it.
+ *
+ * The cookie is parsed and written by hand instead of with `@fastify/cookie`: only one cookie is ever read, its value
+ * is always a JWT (base64url and dots, no quoting or escaping), and nothing is signed, so a dependency would add no
+ * edge case worth having. Values that are not a JWT are ignored.
+ */
+@Injectable()
+export class AuthSessionService {
+	private readonly logger = createExtensionLogger(AUTH_MODULE_NAME, 'AuthSessionService');
+
+	constructor(
+		private readonly clientAddressService: ClientAddressService,
+		private readonly allowedOriginService: AllowedOriginService,
+		private readonly adminFrameAncestorsService: AdminFrameAncestorsService,
+		private readonly jwtService: JwtService,
+	) {}
+
+	/**
+	 * The refresh token from the session cookie, or `null`. When the browser sends the name more than once (a
+	 * cookie set for a more specific path or a parent domain), the first one wins, as browsers order the most
+	 * specific first.
+	 */
+	readRefreshCookie(request: FastifyRequest): string | null {
+		const header = request.headers.cookie;
+
+		if (typeof header !== 'string' || header === '') {
+			return null;
+		}
+
+		for (const part of header.split(';')) {
+			const separator = part.indexOf('=');
+
+			if (separator === -1 || part.slice(0, separator).trim() !== REFRESH_TOKEN_COOKIE_NAME) {
+				continue;
+			}
+
+			const value = part.slice(separator + 1).trim();
+
+			return value.length <= MAX_COOKIE_TOKEN_LENGTH && JWT_PATTERN.test(value) ? value : null;
+		}
+
+		return null;
+	}
+
+	/**
+	 * Whether this login or refresh asked for the storage transport and may have it: the header says `storage`,
+	 * embedding is enabled (`FB_ADMIN_FRAME_ANCESTORS`), and the `Origin` is the admin's (same-origin, listed in
+	 * `FB_CORS_ORIGIN`, or contributed, never just admitted by `*`). Then no cookie is set. A refused request is
+	 * not an error: it gets the cookie, as any top-level admin would.
+	 */
+	useStorageTransport(request: FastifyRequest): boolean {
+		const transport = request.headers[SESSION_TRANSPORT_HEADER];
+
+		if (typeof transport !== 'string' || transport.trim().toLowerCase() !== SESSION_TRANSPORT_STORAGE) {
+			return false;
+		}
+
+		if (!this.adminFrameAncestorsService.isEmbeddingEnabled()) {
+			this.logger.debug('Storage session transport refused: admin embedding is disabled');
+
+			return false;
+		}
+
+		if (!this.allowedOriginService.isTrustedOrigin(request.headers.origin, request)) {
+			this.logger.warn('Storage session transport refused: the request origin is not the admin origin');
+
+			return false;
+		}
+
+		return true;
+	}
+
+	/** Sets the session cookie to `refreshToken`, expiring with the token. A value that is not a JWT is not set. */
+	setRefreshCookie(request: FastifyRequest, reply: FastifyReply, refreshToken: string): void {
+		if (!JWT_PATTERN.test(refreshToken)) {
+			this.logger.error('Refusing to set a refresh token cookie that is not a JWT');
+
+			return;
+		}
+
+		const decoded = this.jwtService.decode<{ exp?: number } | null>(refreshToken);
+		const maxAge = typeof decoded?.exp === 'number' ? Math.max(0, decoded.exp - Math.floor(Date.now() / 1000)) : 0;
+
+		void reply.header('set-cookie', this.serialize(request, refreshToken, maxAge));
+	}
+
+	/** Expires the session cookie in the browser. */
+	clearRefreshCookie(request: FastifyRequest, reply: FastifyReply): void {
+		void reply.header('set-cookie', this.serialize(request, '', 0));
+	}
+
+	/**
+	 * CSRF protection for a request authenticated by the session cookie (refresh and logout without a body token).
+	 * The body must be `application/json`, which a cross-site form cannot send and a cross-site `fetch` cannot send
+	 * without a CORS preflight. A present `Origin` must be trusted ({@link AllowedOriginService.isTrustedOrigin});
+	 * without one, `Sec-Fetch-Site: cross-site` is refused. Clients without either header are not browsers.
+	 */
+	assertCookieRequestAllowed(request: FastifyRequest): void {
+		const contentType = request.headers['content-type'];
+		const mediaType = typeof contentType === 'string' ? contentType.split(';')[0].trim().toLowerCase() : '';
+
+		if (mediaType !== 'application/json') {
+			throw new UnsupportedMediaTypeException('Session requests must be sent as application/json');
+		}
+
+		const origin = request.headers.origin;
+
+		if (origin !== undefined) {
+			if (!this.allowedOriginService.isTrustedOrigin(origin, request)) {
+				this.logger.warn('Refused a cookie-authenticated session request from an untrusted origin');
+
+				throw new ForbiddenException('Request origin is not allowed');
+			}
+
+			return;
+		}
+
+		const fetchSite = request.headers['sec-fetch-site'];
+
+		if (typeof fetchSite === 'string' && fetchSite.trim().toLowerCase() === 'cross-site') {
+			this.logger.warn('Refused a cross-site cookie-authenticated session request');
+
+			throw new ForbiddenException('Request origin is not allowed');
+		}
+	}
+
+	/**
+	 * Whether the cookie gets `Secure`. It fails closed: the cookie gets `Secure` unless the request shows that the
+	 * browser is on plain HTTP. The trusted-proxy aware answer (TLS socket, or `X-Forwarded-Proto: https` from a trusted
+	 * peer) is not enough on its own: behind a TLS proxy missing from the trusted list the browser is on HTTPS while the
+	 * backend sees HTTP, and a cookie without `Secure` would later be sent over plain HTTP if the host also answers
+	 * there. So any sign of HTTPS counts too, trusted or not: an `https://` `Origin` or an `X-Forwarded-Proto: https`
+	 * from any peer. `Secure` is left out only when the browser itself says it is on HTTP, with an `http://` `Origin`
+	 * on a same-origin request (browsers send `Origin` on every POST, and the cookie is only set on login and refresh
+	 * POSTs; a cross-origin `http://` page may call an HTTPS destination, so then it gets `Secure`), or when there is no
+	 * real `Origin` and the host is loopback, which local tools and development setups reach over plain HTTP. Every
+	 * other request, without any hint of its scheme, gets `Secure`. A wrong guess either way can only make the cookie
+	 * stricter: a browser on HTTP rejects a `Secure` cookie, so the session is not kept, but the token is never sent in
+	 * cleartext.
+	 */
+	private isSecureRequest(request: FastifyRequest): boolean {
+		if (this.clientAddressService.resolve(request).secure) {
+			return true;
+		}
+
+		const origin = typeof request.headers.origin === 'string' ? request.headers.origin.trim().toLowerCase() : '';
+
+		if (origin.startsWith('https://')) {
+			return true;
+		}
+
+		const forwardedProto = request.headers['x-forwarded-proto'];
+		const firstProto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(',')[0];
+
+		if (firstProto?.trim().toLowerCase() === 'https') {
+			return true;
+		}
+
+		// An `http://` Origin names the page, not the destination: an HTTP page may call an HTTPS API through a TLS
+		// terminator that sends no scheme hint. It shows that the destination is on HTTP only when the browser says the
+		// request is same-origin, or sends no `Sec-Fetch-Site`, which browsers send to every HTTPS destination. Then a
+		// dev proxy rewriting the Host of a browser on `http://localhost` to a non-loopback one still leaves `Secure` out.
+		if (origin.startsWith('http://')) {
+			const fetchSite = request.headers['sec-fetch-site'];
+
+			return typeof fetchSite === 'string' && fetchSite.trim().toLowerCase() !== 'same-origin';
+		}
+
+		// No real Origin (absent, `null` or opaque): the scheme is unknown. Fail closed, except on a loopback host.
+		return !isLoopbackHost(request.headers.host);
+	}
+
+	private serialize(request: FastifyRequest, value: string, maxAge: number): string {
+		const attributes = [
+			`${REFRESH_TOKEN_COOKIE_NAME}=${value}`,
+			`Path=${REFRESH_TOKEN_COOKIE_PATH}`,
+			`Max-Age=${maxAge}`,
+			'HttpOnly',
+			'SameSite=Strict',
+		];
+
+		if (maxAge === 0) {
+			attributes.push('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+		}
+
+		if (this.isSecureRequest(request)) {
+			attributes.push('Secure');
+		}
+
+		return attributes.join('; ');
+	}
+}

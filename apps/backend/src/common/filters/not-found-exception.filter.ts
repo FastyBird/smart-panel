@@ -7,6 +7,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, NotFoundException } from '@nestj
 import { ConfigService } from '@nestjs/config';
 
 import { RequestResultState } from '../../app.constants';
+import { markAdminHtml } from '../../modules/api/utils/frame-ancestors.utils';
 import { getEnvValue } from '../utils/config.utils';
 
 @Catch(NotFoundException)
@@ -37,6 +38,8 @@ export class NotFoundExceptionFilter implements ExceptionFilter {
 		const hasFileExtension = /\.\w{2,10}$/.test(pathname);
 
 		if (this.indexPath && !hasFileExtension && !url.startsWith('/api/') && !url.startsWith('/socket.io/')) {
+			markAdminHtml(request);
+
 			void response.type('text/html').send(createReadStream(this.indexPath));
 
 			return;

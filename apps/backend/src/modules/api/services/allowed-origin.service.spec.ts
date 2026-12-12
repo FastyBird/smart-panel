@@ -273,4 +273,49 @@ describe('AllowedOriginService', () => {
 			expect(service.isAllowedOrigin('https://panel.example.com', direct)).toBe(false);
 		});
 	});
+
+	describe('isTrustedOrigin (credential decisions)', () => {
+		const direct = request({ host: '192.168.1.100:3000' });
+
+		it('requires an Origin header', () => {
+			const { service } = build({ NODE_ENV: 'production' });
+
+			expect(service.isTrustedOrigin(undefined, direct)).toBe(false);
+			expect(service.isTrustedOrigin(null, direct)).toBe(false);
+			expect(service.isTrustedOrigin('', direct)).toBe(false);
+		});
+
+		it('trusts the same origin and listed origins', () => {
+			const { service } = build({ NODE_ENV: 'production', FB_CORS_ORIGIN: 'https://admin.example' });
+
+			expect(service.isTrustedOrigin('http://192.168.1.100:3000', direct)).toBe(true);
+			expect(service.isTrustedOrigin('https://admin.example', direct)).toBe(true);
+			expect(service.isTrustedOrigin('https://evil.example', direct)).toBe(false);
+		});
+
+		it('ignores the * wildcard, which only opens CORS', () => {
+			const { service } = build({ NODE_ENV: 'production', FB_CORS_ORIGIN: '*' });
+
+			expect(service.isAllowedOrigin('https://evil.example', direct)).toBe(true);
+			expect(service.isTrustedOrigin('https://evil.example', direct)).toBe(false);
+			expect(service.isTrustedOrigin('http://192.168.1.100:3000', direct)).toBe(true);
+		});
+
+		it('never trusts null, even when listed, nor malformed or repeated origins', () => {
+			const { service } = build({ NODE_ENV: 'production', FB_CORS_ORIGIN: 'null' });
+
+			expect(service.isAllowedOrigin('null', direct)).toBe(true);
+			expect(service.isTrustedOrigin('null', direct)).toBe(false);
+			expect(service.isTrustedOrigin('not an origin', direct)).toBe(false);
+			expect(service.isTrustedOrigin(['http://192.168.1.100:3000'], direct)).toBe(false);
+		});
+
+		it('trusts contributed origins', () => {
+			const { service } = build({ NODE_ENV: 'production' });
+
+			service.register({ id: 'remote', origins: () => ['https://home.example.net'] });
+
+			expect(service.isTrustedOrigin('https://home.example.net', direct)).toBe(true);
+		});
+	});
 });

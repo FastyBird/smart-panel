@@ -341,6 +341,7 @@ sudo smart-panel-service restart
 | `FB_INFLUXDB_DATABASE` | - | InfluxDB database name |
 | `FB_OPENWEATHERMAP_API_KEY` | - | OpenWeatherMap API key |
 | `FB_CORS_ORIGIN` | Same origin only | Comma-separated browser origins allowed to call the API and websocket cross-origin, e.g. `https://ha.example.com:8123` |
+| `FB_ADMIN_FRAME_ANCESTORS` | Admin only | Origins allowed to show the admin in a frame, e.g. `http://homeassistant.local:8123` |
 
 ## Raspberry Pi Specific Notes
 
@@ -472,6 +473,7 @@ Set environment variables in your `.env` file:
 | `FB_MDNS_ENABLED` | `true` | Enable mDNS discovery |
 | `FB_OPENWEATHERMAP_API_KEY` | - | OpenWeatherMap API key |
 | `FB_CORS_ORIGIN` | Same origin only | Comma-separated browser origins allowed to call the API and websocket cross-origin, e.g. `https://ha.example.com:8123` |
+| `FB_ADMIN_FRAME_ANCESTORS` | Admin only | Origins allowed to show the admin in a frame, e.g. `http://homeassistant.local:8123` |
 
 ## Data Persistence
 

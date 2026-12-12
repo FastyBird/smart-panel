@@ -257,6 +257,36 @@ response) and its engine.io handshake is refused (403 on polling, aborted upgrad
 session exists. The camera live-view websocket authenticates with a per-session URL token instead and is
 not origin-checked.
 
+## Admin Session Cookie and Framing
+
+The admin's refresh token is a server-set cookie (`AuthSessionService`,
+`apps/backend/src/modules/auth/services/auth-session.service.ts`): `fb_refresh_token`, `HttpOnly`,
+`SameSite=Strict`, `Path=/api/v1/modules/auth/auth`, set by `login` and `refresh` and cleared by `logout`.
+It gets `Secure` from `ClientAddressService.resolve(request).secure`, so behind a tunnel or reverse proxy
+the flag follows `X-Forwarded-Proto` only when the peer is trusted (provider contribution or
+`FB_TRUSTED_PROXIES`). An untrusted TLS-terminating proxy yields a cookie without `Secure`, which still works
+over HTTPS. Response bodies keep returning both tokens, and `refresh`/`logout` keep accepting the token in
+the body, so Bearer and body-token clients (the panel app) are unaffected.
+
+`refresh` and `logout` read the cookie only when the body has no token, and then require
+`Content-Type: application/json` and an `Origin` that `AllowedOriginService.isTrustedOrigin()` accepts
+(same-origin, `FB_CORS_ORIGIN` entry or contributed origin, but never via `*` and never `null`); without
+`Origin`, `Sec-Fetch-Site: cross-site` is refused. The remote-access origin contribution therefore also
+admits the admin opened through a tunnel that rewrites `Host`.
+
+Refresh tokens carry a `familyId` (the first token of the login). A rotated token stays as a revoked
+tombstone until it expires, so a replay after the 60 s grace window revokes the whole family (reuse
+detection); `logout` revokes the family too.
+
+Framing is controlled by `Content-Security-Policy: frame-ancestors` (Helmet's `frameguard` is off, and the
+`onSend` hook in `api/utils/frame-ancestors.utils.ts` sends `X-Frame-Options: SAMEORIGIN` wherever the
+policy is `'self'` only). The admin HTML (`@fastify/static` and the SPA fallback) gets
+`frame-ancestors 'self' <FB_ADMIN_FRAME_ANCESTORS>`; every other response gets `'self'`. With the setting
+non-empty, a login or refresh carrying `X-FB-Session-Transport: storage` from a trusted `Origin` gets no
+cookie: the framed admin keeps the refresh token in partitioned `localStorage` instead, because cookies are
+blocked in cross-site frames. A framed admin over HTTPS inside an HTTPS dashboard needs the admin served over
+HTTPS (mixed content), which is what the tunnel providers give.
+
 ## Privileged Worker
 
 `PrivilegedWorkerService` now selects the installed, fixed root helper for application updates and
