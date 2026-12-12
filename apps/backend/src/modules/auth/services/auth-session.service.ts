@@ -183,7 +183,8 @@ export class AuthSessionService {
 	 * backend sees HTTP, and a cookie without `Secure` would later be sent over plain HTTP if the host also answers
 	 * there. So any sign of HTTPS counts too, trusted or not: an `https://` `Origin` or an `X-Forwarded-Proto: https`
 	 * from any peer. `Secure` is left out only when the browser itself says it is on HTTP, with an `http://` `Origin`
-	 * (browsers send `Origin` on every POST, and the cookie is only set on login and refresh POSTs), or when there is no
+	 * on a same-origin request (browsers send `Origin` on every POST, and the cookie is only set on login and refresh
+	 * POSTs; a cross-origin `http://` page may call an HTTPS destination, so then it gets `Secure`), or when there is no
 	 * real `Origin` and the host is loopback, which local tools and development setups reach over plain HTTP. Every
 	 * other request, without any hint of its scheme, gets `Secure`. A wrong guess either way can only make the cookie
 	 * stricter: a browser on HTTP rejects a `Secure` cookie, so the session is not kept, but the token is never sent in
@@ -207,10 +208,14 @@ export class AuthSessionService {
 			return true;
 		}
 
-		// The browser's own word: it is on HTTP. A dev proxy may rewrite the Host of a browser on `http://localhost` to a
-		// non-loopback one, so the Origin decides before the Host does.
+		// An `http://` Origin names the page, not the destination: an HTTP page may call an HTTPS API through a TLS
+		// terminator that sends no scheme hint. It shows that the destination is on HTTP only when the browser says the
+		// request is same-origin, or sends no `Sec-Fetch-Site`, which browsers send to every HTTPS destination. Then a
+		// dev proxy rewriting the Host of a browser on `http://localhost` to a non-loopback one still leaves `Secure` out.
 		if (origin.startsWith('http://')) {
-			return false;
+			const fetchSite = request.headers['sec-fetch-site'];
+
+			return typeof fetchSite === 'string' && fetchSite.trim().toLowerCase() !== 'same-origin';
 		}
 
 		// No real Origin (absent, `null` or opaque): the scheme is unknown. Fail closed, except on a loopback host.

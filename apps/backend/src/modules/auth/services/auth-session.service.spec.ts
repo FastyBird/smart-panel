@@ -132,6 +132,22 @@ describe('AuthSessionService', () => {
 			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).not.toContain('Secure');
 		});
 
+		it.each(['cross-site', 'same-site', 'none'])(
+			'adds Secure for an http Origin when Sec-Fetch-Site is %s, as the destination may be on HTTPS',
+			(fetchSite) => {
+				const { service } = build();
+				const reply = replyMock();
+
+				service.setRefreshCookie(
+					request({ host: 'api.example.com', origin: 'http://admin.example.com', 'sec-fetch-site': fetchSite }),
+					reply,
+					token,
+				);
+
+				expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
+			},
+		);
+
 		it.each(['localhost:3000', 'admin.localhost', '127.0.0.1:3000', '[::1]:3000', undefined])(
 			'leaves Secure out without an Origin on the loopback host %s, which is also reached over HTTP',
 			(host) => {
