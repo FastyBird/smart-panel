@@ -648,6 +648,27 @@ describe('AuthService.refreshAccessToken with real SQLite and JwtService', () =>
 			await expect(authService.refreshAccessToken(other.refreshToken)).resolves.toBeDefined();
 		});
 
+		it('fails operationally and keeps the session revocable when revoking a reused session fails', async () => {
+			const first = await signIn();
+			const second = await authService.refreshAccessToken(first.refreshToken);
+
+			await backdate(first.refreshToken, new Date(Date.now() - REFRESH_TOKEN_REUSE_GRACE_MS - 1000));
+			jest.spyOn(tokens, 'revokeRefreshFamily').mockRejectedValueOnce(new Error('database busy'));
+
+			const failure = await authService.refreshAccessToken(first.refreshToken).catch((error: unknown) => error);
+
+			expect(failure).toBeInstanceOf(AuthException);
+			expect(failure).not.toBeInstanceOf(AuthUnauthorizedException);
+
+			// A retry detects the reuse again and ends the session.
+			await expect(authService.refreshAccessToken(first.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+			await expect(authService.refreshAccessToken(second.refreshToken)).rejects.toBeInstanceOf(
+				AuthUnauthorizedException,
+			);
+		});
+
 		it('rejects a replay after the successor was rotated', async () => {
 			const first = await signIn();
 			const second = await authService.refreshAccessToken(first.refreshToken);

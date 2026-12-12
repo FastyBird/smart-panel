@@ -431,6 +431,10 @@ export class AuthService {
 			const err = error as Error;
 
 			this.logger.error(`Failed to revoke refresh token family of token id=${row.id}`, { message: err.message });
+
+			// Operational, not a credential rejection: the family is still live, so a client keeps its token for a
+			// retry, which detects the reuse again and revokes the family once the database recovers.
+			throw new AuthException('Something went wrong. Token can not be refreshed.');
 		}
 	}
 

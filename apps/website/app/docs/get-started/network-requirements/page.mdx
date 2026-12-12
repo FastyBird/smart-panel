@@ -157,6 +157,8 @@ FB_ADMIN_FRAME_ANCESTORS=http://homeassistant.local:8123
 
 - Use the same entry format as `FB_CORS_ORIGIN`: scheme, host and port, no path, no wildcards. Separate
   several origins with commas, e.g. the local and the remote Home Assistant address.
+- Use a hostname or an IPv4 address. An IPv6 address such as `http://[fd00::1]:8123` is ignored, because
+  browsers don't accept IPv6 addresses in this policy; give Home Assistant a hostname instead.
 - Only the listed origins can frame the admin, which keeps other sites from tricking you into clicking
   inside it (clickjacking).
 - **HTTPS:** if you open Home Assistant over `https://`, the admin must be served over HTTPS too, through

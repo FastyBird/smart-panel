@@ -88,11 +88,33 @@ describe('AuthSessionService', () => {
 			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
 		});
 
-		it('ignores X-Forwarded-Proto from an untrusted peer', () => {
+		it('adds Secure behind an untrusted TLS proxy that forwards https, as the browser is on HTTPS', () => {
 			const { service } = build();
 			const reply = replyMock();
 
-			service.setRefreshCookie(request({ 'x-forwarded-proto': 'https' }), reply, token);
+			service.setRefreshCookie(request({ 'x-forwarded-proto': 'https, http' }), reply, token);
+
+			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
+		});
+
+		it('adds Secure when the browser sends an https Origin over a plain connection', () => {
+			const { service } = build();
+			const reply = replyMock();
+
+			service.setRefreshCookie(request({ origin: 'https://panel.example.com' }), reply, token);
+
+			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
+		});
+
+		it('leaves Secure out when nothing says the browser is on HTTPS', () => {
+			const { service } = build();
+			const reply = replyMock();
+
+			service.setRefreshCookie(
+				request({ origin: 'http://panel.local:3000', 'x-forwarded-proto': 'http' }),
+				reply,
+				token,
+			);
 
 			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).not.toContain('Secure');
 		});

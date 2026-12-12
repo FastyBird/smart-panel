@@ -191,6 +191,9 @@ export class AuthController {
 
 			if (!this.authSessionService.useStorageTransport(request)) {
 				this.authSessionService.setRefreshCookie(request, reply, data.refreshToken);
+			} else if (this.authSessionService.readRefreshCookie(request) === token) {
+				// The cookie still holds the token just rotated; a later cookie refresh would replay it as reuse.
+				this.authSessionService.clearRefreshCookie(request, reply);
 			}
 
 			const response = new RefreshResponseModel();
@@ -199,11 +202,8 @@ export class AuthController {
 			return response;
 		} catch (error) {
 			if (error instanceof AuthUnauthorizedException) {
-				// A dead cookie would be sent again on every reload; drop it.
-				if (!bodyToken) {
-					this.authSessionService.clearRefreshCookie(request, reply);
-				}
-
+				// The cookie is left alone: a stale request can fail after a concurrent one stored a newer cookie, and
+				// clearing it would end a live session. A dead cookie only costs a rejected refresh until it expires.
 				throw new ForbiddenException(error.message);
 			}
 
@@ -243,11 +243,12 @@ export class AuthController {
 			token = this.authSessionService.readRefreshCookie(request);
 		}
 
-		this.authSessionService.clearRefreshCookie(request, reply);
-
+		// Revoke first: if it fails, the cookie stays so the session can still be ended by a retry.
 		if (token) {
 			await this.authService.logout(token);
 		}
+
+		this.authSessionService.clearRefreshCookie(request, reply);
 
 		this.logger.debug('Session logged out');
 	}

@@ -151,6 +151,31 @@ export class AuthSessionService {
 		}
 	}
 
+	/**
+	 * Whether the cookie gets `Secure`. The trusted-proxy aware answer (TLS socket, or `X-Forwarded-Proto: https`
+	 * from a trusted peer) is not enough on its own: behind a TLS proxy missing from the trusted list the browser is on
+	 * HTTPS while the backend sees HTTP, and a cookie without `Secure` would later be sent over plain HTTP if the
+	 * host also answers there. So any sign that the browser is on HTTPS counts too, trusted or not: an `https://`
+	 * `Origin` or an `X-Forwarded-Proto: https` from any peer. A spoofed sign can only make the cookie stricter: a
+	 * browser on HTTP rejects a `Secure` cookie, it never weakens one.
+	 */
+	private isSecureRequest(request: FastifyRequest): boolean {
+		if (this.clientAddressService.resolve(request).secure) {
+			return true;
+		}
+
+		const origin = request.headers.origin;
+
+		if (typeof origin === 'string' && origin.trim().toLowerCase().startsWith('https://')) {
+			return true;
+		}
+
+		const forwardedProto = request.headers['x-forwarded-proto'];
+		const firstProto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(',')[0];
+
+		return firstProto?.trim().toLowerCase() === 'https';
+	}
+
 	private serialize(request: FastifyRequest, value: string, maxAge: number): string {
 		const attributes = [
 			`${REFRESH_TOKEN_COOKIE_NAME}=${value}`,
@@ -164,9 +189,7 @@ export class AuthSessionService {
 			attributes.push('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
 		}
 
-		// Trusted-proxy aware: `X-Forwarded-Proto: https` counts only from a trusted peer (remote access, a listed
-		// reverse proxy). Behind an unlisted TLS proxy the cookie lacks `Secure` but still works over HTTPS.
-		if (this.clientAddressService.resolve(request).secure) {
+		if (this.isSecureRequest(request)) {
 			attributes.push('Secure');
 		}
 
