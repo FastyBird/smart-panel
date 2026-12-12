@@ -22,6 +22,29 @@ const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const MAX_COOKIE_TOKEN_LENGTH = 4096;
 
 /**
+ * Whether an `http://` Origin names the same host and port as the `host[:port]` the request arrived for, with the
+ * port defaulting to 80 on both sides.
+ */
+const isSameHttpOrigin = (origin: string, host: string | null): boolean => {
+	if (host === null || host.trim() === '') {
+		return false;
+	}
+
+	try {
+		const fromOrigin = new URL(origin);
+		const fromHost = new URL(`http://${host.trim()}`);
+
+		return (
+			fromOrigin.protocol === 'http:' &&
+			fromOrigin.hostname.toLowerCase() === fromHost.hostname.toLowerCase() &&
+			(fromOrigin.port || '80') === (fromHost.port || '80')
+		);
+	} catch {
+		return false;
+	}
+};
+
+/**
  * Whether a `Host` header names a loopback host, which browsers treat as potentially trustworthy over plain HTTP. A
  * missing or unparsable host counts as loopback: without any other hint it leaves `Secure` out.
  */
@@ -186,9 +209,11 @@ export class AuthSessionService {
 	 * a trusted proxy reporting `X-Forwarded-Proto: http`; an `http://` `Origin` on a request the browser marks
 	 * `Sec-Fetch-Site: same-origin` (browsers send `Origin` on every POST, and the cookie is only set on login and
 	 * refresh POSTs; an `http://` page calling another origin may reach an HTTPS destination); or a loopback `Host`
-	 * on a request without a real `Origin`, which local tools reach over plain HTTP. Every other request gets `Secure`,
-	 * including an `http://` `Origin` without `Sec-Fetch-Site`, even on a loopback `Host` (an old browser, or a proxy
-	 * stripping the header, in front of an HTTPS destination). A wrong guess either way can only make the cookie
+	 * on a request without a real `Origin`, which local tools reach over plain HTTP; or an `http://` `Origin` without
+	 * Fetch Metadata that names the very host the request arrived for (a direct login at a plain HTTP LAN address, as
+	 * browsers send Fetch Metadata only to potentially trustworthy destinations). Every other request gets `Secure`,
+	 * including an `http://` `Origin` without `Sec-Fetch-Site` calling another host, even on a loopback `Host` (an old
+	 * browser, or a proxy stripping the header, in front of an HTTPS destination). A wrong guess either way can only make the cookie
 	 * stricter: a browser on HTTP rejects a `Secure` cookie, so the session is not kept, but the token is never sent in
 	 * cleartext.
 	 */
@@ -226,8 +251,16 @@ export class AuthSessionService {
 				return fetchSite.trim().toLowerCase() !== 'same-origin';
 			}
 
-			// A browser without Fetch Metadata, or a proxy stripping it: the destination may be on HTTPS even on a
-			// loopback Host (an HTTPS proxy in front of a local backend), so fail closed.
+			// Browsers send Fetch Metadata only to potentially trustworthy destinations, so a direct login at a plain
+			// HTTP LAN address carries none. There the browser addressed exactly the origin it names: the `http://`
+			// Origin matches the host the request arrived for. A TLS proxy in front of the backend shows otherwise:
+			// its browser sends an `https://` Origin, and a proxy rewriting the Host breaks the match.
+			if (isSameHttpOrigin(origin, this.clientAddressService.resolveHost(request))) {
+				return false;
+			}
+
+			// A browser without Fetch Metadata, or a proxy stripping it, calling another host: the destination may be
+			// on HTTPS even on a loopback Host (an HTTPS proxy in front of a local backend), so fail closed.
 			return true;
 		}
 

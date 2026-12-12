@@ -456,12 +456,20 @@ describe('ClientAddressService', () => {
 	});
 
 	describe('resolveTrustedForwardedProto', () => {
-		it('returns the first forwarded proto, lower-cased, from a trusted peer', () => {
+		it('returns a single forwarded proto, lower-cased, from a trusted peer', () => {
+			trust('10.0.0.1');
+
+			expect(service.resolveTrustedForwardedProto(fastifyRequest({ 'x-forwarded-proto': 'HTTP' }, '10.0.0.1'))).toBe(
+				'http',
+			);
+		});
+
+		it('returns null for several forwarded protos, as a proxy may have appended to a client value', () => {
 			trust('10.0.0.1');
 
 			expect(
-				service.resolveTrustedForwardedProto(fastifyRequest({ 'x-forwarded-proto': 'HTTP, https' }, '10.0.0.1')),
-			).toBe('http');
+				service.resolveTrustedForwardedProto(fastifyRequest({ 'x-forwarded-proto': 'http, https' }, '10.0.0.1')),
+			).toBeNull();
 		});
 
 		it('ignores the forwarded proto of an untrusted peer', () => {

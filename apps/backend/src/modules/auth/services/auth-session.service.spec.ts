@@ -196,22 +196,62 @@ describe('AuthSessionService', () => {
 			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
 		});
 
-		it('adds Secure for an http Origin without Sec-Fetch-Site, as the destination may be on HTTPS', () => {
+		it('adds Secure for an http Origin without Sec-Fetch-Site on another host, as the destination may be on HTTPS', () => {
 			const { service } = build();
 			const reply = replyMock();
 
-			service.setRefreshCookie(request({ host: 'api.example.com', origin: 'http://api.example.com' }), reply, token);
+			service.setRefreshCookie(request({ host: 'api.example.com', origin: 'http://admin.example.com' }), reply, token);
+
+			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
+		});
+
+		it.each([
+			['192.168.1.100:3000', 'http://192.168.1.100:3000'],
+			['panel.local', 'http://panel.local'],
+			['panel.local:80', 'http://panel.local'],
+			['PANEL.local', 'http://panel.local'],
+		])(
+			'leaves Secure out for a direct LAN login at %s without Fetch Metadata, as the Origin names that host',
+			(host, origin) => {
+				const { service } = build();
+				const reply = replyMock();
+
+				service.setRefreshCookie(request({ host, origin }), reply, token);
+
+				expect((reply.header.mock.calls[0] as string[])[1].split('; ')).not.toContain('Secure');
+			},
+		);
+
+		it('adds Secure when the http Origin names the same host on another port', () => {
+			const { service } = build();
+			const reply = replyMock();
+
+			service.setRefreshCookie(request({ host: 'panel.local:3000', origin: 'http://panel.local' }), reply, token);
+
+			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
+		});
+
+		it('adds Secure when a trusted proxy sends several forwarded protocols, as the first entry is unauthenticated', () => {
+			const { service, trust } = build();
+			trust('192.168.1.50');
+			const reply = replyMock();
+
+			service.setRefreshCookie(
+				request({ host: '10.0.0.5:3000', origin: 'http://panel.example.com', 'x-forwarded-proto': 'http, https' }),
+				reply,
+				token,
+			);
 
 			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
 		});
 
 		it.each(['localhost:3000', '127.0.0.1:3000', '[::1]:3000'])(
-			'adds Secure for an http Origin without Sec-Fetch-Site on the loopback host %s, as a proxy may serve HTTPS',
+			'adds Secure for an http Origin of another port without Sec-Fetch-Site on the loopback host %s',
 			(host) => {
 				const { service } = build();
 				const reply = replyMock();
 
-				service.setRefreshCookie(request({ host, origin: `http://${host}` }), reply, token);
+				service.setRefreshCookie(request({ host, origin: 'http://localhost:8080' }), reply, token);
 
 				expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
 			},
