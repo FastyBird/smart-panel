@@ -1831,9 +1831,6 @@ class AppLocalizationsCs extends AppLocalizations {
   String get media_action_unmute => 'Zrušit ztlumení';
 
   @override
-  String get media_mode_off => 'Vypnuto';
-
-  @override
   String get media_mode_background => 'Pozadí';
 
   @override
@@ -1869,9 +1866,6 @@ class AppLocalizationsCs extends AppLocalizations {
   String get media_role_hidden => 'Skryté';
 
   @override
-  String get media_targets_title => 'Zařízení';
-
-  @override
   String get media_capability_power => 'Napájení';
 
   @override
@@ -1884,22 +1878,19 @@ class AppLocalizationsCs extends AppLocalizations {
   String get media_capability_none => 'Bez schopností';
 
   @override
-  String get media_no_endpoints_title => 'Žádná mediální zařízení';
+  String get media_no_endpoints_title =>
+      'V této místnosti nejsou mediální zařízení';
 
   @override
   String get media_no_endpoints_description =>
-      'Tato místnost nemá žádná mediální zařízení. Přidejte TV, reproduktor nebo streamer.';
+      'Přidejte do této místnosti televizi nebo reproduktor v administraci.';
 
   @override
-  String get media_no_bindings_description =>
-      'Mediální aktivity se konfigurují. Potáhněte pro obnovení.';
-
-  @override
-  String get media_ws_offline_title => 'Spojení ztraceno';
+  String get media_ws_offline_title => 'Média potřebují živé spojení';
 
   @override
   String get media_ws_offline_description =>
-      'Mediální ovládání vyžaduje aktivní připojení. Připojování...';
+      'Panel se znovu připojuje k bráně. Přehrávání na zařízeních to neovlivní.';
 
   @override
   String get domain_sensors => 'Senzory';
@@ -3056,57 +3047,27 @@ class AppLocalizationsCs extends AppLocalizations {
   String get media_input_other => 'Ostatní';
 
   @override
-  String get media_off_title => 'Média vypnuta';
+  String get media_off_subtitle => 'Nic se nepřehrává. Vyberte aktivitu.';
 
   @override
-  String get media_off_subtitle => 'Vyberte aktivitu pro zahájení';
-
-  @override
-  String get media_not_configured_title => 'Média nenastavena';
+  String get media_not_configured_title => 'Média nejsou nastavena';
 
   @override
   String get media_not_configured_description =>
-      'Mediální aktivity nebyly pro tuto místnost nastaveny. Nakonfigurujte vazby aktivit v administraci.';
+      'V administraci vyberte, která zařízení jednotlivé aktivity používají.';
 
   @override
   String media_starting_activity(String activityName) {
-    return 'Spouštění $activityName...';
+    return 'Spouštění: $activityName';
   }
 
   @override
   String media_activity_failed(String activityName) {
-    return '$activityName selhalo';
+    return '$activityName: spuštěno s problémem';
   }
-
-  @override
-  String get media_activity_failed_description =>
-      'Aktivitu se nepodařilo aplikovat. Zkontrolujte připojení zařízení.';
 
   @override
   String get media_activity_retry => 'Opakovat';
-
-  @override
-  String get media_activity_turn_off => 'Vypnout';
-
-  @override
-  String get media_warning_audio_offline =>
-      'Audio výstup offline – používají se reproduktory displeje';
-
-  @override
-  String get media_warning_some_devices_offline =>
-      'Některá zařízení jsou offline';
-
-  @override
-  String media_warning_steps_failed(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'varování',
-      few: 'varování',
-      one: 'varování',
-    );
-    return 'Některé kroky selhaly ($count $_temp0)';
-  }
 
   @override
   String get media_warning_steps_had_issues => 'Některé kroky měly problémy';
@@ -3120,60 +3081,6 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String media_volume_percent(int volume) {
     return '$volume%';
-  }
-
-  @override
-  String get media_failure_details_title => 'Podrobnosti aktivace';
-
-  @override
-  String get media_failure_summary_total => 'Celkem';
-
-  @override
-  String get media_failure_summary_ok => 'OK';
-
-  @override
-  String get media_failure_summary_errors => 'Chyby';
-
-  @override
-  String get media_failure_summary_warnings => 'Varování';
-
-  @override
-  String get media_failure_errors_critical => 'Chyby (kritické)';
-
-  @override
-  String get media_failure_warnings_non_critical => 'Varování (nekritická)';
-
-  @override
-  String get media_failure_warnings_label => 'Varování';
-
-  @override
-  String get media_failure_retry_activity => 'Opakovat aktivitu';
-
-  @override
-  String get media_failure_deactivate => 'Deaktivovat';
-
-  @override
-  String media_failure_device_label(String deviceId) {
-    return 'Zařízení: $deviceId';
-  }
-
-  @override
-  String media_failure_inline(int errors, int warnings) {
-    String _temp0 = intl.Intl.pluralLogic(
-      errors,
-      locale: localeName,
-      other: 'chyb',
-      few: 'chyby',
-      one: 'chyba',
-    );
-    String _temp1 = intl.Intl.pluralLogic(
-      warnings,
-      locale: localeName,
-      other: 'varování',
-      few: 'varování',
-      one: 'varování',
-    );
-    return 'Aktivitu se nepodařilo aplikovat ($errors $_temp0, $warnings $_temp1)';
   }
 
   @override
@@ -3192,30 +3099,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get media_activity_off => 'Vyp';
 
   @override
-  String media_activity_active(String activityName) {
-    return '$activityName aktivní';
-  }
-
-  @override
-  String get media_status_standby => 'Pohotovost';
-
-  @override
-  String get media_status_activating => 'Aktivace...';
-
-  @override
-  String get media_status_failed => 'Selhalo';
-
-  @override
-  String get media_status_stopping => 'Zastavování...';
-
-  @override
-  String get media_status_active_with_issues => 'Aktivní s problémy';
-
-  @override
-  String get media_status_active => 'Aktivní';
-
-  @override
-  String get media_status_ready => 'Připraveno';
+  String get media_status_stopping => 'Vypínání';
 
   @override
   String get media_remote_up => 'Nahoru';
@@ -3257,7 +3141,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get media_remote_next => 'Další';
 
   @override
-  String get media_remote_prev => 'Předch.';
+  String get media_remote_prev => 'Předchozí';
 
   @override
   String get media_detail_connection_lost => 'Spojení ztraceno';
@@ -5565,4 +5449,154 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get sensors_load_failed_title => 'Senzory se nenačetly';
+
+  @override
+  String get media_check_again => 'Zkontrolovat znovu';
+
+  @override
+  String get media_load_failed_title => 'Média se nenačetla';
+
+  @override
+  String get media_state_reconnecting => 'Obnovování spojení';
+
+  @override
+  String get media_state_unavailable => 'Není k dispozici';
+
+  @override
+  String media_names_and(String names, String last) {
+    return '$names a $last';
+  }
+
+  @override
+  String media_no_answer(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zařízení neodpovědělo',
+      few: '$count zařízení neodpověděla',
+      one: '1 zařízení neodpovědělo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String media_offline_count(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zařízení offline',
+      one: '1 zařízení offline',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get media_turn_off_failed => 'Média se nevypnula';
+
+  @override
+  String get media_turn_everything_off => 'Vypnout vše';
+
+  @override
+  String get media_room_devices => 'Média v této místnosti';
+
+  @override
+  String media_room_devices_count(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zařízení',
+      one: '1 zařízení',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get media_activity_title => 'Aktivita';
+
+  @override
+  String media_activity_change(String activity) {
+    return 'Aktivita: $activity. Změnit';
+  }
+
+  @override
+  String get media_playing_on => 'Přehrává se na';
+
+  @override
+  String media_source_named(String source) {
+    return 'Zdroj $source';
+  }
+
+  @override
+  String get media_step_done => 'Hotovo';
+
+  @override
+  String get media_step_working => 'Probíhá';
+
+  @override
+  String get media_step_waiting => 'Čeká';
+
+  @override
+  String get media_step_no_answer => 'Bez odpovědi';
+
+  @override
+  String get media_step_skipped => 'Přeskočeno';
+
+  @override
+  String media_step_power_on(String device) {
+    return 'Zapnout $device';
+  }
+
+  @override
+  String media_step_input(String input) {
+    return 'Nastavit vstup na $input';
+  }
+
+  @override
+  String media_step_volume(String volume) {
+    return 'Nastavit hlasitost na $volume %';
+  }
+
+  @override
+  String get media_details => 'Podrobnosti';
+
+  @override
+  String get media_role_display => 'Obraz';
+
+  @override
+  String get media_role_audio => 'Zvuk';
+
+  @override
+  String get media_role_source => 'Zdroj';
+
+  @override
+  String get media_progress => 'Pozice přehrávání';
+
+  @override
+  String media_progress_value(String position, String duration) {
+    return '$position z $duration';
+  }
+
+  @override
+  String get media_stop => 'Zastavit';
+
+  @override
+  String media_remote_for(String device) {
+    return 'Ovladač pro $device';
+  }
+
+  @override
+  String media_activity_not_started(String activityName) {
+    return '$activityName: nepodařilo se spustit';
+  }
+
+  @override
+  String media_activity_unconfirmed(String activityName) {
+    return '$activityName: spuštění nepotvrzeno';
+  }
+
+  @override
+  String get media_turn_off_unconfirmed => 'Vypnutí médií nepotvrzeno';
+
+  @override
+  String get media_gateway_error => 'Brána akci nedokončila';
 }
