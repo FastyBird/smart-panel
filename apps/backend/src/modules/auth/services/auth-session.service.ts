@@ -22,6 +22,31 @@ const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const MAX_COOKIE_TOKEN_LENGTH = 4096;
 
 /**
+ * Whether a `Host` header names a loopback host, which browsers treat as potentially trustworthy over plain HTTP. A
+ * missing or unparsable host counts as loopback, so it never adds `Secure` on its own.
+ */
+const isLoopbackHost = (host: string | undefined): boolean => {
+	if (typeof host !== 'string' || host.trim() === '') {
+		return true;
+	}
+
+	let hostname: string;
+
+	try {
+		hostname = new URL(`http://${host.trim()}`).hostname.toLowerCase();
+	} catch {
+		return true;
+	}
+
+	return (
+		hostname === 'localhost' ||
+		hostname.endsWith('.localhost') ||
+		hostname === '[::1]' ||
+		/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname)
+	);
+};
+
+/**
  * The browser side of the admin session (#1363, #1815): the refresh token in an `HttpOnly; SameSite=Strict` cookie
  * scoped to the auth controller, the CSRF checks on the endpoints that read that cookie, and the opt-in storage
  * transport for the admin inside a cross-site frame. Bearer and body-token clients (the panel app, scripts) never
@@ -156,7 +181,9 @@ export class AuthSessionService {
 	 * from a trusted peer) is not enough on its own: behind a TLS proxy missing from the trusted list the browser is on
 	 * HTTPS while the backend sees HTTP, and a cookie without `Secure` would later be sent over plain HTTP if the
 	 * host also answers there. So any sign that the browser is on HTTPS counts too, trusted or not: an `https://`
-	 * `Origin` or an `X-Forwarded-Proto: https` from any peer. A spoofed sign can only make the cookie stricter: a
+	 * `Origin` or an `X-Forwarded-Proto: https` from any peer, or, without a real `Origin`, a `Sec-Fetch-Site` header
+	 * for a non-loopback host: browsers send fetch metadata only to potentially trustworthy URLs (HTTPS or loopback),
+	 * so it marks HTTPS even when the `Origin` is `null` and the proxy adds no hint. A spoofed sign can only make the cookie stricter: a
 	 * browser on HTTP rejects a `Secure` cookie, it never weakens one.
 	 */
 	private isSecureRequest(request: FastifyRequest): boolean {
@@ -173,7 +200,18 @@ export class AuthSessionService {
 		const forwardedProto = request.headers['x-forwarded-proto'];
 		const firstProto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(',')[0];
 
-		return firstProto?.trim().toLowerCase() === 'https';
+		if (firstProto?.trim().toLowerCase() === 'https') {
+			return true;
+		}
+
+		// Fetch metadata decides only when no real Origin does (absent or `null`): an `http://` Origin is the browser's
+		// own word, and a dev proxy may rewrite the Host of a browser on `http://localhost` to a non-loopback one.
+		if (typeof origin === 'string' && origin.trim() !== '' && origin.trim().toLowerCase() !== 'null') {
+			return false;
+		}
+
+		// On a loopback host the metadata also comes over plain HTTP, where a `Secure` cookie could be refused.
+		return typeof request.headers['sec-fetch-site'] === 'string' && !isLoopbackHost(request.headers.host);
 	}
 
 	private serialize(request: FastifyRequest, value: string, maxAge: number): string {

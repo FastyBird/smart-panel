@@ -217,8 +217,9 @@ export class AuthController {
 		description:
 			'End the login session of a refresh token, from the body or, when the body has none, from the ' +
 			`\`${REFRESH_TOKEN_COOKIE_NAME}\` session cookie: every refresh token of the session and its access tokens ` +
-			'are revoked, and the session cookie is cleared. A cookie request must be sent as application/json from a ' +
-			'trusted origin. Answers 204 whether or not the token was valid.',
+			'are revoked, and the session cookie is cleared unless a body token of another session was given. A cookie ' +
+			'request must be sent as application/json from a trusted origin. Answers 204 whether or not the token was ' +
+			'valid.',
 		operationId: 'create-auth-module-logout',
 	})
 	@ApiBody({ type: ReqLogoutDto, required: false, description: 'Refresh token; optional with the session cookie' })
@@ -235,7 +236,8 @@ export class AuthController {
 		@Req() request: FastifyRequest,
 		@Res({ passthrough: true }) reply: FastifyReply,
 	): Promise<void> {
-		let token: string | null = body?.data?.token ?? null;
+		const bodyToken = body?.data?.token ?? null;
+		let token: string | null = bodyToken;
 
 		if (!token) {
 			this.authSessionService.assertCookieRequestAllowed(request);
@@ -248,7 +250,11 @@ export class AuthController {
 			await this.authService.logout(token);
 		}
 
-		this.authSessionService.clearRefreshCookie(request, reply);
+		// A body token ends only its own session: a cookie holding another session's token (a top-level tab next to
+		// a framed admin on the storage transport) stays, as that session is still live.
+		if (!bodyToken || this.authSessionService.readRefreshCookie(request) === bodyToken) {
+			this.authSessionService.clearRefreshCookie(request, reply);
+		}
 
 		this.logger.debug('Session logged out');
 	}
