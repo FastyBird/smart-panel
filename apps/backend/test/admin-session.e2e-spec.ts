@@ -211,8 +211,8 @@ describe('Admin session (e2e)', () => {
 
 				const replay = await refreshWithCookie(token).expect(403);
 
-				// The dead cookie is cleared.
-				expect(sessionCookie(replay)).toContain('Max-Age=0');
+				// The cookie is left alone: a stale request must not delete a newer cookie set meanwhile.
+				expect(sessionCookie(replay)).toBeNull();
 				await refreshWithCookie(next.data.refresh_token).expect(403);
 				await request(server)
 					.get(`${AUTH}/profile`)
@@ -310,6 +310,18 @@ describe('Admin session (e2e)', () => {
 
 				expect(sessionCookie(refreshed)).toBeNull();
 				expect((refreshed.body as TokenBody).data.refresh_token).toEqual(expect.any(String));
+			});
+
+			it('expires a cookie that still holds the token rotated under the storage transport', async () => {
+				const token = cookieValue(sessionCookie(await login()));
+
+				const refreshed = await request(server)
+					.post(`${AUTH}/refresh`)
+					.set({ Origin: booted.selfOrigin, 'X-FB-Session-Transport': 'storage', Cookie: `fb_refresh_token=${token}` })
+					.send({ data: { token } })
+					.expect(201);
+
+				expect(sessionCookie(refreshed)).toEqual(expect.arrayContaining(['fb_refresh_token=', 'Max-Age=0']));
 			});
 
 			it('is ignored for any other origin or without one: the cookie is set', async () => {

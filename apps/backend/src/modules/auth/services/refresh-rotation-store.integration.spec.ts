@@ -303,4 +303,87 @@ describe('Refresh rotation store operations with real SQLite', () => {
 		);
 		expect(await service.revokeRefreshFamily('unknown-family')).toBe(0);
 	});
+
+	it('keeps the access-token link of a rotated refresh token when removing its access token fails', async () => {
+		const now = Date.now();
+		const old = await insertPair(owner.id, 'old', new Date(now - 120_000));
+		const deleteSpy = jest.spyOn(Repository.prototype, 'delete').mockRejectedValueOnce(new Error('database busy'));
+
+		expect(await service.removeRotatedRefreshTokens(owner.id, new Date(now - 60_000))).toBe(0);
+
+		const kept = await database.getRepository(RefreshTokenEntity).findOneByOrFail({ id: old.refreshId });
+		expect(kept.parentId).toBe(old.accessId);
+		expect(await exists(AccessTokenEntity, old.accessId)).toBe(true);
+
+		deleteSpy.mockRestore();
+
+		// The next pass retries it.
+		expect(await service.removeRotatedRefreshTokens(owner.id, new Date(now - 60_000))).toBe(1);
+		expect(await exists(AccessTokenEntity, old.accessId)).toBe(false);
+		expect(await exists(RefreshTokenEntity, old.refreshId)).toBe(true);
+	});
+
+	it('removes expired rotated tombstones of every owner with their access tokens, never live tokens', async () => {
+		const now = Date.now();
+		const other = await database.getRepository(UserEntity).save({ username: 'other-owner' });
+		const detached = await insertPair(owner.id, 'detached', new Date(now - 120_000));
+		const linked = await insertPair(other.id, 'linked', new Date(now - 120_000));
+		const unexpired = await insertPair(owner.id, 'unexpired', new Date(now - 120_000));
+		const expiredLive = await insertPair(owner.id, 'expired-live');
+		const past = new Date(now - 1_000);
+
+		await database.getRepository(RefreshTokenEntity).update({ id: detached.refreshId }, { parentId: null as never });
+		await database.getRepository(AccessTokenEntity).delete({ id: detached.accessId });
+		for (const id of [detached.refreshId, linked.refreshId, expiredLive.refreshId]) {
+			await database.getRepository(RefreshTokenEntity).update({ id }, { expiresAt: past });
+		}
+
+		expect(await service.removeExpiredRotatedRefreshTokens()).toBe(2);
+
+		expect(await exists(RefreshTokenEntity, detached.refreshId)).toBe(false);
+		expect(await exists(RefreshTokenEntity, linked.refreshId)).toBe(false);
+		expect(await exists(AccessTokenEntity, linked.accessId)).toBe(false);
+		for (const kept of [unexpired, expiredLive]) {
+			expect(await exists(RefreshTokenEntity, kept.refreshId)).toBe(true);
+			expect(await exists(AccessTokenEntity, kept.accessId)).toBe(true);
+		}
+		expect(await service.removeExpiredRotatedRefreshTokens()).toBe(0);
+	});
+
+	it('revokes a successor stored by a concurrent rotation, whose claim then fails', async () => {
+		const root = await insertPair(owner.id, 'root', new Date());
+		const live = await insertPair(owner.id, 'live');
+		// A rotation of `live` has stored its successor but not claimed `live` yet.
+		const successor = await insertPair(owner.id, 'successor');
+		for (const member of [live, successor]) {
+			await database.getRepository(RefreshTokenEntity).update({ id: member.refreshId }, { familyId: root.refreshId });
+		}
+
+		expect(await service.revokeRefreshFamily(root.refreshId)).toBe(3);
+
+		expect(
+			(await database.getRepository(RefreshTokenEntity).findOneByOrFail({ id: successor.refreshId })).revoked,
+		).toBe(true);
+		expect((await database.getRepository(AccessTokenEntity).findOneByOrFail({ id: successor.accessId })).revoked).toBe(
+			true,
+		);
+		expect(
+			await service.claimRefreshRotation({
+				refreshTokenId: live.refreshId,
+				parentAccessTokenId: live.accessId,
+				successorId: successor.refreshId,
+			}),
+		).toBe(false);
+	});
+
+	it('marks a cached access token of the family revoked for authentication', async () => {
+		const root = await insertPair(owner.id, 'root');
+		const accessHash = hashToken('root-access');
+
+		expect((await service.findAuthenticationAccessToken(owner.id, accessHash))?.revoked).toBe(false);
+
+		await service.revokeRefreshFamily(root.refreshId);
+
+		expect((await service.findAuthenticationAccessToken(owner.id, accessHash))?.revoked).toBe(true);
+	});
 });

@@ -52,14 +52,18 @@ describe('AdminFrameAncestorsService', () => {
 		expect(Logger.prototype.warn).toHaveBeenCalledTimes(8);
 	});
 
-	it('accepts IPv4, IPv6 and internationalised hosts', () => {
-		const service = build('http://192.168.1.10:8123, http://[fd00::1]:8123, https://bücher.example');
+	it('accepts IPv4 and internationalised hosts', () => {
+		const service = build('http://192.168.1.10:8123, https://bücher.example');
 
-		expect(service.getAncestors()).toEqual([
-			'http://192.168.1.10:8123',
-			'http://[fd00::1]:8123',
-			'https://xn--bcher-kva.example',
-		]);
+		expect(service.getAncestors()).toEqual(['http://192.168.1.10:8123', 'https://xn--bcher-kva.example']);
+	});
+
+	it('ignores IPv6 hosts, which the CSP host-source grammar cannot express', () => {
+		const service = build('http://[fd00::1]:8123, https://ha.example.com');
+
+		expect(service.getAncestors()).toEqual(['https://ha.example.com']);
+		expect(Logger.prototype.warn).toHaveBeenCalledTimes(1);
+		expect(service.frameAncestorsDirective(true)).toBe("frame-ancestors 'self' https://ha.example.com");
 	});
 
 	it('keeps valid entries next to rejected ones', () => {

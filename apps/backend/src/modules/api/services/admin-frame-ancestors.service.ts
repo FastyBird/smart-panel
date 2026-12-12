@@ -13,7 +13,7 @@ const SELF_SOURCE = "'self'";
  * Which pages may frame the admin (`FB_ADMIN_FRAME_ANCESTORS`), the clickjacking control that replaces
  * `X-Frame-Options`. Embedding is off by default: with the setting empty only the admin itself may frame it, exactly
  * what `X-Frame-Options: SAMEORIGIN` did before. Each entry must be a bare `http(s)://host[:port]` origin; anything
- * else (`*`, `null`, paths, wildcards) is ignored with a warning, so no input can widen the policy or reach the
+ * else (`*`, `null`, paths, wildcards, IPv6 literals, which CSP cannot express) is ignored with a warning, so no input can widen the policy or reach the
  * header unnormalised.
  */
 @Injectable()
@@ -63,6 +63,16 @@ export class AdminFrameAncestorsService {
 			if (origin === null) {
 				this.logger.warn(
 					`Ignoring malformed ${ADMIN_FRAME_ANCESTORS_ENV_KEY} entry (expected scheme://host[:port]): "${entry}"`,
+				);
+
+				continue;
+			}
+
+			// The CSP host-source grammar has no IPv6 literal: browsers drop `[...]` hosts from the directive.
+			if (new URL(origin).hostname.startsWith('[')) {
+				this.logger.warn(
+					`Ignoring ${ADMIN_FRAME_ANCESTORS_ENV_KEY} entry with an IPv6 address, which CSP cannot express ` +
+						`(use a DNS hostname instead): "${entry}"`,
 				);
 
 				continue;

@@ -16,7 +16,7 @@ import { ClientAddressService } from '../../api/services/client-address.service'
 import { UserEntity } from '../../users/entities/users.entity';
 import { UsersService } from '../../users/services/users.service';
 import { UserRole } from '../../users/users.constants';
-import { AuthUnauthorizedException } from '../auth.exceptions';
+import { AuthException, AuthUnauthorizedException } from '../auth.exceptions';
 import { CheckEmailDto } from '../dto/check-email.dto';
 import { CheckUsernameDto } from '../dto/check-username.dto';
 import { LoginDto } from '../dto/login.dto';
@@ -192,12 +192,20 @@ describe('AuthController', () => {
 			expect(authService.refreshAccessToken).not.toHaveBeenCalled();
 		});
 
-		it('clears a rejected cookie', async () => {
+		it('keeps a rejected cookie, which a concurrent refresh may already have replaced with a newer one', async () => {
 			session.readRefreshCookie.mockReturnValue('cookie-token');
 			jest.spyOn(authService, 'refreshAccessToken').mockRejectedValue(new AuthUnauthorizedException('nope'));
 
 			await expect(controller.refreshAccessToken({}, request, reply)).rejects.toThrow(ForbiddenException);
-			expect(session.clearRefreshCookie).toHaveBeenCalledWith(request, reply);
+			expect(session.clearRefreshCookie).not.toHaveBeenCalled();
+		});
+
+		it('keeps the cookie when the refresh fails operationally', async () => {
+			session.readRefreshCookie.mockReturnValue('cookie-token');
+			jest.spyOn(authService, 'refreshAccessToken').mockRejectedValue(new AuthException('db down'));
+
+			await expect(controller.refreshAccessToken({}, request, reply)).rejects.toThrow(AuthException);
+			expect(session.clearRefreshCookie).not.toHaveBeenCalled();
 		});
 
 		it('does not clear the cookie when a rejected token came from the body', async () => {
@@ -217,6 +225,28 @@ describe('AuthController', () => {
 
 			expect(response.data.refreshToken).toBe('new-refresh');
 			expect(session.setRefreshCookie).not.toHaveBeenCalled();
+			expect(session.clearRefreshCookie).not.toHaveBeenCalled();
+		});
+
+		it('expires a cookie still holding the token rotated under the storage transport', async () => {
+			jest.spyOn(authService, 'refreshAccessToken').mockResolvedValue(pair);
+			session.useStorageTransport.mockReturnValue(true);
+			session.readRefreshCookie.mockReturnValue('body-token');
+
+			await controller.refreshAccessToken({ data: { token: 'body-token' } }, request, reply);
+
+			expect(session.setRefreshCookie).not.toHaveBeenCalled();
+			expect(session.clearRefreshCookie).toHaveBeenCalledWith(request, reply);
+		});
+
+		it('keeps a cookie of another session under the storage transport', async () => {
+			jest.spyOn(authService, 'refreshAccessToken').mockResolvedValue(pair);
+			session.useStorageTransport.mockReturnValue(true);
+			session.readRefreshCookie.mockReturnValue('other-session-token');
+
+			await controller.refreshAccessToken({ data: { token: 'body-token' } }, request, reply);
+
+			expect(session.clearRefreshCookie).not.toHaveBeenCalled();
 		});
 	});
 
@@ -239,6 +269,14 @@ describe('AuthController', () => {
 			expect(session.assertCookieRequestAllowed).toHaveBeenCalledWith(request);
 			expect(authService.logout).toHaveBeenCalledWith('cookie-token');
 			expect(session.clearRefreshCookie).toHaveBeenCalled();
+		});
+
+		it('keeps the cookie when the revocation fails, so a retry can still end the session', async () => {
+			session.readRefreshCookie.mockReturnValue('cookie-token');
+			jest.spyOn(authService, 'logout').mockRejectedValue(new AuthException('db down'));
+
+			await expect(controller.logout({}, request, reply)).rejects.toThrow(AuthException);
+			expect(session.clearRefreshCookie).not.toHaveBeenCalled();
 		});
 
 		it('still clears the cookie when there is no token to revoke', async () => {
