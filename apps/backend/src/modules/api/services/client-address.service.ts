@@ -115,8 +115,9 @@ export class ClientAddressService {
 	}
 
 	/**
-	 * The scheme a trusted proxy reports in its first `X-Forwarded-Proto` entry, lower-cased. `null` when the peer is
-	 * not a trusted proxy or sends no such header: an untrusted peer's claim is never positive evidence of a scheme.
+	 * The scheme a trusted proxy reports in a single-valued `X-Forwarded-Proto`, lower-cased. `null` when the peer is
+	 * not a trusted proxy, sends no such header, or sends several entries: an untrusted peer's claim is never positive
+	 * evidence of a scheme, and a proxy appending to a client-supplied header leaves the first entry unauthenticated.
 	 */
 	resolveTrustedForwardedProto(request: FastifyRequest | IncomingMessage | ClientHandshake): string | null {
 		const normalized = this.normalizeRequest(request);
@@ -125,9 +126,11 @@ export class ClientAddressService {
 			return null;
 		}
 
-		const proto = this.headerToEntries(normalized.headers[HEADER_X_FORWARDED_PROTO])[0]?.trim().toLowerCase();
+		const entries = this.headerToEntries(normalized.headers[HEADER_X_FORWARDED_PROTO])
+			.map((entry) => entry.trim().toLowerCase())
+			.filter((entry) => entry !== '');
 
-		return proto ? proto : null;
+		return entries.length === 1 ? entries[0] : null;
 	}
 
 	/**
