@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/media_activity/media_activity.dart';
@@ -29,10 +31,11 @@ class MediaActivityRepository extends ChangeNotifier {
 
 	int _lastRequest = 0;
 
-	/// How often every room, and each room, was cleared: an answer to a fetch
-	/// from before is out of date.
-	int _clearedAll = 0;
-	final Map<String, int> _cleared = {};
+	/// The latest fetch of each kind by room. An answer to an older one is out
+	/// of date, and so is one to a fetch from before the room was cleared.
+	final Map<String, int> _fetches = {};
+
+	int _lastFetch = 0;
 
 	bool _isLoading = false;
 
@@ -42,7 +45,9 @@ class MediaActivityRepository extends ChangeNotifier {
 
 	bool get isLoading => _isLoading;
 
-	(int, int) _epoch(String spaceId) => (_clearedAll, _cleared[spaceId] ?? 0);
+	int _beginFetch(String kind, String spaceId) => _fetches['$kind:$spaceId'] = ++_lastFetch;
+
+	bool _isLatestFetch(String kind, String spaceId, int fetch) => _fetches['$kind:$spaceId'] == fetch;
 
 	/// Whether the room's endpoints, bindings and state have all been fetched.
 	/// A failed fetch leaves the room not loaded, so an empty list means "none"
@@ -61,10 +66,10 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<List<MediaEndpointModel>> fetchEndpoints(String spaceId) async {
-		final epoch = _epoch(spaceId);
+		final fetch = _beginFetch('endpoints', spaceId);
 		try {
 			final response = await _dio.get('/modules/spaces/spaces/$spaceId/media/endpoints');
-			if (_epoch(spaceId) != epoch) return _endpoints[spaceId] ?? [];
+			if (!_isLatestFetch('endpoints', spaceId, fetch)) return _endpoints[spaceId] ?? [];
 
 			if (response.statusCode == 200) {
 				final data = response.data['data'] as Map<String, dynamic>;
@@ -108,10 +113,10 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<List<MediaActivityBindingModel>> fetchBindings(String spaceId) async {
-		final epoch = _epoch(spaceId);
+		final fetch = _beginFetch('bindings', spaceId);
 		try {
 			final response = await _dio.get('/modules/spaces/spaces/$spaceId/media/bindings');
-			if (_epoch(spaceId) != epoch) return _bindings[spaceId] ?? [];
+			if (!_isLatestFetch('bindings', spaceId, fetch)) return _bindings[spaceId] ?? [];
 
 			if (response.statusCode == 200) {
 				final data = response.data['data'] as List<dynamic>;
@@ -147,12 +152,12 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<MediaActiveStateModel?> fetchActiveState(String spaceId) async {
-		final epoch = _epoch(spaceId);
+		final fetch = _beginFetch('state', spaceId);
 		final before = _activeStates[spaceId];
 		final wasOpen = _requests[spaceId]?.isOpen ?? false;
 		try {
 			final response = await _dio.get('/modules/spaces/spaces/$spaceId/media/activities/active');
-			if (_epoch(spaceId) != epoch) return _activeStates[spaceId];
+			if (!_isLatestFetch('state', spaceId, fetch)) return _activeStates[spaceId];
 
 			if (response.statusCode == 200) {
 				final data = response.data['data'];
@@ -165,6 +170,9 @@ class MediaActivityRepository extends ChangeNotifier {
 				// those say what is going on.
 				final isOutOfDate = wasOpen || !identical(_activeStates[spaceId], before);
 				if (!isOutOfDate) _activeStates[spaceId] = state;
+				// The request may end without an answer, and its events may be missed:
+				// the room is asked again once it is over.
+				if (wasOpen || (_requests[spaceId]?.isOpen ?? false)) _fetchAgainAfterRequest(spaceId);
 				_fetchedStates.add(spaceId);
 				notifyListeners();
 				return _activeStates[spaceId];
@@ -435,7 +443,23 @@ class MediaActivityRepository extends ChangeNotifier {
 	/// [request] has its answer, or will not be sent.
 	void _close(String spaceId, int request) {
 		final latest = _requests[spaceId];
-		if (latest != null && latest.id == request) latest.isOpen = false;
+		if (latest == null || latest.id != request) return;
+		latest.isOpen = false;
+		if (latest.fetchAgain) {
+			latest.fetchAgain = false;
+			unawaited(fetchActiveState(spaceId));
+		}
+	}
+
+	/// Fetches the room's state once the request under way is over; now when
+	/// it is already.
+	void _fetchAgainAfterRequest(String spaceId) {
+		final request = _requests[spaceId];
+		if (request != null && request.isOpen) {
+			request.fetchAgain = true;
+		} else {
+			unawaited(fetchActiveState(spaceId));
+		}
 	}
 
 	/// Whether [request] is the room's latest, and no event of another run
@@ -498,7 +522,7 @@ class MediaActivityRepository extends ChangeNotifier {
 		_fetchedStates.clear();
 		// Nothing under way may fill the cache again.
 		_requests.clear();
-		_clearedAll++;
+		_fetches.clear();
 		_isLoading = false;
 		notifyListeners();
 	}
@@ -526,7 +550,7 @@ class MediaActivityRepository extends ChangeNotifier {
 		_activeStates.remove(spaceId);
 		_fetchedStates.remove(spaceId);
 		_requests.remove(spaceId);
-		_cleared[spaceId] = (_cleared[spaceId] ?? 0) + 1;
+		_fetches.removeWhere((key, _) => key.endsWith(':$spaceId'));
 		notifyListeners();
 	}
 }
@@ -545,6 +569,9 @@ class _Request {
 
 	/// Gone out to the gateway: before, any event is another run's.
 	bool isSent = false;
+
+	/// A fetch of the room's state was left out while this was under way.
+	bool fetchAgain = false;
 
 	/// An event of another run came in: another client, or the gateway on its
 	/// own, changed the room meanwhile.

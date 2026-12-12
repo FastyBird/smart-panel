@@ -847,6 +847,20 @@ void main() {
       verify(() => devices.toggleDeviceOnState('tv')).called(1);
     });
 
+    testWidgets('closes when the activity no longer has its device', (
+      tester,
+    ) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.remote));
+      await tester.pumpAndSettle();
+
+      // Another client started an activity without the TV's remote.
+      repository.push(_tvOnly);
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaRemoteView), findsNothing);
+      verifyNothingSent('remote');
+    });
+
     testWidgets('pauses while the connection is lost', (tester) async {
       await mount(tester);
       await tester.tap(find.byIcon(MdiIcons.remote));
@@ -950,6 +964,31 @@ void main() {
         expect(find.text(role), findsOneWidget);
       }
       expect(find.byType(AppSwitch), findsNothing);
+    });
+
+    testWidgets('the playing devices follow the activity', (tester) async {
+      final en = AppLocalizationsEn();
+      await mount(tester);
+      await tester.tap(find.text('TV · Soundbar').first);
+      await tester.pumpAndSettle();
+
+      // The same activity, now on the TV alone.
+      repository.push(
+        const MediaActiveStateModel(
+          spaceId: 'room',
+          activityKey: MediaActivityKey.watch,
+          state: MediaActivationState.active,
+          resolved: MediaActivityResolvedModel(displayDeviceId: 'tv'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(en.media_role_display), findsOneWidget);
+      expect(find.text(en.media_role_audio), findsNothing);
+
+      // Another activity: the list is not of it.
+      repository.push(_tvOnly);
+      await tester.pumpAndSettle();
+      expect(find.text(en.media_role_display), findsNothing);
     });
   });
 }

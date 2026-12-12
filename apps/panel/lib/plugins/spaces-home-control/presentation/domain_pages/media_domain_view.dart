@@ -469,8 +469,15 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
       context,
       MaterialPageRoute<void>(
         builder: (_) => _LiveBuilder(
-          listenable: devicesService,
-          builder: (_, isConnected) {
+          listenable: Listenable.merge([devicesService, ?_mediaService]),
+          builder: (routeContext, isConnected) {
+            // Another client changed the activity: the remote is for a
+            // device it no longer controls.
+            final now = _targets.remoteTarget;
+            final isGone =
+                now?.deviceId != target.deviceId ||
+                now?.links.remotePropertyId != propertyId;
+            if (isGone) _close(routeContext);
             final hasPower =
                 (devicesService.getDevice(target.deviceId)?.isOnline ??
                     false) &&
@@ -494,6 +501,14 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
         ),
       ),
     );
+  }
+
+  /// Closes the route [routeContext] is in, over the page.
+  void _close(BuildContext routeContext) {
+    final route = ModalRoute.of(routeContext);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route != null && route.isActive) route.navigator?.removeRoute(route);
+    });
   }
 
   /// The device's name without the room's; null for an unknown one.
@@ -551,38 +566,49 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
     final localizations = AppLocalizations.of(context)!;
     final service = _mediaService;
     if (service == null) return;
-    final entries = service.getActiveCompositionEntries(_roomId);
+    final activity = service.getActiveState(_roomId)?.activityKey;
+    List<MediaCompositionEntry> entries() =>
+        service.getActiveCompositionEntries(_roomId);
 
     _showDeviceList(
-      title: mediaActivityLabel(
-        localizations,
-        service.getActiveState(_roomId)?.activityKey,
-      ),
+      title: mediaActivityLabel(localizations, activity),
       subtitle: () => localizations.media_playing_on,
-      count: () => entries.length,
-      row: (index) => _DeviceRowData(
-        deviceId: entries[index].deviceId,
-        name:
-            _deviceName(entries[index].deviceId) ?? entries[index].endpointName,
-        role: switch (entries[index].role) {
-          MediaCompositionRole.display => localizations.media_role_display,
-          MediaCompositionRole.audio => localizations.media_role_audio,
-          MediaCompositionRole.source => localizations.media_role_source,
-        },
-      ),
+      count: () => entries().length,
+      row: (index) {
+        final current = entries();
+        if (index >= current.length) return null;
+        final entry = current[index];
+
+        return _DeviceRowData(
+          deviceId: entry.deviceId,
+          name: _deviceName(entry.deviceId) ?? entry.endpointName,
+          role: switch (entry.role) {
+            MediaCompositionRole.display => localizations.media_role_display,
+            MediaCompositionRole.audio => localizations.media_role_audio,
+            MediaCompositionRole.source => localizations.media_role_source,
+          },
+        );
+      },
+      activity: service,
+      // Another client changed the activity: the list is of another one.
+      isGone: () => service.getActiveState(_roomId)?.activityKey != activity,
     );
   }
 
   /// A bottom sheet in portrait, a drawer in landscape; its rows follow the
-  /// devices while it is open.
+  /// devices, and [activity] if given, while it is open. It closes once
+  /// [isGone].
   void _showDeviceList({
     required String title,
     required String Function() subtitle,
     required int Function() count,
     required _DeviceRowData? Function(int index) row,
+    Listenable? activity,
+    bool Function()? isGone,
   }) {
     final devicesService = _devicesService;
     if (devicesService == null || count() == 0) return;
+    final rebuildWhen = Listenable.merge([devicesService, ?activity]);
 
     Widget build(BuildContext sheetContext, int index) {
       final data = row(index);
@@ -594,12 +620,16 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
 
     // The header follows the devices too.
     final header = ListenableBuilder(
-      listenable: devicesService,
-      builder: (_, _) => SheetHeader(
-        title: title,
-        subtitle: subtitle(),
-        showCloseButton: false,
-      ),
+      listenable: rebuildWhen,
+      builder: (headerContext, _) {
+        if (isGone?.call() ?? false) _close(headerContext);
+
+        return SheetHeader(
+          title: title,
+          subtitle: subtitle(),
+          showCloseButton: false,
+        );
+      },
     );
 
     if (locator<ScreenService>().isLandscape) {
@@ -607,7 +637,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
         context,
         title: title,
         titleWidget: header,
-        rebuildWhen: devicesService,
+        rebuildWhen: rebuildWhen,
         getItemCount: count,
         itemBuilder: build,
       );
@@ -616,7 +646,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
         context,
         title: title,
         titleWidget: header,
-        rebuildWhen: devicesService,
+        rebuildWhen: rebuildWhen,
         getItemCount: count,
         itemBuilder: build,
       );

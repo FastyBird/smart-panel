@@ -604,6 +604,44 @@ void main() {
       },
     );
 
+    test(
+      'a refresh left out for a start is asked again once it is over',
+      () async {
+        final refreshes = <Completer<Response<dynamic>>>[];
+        when(() => dio.get('$_base/activities/active')).thenAnswer((_) {
+          refreshes.add(Completer());
+          return refreshes.last.future;
+        });
+        final done = repository.activateActivity(
+          'room',
+          MediaActivityKey.watch,
+          localizations: en,
+        );
+        preview.complete(_ok(plan([])));
+        await pumpEventQueue();
+
+        unawaited(repository.fetchActiveState('room'));
+        refreshes.single.complete(
+          _ok({'activity_key': 'watch', 'state': 'active'}),
+        );
+        await pumpEventQueue();
+        expect(state().isActivating, isTrue);
+
+        // No answer, and the gateway's last event was missed.
+        activate.completeError(_error(null));
+        await done;
+        expect(state().isUnconfirmed, isTrue);
+
+        refreshes.last.complete(
+          _ok({'activity_key': 'watch', 'state': 'active'}),
+        );
+        await pumpEventQueue();
+        expect(refreshes, hasLength(2));
+        expect(state().isActive, isTrue);
+        expect(state().isUnconfirmed, isFalse);
+      },
+    );
+
     test('once a start is answered, or not sent, a refresh counts', () async {
       when(() => dio.get('$_base/activities/active')).thenAnswer(
         (_) async => _ok({'activity_key': 'listen', 'state': 'active'}),
@@ -793,6 +831,40 @@ void main() {
       expect(state().isDeactivated, isTrue);
     });
 
+    test('a refresh left out for it is asked again once it is over', () async {
+      for (final isAskedBefore in [true, false]) {
+        repository = MediaActivityRepository(dio: dio);
+        answer = Completer();
+        final refreshes = <Completer<Response<dynamic>>>[];
+        when(() => dio.get('$_base/activities/active')).thenAnswer((_) {
+          refreshes.add(Completer());
+          return refreshes.last.future;
+        });
+        final reason = isAskedBefore ? 'asked before' : 'answered after';
+
+        if (isAskedBefore) {
+          // Asked before the turn-off, answered while it is under way.
+          unawaited(repository.fetchActiveState('room'));
+          final done = repository.deactivateActivity('room');
+          refreshes.single.complete(_ok(null));
+          await pumpEventQueue();
+          expect(refreshes, hasLength(1), reason: reason);
+          answer.complete(_ok({'state': 'deactivated'}));
+          await done;
+        } else {
+          // Asked while it is under way, answered after it.
+          final done = repository.deactivateActivity('room');
+          unawaited(repository.fetchActiveState('room'));
+          answer.complete(_ok({'state': 'deactivated'}));
+          await done;
+          expect(refreshes, hasLength(1), reason: reason);
+          refreshes.single.complete(_ok(null));
+        }
+        await pumpEventQueue();
+        expect(refreshes, hasLength(2), reason: reason);
+      }
+    });
+
     test('a refresh does not undo an event that came in meanwhile', () async {
       final refresh = Completer<Response<dynamic>>();
       when(
@@ -811,47 +883,53 @@ void main() {
 
     test('a refresh it may have overtaken does not undo it', () async {
       final listening = _ok({'activity_key': 'listen', 'state': 'active'});
-      late Completer<Response<dynamic>> refresh;
-      when(
-        () => dio.get('$_base/activities/active'),
-      ).thenAnswer((_) => (refresh = Completer()).future);
+      final refreshes = <Completer<Response<dynamic>>>[];
+      when(() => dio.get('$_base/activities/active')).thenAnswer((_) {
+        refreshes.add(Completer());
+        return refreshes.last.future;
+      });
+      Future<void> refresh(int index, Response<dynamic> answer) async {
+        refreshes[index].complete(answer);
+        await pumpEventQueue();
+      }
 
       // Asked before the turn-off, answered while it is under way.
-      var fetched = repository.fetchActiveState('room');
+      unawaited(repository.fetchActiveState('room'));
       var done = repository.deactivateActivity('room');
-      refresh.complete(listening);
-      await fetched;
+      await refresh(0, listening);
       expect(state().isDeactivating, isTrue);
 
       // Asked and answered while it is under way.
-      fetched = repository.fetchActiveState('room');
-      refresh.complete(listening);
-      await fetched;
+      unawaited(repository.fetchActiveState('room'));
+      await refresh(1, listening);
       expect(state().isDeactivating, isTrue);
 
       // Asked while it is under way, answered after it.
-      fetched = repository.fetchActiveState('room');
+      unawaited(repository.fetchActiveState('room'));
       answer.complete(_ok({'state': 'deactivated'}));
       await done;
-      refresh.complete(listening);
-      await fetched;
+      await refresh(2, listening);
+      expect(state().isDeactivated, isTrue);
+
+      // What was left out is asked again once the turn-off is over.
+      expect(refreshes, hasLength(4));
+      await refresh(3, _ok(null));
       expect(state().isDeactivated, isTrue);
 
       // Asked before a turn-off that was answered first.
       answer = Completer();
-      fetched = repository.fetchActiveState('room');
+      unawaited(repository.fetchActiveState('room'));
       done = repository.deactivateActivity('room');
       answer.complete(_ok({'state': 'deactivated'}));
       await done;
-      refresh.complete(listening);
-      await fetched;
+      await refresh(4, listening);
       expect(state().isDeactivated, isTrue);
 
       // Once nothing is under way, a refresh says what is going on.
-      fetched = repository.fetchActiveState('room');
-      refresh.complete(listening);
-      await fetched;
+      unawaited(repository.fetchActiveState('room'));
+      await refresh(5, listening);
       expect(state().activityKey, MediaActivityKey.listen);
+      expect(refreshes, hasLength(6));
     });
   });
 
@@ -879,6 +957,53 @@ void main() {
 
       await repository.fetchAllForSpace('room');
       expect(repository.isLoaded('room'), isFalse);
+    });
+
+    test('not from an older fetch answered after a newer one', () async {
+      final answers = {
+        for (final path in ['endpoints', 'bindings'])
+          path: <Completer<Response<dynamic>>>[],
+      };
+      for (final path in answers.keys) {
+        when(() => dio.get('$_base/$path')).thenAnswer((_) {
+          answers[path]!.add(Completer());
+          return answers[path]!.last.future;
+        });
+      }
+
+      final older = Future.wait([
+        repository.fetchEndpoints('room'),
+        repository.fetchBindings('room'),
+      ]);
+      final newer = Future.wait([
+        repository.fetchEndpoints('room'),
+        repository.fetchBindings('room'),
+      ]);
+      answers['endpoints']![1].complete(
+        _ok({
+          'endpoints': [
+            {
+              'endpoint_id': 'tv',
+              'space_id': 'room',
+              'device_id': 'tv',
+              'type': 'display',
+              'name': 'TV',
+            },
+          ],
+        }),
+      );
+      answers['bindings']![1].complete(
+        _ok([
+          {'id': 'watch', 'space_id': 'room', 'activity_key': 'watch'},
+        ]),
+      );
+      await newer;
+      answers['endpoints']![0].complete(_ok({'endpoints': []}));
+      answers['bindings']![0].complete(_ok([]));
+      await older;
+
+      expect(repository.getEndpoints('room'), hasLength(1));
+      expect(repository.getBindings('room'), hasLength(1));
     });
 
     test('not again from a fetch the room was cleared during', () async {
