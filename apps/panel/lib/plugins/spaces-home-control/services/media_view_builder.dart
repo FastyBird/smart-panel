@@ -127,7 +127,7 @@ MediaViewData buildMediaViewData({
         : state.activityKey,
     activities: startable,
     started: _hasStarted(state),
-    isUnconfirmed: state.isUnconfirmed,
+    isUnconfirmed: state.isUnconfirmed || _isStartUnknown(state),
     steps: mediaSteps(labels, state),
     nowPlaying: MediaNowPlaying(
       title: _orNull(playback.track),
@@ -209,16 +209,30 @@ List<MediaTransport> mediaTransport(MediaPlaybackSnapshot playback) {
   ];
 }
 
-/// Whether any step of [state]'s activity ran. The gateway can refuse an
-/// activity before its first one, or fail on a plan without any.
-bool _hasStarted(MediaActiveStateModel state) =>
-    !state.isFailed ||
-    (state.lastResult?.stepsTotal ?? 0) > 0 ||
-    state.planSteps.any(
-      (step) =>
-          step.status != MediaStepStatus.pending &&
-          step.status != MediaStepStatus.skipped,
-    );
+/// Whether any step of [state]'s activity is known to have run: one that
+/// succeeded, or a device's own failure. The gateway can refuse an activity
+/// before its first step, or fail on its own before or after any.
+bool _hasStarted(MediaActiveStateModel state) {
+  final result = state.lastResult;
+
+  return !state.isFailed ||
+      (result?.stepsSucceeded ?? 0) > 0 ||
+      (result?.failures ?? const <MediaStepFailureModel>[]).any(
+        (failure) => failure.targetDeviceId != null,
+      ) ||
+      state.planSteps.any(
+        (step) =>
+            step.status != MediaStepStatus.pending &&
+            step.status != MediaStepStatus.skipped,
+      );
+}
+
+/// The gateway failed on its own, on a plan with steps, and the panel heard
+/// of none of them: whether any ran is not known.
+bool _isStartUnknown(MediaActiveStateModel state) =>
+    state.isFailed &&
+    (state.lastResult?.stepsTotal ?? 0) > 0 &&
+    !_hasStarted(state);
 
 /// The devices of [state]'s activity that did not answer.
 Set<String> _silentDevices(MediaActiveStateModel state) =>

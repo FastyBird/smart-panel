@@ -93,6 +93,13 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   Timer? _volumeTimer;
   VoidCallback? _sendVolume;
 
+  /// After the volume went out, the device's last value is older than it: the
+  /// page shows the one sent until this ends.
+  Timer? _volumeSettleTimer;
+
+  /// Likewise for the position of a seek.
+  Timer? _seekTimer;
+
   /// The property [_sendVolume] sends to.
   String? _sendingVolumeTo;
   bool _draggingVolume = false;
@@ -143,8 +150,9 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   void dispose() {
     _pageActivatedSubscription?.cancel();
     // The volume the finger just left still counts.
-    if (_volumeTimer?.isActive ?? false) _sendVolume?.call();
-    _volumeTimer?.cancel();
+    _flushVolume();
+    _volumeSettleTimer?.cancel();
+    _seekTimer?.cancel();
     _playbackTimer?.cancel();
     _mediaService?.removeListener(_onDataChanged);
     _devicesService?.removeListener(_onDataChanged);
@@ -219,7 +227,8 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
     if (volumeLinks != null) {
       // A volume still to be sent to another device says nothing of this one.
       final isSending =
-          (_volumeTimer?.isActive ?? false) &&
+          ((_volumeTimer?.isActive ?? false) ||
+              (_volumeSettleTimer?.isActive ?? false)) &&
           _sendingVolumeTo == _volumePropertyId;
       if (!_draggingVolume && !isSending) {
         _volume = _number(volumeLinks.volumePropertyId)?.round() ?? _volume;
@@ -231,7 +240,9 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
     if (!(_playbackTimer?.isActive ?? false)) {
       _playbackState = _string(playbackLinks?.playbackStatePropertyId);
     }
-    _position = _number(playbackLinks?.positionPropertyId)?.toDouble();
+    if (!(_seekTimer?.isActive ?? false)) {
+      _position = _number(playbackLinks?.positionPropertyId)?.toDouble();
+    }
   }
 
   ValueType? _value(String? propertyId) => propertyId == null
@@ -282,7 +293,10 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
         state.activityKey == activity;
     if (isRunning) return;
 
-    _volumeTimer?.cancel();
+    // A volume the finger just left still counts, wherever it plays next.
+    _flushVolume();
+    _volumeSettleTimer?.cancel();
+    _seekTimer?.cancel();
     _playbackTimer?.cancel();
     setState(() {
       _sending = true;
@@ -336,12 +350,25 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
     setState(() => _volume = volume);
 
     _volumeTimer?.cancel();
+    _volumeSettleTimer?.cancel();
     _sendingVolumeTo = propertyId;
     _sendVolume = () => _setProperty(propertyId, volume);
     _volumeTimer = Timer(_volumeDebounce, () {
       _sendVolume?.call();
-      if (mounted) setState(_syncDeviceState);
+      _volumeSettleTimer = Timer(_playbackSettle, _settle);
     });
+  }
+
+  /// Sends a volume still waiting for the finger to rest.
+  void _flushVolume() {
+    if (_volumeTimer?.isActive ?? false) _sendVolume?.call();
+    _volumeTimer?.cancel();
+  }
+
+  /// What was sent has had time to reach the device: the page shows the
+  /// device's values again, also when it did not take it.
+  void _settle() {
+    if (mounted) setState(_syncDeviceState);
   }
 
   void _toggleMute() {
@@ -374,6 +401,8 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   }
 
   void _seek(double seconds) {
+    _seekTimer?.cancel();
+    _seekTimer = Timer(_playbackSettle, _settle);
     setState(() => _position = seconds);
     _setProperty(
       _targets.playbackTarget?.links.positionPropertyId,

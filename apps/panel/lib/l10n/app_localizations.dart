@@ -9838,7 +9838,7 @@ abstract class AppLocalizations {
   /// **'{activityName} did not start'**
   String media_activity_not_started(String activityName);
 
-  /// Media title: the gateway's answer never came, so the activity may be running
+  /// Media title: whether the activity started is not known (the gateway's answer never came, or it failed on its own), so it may be running
   ///
   /// In en, this message translates to:
   /// **'{activityName}: start not confirmed'**

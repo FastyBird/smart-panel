@@ -173,6 +173,15 @@ void main() {
       ]);
     });
 
+    test('a new run starts with its own plan, also an empty one', () {
+      repository
+        ..updateActiveState('room', _event('activating', steps: steps))
+        ..updateActiveState('room', _event('active', summary: _summary([])))
+        ..updateActiveState('room', _event('activating'));
+
+      expect(state().planSteps, isEmpty);
+    });
+
     test('another activity does not take over the steps', () {
       repository
         ..updateActiveState('room', _event('activating', steps: steps))
@@ -502,6 +511,108 @@ void main() {
           data: any(named: 'data'),
         ),
       ).called(1);
+    });
+
+    test(
+      'a start the gateway overtook while its preview loads is not sent',
+      () async {
+        final done = repository.activateActivity(
+          'room',
+          MediaActivityKey.watch,
+          localizations: en,
+        );
+        // Someone else turned everything off meanwhile.
+        repository.updateActiveState('room', {'state': 'deactivated'});
+
+        preview.complete(_ok(plan(['One'])));
+        expect(await done, isNull);
+        verifyNever(
+          () => dio.post(
+            '$_base/activities/watch/activate',
+            data: any(named: 'data'),
+          ),
+        );
+        expect(state().isDeactivated, isTrue);
+      },
+    );
+
+    test('a success does not undo a newer run of the same activity', () async {
+      final done = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      preview.complete(_ok(plan([])));
+      await pumpEventQueue();
+      repository
+        ..updateActiveState('room', _event('activating', steps: ['One']))
+        ..updateActiveState(
+          'room',
+          _event(
+            'failed',
+            summary: _summary([_failure(0, critical: true)], total: 1),
+          ),
+        )
+        // Someone else started it again.
+        ..updateActiveState('room', _event('activating', steps: ['One']));
+
+      activate.complete(
+        _ok({
+          'activity_key': 'watch',
+          'state': 'failed',
+          'summary': _summary([_failure(0, critical: true)], total: 1),
+        }),
+      );
+      await done;
+      expect(state().isActivating, isTrue);
+    });
+
+    test('nor a second run whose start is all the panel heard', () async {
+      final done = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      preview.complete(_ok(plan([])));
+      await pumpEventQueue();
+      // The end of this run got lost; someone else started it again.
+      repository
+        ..updateActiveState('room', _event('activating', steps: ['One']))
+        ..updateActiveState('room', _event('activating', steps: ['Two']));
+
+      activate.complete(_ok({'activity_key': 'watch', 'state': 'failed'}));
+      await done;
+      expect(state().isActivating, isTrue);
+      expect(state().planSteps.single.label, 'Two');
+    });
+
+    test('a room cleared meanwhile stays cleared', () async {
+      final waiting = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      repository.clearForSpace('room');
+      preview.complete(_ok(plan([])));
+      expect(await waiting, isNull);
+      verifyNever(
+        () => dio.post(
+          '$_base/activities/watch/activate',
+          data: any(named: 'data'),
+        ),
+      );
+
+      // Nor does an answer that comes after it.
+      final answering = repository.activateActivity(
+        'room',
+        MediaActivityKey.watch,
+        localizations: en,
+      );
+      await pumpEventQueue();
+      repository.clearAll();
+      activate.complete(_ok({'activity_key': 'watch', 'state': 'active'}));
+      await answering;
+      expect(repository.getActiveState('room'), isNull);
     });
 
     test('a success does not undo an event of another activity', () async {

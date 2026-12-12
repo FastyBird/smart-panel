@@ -6373,7 +6373,7 @@
   },
   "media_activity_unconfirmed": "{activityName}: start not confirmed",
   "@media_activity_unconfirmed": {
-    "description": "Media title: the gateway's answer never came, so the activity may be running",
+    "description": "Media title: whether the activity started is not known (the gateway's answer never came, or it failed on its own), so it may be running",
     "placeholders": {
       "activityName": {
         "type": "String"

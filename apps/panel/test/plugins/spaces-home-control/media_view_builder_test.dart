@@ -341,11 +341,43 @@ void main() {
       expect(failed().started, isFalse);
       expect(failed(step: MediaStepStatus.skipped).started, isFalse);
       expect(failed(step: MediaStepStatus.failed).started, isTrue);
-      expect(failed(stepsTotal: 1).started, isTrue);
       expect(mediaStateLine(_en, failed()), 'Watch did not start');
       // The gateway failed on a plan without a single step.
       expect(failed(stepsTotal: 0).started, isFalse);
       expect(mediaStateLine(_en, failed(stepsTotal: 0)), 'Watch did not start');
+      // Or on its own, before or after any of its steps.
+      expect(failed(stepsTotal: 1).started, isFalse);
+      expect(
+        mediaStateLine(_en, failed(stepsTotal: 1)),
+        'Watch: start not confirmed',
+      );
+      expect(
+        failed(stepsTotal: 1, step: MediaStepStatus.succeeded).started,
+        isTrue,
+      );
+    });
+
+    test('a step that succeeded or a device that failed did start it', () {
+      MediaViewData failed(MediaActivityLastResultModel result) => _build(
+        MediaActiveStateModel(
+          spaceId: 'room',
+          activityKey: MediaActivityKey.watch,
+          state: MediaActivationState.failed,
+          lastResult: result,
+        ),
+      );
+
+      expect(
+        failed(
+          const MediaActivityLastResultModel(stepsTotal: 2, stepsSucceeded: 1),
+        ).started,
+        isTrue,
+      );
+      final deviceFailed = failed(
+        MediaActivityLastResultModel(stepsTotal: 2, failures: [_failure('tv')]),
+      );
+      expect(deviceFailed.started, isTrue);
+      expect(deviceFailed.isUnconfirmed, isFalse);
     });
 
     test(

@@ -545,9 +545,24 @@ void main() {
       await settle(tester);
       expect(find.text('60'), findsOneWidget);
 
+      // Sent, and not yet taken: the device's value is the old one.
       slider(tester).onChangeEnd!(0.6);
       await settle(tester);
+      expect(find.text('60'), findsOneWidget);
+
+      // Once it had the time, the device's value counts again.
+      await tester.pump(const Duration(seconds: 3));
       expect(find.text('34'), findsOneWidget);
+    });
+
+    testWidgets('changing the activity still sends it', (tester) async {
+      await mount(tester);
+      slider(tester).onChanged!(0.6);
+      await tester.tap(find.text('Listen'));
+      await settle(tester);
+
+      verifySent('volume', 60);
+      expect(repository.calls, [MediaActivityKey.listen]);
     });
 
     testWidgets('a slider that went away mid-drag follows the device again', (
@@ -562,6 +577,8 @@ void main() {
       await tester.pump();
       connectionChanged(true);
       await settle(tester);
+      // Once what was sent had the time to arrive.
+      await tester.pump(const Duration(seconds: 3));
       expect(find.text('34'), findsOneWidget);
     });
 
@@ -645,7 +662,14 @@ void main() {
         ..performAction(node.id, SemanticsAction.decrease);
       verifySent('position', 80);
       verifySent('position', 70);
-      await tester.pump();
+
+      // The device's old position does not undo them.
+      devices.changed();
+      await settle(tester);
+      node.owner!.performAction(node.id, SemanticsAction.increase);
+      verifySent('position', 80);
+
+      await tester.pump(const Duration(seconds: 3));
       semantics.dispose();
     });
 
