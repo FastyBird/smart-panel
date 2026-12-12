@@ -436,7 +436,10 @@ class MediaActivityRepository extends ChangeNotifier {
 
 	int _begin(String spaceId, MediaActivityKey? activityKey) {
 		final request = ++_lastRequest;
-		_requests[spaceId] = _Request(request, activityKey);
+		// A refresh left out for the request before is still owed: the new one
+		// asks it once it is over.
+		final isOwed = _requests[spaceId]?.fetchAgain ?? false;
+		_requests[spaceId] = _Request(request, activityKey)..fetchAgain = isOwed;
 		return request;
 	}
 

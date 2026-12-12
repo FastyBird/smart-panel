@@ -589,26 +589,23 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
           },
         );
       },
-      activity: service,
       // Another client changed the activity: the list is of another one.
       isGone: () => service.getActiveState(_roomId)?.activityKey != activity,
     );
   }
 
   /// A bottom sheet in portrait, a drawer in landscape; its rows follow the
-  /// devices, and [activity] if given, while it is open. It closes once
-  /// [isGone].
+  /// devices and the room's media while it is open. It closes once [isGone].
   void _showDeviceList({
     required String title,
     required String Function() subtitle,
     required int Function() count,
     required _DeviceRowData? Function(int index) row,
-    Listenable? activity,
     bool Function()? isGone,
   }) {
     final devicesService = _devicesService;
     if (devicesService == null || count() == 0) return;
-    final rebuildWhen = Listenable.merge([devicesService, ?activity]);
+    final rebuildWhen = Listenable.merge([devicesService, ?_mediaService]);
 
     Widget build(BuildContext sheetContext, int index) {
       final data = row(index);

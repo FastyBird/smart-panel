@@ -865,6 +865,36 @@ void main() {
       }
     });
 
+    test(
+      'one left out for it is still asked after a turn-off that followed',
+      () async {
+        final refreshes = <Completer<Response<dynamic>>>[];
+        when(() => dio.get('$_base/activities/active')).thenAnswer((_) {
+          refreshes.add(Completer());
+          return refreshes.last.future;
+        });
+        final first = answer;
+        final done = repository.deactivateActivity('room');
+        unawaited(repository.fetchActiveState('room'));
+        refreshes.single.complete(_ok(null));
+        await pumpEventQueue();
+        expect(refreshes, hasLength(1));
+
+        // Another turn-off before the first is answered.
+        answer = Completer();
+        final again = repository.deactivateActivity('room');
+        first.complete(_ok({'state': 'deactivated'}));
+        await done;
+        await pumpEventQueue();
+        expect(refreshes, hasLength(1));
+
+        answer.complete(_ok({'state': 'deactivated'}));
+        await again;
+        await pumpEventQueue();
+        expect(refreshes, hasLength(2));
+      },
+    );
+
     test('a refresh does not undo an event that came in meanwhile', () async {
       final refresh = Completer<Response<dynamic>>();
       when(

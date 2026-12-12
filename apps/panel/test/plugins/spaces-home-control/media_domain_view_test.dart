@@ -80,6 +80,9 @@ class _Repository extends MediaActivityRepository {
 
   /// The TV reports what it plays.
   bool tvReportsState = true;
+
+  /// The soundbar is in the room.
+  bool hasBar = true;
   MediaActiveStateModel state = _watching;
 
   /// What the page asked for: an activity, or 'off', or 'fetch'.
@@ -157,28 +160,29 @@ class _Repository extends MediaActivityRepository {
               },
             ),
           ),
-          const MediaEndpointModel(
-            endpointId: 'bar',
-            spaceId: 'room',
-            deviceId: 'bar',
-            type: MediaEndpointType.audioOutput,
-            name: 'Soundbar',
-            capabilities: MediaCapabilitiesModel(
-              volume: true,
-              mute: true,
-              playback: true,
+          if (hasBar)
+            const MediaEndpointModel(
+              endpointId: 'bar',
+              spaceId: 'room',
+              deviceId: 'bar',
+              type: MediaEndpointType.audioOutput,
+              name: 'Soundbar',
+              capabilities: MediaCapabilitiesModel(
+                volume: true,
+                mute: true,
+                playback: true,
+              ),
+              links: MediaLinksModel(
+                raw: {
+                  'volume': {'property_id': 'volume'},
+                  'mute': {'property_id': 'mute'},
+                  'playback': {'property_id': 'command'},
+                  'playback_state': {'property_id': 'state'},
+                  'position': {'property_id': 'position'},
+                  'duration': {'property_id': 'duration'},
+                },
+              ),
             ),
-            links: MediaLinksModel(
-              raw: {
-                'volume': {'property_id': 'volume'},
-                'mute': {'property_id': 'mute'},
-                'playback': {'property_id': 'command'},
-                'playback_state': {'property_id': 'state'},
-                'position': {'property_id': 'position'},
-                'duration': {'property_id': 'duration'},
-              },
-            ),
-          ),
           const MediaEndpointModel(
             endpointId: 'remote',
             spaceId: 'room',
@@ -935,6 +939,21 @@ void main() {
       devices.changed();
       await settle(tester);
       expect(find.text('2 devices · 1 device offline'), findsOneWidget);
+    });
+
+    testWidgets('the rows follow the media of the room', (tester) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.speakerMultiple));
+      await tester.pumpAndSettle();
+      expect(find.text('2 devices'), findsOneWidget);
+
+      // The soundbar was taken out of the room.
+      repository
+        ..hasBar = false
+        ..notifyListeners();
+      await settle(tester);
+      expect(find.text('1 device'), findsOneWidget);
+      expect(find.byType(AppSwitch), findsOneWidget);
     });
 
     testWidgets('the switches pause while the connection is lost', (
