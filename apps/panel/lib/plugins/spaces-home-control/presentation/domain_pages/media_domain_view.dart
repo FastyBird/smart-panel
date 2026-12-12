@@ -463,8 +463,6 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
     final devicesService = _devicesService;
     if (target == null || propertyId == null || devicesService == null) return;
 
-    final keys = _remoteKeys(target);
-
     Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -472,11 +470,14 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
           listenable: Listenable.merge([devicesService, ?_mediaService]),
           builder: (routeContext, isConnected) {
             // Another client changed the activity: the remote is for a
-            // device it no longer controls.
+            // device it no longer controls. The keys follow the format the
+            // device lists now; with none left, there is no remote.
             final now = _targets.remoteTarget;
+            final keys = _remoteKeys(now);
             final isGone =
                 now?.deviceId != target.deviceId ||
-                now?.links.remotePropertyId != propertyId;
+                now?.links.remotePropertyId != propertyId ||
+                keys.isEmpty;
             if (isGone) _close(routeContext);
             final hasPower =
                 (devicesService.getDevice(target.deviceId)?.isOnline ??

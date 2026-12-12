@@ -19,6 +19,7 @@ import 'package:fastybird_smart_panel/plugins/spaces-home-control/export.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/domain_pages/media_domain_view.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/media_remote_view.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/media_view.dart';
+import 'package:fastybird_smart_panel/spec/channels_properties_payloads_spec.g.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -863,6 +864,36 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(MediaRemoteView), findsNothing);
       verifyNothingSent('remote');
+    });
+
+    testWidgets('the keys follow the format the device lists', (tester) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.remote));
+      await tester.pumpAndSettle();
+
+      // The device now takes another set of keys.
+      property(
+        'remote',
+        format: StringListFormatType(['arrow_up', 'arrow_down', 'back']),
+      );
+      devices.changed();
+      await settle(tester);
+      final remote = tester.widget<MediaRemoteView>(
+        find.byType(MediaRemoteView),
+      );
+      expect(remote.keys, {
+        TelevisionRemoteKeyValue.arrowUp,
+        TelevisionRemoteKeyValue.arrowDown,
+        TelevisionRemoteKeyValue.back,
+      });
+      // The select key it no longer takes is gone.
+      expect(find.text('OK'), findsNothing);
+
+      // None left: there is no remote.
+      property('remote', format: StringListFormatType(['unknown']));
+      devices.changed();
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaRemoteView), findsNothing);
     });
 
     testWidgets('pauses while the connection is lost', (tester) async {
