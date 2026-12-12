@@ -23,7 +23,7 @@ const MAX_COOKIE_TOKEN_LENGTH = 4096;
 
 /**
  * Whether a `Host` header names a loopback host, which browsers treat as potentially trustworthy over plain HTTP. A
- * missing or unparsable host counts as loopback, so it never adds `Secure` on its own.
+ * missing or unparsable host counts as loopback: without any other hint it leaves `Secure` out.
  */
 const isLoopbackHost = (host: string | undefined): boolean => {
 	if (typeof host !== 'string' || host.trim() === '') {
@@ -177,23 +177,26 @@ export class AuthSessionService {
 	}
 
 	/**
-	 * Whether the cookie gets `Secure`. The trusted-proxy aware answer (TLS socket, or `X-Forwarded-Proto: https`
-	 * from a trusted peer) is not enough on its own: behind a TLS proxy missing from the trusted list the browser is on
-	 * HTTPS while the backend sees HTTP, and a cookie without `Secure` would later be sent over plain HTTP if the
-	 * host also answers there. So any sign that the browser is on HTTPS counts too, trusted or not: an `https://`
-	 * `Origin` or an `X-Forwarded-Proto: https` from any peer, or, without a real `Origin`, a `Sec-Fetch-Site` header
-	 * for a non-loopback host: browsers send fetch metadata only to potentially trustworthy URLs (HTTPS or loopback),
-	 * so it marks HTTPS even when the `Origin` is `null` and the proxy adds no hint. A spoofed sign can only make the cookie stricter: a
-	 * browser on HTTP rejects a `Secure` cookie, it never weakens one.
+	 * Whether the cookie gets `Secure`. It fails closed: the cookie gets `Secure` unless the request shows that the
+	 * browser is on plain HTTP. The trusted-proxy aware answer (TLS socket, or `X-Forwarded-Proto: https` from a trusted
+	 * peer) is not enough on its own: behind a TLS proxy missing from the trusted list the browser is on HTTPS while the
+	 * backend sees HTTP, and a cookie without `Secure` would later be sent over plain HTTP if the host also answers
+	 * there. So any sign of HTTPS counts too, trusted or not: an `https://` `Origin` or an `X-Forwarded-Proto: https`
+	 * from any peer. `Secure` is left out only when the browser itself says it is on HTTP, with an `http://` `Origin`
+	 * (browsers send `Origin` on every POST, and the cookie is only set on login and refresh POSTs), or when there is no
+	 * real `Origin` and the host is loopback, which local tools and development setups reach over plain HTTP. Every
+	 * other request, without any hint of its scheme, gets `Secure`. A wrong guess either way can only make the cookie
+	 * stricter: a browser on HTTP rejects a `Secure` cookie, so the session is not kept, but the token is never sent in
+	 * cleartext.
 	 */
 	private isSecureRequest(request: FastifyRequest): boolean {
 		if (this.clientAddressService.resolve(request).secure) {
 			return true;
 		}
 
-		const origin = request.headers.origin;
+		const origin = typeof request.headers.origin === 'string' ? request.headers.origin.trim().toLowerCase() : '';
 
-		if (typeof origin === 'string' && origin.trim().toLowerCase().startsWith('https://')) {
+		if (origin.startsWith('https://')) {
 			return true;
 		}
 
@@ -204,14 +207,14 @@ export class AuthSessionService {
 			return true;
 		}
 
-		// Fetch metadata decides only when no real Origin does (absent or `null`): an `http://` Origin is the browser's
-		// own word, and a dev proxy may rewrite the Host of a browser on `http://localhost` to a non-loopback one.
-		if (typeof origin === 'string' && origin.trim() !== '' && origin.trim().toLowerCase() !== 'null') {
+		// The browser's own word: it is on HTTP. A dev proxy may rewrite the Host of a browser on `http://localhost` to a
+		// non-loopback one, so the Origin decides before the Host does.
+		if (origin.startsWith('http://')) {
 			return false;
 		}
 
-		// On a loopback host the metadata also comes over plain HTTP, where a `Secure` cookie could be refused.
-		return typeof request.headers['sec-fetch-site'] === 'string' && !isLoopbackHost(request.headers.host);
+		// No real Origin (absent, `null` or opaque): the scheme is unknown. Fail closed, except on a loopback host.
+		return !isLoopbackHost(request.headers.host);
 	}
 
 	private serialize(request: FastifyRequest, value: string, maxAge: number): string {

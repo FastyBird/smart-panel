@@ -21,6 +21,12 @@ import { AuthenticationAccessToken, AuthenticationToken, TokenMetadataService } 
 import { TokenUsageService } from './token-usage.service';
 import { TokensTypeMapperService } from './tokens-type-mapper.service';
 
+/**
+ * Rows removed per transaction by the expired refresh token sweep. Each batch binds up to twice this many values
+ * (refresh ids, then their access-token ids), well below SQLite's historical limit of 999 bound parameters.
+ */
+export const EXPIRED_REFRESH_SWEEP_BATCH_SIZE = 400;
+
 @Injectable()
 export class TokensService {
 	private readonly logger = createExtensionLogger(AUTH_MODULE_NAME, 'TokensService');
@@ -235,31 +241,52 @@ export class TokensService {
 	/**
 	 * Periodic housekeeping, independent of any owner refreshing again: removes every expired rotated refresh
 	 * tombstone, together with its access token when it still has one. Returns the number of refresh rows removed.
+	 *
+	 * Works in batches of at most `batchSize` rows, each in its own transaction, so the `IN` lists (refresh ids, and
+	 * their access-token ids) stay below SQLite's bound-parameter limit however many tombstones have piled up, and a
+	 * failure in one batch keeps the batches already removed.
 	 */
-	async removeExpiredRotatedRefreshTokens(now: Date = new Date()): Promise<number> {
-		const removed = await this.dataSource.transaction(async (manager) => {
-			const repository = manager.getRepository(RefreshTokenEntity);
-			const expired = await repository.find({
-				select: { id: true, parentId: true },
-				where: { rotatedAt: Not(IsNull()), expiresAt: LessThan(now) },
+	async removeExpiredRotatedRefreshTokens(
+		now: Date = new Date(),
+		batchSize: number = EXPIRED_REFRESH_SWEEP_BATCH_SIZE,
+	): Promise<number> {
+		const size = Math.max(1, Math.floor(batchSize));
+		let removed = 0;
+
+		for (;;) {
+			const batch = await this.dataSource.transaction(async (manager) => {
+				const repository = manager.getRepository(RefreshTokenEntity);
+				const expired = await repository.find({
+					select: { id: true, parentId: true },
+					where: { rotatedAt: Not(IsNull()), expiresAt: LessThan(now) },
+					order: { id: 'ASC' },
+					take: size,
+				});
+
+				if (expired.length === 0) {
+					return 0;
+				}
+
+				const parentIds = expired
+					.map((token) => token.parentId)
+					.filter((id): id is string => typeof id === 'string' && id !== '');
+
+				await repository.delete({ id: In(expired.map((token) => token.id)) });
+
+				if (parentIds.length > 0) {
+					await manager.getRepository(AccessTokenEntity).delete({ id: In(parentIds) });
+				}
+
+				return expired.length;
 			});
 
-			if (expired.length === 0) {
-				return 0;
+			removed += batch;
+
+			// A short batch was the last one: every row matching the filter has been removed.
+			if (batch < size) {
+				break;
 			}
-
-			const parentIds = expired
-				.map((token) => token.parentId)
-				.filter((id): id is string => typeof id === 'string' && id !== '');
-
-			await repository.delete({ id: In(expired.map((token) => token.id)) });
-
-			if (parentIds.length > 0) {
-				await manager.getRepository(AccessTokenEntity).delete({ id: In(parentIds) });
-			}
-
-			return expired.length;
-		});
+		}
 
 		this.logger.debug(`Removed ${removed} expired rotated refresh tokens`);
 

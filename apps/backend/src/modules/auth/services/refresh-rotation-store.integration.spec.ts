@@ -1,4 +1,4 @@
-import { ObjectLiteral, QueryRunner, Repository, UpdateResult } from 'typeorm';
+import { DeleteResult, ObjectLiteral, QueryRunner, Repository, UpdateResult } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 
 import { ConfigService } from '@nestjs/config';
@@ -366,6 +366,54 @@ describe('Refresh rotation store operations with real SQLite', () => {
 			expect(await exists(AccessTokenEntity, kept.accessId)).toBe(true);
 		}
 		expect(await service.removeExpiredRotatedRefreshTokens()).toBe(0);
+	});
+
+	it('sweeps expired tombstones in bounded batches, keeping finished batches when a later one fails', async () => {
+		const now = Date.now();
+		const pairs: { accessId: string; refreshId: string }[] = [];
+
+		for (let index = 0; index < 5; index++) {
+			pairs.push(await insertPair(owner.id, `batched-${index}`, new Date(now - 120_000)));
+		}
+		await database
+			.getRepository(RefreshTokenEntity)
+			.update({ ownerId: owner.id }, { expiresAt: new Date(now - 1_000) });
+
+		const transactionSpy = jest.spyOn(database, 'transaction');
+		const realDelete = Object.getOwnPropertyDescriptor(Repository.prototype, 'delete')?.value as (
+			this: Repository<ObjectLiteral>,
+			criteria: unknown,
+		) => Promise<DeleteResult>;
+		let deletes = 0;
+		// Batch 1 deletes its refresh rows, then its access tokens; batch 2 fails on its refresh rows.
+		const deleteSpy = jest.spyOn(Repository.prototype, 'delete').mockImplementation(function (
+			this: Repository<ObjectLiteral>,
+			criteria: unknown,
+		) {
+			deletes++;
+
+			return deletes === 3 ? Promise.reject(new Error('database busy')) : Reflect.apply(realDelete, this, [criteria]);
+		});
+
+		await expect(service.removeExpiredRotatedRefreshTokens(new Date(), 2)).rejects.toThrow('database busy');
+
+		deleteSpy.mockRestore();
+
+		const remaining = await database.getRepository(RefreshTokenEntity).countBy({ ownerId: owner.id });
+		expect(remaining).toBe(3);
+
+		transactionSpy.mockClear();
+
+		// 3 rows left in batches of 2: a full batch, then a short one that ends the sweep.
+		expect(await service.removeExpiredRotatedRefreshTokens(new Date(), 2)).toBe(3);
+		expect(transactionSpy).toHaveBeenCalledTimes(2);
+
+		for (const pair of pairs) {
+			expect(await exists(RefreshTokenEntity, pair.refreshId)).toBe(false);
+			expect(await exists(AccessTokenEntity, pair.accessId)).toBe(false);
+		}
+
+		transactionSpy.mockRestore();
 	});
 
 	it('revokes a successor stored by a concurrent rotation, whose claim then fails', async () => {
