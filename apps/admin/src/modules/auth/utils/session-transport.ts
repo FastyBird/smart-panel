@@ -1,3 +1,5 @@
+import { jwtDecode } from 'jwt-decode';
+
 import { resolveIngressBase } from '../../../common/utils/ingress.utils';
 import {
 	LEGACY_ACCESS_TOKEN_COOKIE_NAME,
@@ -213,12 +215,25 @@ export const clearPendingLogout = (transport: SessionTransport, token?: string |
 	}
 };
 
-// A sign-out that keeps failing should not grow the list without bound; the oldest tokens expire first anyway
-const UNREVOKED_REFRESH_TOKENS_LIMIT = 10;
+/**
+ * An expired refresh token cannot bring its session back, so there is nothing left to revoke. Tokens are dropped by
+ * expiry, never by count: a token dropped while still valid would leave its session unrevoked. A token that does not
+ * decode is kept; the backend confirms its sign-out as soon as it is reached.
+ */
+const isExpiredToken = (token: string): boolean => {
+	try {
+		const { exp } = jwtDecode<{ exp?: number }>(token);
+
+		return typeof exp === 'number' && exp * 1000 <= Date.now();
+	} catch {
+		return false;
+	}
+};
 
 /**
  * Refresh tokens of storage-transport sessions whose sign-out the backend never confirmed before a new sign-in replaced
- * the pending marker. They no longer hold back any session, but are revoked again until the backend confirms it.
+ * the pending marker, or of a sign-in that completed after a sign-out. They hold back no session, but are revoked again
+ * until the backend confirms it or they expire.
  */
 export const readUnrevokedRefreshTokens = (): string[] => {
 	const value = readItem(scopedKey(UNREVOKED_REFRESH_TOKENS_STORAGE_KEY));
@@ -230,7 +245,9 @@ export const readUnrevokedRefreshTokens = (): string[] => {
 	try {
 		const parsed: unknown = JSON.parse(value);
 
-		return Array.isArray(parsed) ? parsed.filter((token): token is string => typeof token === 'string' && token !== '') : [];
+		return Array.isArray(parsed)
+			? parsed.filter((token): token is string => typeof token === 'string' && token !== '' && !isExpiredToken(token))
+			: [];
 	} catch {
 		return [];
 	}
@@ -243,7 +260,7 @@ const writeUnrevokedRefreshTokens = (tokens: string[]): void => {
 		return;
 	}
 
-	writeItem(scopedKey(UNREVOKED_REFRESH_TOKENS_STORAGE_KEY), JSON.stringify(tokens.slice(-UNREVOKED_REFRESH_TOKENS_LIMIT)));
+	writeItem(scopedKey(UNREVOKED_REFRESH_TOKENS_STORAGE_KEY), JSON.stringify(tokens));
 };
 
 export const addUnrevokedRefreshToken = (token: string): void => {

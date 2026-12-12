@@ -216,6 +216,17 @@ describe('Session Store', (): void => {
 			await expect(sessionStore.refresh()).resolves.toBe(false);
 		});
 
+		it('tells a rejected refresh apart from a server error', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValueOnce(rejection(503));
+			await expect(sessionStore.refreshSession()).resolves.toBe('unavailable');
+
+			backendClient.POST.mockResolvedValueOnce(rejection(401));
+			await expect(sessionStore.refreshSession()).resolves.toBe('rejected');
+
+			backendClient.POST.mockResolvedValueOnce(tokenPair('access-2', 'refresh-2'));
+			await expect(sessionStore.refreshSession()).resolves.toBe('refreshed');
+		});
+
 		it('shares one refresh between parallel callers in a tab', async (): Promise<void> => {
 			let answer!: (value: unknown) => void;
 
@@ -814,6 +825,47 @@ describe('Session Store', (): void => {
 				updatedAt: null,
 			});
 			expect(sessionStore.accessToken()).toBe('mockAccessToken');
+		});
+
+		it('revokes a session whose sign-in answers after a sign-out', async (): Promise<void> => {
+			let answerLogin!: (value: unknown) => void;
+
+			backendClient.POST.mockReturnValueOnce(new Promise((resolve) => (answerLogin = resolve)))
+				// The sign-out of the (not yet existing) session, then the revocation of the late one
+				.mockResolvedValueOnce({ response: new Response(null, { status: 204 }) })
+				.mockResolvedValueOnce({ response: new Response(null, { status: 204 }) });
+
+			const signingIn = sessionStore.create({ data: { username: 'tester', password: 'secret' } });
+
+			await sessionStore.logout();
+
+			answerLogin(tokenPair('access-late', 'refresh-late'));
+
+			await expect(signingIn).rejects.toBeInstanceOf(AuthException);
+			expect(sessionStore.isSignedIn()).toBe(false);
+
+			// Revoked by its own token: the backend clears the refresh cookie only while it still holds this session
+			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(2));
+			expect(postsTo(LOGOUT_PATH)[1][1]).toEqual({ body: { data: { token: 'refresh-late' } } });
+			await vi.waitFor(() => expect(readUnrevokedRefreshTokens()).toEqual([]));
+		});
+
+		it('keeps revoking a late sign-in session the backend has not confirmed', async (): Promise<void> => {
+			let answerLogin!: (value: unknown) => void;
+
+			backendClient.POST.mockReturnValueOnce(new Promise((resolve) => (answerLogin = resolve)))
+				.mockResolvedValueOnce({ response: new Response(null, { status: 204 }) })
+				.mockResolvedValueOnce({ response: new Response(null, { status: 503 }) });
+
+			const signingIn = sessionStore.create({ data: { username: 'tester', password: 'secret' } });
+
+			await sessionStore.logout();
+
+			answerLogin(tokenPair('access-late', 'refresh-late'));
+
+			await expect(signingIn).rejects.toBeInstanceOf(AuthException);
+			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(2));
+			expect(readUnrevokedRefreshTokens()).toEqual(['refresh-late']);
 		});
 
 		it('should throw error when session creation fails', async (): Promise<void> => {

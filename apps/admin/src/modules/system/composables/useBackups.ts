@@ -54,13 +54,20 @@ export const useBackups = (): IUseBackups => {
 	 * The two multipart fetch() calls bypass the client and its auth middleware, so they take the in-memory access token
 	 * from the session store themselves, refreshing it first when it has expired. A refresh the backend rejects ends the
 	 * session as the middleware does, and stops the request: it throws `BackupSessionExpiredError`. A refresh that timed
-	 * out or could not reach the backend says nothing about the session and only stops the request.
+	 * out, could not reach the backend or met a server error says nothing about the session and only stops the request.
 	 */
 	const resolveAccessToken = async (): Promise<string | null> => {
 		if (sessionStore.isExpired()) {
 			const generation = sessionStore.sessionGeneration;
 
-			if (!(await sessionStore.refresh())) {
+			const result = await sessionStore.refreshSession();
+
+			// A server error says nothing about the session: only this request fails
+			if (result === 'unavailable') {
+				throw new Error('Session refresh failed');
+			}
+
+			if (result === 'rejected') {
 				if (generation === sessionStore.sessionGeneration) {
 					sessionStore.clear();
 				}

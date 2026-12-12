@@ -31,6 +31,7 @@ import type {
 	ISessionRegisterActionPayload,
 	ISessionStateSemaphore,
 	ITokenPair,
+	SessionRefreshResult,
 	SessionStore,
 	SessionStoreSetup,
 } from './session.store.types';
@@ -41,6 +42,8 @@ const transportHeaders = (transport: SessionTransport): Record<string, string> =
 
 // The backend answers a refresh token it will not take with 403 (401 and 404 on older versions); 400 is a malformed one
 const isRejection = (status: number): boolean => status === 400 || status === 401 || status === 403 || status === 404;
+
+const isRefreshed = (result: SessionRefreshResult): boolean => result === 'refreshed';
 
 const defaultSemaphore: ISessionStateSemaphore = {
 	fetching: false,
@@ -74,7 +77,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	};
 
 	let pendingGetPromise: Promise<IUser> | undefined;
-	let pendingRefreshPromise: Promise<boolean> | undefined;
+	let pendingRefreshPromise: Promise<SessionRefreshResult> | undefined;
 	let pendingLogoutPromise: Promise<boolean> | undefined;
 
 	/**
@@ -111,7 +114,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 			let refreshed = false;
 
 			if (legacyRefreshToken !== null) {
-				refreshed = await runRefresh(legacyRefreshToken);
+				refreshed = isRefreshed(await runRefresh(legacyRefreshToken));
 				if (generation !== sessionGeneration.value) return false;
 			}
 
@@ -281,6 +284,19 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	};
 
 	/**
+	 * Revokes a session whose sign-in answered only after the session changed. Revoked by its own refresh token: the
+	 * backend then clears the refresh cookie only while it still holds that token, so a newer session keeps its cookie.
+	 * Listed first, so a reload before the backend confirms still revokes it.
+	 */
+	const revokeLateSession = (transport: SessionTransport, token: string): void => {
+		addUnrevokedRefreshToken(token);
+
+		void postLogout(transport, token).then((confirmed): void => {
+			if (confirmed) removeUnrevokedRefreshToken(token);
+		});
+	};
+
+	/**
 	 * Before a sign-in replaces it, hands an unconfirmed sign-out over: the stored refresh token of a storage-transport
 	 * session moves to the background revocation list, so the new session is not held back and the old one is still
 	 * revoked. A cookie-transport sign-out cannot be handed over - the new refresh cookie replaces the only copy of the
@@ -420,7 +436,14 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 				...sessionRequestCredentials(transport),
 			});
 
-			if (generation !== sessionGeneration.value) throw new AuthException('Session changed.');
+			if (generation !== sessionGeneration.value) {
+				// A sign-out (or another session change) came while the sign-in was in flight, and the backend may already
+				// have set the refresh cookie of the new session: it is revoked, in the background and until confirmed.
+				if (typeof responseData !== 'undefined') revokeLateSession(transport, responseData.data.refresh_token);
+
+				throw new AuthException('Session changed.');
+			}
+
 			if (typeof responseData !== 'undefined') {
 				clear();
 				generation = sessionGeneration.value;
@@ -562,8 +585,8 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	 * presented refresh token before it issues the new pair, so aborting the request could lose a refresh the server already
 	 * completed and leave only a revoked refresh cookie behind.
 	 */
-	const withRefreshDeadline = (request: Promise<boolean>): Promise<boolean> =>
-		new Promise<boolean>((resolve, reject) => {
+	const withRefreshDeadline = (request: Promise<SessionRefreshResult>): Promise<SessionRefreshResult> =>
+		new Promise<SessionRefreshResult>((resolve, reject) => {
 			const timer = setTimeout(() => reject(new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS)), SESSION_REFRESH_TIMEOUT_MS);
 
 			request.then(
@@ -590,11 +613,11 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	 *   The cookie is deleted once the backend answers - with a new pair or a rejection - and kept when the request fails,
 	 *   so a later page load can try again.
 	 */
-	const runRefresh = async (legacyRefreshToken?: string): Promise<boolean> => {
+	const runRefresh = async (legacyRefreshToken?: string): Promise<SessionRefreshResult> => {
 		// The sign-in page loads right after a sign-out, while the backend is still revoking the session. A refresh sent now
 		// would still carry the refresh cookie and could bring the session back.
 		if (typeof pendingLogoutPromise !== 'undefined') {
-			return pendingLogoutPromise.then(() => false);
+			return pendingLogoutPromise.then((): SessionRefreshResult => 'rejected');
 		}
 
 		// A refresh still running - also one its earlier callers gave up on - is joined, never sent again: its refresh token
@@ -605,20 +628,20 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 		// A sign-out the backend has not confirmed: the session must not come back, in this tab or any other
 		if (readPendingLogout(resolveSessionTransport()) !== null) {
-			return false;
+			return 'rejected';
 		}
 
 		const generation = sessionGeneration.value;
-		const refreshPromise = (async (): Promise<boolean> => {
+		const refreshPromise = (async (): Promise<SessionRefreshResult> => {
 			if (semaphore.value.updating) {
-				return false;
+				return 'unavailable';
 			}
 
 			const transport = resolveSessionTransport();
 			const bodyToken = legacyRefreshToken ?? (transport === 'storage' ? readStoredRefreshToken() : null);
 
 			if (transport === 'storage' && bodyToken === null) {
-				return false;
+				return 'rejected';
 			}
 
 			semaphore.value.updating = true;
@@ -648,21 +671,26 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 					writeStoredRefreshToken(responseData.data.refresh_token);
 				}
 
-				if (generation !== sessionGeneration.value) return false;
+				if (generation !== sessionGeneration.value) return 'rejected';
 
 				if (typeof responseData !== 'undefined') {
 					tokenPair.value = transformTokenPairResponse(responseData.data);
 
-					return true;
+					return 'refreshed';
+				}
+
+				// A server error says nothing about the refresh token: the session is kept for a later attempt
+				if (!isRejection(response.status)) {
+					return 'unavailable';
 				}
 
 				// The backend rejected the stored token: it is revoked, expired or was reused. Keep a newer one another tab
 				// may have stored meanwhile.
-				if (transport === 'storage' && legacyRefreshToken === undefined && bodyToken !== null && isRejection(response.status)) {
+				if (transport === 'storage' && legacyRefreshToken === undefined && bodyToken !== null) {
 					removeStoredRefreshToken(bodyToken);
 				}
 
-				return false;
+				return 'rejected';
 			} finally {
 				if (generation === sessionGeneration.value) semaphore.value.updating = false;
 			}
@@ -681,7 +709,9 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		return withRefreshDeadline(refreshPromise);
 	};
 
-	const refresh = (): Promise<boolean> => runRefresh();
+	const refreshSession = (): Promise<SessionRefreshResult> => runRefresh();
+
+	const refresh = async (): Promise<boolean> => isRefreshed(await runRefresh());
 
 	return {
 		sessionGeneration,
@@ -698,6 +728,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		edit,
 		register,
 		refresh,
+		refreshSession,
 		logout,
 	};
 });

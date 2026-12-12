@@ -251,13 +251,25 @@ describe('session transport', (): void => {
 			expect(readUnrevokedRefreshTokens()).toEqual([]);
 		});
 
-		it('keeps only the newest ones', (): void => {
+		const jwt = (exp: number): string => `${btoa(JSON.stringify({ alg: 'HS256' }))}.${btoa(JSON.stringify({ exp }))}.signature`;
+
+		it('drops none by count, so no session is left unrevoked', (): void => {
 			for (let i = 0; i < 15; i++) addUnrevokedRefreshToken(`old-${i}`);
 
 			const tokens = readUnrevokedRefreshTokens();
 
-			expect(tokens).toHaveLength(10);
-			expect(tokens[9]).toBe('old-14');
+			expect(tokens).toHaveLength(15);
+			expect(tokens[0]).toBe('old-0');
+		});
+
+		it('drops expired tokens, which cannot bring their session back', (): void => {
+			const expired = jwt(Math.floor(Date.now() / 1000) - 60);
+			const valid = jwt(Math.floor(Date.now() / 1000) + 3600);
+
+			addUnrevokedRefreshToken(expired);
+			addUnrevokedRefreshToken(valid);
+
+			expect(readUnrevokedRefreshTokens()).toEqual([valid]);
 		});
 	});
 
