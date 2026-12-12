@@ -177,16 +177,18 @@ export class AuthSessionService {
 	}
 
 	/**
-	 * Whether the cookie gets `Secure`. It fails closed: the cookie gets `Secure` unless the request shows that the
-	 * browser is on plain HTTP. The trusted-proxy aware answer (TLS socket, or `X-Forwarded-Proto: https` from a trusted
-	 * peer) is not enough on its own: behind a TLS proxy missing from the trusted list the browser is on HTTPS while the
-	 * backend sees HTTP, and a cookie without `Secure` would later be sent over plain HTTP if the host also answers
-	 * there. So any sign of HTTPS counts too, trusted or not: an `https://` `Origin` or an `X-Forwarded-Proto: https`
-	 * from any peer. `Secure` is left out only when the browser itself says it is on HTTP, with an `http://` `Origin`
-	 * on a same-origin request (browsers send `Origin` on every POST, and the cookie is only set on login and refresh
-	 * POSTs; a cross-origin `http://` page may call an HTTPS destination, so then it gets `Secure`), or when there is no
-	 * real `Origin` and the host is loopback, which local tools and development setups reach over plain HTTP. Every
-	 * other request, without any hint of its scheme, gets `Secure`. A wrong guess either way can only make the cookie
+	 * Whether the cookie gets `Secure`. It fails closed: the cookie gets `Secure` unless the request carries positive
+	 * evidence that the browser reaches this backend over plain HTTP. The trusted-proxy aware answer (TLS socket, or
+	 * `X-Forwarded-Proto: https` from a trusted peer) is not enough on its own: behind a TLS proxy missing from the
+	 * trusted list the browser is on HTTPS while the backend sees HTTP, and a cookie without `Secure` would later be sent
+	 * over plain HTTP if the host also answers there. So any sign of HTTPS counts too, trusted or not: an `https://`
+	 * `Origin` or an `X-Forwarded-Proto: https` from any peer. `Secure` is left out only on positive evidence of HTTP:
+	 * a trusted proxy reporting `X-Forwarded-Proto: http`; an `http://` `Origin` on a request the browser marks
+	 * `Sec-Fetch-Site: same-origin` (browsers send `Origin` on every POST, and the cookie is only set on login and
+	 * refresh POSTs; an `http://` page calling another origin may reach an HTTPS destination); or a loopback `Host`
+	 * when the browser sends no Fetch Metadata, which local tools and development setups reach over plain HTTP. Every
+	 * other request gets `Secure`, including an `http://` `Origin` without `Sec-Fetch-Site` (an old browser, or a proxy
+	 * stripping the header, in front of an HTTPS destination). A wrong guess either way can only make the cookie
 	 * stricter: a browser on HTTP rejects a `Secure` cookie, so the session is not kept, but the token is never sent in
 	 * cleartext.
 	 */
@@ -208,17 +210,25 @@ export class AuthSessionService {
 			return true;
 		}
 
+		// A trusted proxy reporting plain HTTP is positive evidence of the browser's scheme.
+		if (this.clientAddressService.resolveTrustedForwardedProto(request) === 'http') {
+			return false;
+		}
+
 		// An `http://` Origin names the page, not the destination: an HTTP page may call an HTTPS API through a TLS
 		// terminator that sends no scheme hint. It shows that the destination is on HTTP only when the browser says the
-		// request is same-origin, or sends no `Sec-Fetch-Site`, which browsers send to every HTTPS destination. Then a
-		// dev proxy rewriting the Host of a browser on `http://localhost` to a non-loopback one still leaves `Secure` out.
+		// request is same-origin. That also covers a dev proxy (the admin's Vite server on `http://localhost:3003`)
+		// rewriting the Host to a non-loopback one, as the browser still sees a same-origin request.
 		if (origin.startsWith('http://')) {
 			const fetchSite = request.headers['sec-fetch-site'];
 
-			return typeof fetchSite === 'string' && fetchSite.trim().toLowerCase() !== 'same-origin';
+			if (typeof fetchSite === 'string') {
+				return fetchSite.trim().toLowerCase() !== 'same-origin';
+			}
 		}
 
-		// No real Origin (absent, `null` or opaque): the scheme is unknown. Fail closed, except on a loopback host.
+		// No Fetch Metadata, or no real Origin (absent, `null` or opaque): the scheme is unknown. Fail closed, except on
+		// a loopback host.
 		return !isLoopbackHost(request.headers.host);
 	}
 

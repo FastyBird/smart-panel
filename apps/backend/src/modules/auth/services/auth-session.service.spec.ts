@@ -52,7 +52,7 @@ describe('AuthSessionService', () => {
 			const { service } = build();
 			const reply = replyMock();
 
-			service.setRefreshCookie(request({ origin: SELF }), reply, token);
+			service.setRefreshCookie(request({ origin: SELF, 'sec-fetch-site': 'same-origin' }), reply, token);
 
 			expect(reply.header).toHaveBeenCalledTimes(1);
 			const [name, value] = reply.header.mock.calls[0] as [string, string];
@@ -169,12 +169,63 @@ describe('AuthSessionService', () => {
 			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
 		});
 
-		it('leaves Secure out when the http Origin and forwarded proto both say HTTP', () => {
+		it('leaves Secure out when a trusted proxy forwards http', () => {
+			const { service, trust } = build();
+			trust('192.168.1.50');
+			const reply = replyMock();
+
+			service.setRefreshCookie(
+				request({ host: 'panel.example.com', origin: 'http://panel.example.com', 'x-forwarded-proto': 'http' }),
+				reply,
+				token,
+			);
+
+			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).not.toContain('Secure');
+		});
+
+		it('adds Secure when an untrusted peer forwards http, as its claim is no evidence of the scheme', () => {
 			const { service } = build();
 			const reply = replyMock();
 
 			service.setRefreshCookie(
 				request({ origin: 'http://panel.local:3000', 'x-forwarded-proto': 'http' }),
+				reply,
+				token,
+			);
+
+			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
+		});
+
+		it('adds Secure for an http Origin without Sec-Fetch-Site, as the destination may be on HTTPS', () => {
+			const { service } = build();
+			const reply = replyMock();
+
+			service.setRefreshCookie(request({ host: 'api.example.com', origin: 'http://api.example.com' }), reply, token);
+
+			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
+		});
+
+		it.each(['localhost:3000', '127.0.0.1:3000', '[::1]:3000'])(
+			'leaves Secure out for an http Origin without Sec-Fetch-Site on the loopback host %s',
+			(host) => {
+				const { service } = build();
+				const reply = replyMock();
+
+				service.setRefreshCookie(request({ host, origin: `http://${host}` }), reply, token);
+
+				expect((reply.header.mock.calls[0] as string[])[1].split('; ')).not.toContain('Secure');
+			},
+		);
+
+		it('leaves Secure out behind the admin Vite dev proxy, which rewrites the Host', () => {
+			const { service } = build();
+			const reply = replyMock();
+
+			service.setRefreshCookie(
+				request(
+					{ host: '192.168.1.100:3000', origin: 'http://localhost:3003', 'sec-fetch-site': 'same-origin' },
+					{ peer: '127.0.0.1' },
+				),
 				reply,
 				token,
 			);
