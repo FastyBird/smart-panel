@@ -253,12 +253,30 @@ describe('AuthController', () => {
 	describe('logout', () => {
 		const request = {} as FastifyRequest;
 
-		it('revokes a body token and clears the cookie', async () => {
+		it('revokes a body token and clears a cookie holding the same token', async () => {
+			session.readRefreshCookie.mockReturnValue('body-token');
+
 			await expect(controller.logout({ data: { token: 'body-token' } }, request, reply)).resolves.toBeUndefined();
 
 			expect(session.assertCookieRequestAllowed).not.toHaveBeenCalled();
 			expect(authService.logout).toHaveBeenCalledWith('body-token');
 			expect(session.clearRefreshCookie).toHaveBeenCalledWith(request, reply);
+		});
+
+		it('revokes a body token but keeps a cookie of another session', async () => {
+			session.readRefreshCookie.mockReturnValue('other-session-token');
+
+			await controller.logout({ data: { token: 'body-token' } }, request, reply);
+
+			expect(authService.logout).toHaveBeenCalledWith('body-token');
+			expect(session.clearRefreshCookie).not.toHaveBeenCalled();
+		});
+
+		it('revokes a body token without touching cookies when the browser sends none', async () => {
+			await controller.logout({ data: { token: 'body-token' } }, request, reply);
+
+			expect(authService.logout).toHaveBeenCalledWith('body-token');
+			expect(session.clearRefreshCookie).not.toHaveBeenCalled();
 		});
 
 		it('revokes the cookie token after the CSRF checks', async () => {

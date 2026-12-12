@@ -279,6 +279,24 @@ describe('Refresh rotation store operations with real SQLite', () => {
 		expect(await exists(RefreshTokenEntity, foreign.refreshId)).toBe(true);
 	});
 
+	it('leaves an expired rotated row still linked to its access token for the global sweep', async () => {
+		const now = Date.now();
+		// Rotated inside the grace period, so the owner pass does not detach it, but already expired.
+		const linked = await insertPair(owner.id, 'linked-expired', new Date(now));
+
+		await database
+			.getRepository(RefreshTokenEntity)
+			.update({ id: linked.refreshId }, { expiresAt: new Date(now - 1_000) });
+
+		expect(await service.removeRotatedRefreshTokens(owner.id, new Date(now - 60_000))).toBe(0);
+		expect(await exists(RefreshTokenEntity, linked.refreshId)).toBe(true);
+		expect(await exists(AccessTokenEntity, linked.accessId)).toBe(true);
+
+		expect(await service.removeExpiredRotatedRefreshTokens()).toBe(1);
+		expect(await exists(RefreshTokenEntity, linked.refreshId)).toBe(false);
+		expect(await exists(AccessTokenEntity, linked.accessId)).toBe(false);
+	});
+
 	it('revokes a whole refresh token family and its access tokens, and nothing else', async () => {
 		const root = await insertPair(owner.id, 'root', new Date());
 		const child = await insertPair(owner.id, 'child');

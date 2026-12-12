@@ -172,10 +172,11 @@ export class TokensService {
 	/**
 	 * Housekeeping after a rotation. An owner's refresh tokens rotated before the cut-off (the end of their grace
 	 * period) lose their access token, which is removed, but the refresh row itself stays as a revoked tombstone until
-	 * it expires, so a later replay of it is recognised as reuse and revokes its family. Expired tombstones are
-	 * removed (and by {@link removeExpiredRotatedRefreshTokens} for every owner). Lookup errors propagate; a failing
-	 * row is logged and skipped, and keeps its link to the access token so the next pass retries it. Returns the
-	 * number of access tokens and tombstones removed.
+	 * it expires, so a later replay of it is recognised as reuse and revokes its family. Expired detached tombstones
+	 * are removed; an expired row still linked to its access token is left to
+	 * {@link removeExpiredRotatedRefreshTokens}, which runs for every owner and removes both. Lookup errors
+	 * propagate; a failing row is logged and skipped, and keeps its link to the access token so the next pass retries
+	 * it. Returns the number of access tokens and tombstones removed.
 	 */
 	async removeRotatedRefreshTokens(ownerId: string, rotatedBefore: Date): Promise<number> {
 		const repository = this.dataSource.getRepository(RefreshTokenEntity);
@@ -210,7 +211,14 @@ export class TokensService {
 		}
 
 		try {
-			const expired = await repository.delete({ ownerId, rotatedAt: Not(IsNull()), expiresAt: LessThan(new Date()) });
+			// Only detached tombstones: a row still linked to its access token (rotated within the grace period, or its
+			// detach above failed) is left to removeExpiredRotatedRefreshTokens, which removes both rows together.
+			const expired = await repository.delete({
+				ownerId,
+				rotatedAt: Not(IsNull()),
+				expiresAt: LessThan(new Date()),
+				parentId: IsNull(),
+			});
 
 			removed += expired.affected ?? 0;
 		} catch (error) {
@@ -266,7 +274,9 @@ export class TokensService {
 	 * statement, so every member that exists at that moment is revoked, including a successor a rotation has already
 	 * stored. A rotation that claims its token afterwards fails, because its claim requires an unrevoked token, and
 	 * drops its pair. The access tokens are revoked second, from the refresh tokens' current links, so they include
-	 * the access token of any successor revoked by the first statement.
+	 * the access token of any successor revoked by the first statement. No rotation can interleave inside this: the
+	 * SQLite data source gives its one connection to a single owner until that owner's transaction settles, so the
+	 * successor insert and the claim each run wholly before or wholly after this transaction.
 	 */
 	async revokeRefreshFamily(familyId: string): Promise<number> {
 		const revoked = await this.dataSource.transaction(async (manager) => {

@@ -16,7 +16,7 @@ const HOST = '192.168.1.100:3000';
 const SELF = `http://${HOST}`;
 
 const request = (
-	headers: Record<string, string | string[]>,
+	headers: Record<string, string | string[] | undefined>,
 	{ peer = '192.168.1.50', encrypted = false } = {},
 ): FastifyRequest =>
 	({
@@ -105,6 +105,44 @@ describe('AuthSessionService', () => {
 
 			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
 		});
+
+		it('adds Secure on fetch metadata for a non-loopback host, as browsers send it only to HTTPS there', () => {
+			const { service } = build();
+			const reply = replyMock();
+
+			service.setRefreshCookie(
+				request({ host: 'panel.example.com', origin: 'null', 'sec-fetch-site': 'same-origin' }),
+				reply,
+				token,
+			);
+
+			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
+		});
+
+		it('leaves Secure out on fetch metadata when an http Origin says the browser is on HTTP', () => {
+			const { service } = build();
+			const reply = replyMock();
+
+			service.setRefreshCookie(
+				request({ host: 'panel.example.com', origin: 'http://localhost:5173', 'sec-fetch-site': 'same-origin' }),
+				reply,
+				token,
+			);
+
+			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).not.toContain('Secure');
+		});
+
+		it.each(['localhost:3000', 'admin.localhost', '127.0.0.1:3000', '[::1]:3000', undefined])(
+			'leaves Secure out on fetch metadata for the loopback host %s, which browsers also reach over HTTP',
+			(host) => {
+				const { service } = build();
+				const reply = replyMock();
+
+				service.setRefreshCookie(request({ host, 'sec-fetch-site': 'same-origin' }), reply, token);
+
+				expect((reply.header.mock.calls[0] as string[])[1].split('; ')).not.toContain('Secure');
+			},
+		);
 
 		it('leaves Secure out when nothing says the browser is on HTTPS', () => {
 			const { service } = build();
