@@ -633,6 +633,26 @@ void main() {
       expect(find.text('12'), findsOneWidget);
     });
 
+    testWidgets('one left for another device still goes out to it', (
+      tester,
+    ) async {
+      property('tv-volume', value: NumberValueType(12));
+      await mount(tester);
+      slider(tester).onChanged!(0.6);
+
+      // Another client moved the volume to the TV before the finger rested.
+      repository
+        ..tvVolume = true
+        ..push(_tvOnly);
+      await settle(tester);
+      slider(tester).onChanged!(0.2);
+      verifySent('volume', 60);
+
+      await tester.pump(const Duration(milliseconds: 200));
+      verifySent('tv-volume', 20);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
     testWidgets('a device it comes back to shows what was sent to it', (
       tester,
     ) async {

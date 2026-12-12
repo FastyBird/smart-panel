@@ -462,12 +462,12 @@ void main() {
         MediaActivityKey.watch,
         localizations: en,
       );
+      preview.complete(_ok(plan(['One', 'Two'])));
+      await pumpEventQueue();
       repository.updateActiveState(
         'room',
         _event('activating', steps: ['One', 'Two']),
       );
-      preview.complete(_ok(plan(['One', 'Two'])));
-      await pumpEventQueue();
       activate.completeError(_error(null));
       await done;
 
@@ -503,23 +503,35 @@ void main() {
       },
     );
 
-    test(
-      'a preview does not fill in a run the gateway began without steps',
-      () async {
+    test('the same activity started meanwhile is another client\'s', () async {
+      for (final event in [_event('activating'), _event('active')]) {
+        repository = MediaActivityRepository(dio: dio);
+        preview = Completer();
         final done = repository.activateActivity(
           'room',
           MediaActivityKey.watch,
           localizations: en,
         );
-        repository.updateActiveState('room', _event('activating'));
+        // Before the panel sent its own start.
+        repository.updateActiveState('room', event);
         preview.complete(_ok(plan(['Preview'])));
-        await pumpEventQueue();
-        expect(state().planSteps, isEmpty);
 
-        activate.complete(_ok({'activity_key': 'watch', 'state': 'active'}));
-        await done;
-      },
-    );
+        expect(await done, isNull, reason: event['state'] as String);
+        expect(
+          state().state,
+          event['state'] == 'active'
+              ? MediaActivationState.active
+              : MediaActivationState.activating,
+        );
+        expect(state().planSteps, isEmpty);
+      }
+      verifyNever(
+        () => dio.post(
+          '$_base/activities/watch/activate',
+          data: any(named: 'data'),
+        ),
+      );
+    });
 
     test('but not the steps of another activity', () async {
       final done = repository.activateActivity(
@@ -527,12 +539,12 @@ void main() {
         MediaActivityKey.watch,
         localizations: en,
       );
+      preview.complete(_ok(plan(['One', 'Two'])));
+      await pumpEventQueue();
       repository.updateActiveState(
         'room',
         _event('activating', steps: ['One', 'Two']),
       );
-      preview.complete(_ok(plan(['One', 'Two'])));
-      await pumpEventQueue();
       activate.completeError(_error(null));
       await done;
 
@@ -781,6 +793,22 @@ void main() {
       expect(state().isDeactivated, isTrue);
     });
 
+    test('a refresh does not undo an event that came in meanwhile', () async {
+      final refresh = Completer<Response<dynamic>>();
+      when(
+        () => dio.get('$_base/activities/active'),
+      ).thenAnswer((_) => refresh.future);
+
+      final fetched = repository.fetchActiveState('room');
+      repository.updateActiveState(
+        'room',
+        _event('active', activity: 'listen'),
+      );
+      refresh.complete(_ok({'activity_key': 'watch', 'state': 'active'}));
+      await fetched;
+      expect(state().activityKey, MediaActivityKey.listen);
+    });
+
     test('a refresh it may have overtaken does not undo it', () async {
       final listening = _ok({'activity_key': 'listen', 'state': 'active'});
       late Completer<Response<dynamic>> refresh;
@@ -791,6 +819,12 @@ void main() {
       // Asked before the turn-off, answered while it is under way.
       var fetched = repository.fetchActiveState('room');
       var done = repository.deactivateActivity('room');
+      refresh.complete(listening);
+      await fetched;
+      expect(state().isDeactivating, isTrue);
+
+      // Asked and answered while it is under way.
+      fetched = repository.fetchActiveState('room');
       refresh.complete(listening);
       await fetched;
       expect(state().isDeactivating, isTrue);
@@ -845,6 +879,51 @@ void main() {
 
       await repository.fetchAllForSpace('room');
       expect(repository.isLoaded('room'), isFalse);
+    });
+
+    test('not again from a fetch the room was cleared during', () async {
+      for (final clear in [
+        () => repository.clearForSpace('room'),
+        repository.clearAll,
+      ]) {
+        final answers = [
+          for (final path in ['endpoints', 'bindings', 'activities/active'])
+            (path, Completer<Response<dynamic>>()),
+        ];
+        for (final (path, answer) in answers) {
+          when(() => dio.get('$_base/$path')).thenAnswer((_) => answer.future);
+        }
+
+        final fetched = repository.fetchAllForSpace('room');
+        clear();
+        for (final (path, answer) in answers) {
+          answer.complete(
+            _ok(switch (path) {
+              'endpoints' => {
+                'endpoints': [
+                  {
+                    'endpoint_id': 'tv',
+                    'space_id': 'room',
+                    'device_id': 'tv',
+                    'type': 'display',
+                    'name': 'TV',
+                  },
+                ],
+              },
+              'bindings' => [
+                {'id': 'watch', 'space_id': 'room', 'activity_key': 'watch'},
+              ],
+              _ => {'activity_key': 'watch', 'state': 'active'},
+            }),
+          );
+        }
+        await fetched;
+
+        expect(repository.isLoaded('room'), isFalse);
+        expect(repository.getEndpoints('room'), isEmpty);
+        expect(repository.getBindings('room'), isEmpty);
+        expect(repository.getActiveState('room'), isNull);
+      }
     });
 
     test('not when only an event brought the state', () async {

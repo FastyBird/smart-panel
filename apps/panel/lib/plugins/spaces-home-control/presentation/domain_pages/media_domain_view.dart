@@ -92,6 +92,9 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
 
   Timer? _volumeTimer;
   VoidCallback? _sendVolume;
+
+  /// The property [_sendVolume] sends to.
+  String? _sendVolumeTo;
   bool _draggingVolume = false;
 
   /// What was asked of a device, by property: until the device has had the
@@ -369,11 +372,14 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
 
   void _setVolume(int volume) {
     final propertyId = _targets.volumeTarget?.links.volumePropertyId;
+    // One still waiting for another device goes out to it now.
+    if (propertyId != _sendVolumeTo) _flushVolume();
     setState(() => _volume = volume);
     // Until it is sent, and then has had the time to arrive.
     _ask(propertyId, volume, _volumeDebounce + _playbackSettle);
 
     _volumeTimer?.cancel();
+    _sendVolumeTo = propertyId;
     _sendVolume = () => _setProperty(propertyId, volume);
     _volumeTimer = Timer(_volumeDebounce, () => _sendVolume?.call());
   }
