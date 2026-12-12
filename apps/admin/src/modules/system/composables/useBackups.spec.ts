@@ -2,13 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BACKUP_REQUEST_TIMEOUT_MS } from '../system.constants';
 
-import { type IBackup, useBackups } from './useBackups';
+import { BackupSessionExpiredError, type IBackup, useBackups } from './useBackups';
 
 const mockGet = vi.fn();
 const mockPost = vi.fn();
 const mockDelete = vi.fn();
 
 const sessionStore = {
+	sessionGeneration: 1,
+	clear: vi.fn<() => void>(),
 	accessToken: vi.fn<() => string | null>(),
 	isExpired: vi.fn<() => boolean>(),
 	refresh: vi.fn<() => Promise<boolean>>(),
@@ -27,6 +29,7 @@ vi.mock('../../../common', async () => {
 describe('useBackups', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		sessionStore.sessionGeneration = 1;
 		mockGet.mockResolvedValue({ data: { data: [] }, error: undefined });
 		mockPost.mockResolvedValue({ data: { data: { id: 'backup-1' } }, error: undefined });
 		sessionStore.accessToken.mockReturnValue('access-1');
@@ -75,6 +78,49 @@ describe('useBackups', () => {
 
 			expect(sessionStore.refresh).toHaveBeenCalledTimes(1);
 			expect(authorizationOf(0)).toBe('Bearer access-2');
+		});
+
+		it('ends the session and sends nothing when the backend rejects the refresh', async () => {
+			sessionStore.isExpired.mockReturnValue(true);
+			sessionStore.refresh.mockResolvedValue(false);
+
+			const { uploadBackup, downloadBackup } = useBackups();
+
+			await expect(uploadBackup(new File(['backup'], 'backup.tar.gz'))).rejects.toBeInstanceOf(BackupSessionExpiredError);
+			await expect(downloadBackup({ id: 'backup-1', name: 'Nightly' } as IBackup)).rejects.toBeInstanceOf(BackupSessionExpiredError);
+
+			expect(sessionStore.clear).toHaveBeenCalledTimes(2);
+			expect(fetchMock).not.toHaveBeenCalled();
+		});
+
+		it('leaves a session another sign-in or sign-out replaced during the refresh alone', async () => {
+			sessionStore.isExpired.mockReturnValue(true);
+			sessionStore.refresh.mockImplementation(async () => {
+				sessionStore.sessionGeneration++;
+
+				return false;
+			});
+
+			const { uploadBackup } = useBackups();
+
+			await expect(uploadBackup(new File(['backup'], 'backup.tar.gz'))).rejects.toBeInstanceOf(BackupSessionExpiredError);
+
+			expect(sessionStore.clear).not.toHaveBeenCalled();
+			expect(fetchMock).not.toHaveBeenCalled();
+		});
+
+		it('keeps the session but sends nothing when the refresh cannot reach the backend', async () => {
+			const timeout = new Error('Request timed out');
+
+			sessionStore.isExpired.mockReturnValue(true);
+			sessionStore.refresh.mockRejectedValue(timeout);
+
+			const { uploadBackup } = useBackups();
+
+			await expect(uploadBackup(new File(['backup'], 'backup.tar.gz'))).rejects.toBe(timeout);
+
+			expect(sessionStore.clear).not.toHaveBeenCalled();
+			expect(fetchMock).not.toHaveBeenCalled();
 		});
 
 		it('sends no authorization without a session', async () => {

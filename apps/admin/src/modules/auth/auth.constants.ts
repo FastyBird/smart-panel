@@ -26,6 +26,12 @@ export const SESSION_TRANSPORT_STORAGE = 'storage';
 export const REFRESH_TOKEN_STORAGE_KEY = 'fb_session_refresh_token';
 
 /**
+ * `localStorage` key of a sign-out the backend has not confirmed yet. While it is set the session is not restored, and
+ * the sign-out is sent again, so an unreachable backend cannot leave a shared device signed back in on the next load.
+ */
+export const PENDING_LOGOUT_STORAGE_KEY = 'fb_session_pending_logout';
+
+/**
  * Script-readable cookies earlier admin versions kept both tokens in. They are deleted on the first load, and the
  * refresh token is used once to move the session onto the current transport.
  */

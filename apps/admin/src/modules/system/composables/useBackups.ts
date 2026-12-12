@@ -14,6 +14,14 @@ const ingressBase = ingressMatch ? ingressMatch[1] : '';
 export type IBackupContribution = components['schemas']['SystemModuleDataBackupContribution'];
 export type IBackup = components['schemas']['SystemModuleDataBackup'];
 
+/** The session ended while a backup was being uploaded or downloaded; the user has to sign in again */
+export class BackupSessionExpiredError extends Error {
+	constructor() {
+		super('Session expired.');
+		this.name = 'BackupSessionExpiredError';
+	}
+}
+
 export interface IUseBackups {
 	backups: Ref<IBackup[]>;
 	loading: Ref<boolean>;
@@ -44,11 +52,21 @@ export const useBackups = (): IUseBackups => {
 
 	/**
 	 * The two multipart fetch() calls bypass the client and its auth middleware, so they take the in-memory access token
-	 * from the session store themselves, refreshing it first when it has expired.
+	 * from the session store themselves, refreshing it first when it has expired. A refresh the backend rejects ends the
+	 * session as the middleware does, and stops the request: it throws `BackupSessionExpiredError`. A refresh that timed
+	 * out or could not reach the backend says nothing about the session and only stops the request.
 	 */
 	const resolveAccessToken = async (): Promise<string | null> => {
 		if (sessionStore.isExpired()) {
-			await sessionStore.refresh().catch((): boolean => false);
+			const generation = sessionStore.sessionGeneration;
+
+			if (!(await sessionStore.refresh())) {
+				if (generation === sessionStore.sessionGeneration) {
+					sessionStore.clear();
+				}
+
+				throw new BackupSessionExpiredError();
+			}
 		}
 
 		return sessionStore.accessToken();

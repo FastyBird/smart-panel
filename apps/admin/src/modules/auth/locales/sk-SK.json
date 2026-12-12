@@ -38,6 +38,7 @@
   },
   "messages": {
     "sessionExpired": "Vaše prihlásenie už nie je platné. Prihláste sa prosím znova.",
+    "signOutNotConfirmed": "Na tomto zariadení ste odhlásení, ale server sa nepodarilo kontaktovať a ukončiť reláciu. Relácia sa ukončí, hneď ako sa administrácia znova pripojí.",
     "invalidCredentials": "Používateľské meno alebo heslo je nesprávne.",
     "signInRateLimited": "Príliš veľa pokusov o prihlásenie. Skúste to prosím neskôr.",
     "signInRetryAfter": "Príliš veľa pokusov o prihlásenie. Pred ďalším pokusom počkajte {seconds} sekúnd.",

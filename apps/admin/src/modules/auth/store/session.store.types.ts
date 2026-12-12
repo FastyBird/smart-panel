@@ -58,8 +58,8 @@ export interface ISessionStoreActions {
 	edit: (payload: ISessionEditActionPayload) => Promise<boolean>;
 	register: (payload: ISessionRegisterActionPayload) => Promise<boolean>;
 	refresh: () => Promise<boolean>;
-	/** Ends the session on the backend (best effort) and then locally */
-	logout: () => Promise<void>;
+	/** Ends the session locally and then on the backend; resolves whether the backend confirmed the sign-out */
+	logout: () => Promise<boolean>;
 	/** Ends the session locally: the in-memory tokens and, in the storage transport, the stored refresh token */
 	clear: () => void;
 }

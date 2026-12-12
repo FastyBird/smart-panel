@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
 	downloadBackup: vi.fn(),
 	uploadBackup: vi.fn(),
 	createBackup: vi.fn(),
+	flashError: vi.fn(),
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -38,7 +39,7 @@ vi.mock('../../../common', async () => {
 
 	return {
 		...actual,
-		useFlashMessage: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
+		useFlashMessage: () => ({ success: vi.fn(), error: mocks.flashError, info: vi.fn() }),
 		useSizeClass: () => ({
 			isPhone: mocks.isPhone,
 			isTabletPortrait: ref(false),
@@ -57,7 +58,10 @@ vi.mock('../composables/useBackups', async () => {
 	mocks.loading = ref(false);
 	mocks.failed = ref(false);
 
+	class BackupSessionExpiredError extends Error {}
+
 	return {
+		BackupSessionExpiredError,
 		useBackups: () => ({
 			backups: mocks.backups,
 			loading: mocks.loading,
@@ -238,6 +242,24 @@ describe('SystemBackups', () => {
 		await flushPromises();
 
 		expect(mocks.uploadBackup).toHaveBeenCalledWith(file);
+	});
+
+	it('says the session has expired instead of a failed upload when the session ended', async () => {
+		const { BackupSessionExpiredError } = await import('../composables/useBackups');
+
+		mocks.uploadBackup.mockRejectedValue(new BackupSessionExpiredError());
+
+		const wrapper = mountBackups();
+		await flushPromises();
+
+		const input = wrapper.get('[data-test-id="system-backups-upload-input"]');
+
+		Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'backup.tar.gz')], configurable: true });
+		await input.trigger('change');
+		await flushPromises();
+
+		expect(mocks.flashError).toHaveBeenCalledWith('authModule.messages.sessionExpired');
+		expect(mocks.flashError).not.toHaveBeenCalledWith('systemModule.backups.messages.uploadError');
 	});
 
 	it('turns the banner stale while the page stays open', async () => {

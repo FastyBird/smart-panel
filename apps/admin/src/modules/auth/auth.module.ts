@@ -188,7 +188,10 @@ export default {
 					localStorage.removeItem(LOCK_SCREEN_STORAGE_KEY);
 					clearStoredLocale();
 
-					await sessionStore.logout();
+					// Signed out here either way; the backend revokes the session once it can be reached again
+					if (!(await sessionStore.logout())) {
+						flashMessage.warning(i18n.global.t('authModule.messages.signOutNotConfirmed'));
+					}
 
 					return true;
 				} catch {
