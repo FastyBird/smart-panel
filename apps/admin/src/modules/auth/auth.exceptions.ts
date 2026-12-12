@@ -46,3 +46,14 @@ export class AuthPendingLogoutException extends AuthException {
 		this.name = 'AuthPendingLogoutException';
 	}
 }
+
+/**
+ * The backend answered a refresh with a server error: it says nothing about the session, which is kept for a later
+ * attempt, so nobody is sent to sign-in for it.
+ */
+export class AuthSessionUnavailableException extends AuthException {
+	constructor(message: string, exception: Error | null = null) {
+		super(message, exception);
+		this.name = 'AuthSessionUnavailableException';
+	}
+}

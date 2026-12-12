@@ -13,7 +13,7 @@ import {
 	SESSION_TRANSPORT_HEADER,
 	SESSION_TRANSPORT_STORAGE,
 } from '../auth.constants';
-import { AuthException, AuthLoginException, AuthPendingLogoutException } from '../auth.exceptions';
+import { AuthException, AuthLoginException, AuthPendingLogoutException, AuthSessionUnavailableException } from '../auth.exceptions';
 import {
 	type SessionTransport,
 	clearPendingLogout,
@@ -194,6 +194,47 @@ describe('Session Store', (): void => {
 			expect(postsTo(REFRESH_PATH)).toHaveLength(1);
 			expect(backendClient.GET).not.toHaveBeenCalled();
 			expect(sessionStore.tokenPair).toBeNull();
+		});
+
+		// A 500 or 503 says nothing about the refresh cookie: the page load fails for now instead of signing the user out
+		it('keeps the session for a later attempt when the server cannot answer the restoring refresh', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValueOnce(rejection(503));
+
+			await expect(sessionStore.initialize()).rejects.toBeInstanceOf(AuthSessionUnavailableException);
+			expect(backendClient.GET).not.toHaveBeenCalled();
+
+			backendClient.POST.mockResolvedValueOnce(tokenPair('access-1', 'refresh-1'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
+		});
+
+		it('holds a sign-in back until a refresh a sign-out left on the wire has answered', async (): Promise<void> => {
+			let answerRefresh!: (value: unknown) => void;
+
+			backendClient.POST.mockReturnValueOnce(new Promise((resolve) => (answerRefresh = resolve)));
+
+			const refreshing = sessionStore.refreshSession();
+
+			// The tab forgets the refresh, but its answer can still set a refresh cookie
+			sessionStore.clear();
+
+			backendClient.POST.mockResolvedValueOnce(tokenPair('access-new', 'refresh-new'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			const signingIn = sessionStore.create({ data: { username: 'test', password: 'password' } });
+
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(postsTo(LOGIN_PATH)).toHaveLength(0);
+
+			answerRefresh(tokenPair('access-old', 'refresh-old'));
+
+			await expect(refreshing).resolves.toBe('rejected');
+			await signingIn;
+
+			expect(postsTo(LOGIN_PATH)).toHaveLength(1);
+			expect(sessionStore.accessToken()).toBe('access-new');
 		});
 
 		it('sends login without the transport header', async (): Promise<void> => {
@@ -488,7 +529,8 @@ describe('Session Store', (): void => {
 			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
 			backendClient.POST.mockResolvedValueOnce(rejection(502));
 
-			await expect(sessionStore.refresh()).resolves.toBe(false);
+			// Not `false`: callers end the session on that, and a server error says nothing about it
+			await expect(sessionStore.refresh()).rejects.toBeInstanceOf(AuthSessionUnavailableException);
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-1');
 		});
 
@@ -698,7 +740,8 @@ describe('Session Store', (): void => {
 		it('keeps the legacy cookie when the backend fails the migration for another reason', async (): Promise<void> => {
 			backendClient.POST.mockResolvedValueOnce(rejection(500)).mockResolvedValueOnce(rejection(403));
 
-			await expect(sessionStore.initialize()).resolves.toBe(false);
+			// The legacy token may still hold the session: the page load fails for now, and the next one tries it again
+			await expect(sessionStore.initialize()).rejects.toBeInstanceOf(AuthSessionUnavailableException);
 
 			expect(document.cookie).toContain('refresh_token=legacy-refresh');
 		});

@@ -38,10 +38,11 @@ export const PENDING_LOGOUT_STORAGE_KEY = 'fb_session_pending_logout';
 export const PENDING_STORAGE_LOGOUT_STORAGE_KEY = 'fb_session_pending_logout_storage';
 
 /**
- * `localStorage` key of refresh tokens of earlier storage-transport sessions whose sign-out the backend never confirmed,
- * once a new sign-in replaced them. They are revoked in the background and no longer hold back any session.
+ * `localStorage` key prefix of refresh tokens of earlier storage-transport sessions whose sign-out the backend never
+ * confirmed, once a new sign-in replaced them. They are revoked in the background and no longer hold back any session.
+ * Each token has a key of its own, so tabs adding and removing tokens at the same time never overwrite each other.
  */
-export const UNREVOKED_REFRESH_TOKENS_STORAGE_KEY = 'fb_session_unrevoked_refresh_tokens';
+export const UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX = 'fb_session_unrevoked_refresh_token#';
 
 /**
  * Script-readable cookie that stands in for the cookie transport's pending sign-out marker when `localStorage` refuses

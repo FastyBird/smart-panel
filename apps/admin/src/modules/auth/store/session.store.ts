@@ -7,7 +7,7 @@ import { ApiRequestTimeoutError, getErrorReason, isApiRequestTimeout, useBackend
 import type { AuthModuleGetProfileOperation, AuthModuleRegisterOperation, UsersModuleUpdateUserOperation } from '../../../openapi.constants';
 import { type IUser, USERS_MODULE_PREFIX, transformUserResponse } from '../../users';
 import { AUTH_MODULE_PREFIX, SESSION_REFRESH_TIMEOUT_MS, SESSION_TRANSPORT_HEADER, SESSION_TRANSPORT_STORAGE } from '../auth.constants';
-import { AuthApiException, AuthException, AuthLoginException, AuthPendingLogoutException } from '../auth.exceptions';
+import { AuthApiException, AuthException, AuthLoginException, AuthPendingLogoutException, AuthSessionUnavailableException } from '../auth.exceptions';
 import {
 	type SessionTransport,
 	addUnrevokedRefreshToken,
@@ -43,8 +43,6 @@ const transportHeaders = (transport: SessionTransport): Record<string, string> =
 // The backend answers a refresh token it will not take with 403 (401 and 404 on older versions); 400 is a malformed one
 const isRejection = (status: number): boolean => status === 400 || status === 401 || status === 403 || status === 404;
 
-const isRefreshed = (result: SessionRefreshResult): boolean => result === 'refreshed';
-
 const defaultSemaphore: ISessionStateSemaphore = {
 	fetching: false,
 	creating: false,
@@ -78,6 +76,8 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 	let pendingGetPromise: Promise<IUser> | undefined;
 	let pendingRefreshPromise: Promise<SessionRefreshResult> | undefined;
+	// The refresh request still on the wire, also one `clear` made this tab forget: its answer can still set a cookie
+	let refreshRequestInFlight: Promise<SessionRefreshResult> | undefined;
 	let pendingLogoutPromise: Promise<boolean> | undefined;
 
 	/**
@@ -111,19 +111,18 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		const legacyRefreshToken = readLegacyRefreshToken();
 
 		try {
-			let refreshed = false;
+			const legacyResult = legacyRefreshToken !== null ? await runRefresh(legacyRefreshToken) : null;
+			if (generation !== sessionGeneration.value) return false;
 
-			if (legacyRefreshToken !== null) {
-				refreshed = isRefreshed(await runRefresh(legacyRefreshToken));
-				if (generation !== sessionGeneration.value) return false;
-			}
+			const result = legacyResult === 'refreshed' ? legacyResult : await runRefresh();
+			if (generation !== sessionGeneration.value) return false;
 
-			if (!refreshed) {
-				refreshed = await refresh();
-				if (generation !== sessionGeneration.value) return false;
-			}
+			if (result !== 'refreshed') {
+				// The backend could not answer: the refresh cookie (or stored token) is kept for a later attempt
+				if (result === 'unavailable' || legacyResult === 'unavailable') {
+					throw new AuthSessionUnavailableException('The session could not be restored right now.');
+				}
 
-			if (!refreshed) {
 				// No session to restore: no cookie, no stored token, or the backend rejected it
 				clear();
 
@@ -132,8 +131,9 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		} catch (error: unknown) {
 			if (generation !== sessionGeneration.value) return false;
 
-			// A timed-out refresh says nothing about the session: the refresh cookie (or stored token) is kept for a later attempt
-			if (isApiRequestTimeout(error)) {
+			// A timed-out or unavailable refresh says nothing about the session: the refresh cookie (or stored token) is
+			// kept for a later attempt
+			if (isApiRequestTimeout(error) || error instanceof AuthSessionUnavailableException) {
 				throw error;
 			}
 
@@ -421,6 +421,15 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 				}
 			}
 
+			// A refresh of the earlier session may still be on the wire (a sign-out does not cancel it). Its answer sets a
+			// refresh cookie too, and arriving after this sign-in's it would replace the new session's cookie with a
+			// revoked one. Let it settle first; the request timeout bounds the wait.
+			if (transport === 'cookie' && typeof refreshRequestInFlight !== 'undefined') {
+				await refreshRequestInFlight.catch((): void => undefined);
+
+				if (generation !== sessionGeneration.value) throw new AuthException('Session changed.');
+			}
+
 			const {
 				data: responseData,
 				error,
@@ -697,11 +706,13 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		})();
 
 		pendingRefreshPromise = refreshPromise;
+		refreshRequestInFlight = refreshPromise;
 
 		// Kept until the request itself settles, not until its callers give up. The handlers also keep a failure nobody waits
 		// for any more from surfacing as an unhandled rejection.
 		const settle = (): void => {
 			if (pendingRefreshPromise === refreshPromise) pendingRefreshPromise = undefined;
+			if (refreshRequestInFlight === refreshPromise) refreshRequestInFlight = undefined;
 		};
 
 		refreshPromise.then(settle, settle);
@@ -711,7 +722,19 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 	const refreshSession = (): Promise<SessionRefreshResult> => runRefresh();
 
-	const refresh = async (): Promise<boolean> => isRefreshed(await runRefresh());
+	/**
+	 * Resolves whether the session was refreshed. A server error rejects with `AuthSessionUnavailableException` instead
+	 * of resolving `false`: callers end the session on `false`, and a server error says nothing about it.
+	 */
+	const refresh = async (): Promise<boolean> => {
+		const result = await runRefresh();
+
+		if (result === 'unavailable') {
+			throw new AuthSessionUnavailableException('The session could not be refreshed right now.');
+		}
+
+		return result === 'refreshed';
+	};
 
 	return {
 		sessionGeneration,

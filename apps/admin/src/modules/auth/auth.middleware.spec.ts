@@ -421,11 +421,15 @@ describe('session middleware with the real session store and HTTP client', () =>
 		const pending = client.GET(DEVICES_PATH);
 		await vi.waitFor(() => expect(refreshRequests()).toHaveLength(1));
 		session.clear();
-		await session.create({ data: { username: 'other-owner', password: 'test-password' } });
+		const signingIn = session.create({ data: { username: 'other-owner', password: 'test-password' } });
+		// The old refresh answer sets a refresh cookie too: the sign-in waits for it, so it cannot replace the new cookie
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(requests.filter((request) => request.url === BASE_URL + LOGIN_PATH)).toHaveLength(0);
+		release();
+		await signingIn;
 		const nextToken = jwt(Math.floor(Date.now() / 1000) + 2400);
 		session.tokenPair!.accessToken = nextToken;
 		const currentProfile = session.profile;
-		release();
 		expect((await pending).response.status).toBe(401);
 		expect(session.accessToken()).toBe(nextToken);
 		expect(session.profile).toBe(currentProfile);

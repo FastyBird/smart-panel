@@ -6,6 +6,7 @@ import * as Sentry from '@sentry/vue';
 
 import { ApiRequestTimeoutError, type IStoresManager } from '../../../../common';
 import { RouteNames, SESSION_REFRESH_TIMEOUT_MS } from '../../auth.constants';
+import { AuthSessionUnavailableException } from '../../auth.exceptions';
 import type { SessionStore } from '../../store/session.store.types';
 
 import sessionHook, { type ISessionHookNavigation } from './session.hook';
@@ -189,6 +190,19 @@ describe('sessionHook', (): void => {
 			expect(Sentry.captureException).not.toHaveBeenCalled();
 		});
 
+		it('keeps the session when the server cannot answer the refresh', async (): Promise<void> => {
+			import.meta.env.PROD = true;
+
+			arrange();
+
+			(mockSessionStore.refresh as Mock).mockRejectedValue(new AuthSessionUnavailableException('Unavailable'));
+
+			expect(await sessionHook(mockStoresManager, mockLogger)).toBeUndefined();
+
+			expect(mockSessionStore.clear).not.toHaveBeenCalled();
+			expect(Sentry.captureException).not.toHaveBeenCalled();
+		});
+
 		it('still clears the session when the refresh fails with another error', async (): Promise<void> => {
 			arrange();
 
@@ -231,6 +245,7 @@ describe('sessionHook', (): void => {
 			to: to as ISessionHookNavigation['to'],
 			from: { fullPath: from === 'current' ? '/spaces' : '/', matched: from === 'current' ? [{}] : [] } as unknown as ISessionHookNavigation['from'],
 			onTimeout: vi.fn(),
+			onUnavailable: vi.fn(),
 		});
 
 		beforeEach((): void => {
@@ -251,6 +266,20 @@ describe('sessionHook', (): void => {
 			expect(await sessionHook(mockStoresManager, mockLogger, nav)).toBe(false);
 
 			expect(nav.onTimeout).toHaveBeenCalledTimes(1);
+			expect(mockSessionStore.clear).not.toHaveBeenCalled();
+		});
+
+		// A 500 or 503 on the refresh says nothing about the session either, but the user is told the server is unavailable
+		it('stays on the current route and reports an unavailable server, keeping the session', async (): Promise<void> => {
+			(mockSessionStore.initialize as Mock).mockRejectedValueOnce(new AuthSessionUnavailableException('Unavailable'));
+			(mockSessionStore.isSignedIn as Mock).mockReturnValue(false);
+
+			const nav = navigation('current');
+
+			expect(await sessionHook(mockStoresManager, mockLogger, nav)).toBe(false);
+
+			expect(nav.onUnavailable).toHaveBeenCalledTimes(1);
+			expect(nav.onTimeout).not.toHaveBeenCalled();
 			expect(mockSessionStore.clear).not.toHaveBeenCalled();
 		});
 

@@ -90,6 +90,9 @@ export default {
 				onTimeout: (): void => {
 					flashMessage.error(i18n.global.t('application.messages.requestTimedOut'));
 				},
+				onUnavailable: (): void => {
+					flashMessage.error(i18n.global.t('application.messages.serverUnavailable'));
+				},
 			});
 		});
 		options.router.beforeEach((): boolean | { name: string } | undefined => {

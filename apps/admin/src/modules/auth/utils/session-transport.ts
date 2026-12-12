@@ -8,7 +8,7 @@ import {
 	PENDING_LOGOUT_STORAGE_KEY,
 	PENDING_STORAGE_LOGOUT_STORAGE_KEY,
 	REFRESH_TOKEN_STORAGE_KEY,
-	UNREVOKED_REFRESH_TOKENS_STORAGE_KEY,
+	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
 } from '../auth.constants';
 
 /**
@@ -230,51 +230,75 @@ const isExpiredToken = (token: string): boolean => {
 	}
 };
 
+/** Every key storage and the in-memory fallback hold, without the ones a refused removal left as tombstones. */
+const listKeys = (): string[] => {
+	const keys = new Set<string>(memoryFallback.keys());
+
+	try {
+		for (let index = 0; index < window.localStorage.length; index++) {
+			const key = window.localStorage.key(index);
+
+			if (key !== null) keys.add(key);
+		}
+	} catch {
+		// Storage is unavailable: only the in-memory fallback is left
+	}
+
+	return [...keys].filter((key) => readItem(key) !== null);
+};
+
+const unrevokedRefreshTokenKey = (token: string): string => scopedKey(`${UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX}${token}`);
+
+/** The token an unrevoked-token key of this installation holds, or `null` for any other key. */
+const unrevokedRefreshTokenOf = (key: string): string | null => {
+	if (!key.startsWith(UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX)) {
+		return null;
+	}
+
+	const ingressBase = resolveIngressBase(window.location.pathname);
+	const suffix = ingressBase === '' ? '' : `:${ingressBase}`;
+
+	if (!key.endsWith(suffix)) {
+		return null;
+	}
+
+	const token = key.slice(UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX.length, key.length - suffix.length);
+
+	// A refresh token is a JWT and never holds a `:`; a key that leaves one belongs to another ingress installation
+	return token !== '' && !token.includes(':') ? token : null;
+};
+
 /**
  * Refresh tokens of storage-transport sessions whose sign-out the backend never confirmed before a new sign-in replaced
  * the pending marker, or of a sign-in that completed after a sign-out. They hold back no session, but are revoked again
- * until the backend confirms it or they expire.
+ * until the backend confirms it or they expire; an expired one is dropped here.
  */
 export const readUnrevokedRefreshTokens = (): string[] => {
-	const value = readItem(scopedKey(UNREVOKED_REFRESH_TOKENS_STORAGE_KEY));
+	const tokens: string[] = [];
 
-	if (value === null) {
-		return [];
+	for (const key of listKeys()) {
+		const token = unrevokedRefreshTokenOf(key);
+
+		if (token === null) {
+			continue;
+		}
+
+		if (isExpiredToken(token)) {
+			removeItem(key);
+		} else {
+			tokens.push(token);
+		}
 	}
 
-	try {
-		const parsed: unknown = JSON.parse(value);
-
-		return Array.isArray(parsed)
-			? parsed.filter((token): token is string => typeof token === 'string' && token !== '' && !isExpiredToken(token))
-			: [];
-	} catch {
-		return [];
-	}
-};
-
-const writeUnrevokedRefreshTokens = (tokens: string[]): void => {
-	if (tokens.length === 0) {
-		removeItem(scopedKey(UNREVOKED_REFRESH_TOKENS_STORAGE_KEY));
-
-		return;
-	}
-
-	writeItem(scopedKey(UNREVOKED_REFRESH_TOKENS_STORAGE_KEY), JSON.stringify(tokens));
+	return tokens;
 };
 
 export const addUnrevokedRefreshToken = (token: string): void => {
-	const tokens = readUnrevokedRefreshTokens().filter((stored) => stored !== token);
-
-	writeUnrevokedRefreshTokens([...tokens, token]);
+	writeItem(unrevokedRefreshTokenKey(token), '1');
 };
 
 export const removeUnrevokedRefreshToken = (token: string): void => {
-	const tokens = readUnrevokedRefreshTokens();
-
-	if (tokens.includes(token)) {
-		writeUnrevokedRefreshTokens(tokens.filter((stored) => stored !== token));
-	}
+	removeItem(unrevokedRefreshTokenKey(token));
 };
 
 /**

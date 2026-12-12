@@ -18,7 +18,8 @@
 		"messages": {
 			"connectionRecoveryFailed": "Pripojenie sa nepodarilo obnoviť. Zobrazené údaje môžu byť neaktuálne.",
 			"notFound": "Stránka, ktorú hľadáte, neexistuje alebo bola presunutá.",
-			"requestTimedOut": "Server neodpovedal včas. Skúste to prosím znova."
+			"requestTimedOut": "Server neodpovedal včas. Skúste to prosím znova.",
+			"serverUnavailable": "Server je dočasne nedostupný. Skúste to prosím znova."
 		},
 		"subHeadings": {
 			"home": "Administrácia displeja Smart Panel"

@@ -7,6 +7,7 @@ import * as Sentry from '@sentry/vue';
 
 import { type IStoresManager, isApiRequestTimeout } from '../../../../common';
 import { RouteNames } from '../../auth.constants';
+import { AuthSessionUnavailableException } from '../../auth.exceptions';
 import { sessionStoreKey } from '../../store/keys';
 import type { ITokenPayload, SessionStore } from '../../store/session.store.types';
 import { resolveSignInRedirect } from '../../utils/sign-in-redirect';
@@ -17,7 +18,12 @@ export interface ISessionHookNavigation {
 	from: RouteLocationNormalized;
 	// Tell the user the server did not answer in time (translated message)
 	onTimeout: () => void;
+	// Tell the user the server could not restore the session right now (translated message)
+	onUnavailable: () => void;
 }
+
+/** A timed-out request or a refresh the server could not answer: neither says anything about the session. */
+const isTemporaryFailure = (error: unknown): boolean => isApiRequestTimeout(error) || error instanceof AuthSessionUnavailableException;
 
 const isTokenExpired = (token: string): boolean => {
 	try {
@@ -35,7 +41,8 @@ const hasUsableSession = (sessionStore: SessionStore): boolean => {
 };
 
 /**
- * A timed-out request says nothing about the tokens, so the session (and its refresh cookie) is kept.
+ * A timed-out request, or a refresh the server answered with an error, says nothing about the tokens, so the session
+ * (and its refresh cookie) is kept.
  * When it left no usable session for a route that needs one - nothing loaded, or a loaded session whose
  * access token has expired - the authenticated guard must not let the user through: stay on the current
  * route, or - on the very first navigation, when there is no route to stay on - open sign-in with the
@@ -45,15 +52,22 @@ const timedOut = (
 	sessionStore: SessionStore,
 	logger: ConsolaInstance,
 	stage: string,
-	navigation: ISessionHookNavigation | undefined
+	navigation: ISessionHookNavigation | undefined,
+	error: unknown
 ): false | RouteLocationRaw | undefined => {
-	logger.debug(`ROUTE GUARD: ${stage} timed out`);
+	const unavailable = error instanceof AuthSessionUnavailableException;
+
+	logger.debug(`ROUTE GUARD: ${stage} ${unavailable ? 'was unavailable' : 'timed out'}`);
 
 	if (typeof navigation === 'undefined' || hasUsableSession(sessionStore) || !routeRequiresAuthentication(navigation.to)) {
 		return;
 	}
 
-	navigation.onTimeout();
+	if (unavailable) {
+		navigation.onUnavailable();
+	} else {
+		navigation.onTimeout();
+	}
 
 	if (navigation.from.matched.length > 0) {
 		return false;
@@ -74,8 +88,8 @@ const sessionHook = async (
 	try {
 		await sessionStore.initialize();
 	} catch (error: unknown) {
-		if (isApiRequestTimeout(error)) {
-			return timedOut(sessionStore, logger, 'Session initialization', navigation);
+		if (isTemporaryFailure(error)) {
+			return timedOut(sessionStore, logger, 'Session initialization', navigation, error);
 		}
 
 		sessionStore.clear();
@@ -116,8 +130,8 @@ const sessionHook = async (
 				return;
 			}
 		} catch (error: unknown) {
-			if (isApiRequestTimeout(error)) {
-				return timedOut(sessionStore, logger, 'Session refresh', navigation);
+			if (isTemporaryFailure(error)) {
+				return timedOut(sessionStore, logger, 'Session refresh', navigation, error);
 			}
 
 			// Session refreshing failed
@@ -148,8 +162,8 @@ const sessionHook = async (
 				return;
 			}
 		} catch (error: unknown) {
-			if (isApiRequestTimeout(error)) {
-				return timedOut(sessionStore, logger, 'User fetch', navigation);
+			if (isTemporaryFailure(error)) {
+				return timedOut(sessionStore, logger, 'User fetch', navigation, error);
 			}
 
 			// Fetching user failed

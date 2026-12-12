@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PENDING_LOGOUT_STORAGE_KEY, PENDING_STORAGE_LOGOUT_STORAGE_KEY, REFRESH_TOKEN_STORAGE_KEY } from '../auth.constants';
+import {
+	PENDING_LOGOUT_STORAGE_KEY,
+	PENDING_STORAGE_LOGOUT_STORAGE_KEY,
+	REFRESH_TOKEN_STORAGE_KEY,
+	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
+} from '../auth.constants';
 
 import {
 	addUnrevokedRefreshToken,
@@ -242,7 +247,7 @@ describe('session transport', (): void => {
 			addUnrevokedRefreshToken('old-2');
 			addUnrevokedRefreshToken('old-1');
 
-			expect(readUnrevokedRefreshTokens()).toEqual(['old-2', 'old-1']);
+			expect(readUnrevokedRefreshTokens().sort()).toEqual(['old-1', 'old-2']);
 
 			removeUnrevokedRefreshToken('old-2');
 			expect(readUnrevokedRefreshTokens()).toEqual(['old-1']);
@@ -259,7 +264,50 @@ describe('session transport', (): void => {
 			const tokens = readUnrevokedRefreshTokens();
 
 			expect(tokens).toHaveLength(15);
-			expect(tokens[0]).toBe('old-0');
+			expect(tokens).toContain('old-0');
+		});
+
+		// Each token has a key of its own: no tab rewrites a shared list another tab changed meanwhile
+		it('keeps a token another tab added while this tab removes its own', (): void => {
+			addUnrevokedRefreshToken('tab-a');
+
+			// Another tab of the same framed admin lists its token meanwhile
+			localStorage.setItem(`${UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX}tab-b`, '1');
+
+			removeUnrevokedRefreshToken('tab-a');
+
+			expect(readUnrevokedRefreshTokens()).toEqual(['tab-b']);
+		});
+
+		it('keeps the tokens of each ingress installation apart', (): void => {
+			addUnrevokedRefreshToken('top-level');
+
+			window.history.replaceState(null, '', '/api/hassio_ingress/first/devices');
+			addUnrevokedRefreshToken('first');
+
+			window.history.replaceState(null, '', '/api/hassio_ingress/second/devices');
+			expect(readUnrevokedRefreshTokens()).toEqual([]);
+
+			window.history.replaceState(null, '', '/api/hassio_ingress/first/');
+			expect(readUnrevokedRefreshTokens()).toEqual(['first']);
+
+			window.history.replaceState(null, '', '/');
+			expect(readUnrevokedRefreshTokens()).toEqual(['top-level']);
+		});
+
+		it('holds a token in memory when storage refuses the write', (): void => {
+			vi.spyOn(Storage.prototype, 'setItem').mockImplementation((): void => {
+				throw new DOMException('Quota exceeded', 'QuotaExceededError');
+			});
+
+			addUnrevokedRefreshToken('in-memory');
+
+			expect(readUnrevokedRefreshTokens()).toEqual(['in-memory']);
+
+			vi.restoreAllMocks();
+			removeUnrevokedRefreshToken('in-memory');
+
+			expect(readUnrevokedRefreshTokens()).toEqual([]);
 		});
 
 		it('drops expired tokens, which cannot bring their session back', (): void => {
