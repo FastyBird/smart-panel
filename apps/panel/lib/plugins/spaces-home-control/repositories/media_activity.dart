@@ -136,25 +136,26 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<MediaActiveStateModel?> fetchActiveState(String spaceId) async {
+		final lastRequest = _lastRequest;
+		final wasOpen = _requests[spaceId]?.isOpen ?? false;
 		try {
 			final response = await _dio.get('/modules/spaces/spaces/$spaceId/media/activities/active');
 
 			if (response.statusCode == 200) {
 				final data = response.data['data'];
-				if (data != null && data is Map<String, dynamic>) {
-					final state = MediaActiveStateModel.fromJson(data, spaceId: spaceId);
-					_activeStates[spaceId] = state;
-					_fetchedStates.add(spaceId);
-					notifyListeners();
-					return state;
-				} else {
-					// No active activity
-					final state = MediaActiveStateModel.empty(spaceId);
-					_activeStates[spaceId] = state;
-					_fetchedStates.add(spaceId);
-					notifyListeners();
-					return state;
-				}
+				final state = data != null && data is Map<String, dynamic>
+						? MediaActiveStateModel.fromJson(data, spaceId: spaceId)
+						// No active activity
+						: MediaActiveStateModel.empty(spaceId);
+				final request = _requests[spaceId];
+				// With a start or turn-off under way, the answer may be from before
+				// the gateway took it: the request's answer and the gateway's events
+				// say what is going on.
+				final isUnderWay = request != null && (wasOpen || request.id > lastRequest);
+				if (!isUnderWay) _activeStates[spaceId] = state;
+				_fetchedStates.add(spaceId);
+				notifyListeners();
+				return _activeStates[spaceId];
 			}
 		} on DioException catch (e) {
 			if (kDebugMode) {
@@ -199,6 +200,9 @@ class MediaActivityRepository extends ChangeNotifier {
 
 			// Only while it runs: a request that got no answer may run on.
 			if (current == null || !(current.isActivating || current.isUnconfirmed)) return;
+			// The gateway builds its plan again: the preview does not say which step
+			// an index is.
+			if (current.isPreviewPlan) return;
 			// A step of another activity, which may run alongside.
 			if (json['activity_key'] != null &&
 					mediaActivityKeyFromString(json['activity_key'] as String?) != current.activityKey) {
@@ -258,10 +262,12 @@ class MediaActivityRepository extends ChangeNotifier {
 			// Preview failure is non-critical — proceed without steps
 		}
 
-		// The gateway's own event may have brought the steps in the meantime.
+		// The gateway's own event may have brought its plan in the meantime, also
+		// one without steps.
 		final starting = _activeStates[spaceId];
 		if (previewSteps.isNotEmpty &&
 				_isLatest(spaceId, request) &&
+				!_requests[spaceId]!.hasStarted &&
 				starting != null &&
 				starting.isActivating &&
 				starting.activityKey == activityKey &&
@@ -272,7 +278,10 @@ class MediaActivityRepository extends ChangeNotifier {
 
 		// A newer request, or a change of the gateway's, took over while the
 		// preview loaded.
-		if (!_isLatest(spaceId, request)) return null;
+		if (!_isLatest(spaceId, request)) {
+			_close(spaceId, request);
+			return null;
+		}
 
 		try {
 			final keyStr = mediaActivityKeyToString(activityKey);
@@ -314,6 +323,8 @@ class MediaActivityRepository extends ChangeNotifier {
 				);
 			}
 			_fail(spaceId, request, activityKey: activityKey);
+		} finally {
+			_close(spaceId, request);
 		}
 		return null;
 	}
@@ -397,6 +408,8 @@ class MediaActivityRepository extends ChangeNotifier {
 				);
 			}
 			_fail(spaceId, request);
+		} finally {
+			_close(spaceId, request);
 		}
 		return null;
 	}
@@ -405,6 +418,12 @@ class MediaActivityRepository extends ChangeNotifier {
 		final request = ++_lastRequest;
 		_requests[spaceId] = _Request(request, activityKey);
 		return request;
+	}
+
+	/// [request] has its answer, or will not be sent.
+	void _close(String spaceId, int request) {
+		final latest = _requests[spaceId];
+		if (latest != null && latest.id == request) latest.isOpen = false;
 	}
 
 	/// Whether [request] is the room's latest, and no event of another run
@@ -507,11 +526,17 @@ class _Request {
 	bool _hasStarted = false;
 	bool _hasEnded = false;
 
+	/// Not answered yet.
+	bool isOpen = true;
+
 	/// An event of another run came in: another client, or the gateway on its
 	/// own, changed the room meanwhile.
 	bool isOvertaken = false;
 
 	_Request(this.id, this.activityKey);
+
+	/// The gateway said it started this run.
+	bool get hasStarted => _hasStarted;
 
 	/// Takes in an event of the gateway. A start runs once and ends once (the
 	/// panel may miss either); a turn-off only ends.

@@ -12,8 +12,8 @@
 // - [SocketService] says whether the panel has a live connection; without
 //   one the page is blocked.
 // - Volume, mute, playback and position show at once what was asked for.
-//   Volume is sent once the finger rests ([_volumeDebounce]); playback keeps
-//   the asked-for state for [_playbackSettle], then the device's.
+//   Volume is sent once the finger rests ([_volumeDebounce]). Each property
+//   keeps the value asked of it for [_playbackSettle], then the device's.
 
 import 'dart:async';
 
@@ -56,7 +56,7 @@ import 'package:fastybird_smart_panel/spec/channels_properties_payloads_spec.g.d
 /// The volume is sent once the finger rests this long.
 const Duration _volumeDebounce = Duration(milliseconds: 150);
 
-/// How long a playback command's expected state shows before the device's.
+/// How long the value asked of a property shows before the device's.
 const Duration _playbackSettle = Duration(seconds: 3);
 
 /// Media domain page for a room.
@@ -92,18 +92,11 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
 
   Timer? _volumeTimer;
   VoidCallback? _sendVolume;
-
-  /// After the volume went out, the device's last value is older than it: the
-  /// page shows the one sent until this ends.
-  Timer? _volumeSettleTimer;
-
-  /// Likewise for the position of a seek.
-  Timer? _seekTimer;
-
-  /// The property [_sendVolume] sends to.
-  String? _sendingVolumeTo;
   bool _draggingVolume = false;
-  Timer? _playbackTimer;
+
+  /// What was asked of a device, by property: until the device has had the
+  /// time to take it, its last value is older, so the page shows this.
+  final Map<String, _Asked> _asked = {};
 
   String get _roomId => widget.viewItem.roomId;
 
@@ -151,9 +144,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
     _pageActivatedSubscription?.cancel();
     // The volume the finger just left still counts.
     _flushVolume();
-    _volumeSettleTimer?.cancel();
-    _seekTimer?.cancel();
-    _playbackTimer?.cancel();
+    _forgetAsked();
     _mediaService?.removeListener(_onDataChanged);
     _devicesService?.removeListener(_onDataChanged);
     _socketService?.removeConnectionListener(_onConnectionChanged);
@@ -225,25 +216,59 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
       _muted = false;
     }
     if (volumeLinks != null) {
-      // A volume still to be sent to another device says nothing of this one.
-      final isSending =
-          ((_volumeTimer?.isActive ?? false) ||
-              (_volumeSettleTimer?.isActive ?? false)) &&
-          _sendingVolumeTo == _volumePropertyId;
-      if (!_draggingVolume && !isSending) {
-        _volume = _number(volumeLinks.volumePropertyId)?.round() ?? _volume;
+      final volumeId = volumeLinks.volumePropertyId;
+      final muteId = volumeLinks.mutePropertyId;
+      if (!_draggingVolume) {
+        _volume =
+            _askedOf<int>(volumeId) ?? _number(volumeId)?.round() ?? _volume;
       }
-      _muted = _boolean(volumeLinks.mutePropertyId) ?? _muted;
+      _muted = _askedOf<bool>(muteId) ?? _boolean(muteId) ?? _muted;
     }
 
     final playbackLinks = targets.playbackTarget?.links;
-    if (!(_playbackTimer?.isActive ?? false)) {
-      _playbackState = _string(playbackLinks?.playbackStatePropertyId);
-    }
-    if (!(_seekTimer?.isActive ?? false)) {
-      _position = _number(playbackLinks?.positionPropertyId)?.toDouble();
-    }
+    _playbackState =
+        _askedOf<String>(_playbackStateKey(playbackLinks)) ??
+        _string(playbackLinks?.playbackStatePropertyId);
+    final positionId = playbackLinks?.positionPropertyId;
+    _position = _askedOf<double>(positionId) ?? _number(positionId)?.toDouble();
   }
+
+  /// Shows [value] for [propertyId] instead of the device's value for
+  /// [duration].
+  void _ask(
+    String? propertyId,
+    Object? value, [
+    Duration duration = _playbackSettle,
+  ]) {
+    if (propertyId == null) return;
+    _asked.remove(propertyId)?.timer.cancel();
+    _asked[propertyId] = _Asked(
+      value,
+      Timer(duration, () {
+        _asked.remove(propertyId);
+        _settle();
+      }),
+    );
+  }
+
+  /// What was asked of [propertyId] that it has not had the time to take.
+  T? _askedOf<T>(String? propertyId) {
+    final value = _asked[propertyId]?.value;
+
+    return value is T ? value : null;
+  }
+
+  void _forgetAsked() {
+    for (final asked in _asked.values) {
+      asked.timer.cancel();
+    }
+    _asked.clear();
+  }
+
+  /// The property the expected playback state is kept for: the command's
+  /// when the device does not report its state.
+  String? _playbackStateKey(MediaLinksModel? links) =>
+      links?.playbackStatePropertyId ?? links?.playbackCommandId;
 
   ValueType? _value(String? propertyId) => propertyId == null
       ? null
@@ -295,9 +320,6 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
 
     // A volume the finger just left still counts, wherever it plays next.
     _flushVolume();
-    _volumeSettleTimer?.cancel();
-    _seekTimer?.cancel();
-    _playbackTimer?.cancel();
     setState(() {
       _sending = true;
       // The next activity may play on other devices.
@@ -348,15 +370,12 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   void _setVolume(int volume) {
     final propertyId = _targets.volumeTarget?.links.volumePropertyId;
     setState(() => _volume = volume);
+    // Until it is sent, and then has had the time to arrive.
+    _ask(propertyId, volume, _volumeDebounce + _playbackSettle);
 
     _volumeTimer?.cancel();
-    _volumeSettleTimer?.cancel();
-    _sendingVolumeTo = propertyId;
     _sendVolume = () => _setProperty(propertyId, volume);
-    _volumeTimer = Timer(_volumeDebounce, () {
-      _sendVolume?.call();
-      _volumeSettleTimer = Timer(_playbackSettle, _settle);
-    });
+    _volumeTimer = Timer(_volumeDebounce, () => _sendVolume?.call());
   }
 
   /// Sends a volume still waiting for the finger to rest.
@@ -372,8 +391,10 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   }
 
   void _toggleMute() {
+    final propertyId = _targets.volumeTarget?.links.mutePropertyId;
     setState(() => _muted = !_muted);
-    _setProperty(_targets.volumeTarget?.links.mutePropertyId, _muted);
+    _ask(propertyId, _muted);
+    _setProperty(propertyId, _muted);
   }
 
   void _sendTransport(MediaTransport button) {
@@ -385,6 +406,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
       MediaTransport.next => 'next',
     };
 
+    final links = _targets.playbackTarget?.links;
     setState(() {
       _playbackState = switch (button) {
         MediaTransport.play => 'playing',
@@ -393,21 +415,15 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
         MediaTransport.previous || MediaTransport.next => _playbackState,
       };
     });
-    _playbackTimer?.cancel();
-    _playbackTimer = Timer(_playbackSettle, () {
-      if (mounted) setState(_syncDeviceState);
-    });
-    _setProperty(_targets.playbackTarget?.links.playbackCommandId, command);
+    _ask(_playbackStateKey(links), _playbackState);
+    _setProperty(links?.playbackCommandId, command);
   }
 
   void _seek(double seconds) {
-    _seekTimer?.cancel();
-    _seekTimer = Timer(_playbackSettle, _settle);
+    final propertyId = _targets.playbackTarget?.links.positionPropertyId;
     setState(() => _position = seconds);
-    _setProperty(
-      _targets.playbackTarget?.links.positionPropertyId,
-      seconds.toInt(),
-    );
+    _ask(propertyId, seconds);
+    _setProperty(propertyId, seconds.toInt());
   }
 
   /// Moves by [seconds] from the position last asked for: steps that come
@@ -844,4 +860,12 @@ class _DeviceRowData {
 
   /// What the device does in the running activity.
   final String? role;
+}
+
+/// A value asked of a property, shown until [timer] ends.
+class _Asked {
+  final Object? value;
+  final Timer timer;
+
+  const _Asked(this.value, this.timer);
 }

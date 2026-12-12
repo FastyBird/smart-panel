@@ -52,6 +52,14 @@ const _watching = MediaActiveStateModel(
   resolved: _resolved,
 );
 
+/// Listening on the TV alone.
+const _tvOnly = MediaActiveStateModel(
+  spaceId: 'room',
+  activityKey: MediaActivityKey.listen,
+  state: MediaActivationState.active,
+  resolved: MediaActivityResolvedModel(displayDeviceId: 'tv'),
+);
+
 const _off = MediaActiveStateModel(
   spaceId: 'room',
   state: MediaActivationState.deactivated,
@@ -66,6 +74,12 @@ class _Repository extends MediaActivityRepository {
 
   /// The TV has a volume of its own.
   bool tvVolume = false;
+
+  /// The TV plays on its own.
+  bool tvPlayback = false;
+
+  /// The TV reports what it plays.
+  bool tvReportsState = true;
   MediaActiveStateModel state = _watching;
 
   /// What the page asked for: an activity, or 'off', or 'fetch'.
@@ -125,10 +139,21 @@ class _Repository extends MediaActivityRepository {
             deviceId: 'tv',
             type: MediaEndpointType.display,
             name: 'TV',
-            capabilities: MediaCapabilitiesModel(power: true, volume: tvVolume),
-            links: const MediaLinksModel(
+            capabilities: MediaCapabilitiesModel(
+              power: true,
+              volume: tvVolume,
+              playback: tvPlayback,
+            ),
+            links: MediaLinksModel(
               raw: {
-                'volume': {'property_id': 'tv-volume'},
+                'volume': const {'property_id': 'tv-volume'},
+                if (tvPlayback) ...const {
+                  'playback': {'property_id': 'tv-command'},
+                  'position': {'property_id': 'tv-position'},
+                  'duration': {'property_id': 'tv-duration'},
+                },
+                if (tvPlayback && tvReportsState)
+                  'playback_state': const {'property_id': 'tv-state'},
               },
             ),
           ),
@@ -608,6 +633,30 @@ void main() {
       expect(find.text('12'), findsOneWidget);
     });
 
+    testWidgets('a device it comes back to shows what was sent to it', (
+      tester,
+    ) async {
+      property('tv-volume', value: NumberValueType(12));
+      await mount(tester);
+      slider(tester).onChanged!(0.6);
+      await tester.pump(const Duration(milliseconds: 200));
+      verifySent('volume', 60);
+
+      repository
+        ..tvVolume = true
+        ..push(_tvOnly);
+      await settle(tester);
+      expect(find.text('12'), findsOneWidget);
+
+      // Another client switched back before the soundbar took it.
+      repository.push(_watching);
+      await settle(tester);
+      expect(find.text('60'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('34'), findsOneWidget);
+    });
+
     testWidgets('leaving the page still sends it', (tester) async {
       await mount(tester);
       slider(tester).onChanged!(0.6);
@@ -623,6 +672,22 @@ void main() {
 
       expect(find.byIcon(MdiIcons.volumeOff), findsOneWidget);
       verifySent('mute', true);
+    });
+
+    testWidgets('a second tap unmutes, whatever the device said meanwhile', (
+      tester,
+    ) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.volumeHigh));
+      await tester.pump();
+
+      // The device has not taken it yet.
+      devices.changed();
+      await settle(tester);
+      await tester.tap(find.byIcon(MdiIcons.volumeOff));
+      await tester.pump();
+      verifySent('mute', true);
+      verifySent('mute', false);
     });
   });
 
@@ -643,6 +708,65 @@ void main() {
 
       await tester.pump(const Duration(seconds: 3));
       expect(find.byIcon(MdiIcons.pause), findsOneWidget);
+    });
+
+    testWidgets('another device shows its own state', (tester) async {
+      property('tv-state', value: StringValueType('playing'));
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.pause));
+      await tester.pump();
+      expect(find.byIcon(MdiIcons.play), findsOneWidget);
+
+      // Another client moved playback to the TV, which plays.
+      repository
+        ..tvPlayback = true
+        ..push(_tvOnly);
+      await settle(tester);
+      await tester.tap(find.byIcon(MdiIcons.pause));
+      await tester.pump();
+      verifySent('tv-command', 'pause');
+    });
+
+    testWidgets('a device that does not report its state shows the one asked '
+        'for', (tester) async {
+      repository
+        ..tvPlayback = true
+        ..tvReportsState = false
+        ..state = _tvOnly;
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.play));
+      await tester.pump();
+      verifySent('tv-command', 'play');
+
+      devices.changed();
+      await settle(tester);
+      expect(find.byIcon(MdiIcons.pause), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('a screen reader\'s step on another device starts from its '
+        'position', (tester) async {
+      final semantics = tester.ensureSemantics();
+      property('position', value: NumberValueType(60));
+      property('duration', value: NumberValueType(240));
+      property('tv-position', value: NumberValueType(10));
+      property('tv-duration', value: NumberValueType(60));
+      await mount(tester);
+
+      var node = tester.getSemantics(find.byType(MediaProgressRow));
+      node.owner!.performAction(node.id, SemanticsAction.increase);
+      verifySent('position', 70);
+
+      repository
+        ..tvPlayback = true
+        ..push(_tvOnly);
+      await settle(tester);
+      node = tester.getSemantics(find.byType(MediaProgressRow));
+      node.owner!.performAction(node.id, SemanticsAction.increase);
+      verifySent('tv-position', 20);
+
+      await tester.pump(const Duration(seconds: 3));
+      semantics.dispose();
     });
 
     testWidgets('a screen reader\'s steps add up', (tester) async {
