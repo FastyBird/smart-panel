@@ -129,12 +129,18 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 			const legacyResult = legacyRefreshToken !== null ? await runRefresh(legacyRefreshToken) : null;
 			if (generation !== sessionGeneration.value) return false;
 
+			// The legacy token may still hold a session: restoring the one of the refresh cookie now would keep the legacy
+			// cookie, and a later page load could bring that older session back over it. Tried again on the next load.
+			if (legacyResult === 'unavailable') {
+				throw new AuthSessionUnavailableException('The session could not be restored right now.');
+			}
+
 			const result = legacyResult === 'refreshed' ? legacyResult : await runRefresh();
 			if (generation !== sessionGeneration.value) return false;
 
 			if (result !== 'refreshed') {
 				// The backend could not answer: the refresh cookie (or stored token) is kept for a later attempt
-				if (result === 'unavailable' || legacyResult === 'unavailable') {
+				if (result === 'unavailable') {
 					throw new AuthSessionUnavailableException('The session could not be restored right now.');
 				}
 
@@ -700,12 +706,26 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 			semaphore.value.updating = true;
 
 			try {
-				const { data: responseData, response } = await backend.client.POST(`/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/refresh`, {
-					body: bodyToken !== null ? { data: { token: bodyToken } } : {},
-					headers: transportHeaders(transport),
-					...sessionRequestCredentials(transport),
-					// No tighter limit than the client's default: a late answer still has to be saved (see `withRefreshDeadline`)
-				});
+				let answer;
+
+				try {
+					answer = await backend.client.POST(`/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/refresh`, {
+						body: bodyToken !== null ? { data: { token: bodyToken } } : {},
+						headers: transportHeaders(transport),
+						...sessionRequestCredentials(transport),
+						// No tighter limit than the client's default: a late answer still has to be saved (see `withRefreshDeadline`)
+					});
+				} catch (error: unknown) {
+					if (isApiRequestTimeout(error)) throw error;
+
+					// No answer at all - offline, connection refused: like a server error, it says nothing about the refresh
+					// token, which is kept for a later attempt
+					logger.warn('Session refresh could not reach the backend:', error);
+
+					return 'unavailable';
+				}
+
+				const { data: responseData, response } = answer;
 
 				// The backend has taken the legacy token (rotated, so it is spent) or refused it: either way it is of no use
 				// again. Done here, where the request settles, not where a caller may already have given up on it.

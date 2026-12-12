@@ -849,8 +849,10 @@ describe('Session Store', (): void => {
 		it('keeps the legacy cookie for a later load when the migration cannot reach the backend', async (): Promise<void> => {
 			backendClient.POST.mockRejectedValueOnce(new TypeError('network down'));
 
-			await expect(sessionStore.initialize()).rejects.toBeInstanceOf(AuthException);
+			// A temporary failure, and the refresh cookie is not tried meanwhile
+			await expect(sessionStore.initialize()).rejects.toBeInstanceOf(AuthSessionUnavailableException);
 
+			expect(postsTo(REFRESH_PATH)).toHaveLength(1);
 			expect(document.cookie).toContain('refresh_token=legacy-refresh');
 			expect(document.cookie).not.toContain('legacy-access');
 
@@ -870,7 +872,27 @@ describe('Session Store', (): void => {
 			// The legacy token may still hold the session: the page load fails for now, and the next one tries it again
 			await expect(sessionStore.initialize()).rejects.toBeInstanceOf(AuthSessionUnavailableException);
 
+			expect(postsTo(REFRESH_PATH)).toHaveLength(1);
 			expect(document.cookie).toContain('refresh_token=legacy-refresh');
+		});
+
+		it('restores nothing from the refresh cookie while the migration is unavailable, so an older session cannot return later', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValueOnce(rejection(503)).mockResolvedValueOnce(tokenPair('access-cookie', 'refresh-cookie'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).rejects.toBeInstanceOf(AuthSessionUnavailableException);
+
+			expect(postsTo(REFRESH_PATH)).toHaveLength(1);
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(document.cookie).toContain('refresh_token=legacy-refresh');
+
+			// The next load settles it with the legacy token first, and drops the legacy cookie once answered
+			setActivePinia(createPinia());
+			backendClient.POST.mockReset().mockResolvedValueOnce(rejection(403)).mockResolvedValueOnce(tokenPair('access-cookie', 'refresh-cookie'));
+
+			await expect(useSession().initialize()).resolves.toBe(true);
+			expect(postsTo(REFRESH_PATH).map((call) => (call[1] as { body: unknown }).body)).toEqual([{ data: { token: 'legacy-refresh' } }, {}]);
+			expect(document.cookie).not.toContain('legacy-');
 		});
 
 		it('deletes the legacy cookie once a migration its caller gave up on is answered', async (): Promise<void> => {
@@ -962,11 +984,29 @@ describe('Session Store', (): void => {
 			await expect(sessionStore.initialize()).rejects.toThrow(AuthException);
 		});
 
-		it('signs out when the refresh fails with another error', async (): Promise<void> => {
-			backendClient.POST.mockRejectedValue(new TypeError('network down'));
+		it('reports a refresh that cannot reach the backend as a temporary failure', async (): Promise<void> => {
+			backendClient.POST.mockRejectedValue(new TypeError('Failed to fetch'));
 
-			await expect(sessionStore.initialize()).rejects.toThrow(AuthException);
+			await expect(sessionStore.initialize()).rejects.toBeInstanceOf(AuthSessionUnavailableException);
 			expect(sessionStore.tokenPair).toBeNull();
+			await expect(sessionStore.refreshSession()).resolves.toBe('unavailable');
+			await expect(sessionStore.refresh()).rejects.toBeInstanceOf(AuthSessionUnavailableException);
+		});
+
+		it('keeps the stored refresh token when the refresh cannot reach the backend inside a frame', async (): Promise<void> => {
+			transport.current = 'storage';
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+			backendClient.POST.mockRejectedValue(new TypeError('Failed to fetch'));
+
+			await expect(sessionStore.initialize()).rejects.toBeInstanceOf(AuthSessionUnavailableException);
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-1');
+
+			// Once the backend is back, the kept token restores the session
+			backendClient.POST.mockReset().mockResolvedValue(tokenPair('access-1', 'stored-2'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-2');
 		});
 	});
 

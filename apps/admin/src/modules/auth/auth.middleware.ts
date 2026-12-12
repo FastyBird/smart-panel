@@ -7,9 +7,11 @@ import type { SessionStore } from './store/session.store.types';
 
 const REFRESH_PATH = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/refresh`;
 const LOGOUT_PATH = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/logout`;
-// Both authenticate with the refresh token (cookie or body), never with the access token: they must not wait for a
-// refresh, carry the access token or be retried after one
-const SESSION_PATHS = new Set([REFRESH_PATH, LOGOUT_PATH]);
+const LOGIN_PATH = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/login`;
+// Refresh and sign-out authenticate with the refresh token (cookie or body), sign-in with the credentials, never with the
+// access token: they must not wait for a refresh, carry the access token or be retried after one. All three run while
+// holding the session lock, which a refresh takes too and which is not reentrant, so a refresh from here would deadlock.
+const SESSION_PATHS = new Set([REFRESH_PATH, LOGOUT_PATH, LOGIN_PATH]);
 const SESSION_REJECTIONS = new Set([
 	'Token not found',
 	'Token revoked',
@@ -68,7 +70,7 @@ export const createSessionMiddleware = (sessionStore: SessionStore, onSessionExp
 	};
 	return {
 		async onRequest({ request, schemaPath }) {
-			// Refresh must never await itself, and sign-out runs after the session was already cleared.
+			// Never refresh for a request that holds the session lock (see SESSION_PATHS).
 			if (SESSION_PATHS.has(schemaPath)) return request;
 			const generation = sessionStore.sessionGeneration;
 			if (sessionStore.tokenPair !== null && sessionStore.isExpired()) {

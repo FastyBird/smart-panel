@@ -261,6 +261,32 @@ describe('session middleware with the real session store and HTTP client', () =>
 		expect(onSessionExpired).not.toHaveBeenCalled();
 	});
 
+	it('signs in again after the access token expired without refreshing the old session from inside the session lock', async () => {
+		// The lock screen: the old token pair is still in the store when the sign-in starts
+		expireSession();
+
+		await session.create({ data: { username: 'other-owner', password: 'test-password' } });
+
+		const loginRequests = requests.filter((request) => request.url === BASE_URL + LOGIN_PATH);
+
+		expect(loginRequests).toHaveLength(1);
+		expect(loginRequests[0].headers.has('Authorization')).toBe(false);
+		expect(refreshRequests()).toHaveLength(0);
+		expect(session.accessToken()).toBe(refreshedAccessToken);
+		expect(session.profile?.username).toBe('other-owner');
+		expect(onSessionExpired).not.toHaveBeenCalled();
+	}, 1000);
+
+	it('sends a rejected sign-in back to its caller without a refresh or a retry', async () => {
+		refreshStatus = 401;
+
+		await expect(session.create({ data: { username: 'owner', password: 'wrong' } })).rejects.toThrow();
+
+		expect(requests.filter((request) => request.url === BASE_URL + LOGIN_PATH)).toHaveLength(1);
+		expect(refreshRequests()).toHaveLength(0);
+		expect(onSessionExpired).not.toHaveBeenCalled();
+	}, 1000);
+
 	it('signs out cleanly when parallel rejected requests share a refresh the backend rejects with 403', async () => {
 		rejectedAccessToken = accessToken;
 		refreshStatus = 403;
