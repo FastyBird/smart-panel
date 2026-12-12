@@ -93,8 +93,12 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 		const generation = sessionGeneration.value;
 
-		// Earlier sessions a sign-in replaced before their sign-out was confirmed: revoked in the background
-		void retryUnrevokedRefreshTokens();
+		// Sessions still to revoke: earlier ones a sign-in replaced before their sign-out was confirmed, and sign-ins that
+		// answered after a sign-out. Revoked before the refresh, which could otherwise restore a late sign-in from the
+		// refresh cookie it set. Nothing is sent when none is listed; a backend that does not answer holds the page load
+		// back no longer than a refresh would.
+		await withinRefreshDeadline(retryUnrevokedRefreshTokens());
+		if (generation !== sessionGeneration.value) return false;
 
 		if (readPendingLogout(resolveSessionTransport()) !== null) {
 			removeLegacySessionCookies();
@@ -265,11 +269,13 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		}
 
 		const retry = (async (): Promise<void> => {
-			for (const token of tokens) {
-				if (await postLogout('storage', token)) {
-					removeUnrevokedRefreshToken(token);
-				}
-			}
+			await Promise.all(
+				tokens.map(async (token): Promise<void> => {
+					if (await postLogout('storage', token)) {
+						removeUnrevokedRefreshToken(token);
+					}
+				})
+			);
 		})();
 
 		pendingUnrevokedRetry = retry;
@@ -588,6 +594,19 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 			semaphore.value.registering = false;
 		}
 	};
+
+	/** Waits for `work` at most SESSION_REFRESH_TIMEOUT_MS; it keeps running after that. */
+	const withinRefreshDeadline = (work: Promise<void>): Promise<void> =>
+		new Promise<void>((resolve) => {
+			const timer = setTimeout(resolve, SESSION_REFRESH_TIMEOUT_MS);
+
+			const done = (): void => {
+				clearTimeout(timer);
+				resolve();
+			};
+
+			work.then(done, done);
+		});
 
 	/**
 	 * Each caller gives up on a refresh after SESSION_REFRESH_TIMEOUT_MS; the request itself does not. The backend revokes the

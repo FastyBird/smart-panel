@@ -16,6 +16,7 @@ import {
 import { AuthException, AuthLoginException, AuthPendingLogoutException, AuthSessionUnavailableException } from '../auth.exceptions';
 import {
 	type SessionTransport,
+	addUnrevokedRefreshToken,
 	clearPendingLogout,
 	readStoredRefreshToken,
 	readUnrevokedRefreshTokens,
@@ -909,6 +910,49 @@ describe('Session Store', (): void => {
 			await expect(signingIn).rejects.toBeInstanceOf(AuthException);
 			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(2));
 			expect(readUnrevokedRefreshTokens()).toEqual(['refresh-late']);
+		});
+
+		it('revokes a listed late sign-in before a page load refreshes its cookie', async (): Promise<void> => {
+			addUnrevokedRefreshToken('refresh-late');
+
+			let answerRevocation!: (value: unknown) => void;
+
+			backendClient.POST.mockReturnValueOnce(new Promise((resolve) => (answerRevocation = resolve))).mockResolvedValueOnce(rejection(403));
+
+			const restoring = sessionStore.initialize();
+
+			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(1));
+			// The refresh would restore the late session from the refresh cookie it set
+			expect(postsTo(REFRESH_PATH)).toHaveLength(0);
+
+			answerRevocation({ response: new Response(null, { status: 204 }) });
+
+			await expect(restoring).resolves.toBe(false);
+			expect(postsTo(REFRESH_PATH)).toHaveLength(1);
+			expect(readUnrevokedRefreshTokens()).toEqual([]);
+		});
+
+		it('holds a page load back no longer than a refresh when the revocation is not answered', async (): Promise<void> => {
+			vi.useFakeTimers();
+
+			try {
+				addUnrevokedRefreshToken('refresh-late');
+
+				backendClient.POST.mockReturnValueOnce(new Promise(() => undefined)).mockResolvedValueOnce(rejection(403));
+
+				const restoring = sessionStore.initialize();
+
+				await vi.advanceTimersByTimeAsync(SESSION_REFRESH_TIMEOUT_MS - 1);
+				expect(postsTo(REFRESH_PATH)).toHaveLength(0);
+
+				await vi.advanceTimersByTimeAsync(1);
+
+				await expect(restoring).resolves.toBe(false);
+				expect(postsTo(REFRESH_PATH)).toHaveLength(1);
+				expect(readUnrevokedRefreshTokens()).toEqual(['refresh-late']);
+			} finally {
+				vi.useRealTimers();
+			}
 		});
 
 		it('should throw error when session creation fails', async (): Promise<void> => {
