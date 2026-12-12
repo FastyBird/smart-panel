@@ -52,7 +52,7 @@ describe('AuthSessionService', () => {
 			const { service } = build();
 			const reply = replyMock();
 
-			service.setRefreshCookie(request({}), reply, token);
+			service.setRefreshCookie(request({ origin: SELF }), reply, token);
 
 			expect(reply.header).toHaveBeenCalledTimes(1);
 			const [name, value] = reply.header.mock.calls[0] as [string, string];
@@ -106,7 +106,7 @@ describe('AuthSessionService', () => {
 			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
 		});
 
-		it('adds Secure on fetch metadata for a non-loopback host, as browsers send it only to HTTPS there', () => {
+		it('adds Secure for a null Origin on a non-loopback host, as the scheme is unknown', () => {
 			const { service } = build();
 			const reply = replyMock();
 
@@ -119,7 +119,7 @@ describe('AuthSessionService', () => {
 			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
 		});
 
-		it('leaves Secure out on fetch metadata when an http Origin says the browser is on HTTP', () => {
+		it('leaves Secure out when an http Origin says the browser is on HTTP, whatever the Host', () => {
 			const { service } = build();
 			const reply = replyMock();
 
@@ -133,7 +133,7 @@ describe('AuthSessionService', () => {
 		});
 
 		it.each(['localhost:3000', 'admin.localhost', '127.0.0.1:3000', '[::1]:3000', undefined])(
-			'leaves Secure out on fetch metadata for the loopback host %s, which browsers also reach over HTTP',
+			'leaves Secure out without an Origin on the loopback host %s, which is also reached over HTTP',
 			(host) => {
 				const { service } = build();
 				const reply = replyMock();
@@ -144,7 +144,16 @@ describe('AuthSessionService', () => {
 			},
 		);
 
-		it('leaves Secure out when nothing says the browser is on HTTPS', () => {
+		it('fails closed with Secure when nothing shows the scheme on a non-loopback host', () => {
+			const { service } = build();
+			const reply = replyMock();
+
+			service.setRefreshCookie(request({}), reply, token);
+
+			expect((reply.header.mock.calls[0] as string[])[1].split('; ')).toContain('Secure');
+		});
+
+		it('leaves Secure out when the http Origin and forwarded proto both say HTTP', () => {
 			const { service } = build();
 			const reply = replyMock();
 
