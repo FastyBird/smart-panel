@@ -5,9 +5,24 @@ import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vite
 
 import { API_REQUEST_TIMEOUT_MS, ApiRequestTimeoutError, getErrorReason, isApiRequestTimeout } from '../../../common';
 import { UsersModuleUserRole } from '../../../openapi.constants';
-import { PENDING_LOGOUT_STORAGE_KEY, REFRESH_TOKEN_STORAGE_KEY, SESSION_REFRESH_TIMEOUT_MS, SESSION_TRANSPORT_HEADER, SESSION_TRANSPORT_STORAGE } from '../auth.constants';
-import { AuthException, AuthLoginException } from '../auth.exceptions';
-import type { SessionTransport } from '../utils/session-transport';
+import {
+	PENDING_LOGOUT_STORAGE_KEY,
+	PENDING_STORAGE_LOGOUT_STORAGE_KEY,
+	REFRESH_TOKEN_STORAGE_KEY,
+	SESSION_REFRESH_TIMEOUT_MS,
+	SESSION_TRANSPORT_HEADER,
+	SESSION_TRANSPORT_STORAGE,
+} from '../auth.constants';
+import { AuthException, AuthLoginException, AuthPendingLogoutException } from '../auth.exceptions';
+import {
+	type SessionTransport,
+	clearPendingLogout,
+	readStoredRefreshToken,
+	readUnrevokedRefreshTokens,
+	removeStoredRefreshToken,
+	removeUnrevokedRefreshToken,
+	writeStoredRefreshToken,
+} from '../utils/session-transport';
 
 import { useSession } from './session.store';
 
@@ -99,6 +114,12 @@ describe('Session Store', (): void => {
 		transport.current = 'cookie';
 		localStorage.clear();
 		clearCookies();
+
+		// The transport keeps what storage refused in memory for the page; drop what an earlier test left there
+		removeStoredRefreshToken();
+		clearPendingLogout('cookie');
+		clearPendingLogout('storage');
+		readUnrevokedRefreshTokens().forEach((token) => removeUnrevokedRefreshToken(token));
 
 		setActivePinia(createPinia());
 
@@ -315,7 +336,7 @@ describe('Session Store', (): void => {
 			await sessionStore.logout();
 
 			backendClient.POST.mockReset()
-				.mockResolvedValueOnce({ response: new Response(null, { status: 500 }) })
+				.mockResolvedValueOnce({ response: new Response(null, { status: 204 }) })
 				.mockResolvedValueOnce(tokenPair('access-1', 'refresh-1'));
 			backendClient.GET.mockResolvedValue(profileResponse());
 
@@ -324,6 +345,21 @@ describe('Session Store', (): void => {
 			expect(backendClient.POST.mock.calls.map((call) => call[0])).toEqual([LOGOUT_PATH, LOGIN_PATH]);
 			expect(localStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBeNull();
 			expect(sessionStore.isSignedIn()).toBe(true);
+		});
+
+		// The new refresh cookie would replace the old one, and the old session could never be revoked from here
+		it('holds the sign-in back while the sign-out of the previous session stays unconfirmed', async (): Promise<void> => {
+			backendClient.POST.mockRejectedValueOnce(new TypeError('network down'));
+			await sessionStore.logout();
+
+			backendClient.POST.mockReset().mockResolvedValueOnce({ response: new Response(null, { status: 500 }) });
+
+			await expect(sessionStore.create({ data: { username: 'tester', password: 'secret' } })).rejects.toBeInstanceOf(AuthPendingLogoutException);
+
+			expect(backendClient.POST.mock.calls.map((call) => call[0])).toEqual([LOGOUT_PATH]);
+			expect(localStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBe('cookie');
+			expect(sessionStore.semaphore.creating).toBe(false);
+			expect(sessionStore.isSignedIn()).toBe(false);
 		});
 
 		it('does not refresh while a sign-out is still revoking the session', async (): Promise<void> => {
@@ -357,7 +393,7 @@ describe('Session Store', (): void => {
 
 			await expect(sessionStore.initialize()).resolves.toBe(true);
 
-			expect(postsTo(REFRESH_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, headers: storageHeaders });
+			expect(postsTo(REFRESH_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, headers: storageHeaders, credentials: 'omit' });
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-2');
 			expect(JSON.stringify(sessionStore.$state)).not.toContain('stored-2');
 		});
@@ -374,7 +410,7 @@ describe('Session Store', (): void => {
 
 			await sessionStore.create({ data: { username: 'test', password: 'password' } });
 
-			expect(postsTo(LOGIN_PATH)[0][1]).toMatchObject({ headers: storageHeaders });
+			expect(postsTo(LOGIN_PATH)[0][1]).toMatchObject({ headers: storageHeaders, credentials: 'omit' });
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-1');
 		});
 
@@ -451,8 +487,86 @@ describe('Session Store', (): void => {
 
 			await sessionStore.logout();
 
-			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } } });
+			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, credentials: 'omit' });
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBeNull();
+		});
+
+		it('hands an unconfirmed sign-out over to the background revocation instead of dropping it on sign-in', async (): Promise<void> => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-old');
+			backendClient.POST.mockRejectedValueOnce(new TypeError('network down'));
+			await expect(sessionStore.logout()).resolves.toBe(false);
+
+			// The retry before the sign-in fails too; the sign-in goes ahead, and the old token is revoked right after it
+			let answerRevocation!: (value: unknown) => void;
+
+			backendClient.POST.mockReset()
+				.mockResolvedValueOnce({ response: new Response(null, { status: 500 }) })
+				.mockResolvedValueOnce(tokenPair('access-1', 'stored-new'))
+				.mockReturnValueOnce(new Promise((resolve) => (answerRevocation = resolve)));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await sessionStore.create({ data: { username: 'tester', password: 'secret' } });
+
+			expect(sessionStore.isSignedIn()).toBe(true);
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-new');
+			expect(localStorage.getItem(PENDING_STORAGE_LOGOUT_STORAGE_KEY)).toBeNull();
+			expect(readUnrevokedRefreshTokens()).toEqual(['stored-old']);
+			expect(backendClient.POST.mock.calls.map((call) => call[0])).toEqual([LOGOUT_PATH, LOGIN_PATH, LOGOUT_PATH]);
+			expect(postsTo(LOGOUT_PATH)[1][1]).toEqual({ body: { data: { token: 'stored-old' } }, credentials: 'omit' });
+
+			// The backend is still down: the token stays listed, and the new session is not held back by it
+			answerRevocation({ response: new Response(null, { status: 503 }) });
+			await vi.waitFor(() => expect(readUnrevokedRefreshTokens()).toEqual(['stored-old']));
+
+			backendClient.POST.mockReset().mockResolvedValueOnce(tokenPair('access-2', 'stored-newer'));
+			await expect(sessionStore.refresh()).resolves.toBe(true);
+
+			// The next page load revokes it in the background, next to restoring the new session
+			setActivePinia(createPinia());
+			backendClient.POST.mockReset().mockImplementation((path: string) =>
+				Promise.resolve(path === LOGOUT_PATH ? { response: new Response(null, { status: 204 }) } : tokenPair('access-3', 'stored-newest'))
+			);
+
+			await expect(useSession().initialize()).resolves.toBe(true);
+			await vi.waitFor(() => expect(readUnrevokedRefreshTokens()).toEqual([]));
+			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-old' } }, credentials: 'omit' });
+		});
+
+		it('keeps its pending sign-out apart from the top-level admin sharing the same storage', async (): Promise<void> => {
+			// The top-level admin of the same origin signed out without confirmation
+			localStorage.setItem(PENDING_LOGOUT_STORAGE_KEY, 'cookie');
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+			backendClient.POST.mockResolvedValueOnce(tokenPair('access-1', 'stored-2'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			// The frame restores its own session, and leaves the top-level marker in place
+			await expect(sessionStore.initialize()).resolves.toBe(true);
+			expect(postsTo(LOGOUT_PATH)).toHaveLength(0);
+
+			backendClient.POST.mockResolvedValueOnce(tokenPair('access-2', 'stored-3'));
+			await sessionStore.create({ data: { username: 'tester', password: 'secret' } });
+
+			expect(localStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBe('cookie');
+		});
+
+		it('sends the cookies along behind Home Assistant ingress, which needs its own session cookie', async (): Promise<void> => {
+			window.history.replaceState(null, '', '/api/hassio_ingress/abc123/devices');
+
+			try {
+				writeStoredRefreshToken('stored-1');
+				backendClient.POST.mockResolvedValueOnce(tokenPair('access-1', 'stored-2'));
+
+				await expect(sessionStore.refresh()).resolves.toBe(true);
+
+				expect(postsTo(REFRESH_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, headers: storageHeaders });
+				expect(readStoredRefreshToken()).toBe('stored-2');
+				// Scoped to this installation: another Smart Panel behind the same Home Assistant keeps its own
+				expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBeNull();
+
+				removeStoredRefreshToken();
+			} finally {
+				window.history.replaceState(null, '', '/');
+			}
 		});
 
 		it('logs out without a backend call when nothing is stored', async (): Promise<void> => {
@@ -467,14 +581,16 @@ describe('Session Store', (): void => {
 
 			await expect(sessionStore.logout()).resolves.toBe(false);
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBeNull();
+			expect(localStorage.getItem(PENDING_STORAGE_LOGOUT_STORAGE_KEY)).toBe('stored-1');
+			expect(localStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBeNull();
 
 			setActivePinia(createPinia());
 			backendClient.POST.mockReset().mockResolvedValueOnce({ response: new Response(null, { status: 204 }) });
 
 			await expect(useSession().initialize()).resolves.toBe(false);
-			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } } });
+			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, credentials: 'omit' });
 			expect(postsTo(REFRESH_PATH)).toHaveLength(0);
-			expect(localStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBeNull();
+			expect(localStorage.getItem(PENDING_STORAGE_LOGOUT_STORAGE_KEY)).toBeNull();
 		});
 
 		it('keeps a session working for the page when storage is blocked', async (): Promise<void> => {
@@ -493,13 +609,13 @@ describe('Session Store', (): void => {
 
 			// The access token expires: the refresh presents the token kept in memory, not nothing
 			await expect(sessionStore.refresh()).resolves.toBe(true);
-			expect(postsTo(REFRESH_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, headers: storageHeaders });
+			expect(postsTo(REFRESH_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, headers: storageHeaders, credentials: 'omit' });
 			expect(sessionStore.accessToken()).toBe('access-2');
 
 			backendClient.POST.mockResolvedValueOnce({ response: new Response(null, { status: 204 }) });
 
 			await expect(sessionStore.logout()).resolves.toBe(true);
-			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-2' } } });
+			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-2' } }, credentials: 'omit' });
 
 			vi.restoreAllMocks();
 		});
@@ -621,6 +737,7 @@ describe('Session Store', (): void => {
 			expect(postsTo(REFRESH_PATH)[0][1]).toEqual({
 				body: { data: { token: 'legacy-refresh' } },
 				headers: { [SESSION_TRANSPORT_HEADER]: SESSION_TRANSPORT_STORAGE },
+				credentials: 'omit',
 			});
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-1');
 			expect(document.cookie).not.toContain('legacy-');

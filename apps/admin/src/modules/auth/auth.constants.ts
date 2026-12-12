@@ -32,6 +32,24 @@ export const REFRESH_TOKEN_STORAGE_KEY = 'fb_session_refresh_token';
 export const PENDING_LOGOUT_STORAGE_KEY = 'fb_session_pending_logout';
 
 /**
+ * `localStorage` key of the pending sign-out of the storage session transport. Kept apart from the cookie transport's
+ * marker: a same-origin frame and the top-level admin share `localStorage` but not their sessions.
+ */
+export const PENDING_STORAGE_LOGOUT_STORAGE_KEY = 'fb_session_pending_logout_storage';
+
+/**
+ * `localStorage` key of refresh tokens of earlier storage-transport sessions whose sign-out the backend never confirmed,
+ * once a new sign-in replaced them. They are revoked in the background and no longer hold back any session.
+ */
+export const UNREVOKED_REFRESH_TOKENS_STORAGE_KEY = 'fb_session_unrevoked_refresh_tokens';
+
+/**
+ * Script-readable cookie that stands in for the cookie transport's pending sign-out marker when `localStorage` refuses
+ * it, so a reload still does not restore the session from the HttpOnly refresh cookie.
+ */
+export const PENDING_LOGOUT_COOKIE_NAME = 'fb_session_pending_logout';
+
+/**
  * Script-readable cookies earlier admin versions kept both tokens in. They are deleted on the first load, and the
  * refresh token is used once to move the session onto the current transport.
  */

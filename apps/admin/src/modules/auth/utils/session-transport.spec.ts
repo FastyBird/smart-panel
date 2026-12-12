@@ -1,15 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PENDING_LOGOUT_STORAGE_KEY, REFRESH_TOKEN_STORAGE_KEY } from '../auth.constants';
+import { PENDING_LOGOUT_STORAGE_KEY, PENDING_STORAGE_LOGOUT_STORAGE_KEY, REFRESH_TOKEN_STORAGE_KEY } from '../auth.constants';
 
 import {
+	addUnrevokedRefreshToken,
 	clearPendingLogout,
 	readLegacyRefreshToken,
 	readPendingLogout,
 	readStoredRefreshToken,
+	readUnrevokedRefreshTokens,
 	removeLegacySessionCookies,
 	removeStoredRefreshToken,
+	removeUnrevokedRefreshToken,
 	resolveSessionTransport,
+	sessionRequestCredentials,
 	writePendingLogout,
 	writeStoredRefreshToken,
 } from './session-transport';
@@ -102,6 +106,46 @@ describe('session transport', (): void => {
 			expect(readStoredRefreshToken()).toBeNull();
 		});
 
+		it('keeps a removed token hidden when storage reads but refuses the removal', (): void => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+
+			const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+				throw new DOMException('denied', 'SecurityError');
+			});
+
+			removeStoredRefreshToken();
+
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-1');
+			expect(readStoredRefreshToken()).toBeNull();
+
+			// A later write that storage takes replaces the tombstone
+			removeItem.mockRestore();
+			writeStoredRefreshToken('stored-2');
+			expect(readStoredRefreshToken()).toBe('stored-2');
+
+			removeStoredRefreshToken();
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBeNull();
+		});
+
+		it('scopes the token to the ingress installation, as all of them share the Home Assistant origin', (): void => {
+			window.history.replaceState(null, '', '/api/hassio_ingress/first/devices');
+			writeStoredRefreshToken('stored-first');
+
+			window.history.replaceState(null, '', '/api/hassio_ingress/second/devices');
+			expect(readStoredRefreshToken()).toBeNull();
+			writeStoredRefreshToken('stored-second');
+
+			window.history.replaceState(null, '', '/api/hassio_ingress/first/');
+			expect(readStoredRefreshToken()).toBe('stored-first');
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBeNull();
+
+			removeStoredRefreshToken();
+
+			window.history.replaceState(null, '', '/api/hassio_ingress/second/');
+			expect(readStoredRefreshToken()).toBe('stored-second');
+			removeStoredRefreshToken();
+		});
+
 		it('prefers the in-memory token while storage refuses writes (quota)', (): void => {
 			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-old');
 
@@ -123,30 +167,111 @@ describe('session transport', (): void => {
 	});
 
 	describe('pending sign-out', (): void => {
-		it('marks a sign-out of the refresh cookie and of a stored token', (): void => {
-			expect(readPendingLogout()).toBeNull();
+		it('marks a sign-out of the refresh cookie and of a stored token, each under its own transport', (): void => {
+			expect(readPendingLogout('cookie')).toBeNull();
+			expect(readPendingLogout('storage')).toBeNull();
 
-			writePendingLogout(null);
-			expect(readPendingLogout()).toEqual({ token: null });
+			writePendingLogout('cookie', null);
+			expect(readPendingLogout('cookie')).toEqual({ token: null });
+			expect(readPendingLogout('storage')).toBeNull();
 
-			writePendingLogout('stored-1');
-			expect(localStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBe('stored-1');
-			expect(readPendingLogout()).toEqual({ token: 'stored-1' });
+			writePendingLogout('storage', 'stored-1');
+			expect(localStorage.getItem(PENDING_STORAGE_LOGOUT_STORAGE_KEY)).toBe('stored-1');
+			expect(readPendingLogout('storage')).toEqual({ token: 'stored-1' });
+			expect(readPendingLogout('cookie')).toEqual({ token: null });
+			expect(localStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBe('cookie');
 		});
 
 		it('clears only the sign-out it was given, or any without one', (): void => {
-			writePendingLogout('stored-2');
+			writePendingLogout('storage', 'stored-2');
 
-			clearPendingLogout('stored-1');
-			clearPendingLogout(null);
-			expect(readPendingLogout()).toEqual({ token: 'stored-2' });
+			clearPendingLogout('storage', 'stored-1');
+			clearPendingLogout('storage', null);
+			expect(readPendingLogout('storage')).toEqual({ token: 'stored-2' });
 
-			clearPendingLogout('stored-2');
-			expect(readPendingLogout()).toBeNull();
+			clearPendingLogout('storage', 'stored-2');
+			expect(readPendingLogout('storage')).toBeNull();
 
-			writePendingLogout(null);
-			clearPendingLogout();
-			expect(readPendingLogout()).toBeNull();
+			writePendingLogout('cookie', null);
+			clearPendingLogout('cookie');
+			expect(readPendingLogout('cookie')).toBeNull();
+		});
+
+		it('keeps the cookie sign-out in a cookie when storage refuses it, so a reload does not restore the session', async (): Promise<void> => {
+			vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new DOMException('denied', 'SecurityError');
+			});
+
+			writePendingLogout('cookie', null);
+
+			expect(localStorage.getItem(PENDING_LOGOUT_STORAGE_KEY)).toBeNull();
+			expect(document.cookie).toContain('fb_session_pending_logout=cookie');
+
+			// A reload: a fresh module has nothing in memory, and the cookie still holds the sign-out back
+			vi.restoreAllMocks();
+			vi.resetModules();
+
+			const reloaded = await import('./session-transport');
+
+			expect(reloaded.readPendingLogout('cookie')).toEqual({ token: null });
+
+			reloaded.clearPendingLogout('cookie', null);
+			expect(document.cookie).not.toContain('fb_session_pending_logout');
+			expect(reloaded.readPendingLogout('cookie')).toBeNull();
+
+			clearPendingLogout('cookie');
+		});
+
+		it('scopes the storage sign-out to the ingress installation', (): void => {
+			window.history.replaceState(null, '', '/api/hassio_ingress/first/devices');
+			writePendingLogout('storage', 'stored-first');
+
+			window.history.replaceState(null, '', '/api/hassio_ingress/second/devices');
+			expect(readPendingLogout('storage')).toBeNull();
+
+			window.history.replaceState(null, '', '/api/hassio_ingress/first/');
+			expect(readPendingLogout('storage')).toEqual({ token: 'stored-first' });
+		});
+	});
+
+	describe('unrevoked refresh tokens', (): void => {
+		it('lists, de-duplicates and removes them', (): void => {
+			expect(readUnrevokedRefreshTokens()).toEqual([]);
+
+			addUnrevokedRefreshToken('old-1');
+			addUnrevokedRefreshToken('old-2');
+			addUnrevokedRefreshToken('old-1');
+
+			expect(readUnrevokedRefreshTokens()).toEqual(['old-2', 'old-1']);
+
+			removeUnrevokedRefreshToken('old-2');
+			expect(readUnrevokedRefreshTokens()).toEqual(['old-1']);
+
+			removeUnrevokedRefreshToken('old-1');
+			expect(readUnrevokedRefreshTokens()).toEqual([]);
+		});
+
+		it('keeps only the newest ones', (): void => {
+			for (let i = 0; i < 15; i++) addUnrevokedRefreshToken(`old-${i}`);
+
+			const tokens = readUnrevokedRefreshTokens();
+
+			expect(tokens).toHaveLength(10);
+			expect(tokens[9]).toBe('old-14');
+		});
+	});
+
+	describe('request credentials', (): void => {
+		it('omits cookies for body-token requests of a frame outside ingress', (): void => {
+			expect(sessionRequestCredentials('storage')).toEqual({ credentials: 'omit' });
+			expect(sessionRequestCredentials('cookie')).toEqual({});
+		});
+
+		// Home Assistant authenticates ingress requests with its own session cookie
+		it('keeps cookies behind Home Assistant ingress', (): void => {
+			window.history.replaceState(null, '', '/api/hassio_ingress/abc123/devices');
+
+			expect(sessionRequestCredentials('storage')).toEqual({});
 		});
 	});
 

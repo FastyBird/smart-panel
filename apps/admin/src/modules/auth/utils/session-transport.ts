@@ -2,8 +2,11 @@ import { resolveIngressBase } from '../../../common/utils/ingress.utils';
 import {
 	LEGACY_ACCESS_TOKEN_COOKIE_NAME,
 	LEGACY_REFRESH_TOKEN_COOKIE_NAME,
+	PENDING_LOGOUT_COOKIE_NAME,
 	PENDING_LOGOUT_STORAGE_KEY,
+	PENDING_STORAGE_LOGOUT_STORAGE_KEY,
 	REFRESH_TOKEN_STORAGE_KEY,
+	UNREVOKED_REFRESH_TOKENS_STORAGE_KEY,
 } from '../auth.constants';
 
 /**
@@ -27,92 +30,6 @@ const isFramed = (): boolean => {
 export const resolveSessionTransport = (): SessionTransport =>
 	isFramed() || resolveIngressBase(window.location.pathname) !== '' ? 'storage' : 'cookie';
 
-/**
- * Storage can be unavailable (blocked site data, private mode) or refuse a write (quota). A value it cannot keep is held
- * in memory instead, so the session still works for as long as the page stays open; it is lost on a reload.
- */
-const memoryFallback = new Map<string, string>();
-
-const readItem = (key: string): string | null => {
-	const remembered = memoryFallback.get(key);
-
-	if (typeof remembered !== 'undefined') {
-		return remembered;
-	}
-
-	try {
-		const value = window.localStorage.getItem(key);
-
-		return value !== null && value !== '' ? value : null;
-	} catch {
-		return null;
-	}
-};
-
-const writeItem = (key: string, value: string): void => {
-	try {
-		window.localStorage.setItem(key, value);
-		memoryFallback.delete(key);
-	} catch {
-		memoryFallback.set(key, value);
-	}
-};
-
-const removeItem = (key: string, expected?: string): void => {
-	if (typeof expected !== 'undefined' && readItem(key) !== expected) {
-		return;
-	}
-
-	memoryFallback.delete(key);
-
-	try {
-		window.localStorage.removeItem(key);
-	} catch {
-		// See above
-	}
-};
-
-export const readStoredRefreshToken = (): string | null => readItem(REFRESH_TOKEN_STORAGE_KEY);
-
-export const writeStoredRefreshToken = (token: string): void => writeItem(REFRESH_TOKEN_STORAGE_KEY, token);
-
-/**
- * Removes the stored refresh token. With `expected`, only when the key still holds that token: another tab of the same
- * framed admin may have rotated it meanwhile, and its newer token must survive this tab's failure.
- */
-export const removeStoredRefreshToken = (expected?: string): void => removeItem(REFRESH_TOKEN_STORAGE_KEY, expected);
-
-// Stands for the HttpOnly refresh cookie in the pending sign-out marker; a refresh token is a JWT and never equals it
-const PENDING_LOGOUT_COOKIE = 'cookie';
-
-/**
- * A sign-out the backend has not confirmed yet. Until it does, the session must not come back by itself: nothing is
- * refreshed, and the sign-out is sent again on the next page load and before the next sign-in. Holds the refresh token
- * to revoke (storage transport), or `null` for the HttpOnly cookie the browser sends along.
- */
-export interface IPendingLogout {
-	token: string | null;
-}
-
-export const readPendingLogout = (): IPendingLogout | null => {
-	const value = readItem(PENDING_LOGOUT_STORAGE_KEY);
-
-	if (value === null) {
-		return null;
-	}
-
-	return { token: value === PENDING_LOGOUT_COOKIE ? null : value };
-};
-
-export const writePendingLogout = (token: string | null): void => writeItem(PENDING_LOGOUT_STORAGE_KEY, token ?? PENDING_LOGOUT_COOKIE);
-
-/**
- * Drops the pending sign-out marker. With `token`, only the marker of that sign-out: a later sign-out of another session
- * may have replaced it, and that one is still unconfirmed.
- */
-export const clearPendingLogout = (token?: string | null): void =>
-	removeItem(PENDING_LOGOUT_STORAGE_KEY, typeof token === 'undefined' ? undefined : (token ?? PENDING_LOGOUT_COOKIE));
-
 const readCookie = (name: string): string | null => {
 	for (const part of document.cookie.split(';')) {
 		const separator = part.indexOf('=');
@@ -135,24 +52,227 @@ const readCookie = (name: string): string | null => {
 	return null;
 };
 
-/**
- * The refresh token an earlier admin version kept in a script-readable cookie. It is read, not removed: the cookie stays
- * until the backend has answered the refresh that moves the session over (see `removeLegacySessionCookies`).
- */
-export const readLegacyRefreshToken = (): string | null => {
+const safeReadCookie = (name: string): string | null => {
 	try {
-		return readCookie(LEGACY_REFRESH_TOKEN_COOKIE_NAME);
+		return readCookie(name);
 	} catch {
 		return null;
 	}
 };
+
+const removeCookie = (name: string): void => {
+	try {
+		if (readCookie(name) !== null) {
+			document.cookie = `${name}=; Max-Age=0; Path=/`;
+		}
+	} catch {
+		// Cookies are unavailable: there is nothing to delete either
+	}
+};
+
+/**
+ * The fetch credentials mode of the auth requests that carry a refresh token in the body (storage transport). A frame
+ * served from the backend's own origin would otherwise send the top-level admin's refresh cookie along, and the backend
+ * clears that cookie on a sign-out or rotation: signing out the frame would sign the top-level admin out too. Requests
+ * through Home Assistant ingress keep their cookies, which carry the ingress session; the refresh cookie's path never
+ * matches there.
+ */
+export const sessionRequestCredentials = (transport: SessionTransport): { credentials?: RequestCredentials } =>
+	transport === 'storage' && resolveIngressBase(window.location.pathname) === '' ? { credentials: 'omit' } : {};
+
+/**
+ * Every Smart Panel behind Home Assistant ingress shares Home Assistant's origin, and so its `localStorage`; the ingress
+ * path tells the installations apart. Outside ingress the origin already does.
+ */
+const scopedKey = (key: string): string => {
+	const ingressBase = resolveIngressBase(window.location.pathname);
+
+	return ingressBase === '' ? key : `${key}:${ingressBase}`;
+};
+
+/**
+ * Storage can be unavailable (blocked site data, private mode) or refuse a write (quota). A value it cannot keep is held
+ * in memory instead, so the session still works for as long as the page stays open; it is lost on a reload. A removal it
+ * refuses leaves a `null` tombstone, so the stale stored value does not come back for this page.
+ */
+const memoryFallback = new Map<string, string | null>();
+
+const readItem = (key: string): string | null => {
+	if (memoryFallback.has(key)) {
+		return memoryFallback.get(key) ?? null;
+	}
+
+	try {
+		const value = window.localStorage.getItem(key);
+
+		return value !== null && value !== '' ? value : null;
+	} catch {
+		return null;
+	}
+};
+
+/** Resolves whether storage kept the value; when it did not, it is held in memory for this page only. */
+const writeItem = (key: string, value: string): boolean => {
+	try {
+		window.localStorage.setItem(key, value);
+		memoryFallback.delete(key);
+
+		return true;
+	} catch {
+		memoryFallback.set(key, value);
+
+		return false;
+	}
+};
+
+const removeItem = (key: string, expected?: string): void => {
+	if (typeof expected !== 'undefined' && readItem(key) !== expected) {
+		return;
+	}
+
+	try {
+		window.localStorage.removeItem(key);
+		memoryFallback.delete(key);
+	} catch {
+		memoryFallback.set(key, null);
+	}
+};
+
+export const refreshTokenStorageKey = (): string => scopedKey(REFRESH_TOKEN_STORAGE_KEY);
+
+export const readStoredRefreshToken = (): string | null => readItem(refreshTokenStorageKey());
+
+export const writeStoredRefreshToken = (token: string): void => {
+	writeItem(refreshTokenStorageKey(), token);
+};
+
+/**
+ * Removes the stored refresh token. With `expected`, only when the key still holds that token: another tab of the same
+ * framed admin may have rotated it meanwhile, and its newer token must survive this tab's failure.
+ */
+export const removeStoredRefreshToken = (expected?: string): void => removeItem(refreshTokenStorageKey(), expected);
+
+// Stands for the HttpOnly refresh cookie in the pending sign-out marker; a refresh token is a JWT and never equals it
+const PENDING_LOGOUT_COOKIE = 'cookie';
+
+// Long enough to outlive the refresh cookie it holds back; the marker is dropped as soon as a sign-out is confirmed
+const PENDING_LOGOUT_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 90;
+
+export const pendingLogoutStorageKey = (transport: SessionTransport): string =>
+	transport === 'storage' ? scopedKey(PENDING_STORAGE_LOGOUT_STORAGE_KEY) : PENDING_LOGOUT_STORAGE_KEY;
+
+/**
+ * A sign-out the backend has not confirmed yet. Until it does, the session must not come back by itself: nothing is
+ * refreshed, and the sign-out is sent again on the next page load and before the next sign-in. Holds the refresh token
+ * to revoke (storage transport), or `null` for the HttpOnly cookie the browser sends along. Each transport keeps its own
+ * marker: a same-origin frame and the top-level admin share `localStorage`, not their sessions.
+ */
+export interface IPendingLogout {
+	token: string | null;
+}
+
+export const readPendingLogout = (transport: SessionTransport): IPendingLogout | null => {
+	let value = readItem(pendingLogoutStorageKey(transport));
+
+	if (value === null && transport === 'cookie') {
+		value = safeReadCookie(PENDING_LOGOUT_COOKIE_NAME);
+	}
+
+	if (value === null) {
+		return null;
+	}
+
+	return { token: value === PENDING_LOGOUT_COOKIE ? null : value };
+};
+
+export const writePendingLogout = (transport: SessionTransport, token: string | null): void => {
+	const persisted = writeItem(pendingLogoutStorageKey(transport), token ?? PENDING_LOGOUT_COOKIE);
+
+	// Without `localStorage` a reload would forget the marker and restore the session from the refresh cookie
+	if (!persisted && token === null) {
+		try {
+			document.cookie =
+				`${PENDING_LOGOUT_COOKIE_NAME}=${PENDING_LOGOUT_COOKIE}; Max-Age=${PENDING_LOGOUT_COOKIE_MAX_AGE_SECONDS}; ` + 'Path=/; SameSite=Strict';
+		} catch {
+			// Cookies are unavailable too: the marker lives in memory for this page only
+		}
+	}
+};
+
+/**
+ * Drops the pending sign-out marker. With `token`, only the marker of that sign-out: a later sign-out of another session
+ * may have replaced it, and that one is still unconfirmed.
+ */
+export const clearPendingLogout = (transport: SessionTransport, token?: string | null): void => {
+	const expected = typeof token === 'undefined' ? undefined : (token ?? PENDING_LOGOUT_COOKIE);
+
+	removeItem(pendingLogoutStorageKey(transport), expected);
+
+	if (transport === 'cookie' && (typeof expected === 'undefined' || expected === PENDING_LOGOUT_COOKIE)) {
+		removeCookie(PENDING_LOGOUT_COOKIE_NAME);
+	}
+};
+
+// A sign-out that keeps failing should not grow the list without bound; the oldest tokens expire first anyway
+const UNREVOKED_REFRESH_TOKENS_LIMIT = 10;
+
+/**
+ * Refresh tokens of storage-transport sessions whose sign-out the backend never confirmed before a new sign-in replaced
+ * the pending marker. They no longer hold back any session, but are revoked again until the backend confirms it.
+ */
+export const readUnrevokedRefreshTokens = (): string[] => {
+	const value = readItem(scopedKey(UNREVOKED_REFRESH_TOKENS_STORAGE_KEY));
+
+	if (value === null) {
+		return [];
+	}
+
+	try {
+		const parsed: unknown = JSON.parse(value);
+
+		return Array.isArray(parsed) ? parsed.filter((token): token is string => typeof token === 'string' && token !== '') : [];
+	} catch {
+		return [];
+	}
+};
+
+const writeUnrevokedRefreshTokens = (tokens: string[]): void => {
+	if (tokens.length === 0) {
+		removeItem(scopedKey(UNREVOKED_REFRESH_TOKENS_STORAGE_KEY));
+
+		return;
+	}
+
+	writeItem(scopedKey(UNREVOKED_REFRESH_TOKENS_STORAGE_KEY), JSON.stringify(tokens.slice(-UNREVOKED_REFRESH_TOKENS_LIMIT)));
+};
+
+export const addUnrevokedRefreshToken = (token: string): void => {
+	const tokens = readUnrevokedRefreshTokens().filter((stored) => stored !== token);
+
+	writeUnrevokedRefreshTokens([...tokens, token]);
+};
+
+export const removeUnrevokedRefreshToken = (token: string): void => {
+	const tokens = readUnrevokedRefreshTokens();
+
+	if (tokens.includes(token)) {
+		writeUnrevokedRefreshTokens(tokens.filter((stored) => stored !== token));
+	}
+};
+
+/**
+ * The refresh token an earlier admin version kept in a script-readable cookie. It is read, not removed: the cookie stays
+ * until the backend has answered the refresh that moves the session over (see `removeLegacySessionCookies`).
+ */
+export const readLegacyRefreshToken = (): string | null => safeReadCookie(LEGACY_REFRESH_TOKEN_COOKIE_NAME);
 
 /**
  * Deletes the script-readable token cookies of earlier admin versions. The access token cookie is of no use any more and
  * always goes; with `keepRefreshToken`, the refresh token cookie stays for a migration that has not been answered yet.
  */
 export const removeLegacySessionCookies = (options?: { keepRefreshToken?: boolean }): void => {
-	const names = options?.keepRefreshToken === true ? [LEGACY_ACCESS_TOKEN_COOKIE_NAME] : [LEGACY_ACCESS_TOKEN_COOKIE_NAME, LEGACY_REFRESH_TOKEN_COOKIE_NAME];
+	const names =
+		options?.keepRefreshToken === true ? [LEGACY_ACCESS_TOKEN_COOKIE_NAME] : [LEGACY_ACCESS_TOKEN_COOKIE_NAME, LEGACY_REFRESH_TOKEN_COOKIE_NAME];
 
 	try {
 		for (const name of names) {
