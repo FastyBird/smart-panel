@@ -38,9 +38,11 @@
   },
   "messages": {
     "sessionExpired": "Ihre Sitzung ist nicht mehr gültig. Bitte melden Sie sich erneut an.",
+    "signOutNotConfirmed": "Sie sind auf diesem Gerät abgemeldet, aber der Server konnte nicht erreicht werden, um die Sitzung zu beenden. Sie wird beendet, sobald sich die Verwaltung wieder verbindet.",
     "invalidCredentials": "Der Benutzername oder das Passwort ist falsch.",
     "signInRateLimited": "Zu viele Anmeldeversuche. Bitte versuchen Sie es später erneut.",
     "signInRetryAfter": "Zu viele Anmeldeversuche. Bitte warten Sie {seconds} Sekunden, bevor Sie es erneut versuchen.",
+    "signInPendingSignOut": "Die vorherige Abmeldung hat den Server noch nicht erreicht. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
     "requestError": "Etwas ist schiefgelaufen, bitte versuchen Sie es später erneut.",
     "invalidPassword": "Das eingegebene Passwort ist falsch.",
     "profileEdited": "Ihr Profil wurde erfolgreich aktualisiert.",

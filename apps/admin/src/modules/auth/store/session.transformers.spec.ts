@@ -33,17 +33,27 @@ describe('Session Transformers', (): void => {
 
 			expect(result).toEqual({
 				accessToken: 'mockAccessToken',
-				refreshToken: 'mockRefreshToken',
 				expiration: new Date(1712345678),
 				type: 'Bearer',
 			});
 		});
 
+		it('keeps the refresh token out of the transformed pair', (): void => {
+			const result = transformTokenPairResponse({
+				access_token: 'mockAccessToken',
+				refresh_token: 'mockRefreshToken',
+				expiration: new Date(1712345678).toISOString(),
+				type: 'Bearer',
+			});
+
+			expect(JSON.stringify(result)).not.toContain('mockRefreshToken');
+		});
+
 		it('should throw AuthValidationException for invalid token pair response', (): void => {
 			const mockInvalidResponse = {
-				access_token: 'mockAccessToken',
-				refresh_token: '', // Invalid because the refresh token is empty
-				expiration: null, // Invalid expiration
+				access_token: '', // Invalid because the access token is empty
+				refresh_token: 'mockRefreshToken',
+				expiration: null,
 				type: 'Bearer',
 			};
 

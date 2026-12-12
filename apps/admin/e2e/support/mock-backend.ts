@@ -155,11 +155,6 @@ export const mockBackend = async (page: Page, baseURL: string, automations: ISto
 	const devices = fixture<IFixtureDevice[]>('devices.json');
 	const channels = devices.flatMap((device) => device.channels);
 
-	await page.context().addCookies([
-		{ name: 'token', value: token('access'), url: baseURL },
-		{ name: 'refresh_token', value: token('refresh'), url: baseURL },
-	]);
-
 	// The live updates are not part of these tests: the admin works on without the socket
 	await page.route('**/socket.io/**', (route: Route) => route.abort());
 	await page.routeWebSocket(/\/socket\.io\//, (socket) => socket.close());
@@ -180,6 +175,19 @@ export const mockBackend = async (page: Page, baseURL: string, automations: ISto
 					contentType: 'application/json',
 					body: JSON.stringify({ status: 'error', error: { code: status, message } }),
 				});
+
+			// The admin restores its session on load with a refresh: the HttpOnly refresh cookie stands behind it in a real backend
+			if (method === 'POST' && path === 'modules/auth/auth/refresh') {
+				return reply(
+					{
+						access_token: token('access'),
+						refresh_token: token('refresh'),
+						type: 'Bearer',
+						expiration: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+					},
+					201
+				);
+			}
 
 			if (method === 'GET' && path === 'modules/auth/auth/profile') {
 				return reply(USER);

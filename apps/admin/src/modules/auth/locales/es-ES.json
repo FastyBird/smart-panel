@@ -38,9 +38,11 @@
   },
   "messages": {
     "sessionExpired": "Su sesión ya no es válida. Inicie sesión de nuevo.",
+    "signOutNotConfirmed": "Has cerrado sesión en este dispositivo, pero no se pudo contactar con el servidor para finalizar la sesión. Se finalizará en cuanto la administración vuelva a conectarse.",
     "invalidCredentials": "El nombre de usuario o la contraseña son incorrectos.",
     "signInRateLimited": "Demasiados intentos de inicio de sesión. Inténtalo de nuevo más tarde.",
     "signInRetryAfter": "Demasiados intentos de inicio de sesión. Espera {seconds} segundos antes de volver a intentarlo.",
+    "signInPendingSignOut": "El cierre de sesión anterior aún no ha llegado al servidor. Comprueba la conexión y vuelve a intentarlo.",
     "requestError": "Algo salió mal, por favor inténtalo de nuevo más tarde.",
     "invalidPassword": "La contraseña que ingresaste es incorrecta.",
     "profileEdited": "Tu perfil ha sido actualizado correctamente.",

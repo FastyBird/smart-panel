@@ -10,9 +10,53 @@ export enum AccessTokenType {
 // The refresh request itself keeps the default limit, so a late answer with the rotated tokens is still saved.
 export const SESSION_REFRESH_TIMEOUT_MS = 10_000;
 
-export const ACCESS_TOKEN_COOKIE_NAME = 'token';
+/**
+ * Request header that asks the backend for the storage session transport: the refresh token comes back in the body
+ * only and no cookie is set. Sent by the admin inside a frame (a cross-site embed or Home Assistant ingress), where the
+ * `HttpOnly` refresh cookie cannot work. The backend honours it only with embedding enabled and a trusted origin.
+ */
+export const SESSION_TRANSPORT_HEADER = 'X-FB-Session-Transport';
 
-export const REFRESH_TOKEN_COOKIE_NAME = 'refresh_token';
+export const SESSION_TRANSPORT_STORAGE = 'storage';
+
+/**
+ * `localStorage` key of the refresh token in the storage session transport. Browsers partition the storage of a
+ * third-party frame by the top-level site, so only the admin framed by that site can read it.
+ */
+export const REFRESH_TOKEN_STORAGE_KEY = 'fb_session_refresh_token';
+
+/**
+ * `localStorage` key of a sign-out the backend has not confirmed yet. While it is set the session is not restored, and
+ * the sign-out is sent again, so an unreachable backend cannot leave a shared device signed back in on the next load.
+ */
+export const PENDING_LOGOUT_STORAGE_KEY = 'fb_session_pending_logout';
+
+/**
+ * `localStorage` key of the pending sign-out of the storage session transport. Kept apart from the cookie transport's
+ * marker: a same-origin frame and the top-level admin share `localStorage` but not their sessions.
+ */
+export const PENDING_STORAGE_LOGOUT_STORAGE_KEY = 'fb_session_pending_logout_storage';
+
+/**
+ * `localStorage` key prefix of refresh tokens of earlier storage-transport sessions whose sign-out the backend never
+ * confirmed, once a new sign-in replaced them. They are revoked in the background and no longer hold back any session.
+ * Each token has a key of its own, so tabs adding and removing tokens at the same time never overwrite each other.
+ */
+export const UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX = 'fb_session_unrevoked_refresh_token#';
+
+/**
+ * Script-readable cookie that stands in for the cookie transport's pending sign-out marker when `localStorage` refuses
+ * it, so a reload still does not restore the session from the HttpOnly refresh cookie.
+ */
+export const PENDING_LOGOUT_COOKIE_NAME = 'fb_session_pending_logout';
+
+/**
+ * Script-readable cookies earlier admin versions kept both tokens in. They are deleted on the first load, and the
+ * refresh token is used once to move the session onto the current transport.
+ */
+export const LEGACY_ACCESS_TOKEN_COOKIE_NAME = 'token';
+
+export const LEGACY_REFRESH_TOKEN_COOKIE_NAME = 'refresh_token';
 
 export enum FormResult {
 	NONE = 'none',

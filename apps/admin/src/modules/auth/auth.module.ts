@@ -27,7 +27,7 @@ import type { AppLocale } from '../../locales';
 import { LOCALE_LANGUAGE_MAP } from '../../locales';
 import type { IUser } from '../users';
 
-import { AUTH_MODULE_NAME, LOCK_SCREEN_STORAGE_KEY, RouteNames } from './auth.constants';
+import { AUTH_MODULE_NAME, RouteNames } from './auth.constants';
 import { createSessionMiddleware } from './auth.middleware';
 import { locales } from './locales';
 import {
@@ -42,6 +42,7 @@ import {
 } from './router';
 import { sessionStoreKey } from './store/keys';
 import { registerSessionStore } from './store/session.store';
+import { clearSessionPreferences, readLockScreenState, writeLockScreenState } from './utils/lock-screen';
 
 const authAdminModuleKey: ModuleInjectionKey<IModule> = Symbol('FB-Module-Auth');
 
@@ -88,6 +89,9 @@ export default {
 				from,
 				onTimeout: (): void => {
 					flashMessage.error(i18n.global.t('application.messages.requestTimedOut'));
+				},
+				onUnavailable: (): void => {
+					flashMessage.error(i18n.global.t('application.messages.serverUnavailable'));
 				},
 			});
 		});
@@ -139,7 +143,7 @@ export default {
 			});
 		}
 
-		const locked = ref<boolean>(localStorage.getItem(LOCK_SCREEN_STORAGE_KEY) === 'true');
+		const locked = ref<boolean>(readLockScreenState());
 
 		const accountManager = {
 			isSignedIn: computed<boolean>((): boolean => {
@@ -175,7 +179,7 @@ export default {
 					// Clear lock state on fresh sign-in so expired sessions
 					// don't redirect back to the lock screen
 					locked.value = false;
-					localStorage.removeItem(LOCK_SCREEN_STORAGE_KEY);
+					writeLockScreenState(false);
 
 					return true;
 				} catch {
@@ -185,10 +189,13 @@ export default {
 			signOut: async (): Promise<boolean> => {
 				try {
 					locked.value = false;
-					localStorage.removeItem(LOCK_SCREEN_STORAGE_KEY);
-					clearStoredLocale();
+					// Never throws, so a blocked storage cannot keep the session from being ended below
+					clearSessionPreferences();
 
-					sessionStore.clear();
+					// Signed out here either way; the backend revokes the session once it can be reached again
+					if (!(await sessionStore.logout())) {
+						flashMessage.warning(i18n.global.t('authModule.messages.signOutNotConfirmed'));
+					}
 
 					return true;
 				} catch {
@@ -197,13 +204,13 @@ export default {
 			},
 			lock: (): Promise<boolean> => {
 				locked.value = true;
-				localStorage.setItem(LOCK_SCREEN_STORAGE_KEY, 'true');
+				writeLockScreenState(true);
 
 				return Promise.resolve(true);
 			},
 			unlock: (): Promise<boolean> => {
 				locked.value = false;
-				localStorage.removeItem(LOCK_SCREEN_STORAGE_KEY);
+				writeLockScreenState(false);
 
 				return Promise.resolve(true);
 			},
