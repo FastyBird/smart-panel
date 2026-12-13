@@ -225,17 +225,31 @@ describe('createSessionLock', (): void => {
 			expect(readLease()).toBeNull();
 		});
 
-		it('hands the lease on when the tab is closed while holding it', async (): Promise<void> => {
+		it('keeps the lease on pagehide while the request is in flight, then lets it expire', async (): Promise<void> => {
 			vi.useFakeTimers();
 
 			const first = deferred<void>();
 			const holding = createSessionLock()(() => first.promise);
 
 			await vi.advanceTimersByTimeAsync(SESSION_LEASE_SETTLE_MS);
-			expect(readLease()).not.toBeNull();
 
-			window.dispatchEvent(new Event('pagehide'));
-			expect(readLease()).toBeNull();
+			const owner = readLease()?.owner;
+
+			// Entering the back-forward cache: the answer can still arrive, so another tab must not go ahead yet
+			window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+			expect(readLease()?.owner).toBe(owner);
+
+			const work = vi.fn(() => Promise.resolve('done'));
+			const waiting = createSessionLock()(work);
+
+			await vi.advanceTimersByTimeAsync(SESSION_LEASE_POLL_MS * 2);
+			expect(work).not.toHaveBeenCalled();
+
+			// A frozen page stops renewing: its lease runs out and the other tab takes over
+			foreignLease(Date.now() - 1);
+			await vi.advanceTimersByTimeAsync(SESSION_LEASE_POLL_MS + SESSION_LEASE_SETTLE_MS);
+			expect(work).toHaveBeenCalledTimes(1);
+			await expect(waiting).resolves.toBe('done');
 
 			first.resolve();
 			await holding;
@@ -257,9 +271,45 @@ describe('createSessionLock', (): void => {
 			expect(readLease()?.owner).toBe('other-tab');
 		});
 
-		it('falls back to this store only when storage refuses the lease', async (): Promise<void> => {
+		it('holds the request back instead of running unlocked while storage refuses the lease', async (): Promise<void> => {
+			vi.useFakeTimers();
 			vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
 				throw new DOMException('Full', 'QuotaExceededError');
+			});
+
+			const work = vi.fn(() => Promise.resolve());
+			const waitingResult = createSessionLock()(work).catch((error: unknown) => error);
+
+			await vi.advanceTimersByTimeAsync(API_REQUEST_TIMEOUT_MS);
+
+			expect(isApiRequestTimeout(await waitingResult)).toBe(true);
+			expect(work).not.toHaveBeenCalled();
+		});
+
+		it('takes the lease once storage accepts the write again', async (): Promise<void> => {
+			vi.useFakeTimers();
+
+			const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new DOMException('Full', 'QuotaExceededError');
+			});
+
+			const work = vi.fn(() => Promise.resolve('done'));
+			const waiting = createSessionLock()(work);
+
+			await vi.advanceTimersByTimeAsync(SESSION_LEASE_POLL_MS * 2);
+			expect(work).not.toHaveBeenCalled();
+
+			setItem.mockRestore();
+			await vi.advanceTimersByTimeAsync(SESSION_LEASE_POLL_MS + SESSION_LEASE_SETTLE_MS);
+
+			expect(work).toHaveBeenCalledTimes(1);
+			await expect(waiting).resolves.toBe('done');
+			expect(readLease()).toBeNull();
+		});
+
+		it('falls back to this store only when storage cannot be read at all', async (): Promise<void> => {
+			vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+				throw new DOMException('Denied', 'SecurityError');
 			});
 
 			const lock = createSessionLock();

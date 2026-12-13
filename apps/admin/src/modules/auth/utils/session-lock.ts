@@ -64,7 +64,9 @@ const leaseStorage = (key: string): Storage | null => {
  * by the same timeout.
  *
  * The Web Locks API exists in secure contexts only (HTTPS or localhost). Over plain HTTP on a LAN address the tabs agree
- * through a lease in `localStorage` instead; without `localStorage` the requests are serialized within this store only.
+ * through a lease in `localStorage` instead; without a readable `localStorage` the requests are serialized within this
+ * store only. A storage that can be read but refuses the lease write (quota) holds the request back until it takes the
+ * lease or the wait times out: running unlocked could overlap another tab's request.
  */
 export const createSessionLock = (): SessionLock => {
 	// Settles once the last request queued in this store has ended; never rejects
@@ -159,15 +161,14 @@ export const createSessionLock = (): SessionLock => {
 			const current = readLease(storage, key);
 
 			if (current === null || current.owner === owner || current.expires <= Date.now()) {
-				if (!write()) {
-					// Storage refuses writes (quota): the store queue is all that is left
-					return work();
-				}
+				// A refused write (quota) is no lease: waiting on is safer than running beside another tab, and the space
+				// may come back, such as when the lease another tab held is released
+				if (write()) {
+					await sleep(SESSION_LEASE_SETTLE_MS);
 
-				await sleep(SESSION_LEASE_SETTLE_MS);
-
-				if (readLease(storage, key)?.owner === owner) {
-					break;
+					if (readLease(storage, key)?.owner === owner) {
+						break;
+					}
 				}
 			}
 
@@ -197,14 +198,12 @@ export const createSessionLock = (): SessionLock => {
 			if (readLease(storage, key)?.owner === owner) write();
 		}, SESSION_LEASE_RENEW_MS);
 
-		// A closing tab hands the lease on at once instead of letting it expire
-		window.addEventListener('pagehide', release);
-
+		// Not released on `pagehide`: a page entering the back-forward cache can still receive the answer, and its
+		// Set-Cookie must not land after another tab's request. A frozen or closed page stops renewing, so it expires.
 		try {
 			return await work();
 		} finally {
 			clearInterval(renewal);
-			window.removeEventListener('pagehide', release);
 			release();
 		}
 	};

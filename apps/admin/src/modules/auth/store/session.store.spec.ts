@@ -10,9 +10,11 @@ import {
 	PENDING_LOGOUT_STORAGE_KEY,
 	PENDING_STORAGE_LOGOUT_STORAGE_KEY,
 	REFRESH_TOKEN_STORAGE_KEY,
+	SESSION_LOCK_LEASE_STORAGE_KEY,
 	SESSION_REFRESH_TIMEOUT_MS,
 	SESSION_TRANSPORT_HEADER,
 	SESSION_TRANSPORT_STORAGE,
+	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
 } from '../auth.constants';
 import { AuthException, AuthLoginException, AuthPendingLogoutException, AuthSessionUnavailableException } from '../auth.exceptions';
 import { fakeLockManager } from '../utils/fake-lock-manager.test-helper';
@@ -711,6 +713,63 @@ describe('Session Store', (): void => {
 			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-old' } }, credentials: 'omit' });
 		});
 
+		describe('when storage cannot list the token of an unconfirmed sign-out', (): void => {
+			const refuseUnrevokedEntries = (): void => {
+				const setItem = Storage.prototype.setItem;
+
+				vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string): void {
+					if (key.startsWith(UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX)) {
+						throw new DOMException('Full', 'QuotaExceededError');
+					}
+
+					setItem.call(this, key, value);
+				});
+			};
+
+			afterEach((): void => {
+				vi.restoreAllMocks();
+			});
+
+			it('keeps the pending marker and holds the sign-in back', async (): Promise<void> => {
+				writePendingLogout('storage', 'stored-old');
+				refuseUnrevokedEntries();
+				backendClient.POST.mockResolvedValueOnce({ response: new Response(null, { status: 503 }) });
+
+				await expect(sessionStore.create({ data: { username: 'tester', password: 'secret' } })).rejects.toBeInstanceOf(AuthPendingLogoutException);
+
+				expect(readPendingLogout('storage')).toEqual({ token: 'stored-old' });
+				expect(readUnrevokedRefreshTokens()).toEqual([]);
+				expect(postsTo(LOGIN_PATH)).toHaveLength(0);
+			});
+
+			it("keeps the marker of another tab's sign-out that came during the sign-in and sends it at once", async (): Promise<void> => {
+				let answerLogin!: (value: unknown) => void;
+
+				backendClient.POST.mockReturnValueOnce(new Promise((resolve) => (answerLogin = resolve))).mockResolvedValueOnce({
+					response: new Response(null, { status: 503 }),
+				});
+				backendClient.GET.mockResolvedValue(profileResponse());
+
+				const signingIn = sessionStore.create({ data: { username: 'tester', password: 'secret' } });
+
+				await vi.waitFor(() => expect(postsTo(LOGIN_PATH)).toHaveLength(1));
+
+				// Another tab signs out while the sign-in is in flight, and storage cannot list its token
+				writePendingLogout('storage', 'stored-old');
+				refuseUnrevokedEntries();
+
+				answerLogin(tokenPair('access-1', 'stored-new'));
+				await signingIn;
+
+				expect(readPendingLogout('storage')).toEqual({ token: 'stored-old' });
+				await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(1));
+				expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-old' } }, credentials: 'omit' });
+
+				// Not confirmed: the marker stays, the only copy of the old token across a reload
+				await vi.waitFor(() => expect(readPendingLogout('storage')).toEqual({ token: 'stored-old' }));
+			});
+		});
+
 		it('keeps its pending sign-out apart from the top-level admin sharing the same storage', async (): Promise<void> => {
 			// The top-level admin of the same origin signed out without confirmation
 			localStorage.setItem(PENDING_LOGOUT_STORAGE_KEY, 'cookie');
@@ -1056,10 +1115,13 @@ describe('Session Store', (): void => {
 			// The sign-out waits for the session lock the sign-in holds, so it is answered after the sign-in
 			const loggingOut = sessionStore.logout();
 
+			// Handled before the sign-out is awaited: the sign-in rejects while the sign-out still waits for the lock
+			const signInRejected = expect(signingIn).rejects.toBeInstanceOf(AuthException);
+
 			answerLogin(tokenPair('access-late', 'refresh-late'));
 			await loggingOut;
 
-			await expect(signingIn).rejects.toBeInstanceOf(AuthException);
+			await signInRejected;
 			expect(sessionStore.isSignedIn()).toBe(false);
 
 			// Revoked by its own token: the backend clears the refresh cookie only while it still holds this session
@@ -1082,10 +1144,13 @@ describe('Session Store', (): void => {
 			// The sign-out waits for the session lock the sign-in holds, so it is answered after the sign-in
 			const loggingOut = sessionStore.logout();
 
+			// Handled before the sign-out is awaited: the sign-in rejects while the sign-out still waits for the lock
+			const signInRejected = expect(signingIn).rejects.toBeInstanceOf(AuthException);
+
 			answerLogin(tokenPair('access-late', 'refresh-late'));
 			await loggingOut;
 
-			await expect(signingIn).rejects.toBeInstanceOf(AuthException);
+			await signInRejected;
 			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(2));
 			expect(readUnrevokedRefreshTokens()).toEqual(['refresh-late']);
 		});
@@ -1107,8 +1172,13 @@ describe('Session Store', (): void => {
 
 				await vi.waitFor(() => expect(postsTo(LOGIN_PATH)).toHaveLength(1));
 
-				const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-					throw new DOMException('full', 'QuotaExceededError');
+				const write = Storage.prototype.setItem;
+
+				// Only the small session lock lease still fits: with it refused too, the revocation waits for the lock
+				const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string): void {
+					if (key !== SESSION_LOCK_LEASE_STORAGE_KEY) throw new DOMException('full', 'QuotaExceededError');
+
+					write.call(this, key, value);
 				});
 
 				try {

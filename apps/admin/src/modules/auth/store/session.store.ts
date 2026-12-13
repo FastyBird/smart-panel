@@ -335,7 +335,8 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	 * Before a sign-in replaces it, hands an unconfirmed sign-out over: the stored refresh token of a storage-transport
 	 * session moves to the background revocation list, so the new session is not held back and the old one is still
 	 * revoked. A cookie-transport sign-out cannot be handed over - the new refresh cookie replaces the only copy of the
-	 * old one - so it is left in place and the caller holds the sign-in back.
+	 * old one - so it is left in place and the caller holds the sign-in back. Neither can a stored refresh token storage
+	 * refuses to list (quota): the pending marker is its only durable copy, so it is kept too.
 	 */
 	const handOverPendingLogout = (transport: SessionTransport): boolean => {
 		const pending = readPendingLogout(transport);
@@ -354,7 +355,13 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 			return true;
 		}
 
-		addUnrevokedRefreshToken(pending.token);
+		if (!addUnrevokedRefreshToken(pending.token)) {
+			// Listed in memory only: a reload would forget it, so the marker stays until the backend confirms the sign-out
+			removeUnrevokedRefreshToken(pending.token);
+
+			return false;
+		}
+
 		clearPendingLogout(transport, pending.token);
 
 		return true;
@@ -464,8 +471,9 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 				response,
 			} = await sessionLock(async () => {
 				// Another tab signed out meanwhile and the backend has not confirmed it: the refresh cookie this sign-in
-				// replaces is the only way left to revoke that session
-				if (transport === 'cookie' && readPendingLogout(transport) !== null) {
+				// replaces is the only way left to revoke that session, and a stored refresh token storage cannot list is
+				// kept only by its pending marker
+				if (readPendingLogout(transport) !== null && !handOverPendingLogout(transport)) {
 					throw new AuthPendingLogoutException('The sign-out of the previous session is not confirmed yet.');
 				}
 
@@ -498,9 +506,14 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 					tokenPair.value = transformTokenPairResponse(result.data.data);
 
 					// A new session: an unconfirmed sign-out of an earlier one must not end it, but a stored refresh token
-					// it held is still revoked in the background. Old cookies are of no use.
-					handOverPendingLogout(transport);
-					clearPendingLogout(transport);
+					// it held is still revoked in the background. Old cookies are of no use. A stored token storage cannot
+					// list (another tab signed out during this sign-in) keeps its marker and is sent at once: until the
+					// backend confirms it, the new session is not refreshed.
+					if (handOverPendingLogout(transport) || transport === 'cookie') {
+						clearPendingLogout(transport);
+					} else {
+						void retryPendingLogout();
+					}
 					removeLegacySessionCookies();
 					void retryUnrevokedRefreshTokens();
 
