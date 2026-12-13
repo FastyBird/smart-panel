@@ -56,6 +56,14 @@ This task covers the remaining actionable findings that require more careful imp
 - Add Secure flag when HTTPS is detected
 - Evaluate moving access token to memory-only with refresh token in HttpOnly cookie
 - File: apps/admin/src/modules/auth/store/session.store.ts
+- Design (#1815): refresh token in a server-set `HttpOnly; SameSite=Strict` cookie scoped to the auth path,
+  memory-only access token, `POST auth/logout`, CSRF checks on the cookie endpoints, rotation grace window and
+  refresh-token family reuse detection; the admin framed by another site (`FB_ADMIN_FRAME_ANCESTORS`) keeps
+  the refresh token in partitioned storage instead.
+- [x] Backend: cookie on login/refresh, refresh from cookie, logout, CSRF checks, reuse detection,
+  `frame-ancestors` and the storage transport (backend PR)
+- [ ] Admin: memory-only access token, cookie or storage transport, logout call, drop `vue3-cookies`
+  (admin PR, closes #1335, #1363 and #1815)
 
 ### H6. WebSocket exchange room authorization (open, #1332)
 - Any authenticated user can join the EXCHANGE_ROOM which receives all system events

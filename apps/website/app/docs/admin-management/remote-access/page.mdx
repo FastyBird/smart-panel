@@ -331,6 +331,10 @@ and every connected provider endpoint are allowed automatically, and so is any a
 on directly or through a trusted proxy. To call the API from any other site, add its origin to
 `FB_CORS_ORIGIN`. See [Allowed Browser Origins](/docs/get-started/network-requirements#allowed-browser-origins-cors).
 
+The admin's sign-in cookie is marked `Secure` when the request reached the proxy over HTTPS, which the
+backend only knows from a trusted proxy's `X-Forwarded-Proto`. To show the remote admin inside an HTTPS Home
+Assistant dashboard, see [Embed the Admin in Home Assistant](/docs/get-started/network-requirements#embed-the-admin-in-home-assistant).
+
 ---
 
 ## Docker and Home Assistant Deployments

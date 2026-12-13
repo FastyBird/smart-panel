@@ -17,6 +17,13 @@ export const ENV_TRUSTED_PROXY_SOURCE_ID = 'env';
  */
 export const CORS_ORIGIN_ENV_KEY = 'FB_CORS_ORIGIN';
 
+/**
+ * Comma- or space-separated origins (`scheme://host[:port]`) allowed to show the admin inside a frame, such as a
+ * Home Assistant dashboard. Unset or empty means only the admin itself (`frame-ancestors 'self'`). Setting it also
+ * enables the framed admin's storage session transport (`X-FB-Session-Transport: storage`).
+ */
+export const ADMIN_FRAME_ANCESTORS_ENV_KEY = 'FB_ADMIN_FRAME_ANCESTORS';
+
 /** Port the Vite dev admin listens on when `FB_ADMIN_PORT` is unset (see `apps/admin/vite.config.ts`). */
 export const DEV_ADMIN_DEFAULT_PORT = 3003;
 

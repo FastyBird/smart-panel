@@ -115,6 +115,25 @@ export class ClientAddressService {
 	}
 
 	/**
+	 * The scheme a trusted proxy reports in a single-valued `X-Forwarded-Proto`, lower-cased. `null` when the peer is
+	 * not a trusted proxy, sends no such header, or sends several entries: an untrusted peer's claim is never positive
+	 * evidence of a scheme, and a proxy appending to a client-supplied header leaves the first entry unauthenticated.
+	 */
+	resolveTrustedForwardedProto(request: FastifyRequest | IncomingMessage | ClientHandshake): string | null {
+		const normalized = this.normalizeRequest(request);
+
+		if (!this.trustedProxyRegistry.isTrusted(normalized.peerAddress)) {
+			return null;
+		}
+
+		const entries = this.headerToEntries(normalized.headers[HEADER_X_FORWARDED_PROTO])
+			.map((entry) => entry.trim().toLowerCase())
+			.filter((entry) => entry !== '');
+
+		return entries.length === 1 ? entries[0] : null;
+	}
+
+	/**
 	 * The host (`host[:port]`) the client addressed: the first
 	 * `X-Forwarded-Host` entry when the peer is a trusted proxy, otherwise
 	 * the `Host` header. `null` when neither is present. Used together with

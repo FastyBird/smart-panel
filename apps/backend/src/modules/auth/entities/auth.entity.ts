@@ -193,6 +193,16 @@ export class RefreshTokenEntity extends TokenEntity {
 	@Column({ type: 'varchar', nullable: true, default: null })
 	successorId: string | null;
 
+	/**
+	 * Id of the first refresh token of the login session this token belongs to; every rotation passes it on. A rotated
+	 * token presented after its grace period revokes the whole family (reuse detection). `null` on tokens issued
+	 * before the column existed: such a token is the root of its own family.
+	 */
+	@Exclude()
+	@Index('IDX_auth_module_tokens_family_id')
+	@Column({ type: 'varchar', nullable: true, default: null })
+	familyId: string | null;
+
 	@ApiProperty({
 		description: 'Token type',
 		enum: [TokenType.REFRESH],

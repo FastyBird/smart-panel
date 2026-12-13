@@ -33,7 +33,11 @@ export class TokenPairService {
 		private readonly jwtService: JwtService,
 	) {}
 
-	async issue(user: UserEntity): Promise<IssuedTokenPair> {
+	/**
+	 * Issues and stores a new pair. `familyId` is the login session a rotation continues; a login omits it and the new
+	 * refresh token starts its own family.
+	 */
+	async issue(user: UserEntity, familyId?: string): Promise<IssuedTokenPair> {
 		const iat = Math.floor(Date.now() / 1000);
 		const accessTokenId = uuid();
 		const refreshTokenId = uuid();
@@ -66,14 +70,17 @@ export class TokenPairService {
 
 		try {
 			// Pass user entity and parent token entity directly to ensure relations are properly set
-			await this.tokensService.create<RefreshTokenEntity, CreateRefreshTokenDto>({
-				id: refreshTokenId,
-				token: refreshToken,
-				type: TokenType.REFRESH,
-				owner: user,
-				parent: accessTokenEntity,
-				expiresAt: refreshTokenExpiresAt,
-			});
+			await this.tokensService.create<RefreshTokenEntity, CreateRefreshTokenDto>(
+				{
+					id: refreshTokenId,
+					token: refreshToken,
+					type: TokenType.REFRESH,
+					owner: user,
+					parent: accessTokenEntity,
+					expiresAt: refreshTokenExpiresAt,
+				},
+				{ familyId: familyId ?? refreshTokenId },
+			);
 		} catch (error) {
 			const err = error as Error;
 

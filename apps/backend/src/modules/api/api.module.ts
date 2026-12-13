@@ -22,6 +22,7 @@ import { LocationReplaceInterceptor } from './interceptors/location-replace.inte
 import { OpenApiResponseInterceptor } from './interceptors/open-api-response.interceptor';
 import { TransformResponseInterceptor } from './interceptors/transform-response.interceptor';
 import { ApiStatsProvider } from './providers/api-stats.provider';
+import { AdminFrameAncestorsService } from './services/admin-frame-ancestors.service';
 import { AllowedOriginService } from './services/allowed-origin.service';
 import { ApiMetricsService } from './services/api-metrics.service';
 import { ClientAddressService } from './services/client-address.service';
@@ -36,12 +37,13 @@ import { isValidTrustedProxyEntry } from './utils/ip-match.utils';
 		TrustedProxyRegistryService,
 		ClientAddressService,
 		AllowedOriginService,
+		AdminFrameAncestorsService,
 		{ provide: APP_INTERCEPTOR, useClass: OpenApiResponseInterceptor },
 		{ provide: APP_INTERCEPTOR, useClass: TransformResponseInterceptor },
 		{ provide: APP_INTERCEPTOR, useClass: LocationReplaceInterceptor },
 		{ provide: APP_INTERCEPTOR, useClass: ApiMetricsInterceptor },
 	],
-	exports: [TrustedProxyRegistryService, ClientAddressService, AllowedOriginService],
+	exports: [TrustedProxyRegistryService, ClientAddressService, AllowedOriginService, AdminFrameAncestorsService],
 })
 export class ApiModule {
 	private readonly logger = createExtensionLogger(API_MODULE_NAME, 'ApiModule');
@@ -60,6 +62,7 @@ export class ApiModule {
 		private readonly trustedProxyRegistry: TrustedProxyRegistryService,
 		private readonly nestConfigService: NestConfigService,
 		private readonly allowedOriginService: AllowedOriginService,
+		private readonly adminFrameAncestorsService: AdminFrameAncestorsService,
 	) {}
 
 	onModuleInit() {
@@ -91,6 +94,9 @@ export class ApiModule {
 		// Parse `FB_CORS_ORIGIN` now so malformed entries are warned about at
 		// startup rather than on the first cross-origin request.
 		this.allowedOriginService.getConfiguredOrigins();
+
+		// Same for `FB_ADMIN_FRAME_ANCESTORS`.
+		this.adminFrameAncestorsService.getAncestors();
 	}
 
 	private readEnvTrustedProxies(): string[] {
