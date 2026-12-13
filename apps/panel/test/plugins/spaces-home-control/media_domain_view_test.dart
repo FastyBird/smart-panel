@@ -978,8 +978,17 @@ void main() {
       await mount(tester);
       await tester.tap(find.byIcon(MdiIcons.remote));
       await tester.pumpAndSettle();
+      final before = tester.widget<MediaRemoteView>(
+        find.byType(MediaRemoteView),
+      );
 
+      // Pressed before the remote rebuilds without its keys.
       connectionChanged(false);
+      before.onKey!(TelevisionRemoteKeyValue.select);
+      before.onPower!();
+      verifyNothingSent('remote');
+      verifyNever(() => devices.toggleDeviceOnState(any()));
+
       await settle(tester);
       await tester.tap(find.text('OK'), warnIfMissed: false);
       await tester.tap(find.byIcon(MdiIcons.power).last, warnIfMissed: false);
@@ -1071,8 +1080,12 @@ void main() {
       await mount(tester);
       await tester.tap(find.byIcon(MdiIcons.speakerMultiple));
       await tester.pumpAndSettle();
+      final before = tester.widget<AppSwitch>(find.byType(AppSwitch).first);
 
+      // Switched before it rebuilds without the connection.
       connectionChanged(false);
+      before.onChanged!(false);
+      verifyNever(() => devices.toggleDeviceOnState(any()));
       await settle(tester);
       await tester.tap(find.byType(AppSwitch).first, warnIfMissed: false);
       verifyNever(() => devices.toggleDeviceOnState(any()));

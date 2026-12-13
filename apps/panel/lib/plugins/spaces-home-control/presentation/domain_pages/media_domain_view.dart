@@ -365,6 +365,9 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   // PLAYBACK
   // ---------------------------------------------------------------------------
 
+  /// Whether the panel has a live connection at this moment.
+  bool get _isConnectedNow => _socketService?.isConnected ?? true;
+
   void _setProperty(String? propertyId, Object value) {
     if (propertyId == null) return;
     unawaited(_devicesService?.setPropertyValue(propertyId, value));
@@ -464,20 +467,21 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
     if (target == null || propertyId == null || devicesService == null) return;
 
     // Whether the activity still has the remote's device; checked again when
-    // a key is pressed, as the route closes only after the frame.
+    // a key is pressed, with the connection, as the remote rebuilds only a
+    // frame after either changes.
     bool isTarget(MediaEndpointModel? now) =>
         now?.deviceId == target.deviceId &&
         now?.links.remotePropertyId == propertyId;
 
     void sendKey(TelevisionRemoteKeyValue key) {
       final now = _targets.remoteTarget;
-      if (isTarget(now) && _remoteKeys(now).contains(key)) {
+      if (_isConnectedNow && isTarget(now) && _remoteKeys(now).contains(key)) {
         _setProperty(propertyId, key.value);
       }
     }
 
     void togglePower() {
-      if (isTarget(_targets.remoteTarget)) {
+      if (_isConnectedNow && isTarget(_targets.remoteTarget)) {
         unawaited(devicesService.toggleDeviceOnState(target.deviceId));
       }
     }
@@ -703,9 +707,14 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
                 color: ThemeColors.media,
                 semanticLabel: data.name,
                 onChanged: isConnected
-                    ? (_) => unawaited(
-                        devicesService.toggleDeviceOnState(data.deviceId),
-                      )
+                    ? (_) {
+                        // The switch rebuilds a frame after the connection
+                        // is lost.
+                        if (!_isConnectedNow) return;
+                        unawaited(
+                          devicesService.toggleDeviceOnState(data.deviceId),
+                        );
+                      }
                     : null,
               ),
             )
