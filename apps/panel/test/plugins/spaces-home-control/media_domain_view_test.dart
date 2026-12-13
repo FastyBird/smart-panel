@@ -84,6 +84,9 @@ class _Repository extends MediaActivityRepository {
 
   /// The soundbar is in the room.
   bool hasBar = true;
+
+  /// The TV property the remote keys go to.
+  String remoteProperty = 'remote';
   MediaActiveStateModel state = _watching;
 
   /// What the page asked for: an activity, or 'off', or 'fetch'.
@@ -184,16 +187,16 @@ class _Repository extends MediaActivityRepository {
                 },
               ),
             ),
-          const MediaEndpointModel(
+          MediaEndpointModel(
             endpointId: 'remote',
             spaceId: 'room',
             deviceId: 'tv',
             type: MediaEndpointType.remoteTarget,
             name: 'TV',
-            capabilities: MediaCapabilitiesModel(remote: true),
+            capabilities: const MediaCapabilitiesModel(remote: true),
             links: MediaLinksModel(
               raw: {
-                'remote': {'property_id': 'remote'},
+                'remote': {'property_id': remoteProperty},
               },
             ),
           ),
@@ -864,6 +867,81 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(MediaRemoteView), findsNothing);
       verifyNothingSent('remote');
+    });
+
+    testWidgets('a key pressed as its device leaves goes nowhere', (
+      tester,
+    ) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.remote));
+      await tester.pumpAndSettle();
+      final before = tester.widget<MediaRemoteView>(
+        find.byType(MediaRemoteView),
+      );
+
+      // Another client changed the activity; the keys on screen are still
+      // the old ones until the next frame.
+      repository.push(_tvOnly);
+      before.onKey!(TelevisionRemoteKeyValue.select);
+      before.onPower!();
+      verifyNothingSent('remote');
+      verifyNever(() => devices.toggleDeviceOnState(any()));
+
+      // Still on screen a frame later, the remote rebuilds first; the frame
+      // that closes it has no keys to press either.
+      await tester.pump();
+      tester.widget<MediaRemoteView>(find.byType(MediaRemoteView)).onKey!(
+        TelevisionRemoteKeyValue.select,
+      );
+      verifyNothingSent('remote');
+      await tester.pump();
+      final closing = tester.widget<MediaRemoteView>(
+        find.byType(MediaRemoteView),
+      );
+      expect(closing.onKey, isNull);
+      expect(closing.onPower, isNull);
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaRemoteView), findsNothing);
+    });
+
+    testWidgets('a key the device stopped listing is not sent', (tester) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.remote));
+      await tester.pumpAndSettle();
+      final before = tester.widget<MediaRemoteView>(
+        find.byType(MediaRemoteView),
+      );
+
+      property('remote', format: StringListFormatType(['arrow_up']));
+      before.onKey!(TelevisionRemoteKeyValue.select);
+      verifyNothingSent('remote');
+      before.onKey!(TelevisionRemoteKeyValue.arrowUp);
+      verifySent('remote', 'arrow_up');
+    });
+
+    testWidgets('a key pressed as the device moves its remote goes nowhere', (
+      tester,
+    ) async {
+      await mount(tester);
+      await tester.tap(find.byIcon(MdiIcons.remote));
+      await tester.pumpAndSettle();
+      final before = tester.widget<MediaRemoteView>(
+        find.byType(MediaRemoteView),
+      );
+
+      // The TV now takes the same keys on another property.
+      property(
+        'remote-2',
+        format: StringListFormatType(['arrow_up', 'select', 'back']),
+      );
+      repository
+        ..remoteProperty = 'remote-2'
+        ..notifyListeners();
+      before.onKey!(TelevisionRemoteKeyValue.select);
+      verifyNothingSent('remote');
+      verifyNothingSent('remote-2');
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaRemoteView), findsNothing);
     });
 
     testWidgets('the keys follow the format the device lists', (tester) async {

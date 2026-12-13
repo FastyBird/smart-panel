@@ -463,6 +463,25 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
     final devicesService = _devicesService;
     if (target == null || propertyId == null || devicesService == null) return;
 
+    // Whether the activity still has the remote's device; checked again when
+    // a key is pressed, as the route closes only after the frame.
+    bool isTarget(MediaEndpointModel? now) =>
+        now?.deviceId == target.deviceId &&
+        now?.links.remotePropertyId == propertyId;
+
+    void sendKey(TelevisionRemoteKeyValue key) {
+      final now = _targets.remoteTarget;
+      if (isTarget(now) && _remoteKeys(now).contains(key)) {
+        _setProperty(propertyId, key.value);
+      }
+    }
+
+    void togglePower() {
+      if (isTarget(_targets.remoteTarget)) {
+        unawaited(devicesService.toggleDeviceOnState(target.deviceId));
+      }
+    }
+
     Navigator.push(
       context,
       MaterialPageRoute<void>(
@@ -474,11 +493,9 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
             // device lists now; with none left, there is no remote.
             final now = _targets.remoteTarget;
             final keys = _remoteKeys(now);
-            final isGone =
-                now?.deviceId != target.deviceId ||
-                now?.links.remotePropertyId != propertyId ||
-                keys.isEmpty;
+            final isGone = !isTarget(now) || keys.isEmpty;
             if (isGone) _close(routeContext);
+            final canSend = isConnected && !isGone;
             final hasPower =
                 (devicesService.getDevice(target.deviceId)?.isOnline ??
                     false) &&
@@ -487,16 +504,10 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
             return MediaRemoteView(
               deviceName: _deviceName(target.deviceId) ?? target.name,
               keys: keys,
-              onKey: isConnected
-                  ? (key) => _setProperty(propertyId, key.value)
-                  : null,
+              onKey: canSend ? sendKey : null,
               isOn: devicesService.getDevice(target.deviceId)?.isOn ?? false,
               hasPower: hasPower,
-              onPower: hasPower && isConnected
-                  ? () => unawaited(
-                      devicesService.toggleDeviceOnState(target.deviceId),
-                    )
-                  : null,
+              onPower: hasPower && canSend ? togglePower : null,
             );
           },
         ),
