@@ -111,6 +111,23 @@ describe('session transport', (): void => {
 			expect(readStoredRefreshToken()).toBeNull();
 		});
 
+		it('removes the spent stored token when storage refuses its replacement (quota)', (): void => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+
+			const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new DOMException('full', 'QuotaExceededError');
+			});
+
+			writeStoredRefreshToken('stored-2');
+
+			// The new token is kept for this page, and the spent one cannot come back after a reload
+			expect(readStoredRefreshToken()).toBe('stored-2');
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBeNull();
+
+			setItem.mockRestore();
+			removeStoredRefreshToken();
+		});
+
 		it('keeps a removed token hidden when storage reads but refuses the removal', (): void => {
 			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
 

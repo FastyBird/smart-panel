@@ -148,8 +148,23 @@ export const refreshTokenStorageKey = (): string => scopedKey(REFRESH_TOKEN_STOR
 
 export const readStoredRefreshToken = (): string | null => readItem(refreshTokenStorageKey());
 
+/**
+ * Stores a rotated refresh token. When storage refuses the write (quota) the new token lives in memory only, so the spent
+ * one is removed from storage: after a reload it must not be presented, as the backend would take it for token reuse
+ * and revoke the session.
+ */
 export const writeStoredRefreshToken = (token: string): void => {
-	writeItem(refreshTokenStorageKey(), token);
+	const key = refreshTokenStorageKey();
+
+	if (writeItem(key, token)) {
+		return;
+	}
+
+	try {
+		window.localStorage.removeItem(key);
+	} catch {
+		// Storage is unavailable as a whole, so it holds no spent token either
+	}
 };
 
 /**
