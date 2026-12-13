@@ -6,6 +6,12 @@ import { AUTH_MODULE_PREFIX } from './auth.constants';
 import type { SessionStore } from './store/session.store.types';
 
 const REFRESH_PATH = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/refresh`;
+const LOGOUT_PATH = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/logout`;
+const LOGIN_PATH = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/login`;
+// Refresh and sign-out authenticate with the refresh token (cookie or body), sign-in with the credentials, never with the
+// access token: they must not wait for a refresh, carry the access token or be retried after one. All three run while
+// holding the session lock, which a refresh takes too and which is not reentrant, so a refresh from here would deadlock.
+const SESSION_PATHS = new Set([REFRESH_PATH, LOGOUT_PATH, LOGIN_PATH]);
 const SESSION_REJECTIONS = new Set([
 	'Token not found',
 	'Token revoked',
@@ -64,8 +70,8 @@ export const createSessionMiddleware = (sessionStore: SessionStore, onSessionExp
 	};
 	return {
 		async onRequest({ request, schemaPath }) {
-			// Refresh authenticates with its body token; it must never await itself.
-			if (schemaPath === REFRESH_PATH) return request;
+			// Never refresh for a request that holds the session lock (see SESSION_PATHS).
+			if (SESSION_PATHS.has(schemaPath)) return request;
 			const generation = sessionStore.sessionGeneration;
 			if (sessionStore.tokenPair !== null && sessionStore.isExpired()) {
 				// Do not rotate the token for a request nobody waits for any more.
@@ -82,7 +88,7 @@ export const createSessionMiddleware = (sessionStore: SessionStore, onSessionExp
 		async onResponse({ request, response, schemaPath }) {
 			const replay = replays.get(request);
 			replays.delete(request);
-			if (schemaPath === REFRESH_PATH) return;
+			if (SESSION_PATHS.has(schemaPath)) return;
 			if (response.status !== 401) {
 				if (response.ok && sessionStore.tokenPair !== null) expirationReported = false;
 				return;

@@ -311,7 +311,7 @@ import { useNow } from '@vueuse/core';
 
 import { SettingsLayout, type SettingsLayoutSection, SettingsSection, StateView, useFlashMessage, useSizeClass } from '../../../common';
 import type { IBackup } from '../composables/useBackups';
-import { useBackups } from '../composables/useBackups';
+import { BackupSessionExpiredError, useBackups } from '../composables/useBackups';
 import { formatSize } from '../utils/system.utils';
 
 import SystemBackupActions from './system-backup-actions.vue';
@@ -519,8 +519,8 @@ const onDownloadBackup = async (backup: IBackup): Promise<void> => {
 
 	try {
 		await downloadBackup(backup);
-	} catch {
-		flashMessage.error(t('systemModule.backups.messages.downloadError'));
+	} catch (error: unknown) {
+		flashMessage.error(t(error instanceof BackupSessionExpiredError ? 'authModule.messages.sessionExpired' : 'systemModule.backups.messages.downloadError'));
 	} finally {
 		downloadingId.value = null;
 	}
@@ -537,8 +537,8 @@ const onUploadBackup = async (file: File): Promise<void> => {
 		} else {
 			flashMessage.error(t('systemModule.backups.messages.uploadError'));
 		}
-	} catch {
-		flashMessage.error(t('systemModule.backups.messages.uploadError'));
+	} catch (error: unknown) {
+		flashMessage.error(t(error instanceof BackupSessionExpiredError ? 'authModule.messages.sessionExpired' : 'systemModule.backups.messages.uploadError'));
 	} finally {
 		uploading.value = false;
 	}

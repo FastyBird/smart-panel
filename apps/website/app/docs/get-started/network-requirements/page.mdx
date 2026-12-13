@@ -142,6 +142,11 @@ When you sign in, the backend keeps the admin's long-lived sign-in (refresh) tok
 marked `Secure` when the admin is reached over HTTPS, including through a trusted reverse proxy or a
 remote-access tunnel. **Sign out** ends the session on the server too, not only in the browser.
 
+The admin keeps its short-lived access token only in memory, so every page load restores the session from
+that cookie. Several tabs can reload at the same time without signing you out. After an upgrade from a
+version that kept both tokens in script-readable cookies, the admin moves your session over on the first load
+and deletes those cookies, so you stay signed in.
+
 The panel display app and other API clients that send tokens themselves are not affected.
 
 ## Embed the Admin in Home Assistant
@@ -172,6 +177,8 @@ FB_ADMIN_FRAME_ANCESTORS=http://homeassistant.local:8123
   `FB_ADMIN_FRAME_ANCESTORS` set, the framed admin keeps its session in browser storage instead. The
   browser keeps that storage separate for each embedding site, so Home Assistant and other sites can't read
   it. It survives reloads and new Home Assistant tabs until you sign out.
+- **Home Assistant ingress:** the admin opened through ingress keeps its session in browser storage
+  automatically, because the sign-in cookie's path doesn't match the ingress address.
 
 ---
 

@@ -18,7 +18,8 @@
 		"messages": {
 			"connectionRecoveryFailed": "Nie udało się przywrócić połączenia. Wyświetlane dane mogą być nieaktualne.",
 			"notFound": "Strona, której szukasz, nie istnieje lub mogła zostać przeniesiona.",
-			"requestTimedOut": "Serwer nie odpowiedział na czas. Spróbuj ponownie."
+			"requestTimedOut": "Serwer nie odpowiedział na czas. Spróbuj ponownie.",
+			"serverUnavailable": "Serwer jest tymczasowo niedostępny. Spróbuj ponownie."
 		},
 		"subHeadings": {
 			"home": "Administracja wyświetlacza Smart Panel"

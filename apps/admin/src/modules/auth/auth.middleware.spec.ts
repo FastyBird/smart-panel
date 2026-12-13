@@ -23,25 +23,15 @@ import {
 } from '../../openapi.constants';
 import { resolveTailscaleProviderActions } from '../../plugins/remote-access-tailscale/utils/provider-actions';
 
-import { ACCESS_TOKEN_COOKIE_NAME, AccessTokenType, REFRESH_TOKEN_COOKIE_NAME, SESSION_REFRESH_TIMEOUT_MS } from './auth.constants';
+import { AccessTokenType, SESSION_REFRESH_TIMEOUT_MS } from './auth.constants';
 import { createSessionMiddleware } from './auth.middleware';
 import { useSession } from './store/session.store';
-
-const cookieJar = vi.hoisted(() => new Map<string, string>());
-
-vi.mock('vue3-cookies', () => ({
-	useCookies: () => ({
-		cookies: {
-			get: (name: string) => cookieJar.get(name),
-			set: (name: string, value: string) => cookieJar.set(name, value),
-			remove: (name: string) => cookieJar.delete(name),
-		},
-	}),
-}));
+import { fakeLockManager } from './utils/fake-lock-manager.test-helper';
 
 const LOGIN_PATH = '/modules/auth/auth/login';
 const PROFILE_PATH = '/modules/auth/auth/profile';
 const REFRESH_PATH = '/modules/auth/auth/refresh';
+const LOGOUT_PATH = '/modules/auth/auth/logout';
 const DEVICES_PATH = '/modules/devices/devices';
 const CATALOG_PATH = '/plugins/devices-virtual/producers/light-group-candidates';
 const BASE_URL = 'http://localhost/api/v1';
@@ -69,6 +59,8 @@ describe('session middleware with the real session store and HTTP client', () =>
 	let accessToken: string;
 	let refreshedAccessToken: string;
 	let refreshToken: string;
+	// The access token the next refresh restores (the page-load refresh of `initialize`); later ones rotate it
+	let restoredAccessToken: string | undefined;
 	let refreshStatus: number;
 	let deviceStatus: number;
 	let rejectedAccessToken: string | undefined;
@@ -115,22 +107,33 @@ describe('session middleware with the real session store and HTTP client', () =>
 		retryBarrier = undefined;
 		profileBarrier = undefined;
 		onDeviceRequest = undefined;
-		cookieJar.clear();
 		accessToken = jwt(Math.floor(Date.now() / 1000) + 600);
 		refreshedAccessToken = jwt(Math.floor(Date.now() / 1000) + 1200);
 		refreshToken = jwt(Math.floor(Date.now() / 1000) + 3600);
-		cookieJar.set(ACCESS_TOKEN_COOKIE_NAME, accessToken);
-		cookieJar.set(REFRESH_TOKEN_COOKIE_NAME, refreshToken);
+		restoredAccessToken = accessToken;
 
 		fetchMock = vi.fn(async (request: Request): Promise<Response> => {
 			requests.push(request);
 
+			if (request.url === BASE_URL + LOGOUT_PATH) {
+				return new Response(null, { status: 204 });
+			}
+
 			if (request.url === BASE_URL + REFRESH_PATH || request.url === BASE_URL + LOGIN_PATH) {
-				if (request.url === BASE_URL + REFRESH_PATH) await barrierOrAbort(refreshBarrier, request.signal);
+				let issuedAccessToken = refreshedAccessToken;
+
+				if (request.url === BASE_URL + REFRESH_PATH) {
+					await barrierOrAbort(refreshBarrier, request.signal);
+
+					if (refreshStatus === 200 && restoredAccessToken !== undefined) {
+						issuedAccessToken = restoredAccessToken;
+						restoredAccessToken = undefined;
+					}
+				}
 
 				return jsonResponse(
 					{
-						access_token: refreshedAccessToken,
+						access_token: issuedAccessToken,
 						refresh_token: refreshToken,
 						type: AccessTokenType.BEARER,
 						expiration: new Date(Date.now() + 1_200_000).toISOString(),
@@ -166,6 +169,8 @@ describe('session middleware with the real session store and HTTP client', () =>
 		});
 
 		vi.stubGlobal('fetch', fetchMock);
+		// The client's middleware is under test, not the lock: the lease fallback's settle delay would wait on fake timers
+		vi.stubGlobal('navigator', { ...navigator, locks: fakeLockManager() });
 		client = createClient<OpenApiPaths>({ baseUrl: BASE_URL, fetch: fetchMock });
 		const app = createApp({});
 		const pinia = createPinia();
@@ -196,7 +201,10 @@ describe('session middleware with the real session store and HTTP client', () =>
 		expect(session.accessToken()).toBe(refreshedAccessToken);
 		expect(refreshRequests()).toHaveLength(1);
 		expect(refreshRequests()[0].headers.has('Authorization')).toBe(false);
-		expect(await refreshRequests()[0].clone().json()).toEqual({ data: { token: refreshToken } });
+		// Top level, the refresh token travels only in the HttpOnly cookie: the body is an empty JSON object
+		expect(await refreshRequests()[0].clone().json()).toEqual({});
+		expect(refreshRequests()[0].headers.get('Content-Type')).toContain('application/json');
+		expect(refreshRequests()[0].headers.has('X-FB-Session-Transport')).toBe(false);
 	});
 
 	it('preserves owner controls when an ordinary request refreshes an expired access token', async () => {
@@ -239,8 +247,60 @@ describe('session middleware with the real session store and HTTP client', () =>
 
 		expect(refreshRequests()).toHaveLength(1);
 		expect(refreshRequests()[0].headers.has('Authorization')).toBe(false);
-		expect(cookieJar.has(REFRESH_TOKEN_COOKIE_NAME)).toBe(false);
 	}, 1000);
+
+	it('sends sign-out without the access token, an expired-token refresh or a retry', async () => {
+		expireSession();
+
+		await session.logout();
+
+		const logoutRequests = requests.filter((request) => request.url === BASE_URL + LOGOUT_PATH);
+
+		expect(logoutRequests).toHaveLength(1);
+		expect(logoutRequests[0].headers.has('Authorization')).toBe(false);
+		expect(await logoutRequests[0].clone().json()).toEqual({});
+		expect(refreshRequests()).toHaveLength(0);
+		expect(session.isSignedIn()).toBe(false);
+		expect(onSessionExpired).not.toHaveBeenCalled();
+	});
+
+	it('signs in again after the access token expired without refreshing the old session from inside the session lock', async () => {
+		// The lock screen: the old token pair is still in the store when the sign-in starts
+		expireSession();
+
+		await session.create({ data: { username: 'other-owner', password: 'test-password' } });
+
+		const loginRequests = requests.filter((request) => request.url === BASE_URL + LOGIN_PATH);
+
+		expect(loginRequests).toHaveLength(1);
+		expect(loginRequests[0].headers.has('Authorization')).toBe(false);
+		expect(refreshRequests()).toHaveLength(0);
+		expect(session.accessToken()).toBe(refreshedAccessToken);
+		expect(session.profile?.username).toBe('other-owner');
+		expect(onSessionExpired).not.toHaveBeenCalled();
+	}, 1000);
+
+	it('sends a rejected sign-in back to its caller without a refresh or a retry', async () => {
+		refreshStatus = 401;
+
+		await expect(session.create({ data: { username: 'owner', password: 'wrong' } })).rejects.toThrow();
+
+		expect(requests.filter((request) => request.url === BASE_URL + LOGIN_PATH)).toHaveLength(1);
+		expect(refreshRequests()).toHaveLength(0);
+		expect(onSessionExpired).not.toHaveBeenCalled();
+	}, 1000);
+
+	it('signs out cleanly when parallel rejected requests share a refresh the backend rejects with 403', async () => {
+		rejectedAccessToken = accessToken;
+		refreshStatus = 403;
+
+		const results = await Promise.all([client.GET(DEVICES_PATH), client.GET(DEVICES_PATH), client.GET(DEVICES_PATH)]);
+
+		expect(results.every((result) => result.response.status === 401)).toBe(true);
+		expect(refreshRequests()).toHaveLength(1);
+		expect(session.tokenPair).toBeNull();
+		expect(onSessionExpired).toHaveBeenCalledTimes(1);
+	});
 
 	it('clears tokens and profile when the middleware refresh is rejected', async () => {
 		expireSession();
@@ -254,7 +314,6 @@ describe('session middleware with the real session store and HTTP client', () =>
 		expect(deviceRequests()).toHaveLength(0);
 		expect(session.tokenPair).toBeNull();
 		expect(session.profile).toBeNull();
-		expect(cookieJar.size).toBe(0);
 	}, 1000);
 
 	it('leaves an unrelated authenticated 401 unchanged when the access token is still valid', async () => {
@@ -391,11 +450,15 @@ describe('session middleware with the real session store and HTTP client', () =>
 		const pending = client.GET(DEVICES_PATH);
 		await vi.waitFor(() => expect(refreshRequests()).toHaveLength(1));
 		session.clear();
-		await session.create({ data: { username: 'other-owner', password: 'test-password' } });
+		const signingIn = session.create({ data: { username: 'other-owner', password: 'test-password' } });
+		// The old refresh answer sets a refresh cookie too: the sign-in waits for it, so it cannot replace the new cookie
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(requests.filter((request) => request.url === BASE_URL + LOGIN_PATH)).toHaveLength(0);
+		release();
+		await signingIn;
 		const nextToken = jwt(Math.floor(Date.now() / 1000) + 2400);
 		session.tokenPair!.accessToken = nextToken;
 		const currentProfile = session.profile;
-		release();
 		expect((await pending).response.status).toBe(401);
 		expect(session.accessToken()).toBe(nextToken);
 		expect(session.profile).toBe(currentProfile);
@@ -462,6 +525,7 @@ describe('session middleware with the real session store and HTTP client', () =>
 			provideLogger(app, createConsola({ level: 0 }));
 			session = app.runWithContext(() => useSession(pinia));
 			client.use(createSessionMiddleware(session, onSessionExpired));
+			restoredAccessToken = accessToken;
 			await session.initialize();
 			expect(session.isSignedIn()).toBe(true);
 			requests = [];

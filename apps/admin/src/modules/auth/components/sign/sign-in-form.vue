@@ -50,19 +50,11 @@
 import { reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import {
-	ElButton,
-	ElForm,
-	ElFormItem,
-	ElInput,
-	type FormInstance,
-	type FormRules,
-	type InputInstance,
-} from 'element-plus';
+import { ElButton, ElForm, ElFormItem, ElInput, type FormInstance, type FormRules, type InputInstance } from 'element-plus';
 
 import { injectStoresManager, useFlashMessage } from '../../../../common';
 import { FormResult, type FormResultType } from '../../auth.constants';
-import { AuthLoginException } from '../../auth.exceptions';
+import { AuthLoginException, AuthPendingLogoutException } from '../../auth.exceptions';
 import { sessionStoreKey } from '../../store/keys';
 
 import type { SignInFormFields, SignInFormProps } from './sign-in-form.types';
@@ -118,7 +110,9 @@ const onSubmit = async (formEl: FormInstance | undefined): Promise<void> => {
 
 				let errorMessage = t('authModule.messages.requestError');
 
-				if (error instanceof AuthLoginException) {
+				if (error instanceof AuthPendingLogoutException) {
+					errorMessage = t('authModule.messages.signInPendingSignOut');
+				} else if (error instanceof AuthLoginException) {
 					if (error.status === 429) {
 						errorMessage =
 							error.retryAfterSeconds === null

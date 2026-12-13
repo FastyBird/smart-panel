@@ -18,7 +18,8 @@
 		"messages": {
 			"connectionRecoveryFailed": "No se pudo restablecer la conexión. Los datos mostrados pueden estar desactualizados.",
 			"notFound": "La página que buscas no existe o pudo haber sido movida.",
-			"requestTimedOut": "El servidor no respondió a tiempo. Inténtalo de nuevo."
+			"requestTimedOut": "El servidor no respondió a tiempo. Inténtalo de nuevo.",
+			"serverUnavailable": "El servidor no está disponible temporalmente. Inténtalo de nuevo."
 		},
 		"subHeadings": {
 			"home": "Administración del panel inteligente"

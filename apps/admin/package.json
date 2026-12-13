@@ -100,7 +100,6 @@
     "vue-i18n": "^11.3.0",
     "vue-meta": "3.0.0-alpha.10",
     "vue-router": "^5",
-    "vue3-cookies": "^1.0.6",
     "zod": "^4.0.0"
   },
   "devDependencies": {

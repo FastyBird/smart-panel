@@ -50,7 +50,7 @@ This task covers the remaining actionable findings that require more careful imp
 - Apply to both HTTP API and WebSocket gateway
 - Document how to configure for reverse proxy setups
 
-### H4. Secure cookie flags for JWT tokens (open, #1335, #1363)
+### H4. Secure cookie flags for JWT tokens — DONE (#1335, #1363, #1815)
 - Admin SPA stores JWT tokens in cookies without HttpOnly, Secure, or SameSite flags
 - Add HttpOnly and SameSite=Lax flags at minimum
 - Add Secure flag when HTTPS is detected
@@ -62,8 +62,9 @@ This task covers the remaining actionable findings that require more careful imp
   the refresh token in partitioned storage instead.
 - [x] Backend: cookie on login/refresh, refresh from cookie, logout, CSRF checks, reuse detection,
   `frame-ancestors` and the storage transport (backend PR)
-- [ ] Admin: memory-only access token, cookie or storage transport, logout call, drop `vue3-cookies`
-  (admin PR, closes #1335, #1363 and #1815)
+- [x] Admin: memory-only access token, cookie or storage transport, logout call, drop `vue3-cookies`
+  (admin PR, closes #1335, #1363 and #1815); the script-readable cookies of earlier versions are
+  deleted on the first load and their refresh token is used once to move the session over
 
 ### H6. WebSocket exchange room authorization (open, #1332)
 - Any authenticated user can join the EXCHANGE_ROOM which receives all system events
@@ -98,8 +99,9 @@ This task covers the remaining actionable findings that require more careful imp
 
 - [x] CORS rejects cross-origin requests by default; configurable via FB_CORS_ORIGIN
 - [x] WebSocket gateway also respects CORS configuration
-- [ ] JWT cookies have SameSite=Lax; Secure when HTTPS detected (#1335)
-- [ ] Tokens are not readable from JavaScript: HttpOnly server-set cookie or memory-only access token (#1363)
+- [x] JWT cookies have SameSite=Lax; Secure when HTTPS detected (#1335): the only cookie left is the server-set
+  `HttpOnly; SameSite=Strict` refresh cookie, `Secure` over HTTPS
+- [x] Tokens are not readable from JavaScript: HttpOnly server-set cookie or memory-only access token (#1363)
 - [ ] WebSocket exchange room requires OWNER or ADMIN role
 - [ ] USER-role clients cannot join the exchange room
 - [ ] InfluxDB authentication enabled in install-server.sh

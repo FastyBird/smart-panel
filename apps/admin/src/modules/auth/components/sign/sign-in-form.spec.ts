@@ -7,7 +7,7 @@ import { VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
 import { injectStoresManager, useFlashMessage } from '../../../../common';
 import { FormResult } from '../../auth.constants';
-import { AuthException, AuthLoginException } from '../../auth.exceptions';
+import { AuthException, AuthLoginException, AuthPendingLogoutException } from '../../auth.exceptions';
 import type { SessionStore } from '../../store/session.store.types';
 
 import SignInForm from './sign-in-form.vue';
@@ -115,6 +115,7 @@ describe('SignInForm', (): void => {
 		[new AuthLoginException('raw server text', 404), 'authModule.messages.invalidCredentials'],
 		[new AuthLoginException('raw server text', 401), 'authModule.messages.invalidCredentials'],
 		[new AuthLoginException('raw server text', 500), 'authModule.messages.requestError'],
+		[new AuthPendingLogoutException('raw text'), 'authModule.messages.signInPendingSignOut'],
 		[new AuthException('Profile failed'), 'authModule.messages.requestError'],
 		[new TypeError('Network failed'), 'authModule.messages.requestError'],
 	])('shows request errors only in flash messages for %s', async (error, message) => {

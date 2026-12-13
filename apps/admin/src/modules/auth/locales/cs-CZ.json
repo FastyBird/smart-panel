@@ -38,9 +38,11 @@
   },
   "messages": {
     "sessionExpired": "Vaše přihlášení už není platné. Přihlaste se prosím znovu.",
+    "signOutNotConfirmed": "Na tomto zařízení jste odhlášeni, ale server se nepodařilo kontaktovat a ukončit relaci. Relace bude ukončena, jakmile se administrace znovu připojí.",
     "invalidCredentials": "Uživatelské jméno nebo heslo je nesprávné.",
     "signInRateLimited": "Příliš mnoho pokusů o přihlášení. Zkuste to prosím později.",
     "signInRetryAfter": "Příliš mnoho pokusů o přihlášení. Před dalším pokusem počkejte {seconds} sekund.",
+    "signInPendingSignOut": "Předchozí odhlášení se zatím nepodařilo doručit na server. Zkontrolujte připojení a zkuste to znovu.",
     "requestError": "Něco se pokazilo, zkuste to prosím později.",
     "invalidPassword": "Zadané heslo je nesprávné.",
     "profileEdited": "Váš profil byl úspěšně aktualizován.",

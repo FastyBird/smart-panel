@@ -46,10 +46,15 @@ export interface ISessionStoreState {
 	semaphore: Ref<ISessionStateSemaphore>;
 }
 
+/**
+ * How a refresh ended: `rejected` - there is no session to continue (no refresh token, the backend refused it, or a
+ * sign-out is pending); `unavailable` - the backend answered with a server error, which says nothing about the session.
+ */
+export type SessionRefreshResult = 'refreshed' | 'rejected' | 'unavailable';
+
 export interface ISessionStoreActions {
 	// Getters
 	accessToken: () => string | null;
-	refreshToken: () => string | null;
 	isSignedIn: () => boolean;
 	isExpired: () => boolean;
 	// Actions
@@ -59,6 +64,11 @@ export interface ISessionStoreActions {
 	edit: (payload: ISessionEditActionPayload) => Promise<boolean>;
 	register: (payload: ISessionRegisterActionPayload) => Promise<boolean>;
 	refresh: () => Promise<boolean>;
+	/** As `refresh`, but tells a refused session apart from a backend that could not refresh it right now */
+	refreshSession: () => Promise<SessionRefreshResult>;
+	/** Ends the session locally and then on the backend; resolves whether the backend confirmed the sign-out */
+	logout: () => Promise<boolean>;
+	/** Ends the session locally: the in-memory tokens and, in the storage transport, the stored refresh token */
 	clear: () => void;
 }
 

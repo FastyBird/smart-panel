@@ -35,3 +35,25 @@ export class AuthLoginException extends AuthException {
 		this.retryAfterSeconds = status === 429 && seconds > 0 && seconds <= 3600 ? seconds : null;
 	}
 }
+
+/**
+ * A sign-in held back because the sign-out of the earlier session is still unconfirmed: the new sign-in would replace the
+ * refresh cookie, and the earlier session could not be revoked from here any more.
+ */
+export class AuthPendingLogoutException extends AuthException {
+	constructor(message: string, exception: Error | null = null) {
+		super(message, exception);
+		this.name = 'AuthPendingLogoutException';
+	}
+}
+
+/**
+ * The backend answered a refresh with a server error: it says nothing about the session, which is kept for a later
+ * attempt, so nobody is sent to sign-in for it.
+ */
+export class AuthSessionUnavailableException extends AuthException {
+	constructor(message: string, exception: Error | null = null) {
+		super(message, exception);
+		this.name = 'AuthSessionUnavailableException';
+	}
+}

@@ -1,9 +1,6 @@
 import { type ZodType, z } from 'zod';
 
-import type {
-	AuthModuleLoginSchema,
-	AuthModuleTokenPairSchema,
-} from '../../../openapi.constants';
+import type { AuthModuleLoginSchema, AuthModuleTokenPairSchema } from '../../../openapi.constants';
 import { UsersModuleUserRole } from '../../../openapi.constants';
 import { AccessTokenType } from '../auth.constants';
 
@@ -21,9 +18,10 @@ export const TokenPayloadSchema = z.object({
 // STORE STATE
 // ===========
 
+// The refresh token is never part of the state: it lives in the HttpOnly cookie, or - in the storage transport - in
+// `localStorage`, which is read afresh on every refresh (see `session-transport.ts`)
 export const TokenPairSchema = z.object({
 	accessToken: z.string().trim().min(1),
-	refreshToken: z.string().trim().min(1),
 	expiration: z.union([z.string(), z.number(), z.date(), z.null()]).transform((val) => (val ? new Date(val) : null)),
 	type: z.nativeEnum(AccessTokenType),
 });

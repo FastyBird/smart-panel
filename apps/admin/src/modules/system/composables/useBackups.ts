@@ -1,10 +1,9 @@
 import { type Ref, ref } from 'vue';
-import { useCookies } from 'vue3-cookies';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { useBackend } from '../../../common';
+import { injectStoresManager, useBackend } from '../../../common';
 import type { components } from '../../../openapi';
-import { ACCESS_TOKEN_COOKIE_NAME } from '../../auth/auth.constants';
+import { sessionStoreKey } from '../../auth/store/keys';
 import { BACKUP_REQUEST_TIMEOUT_MS, SYSTEM_MODULE_PREFIX } from '../system.constants';
 
 // Detect Home Assistant ingress prefix so direct fetch() calls resolve behind
@@ -14,6 +13,14 @@ const ingressBase = ingressMatch ? ingressMatch[1] : '';
 
 export type IBackupContribution = components['schemas']['SystemModuleDataBackupContribution'];
 export type IBackup = components['schemas']['SystemModuleDataBackup'];
+
+/** The session ended while a backup was being uploaded or downloaded; the user has to sign in again */
+export class BackupSessionExpiredError extends Error {
+	constructor() {
+		super('Session expired.');
+		this.name = 'BackupSessionExpiredError';
+	}
+}
 
 export interface IUseBackups {
 	backups: Ref<IBackup[]>;
@@ -31,7 +38,7 @@ export interface IUseBackups {
 
 export const useBackups = (): IUseBackups => {
 	const backend = useBackend();
-	const { cookies } = useCookies();
+	const sessionStore = injectStoresManager().getStore(sessionStoreKey);
 
 	const backups = ref<IBackup[]>([]);
 	const loading = ref(false);
@@ -42,6 +49,35 @@ export const useBackups = (): IUseBackups => {
 	// openapi-fetch client. The typed API calls use literal paths so openapi-fetch
 	// can infer the correct request/response shapes without `as any` casts.
 	const backupsFetchBase = `${window.location.origin}${ingressBase}/api/v1/${MODULES_PREFIX}/${SYSTEM_MODULE_PREFIX}/backups`;
+
+	/**
+	 * The two multipart fetch() calls bypass the client and its auth middleware, so they take the in-memory access token
+	 * from the session store themselves, refreshing it first when it has expired. A refresh the backend rejects ends the
+	 * session as the middleware does, and stops the request: it throws `BackupSessionExpiredError`. A refresh that timed
+	 * out, could not reach the backend or met a server error says nothing about the session and only stops the request.
+	 */
+	const resolveAccessToken = async (): Promise<string | null> => {
+		if (sessionStore.isExpired()) {
+			const generation = sessionStore.sessionGeneration;
+
+			const result = await sessionStore.refreshSession();
+
+			// A server error says nothing about the session: only this request fails
+			if (result === 'unavailable') {
+				throw new Error('Session refresh failed');
+			}
+
+			if (result === 'rejected') {
+				if (generation === sessionStore.sessionGeneration) {
+					sessionStore.clear();
+				}
+
+				throw new BackupSessionExpiredError();
+			}
+		}
+
+		return sessionStore.accessToken();
+	};
 
 	// A create, upload and delete can each start a read while another is still in flight. Loading stays on until the
 	// last one settles, and only the newest read writes the list, so an older, slower answer cannot overwrite it
@@ -146,7 +182,7 @@ export const useBackups = (): IUseBackups => {
 	};
 
 	const downloadBackup = async (backup: IBackup): Promise<void> => {
-		const accessToken = cookies.get(ACCESS_TOKEN_COOKIE_NAME);
+		const accessToken = await resolveAccessToken();
 
 		const url = `${backupsFetchBase}/${backup.id}/download`;
 
@@ -175,7 +211,7 @@ export const useBackups = (): IUseBackups => {
 	};
 
 	const uploadBackup = async (file: File): Promise<boolean> => {
-		const accessToken = cookies.get(ACCESS_TOKEN_COOKIE_NAME);
+		const accessToken = await resolveAccessToken();
 
 		const url = `${backupsFetchBase}/upload`;
 
