@@ -194,6 +194,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
 
   void _onConnectionChanged(bool isConnected) {
     if (!mounted) return;
+    if (!isConnected) _dropVolume();
     setState(() {
       _connected = isConnected;
       _syncDeviceState();
@@ -368,12 +369,15 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   /// Whether the panel has a live connection at this moment.
   bool get _isConnectedNow => _socketService?.isConnected ?? true;
 
+  /// Sends [value]; nothing without a connection, which the page may not
+  /// show yet.
   void _setProperty(String? propertyId, Object value) {
-    if (propertyId == null) return;
+    if (propertyId == null || !_isConnectedNow) return;
     unawaited(_devicesService?.setPropertyValue(propertyId, value));
   }
 
   void _setVolume(int volume) {
+    if (!_isConnectedNow) return;
     final propertyId = _targets.volumeTarget?.links.volumePropertyId;
     // One still waiting for another device goes out to it now.
     if (propertyId != _sendVolumeTo) _flushVolume();
@@ -393,6 +397,15 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
     _volumeTimer?.cancel();
   }
 
+  /// A volume still to be sent is not, and the page shows the device's.
+  void _dropVolume() {
+    if (_volumeTimer?.isActive ?? false) {
+      _asked.remove(_sendVolumeTo)?.timer.cancel();
+    }
+    _volumeTimer?.cancel();
+    _sendVolume = null;
+  }
+
   /// What was sent has had time to reach the device: the page shows the
   /// device's values again, also when it did not take it.
   void _settle() {
@@ -400,6 +413,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   }
 
   void _toggleMute() {
+    if (!_isConnectedNow) return;
     final propertyId = _targets.volumeTarget?.links.mutePropertyId;
     setState(() => _muted = !_muted);
     _ask(propertyId, _muted);
@@ -407,6 +421,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   }
 
   void _sendTransport(MediaTransport button) {
+    if (!_isConnectedNow) return;
     final command = switch (button) {
       MediaTransport.previous => 'previous',
       MediaTransport.play => 'play',
@@ -429,6 +444,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
   }
 
   void _seek(double seconds) {
+    if (!_isConnectedNow) return;
     final propertyId = _targets.playbackTarget?.links.positionPropertyId;
     setState(() => _position = seconds);
     _ask(propertyId, seconds);

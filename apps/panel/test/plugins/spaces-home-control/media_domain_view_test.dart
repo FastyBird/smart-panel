@@ -615,6 +615,68 @@ void main() {
       expect(find.text('34'), findsOneWidget);
     });
 
+    testWidgets('a volume still to be sent is dropped with the connection', (
+      tester,
+    ) async {
+      await mount(tester);
+      slider(tester).onChanged!(0.6);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      connectionChanged(false);
+      await tester.pump(const Duration(milliseconds: 200));
+      verifyNothingSent('volume');
+
+      // Back, the page shows what the device has.
+      connectionChanged(true);
+      await settle(tester);
+      expect(find.text('34'), findsOneWidget);
+    });
+
+    testWidgets('controls left on screen send nothing without a connection', (
+      tester,
+    ) async {
+      property('position', value: NumberValueType(60));
+      property('duration', value: NumberValueType(240));
+      await mount(tester);
+      final before = tester.widget<MediaView>(find.byType(MediaView));
+
+      // Used before the page shows it is blocked.
+      connectionChanged(false);
+      before
+        ..onVolume(50)
+        ..onMute()
+        ..onTransport(MediaTransport.pause)
+        ..onSeek(10);
+      await tester.pump(const Duration(milliseconds: 200));
+      for (final id in ['volume', 'mute', 'command', 'position']) {
+        verifyNothingSent(id);
+      }
+
+      // Back, the page shows what the devices have.
+      connectionChanged(true);
+      await settle(tester);
+      expect(find.text('34'), findsOneWidget);
+      expect(find.byIcon(MdiIcons.volumeHigh), findsOneWidget);
+      expect(find.byIcon(MdiIcons.pause), findsOneWidget);
+      expect(
+        tester
+            .widget<MediaProgressRow>(find.byType(MediaProgressRow))
+            .playing
+            .position,
+        60,
+      );
+    });
+
+    testWidgets('nothing is sent once the connection is gone, even before the '
+        'page hears of it', (tester) async {
+      await mount(tester);
+      slider(tester).onChanged!(0.6);
+
+      when(() => socket.isConnected).thenReturn(false);
+      await tester.pump(const Duration(milliseconds: 200));
+      verifyNothingSent('volume');
+    });
+
     testWidgets('a volume still to be sent does not hide another device\'s', (
       tester,
     ) async {
