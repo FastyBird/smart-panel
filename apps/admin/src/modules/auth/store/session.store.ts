@@ -207,13 +207,26 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	const postLogout = async (transport: SessionTransport, token: string | null): Promise<boolean> => {
 		try {
 			// The cookie endpoints need a JSON body, and Fastify rejects an empty one
-			const { response } = await sessionLock(() =>
-				backend.client.POST(`/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/logout`, {
+			const response = await sessionLock(async (): Promise<Response | null> => {
+				// A sign-out of the refresh cookie is sent only while its pending marker is still there. A sign-in another
+				// tab ran meanwhile drops the marker: the cookie the browser would send now holds that new session, and the
+				// one this sign-out meant was replaced with it. Another tab confirming the sign-out drops it too.
+				if (token === null && readPendingLogout(transport)?.token !== null) {
+					return null;
+				}
+
+				const result = await backend.client.POST(`/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/auth/logout`, {
 					body: token !== null ? { data: { token } } : {},
 					// A body token must not take an unrelated refresh cookie down with it (see `sessionRequestCredentials`)
 					...(token !== null ? sessionRequestCredentials(transport) : {}),
-				})
-			);
+				});
+
+				return result.response;
+			});
+
+			if (response === null) {
+				return true;
+			}
 
 			if (!response.ok) {
 				logger.warn(`Sign-out was not confirmed by the backend (HTTP ${response.status}).`);

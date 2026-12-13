@@ -204,6 +204,52 @@ describe('createSessionLock', (): void => {
 			expect(readLease()?.owner).toBe('other-tab');
 		});
 
+		it('does not start the request when the lease frees up only as the deadline passes', async (): Promise<void> => {
+			vi.useFakeTimers();
+			foreignLease(Date.now() + API_REQUEST_TIMEOUT_MS * 10);
+
+			const work = vi.fn(() => Promise.resolve());
+			const waitingResult = createSessionLock()(work).catch((error: unknown) => error);
+
+			// The other tab releases the lease just before the deadline: taken, it would settle only after the deadline
+			await vi.advanceTimersByTimeAsync(API_REQUEST_TIMEOUT_MS - SESSION_LEASE_SETTLE_MS / 2);
+			localStorage.removeItem(SESSION_LOCK_LEASE_STORAGE_KEY);
+			window.dispatchEvent(new StorageEvent('storage', { key: SESSION_LOCK_LEASE_STORAGE_KEY }));
+
+			await vi.advanceTimersByTimeAsync(SESSION_LEASE_SETTLE_MS);
+
+			expect(isApiRequestTimeout(await waitingResult)).toBe(true);
+			expect(work).not.toHaveBeenCalled();
+			// The lease taken too late is given back at once
+			expect(readLease()).toBeNull();
+		});
+
+		it('does not take the lease once the deadline has passed', async (): Promise<void> => {
+			vi.useFakeTimers();
+
+			const lock = createSessionLock();
+			const first = deferred<void>();
+			const holding = lock(() => first.promise);
+
+			await vi.advanceTimersByTimeAsync(SESSION_LEASE_SETTLE_MS);
+
+			const work = vi.fn(() => Promise.resolve());
+			const waitingResult = lock(work).catch((error: unknown) => error);
+
+			// The clock jumps past the deadline without the timers running (a suspended tab), then the request ahead ends
+			vi.setSystemTime(Date.now() + API_REQUEST_TIMEOUT_MS + 1);
+
+			const setItem = vi.spyOn(Storage.prototype, 'setItem');
+
+			first.resolve();
+			await holding;
+
+			expect(isApiRequestTimeout(await waitingResult)).toBe(true);
+			expect(work).not.toHaveBeenCalled();
+			expect(setItem).not.toHaveBeenCalled();
+			expect(readLease()).toBeNull();
+		});
+
 		it('renews the lease for as long as the request runs', async (): Promise<void> => {
 			vi.useFakeTimers();
 

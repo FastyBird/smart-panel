@@ -555,6 +555,52 @@ describe('Session Store', (): void => {
 			await expect(signingIn).rejects.toBeInstanceOf(AuthPendingLogoutException);
 			expect(postsTo(LOGIN_PATH)).toHaveLength(0);
 		});
+		it("does not revoke the new session with another tab's sign-out queued behind the sign-in", async (): Promise<void> => {
+			const signIn = pending();
+
+			backendClient.POST.mockReturnValueOnce(signIn.promise);
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			const signingIn = otherTab.create({ data: { username: 'test', password: 'password' } });
+
+			await vi.waitFor(() => expect(postsTo(LOGIN_PATH)).toHaveLength(1));
+
+			// This tab signs out while the sign-in is on the wire: its sign-out of the refresh cookie waits for the lock
+			const signingOut = sessionStore.logout();
+
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(readPendingLogout('cookie')).not.toBeNull();
+
+			signIn.answer(tokenPair('access-new', 'refresh-new'));
+
+			await signingIn;
+			// The sign-in replaced the cookie the sign-out meant: sending it now would revoke the new session
+			await expect(signingOut).resolves.toBe(true);
+
+			expect(postsTo(LOGOUT_PATH)).toHaveLength(0);
+			expect(readPendingLogout('cookie')).toBeNull();
+			expect(otherTab.accessToken()).toBe('access-new');
+		});
+
+		it('still sends a queued sign-out of the refresh cookie while its marker is there', async (): Promise<void> => {
+			const refresh = pending();
+
+			backendClient.POST.mockReturnValueOnce(refresh.promise).mockResolvedValueOnce({ response: new Response(null, { status: 204 }) });
+
+			const refreshing = otherTab.refreshSession();
+
+			await vi.waitFor(() => expect(postsTo(REFRESH_PATH)).toHaveLength(1));
+
+			const signingOut = sessionStore.logout();
+
+			refresh.answer({ error: { message: 'unauthorized' }, response: new Response(null, { status: 401 }) });
+
+			await refreshing;
+			await expect(signingOut).resolves.toBe(true);
+
+			expect(postsTo(LOGOUT_PATH)).toHaveLength(1);
+			expect(readPendingLogout('cookie')).toBeNull();
+		});
 	});
 
 	describe('inside a frame (storage transport)', (): void => {

@@ -157,30 +157,6 @@ export const createSessionLock = (): SessionLock => {
 			}
 		};
 
-		for (;;) {
-			const current = readLease(storage, key);
-
-			if (current === null || current.owner === owner || current.expires <= Date.now()) {
-				// A refused write (quota) is no lease: waiting on is safer than running beside another tab, and the space
-				// may come back, such as when the lease another tab held is released
-				if (write()) {
-					await sleep(SESSION_LEASE_SETTLE_MS);
-
-					if (readLease(storage, key)?.owner === owner) {
-						break;
-					}
-				}
-			}
-
-			const remaining = deadline - Date.now();
-
-			if (remaining <= 0) {
-				throw new ApiRequestTimeoutError(API_REQUEST_TIMEOUT_MS);
-			}
-
-			await waitForLeaseChange(key, Math.min(SESSION_LEASE_POLL_MS, remaining));
-		}
-
 		const release = (): void => {
 			if (readLease(storage, key)?.owner !== owner) {
 				return;
@@ -192,6 +168,43 @@ export const createSessionLock = (): SessionLock => {
 				// It expires by itself
 			}
 		};
+
+		// The caller gives up at the deadline: a lease taken later must not start the request after all
+		const timedOut = (): ApiRequestTimeoutError => new ApiRequestTimeoutError(API_REQUEST_TIMEOUT_MS);
+
+		for (;;) {
+			if (deadline - Date.now() <= 0) {
+				throw timedOut();
+			}
+
+			const current = readLease(storage, key);
+
+			if (current === null || current.owner === owner || current.expires <= Date.now()) {
+				// A refused write (quota) is no lease: waiting on is safer than running beside another tab, and the space
+				// may come back, such as when the lease another tab held is released
+				if (write()) {
+					await sleep(SESSION_LEASE_SETTLE_MS);
+
+					if (readLease(storage, key)?.owner === owner) {
+						if (deadline - Date.now() <= 0) {
+							release();
+
+							throw timedOut();
+						}
+
+						break;
+					}
+				}
+			}
+
+			const remaining = deadline - Date.now();
+
+			if (remaining <= 0) {
+				throw timedOut();
+			}
+
+			await waitForLeaseChange(key, Math.min(SESSION_LEASE_POLL_MS, remaining));
+		}
 
 		const renewal = setInterval(() => {
 			// A lease that expired and was taken over is not taken back
