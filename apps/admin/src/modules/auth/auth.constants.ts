@@ -52,6 +52,12 @@ export const UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX = 'fb_session_unrevoked_
 export const SESSION_LOCK_NAME = 'fb_session_lock';
 
 /**
+ * `localStorage` key of the lease that stands in for the session lock where the Web Locks API is missing: it exists in
+ * secure contexts only, and the admin is mostly opened over plain HTTP on a LAN address.
+ */
+export const SESSION_LOCK_LEASE_STORAGE_KEY = 'fb_session_lock_lease';
+
+/**
  * Script-readable cookie that stands in for the cookie transport's pending sign-out marker when `localStorage` refuses
  * it, so a reload still does not restore the session from the HttpOnly refresh cookie.
  */

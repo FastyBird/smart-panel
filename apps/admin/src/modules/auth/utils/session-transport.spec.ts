@@ -186,6 +186,55 @@ describe('session transport', (): void => {
 
 			removeStoredRefreshToken();
 		});
+
+		it('drops the in-memory token once another tab stores a newer one', (): void => {
+			const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new DOMException('full', 'QuotaExceededError');
+			});
+
+			writeStoredRefreshToken('this-tab');
+			expect(readStoredRefreshToken()).toBe('this-tab');
+			setItem.mockRestore();
+
+			// Another tab signs in and storage takes its token: it is the newer session
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'other-tab');
+
+			expect(readStoredRefreshToken()).toBe('other-tab');
+
+			// A conditional removal with the old token no longer matches, so the other tab's token survives it
+			removeStoredRefreshToken('this-tab');
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('other-tab');
+
+			removeStoredRefreshToken();
+		});
+
+		it('drops the in-memory token when another tab changes the stored one, a sign-out included', (): void => {
+			const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new DOMException('full', 'QuotaExceededError');
+			});
+
+			writeStoredRefreshToken('this-tab');
+			setItem.mockRestore();
+
+			window.dispatchEvent(new StorageEvent('storage', { key: REFRESH_TOKEN_STORAGE_KEY, oldValue: null, newValue: null }));
+
+			expect(readStoredRefreshToken()).toBeNull();
+		});
+
+		it('keeps a removal tombstone while the stale token is still stored', (): void => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stale');
+
+			const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+				throw new DOMException('denied', 'SecurityError');
+			});
+
+			removeStoredRefreshToken();
+
+			expect(readStoredRefreshToken()).toBeNull();
+
+			removeItem.mockRestore();
+			removeStoredRefreshToken();
+		});
 	});
 
 	describe('pending sign-out', (): void => {
@@ -260,7 +309,7 @@ describe('session transport', (): void => {
 		it('lists, de-duplicates and removes them', (): void => {
 			expect(readUnrevokedRefreshTokens()).toEqual([]);
 
-			addUnrevokedRefreshToken('old-1');
+			expect(addUnrevokedRefreshToken('old-1')).toBe(true);
 			addUnrevokedRefreshToken('old-2');
 			addUnrevokedRefreshToken('old-1');
 
@@ -317,7 +366,7 @@ describe('session transport', (): void => {
 				throw new DOMException('Quota exceeded', 'QuotaExceededError');
 			});
 
-			addUnrevokedRefreshToken('in-memory');
+			expect(addUnrevokedRefreshToken('in-memory')).toBe(false);
 
 			expect(readUnrevokedRefreshTokens()).toEqual(['in-memory']);
 

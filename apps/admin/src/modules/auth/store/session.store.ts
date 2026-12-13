@@ -311,12 +311,23 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	 * Revokes a session whose sign-in answered only after the session changed. Revoked by its own refresh token: the
 	 * backend then clears the refresh cookie only while it still holds that token, so a newer session keeps its cookie.
 	 * Listed first, so a reload before the backend confirms still revokes it.
+	 *
+	 * When storage cannot keep the entry (quota) a reload would forget it, and restore the late session from the refresh
+	 * cookie it set. A cookie-transport revocation then also leaves a pending sign-out of the refresh cookie, which falls
+	 * back to a cookie of its own: until a sign-out is confirmed nothing is restored, and the next page load sends it.
 	 */
 	const revokeLateSession = (transport: SessionTransport, token: string): void => {
-		addUnrevokedRefreshToken(token);
+		const guarded = !addUnrevokedRefreshToken(token) && transport === 'cookie';
+
+		if (guarded) writePendingLogout(transport, null);
 
 		void postLogout(transport, token).then((confirmed): void => {
-			if (confirmed) removeUnrevokedRefreshToken(token);
+			if (!confirmed) return;
+
+			removeUnrevokedRefreshToken(token);
+
+			// The backend cleared the refresh cookie while it held this token: it holds no session left to revoke
+			if (guarded) clearPendingLogout(transport, null);
 		});
 	};
 

@@ -6,6 +6,7 @@ import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vite
 import { API_REQUEST_TIMEOUT_MS, ApiRequestTimeoutError, getErrorReason, isApiRequestTimeout } from '../../../common';
 import { UsersModuleUserRole } from '../../../openapi.constants';
 import {
+	PENDING_LOGOUT_COOKIE_NAME,
 	PENDING_LOGOUT_STORAGE_KEY,
 	PENDING_STORAGE_LOGOUT_STORAGE_KEY,
 	REFRESH_TOKEN_STORAGE_KEY,
@@ -19,6 +20,7 @@ import {
 	type SessionTransport,
 	addUnrevokedRefreshToken,
 	clearPendingLogout,
+	readPendingLogout,
 	readStoredRefreshToken,
 	readUnrevokedRefreshTokens,
 	removeStoredRefreshToken,
@@ -297,9 +299,11 @@ describe('Session Store', (): void => {
 
 			const reloads = Promise.all([sessionStore.initialize(), otherTab.initialize()]);
 
-			await vi.waitFor(() => expect(answers).toHaveLength(2));
-
+			// The session lock lets one refresh out at a time
+			await vi.waitFor(() => expect(answers).toHaveLength(1));
 			answers[0](tokenPair('access-a', 'refresh-a'));
+
+			await vi.waitFor(() => expect(answers).toHaveLength(2));
 			answers[1](tokenPair('access-b', 'refresh-b'));
 
 			await expect(reloads).resolves.toEqual([true, true]);
@@ -686,7 +690,7 @@ describe('Session Store', (): void => {
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-new');
 			expect(localStorage.getItem(PENDING_STORAGE_LOGOUT_STORAGE_KEY)).toBeNull();
 			expect(readUnrevokedRefreshTokens()).toEqual(['stored-old']);
-			expect(backendClient.POST.mock.calls.map((call) => call[0])).toEqual([LOGOUT_PATH, LOGIN_PATH, LOGOUT_PATH]);
+			await vi.waitFor(() => expect(backendClient.POST.mock.calls.map((call) => call[0])).toEqual([LOGOUT_PATH, LOGIN_PATH, LOGOUT_PATH]));
 			expect(postsTo(LOGOUT_PATH)[1][1]).toEqual({ body: { data: { token: 'stored-old' } }, credentials: 'omit' });
 
 			// The backend is still down: the token stays listed, and the new session is not held back by it
@@ -1085,6 +1089,46 @@ describe('Session Store', (): void => {
 			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(2));
 			expect(readUnrevokedRefreshTokens()).toEqual(['refresh-late']);
 		});
+
+		// Storage is full: the revocation entry lives in memory only, and a reload must still not restore the late session
+		it.each([
+			['keeps a durable guard while', 503, true],
+			['drops the guard once', 204, false],
+		])(
+			'%s the backend has not confirmed a late sign-in revocation storage could not list',
+			async (_title: string, revocationStatus: number, guarded: boolean): Promise<void> => {
+				let answerLogin!: (value: unknown) => void;
+
+				backendClient.POST.mockReturnValueOnce(new Promise((resolve) => (answerLogin = resolve))).mockResolvedValueOnce({
+					response: new Response(null, { status: revocationStatus }),
+				});
+
+				const signingIn = sessionStore.create({ data: { username: 'tester', password: 'secret' } });
+
+				await vi.waitFor(() => expect(postsTo(LOGIN_PATH)).toHaveLength(1));
+
+				const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+					throw new DOMException('full', 'QuotaExceededError');
+				});
+
+				try {
+					// The session changes without a sign-out of its own (it expired), while the sign-in is in flight
+					sessionStore.clear();
+					answerLogin(tokenPair('access-late', 'refresh-late'));
+
+					await expect(signingIn).rejects.toBeInstanceOf(AuthException);
+					await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(1));
+					expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'refresh-late' } } });
+
+					await vi.waitFor(() => expect(readUnrevokedRefreshTokens()).toEqual(guarded ? ['refresh-late'] : []));
+					expect(localStorage.length).toBe(0);
+					expect(readPendingLogout('cookie')).toEqual(guarded ? { token: null } : null);
+					expect(document.cookie.includes(`${PENDING_LOGOUT_COOKIE_NAME}=`)).toBe(guarded);
+				} finally {
+					setItem.mockRestore();
+				}
+			}
+		);
 
 		it('revokes a listed late sign-in before a page load refreshes its cookie', async (): Promise<void> => {
 			addUnrevokedRefreshToken('refresh-late');

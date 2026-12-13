@@ -26,6 +26,7 @@ import { resolveTailscaleProviderActions } from '../../plugins/remote-access-tai
 import { AccessTokenType, SESSION_REFRESH_TIMEOUT_MS } from './auth.constants';
 import { createSessionMiddleware } from './auth.middleware';
 import { useSession } from './store/session.store';
+import { fakeLockManager } from './utils/fake-lock-manager.test-helper';
 
 const LOGIN_PATH = '/modules/auth/auth/login';
 const PROFILE_PATH = '/modules/auth/auth/profile';
@@ -168,6 +169,8 @@ describe('session middleware with the real session store and HTTP client', () =>
 		});
 
 		vi.stubGlobal('fetch', fetchMock);
+		// The client's middleware is under test, not the lock: the lease fallback's settle delay would wait on fake timers
+		vi.stubGlobal('navigator', { ...navigator, locks: fakeLockManager() });
 		client = createClient<OpenApiPaths>({ baseUrl: BASE_URL, fetch: fetchMock });
 		const app = createApp({});
 		const pinia = createPinia();

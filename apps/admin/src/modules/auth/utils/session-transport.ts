@@ -8,6 +8,7 @@ import {
 	PENDING_LOGOUT_STORAGE_KEY,
 	PENDING_STORAGE_LOGOUT_STORAGE_KEY,
 	REFRESH_TOKEN_STORAGE_KEY,
+	SESSION_LOCK_LEASE_STORAGE_KEY,
 	SESSION_LOCK_NAME,
 	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
 } from '../auth.constants';
@@ -144,9 +145,49 @@ const removeItem = (key: string, expected?: string): void => {
 /** Scoped like the storage keys: installations behind Home Assistant ingress share an origin, not their sessions. */
 export const sessionLockName = (): string => scopedKey(SESSION_LOCK_NAME);
 
+export const sessionLockLeaseStorageKey = (): string => scopedKey(SESSION_LOCK_LEASE_STORAGE_KEY);
+
 export const refreshTokenStorageKey = (): string => scopedKey(REFRESH_TOKEN_STORAGE_KEY);
 
-export const readStoredRefreshToken = (): string | null => readItem(refreshTokenStorageKey());
+/**
+ * After a refused write this page holds its refresh token in memory, and the shared key is emptied (see
+ * `writeStoredRefreshToken`). Another tab that stores a token there afterwards has the newer session: this page drops
+ * its in-memory token for it, so the old one is neither presented nor written back over the new one.
+ */
+const reconcileRefreshTokenFallback = (key: string): void => {
+	if ((memoryFallback.get(key) ?? null) === null) {
+		return;
+	}
+
+	try {
+		const stored = window.localStorage.getItem(key);
+
+		if (stored !== null && stored !== '') {
+			memoryFallback.delete(key);
+		}
+	} catch {
+		// Storage is unavailable: the in-memory token is all there is
+	}
+};
+
+if (typeof window !== 'undefined') {
+	// Another tab changed the stored refresh token (a sign-in, rotation or sign-out): this page's in-memory copy is stale
+	window.addEventListener('storage', (event: StorageEvent): void => {
+		const key = refreshTokenStorageKey();
+
+		if ((event.key === key || event.key === null) && (memoryFallback.get(key) ?? null) !== null) {
+			memoryFallback.delete(key);
+		}
+	});
+}
+
+export const readStoredRefreshToken = (): string | null => {
+	const key = refreshTokenStorageKey();
+
+	reconcileRefreshTokenFallback(key);
+
+	return readItem(key);
+};
 
 /**
  * Stores a rotated refresh token. When storage refuses the write (quota) the new token lives in memory only, so the spent
@@ -312,9 +353,8 @@ export const readUnrevokedRefreshTokens = (): string[] => {
 	return tokens;
 };
 
-export const addUnrevokedRefreshToken = (token: string): void => {
-	writeItem(unrevokedRefreshTokenKey(token), '1');
-};
+/** Resolves whether storage kept the entry; when it did not, a reload forgets it. */
+export const addUnrevokedRefreshToken = (token: string): boolean => writeItem(unrevokedRefreshTokenKey(token), '1');
 
 export const removeUnrevokedRefreshToken = (token: string): void => {
 	removeItem(unrevokedRefreshTokenKey(token));
