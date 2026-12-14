@@ -803,6 +803,40 @@ describe('detail read pacing and throttling', () => {
 		expect(readOne).toHaveBeenCalledTimes(1);
 	});
 
+	it('answers a replaced first read with the read of the last confirmation that replaced it', async () => {
+		vi.useFakeTimers();
+
+		const pacer = createReadPacer(2000);
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const records = createReadBackRetry(readOne, { pacer });
+
+		let releaseOther: (sent: boolean) => void = () => undefined;
+
+		void pacer.queue(() => Promise.resolve(true));
+
+		const first = records.confirm(['a']);
+
+		// Another read keeps the second confirmation queued after the first one was skipped
+		void pacer.queue(() => new Promise<boolean>((resolve) => (releaseOther = resolve)));
+
+		const second = records.confirm(['a']);
+
+		await vi.advanceTimersByTimeAsync(2000);
+
+		// The first was skipped and follows the second, which a third now replaces while it is still queued
+		const third = records.confirm(['a']);
+
+		releaseOther(true);
+
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		await expect(first).resolves.toBe(true);
+		await expect(second).resolves.toBe(true);
+		await expect(third).resolves.toBe(true);
+
+		expect(readOne).toHaveBeenCalledTimes(1);
+	});
+
 	it('waits out a hold longer than a timer can wait in steps', async () => {
 		vi.useFakeTimers();
 

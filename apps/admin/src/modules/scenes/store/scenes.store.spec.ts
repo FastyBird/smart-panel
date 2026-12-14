@@ -2232,6 +2232,36 @@ describe('Scenes store', () => {
 		await vi.waitFor(() => expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T08:00:00Z')));
 		expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
 	});
+
+	it('leaves no unhandled rejection when the read back after a trigger is throttled', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const unhandled = vi.fn();
+
+		process.on('unhandledRejection', unhandled);
+
+		try {
+			mockSendCommand.mockResolvedValueOnce(true);
+			mockBackendClient.GET.mockResolvedValueOnce({
+				data: undefined,
+				error: { message: 'Too Many Requests' },
+				response: { status: 429, headers: new Headers({ 'Retry-After': '20' }) },
+			});
+
+			await expect(scenesStore.trigger({ id: SCENE_ID })).resolves.toMatchObject({ scene_id: SCENE_ID });
+
+			await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+			// Node reports an unhandled rejection once the microtasks are done
+			await new Promise((resolve) => setImmediate(resolve));
+
+			expect(unhandled).not.toHaveBeenCalled();
+		} finally {
+			process.off('unhandledRejection', unhandled);
+		}
+	});
 });
 
 describe('Scenes store writes an event blocks', () => {

@@ -394,7 +394,8 @@ export const createReadBackRetry = <Id extends string = string>(
 	// The chain of each retry waiting in the pacer's queue
 	const queued = new Map<Id, symbol>();
 
-	// The outcome of each first read waiting in the pacer's queue. A replaced one is not sent and takes the newer one's
+	// The outcome of each first read waiting in the pacer's queue. A replaced one is not sent and takes the newer one's,
+	// following every later replacement
 	const firstReads = new Map<symbol, Promise<boolean>>();
 
 	// Whether the read settled the record, and how long the next one must wait when the backend throttled it
@@ -492,11 +493,13 @@ export const createReadBackRetry = <Id extends string = string>(
 						return attempt(id, 0, chain, needed);
 					}
 
-					let settled = false;
-					let replaced = false;
+					// Settles with this chain's read, or, replaced while queued, with the read of the chain that replaced it, which
+					// follows its own replacements the same way
+					const outcome = (async (): Promise<boolean> => {
+						let settled = false;
+						let replaced = false;
 
-					const firstRead = pacer
-						.queue(async () => {
+						await pacer.queue(async () => {
 							// Replaced while queued: the newer chain reads the record, so this read is not sent
 							if (chains.get(id) !== chain) {
 								replaced = true;
@@ -507,24 +510,26 @@ export const createReadBackRetry = <Id extends string = string>(
 							settled = await attempt(id, 0, chain, needed);
 
 							return true;
-						})
-						.then(() => settled);
+						});
 
-					firstReads.set(chain, firstRead);
+						if (!replaced) {
+							return settled;
+						}
 
-					await firstRead;
+						// The newer chain's first read is queued after this one, so it is still waiting
+						const newer = chains.get(id);
+						const newerOutcome = typeof newer === 'undefined' ? undefined : firstReads.get(newer);
 
-					firstReads.delete(chain);
+						return typeof newerOutcome === 'undefined' ? !needed(id) : newerOutcome;
+					})();
 
-					if (!replaced) {
-						return settled;
+					firstReads.set(chain, outcome);
+
+					try {
+						return await outcome;
+					} finally {
+						firstReads.delete(chain);
 					}
-
-					// The newer chain's first read is queued after this one, so it is still waiting
-					const newer = chains.get(id);
-					const newerRead = typeof newer === 'undefined' ? undefined : firstReads.get(newer);
-
-					return typeof newerRead === 'undefined' ? !needed(id) : newerRead;
 				})
 			);
 

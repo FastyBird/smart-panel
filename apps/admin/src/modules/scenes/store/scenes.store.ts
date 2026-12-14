@@ -1174,7 +1174,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			// The command reports no time and this browser's clock is no server time (the store keeps the newest one it
 			// saw): read the scene back for the trigger time the server recorded, as its SCENE_TRIGGERED event also brings.
 			// A fresh request: a pending `get` sent before the trigger would bring the older time
-			void readBack(payload.id);
+			// A throttled read rejects: the SCENE_TRIGGERED event still brings the time
+			void readBack(payload.id).catch(() => undefined);
 
 			const actions = actionsStore.findForScene(payload.id);
 
