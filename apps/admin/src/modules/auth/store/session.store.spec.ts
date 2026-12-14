@@ -444,6 +444,51 @@ describe('Session Store', (): void => {
 			await expect(restoring).resolves.toBe(false);
 			expect(postsTo(REFRESH_PATH)).toHaveLength(0);
 		});
+
+		it('restores nothing when another tab signs out while the restoring refresh is in flight', async (): Promise<void> => {
+			backendClient.POST.mockImplementationOnce(async () => {
+				// Another tab's logout writes its marker before it waits for the session lock this refresh holds
+				writePendingLogout('cookie', null);
+
+				return tokenPair('access-1', 'refresh-1');
+			});
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(backendClient.GET).not.toHaveBeenCalled();
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(sessionStore.isSignedIn()).toBe(false);
+			expect(readPendingLogout('cookie')).not.toBeNull();
+		});
+
+		it('restores nothing when another tab signs out while the profile is loading', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'refresh-1'));
+			backendClient.GET.mockImplementationOnce(async () => {
+				writePendingLogout('cookie', null);
+
+				return profileResponse();
+			});
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(sessionStore.profile).toBeNull();
+			expect(sessionStore.isSignedIn()).toBe(false);
+		});
+
+		it('ends the restored session instead of reporting a failed profile load when another tab signed out', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'refresh-1'));
+			backendClient.GET.mockImplementationOnce(async () => {
+				writePendingLogout('cookie', null);
+
+				throw new ApiRequestTimeoutError(API_REQUEST_TIMEOUT_MS);
+			});
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(sessionStore.tokenPair).toBeNull();
+		});
 	});
 
 	describe('across tabs (Web Locks)', (): void => {
@@ -649,6 +694,24 @@ describe('Session Store', (): void => {
 			expect(postsTo(REFRESH_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, headers: storageHeaders, credentials: 'omit' });
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-2');
 			expect(JSON.stringify(sessionStore.$state)).not.toContain('stored-2');
+		});
+
+		it('restores nothing when another tab signs out while the restoring refresh is in flight', async (): Promise<void> => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+			backendClient.POST.mockImplementationOnce(async () => {
+				// Another tab's logout removes the stored token and writes its marker before it waits for the lock
+				removeStoredRefreshToken();
+				writePendingLogout('storage', 'stored-1');
+
+				return tokenPair('access-1', 'stored-2');
+			});
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(backendClient.GET).not.toHaveBeenCalled();
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBeNull();
 		});
 
 		it('does not call the backend on reload without a stored refresh token', async (): Promise<void> => {

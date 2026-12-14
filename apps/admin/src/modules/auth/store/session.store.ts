@@ -179,13 +179,22 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 			throw new AuthException('Failed to initialize session.', error instanceof Error ? error : undefined);
 		}
 
+		// Another tab may have signed out while the refresh was in flight: its marker is written before it waits for the
+		// session lock, and the refresh checked it only before it was sent. The restored session must not outlive it.
+		if (signedOutMeanwhile(transport)) return false;
+
 		try {
 			// Get user profile info
 			await get();
 
-			return generation === sessionGeneration.value;
+			if (generation !== sessionGeneration.value) return false;
+
+			return !signedOutMeanwhile(transport);
 		} catch (error: unknown) {
 			if (generation !== sessionGeneration.value) return false;
+
+			// A sign-out came during the profile load: whatever its error was, the restored session ends with it
+			if (signedOutMeanwhile(transport)) return false;
 
 			// A timeout or an unavailable backend (also in a refresh the auth middleware ran for this request) says nothing
 			// about the tokens: keep them
@@ -195,6 +204,20 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 			throw new AuthException('Failed to initialize session.', error instanceof Error ? error : undefined);
 		}
+	};
+
+	/**
+	 * Whether a sign-out the backend has not confirmed yet - also another tab's - is pending. When it is, the session this
+	 * tab holds is cleared: it must not come back while that sign-out is unconfirmed.
+	 */
+	const signedOutMeanwhile = (transport: SessionTransport): boolean => {
+		if (readPendingLogout(transport) === null) {
+			return false;
+		}
+
+		clear();
+
+		return true;
 	};
 
 	/**
