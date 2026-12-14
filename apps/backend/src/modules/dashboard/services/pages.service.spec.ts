@@ -552,6 +552,27 @@ describe('PagesService', () => {
 			expect(eventEmitter.emit).not.toHaveBeenCalled();
 		});
 
+		it('answers and announces a saved update even when the page is removed right after the commit', async () => {
+			prepare(2);
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+			// A read after the commit would no longer find the page
+			jest
+				.spyOn(service, 'getOneOrThrow')
+				.mockResolvedValueOnce(Object.assign(toInstance(MockPageEntity, mockPageTwo), { revision: 2 }))
+				.mockRejectedValue(new DashboardNotFoundException('Requested page does not exist'));
+
+			const result = await service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto, {
+				expectedRevision: 2,
+			});
+
+			expect(result.id).toBe(mockPageTwo.id);
+			expect(service.getOneOrThrow).toHaveBeenCalledTimes(1);
+			expect(eventEmitter.emit).toHaveBeenCalledWith(
+				EventType.PAGE_UPDATED,
+				expect.objectContaining({ id: mockPageTwo.id }),
+			);
+		});
+
 		it('writes nothing when the page already holds the requested values after a concurrent change', async () => {
 			// The first read is stale; the stored page was changed meanwhile and already holds the requested title
 			prepare(4, { title: 'Changed', order: 9 });
@@ -674,6 +695,30 @@ describe('PagesService', () => {
 			);
 
 			expect(writtenIds).toEqual([pageOneId, pageTwoId].sort());
+		});
+
+		it('answers and announces a saved reorder even when a page is removed right after the commit', async () => {
+			stored({ [pageOneId]: { order: 1, revision: 2 }, [pageTwoId]: { order: 2, revision: 5 } });
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+			// A read after the commit would no longer find the pages
+			jest
+				.spyOn(service, 'getOneOrThrow')
+				.mockRejectedValue(new DashboardNotFoundException('Requested page does not exist'));
+
+			const result = await service.reorder([
+				{ id: pageOneId, order: 2, revision: 2 },
+				{ id: pageTwoId, order: 1, revision: 5 },
+			]);
+
+			expect(result.map((page) => [page.id, page.order, page.revision])).toEqual([
+				[pageOneId, 2, 3],
+				[pageTwoId, 1, 6],
+			]);
+			expect(eventEmitter.emit).toHaveBeenCalledTimes(2);
+			expect(eventEmitter.emit).toHaveBeenCalledWith(
+				EventType.PAGE_UPDATED,
+				expect.objectContaining({ id: pageOneId, order: 2, revision: 3 }),
+			);
 		});
 
 		it('refuses the reorder when a page does not exist', async () => {

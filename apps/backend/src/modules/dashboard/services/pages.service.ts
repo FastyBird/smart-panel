@@ -256,44 +256,55 @@ export class PagesService {
 		// The page is read again inside the transaction and only the requested fields are applied to it: the page read
 		// above may predate a concurrent change (a reorder, another edit), and writing it back whole would undo that
 		// change. The transaction owns the SQLite connection until it settles, so the row read here is the row written.
-		const entityFieldsChanged = await this.dataSource.transaction(async (manager): Promise<boolean> => {
-			const repository = manager.getRepository(mapping.class);
+		// The page returned and announced is read inside the transaction too: a read after the commit could miss a page
+		// removed meanwhile and answer 404 for an update that was saved.
+		const { changed: entityFieldsChanged, page: updatedPage } = await this.dataSource.transaction(
+			async (manager): Promise<{ changed: boolean; page: TPage }> => {
+				const repository = manager.getRepository(mapping.class);
 
-			const current = await repository
-				.createQueryBuilder('page')
-				.leftJoinAndSelect('page.displays', 'displays')
-				.where('page.id = :id', { id: page.id })
-				.getOne();
+				const current = await repository
+					.createQueryBuilder('page')
+					.leftJoinAndSelect('page.displays', 'displays')
+					.where('page.id = :id', { id: page.id })
+					.getOne();
 
-			if (!current) {
-				throw new DashboardNotFoundException('Requested page does not exist');
-			}
+				if (!current) {
+					throw new DashboardNotFoundException('Requested page does not exist');
+				}
 
-			if (options.expectedRevision !== undefined && current.revision !== options.expectedRevision) {
-				throw this.createRevisionConflict(current.id, options.expectedRevision);
-			}
+				if (options.expectedRevision !== undefined && current.revision !== options.expectedRevision) {
+					throw this.createRevisionConflict(current.id, options.expectedRevision);
+				}
 
-			const changed = this.displaysChange(current, dtoInstance.displays) || this.fieldsChange(current, updateFields);
+				const changed = this.displaysChange(current, dtoInstance.displays) || this.fieldsChange(current, updateFields);
 
-			// Nothing to write: the stored page, its revision included, stays exactly as it is
-			if (!changed) {
-				return false;
-			}
+				// Nothing to write: the stored page, its revision included, stays exactly as it is
+				if (!changed) {
+					return { changed: false, page: current };
+				}
 
-			Object.assign(current, updateFields);
+				Object.assign(current, updateFields);
 
-			if (nextDisplays !== undefined) {
-				current.displays = nextDisplays;
-			}
+				if (nextDisplays !== undefined) {
+					current.displays = nextDisplays;
+				}
 
-			current.revision = await this.bumpRevision(manager, current.id, current.revision);
+				current.revision = await this.bumpRevision(manager, current.id, current.revision);
 
-			await repository.save(current);
+				await repository.save(current);
 
-			return true;
-		});
+				// The page as the transaction wrote it, read before the commit so no later change or removal affects it
+				const saved = await repository
+					.createQueryBuilder('page')
+					.leftJoinAndSelect('page.displays', 'displays')
+					.where('page.id = :id', { id: current.id })
+					.getOne();
 
-		const updatedPage = await this.getOneOrThrow<TPage>(page.id);
+				return { changed: true, page: saved ?? current };
+			},
+		);
+
+		await this.loadRelations(updatedPage);
 
 		this.logger.debug(`Successfully updated page with id=${updatedPage.id}`);
 
@@ -316,12 +327,21 @@ export class PagesService {
 
 		const changed: string[] = [];
 
+		// The pages as the transaction leaves them. They are kept from the transaction's own read and writes, so the answer
+		// and the announcements do not depend on a read after the commit, which a concurrent removal could fail
+		const storedById = new Map<string, PageEntity>();
+
 		await this.dataSource.transaction(async (manager) => {
 			// Every listed page is read and checked before any is written, and the transaction owns the SQLite connection
 			// until it settles: no other write can change a checked page, one left unchanged included, before the commit
-			const stored = await manager.find(PageEntity, { where: { id: In(items.map((item) => item.id)) } });
+			const stored = await manager.find(PageEntity, {
+				where: { id: In(items.map((item) => item.id)) },
+				relations: ['displays'],
+			});
 
-			const storedById = new Map(stored.map((page) => [page.id, page]));
+			for (const page of stored) {
+				storedById.set(page.id, page);
+			}
 
 			// Pages are handled in a stable id order, whatever order the request lists them in
 			const sorted = [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -343,7 +363,12 @@ export class PagesService {
 					continue;
 				}
 
-				await this.bumpRevision(manager, item.id, item.revision, { order: item.order });
+				const page = storedById.get(item.id);
+				const updatedAt = new Date();
+
+				page.revision = await this.bumpRevision(manager, item.id, item.revision, { order: item.order, updatedAt });
+				page.order = item.order;
+				page.updatedAt = updatedAt;
 
 				changed.push(item.id);
 			}
@@ -352,7 +377,9 @@ export class PagesService {
 		const pages: PageEntity[] = [];
 
 		for (const item of items) {
-			const page = await this.getOneOrThrow<PageEntity>(item.id);
+			const page = storedById.get(item.id);
+
+			await this.loadRelations(page);
 
 			pages.push(page);
 
@@ -452,12 +479,12 @@ export class PagesService {
 		manager: EntityManager,
 		id: string,
 		revision: number,
-		changes: Partial<Pick<PageEntity, 'order'>> = {},
+		changes: Partial<Pick<PageEntity, 'order' | 'updatedAt'>> = {},
 	): Promise<number> {
 		const result = await manager.update(
 			PageEntity,
 			{ id, revision },
-			{ ...changes, revision: revision + 1, updatedAt: new Date() },
+			{ updatedAt: new Date(), ...changes, revision: revision + 1 },
 		);
 
 		if (!result.affected) {
