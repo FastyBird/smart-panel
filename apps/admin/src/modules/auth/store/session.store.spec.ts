@@ -14,6 +14,8 @@ import {
 	SESSION_REFRESH_TIMEOUT_MS,
 	SESSION_TRANSPORT_HEADER,
 	SESSION_TRANSPORT_STORAGE,
+	SIGN_OUT_STAMP_CHANNEL_PREFIX,
+	SIGN_OUT_STAMP_STORAGE_KEY,
 	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
 } from '../auth.constants';
 import { AuthException, AuthLoginException, AuthPendingLogoutException, AuthSessionUnavailableException } from '../auth.exceptions';
@@ -22,7 +24,9 @@ import {
 	type SessionTransport,
 	addUnrevokedRefreshToken,
 	clearPendingLogout,
+	closeSignOutStampChannels,
 	readPendingLogout,
+	readSignOutStamp,
 	readStoredRefreshToken,
 	readUnrevokedRefreshTokens,
 	removeStoredRefreshToken,
@@ -132,6 +136,10 @@ describe('Session Store', (): void => {
 		setActivePinia(createPinia());
 
 		sessionStore = useSession();
+	});
+
+	afterEach((): void => {
+		closeSignOutStampChannels();
 	});
 
 	it('should initialize store with default values', (): void => {
@@ -523,6 +531,45 @@ describe('Session Store', (): void => {
 
 			expect(sessionStore.tokenPair).toBeNull();
 			expect(sessionStore.profile).toBeNull();
+		});
+
+		it('restores nothing when storage refuses the stamp and another tab broadcasts its sign-out during the profile load', async (): Promise<void> => {
+			const write = Storage.prototype.setItem;
+
+			// Storage refuses the stamp in every tab (full), so only the broadcast carries the other tab's sign-out here
+			vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string): void {
+				if (key === SIGN_OUT_STAMP_STORAGE_KEY) throw new DOMException('full', 'QuotaExceededError');
+
+				write.call(this, key, value);
+			});
+
+			const otherTab = new BroadcastChannel(`${SIGN_OUT_STAMP_CHANNEL_PREFIX}${SIGN_OUT_STAMP_STORAGE_KEY}`);
+
+			try {
+				backendClient.POST.mockResolvedValue(tokenPair('access-1', 'refresh-1'));
+				backendClient.GET.mockImplementationOnce(async () => {
+					const before = readSignOutStamp('cookie');
+
+					// The whole sign-out of another tab: the stamp storage refused goes out on the channel, the marker is
+					// dropped once the backend confirmed it
+					otherTab.postMessage('other-tab-stamp');
+					writePendingLogout('cookie', null);
+					clearPendingLogout('cookie', null);
+
+					await vi.waitFor(() => expect(readSignOutStamp('cookie')).not.toBe(before));
+
+					return profileResponse();
+				});
+
+				await expect(sessionStore.initialize()).resolves.toBe(false);
+
+				expect(localStorage.getItem(SIGN_OUT_STAMP_STORAGE_KEY)).toBeNull();
+				expect(sessionStore.tokenPair).toBeNull();
+				expect(sessionStore.profile).toBeNull();
+			} finally {
+				otherTab.close();
+				vi.restoreAllMocks();
+			}
 		});
 
 		it('ends the restored session when a confirmed sign-out of another tab came during a failed profile load', async (): Promise<void> => {
