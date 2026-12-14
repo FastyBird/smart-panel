@@ -443,6 +443,7 @@ class _TelevisionDeviceDetailState extends State<TelevisionDeviceDetail> {
 							device.televisionChannel.id,
 							device.televisionChannel.brightnessProp?.id,
 						),
+						writable: device.televisionChannel.brightnessProp?.isWritable ?? false,
 					),
 				playback: mediaDetailPlayback(device, status: _effectivePlaybackStatus),
 				remoteKeys: device.hasTelevisionRemoteKey

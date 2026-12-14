@@ -446,6 +446,7 @@ class _ProjectorDeviceDetailState extends State<ProjectorDeviceDetail> {
 							device.projectorChannel.id,
 							device.projectorChannel.brightnessProp?.id,
 						),
+						writable: device.projectorChannel.brightnessProp?.isWritable ?? false,
 					),
 				playback: mediaDetailPlayback(device, status: _effectivePlaybackStatus),
 				remoteKeys: device.hasProjectorRemoteKey

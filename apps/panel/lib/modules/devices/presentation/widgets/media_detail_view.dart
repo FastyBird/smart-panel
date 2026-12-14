@@ -38,6 +38,7 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/devic
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/media_input_source_label.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/mixins.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/view.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/domain_view.dart'
     show HeroButtonData, HeroButtonRow;
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/media_remote_view.dart';
@@ -114,11 +115,12 @@ MediaDetailVolume? mediaDetailVolume(
   if (channel == null) return null;
 
   final volumeProp = channel.volumeProp;
-  final muteId = channel.hasMute
-      ? channel.muteProp?.id
+  final ChannelPropertyView? muteProp = channel.hasMute
+      ? channel.muteProp
       : channel.hasActive
-      ? channel.activeProp.id
+      ? channel.activeProp
       : null;
+  final muteId = muteProp?.id;
   if (volumeProp == null && muteId == null) return null;
 
   return MediaDetailVolume(
@@ -126,9 +128,11 @@ MediaDetailVolume? mediaDetailVolume(
     min: device.speakerMinVolume,
     max: device.speakerMaxVolume,
     hasLevel: volumeProp != null,
+    writable: volumeProp?.isWritable ?? false,
     state: mediaControlState(service, deviceId, channel.id, volumeProp?.id),
     muted: muted,
     canMute: muteId != null,
+    canSetMute: muteProp?.isWritable ?? false,
     muteState: mediaControlState(service, deviceId, channel.id, muteId),
   );
 }
@@ -153,12 +157,17 @@ class MediaDetailLevel {
     this.min = 0,
     this.max = 100,
     this.state = ControlState.idle,
+    this.writable = true,
   });
 
   final int value;
   final int min;
   final int max;
   final ControlState state;
+
+  /// Whether the device takes a new value; a read-only level is shown but
+  /// its slider does not move.
+  final bool writable;
 
   /// The value's place between [min] and [max], from 0 to 1.
   double get share =>
@@ -176,16 +185,21 @@ class MediaDetailVolume extends MediaDetailLevel {
     super.min,
     super.max,
     super.state,
+    super.writable,
     this.hasLevel = true,
     this.muted = false,
     this.canMute = false,
+    this.canSetMute = true,
     this.muteState = ControlState.idle,
   });
 
   /// Whether the device has a volume level; without one it only mutes.
   final bool hasLevel;
   final bool muted;
+
+  /// Whether the device has a mute; [canSetMute] whether it takes one.
   final bool canMute;
+  final bool canSetMute;
   final ControlState muteState;
 }
 
@@ -663,8 +677,9 @@ class _MediaDetailViewState extends State<MediaDetailView> {
         ? (status ?? data.source)
         : data.source;
 
-    // The playback sheet holds what the hero leaves out: the progress on
-    // Compact, and Stop, Rewind and Forward. The track line opens it.
+    // The playback sheet holds what the hero leaves out or may drop: the
+    // progress on Compact, Stop, Rewind, Forward, Previous and Next. The
+    // track line opens it.
     final hasSheet = _hasPlaybackSheet(sizeClass);
     final trackLine = track != null && track.isNotEmpty
         ? outcomeLine([track, playback?.artist])
@@ -742,7 +757,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
                 : localizations.media_brightness,
             semanticFormatter: (v) =>
                 showsVolume ? '${level.valueAt(v)}' : '${level.valueAt(v)} %',
-            onChanged: data.isActive
+            onChanged: data.isActive && level.writable
                 ? (v) => showsVolume
                       ? widget.onVolume?.call(level.valueAt(v))
                       : widget.onBrightness?.call(level.valueAt(v))
@@ -891,7 +906,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
                 ? localizations.media_action_unmute
                 : localizations.media_action_mute,
             selected: volume.muted,
-            onTap: active
+            onTap: active && volume.canSetMute
                 ? () {
                     HapticFeedback.lightImpact();
                     widget.onMute?.call();
@@ -958,9 +973,9 @@ class _MediaDetailViewState extends State<MediaDetailView> {
   }
 
   /// Whether the hero leaves out something the sheet has: the progress on
-  /// Compact or a command. Without the header the hero row also holds the
-  /// power (and the list on the square), so it may drop Previous and Next
-  /// to keep the mute; the sheet keeps them.
+  /// Compact or a command. A narrow hero row (Compact, the square, a small
+  /// landscape screen beside its list, or the row without the header) may
+  /// drop Previous and Next to keep the mute, so the sheet always has them.
   bool _hasPlaybackSheet(ScreenSizeClass sizeClass) {
     final playback = _data.playback;
     if (playback == null || !_data.isOn) return false;
@@ -968,9 +983,8 @@ class _MediaDetailViewState extends State<MediaDetailView> {
 
     return (playback.hasProgress && sizeClass == ScreenSizeClass.compact) ||
         _sheetOnlyCommands.isNotEmpty ||
-        (!_showsHeader &&
-            (commands.contains(MediaPlaybackCommandValue.previous) ||
-                commands.contains(MediaPlaybackCommandValue.next)));
+        commands.contains(MediaPlaybackCommandValue.previous) ||
+        commands.contains(MediaPlaybackCommandValue.next);
   }
 
   void _showPlaybackSheet() {

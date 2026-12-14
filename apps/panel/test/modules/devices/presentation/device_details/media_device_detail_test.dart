@@ -68,6 +68,7 @@ class _Config implements ConfigModuleService {
 
 const _id = 'media-1';
 const _rw = [DevicesModulePermissionType.rw];
+const _ro = [DevicesModulePermissionType.ro];
 
 const _remoteKeys = [
   'arrow_up',
@@ -82,6 +83,7 @@ SpeakerChannelView _speaker({
   int volume = 32,
   bool muted = false,
   bool withVolume = true,
+  bool readOnly = false,
 }) => SpeakerChannelView(
   id: 'speaker',
   type: 'speaker',
@@ -94,7 +96,7 @@ SpeakerChannelView _speaker({
         type: 'volume',
         channel: 'speaker',
         category: DevicesModulePropertyCategory.volume,
-        permission: _rw,
+        permission: readOnly ? _ro : _rw,
         valueState: PropertyValueState(value: NumberValueType(volume)),
         format: NumberListFormatType([0, 100]),
       ),
@@ -103,7 +105,7 @@ SpeakerChannelView _speaker({
       type: 'mute',
       channel: 'speaker',
       category: DevicesModulePropertyCategory.mute,
-      permission: _rw,
+      permission: readOnly ? _ro : _rw,
       valueState: PropertyValueState(value: BooleanValueType(muted)),
     ),
     ActiveChannelPropertyView(
@@ -111,7 +113,7 @@ SpeakerChannelView _speaker({
       type: 'active',
       channel: 'speaker',
       category: DevicesModulePropertyCategory.active,
-      permission: _rw,
+      permission: readOnly ? _ro : _rw,
       valueState: PropertyValueState(value: BooleanValueType(true)),
     ),
   ],
@@ -209,6 +211,7 @@ TelevisionDeviceView _tv({
   int volume = 32,
   bool muted = false,
   bool withVolume = true,
+  bool readOnly = false,
   int? duration,
 }) => TelevisionDeviceView(
   id: _id,
@@ -237,7 +240,7 @@ TelevisionDeviceView _tv({
             type: 'brightness',
             channel: 'tv',
             category: DevicesModulePropertyCategory.brightness,
-            permission: _rw,
+            permission: readOnly ? _ro : _rw,
             valueState: PropertyValueState(value: NumberValueType(70)),
             format: NumberListFormatType([0, 100]),
           ),
@@ -252,7 +255,12 @@ TelevisionDeviceView _tv({
           ),
       ],
     ),
-    _speaker(volume: volume, muted: muted, withVolume: withVolume),
+    _speaker(
+      volume: volume,
+      muted: muted,
+      withVolume: withVolume,
+      readOnly: readOnly,
+    ),
     _input(),
     _playback(status: status, duration: duration),
   ],
@@ -494,8 +502,15 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(inHero(find.textContaining('Not confirmed')), findsOneWidget);
-    // The header says it too.
-    expect(find.text('Not confirmed'), findsOneWidget);
+    // The header says it too; the hero's line still opens the sheet.
+    expect(find.text('Not confirmed'), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('media-playback')),
+        matching: find.text('Not confirmed'),
+      ),
+      findsOneWidget,
+    );
     await settle(tester);
   });
 
@@ -1003,6 +1018,47 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('media-play')));
     await tester.pump();
     expect(writes, [('playback-command', 'play')]);
+    await settle(tester);
+  });
+
+  testWidgets('a read-only volume and mute are shown but not set', (
+    tester,
+  ) async {
+    await mountTv(tester, _tv(readOnly: true));
+
+    expect(inHero(find.textContaining('32', findRichText: true)), findsWidgets);
+    final slider = tester.widget<AppSlider>(inHero(find.byType(AppSlider)));
+    expect(slider.onChanged, isNull);
+
+    await tester.tap(find.byKey(const ValueKey('media-mute')));
+    await tester.pump();
+    expect(writes, isEmpty);
+  });
+
+  testWidgets('a read-only brightness is shown but not set', (tester) async {
+    await mountTv(
+      tester,
+      _tv(brightness: true, withVolume: false, readOnly: true),
+    );
+
+    expect(inHero(find.textContaining('70', findRichText: true)), findsWidgets);
+    final slider = tester.widget<AppSlider>(inHero(find.byType(AppSlider)));
+    expect(slider.onChanged, isNull);
+  });
+
+  testWidgets('a small landscape screen keeps Next in the playback sheet', (
+    tester,
+  ) async {
+    // Beside its list the hero is too narrow for every button, so the
+    // playback line opens the sheet that has Previous and Next.
+    await mountTv(tester, _tv(), size: const Size(240, 208));
+    expect(find.byKey(const ValueKey('media-next')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('media-playback')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-sheet-next')));
+    await tester.pump();
+    expect(writes, [('playback-command', 'next')]);
     await settle(tester);
   });
 
