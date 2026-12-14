@@ -28,6 +28,7 @@ import {
 	removeStoredRefreshToken,
 	removeUnrevokedRefreshToken,
 	writePendingLogout,
+	writeSignOutStamp,
 	writeStoredRefreshToken,
 } from '../utils/session-transport';
 
@@ -489,6 +490,67 @@ describe('Session Store', (): void => {
 
 			expect(sessionStore.tokenPair).toBeNull();
 		});
+
+		it('restores nothing when another tab signs out and the backend confirms it while the refresh is in flight', async (): Promise<void> => {
+			backendClient.POST.mockImplementationOnce(async () => {
+				// The whole sign-out of another tab: stamp and marker written, then the marker dropped once confirmed
+				writeSignOutStamp('cookie');
+				writePendingLogout('cookie', null);
+				clearPendingLogout('cookie', null);
+
+				return tokenPair('access-1', 'refresh-1');
+			});
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(backendClient.GET).not.toHaveBeenCalled();
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(readPendingLogout('cookie')).toBeNull();
+		});
+
+		it('restores nothing when another tab signs out and the backend confirms it while the profile is loading', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'refresh-1'));
+			backendClient.GET.mockImplementationOnce(async () => {
+				writeSignOutStamp('cookie');
+				writePendingLogout('cookie', null);
+				clearPendingLogout('cookie', null);
+
+				return profileResponse();
+			});
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(sessionStore.profile).toBeNull();
+		});
+
+		it('ends the restored session when a confirmed sign-out of another tab came during a failed profile load', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'refresh-1'));
+			backendClient.GET.mockImplementationOnce(async () => {
+				writeSignOutStamp('cookie');
+
+				throw new ApiRequestTimeoutError(API_REQUEST_TIMEOUT_MS);
+			});
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(sessionStore.tokenPair).toBeNull();
+		});
+
+		it('restores the session again after an earlier confirmed sign-out', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValue({ response: new Response(null, { status: 204 }) });
+
+			await expect(sessionStore.logout()).resolves.toBe(true);
+
+			backendClient.POST.mockReset();
+			backendClient.POST.mockResolvedValue(tokenPair('access-2', 'refresh-2'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
+
+			expect(sessionStore.accessToken()).toBe('access-2');
+		});
 	});
 
 	describe('across tabs (Web Locks)', (): void => {
@@ -712,6 +774,36 @@ describe('Session Store', (): void => {
 			expect(backendClient.GET).not.toHaveBeenCalled();
 			expect(sessionStore.tokenPair).toBeNull();
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBeNull();
+		});
+
+		it('restores nothing when another tab signs out and the backend confirms it while the profile is loading', async (): Promise<void> => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'stored-2'));
+			backendClient.GET.mockImplementationOnce(async () => {
+				removeStoredRefreshToken();
+				writeSignOutStamp('storage');
+				writePendingLogout('storage', 'stored-2');
+				clearPendingLogout('storage', 'stored-2');
+
+				return profileResponse();
+			});
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(readPendingLogout('storage')).toBeNull();
+		});
+
+		it('keeps a restore apart from a sign-out of the cookie transport', async (): Promise<void> => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'stored-2'));
+			backendClient.GET.mockImplementationOnce(async () => {
+				writeSignOutStamp('cookie');
+
+				return profileResponse();
+			});
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
 		});
 
 		it('does not call the backend on reload without a stored refresh token', async (): Promise<void> => {

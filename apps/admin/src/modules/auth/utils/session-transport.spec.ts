@@ -12,6 +12,7 @@ import {
 	clearPendingLogout,
 	readLegacyRefreshToken,
 	readPendingLogout,
+	readSignOutStamp,
 	readStoredRefreshToken,
 	readUnrevokedRefreshTokens,
 	removeLegacySessionCookies,
@@ -20,6 +21,7 @@ import {
 	resolveSessionTransport,
 	sessionRequestCredentials,
 	writePendingLogout,
+	writeSignOutStamp,
 	writeStoredRefreshToken,
 } from './session-transport';
 
@@ -331,6 +333,38 @@ describe('session transport', (): void => {
 
 			window.history.replaceState(null, '', '/api/hassio_ingress/first/');
 			expect(readPendingLogout('storage')).toEqual({ token: 'stored-first' });
+		});
+	});
+
+	describe('sign-out stamp', (): void => {
+		it('writes a new stamp for every sign-out and keeps it once the pending marker is dropped', (): void => {
+			expect(readSignOutStamp('cookie')).toBeNull();
+
+			writeSignOutStamp('cookie');
+			const first = readSignOutStamp('cookie');
+
+			writePendingLogout('cookie', null);
+			clearPendingLogout('cookie', null);
+			writeSignOutStamp('cookie');
+
+			expect(first).not.toBeNull();
+			expect(readSignOutStamp('cookie')).not.toBeNull();
+			expect(readSignOutStamp('cookie')).not.toBe(first);
+		});
+
+		it('keeps the transports and the ingress installations apart', (): void => {
+			window.history.replaceState(null, '', '/api/hassio_ingress/first/devices');
+			writeSignOutStamp('storage');
+			const first = readSignOutStamp('storage');
+
+			expect(first).not.toBeNull();
+			expect(readSignOutStamp('cookie')).toBeNull();
+
+			window.history.replaceState(null, '', '/api/hassio_ingress/second/devices');
+			expect(readSignOutStamp('storage')).toBeNull();
+
+			window.history.replaceState(null, '', '/api/hassio_ingress/first/');
+			expect(readSignOutStamp('storage')).toBe(first);
 		});
 	});
 

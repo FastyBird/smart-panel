@@ -10,6 +10,8 @@ import {
 	REFRESH_TOKEN_STORAGE_KEY,
 	SESSION_LOCK_LEASE_STORAGE_KEY,
 	SESSION_LOCK_NAME,
+	SIGN_OUT_STAMP_STORAGE_KEY,
+	STORAGE_SIGN_OUT_STAMP_STORAGE_KEY,
 	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
 } from '../auth.constants';
 
@@ -280,6 +282,23 @@ export const clearPendingLogout = (transport: SessionTransport, token?: string |
 	if (transport === 'cookie' && (typeof expected === 'undefined' || expected === PENDING_LOGOUT_COOKIE)) {
 		removeCookie(PENDING_LOGOUT_COOKIE_NAME);
 	}
+};
+
+export const signOutStampStorageKey = (transport: SessionTransport): string =>
+	transport === 'storage' ? scopedKey(STORAGE_SIGN_OUT_STAMP_STORAGE_KEY) : SIGN_OUT_STAMP_STORAGE_KEY;
+
+/**
+ * The stamp of the latest sign-out, or `null` when none was recorded. A restore compares it with the stamp it started
+ * with: the pending marker alone is gone once the sign-out is confirmed, possibly before the restore looks at it.
+ */
+export const readSignOutStamp = (transport: SessionTransport): string | null => readItem(signOutStampStorageKey(transport));
+
+/**
+ * Records a sign-out for the restores running in other tabs. A new value every time; when storage refuses it, only this
+ * page knows, which its session generation already covers.
+ */
+export const writeSignOutStamp = (transport: SessionTransport): void => {
+	writeItem(signOutStampStorageKey(transport), `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 };
 
 /**

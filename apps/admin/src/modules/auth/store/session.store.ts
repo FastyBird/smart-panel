@@ -15,6 +15,7 @@ import {
 	clearPendingLogout,
 	readLegacyRefreshToken,
 	readPendingLogout,
+	readSignOutStamp,
 	readStoredRefreshToken,
 	readUnrevokedRefreshTokens,
 	removeLegacySessionCookies,
@@ -23,6 +24,7 @@ import {
 	resolveSessionTransport,
 	sessionRequestCredentials,
 	writePendingLogout,
+	writeSignOutStamp,
 	writeStoredRefreshToken,
 } from '../utils/session-transport';
 
@@ -94,6 +96,9 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		}
 
 		const generation = sessionGeneration.value;
+
+		// A sign-out in another tab while this restore runs changes the stamp, also once its pending marker is gone again
+		const signOutStamp = readSignOutStamp(resolveSessionTransport());
 
 		// Sessions still to revoke: earlier ones a sign-in replaced before their sign-out was confirmed, and sign-ins that
 		// answered after a sign-out. Revoked before the refresh, which could otherwise restore a late sign-in from the
@@ -181,7 +186,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 		// Another tab may have signed out while the refresh was in flight: its marker is written before it waits for the
 		// session lock, and the refresh checked it only before it was sent. The restored session must not outlive it.
-		if (signedOutMeanwhile(transport)) return false;
+		if (signedOutMeanwhile(transport, signOutStamp)) return false;
 
 		try {
 			// Get user profile info
@@ -189,12 +194,12 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 			if (generation !== sessionGeneration.value) return false;
 
-			return !signedOutMeanwhile(transport);
+			return !signedOutMeanwhile(transport, signOutStamp);
 		} catch (error: unknown) {
 			if (generation !== sessionGeneration.value) return false;
 
 			// A sign-out came during the profile load: whatever its error was, the restored session ends with it
-			if (signedOutMeanwhile(transport)) return false;
+			if (signedOutMeanwhile(transport, signOutStamp)) return false;
 
 			// A timeout or an unavailable backend (also in a refresh the auth middleware ran for this request) says nothing
 			// about the tokens: keep them
@@ -207,11 +212,12 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	};
 
 	/**
-	 * Whether a sign-out the backend has not confirmed yet - also another tab's - is pending. When it is, the session this
-	 * tab holds is cleared: it must not come back while that sign-out is unconfirmed.
+	 * Whether a sign-out - also another tab's - is pending, or came since a restore read `signOutStamp`: another tab's
+	 * sign-out can be confirmed, and its marker dropped, before the restore checks it. When it is, the session this tab
+	 * holds is cleared: it must not come back after that sign-out.
 	 */
-	const signedOutMeanwhile = (transport: SessionTransport): boolean => {
-		if (readPendingLogout(transport) === null) {
+	const signedOutMeanwhile = (transport: SessionTransport, signOutStamp: string | null): boolean => {
+		if (readPendingLogout(transport) === null && readSignOutStamp(transport) === signOutStamp) {
 			return false;
 		}
 
@@ -428,6 +434,9 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 		clear();
 		removeLegacySessionCookies();
+
+		// Before the marker: a restore in another tab must see this sign-out even once the marker is dropped again
+		writeSignOutStamp(transport);
 
 		void retryUnrevokedRefreshTokens();
 
