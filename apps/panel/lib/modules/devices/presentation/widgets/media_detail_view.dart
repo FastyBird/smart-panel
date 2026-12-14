@@ -76,6 +76,7 @@ MediaDetailPlayback? mediaDetailPlayback(
   return MediaDetailPlayback(
     track: device.isMediaPlaybackTrack,
     artist: device.mediaPlaybackArtist,
+    album: device.mediaPlaybackAlbum,
     status: status ?? device.mediaPlaybackStatus,
     commands: device.mediaPlaybackAvailableCommands,
     position: device.hasMediaPlaybackPosition
@@ -209,6 +210,7 @@ class MediaDetailPlayback {
   const MediaDetailPlayback({
     this.track,
     this.artist,
+    this.album,
     this.status,
     this.commands = const [],
     this.position,
@@ -218,6 +220,7 @@ class MediaDetailPlayback {
 
   final String? track;
   final String? artist;
+  final String? album;
   final MediaPlaybackStatusValue? status;
   final List<MediaPlaybackCommandValue> commands;
 
@@ -227,6 +230,18 @@ class MediaDetailPlayback {
   final bool canSeek;
 
   bool get hasProgress => duration != null && duration! > 0;
+
+  /// What plays, as far as the device says: the track, the artist and the
+  /// album it has, in that order.
+  List<String> get nowPlaying => [
+    track,
+    artist,
+    album,
+  ].whereType<String>().where((part) => part.isNotEmpty).toList();
+
+  /// The hero's line for what plays: the first two of [nowPlaying].
+  String? get nowPlayingLine =>
+      nowPlaying.isEmpty ? null : outcomeLine(nowPlaying.take(2));
 }
 
 /// The two levels the hero switches between.
@@ -666,24 +681,17 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     }
 
     // What plays, or what the value does not say.
-    final track = playback?.track;
+    final trackLine = playback?.nowPlayingLine;
     final String? line = !isOn
         ? null
         : muted
         ? localizations.media_muted
-        : track != null && track.isNotEmpty
-        ? outcomeLine([track, playback?.artist])
-        : level != null
-        ? (status ?? data.source)
-        : data.source;
+        : trackLine ?? (level != null ? (status ?? data.source) : data.source);
 
     // The playback sheet holds what the hero leaves out or may drop: the
-    // progress on Compact, Stop, Rewind, Forward, Previous and Next. The
-    // track line opens it.
+    // progress on Compact and every command beside the hero's Play or
+    // Pause. The track line opens it.
     final hasSheet = _hasPlaybackSheet(sizeClass);
-    final trackLine = track != null && track.isNotEmpty
-        ? outcomeLine([track, playback?.artist])
-        : null;
 
     final Widget? feedback = !isOn
         ? null
@@ -948,43 +956,25 @@ class _MediaDetailViewState extends State<MediaDetailView> {
         : const [
             MediaPlaybackCommandValue.play,
             MediaPlaybackCommandValue.pause,
+            MediaPlaybackCommandValue.stop,
           ];
 
     return preferred.where(commands.contains).firstOrNull;
   }
 
-  /// The commands the hero leaves out: Stop beside Pause, Rewind and
-  /// Forward.
-  List<MediaPlaybackCommandValue> get _sheetOnlyCommands {
-    final commands = _commands;
-    final status = _data.playback?.status;
-    final primary = _primaryCommand;
-
-    return [
-      if (commands.contains(MediaPlaybackCommandValue.stop) &&
-          primary != MediaPlaybackCommandValue.stop &&
-          status != MediaPlaybackStatusValue.stopped)
-        MediaPlaybackCommandValue.stop,
-      if (commands.contains(MediaPlaybackCommandValue.rewind))
-        MediaPlaybackCommandValue.rewind,
-      if (commands.contains(MediaPlaybackCommandValue.fastForward))
-        MediaPlaybackCommandValue.fastForward,
-    ];
-  }
-
   /// Whether the hero leaves out something the sheet has: the progress on
-  /// Compact or a command. A narrow hero row (Compact, the square, a small
-  /// landscape screen beside its list, or the row without the header) may
-  /// drop Previous and Next to keep the mute, so the sheet always has them.
+  /// Compact or a command. The hero row is sure to hold only the state
+  /// command; a narrow row (Compact, the square, a small landscape screen
+  /// beside its list, or the row without the header) may drop Previous and
+  /// Next to keep the mute. So any other command opens the sheet, which has
+  /// them all.
   bool _hasPlaybackSheet(ScreenSizeClass sizeClass) {
     final playback = _data.playback;
     if (playback == null || !_data.isOn) return false;
-    final commands = _commands;
+    final primary = _primaryCommand;
 
     return (playback.hasProgress && sizeClass == ScreenSizeClass.compact) ||
-        _sheetOnlyCommands.isNotEmpty ||
-        commands.contains(MediaPlaybackCommandValue.previous) ||
-        commands.contains(MediaPlaybackCommandValue.next);
+        _commands.any((command) => command != primary);
   }
 
   void _showPlaybackSheet() {
@@ -1014,7 +1004,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
 
     final active = data.isActive;
     final commands = playback.commands;
-    final track = playback.track;
+    final nowPlaying = playback.nowPlaying;
     final buttonsHeight = AppSpacings.scale(
       HeroCardMetrics.of(sizeClass).buttonsHeight,
     );
@@ -1105,11 +1095,13 @@ class _MediaDetailViewState extends State<MediaDetailView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacings.pMd,
       children: [
-        if (track != null && track.isNotEmpty)
+        if (nowPlaying.isNotEmpty)
           AppListRow(
             key: const ValueKey('media-sheet-track'),
-            title: track,
-            subtitle: playback.artist,
+            title: nowPlaying.first,
+            subtitle: nowPlaying.length > 1
+                ? outcomeLine(nowPlaying.skip(1))
+                : null,
             icon: MdiIcons.music,
             surface: false,
             sizeClass: sizeClass,

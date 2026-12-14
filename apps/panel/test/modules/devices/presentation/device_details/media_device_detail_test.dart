@@ -9,6 +9,7 @@ import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
+import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
@@ -35,6 +36,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/devices/streaming_se
 import 'package:fastybird_smart_panel/modules/devices/views/devices/television.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/active.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/album.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/artist.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/brightness.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/command.dart';
@@ -139,6 +141,9 @@ MediaInputChannelView _input() => MediaInputChannelView(
 
 MediaPlaybackChannelView _playback({
   String status = 'playing',
+  String? track = 'Evening Jazz Mix',
+  String? artist = 'Quiet Trio',
+  String? album,
   List<String> commands = const ['play', 'pause', 'next', 'previous'],
   int? duration,
 }) => MediaPlaybackChannelView(
@@ -155,22 +160,30 @@ MediaPlaybackChannelView _playback({
       valueState: PropertyValueState(value: StringValueType(status)),
       format: StringListFormatType(['playing', 'paused', 'stopped']),
     ),
-    TrackChannelPropertyView(
-      id: 'playback-track',
-      type: 'track',
-      channel: 'playback',
-      category: DevicesModulePropertyCategory.track,
-      valueState: PropertyValueState(
-        value: StringValueType('Evening Jazz Mix'),
+    if (track != null)
+      TrackChannelPropertyView(
+        id: 'playback-track',
+        type: 'track',
+        channel: 'playback',
+        category: DevicesModulePropertyCategory.track,
+        valueState: PropertyValueState(value: StringValueType(track)),
       ),
-    ),
-    ArtistChannelPropertyView(
-      id: 'playback-artist',
-      type: 'artist',
-      channel: 'playback',
-      category: DevicesModulePropertyCategory.artist,
-      valueState: PropertyValueState(value: StringValueType('Quiet Trio')),
-    ),
+    if (artist != null)
+      ArtistChannelPropertyView(
+        id: 'playback-artist',
+        type: 'artist',
+        channel: 'playback',
+        category: DevicesModulePropertyCategory.artist,
+        valueState: PropertyValueState(value: StringValueType(artist)),
+      ),
+    if (album != null)
+      AlbumChannelPropertyView(
+        id: 'playback-album',
+        type: 'album',
+        channel: 'playback',
+        category: DevicesModulePropertyCategory.album,
+        valueState: PropertyValueState(value: StringValueType(album)),
+      ),
     if (commands.isNotEmpty)
       CommandChannelPropertyView(
         id: 'playback-command',
@@ -270,6 +283,8 @@ SpeakerDeviceView _speakerDevice({
   bool withVolume = true,
   bool muted = false,
   String status = 'playing',
+  String? track = 'Evening Jazz Mix',
+  String? album,
   List<String> commands = const ['play', 'pause', 'next', 'previous'],
 }) => SpeakerDeviceView(
   id: _id,
@@ -279,7 +294,7 @@ SpeakerDeviceView _speakerDevice({
   isOnline: true,
   channels: [
     _speaker(withVolume: withVolume, muted: muted),
-    _playback(status: status, commands: commands),
+    _playback(status: status, track: track, album: album, commands: commands),
   ],
 );
 
@@ -1060,6 +1075,88 @@ void main() {
     await tester.pump();
     expect(writes, [('playback-command', 'next')]);
     await settle(tester);
+  });
+
+  testWidgets('a stopped speaker that only stops still offers Stop', (
+    tester,
+  ) async {
+    final device = _speakerDevice(status: 'stopped', commands: const ['stop']);
+    await mount(
+      tester,
+      device,
+      (config) => SpeakerDeviceDetail(device: device, config: config),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-stop')));
+    await tester.pump();
+    expect(writes, [('playback-command', 'stop')]);
+    await settle(tester);
+  });
+
+  testWidgets('the sheet keeps Stop beside the hero Pause when stopped', (
+    tester,
+  ) async {
+    final device = _speakerDevice(
+      status: 'stopped',
+      commands: const ['pause', 'stop'],
+    );
+    await mount(
+      tester,
+      device,
+      (config) => SpeakerDeviceDetail(device: device, config: config),
+    );
+
+    expect(find.byKey(const ValueKey('media-pause')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-stop')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('media-playback')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-sheet-stop')));
+    await tester.pump();
+    expect(writes, [('playback-command', 'stop')]);
+    await settle(tester);
+  });
+
+  testWidgets('without a track the artist and the album say what plays', (
+    tester,
+  ) async {
+    final device = _speakerDevice(track: null, album: 'Late Hours');
+    await mount(
+      tester,
+      device,
+      (config) => SpeakerDeviceDetail(device: device, config: config),
+    );
+
+    expect(inHero(find.text('Quiet Trio · Late Hours')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-playback')));
+    await tester.pumpAndSettle();
+    final row = tester.widget<AppListRow>(
+      find.byKey(const ValueKey('media-sheet-track')),
+    );
+    expect(row.title, 'Quiet Trio');
+    expect(row.subtitle, 'Late Hours');
+  });
+
+  testWidgets('the playback sheet names the album under the track', (
+    tester,
+  ) async {
+    final device = _speakerDevice(album: 'Late Hours');
+    await mount(
+      tester,
+      device,
+      (config) => SpeakerDeviceDetail(device: device, config: config),
+    );
+
+    expect(inHero(find.text('Evening Jazz Mix · Quiet Trio')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-playback')));
+    await tester.pumpAndSettle();
+    final row = tester.widget<AppListRow>(
+      find.byKey(const ValueKey('media-sheet-track')),
+    );
+    expect(row.title, 'Evening Jazz Mix');
+    expect(row.subtitle, 'Quiet Trio · Late Hours');
   });
 
   testWidgets('without the header the remote sits in the list', (tester) async {
