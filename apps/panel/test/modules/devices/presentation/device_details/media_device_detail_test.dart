@@ -8,6 +8,7 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
+import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
@@ -207,6 +208,7 @@ TelevisionDeviceView _tv({
   String status = 'playing',
   int volume = 32,
   bool muted = false,
+  bool withVolume = true,
   int? duration,
 }) => TelevisionDeviceView(
   id: _id,
@@ -250,7 +252,7 @@ TelevisionDeviceView _tv({
           ),
       ],
     ),
-    _speaker(volume: volume, muted: muted),
+    _speaker(volume: volume, muted: muted, withVolume: withVolume),
     _input(),
     _playback(status: status, duration: duration),
   ],
@@ -258,6 +260,8 @@ TelevisionDeviceView _tv({
 
 SpeakerDeviceView _speakerDevice({
   bool withVolume = true,
+  bool muted = false,
+  String status = 'playing',
   List<String> commands = const ['play', 'pause', 'next', 'previous'],
 }) => SpeakerDeviceView(
   id: _id,
@@ -266,8 +270,8 @@ SpeakerDeviceView _speakerDevice({
   name: 'Kitchen speaker',
   isOnline: true,
   channels: [
-    _speaker(withVolume: withVolume),
-    _playback(commands: commands),
+    _speaker(withVolume: withVolume, muted: muted),
+    _playback(status: status, commands: commands),
   ],
 );
 
@@ -600,6 +604,10 @@ void main() {
     expect(find.byKey(const ValueKey('media-remote')), findsNothing);
     expect(find.byKey(const ValueKey('media-property-toggle')), findsOneWidget);
     expect(find.byKey(const ValueKey('media-power')), findsOneWidget);
+    // With the header the hero row keeps every transport button.
+    for (final key in ['media-previous', 'media-pause', 'media-next']) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget);
+    }
 
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('media-remote-row')),
@@ -632,6 +640,9 @@ void main() {
     await mountTv(tester, _tv(), size: const Size(240, 240));
 
     expect(find.byKey(const ValueKey('media-remote')), findsNothing);
+    for (final key in ['media-previous', 'media-next', 'media-mute']) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget);
+    }
     expect(find.byKey(const ValueKey('media-source-hdmi2')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('media-list')));
@@ -890,6 +901,108 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('media-mute')));
     await tester.pump();
     expect(writes, [('speaker-mute', true)]);
+    await settle(tester);
+  });
+
+  testWidgets('a TV with a brightness and a mute but no volume still mutes', (
+    tester,
+  ) async {
+    await mountTv(
+      tester,
+      _tv(brightness: true, withVolume: false, muted: true),
+    );
+
+    expect(inHero(find.textContaining('70', findRichText: true)), findsWidgets);
+    expect(inHero(find.text('Muted')), findsOneWidget);
+    // Muted dims the volume, not the brightness the hero shows.
+    expect(
+      tester.widget<HeroCard>(find.byKey(const ValueKey('media-hero'))).dimmed,
+      isFalse,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-mute')));
+    await tester.pump();
+    expect(writes, [('speaker-mute', false)]);
+    await settle(tester);
+  });
+
+  testWidgets('a crowded headerless row keeps the mute and moves Next', (
+    tester,
+  ) async {
+    // The power, Previous, Pause, Next, Mute and the list do not fit the
+    // square: Next and Previous go, and the playback sheet keeps them.
+    await mountTv(
+      tester,
+      _tv(),
+      size: const Size(240, 240),
+      config: const DeviceDetailConfig(showHeader: false),
+    );
+
+    expect(find.byKey(const ValueKey('media-power')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-pause')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-mute')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-list')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-next')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('media-playback')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('media-sheet-next')));
+    await tester.pump();
+    expect(writes, [('playback-command', 'next')]);
+    await settle(tester);
+  });
+
+  testWidgets('the playback line says Muted on a muted speaker', (
+    tester,
+  ) async {
+    final device = _speakerDevice(
+      muted: true,
+      commands: const ['play', 'pause', 'stop'],
+    );
+    await mount(
+      tester,
+      device,
+      (config) => SpeakerDeviceDetail(device: device, config: config),
+    );
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('media-playback')),
+        matching: find.text('Muted'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a paused speaker that only pauses still offers Pause', (
+    tester,
+  ) async {
+    final device = _speakerDevice(status: 'paused', commands: const ['pause']);
+    await mount(
+      tester,
+      device,
+      (config) => SpeakerDeviceDetail(device: device, config: config),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-pause')));
+    await tester.pump();
+    expect(writes, [('playback-command', 'pause')]);
+    await settle(tester);
+  });
+
+  testWidgets('a playing speaker that only plays still offers Play', (
+    tester,
+  ) async {
+    final device = _speakerDevice(commands: const ['play']);
+    await mount(
+      tester,
+      device,
+      (config) => SpeakerDeviceDetail(device: device, config: config),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-play')));
+    await tester.pump();
+    expect(writes, [('playback-command', 'play')]);
     await settle(tester);
   });
 

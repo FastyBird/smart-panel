@@ -397,11 +397,12 @@ class _MediaDetailViewState extends State<MediaDetailView> {
         : levelState;
   }
 
-  /// Whether the hero shows the mute: with the volume, or alone on a
-  /// device that only mutes.
+  /// Whether the hero shows the mute: with the volume, or on a device that
+  /// mutes without a volume level, beside the brightness too.
   bool get _showsMute =>
       (_data.volume?.canMute ?? false) &&
-      _shown != MediaDetailProperty.brightness;
+      (_shown != MediaDetailProperty.brightness ||
+          !(_data.volume?.hasLevel ?? false));
 
   /// Whether the hero switches between the volume and the brightness.
   bool get _hasTwoLevels =>
@@ -635,6 +636,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     final volume = data.volume;
     final showsVolume = shown == MediaDetailProperty.volume && volume != null;
     final muted = _showsMute && (volume?.muted ?? false);
+    final brightnessShown = shown == MediaDetailProperty.brightness;
     final playback = data.playback;
     final status = _statusLabel(localizations);
 
@@ -698,7 +700,9 @@ class _MediaDetailViewState extends State<MediaDetailView> {
             ),
             _ when hasSheet => HeroFeedback(
               key: const ValueKey('media-playback'),
-              text: trackLine ?? status ?? localizations.media_playback,
+              text: muted
+                  ? localizations.media_muted
+                  : trackLine ?? status ?? localizations.media_playback,
               semanticLabel: localizations.media_playback,
               onTap: _showPlaybackSheet,
             ),
@@ -751,7 +755,9 @@ class _MediaDetailViewState extends State<MediaDetailView> {
       sizeClass: sizeClass,
       value: value,
       unit: unit,
-      dimmed: !isOn || muted || state == ControlState.pending,
+      // Muted dims the volume, not the brightness beside it.
+      dimmed:
+          !isOn || (muted && !brightnessShown) || state == ControlState.pending,
       feedback: feedback,
       rows: [
         if (showSelector)
@@ -802,27 +808,18 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     final active = data.isActive;
     final commands = _commands;
     final volume = data.volume;
-    final playing = data.playback?.status == MediaPlaybackStatusValue.playing;
-
-    MediaPlaybackCommandValue? primary;
-    if (playing) {
-      if (commands.contains(MediaPlaybackCommandValue.pause)) {
-        primary = MediaPlaybackCommandValue.pause;
-      } else if (commands.contains(MediaPlaybackCommandValue.stop)) {
-        primary = MediaPlaybackCommandValue.stop;
-      }
-    } else if (commands.contains(MediaPlaybackCommandValue.play)) {
-      primary = MediaPlaybackCommandValue.play;
-    }
+    final primary = _primaryCommand;
 
     HeroButtonData command(
       MediaPlaybackCommandValue value,
       IconData icon,
-      String label,
-    ) => HeroButtonData(
+      String label, {
+      bool optional = false,
+    }) => HeroButtonData(
       key: ValueKey('media-${value.value}'),
       icon: icon,
       semanticLabel: label,
+      optional: optional,
       onTap: active
           ? () {
               HapticFeedback.lightImpact();
@@ -859,6 +856,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
             MediaPlaybackCommandValue.previous,
             MdiIcons.skipPrevious,
             localizations.media_remote_prev,
+            optional: true,
           ),
         if (primary == MediaPlaybackCommandValue.pause)
           command(
@@ -883,6 +881,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
             MediaPlaybackCommandValue.next,
             MdiIcons.skipNext,
             localizations.media_remote_next,
+            optional: true,
           ),
         if (volume != null && _showsMute)
           HeroButtonData(
@@ -892,7 +891,6 @@ class _MediaDetailViewState extends State<MediaDetailView> {
                 ? localizations.media_action_unmute
                 : localizations.media_action_mute,
             selected: volume.muted,
-            optional: true,
             onTap: active
                 ? () {
                     HapticFeedback.lightImpact();
@@ -922,18 +920,34 @@ class _MediaDetailViewState extends State<MediaDetailView> {
   // PLAYBACK SHEET
   // --------------------------------------------------------------------------
 
+  /// The hero's state command: Pause (or Stop) while it plays, Play
+  /// otherwise, and whichever the device takes when it lacks that one.
+  MediaPlaybackCommandValue? get _primaryCommand {
+    final commands = _commands;
+    final preferred = _data.playback?.status == MediaPlaybackStatusValue.playing
+        ? const [
+            MediaPlaybackCommandValue.pause,
+            MediaPlaybackCommandValue.stop,
+            MediaPlaybackCommandValue.play,
+          ]
+        : const [
+            MediaPlaybackCommandValue.play,
+            MediaPlaybackCommandValue.pause,
+          ];
+
+    return preferred.where(commands.contains).firstOrNull;
+  }
+
   /// The commands the hero leaves out: Stop beside Pause, Rewind and
   /// Forward.
   List<MediaPlaybackCommandValue> get _sheetOnlyCommands {
     final commands = _commands;
     final status = _data.playback?.status;
-    final stopInHero =
-        status == MediaPlaybackStatusValue.playing &&
-        !commands.contains(MediaPlaybackCommandValue.pause);
+    final primary = _primaryCommand;
 
     return [
       if (commands.contains(MediaPlaybackCommandValue.stop) &&
-          !stopInHero &&
+          primary != MediaPlaybackCommandValue.stop &&
           status != MediaPlaybackStatusValue.stopped)
         MediaPlaybackCommandValue.stop,
       if (commands.contains(MediaPlaybackCommandValue.rewind))
@@ -944,13 +958,19 @@ class _MediaDetailViewState extends State<MediaDetailView> {
   }
 
   /// Whether the hero leaves out something the sheet has: the progress on
-  /// Compact or a command.
+  /// Compact or a command. Without the header the hero row also holds the
+  /// power (and the list on the square), so it may drop Previous and Next
+  /// to keep the mute; the sheet keeps them.
   bool _hasPlaybackSheet(ScreenSizeClass sizeClass) {
     final playback = _data.playback;
     if (playback == null || !_data.isOn) return false;
+    final commands = _commands;
 
     return (playback.hasProgress && sizeClass == ScreenSizeClass.compact) ||
-        _sheetOnlyCommands.isNotEmpty;
+        _sheetOnlyCommands.isNotEmpty ||
+        (!_showsHeader &&
+            (commands.contains(MediaPlaybackCommandValue.previous) ||
+                commands.contains(MediaPlaybackCommandValue.next)));
   }
 
   void _showPlaybackSheet() {
