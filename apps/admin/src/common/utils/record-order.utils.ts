@@ -295,12 +295,16 @@ export const createReadPacer = (paceMs: number = 2000): IReadPacer => {
 	};
 };
 
-// The longest wait a throttled read honours: the backend's rate limit window. A 429 without a usable Retry-After waits
-// this long too
-const MAX_RETRY_AFTER_MS = 60_000;
+// The wait for a 429 without a usable Retry-After: the backend's rate limit window
+const DEFAULT_RETRY_AFTER_MS = 60_000;
+
+// The longest Retry-After a read-back waits out. A record throttled for longer is given up: it is not read again sooner
+// than the server allows, and a retry that far off would no longer follow the write it confirms
+const MAX_RETRY_AFTER_MS = 300_000;
 
 // How long a read that failed with `error` must wait before the next one, or null when the backend did not throttle
-// it. A store's API exception carries the status as `code` and, on a 429, the Retry-After as `retryAfterSeconds`
+// it. A store's API exception carries the status as `code` and, on a 429, the Retry-After as `retryAfterSeconds`.
+// The whole Retry-After is returned, never shortened
 const throttledFor = (error: unknown): number | null => {
 	if (typeof error !== 'object' || error === null) {
 		return null;
@@ -313,8 +317,8 @@ const throttledFor = (error: unknown): number | null => {
 	}
 
 	return typeof retryAfterSeconds === 'number' && Number.isFinite(retryAfterSeconds) && retryAfterSeconds >= 0
-		? Math.min(retryAfterSeconds * 1000, MAX_RETRY_AFTER_MS)
-		: MAX_RETRY_AFTER_MS;
+		? retryAfterSeconds * 1000
+		: DEFAULT_RETRY_AFTER_MS;
 };
 
 /**
@@ -349,8 +353,10 @@ export const retryAfterSeconds = (response?: { status: number; headers?: Headers
  * it is not - a 404 or a deletion event dropped it - it is settled whatever the read said.
  *
  * A read the backend throttled (it threw an error with `code` 429, and `retryAfterSeconds` when the response said how
- * long to wait) is sent again no sooner than it asked, at most a minute later. With `pacer`, the retries queue with the
- * store's other detail reads, and a throttled read holds them all.
+ * long to wait, a minute when it did not) is sent again no sooner than it asked. When it asked for more than five
+ * minutes the record is given up like one out of reads. With `pacer`, every read goes through the store's queue of
+ * detail reads, the first one too (an idle queue sends it at once), and a throttled read holds them all for as long
+ * as the backend asked.
  *
  * Asking again for a record replaces its chain: a scheduled retry is cancelled, and a read still on its way schedules
  * none, so a record never has more than one chain. `exhausted` is called for a record whose chain ran out of reads
@@ -358,10 +364,12 @@ export const retryAfterSeconds = (response?: { status: number; headers?: Headers
  */
 export interface IReadBackRetry<Id extends string = string> {
 	/**
-	 * Reads each record back now. Resolves whether the first read settled all of them. Pass `needed` to judge these
-	 * records by another rule than the store's: a failed create is worth reading while nothing is cached for it
+	 * Reads each record back now, or with `pacer` once its turn in the queue comes. Resolves whether the first read
+	 * settled all of them. Pass `needed` to judge these records by another rule than the store's: a failed create is
+	 * worth reading while nothing is cached for it. Pass `inTurn` when called from a read the pacer is running already:
+	 * the first reads are then sent at once, as queueing them behind that read would never let them start
 	 */
-	confirm: (ids: Iterable<Id>, needed?: (id: Id) => boolean) => Promise<boolean>;
+	confirm: (ids: Iterable<Id>, needed?: (id: Id) => boolean, inTurn?: boolean) => Promise<boolean>;
 	/** Whether an unsettled read-back of the record waits for its retry */
 	pending: (id: Id) => boolean;
 }
@@ -406,7 +414,8 @@ export const createReadBackRetry = <Id extends string = string>(
 			return settled;
 		}
 
-		if (settled || made + 1 >= attempts) {
+		// Throttled for longer than worth waiting: a retry may not go sooner, so the record is given up
+		if (settled || made + 1 >= attempts || (outcome.throttled ?? 0) > MAX_RETRY_AFTER_MS) {
 			chains.delete(id);
 
 			if (!settled) {
@@ -459,9 +468,11 @@ export const createReadBackRetry = <Id extends string = string>(
 	};
 
 	return {
-		confirm: async (ids: Iterable<Id>, needed = neededByDefault): Promise<boolean> => {
+		confirm: async (ids: Iterable<Id>, needed = neededByDefault, inTurn = false): Promise<boolean> => {
+			const pacer = inTurn ? undefined : options.pacer;
+
 			const outcomes = await Promise.all(
-				uniqueIds(ids).map((id) => {
+				uniqueIds(ids).map(async (id) => {
 					clearTimeout(timers.get(id));
 					timers.delete(id);
 					queued.delete(id);
@@ -470,7 +481,20 @@ export const createReadBackRetry = <Id extends string = string>(
 
 					chains.set(id, chain);
 
-					return attempt(id, 0, chain, needed);
+					if (typeof pacer === 'undefined') {
+						return attempt(id, 0, chain, needed);
+					}
+
+					let settled = false;
+
+					// The first read is always sent, so it always leaves a pause behind
+					await pacer.queue(async () => {
+						settled = await attempt(id, 0, chain, needed);
+
+						return true;
+					});
+
+					return settled;
 				})
 			);
 
@@ -556,7 +580,8 @@ export const createListReadBack = <Id extends string = string>(
 				return false;
 			}
 
-			if (!(await records.confirm([id]))) {
+			// This read holds the pacer's turn already
+			if (!(await records.confirm([id], undefined, true))) {
 				unsettled.add(id);
 			}
 

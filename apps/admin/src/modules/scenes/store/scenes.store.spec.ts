@@ -1222,7 +1222,7 @@ describe('Scenes store', () => {
 
 			expect(scenesStore.findById(SCENE_ID)?.name).toBe('Renamed');
 
-			await vi.advanceTimersByTimeAsync(1000);
+			await vi.advanceTimersByTimeAsync(2000);
 
 			expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
 			expect(scenesStore.findById(SCENE_ID)).toBeNull();
@@ -2312,7 +2312,7 @@ describe('Scenes store writes an event blocks', () => {
 		expect(store.semaphore.updating).toEqual([]);
 		expect(store.semaphore.creating).toEqual([]);
 
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
 		expect(store.findById(SCENE_ID)).toMatchObject({ name: 'Mine', draft: false });
@@ -2376,12 +2376,10 @@ describe('Scenes store writes an event blocks', () => {
 
 		await vi.advanceTimersByTimeAsync(1000);
 
-		if (kind === 'bulk remove') {
-			// Its retry waits in the store's detail read queue for the pause after its first read
-			expect(store.findById(SCENE_ID)?.name).toBe('Renamed again');
+		// Its retry waits in the store's detail read queue for the pause after its first read
+		expect(store.findById(SCENE_ID)?.name).toBe('Renamed again');
 
-			await vi.advanceTimersByTimeAsync(1000);
-		}
+		await vi.advanceTimersByTimeAsync(1000);
 
 		expect(store.findById(SCENE_ID)).toBeNull();
 	});

@@ -1227,7 +1227,7 @@ describe('WeatherLocations Store writes an event blocks', () => {
 		expect(store.semaphore.updating).toEqual([]);
 		expect(store.semaphore.creating).toEqual([]);
 
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(backendClient.GET).toHaveBeenCalledTimes(2);
 		expect(store.findById(ID)).toMatchObject({ name: 'Mine', draft: false });
@@ -1316,12 +1316,10 @@ describe('WeatherLocations Store writes an event blocks', () => {
 
 		await vi.advanceTimersByTimeAsync(1000);
 
-		if (kind === 'bulk remove') {
-			// Its retry waits in the store's detail read queue for the pause after its first read
-			expect(store.findById(ID)?.name).toBe('Renamed again');
+		// Its retry waits in the store's detail read queue for the pause after its first read
+		expect(store.findById(ID)?.name).toBe('Renamed again');
 
-			await vi.advanceTimersByTimeAsync(1000);
-		}
+		await vi.advanceTimersByTimeAsync(1000);
 
 		expect(store.findById(ID)).toBeNull();
 	});
@@ -1367,7 +1365,7 @@ describe('WeatherLocations Store writes with an unknown outcome', () => {
 
 		expect(store.findById(ID)).toBeNull();
 
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(store.findById(ID)).toEqual(mockLocation);
 	});
@@ -1433,7 +1431,7 @@ describe('WeatherLocations Store writes with an unknown outcome', () => {
 
 		expect(store.findById(ID)).not.toBeNull();
 
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(store.findById(ID) === null).toBe(isGone);
 	});
@@ -1459,7 +1457,7 @@ describe('WeatherLocations Store writes with an unknown outcome', () => {
 
 		expect(store.findById(ID)?.name).toBe('Home');
 
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(store.findById(ID)?.name).toBe('Saved');
 	});
