@@ -7,7 +7,9 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/window_covering.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
@@ -26,6 +28,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/properties/type.dart
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockDevicesService extends Mock implements DevicesService {}
@@ -49,6 +52,7 @@ WindowCoveringChannelView _channel(
   bool tilt = false,
   bool? obstruction,
   String type = 'roller',
+  String status = 'stopped',
 }) => WindowCoveringChannelView(
   id: id,
   type: 'window_covering',
@@ -61,7 +65,7 @@ WindowCoveringChannelView _channel(
       type: 'status',
       channel: id,
       category: DevicesModulePropertyCategory.status,
-      valueState: PropertyValueState(value: StringValueType('stopped')),
+      valueState: PropertyValueState(value: StringValueType(status)),
       format: StringListFormatType([
         'opened',
         'closed',
@@ -164,6 +168,7 @@ void main() {
     WindowCoveringDeviceView device, {
     Size size = const Size(1280, 800),
     Brightness brightness = Brightness.light,
+    DeviceDetailConfig? config,
   }) async {
     current = device;
     locator.registerSingleton<ScreenService>(
@@ -186,7 +191,15 @@ void main() {
             : AppTheme.lightThemeFor(AppAccent.blue),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: WindowCoveringDeviceDetail(device: device),
+        // Without its header the detail sits in the device page's scaffold.
+        home: config == null
+            ? WindowCoveringDeviceDetail(device: device)
+            : Scaffold(
+                body: WindowCoveringDeviceDetail(
+                  device: device,
+                  config: config,
+                ),
+              ),
       ),
     );
     await tester.pump();
@@ -334,6 +347,115 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('cover-preset-morning')), findsNothing);
     expect(writes, contains(('cover-position', 100)));
+    await settleCommands(tester);
+  });
+
+  testWidgets('without the header the square opens the list from the hero', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      _device(),
+      size: const Size(240, 240),
+      config: const DeviceDetailConfig(showHeader: false),
+    );
+
+    await tester.tap(inHero(find.byKey(const ValueKey('cover-list'))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('cover-preset-morning')));
+    await tester.pumpAndSettle();
+    expect(writes, contains(('cover-position', 100)));
+    await settleCommands(tester);
+  });
+
+  testWidgets('without the header Compact keeps the tilt selector in the '
+      'hero', (tester) async {
+    await mount(
+      tester,
+      _device(channels: [_channel('cover', tilt: true)]),
+      size: const Size(320, 240),
+      config: const DeviceDetailConfig(showHeader: false),
+    );
+
+    expect(find.byKey(const ValueKey('cover-property')), findsOneWidget);
+    // Compact shows the selector's icons alone.
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('cover-property')),
+        matching: find.byIcon(MdiIcons.angleAcute),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('cover-tilt-0')), findsOneWidget);
+  });
+
+  testWidgets('the tilt keeps Stop while the cover moves', (tester) async {
+    await mount(
+      tester,
+      _device(channels: [_channel('cover', tilt: true, status: 'opening')]),
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('cover-property')),
+        matching: find.text('Tilt'),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('cover-tilt-45')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('cover-stop')));
+    await tester.pump();
+    expect(writes, contains(('cover-command', 'stop')));
+    await settleCommands(tester);
+  });
+
+  testWidgets('the tilt has no Stop while the cover rests', (tester) async {
+    await mount(tester, _device(channels: [_channel('cover', tilt: true)]));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('cover-property')),
+        matching: find.text('Tilt'),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('cover-stop')), findsNothing);
+  });
+
+  testWidgets('a slider value still to be sent goes to the channel it was '
+      'set on', (tester) async {
+    await mount(
+      tester,
+      _device(
+        channels: [
+          _channel('a', name: 'Left', tilt: true),
+          _channel('b', name: 'Right', tilt: true),
+        ],
+      ),
+    );
+    AppSlider slider() => tester.widget<AppSlider>(
+      find.byKey(const ValueKey('cover-hero-slider')),
+    );
+
+    slider().onChanged!(0.8);
+    await tester.tap(find.byKey(const ValueKey('cover-channel-b')));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(writes, contains(('a-position', 80)));
+    expect(writes.where((w) => w.$1 == 'b-position'), isEmpty);
+
+    // The tilt too.
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('cover-property')),
+        matching: find.text('Tilt'),
+      ),
+    );
+    await tester.pump();
+    slider().onChanged!(1);
+    await tester.tap(find.byKey(const ValueKey('cover-channel-a')));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(writes, contains(('b-tilt', 90)));
+    expect(writes.where((w) => w.$1 == 'a-tilt'), isEmpty);
     await settleCommands(tester);
   });
 

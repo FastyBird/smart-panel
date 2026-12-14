@@ -200,6 +200,9 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
 
   void _onControlStateChanged() {
     _consumeDeferredSnapshots();
+    // The square's channel sheet shows the channels' states too, also when a
+    // write is rolled back.
+    _channelListVersion.value++;
     if (mounted && !_isAnyDragging) {
       setState(() {});
     }
@@ -701,6 +704,13 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
 
   bool get _isMultiChannel => (_controller?.lights.length ?? 0) > 1;
 
+  /// The channel the page shows; none for a light without a channel.
+  LightChannelController? get _current {
+    final controllers = _controller?.lights ?? const [];
+    if (controllers.isEmpty) return null;
+    return _selectedController ?? controllers.first;
+  }
+
   LightChannelController? get _selectedController {
     final controllers = _controller?.lights ?? [];
     if (controllers.isEmpty) return null;
@@ -712,7 +722,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   }
 
   Set<LightCapability> get _capabilities {
-    final controller = _selectedController ?? _controller?.light;
+    final controller = _current;
     if (controller == null) return {LightCapability.power};
 
     final caps = <LightCapability>{LightCapability.power};
@@ -748,7 +758,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   // --------------------------------------------------------------------------
 
   void _handleBrightnessChanged(int value) {
-    final controller = _selectedController ?? _controller?.light;
+    final controller = _current;
     if (controller == null) return;
 
     _isDraggingBrightness = true;
@@ -788,7 +798,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   }
 
   void _handleColorTempChanged(int value) {
-    final controller = _selectedController ?? _controller?.light;
+    final controller = _current;
     if (controller == null) return;
 
     _isDraggingColorTemp = true;
@@ -826,7 +836,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   }
 
   void _handleColorChanged(Color color, double saturation) {
-    final controller = _selectedController ?? _controller?.light;
+    final controller = _current;
     if (controller == null) return;
 
     final channel = controller.channel;
@@ -911,7 +921,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   }
 
   void _handleWhiteChannelChanged(int value) {
-    final controller = _selectedController ?? _controller?.light;
+    final controller = _current;
     if (controller == null) return;
 
     _isDraggingWhite = true;
@@ -965,8 +975,8 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
 
     final channel = controller.channel;
     final DeviceControlState? state = switch (capability) {
-      LightCapability.hue || LightCapability.saturation => service
-          .getGroupState(controller.deviceId, LightChannelController.colorGroupId),
+      LightCapability.hue || LightCapability.saturation => _colorState(
+          service, controller),
       LightCapability.brightness => _propertyState(
           service, controller, channel.brightnessProp?.id),
       LightCapability.colorTemp => _propertyState(
@@ -980,6 +990,21 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
     if (state.isPending || state.isSettling) return ControlState.pending;
 
     return ControlState.idle;
+  }
+
+  /// The colour group's state, when its write is to [controller]'s channel:
+  /// the group is kept per device, not per channel.
+  DeviceControlState? _colorState(
+    DeviceControlStateService service,
+    LightChannelController controller,
+  ) {
+    final state = service.getGroupState(
+        controller.deviceId, LightChannelController.colorGroupId);
+    if (state == null) return null;
+    final isOwn =
+        state.properties.any((p) => p.channelId == controller.channel.id);
+
+    return isOwn ? state : null;
   }
 
   DeviceControlState? _propertyState(
@@ -1053,9 +1078,9 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
         final Widget content = widget._device.isCompositeGroup
             ? LightGroupControls(
                 key: ValueKey(
-                    '${widget._device.id}:${(_selectedController ?? controller.light).channel.id}'),
+                    '${widget._device.id}:${_current!.channel.id}'),
                 deviceId: widget._device.id,
-                channel: (_selectedController ?? controller.light).channel,
+                channel: _current!.channel,
                 service: _devicesService,
               )
             : DeviceDetailLayout(
@@ -1146,11 +1171,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
                       title: localizations.lighting_group_command,
                       rows: [
                         for (final child in outcome.children)
-                          OutcomeDetailRow(
-                            icon: MdiIcons.lightbulbOutline,
-                            label: child.memberIdentity ?? child.memberId,
-                            outcome: lightingCompositeChildOutcome(child),
-                          ),
+                          lightingCompositeChildRow(localizations, child),
                       ],
                     ),
           ),
@@ -1170,7 +1191,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   Widget _buildHero(BuildContext context, ScreenSizeClass sizeClass) {
     final localizations = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final controller = (_selectedController ?? _controller!.light);
+    final controller = _current!;
     final isOn = controller.isOn;
     final caps = _enabledCapabilities;
     final capability = caps.isEmpty
@@ -1198,11 +1219,43 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
         ),
     };
 
-    // A power-only light: the value is its state. The header's power
-    // button switches it; without the header the hero offers Off and On.
-    if (capability == null) {
-      final powerToggle = _bodyPowerToggle;
+    // The header's power button switches the light; without the header the
+    // hero offers Off and On.
+    final powerToggle = _bodyPowerToggle;
+    final powerButtons = powerToggle == null
+        ? const <HeroButtonData>[]
+        : [
+            HeroButtonData(
+              key: const ValueKey('lighting-power-off'),
+              label: localizations.light_state_off,
+              selected: !isOn,
+              onTap: isOn ? powerToggle : null,
+            ),
+            HeroButtonData(
+              key: const ValueKey('lighting-power-on'),
+              label: localizations.light_state_on,
+              selected: isOn,
+              onTap: isOn ? null : powerToggle,
+            ),
+          ];
 
+    // Without the header on the square, the hero opens the channels that the
+    // header button opens otherwise.
+    final showsHeader = widget.config?.showHeader ?? true;
+    final channelsButton = !showsHeader &&
+            _isMultiChannel &&
+            !DeviceDetailLayout.showsSections()
+        ? HeroButtonData(
+            key: const ValueKey('lighting-channels'),
+            label: localizations.device_channels,
+            icon: MdiIcons.lightbulbGroup,
+            onTap: widget._device.isOnline ? _showChannelsSheet : null,
+          )
+        : null;
+    final leading = [...powerButtons, ?channelsButton];
+
+    // A power-only light: the value is its state.
+    if (capability == null) {
       return HeroCard.slots(
         key: const ValueKey('lighting-hero'),
         fill: true,
@@ -1212,25 +1265,12 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
             : (isOn ? localizations.on_state_on : localizations.on_state_off),
         dimmed: !isOn || controlState == ControlState.pending,
         feedback: feedback,
-        buttons: powerToggle == null
+        buttons: leading.isEmpty
             ? null
             : HeroButtonRow(
                 color: ThemeColors.lights,
                 sizeClass: sizeClass,
-                buttons: [
-                  HeroButtonData(
-                    key: const ValueKey('lighting-power-off'),
-                    label: localizations.light_state_off,
-                    selected: !isOn,
-                    onTap: isOn ? powerToggle : null,
-                  ),
-                  HeroButtonData(
-                    key: const ValueKey('lighting-power-on'),
-                    label: localizations.light_state_on,
-                    selected: isOn,
-                    onTap: isOn ? null : powerToggle,
-                  ),
-                ],
+                buttons: leading,
               ),
       );
     }
@@ -1294,30 +1334,39 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
                 )
             : null,
       ),
-      buttons: sizeClass == ScreenSizeClass.compact
+      // Presets are dropped on Compact; Off and On (and the channels), without
+      // the header, are kept, the presets then going first when the row is
+      // narrow.
+      buttons: sizeClass == ScreenSizeClass.compact && leading.isEmpty
           ? null
           : HeroButtonRow(
-              key: const ValueKey('lighting-presets'),
+              key: ValueKey(
+                sizeClass == ScreenSizeClass.compact
+                    ? 'lighting-power'
+                    : 'lighting-presets',
+              ),
               color: ThemeColors.lights,
               sizeClass: sizeClass,
               buttons: [
-                for (final preset
-                    in LightingHeroValue.presets(capability, localizations))
-                  HeroButtonData(
-                    key: ValueKey('lighting-preset-${capability.name}-${preset.value}'),
-                    label: preset.label,
-                    optional: preset.optional,
-                    selected: isOn && preset.matches(value.actual),
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      _setCapability(
-                        capability,
-                        preset.value.toDouble(),
-                        value.saturation,
-                        value.hue,
-                      );
-                    },
-                  ),
+                ...leading,
+                if (sizeClass != ScreenSizeClass.compact)
+                  for (final preset
+                      in LightingHeroValue.presets(capability, localizations))
+                    HeroButtonData(
+                      key: ValueKey('lighting-preset-${capability.name}-${preset.value}'),
+                      label: preset.label,
+                      optional: preset.optional || leading.isNotEmpty,
+                      selected: isOn && preset.matches(value.actual),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _setCapability(
+                          capability,
+                          preset.value.toDouble(),
+                          value.saturation,
+                          value.hue,
+                        );
+                      },
+                    ),
               ],
             ),
     );
@@ -1471,7 +1520,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
     AppLocalizations localizations,
     String? lastSeenText,
   ) {
-    final controller = _selectedController ?? _controller?.light;
+    final controller = _current;
     final isOnline = widget._device.isOnline;
     final isOn = controller?.isOn ?? false;
     final title = _isMultiChannel
@@ -1527,7 +1576,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   /// The power toggle; none while the device is offline.
   VoidCallback? get _powerToggle => widget._device.isOnline
       ? () {
-          final controller = _selectedController ?? _controller?.light;
+          final controller = _current;
           if (controller != null) {
             controller.togglePower();
             setState(() {});
@@ -1547,7 +1596,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
     final showChannels = _isMultiChannel &&
         !widget._device.isCompositeGroup &&
         !DeviceDetailLayout.showsSections();
-    final controller = _selectedController ?? _controller?.light;
+    final controller = _current;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1560,11 +1609,12 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
             semanticLabel: localizations.device_channels,
             onTap: widget._device.isOnline ? _showChannelsSheet : null,
           ),
-        DevicePowerButton(
-          isOn: controller?.isOn ?? false,
-          themeColor: ThemeColors.lights,
-          onTap: _powerToggle,
-        ),
+        if (controller != null)
+          DevicePowerButton(
+            isOn: controller.isOn,
+            themeColor: ThemeColors.lights,
+            onTap: _powerToggle,
+          ),
       ],
     );
   }
@@ -1643,6 +1693,25 @@ AppOutcome lightingCompositeOutcome(CompositeCommandOutcome outcome) {
     'pending' || 'accepted' => AppOutcome.pending,
     _ => AppOutcome.notConfirmed,
   };
+}
+
+/// A light group member's row in the outcome details: its outcome, and the
+/// gateway's reason when it gave one.
+OutcomeDetailRow lightingCompositeChildRow(
+  AppLocalizations localizations,
+  CompositeChildOutcome child,
+) {
+  final outcome = lightingCompositeChildOutcome(child);
+  final reason = child.reason;
+
+  return OutcomeDetailRow(
+    icon: MdiIcons.lightbulbOutline,
+    label: child.memberIdentity ?? child.memberId,
+    outcome: outcome,
+    status: reason == null || reason.isEmpty
+        ? null
+        : outcomeLine([outcomeLabel(localizations, outcome), reason]),
+  );
 }
 
 /// One member's result of a light group command.

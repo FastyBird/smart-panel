@@ -350,6 +350,29 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
   /// Whether the hero shows and sets the tilt instead of the position.
   bool get _showsTilt => _tiltMode && _selectedChannel.hasTilt;
 
+  bool get _showsHeader => widget.config?.showHeader ?? true;
+
+  /// Without the header on the square, the hero opens the list (channels,
+  /// presets, status) that the header button opens otherwise.
+  HeroButtonData? _listButton(
+    BuildContext context,
+    AppLocalizations localizations,
+    ScreenSizeClass sizeClass,
+  ) {
+    if (_showsHeader ||
+        DeviceDetailLayout.showsSections() ||
+        _buildSections(context, sizeClass).isEmpty) {
+      return null;
+    }
+
+    return HeroButtonData(
+      key: const ValueKey('cover-list'),
+      label: localizations.window_covering_presets_label,
+      icon: MdiIcons.dotsHorizontal,
+      onTap: _showSectionsSheet,
+    );
+  }
+
   // --------------------------------------------------------------------------
   // BUILD METHODS
   // --------------------------------------------------------------------------
@@ -559,8 +582,10 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
         ),
     };
 
-    final showSelector =
-        channel.hasTilt && sizeClass != ScreenSizeClass.compact;
+    // On Compact the selector is a header button; without the header it
+    // stays in the hero.
+    final showSelector = channel.hasTilt &&
+        (sizeClass != ScreenSizeClass.compact || !_showsHeader);
 
     final slider = tilt
         ? AppSlider(
@@ -638,15 +663,18 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
       rowsHeight: showSelector ? CoverDetailMetrics.propertyHeight : 0,
       slider: slider,
       buttons: tilt
-          ? _buildTiltButtons(minTilt, maxTilt, sizeClass)
-          : _buildCommandButtons(localizations, sizeClass),
+          ? _buildTiltButtons(localizations, minTilt, maxTilt, sizeClass,
+              listButton: _listButton(context, localizations, sizeClass))
+          : _buildCommandButtons(localizations, sizeClass,
+              listButton: _listButton(context, localizations, sizeClass)),
     );
   }
 
   Widget? _buildCommandButtons(
     AppLocalizations localizations,
-    ScreenSizeClass sizeClass,
-  ) {
+    ScreenSizeClass sizeClass, {
+    HeroButtonData? listButton,
+  }) {
     final controller = _controller;
     if (controller == null) return null;
 
@@ -683,6 +711,7 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
             _handleClose();
           },
         ),
+      ?listButton,
     ];
     if (buttons.isEmpty) return null;
 
@@ -693,9 +722,18 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
     );
   }
 
-  /// The tilt's angles: the ends and the middle of its range.
-  Widget _buildTiltButtons(int minTilt, int maxTilt, ScreenSizeClass sizeClass) {
+  /// The tilt's angles: the ends and the middle of its range; Stop too
+  /// while the cover moves, which it can be asked from here as well.
+  Widget _buildTiltButtons(
+    AppLocalizations localizations,
+    int minTilt,
+    int maxTilt,
+    ScreenSizeClass sizeClass, {
+    HeroButtonData? listButton,
+  }) {
     final angles = {minTilt, ((minTilt + maxTilt) / 2).round(), maxTilt};
+    final isMoving = _selectedChannel.isOpening || _selectedChannel.isClosing;
+    final canStop = (_controller?.hasStopCommand ?? false) && isMoving;
 
     return HeroButtonRow(
       color: ThemeColors.shading,
@@ -711,6 +749,17 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
               _handleTiltChanged(angle.toDouble());
             },
           ),
+        if (canStop)
+          HeroButtonData(
+            key: const ValueKey('cover-stop'),
+            label: localizations.window_covering_command_stop,
+            icon: MdiIcons.stop,
+            onTap: () {
+              HapticFeedback.lightImpact();
+              _handleStop();
+            },
+          ),
+        ?listButton,
       ],
     );
   }
@@ -829,6 +878,7 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
 
   void _handleChannelSelect(int index) {
     if (index != _selectedChannelIndex) {
+      _flushPendingWrites();
       setState(() {
         _selectedChannelIndex = index;
         // Clear local values when changing channel
@@ -836,6 +886,23 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
         _localTilt = null;
         _selectedPresetIndex = null;
       });
+    }
+  }
+
+  /// A slider value still waiting for its debounce goes out now, to the
+  /// channel it was set on, before another channel is selected.
+  void _flushPendingWrites() {
+    if (_positionDebounceTimer?.isActive ?? false) {
+      _positionDebounceTimer!.cancel();
+      _isDraggingPosition = false;
+      final value = _localPosition;
+      if (value != null) _controller?.setPosition(value);
+    }
+    if (_tiltDebounceTimer?.isActive ?? false) {
+      _tiltDebounceTimer!.cancel();
+      _isDraggingTilt = false;
+      final value = _localTilt;
+      if (value != null) _controller?.setTilt(value);
     }
   }
 
