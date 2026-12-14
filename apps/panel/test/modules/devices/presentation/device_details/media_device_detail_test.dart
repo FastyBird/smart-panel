@@ -121,7 +121,7 @@ SpeakerChannelView _speaker({
   ],
 );
 
-MediaInputChannelView _input() => MediaInputChannelView(
+MediaInputChannelView _input({bool readOnly = false}) => MediaInputChannelView(
   id: 'input',
   type: 'media_input',
   category: DevicesModuleChannelCategory.mediaInput,
@@ -132,7 +132,7 @@ MediaInputChannelView _input() => MediaInputChannelView(
       type: 'source',
       channel: 'input',
       category: DevicesModulePropertyCategory.source,
-      permission: _rw,
+      permission: readOnly ? _ro : _rw,
       valueState: PropertyValueState(value: StringValueType('hdmi1')),
       format: StringListFormatType(['hdmi1', 'hdmi2', 'tv']),
     ),
@@ -225,6 +225,7 @@ TelevisionDeviceView _tv({
   bool muted = false,
   bool withVolume = true,
   bool readOnly = false,
+  bool readOnlySource = false,
   int? duration,
 }) => TelevisionDeviceView(
   id: _id,
@@ -274,7 +275,7 @@ TelevisionDeviceView _tv({
       withVolume: withVolume,
       readOnly: readOnly,
     ),
-    _input(),
+    _input(readOnly: readOnlySource),
     _playback(status: status, duration: duration),
   ],
 );
@@ -1157,6 +1158,42 @@ void main() {
     );
     expect(row.title, 'Evening Jazz Mix');
     expect(row.subtitle, 'Quiet Trio · Late Hours');
+  });
+
+  testWidgets('a speaker with only Pause still names the album in a sheet', (
+    tester,
+  ) async {
+    // The hero names the track and the artist and offers the one command,
+    // so only the sheet can name the album.
+    final device = _speakerDevice(
+      album: 'Late Hours',
+      commands: const ['pause'],
+    );
+    await mount(
+      tester,
+      device,
+      (config) => SpeakerDeviceDetail(device: device, config: config),
+    );
+
+    expect(inHero(find.text('Evening Jazz Mix · Quiet Trio')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-playback')));
+    await tester.pumpAndSettle();
+    final row = tester.widget<AppListRow>(
+      find.byKey(const ValueKey('media-sheet-track')),
+    );
+    expect(row.subtitle, 'Quiet Trio · Late Hours');
+  });
+
+  testWidgets('a read-only source is shown but not switched', (tester) async {
+    await mountTv(tester, _tv(readOnlySource: true));
+
+    expect(find.byKey(const ValueKey('media-source-hdmi2')), findsOneWidget);
+    expect(find.text('Playing'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-source-hdmi2')));
+    await tester.pump();
+    expect(writes, isEmpty);
   });
 
   testWidgets('without the header the remote sits in the list', (tester) async {

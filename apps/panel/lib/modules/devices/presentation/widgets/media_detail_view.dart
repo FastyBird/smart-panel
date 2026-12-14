@@ -102,6 +102,10 @@ String? mediaDetailSource(BuildContext context, DeviceMediaInputMixin device) {
       : source;
 }
 
+/// Whether [device] takes a source switch: its source property is writable.
+bool mediaDetailCanSetSource(DeviceMediaInputMixin device) =>
+    device.mediaInputChannel?.sourceProp.isWritable ?? false;
+
 /// The volume of [device], with [volume] and [muted] as the detail shows
 /// them (the value asked while it is on its way); null when the device has
 /// neither a volume nor a mute. A speaker may mute without a volume.
@@ -259,6 +263,7 @@ class MediaDetailData {
     this.source,
     this.sources = const [],
     this.currentSource,
+    this.canSetSource = true,
     this.volume,
     this.brightness,
     this.playback,
@@ -281,6 +286,9 @@ class MediaDetailData {
   /// The sources the device can switch to, and the one it is on.
   final List<String> sources;
   final String? currentSource;
+
+  /// The device takes a source switch; else the sources are only shown.
+  final bool canSetSource;
 
   final MediaDetailVolume? volume;
   final MediaDetailLevel? brightness;
@@ -967,14 +975,16 @@ class _MediaDetailViewState extends State<MediaDetailView> {
   /// command; a narrow row (Compact, the square, a small landscape screen
   /// beside its list, or the row without the header) may drop Previous and
   /// Next to keep the mute. So any other command opens the sheet, which has
-  /// them all.
+  /// them all. The hero names two of the track, artist and album, so a third
+  /// opens the sheet too, which names them all.
   bool _hasPlaybackSheet(ScreenSizeClass sizeClass) {
     final playback = _data.playback;
     if (playback == null || !_data.isOn) return false;
     final primary = _primaryCommand;
 
     return (playback.hasProgress && sizeClass == ScreenSizeClass.compact) ||
-        _commands.any((command) => command != primary);
+        _commands.any((command) => command != primary) ||
+        playback.nowPlaying.length > 2;
   }
 
   void _showPlaybackSheet() {
@@ -1158,7 +1168,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
                 key: ValueKey('media-source-$source'),
                 title: widget.sourceLabel(source),
                 selected: source == data.currentSource,
-                enabled: active,
+                enabled: active && data.canSetSource,
                 sizeClass: sizeClass,
                 trailing: source == data.currentSource && data.isOn
                     ? Text(

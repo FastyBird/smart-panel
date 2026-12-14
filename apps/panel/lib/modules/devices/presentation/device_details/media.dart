@@ -354,6 +354,7 @@ class _MediaDeviceDetailState extends State<MediaDeviceDetail> {
 				source: mediaDetailSource(context, device),
 				sources: device.mediaInputAvailableSources,
 				currentSource: device.mediaInputSource,
+				canSetSource: mediaDetailCanSetSource(device),
 				volume: mediaDetailVolume(
 					device,
 					deviceId: device.id,
