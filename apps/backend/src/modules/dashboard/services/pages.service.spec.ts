@@ -349,6 +349,7 @@ describe('PagesService', () => {
 			});
 
 			jest.spyOn(dataSource, 'getRepository').mockReturnValue(repository);
+			jest.spyOn(mockManager, 'getRepository').mockReturnValue(repository);
 
 			jest.spyOn(repository, 'save').mockResolvedValue(toInstance(MockPageEntity, mockCratedPage));
 			jest.spyOn(repository, 'create').mockReturnValue(toInstance(MockPageEntity, mockCratedPage));
@@ -371,6 +372,106 @@ describe('PagesService', () => {
 				EventType.PAGE_CREATED,
 				toInstance(MockPageEntity, mockCratedPage),
 			);
+		});
+
+		it('answers and announces a created page removed while an earlier announcement still loads', async () => {
+			const createdPage = toInstance(MockPageEntity, {
+				...mockPageTwo,
+				id: uuid().toString(),
+				title: 'Created',
+				displays: [],
+			});
+
+			jest.spyOn(mapper, 'getMapping').mockReturnValue({
+				type: 'tiles',
+				class: MockPageEntity,
+				createDto: CreateMockPageDto,
+				updateDto: UpdateMockPageDto,
+			});
+			jest.spyOn(dataSource, 'getRepository').mockReturnValue(repository);
+			jest.spyOn(mockManager, 'getRepository').mockReturnValue(repository);
+			jest.spyOn(repository, 'create').mockReturnValue(createdPage);
+			jest.spyOn(repository, 'save').mockResolvedValue(createdPage);
+			jest.spyOn(repository, 'createQueryBuilder').mockReturnValue({
+				leftJoinAndSelect: jest.fn().mockReturnThis(),
+				where: jest.fn().mockReturnThis(),
+				getOne: jest.fn().mockResolvedValue(createdPage),
+			} as any);
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+			jest.spyOn(mockManager, 'findOneOrFail').mockResolvedValue(createdPage);
+			jest.spyOn(mockManager, 'find').mockResolvedValue([]);
+
+			// The removal reads the page before its transaction; once it commits, no read finds the page any more
+			let removed = false;
+
+			jest.spyOn(service, 'getOneOrThrow').mockImplementation(() => {
+				if (removed) {
+					return Promise.reject(new DashboardNotFoundException('Requested page does not exist'));
+				}
+
+				return Promise.resolve(createdPage as never);
+			});
+			(mockManager.remove as jest.Mock).mockImplementation(() => {
+				removed = true;
+
+				return Promise.resolve(createdPage);
+			});
+
+			const dataSources = module.get<DataSourcesService>(DataSourcesService);
+
+			// An earlier announcement (a reorder of another page) is still loading relations
+			let relationsLoaded!: () => void;
+			let loadingStarted!: () => void;
+			const loading = new Promise<void>((resolve) => {
+				loadingStarted = resolve;
+			});
+
+			jest.spyOn(dataSources, 'findAll').mockImplementationOnce(() => {
+				loadingStarted();
+
+				return new Promise((resolve) => {
+					relationsLoaded = () => resolve([]);
+				});
+			});
+			(mockManager.find as jest.Mock).mockResolvedValueOnce([
+				Object.assign(toInstance(MockPageEntity, mockPageOne), { revision: 1 }),
+			]);
+
+			const reordering = service.reorder([{ id: mockPageOne.id, order: 5, revision: 1 }]);
+
+			await loading;
+
+			const creating = service.create({
+				type: 'tiles',
+				title: 'Created',
+				order: 1,
+				mockValue: 'New mock value',
+				show_top_bar: true,
+			} as CreateMockPageDto);
+
+			// Let the creation commit and queue its announcement
+			for (let i = 0; i < 20; i++) {
+				await Promise.resolve();
+			}
+
+			const removing = service.remove(createdPage.id);
+
+			// Let the removal commit while the earlier announcement still loads
+			for (let i = 0; i < 20; i++) {
+				await Promise.resolve();
+			}
+
+			expect(removed).toBe(true);
+
+			relationsLoaded();
+
+			const [, result] = await Promise.all([reordering, creating, removing]);
+
+			expect(result.id).toBe(createdPage.id);
+
+			const emitted = (eventEmitter.emit as jest.Mock).mock.calls.map((call: [string]) => call[0]);
+
+			expect(emitted).toEqual([EventType.PAGE_UPDATED, EventType.PAGE_CREATED, EventType.PAGE_DELETED]);
 		});
 
 		it('should throw validation exception for invalid data', async () => {

@@ -178,13 +178,28 @@ export class PagesService {
 
 		const created = repository.create(page);
 
-		// Save the page
-		await repository.save(created);
+		// The page is saved and read back in one transaction, which owns the SQLite connection until it settles, so the
+		// page returned and announced is the one written. A read after the commit could miss a page a concurrent request
+		// removed meanwhile and answer 404 for a page that was created, and announce nothing for it.
+		const savedPage = await this.dataSource.transaction(async (manager): Promise<TPage> => {
+			const transactionRepository = manager.getRepository(mapping.class);
 
-		// Retrieve the saved page with its full relations
-		const savedPage = await this.announce(
-			() => this.getOneOrThrow<TPage>(created.id),
-			(saved) => this.eventEmitter.emit(EventType.PAGE_CREATED, saved),
+			await transactionRepository.save(created);
+
+			const saved = await transactionRepository
+				.createQueryBuilder('page')
+				.leftJoinAndSelect('page.displays', 'displays')
+				.where('page.id = :id', { id: created.id })
+				.getOne();
+
+			return saved ?? created;
+		});
+
+		// The plugin relations are loaded once committed: their loaders cannot read on the connection the transaction
+		// holds. A page removed meanwhile loads none, and its creation is still announced before its removal.
+		await this.announce(
+			() => this.loadRelations(savedPage),
+			() => this.eventEmitter.emit(EventType.PAGE_CREATED, savedPage),
 		);
 
 		this.logger.debug(`Successfully created page with id=${savedPage.id}`);
