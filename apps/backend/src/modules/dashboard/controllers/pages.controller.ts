@@ -366,7 +366,7 @@ export class PagesController {
 		tags: [DASHBOARD_MODULE_API_TAG_NAME],
 		summary: 'Reorder pages',
 		description:
-			'Gives several pages a new display order in one transaction: either every page is saved or none is. Each page carries the revision the new order is based on; when any of them holds another revision the whole reorder is refused with 409 Conflict, and when any of them does not exist with 404, and nothing is changed. A page whose order changes gets a new revision and a page update event; a page already at the requested order keeps its revision. The response carries the listed pages in the order they were sent.',
+			'Gives several pages a new display order in one transaction: either every page is saved or none is. Each page carries the revision the new order is based on; when any of them holds another revision the whole reorder is refused with 409 Conflict, and when any of them does not exist with 404, and nothing is changed. A page whose order changes gets a new revision and a page update event; a page already at the requested order keeps its revision, but its revision is still checked, so a client can list the pages a move was computed from as checks. The response carries the listed pages in the order they were sent.',
 		operationId: 'create-dashboard-module-pages-reorder',
 	})
 	@ApiBody({ type: ReqReorderPagesDto, description: 'The pages to reorder, with their revisions' })

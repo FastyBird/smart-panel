@@ -1,7 +1,7 @@
 import { validate } from 'class-validator';
 import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
-import { EntityManager, DataSource as OrmDataSource, Repository } from 'typeorm';
+import { EntityManager, In, DataSource as OrmDataSource, Repository } from 'typeorm';
 
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -207,8 +207,8 @@ export class PagesService {
 
 		const dtoInstance = await this.validateDto<TUpdateDTO>(mapping.updateDto, updateDto);
 
-		// Capture original displays before modification for change detection
-		const originalDisplayIds = page.displays?.map((d) => d.id) ?? [];
+		// The displays the page gets, or undefined to keep the ones it has
+		let nextDisplays: PageEntity['displays'] | undefined;
 
 		// Handle display assignments if provided
 		if (dtoInstance.displays !== undefined && dtoInstance.displays !== null) {
@@ -229,16 +229,15 @@ export class PagesService {
 				}
 
 				// Set the displays relation
-				const displayEntities = await Promise.all(
+				nextDisplays = await Promise.all(
 					dtoInstance.displays.map((displayId) => this.displaysService.getOneOrThrow(displayId)),
 				);
-				page.displays = displayEntities;
 			} else {
 				// Empty array means visible to all displays
-				page.displays = [];
+				nextDisplays = [];
 			}
 		} else if (dtoInstance.displays !== undefined) {
-			page.displays = [];
+			nextDisplays = [];
 		}
 		// If displays is not provided in DTO or is null, keep existing assignments
 
@@ -252,75 +251,46 @@ export class PagesService {
 		delete dtoInstanceWithoutDisplays.revision;
 
 		// Get the fields to update from DTO (excluding undefined values)
-		const updateFields = dtoInstanceWithoutDisplays;
+		const updateFields = dtoInstanceWithoutDisplays as Record<string, unknown>;
 
-		// Check if any entity fields are actually being changed by comparing with existing values
-		// Also check if displays changed (use originalDisplayIds captured before modification)
-		const displaysChanged =
-			// Case 1: displays is an array - compare with original displays
-			// Use spread to copy array before sorting to avoid mutating the original DTO
-			(Array.isArray(dtoInstance.displays) &&
-				JSON.stringify([...originalDisplayIds].sort()) !== JSON.stringify([...dtoInstance.displays].sort())) ||
-			// Case 2: displays is explicitly null - check if we're clearing existing displays
-			(dtoInstance.displays === null && originalDisplayIds.length > 0);
-		const entityFieldsChanged =
-			displaysChanged ||
-			Object.keys(updateFields).some((key) => {
-				const newValue = (updateFields as Record<string, unknown>)[key];
-				const existingValue = (page as unknown as Record<string, unknown>)[key];
+		// The page is read again inside the transaction and only the requested fields are applied to it: the page read
+		// above may predate a concurrent change (a reorder, another edit), and writing it back whole would undo that
+		// change. The transaction owns the SQLite connection until it settles, so the row read here is the row written.
+		const entityFieldsChanged = await this.dataSource.transaction(async (manager): Promise<boolean> => {
+			const repository = manager.getRepository(mapping.class);
 
-				// Deep comparison for arrays
-				if (Array.isArray(newValue) && Array.isArray(existingValue)) {
-					return JSON.stringify(newValue) !== JSON.stringify(existingValue);
-				}
+			const current = await repository
+				.createQueryBuilder('page')
+				.leftJoinAndSelect('page.displays', 'displays')
+				.where('page.id = :id', { id: page.id })
+				.getOne();
 
-				// Deep comparison for plain objects
-				if (
-					typeof newValue === 'object' &&
-					typeof existingValue === 'object' &&
-					newValue !== null &&
-					existingValue !== null
-				) {
-					return JSON.stringify(newValue) !== JSON.stringify(existingValue);
-				}
-
-				// Handle null/undefined comparison
-				if (newValue === null && existingValue === null) {
-					return false;
-				}
-				if (newValue === null || existingValue === null) {
-					return true;
-				}
-
-				// Simple value comparison
-				return newValue !== existingValue;
-			});
-
-		Object.assign(page, updateFields);
-
-		await this.dataSource.transaction(async (manager) => {
-			const stored = await manager.findOne(PageEntity, { where: { id: page.id } });
-
-			if (!stored) {
+			if (!current) {
 				throw new DashboardNotFoundException('Requested page does not exist');
 			}
 
-			// The page read above is written back whole, so it too has to be the expected revision: one read before a
-			// concurrent change would put that change's fields back
-			if (
-				options.expectedRevision !== undefined &&
-				(stored.revision !== options.expectedRevision || page.revision !== options.expectedRevision)
-			) {
-				throw this.createRevisionConflict(page.id, options.expectedRevision);
+			if (options.expectedRevision !== undefined && current.revision !== options.expectedRevision) {
+				throw this.createRevisionConflict(current.id, options.expectedRevision);
 			}
 
-			if (entityFieldsChanged) {
-				page.revision = await this.bumpRevision(manager, page.id, stored.revision);
-			} else {
-				page.revision = stored.revision;
+			const changed = this.displaysChange(current, dtoInstance.displays) || this.fieldsChange(current, updateFields);
+
+			// Nothing to write: the stored page, its revision included, stays exactly as it is
+			if (!changed) {
+				return false;
 			}
 
-			await manager.getRepository(mapping.class).save(page);
+			Object.assign(current, updateFields);
+
+			if (nextDisplays !== undefined) {
+				current.displays = nextDisplays;
+			}
+
+			current.revision = await this.bumpRevision(manager, current.id, current.revision);
+
+			await repository.save(current);
+
+			return true;
 		});
 
 		const updatedPage = await this.getOneOrThrow<TPage>(page.id);
@@ -347,20 +317,29 @@ export class PagesService {
 		const changed: string[] = [];
 
 		await this.dataSource.transaction(async (manager) => {
-			for (const item of items) {
-				const stored = await manager.findOne(PageEntity, { where: { id: item.id } });
+			// Every listed page is read and checked before any is written, and the transaction owns the SQLite connection
+			// until it settles: no other write can change a checked page, one left unchanged included, before the commit
+			const stored = await manager.find(PageEntity, { where: { id: In(items.map((item) => item.id)) } });
 
-				if (!stored) {
-					this.logger.warn(`[REORDER] Page with id=${item.id} not found`);
+			const storedById = new Map(stored.map((page) => [page.id, page]));
 
-					throw new DashboardNotFoundException('One or more pages to reorder do not exist');
-				}
+			// Pages are handled in a stable id order, whatever order the request lists them in
+			const sorted = [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
-				if (stored.revision !== item.revision) {
-					throw this.createRevisionConflict(item.id, item.revision);
-				}
+			if (sorted.some((item) => !storedById.has(item.id))) {
+				this.logger.warn('[REORDER] One or more pages to reorder were not found');
 
-				if (stored.order === item.order) {
+				throw new DashboardNotFoundException('One or more pages to reorder do not exist');
+			}
+
+			const stale = sorted.find((item) => storedById.get(item.id).revision !== item.revision);
+
+			if (stale) {
+				throw this.createRevisionConflict(stale.id, stale.revision);
+			}
+
+			for (const item of sorted) {
+				if (storedById.get(item.id).order === item.order) {
 					continue;
 				}
 
@@ -421,6 +400,48 @@ export class PagesService {
 		}
 
 		return page;
+	}
+
+	// Whether the requested displays differ from the ones the page has: an array is compared by its ids, null clears them
+	private displaysChange(current: PageEntity, displays: string[] | null | undefined): boolean {
+		const currentIds = current.displays?.map((display) => display.id) ?? [];
+
+		if (Array.isArray(displays)) {
+			// Copy before sorting so the DTO is not mutated
+			return JSON.stringify([...currentIds].sort()) !== JSON.stringify([...displays].sort());
+		}
+
+		return displays === null && currentIds.length > 0;
+	}
+
+	// Whether any requested field differs from the value the page holds
+	private fieldsChange(current: PageEntity, updateFields: Record<string, unknown>): boolean {
+		return Object.keys(updateFields).some((key) => {
+			const newValue = updateFields[key];
+			const existingValue = (current as unknown as Record<string, unknown>)[key];
+
+			// Deep comparison for arrays and plain objects
+			if (
+				typeof newValue === 'object' &&
+				typeof existingValue === 'object' &&
+				newValue !== null &&
+				existingValue !== null
+			) {
+				return JSON.stringify(newValue) !== JSON.stringify(existingValue);
+			}
+
+			// Handle null/undefined comparison
+			if (newValue === null && existingValue === null) {
+				return false;
+			}
+
+			if (newValue === null || existingValue === null) {
+				return true;
+			}
+
+			// Simple value comparison
+			return newValue !== existingValue;
+		});
 	}
 
 	/**

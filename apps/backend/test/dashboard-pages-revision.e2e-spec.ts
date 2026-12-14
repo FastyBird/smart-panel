@@ -2,13 +2,17 @@
 eslint-disable @typescript-eslint/no-unsafe-argument
 */
 import { useContainer } from 'class-validator';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
+import { DataSource } from 'typeorm';
 
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { AppModule } from '../src/app.module';
 import { ValidationExceptionFactory } from '../src/common/validation/validation-exception-factory';
+import { PageEntity } from '../src/modules/dashboard/entities/dashboard.entity';
+import { PagesService } from '../src/modules/dashboard/services/pages.service';
 
 interface PageBody {
 	id: string;
@@ -214,5 +218,69 @@ describe('Dashboard page revisions (e2e)', () => {
 			.expect(400);
 
 		expect(await getPage(page.id)).toMatchObject({ order: 20, revision: 1 });
+	});
+
+	// Runs `meanwhile` right after the update read the page and before it writes, the window a concurrent request has
+	const betweenReadAndWrite = (meanwhile: () => Promise<unknown>): void => {
+		const pagesService: PagesService = app.get(PagesService);
+		const original = (id: string): Promise<PageEntity> => pagesService.getOneOrThrow<PageEntity>(id);
+
+		jest.spyOn(pagesService, 'getOneOrThrow').mockImplementationOnce(async (id: string) => {
+			const page = await original(id);
+
+			await meanwhile();
+
+			return page as never;
+		});
+	};
+
+	afterEach(() => {
+		jest.restoreAllMocks();
+	});
+
+	it('PATCH /modules/dashboard/pages/:id without If-Match does not undo a reorder made while it ran', async () => {
+		const page = await createPage('Race fixture', 30);
+
+		betweenReadAndWrite(() => app.get(PagesService).reorder([{ id: page.id, order: 31, revision: 1 }]));
+
+		const updated = await api()
+			.patch(`/modules/dashboard/pages/${page.id}`)
+			.set('Authorization', `Bearer ${token}`)
+			.send({ data: { type: 'pages-tiles', title: 'Renamed during a reorder' } })
+			.expect(200);
+
+		expect((updated.body as { data: PageBody }).data).toMatchObject({
+			title: 'Renamed during a reorder',
+			order: 31,
+			revision: 3,
+		});
+		expect(await getPage(page.id)).toMatchObject({ title: 'Renamed during a reorder', order: 31, revision: 3 });
+	});
+
+	it('PATCH /modules/dashboard/pages/:id that changes nothing writes nothing back', async () => {
+		const page = await createPage('No-op fixture', 40);
+
+		// A writer that does not move the revision changes the order while the update runs
+		betweenReadAndWrite(() => app.get(DataSource).getRepository(PageEntity).update({ id: page.id }, { order: 41 }));
+
+		await api()
+			.patch(`/modules/dashboard/pages/${page.id}`)
+			.set('Authorization', `Bearer ${token}`)
+			.set('If-Match', '"1"')
+			.send({ data: { type: 'pages-tiles', title: 'No-op fixture' } })
+			.expect(200);
+
+		expect(await getPage(page.id)).toMatchObject({ title: 'No-op fixture', order: 41, revision: 1 });
+	});
+
+	it('POST /modules/dashboard/pages/reorder takes more than 500 pages', async () => {
+		const items = Array.from({ length: 501 }, (_, index) => ({ id: randomUUID(), order: index + 1, revision: 1 }));
+
+		// Past the old cap of 500 the items are read (and here not found), not refused as too many
+		await api()
+			.post('/modules/dashboard/pages/reorder')
+			.set('Authorization', `Bearer ${token}`)
+			.send({ data: { items } })
+			.expect(404);
 	});
 });

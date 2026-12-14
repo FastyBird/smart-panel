@@ -434,6 +434,8 @@ describe('PagesService', () => {
 				where: jest.fn().mockReturnThis(),
 				getOne: jest
 					.fn()
+					// The page read first, then again inside the transaction, then once saved
+					.mockResolvedValueOnce(toInstance(MockPageEntity, mockPageTwo))
 					.mockResolvedValueOnce(toInstance(MockPageEntity, mockPageTwo))
 					.mockResolvedValueOnce(toInstance(MockPageEntity, mockUpdatedPage)),
 			};
@@ -462,7 +464,8 @@ describe('PagesService', () => {
 	});
 
 	describe('update revision', () => {
-		const prepare = (revision: number): void => {
+		// The page the update reads first, and the page the transaction reads again (the stored one by default)
+		const prepare = (revision: number, current?: Partial<MockPageEntity>): void => {
 			jest.spyOn(mapper, 'getMapping').mockReturnValue({
 				type: 'mock',
 				class: MockPageEntity,
@@ -473,9 +476,13 @@ describe('PagesService', () => {
 				.spyOn(service, 'getOneOrThrow')
 				.mockResolvedValue(Object.assign(toInstance(MockPageEntity, mockPageTwo), { revision }));
 			jest.spyOn(mockManager, 'getRepository').mockReturnValue(repository);
-			jest
-				.spyOn(mockManager, 'findOne')
-				.mockResolvedValue(Object.assign(toInstance(MockPageEntity, mockPageTwo), { revision }));
+			jest.spyOn(repository, 'createQueryBuilder').mockReturnValue({
+				leftJoinAndSelect: jest.fn().mockReturnThis(),
+				where: jest.fn().mockReturnThis(),
+				getOne: jest
+					.fn()
+					.mockResolvedValue(Object.assign(toInstance(MockPageEntity, mockPageTwo), { revision }, current ?? {})),
+			} as any);
 		};
 
 		it('refuses a stale If-Match revision and writes nothing', async () => {
@@ -492,6 +499,18 @@ describe('PagesService', () => {
 			expect(eventEmitter.emit).not.toHaveBeenCalled();
 		});
 
+		it('refuses a stale If-Match revision when the page changed after it was first read', async () => {
+			prepare(2, { revision: 3 });
+
+			await expect(
+				service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto, {
+					expectedRevision: 2,
+				}),
+			).rejects.toThrow(DashboardRevisionConflictException);
+
+			expect(repository.save).not.toHaveBeenCalled();
+		});
+
 		it('refuses the update when the revision moves before the conditional write', async () => {
 			prepare(2);
 			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 0, raw: [], generatedMaps: [] });
@@ -504,7 +523,24 @@ describe('PagesService', () => {
 			expect(eventEmitter.emit).not.toHaveBeenCalled();
 		});
 
-		it('keeps the revision when nothing changes', async () => {
+		it('applies only the requested fields to the page as stored now', async () => {
+			// A reorder moved the page after the update first read it
+			prepare(2, { order: 7, revision: 3 });
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+
+			await service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto);
+
+			expect(mockManager.update).toHaveBeenCalledWith(
+				PageEntity,
+				{ id: mockPageTwo.id, revision: 3 },
+				expect.objectContaining({ revision: 4 }),
+			);
+			expect(repository.save).toHaveBeenCalledWith(
+				expect.objectContaining({ title: 'Changed', order: 7, revision: 4 }),
+			);
+		});
+
+		it('writes nothing when nothing changes', async () => {
 			prepare(4);
 
 			await service.update(mockPageTwo.id, { type: 'tiles', title: mockPageTwo.title } as UpdateMockPageDto, {
@@ -512,8 +548,20 @@ describe('PagesService', () => {
 			});
 
 			expect(mockManager.update).not.toHaveBeenCalled();
-			expect(repository.save).toHaveBeenCalledWith(expect.objectContaining({ revision: 4 }));
+			expect(repository.save).not.toHaveBeenCalled();
 			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('writes nothing when the page already holds the requested values after a concurrent change', async () => {
+			// The first read is stale; the stored page was changed meanwhile and already holds the requested title
+			prepare(4, { title: 'Changed', order: 9 });
+
+			await service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto, {
+				expectedRevision: 4,
+			});
+
+			expect(mockManager.update).not.toHaveBeenCalled();
+			expect(repository.save).not.toHaveBeenCalled();
 		});
 	});
 
@@ -531,9 +579,11 @@ describe('PagesService', () => {
 
 		const stored = (pages: Record<string, { order: number; revision: number }>): void => {
 			jest
-				.spyOn(mockManager, 'findOne')
-				.mockImplementation((_entity: unknown, options: { where: { id: string } }) =>
-					Promise.resolve(pages[options.where.id] ? { id: options.where.id, ...pages[options.where.id] } : null),
+				.spyOn(mockManager, 'find')
+				.mockImplementation((_entity: unknown, options: { where: { id: { value: string[] } } }) =>
+					Promise.resolve(
+						options.where.id.value.filter((id) => pages[id] !== undefined).map((id) => ({ id, ...pages[id] })) as never,
+					),
 				);
 		};
 
@@ -590,6 +640,40 @@ describe('PagesService', () => {
 			).rejects.toThrow(DashboardRevisionConflictException);
 
 			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('refuses the whole reorder when a page it leaves unchanged is stale', async () => {
+			stored({ [pageOneId]: { order: 1, revision: 3 }, [pageTwoId]: { order: 2, revision: 5 } });
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+
+			await expect(
+				service.reorder([
+					{ id: pageTwoId, order: 3, revision: 5 },
+					{ id: pageOneId, order: 1, revision: 2 },
+				]),
+			).rejects.toThrow(DashboardRevisionConflictException);
+
+			// Every page is checked before any is written
+			expect(mockManager.update).not.toHaveBeenCalled();
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('writes the pages in a stable id order whatever order they are listed in', async () => {
+			stored({ [pageOneId]: { order: 1, revision: 2 }, [pageTwoId]: { order: 2, revision: 5 } });
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+
+			const listed = [
+				{ id: pageOneId, order: 2, revision: 2 },
+				{ id: pageTwoId, order: 1, revision: 5 },
+			];
+
+			await service.reorder([...listed].reverse());
+
+			const writtenIds = (mockManager.update as jest.Mock).mock.calls.map(
+				(call: [unknown, { id: string }]) => call[1].id,
+			);
+
+			expect(writtenIds).toEqual([pageOneId, pageTwoId].sort());
 		});
 
 		it('refuses the reorder when a page does not exist', async () => {

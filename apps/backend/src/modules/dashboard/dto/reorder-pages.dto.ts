@@ -14,7 +14,12 @@ import {
 
 import { ApiProperty, ApiSchema } from '@nestjs/swagger';
 
-import { BULK_PAGES_MAX_IDS } from './bulk-pages.dto';
+/**
+ * The most pages one reorder can list. A move that renumbers every page lists them all, the unchanged ones as revision
+ * checks, so the cap is well above any real dashboard while keeping the body far below the 1 MiB JSON limit (an item is
+ * under 100 bytes).
+ */
+export const REORDER_PAGES_MAX_ITEMS = 2000;
 
 @ApiSchema({ name: 'DashboardModuleReorderPagesItem' })
 export class ReorderPagesItemDto {
@@ -52,14 +57,17 @@ export class ReorderPagesItemDto {
 @ApiSchema({ name: 'DashboardModuleReorderPages' })
 export class ReorderPagesDto {
 	@ApiProperty({
-		description: 'The pages to give a new order, each with the revision it was read at',
+		description:
+			'The pages to give a new order, each with the revision it was read at. A page listed with the order it already holds is not changed, but its revision is still checked, so a move can make sure the pages it was computed from did not change meanwhile.',
 		type: () => [ReorderPagesItemDto],
+		minItems: 1,
+		maxItems: REORDER_PAGES_MAX_ITEMS,
 	})
 	@Expose()
 	@IsArray({ message: '[{"field":"items","reason":"Items must be an array."}]' })
 	@ArrayNotEmpty({ message: '[{"field":"items","reason":"At least one page is required."}]' })
-	@ArrayMaxSize(BULK_PAGES_MAX_IDS, {
-		message: `[{"field":"items","reason":"At most ${BULK_PAGES_MAX_IDS} pages can be sent in one request."}]`,
+	@ArrayMaxSize(REORDER_PAGES_MAX_ITEMS, {
+		message: `[{"field":"items","reason":"At most ${REORDER_PAGES_MAX_ITEMS} pages can be sent in one request."}]`,
 	})
 	// Each page once: two entries for one page would leave its order to whichever is written last
 	@ArrayUnique((item: ReorderPagesItemDto | null) => item?.id, {
