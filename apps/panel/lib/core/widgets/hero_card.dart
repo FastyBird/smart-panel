@@ -67,6 +67,16 @@ class HeroCardMetrics {
   /// A tappable feedback line is one touch target high.
   static const double feedbackTapHeight = 36;
 
+  /// The illustration before the value is at most this high.
+  static const double illustrationMax = 150;
+
+  /// The illustration takes at most this share of the card's width.
+  static const double illustrationMaxShare = 0.35;
+
+  /// Between the illustration and the value: 10 on Compact, else 20.
+  static double illustrationGapFor(ScreenSizeClass sizeClass) =>
+      sizeClass == ScreenSizeClass.compact ? 10 : 20;
+
   final ScreenSizeClass sizeClass;
   final double padding;
   final double gap;
@@ -141,6 +151,12 @@ class HeroCard extends StatelessWidget {
 
   /// A colour dot after the value, such as the light's colour.
   final Color? swatch;
+
+  /// A picture before the value, such as a cover's window (design canvas
+  /// "9 · Device details"). It takes the value's height, up to
+  /// [HeroCardMetrics.illustrationMax], and is left out when the value has
+  /// to shrink.
+  final Widget? illustration;
   final Widget? badge;
   final Widget? feedback;
   final Widget? slider;
@@ -174,6 +190,7 @@ class HeroCard extends StatelessWidget {
   }) : value = null,
        unit = null,
        swatch = null,
+       illustration = null,
        badge = null,
        feedback = null,
        slider = null,
@@ -189,6 +206,7 @@ class HeroCard extends StatelessWidget {
     required String this.value,
     this.unit,
     this.swatch,
+    this.illustration,
     this.badge,
     this.feedback,
     this.slider,
@@ -234,6 +252,7 @@ class HeroCard extends StatelessWidget {
                 value: value!,
                 unit: unit,
                 swatch: swatch,
+                illustration: illustration,
                 badge: badge,
                 feedback: feedback,
                 slider: slider,
@@ -266,6 +285,7 @@ class _HeroSlots extends StatefulWidget {
     required this.value,
     required this.unit,
     required this.swatch,
+    required this.illustration,
     required this.badge,
     required this.feedback,
     required this.slider,
@@ -282,6 +302,7 @@ class _HeroSlots extends StatefulWidget {
   final String value;
   final String? unit;
   final Color? swatch;
+  final Widget? illustration;
   final Widget? badge;
   final Widget? feedback;
   final Widget? slider;
@@ -326,6 +347,7 @@ class _HeroSlotsState extends State<_HeroSlots> {
       :value,
       :unit,
       :swatch,
+      :illustration,
       :badge,
       :feedback,
       :slider,
@@ -482,6 +504,33 @@ class _HeroSlotsState extends State<_HeroSlots> {
               if (keepFeedback) feedback!,
             ] else if (shrink)
               bigValue
+            else if (illustration != null && !small)
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) => Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpacings.scale(
+                      HeroCardMetrics.illustrationGapFor(metrics.sizeClass),
+                    ),
+                    children: [
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: AppSpacings.scale(
+                              HeroCardMetrics.illustrationMax,
+                            ),
+                            maxWidth:
+                                box.maxWidth *
+                                HeroCardMetrics.illustrationMaxShare,
+                          ),
+                          child: illustration,
+                        ),
+                      ),
+                      Expanded(child: bigValue),
+                    ],
+                  ),
+                ),
+              )
             else
               Expanded(child: bigValue),
             if (rows.isNotEmpty)

@@ -233,6 +233,16 @@ class AppLocalizationsDe extends AppLocalizations {
   String get device_offline_paused_short => 'Steuerung pausiert';
 
   @override
+  String get device_channels => 'Kanäle';
+
+  @override
+  String get device_detail_no_controls =>
+      'Für dieses Gerät gibt es keine Steuerung';
+
+  @override
+  String get lighting_group_command => 'Gruppenbefehl';
+
+  @override
   String get control_decrease => 'Verringern';
 
   @override

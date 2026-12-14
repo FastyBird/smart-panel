@@ -1,62 +1,49 @@
+import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/vertical_scroll_with_gradient.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_landscape_layout.dart';
 import 'package:flutter/material.dart';
 
-/// A reusable portrait layout widget for device detail pages.
+/// The portrait shell of a device detail (spec §5, "Layout shells"): the
+/// content, scrolling by default, on the page surface and padded by the size
+/// class (6 / 8 / 12), with an optional sticky bottom panel (a channel
+/// selector) under a hairline.
 ///
-/// Provides a scrollable content area with gradient overlays and consistent padding.
-/// Similar to [PortraitViewLayout] but without mode selector support
-/// since device details don't use domain-level mode selection.
-///
-/// Optionally supports a sticky bottom widget that stays fixed at the bottom
-/// of the screen while the main content scrolls.
-///
-/// Example usage:
 /// ```dart
 /// DevicePortraitLayout(
-///   content: Column(
-///     children: [
-///       _buildControlCard(context),
-///       AppSpacings.spacingMdVertical,
-///       _buildStatusCard(context),
-///     ],
-///   ),
-///   stickyBottom: _buildChannelsPanel(context), // Optional sticky bottom
+///   content: Column(children: [hero, status]),
+///   stickyBottom: channels, // optional
 /// )
 /// ```
 class DevicePortraitLayout extends StatelessWidget {
-
-  /// The main scrollable content
+  /// The main content.
   final Widget content;
 
-  /// Optional sticky bottom widget
-  /// If provided, stays fixed at the bottom while content scrolls
+  /// Stays at the bottom while the content scrolls.
   final Widget? stickyBottom;
 
-  /// Padding for the content area
-  /// Default: horizontal pMd, bottom pMd
+  /// Padding of the content; defaults to the page padding at the sides and
+  /// bottom.
   final EdgeInsetsGeometry? contentPadding;
 
-  /// Padding for the sticky bottom area
-  /// Default: horizontal pMd, top pMd, bottom pMd
-  /// Only used when [useStickyBottomPadding] is true
+  /// Padding of the sticky bottom; defaults to the page padding all round.
+  /// Only used when [useStickyBottomPadding] is true.
   final EdgeInsetsGeometry? stickyBottomPadding;
 
-  /// Whether to apply padding to the sticky bottom area
-  /// Default: true
+  /// Whether to pad the sticky bottom. Default: true.
   final bool useStickyBottomPadding;
 
-  /// Whether the content should be scrollable
-  /// Default: true
+  /// Whether the content scrolls. Default: true.
   final bool scrollable;
 
-  /// Height of the gradient overlay at top and bottom
-  /// Default: AppSpacings.pLg
+  /// Height of the scroll edge masks; defaults to the scroll view's.
   final double? gradientHeight;
 
-  /// Whether to show a top border on the sticky bottom
-  /// Default: true
+  /// Whether a hairline separates the sticky bottom. Default: true.
   final bool showStickyBottomBorder;
+
+  /// The class to lay out for; defaults to the screen's.
+  final ScreenSizeClass? sizeClass;
 
   const DevicePortraitLayout({
     super.key,
@@ -68,76 +55,50 @@ class DevicePortraitLayout extends StatelessWidget {
     this.scrollable = true,
     this.gradientHeight,
     this.showStickyBottomBorder = true,
+    this.sizeClass,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final defaultPadding = EdgeInsets.only(
-      left: AppSpacings.pMd,
-      right: AppSpacings.pMd,
-      bottom: AppSpacings.pMd,
-    );
+    final neutrals = Theme.of(context).neutrals;
+    final pad = DeviceLayoutMetrics.pad(sizeClass);
+    final padding =
+        contentPadding ?? EdgeInsets.only(left: pad, right: pad, bottom: pad);
 
-    // Build the scrollable content widget
-    Widget contentWidget;
-    if (scrollable) {
-      contentWidget = VerticalScrollWithGradient(
-        gradientHeight: gradientHeight,
-        padding: contentPadding ?? defaultPadding,
-        itemCount: 1,
-        separatorHeight: 0,
-        itemBuilder: (context, index) => content,
-      );
-    } else if (contentPadding != null) {
-      contentWidget = Padding(
-        padding: contentPadding!,
-        child: content,
-      );
-    } else {
-      contentWidget = Padding(
-        padding: defaultPadding,
-        child: content,
-      );
-    }
+    final Widget contentWidget = scrollable
+        ? VerticalScrollWithGradient(
+            gradientHeight: gradientHeight,
+            padding: padding,
+            backgroundColor: neutrals.surfacePage,
+            itemCount: 1,
+            separatorHeight: 0,
+            itemBuilder: (context, index) => content,
+          )
+        : Padding(padding: padding, child: content);
 
-    // If no sticky bottom, just return the content
-    if (stickyBottom == null) {
-      return contentWidget;
-    }
+    final sticky = stickyBottom;
+    if (sticky == null) return contentWidget;
 
-    // With sticky bottom: Column with expanded content and sticky bottom
     return Column(
       children: [
-        // Scrollable content
         Expanded(child: contentWidget),
-
-        // Sticky bottom
         Container(
           width: double.infinity,
           decoration: BoxDecoration(
-            color: isDark ? AppBgColorDark.page : AppBgColorLight.base,
+            color: neutrals.surfacePage,
             border: showStickyBottomBorder
                 ? Border(
                     top: BorderSide(
-                      color: isDark
-                          ? AppBorderColorDark.light
-                          : AppBorderColorLight.darker,
+                      color: neutrals.borderLight,
                       width: AppSpacings.scale(1),
                     ),
                   )
                 : null,
           ),
           padding: useStickyBottomPadding
-              ? (stickyBottomPadding ??
-                  EdgeInsets.only(
-                    left: AppSpacings.pMd,
-                    right: AppSpacings.pMd,
-                    top: AppSpacings.pMd,
-                    bottom: AppSpacings.pMd,
-                  ))
+              ? (stickyBottomPadding ?? EdgeInsets.all(pad))
               : EdgeInsets.zero,
-          child: stickyBottom,
+          child: sticky,
         ),
       ],
     );

@@ -235,6 +235,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get device_offline_paused_short => 'Controles en pausa';
 
   @override
+  String get device_channels => 'Canales';
+
+  @override
+  String get device_detail_no_controls => 'Este dispositivo no tiene controles';
+
+  @override
+  String get lighting_group_command => 'Orden de grupo';
+
+  @override
   String get control_decrease => 'Disminuir';
 
   @override

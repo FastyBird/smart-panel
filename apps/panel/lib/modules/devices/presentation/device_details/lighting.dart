@@ -5,31 +5,39 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/number.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_switch.dart';
+import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
+import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
+import 'package:fastybird_smart_panel/core/widgets/mode_selector.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_details_sheet.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
-import 'package:fastybird_smart_panel/core/widgets/slider_with_steps.dart';
-import 'package:fastybird_smart_panel/core/widgets/universal_tile.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/controllers/channels/light.dart';
 import 'package:fastybird_smart_panel/modules/devices/controllers/devices/lighting.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
-import 'package:fastybird_smart_panel/modules/devices/models/control_state.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/composite_command.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/control_state.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_channels_section.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_detail_layout.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_landscape_layout.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_portrait_layout.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_power_button.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/lighting_mode_selector.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/light_group_controls.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/lighting_presets_panel.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/lighting_mode_selector.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/lighting.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/domain_view.dart'
+    show HeroButtonData, HeroButtonRow;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 class LightingDeviceDetail extends StatefulWidget {
@@ -50,6 +58,7 @@ class LightingDeviceDetail extends StatefulWidget {
 
 class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   final DevicesService _devicesService = locator<DevicesService>();
+  final ScreenService _screenService = locator<ScreenService>();
   DeviceControlStateService? _deviceControlStateService;
   LightingDeviceController? _controller;
   final Map<String, _DeferredPropertySnapshot>
@@ -191,6 +200,9 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
 
   void _onControlStateChanged() {
     _consumeDeferredSnapshots();
+    // The square's channel sheet shows the channels' states too, also when a
+    // write is rolled back.
+    _channelListVersion.value++;
     if (mounted && !_isAnyDragging) {
       setState(() {});
     }
@@ -692,6 +704,13 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
 
   bool get _isMultiChannel => (_controller?.lights.length ?? 0) > 1;
 
+  /// The channel the page shows; none for a light without a channel.
+  LightChannelController? get _current {
+    final controllers = _controller?.lights ?? const [];
+    if (controllers.isEmpty) return null;
+    return _selectedController ?? controllers.first;
+  }
+
   LightChannelController? get _selectedController {
     final controllers = _controller?.lights ?? [];
     if (controllers.isEmpty) return null;
@@ -703,7 +722,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   }
 
   Set<LightCapability> get _capabilities {
-    final controller = _selectedController ?? _controller?.light;
+    final controller = _current;
     if (controller == null) return {LightCapability.power};
 
     final caps = <LightCapability>{LightCapability.power};
@@ -719,9 +738,6 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
 
   List<LightCapability> get _enabledCapabilities =>
       LightCapability.orderedFrom(_capabilities);
-
-  bool get _isSimple =>
-      _capabilities.length == 1 && _capabilities.contains(LightCapability.power);
 
   // --------------------------------------------------------------------------
   // CHANNEL SELECTION
@@ -742,7 +758,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   // --------------------------------------------------------------------------
 
   void _handleBrightnessChanged(int value) {
-    final controller = _selectedController ?? _controller?.light;
+    final controller = _current;
     if (controller == null) return;
 
     _isDraggingBrightness = true;
@@ -782,7 +798,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   }
 
   void _handleColorTempChanged(int value) {
-    final controller = _selectedController ?? _controller?.light;
+    final controller = _current;
     if (controller == null) return;
 
     _isDraggingColorTemp = true;
@@ -820,7 +836,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   }
 
   void _handleColorChanged(Color color, double saturation) {
-    final controller = _selectedController ?? _controller?.light;
+    final controller = _current;
     if (controller == null) return;
 
     final channel = controller.channel;
@@ -905,7 +921,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   }
 
   void _handleWhiteChannelChanged(int value) {
-    final controller = _selectedController ?? _controller?.light;
+    final controller = _current;
     if (controller == null) return;
 
     _isDraggingWhite = true;
@@ -943,8 +959,513 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   }
 
   // --------------------------------------------------------------------------
-  // CHANNEL EVENT HANDLERS
+  // CONTROL FEEDBACK
   // --------------------------------------------------------------------------
+
+  /// The feedback state of [capability] (or of the power when null) on
+  /// [controller]: Setting while a change is pending or settling, Not
+  /// confirmed once the settling window passed without the device
+  /// confirming it (docs/display-app-design-spec.md §17).
+  ControlState _controlStateOf(
+    LightChannelController controller,
+    LightCapability? capability,
+  ) {
+    final service = _deviceControlStateService;
+    if (service == null) return ControlState.idle;
+
+    final channel = controller.channel;
+    final DeviceControlState? state = switch (capability) {
+      LightCapability.hue || LightCapability.saturation => _colorState(
+          service, controller),
+      LightCapability.brightness => _propertyState(
+          service, controller, channel.brightnessProp?.id),
+      LightCapability.colorTemp => _propertyState(
+          service, controller, channel.temperatureProp?.id),
+      LightCapability.white => _propertyState(
+          service, controller, channel.colorWhiteProp?.id),
+      _ => _propertyState(service, controller, channel.onProp.id),
+    };
+    if (state == null) return ControlState.idle;
+    if (state.isMixed) return ControlState.unconfirmed;
+    if (state.isPending || state.isSettling) return ControlState.pending;
+
+    return ControlState.idle;
+  }
+
+  /// The colour group's state, when its write is to [controller]'s channel:
+  /// the group is kept per device, not per channel.
+  DeviceControlState? _colorState(
+    DeviceControlStateService service,
+    LightChannelController controller,
+  ) {
+    final state = service.getGroupState(
+        controller.deviceId, LightChannelController.colorGroupId);
+    if (state == null) return null;
+    final isOwn =
+        state.properties.any((p) => p.channelId == controller.channel.id);
+
+    return isOwn ? state : null;
+  }
+
+  DeviceControlState? _propertyState(
+    DeviceControlStateService service,
+    LightChannelController controller,
+    String? propertyId,
+  ) =>
+      propertyId == null
+          ? null
+          : service.getState(
+              controller.deviceId,
+              controller.channel.id,
+              propertyId,
+            );
+
+  /// The power's state, then the shown property's: a pending power change
+  /// is what the hero waits on first.
+  ControlState _heroControlState(
+    LightChannelController controller,
+    LightCapability? capability,
+  ) {
+    final power = _controlStateOf(controller, null);
+    if (power != ControlState.idle || capability == null) return power;
+
+    return _controlStateOf(controller, capability);
+  }
+
+  // --------------------------------------------------------------------------
+  // BUILD METHODS
+  // --------------------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    final localizations = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final showHeader = widget.config?.showHeader ?? true;
+
+    return ListenableBuilder(
+      listenable: _screenService,
+      builder: (context, _) {
+        final sizeClass = _screenService.sizeClass;
+        final pad = DeviceLayoutMetrics.pad(sizeClass);
+
+        // A lighting device without a light channel has nothing to control.
+        if (controller == null || controller.lights.isEmpty) {
+          final empty = Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(pad),
+              child: StateTemplate(
+                state: AppScreenState.empty,
+                icon: MdiIcons.lightbulbOutline,
+                domain: ThemeColors.lights,
+                title: localizations.device_detail_no_controls,
+              ),
+            ),
+          );
+          if (!showHeader) return empty;
+
+          return _page(theme, [
+            _buildHeader(context, localizations, null),
+            Expanded(child: empty),
+          ]);
+        }
+
+        final lastSeenText = widget._device.lastStateChange != null
+            ? DatetimeUtils.formatTimeAgo(
+                widget._device.lastStateChange!, localizations)
+            : null;
+
+        final Widget content = widget._device.isCompositeGroup
+            ? LightGroupControls(
+                key: ValueKey(
+                    '${widget._device.id}:${_current!.channel.id}'),
+                deviceId: widget._device.id,
+                channel: _current!.channel,
+                service: _devicesService,
+              )
+            : DeviceDetailLayout(
+                sizeClass: sizeClass,
+                hero: _buildHero(context, sizeClass),
+                sections: _buildSections(context, sizeClass),
+              );
+
+        final body = Stack(
+          children: [
+            Padding(
+              padding: EdgeInsets.only(top: showHeader ? 0 : pad),
+              child: content,
+            ),
+            if (!widget._device.isOnline)
+              DeviceOfflineState(
+                isDark: theme.brightness == Brightness.dark,
+                lastSeenText: lastSeenText,
+              ),
+          ],
+        );
+
+        final composite = _devicesService.compositeCommands;
+        final Widget? compositeStatus =
+            widget._device.isCompositeGroup && composite != null
+                ? AnimatedBuilder(
+                    animation: composite,
+                    builder: (context, _) => _buildCompositeStatus(
+                      context,
+                      composite.latestFor(widget._device.id),
+                      pad,
+                    ),
+                  )
+                : null;
+
+        if (!showHeader) {
+          return Column(
+            children: [?compositeStatus, Expanded(child: body)],
+          );
+        }
+
+        return _page(theme, [
+          _buildHeader(context, localizations, lastSeenText),
+          ?compositeStatus,
+          Expanded(child: body),
+        ]);
+      },
+    );
+  }
+
+  Widget _page(ThemeData theme, List<Widget> children) => Scaffold(
+        backgroundColor: theme.neutrals.surfacePage,
+        body: SafeArea(child: Column(children: children)),
+      );
+
+  // --------------------------------------------------------------------------
+  // GROUP COMMAND OUTCOME
+  // --------------------------------------------------------------------------
+
+  /// A light group's last command (spec §7, "Outcome vocabulary"): one
+  /// outcome indicator, with each member's result behind Details.
+  Widget _buildCompositeStatus(
+    BuildContext context,
+    CompositeCommandOutcome? outcome,
+    double pad,
+  ) {
+    if (outcome == null) return const SizedBox.shrink();
+    final localizations = AppLocalizations.of(context)!;
+    final result = lightingCompositeOutcome(outcome);
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(pad, 0, pad, pad),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Semantics(
+          liveRegion: true,
+          child: OutcomeIndicator(
+            key: const ValueKey('lighting-group-outcome'),
+            outcome: result,
+            label: outcomeLine([
+              localizations.lighting_group_command,
+              outcomeLabel(localizations, result),
+            ]),
+            onDetails: outcome.children.isEmpty
+                ? null
+                : () => showOutcomeDetailsSheet(
+                      context,
+                      title: localizations.lighting_group_command,
+                      rows: [
+                        for (final child in outcome.children)
+                          lightingCompositeChildRow(localizations, child),
+                      ],
+                    ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // HERO
+  // --------------------------------------------------------------------------
+  // [HeroCard.slots]: the value of the light property shown, its name (or
+  // the command's outcome), the property selector, the property's slider
+  // and its presets. Presets are dropped on Compact (spec §4); the slider
+  // remains.
+
+  Widget _buildHero(BuildContext context, ScreenSizeClass sizeClass) {
+    final localizations = AppLocalizations.of(context)!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final controller = _current!;
+    final isOn = controller.isOn;
+    final caps = _enabledCapabilities;
+    final capability = caps.isEmpty
+        ? null
+        : (caps.contains(_selectedCapability) ? _selectedCapability : caps.first);
+    final controlState = _heroControlState(controller, capability);
+    final groupUnknown = widget._device.isCompositeGroup &&
+        controller.channel.onProp.value == null;
+
+    final Widget feedback = switch (controlState) {
+      ControlState.unconfirmed => const OutcomeIndicator(
+          key: ValueKey('lighting-hero-outcome'),
+          outcome: AppOutcome.notConfirmed,
+        ),
+      ControlState.pending => HeroFeedback(
+          key: const ValueKey('lighting-hero-outcome'),
+          text: localizations.outcome_setting,
+          icon: MdiIcons.refresh,
+        ),
+      _ => HeroFeedback(
+          key: const ValueKey('lighting-hero-property'),
+          text: capability == null
+              ? controller.channel.name
+              : LightingHeroValue.label(capability, localizations),
+        ),
+    };
+
+    // The header's power button switches the light; without the header the
+    // hero offers Off and On.
+    final powerToggle = _bodyPowerToggle;
+    final powerButtons = powerToggle == null
+        ? const <HeroButtonData>[]
+        : [
+            HeroButtonData(
+              key: const ValueKey('lighting-power-off'),
+              label: localizations.light_state_off,
+              selected: !isOn,
+              onTap: isOn ? powerToggle : null,
+            ),
+            HeroButtonData(
+              key: const ValueKey('lighting-power-on'),
+              label: localizations.light_state_on,
+              selected: isOn,
+              onTap: isOn ? null : powerToggle,
+            ),
+          ];
+
+    // Without the header on the square, the hero opens the channels that the
+    // header button opens otherwise.
+    final showsHeader = widget.config?.showHeader ?? true;
+    final channelsButton = !showsHeader &&
+            _isMultiChannel &&
+            !DeviceDetailLayout.showsSections()
+        ? HeroButtonData(
+            key: const ValueKey('lighting-channels'),
+            label: localizations.device_channels,
+            icon: MdiIcons.lightbulbGroup,
+            onTap: widget._device.isOnline ? _showChannelsSheet : null,
+          )
+        : null;
+    final leading = [...powerButtons, ?channelsButton];
+
+    // A power-only light: the value is its state.
+    if (capability == null) {
+      return HeroCard.slots(
+        key: const ValueKey('lighting-hero'),
+        fill: true,
+        sizeClass: sizeClass,
+        value: groupUnknown
+            ? localizations.filter_status_unknown
+            : (isOn ? localizations.on_state_on : localizations.on_state_off),
+        dimmed: !isOn || controlState == ControlState.pending,
+        feedback: feedback,
+        buttons: leading.isEmpty
+            ? null
+            : HeroButtonRow(
+                color: ThemeColors.lights,
+                sizeClass: sizeClass,
+                buttons: leading,
+              ),
+      );
+    }
+
+    final value = LightingHeroValue.of(controller, capability, isDark);
+    final sliderState = isOn ? controlState : ControlState.disabled;
+
+    return HeroCard.slots(
+      key: const ValueKey('lighting-hero'),
+      fill: true,
+      sizeClass: sizeClass,
+      value: value.text,
+      unit: value.unit,
+      swatch: value.swatch,
+      dimmed: !isOn || controlState == ControlState.pending,
+      feedback: feedback,
+      rows: [
+        if (caps.length > 1)
+          ModeSelector<LightCapability>(
+            key: const ValueKey('lighting-property'),
+            modes: [
+              for (final cap in caps)
+                ModeOption(
+                  value: cap,
+                  icon: LightingHeroValue.icon(cap),
+                  label: LightingHeroValue.label(cap, localizations),
+                ),
+            ],
+            selectedValue: capability,
+            color: ThemeColors.lights,
+            minButtonWidth: AppSpacings.scale(
+              LightingDetailMetrics.propertyLabelMinWidth,
+            ),
+            segmentMinHeight: LightingDetailMetrics.propertyHeight,
+            onChanged: (cap) {
+              HapticFeedback.selectionClick();
+              setState(() => _selectedCapability = cap);
+            },
+          ),
+      ],
+      rowsHeight: caps.length > 1 ? LightingDetailMetrics.propertyHeight : 0,
+      slider: AppSlider(
+        key: const ValueKey('lighting-hero-slider'),
+        value: value.position,
+        hero: true,
+        sizeClass: sizeClass,
+        color: ThemeColors.lights,
+        trackGradient: value.track,
+        state: sliderState,
+        semanticLabel: LightingHeroValue.label(capability, localizations),
+        semanticFormatter: (v) => LightingHeroValue.format(
+          capability,
+          LightingHeroValue.toActual(capability, v),
+        ),
+        onChanged: isOn
+            ? (v) => _setCapability(
+                  capability,
+                  LightingHeroValue.toActual(capability, v),
+                  value.saturation,
+                  value.hue,
+                )
+            : null,
+      ),
+      // Presets are dropped on Compact; Off and On (and the channels), without
+      // the header, are kept, the presets then going first when the row is
+      // narrow.
+      buttons: sizeClass == ScreenSizeClass.compact && leading.isEmpty
+          ? null
+          : HeroButtonRow(
+              key: ValueKey(
+                sizeClass == ScreenSizeClass.compact
+                    ? 'lighting-power'
+                    : 'lighting-presets',
+              ),
+              color: ThemeColors.lights,
+              sizeClass: sizeClass,
+              buttons: [
+                ...leading,
+                if (sizeClass != ScreenSizeClass.compact)
+                  for (final preset
+                      in LightingHeroValue.presets(capability, localizations))
+                    HeroButtonData(
+                      key: ValueKey('lighting-preset-${capability.name}-${preset.value}'),
+                      label: preset.label,
+                      optional: preset.optional || leading.isNotEmpty,
+                      selected: isOn && preset.matches(value.actual),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _setCapability(
+                          capability,
+                          preset.value.toDouble(),
+                          value.saturation,
+                          value.hue,
+                        );
+                      },
+                    ),
+              ],
+            ),
+    );
+  }
+
+  /// Sends [actual] (in the property's unit) for [capability]; colour keeps
+  /// the light's current [saturation] (0–1) and [hue] (degrees).
+  void _setCapability(
+    LightCapability capability,
+    double actual,
+    double saturation,
+    double hue,
+  ) {
+    switch (capability) {
+      case LightCapability.brightness:
+        _handleBrightnessChanged(actual.round());
+      case LightCapability.colorTemp:
+        _handleColorTempChanged(actual.round());
+      case LightCapability.hue:
+        _handleColorChanged(
+          HSVColor.fromAHSV(1, actual.clamp(0, 360), saturation, 1).toColor(),
+          saturation,
+        );
+      case LightCapability.saturation:
+        final s = (actual / 100).clamp(0.0, 1.0);
+        _handleColorChanged(HSVColor.fromAHSV(1, hue, s, 1).toColor(), s);
+      case LightCapability.white:
+        _handleWhiteChannelChanged(actual.round());
+      case LightCapability.power:
+        break;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // CHANNELS
+  // --------------------------------------------------------------------------
+
+  /// The list beside or under the hero: the light's channels, when it has
+  /// more than one. Tapping a row shows that channel in the hero; its switch
+  /// turns it on or off.
+  List<DeviceSideSection> _buildSections(
+    BuildContext context,
+    ScreenSizeClass sizeClass,
+  ) {
+    if (!_isMultiChannel) return const [];
+    final localizations = AppLocalizations.of(context)!;
+
+    return [
+      DeviceSideSection(
+        label: localizations.device_channels,
+        rows: [
+          for (final channel in _buildChannelsList())
+            _buildChannelRow(context, channel, sizeClass),
+        ],
+      ),
+    ];
+  }
+
+  Widget _buildChannelRow(
+    BuildContext context,
+    LightingChannelData channel,
+    ScreenSizeClass sizeClass, {
+    bool closeOnSelect = false,
+  }) {
+    final localizations = AppLocalizations.of(context)!;
+    final online = channel.isOnline;
+
+    return AppListRow(
+      key: ValueKey('lighting-channel-${channel.id}'),
+      title: channel.name,
+      subtitle: channel.getStatusText(localizations),
+      selected: channel.isSelected,
+      warning: !online,
+      enabled: online,
+      sizeClass: sizeClass,
+      onTap: () {
+        _handleChannelTileTap(channel);
+        if (closeOnSelect && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      },
+      trailing: AppSwitch(
+        value: channel.isOn,
+        color: ThemeColors.lights,
+        semanticLabel: channel.name,
+        onChanged: online ? (_) => _toggleChannel(channel.id) : null,
+      ),
+    );
+  }
+
+  void _toggleChannel(String channelId) {
+    final controllers = _controller?.lights ?? [];
+    final index = controllers.indexWhere((c) => c.channel.id == channelId);
+    if (index == -1) return;
+    HapticFeedback.mediumImpact();
+    controllers[index].togglePower();
+    setState(() {});
+    _channelListVersion.value++;
+  }
 
   void _handleChannelTileTap(LightingChannelData channelData) {
     final controllers = _controller?.lights ?? [];
@@ -953,10 +1474,6 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
       _handleChannelSelect(index);
     }
   }
-
-  // --------------------------------------------------------------------------
-  // CHANNEL LIST (for header bottom sheet)
-  // --------------------------------------------------------------------------
 
   List<LightingChannelData> _buildChannelsList() {
     final controllers = _controller?.lights ?? [];
@@ -976,338 +1493,90 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
     }).toList();
   }
 
-  /// Builds one channel tile for the channels sheet (horizontal layout).
-  /// Matches the tile style used in domain views (e.g. shading device list).
-  Widget _buildChannelTile(
-      BuildContext context, LightingChannelData channel) {
+  /// On the square the channels sit behind a header button.
+  void _showChannelsSheet() {
     final localizations = AppLocalizations.of(context)!;
-    final tileHeight = AppSpacings.scale(AppTileHeight.horizontal * 0.85);
-
-    return SizedBox(
-      height: tileHeight,
-      child: UniversalTile(
-        layout: TileLayout.horizontal,
-        icon: MdiIcons.lightbulbOutline,
-        activeIcon: MdiIcons.lightbulb,
-        name: channel.name,
-        status: channel.getStatusText(localizations),
-        isActive: channel.isOn && channel.isOnline,
-        isOffline: !channel.isOnline,
-        isSelected: channel.isSelected,
-        showGlow: false,
-        showDoubleBorder: false,
-        showInactiveBorder: false,
-        showWarningBadge: true,
-        showSelectionIndicator: true,
-        onIconTap: () {
-          final controllers = _controller?.lights ?? [];
-          final index = controllers.indexWhere((c) => c.channel.id == channel.id);
-          if (index != -1) {
-            controllers[index].togglePower();
-            setState(() {});
-            _channelListVersion.value++;
-          }
-        },
-        onTileTap: () {
-          _handleChannelTileTap(channel);
-        },
+    DeviceChannelsSection.showChannelsSheet(
+      context,
+      title: localizations.device_channels,
+      icon: MdiIcons.lightbulbGroup,
+      itemCount: _buildChannelsList().length,
+      tileBuilder: (c, i) => _buildChannelRow(
+        c,
+        _buildChannelsList()[i],
+        _screenService.sizeClass,
+        closeOnSelect: true,
       ),
+      listenable: _channelListVersion,
     );
   }
-
-  // --------------------------------------------------------------------------
-  // BUILD METHODS
-  // --------------------------------------------------------------------------
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = _controller;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final localizations = AppLocalizations.of(context)!;
-    final bgColor = isDark ? AppBgColorDark.page : AppBgColorLight.page;
-
-    // Guard against missing controller or empty channels
-    if (controller == null || controller.lights.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    final lastSeenText = widget._device.lastStateChange != null
-        ? DatetimeUtils.formatTimeAgo(
-            widget._device.lastStateChange!, localizations)
-        : null;
-
-    final body = widget._device.isCompositeGroup
-        ? LightGroupControls(
-            key: ValueKey('${widget._device.id}:${(_selectedController ?? controller.light).channel.id}'),
-            deviceId: widget._device.id,
-            channel: (_selectedController ?? controller.light).channel,
-            service: _devicesService,
-          )
-        : Stack(
-      children: [
-        // Main content with orientation-aware layout
-        OrientationBuilder(
-          builder: (context, orientation) {
-            final isLandscape = orientation == Orientation.landscape;
-            return isLandscape
-                ? _buildLandscapeLayout(context, isDark)
-                : _buildPortraitLayout(context, isDark);
-          },
-        ),
-        // Offline overlay
-        if (!widget._device.isOnline)
-          DeviceOfflineState(
-            isDark: isDark,
-            lastSeenText: lastSeenText,
-          ),
-      ],
-    );
-
-    final composite = _devicesService.compositeCommands;
-    final compositeStatus = widget._device.isCompositeGroup && composite != null
-        ? AnimatedBuilder(
-            animation: composite,
-            builder: (context, _) => _buildCompositeStatus(composite.latestFor(widget._device.id)),
-          )
-        : const SizedBox.shrink();
-
-    if (!(widget.config?.showHeader ?? true)) {
-      return Column(children: [compositeStatus, Expanded(child: body)]);
-    }
-
-    return Scaffold(
-      backgroundColor: bgColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildHeader(context, isDark),
-            compositeStatus,
-            Expanded(child: body),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCompositeStatus(CompositeCommandOutcome? outcome) {
-    if (outcome == null) return const SizedBox.shrink();
-    return Semantics(
-      liveRegion: true,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Group command: ${outcome.status}'),
-            for (final child in outcome.children)
-              Text('${child.memberIdentity ?? child.memberId}: '
-                  '${child.status}${child.reason == null ? '' : ' · ${child.reason}'}'),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // --------------------------------------------------------------------------
-  // PORTRAIT LAYOUT
-  // --------------------------------------------------------------------------
-
-  Widget _buildPortraitLayout(BuildContext context, bool isDark) {
-    final activeController = _selectedController ?? _controller?.light;
-    if (activeController == null) return const SizedBox.shrink();
-
-    final isOn = activeController.isOn;
-    final brightness = activeController.brightness;
-    final colorTemp = activeController.colorTemperature;
-    final color = activeController.hasColor ? activeController.color : null;
-    final white = activeController.colorWhite;
-
-    double saturation;
-    if (activeController.hasSaturation) {
-      saturation = activeController.saturation / 100.0;
-    } else if (color != null) {
-      saturation = HSVColor.fromColor(color).saturation;
-    } else {
-      saturation = 1.0;
-    }
-
-    final showPresets = !_isSimple;
-
-    return DevicePortraitLayout(
-      scrollable: false,
-      content: Column(
-        spacing: AppSpacings.pMd,
-        children: [
-          _LightingHeroCard(
-            selectedCapability: _selectedCapability,
-            isOn: isOn,
-            brightness: brightness,
-            colorTemp: colorTemp,
-            color: color,
-            saturation: saturation,
-            whiteChannel: white,
-            capabilities: _capabilities,
-            onPowerToggle: _bodyPowerToggle,
-            onBrightnessChanged: _handleBrightnessChanged,
-            onColorTempChanged: _handleColorTempChanged,
-            onColorChanged: _handleColorChanged,
-            onWhiteChannelChanged: _handleWhiteChannelChanged,
-            onCapabilityChanged: (value) {
-              setState(() => _selectedCapability = value);
-            },
-          ),
-          if (showPresets)
-            LightingPresetsPanel(
-              selectedCapability: _selectedCapability,
-              brightness: brightness,
-              colorTemp: colorTemp,
-              color: color,
-              saturation: saturation,
-              whiteChannel: white,
-              isLandscape: false,
-              onBrightnessChanged: _handleBrightnessChanged,
-              onColorTempChanged: _handleColorTempChanged,
-              onColorChanged: _handleColorChanged,
-              onWhiteChannelChanged: _handleWhiteChannelChanged,
-            ),
-        ],
-      ),
-    );
-  }
-
-  // --------------------------------------------------------------------------
-  // LANDSCAPE LAYOUT
-  // --------------------------------------------------------------------------
-
-  Widget _buildLandscapeLayout(BuildContext context, bool isDark) {
-    final activeController = _selectedController ?? _controller?.light;
-    if (activeController == null) return const SizedBox.shrink();
-
-    final isOn = activeController.isOn;
-    final brightness = activeController.brightness;
-    final colorTemp = activeController.colorTemperature;
-    final color = activeController.hasColor ? activeController.color : null;
-    final white = activeController.colorWhite;
-
-    double saturation;
-    if (activeController.hasSaturation) {
-      saturation = activeController.saturation / 100.0;
-    } else if (color != null) {
-      saturation = HSVColor.fromColor(color).saturation;
-    } else {
-      saturation = 1.0;
-    }
-
-    final showPresets = !_isSimple;
-
-    return DeviceLandscapeLayout(
-      mainContent: _LightingHeroCard(
-        selectedCapability: _selectedCapability,
-        isOn: isOn,
-        brightness: brightness,
-        colorTemp: colorTemp,
-        color: color,
-        saturation: saturation,
-        whiteChannel: white,
-        capabilities: _capabilities,
-        onPowerToggle: _bodyPowerToggle,
-        onBrightnessChanged: _handleBrightnessChanged,
-        onColorTempChanged: _handleColorTempChanged,
-        onColorChanged: _handleColorChanged,
-        onWhiteChannelChanged: _handleWhiteChannelChanged,
-        onCapabilityChanged: (value) {
-          setState(() => _selectedCapability = value);
-        },
-      ),
-      secondaryContent: showPresets
-          ? LightingPresetsPanel(
-              selectedCapability: _selectedCapability,
-              brightness: brightness,
-              colorTemp: colorTemp,
-              color: color,
-              saturation: saturation,
-              whiteChannel: white,
-              isLandscape: true,
-              onBrightnessChanged: _handleBrightnessChanged,
-              onColorTempChanged: _handleColorTempChanged,
-              onColorChanged: _handleColorChanged,
-              onWhiteChannelChanged: _handleWhiteChannelChanged,
-            )
-          : null,
-    );
-  }
-
-  // --------------------------------------------------------------------------
-  // UI HELPERS
-  // --------------------------------------------------------------------------
-
-  /// Status color for the selected channel (primary when on, neutral when off).
-  /// Single source for all header and status colors.
-  ThemeColors _getStatusColor() {
-    final controller = _selectedController ?? _controller?.light;
-    return (controller?.isOn ?? false)
-        ? ThemeColors.primary
-        : ThemeColors.neutral;
-  }
-
-  ThemeColorFamily _getStatusColorFamily(BuildContext context) =>
-      ThemeColorFamily.get(Theme.of(context).brightness, _getStatusColor());
 
   // --------------------------------------------------------------------------
   // HEADER
   // --------------------------------------------------------------------------
 
-  Widget _buildHeader(BuildContext context, bool isDark) {
-    final localizations = AppLocalizations.of(context)!;
-    final statusColorFamily = _getStatusColorFamily(context);
-    final secondaryColor =
-        isDark ? AppTextColorDark.secondary : AppTextColorLight.secondary;
-
-    final controller = _selectedController ?? _controller?.light;
+  Widget _buildHeader(
+    BuildContext context,
+    AppLocalizations localizations,
+    String? lastSeenText,
+  ) {
+    final controller = _current;
+    final isOnline = widget._device.isOnline;
     final isOn = controller?.isOn ?? false;
-    final String title;
+    final title = _isMultiChannel
+        ? (_selectedController?.channel.name ?? widget._device.name)
+        : widget._device.name;
+    final iconData = widget.config?.iconOverride ??
+        buildDeviceIcon(widget._device.category, widget._device.icon);
+    final iconColor = isOnline ? ThemeColors.lights : ThemeColors.neutral;
+    final warningText = Theme.of(context).status(AppStatus.warning).text;
+    final controlState = controller == null
+        ? ControlState.idle
+        : _heroControlState(controller, null);
 
-    if (_isMultiChannel) {
-      title = _selectedController?.channel.name ?? widget._device.name;
+    final String subtitle;
+    var warning = false;
+    if (!isOnline) {
+      subtitle = lastSeenText == null
+          ? localizations.device_status_offline
+          : localizations.device_offline_line(lastSeenText);
+      warning = true;
+    } else if (controlState == ControlState.unconfirmed) {
+      subtitle = localizations.outcome_not_confirmed;
+      warning = true;
+    } else if (widget._device.isCompositeGroup &&
+        controller?.channel.onProp.value == null) {
+      subtitle = localizations.filter_status_unknown;
+    } else if (!isOn || controller == null) {
+      subtitle = localizations.on_state_off;
     } else {
-      title = widget._device.name;
+      subtitle = outcomeLine([
+        localizations.on_state_on,
+        if (controller.hasBrightness) '${controller.brightness} %',
+      ]);
     }
-    final groupUnknown = widget._device.isCompositeGroup &&
-        (_selectedController ?? _controller?.light)?.channel.onProp.value == null;
-    final subtitle = groupUnknown
-        ? localizations.filter_status_unknown
-        : (isOn ? localizations.on_state_on : localizations.on_state_off);
+
     final showBack = widget.config?.showBackButton ?? true;
-    final iconData = widget.config?.iconOverride ?? buildDeviceIcon(widget._device.category, widget._device.icon);
 
     return PageHeader(
       title: widget.config?.titleOverride ?? title,
       subtitle: subtitle,
-      subtitleColor: isOn ? statusColorFamily.base : secondaryColor,
-      leading: showBack
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: AppSpacings.pMd,
-              children: [
-                HeaderBackButton(onTap: () => Navigator.of(context).pop()),
-                HeaderMainIcon(
-                  icon: iconData,
-                  color: _getStatusColor(),
-                ),
-              ],
-            )
-          : HeaderMainIcon(
-              icon: iconData,
-              color: _getStatusColor(),
-            ),
-      trailing: buildCombinedTrailing(config: widget.config, deviceTrailing: _buildHeaderTrailing(context, isDark)),
+      subtitleIcon: warning ? MdiIcons.alert : null,
+      subtitleColor: warning ? warningText : null,
+      onBack: showBack ? () => Navigator.of(context).pop() : null,
+      icon: iconData,
+      iconColor: iconColor,
+      trailing: buildCombinedTrailing(
+        config: widget.config,
+        deviceTrailing: _buildHeaderTrailing(context, localizations),
+      ),
     );
   }
 
   /// The power toggle; none while the device is offline.
   VoidCallback? get _powerToggle => widget._device.isOnline
       ? () {
-          final controller = _selectedController ?? _controller?.light;
+          final controller = _current;
           if (controller != null) {
             controller.togglePower();
             setState(() {});
@@ -1320,35 +1589,32 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
   VoidCallback? get _bodyPowerToggle =>
       (widget.config?.showHeader ?? true) ? null : _powerToggle;
 
-  Widget _buildHeaderTrailing(BuildContext context, bool isDark) {
-    final hasChannels = _isMultiChannel;
+  Widget _buildHeaderTrailing(
+    BuildContext context,
+    AppLocalizations localizations,
+  ) {
+    final showChannels = _isMultiChannel &&
+        !widget._device.isCompositeGroup &&
+        !DeviceDetailLayout.showsSections();
+    final controller = _current;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacings.pMd,
       children: [
-        if (hasChannels)
+        if (showChannels)
           HeaderIconButton(
+            key: const ValueKey('lighting-channels'),
             icon: MdiIcons.lightbulbGroup,
-            onTap: widget._device.isOnline ? () {
-              final list = _buildChannelsList();
-              DeviceChannelsSection.showChannelsSheet(
-                context,
-                title: AppLocalizations.of(context)!.domain_lights,
-                icon: MdiIcons.lightbulbGroup,
-                itemCount: list.length,
-                tileBuilder: (c, i) =>
-                    _buildChannelTile(c, _buildChannelsList()[i]),
-                showCountInHeader: false,
-                listenable: _channelListVersion,
-              );
-            } : null,
-            color: ThemeColors.primary,
+            semanticLabel: localizations.device_channels,
+            onTap: widget._device.isOnline ? _showChannelsSheet : null,
           ),
-        if (hasChannels) AppSpacings.spacingSmHorizontal,
-        DevicePowerButton(
-          isOn: (_selectedController ?? _controller?.light)?.isOn ?? false,
-          themeColor: _getStatusColor(),
-          onTap: _powerToggle,
-        ),
+        if (controller != null)
+          DevicePowerButton(
+            isOn: controller.isOn,
+            themeColor: ThemeColors.lights,
+            onTap: _powerToggle,
+          ),
       ],
     );
   }
@@ -1371,8 +1637,20 @@ class _DeferredPropertySnapshot {
 }
 
 // --------------------------------------------------------------------------
-// TYPES AND WIDGETS (inlined for this device detail)
+// TYPES
 // --------------------------------------------------------------------------
+
+/// The lighting detail's sizes, in design px (design canvas
+/// "9 · Device details").
+class LightingDetailMetrics {
+  LightingDetailMetrics._();
+
+  /// The property selector's row.
+  static const double propertyHeight = 36;
+
+  /// A property segment narrower than this shows its icon alone.
+  static const double propertyLabelMinWidth = 96;
+}
 
 /// Data for a single channel in the channels list.
 class LightingChannelData {
@@ -1397,399 +1675,276 @@ class LightingChannelData {
   String getStatusText(AppLocalizations localizations) {
     if (!isOnline) return localizations.device_status_offline;
     if (isOn) {
-      return hasBrightness ? '$brightness%' : localizations.on_state_on;
+      return hasBrightness ? '$brightness %' : localizations.on_state_on;
     }
     return localizations.on_state_off;
   }
 }
 
-// =============================================================================
-// GRADIENT DEFINITIONS
-// =============================================================================
+/// A light group command's outcome in the spec §7 vocabulary.
+@visibleForTesting
+AppOutcome lightingCompositeOutcome(CompositeCommandOutcome outcome) {
+  if (!outcome.terminal) return AppOutcome.pending;
 
-class _LightingGradients {
-  _LightingGradients._();
-
-  static List<Color> brightness(bool isDark) => [
-        isDark ? AppFillColorDark.dark : AppFillColorLight.dark,
-        AppColors.white,
-      ];
-
-  static const colorTemp = [
-    Color(0xFFFF9800),
-    Color(0xFFFFFAF0),
-    Color(0xFFE3F2FD),
-    Color(0xFF64B5F6),
-  ];
-
-  static const hue = [
-    Color(0xFFFF0000),
-    Color(0xFFFFFF00),
-    Color(0xFF00FF00),
-    Color(0xFF00FFFF),
-    Color(0xFF0000FF),
-    Color(0xFFFF00FF),
-    Color(0xFFFF0000),
-  ];
-
-  static List<Color> saturation(Color hueColor) => [
-        AppColors.white,
-        hueColor,
-      ];
-
-  static List<Color> whiteChannel(bool isDark) => [
-        isDark ? AppFillColorDark.dark : AppFillColorLight.dark,
-        AppColors.white,
-      ];
+  return switch (outcome.status) {
+    'confirmed' => AppOutcome.completed,
+    'partial' => AppOutcome.partial,
+    'failed' => AppOutcome.failed,
+    'pending' || 'accepted' => AppOutcome.pending,
+    _ => AppOutcome.notConfirmed,
+  };
 }
 
-// =============================================================================
-// HERO CARD
-// =============================================================================
+/// A light group member's row in the outcome details: its outcome, and the
+/// gateway's reason when it gave one.
+OutcomeDetailRow lightingCompositeChildRow(
+  AppLocalizations localizations,
+  CompositeChildOutcome child,
+) {
+  final outcome = lightingCompositeChildOutcome(child);
+  final reason = child.reason;
 
-class _LightingHeroCard extends StatelessWidget {
-  final LightCapability selectedCapability;
-  final bool isOn;
-  final int brightness;
-  final int colorTemp;
-  final Color? color;
-  final double saturation;
-  final int? whiteChannel;
-  final Set<LightCapability> capabilities;
-  final ValueChanged<int>? onBrightnessChanged;
-  final ValueChanged<int>? onColorTempChanged;
-  final Function(Color, double)? onColorChanged;
-  final ValueChanged<int>? onWhiteChannelChanged;
-  final ValueChanged<LightCapability>? onCapabilityChanged;
+  return OutcomeDetailRow(
+    icon: MdiIcons.lightbulbOutline,
+    label: child.memberIdentity ?? child.memberId,
+    outcome: outcome,
+    status: reason == null || reason.isEmpty
+        ? null
+        : outcomeLine([outcomeLabel(localizations, outcome), reason]),
+  );
+}
 
-  /// Power toggle for a power-only light shown without its header.
-  final VoidCallback? onPowerToggle;
+/// One member's result of a light group command.
+@visibleForTesting
+AppOutcome lightingCompositeChildOutcome(CompositeChildOutcome child) =>
+    switch (child.status) {
+      'confirmed' => AppOutcome.completed,
+      'accepted' => AppOutcome.pending,
+      'failed' => AppOutcome.failed,
+      'superseded' => AppOutcome.superseded,
+      'unavailable' => AppOutcome.unavailable,
+      _ => AppOutcome.notConfirmed,
+    };
 
-  const _LightingHeroCard({
-    required this.selectedCapability,
-    required this.isOn,
-    this.brightness = 100,
-    this.colorTemp = 4000,
-    this.color,
-    this.saturation = 1.0,
-    this.whiteChannel,
-    required this.capabilities,
-    this.onBrightnessChanged,
-    this.onColorTempChanged,
-    this.onColorChanged,
-    this.onWhiteChannelChanged,
-    this.onCapabilityChanged,
-    this.onPowerToggle,
+/// A preset of the hero: a value in the property's unit and its label.
+@immutable
+class LightingPreset {
+  const LightingPreset(
+    this.value,
+    this.label, {
+    required this.tolerance,
+    this.optional = false,
+    this.circular = false,
   });
 
-  bool get _isSimple =>
-      capabilities.length == 1 && capabilities.contains(LightCapability.power);
+  final int value;
+  final String label;
 
-  List<LightCapability> get _enabledCapabilities =>
-      LightCapability.orderedFrom(capabilities);
+  /// How close the light's value must be for the preset to read as chosen.
+  final int tolerance;
 
-  @override
-  Widget build(BuildContext context) {
-    if (_isSimple) {
-      return DevicePowerState(
-        isOn: isOn,
-        themeColor: ThemeColors.primary,
-        onTap: onPowerToggle,
-      );
-    }
+  /// Dropped first on a narrow row.
+  final bool optional;
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final localizations = AppLocalizations.of(context)!;
-    final screenService = locator<ScreenService>();
+  /// A hue: 359° is next to 0°.
+  final bool circular;
 
-    return HeroCard(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isCompactFont = screenService.isPortrait
-              ? screenService.isSmallScreen
-              : screenService.isSmallScreen || screenService.isMediumScreen;
-          final fontSize = isCompactFont
-              ? (constraints.maxHeight * 0.25)
-                  .clamp(AppSpacings.scale(48), AppSpacings.scale(120))
-              : (constraints.maxHeight * 0.35)
-                  .clamp(AppSpacings.scale(48), AppSpacings.scale(120));
+  bool matches(double actual) {
+    var distance = (actual - value).abs();
+    if (circular) distance = distance % 360;
+    if (circular && distance > 180) distance = 360 - distance;
 
-          final showModeSelector = _enabledCapabilities.length > 1;
-
-          return Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _buildValueRow(isDark, fontSize, localizations),
-              _buildCapabilityLabel(isDark, localizations),
-              if (showModeSelector) ...[
-                AppSpacings.spacingLgVertical,
-                LightingModeSelector(
-                  capabilities: capabilities,
-                  selectedCapability: selectedCapability,
-                  onCapabilityChanged: (value) {
-                    onCapabilityChanged?.call(value);
-                  },
-                  isVertical: false,
-                ),
-              ],
-              AppSpacings.spacingMdVertical,
-              _buildSliders(isDark, localizations),
-            ],
-          );
-        },
-      ),
-    );
+    return distance < tolerance;
   }
-
-  Widget _buildValueRow(
-      bool isDark, double fontSize, AppLocalizations localizations) {
-    final textColor =
-        isDark ? AppTextColorDark.regular : AppTextColorLight.regular;
-    final unitColor =
-        isDark ? AppTextColorDark.placeholder : AppTextColorLight.placeholder;
-    final unitFontSize = fontSize * 0.27;
-    final swatchSize = fontSize * 0.28;
-
-    // Locale-aware number formatting
-
-    final String value;
-    IconData? unitIcon;
-    String? unitText;
-    Color? swatchColor;
-
-    switch (selectedCapability) {
-      case LightCapability.brightness:
-        value = NumberUtils.formatInteger(brightness);
-        unitIcon = MdiIcons.weatherSunny;
-      case LightCapability.colorTemp:
-        value = NumberUtils.formatInteger(colorTemp);
-        unitText = 'K';
-        final t = (colorTemp - 2700) / (6500 - 2700);
-        swatchColor =
-            _sampleGradient(_LightingGradients.colorTemp, t.clamp(0.0, 1.0));
-      case LightCapability.hue:
-        final currentColor = color ?? Colors.red;
-        final hsv = HSVColor.fromColor(currentColor);
-        value = NumberUtils.formatInteger(hsv.hue.round());
-        unitText = '\u00B0';
-        swatchColor = HSVColor.fromAHSV(1, hsv.hue, 1, 1).toColor();
-      case LightCapability.saturation:
-        value = NumberUtils.formatInteger((saturation * 100).round());
-        unitIcon = MdiIcons.opacity;
-        final currentColor = color ?? Colors.red;
-        swatchColor = HSVColor.fromColor(currentColor)
-            .withSaturation(saturation.clamp(0.0, 1.0))
-            .toColor();
-      case LightCapability.white:
-        value = NumberUtils.formatInteger(whiteChannel ?? 80);
-        unitIcon = MdiIcons.squareRounded;
-      default:
-        value = NumberUtils.formatInteger(brightness);
-        unitIcon = MdiIcons.weatherSunny;
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: fontSize,
-                fontWeight: AppNumeralFont.display,
-                fontFamily: AppNumeralFont.family,
-                color: textColor,
-                height: 0.7,
-              ),
-            ),
-            Positioned(
-              top: 0,
-              right: -unitFontSize,
-              child: unitIcon != null
-                  ? Icon(
-                      unitIcon,
-                      size: unitFontSize,
-                      color: unitColor,
-                    )
-                  : Text(
-                      unitText ?? '',
-                      style: TextStyle(
-                        fontSize: unitFontSize,
-                        fontWeight: FontWeight.w200,
-                        color: unitColor,
-                      ),
-                    ),
-            ),
-          ],
-        ),
-        if (swatchColor != null) ...[
-          SizedBox(width: unitFontSize + AppSpacings.pSm),
-          Container(
-            width: swatchSize,
-            height: swatchSize,
-            decoration: BoxDecoration(
-              color: swatchColor,
-              borderRadius: BorderRadius.circular(AppBorderRadius.small),
-              border: !isDark
-                  ? Border.all(
-                      color: AppBorderColorLight.darker,
-                      width: AppSpacings.scale(1),
-                    )
-                  : null,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildCapabilityLabel(bool isDark, AppLocalizations localizations) {
-    final labelColor =
-        isDark ? AppTextColorDark.secondary : AppTextColorLight.secondary;
-
-    final String label;
-    switch (selectedCapability) {
-      case LightCapability.brightness:
-        label = localizations.light_mode_brightness;
-      case LightCapability.colorTemp:
-        label = localizations.light_mode_temperature;
-      case LightCapability.hue:
-        label = localizations.light_mode_color;
-      case LightCapability.saturation:
-        label = localizations.light_mode_saturation;
-      case LightCapability.white:
-        label = localizations.light_mode_white;
-      default:
-        label = '';
-    }
-
-    return Padding(
-      padding: EdgeInsets.only(top: AppSpacings.pXs),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: AppFontSize.small,
-          color: labelColor,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSliders(bool isDark, AppLocalizations localizations) {
-    final currentColor = color ?? Colors.red;
-    final hsv = HSVColor.fromColor(currentColor);
-    final currentHueColor =
-        HSVColor.fromAHSV(1, hsv.hue.clamp(0, 360), 1, 1).toColor();
-
-    switch (selectedCapability) {
-      case LightCapability.brightness:
-        return Padding(
-          padding: EdgeInsets.symmetric(horizontal: AppSpacings.pMd),
-          child: SliderWithSteps(
-            value: brightness / 100,
-            themeColor: ThemeColors.neutral,
-            trackGradientColors: _LightingGradients.brightness(isDark),
-            steps: const ['0%', '25%', '50%', '75%', '100%'],
-            enabled: isOn,
-            onChanged: isOn
-                ? (v) => onBrightnessChanged?.call((v * 100).round())
-                : null,
-          ),
-        );
-      case LightCapability.colorTemp:
-        final tempPosition = (colorTemp - 2700) / (6500 - 2700);
-        return Padding(
-          padding: EdgeInsets.symmetric(horizontal: AppSpacings.pMd),
-          child: SliderWithSteps(
-            value: tempPosition.clamp(0.0, 1.0),
-            themeColor: ThemeColors.neutral,
-            trackGradientColors: _LightingGradients.colorTemp,
-            thumbBorderColor: _sampleGradient(
-                _LightingGradients.colorTemp, tempPosition.clamp(0.0, 1.0)),
-            steps: const ['2700K', '4600K', '6500K'],
-            enabled: isOn,
-            onChanged: isOn
-                ? (v) =>
-                    onColorTempChanged?.call((2700 + (6500 - 2700) * v).round())
-                : null,
-          ),
-        );
-      case LightCapability.hue:
-        return Padding(
-          padding: EdgeInsets.symmetric(horizontal: AppSpacings.pMd),
-          child: SliderWithSteps(
-            value: (hsv.hue / 360).clamp(0.0, 1.0),
-            themeColor: ThemeColors.neutral,
-            trackGradientColors: _LightingGradients.hue,
-            thumbBorderColor: currentHueColor,
-            steps: const ['0\u00B0', '120\u00B0', '240\u00B0', '359\u00B0'],
-            enabled: isOn,
-            onChanged: isOn
-                ? (v) {
-                    final newHue = v * 360;
-                    final newColor =
-                        HSVColor.fromAHSV(1, newHue, saturation, 1).toColor();
-                    onColorChanged?.call(newColor, saturation);
-                  }
-                : null,
-          ),
-        );
-      case LightCapability.saturation:
-        return Padding(
-          padding: EdgeInsets.symmetric(horizontal: AppSpacings.pMd),
-          child: SliderWithSteps(
-            value: saturation.clamp(0.0, 1.0),
-            themeColor: ThemeColors.neutral,
-            trackGradientColors:
-                _LightingGradients.saturation(currentHueColor),
-            thumbBorderColor: HSVColor.fromAHSV(
-                    1, hsv.hue, saturation.clamp(0.0, 1.0), 1)
-                .toColor(),
-            steps: const ['0%', '25%', '50%', '75%', '100%'],
-            enabled: isOn,
-            onChanged: isOn
-                ? (v) {
-                    final newColor =
-                        HSVColor.fromAHSV(1, hsv.hue, v, 1).toColor();
-                    onColorChanged?.call(newColor, v);
-                  }
-                : null,
-          ),
-        );
-      case LightCapability.white:
-        final white = whiteChannel ?? 80;
-        return Padding(
-          padding: EdgeInsets.symmetric(horizontal: AppSpacings.pMd),
-          child: SliderWithSteps(
-            value: white / 100,
-            themeColor: ThemeColors.neutral,
-            trackGradientColors: _LightingGradients.whiteChannel(isDark),
-            steps: [localizations.on_state_off, '25%', '50%', '75%', '100%'],
-            enabled: isOn,
-            onChanged: isOn
-                ? (v) => onWhiteChannelChanged?.call((v * 100).round())
-                : null,
-          ),
-        );
-      default:
-        return const SizedBox.shrink();
-    }
-  }
-
 }
 
-// =============================================================================
-// HELPER
-// =============================================================================
+/// What the lighting hero shows for a light property: the numeral and its
+/// unit, a colour swatch, the slider's track and position.
+@immutable
+class LightingHeroValue {
+  const LightingHeroValue({
+    required this.text,
+    required this.actual,
+    required this.position,
+    required this.track,
+    required this.saturation,
+    required this.hue,
+    this.unit,
+    this.swatch,
+  });
 
-Color _sampleGradient(List<Color> colors, double t) {
-  assert(colors.length >= 2);
-  t = t.clamp(0.0, 1.0);
-  final segments = colors.length - 1;
-  final segment = (t * segments).floor().clamp(0, segments - 1);
-  final localT = (t * segments - segment).clamp(0.0, 1.0);
-  return Color.lerp(colors[segment], colors[segment + 1], localT)!;
+  final String text;
+  final String? unit;
+  final Color? swatch;
+
+  /// The value in the property's unit.
+  final double actual;
+
+  /// The slider's position, 0–1.
+  final double position;
+  final List<Color> track;
+
+  /// The light's saturation (0–1) and hue (degrees), kept when the other
+  /// is set.
+  final double saturation;
+  final double hue;
+
+  /// The colour temperature range the slider spans, in kelvin.
+  static const int minColorTemp = 2700;
+  static const int maxColorTemp = 6500;
+
+  static LightingHeroValue of(
+    LightChannelController controller,
+    LightCapability capability,
+    bool isDark,
+  ) {
+    final color = controller.hasColor ? controller.color : null;
+    final hsv = color == null ? null : HSVColor.fromColor(color);
+    final saturation = controller.hasSaturation
+        ? controller.saturation / 100.0
+        : (hsv?.saturation ?? 1.0);
+    final hue = (hsv?.hue ?? 0).clamp(0.0, 360.0);
+    final hueColor = HSVColor.fromAHSV(1, hue, 1, 1).toColor();
+
+    LightingHeroValue make(
+      double actual,
+      double position,
+      List<Color> track, {
+      String? unit,
+      Color? swatch,
+    }) =>
+        LightingHeroValue(
+          text: NumberUtils.formatInteger(actual.round()),
+          actual: actual,
+          position: position.clamp(0.0, 1.0),
+          track: track,
+          saturation: saturation.clamp(0.0, 1.0),
+          hue: hue,
+          unit: unit,
+          swatch: swatch,
+        );
+
+    switch (capability) {
+      case LightCapability.colorTemp:
+        final t = (controller.colorTemperature - minColorTemp) /
+            (maxColorTemp - minColorTemp);
+        return make(
+          controller.colorTemperature.toDouble(),
+          t,
+          AppHeroTracks.colorTemperature,
+          unit: ' K',
+          swatch: AppHeroTracks.sample(AppHeroTracks.colorTemperature, t),
+        );
+      case LightCapability.hue:
+        return make(hue, hue / 360, AppHeroTracks.hue,
+            unit: '°', swatch: hueColor);
+      case LightCapability.saturation:
+        return make(
+          saturation * 100,
+          saturation,
+          AppHeroTracks.saturation(hueColor),
+          unit: ' %',
+          swatch: HSVColor.fromAHSV(1, hue, saturation.clamp(0.0, 1.0), 1)
+              .toColor(),
+        );
+      case LightCapability.white:
+        return make(
+          controller.colorWhite.toDouble(),
+          controller.colorWhite / 100,
+          AppHeroTracks.white,
+          unit: ' %',
+        );
+      case LightCapability.brightness:
+      case LightCapability.power:
+        return make(
+          controller.brightness.toDouble(),
+          controller.brightness / 100,
+          AppHeroTracks.brightness(
+            isDark ? Brightness.dark : Brightness.light,
+          ),
+          unit: ' %',
+        );
+    }
+  }
+
+  /// A slider position (0–1) in the property's unit.
+  static double toActual(LightCapability capability, double v) =>
+      switch (capability) {
+        LightCapability.colorTemp =>
+          minColorTemp + (maxColorTemp - minColorTemp) * v,
+        LightCapability.hue => v * 360,
+        _ => v * 100,
+      };
+
+  /// [actual] for a screen reader.
+  static String format(LightCapability capability, double actual) =>
+      switch (capability) {
+        LightCapability.colorTemp => '${actual.round()} K',
+        LightCapability.hue => '${actual.round()}°',
+        _ => '${actual.round()} %',
+      };
+
+  static String label(LightCapability capability, AppLocalizations l) =>
+      switch (capability) {
+        LightCapability.brightness => l.light_mode_brightness,
+        LightCapability.colorTemp => l.light_mode_temperature,
+        LightCapability.hue => l.light_mode_color,
+        LightCapability.saturation => l.light_mode_saturation,
+        LightCapability.white => l.light_mode_white,
+        LightCapability.power => l.light_mode_on,
+      };
+
+  static IconData icon(LightCapability capability) => switch (capability) {
+        LightCapability.brightness => MdiIcons.weatherSunny,
+        LightCapability.colorTemp => MdiIcons.thermometer,
+        LightCapability.hue => MdiIcons.paletteOutline,
+        LightCapability.saturation => MdiIcons.opacity,
+        LightCapability.white => MdiIcons.squareRounded,
+        LightCapability.power => MdiIcons.lightbulbOutline,
+      };
+
+  /// The property's presets, the same values the detail always offered.
+  static List<LightingPreset> presets(
+    LightCapability capability,
+    AppLocalizations l,
+  ) {
+    LightingPreset pct(int v, {bool optional = false}) =>
+        LightingPreset(v, '$v%', tolerance: 5, optional: optional);
+
+    return switch (capability) {
+      LightCapability.brightness => [pct(25), pct(50), pct(75), pct(100)],
+      LightCapability.colorTemp => [
+          LightingPreset(2700, l.light_preset_candle, tolerance: 200),
+          LightingPreset(3200, l.light_preset_warm, tolerance: 200),
+          LightingPreset(5000, l.light_preset_daylight, tolerance: 200),
+          LightingPreset(6500, l.light_preset_cool, tolerance: 200),
+        ],
+      LightCapability.hue => [
+          LightingPreset(0, l.light_color_red, tolerance: 15, circular: true),
+          LightingPreset(30, l.light_color_orange,
+              tolerance: 15, circular: true, optional: true),
+          LightingPreset(60, l.light_color_yellow,
+              tolerance: 15, circular: true, optional: true),
+          LightingPreset(120, l.light_color_green,
+              tolerance: 15, circular: true),
+          LightingPreset(180, l.light_color_cyan,
+              tolerance: 15, circular: true, optional: true),
+          LightingPreset(240, l.light_color_blue,
+              tolerance: 15, circular: true),
+          LightingPreset(270, l.light_color_purple,
+              tolerance: 15, circular: true, optional: true),
+          LightingPreset(330, l.light_color_pink,
+              tolerance: 15, circular: true, optional: true),
+        ],
+      LightCapability.saturation => [
+          pct(25),
+          pct(50),
+          pct(75),
+          pct(85, optional: true),
+          pct(100),
+        ],
+      LightCapability.white => [pct(25), pct(50), pct(75), pct(100)],
+      LightCapability.power => const [],
+    };
+  }
 }

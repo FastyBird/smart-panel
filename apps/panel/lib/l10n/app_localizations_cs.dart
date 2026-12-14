@@ -234,6 +234,15 @@ class AppLocalizationsCs extends AppLocalizations {
   String get device_offline_paused_short => 'Ovládání pozastaveno';
 
   @override
+  String get device_channels => 'Kanály';
+
+  @override
+  String get device_detail_no_controls => 'Toto zařízení nemá žádné ovládání';
+
+  @override
+  String get lighting_group_command => 'Příkaz skupině';
+
+  @override
   String get control_decrease => 'Snížit';
 
   @override
