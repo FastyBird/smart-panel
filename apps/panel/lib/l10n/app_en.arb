@@ -294,6 +294,18 @@
   "@device_offline_paused_short": {
     "description": "Short offline note on Compact panels"
   },
+  "device_channels": "Channels",
+  "@device_channels": {
+    "description": "Label of a device detail's list of channels"
+  },
+  "device_detail_no_controls": "No controls for this device",
+  "@device_detail_no_controls": {
+    "description": "Empty state of a device detail with no controllable channel"
+  },
+  "lighting_group_command": "Group command",
+  "@lighting_group_command": {
+    "description": "Label of a light group's last command outcome"
+  },
   "control_decrease": "Decrease",
   "@control_decrease": {
     "description": "Minus button of a stepper or the thermostat dial, for screen readers"

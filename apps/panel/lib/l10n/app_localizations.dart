@@ -520,6 +520,24 @@ abstract class AppLocalizations {
   /// **'Controls paused'**
   String get device_offline_paused_short;
 
+  /// Label of a device detail's list of channels
+  ///
+  /// In en, this message translates to:
+  /// **'Channels'**
+  String get device_channels;
+
+  /// Empty state of a device detail with no controllable channel
+  ///
+  /// In en, this message translates to:
+  /// **'No controls for this device'**
+  String get device_detail_no_controls;
+
+  /// Label of a light group's last command outcome
+  ///
+  /// In en, this message translates to:
+  /// **'Group command'**
+  String get lighting_group_command;
+
   /// Minus button of a stepper or the thermostat dial, for screen readers
   ///
   /// In en, this message translates to:

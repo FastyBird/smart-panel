@@ -4,29 +4,29 @@ import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/base_card.dart';
-import 'package:fastybird_smart_panel/core/widgets/toast.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_landscape_layout.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_portrait_layout.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
-import 'package:fastybird_smart_panel/core/widgets/horizontal_scroll_with_gradient.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
+import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
+import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
+import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
+import 'package:fastybird_smart_panel/core/widgets/mode_selector.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_channels_section.dart';
-import 'package:fastybird_smart_panel/core/widgets/card_slider.dart';
-import 'package:fastybird_smart_panel/core/widgets/section_heading.dart';
-import 'package:fastybird_smart_panel/core/widgets/slider_with_steps.dart';
-import 'package:fastybird_smart_panel/core/widgets/tile_wrappers.dart';
-import 'package:fastybird_smart_panel/core/widgets/universal_tile.dart';
-import 'package:fastybird_smart_panel/core/widgets/value_selector.dart';
+import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/controllers/channels/window_covering.dart';
 import 'package:fastybird_smart_panel/modules/devices/controllers/devices/window_covering.dart';
+import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_channels_section.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_detail_layout.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_landscape_layout.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/window_covering.dart';
-import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
-import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/window_covering.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/domain_view.dart'
+    show HeroButtonData, HeroButtonRow;
 import 'package:fastybird_smart_panel/spec/channels_properties_payloads_spec.g.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -84,7 +84,12 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
   int? _selectedPresetIndex;
 
   static const _debounceDuration = Duration(milliseconds: 150);
-  static const _visualizationAspectRatio = 180.0 / 160.0;
+
+  /// Whether the hero shows the tilt instead of the position.
+  bool _tiltMode = false;
+
+  /// Notified on every change, so the square's list sheet follows.
+  final ValueNotifier<int> _sheetVersion = ValueNotifier(0);
 
   // Presets configuration
   static final _presets = [
@@ -207,7 +212,14 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
     _tiltDebounceTimer?.cancel();
     _devicesService.removeListener(_onDeviceChanged);
     _deviceControlStateService?.removeListener(_onControlStateChanged);
+    _sheetVersion.dispose();
     super.dispose();
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _sheetVersion.value++;
   }
 
   void _onDeviceChanged() {
@@ -313,6 +325,30 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
     controller.stop();
     setState(() {});
   }
+  // --------------------------------------------------------------------------
+  // CONTROL FEEDBACK
+  // --------------------------------------------------------------------------
+
+  /// The feedback state of the position (or the tilt): Setting while a
+  /// change is pending or settling, Not confirmed once the settling window
+  /// passed without the cover confirming it.
+  ControlState _controlStateOf({required bool tilt}) {
+    final service = _deviceControlStateService;
+    if (service == null) return ControlState.idle;
+    final channel = _selectedChannel;
+    final propertyId = tilt ? channel.tiltProp?.id : channel.positionProp.id;
+    if (propertyId == null) return ControlState.idle;
+
+    final state = service.getState(_device.id, channel.id, propertyId);
+    if (state == null) return ControlState.idle;
+    if (state.isMixed) return ControlState.unconfirmed;
+    if (state.isPending || state.isSettling) return ControlState.pending;
+
+    return ControlState.idle;
+  }
+
+  /// Whether the hero shows and sets the tilt instead of the position.
+  bool get _showsTilt => _tiltMode && _selectedChannel.hasTilt;
 
   // --------------------------------------------------------------------------
   // BUILD METHODS
@@ -320,43 +356,52 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
     final localizations = AppLocalizations.of(context)!;
+    final showHeader = widget.config?.showHeader ?? true;
 
-    final lastSeenText = widget._device.lastStateChange != null
-        ? DatetimeUtils.formatTimeAgo(widget._device.lastStateChange!, localizations)
+    final lastSeenText = _device.lastStateChange != null
+        ? DatetimeUtils.formatTimeAgo(_device.lastStateChange!, localizations)
         : null;
 
-    final body = Stack(
-      children: [
-        OrientationBuilder(
-          builder: (context, orientation) {
-            final isLandscape = orientation == Orientation.landscape;
-            return isLandscape
-                ? _buildLandscapeLayout(context)
-                : _buildPortraitLayout(context);
-          },
-        ),
-        if (!widget._device.isOnline)
-          DeviceOfflineState(
-            isDark: isDark,
-            lastSeenText: lastSeenText,
-          ),
-      ],
-    );
+    return ListenableBuilder(
+      listenable: _screenService,
+      builder: (context, _) {
+        final sizeClass = _screenService.sizeClass;
+        final pad = DeviceLayoutMetrics.pad(sizeClass);
 
-    if (!(widget.config?.showHeader ?? true)) return body;
-
-    return Scaffold(
-      backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-      body: SafeArea(
-        child: Column(
+        final body = Stack(
           children: [
-            _buildHeader(context, isDark),
-            Expanded(child: body),
+            Padding(
+              padding: EdgeInsets.only(top: showHeader ? 0 : pad),
+              child: DeviceDetailLayout(
+                sizeClass: sizeClass,
+                hero: _buildHero(context, sizeClass),
+                sections: _buildSections(context, sizeClass),
+              ),
+            ),
+            if (!_device.isOnline)
+              DeviceOfflineState(
+                isDark: theme.brightness == Brightness.dark,
+                lastSeenText: lastSeenText,
+              ),
           ],
-        ),
-      ),
+        );
+
+        if (!showHeader) return body;
+
+        return Scaffold(
+          backgroundColor: theme.neutrals.surfacePage,
+          body: SafeArea(
+            child: Column(
+              children: [
+                _buildHeader(context, localizations, lastSeenText, sizeClass),
+                Expanded(child: body),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -364,117 +409,103 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
   // HEADER
   // --------------------------------------------------------------------------
 
-  Widget _buildHeader(BuildContext context, bool isDark) {
-    final brightness = Theme.of(context).brightness;
-    final statusColor = _getStatusColor();
-    final statusColorFamily = ThemeColorFamily.get(brightness, statusColor);
+  Widget _buildHeader(
+    BuildContext context,
+    AppLocalizations localizations,
+    String? lastSeenText,
+    ScreenSizeClass sizeClass,
+  ) {
+    final theme = Theme.of(context);
+    final isOnline = _device.isOnline;
+    final iconData =
+        widget.config?.iconOverride ?? buildDeviceIcon(_device.category, _device.icon);
     final showBack = widget.config?.showBackButton ?? true;
-    final iconData = widget.config?.iconOverride ?? buildDeviceIcon(_device.category, _device.icon);
+    final controlState = _controlStateOf(tilt: false);
+
+    final String subtitle;
+    var warning = true;
+    if (!isOnline) {
+      subtitle = lastSeenText == null
+          ? localizations.device_status_offline
+          : localizations.device_offline_line(lastSeenText);
+    } else if (_selectedChannel.obstruction) {
+      subtitle = localizations.window_covering_obstruction_warning;
+    } else if (controlState == ControlState.unconfirmed) {
+      subtitle = localizations.outcome_not_confirmed;
+    } else {
+      warning = false;
+      subtitle = outcomeLine([_getStatusLabel(context), '$_position %']);
+    }
 
     return PageHeader(
-      title: widget.config?.titleOverride ?? widget._device.name,
-      subtitle: '${_getStatusLabel(context)} • $_position%',
-      subtitleColor: statusColorFamily.base,
-      leading: showBack
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: AppSpacings.pMd,
-              children: [
-                HeaderBackButton(onTap: widget.onBack ?? () => Navigator.of(context).pop()),
-                HeaderMainIcon(icon: iconData, color: statusColor),
-              ],
-            )
-          : HeaderMainIcon(icon: iconData, color: statusColor),
-      trailing: buildCombinedTrailing(config: widget.config, deviceTrailing: _buildHeaderTrailing(context, isDark)),
+      title: widget.config?.titleOverride ?? _device.name,
+      subtitle: subtitle,
+      subtitleIcon: warning ? MdiIcons.alert : null,
+      subtitleColor: warning ? theme.status(AppStatus.warning).text : null,
+      onBack: showBack
+          ? (widget.onBack ?? () => Navigator.of(context).pop())
+          : null,
+      icon: iconData,
+      iconColor: isOnline ? ThemeColors.shading : ThemeColors.neutral,
+      trailing: buildCombinedTrailing(
+        config: widget.config,
+        deviceTrailing: _buildHeaderTrailing(context, localizations, sizeClass),
+      ),
     );
   }
 
-  Widget? _buildHeaderTrailing(BuildContext context, bool isDark) {
-    final hasChannels = _isMultiChannel;
-    final hasObstruction = _selectedChannel.obstruction;
-    if (!hasChannels && !hasObstruction) return null;
-    final localizations = AppLocalizations.of(context)!;
+  Widget? _buildHeaderTrailing(
+    BuildContext context,
+    AppLocalizations localizations,
+    ScreenSizeClass sizeClass,
+  ) {
+    // On Compact the property selector leaves the hero (design canvas):
+    // a header button switches between the position and the tilt.
+    final tiltButton =
+        _selectedChannel.hasTilt && sizeClass == ScreenSizeClass.compact;
+    // On the square the list leaves the body: a header button opens it.
+    final listButton = !DeviceDetailLayout.showsSections() &&
+        _buildSections(context, sizeClass).isNotEmpty;
+    if (!tiltButton && !listButton) return null;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacings.pMd,
       children: [
-        if (hasChannels)
+        if (tiltButton)
           HeaderIconButton(
-            icon: MdiIcons.layers,
-            onTap: widget._device.isOnline ? () {
-              final channelCount = _device.windowCoveringChannels.length;
-              DeviceChannelsSection.showChannelsSheet(
-                context,
-                title: localizations.window_covering_channels_label,
-                icon: MdiIcons.blindsHorizontal,
-                itemCount: channelCount,
-                tileBuilder: (c, i) {
-                  final ch = _channelAt(i);
-                  final tileHeight = AppSpacings.scale(AppTileHeight.horizontal * 0.85);
-                  return SizedBox(
-                    height: tileHeight,
-                    child: UniversalTile(
-                      layout: TileLayout.horizontal,
-                      icon: MdiIcons.blindsHorizontalClosed,
-                      activeIcon: MdiIcons.blindsHorizontal,
-                      name: ch.channel.name,
-                      status: '${ch.position}%',
-                      isActive: ch.position > 0,
-                      isSelected: ch.isSelected,
-                      showGlow: false,
-                      showDoubleBorder: false,
-                      showInactiveBorder: false,
-                      showWarningBadge: false,
-                      showSelectionIndicator: true,
-                      onTileTap: () {
-                        _handleChannelSelect(i);
-                        if (c.mounted) Navigator.of(c).pop();
-                      },
-                    ),
-                  );
-                },
-                showCountInHeader: false,
-              );
-            } : null,
-            color: ThemeColors.primary,
+            key: const ValueKey('cover-tilt-toggle'),
+            icon: MdiIcons.angleAcute,
+            color: _showsTilt ? ThemeColors.shading : ThemeColors.neutral,
+            semanticLabel: _showsTilt
+                ? localizations.window_covering_position_label
+                : localizations.window_covering_tilt_label,
+            onTap: () => setState(() => _tiltMode = !_tiltMode),
           ),
-        if (hasChannels && hasObstruction) AppSpacings.spacingSmHorizontal,
-        if (hasObstruction) _buildObstructionIcon(isDark),
+        if (listButton)
+          HeaderIconButton(
+            key: const ValueKey('cover-list'),
+            icon: MdiIcons.dotsHorizontal,
+            semanticLabel: localizations.window_covering_presets_label,
+            onTap: _showSectionsSheet,
+          ),
       ],
     );
   }
 
-  Widget _buildObstructionIcon(bool isDark) {
-    final warningFamily = ThemeColorFamily.get(
-      isDark ? Brightness.dark : Brightness.light,
-      ThemeColors.warning,
-    );
-    return Container(
-      width: AppSpacings.scale(32),
-      height: AppSpacings.scale(32),
-      decoration: BoxDecoration(
-        color: warningFamily.light8,
-        shape: BoxShape.circle,
+  /// On the square the list (channels, presets, status) sits in a sheet.
+  void _showSectionsSheet() {
+    DeviceChannelsSection.showChannelsSheet(
+      context,
+      title: _device.name,
+      icon: MdiIcons.blindsHorizontal,
+      itemCount: 1,
+      tileBuilder: (c, _) => DeviceSideSections(
+        sections: _buildSections(c, _screenService.sizeClass, sheet: true),
       ),
-      child: Icon(
-        MdiIcons.alertCircle,
-        size: AppSpacings.scale(18),
-        color: warningFamily.base,
-      ),
+      listenable: _sheetVersion,
     );
   }
-
-  // --------------------------------------------------------------------------
-  // UI HELPERS
-  // --------------------------------------------------------------------------
-
-  ThemeData _getActionButtonTheme(bool isActive) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final filledTheme = isActive
-        ? (isDark ? AppFilledButtonsDarkThemes.primary : AppFilledButtonsLightThemes.primary)
-        : (isDark ? AppFilledButtonsDarkThemes.neutral : AppFilledButtonsLightThemes.neutral);
-    return ThemeData(filledButtonTheme: filledTheme);
-  }
-
 
   String _getStatusLabel(BuildContext context) {
     final localizations = AppLocalizations.of(context)!;
@@ -493,591 +524,302 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
     }
   }
 
-  ThemeColors _getStatusColor() {
-    switch (_selectedChannel.status) {
-      case WindowCoveringStatusValue.opened:
-        return ThemeColors.success;
-      case WindowCoveringStatusValue.closed:
-        return ThemeColors.neutral;
-      case WindowCoveringStatusValue.opening:
-      case WindowCoveringStatusValue.closing:
-        return ThemeColors.info;
-      case WindowCoveringStatusValue.stopped:
-        return ThemeColors.warning;
-    }
-  }
-
   // --------------------------------------------------------------------------
-  // LANDSCAPE LAYOUT
+  // HERO
   // --------------------------------------------------------------------------
+  // [HeroCard.slots]: the cover's picture and its position (or tilt), its
+  // state line, the position or tilt selector (not on Compact, where it is
+  // a header button), the slider and Open, Stop and Close (or the tilt's
+  // angles).
 
-  Widget _buildLandscapeLayout(BuildContext context) {
+  Widget _buildHero(BuildContext context, ScreenSizeClass sizeClass) {
     final localizations = AppLocalizations.of(context)!;
+    final channel = _selectedChannel;
+    final tilt = _showsTilt;
+    final controlState = _controlStateOf(tilt: tilt);
+    final minTilt = channel.minTilt;
+    final maxTilt = channel.maxTilt;
+    final tiltRange = maxTilt - minTilt;
 
-    // Build list of secondary content widgets
-    final secondaryWidgets = <Widget>[
-      if (_selectedChannel.hasTilt)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: AppSpacings.pMd,
-          children: [
-            SectionTitle(
-              title: localizations.device_controls,
-              icon: MdiIcons.tuneVertical,
-            ),
-            _buildTiltCard(context, useCompactLayout: true),
-          ],
+    final Widget feedback = switch (controlState) {
+      ControlState.unconfirmed => const OutcomeIndicator(
+          key: ValueKey('cover-hero-outcome'),
+          outcome: AppOutcome.notConfirmed,
         ),
-      _buildPresetsCard(context),
+      ControlState.pending => HeroFeedback(
+          key: const ValueKey('cover-hero-outcome'),
+          text: localizations.outcome_setting,
+          icon: MdiIcons.refresh,
+        ),
+      _ => HeroFeedback(
+          key: const ValueKey('cover-hero-state'),
+          text: tilt
+              ? localizations.window_covering_tilt_label
+              : _getStatusLabel(context),
+        ),
+    };
+
+    final showSelector =
+        channel.hasTilt && sizeClass != ScreenSizeClass.compact;
+
+    final slider = tilt
+        ? AppSlider(
+            key: const ValueKey('cover-hero-slider'),
+            value: tiltRange > 0
+                ? ((_tiltAngle - minTilt) / tiltRange).clamp(0.0, 1.0)
+                : 0.5,
+            hero: true,
+            sizeClass: sizeClass,
+            color: ThemeColors.shading,
+            state: controlState,
+            semanticLabel: localizations.window_covering_tilt_label,
+            semanticFormatter: (v) => '${(minTilt + v * tiltRange).round()}°',
+            onChanged: (v) =>
+                _handleTiltChanged((minTilt + v * tiltRange).roundToDouble()),
+          )
+        : AppSlider(
+            key: const ValueKey('cover-hero-slider'),
+            value: (_position / 100).clamp(0.0, 1.0),
+            hero: true,
+            sizeClass: sizeClass,
+            color: ThemeColors.shading,
+            state: controlState,
+            semanticLabel: localizations.window_covering_position_label,
+            semanticFormatter: (v) => '${(v * 100).round()} %',
+            onChanged: (v) => _handlePositionChanged((v * 100).roundToDouble()),
+          );
+
+    return HeroCard.slots(
+      key: const ValueKey('cover-hero'),
+      fill: true,
+      sizeClass: sizeClass,
+      value: tilt ? '$_tiltAngle' : '$_position',
+      unit: tilt ? '°' : ' %',
+      dimmed: controlState == ControlState.pending,
+      illustration: CoverIllustration(
+        position: _position,
+        tilt: channel.hasTilt && tiltRange > 0
+            ? (_tiltAngle - minTilt) / tiltRange
+            : null,
+        sideways: _coversSideways(_device.windowCoveringType),
+        semanticLabel: localizations.window_covering_position_open_percent(
+          _position,
+        ),
+      ),
+      feedback: feedback,
+      rows: [
+        if (showSelector)
+          ModeSelector<bool>(
+            key: const ValueKey('cover-property'),
+            modes: [
+              ModeOption(
+                value: false,
+                icon: MdiIcons.blindsHorizontal,
+                label: localizations.window_covering_position_label,
+              ),
+              ModeOption(
+                value: true,
+                icon: MdiIcons.angleAcute,
+                label: localizations.window_covering_tilt_label,
+              ),
+            ],
+            selectedValue: tilt,
+            color: ThemeColors.shading,
+            minButtonWidth: AppSpacings.scale(
+              CoverDetailMetrics.propertyLabelMinWidth,
+            ),
+            segmentMinHeight: CoverDetailMetrics.propertyHeight,
+            onChanged: (value) {
+              HapticFeedback.selectionClick();
+              setState(() => _tiltMode = value);
+            },
+          ),
+      ],
+      rowsHeight: showSelector ? CoverDetailMetrics.propertyHeight : 0,
+      slider: slider,
+      buttons: tilt
+          ? _buildTiltButtons(minTilt, maxTilt, sizeClass)
+          : _buildCommandButtons(localizations, sizeClass),
+    );
+  }
+
+  Widget? _buildCommandButtons(
+    AppLocalizations localizations,
+    ScreenSizeClass sizeClass,
+  ) {
+    final controller = _controller;
+    if (controller == null) return null;
+
+    final buttons = [
+      if (controller.hasOpenCommand)
+        HeroButtonData(
+          key: const ValueKey('cover-open'),
+          label: localizations.window_covering_command_open,
+          icon: MdiIcons.chevronUp,
+          selected: _selectedChannel.isOpening,
+          onTap: () {
+            HapticFeedback.lightImpact();
+            _handleOpen();
+          },
+        ),
+      if (controller.hasStopCommand)
+        HeroButtonData(
+          key: const ValueKey('cover-stop'),
+          label: localizations.window_covering_command_stop,
+          icon: MdiIcons.stop,
+          onTap: () {
+            HapticFeedback.lightImpact();
+            _handleStop();
+          },
+        ),
+      if (controller.hasCloseCommand)
+        HeroButtonData(
+          key: const ValueKey('cover-close'),
+          label: localizations.window_covering_command_close,
+          icon: MdiIcons.chevronDown,
+          selected: _selectedChannel.isClosing,
+          onTap: () {
+            HapticFeedback.lightImpact();
+            _handleClose();
+          },
+        ),
     ];
+    if (buttons.isEmpty) return null;
 
-    return DeviceLandscapeLayout(
-      mainContent: _buildLandscapeMainControl(context),
-      secondaryContent: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpacings.pMd,
-        children: secondaryWidgets,
-      ),
+    return HeroButtonRow(
+      color: ThemeColors.shading,
+      sizeClass: sizeClass,
+      buttons: buttons,
     );
   }
 
-  /// Landscape main control that fills available space with adaptive layout.
-  /// On large displays: uses portrait-style horizontal buttons below slider.
-  /// On small/medium displays: uses vertical icon-only buttons on the side.
-  Widget _buildLandscapeMainControl(BuildContext context) {
-    return BaseCard(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // Use screen service breakpoints for consistent behavior
-          final isLargeScreen = _screenService.isLargeScreen;
+  /// The tilt's angles: the ends and the middle of its range.
+  Widget _buildTiltButtons(int minTilt, int maxTilt, ScreenSizeClass sizeClass) {
+    final angles = {minTilt, ((minTilt + maxTilt) / 2).round(), maxTilt};
 
-          if (isLargeScreen) {
-            return _buildLandscapeLargeLayout(context, constraints);
-          } else {
-            return _buildLandscapeCompactLayout(context, constraints);
-          }
-        },
-      ),
-    );
-  }
-
-  /// Large display layout: visualization + slider + horizontal buttons (like portrait)
-  Widget _buildLandscapeLargeLayout(
-      BuildContext context, BoxConstraints constraints) {
-    final padding = AppSpacings.pMd;
-    final spacing = AppSpacings.pMd;
-    final availableHeight = constraints.maxHeight - padding * 2;
-
-    // Calculate visualization size - use most of available height
-    final buttonsHeight = AppSpacings.scale(44);
-    final sliderHeight = AppSpacings.scale(60);
-    final maxVisualizationHeight =
-        availableHeight - sliderHeight - buttonsHeight - spacing * 2;
-
-    // Allow larger visualization on big screens (up to 280px height)
-    final visualizationHeight = maxVisualizationHeight.clamp(AppSpacings.scale(80), AppSpacings.scale(280));
-    final visualizationWidth = visualizationHeight * _visualizationAspectRatio;
-
-    return Padding(
-      padding: AppSpacings.paddingMd,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: AppSpacings.pMd,
-        children: [
-          Expanded(
-            child: Center(
-              child: RepaintBoundary(
-                child: _buildWindowVisualizationSized(context, visualizationWidth, visualizationHeight),
-              ),
-            ),
+    return HeroButtonRow(
+      color: ThemeColors.shading,
+      sizeClass: sizeClass,
+      buttons: [
+        for (final angle in angles)
+          HeroButtonData(
+            key: ValueKey('cover-tilt-$angle'),
+            label: '$angle°',
+            selected: _tiltAngle == angle,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              _handleTiltChanged(angle.toDouble());
+            },
           ),
-          _buildPositionSlider(context),
-          _buildQuickActions(context),
-        ],
-      ),
-    );
-  }
-
-  /// Compact display layout: visualization + buttons on top, slider on bottom
-  /// Top row: 2/3 window visualization, 1/3 vertical icon buttons
-  /// Bottom row: full-width slider
-  Widget _buildLandscapeCompactLayout(
-      BuildContext context, BoxConstraints constraints) {
-    final padding = AppSpacings.pMd;
-    final spacing = AppSpacings.pMd;
-    final availableHeight = constraints.maxHeight - padding * 2;
-    final availableWidth = constraints.maxWidth - padding * 2;
-
-    // Calculate visualization size for compact layout
-    final sliderHeight = AppSpacings.scale(60);
-    final maxVisualizationHeight = availableHeight - sliderHeight - spacing;
-
-    // Window takes 2/3 of width, buttons take 1/3
-    final visualizationWidth = (availableWidth - spacing) * 2 / 3;
-    var visualizationHeight = (visualizationWidth / _visualizationAspectRatio).clamp(AppSpacings.scale(60), maxVisualizationHeight);
-
-    return Padding(
-      padding: AppSpacings.paddingMd,
-      child: Column(
-        spacing: AppSpacings.pMd,
-        children: [
-          // Top row: visualization (3/4) + buttons (1/4)
-          Expanded(
-            child: Row(
-              children: [
-                // Window visualization - 3/4 width
-                Expanded(
-                  flex: 3,
-                  child: Center(
-                    child: RepaintBoundary(
-                      child: _buildWindowVisualizationSized(
-                        context,
-                        visualizationWidth.clamp(AppSpacings.scale(120), AppSpacings.scale(280)),
-                        visualizationHeight.clamp(AppSpacings.scale(100), AppSpacings.scale(240)),
-                      ),
-                    ),
-                  ),
-                ),
-                // Vertical action buttons - 1/4 width
-                Expanded(
-                  flex: 1,
-                  child: Center(
-                    child: _buildCompactVerticalActionButtons(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // Bottom row: full-width slider
-          _buildPositionSlider(context),
-        ],
-      ),
-    );
-  }
-
-  /// Window visualization with custom size for landscape layout
-  Widget _buildWindowVisualizationSized(
-    BuildContext context,
-    double width,
-    double height,
-  ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final coverHeight = (100 - _position) / 100;
-
-    return Container(
-      width: width,
-      height: height,
-      clipBehavior: Clip.hardEdge,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: isDark
-              ? [_VisualizationColorsDark.skyTop, _VisualizationColorsDark.skyBottom]
-              : [_VisualizationColorsLight.skyTop, _VisualizationColorsLight.skyBottom],
-        ),
-        borderRadius: BorderRadius.circular(AppBorderRadius.base),
-        border: Border.all(
-          color: isDark ? AppBorderColorDark.light : AppBorderColorLight.darker,
-          width: AppSpacings.scale(4),
-        ),
-      ),
-      child: Stack(
-        children: [
-          _buildCoverVisualizationScaled(context, coverHeight, width, height),
-          Positioned(
-            bottom: AppSpacings.pSm,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppSpacings.pSm,
-                  vertical: AppSpacings.pXs,
-                ),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? AppColors.black.withValues(alpha: 0.5)
-                      : AppColors.white.withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(AppBorderRadius.small),
-                ),
-                child: Text(
-                  AppLocalizations.of(context)!.window_covering_position_open_percent(_position),
-                  style: TextStyle(
-                    fontSize: AppFontSize.extraSmall,
-                    fontWeight: FontWeight.w500,
-                    color: isDark
-                        ? AppTextColorDark.regular
-                        : AppTextColorLight.regular,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Cover visualization that scales to the given container size
-  Widget _buildCoverVisualizationScaled(
-    BuildContext context,
-    double coverHeight,
-    double containerWidth,
-    double containerHeight,
-  ) {
-    // Account for border (4px on each side)
-    final innerHeight = containerHeight - AppSpacings.scale(8);
-
-    try {
-      switch (_device.windowCoveringType) {
-        case WindowCoveringTypeValue.blind:
-        case WindowCoveringTypeValue.venetianBlind:
-          return _buildBlindVisualizationScaled(context, coverHeight, innerHeight);
-        case WindowCoveringTypeValue.curtain:
-          return _buildCurtainVisualizationScaled(context, containerWidth, containerHeight);
-        case WindowCoveringTypeValue.verticalBlind:
-          return _buildSheersVisualizationScaled(context, containerWidth, containerHeight);
-        case WindowCoveringTypeValue.roller:
-        case WindowCoveringTypeValue.awning:
-          return _buildRollerVisualizationScaled(context, coverHeight, innerHeight);
-        case WindowCoveringTypeValue.shutter:
-        case WindowCoveringTypeValue.outdoorBlind:
-          return _buildOutdoorBlindVisualizationScaled(context, coverHeight, innerHeight);
-      }
-    } catch (_) {
-      return _buildBlindVisualizationScaled(context, coverHeight, innerHeight);
-    }
-  }
-
-  Widget _buildBlindVisualizationScaled(BuildContext context, double coverHeight, double containerHeight) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final slatHeight = AppSpacings.scale(8);
-    final slatMargin = AppSpacings.scale(2);
-    final slatTotal = slatHeight + slatMargin;
-    final maxSlats = (containerHeight / slatTotal).floor();
-    final slatCount = (_position < 90 ? (maxSlats * coverHeight).floor() : 0);
-    final tiltFactor = _tiltAngle / 90 * 0.5;
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      clipBehavior: Clip.hardEdge,
-      decoration: const BoxDecoration(),
-      height: containerHeight * coverHeight,
-      child: Column(
-        children: List.generate(
-          slatCount.clamp(0, maxSlats),
-          (i) => Transform(
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.001)
-              ..rotateX(tiltFactor),
-            alignment: Alignment.center,
-            child: Container(
-              height: slatHeight,
-              margin: EdgeInsets.only(bottom: slatMargin, left: AppSpacings.scale(2), right: AppSpacings.scale(2)),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppSpacings.scale(1)),
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: isDark
-                      ? [_VisualizationColorsDark.metalSlatTop, _VisualizationColorsDark.metalSlatBottom]
-                      : [_VisualizationColorsLight.metalSlatTop, _VisualizationColorsLight.metalSlatBottom],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCurtainVisualizationScaled(BuildContext context, double containerWidth, double containerHeight) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final panelWidth = (100 - _position) / 100 * 0.5;
-    final innerWidth = containerWidth - AppSpacings.scale(8);
-    final innerHeight = containerHeight - AppSpacings.scale(8);
-
-    return SizedBox(
-      width: innerWidth,
-      height: innerHeight,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            width: innerWidth * panelWidth,
-            height: innerHeight,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: isDark
-                    ? [_VisualizationColorsDark.fabricLight, _VisualizationColorsDark.fabricMedium, _VisualizationColorsDark.fabricDark]
-                    : [_VisualizationColorsLight.fabricLight, _VisualizationColorsLight.fabricMedium, _VisualizationColorsLight.fabricDark],
-              ),
-            ),
-            child: _buildCurtainFolds(isDark),
-          ),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            width: innerWidth * panelWidth,
-            height: innerHeight,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerRight,
-                end: Alignment.centerLeft,
-                colors: isDark
-                    ? [_VisualizationColorsDark.fabricLight, _VisualizationColorsDark.fabricMedium, _VisualizationColorsDark.fabricDark]
-                    : [_VisualizationColorsLight.fabricLight, _VisualizationColorsLight.fabricMedium, _VisualizationColorsLight.fabricDark],
-              ),
-            ),
-            child: _buildCurtainFolds(isDark),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRollerVisualizationScaled(BuildContext context, double coverHeight, double containerHeight) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tubeHeight = AppSpacings.scale(12);
-    final shadeMaxHeight = containerHeight - tubeHeight;
-
-    return Column(
-      children: [
-        Container(
-          height: tubeHeight,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(AppSpacings.scale(4))),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: isDark
-                  ? [_VisualizationColorsDark.metalTubeTop, _VisualizationColorsDark.metalTubeBottom]
-                  : [_VisualizationColorsLight.metalTubeTop, _VisualizationColorsLight.metalTubeBottom],
-            ),
-          ),
-        ),
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          height: (shadeMaxHeight * coverHeight).clamp(0.0, shadeMaxHeight),
-          margin: EdgeInsets.symmetric(horizontal: AppSpacings.scale(2)),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.vertical(bottom: Radius.circular(AppSpacings.scale(4))),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: isDark
-                  ? [_VisualizationColorsDark.shadeFabricTop, _VisualizationColorsDark.shadeFabricBottom]
-                  : [_VisualizationColorsLight.shadeFabricTop, _VisualizationColorsLight.shadeFabricBottom],
-            ),
-          ),
-        ),
       ],
     );
   }
 
-  Widget _buildSheersVisualizationScaled(BuildContext context, double containerWidth, double containerHeight) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final panelWidth = (100 - _position) / 100 * 0.5;
-    final innerWidth = containerWidth - AppSpacings.scale(8);
-    final innerHeight = containerHeight - AppSpacings.scale(8);
+  /// Curtains and vertical blinds draw from the sides.
+  static bool _coversSideways(WindowCoveringTypeValue? type) =>
+      type == WindowCoveringTypeValue.curtain ||
+      type == WindowCoveringTypeValue.verticalBlind;
 
-    return SizedBox(
-      width: innerWidth,
-      height: innerHeight,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            width: innerWidth * panelWidth,
-            height: innerHeight,
-            decoration: BoxDecoration(
-              color: isDark
-                  ? _VisualizationColorsDark.sheersPanel
-                  : _VisualizationColorsLight.sheersPanel,
-            ),
-            child: _buildSheersFolds(isDark),
+  // --------------------------------------------------------------------------
+  // LIST: CHANNELS, PRESETS, STATUS
+  // --------------------------------------------------------------------------
+
+  List<DeviceSideSection> _buildSections(
+    BuildContext context,
+    ScreenSizeClass sizeClass, {
+    bool sheet = false,
+  }) {
+    final localizations = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final online = _device.isOnline;
+
+    Widget value(String text, {Color? color}) => Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: AppFontSize.small,
+            fontWeight: FontWeight.w500,
+            color: color ?? theme.neutrals.textSecondary,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            width: innerWidth * panelWidth,
-            height: innerHeight,
-            decoration: BoxDecoration(
-              color: isDark
-                  ? _VisualizationColorsDark.sheersPanel
-                  : _VisualizationColorsLight.sheersPanel,
+        );
+
+    void closeSheet() {
+      if (sheet && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    }
+
+    return [
+      if (_isMultiChannel)
+        DeviceSideSection(
+          label: localizations.window_covering_channels_label,
+          rows: [
+            for (var i = 0; i < _device.windowCoveringChannels.length; i++)
+              () {
+                final ch = _channelAt(i);
+                return AppListRow(
+                  key: ValueKey('cover-channel-${ch.channel.id}'),
+                  title: ch.channel.name,
+                  selected: ch.isSelected,
+                  enabled: online,
+                  sizeClass: sizeClass,
+                  trailing: value('${ch.position} %'),
+                  onTap: () {
+                    _handleChannelSelect(i);
+                    closeSheet();
+                  },
+                );
+              }(),
+          ],
+        ),
+      DeviceSideSection(
+        label: localizations.window_covering_presets_label,
+        rows: [
+          for (var i = 0; i < _presets.length; i++)
+            AppListRow(
+              key: ValueKey('cover-preset-${_presets[i].type.name}'),
+              title: _presets[i].getName(localizations),
+              icon: _presets[i].icon,
+              selected: _isPresetActive(i),
+              enabled: online,
+              sizeClass: sizeClass,
+              trailing: value('${_presets[i].position} %'),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                _applyPreset(i);
+                closeSheet();
+              },
             ),
-            child: _buildSheersFolds(isDark),
-          ),
         ],
       ),
-    );
-  }
-
-  Widget _buildSheersFolds(bool isDark) {
-    return CustomPaint(
-      painter: _SheersFoldsPainter(
-        isDark: isDark,
-        scaleFactor: AppSpacings.scale(1),
-      ),
-      size: Size.infinite,
-    );
-  }
-
-  Widget _buildOutdoorBlindVisualizationScaled(BuildContext context, double coverHeight, double containerHeight) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final slatHeight = AppSpacings.scale(10);
-    final slatMargin = AppSpacings.scale(3);
-    final slatTotal = slatHeight + slatMargin;
-    final maxSlats = (containerHeight / slatTotal).floor();
-    final slatCount = (_position < 90 ? (maxSlats * coverHeight).floor() : 0);
-    final tiltFactor = _tiltAngle / 90 * 0.5;
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      clipBehavior: Clip.hardEdge,
-      decoration: const BoxDecoration(),
-      height: containerHeight * coverHeight,
-      child: Column(
-        children: List.generate(
-          slatCount.clamp(0, maxSlats),
-          (i) => Transform(
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.001)
-              ..rotateX(tiltFactor),
-            alignment: Alignment.center,
-            child: Container(
-              height: slatHeight,
-              margin: EdgeInsets.only(bottom: slatMargin, left: AppSpacings.scale(3), right: AppSpacings.scale(3)),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppSpacings.scale(2)),
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: isDark
-                      ? [_VisualizationColorsDark.woodSlatTop, _VisualizationColorsDark.woodSlatBottom]
-                      : [_VisualizationColorsLight.woodSlatTop, _VisualizationColorsLight.woodSlatBottom],
-                ),
+      if (_selectedChannel.hasObstruction)
+        DeviceSideSection(
+          label: localizations.window_covering_info_status,
+          rows: [
+            AppListRow(
+              key: const ValueKey('cover-obstruction'),
+              title: localizations.window_covering_info_obstruction,
+              icon: _selectedChannel.obstruction ? MdiIcons.alert : null,
+              warning: _selectedChannel.obstruction,
+              sizeClass: sizeClass,
+              trailing: value(
+                _selectedChannel.obstruction
+                    ? localizations.window_covering_obstruction_detected
+                    : localizations.window_covering_obstruction_clear,
+                color: _selectedChannel.obstruction
+                    ? theme.status(AppStatus.warning).text
+                    : theme.status(AppStatus.ok).text,
               ),
             ),
-          ),
+          ],
         ),
-      ),
-    );
+    ];
   }
 
-  /// Smaller vertical action buttons for small/medium screens
-  Widget _buildCompactVerticalActionButtons(BuildContext context) {
-    final controller = _controller;
-    if (controller == null) {
-      return const SizedBox.shrink();
-    }
-
-    final buttons = <Widget>[];
-
-    if (controller.hasOpenCommand) {
-      buttons.add(_buildCompactActionIconButton(
-        context,
-        icon: MdiIcons.chevronUp,
-        isActive: false,
-        onTap: _handleOpen,
-      ));
-    }
-
-    if (controller.hasStopCommand) {
-      buttons.add(_buildCompactActionIconButton(
-        context,
-        icon: MdiIcons.stop,
-        isActive: false,
-        onTap: _handleStop,
-      ));
-    }
-
-    if (controller.hasCloseCommand) {
-      buttons.add(_buildCompactActionIconButton(
-        context,
-        icon: MdiIcons.chevronDown,
-        isActive: false,
-        onTap: _handleClose,
-      ));
-    }
-
-    if (buttons.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      spacing: AppSpacings.pXs,
-      children: buttons,
-    );
-  }
-
-  Widget _buildCompactActionIconButton(
-    BuildContext context, {
-    required IconData icon,
-    required bool isActive,
-    required VoidCallback onTap,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final iconSize = AppSpacings.scale(18);
-    final buttonSize = AppSpacings.scale(36);
-    final iconColor = isActive
-        ? (isDark
-            ? AppFilledButtonsDarkThemes.primaryForegroundColor
-            : AppFilledButtonsLightThemes.primaryForegroundColor)
-        : (isDark
-            ? AppFilledButtonsDarkThemes.neutralForegroundColor
-            : AppFilledButtonsLightThemes.neutralForegroundColor);
-
-    return SizedBox(
-      width: buttonSize,
-      height: buttonSize,
-      child: Theme(
-        data: _getActionButtonTheme(isActive),
-        child: FilledButton(
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            onTap();
-          },
-          style: FilledButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: Size(buttonSize, buttonSize),
-            maximumSize: Size(buttonSize, buttonSize),
-          ),
-          child: Icon(icon, size: iconSize, color: iconColor),
-        ),
-      ),
-    );
-  }
-
-  // --------------------------------------------------------------------------
-  // PORTRAIT LAYOUT
-  // --------------------------------------------------------------------------
-
-  Widget _buildPortraitLayout(BuildContext context) {
-    return DevicePortraitLayout(
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpacings.pMd,
-        children: [
-          _buildMainControlCard(context),
-          if (_selectedChannel.hasTilt) _buildTiltCard(context),
-          _buildPresetsWithGradient(context),
-        ],
-      ),
-      stickyBottom: null,
-      useStickyBottomPadding: false,
-    );
-  }
-
-  /// Channel data for building channel list tiles at [index].
+  /// Channel data for the list row at [index].
   ({WindowCoveringChannelView channel, int position, bool isSelected}) _channelAt(int index) {
     final channel = _device.windowCoveringChannels[index];
-    final controller = _channelControllers.isNotEmpty ? _channelControllers[index] : null;
+    final controller = _channelControllers.length > index ? _channelControllers[index] : null;
     return (
       channel: channel,
       position: controller?.position ?? channel.position,
@@ -1085,7 +827,6 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
     );
   }
 
-  /// Handle channel selection
   void _handleChannelSelect(int index) {
     if (index != _selectedChannelIndex) {
       setState(() {
@@ -1098,103 +839,9 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
     }
   }
 
-  /// Builds the presets horizontal scroll with edge gradients that extend
-  /// over the layout padding to the screen edges.
-  /// Uses HorizontalTileCompact wrapper for portrait mode.
-  Widget _buildPresetsWithGradient(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
-
-    final tileHeight = AppSpacings.scale(AppTileHeight.horizontal);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpacings.pMd,
-      children: [
-        SectionTitle(
-          title: localizations.window_covering_presets_label,
-          icon: MdiIcons.viewGrid,
-        ),
-        HorizontalScrollWithGradient(
-          height: tileHeight,
-          layoutPadding: AppSpacings.pMd,
-          itemCount: _presets.length,
-          separatorWidth: AppSpacings.pMd,
-          itemBuilder: (context, index) {
-            final preset = _presets[index];
-            final bool isActive = _isPresetActive(index);
-
-            return HorizontalTileCompact(
-              icon: preset.icon,
-              name: preset.getName(localizations),
-              status: '${preset.position}%',
-              isActive: isActive,
-              onTileTap: () => _applyPreset(index),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
   // --------------------------------------------------------------------------
-  // MAIN CONTROL CARD
+  // VALUE HANDLERS
   // --------------------------------------------------------------------------
-
-  Widget _buildMainControlCard(BuildContext context) {
-    return BaseCard(
-      width: double.infinity,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: AppSpacings.pLg,
-        children: [
-          // Window Visualization
-          _buildWindowVisualization(context),
-          // Position Slider
-          _buildPositionSlider(context),
-          // Quick Actions
-          _buildQuickActions(context),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildWindowVisualization(BuildContext context) {
-    final width = AppSpacings.scale(180);
-    final height = AppSpacings.scale(160);
-    return RepaintBoundary(
-      child: _buildWindowVisualizationSized(context, width, height),
-    );
-  }
-
-  Widget _buildCurtainFolds(bool isDark) {
-    return CustomPaint(
-      painter: _CurtainFoldsPainter(
-        isDark: isDark,
-        scaleFactor: AppSpacings.scale(1),
-      ),
-      size: Size.infinite,
-    );
-  }
-
-  Widget _buildPositionSlider(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
-    final normalizedValue = _position / 100.0;
-
-    return SliderWithSteps(
-      value: normalizedValue,
-      steps: [
-        localizations.window_covering_status_closed,
-        '25%',
-        '50%',
-        '75%',
-        localizations.window_covering_status_open,
-      ],
-      onChanged: (value) {
-        final newPosition = (value * 100).round();
-        _handlePositionChanged(newPosition.toDouble());
-      },
-    );
-  }
 
   void _handlePositionChanged(double value) {
     final intValue = value.round();
@@ -1223,173 +870,6 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
         setState(() {});
       },
     );
-  }
-
-  Widget _buildQuickActions(BuildContext context) {
-    final controller = _controller;
-    if (controller == null) {
-      return const SizedBox.shrink();
-    }
-
-    final localizations = AppLocalizations.of(context)!;
-    final buttons = <Widget>[];
-
-    if (controller.hasOpenCommand) {
-      buttons.add(Expanded(
-        child: _buildQuickActionButton(
-          context,
-          label: localizations.window_covering_command_open,
-          icon: MdiIcons.chevronUp,
-          isActive: false,
-          onTap: _handleOpen,
-        ),
-      ));
-    }
-
-    if (controller.hasStopCommand) {
-      buttons.add(Expanded(
-        child: _buildQuickActionButton(
-          context,
-          label: localizations.window_covering_command_stop,
-          icon: MdiIcons.stop,
-          isActive: false,
-          onTap: _handleStop,
-        ),
-      ));
-    }
-
-    if (controller.hasCloseCommand) {
-      buttons.add(Expanded(
-        child: _buildQuickActionButton(
-          context,
-          label: localizations.window_covering_command_close,
-          icon: MdiIcons.chevronDown,
-          isActive: false,
-          onTap: _handleClose,
-        ),
-      ));
-    }
-
-    if (buttons.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      spacing: AppSpacings.pSm,
-      children: buttons,
-    );
-  }
-
-  Widget _buildQuickActionButton(
-    BuildContext context, {
-    required String label,
-    required IconData icon,
-    required bool isActive,
-    required VoidCallback onTap,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final iconColor = isActive
-        ? (isDark
-            ? AppFilledButtonsDarkThemes.primaryForegroundColor
-            : AppFilledButtonsLightThemes.primaryForegroundColor)
-        : (isDark
-            ? AppFilledButtonsDarkThemes.neutralForegroundColor
-            : AppFilledButtonsLightThemes.neutralForegroundColor);
-
-    return SizedBox(
-      width: double.infinity,
-      child: Theme(
-        data: _getActionButtonTheme(isActive),
-        child: FilledButton.icon(
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            onTap();
-          },
-          icon: Icon(icon, size: AppFontSize.base, color: iconColor),
-          label: Text(label),
-          style: FilledButton.styleFrom(
-            padding: EdgeInsets.symmetric(
-              horizontal: AppSpacings.pMd,
-              vertical: AppSpacings.pMd,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // --------------------------------------------------------------------------
-  // TILT CONTROL
-  // --------------------------------------------------------------------------
-
-  Widget _buildTiltCard(BuildContext context, {bool useCompactLayout = false}) {
-    final localizations = AppLocalizations.of(context)!;
-
-    final minTilt = _selectedChannel.minTilt;
-    final maxTilt = _selectedChannel.maxTilt;
-    final tiltRange = maxTilt - minTilt;
-
-    if (useCompactLayout) {
-      // Compact layout: button that opens a value selector sheet
-      return ValueSelectorRow<int>(
-        currentValue: _tiltAngle,
-        label: localizations.window_covering_tilt_label,
-        icon: MdiIcons.angleAcute,
-        sheetTitle: localizations.window_covering_tilt_label,
-        options: _getTiltOptions(minTilt, maxTilt),
-        displayFormatter: (v) => '${v ?? 0}°',
-        columns: 3,
-        layout: ValueSelectorRowLayout.compact,
-        sliderMin: minTilt.toDouble(),
-        sliderMax: maxTilt.toDouble(),
-        sliderUnit: '°',
-        sliderSteps: [
-          '$minTilt°',
-          '${((maxTilt + minTilt) / 2).round()}°',
-          '$maxTilt°',
-        ],
-        sliderValueFormatter: (v) =>
-            '${(minTilt + v * tiltRange).round()}°',
-        onChanged: (value) {
-          if (value != null) {
-            _handleTiltChanged(value.toDouble());
-          }
-        },
-      );
-    }
-
-    // Full layout: slider using CardSlider
-    final normalizedValue = tiltRange > 0 ? (_tiltAngle - minTilt) / tiltRange : 0.5;
-
-    return CardSlider(
-      label: localizations.window_covering_tilt_label,
-      icon: MdiIcons.angleAcute,
-      value: normalizedValue.clamp(0.0, 1.0),
-      steps: [
-        '$minTilt°',
-        '${((maxTilt + minTilt) / 2).round()}°',
-        '$maxTilt°',
-      ],
-      discrete: true,
-      onChanged: (value) {
-        final newTilt = (minTilt + value * tiltRange).round();
-        _handleTiltChanged(newTilt.toDouble());
-      },
-    );
-  }
-
-  List<ValueOption<int>> _getTiltOptions(int minTilt, int maxTilt) {
-    final options = <ValueOption<int>>[];
-    final range = maxTilt - minTilt;
-
-    // Create 5 evenly spaced options
-    for (int i = 0; i <= 4; i++) {
-      final value = minTilt + (range * i / 4).round();
-      options.add(ValueOption(value: value, label: '$value°'));
-    }
-
-    return options;
   }
 
   void _handleTiltChanged(double value) {
@@ -1424,73 +904,6 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
   // --------------------------------------------------------------------------
   // PRESETS
   // --------------------------------------------------------------------------
-
-  /// Builds presets card for landscape mode.
-  /// Uses VerticalTileLarge for large screens, HorizontalTileStretched for small/medium.
-  Widget _buildPresetsCard(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
-    final isLargeScreen = _screenService.isLargeScreen;
-
-    // Large screens: GridView with VerticalTileLarge
-    if (isLargeScreen) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpacings.pMd,
-        children: [
-          SectionTitle(
-            title: localizations.window_covering_presets_label,
-            icon: MdiIcons.viewGrid,
-          ),
-          GridView.count(
-            crossAxisCount: 2,
-            mainAxisSpacing: AppSpacings.pMd,
-            crossAxisSpacing: AppSpacings.pMd,
-            childAspectRatio: AppTileAspectRatio.square,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            children: _presets.asMap().entries.map((entry) {
-              final index = entry.key;
-              final preset = entry.value;
-              final bool isActive = _isPresetActive(index);
-
-              return VerticalTileLarge(
-                icon: preset.icon,
-                name: preset.getName(localizations),
-                status: '${preset.position}%',
-                isActive: isActive,
-                onTileTap: () => _applyPreset(index),
-              );
-            }).toList(),
-          ),
-        ],
-      );
-    }
-
-    // Small/medium: Column with HorizontalTileStretched
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpacings.pMd,
-      children: [
-        SectionTitle(
-          title: localizations.window_covering_presets_label,
-          icon: MdiIcons.viewGrid,
-        ),
-        ..._presets.asMap().entries.map((entry) {
-          final index = entry.key;
-          final preset = entry.value;
-          final bool isActive = _isPresetActive(index);
-
-          return HorizontalTileStretched(
-            icon: preset.icon,
-            name: preset.getName(localizations),
-            status: '${preset.position}%',
-            isActive: isActive,
-            onTileTap: () => _applyPreset(index),
-          );
-        }),
-      ],
-    );
-  }
 
   void _applyPreset(int index) {
     final controller = _controller;
@@ -1534,7 +947,22 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
 
     return true;
   }
+}
 
+// --------------------------------------------------------------------------
+// METRICS
+// --------------------------------------------------------------------------
+
+/// The window covering detail's sizes, in design px (design canvas
+/// "9 · Device details").
+class CoverDetailMetrics {
+  CoverDetailMetrics._();
+
+  /// The position and tilt selector's row.
+  static const double propertyHeight = 36;
+
+  /// A selector segment narrower than this shows its icon alone.
+  static const double propertyLabelMinWidth = 96;
 }
 
 // --------------------------------------------------------------------------
@@ -1575,110 +1003,173 @@ class _Preset {
 }
 
 // --------------------------------------------------------------------------
-// CURTAIN FOLDS PAINTER
+// ILLUSTRATION
 // --------------------------------------------------------------------------
 
-/// CustomPainter that draws vertical fold lines for curtain visualization.
-class _CurtainFoldsPainter extends CustomPainter {
-  final bool isDark;
-  final double scaleFactor;
+/// The cover's picture beside its position (design canvas, the cover
+/// boards): a window frame with the cover drawn in the Shading colour,
+/// from the top, or from both sides for curtains and vertical blinds.
+class CoverIllustration extends StatelessWidget {
+  const CoverIllustration({
+    super.key,
+    required this.position,
+    this.tilt,
+    this.sideways = false,
+    this.semanticLabel,
+  });
 
-  _CurtainFoldsPainter({required this.isDark, required this.scaleFactor});
+  /// How far open, 0–100.
+  final int position;
+
+  /// The slats' angle across their range, 0–1; slats close as it nears 0.
+  final double? tilt;
+
+  /// Drawn from both sides (curtains) instead of from the top.
+  final bool sideways;
+
+  final String? semanticLabel;
+
+  /// The frame's width to its height.
+  static const double aspectRatio = 0.8;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final shading = ThemeColorFamily.get(theme.brightness, ThemeColors.shading);
+
+    return Semantics(
+      image: true,
+      label: semanticLabel,
+      child: AspectRatio(
+        aspectRatio: aspectRatio,
+        child: CustomPaint(
+          painter: _CoverPainter(
+            closed: (100 - position).clamp(0, 100) / 100,
+            tilt: tilt,
+            sideways: sideways,
+            frame: theme.neutrals.textSecondary,
+            glass: theme.neutrals.fillLight,
+            slat: shading.base,
+            gap: shading.soft,
+            line: AppSpacings.scale(2),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CoverPainter extends CustomPainter {
+  _CoverPainter({
+    required this.closed,
+    required this.tilt,
+    required this.sideways,
+    required this.frame,
+    required this.glass,
+    required this.slat,
+    required this.gap,
+    required this.line,
+  });
+
+  /// How much of the window the cover takes, 0–1.
+  final double closed;
+  final double? tilt;
+  final bool sideways;
+  final Color frame;
+  final Color glass;
+  final Color slat;
+  final Color gap;
+  final double line;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = AppColors.black.withValues(alpha: isDark ? 0.15 : 0.05)
-      ..strokeWidth = scaleFactor
-      ..style = PaintingStyle.stroke;
+    final outer = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(line * 2),
+    );
+    canvas.save();
+    canvas.clipRRect(outer);
+    canvas.drawRect(Offset.zero & size, Paint()..color = glass);
 
-    // Draw vertical fold lines
-    final spacing = 8 * scaleFactor;
-    for (double x = 4 * scaleFactor; x < size.width; x += spacing) {
-      canvas.drawLine(
-        Offset(x, 0),
-        Offset(x, size.height),
-        paint,
-      );
+    // Slats 5 units deep with 2-unit gaps; a tilt towards 0 narrows the
+    // gaps until the slats close.
+    final pitch = line * 3.5;
+    final slatShare = tilt == null ? 5 / 7 : (5 / 7 + (1 - tilt!) * 2 / 7);
+    final slatPaint = Paint()..color = slat;
+    final gapPaint = Paint()..color = gap;
+
+    if (sideways) {
+      final each = size.width * closed / 2;
+      for (final left in [0.0, size.width - each]) {
+        final panel = Rect.fromLTWH(left, 0, each, size.height);
+        canvas.drawRect(panel, gapPaint);
+        for (var x = left; x < left + each; x += pitch) {
+          canvas.drawRect(
+            Rect.fromLTWH(
+              x,
+              0,
+              (pitch * slatShare).clamp(0, left + each - x),
+              size.height,
+            ),
+            slatPaint,
+          );
+        }
+      }
+      // The meeting edges.
+      final edge = Paint()
+        ..color = slat
+        ..strokeWidth = line;
+      if (each > 0) {
+        canvas.drawLine(Offset(each, 0), Offset(each, size.height), edge);
+        canvas.drawLine(
+          Offset(size.width - each, 0),
+          Offset(size.width - each, size.height),
+          edge,
+        );
+      }
+    } else {
+      final depth = size.height * closed;
+      canvas.drawRect(Rect.fromLTWH(0, 0, size.width, depth), gapPaint);
+      for (var y = 0.0; y < depth; y += pitch) {
+        canvas.drawRect(
+          Rect.fromLTWH(
+            0,
+            y,
+            size.width,
+            (pitch * slatShare).clamp(0, depth - y),
+          ),
+          slatPaint,
+        );
+      }
+      if (depth > 0) {
+        canvas.drawLine(
+          Offset(0, depth),
+          Offset(size.width, depth),
+          Paint()
+            ..color = slat
+            ..strokeWidth = line,
+        );
+      }
     }
+    canvas.restore();
+
+    canvas.drawRRect(
+      outer.deflate(line / 2),
+      Paint()
+        ..color = frame
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = line,
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _CurtainFoldsPainter oldDelegate) =>
-      oldDelegate.isDark != isDark || oldDelegate.scaleFactor != scaleFactor;
-}
-
-// --------------------------------------------------------------------------
-// SHEERS FOLDS PAINTER
-// --------------------------------------------------------------------------
-
-/// CustomPainter that draws lighter, more closely-spaced vertical fold lines
-/// for sheers / vertical blind visualization.
-class _SheersFoldsPainter extends CustomPainter {
-  final bool isDark;
-  final double scaleFactor;
-
-  _SheersFoldsPainter({required this.isDark, required this.scaleFactor});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = AppColors.white.withValues(alpha: isDark ? 0.2 : 0.3)
-      ..strokeWidth = scaleFactor
-      ..style = PaintingStyle.stroke;
-
-    // Sheers have finer, closer fold lines than curtains
-    final spacing = 4 * scaleFactor;
-    for (double x = 2 * scaleFactor; x < size.width; x += spacing) {
-      canvas.drawLine(
-        Offset(x, 0),
-        Offset(x, size.height),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _SheersFoldsPainter oldDelegate) =>
-      oldDelegate.isDark != isDark || oldDelegate.scaleFactor != scaleFactor;
-}
-
-// --------------------------------------------------------------------------
-// VISUALIZATION COLORS
-// --------------------------------------------------------------------------
-
-/// Visualization colors for window covering animations.
-/// These represent physical materials like sky, metal, fabric, and wood.
-class _VisualizationColorsLight {
-  static const Color skyTop = Color(0xFF87CEEB);
-  static const Color skyBottom = Color(0xFFE0F7FA);
-  static const Color metalSlatTop = Color(0xFFE8E8E8);
-  static const Color metalSlatBottom = Color(0xFFBDBDBD);
-  static const Color fabricLight = Color(0xFFD7CCC8);
-  static const Color fabricMedium = Color(0xFFBCAAA4);
-  static const Color fabricDark = Color(0xFFA1887F);
-  static const Color metalTubeTop = Color(0xFF9E9E9E);
-  static const Color metalTubeBottom = Color(0xFF757575);
-  static const Color shadeFabricTop = Color(0xFFECEFF1);
-  static const Color shadeFabricBottom = Color(0xFFCFD8DC);
-  static const Color woodSlatTop = Color(0xFFA1887F);
-  static const Color woodSlatBottom = Color(0xFF8D6E63);
-  static const Color sheersPanel = Color(0xB3FFFFFF); // white 70%
-}
-
-class _VisualizationColorsDark {
-  static const Color skyTop = Color(0xFF1E3A5F);
-  static const Color skyBottom = Color(0xFF0D1B2A);
-  static const Color metalSlatTop = Color(0xFF505050);
-  static const Color metalSlatBottom = Color(0xFF383838);
-  static const Color fabricLight = Color(0xFF5D4037);
-  static const Color fabricMedium = Color(0xFF4E342E);
-  static const Color fabricDark = Color(0xFF3E2723);
-  static const Color metalTubeTop = Color(0xFF616161);
-  static const Color metalTubeBottom = Color(0xFF424242);
-  static const Color shadeFabricTop = Color(0xFF455A64);
-  static const Color shadeFabricBottom = Color(0xFF37474F);
-  static const Color woodSlatTop = Color(0xFF6D4C41);
-  static const Color woodSlatBottom = Color(0xFF5D4037);
-  static const Color sheersPanel = Color(0x26FFFFFF); // white 15%
+  bool shouldRepaint(covariant _CoverPainter old) =>
+      old.closed != closed ||
+      old.tilt != tilt ||
+      old.sideways != sideways ||
+      old.frame != frame ||
+      old.glass != glass ||
+      old.slat != slat ||
+      old.gap != gap ||
+      old.line != line;
 }

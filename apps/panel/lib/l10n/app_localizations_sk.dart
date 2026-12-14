@@ -234,6 +234,16 @@ class AppLocalizationsSk extends AppLocalizations {
   String get device_offline_paused_short => 'Ovládanie pozastavené';
 
   @override
+  String get device_channels => 'Kanály';
+
+  @override
+  String get device_detail_no_controls =>
+      'Toto zariadenie nemá žiadne ovládanie';
+
+  @override
+  String get lighting_group_command => 'Príkaz skupine';
+
+  @override
   String get control_decrease => 'Znížiť';
 
   @override

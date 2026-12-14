@@ -102,6 +102,14 @@ strict:
   - lib/plugins/spaces-home-control/presentation/domain_pages/energy_domain_view.dart
   - lib/plugins/spaces-home-control/presentation/domain_pages/sensors_domain_view.dart
   - lib/plugins/spaces-home-control/presentation/domain_pages/media_domain_view.dart
+  # DR-17: the device detail shells, and the lighting and window covering
+  # details.
+  - lib/modules/devices/presentation/widgets/device_portrait_layout.dart
+  - lib/modules/devices/presentation/widgets/device_landscape_layout.dart
+  - lib/modules/devices/presentation/widgets/device_detail_layout.dart
+  - lib/modules/devices/presentation/widgets/lighting_mode_selector.dart
+  - lib/modules/devices/presentation/device_details/lighting.dart
+  - lib/modules/devices/presentation/device_details/window_covering.dart
 
 # Generated code is never checked.
 exclude:
