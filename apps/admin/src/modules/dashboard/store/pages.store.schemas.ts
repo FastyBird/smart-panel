@@ -54,6 +54,8 @@ export const PagesOnSetActionPayloadSchema = z.object({
 	id: ItemIdSchema,
 	type: z.string().trim().nonempty(),
 	data: z.looseObject({}),
+	// Set for an update event: one that arrives after the page was removed is ignored instead of bringing it back
+	update: z.boolean().optional(),
 });
 
 export const PagesSetActionPayloadSchema = z.object({

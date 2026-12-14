@@ -226,6 +226,56 @@ describe('Pages Store', () => {
 		expect(store.findAll()).toHaveLength(0);
 	});
 
+	describe('page events that arrive out of commit order', () => {
+		const eventRes = (revision: number, title: string) => ({
+			id: pageId,
+			type: 'some-page',
+			title,
+			order: 1,
+			revision,
+			show_top_bar: true,
+			displays: [displayId],
+			created_at: new Date().toISOString(),
+			updated_at: new Date().toISOString(),
+		});
+
+		it('does not bring back a removed page with an update event that arrives after its removal', () => {
+			store.onEvent({ id: pageId, type: 'some-page', data: eventRes(1, 'Page title') });
+
+			store.unset({ id: pageId });
+
+			const applied = store.onEvent({ id: pageId, type: 'some-page', data: eventRes(2, 'Edited before removal'), update: true });
+
+			expect(applied).toBeNull();
+			expect(store.findById(pageId)).toBeNull();
+		});
+
+		it('still adds a page announced as created', () => {
+			const applied = store.onEvent({ id: pageId, type: 'some-page', data: eventRes(1, 'Created elsewhere') });
+
+			expect(applied?.id).toBe(pageId);
+			expect(store.findById(pageId)?.title).toBe('Created elsewhere');
+		});
+
+		it('ignores an event carrying an older revision than the page holds', () => {
+			store.onEvent({ id: pageId, type: 'some-page', data: eventRes(3, 'Newer edit'), update: true });
+
+			const applied = store.onEvent({ id: pageId, type: 'some-page', data: eventRes(2, 'Older edit'), update: true });
+
+			expect(applied).toBeNull();
+			expect(store.findById(pageId)?.title).toBe('Newer edit');
+			expect(store.findById(pageId)?.revision).toBe(3);
+		});
+
+		it('applies an event carrying a newer revision', () => {
+			store.onEvent({ id: pageId, type: 'some-page', data: eventRes(2, 'First edit'), update: true });
+			store.onEvent({ id: pageId, type: 'some-page', data: eventRes(3, 'Second edit'), update: true });
+
+			expect(store.findById(pageId)?.title).toBe('Second edit');
+			expect(store.findById(pageId)?.revision).toBe(3);
+		});
+	});
+
 	describe('reorder', () => {
 		const otherId = uuid();
 

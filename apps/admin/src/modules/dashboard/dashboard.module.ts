@@ -97,6 +97,7 @@ export default {
 						id: data.payload.id,
 						type: data.payload.type,
 						data: data.payload,
+						update: data.event === EventType.PAGE_UPDATED,
 					});
 					break;
 

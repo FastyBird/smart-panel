@@ -115,7 +115,28 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 	const saving = (id: IPage['id']): boolean =>
 		semaphore.value.creating.includes(id) || semaphore.value.updating.includes(id) || semaphore.value.deleting.includes(id);
 
-	const onEvent = (payload: IPagesOnEventActionPayload): IPage => {
+	/*
+	 * The backend announces a saved page only after loading its relations, so events can arrive out of the order their
+	 * writes were committed in: an update can come after the page's removal, or after a newer update. An update event
+	 * for a page the store saw removed is ignored (the removal is its tombstone: page ids are never reused), and so is
+	 * any event carrying an older revision than the page holds. Returns null for an ignored event.
+	 */
+	const onEvent = (payload: IPagesOnEventActionPayload): IPage | null => {
+		if (payload.update === true && !(payload.id in data.value) && order.removedSince(payload.id, 0)) {
+			logger.log(`Ignoring an update event of the removed page ${payload.id}`);
+
+			return null;
+		}
+
+		const stored = data.value[payload.id];
+		const revision = payload.data.revision;
+
+		if (stored !== undefined && typeof revision === 'number' && revision < stored.revision) {
+			logger.log(`Ignoring an event of the page ${payload.id} with the older revision ${revision}`);
+
+			return null;
+		}
+
 		const element = getPluginElement(payload.type);
 
 		return set({

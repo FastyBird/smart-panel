@@ -79,7 +79,7 @@ export interface IPagesStoreActions {
 	findById: (id: IPage['id']) => IPage | null;
 	findAll: () => IPage[];
 	// Actions
-	onEvent: (payload: IPagesOnEventActionPayload) => IPage;
+	onEvent: (payload: IPagesOnEventActionPayload) => IPage | null;
 	set: (payload: IPagesSetActionPayload) => IPage;
 	unset: (payload: IPagesUnsetActionPayload) => void;
 	get: (payload: IPagesGetActionPayload) => Promise<IPage>;
