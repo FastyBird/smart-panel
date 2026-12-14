@@ -13,6 +13,7 @@ import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/game_console.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/projector.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/speaker.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/streaming_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/television.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
@@ -28,6 +29,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/channels/speaker.dar
 import 'package:fastybird_smart_panel/modules/devices/views/channels/television.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/game_console.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/projector.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/speaker.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/streaming_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/television.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
@@ -75,40 +77,44 @@ const _remoteKeys = [
   'back',
 ];
 
-SpeakerChannelView _speaker({int volume = 32, bool muted = false}) =>
-    SpeakerChannelView(
-      id: 'speaker',
-      type: 'speaker',
-      category: DevicesModuleChannelCategory.speaker,
-      device: _id,
-      properties: [
-        VolumeChannelPropertyView(
-          id: 'speaker-volume',
-          type: 'volume',
-          channel: 'speaker',
-          category: DevicesModulePropertyCategory.volume,
-          permission: _rw,
-          valueState: PropertyValueState(value: NumberValueType(volume)),
-          format: NumberListFormatType([0, 100]),
-        ),
-        MuteChannelPropertyView(
-          id: 'speaker-mute',
-          type: 'mute',
-          channel: 'speaker',
-          category: DevicesModulePropertyCategory.mute,
-          permission: _rw,
-          valueState: PropertyValueState(value: BooleanValueType(muted)),
-        ),
-        ActiveChannelPropertyView(
-          id: 'speaker-active',
-          type: 'active',
-          channel: 'speaker',
-          category: DevicesModulePropertyCategory.active,
-          permission: _rw,
-          valueState: PropertyValueState(value: BooleanValueType(true)),
-        ),
-      ],
-    );
+SpeakerChannelView _speaker({
+  int volume = 32,
+  bool muted = false,
+  bool withVolume = true,
+}) => SpeakerChannelView(
+  id: 'speaker',
+  type: 'speaker',
+  category: DevicesModuleChannelCategory.speaker,
+  device: _id,
+  properties: [
+    if (withVolume)
+      VolumeChannelPropertyView(
+        id: 'speaker-volume',
+        type: 'volume',
+        channel: 'speaker',
+        category: DevicesModulePropertyCategory.volume,
+        permission: _rw,
+        valueState: PropertyValueState(value: NumberValueType(volume)),
+        format: NumberListFormatType([0, 100]),
+      ),
+    MuteChannelPropertyView(
+      id: 'speaker-mute',
+      type: 'mute',
+      channel: 'speaker',
+      category: DevicesModulePropertyCategory.mute,
+      permission: _rw,
+      valueState: PropertyValueState(value: BooleanValueType(muted)),
+    ),
+    ActiveChannelPropertyView(
+      id: 'speaker-active',
+      type: 'active',
+      channel: 'speaker',
+      category: DevicesModulePropertyCategory.active,
+      permission: _rw,
+      valueState: PropertyValueState(value: BooleanValueType(true)),
+    ),
+  ],
+);
 
 MediaInputChannelView _input() => MediaInputChannelView(
   id: 'input',
@@ -247,6 +253,21 @@ TelevisionDeviceView _tv({
     _speaker(volume: volume, muted: muted),
     _input(),
     _playback(status: status, duration: duration),
+  ],
+);
+
+SpeakerDeviceView _speakerDevice({
+  bool withVolume = true,
+  List<String> commands = const ['play', 'pause', 'next', 'previous'],
+}) => SpeakerDeviceView(
+  id: _id,
+  type: 'speaker',
+  category: DevicesModuleDeviceCategory.speaker,
+  name: 'Kitchen speaker',
+  isOnline: true,
+  channels: [
+    _speaker(withVolume: withVolume),
+    _playback(commands: commands),
   ],
 );
 
@@ -703,5 +724,157 @@ void main() {
     await tester.pump();
     expect(writes, [('playback-command', 'play')]);
     await settle(tester);
+  });
+
+  testWidgets('a headerless device with nothing to control shows offline', (
+    tester,
+  ) async {
+    final device = GameConsoleDeviceView(
+      id: _id,
+      type: 'game_console',
+      category: DevicesModuleDeviceCategory.gameConsole,
+      name: 'Console',
+      isOnline: false,
+      channels: const [],
+    );
+    await mount(
+      tester,
+      device,
+      (config) => GameConsoleDeviceDetail(device: device, config: config),
+      config: const DeviceDetailConfig(showHeader: false),
+    );
+
+    expect(find.byKey(const ValueKey('media-empty')), findsOneWidget);
+    expect(find.byType(DeviceOfflineState), findsOneWidget);
+  });
+
+  testWidgets('Compact seeks from the playback sheet', (tester) async {
+    await mountTv(tester, _tv(duration: 240), size: const Size(320, 240));
+
+    expect(find.byKey(const ValueKey('media-progress')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('media-playback')));
+    await tester.pumpAndSettle();
+
+    final progress = tester.widget<MediaProgressRow>(
+      find.byKey(const ValueKey('media-sheet-progress')),
+    );
+    expect(progress.playing.canSeek, isTrue);
+    progress.onSeekBy(10);
+    expect(writes, [('playback-position', 70)]);
+  });
+
+  testWidgets('the playback sheet offers Stop, Rewind and Forward', (
+    tester,
+  ) async {
+    final device = _speakerDevice(
+      commands: const [
+        'play',
+        'pause',
+        'stop',
+        'rewind',
+        'fast_forward',
+        'next',
+        'previous',
+      ],
+    );
+    await mount(
+      tester,
+      device,
+      (config) => SpeakerDeviceDetail(device: device, config: config),
+    );
+
+    expect(find.byKey(const ValueKey('media-pause')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-stop')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('media-playback')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('media-sheet-track')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-sheet-rewind')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('media-sheet-fast_forward')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('media-sheet-stop')));
+    await tester.pump();
+    expect(writes, [('playback-command', 'stop')]);
+    await settle(tester);
+  });
+
+  testWidgets('a speaker without a volume still mutes', (tester) async {
+    final device = _speakerDevice(withVolume: false);
+    await mount(
+      tester,
+      device,
+      (config) => SpeakerDeviceDetail(device: device, config: config),
+    );
+
+    expect(inHero(find.byType(AppSlider)), findsNothing);
+    expect(inHero(find.text('Playing')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-mute')));
+    await tester.pump();
+    expect(writes, [('speaker-mute', true)]);
+    await settle(tester);
+  });
+
+  testWidgets('without the header the remote sits in the list', (tester) async {
+    await mountTv(
+      tester,
+      _tv(),
+      size: const Size(360, 640),
+      config: const DeviceDetailConfig(showHeader: false),
+    );
+
+    expect(find.byKey(const ValueKey('media-remote')), findsNothing);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('media-remote-row')),
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.byKey(const ValueKey('media-remote-row')), findsOneWidget);
+  });
+
+  testWidgets('the remote closes when its detail goes away', (tester) async {
+    final device = _tv();
+    current = device;
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    locator.registerSingleton<ScreenService>(
+      ScreenService(screenWidth: 2560, screenHeight: 1600, pixelRatio: 2),
+      dispose: (screen) => screen.dispose(),
+    );
+    tester.view.physicalSize = const Size(2560, 1600);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightThemeFor(AppAccent.blue),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        // The device page shows "not found" once the device is removed.
+        home: ValueListenableBuilder<bool>(
+          valueListenable: shown,
+          builder: (_, isShown, _) => isShown
+              ? TelevisionDeviceDetail(device: device)
+              : const Text('Device not found'),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('media-remote')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaRemoteView), findsOneWidget);
+
+    shown.value = false;
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MediaRemoteView), findsNothing);
+    expect(find.text('Device not found'), findsOneWidget);
   });
 }

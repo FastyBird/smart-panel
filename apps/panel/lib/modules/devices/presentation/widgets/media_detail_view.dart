@@ -101,7 +101,8 @@ String? mediaDetailSource(BuildContext context, DeviceMediaInputMixin device) {
 }
 
 /// The volume of [device], with [volume] and [muted] as the detail shows
-/// them (the value asked while it is on its way); null without a volume.
+/// them (the value asked while it is on its way); null when the device has
+/// neither a volume nor a mute. A speaker may mute without a volume.
 MediaDetailVolume? mediaDetailVolume(
   DeviceSpeakerMixin device, {
   required String deviceId,
@@ -110,20 +111,22 @@ MediaDetailVolume? mediaDetailVolume(
   required bool muted,
 }) {
   final channel = device.speakerChannel;
-  final volumeProp = channel?.volumeProp;
-  if (channel == null || volumeProp == null) return null;
+  if (channel == null) return null;
 
+  final volumeProp = channel.volumeProp;
   final muteId = channel.hasMute
       ? channel.muteProp?.id
       : channel.hasActive
       ? channel.activeProp.id
       : null;
+  if (volumeProp == null && muteId == null) return null;
 
   return MediaDetailVolume(
     value: volume,
     min: device.speakerMinVolume,
     max: device.speakerMaxVolume,
-    state: mediaControlState(service, deviceId, channel.id, volumeProp.id),
+    hasLevel: volumeProp != null,
+    state: mediaControlState(service, deviceId, channel.id, volumeProp?.id),
     muted: muted,
     canMute: muteId != null,
     muteState: mediaControlState(service, deviceId, channel.id, muteId),
@@ -173,11 +176,14 @@ class MediaDetailVolume extends MediaDetailLevel {
     super.min,
     super.max,
     super.state,
+    this.hasLevel = true,
     this.muted = false,
     this.canMute = false,
     this.muteState = ControlState.idle,
   });
 
+  /// Whether the device has a volume level; without one it only mutes.
+  final bool hasLevel;
   final bool muted;
   final bool canMute;
   final ControlState muteState;
@@ -312,33 +318,61 @@ class _MediaDetailViewState extends State<MediaDetailView> {
 
   MediaDetailProperty _property = MediaDetailProperty.volume;
 
+  /// The sheets and the remote opened over the page. They act for this
+  /// detail, so they close with it, such as when the device is removed.
+  final Set<Route<dynamic>> _routes = {};
+
   MediaDetailData get _data => widget.data;
 
   bool get _showsHeader => widget.config?.showHeader ?? true;
 
-  /// The Remote is a header button (design canvas), but the square and a
-  /// Compact portrait screen have no room for it there: it sits in the
-  /// list.
+  /// The Remote is a header button (design canvas). Without the header, and
+  /// on the square and a Compact portrait screen, which have no room for it
+  /// there, it sits in the list.
   bool _remoteInList(ScreenSizeClass sizeClass) =>
+      !_showsHeader ||
       !DeviceDetailLayout.showsSections() ||
       (sizeClass == ScreenSizeClass.compact && !_screenService.isLandscape);
+
+  /// Whether a bump of [_version] waits for the end of the frame.
+  bool _bumpScheduled = false;
 
   @override
   void didUpdateWidget(covariant MediaDetailView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.data != widget.data) _version.value++;
+    if (oldWidget.data == widget.data || _bumpScheduled) return;
+
+    // The sheets and the remote are other routes: rebuilding them while this
+    // page builds is not allowed, so they hear of it after the frame.
+    _bumpScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _bumpScheduled = false;
+      if (mounted) _version.value++;
+    });
   }
 
   @override
   void dispose() {
+    final routes = [..._routes];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final route in routes) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      }
+    });
     _version.dispose();
     super.dispose();
+  }
+
+  /// Keeps the route [routeContext] is in, to close it with the detail.
+  void _track(BuildContext routeContext) {
+    final route = ModalRoute.of(routeContext);
+    if (route != null) _routes.add(route);
   }
 
   /// The level the hero shows: the volume unless the brightness is chosen or
   /// the device has no volume.
   MediaDetailProperty? get _shown {
-    final hasVolume = _data.volume != null;
+    final hasVolume = _data.volume?.hasLevel ?? false;
     final hasBrightness = _data.brightness != null;
     if (hasVolume && hasBrightness) return _property;
     if (hasVolume) return MediaDetailProperty.volume;
@@ -355,15 +389,23 @@ class _MediaDetailViewState extends State<MediaDetailView> {
 
   /// The feedback state of what the hero shows.
   ControlState get _shownState {
-    final level = _shownLevel;
-    if (level == null) return ControlState.idle;
+    final levelState = _shownLevel?.state ?? ControlState.idle;
     final volume = _data.volume;
-    if (_shown == MediaDetailProperty.volume && volume != null) {
-      return _worse(volume.state, volume.muteState);
-    }
 
-    return level.state;
+    return _showsMute && volume != null
+        ? _worse(levelState, volume.muteState)
+        : levelState;
   }
+
+  /// Whether the hero shows the mute: with the volume, or alone on a
+  /// device that only mutes.
+  bool get _showsMute =>
+      (_data.volume?.canMute ?? false) &&
+      _shown != MediaDetailProperty.brightness;
+
+  /// Whether the hero switches between the volume and the brightness.
+  bool get _hasTwoLevels =>
+      (_data.volume?.hasLevel ?? false) && _data.brightness != null;
 
   /// Whether a change waits for a confirmation the device never sent.
   bool get _isUnconfirmed =>
@@ -405,9 +447,9 @@ class _MediaDetailViewState extends State<MediaDetailView> {
         final sizeClass = _screenService.sizeClass;
         final pad = DeviceLayoutMetrics.pad(sizeClass);
 
-        final Widget body;
+        final Widget content;
         if (!_hasContent) {
-          body = Center(
+          content = Center(
             child: SingleChildScrollView(
               padding: EdgeInsets.all(pad),
               child: StateTemplate(
@@ -420,24 +462,27 @@ class _MediaDetailViewState extends State<MediaDetailView> {
             ),
           );
         } else {
-          body = Stack(
-            children: [
-              Padding(
-                padding: EdgeInsets.only(top: _showsHeader ? 0 : pad),
-                child: DeviceDetailLayout(
-                  sizeClass: sizeClass,
-                  hero: _buildHero(context, sizeClass),
-                  sections: _buildSections(context, sizeClass),
-                ),
-              ),
-              if (!_data.isOnline)
-                DeviceOfflineState(
-                  isDark: theme.brightness == Brightness.dark,
-                  lastSeenText: _data.lastSeenText,
-                ),
-            ],
+          content = Padding(
+            padding: EdgeInsets.only(top: _showsHeader ? 0 : pad),
+            child: DeviceDetailLayout(
+              sizeClass: sizeClass,
+              hero: _buildHero(context, sizeClass),
+              sections: _buildSections(context, sizeClass),
+            ),
           );
         }
+
+        // Offline shows over the controls and over the empty state alike.
+        final body = Stack(
+          children: [
+            Positioned.fill(child: content),
+            if (!_data.isOnline)
+              DeviceOfflineState(
+                isDark: theme.brightness == Brightness.dark,
+                lastSeenText: _data.lastSeenText,
+              ),
+          ],
+        );
 
         if (!_showsHeader) return body;
 
@@ -518,10 +563,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     // On Compact the Volume / Brightness selector leaves the hero: a header
     // button switches between them.
     final propertyButton =
-        data.isOn &&
-        data.volume != null &&
-        data.brightness != null &&
-        sizeClass == ScreenSizeClass.compact;
+        data.isOn && _hasTwoLevels && sizeClass == ScreenSizeClass.compact;
     final remoteButton =
         data.remoteKeys.isNotEmpty && !_remoteInList(sizeClass);
     // On the square the list leaves the body: a header button opens it.
@@ -592,7 +634,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     final state = _shownState;
     final volume = data.volume;
     final showsVolume = shown == MediaDetailProperty.volume && volume != null;
-    final muted = showsVolume && volume.muted;
+    final muted = _showsMute && (volume?.muted ?? false);
     final playback = data.playback;
     final status = _statusLabel(localizations);
 
@@ -619,6 +661,13 @@ class _MediaDetailViewState extends State<MediaDetailView> {
         ? (status ?? data.source)
         : data.source;
 
+    // The playback sheet holds what the hero leaves out: the progress on
+    // Compact, and Stop, Rewind and Forward. The track line opens it.
+    final hasSheet = _hasPlaybackSheet(sizeClass);
+    final trackLine = track != null && track.isNotEmpty
+        ? outcomeLine([track, playback?.artist])
+        : null;
+
     final Widget? feedback = !isOn
         ? null
         : switch (state) {
@@ -630,6 +679,12 @@ class _MediaDetailViewState extends State<MediaDetailView> {
               key: const ValueKey('media-hero-outcome'),
               text: localizations.outcome_setting,
               icon: MdiIcons.refresh,
+            ),
+            _ when hasSheet => HeroFeedback(
+              key: const ValueKey('media-playback'),
+              text: trackLine ?? status ?? localizations.media_playback,
+              semanticLabel: localizations.media_playback,
+              onTap: _showPlaybackSheet,
             ),
             _ =>
               line == null || line.isEmpty
@@ -644,8 +699,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     // stays in the hero.
     final showSelector =
         isOn &&
-        volume != null &&
-        data.brightness != null &&
+        _hasTwoLevels &&
         (sizeClass != ScreenSizeClass.compact || !_showsHeader);
     // The progress needs the width: not on Compact.
     final showProgress =
@@ -710,21 +764,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
               setState(() => _property = value);
             },
           ),
-        if (showProgress)
-          MediaProgressRow(
-            key: const ValueKey('media-progress'),
-            playing: MediaNowPlaying(
-              position: playback.position?.toDouble(),
-              duration: playback.duration?.toDouble(),
-              canSeek: playback.canSeek && data.isActive,
-            ),
-            onSeek: (seconds) => widget.onSeek?.call(seconds.round()),
-            onSeekBy: (delta) {
-              final duration = playback.duration ?? 0;
-              final at = ((playback.position ?? 0) + delta).clamp(0, duration);
-              widget.onSeek?.call(at.round());
-            },
-          ),
+        if (showProgress) _progressRow(playback),
       ],
       rowsHeight:
           (showSelector ? MediaDetailMetrics.rowHeight : 0) +
@@ -828,9 +868,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
             MdiIcons.skipNext,
             localizations.media_remote_next,
           ),
-        if (volume != null &&
-            volume.canMute &&
-            _shown == MediaDetailProperty.volume)
+        if (volume != null && _showsMute)
           HeroButtonData(
             key: const ValueKey('media-mute'),
             icon: volume.muted ? MdiIcons.volumeOff : MdiIcons.volumeHigh,
@@ -863,6 +901,192 @@ class _MediaDetailViewState extends State<MediaDetailView> {
       buttons: buttons,
     );
   }
+
+  // --------------------------------------------------------------------------
+  // PLAYBACK SHEET
+  // --------------------------------------------------------------------------
+
+  /// The commands the hero leaves out: Stop beside Pause, Rewind and
+  /// Forward.
+  List<MediaPlaybackCommandValue> get _sheetOnlyCommands {
+    final commands = _commands;
+    final status = _data.playback?.status;
+    final stopInHero =
+        status == MediaPlaybackStatusValue.playing &&
+        !commands.contains(MediaPlaybackCommandValue.pause);
+
+    return [
+      if (commands.contains(MediaPlaybackCommandValue.stop) &&
+          !stopInHero &&
+          status != MediaPlaybackStatusValue.stopped)
+        MediaPlaybackCommandValue.stop,
+      if (commands.contains(MediaPlaybackCommandValue.rewind))
+        MediaPlaybackCommandValue.rewind,
+      if (commands.contains(MediaPlaybackCommandValue.fastForward))
+        MediaPlaybackCommandValue.fastForward,
+    ];
+  }
+
+  /// Whether the hero leaves out something the sheet has: the progress on
+  /// Compact or a command.
+  bool _hasPlaybackSheet(ScreenSizeClass sizeClass) {
+    final playback = _data.playback;
+    if (playback == null || !_data.isOn) return false;
+
+    return (playback.hasProgress && sizeClass == ScreenSizeClass.compact) ||
+        _sheetOnlyCommands.isNotEmpty;
+  }
+
+  void _showPlaybackSheet() {
+    final localizations = AppLocalizations.of(context)!;
+
+    DeviceChannelsSection.showChannelsSheet(
+      context,
+      title: localizations.media_playback,
+      icon: MdiIcons.playCircleOutline,
+      itemCount: 1,
+      tileBuilder: (c, _) {
+        _track(c);
+
+        return _buildPlaybackSheet(c, _screenService.sizeClass);
+      },
+      listenable: _version,
+    );
+  }
+
+  /// What plays, its progress and every command the device takes: the
+  /// state commands in one row, the moves in another.
+  Widget _buildPlaybackSheet(BuildContext context, ScreenSizeClass sizeClass) {
+    final localizations = AppLocalizations.of(context)!;
+    final data = _data;
+    final playback = data.playback;
+    if (playback == null) return const SizedBox.shrink();
+
+    final active = data.isActive;
+    final commands = playback.commands;
+    final track = playback.track;
+    final buttonsHeight = AppSpacings.scale(
+      HeroCardMetrics.of(sizeClass).buttonsHeight,
+    );
+
+    HeroButtonData command(
+      MediaPlaybackCommandValue value,
+      IconData icon,
+      String label,
+    ) => HeroButtonData(
+      key: ValueKey('media-sheet-${value.value}'),
+      icon: icon,
+      semanticLabel: label,
+      selected: switch (value) {
+        MediaPlaybackCommandValue.play =>
+          playback.status == MediaPlaybackStatusValue.playing,
+        MediaPlaybackCommandValue.pause =>
+          playback.status == MediaPlaybackStatusValue.paused,
+        MediaPlaybackCommandValue.stop =>
+          playback.status == MediaPlaybackStatusValue.stopped,
+        _ => false,
+      },
+      onTap: active
+          ? () {
+              HapticFeedback.lightImpact();
+              widget.onCommand?.call(value);
+            }
+          : null,
+    );
+
+    final states = [
+      if (commands.contains(MediaPlaybackCommandValue.play))
+        command(
+          MediaPlaybackCommandValue.play,
+          MdiIcons.play,
+          localizations.media_remote_play,
+        ),
+      if (commands.contains(MediaPlaybackCommandValue.pause))
+        command(
+          MediaPlaybackCommandValue.pause,
+          MdiIcons.pause,
+          localizations.media_remote_pause,
+        ),
+      if (commands.contains(MediaPlaybackCommandValue.stop))
+        command(
+          MediaPlaybackCommandValue.stop,
+          MdiIcons.stop,
+          localizations.media_stop,
+        ),
+    ];
+    final moves = [
+      if (commands.contains(MediaPlaybackCommandValue.previous))
+        command(
+          MediaPlaybackCommandValue.previous,
+          MdiIcons.skipPrevious,
+          localizations.media_remote_prev,
+        ),
+      if (commands.contains(MediaPlaybackCommandValue.rewind))
+        command(
+          MediaPlaybackCommandValue.rewind,
+          MdiIcons.rewind,
+          localizations.media_remote_rewind,
+        ),
+      if (commands.contains(MediaPlaybackCommandValue.fastForward))
+        command(
+          MediaPlaybackCommandValue.fastForward,
+          MdiIcons.fastForward,
+          localizations.media_remote_fast_forward,
+        ),
+      if (commands.contains(MediaPlaybackCommandValue.next))
+        command(
+          MediaPlaybackCommandValue.next,
+          MdiIcons.skipNext,
+          localizations.media_remote_next,
+        ),
+    ];
+
+    Widget row(List<HeroButtonData> buttons) => SizedBox(
+      height: buttonsHeight,
+      child: HeroButtonRow(
+        color: ThemeColors.media,
+        sizeClass: sizeClass,
+        buttons: buttons,
+      ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacings.pMd,
+      children: [
+        if (track != null && track.isNotEmpty)
+          AppListRow(
+            key: const ValueKey('media-sheet-track'),
+            title: track,
+            subtitle: playback.artist,
+            icon: MdiIcons.music,
+            surface: false,
+            sizeClass: sizeClass,
+          ),
+        if (playback.hasProgress) _progressRow(playback, sheet: true),
+        if (states.isNotEmpty) row(states),
+        if (moves.isNotEmpty) row(moves),
+      ],
+    );
+  }
+
+  /// The progress; it seeks when the device takes a position.
+  Widget _progressRow(MediaDetailPlayback playback, {bool sheet = false}) =>
+      MediaProgressRow(
+        key: ValueKey(sheet ? 'media-sheet-progress' : 'media-progress'),
+        playing: MediaNowPlaying(
+          position: playback.position?.toDouble(),
+          duration: playback.duration?.toDouble(),
+          canSeek: playback.canSeek && _data.isActive,
+        ),
+        onSeek: (seconds) => widget.onSeek?.call(seconds.round()),
+        onSeekBy: (delta) {
+          final duration = playback.duration ?? 0;
+          final at = ((playback.position ?? 0) + delta).clamp(0, duration);
+          widget.onSeek?.call(at.round());
+        },
+      );
 
   // --------------------------------------------------------------------------
   // LIST: SOURCES AND, ON THE SQUARE, THE REMOTE
@@ -940,9 +1164,13 @@ class _MediaDetailViewState extends State<MediaDetailView> {
       title: _data.name,
       icon: widget.icon,
       itemCount: 1,
-      tileBuilder: (c, _) => DeviceSideSections(
-        sections: _buildSections(c, _screenService.sizeClass, sheet: true),
-      ),
+      tileBuilder: (c, _) {
+        _track(c);
+
+        return DeviceSideSections(
+          sections: _buildSections(c, _screenService.sizeClass, sheet: true),
+        );
+      },
       listenable: _version,
     );
   }
@@ -960,6 +1188,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
         builder: (_) => ValueListenableBuilder<int>(
           valueListenable: _version,
           builder: (routeContext, _, _) {
+            _track(routeContext);
             final data = _data;
             if (data.remoteKeys.isEmpty) _close(routeContext);
 
