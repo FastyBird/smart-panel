@@ -110,6 +110,16 @@ strict:
   - lib/modules/devices/presentation/widgets/lighting_mode_selector.dart
   - lib/modules/devices/presentation/device_details/lighting.dart
   - lib/modules/devices/presentation/device_details/window_covering.dart
+  # DR-17: the media family's details and the view they share.
+  - lib/modules/devices/presentation/widgets/media_detail_view.dart
+  - lib/modules/devices/presentation/device_details/media.dart
+  - lib/modules/devices/presentation/device_details/television.dart
+  - lib/modules/devices/presentation/device_details/projector.dart
+  - lib/modules/devices/presentation/device_details/speaker.dart
+  - lib/modules/devices/presentation/device_details/av_receiver.dart
+  - lib/modules/devices/presentation/device_details/set_top_box.dart
+  - lib/modules/devices/presentation/device_details/game_console.dart
+  - lib/modules/devices/presentation/device_details/streaming_service.dart
 
 # Generated code is never checked.
 exclude:

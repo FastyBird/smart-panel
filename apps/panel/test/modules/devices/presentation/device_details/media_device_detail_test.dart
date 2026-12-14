@@ -1,0 +1,707 @@
+import 'package:event_bus/event_bus.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_permission_type.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/config/module.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/game_console.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/projector.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/streaming_service.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/television.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/media_input.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/media_playback.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/projector.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/speaker.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/television.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/game_console.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/projector.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/streaming_service.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/television.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/active.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/artist.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/brightness.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/command.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/duration.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/mute.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/on.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/position.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/remote_key.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/source.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/status.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/track.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/volume.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/media_remote_view.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/media_view.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockDevicesService extends Mock implements DevicesService {}
+
+class _Display extends ChangeNotifier implements DisplayRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _Config implements ConfigModuleService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+const _id = 'media-1';
+const _rw = [DevicesModulePermissionType.rw];
+
+const _remoteKeys = [
+  'arrow_up',
+  'arrow_down',
+  'arrow_left',
+  'arrow_right',
+  'select',
+  'back',
+];
+
+SpeakerChannelView _speaker({int volume = 32, bool muted = false}) =>
+    SpeakerChannelView(
+      id: 'speaker',
+      type: 'speaker',
+      category: DevicesModuleChannelCategory.speaker,
+      device: _id,
+      properties: [
+        VolumeChannelPropertyView(
+          id: 'speaker-volume',
+          type: 'volume',
+          channel: 'speaker',
+          category: DevicesModulePropertyCategory.volume,
+          permission: _rw,
+          valueState: PropertyValueState(value: NumberValueType(volume)),
+          format: NumberListFormatType([0, 100]),
+        ),
+        MuteChannelPropertyView(
+          id: 'speaker-mute',
+          type: 'mute',
+          channel: 'speaker',
+          category: DevicesModulePropertyCategory.mute,
+          permission: _rw,
+          valueState: PropertyValueState(value: BooleanValueType(muted)),
+        ),
+        ActiveChannelPropertyView(
+          id: 'speaker-active',
+          type: 'active',
+          channel: 'speaker',
+          category: DevicesModulePropertyCategory.active,
+          permission: _rw,
+          valueState: PropertyValueState(value: BooleanValueType(true)),
+        ),
+      ],
+    );
+
+MediaInputChannelView _input() => MediaInputChannelView(
+  id: 'input',
+  type: 'media_input',
+  category: DevicesModuleChannelCategory.mediaInput,
+  device: _id,
+  properties: [
+    SourceChannelPropertyView(
+      id: 'input-source',
+      type: 'source',
+      channel: 'input',
+      category: DevicesModulePropertyCategory.source,
+      permission: _rw,
+      valueState: PropertyValueState(value: StringValueType('hdmi1')),
+      format: StringListFormatType(['hdmi1', 'hdmi2', 'tv']),
+    ),
+  ],
+);
+
+MediaPlaybackChannelView _playback({
+  String status = 'playing',
+  List<String> commands = const ['play', 'pause', 'next', 'previous'],
+  int? duration,
+}) => MediaPlaybackChannelView(
+  id: 'playback',
+  type: 'media_playback',
+  category: DevicesModuleChannelCategory.mediaPlayback,
+  device: _id,
+  properties: [
+    StatusChannelPropertyView(
+      id: 'playback-status',
+      type: 'status',
+      channel: 'playback',
+      category: DevicesModulePropertyCategory.status,
+      valueState: PropertyValueState(value: StringValueType(status)),
+      format: StringListFormatType(['playing', 'paused', 'stopped']),
+    ),
+    TrackChannelPropertyView(
+      id: 'playback-track',
+      type: 'track',
+      channel: 'playback',
+      category: DevicesModulePropertyCategory.track,
+      valueState: PropertyValueState(
+        value: StringValueType('Evening Jazz Mix'),
+      ),
+    ),
+    ArtistChannelPropertyView(
+      id: 'playback-artist',
+      type: 'artist',
+      channel: 'playback',
+      category: DevicesModulePropertyCategory.artist,
+      valueState: PropertyValueState(value: StringValueType('Quiet Trio')),
+    ),
+    if (commands.isNotEmpty)
+      CommandChannelPropertyView(
+        id: 'playback-command',
+        type: 'command',
+        channel: 'playback',
+        category: DevicesModulePropertyCategory.command,
+        permission: _rw,
+        format: StringListFormatType(commands),
+      ),
+    if (duration != null) ...[
+      DurationChannelPropertyView(
+        id: 'playback-duration',
+        type: 'duration',
+        channel: 'playback',
+        category: DevicesModulePropertyCategory.duration,
+        valueState: PropertyValueState(value: NumberValueType(duration)),
+        format: NumberListFormatType([0, 100000]),
+      ),
+      PositionChannelPropertyView(
+        id: 'playback-position',
+        type: 'position',
+        channel: 'playback',
+        category: DevicesModulePropertyCategory.position,
+        permission: _rw,
+        valueState: PropertyValueState(value: NumberValueType(60)),
+        format: NumberListFormatType([0, 100000]),
+      ),
+    ],
+  ],
+);
+
+TelevisionDeviceView _tv({
+  bool on = true,
+  bool online = true,
+  bool brightness = false,
+  bool remote = true,
+  String status = 'playing',
+  int volume = 32,
+  bool muted = false,
+  int? duration,
+}) => TelevisionDeviceView(
+  id: _id,
+  type: 'television',
+  category: DevicesModuleDeviceCategory.television,
+  name: 'Living room TV',
+  isOnline: online,
+  channels: [
+    TelevisionChannelView(
+      id: 'tv',
+      type: 'television',
+      category: DevicesModuleChannelCategory.television,
+      device: _id,
+      properties: [
+        OnChannelPropertyView(
+          id: 'tv-on',
+          type: 'on',
+          channel: 'tv',
+          category: DevicesModulePropertyCategory.valueOn,
+          permission: _rw,
+          valueState: PropertyValueState(value: BooleanValueType(on)),
+        ),
+        if (brightness)
+          BrightnessChannelPropertyView(
+            id: 'tv-brightness',
+            type: 'brightness',
+            channel: 'tv',
+            category: DevicesModulePropertyCategory.brightness,
+            permission: _rw,
+            valueState: PropertyValueState(value: NumberValueType(70)),
+            format: NumberListFormatType([0, 100]),
+          ),
+        if (remote)
+          RemoteKeyChannelPropertyView(
+            id: 'tv-remote',
+            type: 'remote_key',
+            channel: 'tv',
+            category: DevicesModulePropertyCategory.remoteKey,
+            permission: _rw,
+            format: StringListFormatType(_remoteKeys),
+          ),
+      ],
+    ),
+    _speaker(volume: volume, muted: muted),
+    _input(),
+    _playback(status: status, duration: duration),
+  ],
+);
+
+ProjectorDeviceView _projector() => ProjectorDeviceView(
+  id: _id,
+  type: 'projector',
+  category: DevicesModuleDeviceCategory.projector,
+  name: 'Cinema projector',
+  isOnline: true,
+  channels: [
+    ProjectorChannelView(
+      id: 'projector',
+      type: 'projector',
+      category: DevicesModuleChannelCategory.projector,
+      device: _id,
+      properties: [
+        OnChannelPropertyView(
+          id: 'projector-on',
+          type: 'on',
+          channel: 'projector',
+          category: DevicesModulePropertyCategory.valueOn,
+          permission: _rw,
+          valueState: PropertyValueState(value: BooleanValueType(true)),
+        ),
+        RemoteKeyChannelPropertyView(
+          id: 'projector-remote',
+          type: 'remote_key',
+          channel: 'projector',
+          category: DevicesModulePropertyCategory.remoteKey,
+          permission: _rw,
+          format: StringListFormatType(_remoteKeys),
+        ),
+      ],
+    ),
+  ],
+);
+
+void main() {
+  late _MockDevicesService devices;
+  late DeviceView current;
+  final writes = <(String, Object?)>[];
+
+  setUp(() {
+    writes.clear();
+    devices = _MockDevicesService();
+    when(() => devices.addListener(any())).thenReturn(null);
+    when(() => devices.removeListener(any())).thenReturn(null);
+    when(() => devices.getDevice(_id)).thenAnswer((_) => current);
+    when(
+      () => devices.setPropertyValueWithContext(
+        deviceId: any(named: 'deviceId'),
+        channelId: any(named: 'channelId'),
+        propertyId: any(named: 'propertyId'),
+        value: any(named: 'value'),
+        context: any(named: 'context'),
+      ),
+    ).thenAnswer((invocation) async {
+      writes.add((
+        invocation.namedArguments[#propertyId] as String,
+        invocation.namedArguments[#value],
+      ));
+      return true;
+    });
+    locator.registerSingleton<DevicesService>(devices);
+    locator.registerSingleton<DeviceControlStateService>(
+      DeviceControlStateService(),
+    );
+    locator.registerSingleton<EventBus>(EventBus());
+    locator.registerSingleton<DisplayRepository>(_Display());
+    locator.registerSingleton<ConfigModuleService>(_Config());
+    locator.registerSingleton<VisualDensityService>(
+      VisualDensityService(pixelRatio: 2),
+    );
+  });
+
+  tearDown(() => locator.reset());
+
+  /// One design px is one logical px at DPR 2 and density 1.0.
+  Future<void> mount(
+    WidgetTester tester,
+    DeviceView device,
+    Widget Function(DeviceDetailConfig? config) detail, {
+    Size size = const Size(1280, 800),
+    DeviceDetailConfig? config,
+  }) async {
+    current = device;
+    locator.registerSingleton<ScreenService>(
+      ScreenService(
+        screenWidth: size.width * 2,
+        screenHeight: size.height * 2,
+        pixelRatio: 2,
+      ),
+      dispose: (screen) => screen.dispose(),
+    );
+    tester.view.physicalSize = size * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightThemeFor(AppAccent.blue),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        // Without its header the detail sits in the device page's scaffold.
+        home: config == null ? detail(null) : Scaffold(body: detail(config)),
+      ),
+    );
+    await tester.pump();
+  }
+
+  Future<void> mountTv(
+    WidgetTester tester,
+    TelevisionDeviceView device, {
+    Size size = const Size(1280, 800),
+    DeviceDetailConfig? config,
+  }) => mount(
+    tester,
+    device,
+    (config) => TelevisionDeviceDetail(device: device, config: config),
+    size: size,
+    config: config,
+  );
+
+  /// Lets the debounce, settling and optimistic timers run out.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+  }
+
+  Finder inHero(Finder matching) => find.descendant(
+    of: find.byKey(const ValueKey('media-hero')),
+    matching: matching,
+  );
+
+  testWidgets('the TV shows its volume, track, sources and header buttons', (
+    tester,
+  ) async {
+    await mountTv(tester, _tv());
+
+    expect(find.text('Living room TV'), findsOneWidget);
+    expect(find.text('On · HDMI 1'), findsOneWidget);
+    expect(inHero(find.textContaining('32', findRichText: true)), findsWidgets);
+    expect(inHero(find.text('Evening Jazz Mix · Quiet Trio')), findsOneWidget);
+    expect(inHero(find.byType(AppSlider)), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-previous')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-pause')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-play')), findsNothing);
+    expect(find.byKey(const ValueKey('media-next')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-mute')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-source-hdmi1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-source-tv')), findsOneWidget);
+    expect(find.text('Playing'), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-remote')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-power')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-list')), findsNothing);
+  });
+
+  testWidgets('a source row switches the source', (tester) async {
+    await mountTv(tester, _tv());
+
+    await tester.tap(find.byKey(const ValueKey('media-source-hdmi2')));
+    await tester.pump();
+
+    expect(writes, [('input-source', 'hdmi2')]);
+  });
+
+  testWidgets('Pause sends its command and the hero offers Play', (
+    tester,
+  ) async {
+    await mountTv(tester, _tv());
+
+    await tester.tap(find.byKey(const ValueKey('media-pause')));
+    await tester.pump();
+
+    expect(writes, [('playback-command', 'pause')]);
+    expect(find.byKey(const ValueKey('media-pause')), findsNothing);
+    expect(find.byKey(const ValueKey('media-play')), findsOneWidget);
+    await settle(tester);
+  });
+
+  testWidgets('the slider sets the volume and shows Setting', (tester) async {
+    await mountTv(tester, _tv());
+
+    final slider = tester.widget<AppSlider>(inHero(find.byType(AppSlider)));
+    slider.onChanged!(0.5);
+    await tester.pump();
+
+    expect(inHero(find.textContaining('50', findRichText: true)), findsWidgets);
+    expect(inHero(find.text('Setting')), findsOneWidget);
+    expect(writes, isEmpty);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(writes, [('speaker-volume', 50)]);
+    await settle(tester);
+  });
+
+  testWidgets('Mute sends the mute and the hero says Muted', (tester) async {
+    await mountTv(tester, _tv(muted: true));
+
+    expect(inHero(find.text('Muted')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-mute')));
+    await tester.pump();
+
+    expect(writes, [('speaker-mute', false)]);
+    await settle(tester);
+  });
+
+  testWidgets('a volume the TV never confirms reads Not confirmed', (
+    tester,
+  ) async {
+    await mountTv(tester, _tv());
+
+    final slider = tester.widget<AppSlider>(inHero(find.byType(AppSlider)));
+    slider.onChanged!(0.8);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(inHero(find.textContaining('Not confirmed')), findsOneWidget);
+    // The header says it too.
+    expect(find.text('Not confirmed'), findsOneWidget);
+    await settle(tester);
+  });
+
+  testWidgets('a TV that is off shows Off and only the power', (tester) async {
+    await mountTv(tester, _tv(on: false));
+
+    // The header's line and the hero's value.
+    expect(find.text('Off'), findsNWidgets(2));
+    expect(inHero(find.text('Off')), findsOneWidget);
+    expect(inHero(find.textContaining('32', findRichText: true)), findsNothing);
+    expect(inHero(find.byType(AppSlider)), findsNothing);
+    expect(find.byKey(const ValueKey('media-pause')), findsNothing);
+    expect(find.byKey(const ValueKey('media-mute')), findsNothing);
+    expect(find.text('Playing'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('media-power')));
+    await tester.pump();
+    expect(writes, [('tv-on', true)]);
+
+    // The sources wait until the TV is on.
+    await tester.tap(find.byKey(const ValueKey('media-source-hdmi2')));
+    await tester.pump();
+    expect(writes, [('tv-on', true)]);
+  });
+
+  testWidgets('an offline TV says so and pauses its controls', (tester) async {
+    await mountTv(tester, _tv(online: false));
+
+    expect(find.text('Offline'), findsOneWidget);
+    expect(find.byType(DeviceOfflineState), findsOneWidget);
+  });
+
+  testWidgets('the hero switches between the volume and the brightness', (
+    tester,
+  ) async {
+    await mountTv(tester, _tv(brightness: true));
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('media-property')),
+        matching: find.text('Brightness'),
+      ),
+    );
+    await tester.pump();
+
+    expect(inHero(find.textContaining('70', findRichText: true)), findsWidgets);
+    expect(find.byKey(const ValueKey('media-mute')), findsNothing);
+
+    final slider = tester.widget<AppSlider>(inHero(find.byType(AppSlider)));
+    slider.onChanged!(0.4);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(writes, [('tv-brightness', 40)]);
+    await settle(tester);
+  });
+
+  testWidgets('Compact moves the brightness selector into the header', (
+    tester,
+  ) async {
+    await mountTv(tester, _tv(brightness: true), size: const Size(320, 240));
+
+    expect(find.byKey(const ValueKey('media-property')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('media-property-toggle')));
+    await tester.pump();
+
+    expect(inHero(find.textContaining('70', findRichText: true)), findsWidgets);
+  });
+
+  testWidgets('without the header the hero keeps the selector and the power', (
+    tester,
+  ) async {
+    await mountTv(
+      tester,
+      _tv(brightness: true),
+      size: const Size(320, 240),
+      config: const DeviceDetailConfig(showHeader: false),
+    );
+
+    expect(find.byKey(const ValueKey('media-property')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-power')));
+    await tester.pump();
+    expect(writes, [('tv-on', false)]);
+  });
+
+  testWidgets('the progress shows on wider screens and seeks', (tester) async {
+    await mountTv(tester, _tv(duration: 240));
+
+    final progress = tester.widget<MediaProgressRow>(
+      find.byKey(const ValueKey('media-progress')),
+    );
+    expect(progress.playing.position, 60);
+    expect(progress.playing.canSeek, isTrue);
+
+    progress.onSeekBy(10);
+    expect(writes, [('playback-position', 70)]);
+  });
+
+  testWidgets('a narrow portrait screen lists the remote under the hero', (
+    tester,
+  ) async {
+    // Back, the icon, the brightness, the remote and the power do not fit
+    // in 208 px.
+    await mountTv(tester, _tv(brightness: true), size: const Size(208, 400));
+
+    expect(find.byKey(const ValueKey('media-remote')), findsNothing);
+    expect(find.byKey(const ValueKey('media-property-toggle')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-power')), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('media-remote-row')),
+      100,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.byKey(const ValueKey('media-remote-row')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MediaRemoteView), findsOneWidget);
+  });
+
+  testWidgets('the progress bar spans its row when it can seek', (
+    tester,
+  ) async {
+    await mountTv(tester, _tv(duration: 240));
+
+    final progress = find.byKey(const ValueKey('media-progress'));
+    final area = tester.getSize(
+      find.descendant(of: progress, matching: find.byType(GestureDetector)),
+    );
+    final bar = tester.getSize(
+      find.descendant(of: progress, matching: find.byType(ClipRRect)),
+    );
+    expect(bar.width, area.width);
+  });
+
+  testWidgets('the square lists the sources and the remote in a sheet', (
+    tester,
+  ) async {
+    await mountTv(tester, _tv(), size: const Size(240, 240));
+
+    expect(find.byKey(const ValueKey('media-remote')), findsNothing);
+    expect(find.byKey(const ValueKey('media-source-hdmi2')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('media-list')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('media-source-hdmi2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-remote-row')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-source-hdmi2')));
+    await tester.pumpAndSettle();
+    expect(writes, [('input-source', 'hdmi2')]);
+    expect(find.byKey(const ValueKey('media-remote-row')), findsNothing);
+  });
+
+  testWidgets('the remote sends the keys the TV lists', (tester) async {
+    await mountTv(tester, _tv());
+
+    await tester.tap(find.byKey(const ValueKey('media-remote')));
+    await tester.pumpAndSettle();
+
+    final remote = tester.widget<MediaRemoteView>(find.byType(MediaRemoteView));
+    expect(remote.keys, hasLength(_remoteKeys.length));
+
+    await tester.tap(find.bySemanticsLabel('OK'));
+    await tester.pump();
+    expect(writes, [('tv-remote', 'select')]);
+  });
+
+  testWidgets('the projector remote sends the projector keys', (tester) async {
+    final device = _projector();
+    await mount(
+      tester,
+      device,
+      (config) => ProjectorDeviceDetail(device: device, config: config),
+    );
+
+    // Without a speaker the hero shows the state and no slider.
+    expect(inHero(find.byType(AppSlider)), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('media-remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('OK'));
+    await tester.pump();
+
+    expect(writes, [('projector-remote', 'select')]);
+  });
+
+  testWidgets('a game console with nothing to control shows the empty state', (
+    tester,
+  ) async {
+    final device = GameConsoleDeviceView(
+      id: _id,
+      type: 'game_console',
+      category: DevicesModuleDeviceCategory.gameConsole,
+      name: 'Console',
+      isOnline: true,
+      channels: const [],
+    );
+    await mount(
+      tester,
+      device,
+      (config) => GameConsoleDeviceDetail(device: device, config: config),
+    );
+
+    expect(find.byKey(const ValueKey('media-empty')), findsOneWidget);
+    expect(find.text('No controls for this device'), findsOneWidget);
+  });
+
+  testWidgets('a streaming service shows the playback state as its value', (
+    tester,
+  ) async {
+    final device = StreamingServiceDeviceView(
+      id: _id,
+      type: 'streaming_service',
+      category: DevicesModuleDeviceCategory.streamingService,
+      name: 'Music',
+      isOnline: true,
+      channels: [_playback(status: 'paused')],
+    );
+    await mount(
+      tester,
+      device,
+      (config) => StreamingServiceDeviceDetail(device: device, config: config),
+    );
+
+    expect(inHero(find.text('Paused')), findsOneWidget);
+    expect(find.byKey(const ValueKey('media-power')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('media-play')));
+    await tester.pump();
+    expect(writes, [('playback-command', 'play')]);
+    await settle(tester);
+  });
+}

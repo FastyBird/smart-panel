@@ -244,6 +244,18 @@ class AppLocalizationsPl extends AppLocalizations {
   String get lighting_group_command => 'Polecenie grupy';
 
   @override
+  String get media_status_paused => 'Wstrzymano';
+
+  @override
+  String get media_status_stopped => 'Zatrzymano';
+
+  @override
+  String get media_muted => 'Wyciszono';
+
+  @override
+  String get media_brightness => 'Jasność';
+
+  @override
   String get control_decrease => 'Zmniejsz';
 
   @override

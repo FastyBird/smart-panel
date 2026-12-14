@@ -2,33 +2,17 @@ import 'dart:async';
 
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/utils/datetime.dart';
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_landscape_layout.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_portrait_layout.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
-import 'package:fastybird_smart_panel/core/widgets/bottom_sheet_dialog.dart';
-import 'package:fastybird_smart_panel/core/widgets/right_drawer.dart';
-import 'package:fastybird_smart_panel/core/services/screen.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_playback_sheet.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/utils/media_input_source_label.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_brightness_card.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_info_card.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_playback_card.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_source_select_card.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_remote_card.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_volume_card.dart';
-import 'package:fastybird_smart_panel/modules/devices/service.dart';
-import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/media_input_source_label.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_detail_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/television.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_landscape_controls.dart';
 import 'package:fastybird_smart_panel/spec/channels_properties_payloads_spec.g.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 class TelevisionDeviceDetail extends StatefulWidget {
 	final TelevisionDeviceView _device;
@@ -419,325 +403,64 @@ class _TelevisionDeviceDetailState extends State<TelevisionDeviceDetail> {
 	}
 
 	// --------------------------------------------------------------------------
-	// UI HELPERS
-	// --------------------------------------------------------------------------
-
-	String _getStatusLabel(AppLocalizations localizations) {
-		if (!_device.isTelevisionOn) {
-			return localizations.on_state_off;
-		}
-		if (_device.hasMediaInputSourceLabel) {
-			return _device.mediaInputSourceLabel!;
-		}
-		final source = _device.mediaInputSource;
-		if (source != null) {
-			if (_device.mediaInputAvailableSources.isNotEmpty) {
-				return mediaInputSourceLabel(context, source);
-			}
-			return source;
-		}
-		return localizations.on_state_on;
-	}
-
-	ThemeColors _getThemeColor() =>
-		_device.isTelevisionOn ? ThemeColors.media : ThemeColors.neutral;
-
-	String? _getDisplaySource() {
-		if (_device.hasMediaInputSourceLabel) {
-			return _device.mediaInputSourceLabel;
-		}
-
-		final source = _device.mediaInputSource;
-		if (source == null) return null;
-
-		if (_device.mediaInputAvailableSources.isNotEmpty) {
-			return mediaInputSourceLabel(context, source);
-		}
-
-		return source;
-	}
-
-	// --------------------------------------------------------------------------
 	// BUILD
 	// --------------------------------------------------------------------------
 
 	@override
 	Widget build(BuildContext context) {
-		final isDark = Theme.of(context).brightness == Brightness.dark;
 		final localizations = AppLocalizations.of(context)!;
+		final device = _device;
+		final lastStateChange = device.lastStateChange;
 
-		final lastSeenText = widget._device.lastStateChange != null
-			? DatetimeUtils.formatTimeAgo(widget._device.lastStateChange!, localizations)
-			: null;
-
-		final body = Stack(
-			children: [
-				OrientationBuilder(
-					builder: (context, orientation) {
-						return orientation == Orientation.landscape
-							? _buildLandscapeLayout(context, isDark)
-							: _buildPortraitLayout(context, isDark);
-					},
+		return MediaDetailView(
+			data: MediaDetailData(
+				name: device.name,
+				isOnline: device.isOnline,
+				lastSeenText: lastStateChange == null
+					? null
+					: DatetimeUtils.formatTimeAgo(lastStateChange, localizations),
+				hasPower: true,
+				isOn: device.isTelevisionOn,
+				source: mediaDetailSource(context, device),
+				sources: device.mediaInputAvailableSources,
+				currentSource: device.mediaInputSource,
+				volume: mediaDetailVolume(
+					device,
+					deviceId: device.id,
+					service: _deviceControlStateService,
+					volume: _effectiveVolume,
+					muted: _effectiveMuted,
 				),
-				if (!widget._device.isOnline)
-					DeviceOfflineState(
-						isDark: isDark,
-						lastSeenText: lastSeenText,
-					),
-			],
-		);
-
-		if (!(widget.config?.showHeader ?? true)) return body;
-
-		return Scaffold(
-			backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-			body: SafeArea(
-				child: Column(
-					children: [
-						_buildHeader(context, isDark),
-						Expanded(child: body),
-					],
-				),
-			),
-		);
-	}
-
-	Widget _buildHeader(BuildContext context, bool isDark) {
-		final localizations = AppLocalizations.of(context)!;
-		final secondaryColor = isDark ? AppTextColorDark.secondary : AppTextColorLight.secondary;
-		final isOn = _device.isTelevisionOn;
-		final isLandscape = locator<ScreenService>().isLandscape;
-		final hasBrightness = _device.televisionChannel.brightnessProp != null;
-		final hasRemote = _device.hasTelevisionRemoteKey;
-		final showBrightness = hasBrightness && !isLandscape;
-		final hasSettings = showBrightness || hasRemote;
-		final settingsIcon = showBrightness ? MdiIcons.cogOutline : MdiIcons.remote;
-		final accentColor = isOn
-			? ThemeColorFamily.get(isDark ? Brightness.dark : Brightness.light, _getThemeColor()).base
-			: secondaryColor;
-		final showBack = widget.config?.showBackButton ?? true;
-		final iconData = widget.config?.iconOverride ?? buildDeviceIcon(_device.category, _device.icon);
-
-		return PageHeader(
-			title: widget.config?.titleOverride ?? _device.name,
-			subtitle: _getStatusLabel(localizations),
-			subtitleColor: accentColor,
-			leading: showBack
-				? Row(
-					mainAxisSize: MainAxisSize.min,
-					spacing: AppSpacings.pMd,
-					children: [
-						HeaderBackButton(onTap: widget.onBack ?? () => Navigator.of(context).pop()),
-						HeaderMainIcon(
-							icon: iconData,
-							color: isOn ? ThemeColors.media : ThemeColors.neutral,
-						),
-					],
-				)
-				: HeaderMainIcon(
-					icon: iconData,
-					color: isOn ? ThemeColors.media : ThemeColors.neutral,
-				),
-			trailing: buildCombinedTrailing(
-				config: widget.config,
-				deviceTrailing: Row(
-					mainAxisSize: MainAxisSize.min,
-					spacing: AppSpacings.pMd,
-					children: [
-						if (hasSettings)
-							HeaderIconButton(
-								icon: settingsIcon,
-								onTap: _showSettingsSheet,
-								color: ThemeColors.neutral,
-							),
-						HeaderIconButton(
-							icon: MdiIcons.power,
-							onTap: _togglePower,
-							color: isOn ? ThemeColors.media : ThemeColors.neutral,
-						),
-					],
-				),
-			),
-		);
-	}
-
-	void _showSettingsSheet() {
-		final isLandscape = locator<ScreenService>().isLandscape;
-		final hasBrightness = _device.televisionChannel.brightnessProp != null;
-		final hasRemote = _device.hasTelevisionRemoteKey;
-
-		// On landscape, brightness is already shown in the right column
-		final showBrightness = hasBrightness && !isLandscape;
-
-		if (!showBrightness && !hasRemote) return;
-
-		final localizations = AppLocalizations.of(context)!;
-		final settingsIcon = showBrightness ? MdiIcons.cogOutline : MdiIcons.remote;
-		final settingsTitle = showBrightness ? localizations.settings_general_settings_title : localizations.media_remote_control;
-
-		final content = Padding(
-			padding: AppSpacings.paddingMd,
-			child: Column(
-				mainAxisSize: MainAxisSize.min,
-				crossAxisAlignment: CrossAxisAlignment.stretch,
-				spacing: AppSpacings.pMd,
-				children: [
-					if (showBrightness)
-						MediaBrightnessCard(
-							brightness: _effectiveBrightness,
-							isEnabled: _device.isTelevisionOn,
-							themeColor: _getThemeColor(),
-							onBrightnessChanged: _setBrightness,
-							showBorder: false,
-						),
-					if (hasRemote)
-						MediaRemoteCard<TelevisionRemoteKeyValue>(
-							availableKeys: _device.televisionAvailableRemoteKeys,
-							isEnabled: _device.isTelevisionOn,
-							onKeyPress: _sendRemoteKey,
-							themeColor: _getThemeColor(),
-							showLabel: showBrightness,
-							showBorder: false,
-						),
-				],
-			),
-		);
-
-		if (isLandscape) {
-			showRightDrawer(context, title: settingsTitle, titleIcon: settingsIcon, content: content);
-		} else {
-			showBottomSheetDialog(context, title: settingsTitle, titleIcon: settingsIcon, content: content);
-		}
-	}
-
-	// --------------------------------------------------------------------------
-	// PORTRAIT LAYOUT
-	// --------------------------------------------------------------------------
-
-	Widget _buildPortraitLayout(BuildContext context, bool isDark) {
-		return DevicePortraitLayout(
-			content: Column(
-				crossAxisAlignment: CrossAxisAlignment.start,
-				spacing: AppSpacings.pMd,
-				children: [
-					MediaInfoCard(
-						icon: MdiIcons.television,
-						name: _device.name,
-						isOn: _device.isTelevisionOn,
-						displaySource: _getDisplaySource(),
-						themeColor: _getThemeColor(),
-					),
-					if (_device.hasMediaPlayback &&
-						MediaPlaybackCard.hasContent(
-							playbackTrack: _device.isMediaPlaybackTrack,
-							playbackArtist: _device.mediaPlaybackArtist,
-							playbackAlbum: _device.mediaPlaybackAlbum,
-							playbackAvailableCommands: _device.mediaPlaybackAvailableCommands,
-							playbackHasDuration: _device.hasMediaPlaybackDuration,
-							playbackDuration: _device.mediaPlaybackDuration,
-						))
-						MediaPlaybackCard(
-							playbackTrack: _device.isMediaPlaybackTrack,
-							playbackArtist: _device.mediaPlaybackArtist,
-							playbackAlbum: _device.mediaPlaybackAlbum,
-							playbackStatus: _effectivePlaybackStatus,
-							playbackAvailableCommands: _device.mediaPlaybackAvailableCommands,
-							playbackHasPosition: _device.hasMediaPlaybackPosition,
-							playbackPosition: _device.mediaPlaybackPosition,
-							playbackHasDuration: _device.hasMediaPlaybackDuration,
-							playbackDuration: _device.mediaPlaybackDuration,
-							playbackIsPositionWritable: _device.mediaPlaybackChannel?.positionProp?.isWritable ?? false,
-							onPlaybackCommand: _sendPlaybackCommand,
-							onPlaybackSeek: _seekPosition,
-							themeColor: _getThemeColor(),
-							isEnabled: _device.isTelevisionOn,
-						),
-					if (_device.hasSpeaker)
-						MediaVolumeCard(
-							volume: _effectiveVolume,
-							isMuted: _effectiveMuted,
-							hasMute: _device.hasSpeakerMute || _device.speakerChannel.hasActive,
-							isEnabled: _device.isTelevisionOn,
-							themeColor: _getThemeColor(),
-							onVolumeChanged: _setVolume,
-							onMuteToggle: _toggleMute,
-						),
-					if (_device.mediaInputAvailableSources.isNotEmpty)
-						MediaSourceSelectCard(
-							availableSources: _device.mediaInputAvailableSources,
-							currentSource: _device.mediaInputSource,
-							sourceLabel: (s) => mediaInputSourceLabel(context, s),
-							onSourceChanged: _setSource,
-							isEnabled: _device.isTelevisionOn,
-							themeColor: _getThemeColor(),
-						),
-				],
-			),
-		);
-	}
-
-	// --------------------------------------------------------------------------
-	// LANDSCAPE LAYOUT
-	// --------------------------------------------------------------------------
-
-	void _showPlaybackSheet(BuildContext context) {
-		showMediaPlaybackSheet(
-			context,
-			playbackTrack: _device.isMediaPlaybackTrack,
-			playbackArtist: _device.mediaPlaybackArtist,
-			playbackAlbum: _device.mediaPlaybackAlbum,
-			playbackStatus: _effectivePlaybackStatus,
-			playbackAvailableCommands: _device.mediaPlaybackAvailableCommands,
-			playbackHasPosition: _device.hasMediaPlaybackPosition,
-			playbackPosition: _device.mediaPlaybackPosition,
-			playbackHasDuration: _device.hasMediaPlaybackDuration,
-			playbackDuration: _device.mediaPlaybackDuration,
-			playbackIsPositionWritable: _device.mediaPlaybackChannel?.positionProp?.isWritable ?? false,
-			onPlaybackCommand: _sendPlaybackCommand,
-			onPlaybackSeek: _seekPosition,
-			themeColor: _getThemeColor(),
-			isEnabled: _device.isTelevisionOn,
-		);
-	}
-
-	Widget _buildLandscapeLayout(BuildContext context, bool isDark) {
-		return DeviceLandscapeLayout(
-			mainContent: Column(
-				crossAxisAlignment: CrossAxisAlignment.stretch,
-				children: [
-					Expanded(
-						child: MediaInfoCard(
-							icon: MdiIcons.television,
-							name: _device.name,
-							isOn: _device.isTelevisionOn,
-							displaySource: _getDisplaySource(),
-							themeColor: _getThemeColor(),
-							availableSources: _device.mediaInputAvailableSources,
-							currentSource: _device.mediaInputSource,
-							sourceLabel: (s) => mediaInputSourceLabel(context, s),
-							onSourceChanged: _setSource,
-							sourceEnabled: _device.isTelevisionOn,
-							expanded: true,
+				brightness: device.televisionChannel.brightnessProp == null
+					? null
+					: MediaDetailLevel(
+						value: _effectiveBrightness,
+						min: device.televisionMinBrightness,
+						max: device.televisionMaxBrightness,
+						state: mediaControlState(
+							_deviceControlStateService,
+							device.id,
+							device.televisionChannel.id,
+							device.televisionChannel.brightnessProp?.id,
 						),
 					),
-				],
+				playback: mediaDetailPlayback(device, status: _effectivePlaybackStatus),
+				remoteKeys: device.hasTelevisionRemoteKey
+					? device.televisionAvailableRemoteKeys.toSet()
+					: const {},
 			),
-			secondaryContent: MediaLandscapeControls(
-				isEnabled: _device.isTelevisionOn,
-				themeColor: _getThemeColor(),
-				hasPlayback: _device.hasMediaPlayback,
-				onPlaybackTap: () => _showPlaybackSheet(context),
-				hasBrightness: _device.televisionChannel.brightnessProp != null,
-				brightness: _effectiveBrightness,
-				onBrightnessChanged: _setBrightness,
-				hasSpeaker: _device.hasSpeaker,
-				volume: _effectiveVolume,
-				onVolumeChanged: _setVolume,
-				hasMute: _device.hasSpeakerMute || _device.speakerChannel.hasActive,
-				isMuted: _effectiveMuted,
-				onMuteTap: _toggleMute,
-			),
+			icon: buildDeviceIcon(device.category, device.icon),
+			sourceLabel: (source) => mediaInputSourceLabel(context, source),
+			config: widget.config,
+			onBack: widget.onBack,
+			onPower: _togglePower,
+			onVolume: _setVolume,
+			onMute: _toggleMute,
+			onBrightness: _setBrightness,
+			onCommand: _sendPlaybackCommand,
+			onSeek: _seekPosition,
+			onSource: _setSource,
+			onRemoteKey: _sendRemoteKey,
 		);
 	}
-
 }

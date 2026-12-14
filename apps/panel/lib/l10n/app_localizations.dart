@@ -538,6 +538,30 @@ abstract class AppLocalizations {
   /// **'Group command'**
   String get lighting_group_command;
 
+  /// Playback state of a media device: paused
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get media_status_paused;
+
+  /// Playback state of a media device: stopped
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get media_status_stopped;
+
+  /// Hero line of a media device detail while its sound is muted
+  ///
+  /// In en, this message translates to:
+  /// **'Muted'**
+  String get media_muted;
+
+  /// Brightness of a TV or projector picture in the media device detail
+  ///
+  /// In en, this message translates to:
+  /// **'Brightness'**
+  String get media_brightness;
+
   /// Minus button of a stepper or the thermostat dial, for screen readers
   ///
   /// In en, this message translates to:

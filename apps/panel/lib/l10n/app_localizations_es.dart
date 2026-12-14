@@ -244,6 +244,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get lighting_group_command => 'Orden de grupo';
 
   @override
+  String get media_status_paused => 'En pausa';
+
+  @override
+  String get media_status_stopped => 'Detenido';
+
+  @override
+  String get media_muted => 'Silenciado';
+
+  @override
+  String get media_brightness => 'Brillo';
+
+  @override
   String get control_decrease => 'Disminuir';
 
   @override
