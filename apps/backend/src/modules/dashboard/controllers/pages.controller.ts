@@ -4,6 +4,7 @@ import { FastifyRequest as Request, FastifyReply as Response } from 'fastify';
 import {
 	BadRequestException,
 	Body,
+	ConflictException,
 	Controller,
 	Delete,
 	Get,
@@ -17,14 +18,16 @@ import {
 	Res,
 	UnprocessableEntityException,
 } from '@nestjs/common';
-import { ApiBody, ApiNoContentResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiHeader, ApiNoContentResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
 import { ValidationExceptionFactory } from '../../../common/validation/validation-exception-factory';
+import { parseIfMatchRevision } from '../../api/utils/if-match.utils';
 import { setLocationHeader } from '../../api/utils/location-header.utils';
 import {
 	ApiBadRequestResponse,
+	ApiConflictResponse,
 	ApiCreatedSuccessResponse,
 	ApiInternalServerErrorResponse,
 	ApiNotFoundResponse,
@@ -32,9 +35,14 @@ import {
 	ApiUnprocessableEntityResponse,
 } from '../../swagger/decorators/api-documentation.decorator';
 import { DASHBOARD_MODULE_API_TAG_NAME, DASHBOARD_MODULE_NAME, DASHBOARD_MODULE_PREFIX } from '../dashboard.constants';
-import { DashboardException } from '../dashboard.exceptions';
+import {
+	DashboardException,
+	DashboardNotFoundException,
+	DashboardRevisionConflictException,
+} from '../dashboard.exceptions';
 import { ReqBulkRemovePagesDto } from '../dto/bulk-pages.dto';
 import { CreatePageDto, ReqCreatePageDto } from '../dto/create-page.dto';
+import { ReqReorderPagesDto } from '../dto/reorder-pages.dto';
 import { ReqUpdatePageDto, UpdatePageDto } from '../dto/update-page.dto';
 import { PageEntity } from '../entities/dashboard.entity';
 import { BulkResultResponseModel, PageResponseModel, PagesResponseModel } from '../models/dashboard-response.model';
@@ -207,10 +215,17 @@ export class PagesController {
 	@ApiOperation({
 		tags: [DASHBOARD_MODULE_API_TAG_NAME],
 		summary: 'Update an existing page',
-		description: 'Partially updates the metadata or layout of an existing dashboard page.',
+		description:
+			'Partially updates the metadata or layout of an existing dashboard page. Send the page revision as `If-Match` (`"3"`, `W/"3"` or `3`) to make the update conditional: when the stored page holds another revision the update is refused with 409 Conflict and nothing is changed. Without the header, or with `*`, the update is applied to the page as it is stored now. A change of the page increments its revision.',
 		operationId: 'update-dashboard-module-page',
 	})
 	@ApiParam({ name: 'id', type: 'string', format: 'uuid', description: 'Page ID' })
+	@ApiHeader({
+		name: 'If-Match',
+		required: false,
+		description: 'The page revision the update is based on. The update is refused with 409 when it is stale.',
+		schema: { type: 'string', example: '"3"' },
+	})
 	@ApiBody({
 		type: ReqUpdatePageDto,
 		description: 'Payload containing the updated page attributes.',
@@ -218,14 +233,25 @@ export class PagesController {
 	@ApiSuccessResponse(PageResponseModel, 'The updated dashboard page was returned successfully.')
 	@ApiBadRequestResponse('Invalid UUID format, request data, or unsupported page type')
 	@ApiNotFoundResponse('Page not found')
+	@ApiConflictResponse('The page was changed since the revision named in If-Match')
 	@ApiUnprocessableEntityResponse('Page could not be updated')
 	@ApiInternalServerErrorResponse('Internal server error')
 	@Patch(':id')
 	async update(
 		@Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
 		@Body() updateDto: { data: object },
+		// Read from the request rather than with @Headers(), which Swagger would document as a required header
+		@Req() req?: Request,
 	): Promise<PageResponseModel> {
 		this.logger.debug(`Incoming update request for page id=${id}`);
+
+		const expectedRevision = parseIfMatchRevision(req?.headers['if-match']);
+
+		if (expectedRevision === null) {
+			throw new BadRequestException([
+				JSON.stringify({ field: 'If-Match', reason: 'If-Match must name a single page revision.' }),
+			]);
+		}
 
 		const page = await this.getOneOrThrow(id);
 
@@ -267,7 +293,7 @@ export class PagesController {
 		}
 
 		try {
-			const updatedPage = await this.pagesService.update(page.id, dtoInstance);
+			const updatedPage = await this.pagesService.update(page.id, dtoInstance, { expectedRevision });
 
 			this.logger.debug(`Successfully updated page id=${updatedPage.id}`);
 
@@ -276,6 +302,14 @@ export class PagesController {
 
 			return response;
 		} catch (error) {
+			if (error instanceof DashboardRevisionConflictException) {
+				throw new ConflictException(error.message);
+			}
+
+			if (error instanceof DashboardNotFoundException) {
+				throw new NotFoundException('Requested page does not exist');
+			}
+
 			if (error instanceof DashboardException) {
 				throw new UnprocessableEntityException('Page could not be updated. Please try again later');
 			}
@@ -326,6 +360,43 @@ export class PagesController {
 		response.data = await this.pagesBulkService.remove(body.data.ids);
 
 		return response;
+	}
+
+	@ApiOperation({
+		tags: [DASHBOARD_MODULE_API_TAG_NAME],
+		summary: 'Reorder pages',
+		description:
+			'Gives several pages a new display order in one transaction: either every page is saved or none is. Each page carries the revision the new order is based on; when any of them holds another revision the whole reorder is refused with 409 Conflict, and when any of them does not exist with 404, and nothing is changed. A page whose order changes gets a new revision and a page update event; a page already at the requested order keeps its revision. The response carries the listed pages in the order they were sent.',
+		operationId: 'create-dashboard-module-pages-reorder',
+	})
+	@ApiBody({ type: ReqReorderPagesDto, description: 'The pages to reorder, with their revisions' })
+	@ApiSuccessResponse(PagesResponseModel, 'The reordered pages were returned successfully.')
+	@ApiBadRequestResponse('Invalid request data')
+	@ApiNotFoundResponse('One or more pages do not exist')
+	@ApiConflictResponse('One or more pages were changed since the revision the reorder is based on')
+	@ApiInternalServerErrorResponse('Internal server error')
+	@Post('reorder')
+	@HttpCode(200)
+	async reorder(@Body() body: ReqReorderPagesDto): Promise<PagesResponseModel> {
+		this.logger.debug(`Incoming request to reorder ${body.data.items.length} pages`);
+
+		try {
+			const response = new PagesResponseModel();
+
+			response.data = await this.pagesService.reorder(body.data.items);
+
+			return response;
+		} catch (error) {
+			if (error instanceof DashboardRevisionConflictException) {
+				throw new ConflictException(error.message);
+			}
+
+			if (error instanceof DashboardNotFoundException) {
+				throw new NotFoundException(error.message);
+			}
+
+			throw error;
+		}
 	}
 
 	private async getOneOrThrow(id: string): Promise<PageEntity> {

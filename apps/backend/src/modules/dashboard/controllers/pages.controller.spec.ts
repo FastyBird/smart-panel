@@ -10,12 +10,14 @@ import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { FastifyRequest as Request, FastifyReply as Response } from 'fastify';
 import { v4 as uuid } from 'uuid';
 
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { toInstance } from '../../../common/utils/transform.utils';
 import { ConnectionState, HomeMode } from '../../displays/displays.constants';
 import { DisplayEntity } from '../../displays/entities/displays.entity';
 import { DASHBOARD_MODULE_PREFIX } from '../dashboard.constants';
+import { DashboardNotFoundException, DashboardRevisionConflictException } from '../dashboard.exceptions';
 import { CreatePageDto } from '../dto/create-page.dto';
 import { UpdatePageDto } from '../dto/update-page.dto';
 import { PageEntity } from '../entities/dashboard.entity';
@@ -112,6 +114,7 @@ describe('PagesController', () => {
 		type: 'mock',
 		title: 'Mock page one',
 		order: 0,
+		revision: 1,
 		showTopBar: false,
 		dataSource: [],
 		displays: [mockDisplay],
@@ -152,6 +155,7 @@ describe('PagesController', () => {
 						findOne: jest.fn().mockResolvedValue(toInstance(MockPageEntity, mockPageOne)),
 						create: jest.fn().mockResolvedValue(toInstance(MockPageEntity, mockPageOne)),
 						update: jest.fn().mockResolvedValue(toInstance(MockPageEntity, mockPageOne)),
+						reorder: jest.fn().mockResolvedValue([toInstance(MockPageEntity, mockPageOne)]),
 						remove: jest.fn().mockResolvedValue(undefined),
 					},
 				},
@@ -254,7 +258,65 @@ describe('PagesController', () => {
 			const result = await controller.update(mockPageOne.id, { data: updateDto });
 
 			expect(result.data).toEqual(toInstance(MockPageEntity, mockPageOne));
-			expect(service.update).toHaveBeenCalledWith(mockPageOne.id, updateDto);
+			expect(service.update).toHaveBeenCalledWith(mockPageOne.id, updateDto, { expectedRevision: undefined });
+		});
+
+		it('passes the If-Match revision to the update', async () => {
+			jest.spyOn(pageMapper, 'getMapping').mockReturnValue({
+				type: 'tiles',
+				class: MockPageEntity,
+				createDto: CreateMockPageDto,
+				updateDto: UpdateMockPageDto,
+			});
+
+			await controller.update(mockPageOne.id, { data: { type: 'tiles', title: 'Updated Page' } }, {
+				headers: { 'if-match': 'W/"4"' },
+			} as unknown as Request);
+
+			expect(service.update).toHaveBeenCalledWith(mockPageOne.id, expect.anything(), { expectedRevision: 4 });
+		});
+
+		it('rejects an If-Match that does not name one revision', async () => {
+			await expect(
+				controller.update(mockPageOne.id, { data: { type: 'tiles' } }, {
+					headers: { 'if-match': '"1", "2"' },
+				} as unknown as Request),
+			).rejects.toBeInstanceOf(BadRequestException);
+
+			expect(service.update).not.toHaveBeenCalled();
+		});
+
+		it('answers a stale update with 409', async () => {
+			jest.spyOn(pageMapper, 'getMapping').mockReturnValue({
+				type: 'tiles',
+				class: MockPageEntity,
+				createDto: CreateMockPageDto,
+				updateDto: UpdateMockPageDto,
+			});
+			jest.spyOn(service, 'update').mockRejectedValueOnce(new DashboardRevisionConflictException('changed'));
+
+			await expect(
+				controller.update(mockPageOne.id, { data: { type: 'tiles', title: 'Updated Page' } }, {
+					headers: { 'if-match': '"1"' },
+				} as unknown as Request),
+			).rejects.toBeInstanceOf(ConflictException);
+		});
+
+		it('reorders pages and answers a stale or missing page with 409 or 404', async () => {
+			const items = [{ id: mockPageOne.id, order: 2, revision: 1 }];
+
+			const result = await controller.reorder({ data: { items } });
+
+			expect(service.reorder).toHaveBeenCalledWith(items);
+			expect(result.data).toEqual([toInstance(MockPageEntity, mockPageOne)]);
+
+			jest.spyOn(service, 'reorder').mockRejectedValueOnce(new DashboardRevisionConflictException('changed'));
+
+			await expect(controller.reorder({ data: { items } })).rejects.toBeInstanceOf(ConflictException);
+
+			jest.spyOn(service, 'reorder').mockRejectedValueOnce(new DashboardNotFoundException('missing'));
+
+			await expect(controller.reorder({ data: { items } })).rejects.toBeInstanceOf(NotFoundException);
 		});
 
 		it('should delete a page', async () => {

@@ -1,5 +1,15 @@
 import { Exclude, Expose, Transform } from 'class-transformer';
-import { IsArray, IsBoolean, IsNumber, IsOptional, IsString, IsUUID, ValidateNested } from 'class-validator';
+import {
+	IsArray,
+	IsBoolean,
+	IsInt,
+	IsNumber,
+	IsOptional,
+	IsString,
+	IsUUID,
+	Min,
+	ValidateNested,
+} from 'class-validator';
 import { BeforeInsert, BeforeUpdate, Column, Entity, JoinTable, ManyToMany, TableInheritance } from 'typeorm';
 
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
@@ -29,6 +39,20 @@ export abstract class PageEntity extends BaseEntity {
 	@IsNumber({ allowNaN: false, allowInfinity: false }, { each: false })
 	@Column({ type: 'int', default: 0 })
 	order: number;
+
+	@ApiProperty({
+		description:
+			'Revision of the page. It starts at 1 and is incremented by every change of the page itself (not of its tiles or data sources). Send it as `If-Match` on an update, or with each page of a reorder, and the write is refused with 409 Conflict when the page changed since.',
+		type: 'integer',
+		minimum: 1,
+		example: 1,
+		readOnly: true,
+	})
+	@Expose()
+	@IsInt()
+	@Min(1)
+	@Column({ type: 'integer', default: 1 })
+	revision: number = 1;
 
 	@ApiProperty({
 		name: 'show_top_bar',

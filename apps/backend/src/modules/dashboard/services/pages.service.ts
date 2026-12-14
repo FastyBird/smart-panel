@@ -1,7 +1,7 @@
 import { validate } from 'class-validator';
 import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
-import { DataSource as OrmDataSource, Repository } from 'typeorm';
+import { EntityManager, DataSource as OrmDataSource, Repository } from 'typeorm';
 
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -11,9 +11,15 @@ import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
 import { DisplaysService } from '../../displays/services/displays.service';
 import { DASHBOARD_MODULE_NAME, EventType } from '../dashboard.constants';
-import { DashboardException, DashboardNotFoundException, DashboardValidationException } from '../dashboard.exceptions';
+import {
+	DashboardException,
+	DashboardNotFoundException,
+	DashboardRevisionConflictException,
+	DashboardValidationException,
+} from '../dashboard.exceptions';
 import { CreateDataSourceDto } from '../dto/create-data-source.dto';
 import { CreatePageDto } from '../dto/create-page.dto';
+import { ReorderPagesItemDto } from '../dto/reorder-pages.dto';
 import { UpdatePageDto } from '../dto/update-page.dto';
 import { DataSourceEntity, PageEntity } from '../entities/dashboard.entity';
 
@@ -182,9 +188,16 @@ export class PagesService {
 		return savedPage;
 	}
 
+	/**
+	 * Updates a page. With `expectedRevision` the update is refused with DashboardRevisionConflictException when the
+	 * stored page holds another revision, and nothing is changed. A change of the page increments its revision; the
+	 * revision is moved by one conditional UPDATE inside the same transaction as the rest of the write, so of two
+	 * concurrent updates based on the same revision exactly one succeeds.
+	 */
 	async update<TPage extends PageEntity, TUpdateDTO extends UpdatePageDto>(
 		id: string,
 		updateDto: UpdatePageDto,
+		options: { expectedRevision?: number } = {},
 	): Promise<TPage> {
 		this.logger.debug(`Updating page with id=${id}`);
 
@@ -229,14 +242,14 @@ export class PagesService {
 		}
 		// If displays is not provided in DTO or is null, keep existing assignments
 
-		const repository: Repository<TPage> = this.dataSource.getRepository(mapping.class);
-
 		// Remove displays from the DTO before assigning other fields (we handle it separately above)
 		// eslint-disable-next-line @typescript-eslint/no-unused-vars
 		const { displays: _displays, ...dtoWithoutDisplays } = dtoInstance;
 		const dtoInstanceWithoutDisplays = omitBy(toInstance(mapping.class, dtoWithoutDisplays), isUndefined);
 		// Explicitly exclude displays from being overwritten if not provided in DTO
 		delete dtoInstanceWithoutDisplays.displays;
+		// The revision is not the client's to set: the entity's initializer would give it 1 here
+		delete dtoInstanceWithoutDisplays.revision;
 
 		// Get the fields to update from DTO (excluding undefined values)
 		const updateFields = dtoInstanceWithoutDisplays;
@@ -285,7 +298,30 @@ export class PagesService {
 
 		Object.assign(page, updateFields);
 
-		await repository.save(page);
+		await this.dataSource.transaction(async (manager) => {
+			const stored = await manager.findOne(PageEntity, { where: { id: page.id } });
+
+			if (!stored) {
+				throw new DashboardNotFoundException('Requested page does not exist');
+			}
+
+			// The page read above is written back whole, so it too has to be the expected revision: one read before a
+			// concurrent change would put that change's fields back
+			if (
+				options.expectedRevision !== undefined &&
+				(stored.revision !== options.expectedRevision || page.revision !== options.expectedRevision)
+			) {
+				throw this.createRevisionConflict(page.id, options.expectedRevision);
+			}
+
+			if (entityFieldsChanged) {
+				page.revision = await this.bumpRevision(manager, page.id, stored.revision);
+			} else {
+				page.revision = stored.revision;
+			}
+
+			await manager.getRepository(mapping.class).save(page);
+		});
 
 		const updatedPage = await this.getOneOrThrow<TPage>(page.id);
 
@@ -296,6 +332,59 @@ export class PagesService {
 		}
 
 		return updatedPage;
+	}
+
+	/**
+	 * Gives several pages a new order in one transaction: either every page is saved or none is. Each item carries the
+	 * revision the new order is based on; a page holding another revision refuses the whole reorder with
+	 * DashboardRevisionConflictException, and a page that does not exist with DashboardNotFoundException. A page whose
+	 * order does not change keeps its revision, but its revision is still checked. Returns the pages in the order of the
+	 * items.
+	 */
+	async reorder(items: ReorderPagesItemDto[]): Promise<PageEntity[]> {
+		this.logger.debug(`Reordering ${items.length} pages`);
+
+		const changed: string[] = [];
+
+		await this.dataSource.transaction(async (manager) => {
+			for (const item of items) {
+				const stored = await manager.findOne(PageEntity, { where: { id: item.id } });
+
+				if (!stored) {
+					this.logger.warn(`[REORDER] Page with id=${item.id} not found`);
+
+					throw new DashboardNotFoundException('One or more pages to reorder do not exist');
+				}
+
+				if (stored.revision !== item.revision) {
+					throw this.createRevisionConflict(item.id, item.revision);
+				}
+
+				if (stored.order === item.order) {
+					continue;
+				}
+
+				await this.bumpRevision(manager, item.id, item.revision, { order: item.order });
+
+				changed.push(item.id);
+			}
+		});
+
+		const pages: PageEntity[] = [];
+
+		for (const item of items) {
+			const page = await this.getOneOrThrow<PageEntity>(item.id);
+
+			pages.push(page);
+
+			if (changed.includes(page.id)) {
+				this.eventEmitter.emit(EventType.PAGE_UPDATED, page);
+			}
+		}
+
+		this.logger.debug(`Successfully reordered pages changed=${changed.length}`);
+
+		return pages;
 	}
 
 	async remove(id: string): Promise<void> {
@@ -332,6 +421,37 @@ export class PagesService {
 		}
 
 		return page;
+	}
+
+	/**
+	 * Moves the page from `revision` to the next one with one conditional UPDATE, writing `changes` with it. Returns the
+	 * new revision, or throws DashboardRevisionConflictException when the page no longer holds `revision`.
+	 */
+	private async bumpRevision(
+		manager: EntityManager,
+		id: string,
+		revision: number,
+		changes: Partial<Pick<PageEntity, 'order'>> = {},
+	): Promise<number> {
+		const result = await manager.update(
+			PageEntity,
+			{ id, revision },
+			{ ...changes, revision: revision + 1, updatedAt: new Date() },
+		);
+
+		if (!result.affected) {
+			throw this.createRevisionConflict(id, revision);
+		}
+
+		return revision + 1;
+	}
+
+	private createRevisionConflict(id: string, revision: number): DashboardRevisionConflictException {
+		this.logger.warn(`[UPDATE] Page with id=${id} is no longer at revision=${revision}`);
+
+		return new DashboardRevisionConflictException(
+			'The page was changed by another client since it was loaded. Reload the pages and try again.',
+		);
 	}
 
 	private async validateDto<T extends object>(DtoClass: new () => T, dto: any): Promise<T> {

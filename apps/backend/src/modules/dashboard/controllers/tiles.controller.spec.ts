@@ -81,6 +81,7 @@ describe('TilesController', () => {
 		type: 'mock',
 		title: 'Tiles detail',
 		order: 0,
+		revision: 1,
 		showTopBar: false,
 		dataSource: [],
 		displays: [],

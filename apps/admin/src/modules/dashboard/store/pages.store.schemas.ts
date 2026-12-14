@@ -24,6 +24,8 @@ export const PageSchema = z.object({
 	title: z.string().trim().nonempty(),
 	icon: z.string().trim().nullable().default(null),
 	order: z.number().default(0),
+	// The backend's revision of the page, sent with a reorder so a page changed elsewhere refuses it. A draft has none yet
+	revision: z.number().int().min(1).default(1),
 	showTopBar: z.boolean().default(true),
 	displays: z.array(z.string().uuid()).nullable().default(null),
 	createdAt: z.union([z.string().datetime({ offset: true }), z.date()]).transform((date) => (date instanceof Date ? date : new Date(date))),
@@ -123,11 +125,18 @@ export const PagesEditActionPayloadSchema = z.object({
 		.catchall(z.unknown()),
 });
 
-export const PagesSetOrderActionPayloadSchema = z.object({
-	id: ItemIdSchema,
-	// Any finite number: the edit form saves negative orders too, older installs may hold fractional ones, and a failed
-	// reorder has to be able to put either back
-	order: z.number().finite(),
+export const PagesReorderActionPayloadSchema = z.object({
+	items: z
+		.array(
+			z.object({
+				id: ItemIdSchema,
+				// Any finite number: the edit form saves negative orders too, and older installs may hold fractional ones
+				order: z.number().finite(),
+				// The revision the new order is based on: the one the page had when the move read it
+				revision: z.number().int().min(1),
+			})
+		)
+		.nonempty(),
 });
 
 export const PagesSaveActionPayloadSchema = z.object({
@@ -185,6 +194,7 @@ export const PageResSchema: ZodType<ApiPage> = z.object({
 	title: z.string().trim().nonempty(),
 	icon: z.string().trim().nullable(),
 	order: z.number(),
+	revision: z.number(),
 	show_top_bar: z.boolean(),
 	data_source: z.array(DataSourceResSchema),
 	displays: z.array(z.string().uuid()).nullable(),

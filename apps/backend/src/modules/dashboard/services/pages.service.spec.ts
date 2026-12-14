@@ -21,7 +21,11 @@ import { DisplayEntity } from '../../displays/entities/displays.entity';
 import { DisplaysService } from '../../displays/services/displays.service';
 import { DisplayExistsConstraint } from '../../displays/validators/display-exists-constraint.validator';
 import { EventType } from '../dashboard.constants';
-import { DashboardException, DashboardNotFoundException } from '../dashboard.exceptions';
+import {
+	DashboardException,
+	DashboardNotFoundException,
+	DashboardRevisionConflictException,
+} from '../dashboard.exceptions';
 import { CreatePageDto } from '../dto/create-page.dto';
 import { UpdatePageDto } from '../dto/update-page.dto';
 import { PageEntity } from '../entities/dashboard.entity';
@@ -118,6 +122,7 @@ describe('PagesService', () => {
 		type: 'mock',
 		title: 'Mock page one',
 		order: 0,
+		revision: 1,
 		showTopBar: false,
 		dataSource: [],
 		displays: [toInstance(DisplayEntity, mockDisplay)],
@@ -131,6 +136,7 @@ describe('PagesService', () => {
 		type: 'mock',
 		title: 'Mock page two',
 		order: 0,
+		revision: 1,
 		showTopBar: false,
 		dataSource: [],
 		displays: [toInstance(DisplayEntity, mockDisplay)],
@@ -148,8 +154,11 @@ describe('PagesService', () => {
 
 	const mockManager: jest.Mocked<Partial<EntityManager>> = {
 		findOneOrFail: jest.fn(),
+		findOne: jest.fn(),
 		find: jest.fn(),
 		remove: jest.fn(),
+		update: jest.fn(),
+		getRepository: jest.fn(),
 	};
 
 	beforeEach(async () => {
@@ -323,6 +332,7 @@ describe('PagesService', () => {
 				title: mockCratePage.title,
 				icon: null,
 				order: mockCratePage.order,
+				revision: 1,
 				showTopBar: mockCratePage.showTopBar,
 				displays: [],
 				createdAt: new Date(),
@@ -387,6 +397,7 @@ describe('PagesService', () => {
 				type: pageWithDisplays.type,
 				title: updateDto.title,
 				order: pageWithDisplays.order,
+				revision: 1,
 				showTopBar: pageWithDisplays.showTopBar,
 				dataSource: pageWithDisplays.dataSource,
 				displays: pageWithDisplays.displays, // Preserve existing displays when not provided in DTO
@@ -399,6 +410,7 @@ describe('PagesService', () => {
 				type: mockUpdatePage.type,
 				title: mockUpdatePage.title,
 				order: mockUpdatePage.order,
+				revision: 1,
 				showTopBar: mockUpdatePage.showTopBar,
 				dataSource: mockUpdatePage.dataSource,
 				displays: mockUpdatePage.displays,
@@ -428,16 +440,169 @@ describe('PagesService', () => {
 
 			jest.spyOn(repository, 'createQueryBuilder').mockReturnValue(queryBuilderMock);
 			jest.spyOn(repository, 'save').mockResolvedValue(toInstance(MockPageEntity, mockUpdatedPage));
+			jest.spyOn(mockManager, 'getRepository').mockReturnValue(repository);
+			jest.spyOn(mockManager, 'findOne').mockResolvedValue(toInstance(MockPageEntity, mockPageTwo));
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
 
-			const result = await service.update(mockPageTwo.id, updateDto);
+			const result = await service.update(mockPageTwo.id, updateDto, { expectedRevision: 1 });
 
 			expect(result).toEqual(toInstance(MockPageEntity, mockUpdatedPage));
-			expect(repository.save).toHaveBeenCalledWith(toInstance(MockPageEntity, mockUpdatePage));
+			expect(mockManager.update).toHaveBeenCalledWith(
+				PageEntity,
+				{ id: mockPageTwo.id, revision: 1 },
+				expect.objectContaining({ revision: 2 }),
+			);
+			expect(repository.save).toHaveBeenCalledWith(toInstance(MockPageEntity, { ...mockUpdatePage, revision: 2 }));
 			expect(queryBuilderMock.where).toHaveBeenCalledWith('page.id = :id', { id: mockPageTwo.id });
 			expect(eventEmitter.emit).toHaveBeenCalledWith(
 				EventType.PAGE_UPDATED,
 				toInstance(MockPageEntity, mockUpdatedPage),
 			);
+		});
+	});
+
+	describe('update revision', () => {
+		const prepare = (revision: number): void => {
+			jest.spyOn(mapper, 'getMapping').mockReturnValue({
+				type: 'mock',
+				class: MockPageEntity,
+				createDto: CreateMockPageDto,
+				updateDto: UpdateMockPageDto,
+			});
+			jest
+				.spyOn(service, 'getOneOrThrow')
+				.mockResolvedValue(Object.assign(toInstance(MockPageEntity, mockPageTwo), { revision }));
+			jest.spyOn(mockManager, 'getRepository').mockReturnValue(repository);
+			jest
+				.spyOn(mockManager, 'findOne')
+				.mockResolvedValue(Object.assign(toInstance(MockPageEntity, mockPageTwo), { revision }));
+		};
+
+		it('refuses a stale If-Match revision and writes nothing', async () => {
+			prepare(3);
+
+			await expect(
+				service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto, {
+					expectedRevision: 2,
+				}),
+			).rejects.toThrow(DashboardRevisionConflictException);
+
+			expect(mockManager.update).not.toHaveBeenCalled();
+			expect(repository.save).not.toHaveBeenCalled();
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('refuses the update when the revision moves before the conditional write', async () => {
+			prepare(2);
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 0, raw: [], generatedMaps: [] });
+
+			await expect(
+				service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto),
+			).rejects.toThrow(DashboardRevisionConflictException);
+
+			expect(repository.save).not.toHaveBeenCalled();
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('keeps the revision when nothing changes', async () => {
+			prepare(4);
+
+			await service.update(mockPageTwo.id, { type: 'tiles', title: mockPageTwo.title } as UpdateMockPageDto, {
+				expectedRevision: 4,
+			});
+
+			expect(mockManager.update).not.toHaveBeenCalled();
+			expect(repository.save).toHaveBeenCalledWith(expect.objectContaining({ revision: 4 }));
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('reorder', () => {
+		const pageOneId = mockPageOne.id;
+		const pageTwoId = mockPageTwo.id;
+
+		beforeEach(() => {
+			jest
+				.spyOn(service, 'getOneOrThrow')
+				.mockImplementation((id: string) =>
+					Promise.resolve(toInstance(MockPageEntity, id === pageOneId ? mockPageOne : mockPageTwo)),
+				);
+		});
+
+		const stored = (pages: Record<string, { order: number; revision: number }>): void => {
+			jest
+				.spyOn(mockManager, 'findOne')
+				.mockImplementation((_entity: unknown, options: { where: { id: string } }) =>
+					Promise.resolve(pages[options.where.id] ? { id: options.where.id, ...pages[options.where.id] } : null),
+				);
+		};
+
+		it('saves every changed page in one transaction and announces it', async () => {
+			stored({ [pageOneId]: { order: 1, revision: 2 }, [pageTwoId]: { order: 2, revision: 5 } });
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+
+			const result = await service.reorder([
+				{ id: pageOneId, order: 2, revision: 2 },
+				{ id: pageTwoId, order: 1, revision: 5 },
+			]);
+
+			expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+			expect(mockManager.update).toHaveBeenCalledWith(
+				PageEntity,
+				{ id: pageOneId, revision: 2 },
+				expect.objectContaining({ order: 2, revision: 3 }),
+			);
+			expect(mockManager.update).toHaveBeenCalledWith(
+				PageEntity,
+				{ id: pageTwoId, revision: 5 },
+				expect.objectContaining({ order: 1, revision: 6 }),
+			);
+			expect(result.map((page) => page.id)).toEqual([pageOneId, pageTwoId]);
+			expect(eventEmitter.emit).toHaveBeenCalledTimes(2);
+		});
+
+		it('checks but does not write a page already at its order', async () => {
+			stored({ [pageOneId]: { order: 1, revision: 2 }, [pageTwoId]: { order: 2, revision: 5 } });
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+
+			await service.reorder([
+				{ id: pageOneId, order: 1, revision: 2 },
+				{ id: pageTwoId, order: 3, revision: 5 },
+			]);
+
+			expect(mockManager.update).toHaveBeenCalledTimes(1);
+			expect(eventEmitter.emit).toHaveBeenCalledTimes(1);
+			expect(eventEmitter.emit).toHaveBeenCalledWith(
+				EventType.PAGE_UPDATED,
+				expect.objectContaining({ id: pageTwoId }),
+			);
+		});
+
+		it('refuses the whole reorder when one page is stale', async () => {
+			stored({ [pageOneId]: { order: 1, revision: 2 }, [pageTwoId]: { order: 2, revision: 6 } });
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+
+			await expect(
+				service.reorder([
+					{ id: pageOneId, order: 2, revision: 2 },
+					{ id: pageTwoId, order: 1, revision: 5 },
+				]),
+			).rejects.toThrow(DashboardRevisionConflictException);
+
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('refuses the reorder when a page does not exist', async () => {
+			stored({ [pageOneId]: { order: 1, revision: 2 } });
+
+			await expect(
+				service.reorder([
+					{ id: pageOneId, order: 2, revision: 2 },
+					{ id: pageTwoId, order: 1, revision: 5 },
+				]),
+			).rejects.toThrow(DashboardNotFoundException);
+
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
 		});
 	});
 

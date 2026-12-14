@@ -30,6 +30,7 @@ describe('CardsController', () => {
 		type: PAGES_CARDS_TYPE,
 		title: 'Cards detail',
 		order: 0,
+		revision: 1,
 		showTopBar: false,
 		cards: [],
 		dataSource: [],

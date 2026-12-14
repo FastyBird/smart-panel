@@ -35,6 +35,7 @@ const page = (overrides: Partial<IPage>): IPage => ({
 	title: 'Home',
 	icon: null,
 	order: 1,
+	revision: 1,
 	showTopBar: true,
 	displays: null,
 	createdAt: new Date(),

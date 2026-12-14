@@ -18,7 +18,7 @@ import {
 	PagesRemoveActionPayloadSchema,
 	PagesSaveActionPayloadSchema,
 	PagesSetActionPayloadSchema,
-	PagesSetOrderActionPayloadSchema,
+	PagesReorderActionPayloadSchema,
 	PagesStateSemaphoreSchema,
 	PagesUnsetActionPayloadSchema,
 } from './pages.store.schemas';
@@ -50,7 +50,7 @@ export type IPagesAddActionPayload = z.infer<typeof PagesAddActionPayloadSchema>
 
 export type IPagesEditActionPayload = z.infer<typeof PagesEditActionPayloadSchema>;
 
-export type IPagesSetOrderActionPayload = z.infer<typeof PagesSetOrderActionPayloadSchema>;
+export type IPagesReorderActionPayload = z.infer<typeof PagesReorderActionPayloadSchema>;
 
 export type IPagesSaveActionPayload = z.infer<typeof PagesSaveActionPayloadSchema>;
 
@@ -86,8 +86,8 @@ export interface IPagesStoreActions {
 	fetch: (payload?: IPagesFetchActionPayload) => Promise<IPage[]>;
 	add: (payload: IPagesAddActionPayload) => Promise<IPage>;
 	edit: (payload: IPagesEditActionPayload) => Promise<IPage>;
-	// Null when the page was removed while its order was saving
-	setOrder: (payload: IPagesSetOrderActionPayload) => Promise<IPage | null>;
+	// Saves the order of several pages at once: the backend saves all of them or none
+	reorder: (payload: IPagesReorderActionPayload) => Promise<IPage[]>;
 	save: (payload: IPagesSaveActionPayload) => Promise<IPage>;
 	remove: (payload: IPagesRemoveActionPayload) => Promise<boolean>;
 	bulkRemove: (payload: IPagesBulkRemoveActionPayload) => Promise<IPagesBulkResult>;
