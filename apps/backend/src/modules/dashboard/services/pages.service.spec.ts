@@ -454,7 +454,13 @@ describe('PagesService', () => {
 				{ id: mockPageTwo.id, revision: 1 },
 				expect.objectContaining({ revision: 2 }),
 			);
-			expect(repository.save).toHaveBeenCalledWith(toInstance(MockPageEntity, { ...mockUpdatePage, revision: 2 }));
+			// The page is saved with the new update time the revision bump wrote, not the one it was read with
+			expect(repository.save).toHaveBeenCalledWith(
+				expect.objectContaining({
+					...toInstance(MockPageEntity, { ...mockUpdatePage, revision: 2 }),
+					updatedAt: ((mockManager.update as jest.Mock).mock.calls[0][2] as { updatedAt: Date }).updatedAt,
+				}),
+			);
 			expect(queryBuilderMock.where).toHaveBeenCalledWith('page.id = :id', { id: mockPageTwo.id });
 			expect(eventEmitter.emit).toHaveBeenCalledWith(
 				EventType.PAGE_UPDATED,
@@ -571,6 +577,66 @@ describe('PagesService', () => {
 				EventType.PAGE_UPDATED,
 				expect.objectContaining({ id: mockPageTwo.id }),
 			);
+		});
+
+		it('saves the page with the update time the revision bump wrote', async () => {
+			const previous = new Date('2026-01-01T00:00:00Z');
+
+			prepare(2, { updatedAt: previous });
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+
+			await service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto);
+
+			const bumped = (mockManager.update as jest.Mock).mock.calls[0][2] as { updatedAt: Date };
+			const saved = (repository.save as jest.Mock).mock.calls[0][0] as { updatedAt: Date };
+
+			expect(bumped.updatedAt).toBeInstanceOf(Date);
+			expect(bumped.updatedAt.getTime()).toBeGreaterThan(previous.getTime());
+			// Saving the time read before the bump would write the old time back over the new one
+			expect(saved.updatedAt).toBe(bumped.updatedAt);
+		});
+
+		it('announces an update before the removal of the page that committed after it', async () => {
+			prepare(2);
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+			jest.spyOn(mockManager, 'findOneOrFail').mockResolvedValue(toInstance(MockPageEntity, mockPageTwo));
+			jest.spyOn(mockManager, 'find').mockResolvedValue([]);
+
+			const dataSources = module.get<DataSourcesService>(DataSourcesService);
+
+			// The update's relations are still loading when the removal commits
+			let relationsLoaded!: () => void;
+			let loadingStarted!: () => void;
+			const loading = new Promise<void>((resolve) => {
+				loadingStarted = resolve;
+			});
+
+			jest.spyOn(dataSources, 'findAll').mockImplementationOnce(() => {
+				loadingStarted();
+
+				return new Promise((resolve) => {
+					relationsLoaded = () => resolve([]);
+				});
+			});
+
+			const updating = service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto);
+
+			await loading;
+
+			const removing = service.remove(mockPageTwo.id);
+
+			// Let the removal run as far as it can while the update's relations load
+			for (let i = 0; i < 20; i++) {
+				await Promise.resolve();
+			}
+
+			relationsLoaded();
+
+			await Promise.all([updating, removing]);
+
+			const emitted = (eventEmitter.emit as jest.Mock).mock.calls.map((call: [string]) => call[0]);
+
+			expect(emitted).toEqual([EventType.PAGE_UPDATED, EventType.PAGE_DELETED]);
 		});
 
 		it('writes nothing when the page already holds the requested values after a concurrent change', async () => {

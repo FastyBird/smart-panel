@@ -33,6 +33,9 @@ import { PagesTypeMapperService } from './pages-type-mapper.service';
 export class PagesService {
 	private readonly logger = createExtensionLogger(DASHBOARD_MODULE_NAME, 'PagesService');
 
+	// The tail of the page announcements, which run one after another in the order they were queued (see announce)
+	private announcements: Promise<void> = Promise.resolve();
+
 	constructor(
 		@InjectRepository(PageEntity)
 		private readonly repository: Repository<PageEntity>,
@@ -179,11 +182,12 @@ export class PagesService {
 		await repository.save(created);
 
 		// Retrieve the saved page with its full relations
-		const savedPage = await this.getOneOrThrow<TPage>(created.id);
+		const savedPage = await this.announce(
+			() => this.getOneOrThrow<TPage>(created.id),
+			(saved) => this.eventEmitter.emit(EventType.PAGE_CREATED, saved),
+		);
 
 		this.logger.debug(`Successfully created page with id=${savedPage.id}`);
-
-		this.eventEmitter.emit(EventType.PAGE_CREATED, savedPage);
 
 		return savedPage;
 	}
@@ -289,7 +293,12 @@ export class PagesService {
 					current.displays = nextDisplays;
 				}
 
-				current.revision = await this.bumpRevision(manager, current.id, current.revision);
+				// The conditional update writes the new time, and the page saved next carries the same one: saving the time
+				// read above would write it back over the new one
+				const updatedAt = new Date();
+
+				current.revision = await this.bumpRevision(manager, current.id, current.revision, { updatedAt });
+				current.updatedAt = updatedAt;
 
 				await repository.save(current);
 
@@ -304,13 +313,16 @@ export class PagesService {
 			},
 		);
 
-		await this.loadRelations(updatedPage);
+		await this.announce(
+			() => this.loadRelations(updatedPage),
+			() => {
+				if (entityFieldsChanged) {
+					this.eventEmitter.emit(EventType.PAGE_UPDATED, updatedPage);
+				}
+			},
+		);
 
 		this.logger.debug(`Successfully updated page with id=${updatedPage.id}`);
-
-		if (entityFieldsChanged) {
-			this.eventEmitter.emit(EventType.PAGE_UPDATED, updatedPage);
-		}
 
 		return updatedPage;
 	}
@@ -374,19 +386,28 @@ export class PagesService {
 			}
 		});
 
-		const pages: PageEntity[] = [];
+		const pages = await this.announce(
+			async () => {
+				const loaded: PageEntity[] = [];
 
-		for (const item of items) {
-			const page = storedById.get(item.id);
+				for (const item of items) {
+					const page = storedById.get(item.id);
 
-			await this.loadRelations(page);
+					await this.loadRelations(page);
 
-			pages.push(page);
+					loaded.push(page);
+				}
 
-			if (changed.includes(page.id)) {
-				this.eventEmitter.emit(EventType.PAGE_UPDATED, page);
-			}
-		}
+				return loaded;
+			},
+			(loaded) => {
+				for (const page of loaded) {
+					if (changed.includes(page.id)) {
+						this.eventEmitter.emit(EventType.PAGE_UPDATED, page);
+					}
+				}
+			},
+		);
 
 		this.logger.debug(`Successfully reordered pages changed=${changed.length}`);
 
@@ -410,11 +431,15 @@ export class PagesService {
 			}
 
 			await manager.remove(page);
-
-			this.logger.log(`Successfully removed page with id=${id}`);
-
-			this.eventEmitter.emit(EventType.PAGE_DELETED, fullPage);
 		});
+
+		this.logger.log(`Successfully removed page with id=${id}`);
+
+		// Announced once committed, in turn with the announcements of the writes committed before it
+		await this.announce(
+			() => Promise.resolve(fullPage),
+			(removed) => this.eventEmitter.emit(EventType.PAGE_DELETED, removed),
+		);
 	}
 
 	async getOneOrThrow<TPage extends PageEntity>(id: string): Promise<TPage> {
@@ -475,6 +500,32 @@ export class PagesService {
 	 * Moves the page from `revision` to the next one with one conditional UPDATE, writing `changes` with it. Returns the
 	 * new revision, or throws DashboardRevisionConflictException when the page no longer holds `revision`.
 	 */
+	/**
+	 * Prepares and emits a page announcement in the order of the writes. A saved page is announced only once its
+	 * relations are loaded, which takes several awaits after the commit, and another request's write can commit and be
+	 * announced meanwhile: a removal announced before an update of the same page it followed would let clients bring the
+	 * removed page back. Every write queues its announcement right after its transaction resolves, with no await in
+	 * between, and the transactions run one at a time on the SQLite connection, so the queue holds the commit order; each
+	 * announcement waits for the ones queued before it. A failed preparation emits nothing, rejects the write's own
+	 * promise and does not hold up the announcements after it.
+	 */
+	private announce<T>(prepare: () => Promise<T>, emit: (value: T) => void): Promise<T> {
+		const announcement = this.announcements.then(async () => {
+			const value = await prepare();
+
+			emit(value);
+
+			return value;
+		});
+
+		this.announcements = announcement.then(
+			(): void => undefined,
+			(): void => undefined,
+		);
+
+		return announcement;
+	}
+
 	private async bumpRevision(
 		manager: EntityManager,
 		id: string,

@@ -19,6 +19,7 @@ interface PageBody {
 	title: string;
 	order: number;
 	revision: number;
+	updated_at: string | null;
 }
 
 describe('Dashboard page revisions (e2e)', () => {
@@ -255,6 +256,35 @@ describe('Dashboard page revisions (e2e)', () => {
 			revision: 3,
 		});
 		expect(await getPage(page.id)).toMatchObject({ title: 'Renamed during a reorder', order: 31, revision: 3 });
+	});
+
+	it('PATCH /modules/dashboard/pages/:id keeps the time of the update', async () => {
+		const page = await createPage('Update time fixture', 30);
+
+		const first = await api()
+			.patch(`/modules/dashboard/pages/${page.id}`)
+			.set('Authorization', `Bearer ${token}`)
+			.send({ data: { type: 'pages-tiles', title: 'Update time renamed once' } })
+			.expect(200);
+
+		const firstUpdatedAt = (first.body as { data: PageBody }).data.updated_at;
+
+		expect(firstUpdatedAt).not.toBeNull();
+		expect((await getPage(page.id)).updated_at).toBe(firstUpdatedAt);
+
+		// The time is stored to the millisecond: a short pause gives the second update a later one
+		await new Promise((resolve) => setTimeout(resolve, 20));
+
+		await api()
+			.patch(`/modules/dashboard/pages/${page.id}`)
+			.set('Authorization', `Bearer ${token}`)
+			.send({ data: { type: 'pages-tiles', title: 'Update time renamed twice' } })
+			.expect(200);
+
+		const stored = await getPage(page.id);
+
+		expect(stored.updated_at).not.toBeNull();
+		expect(new Date(stored.updated_at).getTime()).toBeGreaterThan(new Date(firstUpdatedAt).getTime());
 	});
 
 	it('PATCH /modules/dashboard/pages/:id that changes nothing writes nothing back', async () => {
