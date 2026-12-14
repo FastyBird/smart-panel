@@ -5,6 +5,7 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 
 import 'package:fastybird_smart_panel/core/utils/number.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
+import 'package:fastybird_smart_panel/core/widgets/offline_note.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/sensor_category.dart';
 import 'package:fastybird_smart_panel/modules/devices/export.dart';
@@ -28,6 +29,7 @@ class SensorsViewData {
 /// Builds the cards and the summary from [state].
 ///
 /// - [isOnline] says whether a device is connected.
+/// - [lastSeen] is when an offline device was last heard from, in words.
 /// - [propertyOf] is the property behind a reading, when the panel knows it.
 /// - [roomName] is dropped from the front of device names: the page is
 ///   already the room's.
@@ -36,6 +38,7 @@ SensorsViewData buildSensorsViewData(
   required AppLocalizations localizations,
   required DisplayUnits units,
   required bool Function(String deviceId) isOnline,
+  String? Function(String deviceId)? lastSeen,
   ChannelPropertyModel? Function(String propertyId)? propertyOf,
   String? roomName,
   DateTime? now,
@@ -58,6 +61,7 @@ SensorsViewData buildSensorsViewData(
         l: localizations,
         units: units,
         online: isOnline(reading.deviceId),
+        lastSeen: lastSeen,
         property: _propertyOf(reading, propertyOf),
         roomName: roomName,
         ambiguous: names[reading.channelName]! > 1,
@@ -83,6 +87,7 @@ SensorCardData _buildCard(
   required AppLocalizations l,
   required DisplayUnits units,
   required bool online,
+  required String? Function(String deviceId)? lastSeen,
   required ChannelPropertyModel? property,
   required String? roomName,
   required bool ambiguous,
@@ -102,6 +107,7 @@ SensorCardData _buildCard(
     l,
     measured: measured,
     online: online,
+    lastSeen: lastSeen,
     at: at,
   );
 
@@ -123,6 +129,7 @@ SensorCardData _buildCard(
         : reading.channelName,
     deviceName: device,
     note: note,
+    shortNote: online ? null : l.device_status_offline,
     offline: !online,
     state: alert
         ? SensorCardState.alert
@@ -209,9 +216,10 @@ String? _noteFor(
   AppLocalizations l, {
   required bool measured,
   required bool online,
+  required String? Function(String deviceId)? lastSeen,
   required DateTime at,
 }) {
-  if (!online) return l.device_status_offline;
+  if (!online) return offlineLine(l, lastSeen?.call(reading.deviceId));
   if (reading.value == null) return l.outcome_no_data;
 
   final updated = reading.updatedAt;

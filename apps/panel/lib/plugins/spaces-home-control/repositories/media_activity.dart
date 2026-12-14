@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/media_activity/media_activity.dart';
@@ -19,6 +21,22 @@ class MediaActivityRepository extends ChangeNotifier {
 	/// Cached active state by space ID
 	final Map<String, MediaActiveStateModel> _activeStates = {};
 
+	/// The spaces whose active state has been fetched. An event or a request
+	/// of the panel's own can fill [_activeStates] without it.
+	final Set<String> _fetchedStates = {};
+
+	/// The start or turn-off under way by space. An answer to an older one is
+	/// out of date, and so is one to a request the gateway's events overtook.
+	final Map<String, _Request> _requests = {};
+
+	int _lastRequest = 0;
+
+	/// The latest fetch of each kind by room. An answer to an older one is out
+	/// of date, and so is one to a fetch from before the room was cleared.
+	final Map<String, int> _fetches = {};
+
+	int _lastFetch = 0;
+
 	bool _isLoading = false;
 
 	MediaActivityRepository({
@@ -26,6 +44,18 @@ class MediaActivityRepository extends ChangeNotifier {
 	}) : _dio = dio;
 
 	bool get isLoading => _isLoading;
+
+	int _beginFetch(String kind, String spaceId) => _fetches['$kind:$spaceId'] = ++_lastFetch;
+
+	bool _isLatestFetch(String kind, String spaceId, int fetch) => _fetches['$kind:$spaceId'] == fetch;
+
+	/// Whether the room's endpoints, bindings and state have all been fetched.
+	/// A failed fetch leaves the room not loaded, so an empty list means "none"
+	/// only once this is true.
+	bool isLoaded(String spaceId) =>
+			_endpoints.containsKey(spaceId) &&
+			_bindings.containsKey(spaceId) &&
+			_fetchedStates.contains(spaceId);
 
 	// ============================================
 	// ENDPOINTS
@@ -36,8 +66,10 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<List<MediaEndpointModel>> fetchEndpoints(String spaceId) async {
+		final fetch = _beginFetch('endpoints', spaceId);
 		try {
 			final response = await _dio.get('/modules/spaces/spaces/$spaceId/media/endpoints');
+			if (!_isLatestFetch('endpoints', spaceId, fetch)) return _endpoints[spaceId] ?? [];
 
 			if (response.statusCode == 200) {
 				final data = response.data['data'] as Map<String, dynamic>;
@@ -81,8 +113,10 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<List<MediaActivityBindingModel>> fetchBindings(String spaceId) async {
+		final fetch = _beginFetch('bindings', spaceId);
 		try {
 			final response = await _dio.get('/modules/spaces/spaces/$spaceId/media/bindings');
+			if (!_isLatestFetch('bindings', spaceId, fetch)) return _bindings[spaceId] ?? [];
 
 			if (response.statusCode == 200) {
 				final data = response.data['data'] as List<dynamic>;
@@ -118,23 +152,30 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<MediaActiveStateModel?> fetchActiveState(String spaceId) async {
+		final fetch = _beginFetch('state', spaceId);
+		final before = _activeStates[spaceId];
+		final wasOpen = _requests[spaceId]?.isOpen ?? false;
 		try {
 			final response = await _dio.get('/modules/spaces/spaces/$spaceId/media/activities/active');
+			if (!_isLatestFetch('state', spaceId, fetch)) return _activeStates[spaceId];
 
 			if (response.statusCode == 200) {
 				final data = response.data['data'];
-				if (data != null && data is Map<String, dynamic>) {
-					final state = MediaActiveStateModel.fromJson(data, spaceId: spaceId);
-					_activeStates[spaceId] = state;
-					notifyListeners();
-					return state;
-				} else {
-					// No active activity
-					final state = MediaActiveStateModel.empty(spaceId);
-					_activeStates[spaceId] = state;
-					notifyListeners();
-					return state;
-				}
+				final state = data != null && data is Map<String, dynamic>
+						? MediaActiveStateModel.fromJson(data, spaceId: spaceId)
+						// No active activity
+						: MediaActiveStateModel.empty(spaceId);
+				// The answer may be from before a start or turn-off under way, or
+				// before what an event or a request of the panel's own said since:
+				// those say what is going on.
+				final isOutOfDate = wasOpen || !identical(_activeStates[spaceId], before);
+				if (!isOutOfDate) _activeStates[spaceId] = state;
+				// The request may end without an answer, and its events may be missed:
+				// the room is asked again once it is over.
+				if (wasOpen || (_requests[spaceId]?.isOpen ?? false)) _fetchAgainAfterRequest(spaceId);
+				_fetchedStates.add(spaceId);
+				notifyListeners();
+				return _activeStates[spaceId];
 			}
 		} on DioException catch (e) {
 			if (kDebugMode) {
@@ -157,27 +198,10 @@ class MediaActivityRepository extends ChangeNotifier {
 		try {
 			final newState = MediaActiveStateModel.fromJson(json, spaceId: spaceId);
 
-			// Preserve planSteps from existing activating state when the incoming
-			// event doesn't include steps (e.g. ACTIVATED/FAILED final events).
-			final existing = _activeStates[spaceId];
-			if (existing != null &&
-					existing.planSteps.isNotEmpty &&
-					newState.planSteps.isEmpty &&
-					newState.state == MediaActivationState.activating) {
-				_activeStates[spaceId] = MediaActiveStateModel(
-					id: newState.id,
-					spaceId: spaceId,
-					activityKey: newState.activityKey,
-					state: newState.state,
-					activatedAt: newState.activatedAt,
-					resolved: newState.resolved,
-					lastResult: newState.lastResult,
-					warnings: newState.warnings,
-					planSteps: existing.planSteps,
-				);
-			} else {
-				_activeStates[spaceId] = newState;
-			}
+			_requests[spaceId]?.see(newState);
+			// An activating event starts a run of its own, with its own plan: the
+			// gateway leaves out a plan without steps.
+			_activeStates[spaceId] = newState.isActivating ? newState : newState.continuing(_activeStates[spaceId]);
 
 			notifyListeners();
 		} catch (e) {
@@ -194,8 +218,16 @@ class MediaActivityRepository extends ChangeNotifier {
 		try {
 			final current = _activeStates[spaceId];
 
-			// Guard: only update if currently activating
-			if (current == null || !current.isActivating) return;
+			// Only while it runs: a request that got no answer may run on.
+			if (current == null || !(current.isActivating || current.isUnconfirmed)) return;
+			// The gateway builds its plan again: the preview does not say which step
+			// an index is.
+			if (current.isPreviewPlan) return;
+			// A step of another activity, which may run alongside.
+			if (json['activity_key'] != null &&
+					mediaActivityKeyFromString(json['activity_key'] as String?) != current.activityKey) {
+				return;
+			}
 
 			final stepIndex = json['step_index'] as int?;
 			final statusStr = json['status'] as String?;
@@ -224,7 +256,16 @@ class MediaActivityRepository extends ChangeNotifier {
 		MediaActivityKey activityKey, {
 		required AppLocalizations localizations,
 	}) async {
-		// Fetch preview to get plan steps before the optimistic update
+		final request = _begin(spaceId, activityKey);
+		// Optimistic update: the panel shows the activity starting at once; the
+		// preview below fills in its steps.
+		_activeStates[spaceId] = MediaActiveStateModel(
+			spaceId: spaceId,
+			activityKey: activityKey,
+			state: MediaActivationState.activating,
+		);
+		notifyListeners();
+
 		List<MediaActivationPlanStepModel> previewSteps = [];
 		try {
 			final preview = await previewActivity(spaceId, activityKey);
@@ -241,15 +282,26 @@ class MediaActivityRepository extends ChangeNotifier {
 			// Preview failure is non-critical — proceed without steps
 		}
 
-		// Optimistic update: set activating state immediately with plan steps
-		_activeStates[spaceId] = MediaActiveStateModel(
-			spaceId: spaceId,
-			activityKey: activityKey,
-			state: MediaActivationState.activating,
-			planSteps: previewSteps,
-		);
-		notifyListeners();
+		// Another run's event may have come in the meantime.
+		final starting = _activeStates[spaceId];
+		if (previewSteps.isNotEmpty &&
+				_isLatest(spaceId, request) &&
+				starting != null &&
+				starting.isActivating &&
+				starting.activityKey == activityKey &&
+				starting.planSteps.isEmpty) {
+			_activeStates[spaceId] = starting.copyWithSteps(previewSteps, isPreviewPlan: true);
+			notifyListeners();
+		}
 
+		// A newer request, or a change of the gateway's, took over while the
+		// preview loaded.
+		if (!_isLatest(spaceId, request)) {
+			_close(spaceId, request);
+			return null;
+		}
+
+		_requests[spaceId]!.isSent = true;
 		try {
 			final keyStr = mediaActivityKeyToString(activityKey);
 			final response = await _dio.post('/modules/spaces/spaces/$spaceId/media/activities/$keyStr/activate', data: {});
@@ -258,6 +310,9 @@ class MediaActivityRepository extends ChangeNotifier {
 			if (statusCode >= 200 && statusCode < 300) {
 				final data = response.data['data'] as Map<String, dynamic>;
 				final result = MediaActivationResultModel.fromJson(data);
+				// A later request, or an event of another run, has said what is going
+				// on.
+				if (!_isLatest(spaceId, request)) return result;
 
 				// Update state from result
 				_activeStates[spaceId] = MediaActiveStateModel(
@@ -267,17 +322,11 @@ class MediaActivityRepository extends ChangeNotifier {
 					resolved: result.resolved,
 					lastResult: result.summary,
 					warnings: result.warnings,
-				);
+				).continuing(_activeStates[spaceId]);
 				notifyListeners();
 				return result;
 			} else {
-				// Non-2xx: revert to failed
-				_activeStates[spaceId] = MediaActiveStateModel(
-					spaceId: spaceId,
-					activityKey: activityKey,
-					state: MediaActivationState.failed,
-				);
-				notifyListeners();
+				_fail(spaceId, request, activityKey: activityKey, statusCode: statusCode);
 			}
 		} on DioException catch (e) {
 			if (kDebugMode) {
@@ -285,25 +334,16 @@ class MediaActivityRepository extends ChangeNotifier {
 					'[MEDIA ACTIVITY] API error activating $activityKey for $spaceId: ${e.response?.statusCode}',
 				);
 			}
-			// Revert to failed state
-			_activeStates[spaceId] = MediaActiveStateModel(
-				spaceId: spaceId,
-				activityKey: activityKey,
-				state: MediaActivationState.failed,
-			);
-			notifyListeners();
+			_fail(spaceId, request, activityKey: activityKey, statusCode: e.response?.statusCode);
 		} catch (e) {
 			if (kDebugMode) {
 				debugPrint(
 					'[MEDIA ACTIVITY] Error activating $activityKey for $spaceId: $e',
 				);
 			}
-			_activeStates[spaceId] = MediaActiveStateModel(
-				spaceId: spaceId,
-				activityKey: activityKey,
-				state: MediaActivationState.failed,
-			);
-			notifyListeners();
+			_fail(spaceId, request, activityKey: activityKey);
+		} finally {
+			_close(spaceId, request);
 		}
 		return null;
 	}
@@ -340,6 +380,8 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<MediaActivationResultModel?> deactivateActivity(String spaceId) async {
+		final request = _begin(spaceId, null);
+		_requests[spaceId]!.isSent = true;
 		// Optimistic update
 		_activeStates[spaceId] = MediaActiveStateModel(
 			spaceId: spaceId,
@@ -355,6 +397,9 @@ class MediaActivityRepository extends ChangeNotifier {
 			if (statusCode >= 200 && statusCode < 300) {
 				final data = response.data['data'] as Map<String, dynamic>;
 				final result = MediaActivationResultModel.fromJson(data);
+				// A later request, or an event of an activity started since, has said
+				// what is going on.
+				if (!_isLatest(spaceId, request)) return result;
 
 				_activeStates[spaceId] = MediaActiveStateModel(
 					spaceId: spaceId,
@@ -367,12 +412,7 @@ class MediaActivityRepository extends ChangeNotifier {
 				notifyListeners();
 				return result;
 			} else {
-				// Non-2xx: revert to failed
-				_activeStates[spaceId] = MediaActiveStateModel(
-					spaceId: spaceId,
-					state: MediaActivationState.failed,
-				);
-				notifyListeners();
+				_fail(spaceId, request, statusCode: statusCode);
 			}
 		} on DioException catch (e) {
 			if (kDebugMode) {
@@ -380,24 +420,80 @@ class MediaActivityRepository extends ChangeNotifier {
 					'[MEDIA ACTIVITY] API error deactivating for $spaceId: ${e.response?.statusCode}',
 				);
 			}
-			_activeStates[spaceId] = MediaActiveStateModel(
-				spaceId: spaceId,
-				state: MediaActivationState.failed,
-			);
-			notifyListeners();
+			_fail(spaceId, request, statusCode: e.response?.statusCode);
 		} catch (e) {
 			if (kDebugMode) {
 				debugPrint(
 					'[MEDIA ACTIVITY] Error deactivating for $spaceId: $e',
 				);
 			}
-			_activeStates[spaceId] = MediaActiveStateModel(
-				spaceId: spaceId,
-				state: MediaActivationState.failed,
-			);
-			notifyListeners();
+			_fail(spaceId, request);
+		} finally {
+			_close(spaceId, request);
 		}
 		return null;
+	}
+
+	int _begin(String spaceId, MediaActivityKey? activityKey) {
+		final request = ++_lastRequest;
+		// A refresh left out for the request before is still owed: the new one
+		// asks it once it is over.
+		final isOwed = _requests[spaceId]?.fetchAgain ?? false;
+		_requests[spaceId] = _Request(request, activityKey)..fetchAgain = isOwed;
+		return request;
+	}
+
+	/// [request] has its answer, or will not be sent.
+	void _close(String spaceId, int request) {
+		final latest = _requests[spaceId];
+		if (latest == null || latest.id != request) return;
+		latest.isOpen = false;
+		if (latest.fetchAgain) {
+			latest.fetchAgain = false;
+			unawaited(fetchActiveState(spaceId));
+		}
+	}
+
+	/// Fetches the room's state once the request under way is over; now when
+	/// it is already.
+	void _fetchAgainAfterRequest(String spaceId) {
+		final request = _requests[spaceId];
+		if (request != null && request.isOpen) {
+			request.fetchAgain = true;
+		} else {
+			unawaited(fetchActiveState(spaceId));
+		}
+	}
+
+	/// Whether [request] is the room's latest, and no event of another run
+	/// came in since it began.
+	bool _isLatest(String spaceId, int request) {
+		final latest = _requests[spaceId];
+		return latest != null && latest.id == request && !latest.isOvertaken;
+	}
+
+	/// Fails [request], to start [activityKey] or to turn everything off.
+	///
+	/// Only a client error is the gateway's refusal. After anything else (no
+	/// answer, a server error) the request may have gone through.
+	void _fail(String spaceId, int request, {MediaActivityKey? activityKey, int? statusCode}) {
+		final isRefused = statusCode != null && statusCode >= 400 && statusCode < 500 && statusCode != 408;
+		final current = _activeStates[spaceId];
+		final isWaiting = current == null ||
+				(activityKey == null
+						? current.isDeactivating
+						: current.isActivating && current.activityKey == activityKey);
+
+		// A later request, or an event of the gateway, has said what is going on.
+		if (!_isLatest(spaceId, request) || !isWaiting) return;
+
+		_activeStates[spaceId] = MediaActiveStateModel(
+			spaceId: spaceId,
+			activityKey: activityKey,
+			state: MediaActivationState.failed,
+			isUnconfirmed: !isRefused,
+		).continuing(current);
+		notifyListeners();
 	}
 
 	// ============================================
@@ -426,6 +522,10 @@ class MediaActivityRepository extends ChangeNotifier {
 		_endpoints.clear();
 		_bindings.clear();
 		_activeStates.clear();
+		_fetchedStates.clear();
+		// Nothing under way may fill the cache again.
+		_requests.clear();
+		_fetches.clear();
 		_isLoading = false;
 		notifyListeners();
 	}
@@ -451,6 +551,57 @@ class MediaActivityRepository extends ChangeNotifier {
 		_endpoints.remove(spaceId);
 		_bindings.remove(spaceId);
 		_activeStates.remove(spaceId);
+		_fetchedStates.remove(spaceId);
+		_requests.remove(spaceId);
+		_fetches.removeWhere((key, _) => key.endsWith(':$spaceId'));
 		notifyListeners();
+	}
+}
+
+/// A start, or a turn-off when [activityKey] is null, and what the gateway
+/// said since it began.
+class _Request {
+	final int id;
+	final MediaActivityKey? activityKey;
+
+	bool _hasStarted = false;
+	bool _hasEnded = false;
+
+	/// Not answered yet.
+	bool isOpen = true;
+
+	/// Gone out to the gateway: before, any event is another run's.
+	bool isSent = false;
+
+	/// A fetch of the room's state was left out while this was under way.
+	bool fetchAgain = false;
+
+	/// An event of another run came in: another client, or the gateway on its
+	/// own, changed the room meanwhile.
+	bool isOvertaken = false;
+
+	_Request(this.id, this.activityKey);
+
+	/// Takes in an event of the gateway. A start runs once and ends once (the
+	/// panel may miss either); a turn-off only ends.
+	void see(MediaActiveStateModel event) {
+		if (_hasEnded || !isSent) {
+			isOvertaken = true;
+		} else if (activityKey == null) {
+			if (event.isDeactivated) {
+				_hasEnded = true;
+			} else {
+				isOvertaken = true;
+			}
+		} else if (event.activityKey != activityKey) {
+			isOvertaken = true;
+		} else if (event.isActivating) {
+			if (_hasStarted) isOvertaken = true;
+			_hasStarted = true;
+		} else if (event.isActive || event.isFailed) {
+			_hasEnded = true;
+		} else {
+			isOvertaken = true;
+		}
 	}
 }

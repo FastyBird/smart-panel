@@ -3220,12 +3220,6 @@ abstract class AppLocalizations {
   /// **'Unmute'**
   String get media_action_unmute;
 
-  /// Media mode Off
-  ///
-  /// In en, this message translates to:
-  /// **'Off'**
-  String get media_mode_off;
-
   /// Media mode Background
   ///
   /// In en, this message translates to:
@@ -3292,12 +3286,6 @@ abstract class AppLocalizations {
   /// **'Hidden'**
   String get media_role_hidden;
 
-  /// Section heading for media targets/devices
-  ///
-  /// In en, this message translates to:
-  /// **'Devices'**
-  String get media_targets_title;
-
   /// Capability label - power
   ///
   /// In en, this message translates to:
@@ -3325,31 +3313,25 @@ abstract class AppLocalizations {
   /// Title shown when space has no media-capable devices
   ///
   /// In en, this message translates to:
-  /// **'No Media Devices'**
+  /// **'No media devices in this room'**
   String get media_no_endpoints_title;
 
   /// Description shown when space has no media-capable devices
   ///
   /// In en, this message translates to:
-  /// **'This room has no media-capable devices. Add a TV, speaker, or streamer to get started.'**
+  /// **'Add a TV or a speaker to this room in the admin app.'**
   String get media_no_endpoints_description;
-
-  /// Description shown when endpoints exist but no bindings are configured yet
-  ///
-  /// In en, this message translates to:
-  /// **'Media activities are being configured. Pull to refresh.'**
-  String get media_no_bindings_description;
 
   /// Title shown when WebSocket connection is unavailable
   ///
   /// In en, this message translates to:
-  /// **'Connection Lost'**
+  /// **'Media needs a live connection'**
   String get media_ws_offline_title;
 
   /// Description shown when WebSocket connection is unavailable
   ///
   /// In en, this message translates to:
-  /// **'Media controls require a live connection. Reconnecting...'**
+  /// **'The panel is reconnecting to the gateway. Playback on your devices is not affected.'**
   String get media_ws_offline_description;
 
   /// Title for sensors domain view in room navigation
@@ -5590,77 +5572,41 @@ abstract class AppLocalizations {
   /// **'Other'**
   String get media_input_other;
 
-  /// Title when media is in off state
-  ///
-  /// In en, this message translates to:
-  /// **'Media Off'**
-  String get media_off_title;
-
   /// Subtitle shown when media is off
   ///
   /// In en, this message translates to:
-  /// **'Select an activity to begin'**
+  /// **'Nothing is playing. Pick an activity.'**
   String get media_off_subtitle;
 
   /// Title shown when no media activity bindings are configured for this room
   ///
   /// In en, this message translates to:
-  /// **'Media Not Configured'**
+  /// **'Media is not set up'**
   String get media_not_configured_title;
 
   /// Description shown when no media activity bindings are configured for this room
   ///
   /// In en, this message translates to:
-  /// **'Media activities have not been set up for this room. Configure activity bindings in the administration.'**
+  /// **'Choose which devices each activity uses in the admin app.'**
   String get media_not_configured_description;
 
   /// Shown when an activity is being activated
   ///
   /// In en, this message translates to:
-  /// **'Starting {activityName}...'**
+  /// **'Starting {activityName}'**
   String media_starting_activity(String activityName);
 
   /// Shown when an activity failed to apply
   ///
   /// In en, this message translates to:
-  /// **'{activityName} Failed'**
+  /// **'{activityName} started with a problem'**
   String media_activity_failed(String activityName);
-
-  /// Description when activity fails
-  ///
-  /// In en, this message translates to:
-  /// **'Activity failed to apply. Check device connectivity.'**
-  String get media_activity_failed_description;
 
   /// Retry button label
   ///
   /// In en, this message translates to:
   /// **'Retry'**
   String get media_activity_retry;
-
-  /// Turn off button label
-  ///
-  /// In en, this message translates to:
-  /// **'Turn Off'**
-  String get media_activity_turn_off;
-
-  /// Warning when audio output device is offline
-  ///
-  /// In en, this message translates to:
-  /// **'Audio output offline – using display speakers'**
-  String get media_warning_audio_offline;
-
-  /// Warning when some devices are offline
-  ///
-  /// In en, this message translates to:
-  /// **'Some devices offline'**
-  String get media_warning_some_devices_offline;
-
-  /// Warning about failed activation steps
-  ///
-  /// In en, this message translates to:
-  /// **'Some steps failed ({count} {count, plural, =1{warning} other{warnings}})'**
-  String media_warning_steps_failed(int count);
 
   /// Generic warning about step issues
   ///
@@ -5686,78 +5632,6 @@ abstract class AppLocalizations {
   /// **'{volume}%'**
   String media_volume_percent(int volume);
 
-  /// Title of the failure details bottom sheet
-  ///
-  /// In en, this message translates to:
-  /// **'Activation Details'**
-  String get media_failure_details_title;
-
-  /// Label for total steps count
-  ///
-  /// In en, this message translates to:
-  /// **'Total'**
-  String get media_failure_summary_total;
-
-  /// Label for successful steps count
-  ///
-  /// In en, this message translates to:
-  /// **'OK'**
-  String get media_failure_summary_ok;
-
-  /// Label for error count
-  ///
-  /// In en, this message translates to:
-  /// **'Errors'**
-  String get media_failure_summary_errors;
-
-  /// Label for warning count
-  ///
-  /// In en, this message translates to:
-  /// **'Warnings'**
-  String get media_failure_summary_warnings;
-
-  /// Section heading for critical errors
-  ///
-  /// In en, this message translates to:
-  /// **'Errors (critical)'**
-  String get media_failure_errors_critical;
-
-  /// Section heading for non-critical warnings
-  ///
-  /// In en, this message translates to:
-  /// **'Warnings (non-critical)'**
-  String get media_failure_warnings_non_critical;
-
-  /// Section heading for legacy warnings
-  ///
-  /// In en, this message translates to:
-  /// **'Warnings'**
-  String get media_failure_warnings_label;
-
-  /// Button to retry the failed activity
-  ///
-  /// In en, this message translates to:
-  /// **'Retry activity'**
-  String get media_failure_retry_activity;
-
-  /// Button to deactivate the activity
-  ///
-  /// In en, this message translates to:
-  /// **'Deactivate'**
-  String get media_failure_deactivate;
-
-  /// Device ID label in failure details
-  ///
-  /// In en, this message translates to:
-  /// **'Device: {deviceId}'**
-  String media_failure_device_label(String deviceId);
-
-  /// Inline failure summary
-  ///
-  /// In en, this message translates to:
-  /// **'Activity failed to apply ({errors} {errors, plural, =1{error} other{errors}}, {warnings} {warnings, plural, =1{warning} other{warnings}})'**
-  String media_failure_inline(int errors, int warnings);
-
   /// Watch activity label
   ///
   /// In en, this message translates to:
@@ -5779,7 +5653,7 @@ abstract class AppLocalizations {
   /// Background activity label
   ///
   /// In en, this message translates to:
-  /// **'Bgnd'**
+  /// **'Background'**
   String get media_activity_background;
 
   /// Off activity label
@@ -5788,53 +5662,11 @@ abstract class AppLocalizations {
   /// **'Off'**
   String get media_activity_off;
 
-  /// Header subtitle when activity is active
-  ///
-  /// In en, this message translates to:
-  /// **'{activityName} active'**
-  String media_activity_active(String activityName);
-
-  /// Device status: standby
-  ///
-  /// In en, this message translates to:
-  /// **'Standby'**
-  String get media_status_standby;
-
-  /// Device status: activating
-  ///
-  /// In en, this message translates to:
-  /// **'Activating...'**
-  String get media_status_activating;
-
-  /// Device status: failed
-  ///
-  /// In en, this message translates to:
-  /// **'Failed'**
-  String get media_status_failed;
-
   /// Device status: stopping
   ///
   /// In en, this message translates to:
-  /// **'Stopping...'**
+  /// **'Turning off'**
   String get media_status_stopping;
-
-  /// Device status: active with warnings
-  ///
-  /// In en, this message translates to:
-  /// **'Active with issues'**
-  String get media_status_active_with_issues;
-
-  /// Device status: active
-  ///
-  /// In en, this message translates to:
-  /// **'Active'**
-  String get media_status_active;
-
-  /// Device status: ready
-  ///
-  /// In en, this message translates to:
-  /// **'Ready'**
-  String get media_status_ready;
 
   /// Remote D-pad up label
   ///
@@ -5893,7 +5725,7 @@ abstract class AppLocalizations {
   /// Remote fast forward button label
   ///
   /// In en, this message translates to:
-  /// **'FF'**
+  /// **'Forward'**
   String get media_remote_fast_forward;
 
   /// Remote play button label
@@ -5917,7 +5749,7 @@ abstract class AppLocalizations {
   /// Remote previous button label
   ///
   /// In en, this message translates to:
-  /// **'Prev'**
+  /// **'Previous'**
   String get media_remote_prev;
 
   /// Title when WebSocket connection is lost on detail page
@@ -9813,6 +9645,216 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sensors did not load'**
   String get sensors_load_failed_title;
+
+  /// Media, no devices: button that loads the room again
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get media_check_again;
+
+  /// Media error state title
+  ///
+  /// In en, this message translates to:
+  /// **'Media did not load'**
+  String get media_load_failed_title;
+
+  /// Media header while the panel has no live connection
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting'**
+  String get media_state_reconnecting;
+
+  /// Media header without devices or activities
+  ///
+  /// In en, this message translates to:
+  /// **'Not available'**
+  String get media_state_unavailable;
+
+  /// Joins device names: "TV and soundbar"
+  ///
+  /// In en, this message translates to:
+  /// **'{names} and {last}'**
+  String media_names_and(String names, String last);
+
+  /// Media header and details: devices that did not answer
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 device did not answer} other{{count} devices did not answer}}'**
+  String media_no_answer(int count);
+
+  /// Media header: offline devices of the running activity
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 device offline} other{{count} devices offline}}'**
+  String media_offline_count(int count);
+
+  /// Media: turning everything off failed
+  ///
+  /// In en, this message translates to:
+  /// **'Media did not turn off'**
+  String get media_turn_off_failed;
+
+  /// Media header power button, screen reader label
+  ///
+  /// In en, this message translates to:
+  /// **'Turn everything off'**
+  String get media_turn_everything_off;
+
+  /// Title of the list of media devices
+  ///
+  /// In en, this message translates to:
+  /// **'Media in this room'**
+  String get media_room_devices;
+
+  /// Media device list: how many devices
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 device} other{{count} devices}}'**
+  String media_room_devices_count(int count);
+
+  /// Title of the activity list
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get media_activity_title;
+
+  /// Media header on the square screen: button that opens the activity list
+  ///
+  /// In en, this message translates to:
+  /// **'Activity: {activity}. Change'**
+  String media_activity_change(String activity);
+
+  /// Label of the card with the devices of the running activity
+  ///
+  /// In en, this message translates to:
+  /// **'Playing on'**
+  String get media_playing_on;
+
+  /// The running input: "Source HDMI 1"
+  ///
+  /// In en, this message translates to:
+  /// **'Source {source}'**
+  String media_source_named(String source);
+
+  /// Activity step status
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get media_step_done;
+
+  /// Activity step status
+  ///
+  /// In en, this message translates to:
+  /// **'Working'**
+  String get media_step_working;
+
+  /// Activity step status
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get media_step_waiting;
+
+  /// Activity step status: the device did not answer
+  ///
+  /// In en, this message translates to:
+  /// **'No answer'**
+  String get media_step_no_answer;
+
+  /// Activity step status: never ran
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped'**
+  String get media_step_skipped;
+
+  /// Activity step: turns a device on
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on {device}'**
+  String media_step_power_on(String device);
+
+  /// Activity step: sets an input
+  ///
+  /// In en, this message translates to:
+  /// **'Set the input to {input}'**
+  String media_step_input(String input);
+
+  /// Activity step: sets the volume
+  ///
+  /// In en, this message translates to:
+  /// **'Set the volume to {volume} %'**
+  String media_step_volume(String volume);
+
+  /// Button that opens the details of a failed activity
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get media_details;
+
+  /// The device that shows the picture
+  ///
+  /// In en, this message translates to:
+  /// **'Display'**
+  String get media_role_display;
+
+  /// The device that plays the sound
+  ///
+  /// In en, this message translates to:
+  /// **'Sound'**
+  String get media_role_audio;
+
+  /// The device that plays the content
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get media_role_source;
+
+  /// Progress bar, screen reader label
+  ///
+  /// In en, this message translates to:
+  /// **'Playback position'**
+  String get media_progress;
+
+  /// Progress bar, screen reader value: "1:24 of 3:48"
+  ///
+  /// In en, this message translates to:
+  /// **'{position} of {duration}'**
+  String media_progress_value(String position, String duration);
+
+  /// Stop playback, screen reader label
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get media_stop;
+
+  /// Remote header button, screen reader label
+  ///
+  /// In en, this message translates to:
+  /// **'Remote for {device}'**
+  String media_remote_for(String device);
+
+  /// Media title: an activity none of whose steps ran
+  ///
+  /// In en, this message translates to:
+  /// **'{activityName} did not start'**
+  String media_activity_not_started(String activityName);
+
+  /// Media title: whether the activity started is not known (the gateway's answer never came, or it failed on its own), so it may be running
+  ///
+  /// In en, this message translates to:
+  /// **'{activityName}: start not confirmed'**
+  String media_activity_unconfirmed(String activityName);
+
+  /// Media title: the gateway's answer never came, so media may be off
+  ///
+  /// In en, this message translates to:
+  /// **'Turning off not confirmed'**
+  String get media_turn_off_unconfirmed;
+
+  /// Media details row: the gateway itself failed, not a device
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway could not finish'**
+  String get media_gateway_error;
 }
 
 class _AppLocalizationsDelegate

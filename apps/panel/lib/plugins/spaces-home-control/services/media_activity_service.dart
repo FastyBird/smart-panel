@@ -3,9 +3,12 @@ import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/media_a
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/repositories/media_activity.dart';
 import 'package:flutter/foundation.dart';
 
+/// What a device does in the running activity.
+enum MediaCompositionRole { display, audio, source }
+
 /// Structured entry for a composition preview row.
 class MediaCompositionEntry {
-	final String role;
+	final MediaCompositionRole role;
 	final String deviceId;
 	final String endpointName;
 
@@ -89,6 +92,10 @@ class MediaActivityService extends ChangeNotifier {
 	// ============================================
 
 	bool get isLoading => _repository.isLoading;
+
+	/// Whether the room's media data has been fetched; see
+	/// [MediaActivityRepository.isLoaded].
+	bool isLoaded(String spaceId) => _repository.isLoaded(spaceId);
 
 	List<MediaEndpointModel> getEndpoints(String spaceId) => _repository.getEndpoints(spaceId);
 	List<MediaActivityBindingModel> getBindings(String spaceId) => _repository.getBindings(spaceId);
@@ -244,21 +251,21 @@ class MediaActivityService extends ChangeNotifier {
 		final entries = <MediaCompositionEntry>[];
 		if (targets.hasDisplay) {
 			entries.add(MediaCompositionEntry(
-				role: 'Display',
+				role: MediaCompositionRole.display,
 				deviceId: targets.displayTarget!.deviceId,
 				endpointName: targets.displayTarget!.name,
 			));
 		}
 		if (targets.hasVolume) {
 			entries.add(MediaCompositionEntry(
-				role: 'Audio',
+				role: MediaCompositionRole.audio,
 				deviceId: targets.volumeTarget!.deviceId,
 				endpointName: targets.volumeTarget!.name,
 			));
 		}
 		if (targets.hasPlayback) {
 			entries.add(MediaCompositionEntry(
-				role: 'Source',
+				role: MediaCompositionRole.source,
 				deviceId: targets.playbackTarget!.deviceId,
 				endpointName: targets.playbackTarget!.name,
 			));

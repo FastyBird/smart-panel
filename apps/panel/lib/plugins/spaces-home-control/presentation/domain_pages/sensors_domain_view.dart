@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
@@ -152,14 +153,22 @@ class _SensorsDomainViewPageState extends State<SensorsDomainViewPage> {
 
   @override
   Widget build(BuildContext context) {
+    final localizations = AppLocalizations.of(context)!;
     final state = _spaceStateRepository?.getSensorState(_roomId);
     final data = state == null || !state.hasSensors
         ? const SensorsViewData()
         : buildSensorsViewData(
             state,
-            localizations: AppLocalizations.of(context)!,
+            localizations: localizations,
             units: DisplayUnits.fromLocator(),
             isOnline: (id) => _devicesService?.getDevice(id)?.isOnline ?? false,
+            lastSeen: (id) {
+              final at = _devicesService?.getDevice(id)?.lastStateChange;
+
+              return at == null
+                  ? null
+                  : DatetimeUtils.formatTimeAgo(at, localizations);
+            },
             propertyOf: (id) => _propertiesRepository?.getItem(id),
             roomName: _spacesService?.getSpace(_roomId)?.name,
           );

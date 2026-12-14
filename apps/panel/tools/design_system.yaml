@@ -96,10 +96,12 @@ strict:
   - lib/modules/devices/presentation/device_details/virtual_thermostat_input.dart
   - lib/modules/devices/presentation/device_details/virtual_thermostat_member.dart
   - lib/modules/devices/presentation/device_details/virtual_thermostat_words.dart
-  # DR-16: the Energy view, in a room and standalone, and the Sensors view.
+  # DR-16: the Energy view, in a room and standalone, and the Sensors and
+  # Media views.
   - lib/modules/energy/presentation/
   - lib/plugins/spaces-home-control/presentation/domain_pages/energy_domain_view.dart
   - lib/plugins/spaces-home-control/presentation/domain_pages/sensors_domain_view.dart
+  - lib/plugins/spaces-home-control/presentation/domain_pages/media_domain_view.dart
 
 # Generated code is never checked.
 exclude:

@@ -211,7 +211,9 @@ class AppDialogButton extends StatelessWidget {
   });
 
   final String label;
-  final VoidCallback onTap;
+
+  /// Null disables it.
+  final VoidCallback? onTap;
   final bool primary;
   final bool danger;
   final ScreenSizeClass? sizeClass;
@@ -223,7 +225,9 @@ class AppDialogButton extends StatelessWidget {
     final dangerColors = theme.status(AppStatus.danger);
     final resolvedClass = sizeClass ?? locator<ScreenService>().sizeClass;
 
-    final (background, outline, foreground) = danger
+    final (background, outline, foreground) = onTap == null
+        ? (neutrals.fillLight, neutrals.borderLight, neutrals.textDisabled)
+        : danger
         ? (dangerColors.soft, dangerColors.text, dangerColors.text)
         : primary
         ? (theme.accent.fill, theme.accent.fill, AppColors.white)
@@ -232,6 +236,7 @@ class AppDialogButton extends StatelessWidget {
 
     return Semantics(
       button: true,
+      enabled: onTap != null,
       child: Material(
         color: background,
         shape: RoundedRectangleBorder(

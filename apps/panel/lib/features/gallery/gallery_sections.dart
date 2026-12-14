@@ -3,6 +3,7 @@ import 'package:fastybird_smart_panel/features/gallery/entries/control_entries.d
 import 'package:fastybird_smart_panel/features/gallery/entries/energy_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/header_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/list_entries.dart';
+import 'package:fastybird_smart_panel/features/gallery/entries/media_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/navigation_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/overlay_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/security_entries.dart';
@@ -128,5 +129,12 @@ const List<GallerySection> gallerySections = [
     issue: 1726,
     title: 'Sensors: cards, summary, alert banner and filter',
     entries: sensorsEntries,
+  ),
+  GallerySection(
+    id: 'media',
+    task: 'DR-16',
+    issue: 1726,
+    title: 'Media: now playing, activities and steps',
+    entries: mediaEntries,
   ),
 ];
