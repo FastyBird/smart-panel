@@ -177,13 +177,17 @@ export const usePagesActions = (): IUsePagesActions => {
 
 	/*
 	 * Move a page to where another one is (above it when moving up, below it when moving down) and save the new order,
-	 * the order the display swipes through the pages. Only the pages whose order changes are sent, all in one reorder
-	 * request that the backend saves whole or not at all, each page with the revision it had when the move read it. A
-	 * page changed elsewhere meanwhile (its edit form, another client), also during a throttle wait, holds a newer
-	 * revision, so the backend refuses the reorder (409) instead of overwriting that change; a page removed meanwhile
-	 * refuses it too (404). Then the pages reload and the user is told the order changed elsewhere. Any other failure
-	 * reloads the pages as well, as an unanswered request may or may not have been saved; when that reload fails too,
-	 * moves stay disabled until the pages are read again. The reorder is rate limited,
+	 * the order the display swipes through the pages. Every page of the list is sent, in one reorder request that the
+	 * backend saves whole or not at all, each with the revision it had when the move read it: the pages whose order
+	 * changes with their new order, the rest with the order they hold, which the backend only checks. A page changed
+	 * elsewhere meanwhile (its edit form, another client), also during a throttle wait, holds a newer revision, so the
+	 * backend refuses the reorder (409) instead of overwriting that change; a page removed meanwhile refuses it too (404).
+	 * Checking every page, not only the moved span, also catches a page another client moved into the span. A page
+	 * another client created meanwhile is not listed and so not checked; it keeps the order it was given. Then the pages
+	 * reload and the user is told the order changed elsewhere. Any other failure reloads the pages as well, as an
+	 * unanswered request may or may not have been saved. When that reload fails after a refused (409/404) or unanswered
+	 * reorder, the list is known stale or may be, so moves stay disabled until the pages are read again. The reorder is
+	 * rate limited,
 	 * so a throttled request waits as long as the backend asks and is sent again. A move asked for while another one is
 	 * still saving is ignored.
 	 */
@@ -213,24 +217,17 @@ export const usePagesActions = (): IUsePagesActions => {
 
 			ordered.splice(to, 0, moved!);
 
-			// Renumbering gives every page the order of its position, so the whole list decides the result; otherwise only
-			// the moved span and its two neighbours do
-			const renumbered = orders.some((value, index) => value !== previousOrders[index]);
-			const low = renumbered ? 0 : Math.max(Math.min(from, to) - 1, 0);
-			const high = renumbered ? ordered.length - 1 : Math.min(Math.max(from, to) + 1, ordered.length - 1);
-
 			// The revisions are read here, once: a retry after a throttle wait must still be based on what this move saw.
-			// A page the move was computed from but leaves at its order is sent too, with that order: the backend does not
-			// change it but still checks its revision, so a move based on a page changed meanwhile is refused
-			const positions = ordered.map((page, index) => ({ page, order: orders[index]!, index }));
+			// Every page is sent, the ones the move leaves at their order too: the backend does not change those but still
+			// checks their revision, so a move based on a list changed meanwhile, anywhere in it, is refused. Checking only
+			// the moved span would miss a page from outside it that another client moved into the span
+			const positions = ordered.map((page, index) => ({ page, order: orders[index]! }));
 
 			if (positions.every(({ page, order }) => page.order === order)) {
 				return;
 			}
 
-			const items = positions
-				.filter(({ page, order, index }) => page.order !== order || (index >= low && index <= high))
-				.map(({ page, order }) => ({ id: page.id, order, revision: page.revision }));
+			const items = positions.map(({ page, order }) => ({ id: page.id, order, revision: page.revision }));
 
 			if (items.length > REORDER_PAGES_MAX_ITEMS) {
 				flashMessage.error(t('dashboardModule.messages.pages.tooManyToReorder', { count: REORDER_PAGES_MAX_ITEMS }));
@@ -241,7 +238,7 @@ export const usePagesActions = (): IUsePagesActions => {
 			try {
 				await withThrottleRetry(() => pagesStore.reorder({ items: items as [(typeof items)[number], ...typeof items] }));
 			} catch (error: unknown) {
-				if (error instanceof DashboardApiException && (error.code === 409 || error.code === 404)) {
+				if (staleList(error)) {
 					flashMessage.error(t('dashboardModule.messages.pages.reorderConflict', { page: moved!.title }));
 				} else if (error instanceof DashboardApiException && error.code === 422) {
 					flashMessage.error(error.message);
@@ -253,10 +250,11 @@ export const usePagesActions = (): IUsePagesActions => {
 					// Shows the order the backend holds: the one before the move, or another client's
 					await withThrottleRetry(() => pagesStore.fetch({ fresh: true }));
 				} catch {
-					// A refused reorder saved nothing: the orders the store put back are the ones the backend holds. A reorder
-					// without a readable answer (network, server error) may have been saved, so the list the store put back may
-					// be stale: moves stay disabled until the pages are read again
-					if (unknownResult(error)) {
+					// A reorder refused as stale (409) or missing a page (404) means the list is known to differ from what the
+					// backend holds, and one without a readable answer (network, server error) may have been saved: either way
+					// the list may be stale, so moves stay disabled until the pages are read again. A reorder refused for
+					// another reason (422, throttled) saved nothing and says nothing about the list, so moving goes on
+					if (staleList(error) || unknownResult(error)) {
 						recoverOrder();
 
 						return;
@@ -269,6 +267,9 @@ export const usePagesActions = (): IUsePagesActions => {
 			}
 		}
 	};
+
+	// Whether a failed reorder says the list differs from the pages the backend holds: one changed or removed elsewhere
+	const staleList = (error: unknown): boolean => error instanceof DashboardApiException && (error.code === 409 || error.code === 404);
 
 	// Whether a failed reorder may still have been saved: no answer, an answer that could not be read, a server error
 	const unknownResult = (error: unknown): boolean =>

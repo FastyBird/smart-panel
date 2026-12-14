@@ -171,8 +171,40 @@ describe('usePagesActions', () => {
 			expect(mockError).toHaveBeenCalledWith('Order is not valid');
 		});
 
-		it('lets moving go on when the reload after a refused reorder fails too', async () => {
-			mockReorder.mockRejectedValueOnce(new DashboardApiException('The page was changed', 409));
+		it.each([409, 404])('keeps moves disabled after a %i reorder whose reload fails, until the pages are read again', async (code) => {
+			vi.useFakeTimers();
+
+			try {
+				mockReorder.mockRejectedValueOnce(new DashboardApiException('The page was changed', code));
+				mockFetch.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
+
+				const actions = usePagesActions();
+
+				await actions.reorder('a', 'c');
+
+				// The list is known to differ from the backend's, so a move on other pages would be based on a stale order
+				expect(actions.reordering.value).toBe(true);
+
+				await actions.reorder('c', 'b');
+
+				expect(mockReorder).toHaveBeenCalledTimes(1);
+
+				await vi.advanceTimersByTimeAsync(5_000);
+
+				expect(mockFetch).toHaveBeenCalledTimes(2);
+				expect(actions.reordering.value).toBe(true);
+
+				await vi.advanceTimersByTimeAsync(10_000);
+
+				expect(mockFetch).toHaveBeenCalledTimes(3);
+				expect(actions.reordering.value).toBe(false);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('lets moving go on when the reload after a reorder refused as invalid fails too', async () => {
+			mockReorder.mockRejectedValueOnce(new DashboardApiException('Order is not valid', 422));
 			mockFetch.mockRejectedValueOnce(new Error('offline'));
 
 			const actions = usePagesActions();
@@ -204,13 +236,13 @@ describe('usePagesActions', () => {
 		});
 
 		it(`says the move is too large instead of sending more than ${REORDER_PAGES_MAX_ITEMS} pages`, async () => {
-			// Every page shares one order, so the move renumbers them all
+			// The orders leave room, so only three pages change, but every page of the list is checked
 			mockFindAll.mockReturnValue(
 				Array.from({ length: REORDER_PAGES_MAX_ITEMS + 1 }, (_, index) => ({
 					id: `p${String(index).padStart(5, '0')}`,
 					type: 'tiles',
 					title: 'Page',
-					order: 1,
+					order: index + 1,
 					revision: 1,
 					draft: false,
 				}))
@@ -337,7 +369,30 @@ describe('usePagesActions', () => {
 			expect(mockReorder).not.toHaveBeenCalled();
 		});
 
-		it('saves only the pages between the two positions, and checks their neighbours, when the orders leave room', async () => {
+		it('checks every page of the list, so a page moved into the span from outside it refuses the move', async () => {
+			mockFindAll.mockReturnValue([
+				{ id: 'a', type: 'tiles', title: 'A', order: 10, revision: 1, draft: false },
+				{ id: 'b', type: 'tiles', title: 'B', order: 20, revision: 2, draft: false },
+				{ id: 'c', type: 'tiles', title: 'C', order: 30, revision: 3, draft: false },
+				{ id: 'd', type: 'tiles', title: 'D', order: 40, revision: 4, draft: false },
+				{ id: 'e', type: 'tiles', title: 'E', order: 50, revision: 5, draft: false },
+			]);
+
+			// Moving b below c: another client moving e between b and c changes only e's revision, so e must be checked
+			await usePagesActions().reorder('b', 'c');
+
+			expect(mockReorder).toHaveBeenCalledWith({
+				items: [
+					{ id: 'a', order: 10, revision: 1 },
+					{ id: 'c', order: 20, revision: 3 },
+					{ id: 'b', order: 30, revision: 2 },
+					{ id: 'd', order: 40, revision: 4 },
+					{ id: 'e', order: 50, revision: 5 },
+				],
+			});
+		});
+
+		it('changes only the pages between the two positions, and checks the rest, when the orders leave room', async () => {
 			mockFindAll.mockReturnValue(
 				Array.from({ length: 40 }, (_, index) => ({
 					id: `p${index}`,
@@ -351,15 +406,22 @@ describe('usePagesActions', () => {
 
 			await usePagesActions().reorder('p20', 'p18');
 
-			expect(mockReorder).toHaveBeenCalledWith({
-				items: [
-					{ id: 'p17', order: 180, revision: 1 },
-					{ id: 'p20', order: 190, revision: 1 },
-					{ id: 'p18', order: 200, revision: 1 },
-					{ id: 'p19', order: 210, revision: 1 },
-					{ id: 'p21', order: 220, revision: 1 },
-				],
-			});
+			const items = mockReorder.mock.calls[0]![0].items as { id: string; order: number; revision: number }[];
+
+			expect(items).toHaveLength(40);
+			expect(items.slice(17, 22)).toEqual([
+				{ id: 'p17', order: 180, revision: 1 },
+				{ id: 'p20', order: 190, revision: 1 },
+				{ id: 'p18', order: 200, revision: 1 },
+				{ id: 'p19', order: 210, revision: 1 },
+				{ id: 'p21', order: 220, revision: 1 },
+			]);
+			// Only the moved span gets a new order; every other page is sent with the order it holds, to be checked
+			expect(items.filter((item, index) => item.order !== (index + 1) * 10 || item.id !== `p${index}`).map((item) => item.id)).toEqual([
+				'p20',
+				'p18',
+				'p19',
+			]);
 		});
 
 		it('waits as long as the backend asks when the reorder is throttled, then sends the same revisions again', async () => {
