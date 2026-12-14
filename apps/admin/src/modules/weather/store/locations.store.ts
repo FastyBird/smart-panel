@@ -601,19 +601,33 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				if (typeof responseData !== 'undefined') {
 					const transformed = transformLocationResponse(responseData.data);
 
-					return await applyConfirmed(transformed, mark, settle);
+					// A list refused while the edit was on its way did not have the location: it may have been deleted
+					// elsewhere since
+					const omitted = order.omittedSince(parsedPayload.id, mark);
+
+					const updated = await applyConfirmed(transformed, mark, settle);
+
+					if (omitted && findById(parsedPayload.id) !== null) {
+						settle();
+
+						await readBacks.confirm([parsedPayload.id]);
+					}
+
+					return findById(parsedPayload.id) ?? updated;
 				}
 
 				throw new WeatherApiException('Received invalid response');
 			} catch (error: unknown) {
+				const omitted = order.omittedSince(parsedPayload.id, mark);
+
 				// Undo the rejected change, unless an event wrote a newer version meanwhile
 				if (order.result(parsedPayload.id, mark)) {
 					data.value[parsedPayload.id] = existing;
 				}
 
-				// The server may have saved the change all the same: read the location back, settled first so the read is
-				// newer than the change. A 404 says it is gone, so it is dropped
-				if (request.unresolved()) {
+				// The server may have saved the change all the same, or a list refused meanwhile no longer had the
+				// location: read it back, settled first so the read is newer than the change. A 404 says it is gone
+				if (request.unresolved() || omitted) {
 					settle();
 
 					await readBacks.confirm([parsedPayload.id]);

@@ -639,7 +639,19 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 				if (typeof responseData !== 'undefined') {
 					const display = transformDisplayResponse(responseData.data as IDisplayRes);
 
-					return await applyConfirmed(display, mark, settle);
+					// A list refused while the edit was on its way did not have the display: it may have been deleted
+					// elsewhere since. A failed edit is always read back below
+					const omitted = order.omittedSince(payload.id, mark);
+
+					const updated = await applyConfirmed(display, mark, settle);
+
+					if (omitted && findById(payload.id) !== null) {
+						settle();
+
+						await readBacks.confirm([payload.id]);
+					}
+
+					return findById(payload.id) ?? updated;
 				}
 
 				failure = new DisplaysApiException('Failed to update display.', response.status);

@@ -257,7 +257,8 @@ export const createRecordLocks = <Id extends string = string, Kind extends strin
  * it is not - a 404 or a deletion event dropped it - it is settled whatever the read said.
  *
  * Asking again for a record replaces its chain: a scheduled retry is cancelled, and a read still on its way schedules
- * none, so a record never has more than one chain.
+ * none, so a record never has more than one chain. `exhausted` is called for a record whose chain ran out of reads
+ * while the record still needed one.
  */
 export interface IReadBackRetry<Id extends string = string> {
 	/**
@@ -271,7 +272,7 @@ export interface IReadBackRetry<Id extends string = string> {
 
 export const createReadBackRetry = <Id extends string = string>(
 	readBack: (id: Id) => Promise<boolean>,
-	options: { attempts?: number; delayMs?: number; needed?: (id: Id) => boolean } = {}
+	options: { attempts?: number; delayMs?: number; needed?: (id: Id) => boolean; exhausted?: (id: Id) => void } = {}
 ): IReadBackRetry<Id> => {
 	const attempts = options.attempts ?? 4;
 	const delayMs = options.delayMs ?? 1000;
@@ -300,6 +301,10 @@ export const createReadBackRetry = <Id extends string = string>(
 
 		if (settled || made + 1 >= attempts) {
 			chains.delete(id);
+
+			if (!settled) {
+				options.exhausted?.(id);
+			}
 
 			return settled;
 		}
@@ -381,14 +386,19 @@ export const createWriteRequest = (): IWriteRequest => {
  * resolves true only when the list loaded and settled every record it was asked for, or their own reads did.
  *
  * `readList` sends a list request of its own and resolves with the records it could not apply, or with null when the
- * list loaded but could not be read, so every record is read back on its own.
+ * list loaded but could not be read, so every record is read back on its own. When the list never loads, the records
+ * still waiting for it are read back on their own too.
+ *
+ * The reads of records on their own go one at a time, `paceMs` apart (2 s by default), so many of them stay within the
+ * backend's limit of 30 requests a minute. A record's own retries after a failed read are not paced.
  */
 export const createListReadBack = <Id extends string = string>(
 	readList: () => Promise<Set<Id> | null>,
 	records: IReadBackRetry<Id>,
-	options: { attempts?: number; delayMs?: number; needed?: (id: Id) => boolean } = {}
+	options: { attempts?: number; delayMs?: number; paceMs?: number; needed?: (id: Id) => boolean } = {}
 ): Pick<IReadBackRetry<Id>, 'confirm'> => {
 	const needed = options.needed ?? ((): boolean => true);
+	const paceMs = options.paceMs ?? 2000;
 
 	// The records waiting for a list read, each with its newest confirmation: an older read that finishes after a newer
 	// confirmation asked for the same record leaves it waiting, so the newer one still reads the list until it loads
@@ -398,6 +408,29 @@ export const createListReadBack = <Id extends string = string>(
 	const unsettled = new Set<Id>();
 
 	let confirmations = 0;
+
+	// The end of the last read queued on its own, with the pause after it
+	let queue: Promise<unknown> = Promise.resolve();
+
+	// Reads the record on its own once the reads queued before it are done. A record no longer worth reading is skipped
+	// without a pause
+	const readOnItsOwn = (id: Id): Promise<boolean> => {
+		const read = queue.then(async () => {
+			if (!needed(id)) {
+				return false;
+			}
+
+			if (!(await records.confirm([id]))) {
+				unsettled.add(id);
+			}
+
+			return true;
+		});
+
+		queue = read.then((sent) => (sent ? new Promise((resolve) => setTimeout(resolve, paceMs)) : undefined));
+
+		return read;
+	};
 
 	const list = createReadBackRetry<'list'>(
 		async () => {
@@ -411,19 +444,25 @@ export const createListReadBack = <Id extends string = string>(
 				awaiting.delete(id);
 			}
 
-			await Promise.all(
-				settled
-					.filter((id) => (refused === null || refused.has(id)) && needed(id))
-					.map(async (id) => {
-						if (!(await records.confirm([id]))) {
-							unsettled.add(id);
-						}
-					})
-			);
+			await Promise.all(settled.filter((id) => refused === null || refused.has(id)).map(readOnItsOwn));
 
 			return true;
 		},
-		{ attempts: options.attempts, delayMs: options.delayMs, needed: () => awaiting.size > 0 }
+		{
+			attempts: options.attempts,
+			delayMs: options.delayMs,
+			needed: () => awaiting.size > 0,
+			// Every list read failed: the records still waiting for one are read back on their own instead
+			exhausted: () => {
+				const left = [...awaiting.keys()];
+
+				awaiting.clear();
+
+				for (const id of left) {
+					void readOnItsOwn(id);
+				}
+			},
+		}
 	);
 
 	return {

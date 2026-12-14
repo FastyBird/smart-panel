@@ -1379,6 +1379,83 @@ describe('Scenes store', () => {
 		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(triggeredAt);
 	});
 
+	it('reads a scene back after its edit when a list refused meanwhile no longer had it, and drops it once found gone', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = scenesStore.edit({ id: SCENE_ID, data: { name: 'Evening' } } as never);
+
+		// Deleted elsewhere after the edit committed; the list is refused while the edit is pending and its event is missed
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [] } });
+		await scenesStore.fetch();
+
+		expect(scenesStore.findById(SCENE_ID)).not.toBeNull();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, response: { status: 404 } });
+		patch.resolve({ data: { data: { ...sceneRes(SCENE_ID, []), name: 'Evening' } }, response: { status: 200 } });
+		await edit;
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+	});
+
+	it('reads a scene back after its rejected edit when a list refused meanwhile no longer had it', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = scenesStore.edit({ id: SCENE_ID, data: { name: 'Evening' } } as never);
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [] } });
+		await scenesStore.fetch();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, response: { status: 404 } });
+		patch.resolve({ data: undefined, error: { message: 'Rejected' }, response: { status: 422 } });
+
+		await expect(edit).rejects.toThrow('Failed to update scene.');
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+	});
+
+	it('reads the scenes of a bulk removal back one by one, paced, when every list read fails', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, []), sceneRes(GONE_SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		mockBackendClient.POST.mockRejectedValueOnce(new Error('Network error'));
+		mockBackendClient.GET.mockImplementation((path: string) =>
+			path.endsWith('/scenes') ? Promise.reject(new Error('503')) : Promise.resolve({ data: undefined, response: { status: 404 } })
+		);
+
+		try {
+			await expect(scenesStore.bulkRemove({ ids: [SCENE_ID, GONE_SCENE_ID] })).rejects.toThrow('Failed to remove scenes.');
+
+			// The list is read four times in all, then each scene on its own, two seconds apart
+			await vi.advanceTimersByTimeAsync(7000);
+
+			const detailReads = (): number => mockBackendClient.GET.mock.calls.filter(([path]) => !String(path).endsWith('/scenes')).length;
+
+			expect(mockBackendClient.GET.mock.calls.filter(([path]) => String(path).endsWith('/scenes'))).toHaveLength(5);
+			expect(detailReads()).toBe(1);
+
+			await vi.advanceTimersByTimeAsync(2000);
+
+			expect(detailReads()).toBe(2);
+			expect(scenesStore.findAll()).toEqual([]);
+		} finally {
+			mockBackendClient.GET.mockReset();
+		}
+	});
+
 	it('drops the actions of a scene a newer list confirms gone, so a late update response does not bring one back', async () => {
 		const scenesStore = useScenesStore();
 		const actionsStore = useScenesActionsStore();

@@ -417,10 +417,64 @@ describe('createListReadBack', () => {
 		const readBack = createListReadBack(readList, createReadBackRetry(readOne), { attempts: 3, delayMs: 100 });
 
 		await expect(readBack.confirm(['a'])).resolves.toBe(false);
+
+		expect(readOne).not.toHaveBeenCalled();
+
 		await vi.advanceTimersByTimeAsync(10_000);
 
 		expect(readList).toHaveBeenCalledTimes(3);
-		expect(readOne).not.toHaveBeenCalled();
+	});
+
+	it('reads the records on their own, paced, once every list read failed', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const readList = vi.fn<() => Promise<Set<string> | null>>().mockRejectedValue(new Error('503'));
+		const readBack = createListReadBack(readList, createReadBackRetry(readOne), {
+			attempts: 2,
+			delayMs: 100,
+			paceMs: 1000,
+			needed: (id) => id !== 'gone',
+		});
+
+		await readBack.confirm(['a', 'gone', 'b']);
+
+		// The second list read fails too: the first record is read at once, the next one after the pause
+		await vi.advanceTimersByTimeAsync(100);
+
+		expect(readList).toHaveBeenCalledTimes(2);
+		expect(readOne.mock.calls).toEqual([['a']]);
+
+		await vi.advanceTimersByTimeAsync(999);
+
+		expect(readOne.mock.calls).toEqual([['a']]);
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
+	});
+
+	it('paces the reads of records the list refused', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const readList = vi.fn<() => Promise<Set<string> | null>>().mockResolvedValue(new Set(['a', 'b', 'c']));
+		const readBack = createListReadBack(readList, createReadBackRetry(readOne), { paceMs: 1000 });
+
+		const confirmed = readBack.confirm(['a', 'b', 'c']);
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(readOne.mock.calls).toEqual([['a']]);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		await expect(confirmed).resolves.toBe(true);
+		expect(readOne.mock.calls).toEqual([['a'], ['b'], ['c']]);
 	});
 
 	it('keeps a newer confirmation of a record waiting when an older list read finishes', async () => {
@@ -452,7 +506,7 @@ describe('createListReadBack', () => {
 
 	it('reads every record on its own when the list cannot be read', async () => {
 		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
-		const readBack = createListReadBack(() => Promise.resolve(null), createReadBackRetry(readOne));
+		const readBack = createListReadBack(() => Promise.resolve(null), createReadBackRetry(readOne), { paceMs: 0 });
 
 		await readBack.confirm(['a', 'b']);
 

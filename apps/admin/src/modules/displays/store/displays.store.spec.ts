@@ -695,6 +695,30 @@ describe('Displays store ordering', () => {
 
 		expect(store.findById(ID)?.name).toBe('Theirs');
 	});
+
+	it('reads a display back after its edit when a list refused meanwhile no longer had it, and drops it once found gone', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = store.edit({ id: ID, data: { name: 'Mine' } } as never);
+
+		// Deleted elsewhere after the edit committed; the list is refused while the edit is pending and its event is missed
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [] }, error: undefined, response: { status: 200 } });
+		await store.fetch();
+
+		expect(store.findById(ID)).not.toBeNull();
+
+		mockBackendClient.GET.mockResolvedValueOnce(notFound);
+		patch.resolve(displayResponse('Mine'));
+		await edit;
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+		expect(store.findById(ID)).toBeNull();
+	});
 });
 
 describe('Displays store writes an event blocks', () => {

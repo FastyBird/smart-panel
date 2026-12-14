@@ -725,8 +725,21 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			const transformed = transformSceneResponse(responseData.data, SceneSchema);
 
-			return await applyConfirmed(transformed, mark, settle);
+			// A list refused while the edit was on its way did not have the scene: it may have been deleted elsewhere since
+			const omitted = order.omittedSince(id, mark);
+
+			const updated = await applyConfirmed(transformed, mark, settle);
+
+			if (omitted && findById(id) !== null) {
+				settle();
+
+				await readBacks.confirm([id]);
+			}
+
+			return findById(id) ?? updated;
 		} catch (e) {
+			const omitted = order.omittedSince(id, mark);
+
 			// Undo the rejected change, unless an event wrote a newer version (or deleted the scene) meanwhile. A trigger
 			// is no edit: storing keeps its newer trigger time
 			if (order.result(id, mark)) {
@@ -736,9 +749,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				});
 			}
 
-			// The server may have saved the change all the same: read the scene back, settled first so the read is newer
-			// than the change. A 404 says it is gone, so it is dropped
-			if (request.unresolved()) {
+			// The server may have saved the change all the same, or a list refused meanwhile no longer had the scene: read
+			// it back, settled first so the read is newer than the change. A 404 says it is gone, so it is dropped
+			if (request.unresolved() || omitted) {
 				settle();
 
 				await readBacks.confirm([id]);

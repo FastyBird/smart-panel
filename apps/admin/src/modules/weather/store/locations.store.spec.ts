@@ -495,6 +495,46 @@ describe('WeatherLocations Store', () => {
 
 			expect(store.findById(mockLocation.id)?.name).toBe(mockLocation.name);
 		});
+
+		it('reads a location back after its edit when a list refused meanwhile no longer had it, and drops it once found gone', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const patch = deferred();
+
+			(backendClient.PATCH as Mock).mockReturnValueOnce(patch.promise);
+			const edit = store.edit({ id: mockLocation.id, data: { type: mockLocation.type, name: 'Updated Name' } });
+
+			// Deleted elsewhere after the edit committed; the list is refused while the edit is pending and its event is missed
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [] }, error: undefined, response: { status: 200 } });
+			await store.fetch();
+
+			expect(store.findById(mockLocation.id)).not.toBeNull();
+
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+			patch.resolve({ data: { data: { ...mockLocationRes, name: 'Updated Name' } }, error: undefined, response: { status: 200 } });
+			await edit;
+
+			expect(backendClient.GET).toHaveBeenCalledTimes(2);
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
+
+		it('reads a location back after its rejected edit when a list refused meanwhile no longer had it', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const patch = deferred();
+
+			(backendClient.PATCH as Mock).mockReturnValueOnce(patch.promise);
+			const edit = store.edit({ id: mockLocation.id, data: { type: mockLocation.type, name: 'Updated Name' } });
+
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [] }, error: undefined, response: { status: 200 } });
+			await store.fetch();
+
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+			patch.resolve({ data: undefined, error: { message: 'Invalid' }, response: { status: 422 } });
+
+			await expect(edit).rejects.toThrow(WeatherApiException);
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
 	});
 
 	describe('save', () => {
