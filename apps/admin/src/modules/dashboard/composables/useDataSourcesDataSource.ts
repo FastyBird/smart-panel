@@ -69,7 +69,7 @@ export const useDataSourcesDataSource = (props: IUseDataSourcesDataSourceProps):
 
 	const sortBy = ref<'type' | undefined>(sort.value.length > 0 ? (sort.value[0]?.by as 'type') : undefined);
 
-	const sortDir = ref<'asc' | 'desc' | null>(sort.value.length > 0 ? sort.value[0]?.dir ?? null : null);
+	const sortDir = ref<'asc' | 'desc' | null>(sort.value.length > 0 ? (sort.value[0]?.dir ?? null) : null);
 
 	const dataSources = computed<IDataSource[]>((): IDataSource[] => {
 		return orderBy<IDataSource>(

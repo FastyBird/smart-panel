@@ -372,6 +372,75 @@ describe('Pages Store', () => {
 			expect(store.findById(draftId)?.order).toBe(4);
 		});
 
+		it('puts a draft back with the other pages when the request fails', async () => {
+			const draftId = uuid();
+
+			await store.add({ id: draftId, draft: true, data: { type: 'some-page', title: 'Draft', order: 9 } });
+
+			(mockBackendClient.POST as Mock).mockRejectedValue(new Error('offline'));
+
+			await expect(
+				store.reorder({
+					items: [
+						{ id: draftId, order: 1, revision: 1 },
+						{ id: pageId, order: 9, revision: 3 },
+					],
+				})
+			).rejects.toThrow(DashboardApiException);
+
+			expect(store.findById(draftId)?.order).toBe(9);
+			expect(store.findById(pageId)?.order).toBe(1);
+		});
+
+		it('keeps a draft changed while the request was on its way', async () => {
+			const draftId = uuid();
+
+			await store.add({ id: draftId, draft: true, data: { type: 'some-page', title: 'Draft', order: 9 } });
+
+			let answer!: (value: unknown) => void;
+
+			(mockBackendClient.POST as Mock).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+			const saving = store
+				.reorder({
+					items: [
+						{ id: draftId, order: 1, revision: 1 },
+						{ id: pageId, order: 9, revision: 3 },
+					],
+				})
+				.catch((caught: unknown) => caught);
+
+			store.set({ id: draftId, data: { ...store.findById(draftId)!, title: 'Draft renamed', order: 5 } });
+
+			answer({ error: { message: 'The page was changed' }, response: { status: 409, headers: new Headers() } });
+
+			await saving;
+
+			expect(store.findById(draftId)).toMatchObject({ title: 'Draft renamed', order: 5 });
+			expect(store.findById(pageId)?.order).toBe(1);
+		});
+
+		it('puts the pages back and throws an unknown result when the answer cannot be read', async () => {
+			(mockBackendClient.POST as Mock).mockResolvedValue({
+				data: { data: [pageRes(pageId, 2, 4), { ...pageRes(otherId, 1, 6), title: 42 }] },
+			});
+
+			const error = await store
+				.reorder({
+					items: [
+						{ id: pageId, order: 2, revision: 3 },
+						{ id: otherId, order: 1, revision: 5 },
+					],
+				})
+				.catch((caught: unknown) => caught);
+
+			expect(error).toBeInstanceOf(DashboardApiException);
+			expect((error as DashboardApiException).code).toBeNull();
+			expect(store.findById(pageId)).toMatchObject({ order: 1, revision: 3 });
+			expect(store.findById(otherId)).toMatchObject({ order: 2, revision: 5 });
+			expect(store.saving(pageId)).toBe(false);
+		});
+
 		it('refuses a page listed twice without sending anything', async () => {
 			await expect(
 				store.reorder({
@@ -829,7 +898,9 @@ describe('Pages Store', () => {
 			(mockBackendClient.POST as Mock).mockResolvedValue(throttled);
 
 			expectThrottled(
-				await store.add({ id: pageId, draft: false, data: { type: 'some-page', title: 'New page', order: 1 } as never }).catch((caught: unknown) => caught)
+				await store
+					.add({ id: pageId, draft: false, data: { type: 'some-page', title: 'New page', order: 1 } as never })
+					.catch((caught: unknown) => caught)
 			);
 		});
 

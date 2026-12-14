@@ -1,8 +1,10 @@
+import { ref } from 'vue';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DashboardApiException, DashboardException } from '../dashboard.exceptions';
 
-import { reorderedOrders, usePagesActions, withThrottleRetry } from './usePagesActions';
+import { REORDER_PAGES_MAX_ITEMS, reorderedOrders, usePagesActions, withThrottleRetry } from './usePagesActions';
 
 const mockPage = { id: '2', title: 'My Page' };
 
@@ -20,6 +22,7 @@ const mockRemove = vi.fn();
 const mockEdit = vi.fn();
 const mockReorder = vi.fn();
 const mockFetch = vi.fn();
+const mockFirstLoad = ref<boolean>(false);
 
 const mockSuccess = vi.fn();
 const mockError = vi.fn();
@@ -56,6 +59,7 @@ vi.mock('../../../common', async () => {
 				reorder: mockReorder,
 				fetch: mockFetch,
 				remove: mockRemove,
+				firstLoadFinished: () => mockFirstLoad.value,
 			}),
 		}),
 		useFlashMessage: () => ({
@@ -97,6 +101,7 @@ describe('usePagesActions', () => {
 			mockFetch.mockResolvedValue([]);
 			mockError.mockReset();
 			mockFindAll.mockReturnValue(pages);
+			mockFirstLoad.value = false;
 		});
 
 		it('saves the pages whose order changed in one request, each with the revision the move read', async () => {
@@ -120,8 +125,10 @@ describe('usePagesActions', () => {
 		it('moves a page up above another page', async () => {
 			await usePagesActions().reorder('c', 'b');
 
+			// a keeps its order, but the move was computed from it, so its revision is checked too
 			expect(mockReorder).toHaveBeenCalledWith({
 				items: [
+					{ id: 'a', order: 1, revision: 4 },
 					{ id: 'c', order: 2, revision: 7 },
 					{ id: 'b', order: 3, revision: 1 },
 				],
@@ -164,7 +171,7 @@ describe('usePagesActions', () => {
 			expect(mockError).toHaveBeenCalledWith('Order is not valid');
 		});
 
-		it('lets moving go on when the reload after a failure fails too', async () => {
+		it('lets moving go on when the reload after a refused reorder fails too', async () => {
 			mockReorder.mockRejectedValueOnce(new DashboardApiException('The page was changed', 409));
 			mockFetch.mockRejectedValueOnce(new Error('offline'));
 
@@ -173,6 +180,108 @@ describe('usePagesActions', () => {
 			await actions.reorder('a', 'c');
 
 			expect(actions.reordering.value).toBe(false);
+		});
+
+		it('checks every page a renumbering move decides, also the ones it leaves at their order', async () => {
+			mockFindAll.mockReturnValue([
+				{ id: 'a', type: 'tiles', title: 'A', order: 1, revision: 2, draft: false },
+				{ id: 'b', type: 'tiles', title: 'B', order: 2, revision: 3, draft: false },
+				{ id: 'c', type: 'tiles', title: 'C', order: 2, revision: 4, draft: false },
+				{ id: 'd', type: 'tiles', title: 'D', order: 9, revision: 5, draft: false },
+			]);
+
+			// b and c tie, so the move renumbers 1..4: a and b keep their orders, but they are still checked
+			await usePagesActions().reorder('d', 'c');
+
+			expect(mockReorder).toHaveBeenCalledWith({
+				items: [
+					{ id: 'a', order: 1, revision: 2 },
+					{ id: 'b', order: 2, revision: 3 },
+					{ id: 'd', order: 3, revision: 5 },
+					{ id: 'c', order: 4, revision: 4 },
+				],
+			});
+		});
+
+		it(`says the move is too large instead of sending more than ${REORDER_PAGES_MAX_ITEMS} pages`, async () => {
+			// Every page shares one order, so the move renumbers them all
+			mockFindAll.mockReturnValue(
+				Array.from({ length: REORDER_PAGES_MAX_ITEMS + 1 }, (_, index) => ({
+					id: `p${String(index).padStart(5, '0')}`,
+					type: 'tiles',
+					title: 'Page',
+					order: 1,
+					revision: 1,
+					draft: false,
+				}))
+			);
+
+			await usePagesActions().reorder('p00002', 'p00000');
+
+			expect(mockReorder).not.toHaveBeenCalled();
+			expect(mockError).toHaveBeenCalledWith('dashboardModule.messages.pages.tooManyToReorder');
+		});
+
+		it('keeps moves disabled after an unanswered reorder until the pages are read again', async () => {
+			vi.useFakeTimers();
+
+			try {
+				mockReorder.mockRejectedValueOnce(new DashboardApiException('Failed to reorder pages.', null));
+				mockFetch.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
+
+				const actions = usePagesActions();
+
+				await actions.reorder('a', 'c');
+
+				// The reorder may have been saved and the list the store put back may be stale
+				expect(actions.reordering.value).toBe(true);
+
+				await actions.reorder('c', 'b');
+
+				expect(mockReorder).toHaveBeenCalledTimes(1);
+
+				// The first read again fails, the next one succeeds
+				await vi.advanceTimersByTimeAsync(5_000);
+
+				expect(mockFetch).toHaveBeenCalledTimes(2);
+				expect(actions.reordering.value).toBe(true);
+
+				await vi.advanceTimersByTimeAsync(10_000);
+
+				expect(mockFetch).toHaveBeenCalledTimes(3);
+				expect(actions.reordering.value).toBe(false);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('lets moving go on once any read of the pages succeeds after an unanswered reorder', async () => {
+			vi.useFakeTimers();
+
+			try {
+				mockReorder.mockRejectedValueOnce(new DashboardApiException('Server error', 500));
+				mockFetch.mockRejectedValueOnce(new Error('offline'));
+
+				const actions = usePagesActions();
+
+				await actions.reorder('a', 'c');
+
+				expect(actions.reordering.value).toBe(true);
+
+				// A reload made elsewhere (a reconnect) read the pages
+				mockFirstLoad.value = true;
+
+				await vi.advanceTimersByTimeAsync(0);
+
+				expect(actions.reordering.value).toBe(false);
+
+				// Its own retry is cancelled
+				await vi.advanceTimersByTimeAsync(60_000);
+
+				expect(mockFetch).toHaveBeenCalledTimes(1);
+			} finally {
+				vi.useRealTimers();
+			}
 		});
 
 		it('ignores a move asked for while another one is still saving', async () => {
@@ -205,8 +314,10 @@ describe('usePagesActions', () => {
 			// Shown as y, z, x: moving x up onto z puts it between y and z
 			await usePagesActions().reorder('x', 'z');
 
+			// Renumbering decides every order, y's too, so y is checked although it keeps its order
 			expect(mockReorder).toHaveBeenCalledWith({
 				items: [
+					{ id: 'y', order: 1, revision: 1 },
 					{ id: 'x', order: 2, revision: 1 },
 					{ id: 'z', order: 3, revision: 1 },
 				],
@@ -226,7 +337,7 @@ describe('usePagesActions', () => {
 			expect(mockReorder).not.toHaveBeenCalled();
 		});
 
-		it('saves only the pages between the two positions when the orders leave room for it', async () => {
+		it('saves only the pages between the two positions, and checks their neighbours, when the orders leave room', async () => {
 			mockFindAll.mockReturnValue(
 				Array.from({ length: 40 }, (_, index) => ({
 					id: `p${index}`,
@@ -242,9 +353,11 @@ describe('usePagesActions', () => {
 
 			expect(mockReorder).toHaveBeenCalledWith({
 				items: [
+					{ id: 'p17', order: 180, revision: 1 },
 					{ id: 'p20', order: 190, revision: 1 },
 					{ id: 'p18', order: 200, revision: 1 },
 					{ id: 'p19', order: 210, revision: 1 },
+					{ id: 'p21', order: 220, revision: 1 },
 				],
 			});
 		});

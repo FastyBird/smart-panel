@@ -126,7 +126,8 @@
       "bulkRemoveFailed": "Failed to remove {count} pages.",
       "bulkRemoveCanceled": "Bulk page removal has been canceled.",
       "notReordered": "Something went wrong. The new order of {page} was not saved.",
-      "reorderConflict": "The pages were changed elsewhere, so {page} was not moved and nothing was saved. The pages were reloaded. Check the order and move the page again."
+      "reorderConflict": "The pages were changed elsewhere, so {page} was not moved and nothing was saved. The pages were reloaded. Check the order and move the page again.",
+      "tooManyToReorder": "A move can reorder at most {count} pages at once, so this page was not moved."
     },
     "tiles": {
       "notFound": "The tile you are looking for doesn’t exist or may have been removed.",

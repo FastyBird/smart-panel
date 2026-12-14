@@ -126,7 +126,8 @@
       "bulkRemoveFailed": "Nie udało się usunąć {count} stron.",
       "bulkRemoveCanceled": "Masowe usuwanie stron zostało anulowane.",
       "notReordered": "Coś poszło nie tak. Nowa kolejność strony {page} nie została zapisana.",
-      "reorderConflict": "Strony zostały zmienione w innym miejscu, więc strona {page} nie została przeniesiona i nic nie zapisano. Strony zostały ponownie wczytane. Sprawdź kolejność i przenieś stronę ponownie."
+      "reorderConflict": "Strony zostały zmienione w innym miejscu, więc strona {page} nie została przeniesiona i nic nie zapisano. Strony zostały ponownie wczytane. Sprawdź kolejność i przenieś stronę ponownie.",
+      "tooManyToReorder": "Jedno przeniesienie może zmienić kolejność najwyżej {count} stron naraz, więc ta strona nie została przeniesiona."
     },
     "tiles": {
       "notFound": "Kafelek, którego szukasz, nie istnieje lub mógł zostać usunięty.",

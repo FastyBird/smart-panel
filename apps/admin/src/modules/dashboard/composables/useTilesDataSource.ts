@@ -71,7 +71,7 @@ export const useTilesDataSource = (props: IUseTilesDataSourceProps): IUseTilesDa
 		sort.value.length > 0 ? (sort.value[0]?.by as 'row' | 'col' | 'rowSpan' | 'colSpan' | 'hidden' | 'type') : undefined
 	);
 
-	const sortDir = ref<'asc' | 'desc' | null>(sort.value.length > 0 ? sort.value[0]?.dir ?? null : null);
+	const sortDir = ref<'asc' | 'desc' | null>(sort.value.length > 0 ? (sort.value[0]?.dir ?? null) : null);
 
 	const tiles = computed<ITile[]>((): ITile[] => {
 		return orderBy<ITile>(

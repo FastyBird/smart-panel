@@ -126,7 +126,8 @@
 			"bulkRemoveFailed": "Entfernung von {count} Seiten fehlgeschlagen.",
 			"bulkRemoveCanceled": "Massenentfernung von Seiten wurde abgebrochen.",
 			"notReordered": "Etwas ist schiefgelaufen. Die neue Reihenfolge von {page} wurde nicht gespeichert.",
-			"reorderConflict": "Die Seiten wurden an anderer Stelle geändert, daher wurde {page} nicht verschoben und nichts gespeichert. Die Seiten wurden neu geladen. Prüfen Sie die Reihenfolge und verschieben Sie die Seite erneut."
+			"reorderConflict": "Die Seiten wurden an anderer Stelle geändert, daher wurde {page} nicht verschoben und nichts gespeichert. Die Seiten wurden neu geladen. Prüfen Sie die Reihenfolge und verschieben Sie die Seite erneut.",
+			"tooManyToReorder": "Eine Verschiebung kann höchstens {count} Seiten auf einmal neu ordnen, daher wurde diese Seite nicht verschoben."
 		},
 		"tiles": {
 			"notFound": "Die gesuchte Kachel existiert nicht oder wurde entfernt.",

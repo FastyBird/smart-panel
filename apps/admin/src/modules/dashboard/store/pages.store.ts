@@ -629,7 +629,8 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 	 * reorder (409) when any page no longer holds the revision the caller based it on, so a page changed elsewhere is
 	 * never overwritten. The new orders show at once; when the request fails they are put back to what the pages held
 	 * (unless something newer, such as a page event, replaced a page meanwhile) and the error is thrown, so the caller
-	 * can reload the pages. A draft only changes here: it was never sent to the backend.
+	 * can reload the pages. A draft only changes here: it was never sent to the backend, but it is put back with the
+	 * others when the request fails, unless it was changed since.
 	 */
 	const reorder = async (payload: IPagesReorderActionPayload): Promise<IPage[]> => {
 		const parsedPayload = PagesReorderActionPayloadSchema.safeParse(payload);
@@ -662,8 +663,14 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			previous.set(item.id, page);
 		}
 
+		// What each page holds once the new order shows: a draft still holding it when the request fails is put back
+		const written = new Map<IPage['id'], IPage>();
+
 		for (const item of items) {
 			data.value[item.id] = { ...previous.get(item.id)!, order: item.order };
+
+			// Read back: the store hands out its reactive copy, and that is what a later check compares
+			written.set(item.id, data.value[item.id]!);
 		}
 
 		const drafts = items.filter((item) => previous.get(item.id)!.draft);
@@ -710,11 +717,24 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 				});
 
 				if (typeof responseData !== 'undefined') {
-					for (const pageRes of responseData.data) {
-						const element = getPluginElement(pageRes.type);
+					let answer: IPage[];
 
-						const transformed = transformPageResponse(pageRes, element?.schemas?.pageSchema || PageSchema);
+					try {
+						// Every page of the answer is read before any is applied, so an answer the store cannot read applies nothing
+						answer = responseData.data.map((pageRes) => {
+							const element = getPluginElement(pageRes.type);
 
+							return transformPageResponse(pageRes, element?.schemas?.pageSchema || PageSchema);
+						});
+					} catch (e: unknown) {
+						logger.error('Failed to read the reordered pages:', e);
+
+						// The reorder was saved but its answer cannot be read, so the store cannot tell the orders it holds: the
+						// caller reloads the pages, as after an answer that never came
+						throw new DashboardApiException('Failed to reorder pages.', null, e as Error);
+					}
+
+					for (const transformed of answer) {
 						const mark = marks.get(transformed.id);
 
 						// A write after the request was sent (a page event, an edit, a removal) is newer than the answer
@@ -735,13 +755,9 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 				failure = apiFailure(errorReason, response);
 			} catch (e: unknown) {
-				if (e instanceof DashboardException) {
-					throw e;
-				}
-
-				// The request never got an answer (network error): whether the reorder was saved is unknown, so the caller
-				// reloads the pages
-				failure = new DashboardApiException('Failed to reorder pages.', null, e as Error);
+				// The request never got an answer (network error), or its answer could not be read: whether the reorder was
+				// saved is unknown, so the caller reloads the pages
+				failure = e instanceof DashboardException ? e : new DashboardApiException('Failed to reorder pages.', null, e as Error);
 			}
 
 			// Nothing was saved (or it is unknown): put back the orders the pages had, except on a page something newer
@@ -751,6 +767,15 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 			for (const item of persisted) {
 				if (order.result(item.id, marks.get(item.id)!)) {
 					data.value[item.id] = previous.get(item.id)!;
+				}
+			}
+
+			// A draft took its new order with the others, so it goes back with them, unless it was changed since
+			for (const item of drafts) {
+				if (data.value[item.id] === written.get(item.id)) {
+					data.value[item.id] = previous.get(item.id)!;
+
+					order.write(item.id);
 				}
 			}
 

@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElMessageBox } from 'element-plus';
@@ -11,8 +11,19 @@ import type { IPage } from '../store/pages.store.types';
 
 import type { IUsePagesActions } from './types';
 
-// The swipe order is the same for every list, so one reorder runs at a time across all of them
+// The swipe order is the same for every list, so one reorder runs at a time across all of them. It also stays set
+// after a reorder whose result is unknown until the pages are read again (see `recoverOrder`)
 const reordering = ref<boolean>(false);
+
+// Whether the pages are being read again after a reorder whose result is unknown
+let recovering = false;
+
+// The most pages one reorder request can list, as the backend's REORDER_PAGES_MAX_ITEMS caps it
+export const REORDER_PAGES_MAX_ITEMS = 2000;
+
+// The wait before reading the pages again after a failed read, while the order is unknown (doubled each try, capped)
+const RECOVER_WAIT_SECONDS = 5;
+const RECOVER_MAX_WAIT_SECONDS = 60;
 
 // The order the pages list shows when sorted by order, ties included, so a move acts on the rows the user sees
 export const pagesInSwipeOrder = (pages: IPage[]): IPage[] =>
@@ -171,7 +182,8 @@ export const usePagesActions = (): IUsePagesActions => {
 	 * page changed elsewhere meanwhile (its edit form, another client), also during a throttle wait, holds a newer
 	 * revision, so the backend refuses the reorder (409) instead of overwriting that change; a page removed meanwhile
 	 * refuses it too (404). Then the pages reload and the user is told the order changed elsewhere. Any other failure
-	 * reloads the pages as well, as an unanswered request may or may not have been saved. The reorder is rate limited,
+	 * reloads the pages as well, as an unanswered request may or may not have been saved; when that reload fails too,
+	 * moves stay disabled until the pages are read again. The reorder is rate limited,
 	 * so a throttled request waits as long as the backend asks and is sent again. A move asked for while another one is
 	 * still saving is ignored.
 	 */
@@ -193,23 +205,36 @@ export const usePagesActions = (): IUsePagesActions => {
 				return;
 			}
 
-			const orders = reorderedOrders(
-				ordered.map((page) => page.order),
-				from,
-				to
-			);
+			const previousOrders = ordered.map((page) => page.order);
+
+			const orders = reorderedOrders(previousOrders, from, to);
 
 			const [moved] = ordered.splice(from, 1);
 
 			ordered.splice(to, 0, moved!);
 
-			// The revisions are read here, once: a retry after a throttle wait must still be based on what this move saw
-			const items = ordered
-				.map((page, index) => ({ id: page.id, previous: page.order, order: orders[index]!, revision: page.revision }))
-				.filter((item) => item.previous !== item.order)
-				.map(({ id: pageId, order, revision }) => ({ id: pageId, order, revision }));
+			// Renumbering gives every page the order of its position, so the whole list decides the result; otherwise only
+			// the moved span and its two neighbours do
+			const renumbered = orders.some((value, index) => value !== previousOrders[index]);
+			const low = renumbered ? 0 : Math.max(Math.min(from, to) - 1, 0);
+			const high = renumbered ? ordered.length - 1 : Math.min(Math.max(from, to) + 1, ordered.length - 1);
 
-			if (items.length === 0) {
+			// The revisions are read here, once: a retry after a throttle wait must still be based on what this move saw.
+			// A page the move was computed from but leaves at its order is sent too, with that order: the backend does not
+			// change it but still checks its revision, so a move based on a page changed meanwhile is refused
+			const positions = ordered.map((page, index) => ({ page, order: orders[index]!, index }));
+
+			if (positions.every(({ page, order }) => page.order === order)) {
+				return;
+			}
+
+			const items = positions
+				.filter(({ page, order, index }) => page.order !== order || (index >= low && index <= high))
+				.map(({ page, order }) => ({ id: page.id, order, revision: page.revision }));
+
+			if (items.length > REORDER_PAGES_MAX_ITEMS) {
+				flashMessage.error(t('dashboardModule.messages.pages.tooManyToReorder', { count: REORDER_PAGES_MAX_ITEMS }));
+
 				return;
 			}
 
@@ -228,12 +253,82 @@ export const usePagesActions = (): IUsePagesActions => {
 					// Shows the order the backend holds: the one before the move, or another client's
 					await withThrottleRetry(() => pagesStore.fetch({ fresh: true }));
 				} catch {
-					// The store already put back the orders the pages had before the move
+					// A refused reorder saved nothing: the orders the store put back are the ones the backend holds. A reorder
+					// without a readable answer (network, server error) may have been saved, so the list the store put back may
+					// be stale: moves stay disabled until the pages are read again
+					if (unknownResult(error)) {
+						recoverOrder();
+
+						return;
+					}
 				}
 			}
 		} finally {
-			reordering.value = false;
+			if (!recovering) {
+				reordering.value = false;
+			}
 		}
+	};
+
+	// Whether a failed reorder may still have been saved: no answer, an answer that could not be read, a server error
+	const unknownResult = (error: unknown): boolean =>
+		error instanceof DashboardApiException ? error.code === null || error.code >= 500 : !(error instanceof DashboardException);
+
+	/*
+	 * Keep moves disabled and read the pages again until a read succeeds, as only a fresh list says which order the
+	 * backend holds. A read made by anything else (a reload, a reconnect) that succeeds ends it too.
+	 */
+	const recoverOrder = (): void => {
+		if (recovering) {
+			return;
+		}
+
+		recovering = true;
+
+		reordering.value = true;
+
+		let timer: number | undefined;
+		let attempt = 0;
+
+		const done = (): void => {
+			window.clearTimeout(timer);
+
+			stopWatching();
+
+			recovering = false;
+
+			reordering.value = false;
+		};
+
+		const stopWatching = watch(
+			() => pagesStore.firstLoadFinished(),
+			(loaded) => {
+				if (loaded && recovering) {
+					done();
+				}
+			}
+		);
+
+		const retry = (): void => {
+			timer = window.setTimeout(
+				async (): Promise<void> => {
+					try {
+						await pagesStore.fetch({ fresh: true });
+
+						if (recovering) {
+							done();
+						}
+					} catch {
+						if (recovering) {
+							retry();
+						}
+					}
+				},
+				Math.min(RECOVER_WAIT_SECONDS * 2 ** attempt++, RECOVER_MAX_WAIT_SECONDS) * 1000
+			);
+		};
+
+		retry();
 	};
 
 	return {
