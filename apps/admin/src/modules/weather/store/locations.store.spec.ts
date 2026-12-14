@@ -1316,6 +1316,13 @@ describe('WeatherLocations Store writes an event blocks', () => {
 
 		await vi.advanceTimersByTimeAsync(1000);
 
+		if (kind === 'bulk remove') {
+			// Its retry waits in the store's detail read queue for the pause after its first read
+			expect(store.findById(ID)?.name).toBe('Renamed again');
+
+			await vi.advanceTimersByTimeAsync(1000);
+		}
+
 		expect(store.findById(ID)).toBeNull();
 	});
 });
@@ -1453,6 +1460,30 @@ describe('WeatherLocations Store writes with an unknown outcome', () => {
 		expect(store.findById(ID)?.name).toBe('Home');
 
 		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(store.findById(ID)?.name).toBe('Saved');
+	});
+
+	it('waits as long as a throttled read back asks before reading the location again', async () => {
+		// The wait the backend asked for holds the store's detail reads until a time on the clock
+		vi.useFakeTimers();
+
+		store.set({ id: ID, data: mockLocation });
+
+		backendClient.PATCH.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		backendClient.GET.mockResolvedValueOnce({
+			data: undefined,
+			error: { message: 'Too Many Requests' },
+			response: { status: 429, headers: new Headers({ 'Retry-After': '20' }) },
+		}).mockResolvedValueOnce(ok({ ...mockLocationRes, name: 'Saved' }));
+
+		await expect(store.edit({ id: ID, data: { type: mockLocationRes.type, name: 'Saved' } })).rejects.toThrow('Failed to fetch');
+
+		await vi.advanceTimersByTimeAsync(19_999);
+
+		expect(store.findById(ID)?.name).toBe('Home');
+
+		await vi.advanceTimersByTimeAsync(1);
 
 		expect(store.findById(ID)?.name).toBe('Saved');
 	});

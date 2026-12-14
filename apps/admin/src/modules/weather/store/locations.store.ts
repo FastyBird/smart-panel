@@ -7,9 +7,11 @@ import { isEqual, isUndefined, omitBy, once } from 'lodash';
 import {
 	createListReadBack,
 	createReadBackRetry,
+	createReadPacer,
 	createRecordLocks,
 	createRecordOrder,
 	createWriteRequest,
+	retryAfterSeconds,
 	uniqueIds,
 	useBackend,
 	useLogger,
@@ -227,7 +229,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				}
 
 				// Keeps the status, so a caller can tell a location that is gone (404) from one that did not load
-				throw new WeatherApiException('Received invalid response', response?.status ?? null);
+				throw new WeatherApiException('Received invalid response', response?.status ?? null, null, retryAfterSeconds(response));
 			} catch (error: unknown) {
 				throw toApiException(error, 'Failed to fetch location');
 			} finally {
@@ -247,6 +249,9 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 		// a stale or deleted location does not stay cached. A draft lives only here and is never read back
 		const worthReading = (id: IWeatherLocation['id']): boolean => findById(id)?.draft === false;
 
+		// Every read-back of a location goes through it, its retries too, so they share the backend's detail read limit
+		const detailReads = createReadPacer();
+
 		const readBacks = createReadBackRetry<IWeatherLocation['id']>(
 			async (id) => {
 				try {
@@ -260,7 +265,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 					throw error;
 				}
 			},
-			{ needed: worthReading }
+			{ needed: worthReading, pacer: detailReads }
 		);
 
 		// A create that failed, yet may have gone through: nothing is cached for it, so it is worth reading until a draft
@@ -282,7 +287,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 				}
 			},
 			readBacks,
-			{ needed: worthReading }
+			{ needed: worthReading, pacer: detailReads }
 		);
 
 		// Applies the response of a create, edit or save the server confirmed, started at `mark`. An event written after the

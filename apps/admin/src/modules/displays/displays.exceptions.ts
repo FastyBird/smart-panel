@@ -18,9 +18,13 @@ export class DisplaysValidationException extends DisplaysException {
 export class DisplaysApiException extends DisplaysException {
 	public code: number | null;
 
-	constructor(message: string, code: number | null = null, exception: Error | null = null) {
+	/** On a 429, the seconds its Retry-After asked to wait, when it said */
+	public retryAfterSeconds: number | null;
+
+	constructor(message: string, code: number | null = null, exception: Error | null = null, retryAfterSeconds: number | null = null) {
 		super(message, exception);
 		this.name = 'DisplaysApiException';
 		this.code = code;
+		this.retryAfterSeconds = retryAfterSeconds;
 	}
 }

@@ -246,6 +246,98 @@ export const createRecordLocks = <Id extends string = string, Kind extends strin
 };
 
 /**
+ * Paces the detail reads of one store: they go one at a time, `paceMs` apart (2 s by default), so many of them stay
+ * within the backend's limit of 30 requests a minute. A read the backend throttled anyway holds the reads not yet
+ * started for as long as it asked.
+ */
+export interface IReadPacer {
+	/**
+	 * Runs `read` once the reads queued before it are done and the pause after the last one sent, and any hold, have
+	 * passed. `read` resolves whether it sent a request: one that did not leaves no pause behind
+	 */
+	queue: (read: () => Promise<boolean>) => Promise<void>;
+	/** Holds the reads not yet started for at least `ms`: the backend throttled one and asked to wait */
+	hold: (ms: number) => void;
+}
+
+export const createReadPacer = (paceMs: number = 2000): IReadPacer => {
+	const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+	// The end of the last read queued, with the pause after it
+	let tail: Promise<unknown> = Promise.resolve();
+
+	let heldUntil = 0;
+
+	return {
+		queue: (read: () => Promise<boolean>): Promise<void> => {
+			const run = tail.then(async () => {
+				// A hold may grow while this read waits for it
+				while (Date.now() < heldUntil) {
+					await wait(heldUntil - Date.now());
+				}
+
+				return read();
+			});
+
+			tail = run.then(
+				(sent) => (sent ? wait(paceMs) : undefined),
+				() => undefined
+			);
+
+			return run.then(
+				() => undefined,
+				() => undefined
+			);
+		},
+		hold: (ms: number): void => {
+			heldUntil = Math.max(heldUntil, Date.now() + ms);
+		},
+	};
+};
+
+// The longest wait a throttled read honours: the backend's rate limit window. A 429 without a usable Retry-After waits
+// this long too
+const MAX_RETRY_AFTER_MS = 60_000;
+
+// How long a read that failed with `error` must wait before the next one, or null when the backend did not throttle
+// it. A store's API exception carries the status as `code` and, on a 429, the Retry-After as `retryAfterSeconds`
+const throttledFor = (error: unknown): number | null => {
+	if (typeof error !== 'object' || error === null) {
+		return null;
+	}
+
+	const { code, status, retryAfterSeconds } = error as { code?: unknown; status?: unknown; retryAfterSeconds?: unknown };
+
+	if (code !== 429 && status !== 429) {
+		return null;
+	}
+
+	return typeof retryAfterSeconds === 'number' && Number.isFinite(retryAfterSeconds) && retryAfterSeconds >= 0
+		? Math.min(retryAfterSeconds * 1000, MAX_RETRY_AFTER_MS)
+		: MAX_RETRY_AFTER_MS;
+};
+
+/**
+ * The seconds a 429 response's Retry-After asks to wait: delay-seconds or an HTTP-date. Null for any other response,
+ * or when the header is missing or unreadable
+ */
+export const retryAfterSeconds = (response?: { status: number; headers?: Headers } | null): number | null => {
+	if (response?.status !== 429) {
+		return null;
+	}
+
+	const value = response.headers?.get('Retry-After')?.trim() ?? '';
+
+	if (/^[0-9]+$/.test(value)) {
+		return Number(value);
+	}
+
+	const date = value === '' ? Number.NaN : Date.parse(value);
+
+	return Number.isNaN(date) ? null : Math.max(0, Math.ceil((date - Date.now()) / 1000));
+};
+
+/**
  * Reads back records whose cached state a write left unresolved: the server confirmed a create, an edit or a deletion
  * whose result an event made during the request blocked, or a failed write's outcome is unknown. The first read of each
  * record is awaited. When it does not settle the record it stays pending and is read again later, with a doubling
@@ -255,6 +347,10 @@ export const createRecordLocks = <Id extends string = string, Kind extends strin
  * response refused for something that touched the record during the read (an event, which may itself be older than
  * the confirmed write) both leave the record unsettled. `needed` says whether the record is still worth reading: once
  * it is not - a 404 or a deletion event dropped it - it is settled whatever the read said.
+ *
+ * A read the backend throttled (it threw an error with `code` 429, and `retryAfterSeconds` when the response said how
+ * long to wait) is sent again no sooner than it asked, at most a minute later. With `pacer`, the retries queue with the
+ * store's other detail reads, and a throttled read holds them all.
  *
  * Asking again for a record replaces its chain: a scheduled retry is cancelled, and a read still on its way schedules
  * none, so a record never has more than one chain. `exhausted` is called for a record whose chain ran out of reads
@@ -272,7 +368,7 @@ export interface IReadBackRetry<Id extends string = string> {
 
 export const createReadBackRetry = <Id extends string = string>(
 	readBack: (id: Id) => Promise<boolean>,
-	options: { attempts?: number; delayMs?: number; needed?: (id: Id) => boolean; exhausted?: (id: Id) => void } = {}
+	options: { attempts?: number; delayMs?: number; needed?: (id: Id) => boolean; exhausted?: (id: Id) => void; pacer?: IReadPacer } = {}
 ): IReadBackRetry<Id> => {
 	const attempts = options.attempts ?? 4;
 	const delayMs = options.delayMs ?? 1000;
@@ -283,17 +379,28 @@ export const createReadBackRetry = <Id extends string = string>(
 	// The chain each record is on. Only it may schedule a retry: a read of a replaced chain that fails late does not
 	const chains = new Map<Id, symbol>();
 
-	const settles = async (id: Id, needed: (id: Id) => boolean): Promise<boolean> => {
+	// The chain of each retry waiting in the pacer's queue
+	const queued = new Map<Id, symbol>();
+
+	// Whether the read settled the record, and how long the next one must wait when the backend throttled it
+	const settles = async (id: Id, needed: (id: Id) => boolean): Promise<{ settled: boolean; throttled: number | null }> => {
 		try {
-			return (await readBack(id)) || !needed(id);
-		} catch {
-			return !needed(id);
+			return { settled: (await readBack(id)) || !needed(id), throttled: null };
+		} catch (e) {
+			const throttled = throttledFor(e);
+
+			if (throttled !== null) {
+				options.pacer?.hold(throttled);
+			}
+
+			return { settled: !needed(id), throttled };
 		}
 	};
 
 	const attempt = async (id: Id, made: number, chain: symbol, needed: (id: Id) => boolean): Promise<boolean> => {
 		// Asked for, the first read is always sent; a retry only while the record still needs it
-		const settled = (made > 0 && !needed(id)) || (await settles(id, needed));
+		const outcome = made > 0 && !needed(id) ? { settled: true, throttled: null } : await settles(id, needed);
+		const settled = outcome.settled;
 
 		if (chains.get(id) !== chain) {
 			return settled;
@@ -309,13 +416,43 @@ export const createReadBackRetry = <Id extends string = string>(
 			return settled;
 		}
 
+		const retry = (): void => {
+			const pacer = options.pacer;
+
+			if (typeof pacer === 'undefined') {
+				void attempt(id, made + 1, chain, needed);
+
+				return;
+			}
+
+			queued.set(id, chain);
+
+			void pacer.queue(async () => {
+				// Replaced meanwhile: the newer chain reads the record
+				if (chains.get(id) !== chain) {
+					return false;
+				}
+
+				queued.delete(id);
+
+				const sent = needed(id);
+
+				await attempt(id, made + 1, chain, needed);
+
+				return sent;
+			});
+		};
+
 		timers.set(
 			id,
-			setTimeout(() => {
-				timers.delete(id);
+			setTimeout(
+				() => {
+					timers.delete(id);
 
-				void attempt(id, made + 1, chain, needed);
-			}, delayMs * 2 ** made)
+					retry();
+				},
+				Math.max(delayMs * 2 ** made, outcome.throttled ?? 0)
+			)
 		);
 
 		return false;
@@ -327,6 +464,7 @@ export const createReadBackRetry = <Id extends string = string>(
 				uniqueIds(ids).map((id) => {
 					clearTimeout(timers.get(id));
 					timers.delete(id);
+					queued.delete(id);
 
 					const chain = Symbol(id);
 
@@ -338,7 +476,7 @@ export const createReadBackRetry = <Id extends string = string>(
 
 			return outcomes.every((settled) => settled);
 		},
-		pending: (id: Id): boolean => timers.has(id),
+		pending: (id: Id): boolean => timers.has(id) || (queued.has(id) && queued.get(id) === chains.get(id)),
 	};
 };
 
@@ -389,16 +527,17 @@ export const createWriteRequest = (): IWriteRequest => {
  * list loaded but could not be read, so every record is read back on its own. When the list never loads, the records
  * still waiting for it are read back on their own too.
  *
- * The reads of records on their own go one at a time, `paceMs` apart (2 s by default), so many of them stay within the
- * backend's limit of 30 requests a minute. A record's own retries after a failed read are not paced.
+ * The reads of records on their own go through `pacer`, one at a time and `paceMs` apart (2 s by default), so many of
+ * them stay within the backend's limit of 30 requests a minute. Give `records` the same pacer, so their retries after a
+ * failed or throttled read queue with them.
  */
 export const createListReadBack = <Id extends string = string>(
 	readList: () => Promise<Set<Id> | null>,
 	records: IReadBackRetry<Id>,
-	options: { attempts?: number; delayMs?: number; paceMs?: number; needed?: (id: Id) => boolean } = {}
+	options: { attempts?: number; delayMs?: number; paceMs?: number; pacer?: IReadPacer; needed?: (id: Id) => boolean } = {}
 ): Pick<IReadBackRetry<Id>, 'confirm'> => {
 	const needed = options.needed ?? ((): boolean => true);
-	const paceMs = options.paceMs ?? 2000;
+	const pacer = options.pacer ?? createReadPacer(options.paceMs);
 
 	// The records waiting for a list read, each with its newest confirmation: an older read that finishes after a newer
 	// confirmation asked for the same record leaves it waiting, so the newer one still reads the list until it loads
@@ -409,13 +548,10 @@ export const createListReadBack = <Id extends string = string>(
 
 	let confirmations = 0;
 
-	// The end of the last read queued on its own, with the pause after it
-	let queue: Promise<unknown> = Promise.resolve();
-
 	// Reads the record on its own once the reads queued before it are done. A record no longer worth reading is skipped
 	// without a pause
-	const readOnItsOwn = (id: Id): Promise<boolean> => {
-		const read = queue.then(async () => {
+	const readOnItsOwn = (id: Id): Promise<void> =>
+		pacer.queue(async () => {
 			if (!needed(id)) {
 				return false;
 			}
@@ -426,11 +562,6 @@ export const createListReadBack = <Id extends string = string>(
 
 			return true;
 		});
-
-		queue = read.then((sent) => (sent ? new Promise((resolve) => setTimeout(resolve, paceMs)) : undefined));
-
-		return read;
-	};
 
 	const list = createReadBackRetry<'list'>(
 		async () => {

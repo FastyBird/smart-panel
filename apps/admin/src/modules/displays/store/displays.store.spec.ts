@@ -426,6 +426,45 @@ describe('Displays store remove', () => {
 		}
 	});
 
+	it('waits as long as a throttled read back asks before reading the display again', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		vi.useFakeTimers();
+
+		try {
+			const del = deferred();
+
+			mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+			const removal = store.remove({ id: ID });
+
+			store.onEvent({ id: ID, data: displayData('Renamed') });
+
+			// The detail read limit is used up: the backend asks to wait 20 seconds
+			mockBackendClient.GET.mockResolvedValueOnce({
+				data: undefined,
+				error: { message: 'Too Many Requests' },
+				response: { status: 429, headers: new Headers({ 'Retry-After': '20' }) },
+			});
+			mockBackendClient.GET.mockResolvedValueOnce(notFound);
+
+			del.resolve({ response: { status: 204 } });
+
+			await expect(removal).resolves.toBe(true);
+
+			await vi.advanceTimersByTimeAsync(19_999);
+
+			expect(store.findById(ID)?.name).toBe('Renamed');
+
+			await vi.advanceTimersByTimeAsync(1);
+
+			expect(store.findById(ID)).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('drops a display an event renamed while its bulk removal was on its way once the read back finds it gone', async () => {
 		const store = useDisplays();
 
@@ -879,6 +918,13 @@ describe('Displays store writes an event blocks', () => {
 		expect(store.findById(ID)?.name).toBe('Renamed again');
 
 		await vi.advanceTimersByTimeAsync(1000);
+
+		if (kind === 'bulk remove') {
+			// Its retry waits in the store's detail read queue for the pause after its first read
+			expect(store.findById(ID)?.name).toBe('Renamed again');
+
+			await vi.advanceTimersByTimeAsync(1000);
+		}
 
 		expect(store.findById(ID)).toBeNull();
 	});

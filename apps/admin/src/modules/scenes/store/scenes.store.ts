@@ -8,9 +8,11 @@ import { MODULES_PREFIX } from '../../../app.constants';
 import {
 	createListReadBack,
 	createReadBackRetry,
+	createReadPacer,
 	createRecordLocks,
 	createRecordOrder,
 	createWriteRequest,
+	retryAfterSeconds,
 	uniqueIds,
 	useBackend,
 	useLogger,
@@ -318,9 +320,18 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				return true;
 			}
 
+			// Throttled: the retry waits as long as the backend asked
+			if (response.status === 429) {
+				throw new ScenesApiException('Scene read back was throttled.', 429, null, retryAfterSeconds(response));
+			}
+
 			return false;
 		} catch (e) {
 			logger.error('Failed to read back a scene:', e);
+
+			if (e instanceof ScenesApiException && e.code === 429) {
+				throw e;
+			}
 
 			return false;
 		}
@@ -333,7 +344,10 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// later, so a stale or deleted scene does not stay cached. A draft lives only here and is never read back
 	const worthReading = (id: IScene['id']): boolean => findById(id)?.draft === false;
 
-	const readBacks = createReadBackRetry<IScene['id']>((id) => readBack(id), { needed: worthReading });
+	// Every read-back of a scene goes through it, its retries too, so they share the backend's detail read limit
+	const detailReads = createReadPacer();
+
+	const readBacks = createReadBackRetry<IScene['id']>((id) => readBack(id), { needed: worthReading, pacer: detailReads });
 
 	// A create that failed, yet may have gone through: nothing is cached for it, so it is worth reading until a draft
 	// takes its ID
@@ -353,7 +367,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			}
 		},
 		readBacks,
-		{ needed: worthReading }
+		{ needed: worthReading, pacer: detailReads }
 	);
 
 	// Applies the response of a create, edit or save the server confirmed, started at `mark`. An event written after the

@@ -7,9 +7,11 @@ import { isEqual, isUndefined, omitBy, once } from 'lodash';
 import {
 	createListReadBack,
 	createReadBackRetry,
+	createReadPacer,
 	createRecordLocks,
 	createRecordOrder,
 	createWriteRequest,
+	retryAfterSeconds,
 	uniqueIds,
 	useBackend,
 	useLogger,
@@ -243,7 +245,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 			const errorReason: string | null = error ? 'Failed to fetch display.' : 'Failed to fetch display.';
 
-			throw new DisplaysApiException(errorReason, response.status);
+			throw new DisplaysApiException(errorReason, response.status, null, retryAfterSeconds(response));
 		} finally {
 			// Only this read's entry: a fresh recovery read may run beside a deduplicated one
 			const index = semaphore.value.fetching.item.indexOf(id);
@@ -261,8 +263,12 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 	// a stale or deleted display does not stay cached. A draft lives only here and is never read back
 	const worthReading = (id: IDisplay['id']): boolean => findById(id)?.draft === false;
 
+	// Every read-back of a display goes through it, its retries too, so they share the backend's detail read limit
+	const detailReads = createReadPacer();
+
 	const readBacks = createReadBackRetry<IDisplay['id']>(async (id) => (await read(id, { dropMissing: true })).applied, {
 		needed: worthReading,
+		pacer: detailReads,
 	});
 
 	// A bulk removal or a registration whose outcome is unknown: one list read finds what the server holds. A create cannot be
@@ -280,7 +286,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 			}
 		},
 		readBacks,
-		{ needed: worthReading }
+		{ needed: worthReading, pacer: detailReads }
 	);
 
 	// Applies the response of a create, edit or save the server confirmed, started at `mark`. An event written after the

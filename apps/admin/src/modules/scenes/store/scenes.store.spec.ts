@@ -1231,6 +1231,47 @@ describe('Scenes store', () => {
 		}
 	});
 
+	it('waits as long as a throttled read back asks before reading the scene again', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		vi.useFakeTimers();
+
+		try {
+			const del = deferred();
+
+			mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+			const removal = scenesStore.remove({ id: SCENE_ID });
+
+			scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Renamed' } });
+
+			// The detail read limit is used up: the backend asks to wait 20 seconds
+			mockBackendClient.GET.mockResolvedValueOnce({
+				data: undefined,
+				error: { message: 'Too Many Requests' },
+				response: { status: 429, headers: new Headers({ 'Retry-After': '20' }) },
+			});
+			mockBackendClient.GET.mockResolvedValueOnce(notFound);
+
+			del.resolve({ error: undefined, response: { status: 204 } });
+			await removal;
+
+			await vi.advanceTimersByTimeAsync(19_999);
+
+			expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
+			expect(scenesStore.findById(SCENE_ID)?.name).toBe('Renamed');
+
+			await vi.advanceTimersByTimeAsync(1);
+
+			expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+			expect(scenesStore.findById(SCENE_ID)).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('reads a scene back when an event blocked its confirmed bulk disable, keeping both the rename and the change', async () => {
 		const scenesStore = useScenesStore();
 
@@ -2334,6 +2375,13 @@ describe('Scenes store writes an event blocks', () => {
 		expect(store.findById(SCENE_ID)?.name).toBe('Renamed again');
 
 		await vi.advanceTimersByTimeAsync(1000);
+
+		if (kind === 'bulk remove') {
+			// Its retry waits in the store's detail read queue for the pause after its first read
+			expect(store.findById(SCENE_ID)?.name).toBe('Renamed again');
+
+			await vi.advanceTimersByTimeAsync(1000);
+		}
 
 		expect(store.findById(SCENE_ID)).toBeNull();
 	});
