@@ -671,6 +671,22 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     final Widget? feedback = !isOn
         ? null
         : switch (state) {
+            // With the sheet the outcome stays the line that opens it, so
+            // the sheet (on Compact the only seek) is never out of reach.
+            ControlState.unconfirmed when hasSheet => HeroFeedback(
+              key: const ValueKey('media-playback'),
+              text: localizations.outcome_not_confirmed,
+              warning: true,
+              semanticLabel: localizations.media_playback,
+              onTap: _showPlaybackSheet,
+            ),
+            ControlState.pending when hasSheet => HeroFeedback(
+              key: const ValueKey('media-playback'),
+              text: localizations.outcome_setting,
+              icon: MdiIcons.refresh,
+              semanticLabel: localizations.media_playback,
+              onTap: _showPlaybackSheet,
+            ),
             ControlState.unconfirmed => const OutcomeIndicator(
               key: ValueKey('media-hero-outcome'),
               outcome: AppOutcome.notConfirmed,

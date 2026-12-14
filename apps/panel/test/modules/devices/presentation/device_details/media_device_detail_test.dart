@@ -764,6 +764,38 @@ void main() {
     expect(writes, [('playback-position', 70)]);
   });
 
+  testWidgets('Compact keeps the playback sheet while a volume settles', (
+    tester,
+  ) async {
+    await mountTv(tester, _tv(duration: 240), size: const Size(320, 240));
+
+    Finder line(String text) => find.descendant(
+      of: find.byKey(const ValueKey('media-playback')),
+      matching: find.text(text),
+    );
+
+    final slider = tester.widget<AppSlider>(inHero(find.byType(AppSlider)));
+    slider.onChanged!(0.6);
+    await tester.pump();
+    expect(line('Setting'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-playback')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-sheet-progress')), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    // The volume never comes back: Not confirmed, and the sheet still opens.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(line('Not confirmed'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('media-playback')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('media-sheet-progress')), findsOneWidget);
+    await settle(tester);
+  });
+
   testWidgets('the playback sheet offers Stop, Rewind and Forward', (
     tester,
   ) async {
@@ -800,6 +832,47 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('media-sheet-stop')));
     await tester.pump();
     expect(writes, [('playback-command', 'stop')]);
+    await settle(tester);
+  });
+
+  testWidgets('a speaker keeps Stop in reach while a mute settles', (
+    tester,
+  ) async {
+    final device = _speakerDevice(
+      commands: const ['play', 'pause', 'stop', 'rewind', 'fast_forward'],
+    );
+    await mount(
+      tester,
+      device,
+      (config) => SpeakerDeviceDetail(device: device, config: config),
+    );
+
+    Finder line(String text) => find.descendant(
+      of: find.byKey(const ValueKey('media-playback')),
+      matching: find.text(text),
+    );
+
+    Future<void> stopFromSheet() async {
+      await tester.tap(find.byKey(const ValueKey('media-playback')));
+      await tester.pumpAndSettle();
+      writes.clear();
+      await tester.tap(find.byKey(const ValueKey('media-sheet-stop')));
+      await tester.pump();
+      expect(writes, [('playback-command', 'stop')]);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byKey(const ValueKey('media-mute')));
+    await tester.pump();
+    expect(line('Setting'), findsOneWidget);
+    await stopFromSheet();
+
+    // The mute never comes back: Not confirmed, and Stop is still there.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(line('Not confirmed'), findsOneWidget);
+    await stopFromSheet();
     await settle(tester);
   });
 
