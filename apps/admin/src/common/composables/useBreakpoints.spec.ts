@@ -1,14 +1,22 @@
-import { ref } from 'vue';
+import { type Ref, ref } from 'vue';
 
 import { describe, expect, it, vi } from 'vitest';
 
 import { useBreakpoints } from './useBreakpoints';
+import { tabletOrWider } from './useSizeClass';
+
+// The shell's tablet breakpoint, as `useSizeClass` reads it
+vi.mock('./useSizeClass', async () => {
+	const { ref: vueRef } = await import('vue');
+
+	return { tabletOrWider: vueRef(true) };
+});
 
 vi.mock('@vueuse/core', () => ({
 	useBreakpoints: vi.fn(() => ({
 		xs: ref(false),
 		sm: ref(false),
-		md: ref(true), // Mocking as medium device
+		md: ref(false), // Bootstrap's own md, which isMDDevice must not follow
 		lg: ref(false),
 		xl: ref(false),
 		xxl: ref(false),
@@ -30,9 +38,19 @@ describe('useBreakpoints', () => {
 });
 
 describe('useBreakpoints md boundary', () => {
-	it('starts md at the tablet size class (720 px)', async () => {
-		const { useBreakpoints: vueUseBreakpoints } = await import('@vueuse/core');
+	// Two media-query listeners on one width fire one after the other: a render in between saw the tablet here while
+	// the shell still showed the phone app bar, and the breadcrumbs teleported into a top bar that was not there (#1822)
+	it('flips md with the shell size class, from the same media-query ref', () => {
+		const { isMDDevice } = useBreakpoints();
+		// The mock hands out a writable ref; the real one is the read-only media-query ref
+		const width = tabletOrWider as unknown as Ref<boolean>;
 
-		expect(vueUseBreakpoints).toHaveBeenCalledWith(expect.objectContaining({ md: 720 }));
+		width.value = false;
+
+		expect(isMDDevice.value).toBe(false);
+
+		width.value = true;
+
+		expect(isMDDevice.value).toBe(true);
 	});
 });
