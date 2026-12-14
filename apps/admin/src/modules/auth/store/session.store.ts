@@ -44,6 +44,12 @@ const transportHeaders = (transport: SessionTransport): Record<string, string> =
 	transport === 'storage' ? { [SESSION_TRANSPORT_HEADER]: SESSION_TRANSPORT_STORAGE } : {};
 
 // The backend answers a refresh token it will not take with 403 (401 and 404 on older versions); 400 is a malformed one
+// A refresh's result, with the sign-out stamp it read right before it selected the session to refresh
+interface SessionRefreshOutcome {
+	result: SessionRefreshResult;
+	signOutStamp: string | null;
+}
+
 const isRejection = (status: number): boolean => status === 400 || status === 401 || status === 403 || status === 404;
 
 const defaultSemaphore: ISessionStateSemaphore = {
@@ -78,7 +84,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	};
 
 	let pendingGetPromise: Promise<IUser> | undefined;
-	let pendingRefreshPromise: Promise<SessionRefreshResult> | undefined;
+	let pendingRefreshPromise: Promise<SessionRefreshOutcome> | undefined;
 	let pendingLogoutPromise: Promise<boolean> | undefined;
 
 	// Held by every request that changes the session (sign-in, refresh, sign-out), across the tabs of the browser
@@ -96,9 +102,6 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		}
 
 		const generation = sessionGeneration.value;
-
-		// A sign-out in another tab while this restore runs changes the stamp, also once its pending marker is gone again
-		const signOutStamp = readSignOutStamp(resolveSessionTransport());
 
 		// Sessions still to revoke: earlier ones a sign-in replaced before their sign-out was confirmed, and sign-ins that
 		// answered after a sign-out. Revoked before the refresh, which could otherwise restore a late sign-in from the
@@ -141,10 +144,17 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 		removeLegacySessionCookies({ keepRefreshToken: true });
 
+		// The sign-out stamp the refresh that restored the session read right before it was sent: a sign-out in another
+		// tab since then changes it, also once its pending marker is gone again. Sign-outs that came before that refresh
+		// ended an earlier session, not the one it restored.
+		let signOutStamp: string | null = null;
+
 		try {
 			// Only a hint: the cookie is read again once the session lock is held, as another tab may move it over first
-			const legacyResult = readLegacyRefreshToken() !== null ? await runRefresh(true) : null;
+			const legacyOutcome = readLegacyRefreshToken() !== null ? await refreshWithStamp(true) : null;
 			if (generation !== sessionGeneration.value) return false;
+
+			const legacyResult = legacyOutcome?.result ?? null;
 
 			// The legacy token may still hold a session: restoring the one of the refresh cookie now would keep the legacy
 			// cookie, and a later page load could bring that older session back over it. Tried again on the next load.
@@ -152,8 +162,12 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 				throw new AuthSessionUnavailableException('The session could not be restored right now.');
 			}
 
-			const result = legacyResult === 'refreshed' ? legacyResult : await runRefresh();
+			const outcome = legacyOutcome !== null && legacyOutcome.result === 'refreshed' ? legacyOutcome : await refreshWithStamp();
 			if (generation !== sessionGeneration.value) return false;
+
+			const { result } = outcome;
+
+			signOutStamp = outcome.signOutStamp;
 
 			if (result !== 'refreshed') {
 				// The backend could not answer: the refresh cookie (or stored token) is kept for a later attempt
@@ -212,7 +226,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	};
 
 	/**
-	 * Whether a sign-out - also another tab's - is pending, or came since a restore read `signOutStamp`: another tab's
+	 * Whether a sign-out - also another tab's - is pending, or came since the restoring refresh read `signOutStamp`: another tab's
 	 * sign-out can be confirmed, and its marker dropped, before the restore checks it. When it is, the session this tab
 	 * holds is cleared: it must not come back after that sign-out.
 	 */
@@ -722,8 +736,8 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	 * presented refresh token before it issues the new pair, so aborting the request could lose a refresh the server already
 	 * completed and leave only a revoked refresh cookie behind.
 	 */
-	const withRefreshDeadline = (request: Promise<SessionRefreshResult>): Promise<SessionRefreshResult> =>
-		new Promise<SessionRefreshResult>((resolve, reject) => {
+	const withRefreshDeadline = <T>(request: Promise<T>): Promise<T> =>
+		new Promise<T>((resolve, reject) => {
 			const timer = setTimeout(() => reject(new ApiRequestTimeoutError(SESSION_REFRESH_TIMEOUT_MS)), SESSION_REFRESH_TIMEOUT_MS);
 
 			request.then(
@@ -751,11 +765,18 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	 *   presented would count as reuse. The cookie is deleted once the backend answers - with a new pair or a rejection -
 	 *   and kept when the request fails, so a later page load can try again.
 	 */
-	const runRefresh = async (migrateLegacy = false): Promise<SessionRefreshResult> => {
+	const runRefresh = async (migrateLegacy = false): Promise<SessionRefreshResult> => (await refreshWithStamp(migrateLegacy)).result;
+
+	/**
+	 * `runRefresh`, also resolving the sign-out stamp the refresh read once the session lock was held, right before it
+	 * selected the session to refresh (the stored token, or the refresh cookie the request carries). A restore compares
+	 * it with the stamp after the refresh: a sign-out since then may have ended the restored session.
+	 */
+	const refreshWithStamp = async (migrateLegacy = false): Promise<SessionRefreshOutcome> => {
 		// The sign-in page loads right after a sign-out, while the backend is still revoking the session. A refresh sent now
 		// would still carry the refresh cookie and could bring the session back.
 		if (typeof pendingLogoutPromise !== 'undefined') {
-			return pendingLogoutPromise.then((): SessionRefreshResult => 'rejected');
+			return pendingLogoutPromise.then((): SessionRefreshOutcome => ({ result: 'rejected', signOutStamp: null }));
 		}
 
 		// A refresh still running - also one its earlier callers gave up on - is joined, never sent again: its refresh token
@@ -765,32 +786,38 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		}
 
 		const generation = sessionGeneration.value;
-		const refreshPromise = sessionLock(async (): Promise<SessionRefreshResult> => {
-			// Checked once the lock is held: the request a refresh waited for may have been another tab's sign-out
-			if (generation !== sessionGeneration.value) return 'rejected';
-
+		const refreshPromise = sessionLock(async (): Promise<SessionRefreshOutcome> => {
 			const transport = resolveSessionTransport();
+
+			// Read before the pending marker is checked: a sign-out writes its stamp before its marker, so one that comes
+			// after this read changes the stamp the restore compares with
+			const signOutStamp = readSignOutStamp(transport);
+
+			const outcome = (result: SessionRefreshResult): SessionRefreshOutcome => ({ result, signOutStamp });
+
+			// Checked once the lock is held: the request a refresh waited for may have been another tab's sign-out
+			if (generation !== sessionGeneration.value) return outcome('rejected');
 
 			// A sign-out the backend has not confirmed: the session must not come back, in this tab or any other
 			if (readPendingLogout(transport) !== null) {
-				return 'rejected';
+				return outcome('rejected');
 			}
 
 			const legacyRefreshToken = migrateLegacy ? (readLegacyRefreshToken() ?? undefined) : undefined;
 
 			// Another tab moved the session over while this one waited, and deleted the cookie: there is nothing to migrate
 			if (migrateLegacy && legacyRefreshToken === undefined) {
-				return 'rejected';
+				return outcome('rejected');
 			}
 
 			if (semaphore.value.updating) {
-				return 'unavailable';
+				return outcome('unavailable');
 			}
 
 			const bodyToken = legacyRefreshToken ?? (transport === 'storage' ? readStoredRefreshToken() : null);
 
 			if (transport === 'storage' && bodyToken === null) {
-				return 'rejected';
+				return outcome('rejected');
 			}
 
 			semaphore.value.updating = true;
@@ -812,7 +839,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 					// token, which is kept for a later attempt
 					logger.warn('Session refresh could not reach the backend:', error);
 
-					return 'unavailable';
+					return outcome('unavailable');
 				}
 
 				const { data: responseData, response } = answer;
@@ -834,17 +861,17 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 					writeStoredRefreshToken(responseData.data.refresh_token);
 				}
 
-				if (generation !== sessionGeneration.value) return 'rejected';
+				if (generation !== sessionGeneration.value) return outcome('rejected');
 
 				if (typeof responseData !== 'undefined') {
 					tokenPair.value = transformTokenPairResponse(responseData.data);
 
-					return 'refreshed';
+					return outcome('refreshed');
 				}
 
 				// A server error says nothing about the refresh token: the session is kept for a later attempt
 				if (!isRejection(response.status)) {
-					return 'unavailable';
+					return outcome('unavailable');
 				}
 
 				// The backend rejected the stored token: it is revoked, expired or was reused. Keep a newer one another tab
@@ -853,7 +880,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 					removeStoredRefreshToken(bodyToken);
 				}
 
-				return 'rejected';
+				return outcome('rejected');
 			} finally {
 				if (generation === sessionGeneration.value) semaphore.value.updating = false;
 			}

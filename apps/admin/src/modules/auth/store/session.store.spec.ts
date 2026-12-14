@@ -794,6 +794,27 @@ describe('Session Store', (): void => {
 			expect(readPendingLogout('storage')).toBeNull();
 		});
 
+		it('restores the newer session another tab signed in to while listed revocations were sent', async (): Promise<void> => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-a');
+			addUnrevokedRefreshToken('stored-old', 'storage');
+
+			backendClient.POST.mockImplementationOnce(async () => {
+				// Another tab signs out of session A, the backend confirms it, and it signs in to session B
+				removeStoredRefreshToken();
+				writeSignOutStamp('storage');
+				writePendingLogout('storage', 'stored-a');
+				clearPendingLogout('storage', 'stored-a');
+				localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-b');
+
+				return { response: new Response(null, { status: 204 }) };
+			}).mockResolvedValueOnce(tokenPair('access-b', 'stored-b2'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
+			expect(sessionStore.accessToken()).toBe('access-b');
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-b2');
+		});
+
 		it('keeps a restore apart from a sign-out of the cookie transport', async (): Promise<void> => {
 			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
 			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'stored-2'));
@@ -1543,6 +1564,45 @@ describe('Session Store', (): void => {
 
 			await expect(sessionStore.initialize()).resolves.toBe(true);
 			expect(readUnrevokedRefreshTokens()).toEqual([]);
+		});
+
+		it('restores a newer session when another tab signed out and in again while listed revocations were sent', async (): Promise<void> => {
+			addUnrevokedRefreshToken('refresh-late', 'cookie');
+
+			backendClient.POST.mockImplementationOnce(async () => {
+				// Another tab signs out of session A, the backend confirms it, and it signs in to session B
+				writeSignOutStamp('cookie');
+				writePendingLogout('cookie', null);
+				clearPendingLogout('cookie', null);
+
+				return { response: new Response(null, { status: 204 }) };
+			}).mockResolvedValueOnce(tokenPair('access-b', 'refresh-b'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
+			expect(postsTo(REFRESH_PATH)).toHaveLength(1);
+			expect(sessionStore.accessToken()).toBe('access-b');
+		});
+
+		it('still ends the newer session when another tab signs out while it is refreshed', async (): Promise<void> => {
+			addUnrevokedRefreshToken('refresh-late', 'cookie');
+
+			backendClient.POST.mockImplementationOnce(async () => {
+				writeSignOutStamp('cookie');
+
+				return { response: new Response(null, { status: 204 }) };
+			}).mockImplementationOnce(async () => {
+				writeSignOutStamp('cookie');
+				writePendingLogout('cookie', null);
+				clearPendingLogout('cookie', null);
+
+				return tokenPair('access-b', 'refresh-b');
+			});
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+			expect(backendClient.GET).not.toHaveBeenCalled();
+			expect(sessionStore.tokenPair).toBeNull();
 		});
 
 		it("restores the cookie session while a framed admin's revocation is still unconfirmed", async (): Promise<void> => {
