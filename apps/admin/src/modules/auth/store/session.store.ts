@@ -102,31 +102,43 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		await withinRefreshDeadline(retryUnrevokedRefreshTokens());
 		if (generation !== sessionGeneration.value) return false;
 
-		// A revocation the backend has not confirmed: the refresh cookie may still hold that late sign-in, so like an
-		// unconfirmed sign-out nothing is restored from it. The backend confirms the sign-out of any token it can read
-		// (an unknown, expired or revoked one included), so this lasts only while it cannot be reached.
-		if (resolveSessionTransport() === 'cookie' && readUnrevokedRefreshTokens().length > 0) {
+		const transport = resolveSessionTransport();
+
+		// A revocation of a cookie-transport sign-in the backend has not confirmed: the refresh cookie may still hold that
+		// late sign-in, so like an unconfirmed sign-out nothing is restored from it. The backend confirms the sign-out of
+		// any token it can read (an unknown, expired or revoked one included), so this lasts only while it cannot be
+		// reached. A storage-transport entry (a framed admin sharing this storage) never stood for the refresh cookie.
+		if (transport === 'cookie' && readUnrevokedRefreshTokens('cookie').length > 0) {
 			clear();
 
 			return false;
 		}
 
-		if (readPendingLogout(resolveSessionTransport()) !== null) {
+		const pending = readPendingLogout(transport);
+
+		if (pending !== null) {
 			removeLegacySessionCookies();
 
-			await retryPendingLogout();
+			const confirmed = await retryPendingLogout();
+			if (generation !== sessionGeneration.value) return false;
 
-			if (generation === sessionGeneration.value) clear();
+			// A framed sign-in that answered while that sign-out was pending stored its own refresh token: once the
+			// sign-out is confirmed, that newer session is restored. Never the signed-out token, and nothing while any
+			// sign-out is still unconfirmed. A refresh cookie may still hold the signed-out session, so it is not tried.
+			const storedRefreshToken = transport === 'storage' ? readStoredRefreshToken() : null;
 
-			return false;
+			if (!confirmed || readPendingLogout(transport) !== null || storedRefreshToken === null || storedRefreshToken === pending.token) {
+				clear();
+
+				return false;
+			}
 		}
 
 		removeLegacySessionCookies({ keepRefreshToken: true });
 
-		const legacyRefreshToken = readLegacyRefreshToken();
-
 		try {
-			const legacyResult = legacyRefreshToken !== null ? await runRefresh(legacyRefreshToken) : null;
+			// Only a hint: the cookie is read again once the session lock is held, as another tab may move it over first
+			const legacyResult = readLegacyRefreshToken() !== null ? await runRefresh(true) : null;
 			if (generation !== sessionGeneration.value) return false;
 
 			// The legacy token may still hold a session: restoring the one of the refresh cookie now would keep the legacy
@@ -175,8 +187,9 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		} catch (error: unknown) {
 			if (generation !== sessionGeneration.value) return false;
 
-			// A timeout (also of a refresh the auth middleware ran for this request) says nothing about the tokens: keep them
-			if (isApiRequestTimeout(error) || error instanceof AuthApiException) {
+			// A timeout or an unavailable backend (also in a refresh the auth middleware ran for this request) says nothing
+			// about the tokens: keep them
+			if (isApiRequestTimeout(error) || error instanceof AuthSessionUnavailableException || error instanceof AuthApiException) {
 				throw error;
 			}
 
@@ -330,7 +343,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	 * back to a cookie of its own: until a sign-out is confirmed nothing is restored, and the next page load sends it.
 	 */
 	const revokeLateSession = (transport: SessionTransport, token: string): void => {
-		const guarded = !addUnrevokedRefreshToken(token) && transport === 'cookie';
+		const guarded = !addUnrevokedRefreshToken(token, transport) && transport === 'cookie';
 
 		if (guarded) writePendingLogout(transport, null);
 
@@ -368,7 +381,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 			return true;
 		}
 
-		if (!addUnrevokedRefreshToken(pending.token)) {
+		if (!addUnrevokedRefreshToken(pending.token, transport)) {
 			// Listed in memory only: a reload would forget it, so the marker stays until the backend confirms the sign-out
 			removeUnrevokedRefreshToken(pending.token);
 
@@ -701,11 +714,12 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 	 * - Storage transport: the stored refresh token is read afresh for every refresh, never from a copy kept in memory.
 	 *   Other tabs of the same framed admin share it and rotate it too, and the backend takes a rotated token only within
 	 *   a short grace window; after that, presenting it counts as reuse and ends the whole session.
-	 * - `legacyRefreshToken`: a token from an earlier version's cookies, sent in the body once to move the session over.
-	 *   The cookie is deleted once the backend answers - with a new pair or a rejection - and kept when the request fails,
-	 *   so a later page load can try again.
+	 * - `migrateLegacy`: the token from an earlier version's cookies is sent in the body once to move the session over. It
+	 *   is read once the session lock is held: another tab may have moved it over meanwhile, and the rotated token it
+	 *   presented would count as reuse. The cookie is deleted once the backend answers - with a new pair or a rejection -
+	 *   and kept when the request fails, so a later page load can try again.
 	 */
-	const runRefresh = async (legacyRefreshToken?: string): Promise<SessionRefreshResult> => {
+	const runRefresh = async (migrateLegacy = false): Promise<SessionRefreshResult> => {
 		// The sign-in page loads right after a sign-out, while the backend is still revoking the session. A refresh sent now
 		// would still carry the refresh cookie and could bring the session back.
 		if (typeof pendingLogoutPromise !== 'undefined') {
@@ -727,6 +741,13 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 			// A sign-out the backend has not confirmed: the session must not come back, in this tab or any other
 			if (readPendingLogout(transport) !== null) {
+				return 'rejected';
+			}
+
+			const legacyRefreshToken = migrateLegacy ? (readLegacyRefreshToken() ?? undefined) : undefined;
+
+			// Another tab moved the session over while this one waited, and deleted the cookie: there is nothing to migrate
+			if (migrateLegacy && legacyRefreshToken === undefined) {
 				return 'rejected';
 			}
 

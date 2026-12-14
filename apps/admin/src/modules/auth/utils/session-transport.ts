@@ -248,7 +248,8 @@ export const readPendingLogout = (transport: SessionTransport): IPendingLogout |
 };
 
 export const writePendingLogout = (transport: SessionTransport, token: string | null): void => {
-	const persisted = writeItem(pendingLogoutStorageKey(transport), token ?? PENDING_LOGOUT_COOKIE);
+	const key = pendingLogoutStorageKey(transport);
+	const persisted = writeItem(key, token ?? PENDING_LOGOUT_COOKIE);
 
 	// Without `localStorage` a reload would forget the marker and restore the session from the refresh cookie
 	if (!persisted && token === null) {
@@ -257,6 +258,12 @@ export const writePendingLogout = (transport: SessionTransport, token: string | 
 				`${PENDING_LOGOUT_COOKIE_NAME}=${PENDING_LOGOUT_COOKIE}; Max-Age=${PENDING_LOGOUT_COOKIE_MAX_AGE_SECONDS}; ` + 'Path=/; SameSite=Strict';
 		} catch {
 			// Cookies are unavailable too: the marker lives in memory for this page only
+		}
+
+		// The cookie holds the marker for every tab, and another tab confirming the sign-out deletes it: a copy kept in
+		// memory would outlive that and send this sign-out again, over a newer session
+		if (safeReadCookie(PENDING_LOGOUT_COOKIE_NAME) === PENDING_LOGOUT_COOKIE) {
+			memoryFallback.delete(key);
 		}
 	}
 };
@@ -330,10 +337,13 @@ const unrevokedRefreshTokenOf = (key: string): string | null => {
 
 /**
  * Refresh tokens of storage-transport sessions whose sign-out the backend never confirmed before a new sign-in replaced
- * the pending marker, or of a sign-in that completed after a sign-out. They hold back no session, but are revoked again
- * until the backend confirms it or they expire; an expired one is dropped here.
+ * the pending marker, or of a sign-in that completed after a sign-out. They are revoked again until the backend confirms
+ * it or they expire; an expired one is dropped here. Each entry records the transport that wrote it: a cookie-transport
+ * one may still be held by the refresh cookie and holds that session back, a storage-transport one (a framed admin
+ * sharing this storage) holds back none. With `transport`, only the entries of that transport are listed; an entry an
+ * earlier version wrote without one counts as a cookie-transport entry.
  */
-export const readUnrevokedRefreshTokens = (): string[] => {
+export const readUnrevokedRefreshTokens = (transport?: SessionTransport): string[] => {
 	const tokens: string[] = [];
 
 	for (const key of listKeys()) {
@@ -345,7 +355,7 @@ export const readUnrevokedRefreshTokens = (): string[] => {
 
 		if (isExpiredToken(token)) {
 			removeItem(key);
-		} else {
+		} else if (typeof transport === 'undefined' || (readItem(key) === 'storage' ? 'storage' : 'cookie') === transport) {
 			tokens.push(token);
 		}
 	}
@@ -354,7 +364,8 @@ export const readUnrevokedRefreshTokens = (): string[] => {
 };
 
 /** Resolves whether storage kept the entry; when it did not, a reload forgets it. */
-export const addUnrevokedRefreshToken = (token: string): boolean => writeItem(unrevokedRefreshTokenKey(token), '1');
+export const addUnrevokedRefreshToken = (token: string, transport: SessionTransport): boolean =>
+	writeItem(unrevokedRefreshTokenKey(token), transport);
 
 export const removeUnrevokedRefreshToken = (token: string): void => {
 	removeItem(unrevokedRefreshTokenKey(token));

@@ -38,7 +38,7 @@
   },
   "messages": {
     "sessionExpired": "Your session is no longer valid. Please sign in again.",
-    "signOutNotConfirmed": "You are signed out on this device, but the server could not be reached to end the session. It will be ended as soon as the admin reconnects.",
+    "signOutNotConfirmed": "You are signed out on this device, but the server could not be reached to end the session. The sign-out will be sent again the next time the admin loads or you sign in.",
     "invalidCredentials": "The username or password is incorrect.",
     "signInRateLimited": "Too many sign-in attempts. Please try again later.",
     "signInRetryAfter": "Too many sign-in attempts. Please wait {seconds} seconds before trying again.",
