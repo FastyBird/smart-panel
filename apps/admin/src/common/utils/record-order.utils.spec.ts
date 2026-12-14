@@ -781,6 +781,53 @@ describe('detail read pacing and throttling', () => {
 		expect(readOne).toHaveBeenCalledTimes(2);
 	});
 
+	it('skips a queued first read a newer confirmation replaced, and answers with the newer one', async () => {
+		vi.useFakeTimers();
+
+		const pacer = createReadPacer(2000);
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const records = createReadBackRetry(readOne, { pacer });
+
+		// Something else keeps the queue busy, so both confirmations wait in it
+		void pacer.queue(() => Promise.resolve(true));
+
+		const first = records.confirm(['a']);
+		const second = records.confirm(['a']);
+
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		await expect(first).resolves.toBe(true);
+		await expect(second).resolves.toBe(true);
+
+		// Only the newer confirmation's read is sent, with no pause spent on the replaced one
+		expect(readOne).toHaveBeenCalledTimes(1);
+	});
+
+	it('waits out a hold longer than a timer can wait in steps', async () => {
+		vi.useFakeTimers();
+
+		const pacer = createReadPacer(2000);
+		const read = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
+
+		pacer.hold(30 * 24 * 60 * 60 * 1000);
+
+		void pacer.queue(read);
+
+		const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		// One long wait, not a timer firing over and over
+		expect(setTimeoutSpy.mock.calls.length).toBeLessThanOrEqual(1);
+		expect(read).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(30 * 24 * 60 * 60 * 1000);
+
+		expect(read).toHaveBeenCalledTimes(1);
+
+		setTimeoutSpy.mockRestore();
+	});
+
 	it('reads the Retry-After of a 429 response only', () => {
 		const response = (status: number, value?: string): { status: number; headers: Headers } => ({
 			status,
