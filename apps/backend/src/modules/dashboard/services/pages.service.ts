@@ -3,7 +3,7 @@ import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
 import { EntityManager, In, DataSource as OrmDataSource, Repository } from 'typeorm';
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 
@@ -29,12 +29,25 @@ import { PageCreateBuilderRegistryService } from './page-create-builder-registry
 import { PageRelationsLoaderRegistryService } from './page-relations-loader-registry.service';
 import { PagesTypeMapperService } from './pages-type-mapper.service';
 
+// How long after a failed load of a saved page's relations the page is read again to announce it: 1 s, doubling up to 30 s
+const LATE_ANNOUNCEMENT_DELAY_MS = 1_000;
+const LATE_ANNOUNCEMENT_MAX_DELAY_MS = 30_000;
+const LATE_ANNOUNCEMENT_ATTEMPTS = 10;
+
 @Injectable()
-export class PagesService {
+export class PagesService implements OnModuleDestroy {
 	private readonly logger = createExtensionLogger(DASHBOARD_MODULE_NAME, 'PagesService');
 
 	// The tail of the page announcements, which run one after another in the order they were queued (see announce)
 	private announcements: Promise<void> = Promise.resolve();
+
+	// The saved pages whose relations could not be loaded, each waiting to be read again and announced (see emitSaved)
+	private readonly lateAnnouncements = new Map<
+		string,
+		{ event: EventType.PAGE_CREATED | EventType.PAGE_UPDATED; timer: NodeJS.Timeout }
+	>();
+
+	private destroyed = false;
 
 	constructor(
 		@InjectRepository(PageEntity)
@@ -48,6 +61,16 @@ export class PagesService {
 		private readonly dataSource: OrmDataSource,
 		private readonly eventEmitter: EventEmitter2,
 	) {}
+
+	onModuleDestroy(): void {
+		this.destroyed = true;
+
+		for (const { timer } of this.lateAnnouncements.values()) {
+			clearTimeout(timer);
+		}
+
+		this.lateAnnouncements.clear();
+	}
 
 	async getCount<TPage extends PageEntity>(type?: string): Promise<number> {
 		const mapping = type ? this.pagesMapperService.getMapping<TPage, any, any>(type) : null;
@@ -195,11 +218,12 @@ export class PagesService {
 			return saved ?? created;
 		});
 
-		// The plugin relations are loaded once committed: their loaders cannot read on the connection the transaction
-		// holds. A page removed meanwhile loads none, and its creation is still announced before its removal.
+		// The relations are loaded once committed: their loaders run many queries, and the transaction would hold the only
+		// SQLite connection for all of them. A page removed meanwhile loads none, and its creation is still announced
+		// before its removal.
 		await this.announce(
 			() => this.loadCommittedRelations(savedPage, created),
-			() => this.eventEmitter.emit(EventType.PAGE_CREATED, savedPage),
+			(complete) => this.emitSaved(EventType.PAGE_CREATED, savedPage, complete),
 		);
 
 		this.logger.debug(`Successfully created page with id=${savedPage.id}`);
@@ -330,9 +354,9 @@ export class PagesService {
 
 		await this.announce(
 			() => this.loadCommittedRelations(updatedPage, page),
-			() => {
+			(complete) => {
 				if (entityFieldsChanged) {
-					this.eventEmitter.emit(EventType.PAGE_UPDATED, updatedPage);
+					this.emitSaved(EventType.PAGE_UPDATED, updatedPage, complete);
 				}
 			},
 		);
@@ -415,17 +439,18 @@ export class PagesService {
 			}
 		});
 
-		const pages = await this.announce(
+		const pages = items.map((item) => storedById.get(item.id));
+
+		await this.announce(
 			async () => {
-				const loaded: PageEntity[] = [];
+				const complete = new Set<string>();
 
 				// After one failure the rest take their earlier relations at once: each further try could wait for the
 				// connection until it times out, and hold up every announcement queued behind this one
 				let available = true;
 
-				for (const item of items) {
-					const page = storedById.get(item.id);
-					const previous = previousById.get(item.id);
+				for (const page of pages) {
+					const previous = previousById.get(page.id);
 
 					if (available) {
 						available = await this.loadCommittedRelations(page, previous);
@@ -433,15 +458,17 @@ export class PagesService {
 						this.keepRelations(page, previous);
 					}
 
-					loaded.push(page);
+					if (available) {
+						complete.add(page.id);
+					}
 				}
 
-				return loaded;
+				return complete;
 			},
-			(loaded) => {
-				for (const page of loaded) {
+			(complete) => {
+				for (const page of pages) {
 					if (changed.includes(page.id)) {
-						this.eventEmitter.emit(EventType.PAGE_UPDATED, page);
+						this.emitSaved(EventType.PAGE_UPDATED, page, complete.has(page.id));
 					}
 				}
 			},
@@ -612,9 +639,9 @@ export class PagesService {
 	}
 
 	/**
-	 * Loads the relations of a page whose write is committed. The write must still be answered and announced when they
-	 * cannot be loaded, and with every relation: a client takes a page without its tiles for an empty one. The page then
-	 * takes the relations of `previous`, the same page from before the write. Returns whether they were loaded.
+	 * Loads the relations of a page whose write is committed. The write must still be answered when they cannot be loaded,
+	 * so the page then takes the relations of `previous`, the same page from before the write. Returns whether they were
+	 * loaded; when not, they may be out of date and the page must not be announced with them (see emitSaved).
 	 */
 	private async loadCommittedRelations(page: PageEntity, previous?: PageEntity): Promise<boolean> {
 		try {
@@ -625,7 +652,7 @@ export class PagesService {
 			const err = error as Error;
 
 			this.logger.error(
-				`Failed to load relations of the saved page with id=${page.id}, using the ones from before the write: ${err.message}`,
+				`Failed to load relations of the saved page with id=${page.id}, answering with the ones from before the write: ${err.message}`,
 				err.stack,
 			);
 
@@ -633,6 +660,72 @@ export class PagesService {
 
 			return false;
 		}
+	}
+
+	/**
+	 * Announces a saved page, or, when its relations are not complete, has it read again and announced then. A client
+	 * replaces its page with the announced one, and tiles and data sources change without a new revision of the page: one
+	 * announced with earlier relations would bring back a removed tile or drop a new one.
+	 */
+	private emitSaved(event: EventType.PAGE_CREATED | EventType.PAGE_UPDATED, page: PageEntity, complete: boolean): void {
+		if (complete) {
+			this.eventEmitter.emit(event, page);
+
+			return;
+		}
+
+		const pending = this.lateAnnouncements.get(page.id);
+
+		clearTimeout(pending?.timer);
+
+		// A creation not announced yet stays one, whatever change of the page follows it
+		this.announceLater(page.id, pending?.event ?? event, 0);
+	}
+
+	private announceLater(id: string, event: EventType.PAGE_CREATED | EventType.PAGE_UPDATED, attempt: number): void {
+		if (this.destroyed) {
+			return;
+		}
+
+		if (attempt >= LATE_ANNOUNCEMENT_ATTEMPTS) {
+			this.lateAnnouncements.delete(id);
+
+			this.logger.error(`Giving up announcing the saved page with id=${id}: its relations cannot be loaded`);
+
+			return;
+		}
+
+		const timer = setTimeout(
+			() => {
+				// Another write may take over while this one reads: it then owns the entry and its timer
+				const current = (): boolean => this.lateAnnouncements.get(id)?.timer === timer;
+
+				this.announce(
+					() => this.findOne(id),
+					(page) => {
+						if (current()) {
+							this.lateAnnouncements.delete(id);
+						}
+
+						// Removed meanwhile: its removal is announced on its own
+						if (page) {
+							this.eventEmitter.emit(event, page);
+						}
+					},
+				).catch((error: Error) => {
+					this.logger.warn(`Failed to read the saved page with id=${id} to announce it: ${error.message}`);
+
+					if (current()) {
+						this.announceLater(id, event, attempt + 1);
+					}
+				});
+			},
+			Math.min(LATE_ANNOUNCEMENT_DELAY_MS * 2 ** attempt, LATE_ANNOUNCEMENT_MAX_DELAY_MS),
+		);
+
+		timer.unref();
+
+		this.lateAnnouncements.set(id, { event, timer });
 	}
 
 	// Gives the page the relations `previous` holds: its data sources, which an entity starts without (an empty list), and

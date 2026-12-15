@@ -684,7 +684,7 @@ describe('PagesService', () => {
 			);
 		});
 
-		it('answers and announces a saved update with the earlier relations when they cannot be loaded after it', async () => {
+		it('answers a saved update with the earlier relations when they cannot be loaded after it', async () => {
 			prepare(2);
 			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
 
@@ -703,7 +703,50 @@ describe('PagesService', () => {
 			const result = await service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto);
 
 			expect(result).toMatchObject({ dataSource: earlier, pluginRelation: 'earlier', title: 'Changed' });
-			expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.PAGE_UPDATED, result);
+			// Those relations may be out of date, so nothing is announced with them
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('announces a saved page once its relations load, and not when it was removed meanwhile', async () => {
+			jest.useFakeTimers();
+
+			try {
+				prepare(2);
+				jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+
+				const findAll = jest
+					.spyOn(module.get<DataSourcesService>(DataSourcesService), 'findAll')
+					.mockRejectedValueOnce(new Error('Timed out waiting for SQLite connection ownership'));
+				const fresh = toInstance(MockPageEntity, mockPageTwo);
+				const findOne = jest
+					.spyOn(service, 'findOne')
+					.mockRejectedValueOnce(new Error('Timed out waiting for SQLite connection ownership'))
+					.mockResolvedValueOnce(fresh);
+
+				await service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto);
+
+				await jest.advanceTimersByTimeAsync(1_000);
+
+				expect(findOne).toHaveBeenCalledTimes(1);
+				expect(eventEmitter.emit).not.toHaveBeenCalled();
+
+				await jest.advanceTimersByTimeAsync(2_000);
+
+				expect(eventEmitter.emit).toHaveBeenCalledTimes(1);
+				expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.PAGE_UPDATED, fresh);
+
+				prepare(2);
+				findAll.mockRejectedValueOnce(new Error('Timed out waiting for SQLite connection ownership'));
+				findOne.mockResolvedValueOnce(null);
+
+				await service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto);
+				await jest.advanceTimersByTimeAsync(120_000);
+
+				expect(findOne).toHaveBeenCalledTimes(3);
+				expect(eventEmitter.emit).toHaveBeenCalledTimes(1);
+			} finally {
+				jest.useRealTimers();
+			}
 		});
 
 		it('saves the page with the update time the revision bump wrote', async () => {
@@ -914,7 +957,7 @@ describe('PagesService', () => {
 			);
 		});
 
-		it('answers and announces a saved reorder with the earlier relations when they cannot be loaded after it', async () => {
+		it('answers a saved reorder with the earlier relations when they cannot be loaded after it', async () => {
 			stored({ [pageOneId]: { order: 1, revision: 2 }, [pageTwoId]: { order: 2, revision: 5 } });
 			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
 
@@ -936,11 +979,8 @@ describe('PagesService', () => {
 				[pageOneId, 2, [{ id: `source-of-${pageOneId}` }]],
 				[pageTwoId, 1, [{ id: `source-of-${pageTwoId}` }]],
 			]);
-			expect(eventEmitter.emit).toHaveBeenCalledTimes(2);
-
-			for (const page of result) {
-				expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.PAGE_UPDATED, page);
-			}
+			// Announced later, once read again with their current relations
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
 
 			// Both before the write, then one failed try: the second page does not wait for another
 			expect(findAll).toHaveBeenCalledTimes(3);
