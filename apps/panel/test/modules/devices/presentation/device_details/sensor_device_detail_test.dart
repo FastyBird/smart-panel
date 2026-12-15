@@ -798,74 +798,54 @@ void main() {
       expect(find.widgetWithText(AppListRow, 'Open'), findsNWidgets(3 + 4));
     });
 
-    testWidgets('that changes is the newest event and loads the history', (
-      tester,
-    ) async {
+    testWidgets('that changes there and back lists both', (tester) async {
       answerWith([_at(const Duration(hours: 5), 0)]);
       await mount(tester, [_contact(false)]);
       expect(find.widgetWithText(AppListRow, 'Open'), findsNothing);
 
-      await update(tester, [_contact(true)]);
+      await update(tester, [_contact(true, age: const Duration(minutes: 3))]);
       expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
-      expect(asked, hasLength(2));
+      await update(tester, [_contact(false, age: const Duration(minutes: 1))]);
+      expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
+      expect(find.widgetWithText(AppListRow, 'Closed'), findsNWidgets(2));
+
+      // Also when the history does not load again, and once when it does.
+      for (final history in [
+        null,
+        PropertyTimeseries(
+          points: [
+            _at(const Duration(hours: 5), 0),
+            _at(const Duration(minutes: 3), 1),
+            _at(const Duration(minutes: 1), 0),
+          ],
+        ),
+      ]) {
+        answer = (_, _) async => history;
+        await tester.pump(SensorDetailMetrics.reloadInterval);
+        await tester.pump();
+        expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
+        expect(find.widgetWithText(AppListRow, 'Closed'), findsNWidgets(2));
+      }
+      expect(asked, hasLength(3));
     });
 
-    testWidgets('that changes there and back while loading loads once more', (
+    testWidgets('that changes while its history loads is listed', (
       tester,
     ) async {
-      final first = Completer<PropertyTimeseries?>();
-      answer = (_, _) => first.future;
+      final loading = Completer<PropertyTimeseries?>();
+      answer = (_, _) => loading.future;
       await mount(tester, [_contact(false)]);
-
-      await update(tester, [_contact(true)]);
-      await update(tester, [_contact(false)]);
-      expect(asked, hasLength(1));
-
-      answerWith([
-        _at(const Duration(hours: 5), 0),
-        _at(const Duration(seconds: 2), 1),
-        _at(const Duration(seconds: 1), 0),
-      ]);
-      first.complete(
+      await update(tester, [_contact(true, age: const Duration(minutes: 3))]);
+      await update(tester, [_contact(false, age: const Duration(minutes: 1))]);
+      loading.complete(
         PropertyTimeseries(points: [_at(const Duration(hours: 5), 0)]),
       );
       await tester.pump();
       await tester.pump();
-      expect(asked, hasLength(2));
+
+      expect(asked, hasLength(1));
       expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
       expect(find.widgetWithText(AppListRow, 'Closed'), findsNWidgets(2));
-    });
-
-    testWidgets('that changes during a quiet reload asks once more after it', (
-      tester,
-    ) async {
-      answerWith([_at(const Duration(hours: 5), 0)]);
-      await mount(tester, [_contact(false)]);
-      final quiet = Completer<PropertyTimeseries?>();
-      answer = (_, _) => quiet.future;
-
-      await update(tester, [_contact(true)]);
-      expect(asked, hasLength(2));
-      await update(tester, [_contact(false)]);
-      await update(tester, [_contact(true)]);
-      await update(tester, [_contact(false)]);
-      expect(asked, hasLength(2));
-
-      // The last request fails; what the one before it brought stays.
-      answer = (_, _) async => null;
-      quiet.complete(
-        PropertyTimeseries(
-          points: [
-            _at(const Duration(hours: 5), 0),
-            _at(const Duration(seconds: 2), 1),
-            _at(const Duration(seconds: 1), 0),
-          ],
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
-      expect(asked, hasLength(3));
-      expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
     });
 
     testWidgets('in alert warns in the header and the list', (tester) async {

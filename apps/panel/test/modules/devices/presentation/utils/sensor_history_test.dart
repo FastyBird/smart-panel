@@ -14,16 +14,25 @@ SensorHistory _history(
   DateTime? liveSince,
   bool isBinary = false,
   TimeseriesPoint? held,
-  List<TimeseriesPoint> changes = const [],
+  List<SensorChange> changes = const [],
 }) => SensorHistory(
   range: range,
   now: _now,
-  points: points,
+  points: SensorHistory.merge(
+    points,
+    bucket: TimeRange.widthOf(range.bucket),
+    held: held,
+    changes: changes,
+  ),
   live: live,
   liveSince: liveSince,
   isBinary: isBinary,
-  held: held,
-  changes: changes,
+);
+
+/// A change that the page saw, [ago].
+SensorChange _changed(Duration ago, double from, double to) => SensorChange(
+  from: _at(ago + const Duration(minutes: 1), from),
+  to: _at(ago, to),
 );
 
 void main() {
@@ -166,7 +175,7 @@ void main() {
       final history = _history(
         [_at(const Duration(hours: 5), 25)],
         held: _at(const Duration(minutes: 5), 30),
-        changes: [_at(const Duration(hours: 2), 30)],
+        changes: [_changed(const Duration(hours: 2), 25, 30)],
       );
 
       expect(history.points.last.time, _now.subtract(const Duration(hours: 2)));
@@ -218,7 +227,7 @@ void main() {
     test('ends the one before', () {
       // 20 since ten hours ago, and 30 for the last two. The points may have
       // been read before the change or after it.
-      final changes = [_at(const Duration(hours: 2), 30)];
+      final changes = [_changed(const Duration(hours: 2), 20, 30)];
       for (final points in [
         [_at(const Duration(hours: 10), 20)],
         [
@@ -248,9 +257,9 @@ void main() {
           ],
           range: range,
           changes: [
-            _at(const Duration(minutes: 40), 30),
-            _at(const Duration(minutes: 10), 22),
-            _at(const Duration(minutes: 20), 31),
+            _changed(const Duration(minutes: 40), 20, 30),
+            _changed(const Duration(minutes: 10), 31, 22),
+            _changed(const Duration(minutes: 20), 25, 31),
           ],
         );
 
@@ -263,44 +272,79 @@ void main() {
       final history = _history(
         [_at(const Duration(hours: 5), 19)],
         held: _at(const Duration(minutes: 10), 20),
-        changes: [_at(const Duration(minutes: 30), 30)],
+        changes: [_changed(const Duration(minutes: 30), 19, 30)],
       );
 
       expect(history.points.map((p) => p.numericValue), [19, 30, 20]);
       expect(history.valueAt(_now.subtract(const Duration(minutes: 5))), 20);
     });
 
-    test('keeps its time beside the average of its bucket', () {
-      // The minute two hours ago had 20 and 30: 25 on average, until 30 came
-      // after 40 seconds. An hour ago another one did.
-      final bucket = _now.subtract(const Duration(hours: 2));
-      final changed = bucket.add(const Duration(seconds: 40));
+    test('in a bucket takes the place of its average', () {
+      // 10 for the first half of the quarter of an hour, then 30: 20 on
+      // average, which it never was.
+      final bucket = _now.subtract(const Duration(days: 10));
+      final half = bucket.add(const Duration(minutes: 7, seconds: 30));
       final history = _history(
         [
-          TimeseriesPoint(time: bucket, numericValue: 25),
-          _at(const Duration(hours: 1), 40),
+          TimeseriesPoint(time: bucket, numericValue: 20),
+          TimeseriesPoint(
+            time: bucket.add(const Duration(minutes: 15)),
+            numericValue: 30,
+          ),
         ],
-        held: _at(Duration.zero, 40),
-        changes: [TimeseriesPoint(time: changed, numericValue: 30)],
+        range: TimeRange.thirtyDays,
+        changes: [
+          SensorChange(
+            from: TimeseriesPoint(time: bucket, numericValue: 10),
+            to: TimeseriesPoint(time: half, numericValue: 30),
+          ),
+        ],
       );
 
-      expect(history.points.map((p) => p.numericValue), [25, 30, 40]);
-      expect(history.points[1].time, changed);
-      expect(history.average, closeTo(35, 0.05));
+      expect(history.points.map((p) => (p.time, p.numericValue)).take(2), [
+        (bucket, 10),
+        (half, 30),
+      ]);
+      expect(history.lowest, 10);
     });
 
-    test('at the start of a bucket comes after its average', () {
-      const ago = Duration(minutes: 10);
-      final history = _history([_at(ago, 25)], changes: [_at(ago, 30)]);
+    test('leaves the average of another bucket, and exact points', () {
+      final change = [_changed(const Duration(minutes: 30), 10, 30)];
+      // The bucket ended a minute before the change.
+      final day = _history([
+        _at(const Duration(minutes: 32), 20),
+      ], changes: change);
+      final hour = _history(
+        [_at(const Duration(minutes: 30, seconds: 10), 20)],
+        range: TimeRange.oneHour,
+        changes: change,
+      );
 
-      expect(history.points.last.numericValue, 30);
+      expect(day.points.map((p) => p.numericValue), [20, 30]);
+      expect(hour.points.map((p) => p.numericValue), [20, 30]);
+    });
+
+    test('and the next in one bucket keep their order', () {
+      const ago = Duration(minutes: 10);
+      // In order also when they came in another, and at one time.
+      final history = _history(
+        [_at(ago, 25)],
+        changes: [
+          _changed(ago, 10, 20),
+          _changed(ago, 20, 30),
+          _changed(ago - const Duration(seconds: 40), 40, 35),
+          _changed(ago - const Duration(seconds: 20), 30, 40),
+        ],
+      );
+
+      expect(history.points.map((p) => p.numericValue), [10, 20, 30, 40, 35]);
     });
 
     test('starts a history that has no points', () {
       final history = _history(
         const [],
         held: _at(const Duration(hours: 3), 20),
-        changes: [_at(const Duration(hours: 1), 30)],
+        changes: [_changed(const Duration(hours: 1), 20, 30)],
       );
 
       expect(history.isEmpty, isFalse);
@@ -378,6 +422,35 @@ void main() {
 
       expect(history.events.first.state, true);
       expect(history.since, since);
+    });
+
+    test('a state keeps the time of its change, not that of its minute', () {
+      final minute = _now.subtract(const Duration(hours: 2));
+      TimeseriesPoint state(int second, String name) => TimeseriesPoint(
+        time: minute.add(Duration(seconds: second)),
+        numericValue: 0,
+        text: name,
+      );
+      // The minute ended on poor; the page saw fair come and go within it.
+      final history = SensorHistory(
+        range: TimeRange.oneDay,
+        now: _now,
+        points: SensorHistory.merge(
+          [_at(const Duration(hours: 4), 0, text: 'good'), state(0, 'poor')],
+          bucket: const Duration(minutes: 1),
+          changes: [
+            SensorChange(from: state(-9, 'good'), to: state(10, 'fair')),
+            SensorChange(from: state(10, 'fair'), to: state(40, 'poor')),
+          ],
+        ),
+        live: 'poor',
+      );
+
+      expect(history.events.map((e) => (e.state, e.time)), [
+        ('poor', minute.add(const Duration(seconds: 40))),
+        ('fair', minute.add(const Duration(seconds: 10))),
+        ('good', _now.subtract(const Duration(hours: 4))),
+      ]);
     });
 
     test('a live state older than the last change is no event', () {

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:collection/collection.dart' show IterableExtension;
 import 'package:fastybird_smart_panel/modules/devices/services/property_timeseries.dart';
 import 'package:flutter/foundation.dart';
 
@@ -14,6 +15,16 @@ class SensorEvent {
   final Object state;
 }
 
+/// A change of a sensor that the page saw: [to] with the time it came, and
+/// [from], the value before it.
+@immutable
+class SensorChange {
+  const SensorChange({required this.from, required this.to});
+
+  final TimeseriesPoint from;
+  final TimeseriesPoint to;
+}
+
 /// A sensor's values over [range], up to [now].
 ///
 /// The gateway stores a value only when it changes, so each value holds until
@@ -23,60 +34,74 @@ class SensorHistory {
   SensorHistory({
     required this.range,
     required this.now,
-    required List<TimeseriesPoint> points,
+    required this.points,
     this.live,
     this.liveSince,
     this.isBinary = false,
-    TimeseriesPoint? held,
-    List<TimeseriesPoint> changes = const [],
-  }) : points = _withLive(
-         [...points]..sort((a, b) => a.time.compareTo(b.time)),
-         TimeRange.widthOf(range.bucket),
-         held,
-         changes,
-       );
+  });
 
-  /// [points], with what the panel itself knows of a level: [held], the live
-  /// value when the points were asked for, and [changes], the ones it saw.
-  /// Each was true at its own time, so that is where it goes.
+  /// The [points] of the gateway in order of time, with what the page itself
+  /// knows: [changes], the ones it saw, and for a level [held], the live value
+  /// when the points were asked for. Each was true at its own time, so that is
+  /// where it goes.
   ///
-  /// With a [bucket] the last point is the average of the values in it, and
-  /// [held] is what it ended on: since its own time when that is within the
-  /// bucket, else since the end of the bucket. The gateway moves that time on
-  /// when the same value is reported again, so a later one does not say when
-  /// the value changed. One of [changes] does, when the panel saw it.
-  static List<TimeseriesPoint> _withLive(
-    List<TimeseriesPoint> points,
+  /// With a [bucket] a point has the time its bucket starts at, and stands for
+  /// all the values in it. Up to the first change seen in it, the value before
+  /// that change held.
+  ///
+  /// [held] is what the last bucket ended on: since its own time when that is
+  /// within the bucket, else since the end of the bucket. The gateway moves
+  /// that time on when the same value is reported again, so a later one does
+  /// not say when the value changed. One of [changes] does.
+  static List<TimeseriesPoint> merge(
+    List<TimeseriesPoint> points, {
     Duration? bucket,
     TimeseriesPoint? held,
-    List<TimeseriesPoint> changes,
-  ) {
+    List<SensorChange> changes = const [],
+  }) {
     // That a value was there once does not say that it held.
     if (points.isEmpty && changes.isEmpty) return points;
 
-    final all = [...points];
-    // After the points of the same time: a bucket has the time it starts at.
-    void add(DateTime time, double value) {
-      final before = all.lastIndexWhere((point) => !point.time.isAfter(time));
-      all.insert(before + 1, TimeseriesPoint(time: time, numericValue: value));
-    }
+    final stored = points.sorted((a, b) => a.time.compareTo(b.time));
+    final seen = [...changes];
+    mergeSort(seen, compare: (a, b) => a.to.time.compareTo(b.to.time));
 
-    for (final change in changes) {
-      add(change.time, change.numericValue);
+    final all = <TimeseriesPoint>[];
+    var next = 0;
+    for (final SensorChange(:from, :to) in seen) {
+      final first = next;
+      while (next < stored.length && !stored[next].time.isAfter(to.time)) {
+        all.add(stored[next++]);
+      }
+      if (bucket != null && next > first) {
+        final time = all.last.time;
+        if (to.time.isBefore(time.add(bucket))) {
+          all.last = TimeseriesPoint(
+            time: time,
+            numericValue: from.numericValue,
+            text: from.text,
+          );
+        }
+      }
+      all.add(to);
     }
-    final last = points.lastOrNull;
+    all.addAll(stored.skip(next));
+
+    final last = stored.lastOrNull;
     // One from before the last point is older than what the gateway knows.
     if (held != null && !held.time.isBefore(last?.time ?? held.time)) {
-      final before = all
-          .where((point) => !point.time.isAfter(held.time))
-          .lastOrNull;
+      final at = all.lastIndexWhere((point) => !point.time.isAfter(held.time));
+      final before = at < 0 ? null : all[at];
       if (before?.numericValue != held.numericValue) {
         final end = bucket != null && identical(before, last)
             ? last?.time.add(bucket)
             : null;
-        add(
-          end != null && end.isBefore(held.time) ? end : held.time,
-          held.numericValue,
+        all.insert(
+          at + 1,
+          TimeseriesPoint(
+            time: end != null && end.isBefore(held.time) ? end : held.time,
+            numericValue: held.numericValue,
+          ),
         );
       }
     }
@@ -87,8 +112,8 @@ class SensorHistory {
   final TimeRange range;
   final DateTime now;
 
-  /// In order of time. The first may be from before the range: the value it
-  /// started with.
+  /// In order of time, see [merge]. The first may be from before the range:
+  /// the value it started with.
   final List<TimeseriesPoint> points;
   final Object? live;
 
