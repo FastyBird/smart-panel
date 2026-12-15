@@ -62,6 +62,10 @@ class SensorDetailMetrics {
   /// How often ages move on, and how often the history loads again.
   static const Duration ageInterval = Duration(seconds: 30);
   static const Duration reloadInterval = Duration(minutes: 5);
+
+  /// How many changes of a level the page remembers; the history has the older
+  /// ones, as averages.
+  static const int keptChanges = 1000;
 }
 
 /// The detail of one of [sensors]; the others are its list.
@@ -137,15 +141,10 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   /// The level when [_history] was asked for.
   TimeseriesPoint? _heldLevel;
 
-  /// When it changed to that, if this page saw it.
-  DateTime? _heldSince;
-
-  /// The levels that came after that, each with the time it did. The history
-  /// may have the first of them already, or none.
+  /// The changes of the level that this page saw, each with its time. A bucket
+  /// of the history does not say when a value in it changed, so they stay when
+  /// it loads again.
   final List<TimeseriesPoint> _levelChanges = [];
-
-  /// When the level changed to what it is now, if this page saw it.
-  DateTime? _seenSince;
   TimeRange _historyRange = TimeRange.oneDay;
   bool _loading = false;
   bool _failed = false;
@@ -203,14 +202,18 @@ class _SensorDetailViewState extends State<SensorDetailView> {
         before?.property?.id != sensor?.property?.id) {
       _range = TimeRange.oneDay;
       _history = null;
-      _seenSince = null;
+      _levelChanges.clear();
       _load();
     } else if (sensor != null && _liveOf(sensor) != _liveOf(before!)) {
       if (!_isState(sensor)) {
-        final level = _levelOf(sensor);
-        if (level != null) _levelChanges.add(level);
-        // A level that comes back after none may have been there before.
-        _seenSince = _levelOf(before) == null ? null : level?.time;
+        // A level that comes back after none may have been there before, so
+        // that is no change.
+        if ((_levelOf(before), _levelOf(sensor)) case (_?, final level?)) {
+          _levelChanges.add(level);
+          if (_levelChanges.length > SensorDetailMetrics.keptChanges) {
+            _levelChanges.removeAt(0);
+          }
+        }
       } else if (_inFlight) {
         // The points say when the state changed. Those on their way may have
         // been read before it did, so they load once more after.
@@ -278,8 +281,6 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     final request = ++_request;
     final range = _range;
     final level = _levelOf(sensor);
-    final since = _seenSince;
-    final changesBefore = _levelChanges.length;
     _changedWhileLoading = false;
     _inFlight = true;
     if (!quiet) {
@@ -300,10 +301,13 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     }
     if (!mounted || request != _request) return;
     // The gateway also answers with no points when it could not read them.
-    // What was there before still holds.
+    // What was there before still holds. The same goes for an answer that
+    // lacks the value the range starts with.
     final emptied =
         (history?.isEmpty ?? false) && !(_historyOf(sensor)?.isEmpty ?? true);
-    if (quiet && emptied) history = null;
+    final cut =
+        !(history?.isComplete ?? true) && (_history?.isComplete ?? false);
+    if (quiet && (emptied || cut)) history = null;
 
     _inFlight = false;
     _changed(() {
@@ -311,8 +315,6 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       if (history != null) {
         _history = history;
         _heldLevel = level;
-        _heldSince = since;
-        _levelChanges.removeRange(0, changesBefore);
         _historyRange = range;
         _failed = false;
       } else if (!quiet) {
@@ -347,7 +349,6 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       liveSince: sensor.property?.lastUpdated,
       isBinary: _isBinary(sensor),
       held: _heldLevel,
-      heldSince: _heldSince,
       changes: _levelChanges,
     );
   }

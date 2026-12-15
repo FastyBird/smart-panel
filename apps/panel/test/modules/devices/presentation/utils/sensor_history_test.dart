@@ -14,7 +14,6 @@ SensorHistory _history(
   DateTime? liveSince,
   bool isBinary = false,
   TimeseriesPoint? held,
-  DateTime? heldSince,
   List<TimeseriesPoint> changes = const [],
 }) => SensorHistory(
   range: range,
@@ -24,7 +23,6 @@ SensorHistory _history(
   liveSince: liveSince,
   isBinary: isBinary,
   held: held,
-  heldSince: heldSince,
   changes: changes,
 );
 
@@ -119,6 +117,24 @@ void main() {
     expect(_history(points, live: 19.0).lowest, 19);
   });
 
+  test('a live value older than the last point does not count', () {
+    final points = [
+      _at(const Duration(hours: 3), 25),
+      _at(const Duration(minutes: 10), 30),
+    ];
+    SensorHistory reported(Duration ago) =>
+        _history(points, live: 20.0, liveSince: _now.subtract(ago));
+
+    final stale = reported(const Duration(minutes: 18));
+    expect(stale.bars().last, 30);
+    expect(stale.lowest, 25);
+    expect(stale.highest, 30);
+
+    final fresh = reported(const Duration(minutes: 2));
+    expect(fresh.bars().last, 20);
+    expect(fresh.lowest, 20);
+  });
+
   group('the live value', () {
     test('has held since the bucket it changed in', () {
       // 20 and 30 within one bucket, and 30 ever since. It is reported again
@@ -147,24 +163,14 @@ void main() {
     });
 
     test('counts from the change when the page saw it', () {
-      final points = [_at(const Duration(hours: 5), 25)];
-      final held = _at(const Duration(minutes: 5), 30);
-      final since = _now.subtract(const Duration(hours: 2));
+      final history = _history(
+        [_at(const Duration(hours: 5), 25)],
+        held: _at(const Duration(minutes: 5), 30),
+        changes: [_at(const Duration(hours: 2), 30)],
+      );
 
-      final history = _history(points, held: held, heldSince: since);
-      expect(history.points.last.time, since);
+      expect(history.points.last.time, _now.subtract(const Duration(hours: 2)));
       expect(history.average, closeTo((3 * 25 + 2 * 30) / 5, 1e-9));
-
-      // A change from before the last point is not the one it ended on.
-      final older = _history(
-        points,
-        held: held,
-        heldSince: _now.subtract(const Duration(hours: 6)),
-      );
-      expect(
-        older.points.last.time,
-        _now.subtract(const Duration(hours: 4, minutes: 59)),
-      );
     });
 
     test('from before the last bucket is out of date', () {
@@ -233,7 +239,7 @@ void main() {
       }
     });
 
-    test('that comes late does not follow a newer one', () {
+    test('that comes late goes where it belongs', () {
       for (final range in [TimeRange.oneHour, TimeRange.oneDay]) {
         final history = _history(
           [
@@ -248,42 +254,46 @@ void main() {
           ],
         );
 
-        expect(history.points.map((p) => p.numericValue), [20, 25, 22]);
+        expect(history.points.map((p) => p.numericValue), [20, 30, 25, 31, 22]);
       }
     });
 
-    test('does not follow a newer report of the same value', () {
+    test('ends with a newer report of another value', () {
+      // 20 is the live value again since ten minutes ago, at the latest.
       final history = _history(
-        [_at(const Duration(hours: 5), 20)],
-        held: _at(const Duration(minutes: 10), 20),
-        changes: [_at(const Duration(hours: 5, minutes: 1), 30)],
-      );
-      final hour = _history(
-        [_at(const Duration(minutes: 50), 20)],
-        range: TimeRange.oneHour,
-        held: _at(const Duration(minutes: 10), 20),
-        changes: [_at(const Duration(minutes: 30), 30)],
-      );
-
-      expect(history.highest, 20);
-      expect(hour.highest, 20);
-
-      // The report counts with its own time, not with its place in the bars.
-      final bucket = _history(
         [_at(const Duration(hours: 5), 19)],
         held: _at(const Duration(minutes: 10), 20),
         changes: [_at(const Duration(minutes: 30), 30)],
       );
-      expect(bucket.points.map((p) => p.numericValue), [19, 20]);
+
+      expect(history.points.map((p) => p.numericValue), [19, 30, 20]);
+      expect(history.valueAt(_now.subtract(const Duration(minutes: 5))), 20);
     });
 
-    test('at the time of the last point is in its bucket, or is it', () {
-      const ago = Duration(minutes: 10);
-      SensorHistory at(TimeRange range) =>
-          _history([_at(ago, 25)], range: range, changes: [_at(ago, 30)]);
+    test('keeps its time beside the average of its bucket', () {
+      // The minute two hours ago had 20 and 30: 25 on average, until 30 came
+      // after 40 seconds. An hour ago another one did.
+      final bucket = _now.subtract(const Duration(hours: 2));
+      final changed = bucket.add(const Duration(seconds: 40));
+      final history = _history(
+        [
+          TimeseriesPoint(time: bucket, numericValue: 25),
+          _at(const Duration(hours: 1), 40),
+        ],
+        held: _at(Duration.zero, 40),
+        changes: [TimeseriesPoint(time: changed, numericValue: 30)],
+      );
 
-      expect(at(TimeRange.oneDay).points.last.numericValue, 30);
-      expect(at(TimeRange.oneHour).points.single.numericValue, 25);
+      expect(history.points.map((p) => p.numericValue), [25, 30, 40]);
+      expect(history.points[1].time, changed);
+      expect(history.average, closeTo(35, 0.05));
+    });
+
+    test('at the start of a bucket comes after its average', () {
+      const ago = Duration(minutes: 10);
+      final history = _history([_at(ago, 25)], changes: [_at(ago, 30)]);
+
+      expect(history.points.last.numericValue, 30);
     });
 
     test('starts a history that has no points', () {
@@ -368,6 +378,20 @@ void main() {
 
       expect(history.events.first.state, true);
       expect(history.since, since);
+    });
+
+    test('a live state older than the last change is no event', () {
+      // Closed was reported before the sensor opened.
+      final history = _history(
+        [_at(const Duration(hours: 4), 0), _at(const Duration(minutes: 5), 1)],
+        isBinary: true,
+        live: false,
+        liveSince: _now.subtract(const Duration(minutes: 10)),
+      );
+
+      expect(history.events.map((e) => e.state), [true, false]);
+      expect(history.events.first.time.minute, 55);
+      expect(history.since, isNull);
     });
 
     test('a state whose change is not known has no since', () {

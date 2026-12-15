@@ -358,11 +358,15 @@ void main() {
       expect(inRow('sensor-avg', '25.0°'), findsOneWidget);
 
       // The next history has them; they do not count twice.
-      answerWith([_at(const Duration(hours: 10), 40)]);
+      answerWith([
+        _at(const Duration(hours: 10), 20),
+        _at(const Duration(hours: 5), 30),
+        _at(Duration.zero, 40),
+      ]);
       await tester.pump(SensorDetailMetrics.reloadInterval);
       await tester.pump();
       expect(asked, hasLength(2));
-      expect(inRow('sensor-avg', '40.0°'), findsOneWidget);
+      expect(inRow('sensor-avg', '25.0°'), findsOneWidget);
     });
 
     testWidgets('keeps a change that came during the request', (tester) async {
@@ -491,6 +495,75 @@ void main() {
         find.byKey(const ValueKey('sensor-history-empty')),
         findsOneWidget,
       );
+    });
+
+    testWidgets('keeps its history when a later reload lacks its start', (
+      tester,
+    ) async {
+      await mount(tester, [_temperature()]);
+      answer = (_, _) async => PropertyTimeseries(
+        points: [_at(const Duration(minutes: 10), 21.4)],
+        isComplete: false,
+      );
+      await tester.pump(SensorDetailMetrics.reloadInterval);
+      await tester.pump();
+      expect(asked, hasLength(2));
+      expect(inRow('sensor-min', '20.1°'), findsOneWidget);
+
+      // It is better than nothing for another period, and a newer one like it
+      // takes its place.
+      await tester.tap(find.text('7D'));
+      await tester.pump();
+      await tester.pump();
+      expect(inRow('sensor-min', '21.4°'), findsOneWidget);
+      answer = (_, _) async => PropertyTimeseries(
+        points: [_at(const Duration(minutes: 5), 21)],
+        isComplete: false,
+      );
+      await tester.pump(SensorDetailMetrics.reloadInterval);
+      await tester.pump();
+      expect(inRow('sensor-min', '21.0°'), findsOneWidget);
+    });
+
+    testWidgets('keeps the times of its changes beside the averages', (
+      tester,
+    ) async {
+      const start = Duration(hours: 10);
+      answerWith([_at(start, 20)]);
+      await mount(tester, [_temperature(value: 20, age: start)]);
+      await update(tester, [
+        _temperature(value: 40, age: const Duration(hours: 8)),
+      ]);
+      await update(tester, [
+        _temperature(value: 20, age: const Duration(hours: 3)),
+      ]);
+      // Both changes are in the history now, the first one as an average.
+      answerWith([
+        _at(start, 20),
+        _at(const Duration(hours: 8, seconds: 30), 30),
+        _at(const Duration(hours: 3, seconds: 30), 20),
+      ]);
+      await tester.pump(SensorDetailMetrics.reloadInterval);
+      await tester.pump();
+
+      // 40 for five of the ten hours.
+      expect(asked, hasLength(2));
+      expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
+    });
+
+    testWidgets('remembers the last changes only', (tester) async {
+      answerWith([_at(const Duration(hours: 10), 20)]);
+      await mount(tester, [
+        _temperature(value: 20, age: const Duration(hours: 10)),
+      ]);
+      await update(tester, [
+        _temperature(value: 90, age: const Duration(hours: 5)),
+      ]);
+      expect(inRow('sensor-max', '90.0°'), findsOneWidget);
+      for (var i = 0; i < SensorDetailMetrics.keptChanges; i++) {
+        await update(tester, [_temperature(value: 20 + i % 2)]);
+      }
+      expect(inRow('sensor-max', '21.0°'), findsOneWidget);
     });
 
     testWidgets('that changes starts a history without points', (tester) async {

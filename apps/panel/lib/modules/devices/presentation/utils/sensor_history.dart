@@ -28,62 +28,57 @@ class SensorHistory {
     this.liveSince,
     this.isBinary = false,
     TimeseriesPoint? held,
-    DateTime? heldSince,
     List<TimeseriesPoint> changes = const [],
   }) : points = _withLive(
          [...points]..sort((a, b) => a.time.compareTo(b.time)),
          TimeRange.widthOf(range.bucket),
          held,
-         heldSince,
          changes,
        );
 
-  /// [points], followed by what the panel itself knows of a level: [held], the
-  /// live value when the points were asked for, and [changes], the ones that
-  /// came after. Each has the time the gateway last reported it at.
+  /// [points], with what the panel itself knows of a level: [held], the live
+  /// value when the points were asked for, and [changes], the ones it saw.
+  /// Each was true at its own time, so that is where it goes.
   ///
-  /// With a [bucket] the last point is the average of the values in it, so
+  /// With a [bucket] the last point is the average of the values in it, and
   /// [held] is what it ended on: since its own time when that is within the
   /// bucket, else since the end of the bucket. The gateway moves that time on
   /// when the same value is reported again, so a later one does not say when
-  /// the value changed. [heldSince] does, when the page saw the change.
-  ///
-  /// A reading from before the last point, or from before [held], is older
-  /// than what is known already, so it is left out.
+  /// the value changed. One of [changes] does, when the panel saw it.
   static List<TimeseriesPoint> _withLive(
     List<TimeseriesPoint> points,
     Duration? bucket,
     TimeseriesPoint? held,
-    DateTime? heldSince,
     List<TimeseriesPoint> changes,
   ) {
-    final last = points.lastOrNull;
     // That a value was there once does not say that it held.
-    if (last == null && changes.isEmpty) return points;
+    if (points.isEmpty && changes.isEmpty) return points;
 
     final all = [...points];
+    // After the points of the same time: a bucket has the time it starts at.
     void add(DateTime time, double value) {
-      final before = all.lastOrNull;
-      if (before != null) {
-        final isBucket = bucket != null && identical(before, last);
-        final isNewer = isBucket
-            ? !time.isBefore(before.time)
-            : time.isAfter(before.time);
-        if (!isNewer) return;
-      }
-      all.add(TimeseriesPoint(time: time, numericValue: value));
+      final before = all.lastIndexWhere((point) => !point.time.isAfter(time));
+      all.insert(before + 1, TimeseriesPoint(time: time, numericValue: value));
     }
 
-    if (held != null) {
-      final end = bucket == null ? null : last?.time.add(bucket);
-      final reported = end != null && held.time.isAfter(end) ? end : held.time;
-      final sawChange =
-          heldSince != null && (last == null || heldSince.isAfter(last.time));
-      add(sawChange ? heldSince : reported, held.numericValue);
-    }
     for (final change in changes) {
-      if (held != null && !change.time.isAfter(held.time)) continue;
       add(change.time, change.numericValue);
+    }
+    final last = points.lastOrNull;
+    // One from before the last point is older than what the gateway knows.
+    if (held != null && !held.time.isBefore(last?.time ?? held.time)) {
+      final before = all
+          .where((point) => !point.time.isAfter(held.time))
+          .lastOrNull;
+      if (before?.numericValue != held.numericValue) {
+        final end = bucket != null && identical(before, last)
+            ? last?.time.add(bucket)
+            : null;
+        add(
+          end != null && end.isBefore(held.time) ? end : held.time,
+          held.numericValue,
+        );
+      }
     }
 
     return all;
@@ -110,10 +105,16 @@ class SensorHistory {
       if (!point.time.isBefore(from)) point,
   ];
 
+  /// The newest level: the live one, unless a point is newer.
   double? get _liveNumber => switch (live) {
-    final num value => value.toDouble(),
+    final num value =>
+      _isLiveStale ? points.last.numericValue : value.toDouble(),
     _ => null,
   };
+
+  /// Whether the gateway has a point from after the [live] value was reported.
+  bool get _isLiveStale =>
+      points.isNotEmpty && (liveSince?.isBefore(points.last.time) ?? false);
 
   /// The value at [time]: that of the last point until then.
   double? valueAt(DateTime time) {
@@ -243,6 +244,7 @@ class SensorHistory {
         state != null &&
         time != null &&
         state != previous &&
+        !_isLiveStale &&
         !time.isBefore(from)) {
       events.add(SensorEvent(time: time, state: state));
     }

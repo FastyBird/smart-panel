@@ -109,7 +109,11 @@ class TimeseriesPoint {
 class PropertyTimeseries {
   final List<TimeseriesPoint> points;
 
-  PropertyTimeseries({required this.points});
+  /// Whether it is known what the range starts with: false when the value from
+  /// before it did not load.
+  final bool isComplete;
+
+  PropertyTimeseries({required this.points, this.isComplete = true});
 
   bool get isEmpty => points.isEmpty;
   bool get isNotEmpty => points.isNotEmpty;
@@ -177,16 +181,18 @@ class PropertyTimeseriesService {
               channelId,
               propertyId,
               from: from,
-              // Both ends of a query count.
-              to: bucketsFrom.subtract(const Duration(milliseconds: 1)),
-            ),
+              to: bucketsFrom,
+            ).then((points) => points?.before(bucketsFrom)),
       _lastBefore(channelId, propertyId, from),
     ).wait;
 
     // Without its start the range would miss the changes in it.
     return points == null || start == null
         ? null
-        : PropertyTimeseries(points: [?previous, ...start, ...points]);
+        : PropertyTimeseries(
+            points: [?previous.point, ...start, ...points],
+            isComplete: !previous.failed,
+          );
   }
 
   /// Where the first [bucket] starts in a range from [from], or null when the
@@ -203,40 +209,48 @@ class PropertyTimeseriesService {
         : exact.add(Duration(microseconds: width.inMicroseconds - over));
   }
 
-  /// The last value before [time], or null when none is known.
+  /// The last value before [time], or no point when there is none.
   ///
   /// Hourly buckets find the hour it is in. Their numbers are averages, so
-  /// only that hour's own points say what the value was.
-  Future<TimeseriesPoint?> _lastBefore(
+  /// only that hour's own points say what the value was. A bucket has the time
+  /// it starts at, but the one it ends at when the gateway stores its values in
+  /// InfluxDB 2: then the hour before has the points.
+  Future<({TimeseriesPoint? point, bool failed})> _lastBefore(
     String channelId,
     String propertyId,
     DateTime time,
   ) async {
-    // Both ends of a query count, and [time] itself is in the range.
-    final before = time.subtract(const Duration(milliseconds: 1));
+    const hour = Duration(hours: 1);
     final hours = await _query(
       channelId,
       propertyId,
       from: time.subtract(_previousWindow),
-      to: before,
+      to: time,
       bucket: '1h',
     );
-    final hour = hours?.lastOrNull;
-    if (hour == null || !hour.time.isBefore(before)) return null;
+    if (hours == null) return (point: null, failed: true);
+    final found = hours.lastOrNull?.time;
+    if (found == null) return (point: null, failed: false);
 
-    final end = hour.time.add(const Duration(hours: 1));
-    final points = await _query(
-      channelId,
-      propertyId,
-      from: hour.time,
-      to: end.isBefore(before) ? end : before,
-    );
+    for (final start in [found, found.subtract(hour)]) {
+      if (!start.isBefore(time)) continue;
+      final end = start.add(hour);
+      final points = await _query(
+        channelId,
+        propertyId,
+        from: start,
+        to: end.isBefore(time) ? end : time,
+      );
+      if (points == null) return (point: null, failed: true);
+      final last = points.before(time).lastOrNull;
+      if (last != null) return (point: last, failed: false);
+    }
 
-    return points?.lastOrNull;
+    return (point: null, failed: false);
   }
 
   /// The points between [from] and [to], or null when they did not load.
-  /// Without a [bucket] an hour at most comes as every point.
+  /// Both ends count. Without a [bucket] an hour at most comes as every point.
   Future<List<TimeseriesPoint>?> _query(
     String channelId,
     String propertyId, {
@@ -278,4 +292,10 @@ class PropertyTimeseriesService {
       return null;
     }
   }
+}
+
+extension on List<TimeseriesPoint> {
+  /// Those before [time], as both ends of a query count.
+  List<TimeseriesPoint> before(DateTime time) =>
+      where((point) => point.time.isBefore(time)).toList();
 }

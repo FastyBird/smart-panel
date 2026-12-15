@@ -132,12 +132,9 @@ void main() {
       );
       expect(buckets.to.difference(start.from), range.duration);
       expect(start.bucket, isNull);
-      // Without a gap or a point that comes twice.
-      expect(
-        buckets.from.difference(start.to),
-        const Duration(milliseconds: 1),
-      );
-      expect(start.from.difference(before.to), const Duration(milliseconds: 1));
+      // Without a gap.
+      expect(start.to, buckets.from);
+      expect(before.to, start.from);
       // The range moves on until it loads again, after five minutes; and the
       // gateway gives every point of an hour at most.
       final exact = start.to.difference(start.from);
@@ -159,6 +156,56 @@ void main() {
 
     expect(history!.points.map((p) => p.numericValue), [1, 0]);
     expect(history.points.first.time, opened);
+  });
+
+  test('no point is lost or comes twice where the parts meet', () async {
+    const least = Duration(microseconds: 1);
+    late DateTime meet;
+    // Both ends of a query count at the gateway.
+    answer = (from, to, bucket) {
+      // The buckets are asked for first; the rest goes up to them.
+      if (bucket == '1m') meet = from;
+      return [
+        for (final (time, value) in [
+          (meet.subtract(least), 1),
+          (meet, 2),
+          (meet.add(least), 3),
+        ])
+          if (bucket != '1h' && !time.isBefore(from) && !time.isAfter(to))
+            (time, value),
+      ];
+    };
+    final history = await load(TimeRange.oneDay);
+
+    expect(history!.points.map((p) => p.numericValue), [1, 2, 3]);
+  });
+
+  test('the value before is found by the end of its hour too', () async {
+    // As InfluxDB 2 does it: an hour has the time it ends at, and the last
+    // one that of the query.
+    for (final ago in [
+      const Duration(hours: 50),
+      const Duration(hours: 24, seconds: 5),
+    ]) {
+      final changed = DateTime.now().toUtc().subtract(ago);
+      answer = (from, to, bucket) {
+        if (changed.isBefore(from) || changed.isAfter(to)) return [];
+        if (bucket == null) return [(changed, 20)];
+        final width = Duration(minutes: bucket == '1h' ? 60 : 1);
+        final end = changed.add(
+          width -
+              Duration(
+                microseconds:
+                    changed.microsecondsSinceEpoch % width.inMicroseconds,
+              ),
+        );
+        return [(end.isBefore(to) ? end : to, 19)];
+      };
+      final history = await load(TimeRange.oneDay);
+
+      expect(history!.points.single.numericValue, 20, reason: '$ago');
+      expect(history.points.single.time, changed);
+    }
   });
 
   test('a change just before the range is before it', () async {
@@ -195,8 +242,14 @@ void main() {
       '1h' => throw StateError('gateway'),
       _ => [],
     };
+    final history = await load(TimeRange.oneDay);
 
-    expect((await load(TimeRange.oneDay))!.points.single.numericValue, 22);
+    expect(history!.points.single.numericValue, 22);
+    expect(history.isComplete, isFalse);
+
+    // That there is none is no failure.
+    answer = (from, to, bucket) => bucket == '1m' ? [(to, 22)] : [];
+    expect((await load(TimeRange.oneDay))!.isComplete, isTrue);
   });
 
   test('an average never stands in for the value held before', () async {
@@ -208,8 +261,10 @@ void main() {
       _ when from.isAfter(now.subtract(const Duration(hours: 25))) => [],
       _ => throw StateError('gateway'),
     };
+    final history = await load(TimeRange.oneDay);
 
-    expect((await load(TimeRange.oneDay))!.points.single.numericValue, 22);
+    expect(history!.points.single.numericValue, 22);
+    expect(history.isComplete, isFalse);
   });
 
   test('a failed range has no history', () async {
