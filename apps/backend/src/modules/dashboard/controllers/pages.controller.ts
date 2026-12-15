@@ -259,6 +259,19 @@ export class PagesController {
 			]);
 		}
 
+		// Before the page is read with its relations: a stale update is refused as such also when they cannot be loaded
+		if (expectedRevision !== undefined) {
+			try {
+				await this.pagesService.checkRevision(id, expectedRevision);
+			} catch (error) {
+				if (error instanceof DashboardRevisionConflictException) {
+					throw new ConflictException(error.message);
+				}
+
+				throw error;
+			}
+		}
+
 		const page = await this.getOneOrThrow(id);
 
 		let mapping: PageTypeMapping<PageEntity, CreatePageDto, UpdatePageDto>;

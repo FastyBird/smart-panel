@@ -1,6 +1,7 @@
 import { validate } from 'class-validator';
 import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
+import { randomInt } from 'node:crypto';
 import { EntityManager, In, DataSource as OrmDataSource, Repository } from 'typeorm';
 
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -41,9 +42,13 @@ const LATE_ANNOUNCEMENT_SLOW_DELAY_MS = 5 * 60_000;
 // How many times the relations of a page are loaded for one announcement while its children keep changing
 const ANNOUNCEMENT_LOADS = 3;
 
-// The parts of a tile, data source or card event that tell which parent it belongs to
+// The gap between the first revisions of pages created one millisecond apart (see firstRevision)
+const REVISIONS_PER_MS = 1024;
+
+// The parts of a tile, data source or card event that tell which parent it belongs to: a card names its page
 interface ChildPayload {
 	id: string;
+	parentType?: string;
 	parentId?: string;
 	page?: { id: string } | string | null;
 }
@@ -242,9 +247,7 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		const created = repository.create(page);
 
 		if (dtoInstance.id) {
-			// The identifier may be one of a removed page: starting at the current time in milliseconds keeps every revision
-			// of that page, which clients can still hold, different from the ones of this page
-			created.revision = Date.now();
+			created.revision = this.firstRevision();
 		}
 
 		// The page is saved and read back in one transaction, which owns the SQLite connection until it settles, so the
@@ -299,6 +302,10 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		options: { expectedRevision?: number } = {},
 	): Promise<TPage> {
 		this.logger.debug(`Updating page with id=${id}`);
+
+		if (options.expectedRevision !== undefined) {
+			await this.checkRevision(id, options.expectedRevision);
+		}
 
 		const page = await this.getOneOrThrow<TPage>(id);
 
@@ -420,6 +427,19 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		this.logger.debug(`Successfully updated page with id=${updatedPage.id}`);
 
 		return updatedPage;
+	}
+
+	/**
+	 * Throws DashboardRevisionConflictException when the stored page holds another revision. Only the page row is read, so
+	 * a stale write is refused as such also when the page's relations cannot be loaded; a missing page passes. The write
+	 * itself checks the revision again in its transaction.
+	 */
+	async checkRevision(id: string, revision: number): Promise<void> {
+		const page = await this.repository.findOne({ where: { id } });
+
+		if (page && page.revision !== revision) {
+			throw this.createRevisionConflict(id, revision);
+		}
 	}
 
 	/**
@@ -692,6 +712,14 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		return revision + 1;
 	}
 
+	// The first revision of a page whose identifier the client chose, which may be one of a removed page. Clients can still
+	// hold revisions of that page, so this one starts where no change count gets it: the time in milliseconds, with room
+	// for REVISIONS_PER_MS changes each. Also a clock set back repeats a revision only by hitting the same millisecond and
+	// the same random offset. The number stays a safe integer until the year 2248
+	private firstRevision(): number {
+		return Date.now() * REVISIONS_PER_MS + randomInt(REVISIONS_PER_MS);
+	}
+
 	private createRevisionConflict(id: string, revision: number): DashboardRevisionConflictException {
 		this.logger.warn(`[UPDATE] Page with id=${id} is no longer at revision=${revision}`);
 
@@ -795,26 +823,45 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 
 		this.childChanges++;
 
-		const child = payload as ChildPayload | null;
-
-		if (this.unannouncedCreations.size === 0 || !child?.id) {
+		if (this.unannouncedCreations.size === 0) {
 			return;
 		}
 
-		if (event.endsWith('.Deleted')) {
-			this.heldChildren.delete(child.id);
+		// `<extension>.<kind>.<action>`. An identifier is unique only among the children of one kind, so the held ones are
+		// kept by both, in the same form as a child names its parent
+		const [, kindName, action] = event.split('.');
+		const kind = kindName.toLowerCase();
+
+		if (action === 'Reset') {
+			for (const key of [...this.heldChildren.keys()].filter((held) => held.startsWith(`${kind}:`))) {
+				this.heldChildren.delete(key);
+			}
+
+			return;
+		}
+
+		const child = payload as ChildPayload | null;
+
+		if (!child?.id) {
+			return;
+		}
+
+		const key = `${kind}:${child.id}`;
+
+		if (action === 'Deleted') {
+			this.heldChildren.delete(key);
 
 			return;
 		}
 
 		// Only the latest state is sent again, as a creation when the child was created meanwhile
-		this.heldChildren.set(child.id, { event: this.heldChildren.get(child.id)?.event ?? event, payload: child });
+		this.heldChildren.set(key, { event: this.heldChildren.get(key)?.event ?? event, payload: child });
 	};
 
 	// Sends the held events of the page's children again, each after its parent's: of the page itself, then of the cards
 	// and tiles just sent. Clients take an event of a child they already hold as its current state
 	private replayChildren(pageId: string): void {
-		const parents = new Set<string>([pageId]);
+		const parents = new Set<string>([`page:${pageId}`]);
 
 		this.replaying = true;
 
@@ -824,12 +871,15 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 			while (found) {
 				found = false;
 
-				for (const [id, { event, payload }] of this.heldChildren) {
-					const parentId = payload.parentId ?? (typeof payload.page === 'string' ? payload.page : payload.page?.id);
+				for (const [key, { event, payload }] of this.heldChildren) {
+					const parent =
+						payload.parentType !== undefined
+							? `${payload.parentType}:${payload.parentId}`
+							: `page:${typeof payload.page === 'string' ? payload.page : payload.page?.id}`;
 
-					if (parentId !== undefined && parents.has(parentId)) {
-						this.heldChildren.delete(id);
-						parents.add(id);
+					if (parents.has(parent)) {
+						this.heldChildren.delete(key);
+						parents.add(key);
 						found = true;
 
 						this.eventEmitter.emit(event, payload);

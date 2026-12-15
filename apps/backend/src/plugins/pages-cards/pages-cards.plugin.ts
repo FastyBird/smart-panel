@@ -79,6 +79,7 @@ export class PagesCardsPlugin {
 			EventType.CARD_CREATED,
 			EventType.CARD_UPDATED,
 			EventType.CARD_DELETED,
+			EventType.CARD_RESET,
 		]);
 
 		this.factoryResetRegistry.register(

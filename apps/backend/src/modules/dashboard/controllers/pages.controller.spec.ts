@@ -155,6 +155,7 @@ describe('PagesController', () => {
 						findOne: jest.fn().mockResolvedValue(toInstance(MockPageEntity, mockPageOne)),
 						create: jest.fn().mockResolvedValue(toInstance(MockPageEntity, mockPageOne)),
 						update: jest.fn().mockResolvedValue(toInstance(MockPageEntity, mockPageOne)),
+						checkRevision: jest.fn().mockResolvedValue(undefined),
 						reorder: jest.fn().mockResolvedValue([toInstance(MockPageEntity, mockPageOne)]),
 						remove: jest.fn().mockResolvedValue(undefined),
 					},

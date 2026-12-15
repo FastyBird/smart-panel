@@ -12,7 +12,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 
 import { AppModule } from '../src/app.module';
 import { ValidationExceptionFactory } from '../src/common/validation/validation-exception-factory';
-import { PageEntity } from '../src/modules/dashboard/entities/dashboard.entity';
+import { PageEntity, TileEntity } from '../src/modules/dashboard/entities/dashboard.entity';
 import { DataSourcesService } from '../src/modules/dashboard/services/data-sources.service';
 import { PagesService } from '../src/modules/dashboard/services/pages.service';
 import { TilesService } from '../src/modules/dashboard/services/tiles.service';
@@ -135,6 +135,19 @@ describe('Dashboard page revisions (e2e)', () => {
 			.expect(200);
 
 		expect((unconditional.body as { data: PageBody }).data.revision).toBe(3);
+	});
+
+	it('PATCH /modules/dashboard/pages/:id refuses a stale revision also when the relations cannot be loaded', async () => {
+		const page = await createPage('Failing relations fixture', 5);
+
+		jest.spyOn(app.get(DataSourcesService), 'findAll').mockRejectedValue(new Error('Timed out'));
+
+		await api()
+			.patch(`/modules/dashboard/pages/${page.id}`)
+			.set('Authorization', `Bearer ${token}`)
+			.set('If-Match', '"9"')
+			.send({ data: { type: 'pages-tiles', title: 'Stale' } })
+			.expect(409);
 	});
 
 	it('POST /modules/dashboard/pages/reorder saves every page or none', async () => {
@@ -427,8 +440,8 @@ describe('Dashboard page revisions (e2e)', () => {
 		});
 
 		const tile = { type: 'tiles-time', row: 1, col: 1, row_span: 1, col_span: 1 };
-		const addTile = (type: string, id: string) =>
-			app.get(TilesService).create(tile as never, { parentType: type, parentId: id });
+		const addTile = (type: string, id: string, data: object = {}) =>
+			app.get(TilesService).create({ ...tile, ...data } as never, { parentType: type, parentId: id });
 
 		const settled = async (event: string): Promise<void> => {
 			for (let i = 0; i < 100 && !emitted.some(([name]) => name === event); i++) {
@@ -439,10 +452,24 @@ describe('Dashboard page revisions (e2e)', () => {
 		it('sends the children added before a late page creation again after it', async () => {
 			jest.spyOn(app.get(DataSourcesService), 'findAll').mockRejectedValueOnce(new Error('Timed out'));
 
+			// The retry is held back until the children are written, however long that takes
+			const pages = app.get<PagesService, { announceLater: (...args: unknown[]) => void }>(PagesService);
+			const announceLater = pages.announceLater.bind(pages) as (...args: unknown[]) => void;
+			let retry: (() => void) | undefined;
+
+			jest.spyOn(pages, 'announceLater').mockImplementationOnce((...args) => {
+				retry = () => announceLater(...args);
+			});
+
 			const created = await post({ type: 'pages-cards', title: 'Late', order: 90, cards: [] }).expect(201);
 			const { id } = (created.body as { data: PageBody }).data;
-			const card = await app.get(CardsService).create({ page: id, title: 'Card', order: 1 } as never);
-			const kept = await addTile('card', card.id);
+
+			expect(retry).toBeDefined();
+
+			// A card, its tile and an unrelated page can all have the same identifier
+			const sharedId = randomUUID();
+			const card = await app.get(CardsService).create({ id: sharedId, page: id, title: 'Card', order: 1 } as never);
+			const kept = await addTile('card', card.id, { id: sharedId });
 			const dropped = await addTile('card', card.id);
 
 			await app.get(TilesService).remove(dropped.id);
@@ -450,6 +477,15 @@ describe('Dashboard page revisions (e2e)', () => {
 			expect(emitted.some(([name]) => name === 'DashboardModule.Page.Created')).toBe(false);
 
 			emitted.length = 0;
+
+			await post({ id: sharedId, type: 'pages-tiles', title: 'Unrelated', order: 92 }).expect(201);
+
+			expect(emitted.map(([name, payload]) => [name, payload.id])).toEqual([
+				['DashboardModule.Page.Created', sharedId],
+			]);
+
+			emitted.length = 0;
+			retry();
 
 			await settled('DashboardModule.Page.Created');
 
@@ -460,21 +496,17 @@ describe('Dashboard page revisions (e2e)', () => {
 			]);
 		}, 15_000);
 
-		it('announces no page with a child removed while its relations were loading', async () => {
-			const page = await createPage('Loading fixture', 91);
-			const removed = await addTile('page', page.id);
-			const kept = await addTile('page', page.id);
+		// Renames a page and runs `meanwhile` right after the announcement read the page's tiles
+		const renameWhileLoading = async (id: string, meanwhile: () => Promise<unknown>): Promise<void> => {
 			const tiles = app.get(TilesService);
 			const findAll = tiles.findAll.bind(tiles) as TilesService['findAll'];
-
-			// Removed right after the announcement read the tiles
 			const loading = jest.spyOn(tiles, 'findAll');
 
 			betweenReadAndWrite(() => {
 				loading.mockImplementationOnce(async (...args) => {
 					const found = await findAll(...args);
 
-					await tiles.remove(removed.id);
+					await meanwhile();
 
 					return found as never;
 				});
@@ -484,10 +516,34 @@ describe('Dashboard page revisions (e2e)', () => {
 
 			emitted.length = 0;
 
-			await app.get(PagesService).update(page.id, { type: 'pages-tiles', title: 'Renamed' } as never);
+			await app.get(PagesService).update(id, { type: 'pages-tiles', title: 'Renamed' } as never);
+		};
+
+		it('announces no page with a child removed while its relations were loading', async () => {
+			const page = await createPage('Loading fixture', 91);
+			const removed = await addTile('page', page.id);
+			const kept = await addTile('page', page.id);
+
+			await renameWhileLoading(page.id, () => app.get(TilesService).remove(removed.id));
 
 			expect(emitted.map(([name]) => name)).toEqual(['DashboardModule.Tile.Deleted', 'DashboardModule.Page.Updated']);
 			expect(emitted[1][1].tiles.map(({ id }) => id)).toEqual([kept.id]);
+		});
+
+		it('announces no page with children a reset deleted while its relations were loading', async () => {
+			const page = await createPage('Reset fixture', 93);
+
+			await addTile('page', page.id);
+
+			// As the module reset does: the rows are deleted at once, with one event for all of them
+			await renameWhileLoading(page.id, async () => {
+				await app.get(DataSource).getRepository(TileEntity).delete({ parentId: page.id });
+
+				app.get(EventEmitter2).emit('DashboardModule.Tile.Reset', null);
+			});
+
+			expect(emitted.map(([name]) => name)).toEqual(['DashboardModule.Tile.Reset', 'DashboardModule.Page.Updated']);
+			expect(emitted[1][1].tiles).toEqual([]);
 		});
 	});
 });

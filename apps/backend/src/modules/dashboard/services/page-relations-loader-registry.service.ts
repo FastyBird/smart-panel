@@ -12,9 +12,11 @@ export class PageRelationsLoaderRegistryService {
 		EventType.TILE_CREATED,
 		EventType.TILE_UPDATED,
 		EventType.TILE_DELETED,
+		EventType.TILE_RESET,
 		EventType.DATA_SOURCE_CREATED,
 		EventType.DATA_SOURCE_UPDATED,
 		EventType.DATA_SOURCE_DELETED,
+		EventType.DATA_SOURCE_RESET,
 	]);
 
 	// For a plugin whose pages have children of their own
