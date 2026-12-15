@@ -29,10 +29,13 @@ import { PageCreateBuilderRegistryService } from './page-create-builder-registry
 import { PageRelationsLoaderRegistryService } from './page-relations-loader-registry.service';
 import { PagesTypeMapperService } from './pages-type-mapper.service';
 
-// How long after a failed load of a saved page's relations the page is read again to announce it: 1 s, doubling up to 30 s
+// How long after a failed load of a saved page's relations the page is read again to announce it: 1 s, doubling up to
+// 30 s. After LATE_ANNOUNCEMENT_ATTEMPTS tries it is reported as an error and tried every 5 minutes: clients learn of the
+// saved page only from this announcement, so it is never given up
 const LATE_ANNOUNCEMENT_DELAY_MS = 1_000;
 const LATE_ANNOUNCEMENT_MAX_DELAY_MS = 30_000;
 const LATE_ANNOUNCEMENT_ATTEMPTS = 10;
+const LATE_ANNOUNCEMENT_SLOW_DELAY_MS = 5 * 60_000;
 
 @Injectable()
 export class PagesService implements OnModuleDestroy {
@@ -732,12 +735,10 @@ export class PagesService implements OnModuleDestroy {
 			return;
 		}
 
-		if (attempt >= LATE_ANNOUNCEMENT_ATTEMPTS) {
-			this.lateAnnouncements.delete(id);
-
-			this.logger.error(`Giving up announcing the saved page with id=${id}: its relations cannot be loaded`);
-
-			return;
+		if (attempt === LATE_ANNOUNCEMENT_ATTEMPTS) {
+			this.logger.error(
+				`The saved page with id=${id} is still not announced: its relations cannot be loaded. Trying again every ${LATE_ANNOUNCEMENT_SLOW_DELAY_MS / 60_000} minutes`,
+			);
 		}
 
 		const timer = setTimeout(
@@ -768,7 +769,9 @@ export class PagesService implements OnModuleDestroy {
 					}
 				});
 			},
-			Math.min(LATE_ANNOUNCEMENT_DELAY_MS * 2 ** attempt, LATE_ANNOUNCEMENT_MAX_DELAY_MS),
+			attempt < LATE_ANNOUNCEMENT_ATTEMPTS
+				? Math.min(LATE_ANNOUNCEMENT_DELAY_MS * 2 ** attempt, LATE_ANNOUNCEMENT_MAX_DELAY_MS)
+				: LATE_ANNOUNCEMENT_SLOW_DELAY_MS,
 		);
 
 		timer.unref();

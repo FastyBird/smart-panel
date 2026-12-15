@@ -804,6 +804,35 @@ describe('PagesService', () => {
 			}
 		});
 
+		it('keeps trying to announce a saved page until its relations load', async () => {
+			jest.useFakeTimers();
+
+			try {
+				prepare(1);
+				jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+				jest
+					.spyOn(module.get<DataSourcesService>(DataSourcesService), 'findAll')
+					.mockRejectedValueOnce(new Error('Timed out waiting for SQLite connection ownership'));
+
+				const fresh = Object.assign(toInstance(MockPageEntity, mockPageTwo), { revision: 2 });
+				const findOne = jest.spyOn(service, 'findOne').mockRejectedValue(new Error('Timed out'));
+
+				await service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto);
+				await jest.advanceTimersByTimeAsync(60 * 60_000);
+
+				expect(findOne.mock.calls.length).toBeGreaterThan(15);
+				expect(findOne.mock.calls.length).toBeLessThan(25);
+				expect(eventEmitter.emit).not.toHaveBeenCalled();
+
+				findOne.mockResolvedValue(fresh);
+				await jest.advanceTimersByTimeAsync(5 * 60_000);
+
+				expect((eventEmitter.emit as jest.Mock).mock.calls).toEqual([[EventType.PAGE_UPDATED, fresh]]);
+			} finally {
+				jest.useRealTimers();
+			}
+		});
+
 		it('announces no older revision after a late announcement read a newer one', async () => {
 			jest.useFakeTimers();
 
