@@ -19,6 +19,7 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_utils.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_channel_detail_page.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_detail_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_history_chart.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/property_timeseries.dart';
@@ -342,6 +343,48 @@ void main() {
       expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
     });
 
+    testWidgets('that changed since its history loaded counts from then', (
+      tester,
+    ) async {
+      answerWith([_at(const Duration(hours: 10), 20)]);
+      await mount(tester, [_temperature(value: 20)]);
+      // 30 for five of the ten hours, and 40 since.
+      await update(tester, [
+        _temperature(value: 30, age: const Duration(hours: 5)),
+      ]);
+      await update(tester, [_temperature(value: 40)]);
+      expect(inRow('sensor-avg', '25.0°'), findsOneWidget);
+
+      // The next history has them; they do not count twice.
+      answerWith([_at(const Duration(hours: 10), 40)]);
+      await tester.pump(SensorDetailMetrics.reloadInterval);
+      await tester.pump();
+      expect(asked, hasLength(2));
+      expect(inRow('sensor-avg', '40.0°'), findsOneWidget);
+    });
+
+    testWidgets('keeps a change that came during the request', (tester) async {
+      final loading = Completer<PropertyTimeseries?>();
+      answer = (_, _) => loading.future;
+      await mount(tester, [_temperature(value: 20)]);
+      // Read at the gateway already, five hours ago by its time.
+      await update(tester, [
+        _temperature(value: 30, age: const Duration(hours: 5)),
+      ]);
+      loading.complete(
+        PropertyTimeseries(
+          points: [
+            _at(const Duration(hours: 10), 20),
+            _at(const Duration(hours: 5), 30),
+          ],
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(inRow('sensor-avg', '25.0°'), findsOneWidget);
+    });
+
     testWidgets('loads another period, in grey meanwhile', (tester) async {
       await mount(tester, [_temperature()]);
       final month = Completer<PropertyTimeseries?>();
@@ -527,6 +570,33 @@ void main() {
       ]);
 
       expect(find.byKey(const ValueKey('sensor-events-all')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AppListRow),
+          matching: find.textContaining(':'),
+        ),
+        findsOneWidget,
+        reason: 'one event, with its time',
+      );
+    });
+
+    testWidgets('named "01" is one state in the history and live', (
+      tester,
+    ) async {
+      answerWith([_at(const Duration(hours: 5), 1, text: '01')]);
+      await mount(tester, [
+        _channel('air', DevicesModuleChannelCategory.airQuality, [
+          _property(
+            'air',
+            DevicesModulePropertyCategory.level,
+            // As the panel reads the gateway's "01".
+            ValueType.fromJson('01'),
+            dataType: DevicesModuleDataType.string,
+          ),
+        ], name: 'Air'),
+      ]);
+
+      expect(inHero('01'), findsWidgets);
       expect(
         find.descendant(
           of: find.byType(AppListRow),

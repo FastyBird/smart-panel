@@ -134,11 +134,20 @@ class PropertyTimeseriesService {
   /// How far back the value a range starts with is looked for.
   static const Duration _previousWindow = Duration(days: 30);
 
+  /// How much of the start of a range comes as every point, at least. The
+  /// start moves on until the history loads again, which an open page does
+  /// every five minutes.
+  static const Duration _exactStart = Duration(minutes: 10);
+
   /// The values of [propertyId] over [timeRange], or null when they did not
   /// load. Set [states] for a state, to keep its changes apart.
   ///
   /// The gateway stores a value only when it changes, so the one the range
   /// starts with comes first, with its own earlier time.
+  ///
+  /// A bucket has the time it starts at, so one across the start of the range
+  /// would mix what came before it with what came after. The buckets start a
+  /// little later, and until then every point comes with its own time.
   Future<PropertyTimeseries?> getTimeseries({
     required String channelId,
     required String propertyId,
@@ -147,42 +156,51 @@ class PropertyTimeseriesService {
   }) async {
     final now = DateTime.now();
     final bucket = states ? timeRange.stateBucket : timeRange.bucket;
-    final from = _bucketStart(now.subtract(timeRange.duration), bucket);
-    final (points, previous) = await (
+    final from = now.subtract(timeRange.duration);
+    final bucketsFrom = _bucketsFrom(from, bucket);
+    final (points, start, previous) = await (
       _query(
         channelId,
         propertyId,
-        from: from,
+        from: bucketsFrom ?? from,
         to: now,
         bucket: bucket,
       ),
+      bucketsFrom == null
+          ? Future.value(const <TimeseriesPoint>[])
+          : _query(
+              channelId,
+              propertyId,
+              from: from,
+              // Both ends of a query count.
+              to: bucketsFrom.subtract(const Duration(milliseconds: 1)),
+            ),
       _lastBefore(channelId, propertyId, from),
     ).wait;
 
-    return points == null
+    // Without its start the range would miss the changes in it.
+    return points == null || start == null
         ? null
-        : PropertyTimeseries(points: [?previous, ...points]);
+        : PropertyTimeseries(points: [?previous, ...start, ...points]);
   }
 
-  /// The start of the [bucket] that [time] is in.
-  ///
-  /// The gateway gives a bucket the time it starts at, also when the range
-  /// starts within it. From there on the whole bucket is in the range, and
-  /// the value before the range really is before it.
-  static DateTime _bucketStart(DateTime time, String? bucket) {
+  /// Where the first [bucket] starts in a range from [from], or null when the
+  /// range has none.
+  static DateTime? _bucketsFrom(DateTime from, String? bucket) {
     final width = switch (bucket) {
       '1m' => const Duration(minutes: 1),
       '5m' => const Duration(minutes: 5),
       '15m' => const Duration(minutes: 15),
       _ => null,
     };
-    if (width == null) return time;
+    if (width == null) return null;
 
-    return time.subtract(
-      Duration(
-        microseconds: time.microsecondsSinceEpoch % width.inMicroseconds,
-      ),
-    );
+    final exact = from.add(_exactStart);
+    final over = exact.microsecondsSinceEpoch % width.inMicroseconds;
+
+    return over == 0
+        ? exact
+        : exact.add(Duration(microseconds: width.inMicroseconds - over));
   }
 
   /// The last value before [time], or null when none is known.

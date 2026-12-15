@@ -66,10 +66,18 @@ class SensorNumberFormat {
     );
   }
 
+  /// The most decimals a reading can have: a pressure in the thousands is not
+  /// known any closer.
+  static const int _maxDecimals = 12;
+
   /// The fewest decimals that tell two values a [step] apart.
   static int _decimalsToTell(double step) {
     var decimals = 0;
-    for (var unit = 1.0; unit > step + 1e-9 && decimals < 6; unit /= 10) {
+    for (
+      var unit = 1.0;
+      unit > step * (1 + 1e-9) && decimals < _maxDecimals;
+      unit /= 10
+    ) {
       decimals++;
     }
 

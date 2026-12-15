@@ -132,6 +132,10 @@ class _SensorDetailViewState extends State<SensorDetailView> {
 
   /// The level when [_history] was asked for.
   double? _heldLevel;
+
+  /// The levels that came after that, each with the time it did. The history
+  /// may have the first of them already, or none.
+  final List<TimeseriesPoint> _levelChanges = [];
   TimeRange _historyRange = TimeRange.oneDay;
   bool _loading = false;
   bool _failed = false;
@@ -189,13 +193,21 @@ class _SensorDetailViewState extends State<SensorDetailView> {
         before?.property?.id != sensor?.property?.id) {
       _range = TimeRange.oneDay;
       _history = null;
+      _levelChanges.clear();
       _load();
-    } else if (sensor != null &&
-        _isState(sensor) &&
-        _liveOf(sensor) != _liveOf(before!)) {
-      // The points say when the state changed. Those on their way may have
-      // been read before it did, so they load once more after.
-      if (_inFlight) {
+    } else if (sensor != null && _liveOf(sensor) != _liveOf(before!)) {
+      if (!_isState(sensor)) {
+        if (_liveOf(sensor) case final double level) {
+          _levelChanges.add(
+            TimeseriesPoint(
+              time: sensor.property?.lastUpdated ?? DateTime.now(),
+              numericValue: level,
+            ),
+          );
+        }
+      } else if (_inFlight) {
+        // The points say when the state changed. Those on their way may have
+        // been read before it did, so they load once more after.
         _changedWhileLoading = true;
       } else {
         _load(quiet: true);
@@ -260,6 +272,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     final request = ++_request;
     final range = _range;
     final live = _liveOf(sensor);
+    final changesBefore = _levelChanges.length;
     _changedWhileLoading = false;
     _inFlight = true;
     if (!quiet) {
@@ -286,6 +299,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       if (history != null) {
         _history = history;
         _heldLevel = live is double ? live : null;
+        _levelChanges.removeRange(0, changesBefore);
         _historyRange = range;
         _failed = false;
       } else if (!quiet) {
@@ -320,6 +334,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       liveSince: sensor.property?.lastUpdated,
       isBinary: _isBinary(sensor),
       held: _heldLevel,
+      changes: _levelChanges,
     );
   }
 
@@ -357,9 +372,9 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     return switch (value) {
       BooleanValueType(:final value) when _isBinary(sensor) => value,
       NumberValueType(:final value) when !_isState(sensor) => value.toDouble(),
-      // A named state may be called "true" or "1": it stays a name, as it is
+      // A named state may be called "true" or "01": it stays a name, as it is
       // in the history.
-      NumberValueType(:final value) => '$value',
+      NumberValueType(:final value, :final source) => source ?? '$value',
       BooleanValueType(:final value) => '$value',
       StringValueType(:final value) => value,
       _ => text,

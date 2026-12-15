@@ -14,6 +14,7 @@ SensorHistory _history(
   DateTime? liveSince,
   bool isBinary = false,
   double? held,
+  List<TimeseriesPoint> changes = const [],
 }) => SensorHistory(
   range: range,
   now: _now,
@@ -22,6 +23,7 @@ SensorHistory _history(
   liveSince: liveSince,
   isBinary: isBinary,
   held: held,
+  changes: changes,
 );
 
 void main() {
@@ -126,6 +128,40 @@ void main() {
     expect(_history(const [], held: 30).isEmpty, isTrue);
   });
 
+  test('a value held until the live one changed', () {
+    // 20 since ten hours ago, and 30 for the last two. The points may have
+    // been read before the change or after it.
+    final changes = [_at(const Duration(hours: 2), 30)];
+    for (final points in [
+      [_at(const Duration(hours: 10), 20)],
+      [
+        _at(const Duration(hours: 10), 20),
+        _at(const Duration(hours: 2, seconds: 1), 30),
+      ],
+    ]) {
+      final history = _history(points, held: 20, changes: changes);
+
+      expect(history.average, closeTo(22, 1e-2));
+      expect(history.hourAgo, 30);
+      expect(history.bars()[20], 20);
+      expect(history.bars()[22], 30);
+    }
+  });
+
+  test('a change reported with an older time still comes last', () {
+    final history = _history(
+      [_at(const Duration(hours: 5), 20)],
+      held: 21,
+      changes: [
+        _at(const Duration(hours: 6), 22),
+        _at(const Duration(hours: 7), 23),
+      ],
+    );
+
+    expect(history.points.map((p) => p.numericValue), [20, 21, 22, 23]);
+    expect(history.hourAgo, 23);
+  });
+
   test('the average counts how long each value held', () {
     final points = [
       _at(const Duration(hours: 30), 20),
@@ -209,19 +245,18 @@ void main() {
       expect(history.since, isNull);
     });
 
-    test('a change in the minute the range starts in counts', () {
-      // The day starts 30 s into this minute, and the change came after.
-      final now = DateTime.utc(2026, 12, 15, 12, 0, 30);
-      final history = SensorHistory(
+    test('only a change within the range counts, to the second', () {
+      // The day starts 30 s into this minute.
+      SensorHistory openedAt(int second) => SensorHistory(
         range: TimeRange.oneDay,
-        now: now,
+        now: DateTime.utc(2026, 12, 15, 12, 0, 30),
         points: [
           TimeseriesPoint(
-            time: DateTime.utc(2026, 12, 14, 11, 59, 59),
+            time: DateTime.utc(2026, 12, 14, 11),
             numericValue: 0,
           ),
           TimeseriesPoint(
-            time: DateTime.utc(2026, 12, 14, 12),
+            time: DateTime.utc(2026, 12, 14, 12, 0, second),
             numericValue: 1,
           ),
         ],
@@ -229,8 +264,10 @@ void main() {
         isBinary: true,
       );
 
-      expect(history.events.single.state, true);
-      expect(history.since, DateTime.utc(2026, 12, 14, 12));
+      expect(openedAt(10).events, isEmpty);
+      expect(openedAt(10).since, isNull);
+      expect(openedAt(40).events.single.state, true);
+      expect(openedAt(40).since, DateTime.utc(2026, 12, 14, 12, 0, 40));
     });
 
     test('a state from before the hour is no event of it', () {

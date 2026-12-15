@@ -28,32 +28,46 @@ class SensorHistory {
     this.liveSince,
     this.isBinary = false,
     double? held,
+    List<TimeseriesPoint> changes = const [],
   }) : points = _withHeld(
          [...points]..sort((a, b) => a.time.compareTo(b.time)),
          held,
+         changes,
        );
 
   /// [points], with the value that has held since the last of them.
   ///
   /// The last point may be the average of a few values. Nothing is stored
   /// after it, so [held], the live value when the points were asked for, is
-  /// what it ended on.
+  /// what it ended on. It held until the first of [changes], the live values
+  /// that came after the request. The points may have some of them already.
   static List<TimeseriesPoint> _withHeld(
     List<TimeseriesPoint> points,
     double? held,
+    List<TimeseriesPoint> changes,
   ) {
-    final last = points.lastOrNull;
-    if (last == null || held == null || last.numericValue == held) {
-      return points;
+    if (points.isEmpty) return points;
+
+    final all = [...points];
+    void add(DateTime? time, double value) {
+      final last = all.last;
+      if (last.numericValue == value) return;
+      all.add(
+        TimeseriesPoint(
+          time: time != null && time.isAfter(last.time)
+              ? time
+              : last.time.add(const Duration(microseconds: 1)),
+          numericValue: value,
+        ),
+      );
     }
 
-    return [
-      ...points,
-      TimeseriesPoint(
-        time: last.time.add(const Duration(microseconds: 1)),
-        numericValue: held,
-      ),
-    ];
+    if (held != null) add(null, held);
+    for (final change in changes) {
+      add(change.time, change.numericValue);
+    }
+
+    return all;
   }
 
   final TimeRange range;
@@ -196,13 +210,6 @@ class SensorHistory {
 
   List<SensorEvent> _buildEvents() {
     final events = <SensorEvent>[];
-    // A change has the minute it was in, so the first minute counts whole.
-    final from = this.from.subtract(
-      Duration(
-        microseconds:
-            this.from.microsecondsSinceEpoch % Duration.microsecondsPerMinute,
-      ),
-    );
     Object? previous;
     for (final point in points) {
       final state = _stateOf(point);

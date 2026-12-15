@@ -97,6 +97,14 @@ void main() {
     // 0.1 hPa is 0.003 inHg.
     expect(format(_imperial, 'hPa', 0.1).text(1013.1), '29.917 inHg');
     expect(format(_imperial, 'hPa', 1).text(1013), '29.91 inHg');
+
+    // 0.00001 hPa is 0.0000003 inHg: every step still reads differently.
+    for (final step in [1e-5, 1e-6, 1e-8]) {
+      final fine = format(_imperial, 'hPa', step);
+      final shown = {for (var i = 0; i < 100; i++) fine.text(1013 + i * step)};
+      expect(shown, hasLength(100), reason: 'step $step');
+      expect(fine.change(1013, 1013 + step)?.up, isTrue, reason: 'step $step');
+    }
   });
 
   test('pressure reads the same in hPa and kPa', () {

@@ -65,8 +65,9 @@ void main() {
   test('30 days asks for 30 days', () async {
     await load(TimeRange.thirtyDays);
 
-    expect(asked.first.to.difference(asked.first.from).inDays, 30);
-    expect(asked.first.bucket, '15m');
+    // The first minutes come on their own, as every point.
+    expect(asked[0].to.difference(asked[1].from).inDays, 30);
+    expect(asked[0].bucket, '15m');
   });
 
   test('an hour asks for every point', () async {
@@ -77,6 +78,7 @@ void main() {
       const Duration(hours: 1),
     );
     expect(asked.first.bucket, isNull);
+    expect(asked, hasLength(2), reason: 'the range, and the time before it');
   });
 
   test('states keep their times to the minute in every period', () async {
@@ -96,25 +98,24 @@ void main() {
     final hour = now.subtract(const Duration(hours: 50));
     answer = (from, to, bucket) {
       // The range itself.
-      if (to.difference(from).inDays == 1) {
-        return [(now.subtract(const Duration(hours: 1)), 22)];
-      }
+      if (bucket == '1m') return [(now.subtract(const Duration(hours: 1)), 22)];
       // Hourly averages before it, then that hour's own points.
-      return bucket == '1h'
-          ? [(hour, 19.4)]
-          : [
-              (hour.add(const Duration(minutes: 5)), 18.8),
-              (hour.add(const Duration(minutes: 40)), 20),
-            ];
+      if (bucket == '1h') return [(hour, 19.4)];
+      // The start of the range.
+      if (from.isAfter(now.subtract(const Duration(hours: 25)))) return [];
+      return [
+        (hour.add(const Duration(minutes: 5)), 18.8),
+        (hour.add(const Duration(minutes: 40)), 20),
+      ];
     };
     final history = await load(TimeRange.oneDay);
 
     expect(history!.points.map((p) => p.numericValue), [20, 22]);
     expect(history.points.first.time, hour.add(const Duration(minutes: 40)));
-    expect(asked, hasLength(3));
+    expect(asked, hasLength(4));
   });
 
-  test('a range starts with a whole bucket, and before it is before', () async {
+  test('a range starts with every point, then with whole buckets', () async {
     for (final (range, states, minutes) in [
       (TimeRange.oneDay, true, 1),
       (TimeRange.sevenDays, false, 5),
@@ -122,47 +123,95 @@ void main() {
     ]) {
       asked.clear();
       await load(range, states: states);
-      final from = asked.first.from;
+      final [buckets, start, before] = asked;
       expect(
-        from.millisecondsSinceEpoch % Duration(minutes: minutes).inMilliseconds,
+        buckets.from.millisecondsSinceEpoch %
+            Duration(minutes: minutes).inMilliseconds,
         0,
         reason: range.label,
       );
-      expect(asked.last.to.isBefore(from), isTrue, reason: range.label);
+      expect(buckets.to.difference(start.from), range.duration);
+      expect(start.bucket, isNull);
+      // Without a gap or a point that comes twice.
+      expect(
+        buckets.from.difference(start.to),
+        const Duration(milliseconds: 1),
+      );
+      expect(start.from.difference(before.to), const Duration(milliseconds: 1));
+      // The range moves on until it loads again, after five minutes; and the
+      // gateway gives every point of an hour at most.
+      final exact = start.to.difference(start.from);
+      expect(exact, greaterThan(const Duration(minutes: 9)));
+      expect(exact, lessThan(const Duration(hours: 1)));
     }
   });
 
+  test('a change just before the range is before it', () async {
+    // As the gateway does it: a bucket has the time it starts at.
+    final now = DateTime.now().toUtc();
+    final opened = now.subtract(const Duration(hours: 24, milliseconds: 500));
+    answer = (from, to, bucket) {
+      if (opened.isBefore(from) || opened.isAfter(to)) return [];
+      final width = switch (bucket) {
+        '1m' => const Duration(minutes: 1),
+        '1h' => const Duration(hours: 1),
+        _ => const Duration(microseconds: 1),
+      };
+      return [
+        (
+          opened.subtract(
+            Duration(
+              microseconds:
+                  opened.microsecondsSinceEpoch % width.inMicroseconds,
+            ),
+          ),
+          true,
+        ),
+      ];
+    };
+    final history = await load(TimeRange.oneDay, states: true);
+
+    expect(history!.points.single.time, opened);
+  });
+
   test('a failed look at the time before keeps the range', () async {
-    answer = (from, to, bucket) => to.difference(from).inDays == 1
-        ? [(to, 22)]
-        : throw StateError('gateway');
+    answer = (from, to, bucket) => switch (bucket) {
+      '1m' => [(to, 22)],
+      '1h' => throw StateError('gateway'),
+      _ => [],
+    };
 
     expect((await load(TimeRange.oneDay))!.points.single.numericValue, 22);
   });
 
   test('an average never stands in for the value held before', () async {
-    final hour = DateTime.now().toUtc().subtract(const Duration(hours: 50));
-    answer = (from, to, bucket) => bucket == '1h'
-        ? [(hour, 15)]
-        : to.difference(from).inDays == 1
-        ? [(to, 22)]
-        : throw StateError('gateway');
+    final now = DateTime.now().toUtc();
+    final hour = now.subtract(const Duration(hours: 50));
+    answer = (from, to, bucket) => switch (bucket) {
+      '1h' => [(hour, 15)],
+      '1m' => [(to, 22)],
+      _ when from.isAfter(now.subtract(const Duration(hours: 25))) => [],
+      _ => throw StateError('gateway'),
+    };
 
     expect((await load(TimeRange.oneDay))!.points.single.numericValue, 22);
   });
 
   test('a failed range has no history', () async {
-    answer = (from, to, bucket) => to.difference(from).inDays == 1
-        ? throw StateError('gateway')
-        : [(from, 22)];
+    answer = (from, to, bucket) =>
+        bucket == '1m' ? throw StateError('gateway') : [(from, 22)];
+    expect(await load(TimeRange.oneDay), isNull);
 
+    // Nor has one whose start failed: a change may be missing.
+    answer = (from, to, bucket) =>
+        bucket == null ? throw StateError('gateway') : [];
     expect(await load(TimeRange.oneDay), isNull);
   });
 
   test(
     'reads numbers, yes or no and names, and skips missing values',
     () async {
-      answer = (from, to, _) => to.difference(from).inDays != 1
+      answer = (from, to, bucket) => bucket != '1m'
           ? []
           : [
               for (final value in [21.5, true, 'False', 'good', null])
