@@ -36,6 +36,10 @@ class SensorChannelDetailPage extends StatefulWidget {
 class _SensorChannelDetailPageState extends State<SensorChannelDetailPage> {
   final DevicesService _devicesService = locator<DevicesService>();
 
+  /// Whether the panel knew the channel since the page opened: when it goes
+  /// after that, it is gone, and its old reading with it.
+  bool _wasKnown = false;
+
   @override
   void initState() {
     super.initState();
@@ -52,11 +56,12 @@ class _SensorChannelDetailPageState extends State<SensorChannelDetailPage> {
     if (mounted) setState(() {});
   }
 
-  /// The sensor as it is now.
-  SensorData _current(AppLocalizations localizations) {
+  /// The sensor as it is now; null when its channel was removed.
+  SensorData? _current(AppLocalizations localizations) {
     final opened = widget.sensor;
     final channel = _devicesService.getChannel(opened.channel.id);
-    if (channel == null) return opened;
+    if (channel == null) return _wasKnown ? null : opened;
+    _wasKnown = true;
 
     return SensorUtils.buildSensorData(
       channel,
@@ -76,17 +81,17 @@ class _SensorChannelDetailPageState extends State<SensorChannelDetailPage> {
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context)!;
     final sensor = _current(localizations);
-    final device = _devicesService.getDevice(sensor.channel.device);
+    final device = _devicesService.getDevice(widget.sensor.channel.device);
     final lastSeen = device?.lastStateChange;
 
     return SensorDetailView(
       title: SensorUtils.translateSensorLabel(
         localizations,
-        sensor.channel.category,
+        widget.sensor.channel.category,
       ),
       source: widget.deviceName,
-      icon: sensor.icon,
-      sensors: [sensor],
+      icon: widget.sensor.icon,
+      sensors: [?sensor],
       isOnline: device?.isOnline ?? widget.isDeviceOnline,
       lastSeenText: lastSeen == null
           ? null

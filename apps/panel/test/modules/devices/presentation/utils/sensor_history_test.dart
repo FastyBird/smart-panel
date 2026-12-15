@@ -150,6 +150,17 @@ void main() {
       expect(history.since, _now.subtract(const Duration(hours: 3)));
     });
 
+    test('a state named "true" matches the live one', () {
+      final history = _history(
+        [_at(const Duration(hours: 4), 1, text: 'true')],
+        live: 'true',
+        liveSince: _now,
+      );
+
+      expect(history.events, hasLength(1));
+      expect(history.since, _now.subtract(const Duration(hours: 4)));
+    });
+
     test('a change the points do not have yet is the newest', () {
       final since = _now.subtract(const Duration(minutes: 1));
       final history = _history(

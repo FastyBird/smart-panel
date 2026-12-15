@@ -510,6 +510,32 @@ void main() {
       expect(asked, hasLength(2));
     });
 
+    testWidgets('that changes there and back while loading loads once more', (
+      tester,
+    ) async {
+      final first = Completer<PropertyTimeseries?>();
+      answer = (_, _) => first.future;
+      await mount(tester, [_contact(false)]);
+
+      await update(tester, [_contact(true)]);
+      await update(tester, [_contact(false)]);
+      expect(asked, hasLength(1));
+
+      answerWith([
+        _at(const Duration(hours: 5), 0),
+        _at(const Duration(seconds: 2), 1),
+        _at(const Duration(seconds: 1), 0),
+      ]);
+      first.complete(
+        PropertyTimeseries(points: [_at(const Duration(hours: 5), 0)]),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(asked, hasLength(2));
+      expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
+      expect(find.widgetWithText(AppListRow, 'Closed'), findsNWidgets(2));
+    });
+
     testWidgets('in alert warns in the header and the list', (tester) async {
       answerWith([]);
       await mount(tester, [_temperature(), _leak(true)]);
@@ -641,6 +667,69 @@ void main() {
     expect(find.text('Device not found'), findsOneWidget);
   });
 
+  testWidgets('a gas alarm shows while the level has no value', (tester) async {
+    answerWith([]);
+    await mount(tester, [
+      _channel('gas', DevicesModuleChannelCategory.gas, [
+        _property(
+          'gas',
+          DevicesModulePropertyCategory.concentration,
+          null,
+          unit: 'ppm',
+        ),
+        _property(
+          'gas',
+          DevicesModulePropertyCategory.status,
+          StringValueType('alarm'),
+          dataType: DevicesModuleDataType.valueEnum,
+        ),
+      ], name: 'Gas'),
+    ]);
+
+    // In the header and under the value; only the chart has no data.
+    expect(find.text('Gas detected'), findsNWidgets(2));
+    expect(find.text('No data'), findsOneWidget);
+    expect(inHero('–'), findsWidgets);
+  });
+
+  testWidgets('an input without a value shows no other property', (
+    tester,
+  ) async {
+    await mount(tester, [
+      _channel('input', DevicesModuleChannelCategory.analogInput, [
+        _property(
+          'input',
+          DevicesModulePropertyCategory.active,
+          BooleanValueType(true),
+          dataType: DevicesModuleDataType.valueBool,
+        ),
+      ], name: 'Tank'),
+    ]);
+
+    expect(inHero('Tank'), findsOneWidget);
+    expect(inHero('–'), findsWidgets);
+    expect(find.text('No data'), findsOneWidget);
+    expect(asked, isEmpty);
+  });
+
+  testWidgets('a channel without a name shows what it measures', (
+    tester,
+  ) async {
+    await mount(tester, [
+      _channel('co2', DevicesModuleChannelCategory.carbonDioxide, [
+        _property(
+          'co2',
+          DevicesModulePropertyCategory.concentration,
+          NumberValueType(600),
+          unit: 'ppm',
+        ),
+      ]),
+    ]);
+
+    expect(inHero('Carbon Dioxide'), findsOneWidget);
+    expect(find.text('carbon_dioxide'), findsNothing);
+  });
+
   testWidgets('a gas alarm is an alert', (tester) async {
     answerWith([]);
     await mount(tester, [
@@ -707,6 +796,30 @@ void main() {
         findsOneWidget,
       );
       expect(inHero('21.4'), findsWidgets);
+    });
+
+    testWidgets('empties when its channel is removed, until it returns', (
+      tester,
+    ) async {
+      await open(tester, _temperature(value: 23));
+      await update(tester, [_temperature(value: 27)]);
+      expect(inHero('27.0'), findsWidgets);
+
+      await update(tester, []);
+      expect(find.byKey(const ValueKey('sensor-empty')), findsOneWidget);
+      expect(find.textContaining('23.0', findRichText: true), findsNothing);
+
+      await update(tester, [_temperature(value: 26)]);
+      expect(inHero('26.0'), findsWidgets);
+    });
+
+    testWidgets('keeps the reading it opened with until it knows the channel', (
+      tester,
+    ) async {
+      when(() => devices.getChannel(any())).thenReturn(null);
+      await open(tester, _temperature(value: 23));
+
+      expect(inHero('23.0'), findsWidgets);
     });
 
     testWidgets('follows the value, the alert and the device', (tester) async {

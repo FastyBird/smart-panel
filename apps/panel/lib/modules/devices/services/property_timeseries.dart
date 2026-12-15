@@ -98,8 +98,8 @@ class TimeseriesPoint {
         time: time,
         numericValue: value ? 1 : 0,
       ),
-      'true' => TimeseriesPoint(time: time, numericValue: 1),
-      'false' => TimeseriesPoint(time: time, numericValue: 0),
+      'true' => TimeseriesPoint(time: time, numericValue: 1, text: 'true'),
+      'false' => TimeseriesPoint(time: time, numericValue: 0, text: 'false'),
       final String value => TimeseriesPoint(
         time: time,
         numericValue: double.tryParse(value) ?? 0,

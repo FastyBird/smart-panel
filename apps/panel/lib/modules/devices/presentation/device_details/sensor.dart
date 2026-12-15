@@ -13,7 +13,6 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/senso
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/sensor.dart';
-import 'package:fastybird_smart_panel/modules/devices/views/properties/value.dart';
 import 'package:flutter/material.dart';
 
 /// The detail of a sensor device: every sensor it has, with the one opened
@@ -96,21 +95,15 @@ class _SensorDeviceDetailState extends State<SensorDeviceDetail> {
         if (channel.category == category) _buildSensor(channel, localizations),
   ];
 
-  SensorData _buildSensor(ChannelView channel, AppLocalizations localizations) {
-    final isInput =
-        channel.category == DevicesModuleChannelCategory.analogInput;
-
-    return SensorUtils.buildSensorData(
-      channel,
-      localizations: localizations,
-      label: isInput ? channel.name : null,
-      property: isInput
-          ? channel.properties.whereType<ValueChannelPropertyView>().firstOrNull
-          : null,
-      isAlert: SensorUtils.isChannelAlert(channel),
-      alertLabel: SensorUtils.channelAlertLabel(localizations, channel),
-    );
-  }
+  SensorData _buildSensor(
+    ChannelView channel,
+    AppLocalizations localizations,
+  ) => SensorUtils.buildSensorData(
+    channel,
+    localizations: localizations,
+    isAlert: SensorUtils.isChannelAlert(channel),
+    alertLabel: SensorUtils.channelAlertLabel(localizations, channel),
+  );
 
   @override
   Widget build(BuildContext context) {

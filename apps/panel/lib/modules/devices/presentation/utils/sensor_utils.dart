@@ -424,6 +424,10 @@ class SensorUtils {
             _findProp(channel, DevicesModulePropertyCategory.voltage) ??
             _findProp(channel, DevicesModulePropertyCategory.current);
 
+      // Inputs: only their value, not what else the channel has
+      case DevicesModuleChannelCategory.analogInput:
+        return _findProp(channel, DevicesModulePropertyCategory.value);
+
       // Device info
       case DevicesModuleChannelCategory.battery:
         return _findProp(channel, DevicesModulePropertyCategory.percentage) ??

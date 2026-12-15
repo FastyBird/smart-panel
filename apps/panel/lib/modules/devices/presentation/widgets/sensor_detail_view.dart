@@ -128,6 +128,9 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   bool _loading = false;
   bool _failed = false;
 
+  /// Whether the state changed after the request under way was sent.
+  bool _changedWhileLoading = false;
+
   /// Counts the requests, so a late answer to an old one is dropped.
   int _request = 0;
 
@@ -179,8 +182,13 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     } else if (sensor != null &&
         _isState(sensor) &&
         _liveOf(sensor) != _liveOf(before!)) {
-      // The points say when the state changed.
-      _load(quiet: true);
+      // The points say when the state changed. Those on their way may have
+      // been read before it did, so they load once more after.
+      if (_loading) {
+        _changedWhileLoading = true;
+      } else {
+        _load(quiet: true);
+      }
     }
     _scheduleBump();
   }
@@ -239,6 +247,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
 
     final request = ++_request;
     final range = _range;
+    _changedWhileLoading = false;
     if (!quiet) {
       _loading = true;
       _failed = false;
@@ -268,6 +277,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
         _failed = true;
       }
     });
+    if (_changedWhileLoading) unawaited(_load(quiet: true));
   }
 
   void _selectRange(TimeRange range) {
@@ -368,7 +378,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   }
 
   String _nameOf(SensorData sensor) =>
-      sensor.channel.name.isNotEmpty ? sensor.channel.name : sensor.label;
+      sensor.channel.hasName ? sensor.channel.name : sensor.label;
 
   String _clock(BuildContext context, DateTime time) => thermostatClock(
     time,
@@ -500,13 +510,15 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     if (sensor == null) return (null, '');
 
     final live = _liveOf(sensor);
-    if (live == null) return (AppStatus.warning, l.outcome_no_data);
+    // An alarm shows even while the level it belongs to has no value.
     if (sensor.isAlert ?? false) {
       return (
         AppStatus.danger,
-        sensor.alertLabel ?? _stateLabel(l, sensor, live),
+        sensor.alertLabel ??
+            (live == null ? l.outcome_no_data : _stateLabel(l, sensor, live)),
       );
     }
+    if (live == null) return (AppStatus.warning, l.outcome_no_data);
 
     // A door that stays shut has nothing new to say: only levels get old.
     final updated = sensor.property?.lastUpdated;

@@ -75,7 +75,7 @@ void main() {
       expect(history!.points.map((p) => (p.numericValue, p.text)), [
         (21.5, null),
         (1, null),
-        (0, null),
+        (0, 'false'),
         (0, 'good'),
       ]);
     },
