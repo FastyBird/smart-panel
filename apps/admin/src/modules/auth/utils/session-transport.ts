@@ -10,7 +10,6 @@ import {
 	REFRESH_TOKEN_STORAGE_KEY,
 	SESSION_LOCK_LEASE_STORAGE_KEY,
 	SESSION_LOCK_NAME,
-	SIGN_OUT_STAMP_CHANNEL_PREFIX,
 	SIGN_OUT_STAMP_STORAGE_KEY,
 	STORAGE_SIGN_OUT_STAMP_STORAGE_KEY,
 	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
@@ -288,92 +287,53 @@ export const clearPendingLogout = (transport: SessionTransport, token?: string |
 export const signOutStampStorageKey = (transport: SessionTransport): string =>
 	transport === 'storage' ? scopedKey(STORAGE_SIGN_OUT_STAMP_STORAGE_KEY) : SIGN_OUT_STAMP_STORAGE_KEY;
 
-/**
- * Another tab's sign-out stamp that arrived over the broadcast channel, per stamp key. Storage can refuse the stamp (blocked
- * site data, quota), and then it reaches no other tab through storage; the broadcast still does.
- */
-const broadcastStamps = new Map<string, string>();
-
-const stampChannels = new Map<string, BroadcastChannel>();
-
-/** The channel of a stamp key, opened once per page; `null` when the browser has no `BroadcastChannel`. */
-const stampChannel = (key: string): BroadcastChannel | null => {
-	const open = stampChannels.get(key);
-
-	if (typeof open !== 'undefined') {
-		return open;
-	}
-
-	if (typeof BroadcastChannel === 'undefined') {
-		return null;
-	}
-
-	try {
-		const channel = new BroadcastChannel(`${SIGN_OUT_STAMP_CHANNEL_PREFIX}${key}`);
-
-		channel.onmessage = (event: MessageEvent): void => {
-			if (typeof event.data === 'string' && event.data !== '') {
-				broadcastStamps.set(key, event.data);
-			}
-		};
-
-		stampChannels.set(key, channel);
-
-		return channel;
-	} catch {
-		return null;
-	}
-};
-
-/** Closes the broadcast channels and forgets the stamps they brought; for tests, which open many pages in one. */
-export const closeSignOutStampChannels = (): void => {
-	for (const channel of stampChannels.values()) {
-		channel.close();
-	}
-
-	stampChannels.clear();
-	broadcastStamps.clear();
-};
+/** The cookie a stamp goes to when storage refuses it, one per stamp key; encoded, as an ingress path holds slashes. */
+export const signOutStampCookieName = (transport: SessionTransport): string => encodeURIComponent(signOutStampStorageKey(transport));
 
 /**
  * The stamp of the latest sign-out, or `null` when none was recorded. A restore compares it with the stamp it started
  * with: the pending marker alone is gone once the sign-out is confirmed, possibly before the restore looks at it. A stamp
- * another tab broadcast is part of the value, so it changes whenever storage or the broadcast brings a new sign-out. The
- * first read opens the channel, so a restore listens from the moment it takes its stamp.
+ * kept in the cookie is part of the value, so it changes wherever a new sign-out was recorded.
  */
 export const readSignOutStamp = (transport: SessionTransport): string | null => {
-	const key = signOutStampStorageKey(transport);
+	const stored = readItem(signOutStampStorageKey(transport));
+	const cookie = safeReadCookie(signOutStampCookieName(transport));
 
-	stampChannel(key);
-
-	const stored = readItem(key);
-	const broadcast = broadcastStamps.get(key);
-
-	return typeof broadcast === 'undefined' ? stored : `${stored ?? ''}#${broadcast}`;
+	return cookie === null ? stored : `${stored ?? ''}#${cookie}`;
 };
 
 /**
- * Records a sign-out for the restores running in other tabs. A new value every time, kept in storage and broadcast to the
- * other tabs of this origin. When storage refuses it, the old stamp is removed where it can be (a full storage still
- * removes), so a tab reading storage sees a change; the broadcast covers a storage that is blocked outright. Without
- * storage and without `BroadcastChannel`, only this page knows, which its session generation already covers.
+ * Records a sign-out for the restores running in other tabs, with a new value every time. When storage refuses it
+ * (blocked site data, quota) it goes to a cookie instead, and an old stored stamp is removed where it can be. Both are
+ * shared by the tabs at once, so the stamp is there before the pending marker is dropped and never arrives late, as a
+ * message would. With cookies refused too, only this page knows: the cookie transport has no session then, and the
+ * storage transport's session lives in the memory of each page.
  */
 export const writeSignOutStamp = (transport: SessionTransport): void => {
 	const key = signOutStampStorageKey(transport);
 	const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-	if (!writeItem(key, stamp)) {
-		try {
-			window.localStorage.removeItem(key);
-		} catch {
-			// Storage is unavailable to every tab alike: the broadcast is all that is left
-		}
+	if (writeItem(key, stamp)) {
+		return;
 	}
 
 	try {
-		stampChannel(key)?.postMessage(stamp);
+		window.localStorage.removeItem(key);
 	} catch {
-		// A closed or failing channel: the stored stamp is all other tabs get
+		// Storage is unavailable to every tab alike, so none of them compares with an old stored stamp
+	}
+
+	const cookieName = signOutStampCookieName(transport);
+
+	try {
+		document.cookie = `${cookieName}=${stamp}; Path=/; SameSite=Strict`;
+	} catch {
+		// Cookies are unavailable too: the stamp lives in memory for this page only
+	}
+
+	// A copy kept in memory would hide the stamps other tabs store later
+	if (safeReadCookie(cookieName) === stamp) {
+		memoryFallback.delete(key);
 	}
 };
 

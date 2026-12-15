@@ -4,7 +4,6 @@ import {
 	PENDING_LOGOUT_STORAGE_KEY,
 	PENDING_STORAGE_LOGOUT_STORAGE_KEY,
 	REFRESH_TOKEN_STORAGE_KEY,
-	SIGN_OUT_STAMP_CHANNEL_PREFIX,
 	SIGN_OUT_STAMP_STORAGE_KEY,
 	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
 } from '../auth.constants';
@@ -12,7 +11,6 @@ import {
 import {
 	addUnrevokedRefreshToken,
 	clearPendingLogout,
-	closeSignOutStampChannels,
 	readLegacyRefreshToken,
 	readPendingLogout,
 	readSignOutStamp,
@@ -23,6 +21,8 @@ import {
 	removeUnrevokedRefreshToken,
 	resolveSessionTransport,
 	sessionRequestCredentials,
+	signOutStampCookieName,
+	signOutStampStorageKey,
 	writePendingLogout,
 	writeSignOutStamp,
 	writeStoredRefreshToken,
@@ -44,7 +44,6 @@ describe('session transport', (): void => {
 	});
 
 	afterEach((): void => {
-		closeSignOutStampChannels();
 		vi.restoreAllMocks();
 		window.history.replaceState(null, '', '/');
 	});
@@ -371,40 +370,39 @@ describe('session transport', (): void => {
 			expect(readSignOutStamp('storage')).toBe(first);
 		});
 
-		it('broadcasts every new stamp to the other tabs, also when storage refuses it', async (): Promise<void> => {
-			vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+		it.each(['cookie', 'storage'] as const)('keeps the stamp in a cookie when storage refuses it (%s transport)', (transport): void => {
+			if (transport === 'storage') window.history.replaceState(null, '', '/api/hassio_ingress/first/devices');
+
+			const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
 				throw new DOMException('denied', 'SecurityError');
 			});
 
-			const otherTab = new BroadcastChannel(`${SIGN_OUT_STAMP_CHANNEL_PREFIX}${SIGN_OUT_STAMP_STORAGE_KEY}`);
-			const received = new Promise<unknown>((resolve) => {
-				otherTab.onmessage = (event: MessageEvent): void => resolve(event.data);
-			});
+			const before = readSignOutStamp(transport);
 
-			try {
-				writeSignOutStamp('cookie');
+			writeSignOutStamp(transport);
+			const first = readSignOutStamp(transport);
 
-				expect(localStorage.getItem(SIGN_OUT_STAMP_STORAGE_KEY)).toBeNull();
-				await expect(received).resolves.toBe(readSignOutStamp('cookie'));
-			} finally {
-				otherTab.close();
-			}
+			// Other tabs read the same cookie
+			expect(document.cookie).toContain(`${signOutStampCookieName(transport)}=`);
+			expect(first).not.toBe(before);
+
+			writeSignOutStamp(transport);
+			const second = readSignOutStamp(transport);
+
+			expect(second).not.toBe(first);
+
+			// A stamp another tab stores later is seen: this page keeps no copy in memory that would hide it
+			refused.mockRestore();
+			localStorage.setItem(signOutStampStorageKey(transport), 'other-tab');
+
+			expect(readSignOutStamp(transport)).not.toBe(second);
 		});
 
-		it('changes the stamp it reads when another tab broadcasts a sign-out', async (): Promise<void> => {
-			const before = readSignOutStamp('cookie');
-			const otherTab = new BroadcastChannel(`${SIGN_OUT_STAMP_CHANNEL_PREFIX}${SIGN_OUT_STAMP_STORAGE_KEY}`);
+		it('uses no cookie while storage keeps the stamp', (): void => {
+			writeSignOutStamp('cookie');
 
-			try {
-				otherTab.postMessage('broadcast-stamp');
-
-				await vi.waitFor(() => expect(readSignOutStamp('cookie')).not.toBe(before));
-			} finally {
-				otherTab.close();
-			}
-
-			// The other transport has a channel of its own
-			expect(readSignOutStamp('storage')).toBeNull();
+			expect(document.cookie).not.toContain(signOutStampCookieName('cookie'));
+			expect(readSignOutStamp('cookie')).toBe(localStorage.getItem(SIGN_OUT_STAMP_STORAGE_KEY));
 		});
 
 		it('removes the old stamp when storage is full, so other tabs reading storage see a change', (): void => {
@@ -418,18 +416,6 @@ describe('session transport', (): void => {
 			expect(localStorage.getItem(SIGN_OUT_STAMP_STORAGE_KEY)).toBeNull();
 			expect(readSignOutStamp('cookie')).not.toBeNull();
 			expect(readSignOutStamp('cookie')).not.toBe('old');
-		});
-
-		it('works without BroadcastChannel', (): void => {
-			vi.stubGlobal('BroadcastChannel', undefined);
-
-			try {
-				writeSignOutStamp('cookie');
-
-				expect(readSignOutStamp('cookie')).not.toBeNull();
-			} finally {
-				vi.unstubAllGlobals();
-			}
 		});
 	});
 

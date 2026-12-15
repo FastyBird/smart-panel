@@ -46,9 +46,6 @@ export const SIGN_OUT_STAMP_STORAGE_KEY = 'fb_session_sign_out_stamp';
 /** `localStorage` key of the sign-out stamp of the storage session transport, kept apart like its pending marker. */
 export const STORAGE_SIGN_OUT_STAMP_STORAGE_KEY = 'fb_session_sign_out_stamp_storage';
 
-/** `BroadcastChannel` name prefix of the sign-out stamp; the stamp's storage key completes it, ingress path included. */
-export const SIGN_OUT_STAMP_CHANNEL_PREFIX = 'fb_session_sign_out_stamp_channel:';
-
 /**
  * `localStorage` key prefix of refresh tokens of earlier storage-transport sessions whose sign-out the backend never
  * confirmed, once a new sign-in replaced them. They are revoked in the background and no longer hold back any session.

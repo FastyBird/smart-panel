@@ -14,7 +14,6 @@ import {
 	SESSION_REFRESH_TIMEOUT_MS,
 	SESSION_TRANSPORT_HEADER,
 	SESSION_TRANSPORT_STORAGE,
-	SIGN_OUT_STAMP_CHANNEL_PREFIX,
 	SIGN_OUT_STAMP_STORAGE_KEY,
 	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
 } from '../auth.constants';
@@ -24,13 +23,12 @@ import {
 	type SessionTransport,
 	addUnrevokedRefreshToken,
 	clearPendingLogout,
-	closeSignOutStampChannels,
 	readPendingLogout,
-	readSignOutStamp,
 	readStoredRefreshToken,
 	readUnrevokedRefreshTokens,
 	removeStoredRefreshToken,
 	removeUnrevokedRefreshToken,
+	signOutStampCookieName,
 	writePendingLogout,
 	writeSignOutStamp,
 	writeStoredRefreshToken,
@@ -138,9 +136,7 @@ describe('Session Store', (): void => {
 		sessionStore = useSession();
 	});
 
-	afterEach((): void => {
-		closeSignOutStampChannels();
-	});
+	afterEach((): void => {});
 
 	it('should initialize store with default values', (): void => {
 		expect(sessionStore.tokenPair).toBeNull();
@@ -533,42 +529,35 @@ describe('Session Store', (): void => {
 			expect(sessionStore.profile).toBeNull();
 		});
 
-		it('restores nothing when storage refuses the stamp and another tab broadcasts its sign-out during the profile load', async (): Promise<void> => {
+		it('restores nothing when storage refuses the stamp of another tab signing out during the profile load', async (): Promise<void> => {
 			const write = Storage.prototype.setItem;
 
-			// Storage refuses the stamp in every tab (full), so only the broadcast carries the other tab's sign-out here
-			vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string): void {
+			// Storage refuses the stamp in every tab (full), so only the cookie carries the other tab's sign-out here
+			const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string): void {
 				if (key === SIGN_OUT_STAMP_STORAGE_KEY) throw new DOMException('full', 'QuotaExceededError');
 
 				write.call(this, key, value);
 			});
 
-			const otherTab = new BroadcastChannel(`${SIGN_OUT_STAMP_CHANNEL_PREFIX}${SIGN_OUT_STAMP_STORAGE_KEY}`);
-
 			try {
 				backendClient.POST.mockResolvedValue(tokenPair('access-1', 'refresh-1'));
-				backendClient.GET.mockImplementationOnce(async () => {
-					const before = readSignOutStamp('cookie');
-
-					// The whole sign-out of another tab: the stamp storage refused goes out on the channel, the marker is
-					// dropped once the backend confirmed it
-					otherTab.postMessage('other-tab-stamp');
+				backendClient.GET.mockImplementationOnce(() => {
+					// The whole sign-out of another tab, its marker dropped once the backend confirmed it. The profile answers
+					// at once, with no time for a message to arrive
+					document.cookie = `${signOutStampCookieName('cookie')}=other-tab-stamp; Path=/`;
 					writePendingLogout('cookie', null);
 					clearPendingLogout('cookie', null);
 
-					await vi.waitFor(() => expect(readSignOutStamp('cookie')).not.toBe(before));
-
-					return profileResponse();
+					return Promise.resolve(profileResponse());
 				});
 
 				await expect(sessionStore.initialize()).resolves.toBe(false);
 
-				expect(localStorage.getItem(SIGN_OUT_STAMP_STORAGE_KEY)).toBeNull();
 				expect(sessionStore.tokenPair).toBeNull();
 				expect(sessionStore.profile).toBeNull();
 			} finally {
-				otherTab.close();
-				vi.restoreAllMocks();
+				refused.mockRestore();
+				document.cookie = `${signOutStampCookieName('cookie')}=; Max-Age=0; Path=/`;
 			}
 		});
 
