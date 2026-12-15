@@ -13,6 +13,9 @@
 // The detail pages keep the commands and their feedback; this view draws
 // what they pass and calls them back.
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
@@ -66,7 +69,8 @@ ControlState mediaControlState(
 }
 
 /// The playback [device] reports, with [status] in place of the reported
-/// one while a command is on its way; null without a playback channel.
+/// one while a command is on its way; null without a playback channel. A
+/// command only acts, so one the device does not take is left out.
 MediaDetailPlayback? mediaDetailPlayback(
   DeviceMediaPlaybackMixin device, {
   MediaPlaybackStatusValue? status,
@@ -78,7 +82,9 @@ MediaDetailPlayback? mediaDetailPlayback(
     artist: device.mediaPlaybackArtist,
     album: device.mediaPlaybackAlbum,
     status: status ?? device.mediaPlaybackStatus,
-    commands: device.mediaPlaybackAvailableCommands,
+    commands: device.mediaPlaybackChannel?.commandProp?.isWritable ?? false
+        ? device.mediaPlaybackAvailableCommands
+        : const [],
     position: device.hasMediaPlaybackPosition
         ? device.mediaPlaybackPosition
         : null,
@@ -259,6 +265,7 @@ class MediaDetailData {
     required this.isOnline,
     this.lastSeenText,
     this.hasPower = false,
+    this.canSetPower = true,
     this.isOn = true,
     this.source,
     this.sources = const [],
@@ -274,8 +281,10 @@ class MediaDetailData {
   final bool isOnline;
   final String? lastSeenText;
 
-  /// The device can be turned on and off.
+  /// The device says whether it is on; [canSetPower] whether it can be
+  /// turned on and off here.
   final bool hasPower;
+  final bool canSetPower;
 
   /// Always true for a device without power.
   final bool isOn;
@@ -299,6 +308,9 @@ class MediaDetailData {
 
   /// Whether the controls can be used.
   bool get isActive => isOnline && isOn;
+
+  /// Whether the power can be used.
+  bool get isPowerActive => isOnline && canSetPower;
 }
 
 /// The media family's device detail.
@@ -371,12 +383,18 @@ class _MediaDetailViewState extends State<MediaDetailView> {
       !DeviceDetailLayout.showsSections() ||
       (sizeClass == ScreenSizeClass.compact && !_screenService.isLandscape);
 
+  /// The position last asked for, in seconds, until the device reports it or
+  /// had the time to: it shows, and the next step starts from it.
+  int? _askedPosition;
+  Timer? _askedPositionTimer;
+
   /// Whether a bump of [_version] waits for the end of the frame.
   bool _bumpScheduled = false;
 
   @override
   void didUpdateWidget(covariant MediaDetailView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _checkAskedPosition(oldWidget.data.playback);
     if (oldWidget.data == widget.data || _bumpScheduled) return;
 
     // The sheets and the remote are other routes: rebuilding them while this
@@ -390,6 +408,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
 
   @override
   void dispose() {
+    _askedPositionTimer?.cancel();
     final routes = [..._routes];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final route in routes) {
@@ -650,7 +669,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
             key: const ValueKey('media-power'),
             isOn: data.isOn,
             themeColor: ThemeColors.media,
-            onTap: data.isOnline ? widget.onPower : null,
+            onTap: data.isPowerActive ? widget.onPower : null,
           ),
       ],
     );
@@ -874,7 +893,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
               ? localizations.power_hint_tap_to_turn_off
               : localizations.power_hint_tap_to_turn_on,
           selected: isOn,
-          onTap: data.isOnline
+          onTap: data.isPowerActive
               ? () {
                   HapticFeedback.mediumImpact();
                   widget.onPower?.call();
@@ -1123,20 +1142,58 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     );
   }
 
+  /// Asks for the position [seconds].
+  void _seek(int seconds) {
+    _askedPositionTimer?.cancel();
+    _askedPositionTimer = Timer(MediaDetailMetrics.seekSettle, () {
+      setState(_forgetAskedPosition);
+      _version.value++;
+    });
+    setState(() => _askedPosition = seconds);
+    _version.value++;
+    widget.onSeek?.call(seconds);
+  }
+
+  void _forgetAskedPosition() {
+    _askedPositionTimer?.cancel();
+    _askedPositionTimer = null;
+    _askedPosition = null;
+  }
+
+  /// Lets the asked position go once the device reports it, or plays
+  /// something else than [before]. An earlier step it reports meanwhile is
+  /// farther away than the time that can have played.
+  void _checkAskedPosition(MediaDetailPlayback? before) {
+    final asked = _askedPosition;
+    if (asked == null) return;
+
+    final playback = _data.playback;
+    final reported = playback?.position;
+    final confirmed =
+        reported != null &&
+        (reported - asked).abs() <= MediaDetailMetrics.seekSettle.inSeconds;
+    if (confirmed ||
+        playback?.duration != before?.duration ||
+        !listEquals(playback?.nowPlaying, before?.nowPlaying)) {
+      _forgetAskedPosition();
+    }
+  }
+
   /// The progress; it seeks when the device takes a position.
   Widget _progressRow(MediaDetailPlayback playback, {bool sheet = false}) =>
       MediaProgressRow(
         key: ValueKey(sheet ? 'media-sheet-progress' : 'media-progress'),
         playing: MediaNowPlaying(
-          position: playback.position?.toDouble(),
+          position: (_askedPosition ?? playback.position)?.toDouble(),
           duration: playback.duration?.toDouble(),
           canSeek: playback.canSeek && _data.isActive,
         ),
-        onSeek: (seconds) => widget.onSeek?.call(seconds.round()),
+        onSeek: (seconds) => _seek(seconds.round()),
+        // Steps that come faster than the device reports them add up.
         onSeekBy: (delta) {
           final duration = playback.duration ?? 0;
-          final at = ((playback.position ?? 0) + delta).clamp(0, duration);
-          widget.onSeek?.call(at.round());
+          final from = _askedPosition ?? playback.position ?? 0;
+          _seek((from + delta).clamp(0, duration).round());
         },
       );
 
@@ -1250,7 +1307,9 @@ class _MediaDetailViewState extends State<MediaDetailView> {
               onKey: data.isActive ? widget.onRemoteKey : null,
               isOn: data.isOn,
               hasPower: data.hasPower,
-              onPower: data.hasPower && data.isOnline ? widget.onPower : null,
+              onPower: data.hasPower && data.isPowerActive
+                  ? widget.onPower
+                  : null,
             );
           },
         ),
@@ -1267,12 +1326,15 @@ class _MediaDetailViewState extends State<MediaDetailView> {
   }
 }
 
-/// The media detail's sizes, in design px.
+/// The media detail's sizes, in design px, and times.
 class MediaDetailMetrics {
   MediaDetailMetrics._();
 
   /// The Volume / Brightness selector's row.
   static const double rowHeight = 36;
+
+  /// How long the device has to report a position asked for.
+  static const Duration seekSettle = Duration(seconds: 3);
 
   /// A selector segment narrower than this shows its icon alone.
   static const double propertyLabelMinWidth = 96;

@@ -423,6 +423,7 @@ class _ProjectorDeviceDetailState extends State<ProjectorDeviceDetail> {
 					? null
 					: DatetimeUtils.formatTimeAgo(lastStateChange, localizations),
 				hasPower: true,
+				canSetPower: device.projectorChannel.onProp.isWritable,
 				isOn: device.isProjectorOn,
 				source: mediaDetailSource(context, device),
 				sources: device.mediaInputAvailableSources,
@@ -450,7 +451,8 @@ class _ProjectorDeviceDetailState extends State<ProjectorDeviceDetail> {
 						writable: device.projectorChannel.brightnessProp?.isWritable ?? false,
 					),
 				playback: mediaDetailPlayback(device, status: _effectivePlaybackStatus),
-				remoteKeys: device.hasProjectorRemoteKey
+				// A key only acts, so a remote the device does not take is left out.
+				remoteKeys: device.projectorChannel.remoteKeyProp?.isWritable ?? false
 					? {
 						for (final key in device.projectorAvailableRemoteKeys)
 							?TelevisionRemoteKeyValue.fromValue(key.value),

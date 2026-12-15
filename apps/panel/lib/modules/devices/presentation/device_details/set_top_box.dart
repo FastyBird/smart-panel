@@ -350,6 +350,7 @@ class _SetTopBoxDeviceDetailState extends State<SetTopBoxDeviceDetail> {
 					? null
 					: DatetimeUtils.formatTimeAgo(lastStateChange, localizations),
 				hasPower: device.hasSwitcher,
+				canSetPower: device.switcherChannel?.onProp.isWritable ?? false,
 				isOn: device.isOn,
 				source: mediaDetailSource(context, device),
 				sources: device.mediaInputAvailableSources,

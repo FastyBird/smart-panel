@@ -13,8 +13,11 @@ import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/av_receiver.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/game_console.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/media.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/projector.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/set_top_box.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/speaker.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/streaming_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/television.dart';
@@ -28,9 +31,13 @@ import 'package:fastybird_smart_panel/modules/devices/views/channels/media_input
 import 'package:fastybird_smart_panel/modules/devices/views/channels/media_playback.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/projector.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/speaker.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/switcher.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/television.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/av_receiver.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/game_console.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/media.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/projector.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/set_top_box.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/speaker.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/streaming_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/television.dart';
@@ -146,6 +153,8 @@ MediaPlaybackChannelView _playback({
   String? album,
   List<String> commands = const ['play', 'pause', 'next', 'previous'],
   int? duration,
+  int position = 60,
+  bool readOnlyCommand = false,
 }) => MediaPlaybackChannelView(
   id: 'playback',
   type: 'media_playback',
@@ -190,7 +199,7 @@ MediaPlaybackChannelView _playback({
         type: 'command',
         channel: 'playback',
         category: DevicesModulePropertyCategory.command,
-        permission: _rw,
+        permission: readOnlyCommand ? _ro : _rw,
         format: StringListFormatType(commands),
       ),
     if (duration != null) ...[
@@ -208,7 +217,7 @@ MediaPlaybackChannelView _playback({
         channel: 'playback',
         category: DevicesModulePropertyCategory.position,
         permission: _rw,
-        valueState: PropertyValueState(value: NumberValueType(60)),
+        valueState: PropertyValueState(value: NumberValueType(position)),
         format: NumberListFormatType([0, 100000]),
       ),
     ],
@@ -226,7 +235,12 @@ TelevisionDeviceView _tv({
   bool withVolume = true,
   bool readOnly = false,
   bool readOnlySource = false,
+  bool readOnlyPower = false,
+  bool readOnlyCommand = false,
+  bool readOnlyRemote = false,
+  String track = 'Evening Jazz Mix',
   int? duration,
+  int position = 60,
 }) => TelevisionDeviceView(
   id: _id,
   type: 'television',
@@ -245,7 +259,7 @@ TelevisionDeviceView _tv({
           type: 'on',
           channel: 'tv',
           category: DevicesModulePropertyCategory.valueOn,
-          permission: _rw,
+          permission: readOnlyPower ? _ro : _rw,
           valueState: PropertyValueState(value: BooleanValueType(on)),
         ),
         if (brightness)
@@ -264,7 +278,7 @@ TelevisionDeviceView _tv({
             type: 'remote_key',
             channel: 'tv',
             category: DevicesModulePropertyCategory.remoteKey,
-            permission: _rw,
+            permission: readOnlyRemote ? _ro : _rw,
             format: StringListFormatType(_remoteKeys),
           ),
       ],
@@ -276,7 +290,30 @@ TelevisionDeviceView _tv({
       readOnly: readOnly,
     ),
     _input(readOnly: readOnlySource),
-    _playback(status: status, duration: duration),
+    _playback(
+      status: status,
+      track: track,
+      duration: duration,
+      position: position,
+      readOnlyCommand: readOnlyCommand,
+    ),
+  ],
+);
+
+SwitcherChannelView _switcher({bool readOnly = false}) => SwitcherChannelView(
+  id: 'switcher',
+  type: 'switcher',
+  category: DevicesModuleChannelCategory.switcher,
+  device: _id,
+  properties: [
+    OnChannelPropertyView(
+      id: 'switcher-on',
+      type: 'on',
+      channel: 'switcher',
+      category: DevicesModulePropertyCategory.valueOn,
+      permission: readOnly ? _ro : _rw,
+      valueState: PropertyValueState(value: BooleanValueType(true)),
+    ),
   ],
 );
 
@@ -299,7 +336,7 @@ SpeakerDeviceView _speakerDevice({
   ],
 );
 
-ProjectorDeviceView _projector() => ProjectorDeviceView(
+ProjectorDeviceView _projector({bool readOnly = false}) => ProjectorDeviceView(
   id: _id,
   type: 'projector',
   category: DevicesModuleDeviceCategory.projector,
@@ -317,7 +354,7 @@ ProjectorDeviceView _projector() => ProjectorDeviceView(
           type: 'on',
           channel: 'projector',
           category: DevicesModulePropertyCategory.valueOn,
-          permission: _rw,
+          permission: readOnly ? _ro : _rw,
           valueState: PropertyValueState(value: BooleanValueType(true)),
         ),
         RemoteKeyChannelPropertyView(
@@ -325,7 +362,7 @@ ProjectorDeviceView _projector() => ProjectorDeviceView(
           type: 'remote_key',
           channel: 'projector',
           category: DevicesModulePropertyCategory.remoteKey,
-          permission: _rw,
+          permission: readOnly ? _ro : _rw,
           format: StringListFormatType(_remoteKeys),
         ),
       ],
@@ -333,15 +370,87 @@ ProjectorDeviceView _projector() => ProjectorDeviceView(
   ],
 );
 
+/// The media devices that turn on and off with a switcher, and their details.
+final _switched =
+    <
+      String,
+      (
+        DeviceView Function(SwitcherChannelView switcher),
+        Widget Function(DeviceView device),
+      )
+    >{
+      'a speaker': (
+        (switcher) => SpeakerDeviceView(
+          id: _id,
+          type: 'speaker',
+          category: DevicesModuleDeviceCategory.speaker,
+          name: 'Speaker',
+          isOnline: true,
+          channels: [switcher, _speaker()],
+        ),
+        (device) => SpeakerDeviceDetail(device: device as SpeakerDeviceView),
+      ),
+      'an AV receiver': (
+        (switcher) => AvReceiverDeviceView(
+          id: _id,
+          type: 'av_receiver',
+          category: DevicesModuleDeviceCategory.avReceiver,
+          name: 'Receiver',
+          isOnline: true,
+          channels: [switcher, _speaker()],
+        ),
+        (device) =>
+            AvReceiverDeviceDetail(device: device as AvReceiverDeviceView),
+      ),
+      'a set-top box': (
+        (switcher) => SetTopBoxDeviceView(
+          id: _id,
+          type: 'set_top_box',
+          category: DevicesModuleDeviceCategory.setTopBox,
+          name: 'Set-top box',
+          isOnline: true,
+          channels: [switcher, _playback()],
+        ),
+        (device) =>
+            SetTopBoxDeviceDetail(device: device as SetTopBoxDeviceView),
+      ),
+      'a media device': (
+        (switcher) => MediaDeviceView(
+          id: _id,
+          type: 'media',
+          category: DevicesModuleDeviceCategory.media,
+          name: 'Media',
+          isOnline: true,
+          channels: [switcher, _playback()],
+        ),
+        (device) => MediaDeviceDetail(device: device as MediaDeviceView),
+      ),
+      'a game console': (
+        (switcher) => GameConsoleDeviceView(
+          id: _id,
+          type: 'game_console',
+          category: DevicesModuleDeviceCategory.gameConsole,
+          name: 'Console',
+          isOnline: true,
+          channels: [switcher, _playback()],
+        ),
+        (device) =>
+            GameConsoleDeviceDetail(device: device as GameConsoleDeviceView),
+      ),
+    };
+
 void main() {
   late _MockDevicesService devices;
+  late VoidCallback onDevicesChanged;
   late DeviceView current;
   final writes = <(String, Object?)>[];
 
   setUp(() {
     writes.clear();
     devices = _MockDevicesService();
-    when(() => devices.addListener(any())).thenReturn(null);
+    when(() => devices.addListener(any())).thenAnswer((invocation) {
+      onDevicesChanged = invocation.positionalArguments.first as VoidCallback;
+    });
     when(() => devices.removeListener(any())).thenReturn(null);
     when(() => devices.getDevice(_id)).thenAnswer((_) => current);
     when(
@@ -1194,6 +1303,169 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('media-source-hdmi2')));
     await tester.pump();
     expect(writes, isEmpty);
+  });
+
+  testWidgets('a read-only command shows what plays and no buttons', (
+    tester,
+  ) async {
+    await mountTv(tester, _tv(readOnlyCommand: true));
+
+    expect(inHero(find.text('Evening Jazz Mix · Quiet Trio')), findsOneWidget);
+    for (final key in ['media-previous', 'media-pause', 'media-next']) {
+      expect(find.byKey(ValueKey(key)), findsNothing);
+    }
+    expect(find.byKey(const ValueKey('media-playback')), findsNothing);
+    expect(find.byKey(const ValueKey('media-mute')), findsOneWidget);
+  });
+
+  testWidgets('a TV with read-only remote keys has no remote', (tester) async {
+    await mountTv(tester, _tv(readOnlyRemote: true));
+
+    expect(find.byKey(const ValueKey('media-remote')), findsNothing);
+    expect(find.byKey(const ValueKey('media-power')), findsOneWidget);
+  });
+
+  testWidgets('a read-only projector has no remote and keeps its power', (
+    tester,
+  ) async {
+    final device = _projector(readOnly: true);
+    await mount(
+      tester,
+      device,
+      (config) => ProjectorDeviceDetail(device: device, config: config),
+    );
+
+    expect(find.byKey(const ValueKey('media-remote')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('media-power')));
+    await tester.pump();
+    expect(writes, isEmpty);
+  });
+
+  testWidgets('a read-only power is shown but not set', (tester) async {
+    await mountTv(tester, _tv(readOnlyPower: true));
+
+    await tester.tap(find.byKey(const ValueKey('media-power')));
+    await tester.pump();
+    expect(writes, isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('media-remote')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Power off'));
+    await tester.pump();
+    expect(writes, isEmpty);
+
+    await tester.tap(find.bySemanticsLabel('OK'));
+    await tester.pump();
+    expect(writes, [('tv-remote', 'select')]);
+  });
+
+  testWidgets('without the header a read-only power is shown but not set', (
+    tester,
+  ) async {
+    await mountTv(
+      tester,
+      _tv(readOnlyPower: true),
+      config: const DeviceDetailConfig(showHeader: false),
+    );
+
+    await tester.tap(inHero(find.byKey(const ValueKey('media-power'))));
+    await tester.pump();
+    expect(writes, isEmpty);
+  });
+
+  for (final MapEntry(key: name, value: (view, detail)) in _switched.entries) {
+    testWidgets('$name turns off only when its switch can be set', (
+      tester,
+    ) async {
+      final readOnly = view(_switcher(readOnly: true));
+      await mount(tester, readOnly, (_) => detail(readOnly));
+      await tester.tap(find.byKey(const ValueKey('media-power')));
+      await tester.pump();
+      expect(writes, isEmpty);
+
+      current = view(_switcher());
+      onDevicesChanged();
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('media-power')));
+      await tester.pump();
+      expect(writes, [('switcher-on', false)]);
+    });
+  }
+
+  group('a seek', () {
+    final progress = find.byKey(const ValueKey('media-progress'));
+    double? shown(WidgetTester tester) =>
+        tester.widget<MediaProgressRow>(progress).playing.position;
+
+    Future<void> step(WidgetTester tester, double by) async {
+      tester.widget<MediaProgressRow>(progress).onSeekBy(by);
+      await tester.pump();
+    }
+
+    Future<void> report(WidgetTester tester, TelevisionDeviceView tv) async {
+      current = tv;
+      onDevicesChanged();
+      await tester.pump();
+    }
+
+    testWidgets('adds up steps the TV has not reported', (tester) async {
+      await mountTv(tester, _tv(duration: 240));
+
+      await step(tester, 10);
+      await step(tester, 10);
+      expect(shown(tester), 80);
+
+      // The first step arrives: the second is still on its way.
+      await report(tester, _tv(duration: 240, position: 70));
+      expect(shown(tester), 80);
+      await step(tester, 10);
+      expect(writes, [
+        ('playback-position', 70),
+        ('playback-position', 80),
+        ('playback-position', 90),
+      ]);
+    });
+
+    testWidgets('shows the reported position once it arrives', (tester) async {
+      await mountTv(tester, _tv(duration: 240));
+
+      await step(tester, 10);
+      await report(tester, _tv(duration: 240, position: 71));
+      expect(shown(tester), 71);
+      await report(tester, _tv(duration: 240, position: 75));
+      expect(shown(tester), 75);
+    });
+
+    testWidgets('the TV never reports lets its position go', (tester) async {
+      await mountTv(tester, _tv(duration: 240));
+
+      await step(tester, 10);
+      expect(shown(tester), 70);
+      await tester.pump(const Duration(seconds: 3));
+      expect(shown(tester), 60);
+    });
+
+    testWidgets('ends with its track', (tester) async {
+      await mountTv(tester, _tv(duration: 240));
+
+      await step(tester, 10);
+      await report(tester, _tv(duration: 240, position: 0, track: 'Next up'));
+      expect(shown(tester), 0);
+    });
+
+    testWidgets('from the sheet adds up and shows there', (tester) async {
+      await mountTv(tester, _tv(duration: 240), size: const Size(320, 240));
+      await tester.tap(find.byKey(const ValueKey('media-playback')));
+      await tester.pumpAndSettle();
+
+      final sheet = find.byKey(const ValueKey('media-sheet-progress'));
+      for (final at in [70, 80]) {
+        tester.widget<MediaProgressRow>(sheet).onSeekBy(10);
+        await tester.pump();
+        expect(tester.widget<MediaProgressRow>(sheet).playing.position, at);
+      }
+      expect(writes.last, ('playback-position', 80));
+    });
   });
 
   testWidgets('without the header the remote sits in the list', (tester) async {

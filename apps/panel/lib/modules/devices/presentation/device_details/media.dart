@@ -350,6 +350,7 @@ class _MediaDeviceDetailState extends State<MediaDeviceDetail> {
 					? null
 					: DatetimeUtils.formatTimeAgo(lastStateChange, localizations),
 				hasPower: device.hasSwitcher,
+				canSetPower: device.switcherChannel?.onProp.isWritable ?? false,
 				isOn: device.isOn,
 				source: mediaDetailSource(context, device),
 				sources: device.mediaInputAvailableSources,

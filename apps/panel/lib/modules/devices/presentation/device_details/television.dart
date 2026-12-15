@@ -420,6 +420,7 @@ class _TelevisionDeviceDetailState extends State<TelevisionDeviceDetail> {
 					? null
 					: DatetimeUtils.formatTimeAgo(lastStateChange, localizations),
 				hasPower: true,
+				canSetPower: device.televisionChannel.onProp.isWritable,
 				isOn: device.isTelevisionOn,
 				source: mediaDetailSource(context, device),
 				sources: device.mediaInputAvailableSources,
@@ -447,7 +448,8 @@ class _TelevisionDeviceDetailState extends State<TelevisionDeviceDetail> {
 						writable: device.televisionChannel.brightnessProp?.isWritable ?? false,
 					),
 				playback: mediaDetailPlayback(device, status: _effectivePlaybackStatus),
-				remoteKeys: device.hasTelevisionRemoteKey
+				// A key only acts, so a remote the device does not take is left out.
+				remoteKeys: device.televisionChannel.remoteKeyProp?.isWritable ?? false
 					? device.televisionAvailableRemoteKeys.toSet()
 					: const {},
 			),

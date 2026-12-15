@@ -140,6 +140,7 @@ class _GameConsoleDeviceDetailState extends State<GameConsoleDeviceDetail> {
 					? null
 					: DatetimeUtils.formatTimeAgo(lastStateChange, localizations),
 				hasPower: device.hasSwitcher,
+				canSetPower: device.switcherChannel?.onProp.isWritable ?? false,
 				isOn: device.isOn,
 				playback: mediaDetailPlayback(device, status: _effectivePlaybackStatus),
 			),
