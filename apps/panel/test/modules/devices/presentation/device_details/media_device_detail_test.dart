@@ -1436,6 +1436,23 @@ void main() {
       expect(shown(tester), 75);
     });
 
+    testWidgets('close by waits for a new position', (tester) async {
+      await mountTv(tester, _tv(duration: 240));
+
+      tester.widget<MediaProgressRow>(progress).onSeek(62);
+      await tester.pump();
+      expect(shown(tester), 62);
+
+      // The volume changes; the position is still the old one.
+      await report(tester, _tv(duration: 240, volume: 40));
+      expect(shown(tester), 62);
+      await step(tester, 10);
+      expect(writes, [('playback-position', 62), ('playback-position', 72)]);
+
+      await report(tester, _tv(duration: 240, volume: 40, position: 73));
+      expect(shown(tester), 73);
+    });
+
     testWidgets('the TV never reports lets its position go', (tester) async {
       await mountTv(tester, _tv(duration: 240));
 

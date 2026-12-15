@@ -1161,8 +1161,10 @@ class _MediaDetailViewState extends State<MediaDetailView> {
   }
 
   /// Lets the asked position go once the device reports it, or plays
-  /// something else than [before]. An earlier step it reports meanwhile is
-  /// farther away than the time that can have played.
+  /// something else than [before]. Only a position it did not report yet
+  /// counts: another change, such as the volume, repeats the old one, which
+  /// may be as near. An earlier step it reports meanwhile is farther away
+  /// than the time that can have played.
   void _checkAskedPosition(MediaDetailPlayback? before) {
     final asked = _askedPosition;
     if (asked == null) return;
@@ -1171,6 +1173,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     final reported = playback?.position;
     final confirmed =
         reported != null &&
+        reported != before?.position &&
         (reported - asked).abs() <= MediaDetailMetrics.seekSettle.inSeconds;
     if (confirmed ||
         playback?.duration != before?.duration ||
