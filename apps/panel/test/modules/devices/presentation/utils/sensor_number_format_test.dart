@@ -1,6 +1,7 @@
 import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_number_format.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/view.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 
@@ -29,6 +30,32 @@ void main() {
     expect(_format(temperature, units: _imperial).text(20), '68.0°');
     // A difference of 1 °C is 1.8 °F, not 33.8.
     expect(_format(temperature, units: _imperial).change(20, 21)?.text, '1.8°');
+  });
+
+  test('a change is that of the readings shown', () {
+    final format = _format(DevicesModuleChannelCategory.temperature);
+
+    // 20.0° and 20.1°.
+    expect(format.change(20.04, 20.06), (up: true, text: '0.1°'));
+    // 20.1° and 20.1°, though 0.08 apart.
+    expect(format.change(20.06, 20.14), isNull);
+  });
+
+  test('a coarse step in °C keeps its decimal in °F', () {
+    final property = ChannelPropertyView(
+      id: 'p',
+      type: 'virtual',
+      channel: 'c',
+      step: 1,
+    );
+    SensorNumberFormat format(DisplayUnits units) => SensorNumberFormat.of(
+      DevicesModuleChannelCategory.temperature,
+      units: units,
+      property: property,
+    );
+
+    expect(format(DisplayUnits.metric).text(21), '21°');
+    expect(format(_imperial).text(21), '69.8°');
   });
 
   test('pressure reads the same in hPa and kPa', () {

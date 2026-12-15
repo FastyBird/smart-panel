@@ -5593,7 +5593,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sensor_events_all => 'All events';
 
   @override
-  String get sensor_history_unchanged => 'No changes recorded in this period';
+  String get sensor_history_unchanged => 'No changes in this period';
+
+  @override
+  String get sensor_history_empty => 'No history for this period';
 
   @override
   String get sensor_history_failed => 'History did not load';

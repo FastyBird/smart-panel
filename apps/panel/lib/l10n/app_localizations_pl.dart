@@ -5695,5 +5695,8 @@ class AppLocalizationsPl extends AppLocalizations {
   String get sensor_history_unchanged => 'Brak zmian w tym okresie';
 
   @override
+  String get sensor_history_empty => 'Brak historii dla tego okresu';
+
+  @override
   String get sensor_history_failed => 'Historia się nie wczytała';
 }

@@ -3,22 +3,48 @@ import 'package:fastybird_smart_panel/modules/devices/services/property_timeseri
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  late Map<String, dynamic> query;
-  Object? points;
+  /// Every request: its range, and its bucket.
+  late List<({DateTime from, DateTime to, String? bucket})> asked;
+
+  /// What the gateway answers, by request.
+  late List<(DateTime, Object?)> Function(
+    DateTime from,
+    DateTime to,
+    String? bucket,
+  )
+  answer;
   late PropertyTimeseriesService service;
 
   setUp(() {
+    asked = [];
+    answer = (_, _, _) => [];
     final dio = Dio()
       ..interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) {
-            query = options.queryParameters;
+            final query = options.queryParameters;
+            final from = DateTime.parse(query['from'] as String);
+            final to = DateTime.parse(query['to'] as String);
+            final bucket = query['bucket'] as String?;
+            asked.add((from: from, to: to, bucket: bucket));
+            final List<(DateTime, Object?)> points;
+            try {
+              points = answer(from, to, bucket);
+            } catch (_) {
+              handler.reject(DioException(requestOptions: options));
+              return;
+            }
             handler.resolve(
               Response(
                 requestOptions: options,
                 statusCode: 200,
                 data: {
-                  'data': {'points': points},
+                  'data': {
+                    'points': [
+                      for (final (time, value) in points)
+                        {'time': time.toIso8601String(), 'value': value},
+                    ],
+                  },
                 },
               ),
             );
@@ -26,7 +52,6 @@ void main() {
         ),
       );
     service = PropertyTimeseriesService(dio: dio);
-    points = <dynamic>[];
   });
 
   Future<PropertyTimeseries?> load(TimeRange range, {bool states = false}) =>
@@ -37,39 +62,86 @@ void main() {
         states: states,
       );
 
-  Duration span() => DateTime.parse(
-    query['to'] as String,
-  ).difference(DateTime.parse(query['from'] as String));
-
   test('30 days asks for 30 days', () async {
     await load(TimeRange.thirtyDays);
 
-    expect(span(), const Duration(days: 30));
-    expect(query['bucket'], '1h');
+    expect(
+      asked.first.to.difference(asked.first.from),
+      const Duration(days: 30),
+    );
+    expect(asked.first.bucket, '1h');
   });
 
-  test('an hour also asks for the value it started with', () async {
+  test('an hour asks for every point', () async {
     await load(TimeRange.oneHour);
 
-    expect(span(), const Duration(hours: 2));
+    expect(
+      asked.first.to.difference(asked.first.from),
+      const Duration(hours: 1),
+    );
+    expect(asked.first.bucket, isNull);
   });
 
-  test('states ask for shorter buckets', () async {
-    await load(TimeRange.sevenDays);
-    expect(query['bucket'], '1h');
+  test('states keep their times to the minute in every period', () async {
+    for (final range in [
+      TimeRange.oneDay,
+      TimeRange.sevenDays,
+      TimeRange.thirtyDays,
+    ]) {
+      asked.clear();
+      await load(range, states: true);
+      expect(asked.first.bucket, '1m', reason: range.label);
+    }
+  });
 
-    await load(TimeRange.sevenDays, states: true);
-    expect(query['bucket'], '5m');
+  test('a range starts with the exact value held before it', () async {
+    final now = DateTime.now().toUtc();
+    final hour = now.subtract(const Duration(hours: 50));
+    answer = (from, to, bucket) {
+      // The range itself.
+      if (to.difference(from) == const Duration(days: 1)) {
+        return [(now.subtract(const Duration(hours: 1)), 22)];
+      }
+      // Hourly averages before it, then that hour's own points.
+      return bucket == '1h'
+          ? [(hour, 19.4)]
+          : [
+              (hour.add(const Duration(minutes: 5)), 18.8),
+              (hour.add(const Duration(minutes: 40)), 20),
+            ];
+    };
+    final history = await load(TimeRange.oneDay);
+
+    expect(history!.points.map((p) => p.numericValue), [20, 22]);
+    expect(history.points.first.time, hour.add(const Duration(minutes: 40)));
+    expect(asked, hasLength(3));
+  });
+
+  test('a failed look at the time before keeps the range', () async {
+    answer = (from, to, bucket) => to.difference(from).inDays == 1
+        ? [(to, 22)]
+        : throw StateError('gateway');
+
+    expect((await load(TimeRange.oneDay))!.points.single.numericValue, 22);
+  });
+
+  test('a failed range has no history', () async {
+    answer = (from, to, bucket) => to.difference(from).inDays == 1
+        ? throw StateError('gateway')
+        : [(from, 22)];
+
+    expect(await load(TimeRange.oneDay), isNull);
   });
 
   test(
     'reads numbers, yes or no and names, and skips missing values',
     () async {
-      const time = '2026-12-15T12:00:00.000Z';
-      points = [
-        for (final value in [21.5, true, 'false', 'good', null])
-          {'time': time, 'value': value},
-      ];
+      answer = (from, to, _) => to.difference(from).inDays != 1
+          ? []
+          : [
+              for (final value in [21.5, true, 'false', 'good', null])
+                (to, value),
+            ];
       final history = await load(TimeRange.oneDay);
 
       expect(history!.points.map((p) => (p.numericValue, p.text)), [

@@ -9916,11 +9916,17 @@ abstract class AppLocalizations {
   /// **'All events'**
   String get sensor_events_all;
 
-  /// Sensor detail: the chart or event list has nothing for the chosen period
+  /// Sensor detail: the state is known for the chosen period and did not change
   ///
   /// In en, this message translates to:
-  /// **'No changes recorded in this period'**
+  /// **'No changes in this period'**
   String get sensor_history_unchanged;
+
+  /// Sensor detail: the gateway has no values for the chosen period
+  ///
+  /// In en, this message translates to:
+  /// **'No history for this period'**
+  String get sensor_history_empty;
 
   /// Sensor detail: the history request failed
   ///

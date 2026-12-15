@@ -707,7 +707,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
           key: const ValueKey('sensor-history-empty'),
           _liveOf(sensor) == null
               ? localizations.outcome_no_data
-              : localizations.sensor_history_unchanged,
+              : localizations.sensor_history_empty,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
@@ -904,7 +904,9 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       rows = [
         AppListRow(
           key: const ValueKey('sensor-history-empty'),
-          title: localizations.sensor_history_unchanged,
+          title: history.isEmpty
+              ? localizations.sensor_history_empty
+              : localizations.sensor_history_unchanged,
           sizeClass: sizeClass,
         ),
       ];

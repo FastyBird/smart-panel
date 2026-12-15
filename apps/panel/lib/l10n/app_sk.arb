@@ -1691,5 +1691,6 @@
   "sensor_range_month": "Posledných 30 dní",
   "sensor_events_all": "Všetky udalosti",
   "sensor_history_unchanged": "V tomto období nie je žiadna zmena",
+  "sensor_history_empty": "Pre toto obdobie nie je žiadna história",
   "sensor_history_failed": "História sa nenačítala"
 }

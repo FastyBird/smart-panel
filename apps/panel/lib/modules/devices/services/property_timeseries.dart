@@ -29,17 +29,12 @@ enum TimeRange {
     }
   }
 
-  /// How far before the range a query starts. The gateway stores a value only
-  /// when it changes, so a steady value may have no point in a short range:
-  /// the one before it still says what it was.
-  Duration get lookback => this == TimeRange.oneHour
-      ? const Duration(hours: 1)
-      : Duration.zero;
-
-  String get bucket {
+  /// How the gateway groups the points of a level; null for none: up to an
+  /// hour it returns every point.
+  String? get bucket {
     switch (this) {
       case TimeRange.oneHour:
-        return '1m';
+        return null;
       case TimeRange.sixHours:
         return '1m';
       case TimeRange.twelveHours:
@@ -53,21 +48,10 @@ enum TimeRange {
     }
   }
 
-  /// The bucket for a state (open, detected): it keeps the last state of each
-  /// bucket, so short ones keep more changes and their times.
-  String get stateBucket {
-    switch (this) {
-      case TimeRange.oneHour:
-      case TimeRange.sixHours:
-      case TimeRange.twelveHours:
-      case TimeRange.oneDay:
-        return '1m';
-      case TimeRange.sevenDays:
-        return '5m';
-      case TimeRange.thirtyDays:
-        return '1h';
-    }
-  }
+  /// The same for a state (open, detected). A bucket has the time it starts
+  /// at and the last state in it, so one minute keeps the changes apart and
+  /// their times true to the minute.
+  String? get stateBucket => bucket == null ? null : '1m';
 }
 
 class TimeseriesPoint {
@@ -140,24 +124,84 @@ class PropertyTimeseriesService {
 
   PropertyTimeseriesService({required Dio dio}) : _dio = dio;
 
+  /// How far back the value a range starts with is looked for.
+  static const Duration _previousWindow = Duration(days: 30);
+
   /// The values of [propertyId] over [timeRange], or null when they did not
   /// load. Set [states] for a state, to keep its changes apart.
+  ///
+  /// The gateway stores a value only when it changes, so the one the range
+  /// starts with comes first, with its own earlier time.
   Future<PropertyTimeseries?> getTimeseries({
     required String channelId,
     required String propertyId,
     required TimeRange timeRange,
     bool states = false,
   }) async {
-    try {
-      final now = DateTime.now();
-      final from = now.subtract(timeRange.duration + timeRange.lookback);
+    final now = DateTime.now();
+    final from = now.subtract(timeRange.duration);
+    final (points, previous) = await (
+      _query(
+        channelId,
+        propertyId,
+        from: from,
+        to: now,
+        bucket: states ? timeRange.stateBucket : timeRange.bucket,
+      ),
+      _lastBefore(channelId, propertyId, from),
+    ).wait;
 
+    return points == null
+        ? null
+        : PropertyTimeseries(points: [?previous, ...points]);
+  }
+
+  /// The last value before [time], or null when none is known.
+  ///
+  /// Hourly buckets find the hour it is in. Their numbers are averages, so
+  /// that hour's own points then say what the value was.
+  Future<TimeseriesPoint?> _lastBefore(
+    String channelId,
+    String propertyId,
+    DateTime time,
+  ) async {
+    final hours = await _query(
+      channelId,
+      propertyId,
+      from: time.subtract(_previousWindow),
+      to: time,
+      bucket: '1h',
+    );
+    final hour = hours?.lastOrNull;
+    if (hour == null || !hour.time.isBefore(time)) return null;
+
+    final end = hour.time.add(const Duration(hours: 1));
+    final points = await _query(
+      channelId,
+      propertyId,
+      from: hour.time,
+      to: end.isBefore(time) ? end : time,
+    );
+
+    return points?.lastOrNull ?? hour;
+  }
+
+  /// The points between [from] and [to], or null when they did not load.
+  /// Without a [bucket] an hour at most comes as every point.
+  Future<List<TimeseriesPoint>?> _query(
+    String channelId,
+    String propertyId, {
+    required DateTime from,
+    required DateTime to,
+    String? bucket,
+  }) async {
+    try {
       final response = await _dio.get(
         '/modules/devices/channels/$channelId/properties/$propertyId/timeseries',
         queryParameters: {
           'from': from.toUtc().toIso8601String(),
-          'to': now.toUtc().toIso8601String(),
-          'bucket': states ? timeRange.stateBucket : timeRange.bucket,
+          'to': to.toUtc().toIso8601String(),
+          'bucket': ?bucket,
         },
       );
 
@@ -166,17 +210,16 @@ class PropertyTimeseriesService {
         if (responseData is Map<String, dynamic>) {
           final pointsList = responseData['points'] as List<dynamic>?;
           if (pointsList != null) {
-            final points = pointsList
+            return pointsList
                 .map((item) =>
                     TimeseriesPoint.fromJson(item as Map<String, dynamic>))
                 .whereType<TimeseriesPoint>()
                 .toList();
-            return PropertyTimeseries(points: points);
           }
         }
       }
 
-      return PropertyTimeseries(points: []);
+      return [];
     } catch (e) {
       if (kDebugMode) {
         debugPrint(

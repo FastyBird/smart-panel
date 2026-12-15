@@ -28,8 +28,8 @@ void main() {
       'a value holds until the next one, and none shows before the first',
       () {
         final bars = _history([
-          _at(const Duration(hours: 20, minutes: 30), 20),
-          _at(const Duration(hours: 10, minutes: 30), 22),
+          _at(const Duration(hours: 21), 20),
+          _at(const Duration(hours: 11), 22),
         ]).bars();
 
         expect(bars, hasLength(24));
@@ -39,13 +39,14 @@ void main() {
       },
     );
 
-    test('a bar is the mean of its values, and the last of them holds', () {
+    test('a bar is the mean by how long each value held in it', () {
       final bars = _history([
         _at(const Duration(hours: 5, minutes: 50), 20),
         _at(const Duration(hours: 5, minutes: 10), 24),
       ]).bars();
 
-      expect(bars[18], 22);
+      // Known for 50 minutes of that hour: 20 for 40 of them, 24 for 10.
+      expect(bars[18], closeTo(20.8, 1e-9));
       expect(bars[19], 24);
     });
 
@@ -110,7 +111,17 @@ void main() {
 
     expect(_history(points, live: 23.0).highest, 23);
     expect(_history(points, live: 19.0).lowest, 19);
-    expect(_history(points, live: 23.0).average, 21);
+  });
+
+  test('the average counts how long each value held', () {
+    final points = [
+      _at(const Duration(hours: 30), 20),
+      _at(const Duration(hours: 1), 30),
+    ];
+
+    // 23 of the 24 hours at 20, and the last one at 30.
+    expect(_history(points).average, closeTo((23 * 20 + 30) / 24, 1e-9));
+    expect(_history([points.last]).average, 30);
   });
 
   test('the value an hour ago is the one that held then', () {

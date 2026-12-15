@@ -32,7 +32,8 @@ class SensorHistory {
   final TimeRange range;
   final DateTime now;
 
-  /// In order of time. A range with a lookback has points from before it.
+  /// In order of time. The first may be from before the range: the value it
+  /// started with.
   final List<TimeseriesPoint> points;
   final Object? live;
 
@@ -85,8 +86,28 @@ class SensorHistory {
           _liveNumber ?? double.negativeInfinity,
         );
 
-  double? get average =>
-      _values.isEmpty ? null : _values.reduce((a, b) => a + b) / _values.length;
+  /// The mean over the known part of the range, each value by how long it
+  /// held.
+  double? get average => _meanBetween(from, now) ?? _values.lastOrNull;
+
+  /// The mean of the values held from [start] to [end], by their time; null
+  /// when none is known there.
+  double? _meanBetween(DateTime start, DateTime end) {
+    var sum = 0.0;
+    var total = 0;
+    for (final (index, point) in points.indexed) {
+      if (!point.time.isBefore(end)) break;
+      final next = index + 1 < points.length ? points[index + 1].time : end;
+      final since = point.time.isBefore(start) ? start : point.time;
+      final until = next.isAfter(end) ? end : next;
+      final held = until.difference(since).inMicroseconds;
+      if (held <= 0) continue;
+      sum += point.numericValue * held;
+      total += held;
+    }
+
+    return total == 0 ? null : sum / total;
+  }
 
   /// The value one hour ago, when the points go back that far.
   double? get hourAgo => valueAt(now.subtract(const Duration(hours: 1)));
@@ -99,28 +120,15 @@ class SensorHistory {
     TimeRange.thirtyDays => 30,
   };
 
-  /// One value per bar: the mean of its points, or the value that still held.
-  /// Null before the first known value. The last bar is the live value.
+  /// One value per bar: the mean of what held in it. Null before the first
+  /// known value. The last bar is the live value.
   List<double?> bars() {
     final count = barsFor(range);
-    final width = range.duration.inMicroseconds / count;
-    final sums = List<double>.filled(count, 0);
-    final counts = List<int>.filled(count, 0);
-    final last = List<double?>.filled(count, null);
-    for (final point in _inRange) {
-      final offset = point.time.difference(from).inMicroseconds;
-      final bar = (offset / width).floor().clamp(0, count - 1);
-      sums[bar] += point.numericValue;
-      counts[bar]++;
-      last[bar] = point.numericValue;
-    }
-
-    var held = valueAt(from.subtract(const Duration(microseconds: 1)));
-    final values = <double?>[];
-    for (var i = 0; i < count; i++) {
-      values.add(counts[i] == 0 ? held : sums[i] / counts[i]);
-      held = last[i] ?? held;
-    }
+    final width = range.duration ~/ count;
+    final values = [
+      for (var i = 0; i < count; i++)
+        _meanBetween(from.add(width * i), from.add(width * (i + 1))),
+    ];
     if (_liveNumber case final number? when !isEmpty) values.last = number;
 
     return values;

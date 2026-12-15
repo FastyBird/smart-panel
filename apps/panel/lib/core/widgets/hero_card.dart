@@ -61,9 +61,6 @@ class HeroCardMetrics {
   /// The value beside the badge when there is no room for the numeral.
   static const double inlineValueSize = 34;
 
-  /// Room the caption over the numeral takes.
-  static const double captionHeight = 16;
-
   /// Room the feedback line under the numeral takes.
   static const double feedbackHeight = 20;
 
@@ -346,6 +343,11 @@ class _HeroSlots extends StatefulWidget {
 }
 
 class _HeroSlotsState extends State<_HeroSlots> {
+  static const double _captionLineHeight = 1.2;
+
+  /// Between the caption, the value and the feedback line, in design px.
+  static const double _valueGap = 2;
+
   /// The rows' height as last laid out, gaps between them included, in
   /// design px. A row only sets its minimum height: wrapped text or a larger
   /// text size makes it taller than the caller's `rowsHeight`.
@@ -446,16 +448,21 @@ class _HeroSlotsState extends State<_HeroSlots> {
 
         // The caption goes before the value shrinks for it. A hero that
         // scrolls anyway keeps it.
-        const captionHeight = HeroCardMetrics.captionHeight;
+        const inlineUnder = 50.0;
+        final numeralRoom = hasBadge ? inlineUnder : HeroCardMetrics.numeralMin;
+        final captionRoom =
+            AppSpacings.unscale(
+              MediaQuery.textScalerOf(context).scale(metrics.feedbackFontSize) *
+                  _captionLineHeight,
+            ) +
+            _valueGap;
+        final scrolls = available < HeroCardMetrics.inlineValueSize;
         final hasCaption =
             caption != null &&
-            (available < HeroCardMetrics.inlineValueSize ||
-                available >= HeroCardMetrics.inlineValueSize + captionHeight);
-        if (hasCaption && available >= HeroCardMetrics.inlineValueSize) {
-          available -= captionHeight;
-        }
+            (scrolls || available - captionRoom >= numeralRoom);
+        if (hasCaption && !scrolls) available -= captionRoom;
 
-        final inline = hasBadge && available < 50;
+        final inline = hasBadge && available < inlineUnder;
         // Under the smallest numeral the value takes the inline size, as it
         // does beside the badge (spec §4, "Physical floors": the square's
         // known miss), and a plain feedback line goes (a kept one is counted
@@ -488,7 +495,7 @@ class _HeroSlotsState extends State<_HeroSlots> {
         final bigValue = Column(
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
-          spacing: AppSpacings.scale(2),
+          spacing: AppSpacings.scale(_valueGap),
           children: [
             if (hasCaption)
               Text(
@@ -498,7 +505,7 @@ class _HeroSlotsState extends State<_HeroSlots> {
                 style: TextStyle(
                   fontSize: metrics.feedbackFontSize,
                   fontWeight: FontWeight.w500,
-                  height: 1.2,
+                  height: _captionLineHeight,
                   color: neutrals.textSecondary,
                 ),
               ),

@@ -5634,5 +5634,8 @@ class AppLocalizationsCs extends AppLocalizations {
   String get sensor_history_unchanged => 'V tomto období není žádná změna';
 
   @override
+  String get sensor_history_empty => 'Pro toto období není žádná historie';
+
+  @override
   String get sensor_history_failed => 'Historie se nenačetla';
 }

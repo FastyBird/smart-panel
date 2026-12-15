@@ -362,10 +362,13 @@ void main() {
         (_) async => PropertyTimeseries(
           points: [
             TimeseriesPoint(
-              time: now.subtract(const Duration(minutes: 1)),
+              time: now.subtract(const Duration(hours: 2)),
               numericValue: 12.3,
             ),
-            TimeseriesPoint(time: now, numericValue: 12.5),
+            TimeseriesPoint(
+              time: now.subtract(const Duration(hours: 1)),
+              numericValue: 12.5,
+            ),
           ],
         ),
       );

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/core/utils/number.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
@@ -24,7 +26,10 @@ class SensorNumberFormat {
     if (category == DevicesModuleChannelCategory.temperature) {
       return SensorNumberFormat._(
         (value) => UnitConverter.convertTemperature(value, units.temperature),
-        decimals,
+        // The property's step is in °C: 1 °C is 1.8 °F, which needs a decimal.
+        units.temperature == TemperatureUnit.celsius
+            ? decimals
+            : math.max(decimals, SensorUtils.scaleForCategory(category)),
         '°',
       );
     }
@@ -65,16 +70,18 @@ class SensorNumberFormat {
   /// [value] with its unit: "21.4°", "46 %".
   String text(double value) => '${number(value)}$suffix';
 
-  /// How far [to] is from [from], as it reads: null when the difference
-  /// rounds to nothing.
+  /// How far [to] reads from [from]: null when both read the same.
   ({bool up, String text})? change(double from, double to) {
-    final difference = _convert(to) - _convert(from);
+    final difference = _rounded(_convert(to)) - _rounded(_convert(from));
     final text = _format(difference.abs());
     if (text == _format(0)) return null;
 
     return (up: difference > 0, text: '$text$suffix');
   }
 
+  double _rounded(double value) =>
+      double.parse(value.toStringAsFixed(_decimals));
+
   String _format(double value) =>
-      NumberUtils.formatDecimal(value, decimalPlaces: _decimals);
+      NumberUtils.formatDecimal(_rounded(value), decimalPlaces: _decimals);
 }

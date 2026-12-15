@@ -6444,9 +6444,13 @@
   "@sensor_events_all": {
     "description": "Sensor detail: row that opens the whole list of events"
   },
-  "sensor_history_unchanged": "No changes recorded in this period",
+  "sensor_history_unchanged": "No changes in this period",
   "@sensor_history_unchanged": {
-    "description": "Sensor detail: the chart or event list has nothing for the chosen period"
+    "description": "Sensor detail: the state is known for the chosen period and did not change"
+  },
+  "sensor_history_empty": "No history for this period",
+  "@sensor_history_empty": {
+    "description": "Sensor detail: the gateway has no values for the chosen period"
   },
   "sensor_history_failed": "History did not load",
   "@sensor_history_failed": {

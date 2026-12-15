@@ -314,7 +314,8 @@ void main() {
       expect(chart(tester).muted, isFalse);
       expect(inRow('sensor-min', '20.1°'), findsOneWidget);
       expect(inRow('sensor-max', '21.4°'), findsOneWidget);
-      expect(inRow('sensor-avg', '20.9°'), findsOneWidget);
+      // By time: 20.1 for four of the six hours.
+      expect(inRow('sensor-avg', '20.4°'), findsOneWidget);
       expect(asked, [('temp-temperature', TimeRange.oneDay, false)]);
     });
 
@@ -388,13 +389,13 @@ void main() {
       expect(find.byType(SensorHistoryChart), findsOneWidget);
     });
 
-    testWidgets('that did not change says the period has nothing', (
+    testWidgets('without history does not claim it never changed', (
       tester,
     ) async {
       answerWith([]);
       await mount(tester, [_temperature()]);
 
-      expect(find.text('No changes recorded in this period'), findsOneWidget);
+      expect(find.text('No history for this period'), findsOneWidget);
       expect(inRow('sensor-min', '–'), findsOneWidget);
     });
 
@@ -465,6 +466,18 @@ void main() {
       expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
       // States ask for short buckets, so none of their changes are lost.
       expect(asked, [('contact-detected', TimeRange.oneDay, true)]);
+    });
+
+    testWidgets('tells no history from no change', (tester) async {
+      answerWith([]);
+      await mount(tester, [_contact(false)]);
+      expect(find.text('No history for this period'), findsOneWidget);
+
+      answerWith([_at(const Duration(days: 2), 0)]);
+      await tester.tap(find.text('1H'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('No changes in this period'), findsOneWidget);
     });
 
     testWidgets('sent as 0 and 1 reads as a state', (tester) async {

@@ -1691,5 +1691,6 @@
   "sensor_range_month": "Últimos 30 días",
   "sensor_events_all": "Todos los eventos",
   "sensor_history_unchanged": "Sin cambios en este periodo",
+  "sensor_history_empty": "Sin historial en este periodo",
   "sensor_history_failed": "No se cargó el historial"
 }

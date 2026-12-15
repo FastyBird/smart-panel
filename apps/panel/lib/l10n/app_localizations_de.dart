@@ -5658,5 +5658,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get sensor_history_unchanged => 'Keine Änderungen in diesem Zeitraum';
 
   @override
+  String get sensor_history_empty => 'Kein Verlauf für diesen Zeitraum';
+
+  @override
   String get sensor_history_failed => 'Verlauf wurde nicht geladen';
 }

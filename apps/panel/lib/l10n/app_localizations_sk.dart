@@ -5650,5 +5650,8 @@ class AppLocalizationsSk extends AppLocalizations {
   String get sensor_history_unchanged => 'V tomto období nie je žiadna zmena';
 
   @override
+  String get sensor_history_empty => 'Pre toto obdobie nie je žiadna história';
+
+  @override
   String get sensor_history_failed => 'História sa nenačítala';
 }

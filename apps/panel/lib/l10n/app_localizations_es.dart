@@ -5645,5 +5645,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sensor_history_unchanged => 'Sin cambios en este periodo';
 
   @override
+  String get sensor_history_empty => 'Sin historial en este periodo';
+
+  @override
   String get sensor_history_failed => 'No se cargó el historial';
 }
