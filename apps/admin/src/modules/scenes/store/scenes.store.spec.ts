@@ -2296,6 +2296,45 @@ describe('Scenes store', () => {
 		}
 	});
 
+	it('keeps reading back a create that lost its answer when a trigger of the scene finishes meanwhile', async () => {
+		vi.useFakeTimers();
+
+		const scenesStore = useScenesStore();
+		const create = deferred();
+		const command = deferred();
+
+		try {
+			mockBackendClient.POST.mockReturnValueOnce(create.promise);
+			const adding = scenesStore.add({ id: SCENE_ID, draft: false, data: { name: 'Evening', category: 'generic' } } as never);
+
+			mockSendCommand.mockReturnValueOnce(command.promise);
+			const triggering = scenesStore.trigger({ id: SCENE_ID });
+
+			// The create went through but lost its answer, and its first two reads back fail too
+			mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, response: { status: 503 } });
+			mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, response: { status: 503 } });
+			mockBackendClient.GET.mockResolvedValueOnce({ data: { data: sceneRes(SCENE_ID, []) }, response: { status: 200 } });
+
+			const failed = expect(adding).rejects.toThrow('Failed to create scene.');
+
+			create.resolve({ data: undefined, response: { status: 503 } });
+			await failed;
+
+			expect(scenesStore.findById(SCENE_ID)).toBeNull();
+
+			command.resolve(true as never);
+			await triggering;
+
+			await vi.advanceTimersByTimeAsync(20_000);
+
+			expect(scenesStore.findById(SCENE_ID)).not.toBeNull();
+		} finally {
+			vi.useRealTimers();
+			mockBackendClient.GET.mockReset();
+			mockBackendClient.POST.mockReset();
+		}
+	});
+
 	it('leaves no unhandled rejection when the read back after a trigger is throttled', async () => {
 		const scenesStore = useScenesStore();
 

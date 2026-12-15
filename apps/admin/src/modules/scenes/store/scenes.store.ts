@@ -1175,7 +1175,11 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			// saw): read the scene back for the trigger time the server recorded, as its SCENE_TRIGGERED event also brings.
 			// A fresh request: a pending `get` sent before the trigger would bring the older time.
 			// It queues with the other read backs, so it waits out a throttled backend like them
-			void readBacks.confirm([payload.id]);
+			// Not for a scene no longer cached: a create that lost its answer may be reading it back, by a rule of its own
+			// that this read would replace
+			if (worthReading(payload.id)) {
+				void readBacks.confirm([payload.id]);
+			}
 
 			const actions = actionsStore.findForScene(payload.id);
 
