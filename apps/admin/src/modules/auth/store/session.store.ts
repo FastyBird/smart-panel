@@ -183,16 +183,6 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 				return false;
 			}
-
-			// No place the tabs share takes a sign-out stamp (storage full, cookies blocked), so another tab's sign-out could
-			// not be seen from here. Nothing is restored then, and the stored token is kept for a load that finds room again.
-			if (transport === 'storage' && signOutStamp === null) {
-				logger.warn('The session is not restored: the browser keeps no record that would show a sign-out in another tab.');
-
-				clear();
-
-				return false;
-			}
 		} catch (error: unknown) {
 			if (generation !== sessionGeneration.value) return false;
 
@@ -824,6 +814,16 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 			// A sign-out the backend has not confirmed: the session must not come back, in this tab or any other
 			if (readPendingLogout(transport) !== null) {
+				return outcome('rejected');
+			}
+
+			// No place the tabs share takes a sign-out stamp (storage full, cookies blocked), so a sign-out in another tab could
+			// not be seen while this restores the session. Decided before the token is sent: a full storage could refuse its
+			// successor, and the stored token stays good for a load that finds room again. A session this tab already holds
+			// goes on.
+			if (transport === 'storage' && signOutStamp === null && tokenPair.value === null) {
+				logger.warn('The session is not restored: the browser keeps no record that would show a sign-out in another tab.');
+
 				return outcome('rejected');
 			}
 

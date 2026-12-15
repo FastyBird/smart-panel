@@ -922,6 +922,16 @@ describe('Session Store', (): void => {
 
 				expect(backendClient.GET).not.toHaveBeenCalled();
 				expect(sessionStore.tokenPair).toBeNull();
+
+				// The stored token was not spent: a load that finds room again restores the session
+				expect(postsTo(REFRESH_PATH)).toHaveLength(0);
+				expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-1');
+
+				full.mockRestore();
+				cookies.mockRestore();
+				backendClient.GET.mockResolvedValue(profileResponse());
+
+				await expect(sessionStore.initialize()).resolves.toBe(true);
 			});
 		});
 
