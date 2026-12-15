@@ -7,12 +7,16 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { AppModule } from '../src/app.module';
 import { ValidationExceptionFactory } from '../src/common/validation/validation-exception-factory';
 import { PageEntity } from '../src/modules/dashboard/entities/dashboard.entity';
+import { DataSourcesService } from '../src/modules/dashboard/services/data-sources.service';
 import { PagesService } from '../src/modules/dashboard/services/pages.service';
+import { TilesService } from '../src/modules/dashboard/services/tiles.service';
+import { CardsService } from '../src/plugins/pages-cards/services/cards.service';
 
 interface PageBody {
 	id: string;
@@ -312,5 +316,178 @@ describe('Dashboard page revisions (e2e)', () => {
 			.set('Authorization', `Bearer ${token}`)
 			.send({ data: { items } })
 			.expect(404);
+	});
+
+	const post = (data: object) =>
+		api().post('/modules/dashboard/pages').set('Authorization', `Bearer ${token}`).send({ data });
+
+	it('POST /modules/dashboard/pages/reorder refuses a boolean order or revision', async () => {
+		const page = await createPage('Boolean fixture', 50);
+
+		for (const item of [
+			{ order: true, revision: 1 },
+			{ order: 51, revision: true },
+		]) {
+			await api()
+				.post('/modules/dashboard/pages/reorder')
+				.set('Authorization', `Bearer ${token}`)
+				.send({ data: { items: [{ id: page.id, ...item }] } })
+				.expect(400);
+		}
+
+		expect(await getPage(page.id)).toMatchObject({ order: 50, revision: 1 });
+	});
+
+	it('POST /modules/dashboard/pages refuses the identifier of an existing page and keeps that page', async () => {
+		const page = await createPage('Existing fixture', 60);
+
+		await post({ id: page.id, type: 'pages-tiles', title: 'Overwritten', order: 61 }).expect(409);
+		await post({ id: page.id, type: 'pages-cards', title: 'Overwritten', order: 61, cards: [] }).expect(409);
+
+		expect(await getPage(page.id)).toMatchObject({ title: 'Existing fixture', order: 60, revision: 1 });
+	});
+
+	it('a page reusing the identifier of a removed one refuses the revisions of the removed page', async () => {
+		const id = randomUUID();
+		const create = async (): Promise<PageBody> =>
+			((await post({ id, type: 'pages-tiles', title: 'Reused', order: 70 }).expect(201)).body as { data: PageBody })
+				.data;
+		const rename = (revision: number) =>
+			api()
+				.patch(`/modules/dashboard/pages/${id}`)
+				.set('Authorization', `Bearer ${token}`)
+				.set('If-Match', `"${revision}"`)
+				.send({ data: { type: 'pages-tiles', title: 'Renamed' } });
+
+		const removed = await create();
+
+		await app.get(PagesService).remove(id);
+
+		const replacement = await create();
+
+		await rename(removed.revision).expect(409);
+
+		const renamed = await rename(replacement.revision).expect(200);
+
+		expect((renamed.body as { data: PageBody }).data.revision).toBe(replacement.revision + 1);
+	});
+
+	it('PATCH /modules/dashboard/pages/:id with the device the page has changes nothing', async () => {
+		const addDevice = async (name: string): Promise<string> => {
+			const response = await api()
+				.post('/modules/devices/devices')
+				.set('Authorization', `Bearer ${token}`)
+				.send({
+					data: {
+						type: 'devices-third-party',
+						category: 'generic',
+						name,
+						service_address: 'http://127.0.0.1:1/webhook',
+					},
+				})
+				.expect(201);
+
+			return (response.body as { data: { id: string } }).data.id;
+		};
+		const device = await addDevice('First device');
+		const other = await addDevice('Second device');
+		const created = await post({ type: 'pages-device-detail', title: 'Device', order: 80, device }).expect(201);
+		const { id } = (created.body as { data: PageBody }).data;
+		const patch = async (deviceId: string): Promise<number> => {
+			const response = await api()
+				.patch(`/modules/dashboard/pages/${id}`)
+				.set('Authorization', `Bearer ${token}`)
+				.send({ data: { type: 'pages-device-detail', device: deviceId } })
+				.expect(200);
+
+			return (response.body as { data: PageBody }).data.revision;
+		};
+
+		expect(await patch(device)).toBe(1);
+		expect(await patch(other)).toBe(2);
+	});
+
+	describe('announcements', () => {
+		type BusEvent = [string, { id: string; tiles?: { id: string }[] }];
+
+		const emitted: BusEvent[] = [];
+		const listener = (event: string | string[], payload: BusEvent[1]): void => {
+			if (typeof event === 'string' && /^(DashboardModule|PagesCardsPlugin)\./.test(event)) {
+				emitted.push([event, payload]);
+			}
+		};
+
+		beforeEach(() => {
+			emitted.length = 0;
+			app.get(EventEmitter2).onAny(listener);
+		});
+
+		afterEach(() => {
+			app.get(EventEmitter2).offAny(listener);
+		});
+
+		const tile = { type: 'tiles-time', row: 1, col: 1, row_span: 1, col_span: 1 };
+		const addTile = (type: string, id: string) =>
+			app.get(TilesService).create(tile as never, { parentType: type, parentId: id });
+
+		const settled = async (event: string): Promise<void> => {
+			for (let i = 0; i < 100 && !emitted.some(([name]) => name === event); i++) {
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			}
+		};
+
+		it('sends the children added before a late page creation again after it', async () => {
+			jest.spyOn(app.get(DataSourcesService), 'findAll').mockRejectedValueOnce(new Error('Timed out'));
+
+			const created = await post({ type: 'pages-cards', title: 'Late', order: 90, cards: [] }).expect(201);
+			const { id } = (created.body as { data: PageBody }).data;
+			const card = await app.get(CardsService).create({ page: id, title: 'Card', order: 1 } as never);
+			const kept = await addTile('card', card.id);
+			const dropped = await addTile('card', card.id);
+
+			await app.get(TilesService).remove(dropped.id);
+
+			expect(emitted.some(([name]) => name === 'DashboardModule.Page.Created')).toBe(false);
+
+			emitted.length = 0;
+
+			await settled('DashboardModule.Page.Created');
+
+			expect(emitted.map(([name, payload]) => [name, payload.id])).toEqual([
+				['DashboardModule.Page.Created', id],
+				['PagesCardsPlugin.Card.Created', card.id],
+				['DashboardModule.Tile.Created', kept.id],
+			]);
+		}, 15_000);
+
+		it('announces no page with a child removed while its relations were loading', async () => {
+			const page = await createPage('Loading fixture', 91);
+			const removed = await addTile('page', page.id);
+			const kept = await addTile('page', page.id);
+			const tiles = app.get(TilesService);
+			const findAll = tiles.findAll.bind(tiles) as TilesService['findAll'];
+
+			// Removed right after the announcement read the tiles
+			const loading = jest.spyOn(tiles, 'findAll');
+
+			betweenReadAndWrite(() => {
+				loading.mockImplementationOnce(async (...args) => {
+					const found = await findAll(...args);
+
+					await tiles.remove(removed.id);
+
+					return found as never;
+				});
+
+				return Promise.resolve();
+			});
+
+			emitted.length = 0;
+
+			await app.get(PagesService).update(page.id, { type: 'pages-tiles', title: 'Renamed' } as never);
+
+			expect(emitted.map(([name]) => name)).toEqual(['DashboardModule.Tile.Deleted', 'DashboardModule.Page.Updated']);
+			expect(emitted[1][1].tiles.map(({ id }) => id)).toEqual([kept.id]);
+		});
 	});
 });

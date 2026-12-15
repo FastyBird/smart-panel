@@ -42,7 +42,7 @@ export abstract class PageEntity extends BaseEntity {
 
 	@ApiProperty({
 		description:
-			'Revision of the page. It starts at 1 and is incremented by every change of the page itself (not of its tiles or data sources). Send it as `If-Match` on an update, or with each page of a reorder, and the write is refused with 409 Conflict when the page changed since.',
+			'Revision of the page. It is incremented by every change of the page itself (not of its tiles or data sources). It starts at 1, or, for a page created with an identifier chosen by the client, at a higher number, so a page reusing the identifier of a removed one never repeats its revisions. Send it as `If-Match` on an update, or with each page of a reorder, and the write is refused with 409 Conflict when the page changed since.',
 		type: 'integer',
 		minimum: 1,
 		example: 1,

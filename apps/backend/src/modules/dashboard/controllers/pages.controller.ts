@@ -36,6 +36,7 @@ import {
 } from '../../swagger/decorators/api-documentation.decorator';
 import { DASHBOARD_MODULE_API_TAG_NAME, DASHBOARD_MODULE_NAME, DASHBOARD_MODULE_PREFIX } from '../dashboard.constants';
 import {
+	DashboardAlreadyExistsException,
 	DashboardException,
 	DashboardNotFoundException,
 	DashboardRevisionConflictException,
@@ -126,6 +127,7 @@ export class PagesController {
 		'/api/v1/modules/dashboard/pages/123e4567-e89b-12d3-a456-426614174000',
 	)
 	@ApiBadRequestResponse('Invalid request data or unsupported page type')
+	@ApiConflictResponse('A page with the given identifier already exists')
 	@ApiUnprocessableEntityResponse('Page could not be created')
 	@ApiInternalServerErrorResponse('Internal server error')
 	@Post()
@@ -204,6 +206,10 @@ export class PagesController {
 
 			return response;
 		} catch (error) {
+			if (error instanceof DashboardAlreadyExistsException) {
+				throw new ConflictException(error.message);
+			}
+
 			if (error instanceof DashboardException) {
 				throw new UnprocessableEntityException('Page could not be created. Please try again later');
 			}

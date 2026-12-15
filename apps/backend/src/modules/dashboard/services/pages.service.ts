@@ -3,7 +3,7 @@ import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
 import { EntityManager, In, DataSource as OrmDataSource, Repository } from 'typeorm';
 
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 
@@ -12,6 +12,7 @@ import { toInstance } from '../../../common/utils/transform.utils';
 import { DisplaysService } from '../../displays/services/displays.service';
 import { DASHBOARD_MODULE_NAME, EventType } from '../dashboard.constants';
 import {
+	DashboardAlreadyExistsException,
 	DashboardException,
 	DashboardNotFoundException,
 	DashboardRevisionConflictException,
@@ -37,8 +38,18 @@ const LATE_ANNOUNCEMENT_MAX_DELAY_MS = 30_000;
 const LATE_ANNOUNCEMENT_ATTEMPTS = 10;
 const LATE_ANNOUNCEMENT_SLOW_DELAY_MS = 5 * 60_000;
 
+// How many times the relations of a page are loaded for one announcement while its children keep changing
+const ANNOUNCEMENT_LOADS = 3;
+
+// The parts of a tile, data source or card event that tell which parent it belongs to
+interface ChildPayload {
+	id: string;
+	parentId?: string;
+	page?: { id: string } | string | null;
+}
+
 @Injectable()
-export class PagesService implements OnModuleDestroy {
+export class PagesService implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = createExtensionLogger(DASHBOARD_MODULE_NAME, 'PagesService');
 
 	// The tail of the page announcements, which run one after another in the order they were queued (see announce)
@@ -52,6 +63,19 @@ export class PagesService implements OnModuleDestroy {
 
 	// The revision each page was last announced with, until its removal (see emitSaved)
 	private readonly announcedRevisions = new Map<string, number>();
+
+	// Counts the child events (tiles, data sources, cards): relations loaded before the last one may be out of date
+	private childChanges = 0;
+
+	// The saved pages whose creation is not announced yet, and the child events emitted meanwhile: the panel drops a child
+	// whose page it does not know, so they are sent again once the page is announced (see replayChildren)
+	private readonly unannouncedCreations = new Set<string>();
+
+	private readonly heldChildren = new Map<string, { event: string; payload: ChildPayload }>();
+
+	private replaying = false;
+
+	private listening = false;
 
 	private destroyed = false;
 
@@ -68,8 +92,18 @@ export class PagesService implements OnModuleDestroy {
 		private readonly eventEmitter: EventEmitter2,
 	) {}
 
+	onModuleInit(): void {
+		this.eventEmitter.onAny(this.onBusEvent);
+
+		this.listening = true;
+	}
+
 	onModuleDestroy(): void {
 		this.destroyed = true;
+
+		if (this.listening) {
+			this.eventEmitter.offAny(this.onBusEvent);
+		}
 
 		for (const { timer } of this.lateAnnouncements.values()) {
 			clearTimeout(timer);
@@ -207,11 +241,24 @@ export class PagesService implements OnModuleDestroy {
 
 		const created = repository.create(page);
 
+		if (dtoInstance.id) {
+			// The identifier may be one of a removed page: starting at the current time in milliseconds keeps every revision
+			// of that page, which clients can still hold, different from the ones of this page
+			created.revision = Date.now();
+		}
+
 		// The page is saved and read back in one transaction, which owns the SQLite connection until it settles, so the
 		// page returned and announced is the one written. A read after the commit could miss a page a concurrent request
 		// removed meanwhile and answer 404 for a page that was created, and announce nothing for it.
 		const savedPage = await this.dataSource.transaction(async (manager): Promise<TPage> => {
 			const transactionRepository = manager.getRepository(mapping.class);
+
+			// Saving an entity with the identifier of a stored page would overwrite that page
+			if (dtoInstance.id && (await manager.existsBy(PageEntity, { id: dtoInstance.id }))) {
+				this.logger.warn(`[CREATE] Page with id=${dtoInstance.id} already exists`);
+
+				throw new DashboardAlreadyExistsException('A page with this identifier already exists.');
+			}
 
 			await transactionRepository.save(created);
 
@@ -224,12 +271,15 @@ export class PagesService implements OnModuleDestroy {
 			return saved ?? created;
 		});
 
+		// From here on another request can add children to the page
+		this.unannouncedCreations.add(savedPage.id);
+
 		// The relations are loaded once committed: their loaders run many queries, and the transaction would hold the only
 		// SQLite connection for all of them. A page removed meanwhile loads none, and its creation is still announced
 		// before its removal.
 		await this.announce(
 			() => this.loadCommittedRelations(savedPage, created),
-			(complete) => this.emitSaved(EventType.PAGE_CREATED, savedPage, complete),
+			(complete, current) => this.emitSaved(EventType.PAGE_CREATED, savedPage, complete && current),
 		);
 
 		this.logger.debug(`Successfully created page with id=${savedPage.id}`);
@@ -360,9 +410,9 @@ export class PagesService implements OnModuleDestroy {
 
 		await this.announce(
 			() => this.loadCommittedRelations(updatedPage, page),
-			(complete) => {
+			(complete, current) => {
 				if (entityFieldsChanged) {
-					this.emitSaved(EventType.PAGE_UPDATED, updatedPage, complete);
+					this.emitSaved(EventType.PAGE_UPDATED, updatedPage, complete && current);
 				}
 			},
 		);
@@ -464,10 +514,10 @@ export class PagesService implements OnModuleDestroy {
 
 				return complete;
 			},
-			(complete) => {
+			(complete, current) => {
 				for (const page of pages) {
 					if (changed.includes(page.id)) {
-						this.emitSaved(EventType.PAGE_UPDATED, page, complete.has(page.id));
+						this.emitSaved(EventType.PAGE_UPDATED, page, current && complete.has(page.id));
 					}
 				}
 			},
@@ -505,6 +555,7 @@ export class PagesService implements OnModuleDestroy {
 			(removed) => {
 				this.settleLate(id);
 				this.announcedRevisions.delete(id);
+				this.forgetCreation(id);
 
 				this.eventEmitter.emit(EventType.PAGE_DELETED, removed);
 			},
@@ -539,7 +590,9 @@ export class PagesService implements OnModuleDestroy {
 	private fieldsChange(current: PageEntity, updateFields: Record<string, unknown>): boolean {
 		return Object.keys(updateFields).some((key) => {
 			const newValue = updateFields[key];
-			const existingValue = (current as unknown as Record<string, unknown>)[key];
+			const stored = current as unknown as Record<string, unknown>;
+			// A relation of a plugin's page is not read with it; its identifier is, under `<relation>Id`
+			const existingValue = stored[key] === undefined ? stored[`${key}Id`] : stored[key];
 
 			// Deep comparison for arrays and plain objects
 			if (
@@ -573,12 +626,22 @@ export class PagesService implements OnModuleDestroy {
 	 * between, and the transactions run one at a time on the SQLite connection, so the queue holds the commit order; each
 	 * announcement waits for the ones queued before it. A failed preparation emits nothing, rejects the write's own
 	 * promise and does not hold up the announcements after it.
+	 *
+	 * A child of a page (a tile, a data source, a card) is written and announced outside this queue. When one is announced
+	 * while `prepare` runs, the relations it read may predate the child's change, so it runs again. `emit` learns whether
+	 * the value is current, and runs with no await after that check: a child announced later reaches clients after it.
 	 */
-	private announce<T>(prepare: () => Promise<T>, emit: (value: T) => void): Promise<T> {
+	private announce<T>(prepare: () => Promise<T>, emit: (value: T, current: boolean) => void): Promise<T> {
 		const announcement = this.announcements.then(async () => {
-			const value = await prepare();
+			let childChanges = this.childChanges;
+			let value = await prepare();
 
-			emit(value);
+			for (let loads = 1; loads < ANNOUNCEMENT_LOADS && childChanges !== this.childChanges; loads++) {
+				childChanges = this.childChanges;
+				value = await prepare();
+			}
+
+			emit(value, childChanges === this.childChanges);
 
 			return value;
 		});
@@ -718,6 +781,73 @@ export class PagesService implements OnModuleDestroy {
 		this.announcedRevisions.set(page.id, page.revision);
 
 		this.eventEmitter.emit(event, page);
+
+		if (this.unannouncedCreations.has(page.id)) {
+			this.replayChildren(page.id);
+			this.forgetCreation(page.id);
+		}
+	}
+
+	private readonly onBusEvent = (event: string | string[], payload: unknown): void => {
+		if (this.replaying || typeof event !== 'string' || !this.relationsRegistryService.isChildEvent(event)) {
+			return;
+		}
+
+		this.childChanges++;
+
+		const child = payload as ChildPayload | null;
+
+		if (this.unannouncedCreations.size === 0 || !child?.id) {
+			return;
+		}
+
+		if (event.endsWith('.Deleted')) {
+			this.heldChildren.delete(child.id);
+
+			return;
+		}
+
+		// Only the latest state is sent again, as a creation when the child was created meanwhile
+		this.heldChildren.set(child.id, { event: this.heldChildren.get(child.id)?.event ?? event, payload: child });
+	};
+
+	// Sends the held events of the page's children again, each after its parent's: of the page itself, then of the cards
+	// and tiles just sent. Clients take an event of a child they already hold as its current state
+	private replayChildren(pageId: string): void {
+		const parents = new Set<string>([pageId]);
+
+		this.replaying = true;
+
+		try {
+			let found = true;
+
+			while (found) {
+				found = false;
+
+				for (const [id, { event, payload }] of this.heldChildren) {
+					const parentId = payload.parentId ?? (typeof payload.page === 'string' ? payload.page : payload.page?.id);
+
+					if (parentId !== undefined && parents.has(parentId)) {
+						this.heldChildren.delete(id);
+						parents.add(id);
+						found = true;
+
+						this.eventEmitter.emit(event, payload);
+					}
+				}
+			}
+		} finally {
+			this.replaying = false;
+		}
+	}
+
+	// The page's creation is announced, or the page is removed: child events are held only while another one is not
+	private forgetCreation(id: string): void {
+		this.unannouncedCreations.delete(id);
+
+		if (this.unannouncedCreations.size === 0) {
+			this.heldChildren.clear();
+		}
 	}
 
 	// Ends the page's late announcement, also one already reading the page, and returns the event it was to announce
@@ -737,7 +867,7 @@ export class PagesService implements OnModuleDestroy {
 
 		if (attempt === LATE_ANNOUNCEMENT_ATTEMPTS) {
 			this.logger.error(
-				`The saved page with id=${id} is still not announced: its relations cannot be loaded. Trying again every ${LATE_ANNOUNCEMENT_SLOW_DELAY_MS / 60_000} minutes`,
+				`The saved page with id=${id} is still not announced: its relations cannot be loaded or keep changing. Trying again every ${LATE_ANNOUNCEMENT_SLOW_DELAY_MS / 60_000} minutes`,
 			);
 		}
 
@@ -749,16 +879,24 @@ export class PagesService implements OnModuleDestroy {
 
 				this.announce(
 					() => this.findOne(id),
-					(page) => {
+					(page, relationsCurrent) => {
 						if (!current()) {
+							return;
+						}
+
+						if (page && !relationsCurrent) {
+							this.announceLater(id, event, attempt + 1);
+
 							return;
 						}
 
 						this.lateAnnouncements.delete(id);
 
-						// Removed meanwhile: its removal is announced on its own
 						if (page) {
 							this.emitPage(event, page);
+						} else {
+							// Removed meanwhile: its removal is announced on its own
+							this.forgetCreation(id);
 						}
 					},
 				).catch((error: Error) => {
@@ -780,8 +918,8 @@ export class PagesService implements OnModuleDestroy {
 	}
 
 	// Gives the page the relations `previous` holds: its data sources, which an entity starts without (an empty list), and
-	// what the plugin of its type loads. Data sources already read after the write stay. The columns are all read (null when empty), so of the rest only relations not
-	// loaded are undefined
+	// what the plugin of its type loads. Data sources already read after the write stay. The columns are all
+	// read (null when empty), so of the rest only relations not loaded are undefined
 	private keepRelations(page: PageEntity, previous?: PageEntity, dataSourcesLoaded = false): void {
 		if (!previous) {
 			return;

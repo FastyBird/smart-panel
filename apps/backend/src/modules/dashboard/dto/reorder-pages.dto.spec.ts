@@ -28,4 +28,21 @@ describe('ReorderPagesDto', () => {
 		expect(await validate(toInstance(ReqReorderPagesDto, { data: [] }))).toHaveLength(1);
 		expect(await validate(toInstance(ReqReorderPagesDto, { data: { items: [[]] } }))).toHaveLength(1);
 	});
+
+	it('validates the order and revision as sent, before implicit conversion', async () => {
+		const errorsOf = async (item: object) =>
+			validate(
+				toInstance(
+					ReqReorderPagesDto,
+					{ data: { items: [{ ...items(1)[0], ...item }] } },
+					{ enableImplicitConversion: true },
+				),
+			);
+
+		expect(await errorsOf({ order: -1.5 })).toHaveLength(0);
+		expect(await errorsOf({ order: true })).toHaveLength(1);
+		expect(await errorsOf({ order: '5' })).toHaveLength(1);
+		expect(await errorsOf({ revision: true })).toHaveLength(1);
+		expect(await errorsOf({ revision: 1.5 })).toHaveLength(1);
+	});
 });

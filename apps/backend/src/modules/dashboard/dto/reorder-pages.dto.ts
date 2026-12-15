@@ -1,4 +1,4 @@
-import { Expose, Type } from 'class-transformer';
+import { Expose, Transform, Type } from 'class-transformer';
 import {
 	ArrayMaxSize,
 	ArrayNotEmpty,
@@ -36,6 +36,8 @@ export class ReorderPagesItemDto {
 
 	@ApiProperty({ description: 'The new display order of the page', type: 'number', example: 1 })
 	@Expose()
+	// The raw JSON value: implicit conversion would turn true into 1 before it is validated
+	@Transform(({ obj }: { obj: { order?: unknown } }) => obj.order, { toClassOnly: true })
 	// Any finite number, as the page update takes: older installs may hold orders a reorder has to keep
 	@IsNumber(
 		{ allowNaN: false, allowInfinity: false },
@@ -50,6 +52,7 @@ export class ReorderPagesItemDto {
 		example: 1,
 	})
 	@Expose()
+	@Transform(({ obj }: { obj: { revision?: unknown } }) => obj.revision, { toClassOnly: true })
 	@IsInt({ message: '[{"field":"revision","reason":"Revision must be an integer of at least 1."}]' })
 	@Min(1, { message: '[{"field":"revision","reason":"Revision must be an integer of at least 1."}]' })
 	revision: number;

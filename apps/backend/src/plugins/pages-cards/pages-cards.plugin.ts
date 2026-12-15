@@ -7,6 +7,7 @@ import { CreatePageDto } from '../../modules/dashboard/dto/create-page.dto';
 import { UpdatePageDto } from '../../modules/dashboard/dto/update-page.dto';
 import { PageEntity } from '../../modules/dashboard/entities/dashboard.entity';
 import { PageCreateBuilderRegistryService } from '../../modules/dashboard/services/page-create-builder-registry.service';
+import { PageRelationsLoaderRegistryService } from '../../modules/dashboard/services/page-relations-loader-registry.service';
 import { PagesTypeMapperService } from '../../modules/dashboard/services/pages-type-mapper.service';
 import { ExtensionsService } from '../../modules/extensions/services/extensions.service';
 import { ApiTag } from '../../modules/swagger/decorators/api-tag.decorator';
@@ -22,6 +23,7 @@ import { UpdateCardsPageDto } from './dto/update-page.dto';
 import { CardEntity, CardsPageEntity } from './entities/pages-cards.entity';
 import { CardsConfigModel } from './models/config.model';
 import {
+	EventType,
 	PAGES_CARDS_PLUGIN_API_TAG_DESCRIPTION,
 	PAGES_CARDS_PLUGIN_API_TAG_NAME,
 	PAGES_CARDS_PLUGIN_NAME,
@@ -48,6 +50,7 @@ export class PagesCardsPlugin {
 		private readonly configMapper: PluginsTypeMapperService,
 		private readonly pagesMapper: PagesTypeMapperService,
 		private readonly pageCreateBuilderRegistryService: PageCreateBuilderRegistryService,
+		private readonly pageRelationsLoaderRegistryService: PageRelationsLoaderRegistryService,
 		private readonly cardsPageNestedBuilderService: CardsPageNestedBuilderService,
 		private readonly pluginReset: PluginResetService,
 		private readonly factoryResetRegistry: FactoryResetRegistryService,
@@ -71,6 +74,12 @@ export class PagesCardsPlugin {
 		});
 
 		this.pageCreateBuilderRegistryService.register(this.cardsPageNestedBuilderService);
+
+		this.pageRelationsLoaderRegistryService.registerChildEvents([
+			EventType.CARD_CREATED,
+			EventType.CARD_UPDATED,
+			EventType.CARD_DELETED,
+		]);
 
 		this.factoryResetRegistry.register(
 			PAGES_CARDS_TYPE,
