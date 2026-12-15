@@ -530,6 +530,74 @@ describe('Dashboard page revisions (e2e)', () => {
 			expect(emitted[1][1].tiles.map(({ id }) => id)).toEqual([kept.id]);
 		});
 
+		it('announces a page although the children of another one keep changing', async () => {
+			const page = await createPage('Quiet fixture', 94);
+			const busy = await createPage('Busy fixture', 95);
+			const tiles = app.get(TilesService);
+			const findAll = tiles.findAll.bind(tiles) as TilesService['findAll'];
+
+			emitted.length = 0;
+
+			// Every load of relations meets a change of the other page
+			const loading = jest.spyOn(tiles, 'findAll').mockImplementation(async (...args) => {
+				const found = await findAll(...args);
+
+				await addTile('page', busy.id);
+
+				return found as never;
+			});
+
+			try {
+				await app
+					.get(PagesService)
+					.reorder([page, busy].map(({ id, revision }) => ({ id, revision, order: 96 })) as never);
+			} finally {
+				loading.mockRestore();
+			}
+
+			const updated = emitted.filter(([name]) => name === 'DashboardModule.Page.Updated').map(([, { id }]) => id);
+
+			expect(updated).toEqual([page.id]);
+
+			// The busy one is announced once its children stop changing
+			for (let i = 0; i < 100 && !emitted.some(([, { id }]) => id === busy.id); i++) {
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			}
+
+			expect(emitted.at(-1)).toMatchObject(['DashboardModule.Page.Updated', { id: busy.id }]);
+		}, 15_000);
+
+		it('holds only the events of the children of pages not announced yet', async () => {
+			const other = await createPage('Announced fixture', 97);
+
+			jest.spyOn(app.get(DataSourcesService), 'findAll').mockRejectedValueOnce(new Error('Timed out'));
+
+			const created = await post({ type: 'pages-cards', title: 'Held', order: 98, cards: [] }).expect(201);
+			const { id } = (created.body as { data: PageBody }).data;
+			const { unannouncedCreations } = app.get<
+				PagesService,
+				{ unannouncedCreations: Map<string, { held: Map<string, unknown>; members: Set<string> }> }
+			>(PagesService);
+			const creation = unannouncedCreations.get(id);
+
+			const card = await app.get(CardsService).create({ page: id, title: 'Card', order: 1 } as never);
+			const tileOfCard = await addTile('card', card.id);
+
+			await addTile('page', other.id);
+
+			expect([...creation.held.keys()]).toEqual([`card:${card.id}`, `tile:${tileOfCard.id}`]);
+
+			// Removing the card drops its tile as well, which has no event of its own
+			await app.get(CardsService).remove(card.id, id);
+
+			expect(creation.held.size).toBe(0);
+			expect([...creation.members]).toEqual([`page:${id}`]);
+
+			await app.get(PagesService).remove(id);
+
+			expect(unannouncedCreations.size).toBe(0);
+		});
+
 		it('announces no page with children a reset deleted while its relations were loading', async () => {
 			const page = await createPage('Reset fixture', 93);
 

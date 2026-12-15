@@ -53,6 +53,25 @@ interface ChildPayload {
 	page?: { id: string } | string | null;
 }
 
+// A change of a page's child. Children and parents are named `<kind>:<id>`: an identifier is unique only within one kind.
+// Without a parent (a reset, or a payload that names none) the change can be of any page
+interface ChildChange {
+	key?: string;
+	parent?: string;
+}
+
+// A page read for its announcement; `complete` tells whether all its relations are as current as its children's events
+interface LoadedPage {
+	page: PageEntity | null;
+	complete: boolean;
+}
+
+// A saved page whose creation is not announced yet: the page and its children, and the events of those emitted meanwhile
+interface UnannouncedCreation {
+	members: Set<string>;
+	held: Map<string, { event: string; payload: ChildPayload }>;
+}
+
 @Injectable()
 export class PagesService implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = createExtensionLogger(DASHBOARD_MODULE_NAME, 'PagesService');
@@ -69,14 +88,12 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 	// The revision each page was last announced with, until its removal (see emitSaved)
 	private readonly announcedRevisions = new Map<string, number>();
 
-	// Counts the child events (tiles, data sources, cards): relations loaded before the last one may be out of date
-	private childChanges = 0;
+	// The changes of children (tiles, data sources, cards) since the running announcement began to load its pages
+	private childChanges: ChildChange[] | null = null;
 
-	// The saved pages whose creation is not announced yet, and the child events emitted meanwhile: the panel drops a child
-	// whose page it does not know, so they are sent again once the page is announced (see replayChildren)
-	private readonly unannouncedCreations = new Set<string>();
-
-	private readonly heldChildren = new Map<string, { event: string; payload: ChildPayload }>();
+	// The panel drops a child whose page it does not know, so the child events of a page whose creation is not announced
+	// yet are sent again after it (see replayChildren). Only events of such a page's own children are held
+	private readonly unannouncedCreations = new Map<string, UnannouncedCreation>();
 
 	private replaying = false;
 
@@ -275,14 +292,15 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		});
 
 		// From here on another request can add children to the page
-		this.unannouncedCreations.add(savedPage.id);
+		this.unannouncedCreations.set(savedPage.id, { members: this.memberKeys(created), held: new Map() });
 
 		// The relations are loaded once committed: their loaders run many queries, and the transaction would hold the only
 		// SQLite connection for all of them. A page removed meanwhile loads none, and its creation is still announced
 		// before its removal.
 		await this.announce(
-			() => this.loadCommittedRelations(savedPage, created),
-			(complete, current) => this.emitSaved(EventType.PAGE_CREATED, savedPage, complete && current),
+			[savedPage.id],
+			async () => ({ page: savedPage, complete: await this.loadCommittedRelations(savedPage, created) }),
+			(loaded) => this.emitSaved(EventType.PAGE_CREATED, savedPage, loaded.get(savedPage.id).complete),
 		);
 
 		this.logger.debug(`Successfully created page with id=${savedPage.id}`);
@@ -416,10 +434,11 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		);
 
 		await this.announce(
-			() => this.loadCommittedRelations(updatedPage, page),
-			(complete, current) => {
+			[updatedPage.id],
+			async () => ({ page: updatedPage, complete: await this.loadCommittedRelations(updatedPage, page) }),
+			(loaded) => {
 				if (entityFieldsChanged) {
-					this.emitSaved(EventType.PAGE_UPDATED, updatedPage, complete && current);
+					this.emitSaved(EventType.PAGE_UPDATED, updatedPage, loaded.get(updatedPage.id).complete);
 				}
 			},
 		);
@@ -510,34 +529,27 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 
 		const pages = items.map((item) => storedById.get(item.id));
 
+		// After one failure the rest take their earlier relations at once: each further try could wait for the connection
+		// until it times out, and hold up every announcement queued behind this one
+		let available = true;
+
 		await this.announce(
-			async () => {
-				const complete = new Set<string>();
+			pages.map((page) => page.id),
+			async (id) => {
+				const page = storedById.get(id);
 
-				// After one failure the rest take their earlier relations at once: each further try could wait for the
-				// connection until it times out, and hold up every announcement queued behind this one
-				let available = true;
-
-				for (const page of pages) {
-					const previous = previousById.get(page.id);
-
-					if (available) {
-						available = await this.loadCommittedRelations(page, previous);
-					} else {
-						this.keepRelations(page, previous);
-					}
-
-					if (available) {
-						complete.add(page.id);
-					}
+				if (available) {
+					available = await this.loadCommittedRelations(page, previousById.get(id));
+				} else {
+					this.keepRelations(page, previousById.get(id));
 				}
 
-				return complete;
+				return { page, complete: available };
 			},
-			(complete, current) => {
-				for (const page of pages) {
+			(loaded) => {
+				for (const { page, complete } of loaded.values()) {
 					if (changed.includes(page.id)) {
-						this.emitSaved(EventType.PAGE_UPDATED, page, current && complete.has(page.id));
+						this.emitSaved(EventType.PAGE_UPDATED, page, complete);
 					}
 				}
 			},
@@ -570,16 +582,13 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		this.logger.log(`Successfully removed page with id=${id}`);
 
 		// Announced once committed, in turn with the announcements of the writes committed before it
-		await this.announce(
-			() => Promise.resolve(fullPage),
-			(removed) => {
-				this.settleLate(id);
-				this.announcedRevisions.delete(id);
-				this.forgetCreation(id);
+		await this.enqueue(() => {
+			this.settleLate(id);
+			this.announcedRevisions.delete(id);
+			this.unannouncedCreations.delete(id);
 
-				this.eventEmitter.emit(EventType.PAGE_DELETED, removed);
-			},
-		);
+			this.eventEmitter.emit(EventType.PAGE_DELETED, fullPage);
+		});
 	}
 
 	async getOneOrThrow<TPage extends PageEntity>(id: string): Promise<TPage> {
@@ -639,39 +648,112 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/**
-	 * Prepares and emits a page announcement in the order of the writes. A saved page is announced only once its
-	 * relations are loaded, which takes several awaits after the commit, and another request's write can commit and be
-	 * announced meanwhile: a removal announced before an update of the same page it followed would let clients bring the
-	 * removed page back. Every write queues its announcement right after its transaction resolves, with no await in
-	 * between, and the transactions run one at a time on the SQLite connection, so the queue holds the commit order; each
-	 * announcement waits for the ones queued before it. A failed preparation emits nothing, rejects the write's own
-	 * promise and does not hold up the announcements after it.
-	 *
-	 * A child of a page (a tile, a data source, a card) is written and announced outside this queue. When one is announced
-	 * while `prepare` runs, the relations it read may predate the child's change, so it runs again. `emit` learns whether
-	 * the value is current, and runs with no await after that check: a child announced later reaches clients after it.
+	 * Runs a page announcement in the order of the writes. A saved page is announced only once its relations are loaded,
+	 * which takes several awaits after the commit, and another request's write can commit and be announced meanwhile: a
+	 * removal announced before an update of the same page it followed would let clients bring the removed page back. Every
+	 * write queues its announcement right after its transaction resolves, with no await in between, and the transactions
+	 * run one at a time on the SQLite connection, so the queue holds the commit order; each announcement waits for the
+	 * ones queued before it. A failed one rejects the write's own promise and does not hold up those after it.
 	 */
-	private announce<T>(prepare: () => Promise<T>, emit: (value: T, current: boolean) => void): Promise<T> {
-		const announcement = this.announcements.then(async () => {
-			let childChanges = this.childChanges;
-			let value = await prepare();
+	private enqueue(task: () => void | Promise<void>): Promise<void> {
+		const announcement = this.announcements.then(task);
 
-			for (let loads = 1; loads < ANNOUNCEMENT_LOADS && childChanges !== this.childChanges; loads++) {
-				childChanges = this.childChanges;
-				value = await prepare();
-			}
-
-			emit(value, childChanges === this.childChanges);
-
-			return value;
-		});
-
-		this.announcements = announcement.then(
-			(): void => undefined,
-			(): void => undefined,
-		);
+		this.announcements = announcement.catch((): void => undefined);
 
 		return announcement;
+	}
+
+	/**
+	 * Loads pages and announces them in their turn (see enqueue). A child of a page (a tile, a data source, a card) is
+	 * written and announced outside the queue. When one changes while the pages are loaded, the relations read of its page
+	 * may predate the change, so that page is loaded again; changes of other pages' children do not matter to it. A page
+	 * whose children still change after ANNOUNCEMENT_LOADS loads is handed to `emit` as not complete. `emit` runs with no
+	 * await after the last check: a child announced later reaches clients after it.
+	 */
+	private announce(
+		ids: string[],
+		load: (id: string) => Promise<LoadedPage>,
+		emit: (loaded: Map<string, LoadedPage>) => void,
+	): Promise<void> {
+		return this.enqueue(async () => {
+			const loaded = new Map<string, LoadedPage>();
+			// How many of the changes each page was loaded after
+			const loadedAfter = new Map<string, number>();
+			const changes: ChildChange[] = [];
+
+			this.childChanges = changes;
+
+			try {
+				let outdated = ids;
+
+				for (let loads = 0; loads < ANNOUNCEMENT_LOADS && outdated.length > 0; loads++) {
+					for (const id of outdated) {
+						loadedAfter.set(id, changes.length);
+						loaded.set(id, await load(id));
+					}
+
+					outdated = ids.filter((id) => this.isOutdated(loaded.get(id), changes.slice(loadedAfter.get(id))));
+				}
+
+				for (const id of outdated) {
+					loaded.get(id).complete = false;
+				}
+
+				emit(loaded);
+			} finally {
+				this.childChanges = null;
+			}
+		});
+	}
+
+	// Whether one of the changes is of a child the loaded page holds, or of one that belongs to it
+	private isOutdated({ page, complete }: LoadedPage, changes: ChildChange[]): boolean {
+		if (!page || !complete || changes.length === 0) {
+			return false;
+		}
+
+		const members = this.memberKeys(page);
+
+		return changes.some(({ key, parent }) => parent === undefined || members.has(parent) || members.has(key));
+	}
+
+	// The page and the children it holds, of every depth. Children are lists named after their kind: `cards`, `tiles`,
+	// `dataSource`
+	private memberKeys(page: PageEntity): Set<string> {
+		const keys = new Set<string>([`page:${page.id}`]);
+
+		const visit = (item: object): void => {
+			for (const [name, value] of Object.entries(item) as [string, unknown][]) {
+				if (!Array.isArray(value)) {
+					continue;
+				}
+
+				const kind = name.replace(/s$/, '').toLowerCase();
+
+				for (const child of value as ({ id?: string } | null)[]) {
+					const key = `${kind}:${child?.id}`;
+
+					if (child?.id && !keys.has(key)) {
+						keys.add(key);
+						visit(child);
+					}
+				}
+			}
+		};
+
+		visit(page);
+
+		return keys;
+	}
+
+	private parentOf(child: ChildPayload): string | undefined {
+		if (child.parentType && child.parentId) {
+			return `${child.parentType}:${child.parentId}`;
+		}
+
+		const page = typeof child.page === 'string' ? child.page : child.page?.id;
+
+		return page ? `page:${page}` : undefined;
 	}
 
 	// Throws when a page the reorder lists does not exist or holds another revision than the one listed
@@ -810,9 +892,11 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 
 		this.eventEmitter.emit(event, page);
 
-		if (this.unannouncedCreations.has(page.id)) {
-			this.replayChildren(page.id);
-			this.forgetCreation(page.id);
+		const creation = this.unannouncedCreations.get(page.id);
+
+		if (creation) {
+			this.unannouncedCreations.delete(page.id);
+			this.replayChildren(creation);
 		}
 	}
 
@@ -821,20 +905,18 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 			return;
 		}
 
-		this.childChanges++;
-
-		if (this.unannouncedCreations.size === 0) {
-			return;
-		}
-
-		// `<extension>.<kind>.<action>`. An identifier is unique only among the children of one kind, so the held ones are
-		// kept by both, in the same form as a child names its parent
+		// `<extension>.<kind>.<action>`, the kind in the form a child names its parent with
 		const [, kindName, action] = event.split('.');
 		const kind = kindName.toLowerCase();
 
 		if (action === 'Reset') {
-			for (const key of [...this.heldChildren.keys()].filter((held) => held.startsWith(`${kind}:`))) {
-				this.heldChildren.delete(key);
+			this.childChanges?.push({});
+
+			for (const { members, held } of this.unannouncedCreations.values()) {
+				for (const key of [...members, ...held.keys()].filter((member) => member.startsWith(`${kind}:`))) {
+					members.delete(key);
+					held.delete(key);
+				}
 			}
 
 			return;
@@ -843,60 +925,69 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		const child = payload as ChildPayload | null;
 
 		if (!child?.id) {
+			this.childChanges?.push({});
+
 			return;
 		}
 
 		const key = `${kind}:${child.id}`;
+		const parent = this.parentOf(child);
 
-		if (action === 'Deleted') {
-			this.heldChildren.delete(key);
+		this.childChanges?.push({ key, parent });
 
+		// Only the latest state is sent again, as a creation when the child was created meanwhile
+		const creations = [...this.unannouncedCreations.values()];
+		const first = creations.map(({ held }) => held.get(key)?.event).find((held) => held !== undefined) ?? event;
+
+		for (const creation of creations) {
+			if (action !== 'Deleted' && parent !== undefined && creation.members.has(parent)) {
+				creation.members.add(key);
+				creation.held.set(key, { event: first, payload: child });
+			} else {
+				this.dropChild(creation, key);
+			}
+		}
+	};
+
+	// The child is removed or moved to another page: its events, and those of its own children, are not held any more
+	private dropChild(creation: UnannouncedCreation, key: string): void {
+		if (!creation.members.delete(key)) {
 			return;
 		}
 
-		// Only the latest state is sent again, as a creation when the child was created meanwhile
-		this.heldChildren.set(key, { event: this.heldChildren.get(key)?.event ?? event, payload: child });
-	};
+		creation.held.delete(key);
 
-	// Sends the held events of the page's children again, each after its parent's: of the page itself, then of the cards
-	// and tiles just sent. Clients take an event of a child they already hold as its current state
-	private replayChildren(pageId: string): void {
-		const parents = new Set<string>([`page:${pageId}`]);
-
-		this.replaying = true;
-
-		try {
-			let found = true;
-
-			while (found) {
-				found = false;
-
-				for (const [key, { event, payload }] of this.heldChildren) {
-					const parent =
-						payload.parentType !== undefined
-							? `${payload.parentType}:${payload.parentId}`
-							: `page:${typeof payload.page === 'string' ? payload.page : payload.page?.id}`;
-
-					if (parents.has(parent)) {
-						this.heldChildren.delete(key);
-						parents.add(key);
-						found = true;
-
-						this.eventEmitter.emit(event, payload);
-					}
-				}
+		for (const [childKey, { payload }] of [...creation.held]) {
+			if (this.parentOf(payload) === key) {
+				this.dropChild(creation, childKey);
 			}
-		} finally {
-			this.replaying = false;
 		}
 	}
 
-	// The page's creation is announced, or the page is removed: child events are held only while another one is not
-	private forgetCreation(id: string): void {
-		this.unannouncedCreations.delete(id);
+	// Sends the held events of an announced page's children again, each after its parent's. Clients take an event of a
+	// child they already hold as its current state
+	private replayChildren({ held }: UnannouncedCreation): void {
+		this.replaying = true;
 
-		if (this.unannouncedCreations.size === 0) {
-			this.heldChildren.clear();
+		const send = (key: string): void => {
+			const child = held.get(key);
+
+			if (!child) {
+				return;
+			}
+
+			held.delete(key);
+			send(this.parentOf(child.payload));
+
+			this.eventEmitter.emit(child.event, child.payload);
+		};
+
+		try {
+			for (const key of [...held.keys()]) {
+				send(key);
+			}
+		} finally {
+			this.replaying = false;
 		}
 	}
 
@@ -928,13 +1019,16 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 				const current = (): boolean => this.lateAnnouncements.get(id)?.timer === timer;
 
 				this.announce(
-					() => this.findOne(id),
-					(page, relationsCurrent) => {
+					[id],
+					async () => ({ page: await this.findOne(id), complete: true }),
+					(loaded) => {
 						if (!current()) {
 							return;
 						}
 
-						if (page && !relationsCurrent) {
+						const { page, complete } = loaded.get(id);
+
+						if (!complete) {
 							this.announceLater(id, event, attempt + 1);
 
 							return;
@@ -946,7 +1040,7 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 							this.emitPage(event, page);
 						} else {
 							// Removed meanwhile: its removal is announced on its own
-							this.forgetCreation(id);
+							this.unannouncedCreations.delete(id);
 						}
 					},
 				).catch((error: Error) => {

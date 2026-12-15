@@ -19,7 +19,8 @@ export class PageRelationsLoaderRegistryService {
 		EventType.DATA_SOURCE_RESET,
 	]);
 
-	// For a plugin whose pages have children of their own
+	// For a plugin whose pages have children of their own. The events are named `<Plugin>.<Kind>.<Action>`, the page holds the
+	// children in a list named after the kind, and their payload names the parent: `parentType` and `parentId`, or `page`
 	registerChildEvents(events: string[]): void {
 		for (const event of events) {
 			this.childEvents.add(event);
