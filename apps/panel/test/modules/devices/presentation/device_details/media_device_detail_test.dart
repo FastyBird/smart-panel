@@ -1426,32 +1426,56 @@ void main() {
       ]);
     });
 
-    testWidgets('shows the reported position once it arrives', (tester) async {
+    testWidgets('shows the reported position once it settles', (tester) async {
       await mountTv(tester, _tv(duration: 240));
 
       await step(tester, 10);
       await report(tester, _tv(duration: 240, position: 71));
+      expect(shown(tester), 70);
+      await tester.pump(const Duration(seconds: 3));
       expect(shown(tester), 71);
       await report(tester, _tv(duration: 240, position: 75));
       expect(shown(tester), 75);
     });
 
-    testWidgets('close by waits for a new position', (tester) async {
+    testWidgets('waits as long after its last step', (tester) async {
       await mountTv(tester, _tv(duration: 240));
 
-      tester.widget<MediaProgressRow>(progress).onSeek(62);
-      await tester.pump();
-      expect(shown(tester), 62);
-
-      // The volume changes; the position is still the old one.
-      await report(tester, _tv(duration: 240, volume: 40));
-      expect(shown(tester), 62);
       await step(tester, 10);
-      expect(writes, [('playback-position', 62), ('playback-position', 72)]);
-
-      await report(tester, _tv(duration: 240, volume: 40, position: 73));
-      expect(shown(tester), 73);
+      await tester.pump(const Duration(seconds: 2));
+      await step(tester, 10);
+      await report(tester, _tv(duration: 240, position: 72));
+      await tester.pump(const Duration(seconds: 2));
+      expect(shown(tester), 80);
+      await tester.pump(const Duration(seconds: 1));
+      expect(shown(tester), 72);
     });
+
+    // The TV plays on from 60 while the seek is on its way, so what it
+    // reports may be as near as the position asked for.
+    for (final (name, asked, reported) in [
+      ('forward', [62], 61),
+      ('back', [58], 61),
+      ('in small steps', [62, 64], 62),
+      ('from the same position', [62], 60),
+    ]) {
+      testWidgets('close by, $name, outlasts an old position', (tester) async {
+        await mountTv(tester, _tv(duration: 240));
+
+        for (final position in asked) {
+          tester.widget<MediaProgressRow>(progress).onSeek(position.toDouble());
+          await tester.pump();
+        }
+        await report(
+          tester,
+          _tv(duration: 240, volume: 40, position: reported),
+        );
+        expect(shown(tester), asked.last);
+
+        await step(tester, 10);
+        expect(writes.last, ('playback-position', asked.last + 10));
+      });
+    }
 
     testWidgets('the TV never reports lets its position go', (tester) async {
       await mountTv(tester, _tv(duration: 240));

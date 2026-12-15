@@ -383,8 +383,9 @@ class _MediaDetailViewState extends State<MediaDetailView> {
       !DeviceDetailLayout.showsSections() ||
       (sizeClass == ScreenSizeClass.compact && !_screenService.isLandscape);
 
-  /// The position last asked for, in seconds, until the device reports it or
-  /// had the time to: it shows, and the next step starts from it.
+  /// The position last asked for, in seconds, until the device had time to
+  /// get there or plays something else: it shows, and the next step starts
+  /// from it.
   int? _askedPosition;
   Timer? _askedPositionTimer;
 
@@ -1142,7 +1143,8 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     );
   }
 
-  /// Asks for the position [seconds].
+  /// Asks for the position [seconds], and shows it until the device had time
+  /// to get there.
   void _seek(int seconds) {
     _askedPositionTimer?.cancel();
     _askedPositionTimer = Timer(MediaDetailMetrics.seekSettle, () {
@@ -1160,23 +1162,15 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     _askedPosition = null;
   }
 
-  /// Lets the asked position go once the device reports it, or plays
-  /// something else than [before]. Only a position it did not report yet
-  /// counts: another change, such as the volume, repeats the old one, which
-  /// may be as near. An earlier step it reports meanwhile is farther away
-  /// than the time that can have played.
+  /// Lets the asked position go once the device plays something else than
+  /// [before]. A position it reports doesn't count, however near: while it
+  /// plays, that may as well be one from before the seek, or an earlier step.
+  /// The timer ends the wait.
   void _checkAskedPosition(MediaDetailPlayback? before) {
-    final asked = _askedPosition;
-    if (asked == null) return;
+    if (_askedPosition == null) return;
 
     final playback = _data.playback;
-    final reported = playback?.position;
-    final confirmed =
-        reported != null &&
-        reported != before?.position &&
-        (reported - asked).abs() <= MediaDetailMetrics.seekSettle.inSeconds;
-    if (confirmed ||
-        playback?.duration != before?.duration ||
+    if (playback?.duration != before?.duration ||
         !listEquals(playback?.nowPlaying, before?.nowPlaying)) {
       _forgetAskedPosition();
     }
@@ -1336,7 +1330,8 @@ class MediaDetailMetrics {
   /// The Volume / Brightness selector's row.
   static const double rowHeight = 36;
 
-  /// How long the device has to report a position asked for.
+  /// How long a position asked for shows in place of the reported one, so
+  /// the device has time to get there.
   static const Duration seekSettle = Duration(seconds: 3);
 
   /// A selector segment narrower than this shows its icon alone.
