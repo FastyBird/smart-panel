@@ -647,7 +647,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 
 					// A list refused while the edit was on its way did not have the display: it may have been deleted
 					// elsewhere since. A failed edit is always read back below
-					const omitted = order.omittedSince(payload.id, mark);
+					const omitted = order.missingSince(payload.id, mark);
 
 					const updated = await applyConfirmed(display, mark, settle);
 

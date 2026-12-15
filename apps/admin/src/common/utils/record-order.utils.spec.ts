@@ -172,6 +172,12 @@ describe('createRecordOrder omittedSince', () => {
 		order.write('a');
 
 		expect(order.omittedSince('a', mark)).toBe(false);
+		// Still worth reading back: the list may tell of a deletion newer than that write
+		expect(order.missingSince('a', mark)).toBe(true);
+
+		order.collection(order.mark(), ['a']);
+
+		expect(order.missingSince('a', mark)).toBe(false);
 	});
 
 	it('does not report a record an older collection read did not have', () => {
@@ -834,6 +840,35 @@ describe('detail read pacing and throttling', () => {
 		await expect(second).resolves.toBe(true);
 		await expect(third).resolves.toBe(true);
 
+		expect(readOne).toHaveBeenCalledTimes(1);
+	});
+
+	it('answers a queued first read an in-turn read replaced with the outcome of that read', async () => {
+		vi.useFakeTimers();
+
+		const pacer = createReadPacer(2000);
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const records = createReadBackRetry(readOne, { pacer });
+
+		let inTurn: () => void = () => undefined;
+
+		// A bulk fallback holds the pacer's turn when an edit asks for the same record
+		void pacer.queue(async () => {
+			await new Promise<void>((resolve) => (inTurn = resolve));
+			await records.confirm(['a'], undefined, true);
+
+			return true;
+		});
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		const queued = records.confirm(['a']);
+
+		inTurn();
+
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		await expect(queued).resolves.toBe(true);
 		expect(readOne).toHaveBeenCalledTimes(1);
 	});
 

@@ -535,6 +535,29 @@ describe('WeatherLocations Store', () => {
 			await expect(edit).rejects.toThrow(WeatherApiException);
 			expect(store.findById(mockLocation.id)).toBeNull();
 		});
+
+		it('reads a location back after its rejected edit when an event arrived while the list that no longer had it was read', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const patch = deferred();
+			const list = deferred();
+
+			(backendClient.PATCH as Mock).mockReturnValueOnce(patch.promise);
+			const edit = store.edit({ id: mockLocation.id, data: { type: mockLocation.type, name: 'Updated Name' } });
+
+			(backendClient.GET as Mock).mockReturnValueOnce(list.promise);
+			const fetching = store.fetch();
+
+			store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Renamed' } });
+			list.resolve({ data: { data: [] }, error: undefined, response: { status: 200 } });
+			await fetching;
+
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+			patch.resolve({ data: undefined, error: { message: 'Invalid' }, response: { status: 422 } });
+
+			await expect(edit).rejects.toThrow(WeatherApiException);
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
 	});
 
 	describe('save', () => {

@@ -56,6 +56,12 @@ export interface IRecordOrder<Id extends string = string> {
 	 */
 	omittedSince: (id: Id, mark: number) => boolean;
 	/**
+	 * Whether the newest applied read of the whole collection started after `mark` and did not have the record, whatever
+	 * touched the record since. The list may tell of a deletion newer than an event that arrived while it was on its
+	 * way, so this does not say the record is gone, only that it is worth reading back
+	 */
+	missingSince: (id: Id, mark: number) => boolean;
+	/**
 	 * Asks to apply a read's response to the record. Refused while a write is pending or when anything touched
 	 * the record after the read started; when allowed, the record is marked with the read's start. Pass
 	 * `removal` when the response drops the record (a list that no longer has it)
@@ -143,6 +149,7 @@ export const createRecordOrder = <Id extends string = string>(): IRecordOrder<Id
 		removedSince: (id: Id, mark: number): boolean => (removedAt.get(id) ?? 0) > mark,
 		omittedSince: (id: Id, mark: number): boolean =>
 			lastCollection !== null && missingFromCollection(id, mark) && !after(id, lastCollection.mark),
+		missingSince: missingFromCollection,
 		read: (id: Id, mark: number, removal = false): boolean => {
 			if (staleRead(id, mark)) {
 				return false;
@@ -378,6 +385,14 @@ export interface IReadBackRetry<Id extends string = string> {
 	pending: (id: Id) => boolean;
 }
 
+/** One confirmation's reads of one record: the first read and its retries */
+interface IReadBackChain {
+	/** Whether the first read settled the record, or that of the chain that replaced this one before it did */
+	outcome?: Promise<boolean>;
+	/** The outcome of the chain that replaced this one, which follows its own replacement the same way */
+	replacement?: Promise<boolean>;
+}
+
 export const createReadBackRetry = <Id extends string = string>(
 	readBack: (id: Id) => Promise<boolean>,
 	options: { attempts?: number; delayMs?: number; needed?: (id: Id) => boolean; exhausted?: (id: Id) => void; pacer?: IReadPacer } = {}
@@ -389,14 +404,10 @@ export const createReadBackRetry = <Id extends string = string>(
 	const timers = new Map<Id, ReturnType<typeof setTimeout>>();
 
 	// The chain each record is on. Only it may schedule a retry: a read of a replaced chain that fails late does not
-	const chains = new Map<Id, symbol>();
+	const chains = new Map<Id, IReadBackChain>();
 
 	// The chain of each retry waiting in the pacer's queue
-	const queued = new Map<Id, symbol>();
-
-	// The outcome of each first read waiting in the pacer's queue. A replaced one is not sent and takes the newer one's,
-	// following every later replacement
-	const firstReads = new Map<symbol, Promise<boolean>>();
+	const queued = new Map<Id, IReadBackChain>();
 
 	// Whether the read settled the record, and how long the next one must wait when the backend throttled it
 	const settles = async (id: Id, needed: (id: Id) => boolean): Promise<{ settled: boolean; throttled: number | null }> => {
@@ -413,7 +424,7 @@ export const createReadBackRetry = <Id extends string = string>(
 		}
 	};
 
-	const attempt = async (id: Id, made: number, chain: symbol, needed: (id: Id) => boolean): Promise<boolean> => {
+	const attempt = async (id: Id, made: number, chain: IReadBackChain, needed: (id: Id) => boolean): Promise<boolean> => {
 		// Asked for, the first read is always sent; a retry only while the record still needs it
 		const outcome = made > 0 && !needed(id) ? { settled: true, throttled: null } : await settles(id, needed);
 		const settled = outcome.settled;
@@ -485,51 +496,38 @@ export const createReadBackRetry = <Id extends string = string>(
 					timers.delete(id);
 					queued.delete(id);
 
-					const chain = Symbol(id);
+					const chain: IReadBackChain = {};
+					const replaced = chains.get(id);
 
 					chains.set(id, chain);
 
 					if (typeof pacer === 'undefined') {
-						return attempt(id, 0, chain, needed);
+						chain.outcome = attempt(id, 0, chain, needed);
+					} else {
+						chain.outcome = (async (): Promise<boolean> => {
+							let settled = false;
+
+							await pacer.queue(async () => {
+								// Replaced while queued: the newer chain reads the record, so this read is not sent
+								if (chains.get(id) !== chain) {
+									return false;
+								}
+
+								settled = await attempt(id, 0, chain, needed);
+
+								return true;
+							});
+
+							return settled || (chain.replacement ?? false);
+						})();
 					}
 
-					// Settles with this chain's read, or, replaced while queued, with the read of the chain that replaced it, which
-					// follows its own replacements the same way
-					const outcome = (async (): Promise<boolean> => {
-						let settled = false;
-						let replaced = false;
-
-						await pacer.queue(async () => {
-							// Replaced while queued: the newer chain reads the record, so this read is not sent
-							if (chains.get(id) !== chain) {
-								replaced = true;
-
-								return false;
-							}
-
-							settled = await attempt(id, 0, chain, needed);
-
-							return true;
-						});
-
-						if (!replaced) {
-							return settled;
-						}
-
-						// The newer chain's first read is queued after this one, so it is still waiting
-						const newer = chains.get(id);
-						const newerOutcome = typeof newer === 'undefined' ? undefined : firstReads.get(newer);
-
-						return typeof newerOutcome === 'undefined' ? !needed(id) : newerOutcome;
-					})();
-
-					firstReads.set(chain, outcome);
-
-					try {
-						return await outcome;
-					} finally {
-						firstReads.delete(chain);
+					// A chain still on the record is unfinished: whoever waits for its first read gets this one's outcome
+					if (typeof replaced !== 'undefined') {
+						replaced.replacement = chain.outcome;
 					}
+
+					return chain.outcome;
 				})
 			);
 

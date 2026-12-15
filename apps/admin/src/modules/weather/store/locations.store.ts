@@ -608,7 +608,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 					// A list refused while the edit was on its way did not have the location: it may have been deleted
 					// elsewhere since
-					const omitted = order.omittedSince(parsedPayload.id, mark);
+					const omitted = order.missingSince(parsedPayload.id, mark);
 
 					const updated = await applyConfirmed(transformed, mark, settle);
 
@@ -623,7 +623,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				throw new WeatherApiException('Received invalid response');
 			} catch (error: unknown) {
-				const omitted = order.omittedSince(parsedPayload.id, mark);
+				const omitted = order.missingSince(parsedPayload.id, mark);
 
 				// Undo the rejected change, unless an event wrote a newer version meanwhile
 				if (order.result(parsedPayload.id, mark)) {
@@ -632,7 +632,7 @@ export const useWeatherLocations = defineStore<'weather_module-locations', Weath
 
 				// The server may have saved the change all the same, or a list refused meanwhile no longer had the
 				// location: read it back, settled first so the read is newer than the change. A 404 says it is gone
-				if (request.unresolved() || omitted) {
+				if (request.unresolved() || (omitted && findById(parsedPayload.id) !== null)) {
 					settle();
 
 					await readBacks.confirm([parsedPayload.id]);

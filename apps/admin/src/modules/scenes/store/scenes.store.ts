@@ -740,7 +740,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			const transformed = transformSceneResponse(responseData.data, SceneSchema);
 
 			// A list refused while the edit was on its way did not have the scene: it may have been deleted elsewhere since
-			const omitted = order.omittedSince(id, mark);
+			const omitted = order.missingSince(id, mark);
 
 			const updated = await applyConfirmed(transformed, mark, settle);
 
@@ -752,7 +752,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			return findById(id) ?? updated;
 		} catch (e) {
-			const omitted = order.omittedSince(id, mark);
+			const omitted = order.missingSince(id, mark);
 
 			// Undo the rejected change, unless an event wrote a newer version (or deleted the scene) meanwhile. A trigger
 			// is no edit: storing keeps its newer trigger time
@@ -765,7 +765,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			// The server may have saved the change all the same, or a list refused meanwhile no longer had the scene: read
 			// it back, settled first so the read is newer than the change. A 404 says it is gone, so it is dropped
-			if (request.unresolved() || omitted) {
+			if (request.unresolved() || (omitted && findById(id) !== null)) {
 				settle();
 
 				await readBacks.confirm([id]);
@@ -1173,9 +1173,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			// The command reports no time and this browser's clock is no server time (the store keeps the newest one it
 			// saw): read the scene back for the trigger time the server recorded, as its SCENE_TRIGGERED event also brings.
-			// A fresh request: a pending `get` sent before the trigger would bring the older time
-			// A throttled read rejects: the SCENE_TRIGGERED event still brings the time
-			void readBack(payload.id).catch(() => undefined);
+			// A fresh request: a pending `get` sent before the trigger would bring the older time.
+			// It queues with the other read backs, so it waits out a throttled backend like them
+			void readBacks.confirm([payload.id]);
 
 			const actions = actionsStore.findForScene(payload.id);
 
