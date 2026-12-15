@@ -31,20 +31,22 @@ enum TimeRange {
 
   /// How the gateway groups the points of a level; null for none: up to an
   /// hour it returns every point.
+  ///
+  /// A group is the average of its values, also when the last of them held
+  /// long after it. So the groups are as short as the number of points
+  /// allows: at most about 3,000.
   String? get bucket {
     switch (this) {
       case TimeRange.oneHour:
         return null;
       case TimeRange.sixHours:
-        return '1m';
       case TimeRange.twelveHours:
-        return '5m';
       case TimeRange.oneDay:
-        return '5m';
+        return '1m';
       case TimeRange.sevenDays:
-        return '1h';
+        return '5m';
       case TimeRange.thirtyDays:
-        return '1h';
+        return '15m';
     }
   }
 
@@ -82,13 +84,18 @@ class TimeseriesPoint {
         time: time,
         numericValue: value ? 1 : 0,
       ),
-      'true' => TimeseriesPoint(time: time, numericValue: 1, text: 'true'),
-      'false' => TimeseriesPoint(time: time, numericValue: 0, text: 'false'),
-      final String value => TimeseriesPoint(
-        time: time,
-        numericValue: double.tryParse(value) ?? 0,
-        text: value,
-      ),
+      final String value => switch (value.toLowerCase()) {
+        final yesNo && ('true' || 'false') => TimeseriesPoint(
+          time: time,
+          numericValue: yesNo == 'true' ? 1 : 0,
+          text: yesNo,
+        ),
+        _ => TimeseriesPoint(
+          time: time,
+          numericValue: double.tryParse(value) ?? 0,
+          text: value,
+        ),
+      },
       _ => null,
     };
   }
@@ -159,7 +166,7 @@ class PropertyTimeseriesService {
   /// The last value before [time], or null when none is known.
   ///
   /// Hourly buckets find the hour it is in. Their numbers are averages, so
-  /// that hour's own points then say what the value was.
+  /// only that hour's own points say what the value was.
   Future<TimeseriesPoint?> _lastBefore(
     String channelId,
     String propertyId,
@@ -183,7 +190,7 @@ class PropertyTimeseriesService {
       to: end.isBefore(time) ? end : time,
     );
 
-    return points?.lastOrNull ?? hour;
+    return points?.lastOrNull;
   }
 
   /// The points between [from] and [to], or null when they did not load.

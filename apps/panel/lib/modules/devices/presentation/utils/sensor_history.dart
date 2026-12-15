@@ -27,7 +27,34 @@ class SensorHistory {
     this.live,
     this.liveSince,
     this.isBinary = false,
-  }) : points = [...points]..sort((a, b) => a.time.compareTo(b.time));
+    double? held,
+  }) : points = _withHeld(
+         [...points]..sort((a, b) => a.time.compareTo(b.time)),
+         held,
+       );
+
+  /// [points], with the value that has held since the last of them.
+  ///
+  /// The last point may be the average of a few values. Nothing is stored
+  /// after it, so [held], the live value when the points were asked for, is
+  /// what it ended on.
+  static List<TimeseriesPoint> _withHeld(
+    List<TimeseriesPoint> points,
+    double? held,
+  ) {
+    final last = points.lastOrNull;
+    if (last == null || held == null || last.numericValue == held) {
+      return points;
+    }
+
+    return [
+      ...points,
+      TimeseriesPoint(
+        time: last.time.add(const Duration(microseconds: 1)),
+        numericValue: held,
+      ),
+    ];
+  }
 
   final TimeRange range;
   final DateTime now;

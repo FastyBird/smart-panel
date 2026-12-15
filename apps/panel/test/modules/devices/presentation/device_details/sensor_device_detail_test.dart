@@ -327,6 +327,17 @@ void main() {
       expect(inHero('Steady for the last hour'), findsOneWidget);
     });
 
+    testWidgets('that changed once is drawn where it ended', (tester) async {
+      // 20 and 30 within one bucket, and 30 for the ten hours since.
+      answerWith([_at(const Duration(hours: 10), 25)]);
+      await mount(tester, [_temperature(value: 30)]);
+      expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
+
+      // A later change does not reach back to then.
+      await update(tester, [_temperature(value: 40)]);
+      expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
+    });
+
     testWidgets('loads another period, in grey meanwhile', (tester) async {
       await mount(tester, [_temperature()]);
       final month = Completer<PropertyTimeseries?>();
@@ -493,6 +504,33 @@ void main() {
 
       expect(inHero('Closed'), findsNothing);
       expect(find.text('No data'), findsOneWidget);
+    });
+
+    testWidgets('named "true" is one state in the history and live', (
+      tester,
+    ) async {
+      answerWith([_at(const Duration(hours: 5), 1, text: 'true')]);
+      await mount(tester, [
+        _channel('air', DevicesModuleChannelCategory.airQuality, [
+          _property(
+            'air',
+            DevicesModulePropertyCategory.level,
+            // As the panel reads the gateway's "true".
+            ValueType.fromJson('true'),
+            dataType: DevicesModuleDataType.string,
+          ),
+        ], name: 'Air'),
+      ]);
+
+      expect(find.byKey(const ValueKey('sensor-events-all')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AppListRow),
+          matching: find.textContaining(':'),
+        ),
+        findsOneWidget,
+        reason: 'one event, with its time',
+      );
     });
 
     testWidgets('lists five events and opens the others', (tester) async {

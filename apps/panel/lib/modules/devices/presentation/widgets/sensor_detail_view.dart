@@ -124,6 +124,9 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   /// The last history that loaded, and the period it is of: while another
   /// period loads, the old one stays, in grey.
   PropertyTimeseries? _history;
+
+  /// The level when [_history] was asked for.
+  double? _heldLevel;
   TimeRange _historyRange = TimeRange.oneDay;
   bool _loading = false;
   bool _failed = false;
@@ -247,6 +250,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
 
     final request = ++_request;
     final range = _range;
+    final live = _liveOf(sensor);
     _changedWhileLoading = false;
     if (!quiet) {
       _loading = true;
@@ -270,6 +274,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       _loading = false;
       if (history != null) {
         _history = history;
+        _heldLevel = live is double ? live : null;
         _historyRange = range;
         _failed = false;
       } else if (!quiet) {
@@ -303,6 +308,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       live: _liveOf(sensor),
       liveSince: sensor.property?.lastUpdated,
       isBinary: _isBinary(sensor),
+      held: _heldLevel,
     );
   }
 
@@ -338,8 +344,12 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     if (text == null) return null;
 
     return switch (value) {
+      BooleanValueType(:final value) when _isBinary(sensor) => value,
       NumberValueType(:final value) when !_isState(sensor) => value.toDouble(),
-      BooleanValueType(:final value) => value,
+      // A named state may be called "true" or "1": it stays a name, as it is
+      // in the history.
+      NumberValueType(:final value) => '$value',
+      BooleanValueType(:final value) => '$value',
       StringValueType(:final value) => value,
       _ => text,
     };

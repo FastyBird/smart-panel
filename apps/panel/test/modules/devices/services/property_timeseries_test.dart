@@ -69,7 +69,7 @@ void main() {
       asked.first.to.difference(asked.first.from),
       const Duration(days: 30),
     );
-    expect(asked.first.bucket, '1h');
+    expect(asked.first.bucket, '15m');
   });
 
   test('an hour asks for every point', () async {
@@ -125,6 +125,17 @@ void main() {
     expect((await load(TimeRange.oneDay))!.points.single.numericValue, 22);
   });
 
+  test('an average never stands in for the value held before', () async {
+    final hour = DateTime.now().toUtc().subtract(const Duration(hours: 50));
+    answer = (from, to, bucket) => bucket == '1h'
+        ? [(hour, 15)]
+        : to.difference(from).inDays == 1
+        ? [(to, 22)]
+        : throw StateError('gateway');
+
+    expect((await load(TimeRange.oneDay))!.points.single.numericValue, 22);
+  });
+
   test('a failed range has no history', () async {
     answer = (from, to, bucket) => to.difference(from).inDays == 1
         ? throw StateError('gateway')
@@ -139,7 +150,7 @@ void main() {
       answer = (from, to, _) => to.difference(from).inDays != 1
           ? []
           : [
-              for (final value in [21.5, true, 'false', 'good', null])
+              for (final value in [21.5, true, 'False', 'good', null])
                 (to, value),
             ];
       final history = await load(TimeRange.oneDay);

@@ -13,6 +13,7 @@ SensorHistory _history(
   Object? live,
   DateTime? liveSince,
   bool isBinary = false,
+  double? held,
 }) => SensorHistory(
   range: range,
   now: _now,
@@ -20,6 +21,7 @@ SensorHistory _history(
   live: live,
   liveSince: liveSince,
   isBinary: isBinary,
+  held: held,
 );
 
 void main() {
@@ -111,6 +113,17 @@ void main() {
 
     expect(_history(points, live: 23.0).highest, 23);
     expect(_history(points, live: 19.0).lowest, 19);
+  });
+
+  test('the live value has held since the last, averaged, point', () {
+    // 20 and 30 within one bucket, and 30 ever since.
+    final history = _history([_at(const Duration(hours: 10), 25)], held: 30);
+
+    expect(history.average, closeTo(30, 1e-3));
+    expect(history.hourAgo, 30);
+    expect(history.bars()[20], 30);
+    // Without points nothing says that it held.
+    expect(_history(const [], held: 30).isEmpty, isTrue);
   });
 
   test('the average counts how long each value held', () {
