@@ -38,6 +38,15 @@ export const PENDING_LOGOUT_STORAGE_KEY = 'fb_session_pending_logout';
 export const PENDING_STORAGE_LOGOUT_STORAGE_KEY = 'fb_session_pending_logout_storage';
 
 /**
+ * `localStorage` key of a stamp every sign-out writes anew. Unlike the pending sign-out marker it stays once the backend
+ * confirms the sign-out, so a page load restoring the session meanwhile still sees that another tab signed out.
+ */
+export const SIGN_OUT_STAMP_STORAGE_KEY = 'fb_session_sign_out_stamp';
+
+/** `localStorage` key of the sign-out stamp of the storage session transport, kept apart like its pending marker. */
+export const STORAGE_SIGN_OUT_STAMP_STORAGE_KEY = 'fb_session_sign_out_stamp_storage';
+
+/**
  * `localStorage` key prefix of refresh tokens of earlier storage-transport sessions whose sign-out the backend never
  * confirmed, once a new sign-in replaced them. They are revoked in the background and no longer hold back any session.
  * Each token has a key of its own, so tabs adding and removing tokens at the same time never overwrite each other.

@@ -10,6 +10,8 @@ import {
 	REFRESH_TOKEN_STORAGE_KEY,
 	SESSION_LOCK_LEASE_STORAGE_KEY,
 	SESSION_LOCK_NAME,
+	SIGN_OUT_STAMP_STORAGE_KEY,
+	STORAGE_SIGN_OUT_STAMP_STORAGE_KEY,
 	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
 } from '../auth.constants';
 
@@ -248,7 +250,8 @@ export const readPendingLogout = (transport: SessionTransport): IPendingLogout |
 };
 
 export const writePendingLogout = (transport: SessionTransport, token: string | null): void => {
-	const persisted = writeItem(pendingLogoutStorageKey(transport), token ?? PENDING_LOGOUT_COOKIE);
+	const key = pendingLogoutStorageKey(transport);
+	const persisted = writeItem(key, token ?? PENDING_LOGOUT_COOKIE);
 
 	// Without `localStorage` a reload would forget the marker and restore the session from the refresh cookie
 	if (!persisted && token === null) {
@@ -257,6 +260,12 @@ export const writePendingLogout = (transport: SessionTransport, token: string | 
 				`${PENDING_LOGOUT_COOKIE_NAME}=${PENDING_LOGOUT_COOKIE}; Max-Age=${PENDING_LOGOUT_COOKIE_MAX_AGE_SECONDS}; ` + 'Path=/; SameSite=Strict';
 		} catch {
 			// Cookies are unavailable too: the marker lives in memory for this page only
+		}
+
+		// The cookie holds the marker for every tab, and another tab confirming the sign-out deletes it: a copy kept in
+		// memory would outlive that and send this sign-out again, over a newer session
+		if (safeReadCookie(PENDING_LOGOUT_COOKIE_NAME) === PENDING_LOGOUT_COOKIE) {
+			memoryFallback.delete(key);
 		}
 	}
 };
@@ -272,6 +281,65 @@ export const clearPendingLogout = (transport: SessionTransport, token?: string |
 
 	if (transport === 'cookie' && (typeof expected === 'undefined' || expected === PENDING_LOGOUT_COOKIE)) {
 		removeCookie(PENDING_LOGOUT_COOKIE_NAME);
+	}
+};
+
+export const signOutStampStorageKey = (transport: SessionTransport): string =>
+	transport === 'storage' ? scopedKey(STORAGE_SIGN_OUT_STAMP_STORAGE_KEY) : SIGN_OUT_STAMP_STORAGE_KEY;
+
+/** The cookie a stamp goes to when storage refuses it, one per stamp key; encoded, as an ingress path holds slashes. */
+export const signOutStampCookieName = (transport: SessionTransport): string => encodeURIComponent(signOutStampStorageKey(transport));
+
+/**
+ * The stamp of the latest sign-out, or `null` when none was recorded. A restore compares it with the stamp it started
+ * with: the pending marker alone is gone once the sign-out is confirmed, possibly before the restore looks at it. A stamp
+ * kept in the cookie is part of the value, so it changes wherever a new sign-out was recorded.
+ */
+export const readSignOutStamp = (transport: SessionTransport): string | null => {
+	const stored = readItem(signOutStampStorageKey(transport));
+	const cookie = safeReadCookie(signOutStampCookieName(transport));
+
+	return cookie === null ? stored : `${stored ?? ''}#${cookie}`;
+};
+
+/**
+ * Records a sign-out for the restores running in other tabs, with a new value every time. When storage refuses it
+ * (blocked site data, quota) it goes to a cookie instead, and an old stored stamp is removed where it can be. Both are
+ * shared by the tabs at once, so the stamp is there before the pending marker is dropped and never arrives late, as a
+ * message would. With cookies refused too, the removal alone is the change other tabs see; a restore makes sure there is
+ * a stamp to remove (see `ensureSignOutStamp`). Nothing is kept in memory: it would show this page a stamp the other
+ * tabs do not have, and hide the ones they store later.
+ */
+export const writeSignOutStamp = (transport: SessionTransport): void => {
+	const key = signOutStampStorageKey(transport);
+	const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+	if (writeItem(key, stamp)) {
+		return;
+	}
+
+	memoryFallback.delete(key);
+
+	try {
+		window.localStorage.removeItem(key);
+	} catch {
+		// Storage is unavailable to every tab alike, so none of them compares with an old stored stamp
+	}
+
+	try {
+		document.cookie = `${signOutStampCookieName(transport)}=${stamp}; Path=/; SameSite=Strict`;
+	} catch {
+		// Cookies are unavailable too: there is no stamp
+	}
+};
+
+/**
+ * Makes sure the tabs share a sign-out stamp, so any later sign-out changes or removes it - a removal needs no space. When
+ * neither storage nor cookies keep one, `readSignOutStamp` stays `null` and a sign-out elsewhere could not be seen.
+ */
+export const ensureSignOutStamp = (transport: SessionTransport): void => {
+	if (readSignOutStamp(transport) === null) {
+		writeSignOutStamp(transport);
 	}
 };
 
@@ -330,10 +398,13 @@ const unrevokedRefreshTokenOf = (key: string): string | null => {
 
 /**
  * Refresh tokens of storage-transport sessions whose sign-out the backend never confirmed before a new sign-in replaced
- * the pending marker, or of a sign-in that completed after a sign-out. They hold back no session, but are revoked again
- * until the backend confirms it or they expire; an expired one is dropped here.
+ * the pending marker, or of a sign-in that completed after a sign-out. They are revoked again until the backend confirms
+ * it or they expire; an expired one is dropped here. Each entry records the transport that wrote it: a cookie-transport
+ * one may still be held by the refresh cookie and holds that session back, a storage-transport one (a framed admin
+ * sharing this storage) holds back none. With `transport`, only the entries of that transport are listed; an entry an
+ * earlier version wrote without one counts as a cookie-transport entry.
  */
-export const readUnrevokedRefreshTokens = (): string[] => {
+export const readUnrevokedRefreshTokens = (transport?: SessionTransport): string[] => {
 	const tokens: string[] = [];
 
 	for (const key of listKeys()) {
@@ -345,7 +416,7 @@ export const readUnrevokedRefreshTokens = (): string[] => {
 
 		if (isExpiredToken(token)) {
 			removeItem(key);
-		} else {
+		} else if (typeof transport === 'undefined' || (readItem(key) === 'storage' ? 'storage' : 'cookie') === transport) {
 			tokens.push(token);
 		}
 	}
@@ -354,7 +425,8 @@ export const readUnrevokedRefreshTokens = (): string[] => {
 };
 
 /** Resolves whether storage kept the entry; when it did not, a reload forgets it. */
-export const addUnrevokedRefreshToken = (token: string): boolean => writeItem(unrevokedRefreshTokenKey(token), '1');
+export const addUnrevokedRefreshToken = (token: string, transport: SessionTransport): boolean =>
+	writeItem(unrevokedRefreshTokenKey(token), transport);
 
 export const removeUnrevokedRefreshToken = (token: string): void => {
 	removeItem(unrevokedRefreshTokenKey(token));

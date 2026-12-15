@@ -14,6 +14,8 @@ import {
 	SESSION_REFRESH_TIMEOUT_MS,
 	SESSION_TRANSPORT_HEADER,
 	SESSION_TRANSPORT_STORAGE,
+	SIGN_OUT_STAMP_STORAGE_KEY,
+	STORAGE_SIGN_OUT_STAMP_STORAGE_KEY,
 	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
 } from '../auth.constants';
 import { AuthException, AuthLoginException, AuthPendingLogoutException, AuthSessionUnavailableException } from '../auth.exceptions';
@@ -27,7 +29,9 @@ import {
 	readUnrevokedRefreshTokens,
 	removeStoredRefreshToken,
 	removeUnrevokedRefreshToken,
+	signOutStampCookieName,
 	writePendingLogout,
+	writeSignOutStamp,
 	writeStoredRefreshToken,
 } from '../utils/session-transport';
 
@@ -132,6 +136,8 @@ describe('Session Store', (): void => {
 
 		sessionStore = useSession();
 	});
+
+	afterEach((): void => {});
 
 	it('should initialize store with default values', (): void => {
 		expect(sessionStore.tokenPair).toBeNull();
@@ -252,7 +258,8 @@ describe('Session Store', (): void => {
 
 			await sessionStore.create({ data: { username: 'test', password: 'password' } });
 
-			expect(postsTo(LOGIN_PATH)[0][1]).toMatchObject({ headers: {} });
+			// Exactly no headers: `toMatchObject({ headers: {} })` would also pass with the storage transport header
+			expect((postsTo(LOGIN_PATH)[0][1] as { headers: Record<string, string> }).headers).toEqual({});
 		});
 
 		it('refreshes from the cookie and reports a rejected refresh', async (): Promise<void> => {
@@ -443,6 +450,144 @@ describe('Session Store', (): void => {
 			await expect(restoring).resolves.toBe(false);
 			expect(postsTo(REFRESH_PATH)).toHaveLength(0);
 		});
+
+		it('restores nothing when another tab signs out while the restoring refresh is in flight', async (): Promise<void> => {
+			backendClient.POST.mockImplementationOnce(async () => {
+				// Another tab's logout writes its marker before it waits for the session lock this refresh holds
+				writePendingLogout('cookie', null);
+
+				return tokenPair('access-1', 'refresh-1');
+			});
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(backendClient.GET).not.toHaveBeenCalled();
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(sessionStore.isSignedIn()).toBe(false);
+			expect(readPendingLogout('cookie')).not.toBeNull();
+		});
+
+		it('restores nothing when another tab signs out while the profile is loading', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'refresh-1'));
+			backendClient.GET.mockImplementationOnce(async () => {
+				writePendingLogout('cookie', null);
+
+				return profileResponse();
+			});
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(sessionStore.profile).toBeNull();
+			expect(sessionStore.isSignedIn()).toBe(false);
+		});
+
+		it('ends the restored session instead of reporting a failed profile load when another tab signed out', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'refresh-1'));
+			backendClient.GET.mockImplementationOnce(async () => {
+				writePendingLogout('cookie', null);
+
+				throw new ApiRequestTimeoutError(API_REQUEST_TIMEOUT_MS);
+			});
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(sessionStore.tokenPair).toBeNull();
+		});
+
+		it('restores nothing when another tab signs out and the backend confirms it while the refresh is in flight', async (): Promise<void> => {
+			backendClient.POST.mockImplementationOnce(async () => {
+				// The whole sign-out of another tab: stamp and marker written, then the marker dropped once confirmed
+				writeSignOutStamp('cookie');
+				writePendingLogout('cookie', null);
+				clearPendingLogout('cookie', null);
+
+				return tokenPair('access-1', 'refresh-1');
+			});
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(backendClient.GET).not.toHaveBeenCalled();
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(readPendingLogout('cookie')).toBeNull();
+		});
+
+		it('restores nothing when another tab signs out and the backend confirms it while the profile is loading', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'refresh-1'));
+			backendClient.GET.mockImplementationOnce(async () => {
+				writeSignOutStamp('cookie');
+				writePendingLogout('cookie', null);
+				clearPendingLogout('cookie', null);
+
+				return profileResponse();
+			});
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(sessionStore.profile).toBeNull();
+		});
+
+		it('restores nothing when storage refuses the stamp of another tab signing out during the profile load', async (): Promise<void> => {
+			const write = Storage.prototype.setItem;
+
+			// Storage refuses the stamp in every tab (full), so only the cookie carries the other tab's sign-out here
+			const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string): void {
+				if (key === SIGN_OUT_STAMP_STORAGE_KEY) throw new DOMException('full', 'QuotaExceededError');
+
+				write.call(this, key, value);
+			});
+
+			try {
+				backendClient.POST.mockResolvedValue(tokenPair('access-1', 'refresh-1'));
+				backendClient.GET.mockImplementationOnce(() => {
+					// The whole sign-out of another tab, its marker dropped once the backend confirmed it. The profile answers
+					// at once, with no time for a message to arrive
+					document.cookie = `${signOutStampCookieName('cookie')}=other-tab-stamp; Path=/`;
+					writePendingLogout('cookie', null);
+					clearPendingLogout('cookie', null);
+
+					return Promise.resolve(profileResponse());
+				});
+
+				await expect(sessionStore.initialize()).resolves.toBe(false);
+
+				expect(sessionStore.tokenPair).toBeNull();
+				expect(sessionStore.profile).toBeNull();
+			} finally {
+				refused.mockRestore();
+				document.cookie = `${signOutStampCookieName('cookie')}=; Max-Age=0; Path=/`;
+			}
+		});
+
+		it('ends the restored session when a confirmed sign-out of another tab came during a failed profile load', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'refresh-1'));
+			backendClient.GET.mockImplementationOnce(async () => {
+				writeSignOutStamp('cookie');
+
+				throw new ApiRequestTimeoutError(API_REQUEST_TIMEOUT_MS);
+			});
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(sessionStore.tokenPair).toBeNull();
+		});
+
+		it('restores the session again after an earlier confirmed sign-out', async (): Promise<void> => {
+			backendClient.POST.mockResolvedValue({ response: new Response(null, { status: 204 }) });
+
+			await expect(sessionStore.logout()).resolves.toBe(true);
+
+			backendClient.POST.mockReset();
+			backendClient.POST.mockResolvedValue(tokenPair('access-2', 'refresh-2'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
+
+			expect(sessionStore.accessToken()).toBe('access-2');
+		});
 	});
 
 	describe('across tabs (Web Locks)', (): void => {
@@ -493,6 +638,34 @@ describe('Session Store', (): void => {
 			expect(postsTo(LOGIN_PATH)).toHaveLength(1);
 			expect(backendClient.POST.mock.calls.map((call) => call[0]).at(-1)).toBe(LOGIN_PATH);
 			expect(otherTab.accessToken()).toBe('access-new');
+		});
+
+		it('reads the legacy cookie once it holds the lock, so it does not present a token another tab moved over', async (): Promise<void> => {
+			setCookie('refresh_token', 'legacy-refresh');
+
+			const migration = pending();
+
+			backendClient.POST.mockReturnValueOnce(migration.promise).mockResolvedValueOnce(tokenPair('access-2', 'refresh-2'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			const restoringFirst = sessionStore.initialize();
+
+			await vi.waitFor(() => expect(postsTo(REFRESH_PATH)).toHaveLength(1));
+
+			// The second tab still sees the legacy cookie, and waits for the lock
+			const restoringSecond = otherTab.initialize();
+
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			expect(postsTo(REFRESH_PATH)).toHaveLength(1);
+
+			migration.answer(tokenPair('access-1', 'refresh-1'));
+
+			await expect(restoringFirst).resolves.toBe(true);
+			await expect(restoringSecond).resolves.toBe(true);
+
+			// The rotated legacy token went out once; the second tab refreshed from the HttpOnly cookie
+			expect(postsTo(REFRESH_PATH).map((call) => (call[1] as { body: unknown }).body)).toEqual([{ data: { token: 'legacy-refresh' } }, {}]);
+			expect(otherTab.accessToken()).toBe('access-2');
 		});
 
 		it("holds a sign-in back until another tab's refresh has answered, so it cannot restore an older cookie", async (): Promise<void> => {
@@ -620,6 +793,158 @@ describe('Session Store', (): void => {
 			expect(postsTo(REFRESH_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, headers: storageHeaders, credentials: 'omit' });
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-2');
 			expect(JSON.stringify(sessionStore.$state)).not.toContain('stored-2');
+		});
+
+		it('restores nothing when another tab signs out while the restoring refresh is in flight', async (): Promise<void> => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+			backendClient.POST.mockImplementationOnce(async () => {
+				// Another tab's logout removes the stored token and writes its marker before it waits for the lock
+				removeStoredRefreshToken();
+				writePendingLogout('storage', 'stored-1');
+
+				return tokenPair('access-1', 'stored-2');
+			});
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(backendClient.GET).not.toHaveBeenCalled();
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBeNull();
+		});
+
+		it('restores nothing when another tab signs out and the backend confirms it while the profile is loading', async (): Promise<void> => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'stored-2'));
+			backendClient.GET.mockImplementationOnce(async () => {
+				removeStoredRefreshToken();
+				writeSignOutStamp('storage');
+				writePendingLogout('storage', 'stored-2');
+				clearPendingLogout('storage', 'stored-2');
+
+				return profileResponse();
+			});
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(sessionStore.tokenPair).toBeNull();
+			expect(readPendingLogout('storage')).toBeNull();
+		});
+
+		it('restores the newer session another tab signed in to while listed revocations were sent', async (): Promise<void> => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-a');
+			addUnrevokedRefreshToken('stored-old', 'storage');
+
+			backendClient.POST.mockImplementationOnce(async () => {
+				// Another tab signs out of session A, the backend confirms it, and it signs in to session B
+				removeStoredRefreshToken();
+				writeSignOutStamp('storage');
+				writePendingLogout('storage', 'stored-a');
+				clearPendingLogout('storage', 'stored-a');
+				localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-b');
+
+				return { response: new Response(null, { status: 204 }) };
+			}).mockResolvedValueOnce(tokenPair('access-b', 'stored-b2'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
+			expect(sessionStore.accessToken()).toBe('access-b');
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-b2');
+		});
+
+		it('shares its sign-out with other tabs when storage is full and cookies are blocked', async (): Promise<void> => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-refresh-token'.repeat(10));
+
+			const write = Storage.prototype.setItem;
+
+			// Full: nothing fits until the refresh token is gone
+			const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string): void {
+				if (this.getItem(REFRESH_TOKEN_STORAGE_KEY) !== null) throw new DOMException('full', 'QuotaExceededError');
+
+				write.call(this, key, value);
+			});
+			const cookies = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => undefined);
+
+			try {
+				backendClient.POST.mockResolvedValue({ response: new Response(null, { status: 204 }) });
+
+				await expect(sessionStore.logout()).resolves.toBe(true);
+
+				expect(localStorage.getItem(STORAGE_SIGN_OUT_STAMP_STORAGE_KEY)).not.toBeNull();
+			} finally {
+				full.mockRestore();
+				cookies.mockRestore();
+			}
+		});
+
+		describe('when storage is full and cookies are blocked', (): void => {
+			let full: { mockRestore: () => void };
+			let cookies: { mockRestore: () => void };
+
+			const block = (): void => {
+				const write = Storage.prototype.setItem;
+
+				full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string): void {
+					// The session lock keeps its entry, so the test does not wait for the lock's limit
+					if (!key.startsWith(SESSION_LOCK_LEASE_STORAGE_KEY)) throw new DOMException('full', 'QuotaExceededError');
+
+					write.call(this, key, value);
+				});
+				cookies = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => undefined);
+			};
+
+			afterEach((): void => {
+				full.mockRestore();
+				cookies.mockRestore();
+			});
+
+			it('restores nothing when another tab without a stored token signs out while the profile is loading', async (): Promise<void> => {
+				localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+				backendClient.POST.mockResolvedValue(tokenPair('access-1', 'stored-2'));
+				backendClient.GET.mockImplementationOnce(async () => {
+					block();
+					// No token to free and no marker to leave: all the other tab's sign-out can do is remove the stamp
+					localStorage.removeItem(STORAGE_SIGN_OUT_STAMP_STORAGE_KEY);
+
+					return profileResponse();
+				});
+
+				await expect(sessionStore.initialize()).resolves.toBe(false);
+				expect(sessionStore.tokenPair).toBeNull();
+			});
+
+			it('restores nothing when no sign-out stamp can be shared at all', async (): Promise<void> => {
+				localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+				block();
+				backendClient.POST.mockResolvedValue(tokenPair('access-1', 'stored-2'));
+
+				await expect(sessionStore.initialize()).resolves.toBe(false);
+
+				expect(backendClient.GET).not.toHaveBeenCalled();
+				expect(sessionStore.tokenPair).toBeNull();
+
+				// The stored token was not spent: a load that finds room again restores the session
+				expect(postsTo(REFRESH_PATH)).toHaveLength(0);
+				expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-1');
+
+				full.mockRestore();
+				cookies.mockRestore();
+				backendClient.GET.mockResolvedValue(profileResponse());
+
+				await expect(sessionStore.initialize()).resolves.toBe(true);
+			});
+		});
+
+		it('keeps a restore apart from a sign-out of the cookie transport', async (): Promise<void> => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'stored-2'));
+			backendClient.GET.mockImplementationOnce(async () => {
+				writeSignOutStamp('cookie');
+
+				return profileResponse();
+			});
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
 		});
 
 		it('does not call the backend on reload without a stored refresh token', async (): Promise<void> => {
@@ -877,6 +1202,41 @@ describe('Session Store', (): void => {
 			expect(localStorage.getItem(PENDING_STORAGE_LOGOUT_STORAGE_KEY)).toBeNull();
 		});
 
+		it('restores a sign-in that answered while an earlier sign-out was pending, once that sign-out is confirmed', async (): Promise<void> => {
+			localStorage.setItem(PENDING_STORAGE_LOGOUT_STORAGE_KEY, 'stored-old');
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-new');
+
+			backendClient.POST.mockResolvedValueOnce({ response: new Response(null, { status: 204 }) }).mockResolvedValueOnce(
+				tokenPair('access-new', 'stored-newer')
+			);
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
+			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-old' } }, credentials: 'omit' });
+			expect(postsTo(REFRESH_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-new' } }, headers: storageHeaders, credentials: 'omit' });
+			expect(sessionStore.accessToken()).toBe('access-new');
+			expect(localStorage.getItem(PENDING_STORAGE_LOGOUT_STORAGE_KEY)).toBeNull();
+		});
+
+		it('restores nothing while the earlier sign-out stays unconfirmed, nor the signed-out token itself', async (): Promise<void> => {
+			localStorage.setItem(PENDING_STORAGE_LOGOUT_STORAGE_KEY, 'stored-old');
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-new');
+
+			backendClient.POST.mockResolvedValueOnce({ response: new Response(null, { status: 503 }) });
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+			expect(postsTo(REFRESH_PATH)).toHaveLength(0);
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-new');
+
+			setActivePinia(createPinia());
+			sessionStore = useSession();
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-old');
+			backendClient.POST.mockReset().mockResolvedValueOnce({ response: new Response(null, { status: 204 }) });
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+			expect(postsTo(REFRESH_PATH)).toHaveLength(0);
+		});
+
 		it('keeps a session working for the page when storage is blocked', async (): Promise<void> => {
 			const denied = (): never => {
 				throw new DOMException('denied', 'SecurityError');
@@ -886,22 +1246,25 @@ describe('Session Store', (): void => {
 			vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
 			vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(denied);
 
-			backendClient.POST.mockResolvedValueOnce(tokenPair('access-1', 'stored-1')).mockResolvedValueOnce(tokenPair('access-2', 'stored-2'));
-			backendClient.GET.mockResolvedValue(profileResponse());
+			// Restored even when an assertion fails, so the next test can seed storage
+			try {
+				backendClient.POST.mockResolvedValueOnce(tokenPair('access-1', 'stored-1')).mockResolvedValueOnce(tokenPair('access-2', 'stored-2'));
+				backendClient.GET.mockResolvedValue(profileResponse());
 
-			await sessionStore.create({ data: { username: 'tester', password: 'secret' } });
+				await sessionStore.create({ data: { username: 'tester', password: 'secret' } });
 
-			// The access token expires: the refresh presents the token kept in memory, not nothing
-			await expect(sessionStore.refresh()).resolves.toBe(true);
-			expect(postsTo(REFRESH_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, headers: storageHeaders, credentials: 'omit' });
-			expect(sessionStore.accessToken()).toBe('access-2');
+				// The access token expires: the refresh presents the token kept in memory, not nothing
+				await expect(sessionStore.refresh()).resolves.toBe(true);
+				expect(postsTo(REFRESH_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, headers: storageHeaders, credentials: 'omit' });
+				expect(sessionStore.accessToken()).toBe('access-2');
 
-			backendClient.POST.mockResolvedValueOnce({ response: new Response(null, { status: 204 }) });
+				backendClient.POST.mockResolvedValueOnce({ response: new Response(null, { status: 204 }) });
 
-			await expect(sessionStore.logout()).resolves.toBe(true);
-			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-2' } }, credentials: 'omit' });
-
-			vi.restoreAllMocks();
+				await expect(sessionStore.logout()).resolves.toBe(true);
+				expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-2' } }, credentials: 'omit' });
+			} finally {
+				vi.restoreAllMocks();
+			}
 		});
 
 		it('does not bring a signed-out session back with a late refresh answer', async (): Promise<void> => {
@@ -1054,6 +1417,67 @@ describe('Session Store', (): void => {
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-1');
 			expect(document.cookie).not.toContain('legacy-');
 		});
+
+		it('stores no migrated token, and revokes it, when another tab signs out while the migration is in flight', async (): Promise<void> => {
+			transport.current = 'storage';
+			backendClient.POST.mockImplementationOnce(async () => {
+				writeSignOutStamp('storage');
+
+				return tokenPair('access-1', 'stored-1');
+			}).mockResolvedValue({ response: new Response(null, { status: 204 }) });
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBeNull();
+			expect(sessionStore.tokenPair).toBeNull();
+			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(1));
+			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, credentials: 'omit' });
+		});
+
+		it('migrates the legacy token after an ordinary refresh that was already running', async (): Promise<void> => {
+			let answer!: (value: unknown) => void;
+
+			backendClient.POST.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValueOnce(
+				tokenPair('access-legacy', 'refresh-legacy')
+			);
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			const refreshing = sessionStore.refreshSession();
+
+			await vi.waitFor(() => expect(postsTo(REFRESH_PATH)).toHaveLength(1));
+
+			const restoring = sessionStore.initialize();
+
+			answer(tokenPair('access-cookie', 'refresh-cookie'));
+
+			await expect(refreshing).resolves.toBe('refreshed');
+			await expect(restoring).resolves.toBe(true);
+			expect(postsTo(REFRESH_PATH).map((call) => (call[1] as { body: unknown }).body)).toEqual([{}, { data: { token: 'legacy-refresh' } }]);
+			expect(sessionStore.accessToken()).toBe('access-legacy');
+			expect(document.cookie).not.toContain('legacy-');
+		});
+
+		it('refreshes the session itself when a migration it waited for is rejected', async (): Promise<void> => {
+			let answer!: (value: unknown) => void;
+
+			backendClient.POST.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue(
+				tokenPair('access-cookie', 'refresh-cookie')
+			);
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			const restoring = sessionStore.initialize();
+
+			await vi.waitFor(() => expect(postsTo(REFRESH_PATH)).toHaveLength(1));
+
+			const refreshing = sessionStore.refreshSession();
+
+			answer(rejection(403));
+
+			await expect(refreshing).resolves.toBe('refreshed');
+			await expect(restoring).resolves.toBe(true);
+			// Both joined the one ordinary refresh that followed
+			expect(postsTo(REFRESH_PATH)).toHaveLength(2);
+		});
 	});
 
 	describe('initialization failures', (): void => {
@@ -1084,6 +1508,16 @@ describe('Session Store', (): void => {
 			await expect(sessionStore.initialize()).rejects.toBe(timeout);
 			expect(sessionStore.accessToken()).toBe('access-1');
 			expect(sessionStore.profile).toBeNull();
+		});
+
+		it('keeps the session when the refresh behind the profile request finds the backend unavailable', async (): Promise<void> => {
+			const unavailable = new AuthSessionUnavailableException('The session could not be refreshed right now.');
+
+			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'refresh-1'));
+			backendClient.GET.mockRejectedValue(unavailable);
+
+			await expect(sessionStore.initialize()).rejects.toBe(unavailable);
+			expect(sessionStore.accessToken()).toBe('access-1');
 		});
 
 		it('throws when the profile cannot be loaded', async (): Promise<void> => {
@@ -1247,7 +1681,7 @@ describe('Session Store', (): void => {
 		);
 
 		it('revokes a listed late sign-in before a page load refreshes its cookie', async (): Promise<void> => {
-			addUnrevokedRefreshToken('refresh-late');
+			addUnrevokedRefreshToken('refresh-late', 'cookie');
 
 			let answerRevocation!: (value: unknown) => void;
 
@@ -1270,7 +1704,7 @@ describe('Session Store', (): void => {
 			vi.useFakeTimers();
 
 			try {
-				addUnrevokedRefreshToken('refresh-late');
+				addUnrevokedRefreshToken('refresh-late', 'cookie');
 
 				backendClient.POST.mockReturnValueOnce(new Promise(() => undefined));
 
@@ -1292,7 +1726,7 @@ describe('Session Store', (): void => {
 		});
 
 		it('restores nothing from the cookie while the backend refuses a listed revocation, and again once it confirms', async (): Promise<void> => {
-			addUnrevokedRefreshToken('refresh-late');
+			addUnrevokedRefreshToken('refresh-late', 'cookie');
 
 			backendClient.POST.mockResolvedValueOnce({ response: new Response(null, { status: 503 }) });
 
@@ -1313,9 +1747,63 @@ describe('Session Store', (): void => {
 			expect(readUnrevokedRefreshTokens()).toEqual([]);
 		});
 
+		it('restores a newer session when another tab signed out and in again while listed revocations were sent', async (): Promise<void> => {
+			addUnrevokedRefreshToken('refresh-late', 'cookie');
+
+			backendClient.POST.mockImplementationOnce(async () => {
+				// Another tab signs out of session A, the backend confirms it, and it signs in to session B
+				writeSignOutStamp('cookie');
+				writePendingLogout('cookie', null);
+				clearPendingLogout('cookie', null);
+
+				return { response: new Response(null, { status: 204 }) };
+			}).mockResolvedValueOnce(tokenPair('access-b', 'refresh-b'));
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
+			expect(postsTo(REFRESH_PATH)).toHaveLength(1);
+			expect(sessionStore.accessToken()).toBe('access-b');
+		});
+
+		it('still ends the newer session when another tab signs out while it is refreshed', async (): Promise<void> => {
+			addUnrevokedRefreshToken('refresh-late', 'cookie');
+
+			backendClient.POST.mockImplementationOnce(async () => {
+				writeSignOutStamp('cookie');
+
+				return { response: new Response(null, { status: 204 }) };
+			}).mockImplementationOnce(async () => {
+				writeSignOutStamp('cookie');
+				writePendingLogout('cookie', null);
+				clearPendingLogout('cookie', null);
+
+				return tokenPair('access-b', 'refresh-b');
+			});
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+			expect(backendClient.GET).not.toHaveBeenCalled();
+			expect(sessionStore.tokenPair).toBeNull();
+		});
+
+		it("restores the cookie session while a framed admin's revocation is still unconfirmed", async (): Promise<void> => {
+			addUnrevokedRefreshToken('stored-framed', 'storage');
+
+			backendClient.POST.mockResolvedValueOnce({ response: new Response(null, { status: 503 }) }).mockResolvedValueOnce(
+				tokenPair('access-token', 'refresh-token')
+			);
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			await expect(sessionStore.initialize()).resolves.toBe(true);
+			expect(postsTo(LOGOUT_PATH)).toHaveLength(1);
+			expect(postsTo(REFRESH_PATH)).toHaveLength(1);
+			// Still revoked again later
+			expect(readUnrevokedRefreshTokens()).toEqual(['stored-framed']);
+		});
+
 		it('revokes several listed sessions one after another, each holding the session lock', async (): Promise<void> => {
-			addUnrevokedRefreshToken('refresh-late-1');
-			addUnrevokedRefreshToken('refresh-late-2');
+			addUnrevokedRefreshToken('refresh-late-1', 'cookie');
+			addUnrevokedRefreshToken('refresh-late-2', 'cookie');
 
 			let answerFirst!: (value: unknown) => void;
 

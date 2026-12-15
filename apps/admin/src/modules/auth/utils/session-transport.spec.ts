@@ -4,14 +4,17 @@ import {
 	PENDING_LOGOUT_STORAGE_KEY,
 	PENDING_STORAGE_LOGOUT_STORAGE_KEY,
 	REFRESH_TOKEN_STORAGE_KEY,
+	SIGN_OUT_STAMP_STORAGE_KEY,
 	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
 } from '../auth.constants';
 
 import {
 	addUnrevokedRefreshToken,
 	clearPendingLogout,
+	ensureSignOutStamp,
 	readLegacyRefreshToken,
 	readPendingLogout,
+	readSignOutStamp,
 	readStoredRefreshToken,
 	readUnrevokedRefreshTokens,
 	removeLegacySessionCookies,
@@ -19,7 +22,10 @@ import {
 	removeUnrevokedRefreshToken,
 	resolveSessionTransport,
 	sessionRequestCredentials,
+	signOutStampCookieName,
+	signOutStampStorageKey,
 	writePendingLogout,
+	writeSignOutStamp,
 	writeStoredRefreshToken,
 } from './session-transport';
 
@@ -293,6 +299,35 @@ describe('session transport', (): void => {
 			clearPendingLogout('cookie');
 		});
 
+		it('keeps no copy in memory once the cookie holds the sign-out, so another tab confirming it clears it here too', (): void => {
+			vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new DOMException('full', 'QuotaExceededError');
+			});
+
+			writePendingLogout('cookie', null);
+			expect(readPendingLogout('cookie')).toEqual({ token: null });
+
+			// Another tab confirms the sign-out and deletes the cookie
+			document.cookie = 'fb_session_pending_logout=; Max-Age=0; Path=/';
+
+			expect(readPendingLogout('cookie')).toBeNull();
+		});
+
+		it('keeps the cookie sign-out in memory when cookies refuse it as well', (): void => {
+			vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new DOMException('full', 'QuotaExceededError');
+			});
+			vi.spyOn(document, 'cookie', 'set').mockImplementation(() => {
+				throw new DOMException('denied', 'SecurityError');
+			});
+
+			writePendingLogout('cookie', null);
+			expect(readPendingLogout('cookie')).toEqual({ token: null });
+
+			vi.restoreAllMocks();
+			clearPendingLogout('cookie');
+		});
+
 		it('scopes the storage sign-out to the ingress installation', (): void => {
 			window.history.replaceState(null, '', '/api/hassio_ingress/first/devices');
 			writePendingLogout('storage', 'stored-first');
@@ -305,13 +340,113 @@ describe('session transport', (): void => {
 		});
 	});
 
+	describe('sign-out stamp', (): void => {
+		it('writes a new stamp for every sign-out and keeps it once the pending marker is dropped', (): void => {
+			expect(readSignOutStamp('cookie')).toBeNull();
+
+			writeSignOutStamp('cookie');
+			const first = readSignOutStamp('cookie');
+
+			writePendingLogout('cookie', null);
+			clearPendingLogout('cookie', null);
+			writeSignOutStamp('cookie');
+
+			expect(first).not.toBeNull();
+			expect(readSignOutStamp('cookie')).not.toBeNull();
+			expect(readSignOutStamp('cookie')).not.toBe(first);
+		});
+
+		it('keeps the transports and the ingress installations apart', (): void => {
+			window.history.replaceState(null, '', '/api/hassio_ingress/first/devices');
+			writeSignOutStamp('storage');
+			const first = readSignOutStamp('storage');
+
+			expect(first).not.toBeNull();
+			expect(readSignOutStamp('cookie')).toBeNull();
+
+			window.history.replaceState(null, '', '/api/hassio_ingress/second/devices');
+			expect(readSignOutStamp('storage')).toBeNull();
+
+			window.history.replaceState(null, '', '/api/hassio_ingress/first/');
+			expect(readSignOutStamp('storage')).toBe(first);
+		});
+
+		it.each(['cookie', 'storage'] as const)('keeps the stamp in a cookie when storage refuses it (%s transport)', (transport): void => {
+			if (transport === 'storage') window.history.replaceState(null, '', '/api/hassio_ingress/first/devices');
+
+			const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new DOMException('denied', 'SecurityError');
+			});
+
+			const before = readSignOutStamp(transport);
+
+			writeSignOutStamp(transport);
+			const first = readSignOutStamp(transport);
+
+			// Other tabs read the same cookie
+			expect(document.cookie).toContain(`${signOutStampCookieName(transport)}=`);
+			expect(first).not.toBe(before);
+
+			writeSignOutStamp(transport);
+			const second = readSignOutStamp(transport);
+
+			expect(second).not.toBe(first);
+
+			// A stamp another tab stores later is seen: this page keeps no copy in memory that would hide it
+			refused.mockRestore();
+			localStorage.setItem(signOutStampStorageKey(transport), 'other-tab');
+
+			expect(readSignOutStamp(transport)).not.toBe(second);
+		});
+
+		it('uses no cookie while storage keeps the stamp', (): void => {
+			writeSignOutStamp('cookie');
+
+			expect(document.cookie).not.toContain(signOutStampCookieName('cookie'));
+			expect(readSignOutStamp('cookie')).toBe(localStorage.getItem(SIGN_OUT_STAMP_STORAGE_KEY));
+		});
+
+		it('removes the stamp, and keeps none in memory, when storage is full and cookies are blocked', (): void => {
+			ensureSignOutStamp('storage');
+			expect(localStorage.getItem(signOutStampStorageKey('storage'))).not.toBeNull();
+
+			const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((): void => {
+				throw new DOMException('full', 'QuotaExceededError');
+			});
+			const cookies = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => undefined);
+
+			try {
+				writeSignOutStamp('storage');
+
+				expect(localStorage.getItem(signOutStampStorageKey('storage'))).toBeNull();
+				expect(readSignOutStamp('storage')).toBeNull();
+			} finally {
+				full.mockRestore();
+				cookies.mockRestore();
+			}
+		});
+
+		it('removes the old stamp when storage is full, so other tabs reading storage see a change', (): void => {
+			localStorage.setItem(SIGN_OUT_STAMP_STORAGE_KEY, 'old');
+			vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new DOMException('full', 'QuotaExceededError');
+			});
+
+			writeSignOutStamp('cookie');
+
+			expect(localStorage.getItem(SIGN_OUT_STAMP_STORAGE_KEY)).toBeNull();
+			expect(readSignOutStamp('cookie')).not.toBeNull();
+			expect(readSignOutStamp('cookie')).not.toBe('old');
+		});
+	});
+
 	describe('unrevoked refresh tokens', (): void => {
 		it('lists, de-duplicates and removes them', (): void => {
 			expect(readUnrevokedRefreshTokens()).toEqual([]);
 
-			expect(addUnrevokedRefreshToken('old-1')).toBe(true);
-			addUnrevokedRefreshToken('old-2');
-			addUnrevokedRefreshToken('old-1');
+			expect(addUnrevokedRefreshToken('old-1', 'cookie')).toBe(true);
+			addUnrevokedRefreshToken('old-2', 'cookie');
+			addUnrevokedRefreshToken('old-1', 'cookie');
 
 			expect(readUnrevokedRefreshTokens().sort()).toEqual(['old-1', 'old-2']);
 
@@ -322,10 +457,22 @@ describe('session transport', (): void => {
 			expect(readUnrevokedRefreshTokens()).toEqual([]);
 		});
 
+		it('lists the entries of one transport, counting one without a transport as a cookie-transport entry', (): void => {
+			addUnrevokedRefreshToken('framed', 'storage');
+			addUnrevokedRefreshToken('top-level', 'cookie');
+			localStorage.setItem(`${UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX}earlier`, '1');
+
+			expect(readUnrevokedRefreshTokens('storage')).toEqual(['framed']);
+			expect(readUnrevokedRefreshTokens('cookie').sort()).toEqual(['earlier', 'top-level']);
+			expect(readUnrevokedRefreshTokens().sort()).toEqual(['earlier', 'framed', 'top-level']);
+
+			['framed', 'top-level', 'earlier'].forEach((token) => removeUnrevokedRefreshToken(token));
+		});
+
 		const jwt = (exp: number): string => `${btoa(JSON.stringify({ alg: 'HS256' }))}.${btoa(JSON.stringify({ exp }))}.signature`;
 
 		it('drops none by count, so no session is left unrevoked', (): void => {
-			for (let i = 0; i < 15; i++) addUnrevokedRefreshToken(`old-${i}`);
+			for (let i = 0; i < 15; i++) addUnrevokedRefreshToken(`old-${i}`, 'cookie');
 
 			const tokens = readUnrevokedRefreshTokens();
 
@@ -335,7 +482,7 @@ describe('session transport', (): void => {
 
 		// Each token has a key of its own: no tab rewrites a shared list another tab changed meanwhile
 		it('keeps a token another tab added while this tab removes its own', (): void => {
-			addUnrevokedRefreshToken('tab-a');
+			addUnrevokedRefreshToken('tab-a', 'cookie');
 
 			// Another tab of the same framed admin lists its token meanwhile
 			localStorage.setItem(`${UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX}tab-b`, '1');
@@ -346,10 +493,10 @@ describe('session transport', (): void => {
 		});
 
 		it('keeps the tokens of each ingress installation apart', (): void => {
-			addUnrevokedRefreshToken('top-level');
+			addUnrevokedRefreshToken('top-level', 'cookie');
 
 			window.history.replaceState(null, '', '/api/hassio_ingress/first/devices');
-			addUnrevokedRefreshToken('first');
+			addUnrevokedRefreshToken('first', 'cookie');
 
 			window.history.replaceState(null, '', '/api/hassio_ingress/second/devices');
 			expect(readUnrevokedRefreshTokens()).toEqual([]);
@@ -366,7 +513,7 @@ describe('session transport', (): void => {
 				throw new DOMException('Quota exceeded', 'QuotaExceededError');
 			});
 
-			expect(addUnrevokedRefreshToken('in-memory')).toBe(false);
+			expect(addUnrevokedRefreshToken('in-memory', 'cookie')).toBe(false);
 
 			expect(readUnrevokedRefreshTokens()).toEqual(['in-memory']);
 
@@ -380,8 +527,8 @@ describe('session transport', (): void => {
 			const expired = jwt(Math.floor(Date.now() / 1000) - 60);
 			const valid = jwt(Math.floor(Date.now() / 1000) + 3600);
 
-			addUnrevokedRefreshToken(expired);
-			addUnrevokedRefreshToken(valid);
+			addUnrevokedRefreshToken(expired, 'cookie');
+			addUnrevokedRefreshToken(valid, 'cookie');
 
 			expect(readUnrevokedRefreshTokens()).toEqual([valid]);
 		});
