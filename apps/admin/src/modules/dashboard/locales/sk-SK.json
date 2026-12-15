@@ -126,8 +126,8 @@
 			"bulkRemoveFailed": "Nepodarilo sa odstrániť {count} stránok.",
 			"bulkRemoveCanceled": "Hromadné odstránenie stránok bolo zrušené.",
 			"notReordered": "Niečo sa pokazilo. Nové poradie stránky {page} sa neuložilo.",
-			"reorderConflict": "Stránky sa medzitým zmenili inde, takže stránka {page} sa nepresunula a nič sa neuložilo. Stránky sa znova načítali. Skontrolujte poradie a presuňte stránku znova.",
-			"tooManyToReorder": "Jeden presun môže zmeniť poradie najviac {count} stránok naraz, preto sa stránka nepresunula."
+			"reorderConflict": "Stránky sa medzitým zmenili inde, takže stránka {page} sa nepresunula a nič sa neuložilo. Zoznam sa znova načítava. Keď sa načíta, skontrolujte poradie a presuňte stránku znova.",
+			"tooManyToReorder": "Stránky možno presúvať, len keď ich zoznam obsahuje najviac {count}, preto sa stránka nepresunula."
 		},
 		"tiles": {
 			"notFound": "Dlaždica, ktorú hľadáte, neexistuje alebo bola odstránená.",

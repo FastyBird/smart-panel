@@ -7,6 +7,7 @@ import {
 	IsDefined,
 	IsInt,
 	IsNumber,
+	IsObject,
 	IsUUID,
 	Min,
 	ValidateNested,
@@ -73,6 +74,8 @@ export class ReorderPagesDto {
 	@ArrayUnique((item: ReorderPagesItemDto | null) => item?.id, {
 		message: '[{"field":"items","reason":"Each page can be listed only once."}]',
 	})
+	// Nested validation takes an array for an object and checks none of its fields
+	@IsObject({ each: true, message: '[{"field":"items","reason":"Each item must be an object."}]' })
 	@ValidateNested({ each: true })
 	@Type(() => ReorderPagesItemDto)
 	items: ReorderPagesItemDto[];
@@ -83,6 +86,7 @@ export class ReqReorderPagesDto {
 	@ApiProperty({ description: 'Reorder data', type: () => ReorderPagesDto })
 	@Expose()
 	@IsDefined({ message: '[{"field":"data","reason":"Reorder data is required."}]' })
+	@IsObject({ message: '[{"field":"data","reason":"Reorder data must be an object."}]' })
 	@ValidateNested()
 	@Type(() => ReorderPagesDto)
 	data: ReorderPagesDto;

@@ -515,7 +515,7 @@ describe('PagesService', () => {
 				type: mockUpdatePage.type,
 				title: mockUpdatePage.title,
 				order: mockUpdatePage.order,
-				revision: 1,
+				revision: 2,
 				showTopBar: mockUpdatePage.showTopBar,
 				dataSource: mockUpdatePage.dataSource,
 				displays: mockUpdatePage.displays,
@@ -743,6 +743,92 @@ describe('PagesService', () => {
 				await jest.advanceTimersByTimeAsync(120_000);
 
 				expect(findOne).toHaveBeenCalledTimes(3);
+				expect(eventEmitter.emit).toHaveBeenCalledTimes(1);
+			} finally {
+				jest.useRealTimers();
+			}
+		});
+
+		it('answers with the data sources read after the write when only a plugin relation cannot be loaded', async () => {
+			prepare(2);
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+			jest.spyOn(service, 'getOneOrThrow').mockResolvedValue(
+				Object.assign(toInstance(MockPageEntity, mockPageTwo), {
+					revision: 2,
+					dataSource: [{ id: 'removed-source' }],
+					pluginRelation: 'earlier',
+				}) as never,
+			);
+			jest.spyOn(module.get<DataSourcesService>(DataSourcesService), 'findAll').mockResolvedValueOnce([]);
+			jest
+				.spyOn(module.get<PageRelationsLoaderRegistryService>(PageRelationsLoaderRegistryService), 'getLoaders')
+				.mockReturnValueOnce([
+					{ supports: () => true, loadRelations: () => Promise.reject(new Error('Timed out')) } as never,
+				]);
+
+			const result = await service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto);
+
+			expect(result).toMatchObject({ dataSource: [], pluginRelation: 'earlier', title: 'Changed' });
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('announces a creation not announced yet with the next complete write, and only once', async () => {
+			jest.useFakeTimers();
+
+			try {
+				prepare(1);
+				jest.spyOn(dataSource, 'getRepository').mockReturnValue(repository);
+				jest.spyOn(repository, 'create').mockReturnValue(toInstance(MockPageEntity, mockPageTwo));
+				jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+				jest
+					.spyOn(module.get<DataSourcesService>(DataSourcesService), 'findAll')
+					.mockRejectedValueOnce(new Error('Timed out waiting for SQLite connection ownership'));
+
+				await service.create({
+					type: 'tiles',
+					title: 'Created',
+					order: 1,
+					mockValue: 'value',
+					show_top_bar: true,
+				} as CreateMockPageDto);
+
+				expect(eventEmitter.emit).not.toHaveBeenCalled();
+
+				const updated = await service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto);
+
+				await jest.advanceTimersByTimeAsync(120_000);
+
+				expect((eventEmitter.emit as jest.Mock).mock.calls).toEqual([[EventType.PAGE_CREATED, updated]]);
+			} finally {
+				jest.useRealTimers();
+			}
+		});
+
+		it('announces no older revision after a late announcement read a newer one', async () => {
+			jest.useFakeTimers();
+
+			try {
+				prepare(1);
+				jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+
+				const findAll = jest
+					.spyOn(module.get<DataSourcesService>(DataSourcesService), 'findAll')
+					.mockRejectedValueOnce(new Error('Timed out waiting for SQLite connection ownership'));
+				const newest = Object.assign(toInstance(MockPageEntity, mockPageTwo), { revision: 4 });
+
+				jest.spyOn(service, 'findOne').mockResolvedValue(newest);
+
+				await service.update(mockPageTwo.id, { type: 'tiles', title: 'First' } as UpdateMockPageDto);
+				await jest.advanceTimersByTimeAsync(1_000);
+
+				expect((eventEmitter.emit as jest.Mock).mock.calls).toEqual([[EventType.PAGE_UPDATED, newest]]);
+
+				// The announcement of the write to revision 3 was queued behind the late one, which already read revision 4
+				prepare(2);
+				findAll.mockResolvedValueOnce([]);
+
+				await service.update(mockPageTwo.id, { type: 'tiles', title: 'Second' } as UpdateMockPageDto);
+
 				expect(eventEmitter.emit).toHaveBeenCalledTimes(1);
 			} finally {
 				jest.useRealTimers();
@@ -996,6 +1082,25 @@ describe('PagesService', () => {
 
 			expect(dataSource.transaction).not.toHaveBeenCalled();
 			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('reports a missing or stale page also when the relations of the others cannot be loaded', async () => {
+			stored({ [pageOneId]: { order: 1, revision: 2 } });
+			const findAll = jest
+				.spyOn(module.get<DataSourcesService>(DataSourcesService), 'findAll')
+				.mockRejectedValue(new Error('Timed out waiting for SQLite connection ownership'));
+
+			await expect(
+				service.reorder([
+					{ id: pageOneId, order: 2, revision: 2 },
+					{ id: pageTwoId, order: 1, revision: 5 },
+				]),
+			).rejects.toThrow(DashboardNotFoundException);
+			await expect(service.reorder([{ id: pageOneId, order: 2, revision: 1 }])).rejects.toThrow(
+				DashboardRevisionConflictException,
+			);
+
+			expect(findAll).not.toHaveBeenCalled();
 		});
 
 		it('refuses the reorder when a page does not exist', async () => {

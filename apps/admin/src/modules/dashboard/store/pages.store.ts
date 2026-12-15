@@ -110,6 +110,9 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 	 */
 	const order = createRecordOrder<IPage['id']>();
 
+	// The pages exactly as a page event left them: any other write replaces the object, and it is no longer in here
+	const fromEvents = new WeakSet<IPage>();
+
 	// Whether a create, edit, order change or removal of the page is on its way, the read after a failure included: until
 	// it ends the store may show the page as this client changed it, not as the backend holds it
 	const saving = (id: IPage['id']): boolean =>
@@ -139,10 +142,14 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 
 		const element = getPluginElement(payload.type);
 
-		return set({
+		const page = set({
 			id: payload.id,
 			data: transformPageResponse(payload.data as IPageRes, element?.schemas?.pageSchema || PageSchema),
 		});
+
+		fromEvents.add(data.value[page.id]!);
+
+		return page;
 	};
 
 	const set = (payload: IPagesSetActionPayload): IPage => {
@@ -758,9 +765,29 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 					for (const transformed of answer) {
 						const mark = marks.get(transformed.id);
 
+						if (mark === undefined) {
+							continue;
+						}
+
 						// A write after the request was sent (a page event, an edit, a removal) is newer than the answer
-						if (mark !== undefined && order.result(transformed.id, mark)) {
+						if (order.result(transformed.id, mark)) {
 							data.value[transformed.id] = transformed;
+
+							continue;
+						}
+
+						// Except a page event of a write from before the reorder that came late: its revision tells it is older
+						const stored = data.value[transformed.id];
+
+						if (
+							stored !== undefined &&
+							fromEvents.has(stored) &&
+							stored.revision < transformed.revision &&
+							!semaphore.value.deleting.includes(transformed.id)
+						) {
+							data.value[transformed.id] = transformed;
+
+							order.write(transformed.id);
 						}
 					}
 

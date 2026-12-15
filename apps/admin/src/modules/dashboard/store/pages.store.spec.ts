@@ -610,6 +610,53 @@ describe('Pages Store', () => {
 			expect(store.findById(pageId)?.title).toBe('Edited elsewhere');
 		});
 
+		it('takes the saved order over a late page event of a write from before the order change', async () => {
+			const patch = deferred<unknown>();
+
+			(mockBackendClient.POST as Mock).mockReturnValue(patch.promise);
+
+			const saving = store.reorder({ items: [{ id: pageId, order: 2, revision: 3 }] });
+
+			store.onEvent({ id: pageId, type: 'some-page', data: { ...pageRes(1), revision: 3 } });
+
+			patch.resolve({ data: { data: [{ ...pageRes(2), revision: 4 }] } });
+
+			expect((await saving)[0]?.order).toBe(2);
+			expect(store.findById(pageId)?.order).toBe(2);
+			expect(store.findById(pageId)?.revision).toBe(4);
+		});
+
+		it('keeps a page event newer than the saved order, and a local change made while it saves', async () => {
+			const patch = deferred<unknown>();
+
+			(mockBackendClient.POST as Mock).mockReturnValue(patch.promise);
+
+			const saving = store.reorder({ items: [{ id: pageId, order: 2, revision: 3 }] });
+
+			store.onEvent({ id: pageId, type: 'some-page', data: { ...pageRes(1), revision: 3 } });
+			store.set({
+				id: pageId,
+				data: { type: 'some-page', title: 'Changed here', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+			});
+
+			patch.resolve({ data: { data: [{ ...pageRes(2), revision: 4 }] } });
+			await saving;
+
+			expect(store.findById(pageId)?.title).toBe('Changed here');
+
+			const second = deferred<unknown>();
+
+			(mockBackendClient.POST as Mock).mockReturnValue(second.promise);
+
+			const savingAgain = store.reorder({ items: [{ id: pageId, order: 2, revision: 4 }] });
+
+			store.onEvent({ id: pageId, type: 'some-page', data: { ...pageRes(9), revision: 6 } });
+			second.resolve({ data: { data: [{ ...pageRes(2), revision: 5 }] } });
+			await savingAgain;
+
+			expect(store.findById(pageId)?.order).toBe(9);
+		});
+
 		it('keeps the saved order when a page read sent before the order change answers while it saves', async () => {
 			const earlierRead = deferred<unknown>();
 			const patch = deferred<unknown>();

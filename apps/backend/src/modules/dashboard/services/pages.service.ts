@@ -47,6 +47,9 @@ export class PagesService implements OnModuleDestroy {
 		{ event: EventType.PAGE_CREATED | EventType.PAGE_UPDATED; timer: NodeJS.Timeout }
 	>();
 
+	// The revision each page was last announced with, until its removal (see emitSaved)
+	private readonly announcedRevisions = new Map<string, number>();
+
 	private destroyed = false;
 
 	constructor(
@@ -386,6 +389,9 @@ export class PagesService implements OnModuleDestroy {
 			where: { id: In(items.map((item) => item.id)) },
 		});
 
+		// Refused before the relations are loaded, so a missing or changed page is reported as such also when they cannot be
+		this.checkReorder(items, new Map(previousPages.map((page) => [page.id, page])));
+
 		for (const page of previousPages) {
 			await this.loadRelations(page);
 
@@ -411,17 +417,7 @@ export class PagesService implements OnModuleDestroy {
 			// Pages are handled in a stable id order, whatever order the request lists them in
 			const sorted = [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
-			if (sorted.some((item) => !storedById.has(item.id))) {
-				this.logger.warn('[REORDER] One or more pages to reorder were not found');
-
-				throw new DashboardNotFoundException('One or more pages to reorder do not exist');
-			}
-
-			const stale = sorted.find((item) => storedById.get(item.id).revision !== item.revision);
-
-			if (stale) {
-				throw this.createRevisionConflict(stale.id, stale.revision);
-			}
+			this.checkReorder(sorted, storedById);
 
 			for (const item of sorted) {
 				if (storedById.get(item.id).order === item.order) {
@@ -503,7 +499,12 @@ export class PagesService implements OnModuleDestroy {
 		// Announced once committed, in turn with the announcements of the writes committed before it
 		await this.announce(
 			() => Promise.resolve(fullPage),
-			(removed) => this.eventEmitter.emit(EventType.PAGE_DELETED, removed),
+			(removed) => {
+				this.settleLate(id);
+				this.announcedRevisions.delete(id);
+
+				this.eventEmitter.emit(EventType.PAGE_DELETED, removed);
+			},
 		);
 	}
 
@@ -562,10 +563,6 @@ export class PagesService implements OnModuleDestroy {
 	}
 
 	/**
-	 * Moves the page from `revision` to the next one with one conditional UPDATE, writing `changes` with it. Returns the
-	 * new revision, or throws DashboardRevisionConflictException when the page no longer holds `revision`.
-	 */
-	/**
 	 * Prepares and emits a page announcement in the order of the writes. A saved page is announced only once its
 	 * relations are loaded, which takes several awaits after the commit, and another request's write can commit and be
 	 * announced meanwhile: a removal announced before an update of the same page it followed would let clients bring the
@@ -591,6 +588,25 @@ export class PagesService implements OnModuleDestroy {
 		return announcement;
 	}
 
+	// Throws when a page the reorder lists does not exist or holds another revision than the one listed
+	private checkReorder(items: ReorderPagesItemDto[], pages: Map<string, PageEntity>): void {
+		if (items.some((item) => !pages.has(item.id))) {
+			this.logger.warn('[REORDER] One or more pages to reorder were not found');
+
+			throw new DashboardNotFoundException('One or more pages to reorder do not exist');
+		}
+
+		const stale = items.find((item) => pages.get(item.id).revision !== item.revision);
+
+		if (stale) {
+			throw this.createRevisionConflict(stale.id, stale.revision);
+		}
+	}
+
+	/**
+	 * Moves the page from `revision` to the next one with one conditional UPDATE, writing `changes` with it. Returns the
+	 * new revision, or throws DashboardRevisionConflictException when the page no longer holds `revision`.
+	 */
 	private async bumpRevision(
 		manager: EntityManager,
 		id: string,
@@ -640,12 +656,18 @@ export class PagesService implements OnModuleDestroy {
 
 	/**
 	 * Loads the relations of a page whose write is committed. The write must still be answered when they cannot be loaded,
-	 * so the page then takes the relations of `previous`, the same page from before the write. Returns whether they were
-	 * loaded; when not, they may be out of date and the page must not be announced with them (see emitSaved).
+	 * so the page then takes the ones that were not read from `previous`, the same page from before the write. Returns
+	 * whether all were loaded; when not, they may be out of date and the page must not be announced with them (see emitSaved).
 	 */
 	private async loadCommittedRelations(page: PageEntity, previous?: PageEntity): Promise<boolean> {
+		let dataSourcesLoaded = false;
+
 		try {
-			await this.loadRelations(page);
+			await this.loadDataSources(page);
+
+			dataSourcesLoaded = true;
+
+			await this.loadPluginRelations(page);
 
 			return true;
 		} catch (error) {
@@ -656,7 +678,7 @@ export class PagesService implements OnModuleDestroy {
 				err.stack,
 			);
 
-			this.keepRelations(page, previous);
+			this.keepRelations(page, previous, dataSourcesLoaded);
 
 			return false;
 		}
@@ -666,20 +688,43 @@ export class PagesService implements OnModuleDestroy {
 	 * Announces a saved page, or, when its relations are not complete, has it read again and announced then. A client
 	 * replaces its page with the announced one, and tiles and data sources change without a new revision of the page: one
 	 * announced with earlier relations would bring back a removed tile or drop a new one.
+	 *
+	 * A late announcement reads the page as it is by then, so it can be ahead of writes whose announcements are still
+	 * queued. The panel takes every announced page without comparing revisions, so an older one is not announced any more.
 	 */
 	private emitSaved(event: EventType.PAGE_CREATED | EventType.PAGE_UPDATED, page: PageEntity, complete: boolean): void {
+		if (page.revision < (this.announcedRevisions.get(page.id) ?? 0)) {
+			return;
+		}
+
+		const pending = this.settleLate(page.id);
+
+		// A creation not announced yet stays one, whatever change of the page follows it
+		const pendingEvent = pending ?? event;
+
 		if (complete) {
-			this.eventEmitter.emit(event, page);
+			this.emitPage(pendingEvent, page);
 
 			return;
 		}
 
-		const pending = this.lateAnnouncements.get(page.id);
+		this.announceLater(page.id, pendingEvent, 0);
+	}
+
+	private emitPage(event: EventType.PAGE_CREATED | EventType.PAGE_UPDATED, page: PageEntity): void {
+		this.announcedRevisions.set(page.id, page.revision);
+
+		this.eventEmitter.emit(event, page);
+	}
+
+	// Ends the page's late announcement, also one already reading the page, and returns the event it was to announce
+	private settleLate(id: string): EventType.PAGE_CREATED | EventType.PAGE_UPDATED | undefined {
+		const pending = this.lateAnnouncements.get(id);
 
 		clearTimeout(pending?.timer);
+		this.lateAnnouncements.delete(id);
 
-		// A creation not announced yet stays one, whatever change of the page follows it
-		this.announceLater(page.id, pending?.event ?? event, 0);
+		return pending?.event;
 	}
 
 	private announceLater(id: string, event: EventType.PAGE_CREATED | EventType.PAGE_UPDATED, attempt: number): void {
@@ -697,19 +742,22 @@ export class PagesService implements OnModuleDestroy {
 
 		const timer = setTimeout(
 			() => {
-				// Another write may take over while this one reads: it then owns the entry and its timer
+				// Another write's announcement may take over before this one's turn in the queue: it then announces the page, or
+				// owns the entry and its timer
 				const current = (): boolean => this.lateAnnouncements.get(id)?.timer === timer;
 
 				this.announce(
 					() => this.findOne(id),
 					(page) => {
-						if (current()) {
-							this.lateAnnouncements.delete(id);
+						if (!current()) {
+							return;
 						}
+
+						this.lateAnnouncements.delete(id);
 
 						// Removed meanwhile: its removal is announced on its own
 						if (page) {
-							this.eventEmitter.emit(event, page);
+							this.emitPage(event, page);
 						}
 					},
 				).catch((error: Error) => {
@@ -729,14 +777,16 @@ export class PagesService implements OnModuleDestroy {
 	}
 
 	// Gives the page the relations `previous` holds: its data sources, which an entity starts without (an empty list), and
-	// what the plugin of its type loads. The columns are all read (null when empty), so of the rest only relations not
+	// what the plugin of its type loads. Data sources already read after the write stay. The columns are all read (null when empty), so of the rest only relations not
 	// loaded are undefined
-	private keepRelations(page: PageEntity, previous?: PageEntity): void {
+	private keepRelations(page: PageEntity, previous?: PageEntity, dataSourcesLoaded = false): void {
 		if (!previous) {
 			return;
 		}
 
-		page.dataSource = previous.dataSource;
+		if (!dataSourcesLoaded) {
+			page.dataSource = previous.dataSource;
+		}
 
 		const target = page as unknown as Record<string, unknown>;
 
@@ -748,11 +798,18 @@ export class PagesService implements OnModuleDestroy {
 	}
 
 	private async loadRelations(entity: PageEntity): Promise<void> {
+		await this.loadDataSources(entity);
+		await this.loadPluginRelations(entity);
+	}
+
+	private async loadDataSources(entity: PageEntity): Promise<void> {
 		entity.dataSource = await this.dataSourceService.findAll({
 			parentType: 'page',
 			parentId: entity.id,
 		});
+	}
 
+	private async loadPluginRelations(entity: PageEntity): Promise<void> {
 		for (const loader of this.relationsRegistryService.getLoaders()) {
 			if (loader.supports(entity)) {
 				await loader.loadRelations(entity);

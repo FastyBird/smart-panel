@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import { toInstance } from '../../../common/utils/transform.utils';
 
-import { REORDER_PAGES_MAX_ITEMS, ReorderPagesDto } from './reorder-pages.dto';
+import { REORDER_PAGES_MAX_ITEMS, ReorderPagesDto, ReqReorderPagesDto } from './reorder-pages.dto';
 
 describe('ReorderPagesDto', () => {
 	const items = (count: number) =>
@@ -21,5 +21,11 @@ describe('ReorderPagesDto', () => {
 
 		expect(errors.map((error) => error.property)).toEqual(['items']);
 		expect(errors[0]?.constraints).toHaveProperty('arrayMaxSize');
+	});
+
+	it('refuses an array where the data or an item must be an object', async () => {
+		expect(await validate(toInstance(ReqReorderPagesDto, { data: { items: items(1) } }))).toHaveLength(0);
+		expect(await validate(toInstance(ReqReorderPagesDto, { data: [] }))).toHaveLength(1);
+		expect(await validate(toInstance(ReqReorderPagesDto, { data: { items: [[]] } }))).toHaveLength(1);
 	});
 });

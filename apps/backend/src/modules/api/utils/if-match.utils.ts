@@ -2,7 +2,7 @@
  * The revision an `If-Match` request header names, for resources whose entity tag is their integer revision.
  *
  * `undefined` when there is no header, or it is `*` (any current representation), so the write is not conditional.
- * `null` when the header is present but is not one revision: a list of tags, a non-integer or a revision below 1. The
+ * `null` when the header is present but is not one revision: an empty value, a list of tags, a non-integer or a revision below 1. The
  * tag may be strong (`"3"`), weak (`W/"3"`) or bare (`3`); a weak tag is accepted because the revision is the whole
  * comparison.
  */
@@ -13,7 +13,7 @@ export const parseIfMatchRevision = (header: string | string[] | undefined): num
 
 	const value = (Array.isArray(header) ? header.join(',') : header).trim();
 
-	if (value === '' || value === '*') {
+	if (value === '*') {
 		return undefined;
 	}
 

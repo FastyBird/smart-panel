@@ -4,7 +4,6 @@ describe('parseIfMatchRevision', () => {
 	it('treats a missing header or a wildcard as unconditional', () => {
 		expect(parseIfMatchRevision(undefined)).toBeUndefined();
 		expect(parseIfMatchRevision('*')).toBeUndefined();
-		expect(parseIfMatchRevision('  ')).toBeUndefined();
 	});
 
 	it('reads a strong, weak or bare revision', () => {
@@ -14,6 +13,8 @@ describe('parseIfMatchRevision', () => {
 	});
 
 	it('rejects anything that is not one revision', () => {
+		expect(parseIfMatchRevision('')).toBeNull();
+		expect(parseIfMatchRevision('  ')).toBeNull();
 		expect(parseIfMatchRevision('"3", "4"')).toBeNull();
 		expect(parseIfMatchRevision(['"3"', '"4"'])).toBeNull();
 		expect(parseIfMatchRevision('"0"')).toBeNull();
