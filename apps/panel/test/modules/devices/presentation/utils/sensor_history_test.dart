@@ -229,6 +229,32 @@ void main() {
       }
     });
 
+    test('does not follow a newer report of the same value', () {
+      final history = _history(
+        [_at(const Duration(hours: 5), 20)],
+        held: _at(const Duration(minutes: 10), 20),
+        changes: [_at(const Duration(hours: 5, minutes: 1), 30)],
+      );
+      final hour = _history(
+        [_at(const Duration(minutes: 50), 20)],
+        range: TimeRange.oneHour,
+        held: _at(const Duration(minutes: 10), 20),
+        changes: [_at(const Duration(minutes: 30), 30)],
+      );
+
+      expect(history.highest, 20);
+      expect(hour.highest, 20);
+    });
+
+    test('at the time of the last point is in its bucket, or is it', () {
+      const ago = Duration(minutes: 10);
+      SensorHistory at(TimeRange range) =>
+          _history([_at(ago, 25)], range: range, changes: [_at(ago, 30)]);
+
+      expect(at(TimeRange.oneDay).points.last.numericValue, 30);
+      expect(at(TimeRange.oneHour).points.single.numericValue, 25);
+    });
+
     test('starts a history that has no points', () {
       final history = _history(
         const [],

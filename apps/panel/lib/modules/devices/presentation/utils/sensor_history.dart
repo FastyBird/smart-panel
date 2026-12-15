@@ -62,7 +62,7 @@ class SensorHistory {
         final isNewer = isBucket
             ? !time.isBefore(before.time)
             : time.isAfter(before.time);
-        if (!isNewer || before.numericValue == value) return;
+        if (!isNewer) return;
       }
       all.add(TimeseriesPoint(time: time, numericValue: value));
     }
