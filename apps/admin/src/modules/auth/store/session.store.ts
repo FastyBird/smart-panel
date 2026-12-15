@@ -449,14 +449,16 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		clear();
 		removeLegacySessionCookies();
 
+		// Before the stamp: a session other tabs share is stored here, and the space its token frees lets a full storage
+		// keep the stamp, also in a frame whose cookies are blocked
+		if (transport === 'storage') removeStoredRefreshToken();
+
 		// Before the marker: a restore in another tab must see this sign-out even once the marker is dropped again
 		writeSignOutStamp(transport);
 
 		void retryUnrevokedRefreshTokens();
 
 		if (transport === 'storage') {
-			removeStoredRefreshToken();
-
 			if (storedRefreshToken === null) {
 				// No refresh token: nothing to revoke here, but an earlier unconfirmed sign-out may still be pending
 				return retryPendingLogout();

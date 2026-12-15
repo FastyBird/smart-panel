@@ -15,6 +15,7 @@ import {
 	SESSION_TRANSPORT_HEADER,
 	SESSION_TRANSPORT_STORAGE,
 	SIGN_OUT_STAMP_STORAGE_KEY,
+	STORAGE_SIGN_OUT_STAMP_STORAGE_KEY,
 	UNREVOKED_REFRESH_TOKEN_STORAGE_KEY_PREFIX,
 } from '../auth.constants';
 import { AuthException, AuthLoginException, AuthPendingLogoutException, AuthSessionUnavailableException } from '../auth.exceptions';
@@ -849,6 +850,31 @@ describe('Session Store', (): void => {
 			await expect(sessionStore.initialize()).resolves.toBe(true);
 			expect(sessionStore.accessToken()).toBe('access-b');
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-b2');
+		});
+
+		it('shares its sign-out with other tabs when storage is full and cookies are blocked', async (): Promise<void> => {
+			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-refresh-token'.repeat(10));
+
+			const write = Storage.prototype.setItem;
+
+			// Full: nothing fits until the refresh token is gone
+			const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string): void {
+				if (this.getItem(REFRESH_TOKEN_STORAGE_KEY) !== null) throw new DOMException('full', 'QuotaExceededError');
+
+				write.call(this, key, value);
+			});
+			const cookies = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => undefined);
+
+			try {
+				backendClient.POST.mockResolvedValue({ response: new Response(null, { status: 204 }) });
+
+				await expect(sessionStore.logout()).resolves.toBe(true);
+
+				expect(localStorage.getItem(STORAGE_SIGN_OUT_STAMP_STORAGE_KEY)).not.toBeNull();
+			} finally {
+				full.mockRestore();
+				cookies.mockRestore();
+			}
 		});
 
 		it('keeps a restore apart from a sign-out of the cookie transport', async (): Promise<void> => {

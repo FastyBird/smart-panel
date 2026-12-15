@@ -306,8 +306,8 @@ export const readSignOutStamp = (transport: SessionTransport): string | null => 
  * Records a sign-out for the restores running in other tabs, with a new value every time. When storage refuses it
  * (blocked site data, quota) it goes to a cookie instead, and an old stored stamp is removed where it can be. Both are
  * shared by the tabs at once, so the stamp is there before the pending marker is dropped and never arrives late, as a
- * message would. With cookies refused too, only this page knows: the cookie transport has no session then, and the
- * storage transport's session lives in the memory of each page.
+ * message would. With cookies refused too, only this page knows. The cookie transport has no session then; the storage
+ * transport shares one between tabs only through a stored token, and a sign-out removes that first to make room here.
  */
 export const writeSignOutStamp = (transport: SessionTransport): void => {
 	const key = signOutStampStorageKey(transport);
