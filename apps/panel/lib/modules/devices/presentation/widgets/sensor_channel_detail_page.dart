@@ -1,20 +1,24 @@
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_utils.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_colors.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_data.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_detail_content.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_detail_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:flutter/material.dart';
 
-/// Standalone page for viewing a single sensor channel's detail.
+/// One sensor channel of any device, as a page of its own.
 ///
-/// Builds a Scaffold with a header and [SensorDetailContent] body.
-/// Use this when navigating to a sensor detail from any device type
-/// (e.g. tapping a temperature sensor tile on an air conditioner).
-class SensorChannelDetailPage extends StatelessWidget {
+/// Use this to open a sensor from another device's detail or a room's view
+/// (the temperature tile of an air conditioner). It follows the channel and
+/// its device while it is open.
+class SensorChannelDetailPage extends StatefulWidget {
+  /// The sensor as it was when the page opened.
   final SensorData sensor;
   final String deviceName;
+
+  /// Whether the device was connected then; used only while the panel does
+  /// not know the device.
   final bool isDeviceOnline;
 
   const SensorChannelDetailPage({
@@ -24,44 +28,69 @@ class SensorChannelDetailPage extends StatelessWidget {
     required this.isDeviceOnline,
   });
 
-  ThemeColors get _themeColor =>
-      SensorColors.themeColorForCategory(sensor.channel.category);
+  @override
+  State<SensorChannelDetailPage> createState() =>
+      _SensorChannelDetailPageState();
+}
+
+class _SensorChannelDetailPageState extends State<SensorChannelDetailPage> {
+  final DevicesService _devicesService = locator<DevicesService>();
+
+  @override
+  void initState() {
+    super.initState();
+    _devicesService.addListener(_onDevicesChanged);
+  }
+
+  @override
+  void dispose() {
+    _devicesService.removeListener(_onDevicesChanged);
+    super.dispose();
+  }
+
+  void _onDevicesChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// The sensor as it is now.
+  SensorData _current(AppLocalizations localizations) {
+    final opened = widget.sensor;
+    final channel = _devicesService.getChannel(opened.channel.id);
+    if (channel == null) return opened;
+
+    return SensorUtils.buildSensorData(
+      channel,
+      localizations: localizations,
+      label: opened.label,
+      icon: opened.icon,
+      property: channel.properties
+          .where((property) => property.id == opened.property?.id)
+          .firstOrNull,
+      valueFormatter: opened.valueFormatter,
+      isAlert: SensorUtils.isChannelAlert(channel),
+      alertLabel: SensorUtils.channelAlertLabel(localizations, channel),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? AppBgColorDark.page : AppBgColorLight.page;
-    return Scaffold(
-      backgroundColor: bgColor,
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: SensorUtils.translateSensorLabel(
-                  AppLocalizations.of(context)!, sensor.channel.category),
-              subtitle: deviceName,
-              leading: Row(
-                spacing: AppSpacings.pMd,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  HeaderBackButton(onTap: () => Navigator.pop(context)),
-                  HeaderMainIcon(
-                    icon: sensor.icon,
-                    color: _themeColor,
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: SensorDetailContent(
-                sensor: sensor,
-                deviceName: deviceName,
-                isDeviceOnline: isDeviceOnline,
-              ),
-            ),
-          ],
-        ),
+    final localizations = AppLocalizations.of(context)!;
+    final sensor = _current(localizations);
+    final device = _devicesService.getDevice(sensor.channel.device);
+    final lastSeen = device?.lastStateChange;
+
+    return SensorDetailView(
+      title: SensorUtils.translateSensorLabel(
+        localizations,
+        sensor.channel.category,
       ),
+      source: widget.deviceName,
+      icon: sensor.icon,
+      sensors: [sensor],
+      isOnline: device?.isOnline ?? widget.isDeviceOnline,
+      lastSeenText: lastSeen == null
+          ? null
+          : DatetimeUtils.formatTimeAgo(lastSeen, localizations),
     );
   }
 }

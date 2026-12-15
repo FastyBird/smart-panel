@@ -3844,52 +3844,16 @@
   "sensor_category_light": "Light",
   "sensor_category_energy": "Energy",
   "sensor_ui_event_log": "Event Log",
-  "sensor_ui_history": "History",
   "sensor_ui_current": "Current",
-  "sensor_ui_current_value": "Current {name}",
-  "@sensor_ui_current_value": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "sensor_ui_min": "Min",
   "sensor_ui_max": "Max",
   "sensor_ui_avg": "Avg",
-  "sensor_ui_period_min": "{period} Min",
-  "@sensor_ui_period_min": {
-    "placeholders": {
-      "period": {
-        "type": "String"
-      }
-    }
-  },
-  "sensor_ui_period_max": "{period} Max",
-  "@sensor_ui_period_max": {
-    "placeholders": {
-      "period": {
-        "type": "String"
-      }
-    }
-  },
-  "sensor_ui_period_avg": "{period} Avg",
-  "@sensor_ui_period_avg": {
-    "placeholders": {
-      "period": {
-        "type": "String"
-      }
-    }
-  },
   "sensor_ui_online": "Online",
   "sensor_ui_offline": "Offline",
   "sensor_ui_period_1h": "1H",
   "sensor_ui_period_24h": "24H",
   "sensor_ui_period_7d": "7D",
   "sensor_ui_period_30d": "30D",
-  "sensor_empty_no_events": "No events recorded",
-  "sensor_empty_no_state_changes": "No state changes",
-  "sensor_empty_no_history": "No history data available",
   "sensor_empty_no_data": "No data available",
   "sensor_status_loading": "Loading data...",
   "sensor_status_failed": "Failed to load data",
@@ -6415,5 +6379,77 @@
   "media_gateway_error": "The gateway could not finish",
   "@media_gateway_error": {
     "description": "Media details row: the gateway itself failed, not a device"
+  },
+  "sensor_detail_reporting": "Reporting",
+  "@sensor_detail_reporting": {
+    "description": "Sensor detail header: the sensor sends readings"
+  },
+  "sensor_detail_last_update": "Last update {time}",
+  "@sensor_detail_last_update": {
+    "description": "Sensor detail header: an old reading, with its age (\"3 h ago\")",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sensor_detail_up_hour": "Up {change} in the last hour",
+  "@sensor_detail_up_hour": {
+    "description": "Sensor hero: how much the reading rose (\"0.3°\")",
+    "placeholders": {
+      "change": {
+        "type": "String"
+      }
+    }
+  },
+  "sensor_detail_down_hour": "Down {change} in the last hour",
+  "@sensor_detail_down_hour": {
+    "description": "Sensor hero: how much the reading fell (\"0.3°\")",
+    "placeholders": {
+      "change": {
+        "type": "String"
+      }
+    }
+  },
+  "sensor_detail_steady_hour": "Steady for the last hour",
+  "@sensor_detail_steady_hour": {
+    "description": "Sensor hero: the reading is what it was an hour ago"
+  },
+  "sensor_detail_since": "Since {time}",
+  "@sensor_detail_since": {
+    "description": "Sensor hero: when the sensor changed to its state (\"16:05\", \"Dec 8 16:05\")",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sensor_range_hour": "Last hour",
+  "@sensor_range_hour": {
+    "description": "Sensor detail: label of the statistics"
+  },
+  "sensor_range_day": "Last 24 hours",
+  "@sensor_range_day": {
+    "description": "Sensor detail: label of the statistics"
+  },
+  "sensor_range_week": "Last 7 days",
+  "@sensor_range_week": {
+    "description": "Sensor detail: label of the statistics"
+  },
+  "sensor_range_month": "Last 30 days",
+  "@sensor_range_month": {
+    "description": "Sensor detail: label of the statistics"
+  },
+  "sensor_events_all": "All events",
+  "@sensor_events_all": {
+    "description": "Sensor detail: row that opens the whole list of events"
+  },
+  "sensor_history_unchanged": "No changes recorded in this period",
+  "@sensor_history_unchanged": {
+    "description": "Sensor detail: the chart or event list has nothing for the chosen period"
+  },
+  "sensor_history_failed": "History did not load",
+  "@sensor_history_failed": {
+    "description": "Sensor detail: the history request failed"
   }
 }

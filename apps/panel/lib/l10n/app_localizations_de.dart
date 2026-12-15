@@ -3372,15 +3372,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get sensor_ui_event_log => 'Ereignisprotokoll';
 
   @override
-  String get sensor_ui_history => 'Verlauf';
-
-  @override
   String get sensor_ui_current => 'Aktuell';
-
-  @override
-  String sensor_ui_current_value(String name) {
-    return 'Aktueller $name';
-  }
 
   @override
   String get sensor_ui_min => 'Min';
@@ -3390,21 +3382,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get sensor_ui_avg => 'Durch.';
-
-  @override
-  String sensor_ui_period_min(String period) {
-    return '$period Min';
-  }
-
-  @override
-  String sensor_ui_period_max(String period) {
-    return '$period Max';
-  }
-
-  @override
-  String sensor_ui_period_avg(String period) {
-    return '$period Durch.';
-  }
 
   @override
   String get sensor_ui_online => 'Online';
@@ -3423,15 +3400,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get sensor_ui_period_30d => '30T';
-
-  @override
-  String get sensor_empty_no_events => 'Keine Ereignisse aufgezeichnet';
-
-  @override
-  String get sensor_empty_no_state_changes => 'Keine Statusänderungen';
-
-  @override
-  String get sensor_empty_no_history => 'Keine Verlaufsdaten verfügbar';
 
   @override
   String get sensor_empty_no_data => 'Keine Daten verfügbar';
@@ -5644,4 +5612,51 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get media_gateway_error => 'Das Gateway konnte nicht fertigstellen';
+
+  @override
+  String get sensor_detail_reporting => 'Meldet';
+
+  @override
+  String sensor_detail_last_update(String time) {
+    return 'Letzter Wert $time';
+  }
+
+  @override
+  String sensor_detail_up_hour(String change) {
+    return '$change mehr in der letzten Stunde';
+  }
+
+  @override
+  String sensor_detail_down_hour(String change) {
+    return '$change weniger in der letzten Stunde';
+  }
+
+  @override
+  String get sensor_detail_steady_hour => 'Letzte Stunde unverändert';
+
+  @override
+  String sensor_detail_since(String time) {
+    return 'Seit $time';
+  }
+
+  @override
+  String get sensor_range_hour => 'Letzte Stunde';
+
+  @override
+  String get sensor_range_day => 'Letzte 24 Stunden';
+
+  @override
+  String get sensor_range_week => 'Letzte 7 Tage';
+
+  @override
+  String get sensor_range_month => 'Letzte 30 Tage';
+
+  @override
+  String get sensor_events_all => 'Alle Ereignisse';
+
+  @override
+  String get sensor_history_unchanged => 'Keine Änderungen in diesem Zeitraum';
+
+  @override
+  String get sensor_history_failed => 'Verlauf wurde nicht geladen';
 }

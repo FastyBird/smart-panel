@@ -595,6 +595,59 @@ void main() {
       expect(find.byKey(const ValueKey('buttons')), findsOneWidget);
     });
 
+    testWidgets('names its value over the numeral while there is room', (tester) async {
+      Future<void> pump(double height) => _pump(
+            tester,
+            SizedBox(
+              width: 300,
+              height: height,
+              child: const HeroCard.slots(
+                sizeClass: ScreenSizeClass.compact,
+                orientation: Orientation.landscape,
+                value: '21.4',
+                caption: 'Temperature',
+                buttons: SizedBox.expand(key: ValueKey('buttons')),
+              ),
+            ),
+          );
+
+      await pump(160);
+      expect(find.text('Temperature'), findsOneWidget);
+
+      // Room for the small value alone: the caption goes, not the value.
+      await pump(100);
+      expect(find.text('Temperature'), findsNothing);
+      expect(find.textContaining('21.4', findRichText: true), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('sets a word in the text font, smaller than a numeral', (tester) async {
+      Future<TextStyle> styleOf({required bool isWord}) async {
+        await _pump(
+          tester,
+          SizedBox(
+            width: 600,
+            height: 400,
+            child: HeroCard.slots(
+              sizeClass: ScreenSizeClass.regular,
+              orientation: Orientation.landscape,
+              value: 'Open',
+              isWord: isWord,
+            ),
+          ),
+        );
+        final text = tester.widget<Text>(find.byWidgetPredicate((w) => w is Text && w.textSpan?.toPlainText() == 'Open'));
+
+        return (text.textSpan! as TextSpan).style!;
+      }
+
+      final numeral = await styleOf(isWord: false);
+      final word = await styleOf(isWord: true);
+      expect(word.fontFamily, isNot(numeral.fontFamily));
+      expect(word.fontSize, AppSpacings.scale(60));
+      expect(numeral.fontSize, greaterThan(word.fontSize!));
+    });
+
     for (final sizeClass in _classes) {
       testWidgets('takes its content height inside a scroll view at ${sizeClass.name}', (tester) async {
         // Landscape, so the hero gets the scroll view's unbounded height.

@@ -55,12 +55,16 @@ class DeviceDetailLayout extends StatelessWidget {
     super.key,
     required this.hero,
     this.sections = const [],
+    this.minHeroHeight = DeviceDetailLayoutMetrics.minHeroHeight,
     this.sizeClass,
     this.orientation,
     this.square,
   });
 
   final Widget hero;
+
+  /// The least height of a portrait hero, in design px.
+  final double minHeroHeight;
   final List<DeviceSideSection> sections;
 
   /// Overrides for tests and the gallery; default to the screen's.
@@ -110,7 +114,7 @@ class DeviceDetailLayout extends StatelessWidget {
           final sideMax = math.max(
             0.0,
             constraints.maxHeight -
-                AppSpacings.scale(DeviceDetailLayoutMetrics.minHeroHeight) -
+                AppSpacings.scale(minHeroHeight) -
                 pad,
           );
 

@@ -189,7 +189,7 @@ class SensorUtils {
   }
 
   // ===========================================================================
-  // SECTION 4: Value formatter closure (for SensorData / SensorDetailContent)
+  // SECTION 4: Value formatter closure (for SensorData / SensorDetailView)
   // ===========================================================================
 
   /// Returns a [valueFormatter] closure with the correct decimal places for
@@ -472,6 +472,63 @@ class SensorUtils {
     DevicesModulePropertyCategory.triggered,
   };
 
+  /// A yes or no, which some integrations send as text or as 0 and 1.
+  static bool? _asBool(ValueType? value) => switch (value) {
+        BooleanValueType(:final value) => value,
+        StringValueType(:final value) => value == 'true' || value == '1',
+        NumberValueType(:final value) => value != 0,
+        _ => null,
+      };
+
+  /// Whether [channel] needs attention: what it watches for is there, or its
+  /// battery is low.
+  static bool isChannelAlert(ChannelView channel) => switch (channel.category) {
+        DevicesModuleChannelCategory.gas =>
+          _isDetected(channel) || _statusIs(channel, 'alarm'),
+        DevicesModuleChannelCategory.carbonDioxide ||
+        DevicesModuleChannelCategory.carbonMonoxide ||
+        DevicesModuleChannelCategory.leak ||
+        DevicesModuleChannelCategory.nitrogenDioxide ||
+        DevicesModuleChannelCategory.ozone ||
+        DevicesModuleChannelCategory.smoke ||
+        DevicesModuleChannelCategory.sulphurDioxide ||
+        DevicesModuleChannelCategory.volatileOrganicCompounds =>
+          _isDetected(channel),
+        DevicesModuleChannelCategory.battery => _statusIs(channel, 'low'),
+        _ => false,
+      };
+
+  /// What a measured value does not say by itself: "High Level",
+  /// "Low Battery", "Charging"; null when there is nothing to add.
+  static String? channelAlertLabel(AppLocalizations l, ChannelView channel) {
+    if (channel.category == DevicesModuleChannelCategory.battery) {
+      if (_statusIs(channel, 'charging')) return l.sensor_alert_charging;
+
+      return isChannelAlert(channel) ? l.sensor_alert_low_battery : null;
+    }
+    if (!isChannelAlert(channel)) return null;
+
+    return switch (channel.category) {
+      DevicesModuleChannelCategory.carbonMonoxide ||
+      DevicesModuleChannelCategory.gas ||
+      DevicesModuleChannelCategory.leak ||
+      DevicesModuleChannelCategory.smoke =>
+        translateBinaryState(l, channel.category, true, short: false),
+      _ => l.sensor_alert_high_level,
+    };
+  }
+
+  static bool _isDetected(ChannelView channel) =>
+      _asBool(_findProp(channel, DevicesModulePropertyCategory.detected)
+              ?.value) ??
+      false;
+
+  static bool _statusIs(ChannelView channel, String status) =>
+      switch (_findProp(channel, DevicesModulePropertyCategory.status)?.value) {
+        StringValueType(:final value) => value == status,
+        _ => false,
+      };
+
   /// Auto-resolves `isDetection` for channels that display a binary property.
   ///
   /// Pure detection channels (contact, leak, motion, …) are always binary.
@@ -488,13 +545,8 @@ class SensorUtils {
           _findProp(channel, DevicesModulePropertyCategory.detected);
       if (detectedProp == null) return null;
 
-      final value = detectedProp.value;
-      if (value is BooleanValueType) return value.value;
-      if (value is StringValueType) {
-        return value.value == 'true' || value.value == '1';
-      }
-
-      return detectedProp.type == 'virtual' ? null : false;
+      return _asBool(detectedProp.value) ??
+          (detectedProp.type == 'virtual' ? null : false);
     }
 
     // For other channels: if the resolved (best) property is a known binary
@@ -505,13 +557,7 @@ class SensorUtils {
     if (prop != null &&
         (_binaryPropertyCategories.contains(prop.category) ||
             prop.dataType == DevicesModuleDataType.valueBool)) {
-      final value = prop.value;
-      if (value is BooleanValueType) return value.value;
-      if (value is StringValueType) {
-        return value.value == 'true' || value.value == '1';
-      }
-
-      return prop.type == 'virtual' ? null : false;
+      return _asBool(prop.value) ?? (prop.type == 'virtual' ? null : false);
     }
 
     return null;

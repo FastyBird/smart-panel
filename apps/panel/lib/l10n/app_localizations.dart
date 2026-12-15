@@ -6202,23 +6202,11 @@ abstract class AppLocalizations {
   /// **'Event Log'**
   String get sensor_ui_event_log;
 
-  /// No description provided for @sensor_ui_history.
-  ///
-  /// In en, this message translates to:
-  /// **'History'**
-  String get sensor_ui_history;
-
   /// No description provided for @sensor_ui_current.
   ///
   /// In en, this message translates to:
   /// **'Current'**
   String get sensor_ui_current;
-
-  /// No description provided for @sensor_ui_current_value.
-  ///
-  /// In en, this message translates to:
-  /// **'Current {name}'**
-  String sensor_ui_current_value(String name);
 
   /// No description provided for @sensor_ui_min.
   ///
@@ -6237,24 +6225,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Avg'**
   String get sensor_ui_avg;
-
-  /// No description provided for @sensor_ui_period_min.
-  ///
-  /// In en, this message translates to:
-  /// **'{period} Min'**
-  String sensor_ui_period_min(String period);
-
-  /// No description provided for @sensor_ui_period_max.
-  ///
-  /// In en, this message translates to:
-  /// **'{period} Max'**
-  String sensor_ui_period_max(String period);
-
-  /// No description provided for @sensor_ui_period_avg.
-  ///
-  /// In en, this message translates to:
-  /// **'{period} Avg'**
-  String sensor_ui_period_avg(String period);
 
   /// No description provided for @sensor_ui_online.
   ///
@@ -6291,24 +6261,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'30D'**
   String get sensor_ui_period_30d;
-
-  /// No description provided for @sensor_empty_no_events.
-  ///
-  /// In en, this message translates to:
-  /// **'No events recorded'**
-  String get sensor_empty_no_events;
-
-  /// No description provided for @sensor_empty_no_state_changes.
-  ///
-  /// In en, this message translates to:
-  /// **'No state changes'**
-  String get sensor_empty_no_state_changes;
-
-  /// No description provided for @sensor_empty_no_history.
-  ///
-  /// In en, this message translates to:
-  /// **'No history data available'**
-  String get sensor_empty_no_history;
 
   /// No description provided for @sensor_empty_no_data.
   ///
@@ -9897,6 +9849,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The gateway could not finish'**
   String get media_gateway_error;
+
+  /// Sensor detail header: the sensor sends readings
+  ///
+  /// In en, this message translates to:
+  /// **'Reporting'**
+  String get sensor_detail_reporting;
+
+  /// Sensor detail header: an old reading, with its age ("3 h ago")
+  ///
+  /// In en, this message translates to:
+  /// **'Last update {time}'**
+  String sensor_detail_last_update(String time);
+
+  /// Sensor hero: how much the reading rose ("0.3°")
+  ///
+  /// In en, this message translates to:
+  /// **'Up {change} in the last hour'**
+  String sensor_detail_up_hour(String change);
+
+  /// Sensor hero: how much the reading fell ("0.3°")
+  ///
+  /// In en, this message translates to:
+  /// **'Down {change} in the last hour'**
+  String sensor_detail_down_hour(String change);
+
+  /// Sensor hero: the reading is what it was an hour ago
+  ///
+  /// In en, this message translates to:
+  /// **'Steady for the last hour'**
+  String get sensor_detail_steady_hour;
+
+  /// Sensor hero: when the sensor changed to its state ("16:05", "Dec 8 16:05")
+  ///
+  /// In en, this message translates to:
+  /// **'Since {time}'**
+  String sensor_detail_since(String time);
+
+  /// Sensor detail: label of the statistics
+  ///
+  /// In en, this message translates to:
+  /// **'Last hour'**
+  String get sensor_range_hour;
+
+  /// Sensor detail: label of the statistics
+  ///
+  /// In en, this message translates to:
+  /// **'Last 24 hours'**
+  String get sensor_range_day;
+
+  /// Sensor detail: label of the statistics
+  ///
+  /// In en, this message translates to:
+  /// **'Last 7 days'**
+  String get sensor_range_week;
+
+  /// Sensor detail: label of the statistics
+  ///
+  /// In en, this message translates to:
+  /// **'Last 30 days'**
+  String get sensor_range_month;
+
+  /// Sensor detail: row that opens the whole list of events
+  ///
+  /// In en, this message translates to:
+  /// **'All events'**
+  String get sensor_events_all;
+
+  /// Sensor detail: the chart or event list has nothing for the chosen period
+  ///
+  /// In en, this message translates to:
+  /// **'No changes recorded in this period'**
+  String get sensor_history_unchanged;
+
+  /// Sensor detail: the history request failed
+  ///
+  /// In en, this message translates to:
+  /// **'History did not load'**
+  String get sensor_history_failed;
 }
 
 class _AppLocalizationsDelegate

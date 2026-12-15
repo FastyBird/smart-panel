@@ -1,0 +1,192 @@
+import 'dart:math' as math;
+
+import 'package:fastybird_smart_panel/modules/devices/services/property_timeseries.dart';
+import 'package:flutter/foundation.dart';
+
+/// One state a sensor changed to.
+@immutable
+class SensorEvent {
+  const SensorEvent({required this.time, required this.state});
+
+  final DateTime time;
+
+  /// A yes or no as a [bool], any other state by its name.
+  final Object state;
+}
+
+/// A sensor's values over [range], up to [now].
+///
+/// The gateway stores a value only when it changes, so each value holds until
+/// the next one. [live] is the value the sensor has now: a number, a [bool] or
+/// a state's name; null when it has none.
+class SensorHistory {
+  SensorHistory({
+    required this.range,
+    required this.now,
+    required List<TimeseriesPoint> points,
+    this.live,
+    this.liveSince,
+    this.isBinary = false,
+  }) : points = [...points]..sort((a, b) => a.time.compareTo(b.time));
+
+  final TimeRange range;
+  final DateTime now;
+
+  /// In order of time. A range with a lookback has points from before it.
+  final List<TimeseriesPoint> points;
+  final Object? live;
+
+  /// When [live] was reported, for a change the points do not have yet.
+  final DateTime? liveSince;
+
+  /// Whether the values are a yes or no, not a level or a named state.
+  final bool isBinary;
+
+  DateTime get from => now.subtract(range.duration);
+
+  late final List<TimeseriesPoint> _inRange = [
+    for (final point in points)
+      if (!point.time.isBefore(from)) point,
+  ];
+
+  double? get _liveNumber => switch (live) {
+    final num value => value.toDouble(),
+    _ => null,
+  };
+
+  /// The value at [time]: that of the last point until then.
+  double? valueAt(DateTime time) {
+    double? value;
+    for (final point in points) {
+      if (point.time.isAfter(time)) break;
+      value = point.numericValue;
+    }
+
+    return value;
+  }
+
+  /// The values the range had, with the one it started with.
+  late final List<double> _values = [
+    ?valueAt(from.subtract(const Duration(microseconds: 1))),
+    for (final point in _inRange) point.numericValue,
+  ];
+
+  /// Whether the range has anything to draw.
+  bool get isEmpty => _values.isEmpty;
+
+  double? get lowest => _values.isEmpty
+      ? null
+      : math.min(_values.reduce(math.min), _liveNumber ?? double.infinity);
+
+  double? get highest => _values.isEmpty
+      ? null
+      : math.max(
+          _values.reduce(math.max),
+          _liveNumber ?? double.negativeInfinity,
+        );
+
+  double? get average =>
+      _values.isEmpty ? null : _values.reduce((a, b) => a + b) / _values.length;
+
+  /// The value one hour ago, when the points go back that far.
+  double? get hourAgo => valueAt(now.subtract(const Duration(hours: 1)));
+
+  /// The bars of [range]: five minutes, an hour, six hours or a day each.
+  static int barsFor(TimeRange range) => switch (range) {
+    TimeRange.oneHour || TimeRange.twelveHours => 12,
+    TimeRange.sixHours || TimeRange.oneDay => 24,
+    TimeRange.sevenDays => 28,
+    TimeRange.thirtyDays => 30,
+  };
+
+  /// One value per bar: the mean of its points, or the value that still held.
+  /// Null before the first known value. The last bar is the live value.
+  List<double?> bars() {
+    final count = barsFor(range);
+    final width = range.duration.inMicroseconds / count;
+    final sums = List<double>.filled(count, 0);
+    final counts = List<int>.filled(count, 0);
+    final last = List<double?>.filled(count, null);
+    for (final point in _inRange) {
+      final offset = point.time.difference(from).inMicroseconds;
+      final bar = (offset / width).floor().clamp(0, count - 1);
+      sums[bar] += point.numericValue;
+      counts[bar]++;
+      last[bar] = point.numericValue;
+    }
+
+    var held = valueAt(from.subtract(const Duration(microseconds: 1)));
+    final values = <double?>[];
+    for (var i = 0; i < count; i++) {
+      values.add(counts[i] == 0 ? held : sums[i] / counts[i]);
+      held = last[i] ?? held;
+    }
+    if (_liveNumber case final number? when !isEmpty) values.last = number;
+
+    return values;
+  }
+
+  /// [values] as shares of the chart's height.
+  ///
+  /// The lowest bar is a quarter of it, so a small change of a large value
+  /// (20.9 to 21.4) shows. Values that reach down to near zero are drawn from
+  /// zero instead: a bar twice as high is then twice as much.
+  static List<double?> heights(List<double?> values) {
+    const floor = 0.25;
+    const least = 0.02;
+    final known = values.nonNulls.toList();
+    if (known.isEmpty) return values;
+    final low = known.reduce(math.min);
+    final high = known.reduce(math.max);
+
+    double share(double value) {
+      if (low >= 0 && low < high * floor) return value / high;
+      if (low == high) return value == 0 ? least : 0.6;
+
+      return floor + (1 - floor) * (value - low) / (high - low);
+    }
+
+    return [
+      for (final value in values)
+        value == null ? null : share(value).clamp(least, 1.0),
+    ];
+  }
+
+  Object _stateOf(TimeseriesPoint point) => isBinary
+      ? point.numericValue >= 0.5
+      : point.text ?? '${point.numericValue}';
+
+  /// The states the sensor changed to within the range, newest first.
+  late final List<SensorEvent> events = _buildEvents();
+
+  List<SensorEvent> _buildEvents() {
+    final events = <SensorEvent>[];
+    Object? previous;
+    for (final point in points) {
+      final state = _stateOf(point);
+      if (state != previous && !point.time.isBefore(from)) {
+        events.add(SensorEvent(time: point.time, state: state));
+      }
+      previous = state;
+    }
+    // A change that came after the points loaded.
+    final (state, time) = (live, liveSince);
+    if (previous != null &&
+        state != null &&
+        time != null &&
+        state != previous &&
+        !time.isBefore(from)) {
+      events.add(SensorEvent(time: time, state: state));
+    }
+
+    return events.reversed.toList();
+  }
+
+  /// When the sensor changed to its [live] state, or null when it did before
+  /// the range.
+  DateTime? get since {
+    final newest = events.firstOrNull;
+
+    return newest != null && newest.state == live ? newest.time : null;
+  }
+}

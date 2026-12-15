@@ -4,6 +4,7 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_
 import 'package:fastybird_smart_panel/modules/devices/mappers/property.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
 import 'package:fastybird_smart_panel/plugins/devices-virtual/models/property.dart';
+import 'package:fastybird_smart_panel/plugins/devices-virtual/presentation/measurement_diagnostics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/view.dart';
@@ -16,12 +17,21 @@ import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/property_timeseries.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_data.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_detail_content.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_detail_view.dart';
+import 'package:fastybird_smart_panel/modules/config/module.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:intl/intl.dart';
 
 class MockChannelPropertyView extends Mock implements ChannelPropertyView {}
 
 class MockDevicesService extends Mock implements DevicesService {}
+
+class _Display extends ChangeNotifier implements DisplayRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _Config extends Mock implements ConfigModuleService {}
 
 class MockTimeseriesService extends Mock implements PropertyTimeseriesService {}
 
@@ -365,6 +375,8 @@ void main() {
       );
       locator.registerSingleton<DevicesService>(MockDevicesService());
       locator.registerSingleton<PropertyTimeseriesService>(timeseries);
+      locator.registerSingleton<DisplayRepository>(_Display());
+      locator.registerSingleton<ConfigModuleService>(_Config());
       addTearDown(() async {
         await locator.reset();
         screen.dispose();
@@ -374,22 +386,26 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
-            body: SensorDetailContent(
-              sensor: SensorData(
-                label: 'Illuminance',
-                icon: Icons.light_mode,
-                channel: channel,
-                property: view,
-                unit: 'lx',
-              ),
+            body: SensorDetailView(
+              title: 'Device',
+              icon: Icons.sensors,
+              sensors: [
+                SensorData(
+                  label: 'Illuminance',
+                  icon: Icons.light_mode,
+                  channel: channel,
+                  property: view,
+                  unit: 'lx',
+                ),
+              ],
             ),
           ),
         ),
       );
       await tester.pump();
-      expect(find.text('12.3lx'), findsOneWidget);
-      expect(find.text('12.5lx'), findsOneWidget);
-      expect(find.text('12.4lx'), findsOneWidget);
+      expect(find.text('12.3 lx'), findsOneWidget);
+      expect(find.text('12.5 lx'), findsOneWidget);
+      expect(find.text('12.4 lx'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -426,6 +442,7 @@ void main() {
           channelId: 'channel',
           propertyId: view.id,
           timeRange: TimeRange.oneDay,
+          states: true,
         ),
       ).thenAnswer((_) async => PropertyTimeseries(points: []));
       locator.registerSingleton<ScreenService>(screen);
@@ -434,6 +451,8 @@ void main() {
       );
       locator.registerSingleton<DevicesService>(MockDevicesService());
       locator.registerSingleton<PropertyTimeseriesService>(timeseries);
+      locator.registerSingleton<DisplayRepository>(_Display());
+      locator.registerSingleton<ConfigModuleService>(_Config());
       addTearDown(() async {
         await locator.reset();
         screen.dispose();
@@ -443,26 +462,32 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
-            body: SensorDetailContent(
-              sensor: SensorData(
-                label: 'Contact',
-                icon: Icons.door_front_door,
-                channel: channel,
-                property: view,
-                isDetection: true,
-              ),
+            body: SensorDetailView(
+              title: 'Device',
+              icon: Icons.sensors,
+              sensors: [
+                SensorData(
+                  label: 'Contact',
+                  icon: Icons.door_front_door,
+                  channel: channel,
+                  property: view,
+                  isDetection: true,
+                ),
+              ],
             ),
           ),
         ),
       );
       await tester.pump();
-      expect(
-        find.byWidgetPredicate(
-          (widget) => widget is RichText && widget.text.toPlainText() == '--',
-        ),
-        findsOneWidget,
-      );
+      expect(find.textContaining('–', findRichText: true), findsWidgets);
+      expect(find.text('Open'), findsNothing);
       expect(find.text('Quality: Unavailable'), findsOneWidget);
+
+      // The line opens what the reading is made of.
+      await tester.tap(find.byKey(const ValueKey('sensor-feedback')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(VirtualMeasurementDiagnostics), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

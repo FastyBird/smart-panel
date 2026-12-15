@@ -3371,15 +3371,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get sensor_ui_event_log => 'Historie událostí';
 
   @override
-  String get sensor_ui_history => 'Historie';
-
-  @override
   String get sensor_ui_current => 'Aktuální';
-
-  @override
-  String sensor_ui_current_value(String name) {
-    return 'Aktuální $name';
-  }
 
   @override
   String get sensor_ui_min => 'Min';
@@ -3389,21 +3381,6 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get sensor_ui_avg => 'Prům';
-
-  @override
-  String sensor_ui_period_min(String period) {
-    return '$period Min';
-  }
-
-  @override
-  String sensor_ui_period_max(String period) {
-    return '$period Max';
-  }
-
-  @override
-  String sensor_ui_period_avg(String period) {
-    return '$period Prům';
-  }
 
   @override
   String get sensor_ui_online => 'Online';
@@ -3422,15 +3399,6 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get sensor_ui_period_30d => '30D';
-
-  @override
-  String get sensor_empty_no_events => 'Žádné zaznamenané události';
-
-  @override
-  String get sensor_empty_no_state_changes => 'Žádné změny stavu';
-
-  @override
-  String get sensor_empty_no_history => 'Žádná historická data';
 
   @override
   String get sensor_empty_no_data => 'Žádná data';
@@ -5620,4 +5588,51 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get media_gateway_error => 'Brána akci nedokončila';
+
+  @override
+  String get sensor_detail_reporting => 'Hlásí se';
+
+  @override
+  String sensor_detail_last_update(String time) {
+    return 'Poslední údaj $time';
+  }
+
+  @override
+  String sensor_detail_up_hour(String change) {
+    return 'Za poslední hodinu o $change více';
+  }
+
+  @override
+  String sensor_detail_down_hour(String change) {
+    return 'Za poslední hodinu o $change méně';
+  }
+
+  @override
+  String get sensor_detail_steady_hour => 'Poslední hodinu beze změny';
+
+  @override
+  String sensor_detail_since(String time) {
+    return 'Od $time';
+  }
+
+  @override
+  String get sensor_range_hour => 'Poslední hodina';
+
+  @override
+  String get sensor_range_day => 'Posledních 24 hodin';
+
+  @override
+  String get sensor_range_week => 'Posledních 7 dní';
+
+  @override
+  String get sensor_range_month => 'Posledních 30 dní';
+
+  @override
+  String get sensor_events_all => 'Všechny události';
+
+  @override
+  String get sensor_history_unchanged => 'V tomto období není žádná změna';
+
+  @override
+  String get sensor_history_failed => 'Historie se nenačetla';
 }

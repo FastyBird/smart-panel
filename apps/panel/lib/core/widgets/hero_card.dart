@@ -61,6 +61,9 @@ class HeroCardMetrics {
   /// The value beside the badge when there is no room for the numeral.
   static const double inlineValueSize = 34;
 
+  /// Room the caption over the numeral takes.
+  static const double captionHeight = 16;
+
   /// Room the feedback line under the numeral takes.
   static const double feedbackHeight = 20;
 
@@ -87,6 +90,13 @@ class HeroCardMetrics {
   final double sliderHeight;
   final double buttonsHeight;
   final double numeralMax;
+
+  /// A word in place of the numeral ("Open") is at most this high.
+  double get wordMax => switch (sizeClass) {
+    ScreenSizeClass.compact => 32,
+    ScreenSizeClass.regular => 60,
+    ScreenSizeClass.expanded => 88,
+  };
 
   /// Badge label and button text: 12, or 14 on Expanded.
   double get labelFontSize => sizeClass == ScreenSizeClass.expanded
@@ -149,6 +159,14 @@ class HeroCard extends StatelessWidget {
   final String? value;
   final String? unit;
 
+  /// What the value measures, in small text over it ("Temperature"). It is
+  /// left out when the value has to shrink for it.
+  final String? caption;
+
+  /// Whether [value] is a word ("Open") and not a number: it is set in the
+  /// text font, up to [HeroCardMetrics.wordMax].
+  final bool isWord;
+
   /// A colour dot after the value, such as the light's colour.
   final Color? swatch;
 
@@ -189,6 +207,8 @@ class HeroCard extends StatelessWidget {
     this.fill = false,
   }) : value = null,
        unit = null,
+       caption = null,
+       isWord = false,
        swatch = null,
        illustration = null,
        badge = null,
@@ -205,6 +225,8 @@ class HeroCard extends StatelessWidget {
     super.key,
     required String this.value,
     this.unit,
+    this.caption,
+    this.isWord = false,
     this.swatch,
     this.illustration,
     this.badge,
@@ -251,6 +273,8 @@ class HeroCard extends StatelessWidget {
                         !isSquare),
                 value: value!,
                 unit: unit,
+                caption: caption,
+                isWord: isWord,
                 swatch: swatch,
                 illustration: illustration,
                 badge: badge,
@@ -284,6 +308,8 @@ class _HeroSlots extends StatefulWidget {
     required this.showBadge,
     required this.value,
     required this.unit,
+    required this.caption,
+    required this.isWord,
     required this.swatch,
     required this.illustration,
     required this.badge,
@@ -301,6 +327,8 @@ class _HeroSlots extends StatefulWidget {
   final bool showBadge;
   final String value;
   final String? unit;
+  final String? caption;
+  final bool isWord;
   final Color? swatch;
   final Widget? illustration;
   final Widget? badge;
@@ -346,6 +374,8 @@ class _HeroSlotsState extends State<_HeroSlots> {
       :showBadge,
       :value,
       :unit,
+      :caption,
+      :isWord,
       :swatch,
       :illustration,
       :badge,
@@ -414,6 +444,17 @@ class _HeroSlotsState extends State<_HeroSlots> {
           available = height - fixedWith(badge: false);
         }
 
+        // The caption goes before the value shrinks for it. A hero that
+        // scrolls anyway keeps it.
+        const captionHeight = HeroCardMetrics.captionHeight;
+        final hasCaption =
+            caption != null &&
+            (available < HeroCardMetrics.inlineValueSize ||
+                available >= HeroCardMetrics.inlineValueSize + captionHeight);
+        if (hasCaption && available >= HeroCardMetrics.inlineValueSize) {
+          available -= captionHeight;
+        }
+
         final inline = hasBadge && available < 50;
         // Under the smallest numeral the value takes the inline size, as it
         // does beside the badge (spec §4, "Physical floors": the square's
@@ -449,6 +490,18 @@ class _HeroSlotsState extends State<_HeroSlots> {
           mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
           spacing: AppSpacings.scale(2),
           children: [
+            if (hasCaption)
+              Text(
+                caption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: metrics.feedbackFontSize,
+                  fontWeight: FontWeight.w500,
+                  height: 1.2,
+                  color: neutrals.textSecondary,
+                ),
+              ),
             Flexible(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -456,7 +509,8 @@ class _HeroSlotsState extends State<_HeroSlots> {
                   value: value,
                   unit: unit,
                   swatch: swatch,
-                  size: numeral,
+                  isWord: isWord,
+                  size: isWord ? math.min(numeral, metrics.wordMax) : numeral,
                   weight: AppNumeralFont.display,
                   color: valueColor,
                 ),
@@ -492,7 +546,13 @@ class _HeroSlotsState extends State<_HeroSlots> {
                         value: value,
                         unit: unit,
                         swatch: swatch,
-                        size: HeroCardMetrics.inlineValueSize,
+                        isWord: isWord,
+                        size: isWord
+                            ? math.min(
+                                HeroCardMetrics.inlineValueSize,
+                                metrics.wordMax,
+                              )
+                            : HeroCardMetrics.inlineValueSize,
                         weight: AppNumeralFont.value,
                         color: valueColor,
                       ),
@@ -630,10 +690,12 @@ class _HeroValue extends StatelessWidget {
     required this.size,
     required this.weight,
     required this.color,
+    this.isWord = false,
   });
 
   final String value;
   final String? unit;
+  final bool isWord;
   final Color? swatch;
 
   /// In design px.
@@ -652,10 +714,10 @@ class _HeroValue extends StatelessWidget {
       TextSpan(
         text: value,
         style: TextStyle(
-          fontFamily: AppNumeralFont.family,
+          fontFamily: isWord ? null : AppNumeralFont.family,
           fontSize: fontSize,
-          fontWeight: weight,
-          height: 0.9,
+          fontWeight: isWord ? FontWeight.w500 : weight,
+          height: isWord ? 1.2 : 0.9,
           color: color,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),

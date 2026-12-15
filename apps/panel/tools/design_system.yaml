@@ -120,6 +120,11 @@ strict:
   - lib/modules/devices/presentation/device_details/set_top_box.dart
   - lib/modules/devices/presentation/device_details/game_console.dart
   - lib/modules/devices/presentation/device_details/streaming_service.dart
+  # DR-17: the sensor detail, for sensor devices and single channels.
+  - lib/modules/devices/presentation/widgets/sensor_detail_view.dart
+  - lib/modules/devices/presentation/widgets/sensor_history_chart.dart
+  - lib/modules/devices/presentation/widgets/sensor_channel_detail_page.dart
+  - lib/modules/devices/presentation/device_details/sensor.dart
 
 # Generated code is never checked.
 exclude:
