@@ -829,6 +829,52 @@ void main() {
       expect(asked, hasLength(3));
     });
 
+    testWidgets('keeps each state it had, a named one too', (tester) async {
+      ChannelView air(String level, int minutes) =>
+          _channel('air', DevicesModuleChannelCategory.airQuality, [
+            _property(
+              'air',
+              DevicesModulePropertyCategory.level,
+              StringValueType(level),
+              dataType: DevicesModuleDataType.string,
+              age: Duration(minutes: minutes),
+            ),
+          ], name: 'Air');
+      ChannelView contact(bool open, int minutes) =>
+          _contact(open, age: Duration(minutes: minutes));
+
+      answerWith([_at(const Duration(hours: 5), 0)]);
+      await mount(tester, [contact(false, 9)]);
+      for (final (open, minutes) in [(true, 7), (false, 5), (true, 3)]) {
+        await update(tester, [contact(open, minutes)]);
+      }
+      expect(find.widgetWithText(AppListRow, 'Open'), findsNWidgets(2));
+      expect(find.widgetWithText(AppListRow, 'Closed'), findsNWidgets(2));
+
+      await tester.pumpWidget(const SizedBox());
+      locator.unregister<ScreenService>();
+      answerWith([_at(const Duration(hours: 5), 0, text: 'x1')]);
+      await mount(tester, [air('x1', 9)]);
+      for (final (level, minutes) in [('x2', 7), ('x3', 5), ('x4', 3)]) {
+        await update(tester, [air(level, minutes)]);
+      }
+      for (final level in ['x1', 'x2', 'x3', 'x4']) {
+        expect(find.widgetWithText(AppListRow, level), findsOneWidget);
+      }
+    });
+
+    testWidgets('has buckets of a minute in every period', (tester) async {
+      answerWith([_at(const Duration(minutes: 6), 1)]);
+      await mount(tester, [_contact(false, age: const Duration(minutes: 4))]);
+      await tester.tap(find.text('7D'));
+      await tester.pump();
+      await update(tester, [_contact(true, age: const Duration(minutes: 3))]);
+
+      // The change is in another minute than the point, so that stays.
+      expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
+      expect(find.widgetWithText(AppListRow, 'Closed'), findsNothing);
+    });
+
     testWidgets('that changes while its history loads is listed', (
       tester,
     ) async {

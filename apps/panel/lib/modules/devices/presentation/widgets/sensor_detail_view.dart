@@ -202,7 +202,6 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       _range = TimeRange.oneDay;
       _history = null;
       _changes.clear();
-      _points = null;
       _load();
     } else if (sensor != null && _liveOf(sensor) != _liveOf(before!)) {
       // A value that comes back after none may have been there before, so that

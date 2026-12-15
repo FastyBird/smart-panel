@@ -276,6 +276,10 @@ void main() {
       );
 
       expect(history.points.map((p) => p.numericValue), [19, 30, 20]);
+      expect(
+        history.points.last.time,
+        _now.subtract(const Duration(minutes: 10)),
+      );
       expect(history.valueAt(_now.subtract(const Duration(minutes: 5))), 20);
     });
 
@@ -338,6 +342,20 @@ void main() {
       );
 
       expect(history.points.map((p) => p.numericValue), [10, 20, 30, 40, 35]);
+    });
+
+    test('after a gap leaves the one before it', () {
+      // 20 came, then nothing, then 30, which the page did not see change.
+      const ago = Duration(minutes: 10);
+      final history = _history(
+        [_at(ago, 25)],
+        changes: [
+          _changed(ago - const Duration(seconds: 10), 10, 20),
+          _changed(ago - const Duration(seconds: 40), 30, 40),
+        ],
+      );
+
+      expect(history.points.map((p) => p.numericValue), [10, 20, 40]);
     });
 
     test('starts a history that has no points', () {
