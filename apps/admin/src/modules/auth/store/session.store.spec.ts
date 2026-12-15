@@ -877,6 +877,54 @@ describe('Session Store', (): void => {
 			}
 		});
 
+		describe('when storage is full and cookies are blocked', (): void => {
+			let full: { mockRestore: () => void };
+			let cookies: { mockRestore: () => void };
+
+			const block = (): void => {
+				const write = Storage.prototype.setItem;
+
+				full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string): void {
+					// The session lock keeps its entry, so the test does not wait for the lock's limit
+					if (!key.startsWith(SESSION_LOCK_LEASE_STORAGE_KEY)) throw new DOMException('full', 'QuotaExceededError');
+
+					write.call(this, key, value);
+				});
+				cookies = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => undefined);
+			};
+
+			afterEach((): void => {
+				full.mockRestore();
+				cookies.mockRestore();
+			});
+
+			it('restores nothing when another tab without a stored token signs out while the profile is loading', async (): Promise<void> => {
+				localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+				backendClient.POST.mockResolvedValue(tokenPair('access-1', 'stored-2'));
+				backendClient.GET.mockImplementationOnce(async () => {
+					block();
+					// No token to free and no marker to leave: all the other tab's sign-out can do is remove the stamp
+					localStorage.removeItem(STORAGE_SIGN_OUT_STAMP_STORAGE_KEY);
+
+					return profileResponse();
+				});
+
+				await expect(sessionStore.initialize()).resolves.toBe(false);
+				expect(sessionStore.tokenPair).toBeNull();
+			});
+
+			it('restores nothing when no sign-out stamp can be shared at all', async (): Promise<void> => {
+				localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
+				block();
+				backendClient.POST.mockResolvedValue(tokenPair('access-1', 'stored-2'));
+
+				await expect(sessionStore.initialize()).resolves.toBe(false);
+
+				expect(backendClient.GET).not.toHaveBeenCalled();
+				expect(sessionStore.tokenPair).toBeNull();
+			});
+		});
+
 		it('keeps a restore apart from a sign-out of the cookie transport', async (): Promise<void> => {
 			localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, 'stored-1');
 			backendClient.POST.mockResolvedValue(tokenPair('access-1', 'stored-2'));
@@ -1358,6 +1406,67 @@ describe('Session Store', (): void => {
 			});
 			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBe('stored-1');
 			expect(document.cookie).not.toContain('legacy-');
+		});
+
+		it('stores no migrated token, and revokes it, when another tab signs out while the migration is in flight', async (): Promise<void> => {
+			transport.current = 'storage';
+			backendClient.POST.mockImplementationOnce(async () => {
+				writeSignOutStamp('storage');
+
+				return tokenPair('access-1', 'stored-1');
+			}).mockResolvedValue({ response: new Response(null, { status: 204 }) });
+
+			await expect(sessionStore.initialize()).resolves.toBe(false);
+
+			expect(localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)).toBeNull();
+			expect(sessionStore.tokenPair).toBeNull();
+			await vi.waitFor(() => expect(postsTo(LOGOUT_PATH)).toHaveLength(1));
+			expect(postsTo(LOGOUT_PATH)[0][1]).toEqual({ body: { data: { token: 'stored-1' } }, credentials: 'omit' });
+		});
+
+		it('migrates the legacy token after an ordinary refresh that was already running', async (): Promise<void> => {
+			let answer!: (value: unknown) => void;
+
+			backendClient.POST.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValueOnce(
+				tokenPair('access-legacy', 'refresh-legacy')
+			);
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			const refreshing = sessionStore.refreshSession();
+
+			await vi.waitFor(() => expect(postsTo(REFRESH_PATH)).toHaveLength(1));
+
+			const restoring = sessionStore.initialize();
+
+			answer(tokenPair('access-cookie', 'refresh-cookie'));
+
+			await expect(refreshing).resolves.toBe('refreshed');
+			await expect(restoring).resolves.toBe(true);
+			expect(postsTo(REFRESH_PATH).map((call) => (call[1] as { body: unknown }).body)).toEqual([{}, { data: { token: 'legacy-refresh' } }]);
+			expect(sessionStore.accessToken()).toBe('access-legacy');
+			expect(document.cookie).not.toContain('legacy-');
+		});
+
+		it('refreshes the session itself when a migration it waited for is rejected', async (): Promise<void> => {
+			let answer!: (value: unknown) => void;
+
+			backendClient.POST.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValue(
+				tokenPair('access-cookie', 'refresh-cookie')
+			);
+			backendClient.GET.mockResolvedValue(profileResponse());
+
+			const restoring = sessionStore.initialize();
+
+			await vi.waitFor(() => expect(postsTo(REFRESH_PATH)).toHaveLength(1));
+
+			const refreshing = sessionStore.refreshSession();
+
+			answer(rejection(403));
+
+			await expect(refreshing).resolves.toBe('refreshed');
+			await expect(restoring).resolves.toBe(true);
+			// Both joined the one ordinary refresh that followed
+			expect(postsTo(REFRESH_PATH)).toHaveLength(2);
 		});
 	});
 

@@ -13,6 +13,7 @@ import {
 	type SessionTransport,
 	addUnrevokedRefreshToken,
 	clearPendingLogout,
+	ensureSignOutStamp,
 	readLegacyRefreshToken,
 	readPendingLogout,
 	readSignOutStamp,
@@ -43,13 +44,13 @@ import { transformTokenPairResponse } from './session.transformers';
 const transportHeaders = (transport: SessionTransport): Record<string, string> =>
 	transport === 'storage' ? { [SESSION_TRANSPORT_HEADER]: SESSION_TRANSPORT_STORAGE } : {};
 
-// The backend answers a refresh token it will not take with 403 (401 and 404 on older versions); 400 is a malformed one
 // A refresh's result, with the sign-out stamp it read right before it selected the session to refresh
 interface SessionRefreshOutcome {
 	result: SessionRefreshResult;
 	signOutStamp: string | null;
 }
 
+// The backend answers a refresh token it will not take with 403 (401 and 404 on older versions); 400 is a malformed one
 const isRejection = (status: number): boolean => status === 400 || status === 401 || status === 403 || status === 404;
 
 const defaultSemaphore: ISessionStateSemaphore = {
@@ -85,6 +86,8 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 	let pendingGetPromise: Promise<IUser> | undefined;
 	let pendingRefreshPromise: Promise<SessionRefreshOutcome> | undefined;
+	// Whether `pendingRefreshPromise` migrates a legacy token; only a caller that asked for the same kind may join it
+	let pendingRefreshMigrates = false;
 	let pendingLogoutPromise: Promise<boolean> | undefined;
 
 	// Held by every request that changes the session (sign-in, refresh, sign-out), across the tabs of the browser
@@ -176,6 +179,16 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 				}
 
 				// No session to restore: no cookie, no stored token, or the backend rejected it
+				clear();
+
+				return false;
+			}
+
+			// No place the tabs share takes a sign-out stamp (storage full, cookies blocked), so another tab's sign-out could
+			// not be seen from here. Nothing is restored then, and the stored token is kept for a load that finds room again.
+			if (transport === 'storage' && signOutStamp === null) {
+				logger.warn('The session is not restored: the browser keeps no record that would show a sign-out in another tab.');
+
 				clear();
 
 				return false;
@@ -593,6 +606,8 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 
 					// Top level, the backend has set the HttpOnly cookie and the refresh token in the body is dropped here
 					if (transport === 'storage') {
+						// Before the token takes the space: a later sign-out then has a stamp to change, also once storage is full
+						ensureSignOutStamp(transport);
 						writeStoredRefreshToken(result.data.data.refresh_token);
 					}
 				}
@@ -784,12 +799,19 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		// A refresh still running - also one its earlier callers gave up on - is joined, never sent again: its refresh token
 		// may already be rotated, and presenting it again would only be rejected.
 		if (typeof pendingRefreshPromise !== 'undefined') {
-			return withRefreshDeadline(pendingRefreshPromise);
+			if (pendingRefreshMigrates === migrateLegacy) {
+				return withRefreshDeadline(pendingRefreshPromise);
+			}
+
+			return refreshAfterOtherKind(pendingRefreshPromise, migrateLegacy);
 		}
 
 		const generation = sessionGeneration.value;
 		const refreshPromise = sessionLock(async (): Promise<SessionRefreshOutcome> => {
 			const transport = resolveSessionTransport();
+
+			// So that a sign-out in another tab always has a stamp to change or remove, which a full storage allows too
+			if (transport === 'storage') ensureSignOutStamp(transport);
 
 			// Read before the pending marker is checked: a sign-out writes its stamp before its marker, so one that comes
 			// after this read changes the stamp the restore compares with
@@ -852,6 +874,22 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 					removeLegacySessionCookies();
 				}
 
+				// Another tab signed out of the session it shares with this one while the request was on its way: the new
+				// token must not be stored. When that sign-out could not know the presented token (a legacy one, or one only
+				// this tab held), it did not revoke it either, so that is done here.
+				if (
+					typeof responseData !== 'undefined' &&
+					transport === 'storage' &&
+					(readPendingLogout(transport) !== null || readSignOutStamp(transport) !== signOutStamp)
+				) {
+					const unknownToSignOut = legacyRefreshToken !== undefined || readStoredRefreshToken() === bodyToken;
+
+					if (bodyToken !== null) removeStoredRefreshToken(bodyToken);
+					if (unknownToSignOut) revokeLateSession(transport, responseData.data.refresh_token);
+
+					return outcome('rejected');
+				}
+
 				// The presented token is rotated now, so its successor is stored - but only while the key still holds the
 				// presented token. Another tab may have stored its own successor already (both are valid), and a sign-out
 				// meanwhile removed the key, which a late answer must not bring back.
@@ -889,6 +927,7 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		});
 
 		pendingRefreshPromise = refreshPromise;
+		pendingRefreshMigrates = migrateLegacy;
 
 		// Kept until the request itself settles, not until its callers give up. The handlers also keep a failure nobody waits
 		// for any more from surfacing as an unhandled rejection.
@@ -899,6 +938,36 @@ export const useSession = defineStore<'auth_module-session', SessionStoreSetup>(
 		refreshPromise.then(settle, settle);
 
 		return withRefreshDeadline(refreshPromise);
+	};
+
+	/**
+	 * A refresh asked for while one of the other kind runs. The running one answers for another token - a migration for the
+	 * legacy one, an ordinary refresh for the session's own - so its result does not stand for this one, which runs once
+	 * it settled. Only a migration's new session, or its temporary failure, also answers an ordinary refresh: the first
+	 * is the session by then, and after the second nothing else may be restored (see `initialize`).
+	 */
+	const refreshAfterOtherKind = async (running: Promise<SessionRefreshOutcome>, migrateLegacy: boolean): Promise<SessionRefreshOutcome> => {
+		const generation = sessionGeneration.value;
+
+		let settled: SessionRefreshOutcome | null = null;
+
+		try {
+			settled = await withRefreshDeadline(running);
+		} catch (error: unknown) {
+			// Still running, or no answer in time: a later attempt can try again. A failed ordinary refresh says nothing
+			// about the legacy token.
+			if (!migrateLegacy || isApiRequestTimeout(error)) throw error;
+		}
+
+		if (generation !== sessionGeneration.value) {
+			return { result: 'rejected', signOutStamp: null };
+		}
+
+		if (!migrateLegacy && settled !== null && settled.result !== 'rejected') {
+			return settled;
+		}
+
+		return refreshWithStamp(migrateLegacy);
 	};
 
 	const refreshSession = (): Promise<SessionRefreshResult> => runRefresh();

@@ -306,8 +306,9 @@ export const readSignOutStamp = (transport: SessionTransport): string | null => 
  * Records a sign-out for the restores running in other tabs, with a new value every time. When storage refuses it
  * (blocked site data, quota) it goes to a cookie instead, and an old stored stamp is removed where it can be. Both are
  * shared by the tabs at once, so the stamp is there before the pending marker is dropped and never arrives late, as a
- * message would. With cookies refused too, only this page knows. The cookie transport has no session then; the storage
- * transport shares one between tabs only through a stored token, and a sign-out removes that first to make room here.
+ * message would. With cookies refused too, the removal alone is the change other tabs see; a restore makes sure there is
+ * a stamp to remove (see `ensureSignOutStamp`). Nothing is kept in memory: it would show this page a stamp the other
+ * tabs do not have, and hide the ones they store later.
  */
 export const writeSignOutStamp = (transport: SessionTransport): void => {
 	const key = signOutStampStorageKey(transport);
@@ -317,23 +318,28 @@ export const writeSignOutStamp = (transport: SessionTransport): void => {
 		return;
 	}
 
+	memoryFallback.delete(key);
+
 	try {
 		window.localStorage.removeItem(key);
 	} catch {
 		// Storage is unavailable to every tab alike, so none of them compares with an old stored stamp
 	}
 
-	const cookieName = signOutStampCookieName(transport);
-
 	try {
-		document.cookie = `${cookieName}=${stamp}; Path=/; SameSite=Strict`;
+		document.cookie = `${signOutStampCookieName(transport)}=${stamp}; Path=/; SameSite=Strict`;
 	} catch {
-		// Cookies are unavailable too: the stamp lives in memory for this page only
+		// Cookies are unavailable too: there is no stamp
 	}
+};
 
-	// A copy kept in memory would hide the stamps other tabs store later
-	if (safeReadCookie(cookieName) === stamp) {
-		memoryFallback.delete(key);
+/**
+ * Makes sure the tabs share a sign-out stamp, so any later sign-out changes or removes it - a removal needs no space. When
+ * neither storage nor cookies keep one, `readSignOutStamp` stays `null` and a sign-out elsewhere could not be seen.
+ */
+export const ensureSignOutStamp = (transport: SessionTransport): void => {
+	if (readSignOutStamp(transport) === null) {
+		writeSignOutStamp(transport);
 	}
 };
 

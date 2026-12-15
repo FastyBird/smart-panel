@@ -11,6 +11,7 @@ import {
 import {
 	addUnrevokedRefreshToken,
 	clearPendingLogout,
+	ensureSignOutStamp,
 	readLegacyRefreshToken,
 	readPendingLogout,
 	readSignOutStamp,
@@ -403,6 +404,26 @@ describe('session transport', (): void => {
 
 			expect(document.cookie).not.toContain(signOutStampCookieName('cookie'));
 			expect(readSignOutStamp('cookie')).toBe(localStorage.getItem(SIGN_OUT_STAMP_STORAGE_KEY));
+		});
+
+		it('removes the stamp, and keeps none in memory, when storage is full and cookies are blocked', (): void => {
+			ensureSignOutStamp('storage');
+			expect(localStorage.getItem(signOutStampStorageKey('storage'))).not.toBeNull();
+
+			const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((): void => {
+				throw new DOMException('full', 'QuotaExceededError');
+			});
+			const cookies = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => undefined);
+
+			try {
+				writeSignOutStamp('storage');
+
+				expect(localStorage.getItem(signOutStampStorageKey('storage'))).toBeNull();
+				expect(readSignOutStamp('storage')).toBeNull();
+			} finally {
+				full.mockRestore();
+				cookies.mockRestore();
+			}
 		});
 
 		it('removes the old stamp when storage is full, so other tabs reading storage see a change', (): void => {
