@@ -198,7 +198,7 @@ export class PagesService {
 		// The plugin relations are loaded once committed: their loaders cannot read on the connection the transaction
 		// holds. A page removed meanwhile loads none, and its creation is still announced before its removal.
 		await this.announce(
-			() => this.loadRelations(savedPage),
+			() => this.loadCommittedRelations(savedPage, created),
 			() => this.eventEmitter.emit(EventType.PAGE_CREATED, savedPage),
 		);
 
@@ -329,7 +329,7 @@ export class PagesService {
 		);
 
 		await this.announce(
-			() => this.loadRelations(updatedPage),
+			() => this.loadCommittedRelations(updatedPage, page),
 			() => {
 				if (entityFieldsChanged) {
 					this.eventEmitter.emit(EventType.PAGE_UPDATED, updatedPage);
@@ -353,6 +353,20 @@ export class PagesService {
 		this.logger.debug(`Reordering ${items.length} pages`);
 
 		const changed: string[] = [];
+
+		// The pages with their relations from before the write, for when the relations cannot be loaded after it. A failure
+		// here refuses the reorder while nothing is saved yet
+		const previousById = new Map<string, PageEntity>();
+
+		const previousPages = await this.dataSource.manager.find(PageEntity, {
+			where: { id: In(items.map((item) => item.id)) },
+		});
+
+		for (const page of previousPages) {
+			await this.loadRelations(page);
+
+			previousById.set(page.id, page);
+		}
 
 		// The pages as the transaction leaves them. They are kept from the transaction's own read and writes, so the answer
 		// and the announcements do not depend on a read after the commit, which a concurrent removal could fail
@@ -405,10 +419,19 @@ export class PagesService {
 			async () => {
 				const loaded: PageEntity[] = [];
 
+				// After one failure the rest take their earlier relations at once: each further try could wait for the
+				// connection until it times out, and hold up every announcement queued behind this one
+				let available = true;
+
 				for (const item of items) {
 					const page = storedById.get(item.id);
+					const previous = previousById.get(item.id);
 
-					await this.loadRelations(page);
+					if (available) {
+						available = await this.loadCommittedRelations(page, previous);
+					} else {
+						this.keepRelations(page, previous);
+					}
 
 					loaded.push(page);
 				}
@@ -586,6 +609,49 @@ export class PagesService {
 		}
 
 		return dtoInstance;
+	}
+
+	/**
+	 * Loads the relations of a page whose write is committed. The write must still be answered and announced when they
+	 * cannot be loaded, and with every relation: a client takes a page without its tiles for an empty one. The page then
+	 * takes the relations of `previous`, the same page from before the write. Returns whether they were loaded.
+	 */
+	private async loadCommittedRelations(page: PageEntity, previous?: PageEntity): Promise<boolean> {
+		try {
+			await this.loadRelations(page);
+
+			return true;
+		} catch (error) {
+			const err = error as Error;
+
+			this.logger.error(
+				`Failed to load relations of the saved page with id=${page.id}, using the ones from before the write: ${err.message}`,
+				err.stack,
+			);
+
+			this.keepRelations(page, previous);
+
+			return false;
+		}
+	}
+
+	// Gives the page the relations `previous` holds: its data sources, which an entity starts without (an empty list), and
+	// what the plugin of its type loads. The columns are all read (null when empty), so of the rest only relations not
+	// loaded are undefined
+	private keepRelations(page: PageEntity, previous?: PageEntity): void {
+		if (!previous) {
+			return;
+		}
+
+		page.dataSource = previous.dataSource;
+
+		const target = page as unknown as Record<string, unknown>;
+
+		for (const [key, value] of Object.entries(previous)) {
+			if (target[key] === undefined && value !== undefined) {
+				target[key] = value;
+			}
+		}
 	}
 
 	private async loadRelations(entity: PageEntity): Promise<void> {

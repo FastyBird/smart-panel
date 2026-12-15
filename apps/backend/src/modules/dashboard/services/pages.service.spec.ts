@@ -426,16 +426,20 @@ describe('PagesService', () => {
 				loadingStarted = resolve;
 			});
 
-			jest.spyOn(dataSources, 'findAll').mockImplementationOnce(() => {
-				loadingStarted();
+			// The reorder reads the page with its relations before the write, then loads them again after it
+			jest
+				.spyOn(dataSources, 'findAll')
+				.mockResolvedValueOnce([])
+				.mockImplementationOnce(() => {
+					loadingStarted();
 
-				return new Promise((resolve) => {
-					relationsLoaded = () => resolve([]);
+					return new Promise((resolve) => {
+						relationsLoaded = () => resolve([]);
+					});
 				});
-			});
-			(mockManager.find as jest.Mock).mockResolvedValueOnce([
-				Object.assign(toInstance(MockPageEntity, mockPageOne), { revision: 1 }),
-			]);
+			(mockManager.find as jest.Mock)
+				.mockResolvedValueOnce([Object.assign(toInstance(MockPageEntity, mockPageOne), { revision: 1 })])
+				.mockResolvedValueOnce([Object.assign(toInstance(MockPageEntity, mockPageOne), { revision: 1 })]);
 
 			const reordering = service.reorder([{ id: mockPageOne.id, order: 5, revision: 1 }]);
 
@@ -680,6 +684,28 @@ describe('PagesService', () => {
 			);
 		});
 
+		it('answers and announces a saved update with the earlier relations when they cannot be loaded after it', async () => {
+			prepare(2);
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+
+			const earlier = [{ id: 'earlier-source' }];
+			const read = Object.assign(toInstance(MockPageEntity, mockPageTwo), {
+				revision: 2,
+				dataSource: earlier,
+				pluginRelation: 'earlier',
+			});
+
+			jest.spyOn(service, 'getOneOrThrow').mockResolvedValue(read as never);
+			jest
+				.spyOn(module.get<DataSourcesService>(DataSourcesService), 'findAll')
+				.mockRejectedValueOnce(new Error('Timed out waiting for SQLite connection ownership'));
+
+			const result = await service.update(mockPageTwo.id, { type: 'tiles', title: 'Changed' } as UpdateMockPageDto);
+
+			expect(result).toMatchObject({ dataSource: earlier, pluginRelation: 'earlier', title: 'Changed' });
+			expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.PAGE_UPDATED, result);
+		});
+
 		it('saves the page with the update time the revision bump wrote', async () => {
 			const previous = new Date('2026-01-01T00:00:00Z');
 
@@ -886,6 +912,50 @@ describe('PagesService', () => {
 				EventType.PAGE_UPDATED,
 				expect.objectContaining({ id: pageOneId, order: 2, revision: 3 }),
 			);
+		});
+
+		it('answers and announces a saved reorder with the earlier relations when they cannot be loaded after it', async () => {
+			stored({ [pageOneId]: { order: 1, revision: 2 }, [pageTwoId]: { order: 2, revision: 5 } });
+			jest.spyOn(mockManager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] });
+
+			const dataSources = module.get<DataSourcesService>(DataSourcesService);
+			const findAll = jest
+				.spyOn(dataSources, 'findAll')
+				.mockImplementation((parent: { parentId: string }) =>
+					(mockManager.update as jest.Mock).mock.calls.length > 0
+						? Promise.reject(new Error('Timed out waiting for SQLite connection ownership'))
+						: Promise.resolve([{ id: `source-of-${parent.parentId}` }] as never),
+				);
+
+			const result = await service.reorder([
+				{ id: pageOneId, order: 2, revision: 2 },
+				{ id: pageTwoId, order: 1, revision: 5 },
+			]);
+
+			expect(result.map((page) => [page.id, page.order, page.dataSource])).toEqual([
+				[pageOneId, 2, [{ id: `source-of-${pageOneId}` }]],
+				[pageTwoId, 1, [{ id: `source-of-${pageTwoId}` }]],
+			]);
+			expect(eventEmitter.emit).toHaveBeenCalledTimes(2);
+
+			for (const page of result) {
+				expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.PAGE_UPDATED, page);
+			}
+
+			// Both before the write, then one failed try: the second page does not wait for another
+			expect(findAll).toHaveBeenCalledTimes(3);
+		});
+
+		it('saves nothing when the relations cannot be loaded before the reorder', async () => {
+			stored({ [pageOneId]: { order: 1, revision: 2 } });
+			jest
+				.spyOn(module.get<DataSourcesService>(DataSourcesService), 'findAll')
+				.mockRejectedValueOnce(new Error('Timed out waiting for SQLite connection ownership'));
+
+			await expect(service.reorder([{ id: pageOneId, order: 2, revision: 2 }])).rejects.toThrow('Timed out');
+
+			expect(dataSource.transaction).not.toHaveBeenCalled();
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
 		});
 
 		it('refuses the reorder when a page does not exist', async () => {
