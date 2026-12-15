@@ -137,9 +137,15 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   /// The level when [_history] was asked for.
   TimeseriesPoint? _heldLevel;
 
+  /// When it changed to that, if this page saw it.
+  DateTime? _heldSince;
+
   /// The levels that came after that, each with the time it did. The history
   /// may have the first of them already, or none.
   final List<TimeseriesPoint> _levelChanges = [];
+
+  /// The last change from one level to another that this page saw.
+  TimeseriesPoint? _seenChange;
   TimeRange _historyRange = TimeRange.oneDay;
   bool _loading = false;
   bool _failed = false;
@@ -197,10 +203,14 @@ class _SensorDetailViewState extends State<SensorDetailView> {
         before?.property?.id != sensor?.property?.id) {
       _range = TimeRange.oneDay;
       _history = null;
+      _seenChange = null;
       _load();
     } else if (sensor != null && _liveOf(sensor) != _liveOf(before!)) {
       if (!_isState(sensor)) {
-        if (_levelOf(sensor) case final level?) _levelChanges.add(level);
+        final level = _levelOf(sensor);
+        if (level != null) _levelChanges.add(level);
+        // A level that comes back after none may have been there before.
+        _seenChange = _levelOf(before) == null ? null : level;
       } else if (_inFlight) {
         // The points say when the state changed. Those on their way may have
         // been read before it did, so they load once more after.
@@ -268,6 +278,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     final request = ++_request;
     final range = _range;
     final level = _levelOf(sensor);
+    final seen = _seenChange;
     final changesBefore = _levelChanges.length;
     _changedWhileLoading = false;
     _inFlight = true;
@@ -291,7 +302,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     // The gateway also answers with no points when it could not read them.
     // What was there before still holds.
     final emptied =
-        (history?.isEmpty ?? false) && (_history?.isNotEmpty ?? false);
+        (history?.isEmpty ?? false) && !(_historyOf(sensor)?.isEmpty ?? true);
     if (quiet && emptied) history = null;
 
     _inFlight = false;
@@ -300,6 +311,9 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       if (history != null) {
         _history = history;
         _heldLevel = level;
+        _heldSince = seen?.numericValue == level?.numericValue
+            ? seen?.time
+            : null;
         _levelChanges.removeRange(0, changesBefore);
         _historyRange = range;
         _failed = false;
@@ -335,6 +349,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       liveSince: sensor.property?.lastUpdated,
       isBinary: _isBinary(sensor),
       held: _heldLevel,
+      heldSince: _heldSince,
       changes: _levelChanges,
     );
   }

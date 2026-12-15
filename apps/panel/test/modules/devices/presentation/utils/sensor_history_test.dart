@@ -14,6 +14,7 @@ SensorHistory _history(
   DateTime? liveSince,
   bool isBinary = false,
   TimeseriesPoint? held,
+  DateTime? heldSince,
   List<TimeseriesPoint> changes = const [],
 }) => SensorHistory(
   range: range,
@@ -23,6 +24,7 @@ SensorHistory _history(
   liveSince: liveSince,
   isBinary: isBinary,
   held: held,
+  heldSince: heldSince,
   changes: changes,
 );
 
@@ -144,6 +146,27 @@ void main() {
       expect(history.points.last.time, changed);
     });
 
+    test('counts from the change when the page saw it', () {
+      final points = [_at(const Duration(hours: 5), 25)];
+      final held = _at(const Duration(minutes: 5), 30);
+      final since = _now.subtract(const Duration(hours: 2));
+
+      final history = _history(points, held: held, heldSince: since);
+      expect(history.points.last.time, since);
+      expect(history.average, closeTo((3 * 25 + 2 * 30) / 5, 1e-9));
+
+      // A change from before the last point is not the one it ended on.
+      final older = _history(
+        points,
+        held: held,
+        heldSince: _now.subtract(const Duration(hours: 6)),
+      );
+      expect(
+        older.points.last.time,
+        _now.subtract(const Duration(hours: 4, minutes: 59)),
+      );
+    });
+
     test('from before the last bucket is out of date', () {
       final history = _history([
         _at(const Duration(minutes: 10), 25),
@@ -244,6 +267,14 @@ void main() {
 
       expect(history.highest, 20);
       expect(hour.highest, 20);
+
+      // The report counts with its own time, not with its place in the bars.
+      final bucket = _history(
+        [_at(const Duration(hours: 5), 19)],
+        held: _at(const Duration(minutes: 10), 20),
+        changes: [_at(const Duration(minutes: 30), 30)],
+      );
+      expect(bucket.points.map((p) => p.numericValue), [19, 20]);
     });
 
     test('at the time of the last point is in its bucket, or is it', () {

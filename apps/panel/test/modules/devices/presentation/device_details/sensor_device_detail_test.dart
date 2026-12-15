@@ -347,7 +347,9 @@ void main() {
       tester,
     ) async {
       answerWith([_at(const Duration(hours: 10), 20)]);
-      await mount(tester, [_temperature(value: 20)]);
+      await mount(tester, [
+        _temperature(value: 20, age: const Duration(hours: 10)),
+      ]);
       // 30 for five of the ten hours, and 40 since.
       await update(tester, [
         _temperature(value: 30, age: const Duration(hours: 5)),
@@ -501,6 +503,45 @@ void main() {
       expect(empty, findsNothing);
       expect(inRow('sensor-min', '20.0°'), findsOneWidget);
       expect(inRow('sensor-max', '22.0°'), findsOneWidget);
+
+      // Nor does a reload without points empty it again.
+      await tester.pump(SensorDetailMetrics.reloadInterval);
+      await tester.pump();
+      expect(asked, hasLength(2));
+      expect(empty, findsNothing);
+      expect(inRow('sensor-min', '20.0°'), findsOneWidget);
+    });
+
+    testWidgets('keeps the time of a change through a reload', (tester) async {
+      answerWith([_at(const Duration(hours: 10), 20)]);
+      await mount(tester, [
+        _temperature(value: 20, age: const Duration(hours: 10)),
+      ]);
+      await update(tester, [
+        _temperature(value: 30, age: const Duration(hours: 5)),
+      ]);
+      // Reported again since, and not stored yet when the history reloads.
+      await update(tester, [_temperature(value: 30)]);
+      await tester.pump(SensorDetailMetrics.reloadInterval);
+      await tester.pump();
+
+      expect(asked, hasLength(2));
+      expect(inRow('sensor-avg', '25.0°'), findsOneWidget);
+    });
+
+    testWidgets('that comes back after none has no time of change', (
+      tester,
+    ) async {
+      answerWith([_at(const Duration(hours: 10), 25)]);
+      await mount(tester, [_temperature(value: null)]);
+      await update(tester, [
+        _temperature(value: 30, age: const Duration(hours: 5)),
+      ]);
+      await tester.pump(SensorDetailMetrics.reloadInterval);
+      await tester.pump();
+
+      expect(asked, hasLength(2));
+      expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
     });
 
     testWidgets('that got old or is missing warns', (tester) async {

@@ -28,11 +28,13 @@ class SensorHistory {
     this.liveSince,
     this.isBinary = false,
     TimeseriesPoint? held,
+    DateTime? heldSince,
     List<TimeseriesPoint> changes = const [],
   }) : points = _withLive(
          [...points]..sort((a, b) => a.time.compareTo(b.time)),
          TimeRange.widthOf(range.bucket),
          held,
+         heldSince,
          changes,
        );
 
@@ -42,12 +44,17 @@ class SensorHistory {
   ///
   /// With a [bucket] the last point is the average of the values in it, so
   /// [held] is what it ended on: since its own time when that is within the
-  /// bucket, else since the end of the bucket. A reading from before the last
-  /// point is older than what the gateway knows, so it is left out.
+  /// bucket, else since the end of the bucket. The gateway moves that time on
+  /// when the same value is reported again, so a later one does not say when
+  /// the value changed. [heldSince] does, when the page saw the change.
+  ///
+  /// A reading from before the last point, or from before [held], is older
+  /// than what is known already, so it is left out.
   static List<TimeseriesPoint> _withLive(
     List<TimeseriesPoint> points,
     Duration? bucket,
     TimeseriesPoint? held,
+    DateTime? heldSince,
     List<TimeseriesPoint> changes,
   ) {
     final last = points.lastOrNull;
@@ -69,12 +76,13 @@ class SensorHistory {
 
     if (held != null) {
       final end = bucket == null ? null : last?.time.add(bucket);
-      add(
-        end != null && held.time.isAfter(end) ? end : held.time,
-        held.numericValue,
-      );
+      final reported = end != null && held.time.isAfter(end) ? end : held.time;
+      final sawChange =
+          heldSince != null && (last == null || heldSince.isAfter(last.time));
+      add(sawChange ? heldSince : reported, held.numericValue);
     }
     for (final change in changes) {
+      if (held != null && !change.time.isAfter(held.time)) continue;
       add(change.time, change.numericValue);
     }
 
