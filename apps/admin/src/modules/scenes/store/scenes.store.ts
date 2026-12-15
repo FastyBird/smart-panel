@@ -8,9 +8,11 @@ import { MODULES_PREFIX } from '../../../app.constants';
 import {
 	createListReadBack,
 	createReadBackRetry,
+	createReadPacer,
 	createRecordLocks,
 	createRecordOrder,
 	createWriteRequest,
+	retryAfterSeconds,
 	uniqueIds,
 	useBackend,
 	useLogger,
@@ -318,9 +320,18 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				return true;
 			}
 
+			// Throttled: the retry waits as long as the backend asked
+			if (response.status === 429) {
+				throw new ScenesApiException('Scene read back was throttled.', 429, null, retryAfterSeconds(response));
+			}
+
 			return false;
 		} catch (e) {
 			logger.error('Failed to read back a scene:', e);
+
+			if (e instanceof ScenesApiException && e.code === 429) {
+				throw e;
+			}
 
 			return false;
 		}
@@ -333,7 +344,10 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 	// later, so a stale or deleted scene does not stay cached. A draft lives only here and is never read back
 	const worthReading = (id: IScene['id']): boolean => findById(id)?.draft === false;
 
-	const readBacks = createReadBackRetry<IScene['id']>((id) => readBack(id), { needed: worthReading });
+	// Every read-back of a scene goes through it, its retries too, so they share the backend's detail read limit
+	const detailReads = createReadPacer();
+
+	const readBacks = createReadBackRetry<IScene['id']>((id) => readBack(id), { needed: worthReading, pacer: detailReads });
 
 	// A create that failed, yet may have gone through: nothing is cached for it, so it is worth reading until a draft
 	// takes its ID
@@ -353,7 +367,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			}
 		},
 		readBacks,
-		{ needed: worthReading }
+		{ needed: worthReading, pacer: detailReads }
 	);
 
 	// Applies the response of a create, edit or save the server confirmed, started at `mark`. An event written after the
@@ -725,8 +739,21 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			const transformed = transformSceneResponse(responseData.data, SceneSchema);
 
-			return await applyConfirmed(transformed, mark, settle);
+			// A list refused while the edit was on its way did not have the scene: it may have been deleted elsewhere since
+			const omitted = order.missingSince(id, mark);
+
+			const updated = await applyConfirmed(transformed, mark, settle);
+
+			if (omitted && findById(id) !== null) {
+				settle();
+
+				await readBacks.confirm([id]);
+			}
+
+			return findById(id) ?? updated;
 		} catch (e) {
+			const omitted = order.missingSince(id, mark);
+
 			// Undo the rejected change, unless an event wrote a newer version (or deleted the scene) meanwhile. A trigger
 			// is no edit: storing keeps its newer trigger time
 			if (order.result(id, mark)) {
@@ -736,9 +763,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				});
 			}
 
-			// The server may have saved the change all the same: read the scene back, settled first so the read is newer
-			// than the change. A 404 says it is gone, so it is dropped
-			if (request.unresolved()) {
+			// The server may have saved the change all the same, or a list refused meanwhile no longer had the scene: read
+			// it back, settled first so the read is newer than the change. A 404 says it is gone, so it is dropped
+			if (request.unresolved() || (omitted && findById(id) !== null)) {
 				settle();
 
 				await readBacks.confirm([id]);
@@ -1146,8 +1173,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			// The command reports no time and this browser's clock is no server time (the store keeps the newest one it
 			// saw): read the scene back for the trigger time the server recorded, as its SCENE_TRIGGERED event also brings.
-			// A fresh request: a pending `get` sent before the trigger would bring the older time
-			void readBack(payload.id);
+			// A fresh request: a pending `get` sent before the trigger would bring the older time.
+			// It queues with the other read backs, so it waits out a throttled backend like them
+			// Not for a scene no longer cached: a create that lost its answer may be reading it back, by a rule of its own
+			// that this read would replace
+			if (worthReading(payload.id)) {
+				void readBacks.confirm([payload.id]);
+			}
 
 			const actions = actionsStore.findForScene(payload.id);
 

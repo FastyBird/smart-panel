@@ -417,9 +417,48 @@ describe('Displays store remove', () => {
 
 			expect(store.findById(ID)?.name).toBe('Renamed');
 
-			await vi.advanceTimersByTimeAsync(1000);
+			await vi.advanceTimersByTimeAsync(2000);
 
 			expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+			expect(store.findById(ID)).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('waits as long as a throttled read back asks before reading the display again', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		vi.useFakeTimers();
+
+		try {
+			const del = deferred();
+
+			mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+			const removal = store.remove({ id: ID });
+
+			store.onEvent({ id: ID, data: displayData('Renamed') });
+
+			// The detail read limit is used up: the backend asks to wait 20 seconds
+			mockBackendClient.GET.mockResolvedValueOnce({
+				data: undefined,
+				error: { message: 'Too Many Requests' },
+				response: { status: 429, headers: new Headers({ 'Retry-After': '20' }) },
+			});
+			mockBackendClient.GET.mockResolvedValueOnce(notFound);
+
+			del.resolve({ response: { status: 204 } });
+
+			await expect(removal).resolves.toBe(true);
+
+			await vi.advanceTimersByTimeAsync(19_999);
+
+			expect(store.findById(ID)?.name).toBe('Renamed');
+
+			await vi.advanceTimersByTimeAsync(1);
+
 			expect(store.findById(ID)).toBeNull();
 		} finally {
 			vi.useRealTimers();
@@ -695,6 +734,30 @@ describe('Displays store ordering', () => {
 
 		expect(store.findById(ID)?.name).toBe('Theirs');
 	});
+
+	it('reads a display back after its edit when a list refused meanwhile no longer had it, and drops it once found gone', async () => {
+		const store = useDisplays();
+
+		await seed(store);
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = store.edit({ id: ID, data: { name: 'Mine' } } as never);
+
+		// Deleted elsewhere after the edit committed; the list is refused while the edit is pending and its event is missed
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [] }, error: undefined, response: { status: 200 } });
+		await store.fetch();
+
+		expect(store.findById(ID)).not.toBeNull();
+
+		mockBackendClient.GET.mockResolvedValueOnce(notFound);
+		patch.resolve(displayResponse('Mine'));
+		await edit;
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+		expect(store.findById(ID)).toBeNull();
+	});
 });
 
 describe('Displays store writes an event blocks', () => {
@@ -768,7 +831,7 @@ describe('Displays store writes an event blocks', () => {
 		expect(store.semaphore.updating).toEqual([]);
 		expect(store.semaphore.creating).toEqual([]);
 
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
 		expect(store.findById(ID)).toMatchObject({ name: 'Mine', draft: false });
@@ -852,6 +915,11 @@ describe('Displays store writes an event blocks', () => {
 		mockBackendClient.GET.mockResolvedValueOnce(notFound);
 		await outcome;
 
+		expect(store.findById(ID)?.name).toBe('Renamed again');
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		// Its retry waits in the store's detail read queue for the pause after its first read
 		expect(store.findById(ID)?.name).toBe('Renamed again');
 
 		await vi.advanceTimersByTimeAsync(1000);
@@ -1191,7 +1259,7 @@ describe('Displays store writes with an unknown outcome', () => {
 
 		expect(store.findById(ID)).not.toBeNull();
 
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(store.findById(ID) === null).toBe(gone);
 	});

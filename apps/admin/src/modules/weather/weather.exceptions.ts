@@ -11,10 +11,14 @@ export class WeatherException extends Error {
 export class WeatherApiException extends WeatherException {
 	public code: number | null;
 
-	constructor(message: string, code: number | null = null, exception: Error | null = null) {
+	/** On a 429, the seconds its Retry-After asked to wait, when it said */
+	public retryAfterSeconds: number | null;
+
+	constructor(message: string, code: number | null = null, exception: Error | null = null, retryAfterSeconds: number | null = null) {
 		super(message, exception);
 		this.name = 'WeatherApiException';
 		this.code = code;
+		this.retryAfterSeconds = retryAfterSeconds;
 	}
 }
 

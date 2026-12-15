@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createListReadBack, createReadBackRetry, createRecordLocks, createRecordOrder, createWriteRequest, uniqueIds } from './record-order.utils';
+import {
+	createListReadBack,
+	createReadBackRetry,
+	createReadPacer,
+	createRecordLocks,
+	createRecordOrder,
+	createWriteRequest,
+	retryAfterSeconds,
+	uniqueIds,
+} from './record-order.utils';
 
 describe('createRecordOrder', () => {
 	it('applies a read only when nothing touched the record after it was sent', () => {
@@ -163,6 +172,12 @@ describe('createRecordOrder omittedSince', () => {
 		order.write('a');
 
 		expect(order.omittedSince('a', mark)).toBe(false);
+		// Still worth reading back: the list may tell of a deletion newer than that write
+		expect(order.missingSince('a', mark)).toBe(true);
+
+		order.collection(order.mark(), ['a']);
+
+		expect(order.missingSince('a', mark)).toBe(false);
 	});
 
 	it('does not report a record an older collection read did not have', () => {
@@ -417,10 +432,64 @@ describe('createListReadBack', () => {
 		const readBack = createListReadBack(readList, createReadBackRetry(readOne), { attempts: 3, delayMs: 100 });
 
 		await expect(readBack.confirm(['a'])).resolves.toBe(false);
+
+		expect(readOne).not.toHaveBeenCalled();
+
 		await vi.advanceTimersByTimeAsync(10_000);
 
 		expect(readList).toHaveBeenCalledTimes(3);
-		expect(readOne).not.toHaveBeenCalled();
+	});
+
+	it('reads the records on their own, paced, once every list read failed', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const readList = vi.fn<() => Promise<Set<string> | null>>().mockRejectedValue(new Error('503'));
+		const readBack = createListReadBack(readList, createReadBackRetry(readOne), {
+			attempts: 2,
+			delayMs: 100,
+			paceMs: 1000,
+			needed: (id) => id !== 'gone',
+		});
+
+		await readBack.confirm(['a', 'gone', 'b']);
+
+		// The second list read fails too: the first record is read at once, the next one after the pause
+		await vi.advanceTimersByTimeAsync(100);
+
+		expect(readList).toHaveBeenCalledTimes(2);
+		expect(readOne.mock.calls).toEqual([['a']]);
+
+		await vi.advanceTimersByTimeAsync(999);
+
+		expect(readOne.mock.calls).toEqual([['a']]);
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
+	});
+
+	it('paces the reads of records the list refused', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const readList = vi.fn<() => Promise<Set<string> | null>>().mockResolvedValue(new Set(['a', 'b', 'c']));
+		const readBack = createListReadBack(readList, createReadBackRetry(readOne), { paceMs: 1000 });
+
+		const confirmed = readBack.confirm(['a', 'b', 'c']);
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(readOne.mock.calls).toEqual([['a']]);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		await expect(confirmed).resolves.toBe(true);
+		expect(readOne.mock.calls).toEqual([['a'], ['b'], ['c']]);
 	});
 
 	it('keeps a newer confirmation of a record waiting when an older list read finishes', async () => {
@@ -452,7 +521,7 @@ describe('createListReadBack', () => {
 
 	it('reads every record on its own when the list cannot be read', async () => {
 		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
-		const readBack = createListReadBack(() => Promise.resolve(null), createReadBackRetry(readOne));
+		const readBack = createListReadBack(() => Promise.resolve(null), createReadBackRetry(readOne), { paceMs: 0 });
 
 		await readBack.confirm(['a', 'b']);
 
@@ -483,5 +552,364 @@ describe('createListReadBack', () => {
 		await expect(createListReadBack(readList, createReadBackRetry(() => Promise.resolve(true))).confirm([])).resolves.toBe(true);
 
 		expect(readList).not.toHaveBeenCalled();
+	});
+});
+
+describe('detail read pacing and throttling', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const throttled = (retryAfterSeconds: number | null = null): Error & { code: number; retryAfterSeconds: number | null } =>
+		Object.assign(new Error('Too Many Requests'), { code: 429, retryAfterSeconds });
+
+	it('queues the retry of a failed record read with the other paced reads', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockRejectedValueOnce(new Error('503')).mockResolvedValue(true);
+		const readList = vi.fn<() => Promise<Set<string> | null>>().mockResolvedValue(new Set(['a', 'b']));
+		const pacer = createReadPacer(2000);
+		const readBack = createListReadBack(readList, createReadBackRetry(readOne, { pacer }), { pacer });
+
+		void readBack.confirm(['a', 'b']);
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(readOne.mock.calls).toEqual([['a']]);
+
+		// The retry of 'a' is due, but 'b' was queued first, two seconds after 'a'
+		await vi.advanceTimersByTimeAsync(1999);
+
+		expect(readOne.mock.calls).toEqual([['a']]);
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
+
+		// Two seconds after 'b', never two reads in one pause
+		await vi.advanceTimersByTimeAsync(1999);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b'], ['a']]);
+	});
+
+	it('retries a throttled read no sooner than its Retry-After, and holds the queued reads as long', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockRejectedValueOnce(throttled(30)).mockResolvedValue(true);
+		const readList = vi.fn<() => Promise<Set<string> | null>>().mockResolvedValue(new Set(['a', 'b']));
+		const pacer = createReadPacer(2000);
+		const records = createReadBackRetry(readOne, { pacer });
+		const readBack = createListReadBack(readList, records, { pacer });
+
+		void readBack.confirm(['a', 'b']);
+
+		await vi.advanceTimersByTimeAsync(29_999);
+
+		// Neither the retry of 'a' nor the read of 'b' within the wait the server asked for
+		expect(readOne.mock.calls).toEqual([['a']]);
+		expect(records.pending('a')).toBe(true);
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
+
+		await vi.advanceTimersByTimeAsync(2000);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b'], ['a']]);
+		expect(records.pending('a')).toBe(false);
+	});
+
+	it('does not run out of retries inside the throttling window', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockRejectedValue(throttled(20));
+		const exhausted = vi.fn();
+		const records = createReadBackRetry(readOne, { exhausted, pacer: createReadPacer(2000) });
+
+		await records.confirm(['a']);
+
+		await vi.advanceTimersByTimeAsync(59_999);
+
+		expect(readOne).toHaveBeenCalledTimes(3);
+		expect(exhausted).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(readOne).toHaveBeenCalledTimes(4);
+		expect(exhausted).toHaveBeenCalledWith('a');
+	});
+
+	it('waits the whole limit window for a 429 without a usable Retry-After', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockRejectedValueOnce(throttled()).mockResolvedValue(true);
+		const records = createReadBackRetry(readOne);
+
+		await records.confirm(['a']);
+
+		await vi.advanceTimersByTimeAsync(59_999);
+
+		expect(readOne).toHaveBeenCalledTimes(1);
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(readOne).toHaveBeenCalledTimes(2);
+		expect(records.pending('a')).toBe(false);
+	});
+
+	it('honours a Retry-After longer than the limit window in full, for the retry and the queued reads', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockRejectedValueOnce(throttled(240)).mockResolvedValue(true);
+		const pacer = createReadPacer(2000);
+		const records = createReadBackRetry(readOne, { pacer });
+
+		await records.confirm(['a']);
+
+		void records.confirm(['b']);
+
+		await vi.advanceTimersByTimeAsync(239_999);
+
+		expect(readOne.mock.calls).toEqual([['a']]);
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
+
+		await vi.advanceTimersByTimeAsync(2000);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b'], ['a']]);
+		expect(records.pending('a')).toBe(false);
+	});
+
+	it('gives a record up when the backend asks to wait longer than five minutes, and still holds the queue as long', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockRejectedValueOnce(throttled(600)).mockResolvedValue(true);
+		const exhausted = vi.fn();
+		const pacer = createReadPacer(2000);
+		const records = createReadBackRetry(readOne, { exhausted, pacer });
+
+		await expect(records.confirm(['a'])).resolves.toBe(false);
+
+		expect(exhausted).toHaveBeenCalledWith('a');
+		expect(records.pending('a')).toBe(false);
+
+		void records.confirm(['b']);
+
+		await vi.advanceTimersByTimeAsync(599_999);
+
+		expect(readOne.mock.calls).toEqual([['a']]);
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
+
+		await vi.advanceTimersByTimeAsync(600_000);
+
+		// 'a' is never read again: a retry could not go sooner than the server allows
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
+	});
+
+	it('sends the first read of an idle pacer at once', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const records = createReadBackRetry(readOne, { pacer: createReadPacer(2000) });
+
+		await expect(records.confirm(['a'])).resolves.toBe(true);
+
+		expect(readOne.mock.calls).toEqual([['a']]);
+	});
+
+	it('queues the first read of a confirmation with the other paced reads, and holds it while throttled', async () => {
+		vi.useFakeTimers();
+
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockRejectedValueOnce(throttled(30)).mockResolvedValue(true);
+		const pacer = createReadPacer(2000);
+		const records = createReadBackRetry(readOne, { pacer });
+
+		await records.confirm(['a']);
+
+		// An edit made while the queue is held: its read-back waits for the hold like every other read
+		let settled: boolean | null = null;
+
+		void records.confirm(['b']).then((result) => {
+			settled = result;
+		});
+
+		await vi.advanceTimersByTimeAsync(29_999);
+
+		expect(readOne.mock.calls).toEqual([['a']]);
+		expect(settled).toBeNull();
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
+		expect(settled).toBe(true);
+
+		// The retry of 'a' follows a pause later, never alongside 'b'
+		await vi.advanceTimersByTimeAsync(1999);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b']]);
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(readOne.mock.calls).toEqual([['a'], ['b'], ['a']]);
+	});
+
+	it('drops a queued retry whose record a newer confirmation took over', async () => {
+		vi.useFakeTimers();
+
+		const pacer = createReadPacer(2000);
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockRejectedValueOnce(new Error('503')).mockResolvedValue(true);
+		const records = createReadBackRetry(readOne, { pacer });
+
+		await records.confirm(['a']);
+
+		// Something else keeps the queue busy past the retry's due time
+		void pacer.queue(() => Promise.resolve(true));
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		expect(records.pending('a')).toBe(true);
+
+		void records.confirm(['a']);
+
+		expect(records.pending('a')).toBe(false);
+
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		expect(readOne).toHaveBeenCalledTimes(2);
+	});
+
+	it('skips a queued first read a newer confirmation replaced, and answers with the newer one', async () => {
+		vi.useFakeTimers();
+
+		const pacer = createReadPacer(2000);
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const records = createReadBackRetry(readOne, { pacer });
+
+		// Something else keeps the queue busy, so both confirmations wait in it
+		void pacer.queue(() => Promise.resolve(true));
+
+		const first = records.confirm(['a']);
+		const second = records.confirm(['a']);
+
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		await expect(first).resolves.toBe(true);
+		await expect(second).resolves.toBe(true);
+
+		// Only the newer confirmation's read is sent, with no pause spent on the replaced one
+		expect(readOne).toHaveBeenCalledTimes(1);
+	});
+
+	it('answers a replaced first read with the read of the last confirmation that replaced it', async () => {
+		vi.useFakeTimers();
+
+		const pacer = createReadPacer(2000);
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const records = createReadBackRetry(readOne, { pacer });
+
+		let releaseOther: (sent: boolean) => void = () => undefined;
+
+		void pacer.queue(() => Promise.resolve(true));
+
+		const first = records.confirm(['a']);
+
+		// Another read keeps the second confirmation queued after the first one was skipped
+		void pacer.queue(() => new Promise<boolean>((resolve) => (releaseOther = resolve)));
+
+		const second = records.confirm(['a']);
+
+		await vi.advanceTimersByTimeAsync(2000);
+
+		// The first was skipped and follows the second, which a third now replaces while it is still queued
+		const third = records.confirm(['a']);
+
+		releaseOther(true);
+
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		await expect(first).resolves.toBe(true);
+		await expect(second).resolves.toBe(true);
+		await expect(third).resolves.toBe(true);
+
+		expect(readOne).toHaveBeenCalledTimes(1);
+	});
+
+	it('answers a queued first read an in-turn read replaced with the outcome of that read', async () => {
+		vi.useFakeTimers();
+
+		const pacer = createReadPacer(2000);
+		const readOne = vi.fn<(id: string) => Promise<boolean>>().mockResolvedValue(true);
+		const records = createReadBackRetry(readOne, { pacer });
+
+		let inTurn: () => void = () => undefined;
+
+		// A bulk fallback holds the pacer's turn when an edit asks for the same record
+		void pacer.queue(async () => {
+			await new Promise<void>((resolve) => (inTurn = resolve));
+			await records.confirm(['a'], undefined, true);
+
+			return true;
+		});
+
+		await vi.advanceTimersByTimeAsync(0);
+
+		const queued = records.confirm(['a']);
+
+		inTurn();
+
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		await expect(queued).resolves.toBe(true);
+		expect(readOne).toHaveBeenCalledTimes(1);
+	});
+
+	it('waits out a hold longer than a timer can wait in steps', async () => {
+		vi.useFakeTimers();
+
+		const pacer = createReadPacer(2000);
+		const read = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
+
+		pacer.hold(30 * 24 * 60 * 60 * 1000);
+
+		void pacer.queue(read);
+
+		const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		// One long wait, not a timer firing over and over
+		expect(setTimeoutSpy.mock.calls.length).toBeLessThanOrEqual(1);
+		expect(read).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(30 * 24 * 60 * 60 * 1000);
+
+		expect(read).toHaveBeenCalledTimes(1);
+
+		setTimeoutSpy.mockRestore();
+	});
+
+	it('reads the Retry-After of a 429 response only', () => {
+		const response = (status: number, value?: string): { status: number; headers: Headers } => ({
+			status,
+			headers: new Headers(typeof value === 'undefined' ? {} : { 'Retry-After': value }),
+		});
+
+		expect(retryAfterSeconds(response(429, '42'))).toBe(42);
+		expect(retryAfterSeconds(response(429, ' 7 '))).toBe(7);
+		expect(retryAfterSeconds(response(429))).toBeNull();
+		expect(retryAfterSeconds(response(429, 'soon'))).toBeNull();
+		expect(retryAfterSeconds(response(503, '42'))).toBeNull();
+		expect(retryAfterSeconds({ status: 429 })).toBeNull();
+		expect(retryAfterSeconds(null)).toBeNull();
+		expect(retryAfterSeconds(response(429, new Date(Date.now() + 10_000).toUTCString()))).toBeGreaterThanOrEqual(9);
 	});
 });

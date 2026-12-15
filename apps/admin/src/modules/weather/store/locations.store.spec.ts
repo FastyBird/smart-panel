@@ -495,6 +495,69 @@ describe('WeatherLocations Store', () => {
 
 			expect(store.findById(mockLocation.id)?.name).toBe(mockLocation.name);
 		});
+
+		it('reads a location back after its edit when a list refused meanwhile no longer had it, and drops it once found gone', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const patch = deferred();
+
+			(backendClient.PATCH as Mock).mockReturnValueOnce(patch.promise);
+			const edit = store.edit({ id: mockLocation.id, data: { type: mockLocation.type, name: 'Updated Name' } });
+
+			// Deleted elsewhere after the edit committed; the list is refused while the edit is pending and its event is missed
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [] }, error: undefined, response: { status: 200 } });
+			await store.fetch();
+
+			expect(store.findById(mockLocation.id)).not.toBeNull();
+
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+			patch.resolve({ data: { data: { ...mockLocationRes, name: 'Updated Name' } }, error: undefined, response: { status: 200 } });
+			await edit;
+
+			expect(backendClient.GET).toHaveBeenCalledTimes(2);
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
+
+		it('reads a location back after its rejected edit when a list refused meanwhile no longer had it', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const patch = deferred();
+
+			(backendClient.PATCH as Mock).mockReturnValueOnce(patch.promise);
+			const edit = store.edit({ id: mockLocation.id, data: { type: mockLocation.type, name: 'Updated Name' } });
+
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [] }, error: undefined, response: { status: 200 } });
+			await store.fetch();
+
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+			patch.resolve({ data: undefined, error: { message: 'Invalid' }, response: { status: 422 } });
+
+			await expect(edit).rejects.toThrow(WeatherApiException);
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
+
+		it('reads a location back after its rejected edit when an event arrived while the list that no longer had it was read', async () => {
+			store.set({ id: mockLocation.id, data: mockLocation });
+
+			const patch = deferred();
+			const list = deferred();
+
+			(backendClient.PATCH as Mock).mockReturnValueOnce(patch.promise);
+			const edit = store.edit({ id: mockLocation.id, data: { type: mockLocation.type, name: 'Updated Name' } });
+
+			(backendClient.GET as Mock).mockReturnValueOnce(list.promise);
+			const fetching = store.fetch();
+
+			store.onEvent({ id: mockLocation.id, type: mockLocation.type, data: { ...mockLocationRes, name: 'Renamed' } });
+			list.resolve({ data: { data: [] }, error: undefined, response: { status: 200 } });
+			await fetching;
+
+			(backendClient.GET as Mock).mockResolvedValueOnce({ data: undefined, error: { message: 'Not found' }, response: { status: 404 } });
+			patch.resolve({ data: undefined, error: { message: 'Invalid' }, response: { status: 422 } });
+
+			await expect(edit).rejects.toThrow(WeatherApiException);
+			expect(store.findById(mockLocation.id)).toBeNull();
+		});
 	});
 
 	describe('save', () => {
@@ -1187,7 +1250,7 @@ describe('WeatherLocations Store writes an event blocks', () => {
 		expect(store.semaphore.updating).toEqual([]);
 		expect(store.semaphore.creating).toEqual([]);
 
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(backendClient.GET).toHaveBeenCalledTimes(2);
 		expect(store.findById(ID)).toMatchObject({ name: 'Mine', draft: false });
@@ -1276,6 +1339,11 @@ describe('WeatherLocations Store writes an event blocks', () => {
 
 		await vi.advanceTimersByTimeAsync(1000);
 
+		// Its retry waits in the store's detail read queue for the pause after its first read
+		expect(store.findById(ID)?.name).toBe('Renamed again');
+
+		await vi.advanceTimersByTimeAsync(1000);
+
 		expect(store.findById(ID)).toBeNull();
 	});
 });
@@ -1320,7 +1388,7 @@ describe('WeatherLocations Store writes with an unknown outcome', () => {
 
 		expect(store.findById(ID)).toBeNull();
 
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(store.findById(ID)).toEqual(mockLocation);
 	});
@@ -1386,7 +1454,7 @@ describe('WeatherLocations Store writes with an unknown outcome', () => {
 
 		expect(store.findById(ID)).not.toBeNull();
 
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(store.findById(ID) === null).toBe(isGone);
 	});
@@ -1412,7 +1480,31 @@ describe('WeatherLocations Store writes with an unknown outcome', () => {
 
 		expect(store.findById(ID)?.name).toBe('Home');
 
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
+
+		expect(store.findById(ID)?.name).toBe('Saved');
+	});
+
+	it('waits as long as a throttled read back asks before reading the location again', async () => {
+		// The wait the backend asked for holds the store's detail reads until a time on the clock
+		vi.useFakeTimers();
+
+		store.set({ id: ID, data: mockLocation });
+
+		backendClient.PATCH.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		backendClient.GET.mockResolvedValueOnce({
+			data: undefined,
+			error: { message: 'Too Many Requests' },
+			response: { status: 429, headers: new Headers({ 'Retry-After': '20' }) },
+		}).mockResolvedValueOnce(ok({ ...mockLocationRes, name: 'Saved' }));
+
+		await expect(store.edit({ id: ID, data: { type: mockLocationRes.type, name: 'Saved' } })).rejects.toThrow('Failed to fetch');
+
+		await vi.advanceTimersByTimeAsync(19_999);
+
+		expect(store.findById(ID)?.name).toBe('Home');
+
+		await vi.advanceTimersByTimeAsync(1);
 
 		expect(store.findById(ID)?.name).toBe('Saved');
 	});

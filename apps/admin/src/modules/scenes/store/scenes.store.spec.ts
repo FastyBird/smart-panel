@@ -1222,7 +1222,48 @@ describe('Scenes store', () => {
 
 			expect(scenesStore.findById(SCENE_ID)?.name).toBe('Renamed');
 
-			await vi.advanceTimersByTimeAsync(1000);
+			await vi.advanceTimersByTimeAsync(2000);
+
+			expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+			expect(scenesStore.findById(SCENE_ID)).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('waits as long as a throttled read back asks before reading the scene again', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		vi.useFakeTimers();
+
+		try {
+			const del = deferred();
+
+			mockBackendClient.DELETE.mockReturnValueOnce(del.promise);
+			const removal = scenesStore.remove({ id: SCENE_ID });
+
+			scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Renamed' } });
+
+			// The detail read limit is used up: the backend asks to wait 20 seconds
+			mockBackendClient.GET.mockResolvedValueOnce({
+				data: undefined,
+				error: { message: 'Too Many Requests' },
+				response: { status: 429, headers: new Headers({ 'Retry-After': '20' }) },
+			});
+			mockBackendClient.GET.mockResolvedValueOnce(notFound);
+
+			del.resolve({ error: undefined, response: { status: 204 } });
+			await removal;
+
+			await vi.advanceTimersByTimeAsync(19_999);
+
+			expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
+			expect(scenesStore.findById(SCENE_ID)?.name).toBe('Renamed');
+
+			await vi.advanceTimersByTimeAsync(1);
 
 			expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
 			expect(scenesStore.findById(SCENE_ID)).toBeNull();
@@ -1377,6 +1418,110 @@ describe('Scenes store', () => {
 
 		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Morning');
 		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(triggeredAt);
+	});
+
+	it('reads a scene back after its edit when a list refused meanwhile no longer had it, and drops it once found gone', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = scenesStore.edit({ id: SCENE_ID, data: { name: 'Evening' } } as never);
+
+		// Deleted elsewhere after the edit committed; the list is refused while the edit is pending and its event is missed
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [] } });
+		await scenesStore.fetch();
+
+		expect(scenesStore.findById(SCENE_ID)).not.toBeNull();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, response: { status: 404 } });
+		patch.resolve({ data: { data: { ...sceneRes(SCENE_ID, []), name: 'Evening' } }, response: { status: 200 } });
+		await edit;
+
+		expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+	});
+
+	it('reads a scene back after its rejected edit when a list refused meanwhile no longer had it', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const patch = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = scenesStore.edit({ id: SCENE_ID, data: { name: 'Evening' } } as never);
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [] } });
+		await scenesStore.fetch();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, response: { status: 404 } });
+		patch.resolve({ data: undefined, error: { message: 'Rejected' }, response: { status: 422 } });
+
+		await expect(edit).rejects.toThrow('Failed to update scene.');
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+	});
+
+	it('reads a scene back after its rejected edit when an event arrived while the list that no longer had it was read', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const patch = deferred();
+		const list = deferred();
+
+		mockBackendClient.PATCH.mockReturnValueOnce(patch.promise);
+		const edit = scenesStore.edit({ id: SCENE_ID, data: { name: 'Evening' } } as never);
+
+		mockBackendClient.GET.mockReturnValueOnce(list.promise);
+		const fetching = scenesStore.fetch();
+
+		// Renamed, then deleted, elsewhere: the list tells of the deletion, whose event is missed
+		scenesStore.onEvent({ id: SCENE_ID, data: { ...sceneRes(SCENE_ID, []), name: 'Renamed' } });
+		list.resolve({ data: { data: [] } });
+		await fetching;
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, response: { status: 404 } });
+		patch.resolve({ data: undefined, error: { message: 'Rejected' }, response: { status: 422 } });
+
+		await expect(edit).rejects.toThrow('Failed to update scene.');
+		expect(scenesStore.findById(SCENE_ID)).toBeNull();
+	});
+
+	it('reads the scenes of a bulk removal back one by one, paced, when every list read fails', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, []), sceneRes(GONE_SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		mockBackendClient.POST.mockRejectedValueOnce(new Error('Network error'));
+		mockBackendClient.GET.mockImplementation((path: string) =>
+			path.endsWith('/scenes') ? Promise.reject(new Error('503')) : Promise.resolve({ data: undefined, response: { status: 404 } })
+		);
+
+		try {
+			await expect(scenesStore.bulkRemove({ ids: [SCENE_ID, GONE_SCENE_ID] })).rejects.toThrow('Failed to remove scenes.');
+
+			// The list is read four times in all, then each scene on its own, two seconds apart
+			await vi.advanceTimersByTimeAsync(7000);
+
+			const detailReads = (): number => mockBackendClient.GET.mock.calls.filter(([path]) => !String(path).endsWith('/scenes')).length;
+
+			expect(mockBackendClient.GET.mock.calls.filter(([path]) => String(path).endsWith('/scenes'))).toHaveLength(5);
+			expect(detailReads()).toBe(1);
+
+			await vi.advanceTimersByTimeAsync(2000);
+
+			expect(detailReads()).toBe(2);
+			expect(scenesStore.findAll()).toEqual([]);
+		} finally {
+			mockBackendClient.GET.mockReset();
+		}
 	});
 
 	it('drops the actions of a scene a newer list confirms gone, so a late update response does not bring one back', async () => {
@@ -2114,6 +2259,111 @@ describe('Scenes store', () => {
 		await vi.waitFor(() => expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T08:00:00Z')));
 		expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
 	});
+
+	it('holds the read back of a later trigger while the backend throttles the detail reads', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		vi.useFakeTimers();
+
+		try {
+			mockSendCommand.mockResolvedValue(true);
+			mockBackendClient.GET.mockResolvedValueOnce({
+				data: undefined,
+				error: { message: 'Too Many Requests' },
+				response: { status: 429, headers: new Headers({ 'Retry-After': '20' }) },
+			});
+
+			await scenesStore.trigger({ id: SCENE_ID });
+			await vi.advanceTimersByTimeAsync(5000);
+
+			mockBackendClient.GET.mockResolvedValue({ data: { data: sceneRes(SCENE_ID, []) }, response: { status: 200 } });
+
+			await scenesStore.trigger({ id: SCENE_ID });
+			await vi.advanceTimersByTimeAsync(14_999);
+
+			expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
+
+			await vi.advanceTimersByTimeAsync(60_000);
+
+			expect(mockBackendClient.GET).toHaveBeenCalledTimes(3);
+		} finally {
+			vi.useRealTimers();
+			mockSendCommand.mockReset();
+			mockBackendClient.GET.mockReset();
+		}
+	});
+
+	it('keeps reading back a create that lost its answer when a trigger of the scene finishes meanwhile', async () => {
+		vi.useFakeTimers();
+
+		const scenesStore = useScenesStore();
+		const create = deferred();
+		const command = deferred();
+
+		try {
+			mockBackendClient.POST.mockReturnValueOnce(create.promise);
+			const adding = scenesStore.add({ id: SCENE_ID, draft: false, data: { name: 'Evening', category: 'generic' } } as never);
+
+			mockSendCommand.mockReturnValueOnce(command.promise);
+			const triggering = scenesStore.trigger({ id: SCENE_ID });
+
+			// The create went through but lost its answer, and its first two reads back fail too
+			mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, response: { status: 503 } });
+			mockBackendClient.GET.mockResolvedValueOnce({ data: undefined, response: { status: 503 } });
+			mockBackendClient.GET.mockResolvedValueOnce({ data: { data: sceneRes(SCENE_ID, []) }, response: { status: 200 } });
+
+			const failed = expect(adding).rejects.toThrow('Failed to create scene.');
+
+			create.resolve({ data: undefined, response: { status: 503 } });
+			await failed;
+
+			expect(scenesStore.findById(SCENE_ID)).toBeNull();
+
+			command.resolve(true as never);
+			await triggering;
+
+			await vi.advanceTimersByTimeAsync(20_000);
+
+			expect(scenesStore.findById(SCENE_ID)).not.toBeNull();
+		} finally {
+			vi.useRealTimers();
+			mockBackendClient.GET.mockReset();
+			mockBackendClient.POST.mockReset();
+		}
+	});
+
+	it('leaves no unhandled rejection when the read back after a trigger is throttled', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		const unhandled = vi.fn();
+
+		process.on('unhandledRejection', unhandled);
+
+		try {
+			mockSendCommand.mockResolvedValueOnce(true);
+			mockBackendClient.GET.mockResolvedValueOnce({
+				data: undefined,
+				error: { message: 'Too Many Requests' },
+				response: { status: 429, headers: new Headers({ 'Retry-After': '20' }) },
+			});
+
+			await expect(scenesStore.trigger({ id: SCENE_ID })).resolves.toMatchObject({ scene_id: SCENE_ID });
+
+			await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalledTimes(2));
+			// Node reports an unhandled rejection once the microtasks are done
+			await new Promise((resolve) => setImmediate(resolve));
+
+			expect(unhandled).not.toHaveBeenCalled();
+		} finally {
+			process.off('unhandledRejection', unhandled);
+		}
+	});
 });
 
 describe('Scenes store writes an event blocks', () => {
@@ -2194,7 +2444,7 @@ describe('Scenes store writes an event blocks', () => {
 		expect(store.semaphore.updating).toEqual([]);
 		expect(store.semaphore.creating).toEqual([]);
 
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
 		expect(store.findById(SCENE_ID)).toMatchObject({ name: 'Mine', draft: false });
@@ -2254,6 +2504,11 @@ describe('Scenes store writes an event blocks', () => {
 		mockBackendClient.GET.mockResolvedValueOnce(missing);
 		await removal;
 
+		expect(store.findById(SCENE_ID)?.name).toBe('Renamed again');
+
+		await vi.advanceTimersByTimeAsync(1000);
+
+		// Its retry waits in the store's detail read queue for the pause after its first read
 		expect(store.findById(SCENE_ID)?.name).toBe('Renamed again');
 
 		await vi.advanceTimersByTimeAsync(1000);
