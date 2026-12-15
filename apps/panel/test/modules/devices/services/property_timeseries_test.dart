@@ -180,6 +180,23 @@ void main() {
     expect(history!.points.map((p) => p.numericValue), [1, 2, 3]);
   });
 
+  test('a point at the very start of the range comes once', () async {
+    late DateTime start;
+    answer = (from, to, bucket) {
+      if (bucket == '1m') start = to.subtract(const Duration(days: 1));
+      return [
+        for (final (time, value) in [
+          (start.subtract(const Duration(minutes: 1)), 1),
+          (start, 2),
+        ])
+          if (!time.isBefore(from) && !time.isAfter(to)) (time, value),
+      ];
+    };
+    final history = await load(TimeRange.oneDay);
+
+    expect(history!.points.map((p) => p.numericValue), [1, 2]);
+  });
+
   test('the value before is found by the end of its hour too', () async {
     // As InfluxDB 2 does it: an hour has the time it ends at, and the last
     // one that of the query.
