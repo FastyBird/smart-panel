@@ -146,6 +146,21 @@ void main() {
     }
   });
 
+  test('the start of the range comes with its own times', () async {
+    final now = DateTime.now().toUtc();
+    final opened = now.subtract(const Duration(hours: 23, minutes: 58));
+    answer = (from, to, bucket) =>
+        bucket == null && !opened.isBefore(from) && !opened.isAfter(to)
+        ? [(opened, true)]
+        : bucket == '1m'
+        ? [(to, false)]
+        : [];
+    final history = await load(TimeRange.oneDay, states: true);
+
+    expect(history!.points.map((p) => p.numericValue), [1, 0]);
+    expect(history.points.first.time, opened);
+  });
+
   test('a change just before the range is before it', () async {
     // As the gateway does it: a bucket has the time it starts at.
     final now = DateTime.now().toUtc();

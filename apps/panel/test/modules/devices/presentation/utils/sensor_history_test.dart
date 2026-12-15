@@ -159,6 +159,10 @@ void main() {
     );
 
     expect(history.points.map((p) => p.numericValue), [20, 21, 22, 23]);
+    expect(
+      history.points.map((p) => p.time.difference(history.points.first.time)),
+      [for (var i = 0; i < 4; i++) Duration(microseconds: i)],
+    );
     expect(history.hourAgo, 23);
   });
 

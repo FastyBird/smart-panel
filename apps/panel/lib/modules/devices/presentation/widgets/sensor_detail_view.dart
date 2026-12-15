@@ -193,7 +193,6 @@ class _SensorDetailViewState extends State<SensorDetailView> {
         before?.property?.id != sensor?.property?.id) {
       _range = TimeRange.oneDay;
       _history = null;
-      _levelChanges.clear();
       _load();
     } else if (sensor != null && _liveOf(sensor) != _liveOf(before!)) {
       if (!_isState(sensor)) {
