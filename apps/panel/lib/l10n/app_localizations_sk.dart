@@ -244,6 +244,18 @@ class AppLocalizationsSk extends AppLocalizations {
   String get lighting_group_command => 'Príkaz skupine';
 
   @override
+  String get media_status_paused => 'Pozastavené';
+
+  @override
+  String get media_status_stopped => 'Zastavené';
+
+  @override
+  String get media_muted => 'Stlmené';
+
+  @override
+  String get media_brightness => 'Jas';
+
+  @override
   String get control_decrease => 'Znížiť';
 
   @override

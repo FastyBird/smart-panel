@@ -243,6 +243,18 @@ class AppLocalizationsCs extends AppLocalizations {
   String get lighting_group_command => 'Příkaz skupině';
 
   @override
+  String get media_status_paused => 'Pozastaveno';
+
+  @override
+  String get media_status_stopped => 'Zastaveno';
+
+  @override
+  String get media_muted => 'Ztlumeno';
+
+  @override
+  String get media_brightness => 'Jas';
+
+  @override
   String get control_decrease => 'Snížit';
 
   @override

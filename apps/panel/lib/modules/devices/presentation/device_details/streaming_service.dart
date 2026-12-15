@@ -2,23 +2,14 @@ import 'dart:async';
 
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/utils/datetime.dart';
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_landscape_layout.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_portrait_layout.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_playback_sheet.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_info_card.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_playback_card.dart';
-import 'package:fastybird_smart_panel/modules/devices/service.dart';
-import 'package:fastybird_smart_panel/spec/channels_properties_payloads_spec.g.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_detail_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/streaming_service.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/media_landscape_controls.dart';
+import 'package:fastybird_smart_panel/spec/channels_properties_payloads_spec.g.dart';
 import 'package:flutter/material.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 class StreamingServiceDeviceDetail extends StatefulWidget {
 	final StreamingServiceDeviceView _device;
@@ -117,197 +108,33 @@ class _StreamingServiceDeviceDetailState extends State<StreamingServiceDeviceDet
 	}
 
 	// --------------------------------------------------------------------------
-	// UI HELPERS
+	// BUILD
 	// --------------------------------------------------------------------------
 
 	MediaPlaybackStatusValue? get _effectivePlaybackStatus =>
 		_optimisticPlaybackStatus ?? _device.mediaPlaybackStatus;
 
-	String _getStatusLabel(AppLocalizations localizations) {
-		if (_device.isMediaPlaybackPlaying) {
-			final track = _device.isMediaPlaybackTrack;
-			if (track != null) return track;
-			return localizations.media_playing;
-		}
-		final status = _device.mediaPlaybackStatus;
-		if (status == MediaPlaybackStatusValue.paused || status == MediaPlaybackStatusValue.stopped) {
-			return localizations.media_idle;
-		}
-		return localizations.on_state_on;
-	}
-
-	ThemeColors _getThemeColor() => ThemeColors.media;
-
-	// --------------------------------------------------------------------------
-	// BUILD
-	// --------------------------------------------------------------------------
-
 	@override
 	Widget build(BuildContext context) {
-		final isDark = Theme.of(context).brightness == Brightness.dark;
 		final localizations = AppLocalizations.of(context)!;
+		final device = _device;
+		final lastStateChange = device.lastStateChange;
 
-		final lastSeenText = widget._device.lastStateChange != null
-			? DatetimeUtils.formatTimeAgo(widget._device.lastStateChange!, localizations)
-			: null;
-
-		final body = Stack(
-			children: [
-				OrientationBuilder(
-					builder: (context, orientation) {
-						return orientation == Orientation.landscape
-							? _buildLandscapeLayout(context, isDark)
-							: _buildPortraitLayout(context, isDark);
-					},
-				),
-				if (!widget._device.isOnline)
-					DeviceOfflineState(
-						isDark: isDark,
-						lastSeenText: lastSeenText,
-					),
-			],
-		);
-
-		if (!(widget.config?.showHeader ?? true)) return body;
-
-		return Scaffold(
-			backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-			body: SafeArea(
-				child: Column(
-					children: [
-						_buildHeader(context, isDark),
-						Expanded(child: body),
-					],
-				),
+		return MediaDetailView(
+			data: MediaDetailData(
+				name: device.name,
+				isOnline: device.isOnline,
+				lastSeenText: lastStateChange == null
+					? null
+					: DatetimeUtils.formatTimeAgo(lastStateChange, localizations),
+				playback: mediaDetailPlayback(device, status: _effectivePlaybackStatus),
 			),
+			icon: buildDeviceIcon(device.category, device.icon),
+			sourceLabel: (source) => source,
+			config: widget.config,
+			onBack: widget.onBack,
+			onCommand: _sendPlaybackCommand,
+			onSeek: _seekPosition,
 		);
 	}
-
-	Widget _buildHeader(BuildContext context, bool isDark) {
-		final localizations = AppLocalizations.of(context)!;
-		final accentColor = ThemeColorFamily.get(
-			isDark ? Brightness.dark : Brightness.light,
-			_getThemeColor(),
-		).base;
-		final showBack = widget.config?.showBackButton ?? true;
-		final iconData = widget.config?.iconOverride ?? buildDeviceIcon(_device.category, _device.icon);
-
-		return PageHeader(
-			title: widget.config?.titleOverride ?? _device.name,
-			subtitle: _getStatusLabel(localizations),
-			subtitleColor: accentColor,
-			leading: showBack
-				? Row(
-					mainAxisSize: MainAxisSize.min,
-					spacing: AppSpacings.pMd,
-					children: [
-						HeaderBackButton(onTap: widget.onBack ?? () => Navigator.of(context).pop()),
-						HeaderMainIcon(
-							icon: iconData,
-							color: ThemeColors.media,
-						),
-					],
-				)
-				: HeaderMainIcon(
-					icon: iconData,
-					color: ThemeColors.media,
-				),
-			trailing: widget.config?.trailing,
-		);
-	}
-
-	// --------------------------------------------------------------------------
-	// PORTRAIT LAYOUT
-	// --------------------------------------------------------------------------
-
-	Widget _buildPortraitLayout(BuildContext context, bool isDark) {
-		return DevicePortraitLayout(
-			content: Column(
-				crossAxisAlignment: CrossAxisAlignment.start,
-				spacing: AppSpacings.pMd,
-				children: [
-					MediaInfoCard(
-						icon: MdiIcons.playNetwork,
-						name: _device.name,
-						isOn: true,
-						themeColor: _getThemeColor(),
-					),
-					if (MediaPlaybackCard.hasContent(
-						playbackTrack: _device.isMediaPlaybackTrack,
-						playbackArtist: _device.mediaPlaybackArtist,
-						playbackAlbum: _device.mediaPlaybackAlbum,
-						playbackAvailableCommands: _device.mediaPlaybackAvailableCommands,
-						playbackHasDuration: _device.hasMediaPlaybackDuration,
-						playbackDuration: _device.mediaPlaybackDuration,
-					))
-						MediaPlaybackCard(
-							playbackTrack: _device.isMediaPlaybackTrack,
-							playbackArtist: _device.mediaPlaybackArtist,
-							playbackAlbum: _device.mediaPlaybackAlbum,
-							playbackStatus: _effectivePlaybackStatus,
-							playbackAvailableCommands: _device.mediaPlaybackAvailableCommands,
-							playbackHasPosition: _device.hasMediaPlaybackPosition,
-							playbackPosition: _device.mediaPlaybackPosition,
-							playbackHasDuration: _device.hasMediaPlaybackDuration,
-							playbackDuration: _device.mediaPlaybackDuration,
-							playbackIsPositionWritable: _device.mediaPlaybackChannel.positionProp?.isWritable ?? false,
-							onPlaybackCommand: _sendPlaybackCommand,
-							onPlaybackSeek: _seekPosition,
-							themeColor: _getThemeColor(),
-							isEnabled: true,
-							),
-				],
-			),
-		);
-	}
-
-	// --------------------------------------------------------------------------
-	// LANDSCAPE LAYOUT
-	// --------------------------------------------------------------------------
-
-	void _showPlaybackSheet(BuildContext context) {
-		showMediaPlaybackSheet(
-			context,
-			playbackTrack: _device.isMediaPlaybackTrack,
-			playbackArtist: _device.mediaPlaybackArtist,
-			playbackAlbum: _device.mediaPlaybackAlbum,
-			playbackStatus: _effectivePlaybackStatus,
-			playbackAvailableCommands: _device.mediaPlaybackAvailableCommands,
-			playbackHasPosition: _device.hasMediaPlaybackPosition,
-			playbackPosition: _device.mediaPlaybackPosition,
-			playbackHasDuration: _device.hasMediaPlaybackDuration,
-			playbackDuration: _device.mediaPlaybackDuration,
-			playbackIsPositionWritable: _device.mediaPlaybackChannel.positionProp?.isWritable ?? false,
-			onPlaybackCommand: _sendPlaybackCommand,
-			onPlaybackSeek: _seekPosition,
-			themeColor: _getThemeColor(),
-			isEnabled: true,
-		);
-	}
-
-	Widget _buildLandscapeLayout(BuildContext context, bool isDark) {
-		return DeviceLandscapeLayout(
-			mainContent: Column(
-				crossAxisAlignment: CrossAxisAlignment.stretch,
-				children: [
-					Expanded(
-						child: MediaInfoCard(
-							icon: MdiIcons.playNetwork,
-							name: _device.name,
-							isOn: true,
-							themeColor: _getThemeColor(),
-							expanded: true,
-						),
-					),
-				],
-			),
-			secondaryContent: MediaLandscapeControls(
-				isEnabled: true,
-				themeColor: _getThemeColor(),
-				hasPlayback: true,
-				onPlaybackTap: () => _showPlaybackSheet(context),
-			),
-		);
-	}
-
 }

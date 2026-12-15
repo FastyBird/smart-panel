@@ -306,6 +306,22 @@
   "@lighting_group_command": {
     "description": "Label of a light group's last command outcome"
   },
+  "media_status_paused": "Paused",
+  "@media_status_paused": {
+    "description": "Playback state of a media device: paused"
+  },
+  "media_status_stopped": "Stopped",
+  "@media_status_stopped": {
+    "description": "Playback state of a media device: stopped"
+  },
+  "media_muted": "Muted",
+  "@media_muted": {
+    "description": "Hero line of a media device detail while its sound is muted"
+  },
+  "media_brightness": "Brightness",
+  "@media_brightness": {
+    "description": "Brightness of a TV or projector picture in the media device detail"
+  },
   "control_decrease": "Decrease",
   "@control_decrease": {
     "description": "Minus button of a stepper or the thermostat dial, for screen readers"

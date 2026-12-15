@@ -240,6 +240,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lighting_group_command => 'Group command';
 
   @override
+  String get media_status_paused => 'Paused';
+
+  @override
+  String get media_status_stopped => 'Stopped';
+
+  @override
+  String get media_muted => 'Muted';
+
+  @override
+  String get media_brightness => 'Brightness';
+
+  @override
   String get control_decrease => 'Decrease';
 
   @override

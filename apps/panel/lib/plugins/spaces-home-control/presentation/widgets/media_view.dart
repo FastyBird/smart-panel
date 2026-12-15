@@ -1080,7 +1080,13 @@ class MediaProgressRow extends StatelessWidget {
                       ),
                       child: SizedBox(
                         height: AppSpacings.scale(MediaViewMetrics.seekHeight),
-                        child: Center(child: track),
+                        // Centred, the bar would shrink to its fill.
+                        child: Center(
+                          child: SizedBox(
+                            width: constraints.maxWidth,
+                            child: track,
+                          ),
+                        ),
                       ),
                     ),
                   ),
