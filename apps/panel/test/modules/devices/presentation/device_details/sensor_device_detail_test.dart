@@ -843,6 +843,26 @@ void main() {
       expect(find.text('LAST 24 HOURS'), findsOneWidget);
     });
 
+    testWidgets('keep the times of their changes apart', (tester) async {
+      const tenHours = Duration(hours: 10);
+      answerWith([_at(tenHours, 20)]);
+      await mount(tester, [
+        _temperature(value: 20, age: tenHours),
+        _temperature(id: 'other', value: 30),
+      ]);
+      await update(tester, [
+        _temperature(value: 30, age: const Duration(hours: 5)),
+        _temperature(id: 'other', value: 30),
+      ]);
+
+      // The other one has read 30 since the bucket ten hours ago.
+      await tester.tap(find.byKey(const ValueKey('sensor-channel-other')));
+      await tester.pump();
+      await tester.pump();
+      expect(asked.last.$1, 'other-temperature');
+      expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
+    });
+
     testWidgets('have no list when there is one', (tester) async {
       await mount(tester, [_temperature()]);
 

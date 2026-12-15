@@ -144,8 +144,8 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   /// may have the first of them already, or none.
   final List<TimeseriesPoint> _levelChanges = [];
 
-  /// The last change from one level to another that this page saw.
-  TimeseriesPoint? _seenChange;
+  /// When the level changed to what it is now, if this page saw it.
+  DateTime? _seenSince;
   TimeRange _historyRange = TimeRange.oneDay;
   bool _loading = false;
   bool _failed = false;
@@ -203,14 +203,14 @@ class _SensorDetailViewState extends State<SensorDetailView> {
         before?.property?.id != sensor?.property?.id) {
       _range = TimeRange.oneDay;
       _history = null;
-      _seenChange = null;
+      _seenSince = null;
       _load();
     } else if (sensor != null && _liveOf(sensor) != _liveOf(before!)) {
       if (!_isState(sensor)) {
         final level = _levelOf(sensor);
         if (level != null) _levelChanges.add(level);
         // A level that comes back after none may have been there before.
-        _seenChange = _levelOf(before) == null ? null : level;
+        _seenSince = _levelOf(before) == null ? null : level?.time;
       } else if (_inFlight) {
         // The points say when the state changed. Those on their way may have
         // been read before it did, so they load once more after.
@@ -278,7 +278,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     final request = ++_request;
     final range = _range;
     final level = _levelOf(sensor);
-    final seen = _seenChange;
+    final since = _seenSince;
     final changesBefore = _levelChanges.length;
     _changedWhileLoading = false;
     _inFlight = true;
@@ -311,9 +311,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       if (history != null) {
         _history = history;
         _heldLevel = level;
-        _heldSince = seen?.numericValue == level?.numericValue
-            ? seen?.time
-            : null;
+        _heldSince = since;
         _levelChanges.removeRange(0, changesBefore);
         _historyRange = range;
         _failed = false;
