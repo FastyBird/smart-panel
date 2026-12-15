@@ -58,6 +58,47 @@ void main() {
     expect(format(_imperial).text(21), '69.8°');
   });
 
+  test('two temperatures one step apart read differently in °F', () {
+    for (final step in [1.0, 0.5, 0.1, 0.01]) {
+      final format = SensorNumberFormat.of(
+        DevicesModuleChannelCategory.temperature,
+        units: _imperial,
+        property: ChannelPropertyView(
+          id: 'p',
+          type: 'virtual',
+          channel: 'c',
+          step: step,
+        ),
+      );
+      final shown = {for (var i = 0; i < 100; i++) format.text(20 + i * step)};
+      expect(shown, hasLength(100), reason: 'step $step');
+    }
+  });
+
+  test('a fine pressure step shows, in the unit it is shown in', () {
+    SensorNumberFormat format(DisplayUnits units, String unit, double step) =>
+        SensorNumberFormat.of(
+          DevicesModuleChannelCategory.pressure,
+          units: units,
+          unit: unit,
+          property: ChannelPropertyView(
+            id: 'p',
+            type: 'virtual',
+            channel: 'c',
+            step: step,
+          ),
+        );
+
+    final hPa = format(DisplayUnits.metric, 'hPa', 0.1);
+    expect(hPa.text(1013.1), '1,013.1 hPa');
+    expect(hPa.change(1013.1, 1013.2)?.text, '0.1 hPa');
+    // 0.1 kPa is 1 hPa.
+    expect(format(DisplayUnits.metric, 'kPa', 0.1).text(101.3), '1,013 hPa');
+    // 0.1 hPa is 0.003 inHg.
+    expect(format(_imperial, 'hPa', 0.1).text(1013.1), '29.917 inHg');
+    expect(format(_imperial, 'hPa', 1).text(1013), '29.91 inHg');
+  });
+
   test('pressure reads the same in hPa and kPa', () {
     const pressure = DevicesModuleChannelCategory.pressure;
 

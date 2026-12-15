@@ -3,7 +3,6 @@
 
 import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
-import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
@@ -109,7 +108,6 @@ class _SensorDeviceDetailState extends State<SensorDeviceDetail> {
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context)!;
     final device = _device;
-    final lastSeen = device.lastStateChange;
 
     return SensorDetailView(
       title: device.name,
@@ -118,9 +116,7 @@ class _SensorDeviceDetailState extends State<SensorDeviceDetail> {
       selectedId: _selectedId,
       onSelect: (id) => setState(() => _selectedId = id),
       isOnline: device.isOnline,
-      lastSeenText: lastSeen == null
-          ? null
-          : DatetimeUtils.formatTimeAgo(lastSeen, localizations),
+      lastSeen: device.lastStateChange,
       config: widget.config,
     );
   }

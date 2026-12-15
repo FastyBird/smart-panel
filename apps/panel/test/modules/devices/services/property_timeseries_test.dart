@@ -65,10 +65,7 @@ void main() {
   test('30 days asks for 30 days', () async {
     await load(TimeRange.thirtyDays);
 
-    expect(
-      asked.first.to.difference(asked.first.from),
-      const Duration(days: 30),
-    );
+    expect(asked.first.to.difference(asked.first.from).inDays, 30);
     expect(asked.first.bucket, '15m');
   });
 
@@ -99,7 +96,7 @@ void main() {
     final hour = now.subtract(const Duration(hours: 50));
     answer = (from, to, bucket) {
       // The range itself.
-      if (to.difference(from) == const Duration(days: 1)) {
+      if (to.difference(from).inDays == 1) {
         return [(now.subtract(const Duration(hours: 1)), 22)];
       }
       // Hourly averages before it, then that hour's own points.
@@ -115,6 +112,24 @@ void main() {
     expect(history!.points.map((p) => p.numericValue), [20, 22]);
     expect(history.points.first.time, hour.add(const Duration(minutes: 40)));
     expect(asked, hasLength(3));
+  });
+
+  test('a range starts with a whole bucket, and before it is before', () async {
+    for (final (range, states, minutes) in [
+      (TimeRange.oneDay, true, 1),
+      (TimeRange.sevenDays, false, 5),
+      (TimeRange.thirtyDays, false, 15),
+    ]) {
+      asked.clear();
+      await load(range, states: states);
+      final from = asked.first.from;
+      expect(
+        from.millisecondsSinceEpoch % Duration(minutes: minutes).inMilliseconds,
+        0,
+        reason: range.label,
+      );
+      expect(asked.last.to.isBefore(from), isTrue, reason: range.label);
+    }
   });
 
   test('a failed look at the time before keeps the range', () async {

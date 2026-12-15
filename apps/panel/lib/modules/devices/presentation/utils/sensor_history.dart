@@ -196,6 +196,13 @@ class SensorHistory {
 
   List<SensorEvent> _buildEvents() {
     final events = <SensorEvent>[];
+    // A change has the minute it was in, so the first minute counts whole.
+    final from = this.from.subtract(
+      Duration(
+        microseconds:
+            this.from.microsecondsSinceEpoch % Duration.microsecondsPerMinute,
+      ),
+    );
     Object? previous;
     for (final point in points) {
       final state = _stateOf(point);

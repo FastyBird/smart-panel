@@ -209,6 +209,30 @@ void main() {
       expect(history.since, isNull);
     });
 
+    test('a change in the minute the range starts in counts', () {
+      // The day starts 30 s into this minute, and the change came after.
+      final now = DateTime.utc(2026, 12, 15, 12, 0, 30);
+      final history = SensorHistory(
+        range: TimeRange.oneDay,
+        now: now,
+        points: [
+          TimeseriesPoint(
+            time: DateTime.utc(2026, 12, 14, 11, 59, 59),
+            numericValue: 0,
+          ),
+          TimeseriesPoint(
+            time: DateTime.utc(2026, 12, 14, 12),
+            numericValue: 1,
+          ),
+        ],
+        live: true,
+        isBinary: true,
+      );
+
+      expect(history.events.single.state, true);
+      expect(history.since, DateTime.utc(2026, 12, 14, 12));
+    });
+
     test('a state from before the hour is no event of it', () {
       final history = _history(
         [_at(const Duration(minutes: 90), 1)],

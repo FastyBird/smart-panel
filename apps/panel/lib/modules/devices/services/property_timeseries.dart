@@ -146,14 +146,15 @@ class PropertyTimeseriesService {
     bool states = false,
   }) async {
     final now = DateTime.now();
-    final from = now.subtract(timeRange.duration);
+    final bucket = states ? timeRange.stateBucket : timeRange.bucket;
+    final from = _bucketStart(now.subtract(timeRange.duration), bucket);
     final (points, previous) = await (
       _query(
         channelId,
         propertyId,
         from: from,
         to: now,
-        bucket: states ? timeRange.stateBucket : timeRange.bucket,
+        bucket: bucket,
       ),
       _lastBefore(channelId, propertyId, from),
     ).wait;
@@ -161,6 +162,27 @@ class PropertyTimeseriesService {
     return points == null
         ? null
         : PropertyTimeseries(points: [?previous, ...points]);
+  }
+
+  /// The start of the [bucket] that [time] is in.
+  ///
+  /// The gateway gives a bucket the time it starts at, also when the range
+  /// starts within it. From there on the whole bucket is in the range, and
+  /// the value before the range really is before it.
+  static DateTime _bucketStart(DateTime time, String? bucket) {
+    final width = switch (bucket) {
+      '1m' => const Duration(minutes: 1),
+      '5m' => const Duration(minutes: 5),
+      '15m' => const Duration(minutes: 15),
+      _ => null,
+    };
+    if (width == null) return time;
+
+    return time.subtract(
+      Duration(
+        microseconds: time.microsecondsSinceEpoch % width.inMicroseconds,
+      ),
+    );
   }
 
   /// The last value before [time], or null when none is known.
@@ -172,22 +194,24 @@ class PropertyTimeseriesService {
     String propertyId,
     DateTime time,
   ) async {
+    // Both ends of a query count, and [time] itself is in the range.
+    final before = time.subtract(const Duration(milliseconds: 1));
     final hours = await _query(
       channelId,
       propertyId,
       from: time.subtract(_previousWindow),
-      to: time,
+      to: before,
       bucket: '1h',
     );
     final hour = hours?.lastOrNull;
-    if (hour == null || !hour.time.isBefore(time)) return null;
+    if (hour == null || !hour.time.isBefore(before)) return null;
 
     final end = hour.time.add(const Duration(hours: 1));
     final points = await _query(
       channelId,
       propertyId,
       from: hour.time,
-      to: end.isBefore(time) ? end : time,
+      to: end.isBefore(before) ? end : before,
     );
 
     return points?.lastOrNull;

@@ -156,8 +156,9 @@ class HeroCard extends StatelessWidget {
   final String? value;
   final String? unit;
 
-  /// What the value measures, in small text over it ("Temperature"). It is
-  /// left out when the value has to shrink for it.
+  /// What the value measures, in small text over it ("Temperature"). The
+  /// numeral takes the height it leaves (design canvas "9 · Device details"),
+  /// and it is left out when the numeral would not keep its smallest size.
   final String? caption;
 
   /// Whether [value] is a word ("Open") and not a number: it is set in the
@@ -446,8 +447,8 @@ class _HeroSlotsState extends State<_HeroSlots> {
           available = height - fixedWith(badge: false);
         }
 
-        // The caption goes before the value shrinks for it. A hero that
-        // scrolls anyway keeps it.
+        // The caption goes before the value falls under the smallest
+        // numeral. A hero that scrolls anyway keeps it.
         const inlineUnder = 50.0;
         final numeralRoom = hasBadge ? inlineUnder : HeroCardMetrics.numeralMin;
         final captionRoom =

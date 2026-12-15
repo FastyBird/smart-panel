@@ -12,11 +12,13 @@ import 'dart:async';
 import 'package:fastybird_smart_panel/api/models/devices_module_data_type.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/core/widgets/mode_selector.dart';
+import 'package:fastybird_smart_panel/core/widgets/offline_note.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
@@ -73,7 +75,7 @@ class SensorDetailView extends StatefulWidget {
     this.onSelect,
     this.source,
     this.isOnline = true,
-    this.lastSeenText,
+    this.lastSeen,
     this.config,
     this.onBack,
   });
@@ -93,7 +95,10 @@ class SensorDetailView extends StatefulWidget {
   final String? source;
 
   final bool isOnline;
-  final String? lastSeenText;
+
+  /// When the device was last heard from; it shows as an age, which moves on
+  /// while the page is open.
+  final DateTime? lastSeen;
   final DeviceDetailConfig? config;
   final VoidCallback? onBack;
 
@@ -130,6 +135,9 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   TimeRange _historyRange = TimeRange.oneDay;
   bool _loading = false;
   bool _failed = false;
+
+  /// Whether a request is under way, a quiet one too.
+  bool _inFlight = false;
 
   /// Whether the state changed after the request under way was sent.
   bool _changedWhileLoading = false;
@@ -187,7 +195,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
         _liveOf(sensor) != _liveOf(before!)) {
       // The points say when the state changed. Those on their way may have
       // been read before it did, so they load once more after.
-      if (_loading) {
+      if (_inFlight) {
         _changedWhileLoading = true;
       } else {
         _load(quiet: true);
@@ -241,17 +249,19 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     final property = sensor?.property;
     if (sensor == null || property == null) {
       _request++;
+      _inFlight = false;
       _loading = false;
       _failed = false;
       return;
     }
     // The request under way brings the newest points anyway.
-    if (quiet && _loading) return;
+    if (quiet && _inFlight) return;
 
     final request = ++_request;
     final range = _range;
     final live = _liveOf(sensor);
     _changedWhileLoading = false;
+    _inFlight = true;
     if (!quiet) {
       _loading = true;
       _failed = false;
@@ -270,6 +280,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     }
     if (!mounted || request != _request) return;
 
+    _inFlight = false;
     _changed(() {
       _loading = false;
       if (history != null) {
@@ -444,7 +455,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
             if (!widget.isOnline)
               DeviceOfflineState(
                 isDark: theme.brightness == Brightness.dark,
-                lastSeenText: widget.lastSeenText,
+                lastSeenText: _lastSeenText(localizations),
               ),
           ],
         );
@@ -504,18 +515,17 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     );
   }
 
+  String? _lastSeenText(AppLocalizations l) {
+    final lastSeen = widget.lastSeen;
+
+    return lastSeen == null ? null : DatetimeUtils.formatTimeAgo(lastSeen, l);
+  }
+
   /// The header's state: what is wrong, or that the sensor reports and when
   /// it last did.
   (AppStatus?, String) _stateLine(AppLocalizations l, SensorData? sensor) {
     if (!widget.isOnline) {
-      final lastSeen = widget.lastSeenText;
-
-      return (
-        AppStatus.warning,
-        lastSeen == null
-            ? l.device_status_offline
-            : l.device_offline_line(lastSeen),
-      );
+      return (AppStatus.warning, offlineLine(l, _lastSeenText(l)));
     }
     if (sensor == null) return (null, '');
 

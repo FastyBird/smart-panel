@@ -26,7 +26,9 @@ class SensorNumberFormat {
     if (category == DevicesModuleChannelCategory.temperature) {
       return SensorNumberFormat._(
         (value) => UnitConverter.convertTemperature(value, units.temperature),
-        // The property's step is in °C: 1 °C is 1.8 °F, which needs a decimal.
+        // The property's step is in °C. It is 1.8 times as large in °F, so
+        // the decimals that tell two values apart in °C do so in °F too; one
+        // at least, as 1 °C is 1.8 °F.
         units.temperature == TemperatureUnit.celsius
             ? decimals
             : math.max(decimals, SensorUtils.scaleForCategory(category)),
@@ -40,10 +42,16 @@ class SensorNumberFormat {
         _ => null,
       };
       if (perUnit != null) {
+        double convert(double value) =>
+            UnitConverter.convertPressure(value * perUnit, units.pressure);
+        final step = SensorUtils.stepOf(property);
+
         return SensorNumberFormat._(
-          (value) =>
-              UnitConverter.convertPressure(value * perUnit, units.pressure),
-          UnitConverter.pressureDecimals(units.pressure),
+          convert,
+          math.max(
+            UnitConverter.pressureDecimals(units.pressure),
+            step == null ? 0 : _decimalsToTell(convert(step)),
+          ),
           ' ${UnitConverter.pressureSymbol(units.pressure)}',
         );
       }
@@ -56,6 +64,16 @@ class SensorNumberFormat {
       decimals,
       shown.isEmpty ? '' : ' $shown',
     );
+  }
+
+  /// The fewest decimals that tell two values a [step] apart.
+  static int _decimalsToTell(double step) {
+    var decimals = 0;
+    for (var unit = 1.0; unit > step + 1e-9 && decimals < 6; unit /= 10) {
+      decimals++;
+    }
+
+    return decimals;
   }
 
   final double Function(double value) _convert;

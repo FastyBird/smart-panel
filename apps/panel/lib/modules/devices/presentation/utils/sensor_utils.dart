@@ -228,10 +228,16 @@ class SensorUtils {
             category == DevicesModuleChannelCategory.pressure)) {
       return _scaleForConvertedCategory(category, displayUnits);
     }
+    final step = stepOf(property);
+    return step != null ? _scaleForStep(step) : scaleForCategory(category);
+  }
+
+  /// The step a virtual sensor's value moves by, in its own unit; null for
+  /// any other sensor, whose values keep the category's precision.
+  static double? stepOf(ChannelPropertyView? property) {
     final step = property?.type == 'virtual' ? property?.step : null;
-    return step != null && step.isFinite && step > 0
-        ? _scaleForStep(step)
-        : scaleForCategory(category);
+
+    return step != null && step.isFinite && step > 0 ? step : null;
   }
 
   static int _scaleForStep(double step) {

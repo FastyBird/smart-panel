@@ -1,5 +1,4 @@
 import 'package:fastybird_smart_panel/app/locator.dart';
-import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_utils.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_data.dart';
@@ -82,7 +81,6 @@ class _SensorChannelDetailPageState extends State<SensorChannelDetailPage> {
     final localizations = AppLocalizations.of(context)!;
     final sensor = _current(localizations);
     final device = _devicesService.getDevice(widget.sensor.channel.device);
-    final lastSeen = device?.lastStateChange;
 
     return SensorDetailView(
       title: SensorUtils.translateSensorLabel(
@@ -93,9 +91,7 @@ class _SensorChannelDetailPageState extends State<SensorChannelDetailPage> {
       icon: widget.sensor.icon,
       sensors: [?sensor],
       isOnline: device?.isOnline ?? widget.isDeviceOnline,
-      lastSeenText: lastSeen == null
-          ? null
-          : DatetimeUtils.formatTimeAgo(lastSeen, localizations),
+      lastSeen: device?.lastStateChange,
     );
   }
 }
