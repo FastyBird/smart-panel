@@ -27,42 +27,53 @@ class SensorHistory {
     this.live,
     this.liveSince,
     this.isBinary = false,
-    double? held,
+    TimeseriesPoint? held,
     List<TimeseriesPoint> changes = const [],
-  }) : points = _withHeld(
+  }) : points = _withLive(
          [...points]..sort((a, b) => a.time.compareTo(b.time)),
+         TimeRange.widthOf(range.bucket),
          held,
          changes,
        );
 
-  /// [points], with the value that has held since the last of them.
+  /// [points], followed by what the panel itself knows of a level: [held], the
+  /// live value when the points were asked for, and [changes], the ones that
+  /// came after. Each has the time the gateway last reported it at.
   ///
-  /// The last point may be the average of a few values. Nothing is stored
-  /// after it, so [held], the live value when the points were asked for, is
-  /// what it ended on. It held until the first of [changes], the live values
-  /// that came after the request. The points may have some of them already.
-  static List<TimeseriesPoint> _withHeld(
+  /// With a [bucket] the last point is the average of the values in it, so
+  /// [held] is what it ended on: since its own time when that is within the
+  /// bucket, else since the end of the bucket. A reading from before the last
+  /// point is older than what the gateway knows, so it is left out.
+  static List<TimeseriesPoint> _withLive(
     List<TimeseriesPoint> points,
-    double? held,
+    Duration? bucket,
+    TimeseriesPoint? held,
     List<TimeseriesPoint> changes,
   ) {
-    if (points.isEmpty) return points;
+    final last = points.lastOrNull;
+    // That a value was there once does not say that it held.
+    if (last == null && changes.isEmpty) return points;
 
     final all = [...points];
-    void add(DateTime? time, double value) {
-      final last = all.last;
-      if (last.numericValue == value) return;
-      all.add(
-        TimeseriesPoint(
-          time: time != null && time.isAfter(last.time)
-              ? time
-              : last.time.add(const Duration(microseconds: 1)),
-          numericValue: value,
-        ),
-      );
+    void add(DateTime time, double value) {
+      final before = all.lastOrNull;
+      if (before != null) {
+        final isBucket = bucket != null && identical(before, last);
+        final isNewer = isBucket
+            ? !time.isBefore(before.time)
+            : time.isAfter(before.time);
+        if (!isNewer || before.numericValue == value) return;
+      }
+      all.add(TimeseriesPoint(time: time, numericValue: value));
     }
 
-    if (held != null) add(null, held);
+    if (held != null) {
+      final end = bucket == null ? null : last?.time.add(bucket);
+      add(
+        end != null && held.time.isAfter(end) ? end : held.time,
+        held.numericValue,
+      );
+    }
     for (final change in changes) {
       add(change.time, change.numericValue);
     }

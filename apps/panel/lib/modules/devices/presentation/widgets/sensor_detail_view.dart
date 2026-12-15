@@ -78,6 +78,7 @@ class SensorDetailView extends StatefulWidget {
     this.lastSeen,
     this.config,
     this.onBack,
+    this.now = DateTime.now,
   });
 
   final String title;
@@ -101,6 +102,9 @@ class SensorDetailView extends StatefulWidget {
   final DateTime? lastSeen;
   final DeviceDetailConfig? config;
   final VoidCallback? onBack;
+
+  /// The clock; a test sets its own.
+  final DateTime Function() now;
 
   @override
   State<SensorDetailView> createState() => _SensorDetailViewState();
@@ -131,7 +135,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   PropertyTimeseries? _history;
 
   /// The level when [_history] was asked for.
-  double? _heldLevel;
+  TimeseriesPoint? _heldLevel;
 
   /// The levels that came after that, each with the time it did. The history
   /// may have the first of them already, or none.
@@ -196,14 +200,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       _load();
     } else if (sensor != null && _liveOf(sensor) != _liveOf(before!)) {
       if (!_isState(sensor)) {
-        if (_liveOf(sensor) case final double level) {
-          _levelChanges.add(
-            TimeseriesPoint(
-              time: sensor.property?.lastUpdated ?? DateTime.now(),
-              numericValue: level,
-            ),
-          );
-        }
+        if (_levelOf(sensor) case final level?) _levelChanges.add(level);
       } else if (_inFlight) {
         // The points say when the state changed. Those on their way may have
         // been read before it did, so they load once more after.
@@ -270,7 +267,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
 
     final request = ++_request;
     final range = _range;
-    final live = _liveOf(sensor);
+    final level = _levelOf(sensor);
     final changesBefore = _levelChanges.length;
     _changedWhileLoading = false;
     _inFlight = true;
@@ -291,13 +288,18 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       history = null;
     }
     if (!mounted || request != _request) return;
+    // The gateway also answers with no points when it could not read them.
+    // What was there before still holds.
+    final emptied =
+        (history?.isEmpty ?? false) && (_history?.isNotEmpty ?? false);
+    if (quiet && emptied) history = null;
 
     _inFlight = false;
     _changed(() {
       _loading = false;
       if (history != null) {
         _history = history;
-        _heldLevel = live is double ? live : null;
+        _heldLevel = level;
         _levelChanges.removeRange(0, changesBefore);
         _historyRange = range;
         _failed = false;
@@ -327,7 +329,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
 
     return SensorHistory(
       range: _historyRange,
-      now: DateTime.now(),
+      now: widget.now(),
       points: history.points,
       live: _liveOf(sensor),
       liveSince: sensor.property?.lastUpdated,
@@ -371,14 +373,24 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     return switch (value) {
       BooleanValueType(:final value) when _isBinary(sensor) => value,
       NumberValueType(:final value) when !_isState(sensor) => value.toDouble(),
-      // A named state may be called "true" or "01": it stays a name, as it is
-      // in the history.
+      // A named state may be called "True" or "01": it stays the name that was
+      // sent, as it does in the history.
       NumberValueType(:final value, :final source) => source ?? '$value',
-      BooleanValueType(:final value) => '$value',
+      BooleanValueType(:final value, :final source) => source ?? '$value',
       StringValueType(:final value) => value,
       _ => text,
     };
   }
+
+  /// What a level reads now, with the time it was last reported; null for a
+  /// state or without a valid reading.
+  TimeseriesPoint? _levelOf(SensorData sensor) => switch (_liveOf(sensor)) {
+    final double level => TimeseriesPoint(
+      time: sensor.property?.lastUpdated ?? widget.now(),
+      numericValue: level,
+    ),
+    _ => null,
+  };
 
   SensorNumberFormat _formatOf(SensorData sensor) => SensorNumberFormat.of(
     sensor.channel.category,
@@ -417,7 +429,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
 
   String _clock(BuildContext context, DateTime time) => thermostatClock(
     time,
-    now: DateTime.now(),
+    now: widget.now(),
     locale: Localizations.localeOf(context).toString(),
     twelveHour: thermostatUsesTwelveHourClock(),
   );
@@ -532,7 +544,9 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   String? _lastSeenText(AppLocalizations l) {
     final lastSeen = widget.lastSeen;
 
-    return lastSeen == null ? null : DatetimeUtils.formatTimeAgo(lastSeen, l);
+    return lastSeen == null
+        ? null
+        : DatetimeUtils.formatTimeAgo(lastSeen, l, now: widget.now());
   }
 
   /// The header's state: what is wrong, or that the sensor reports and when
@@ -561,7 +575,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       return (null, l.sensor_detail_reporting);
     }
     final age = SensorFreshnessUtils.formatAge(
-      DateTime.now().difference(updated),
+      widget.now().difference(updated),
       l,
     );
     if (ageing != null &&
@@ -753,7 +767,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       );
     }
 
-    final now = DateTime.now();
+    final now = widget.now();
     final locale = Localizations.localeOf(context).toString();
     // The old bars stay, in grey, while another period loads; the first load
     // has even ones.
@@ -989,7 +1003,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     final producer = property?.valueState?.producer;
     if (property?.type != 'virtual' || producer == null) return null;
 
-    return producer.isCurrentAt(DateTime.now())
+    return producer.isCurrentAt(widget.now())
         ? producer.quality
         : PropertyProducerQuality.unavailable;
   }

@@ -54,6 +54,14 @@ enum TimeRange {
   /// at and the last state in it, so one minute keeps the changes apart and
   /// their times true to the minute.
   String? get stateBucket => bucket == null ? null : '1m';
+
+  /// How long a [bucket] is; null without one.
+  static Duration? widthOf(String? bucket) => switch (bucket) {
+        '1m' => const Duration(minutes: 1),
+        '5m' => const Duration(minutes: 5),
+        '15m' => const Duration(minutes: 15),
+        _ => null,
+      };
 }
 
 class TimeseriesPoint {
@@ -84,18 +92,15 @@ class TimeseriesPoint {
         time: time,
         numericValue: value ? 1 : 0,
       ),
-      final String value => switch (value.toLowerCase()) {
-        final yesNo && ('true' || 'false') => TimeseriesPoint(
-          time: time,
-          numericValue: yesNo == 'true' ? 1 : 0,
-          text: yesNo,
-        ),
-        _ => TimeseriesPoint(
-          time: time,
-          numericValue: double.tryParse(value) ?? 0,
-          text: value,
-        ),
-      },
+      final String value => TimeseriesPoint(
+        time: time,
+        numericValue: switch (value.toLowerCase()) {
+          'true' => 1,
+          'false' => 0,
+          _ => double.tryParse(value) ?? 0,
+        },
+        text: value,
+      ),
       _ => null,
     };
   }
@@ -187,12 +192,7 @@ class PropertyTimeseriesService {
   /// Where the first [bucket] starts in a range from [from], or null when the
   /// range has none.
   static DateTime? _bucketsFrom(DateTime from, String? bucket) {
-    final width = switch (bucket) {
-      '1m' => const Duration(minutes: 1),
-      '5m' => const Duration(minutes: 5),
-      '15m' => const Duration(minutes: 15),
-      _ => null,
-    };
+    final width = TimeRange.widthOf(bucket);
     if (width == null) return null;
 
     final exact = from.add(_exactStart);

@@ -61,10 +61,10 @@ abstract class ValueType {
       }
       // Try to parse as boolean
       if (json.toLowerCase() == 'true') {
-        return BooleanValueType(true);
+        return BooleanValueType(true, source: json);
       }
       if (json.toLowerCase() == 'false') {
-        return BooleanValueType(false);
+        return BooleanValueType(false, source: json);
       }
       return StringValueType(json);
     }
@@ -96,5 +96,8 @@ class BooleanValueType implements ValueType {
   @override
   final bool value;
 
-  BooleanValueType(this.value);
+  /// The text it was read from, if any: a state may be named "True".
+  final String? source;
+
+  BooleanValueType(this.value, {this.source});
 }

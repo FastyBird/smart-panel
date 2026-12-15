@@ -237,7 +237,8 @@ void main() {
       expect(history!.points.map((p) => (p.numericValue, p.text)), [
         (21.5, null),
         (1, null),
-        (0, 'false'),
+        // As it was sent: a state may be named so.
+        (0, 'False'),
         (0, 'good'),
       ]);
     },

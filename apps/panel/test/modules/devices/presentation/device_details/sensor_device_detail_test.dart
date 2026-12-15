@@ -366,7 +366,9 @@ void main() {
     testWidgets('keeps a change that came during the request', (tester) async {
       final loading = Completer<PropertyTimeseries?>();
       answer = (_, _) => loading.future;
-      await mount(tester, [_temperature(value: 20)]);
+      await mount(tester, [
+        _temperature(value: 20, age: const Duration(hours: 10)),
+      ]);
       // Read at the gateway already, five hours ago by its time.
       await update(tester, [
         _temperature(value: 30, age: const Duration(hours: 5)),
@@ -466,6 +468,39 @@ void main() {
       expect(asked, hasLength(2));
       expect(chart(tester).muted, isFalse);
       expect(inRow('sensor-min', '20.1°'), findsOneWidget);
+    });
+
+    testWidgets('keeps its history when a later reload has no points', (
+      tester,
+    ) async {
+      await mount(tester, [_temperature()]);
+      answerWith([]);
+      await tester.pump(SensorDetailMetrics.reloadInterval);
+      await tester.pump();
+
+      expect(asked, hasLength(2));
+      expect(inRow('sensor-min', '20.1°'), findsOneWidget);
+
+      // Another period may well have none.
+      await tester.tap(find.text('1H'));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('sensor-history-empty')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('that changes starts a history without points', (tester) async {
+      final empty = find.byKey(const ValueKey('sensor-history-empty'));
+      answerWith([]);
+      await mount(tester, [_temperature(value: 20)]);
+      expect(empty, findsOneWidget);
+
+      await update(tester, [_temperature(value: 22)]);
+      expect(empty, findsNothing);
+      expect(inRow('sensor-min', '20.0°'), findsOneWidget);
+      expect(inRow('sensor-max', '22.0°'), findsOneWidget);
     });
 
     testWidgets('that got old or is missing warns', (tester) async {
@@ -604,6 +639,32 @@ void main() {
         ),
         findsOneWidget,
         reason: 'one event, with its time',
+      );
+    });
+
+    testWidgets('keeps the case of its name', (tester) async {
+      answerWith([
+        _at(const Duration(hours: 5), 1, text: 'true'),
+        _at(const Duration(hours: 3), 1, text: 'True'),
+      ]);
+      await mount(tester, [
+        _channel('air', DevicesModuleChannelCategory.airQuality, [
+          _property(
+            'air',
+            DevicesModulePropertyCategory.level,
+            ValueType.fromJson('True'),
+            dataType: DevicesModuleDataType.string,
+          ),
+        ], name: 'Air'),
+      ]);
+
+      expect(
+        find.descendant(
+          of: find.byType(AppListRow),
+          matching: find.textContaining(':'),
+        ),
+        findsNWidgets(2),
+        reason: 'two events, each with its time',
       );
     });
 
@@ -785,31 +846,42 @@ void main() {
   testWidgets('offline keeps the value and says when it was last seen', (
     tester,
   ) async {
-    await mount(tester, [_temperature()], isOnline: false);
-
-    expect(find.byType(DeviceOfflineState), findsOneWidget);
-    expect(inHero('21.4'), findsWidgets);
-    expect(find.textContaining('in the last hour'), findsNothing);
-  });
-
-  testWidgets('the time since it was last seen moves on', (tester) async {
-    // The fake clock does not move DateTime.now: it is close to a minute.
     current = _device(
       [_temperature()],
       isOnline: false,
-      lastSeen: DateTime.now().subtract(const Duration(milliseconds: 58500)),
+      lastSeen: DateTime.now().subtract(const Duration(minutes: 10)),
     );
     await mountWidget(
       tester,
       SensorDeviceDetail(device: current),
       const Size(1280, 800),
     );
+
+    expect(find.byType(DeviceOfflineState), findsOneWidget);
+    expect(find.text('Offline · last seen 10 min ago'), findsOneWidget);
+    expect(inHero('21.4'), findsWidgets);
+    expect(find.textContaining('in the last hour'), findsNothing);
+  });
+
+  testWidgets('the time since it was last seen moves on', (tester) async {
+    final lastSeen = DateTime.utc(2026, 12, 15, 12);
+    var now = lastSeen.add(const Duration(seconds: 40));
+    await mountWidget(
+      tester,
+      SensorDetailView(
+        title: 'Room sensor',
+        icon: Icons.sensors,
+        sensors: const [],
+        isOnline: false,
+        lastSeen: lastSeen,
+        now: () => now,
+      ),
+      const Size(1280, 800),
+    );
     expect(find.text('Offline · last seen just now'), findsOneWidget);
 
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 2000)),
-    );
-    await tester.pump(const Duration(seconds: 30));
+    now = now.add(SensorDetailMetrics.ageInterval);
+    await tester.pump(SensorDetailMetrics.ageInterval);
     expect(find.text('Offline · last seen 1 min ago'), findsOneWidget);
     expect(find.textContaining('just now'), findsNothing);
   });

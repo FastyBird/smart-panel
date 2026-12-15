@@ -13,7 +13,7 @@ SensorHistory _history(
   Object? live,
   DateTime? liveSince,
   bool isBinary = false,
-  double? held,
+  TimeseriesPoint? held,
   List<TimeseriesPoint> changes = const [],
 }) => SensorHistory(
   range: range,
@@ -117,53 +117,128 @@ void main() {
     expect(_history(points, live: 19.0).lowest, 19);
   });
 
-  test('the live value has held since the last, averaged, point', () {
-    // 20 and 30 within one bucket, and 30 ever since.
-    final history = _history([_at(const Duration(hours: 10), 25)], held: 30);
+  group('the live value', () {
+    test('has held since the bucket it changed in', () {
+      // 20 and 30 within one bucket, and 30 ever since. It is reported again
+      // and again, so its own time says only that it held until then.
+      final history = _history([
+        _at(const Duration(hours: 10), 25),
+      ], held: _at(const Duration(minutes: 5), 30));
 
-    expect(history.average, closeTo(30, 1e-3));
-    expect(history.hourAgo, 30);
-    expect(history.bars()[20], 30);
-    // Without points nothing says that it held.
-    expect(_history(const [], held: 30).isEmpty, isTrue);
-  });
-
-  test('a value held until the live one changed', () {
-    // 20 since ten hours ago, and 30 for the last two. The points may have
-    // been read before the change or after it.
-    final changes = [_at(const Duration(hours: 2), 30)];
-    for (final points in [
-      [_at(const Duration(hours: 10), 20)],
-      [
-        _at(const Duration(hours: 10), 20),
-        _at(const Duration(hours: 2, seconds: 1), 30),
-      ],
-    ]) {
-      final history = _history(points, held: 20, changes: changes);
-
-      expect(history.average, closeTo(22, 1e-2));
+      expect(history.points.last.numericValue, 30);
+      expect(
+        history.points.last.time,
+        _now.subtract(const Duration(hours: 9, minutes: 59)),
+      );
+      expect(history.average, closeTo(30, 0.01));
       expect(history.hourAgo, 30);
-      expect(history.bars()[20], 20);
-      expect(history.bars()[22], 30);
-    }
+      expect(history.bars()[20], 30);
+    });
+
+    test('keeps its own time within the bucket', () {
+      final changed = _now.subtract(const Duration(minutes: 9, seconds: 20));
+      final history = _history([
+        _at(const Duration(minutes: 10), 25),
+      ], held: TimeseriesPoint(time: changed, numericValue: 30));
+
+      expect(history.points.last.time, changed);
+    });
+
+    test('from before the last bucket is out of date', () {
+      final history = _history([
+        _at(const Duration(minutes: 10), 25),
+      ], held: _at(const Duration(minutes: 11), 20));
+
+      expect(history.points.single.numericValue, 25);
+    });
+
+    test('says nothing without points', () {
+      final held = _at(const Duration(hours: 2), 30);
+
+      expect(_history(const [], held: held).isEmpty, isTrue);
+    });
+
+    test('that the gateway did not store counts from its report', () {
+      // Every point of the hour: 10 is the last one stored, and 20 was
+      // reported 45 minutes later.
+      final history = _history(
+        [_at(const Duration(minutes: 50), 10)],
+        range: TimeRange.oneHour,
+        held: _at(const Duration(minutes: 5), 20),
+      );
+
+      expect(history.average, closeTo((45 * 10 + 5 * 20) / 50, 1e-9));
+    });
+
+    test('older than the last point of the hour is out of date', () {
+      final history = _history(
+        [
+          _at(const Duration(minutes: 50), 20),
+          _at(const Duration(minutes: 40), 30),
+        ],
+        range: TimeRange.oneHour,
+        held: _at(const Duration(minutes: 50), 20),
+      );
+
+      expect(history.points.last.numericValue, 30);
+      expect(history.points, hasLength(2));
+    });
   });
 
-  test('a change reported with an older time still comes last', () {
-    final history = _history(
-      [_at(const Duration(hours: 5), 20)],
-      held: 21,
-      changes: [
-        _at(const Duration(hours: 6), 22),
-        _at(const Duration(hours: 7), 23),
-      ],
-    );
+  group('a change of the live value', () {
+    test('ends the one before', () {
+      // 20 since ten hours ago, and 30 for the last two. The points may have
+      // been read before the change or after it.
+      final changes = [_at(const Duration(hours: 2), 30)];
+      for (final points in [
+        [_at(const Duration(hours: 10), 20)],
+        [
+          _at(const Duration(hours: 10), 20),
+          _at(const Duration(hours: 2, seconds: 1), 30),
+        ],
+      ]) {
+        final history = _history(
+          points,
+          held: _at(const Duration(hours: 3), 20),
+          changes: changes,
+        );
 
-    expect(history.points.map((p) => p.numericValue), [20, 21, 22, 23]);
-    expect(
-      history.points.map((p) => p.time.difference(history.points.first.time)),
-      [for (var i = 0; i < 4; i++) Duration(microseconds: i)],
-    );
-    expect(history.hourAgo, 23);
+        expect(history.average, closeTo(22, 1e-2));
+        expect(history.hourAgo, 30);
+        expect(history.bars()[20], 20);
+        expect(history.bars()[22], 30);
+      }
+    });
+
+    test('that comes late does not follow a newer one', () {
+      for (final range in [TimeRange.oneHour, TimeRange.oneDay]) {
+        final history = _history(
+          [
+            _at(const Duration(minutes: 50), 20),
+            _at(const Duration(minutes: 30), 25),
+          ],
+          range: range,
+          changes: [
+            _at(const Duration(minutes: 40), 30),
+            _at(const Duration(minutes: 10), 22),
+            _at(const Duration(minutes: 20), 31),
+          ],
+        );
+
+        expect(history.points.map((p) => p.numericValue), [20, 25, 22]);
+      }
+    });
+
+    test('starts a history that has no points', () {
+      final history = _history(
+        const [],
+        held: _at(const Duration(hours: 3), 20),
+        changes: [_at(const Duration(hours: 1), 30)],
+      );
+
+      expect(history.isEmpty, isFalse);
+      expect(history.average, closeTo((2 * 20 + 30) / 3, 1e-9));
+    });
   });
 
   test('the average counts how long each value held', () {

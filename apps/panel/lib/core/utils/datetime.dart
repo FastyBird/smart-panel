@@ -22,13 +22,15 @@ class DatetimeUtils {
   /// - [TimeAgoFormat.short]: "5 min ago", "3 d ago"
   /// - [TimeAgoFormat.medium]: "5 minutes ago", "3 days ago"
   /// - [TimeAgoFormat.full]: "3 days 5 hours ago", "2 hours 30 minutes ago"
+  ///
+  /// [now] is the time it is counted to, the current one by default.
   static String formatTimeAgo(
     DateTime dateTime,
     AppLocalizations localizations, {
     TimeAgoFormat format = TimeAgoFormat.short,
+    DateTime? now,
   }) {
-    final now = DateTime.now();
-    final difference = now.difference(dateTime);
+    final difference = (now ?? DateTime.now()).difference(dateTime);
 
     if (difference.inMinutes < 1) {
       return localizations.time_ago_just_now;
