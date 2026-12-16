@@ -20,6 +20,8 @@ export type BucketDuration = Exclude<TimeseriesBucket, 'raw'>;
 /** A range with more stored points than this is returned in buckets, even when `raw` was asked for. */
 export const TIMESERIES_MAX_RAW_POINTS = 5_000;
 
+type TimeseriesQuery = (query: string) => Promise<TimeseriesRow[]>;
+
 interface TimeseriesRow {
 	time: { _nanoISO: string } | Date | string;
 	stringValue?: string | null;
@@ -60,10 +62,13 @@ export class PropertyTimeseriesService {
 		);
 
 		try {
-			const [series, previous] = await Promise.all([
-				this.fetchPoints(property, key, from, to, bucket ?? this.getDefaultBucket(from, to)),
-				includePrevious ? this.fetchPrevious(property, key, from) : undefined,
-			]);
+			// The value before the range belongs to its points, so both come from the same storage
+			const [series, previous] = await this.storageService.readStrict((query) =>
+				Promise.all([
+					this.fetchPoints(query, property, key, from, to, bucket),
+					includePrevious ? this.fetchPrevious(query, property, key, from) : undefined,
+				]),
+			);
 
 			return plainToInstance(PropertyTimeseriesModel, {
 				property: property.id,
@@ -87,22 +92,27 @@ export class PropertyTimeseriesService {
 
 	/**
 	 * Fetch the points of a range, and the bucket they are grouped by.
+	 *
+	 * Only a request for `raw` can get buckets instead: one without a bucket may come from a client that takes the
+	 * points of a short range for single values.
 	 */
 	private async fetchPoints(
+		query: TimeseriesQuery,
 		property: ChannelPropertyEntity,
 		key: string,
 		from: Date,
 		to: Date,
-		bucket: TimeseriesBucket,
+		bucket?: TimeseriesBucket,
 	): Promise<{ bucket: TimeseriesBucket; points: TimeseriesPointModel[] }> {
-		let used = bucket;
-		let rows = await this.storageService.queryStrict<TimeseriesRow>(this.buildQuery(key, from, to, used));
+		const defaultBucket = this.getDefaultBucket(from, to);
+		// One more than allowed tells that there are too many
+		const limit = bucket === 'raw' ? TIMESERIES_MAX_RAW_POINTS + 1 : undefined;
+		let used = bucket ?? defaultBucket;
+		let rows = await query(this.buildQuery(key, from, to, used, limit));
 
-		if (used === 'raw' && rows.length > TIMESERIES_MAX_RAW_POINTS) {
-			const coarser = this.getDefaultBucket(from, to);
-
-			used = coarser === 'raw' ? '1m' : coarser;
-			rows = await this.storageService.queryStrict<TimeseriesRow>(this.buildQuery(key, from, to, used));
+		if (limit !== undefined && rows.length >= limit) {
+			used = defaultBucket === 'raw' ? '1m' : defaultBucket;
+			rows = await query(this.buildQuery(key, from, to, used));
 		}
 
 		return { bucket: used, points: rows.map((row) => this.toPoint(row, property.dataType)) };
@@ -112,12 +122,14 @@ export class PropertyTimeseriesService {
 	 * Fetch the last point stored before a range, with its own time
 	 */
 	private async fetchPrevious(
+		query: TimeseriesQuery,
 		property: ChannelPropertyEntity,
 		key: string,
 		from: Date,
 	): Promise<TimeseriesPointModel | null> {
-		const query = `SELECT stringValue, numberValue FROM property_value WHERE propertyId = '${key}' AND time < ${from.getTime()}ms ORDER BY time DESC LIMIT 1`;
-		const [row] = await this.storageService.queryStrict<TimeseriesRow>(query);
+		const [row] = await query(
+			`SELECT stringValue, numberValue FROM property_value WHERE propertyId = '${key}' AND time < ${from.getTime()}ms ORDER BY time DESC LIMIT 1`,
+		);
 
 		return row ? this.toPoint(row, property.dataType) : null;
 	}
@@ -125,12 +137,11 @@ export class PropertyTimeseriesService {
 	/**
 	 * Build InfluxQL query with optional downsampling
 	 */
-	private buildQuery(propertyId: string, from: Date, to: Date, bucket: TimeseriesBucket): string {
+	private buildQuery(propertyId: string, from: Date, to: Date, bucket: TimeseriesBucket, limit?: number): string {
 		const range = `FROM property_value WHERE propertyId = '${propertyId}' AND time >= ${from.getTime()}ms AND time <= ${to.getTime()}ms`;
 
 		if (bucket === 'raw') {
-			// One more than allowed tells that there are too many
-			return `SELECT stringValue, numberValue ${range} ORDER BY time ASC LIMIT ${TIMESERIES_MAX_RAW_POINTS + 1}`;
+			return `SELECT stringValue, numberValue ${range} ORDER BY time ASC${limit === undefined ? '' : ` LIMIT ${limit}`}`;
 		}
 
 		const fields = [

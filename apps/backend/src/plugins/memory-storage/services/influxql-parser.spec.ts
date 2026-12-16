@@ -72,6 +72,21 @@ describe('InfluxQLParser', () => {
 		expect(last('<')).toBe(-1);
 	});
 
+	it('keeps the end of a range before 1970', () => {
+		store.writePoints([
+			{
+				measurement: 'property_value',
+				tags: { propertyId: 'property-a' },
+				fields: { numberValue: 1 },
+				timestamp: new Date('2026-08-06T12:00:00.000Z'),
+			},
+		]);
+
+		expect(
+			parser.execute('SELECT numberValue FROM property_value WHERE time < -1000ms ORDER BY time DESC LIMIT 1'),
+		).toEqual([]);
+	});
+
 	it('deletes only matching measurements inside the requested time range', () => {
 		store.writePoints([
 			{

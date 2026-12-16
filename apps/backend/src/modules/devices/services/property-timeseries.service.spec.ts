@@ -31,6 +31,7 @@ describe('PropertyTimeseriesService', () => {
 		const mockStorageService = {
 			query,
 			queryStrict: query,
+			readStrict: jest.fn((read: (ask: typeof query) => unknown) => read(query)),
 		};
 
 		module = await Test.createTestingModule({
@@ -275,6 +276,57 @@ describe('PropertyTimeseriesService', () => {
 			expect(result.bucket).toBe(bucket);
 			expect(result.points).toHaveLength(2);
 			expect(storageService.query.mock.calls[1][0]).toContain(`GROUP BY time(${bucket})`);
+		});
+
+		it('should keep every point of a short range without a bucket', async () => {
+			// Such a request has always had single values as its answer
+			const count = TIMESERIES_MAX_RAW_POINTS + 1;
+
+			storageService.query.mockResolvedValue(
+				Array.from({ length: count }, () => ({ time: '2025-01-01T10:00:00Z', numberValue: 1 })),
+			);
+
+			const result = await service.queryTimeseries(
+				mockProperty,
+				new Date('2025-01-01T10:00:00Z'),
+				new Date('2025-01-01T11:00:00Z'),
+			);
+
+			expect(result.bucket).toBe('raw');
+			expect(result.points).toHaveLength(count);
+			expect(storageService.query).toHaveBeenCalledTimes(1);
+			expect(storageService.query.mock.calls[0][0]).not.toContain('LIMIT');
+		});
+
+		it('should read the points and the value before them from the same storage', async () => {
+			const rows = { primary: [{ time: '2025-01-01T10:00:00Z', numberValue: 1 }], fallback: [] };
+			const asked: string[] = [];
+
+			// The first storage fails on the value before the range only
+			storageService.readStrict.mockImplementation(async (read) => {
+				const from = (name: keyof typeof rows) =>
+					read(<T>(query: string) => {
+						asked.push(name);
+
+						return name === 'primary' && query.includes('DESC LIMIT 1')
+							? Promise.reject(new Error('timeout'))
+							: Promise.resolve(rows[name] as T[]);
+					});
+
+				return from('primary').catch(() => from('fallback'));
+			});
+
+			const result = await service.queryTimeseries(
+				mockProperty,
+				new Date('2025-01-01T10:00:00Z'),
+				new Date('2025-01-01T22:00:00Z'),
+				'raw',
+				true,
+			);
+
+			expect(result.points).toEqual([]);
+			expect(result.previous).toBeNull();
+			expect(asked).toEqual(['primary', 'primary', 'fallback', 'fallback']);
 		});
 
 		it('should return the lowest, highest and last number of a bucket', async () => {

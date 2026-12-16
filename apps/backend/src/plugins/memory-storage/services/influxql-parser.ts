@@ -642,7 +642,7 @@ export class InfluxQLParser {
 			return new Date(Date.now() - ms);
 		}
 
-		const epochMsMatch = trimmed.match(/^(\d+)ms$/);
+		const epochMsMatch = trimmed.match(/^(-?\d+)ms$/);
 
 		if (epochMsMatch) {
 			return new Date(parseInt(epochMsMatch[1], 10));

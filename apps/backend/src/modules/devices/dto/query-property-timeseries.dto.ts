@@ -88,8 +88,11 @@ export class QueryPropertyTimeseriesDto {
 		example: true,
 	})
 	@IsOptional()
-	// A query string has text only
-	@Transform(({ value }: { value: unknown }) => (value === 'true' ? true : value === 'false' ? false : value))
+	// A query string has text only, and the implicit conversion of the app makes any text true, so it is read from the
+	// original query
+	@Transform(({ obj }: { obj: { include_previous?: unknown } }) =>
+		obj.include_previous === 'true' ? true : obj.include_previous === 'false' ? false : obj.include_previous,
+	)
 	@IsBoolean()
 	include_previous?: boolean;
 }

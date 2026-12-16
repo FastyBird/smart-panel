@@ -1325,4 +1325,76 @@ describe('StorageService', () => {
 
 		await expect(service.queryStrict('SELECT * FROM test')).rejects.toThrow('No storage backend is available');
 	});
+
+	describe('readStrict', () => {
+		const setup = () => {
+			const service = new StorageService({
+				getModuleConfig: jest.fn().mockReturnValue({ primaryStorage: 'primary', fallbackStorage: 'fallback' }),
+			} as unknown as ConfigService);
+			const primary = createPlugin('primary');
+			const fallback = createPlugin('fallback');
+
+			primary.query.mockImplementation((query) => Promise.resolve([`primary ${query}`]));
+			fallback.query.mockImplementation((query) => Promise.resolve([`fallback ${query}`]));
+
+			return {
+				service,
+				primary,
+				fallback,
+				read: () => service.readStrict((query) => Promise.all([query<string>('a'), query<string>('b')])),
+			};
+		};
+
+		it('reads everything from the primary', async () => {
+			const { service, primary, fallback, read } = setup();
+
+			service.registerPlugin(primary.name, primary);
+			service.registerPlugin(fallback.name, fallback);
+
+			await expect(read()).resolves.toEqual([['primary a'], ['primary b']]);
+			expect(fallback.query).not.toHaveBeenCalled();
+		});
+
+		it('reads everything again from the fallback when one query fails on the primary', async () => {
+			const { service, primary, fallback, read } = setup();
+
+			primary.queryStrict = jest
+				.fn()
+				.mockImplementation((query: string) =>
+					query === 'b' ? Promise.reject(new Error('timeout')) : Promise.resolve([`primary ${query}`]),
+				);
+			service.registerPlugin(primary.name, primary);
+			service.registerPlugin(fallback.name, fallback);
+
+			await expect(read()).resolves.toEqual([['fallback a'], ['fallback b']]);
+			expect(primary.query).not.toHaveBeenCalled();
+		});
+
+		it('reads from the fallback while the primary is unavailable', async () => {
+			const { service, primary, fallback, read } = setup();
+
+			primary.isAvailable.mockReturnValue(false);
+			service.registerPlugin(primary.name, primary);
+			service.registerPlugin(fallback.name, fallback);
+
+			await expect(read()).resolves.toEqual([['fallback a'], ['fallback b']]);
+			expect(primary.query).not.toHaveBeenCalled();
+		});
+
+		it('fails with the error of the last backend that was asked', async () => {
+			const { service, primary, fallback, read } = setup();
+			const primaryError = new Error('primary');
+			const fallbackError = new Error('fallback');
+
+			await expect(read()).rejects.toThrow('No storage backend is available');
+
+			primary.query.mockRejectedValue(primaryError);
+			service.registerPlugin(primary.name, primary);
+			await expect(read()).rejects.toBe(primaryError);
+
+			fallback.query.mockRejectedValue(fallbackError);
+			service.registerPlugin(fallback.name, fallback);
+			await expect(read()).rejects.toBe(fallbackError);
+		});
+	});
 });

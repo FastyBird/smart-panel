@@ -66,6 +66,11 @@ export class MemoryStorage implements StoragePlugin {
 		}
 	}
 
+	// eslint-disable-next-line @typescript-eslint/require-await
+	async queryStrict<T>(query: string, _options?: StorageQueryOptions): Promise<T[]> {
+		return this.getParser().execute<T>(query);
+	}
+
 	queryRaw<T>(_query: string, _options?: StorageQueryOptions): Promise<T> {
 		return Promise.resolve({ results: [] } as T);
 	}

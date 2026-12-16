@@ -75,6 +75,7 @@ describe('Property Timeseries (e2e)', () => {
 		// Set specific return values for methods used in tests
 		storageMock.query.mockResolvedValue([]);
 		mockFns.set('queryStrict', storageMock.query);
+		storageMock.readStrict.mockImplementation((read: (query: jest.Mock) => unknown) => read(storageMock.query));
 		storageMock.queryRaw.mockResolvedValue({ results: [] });
 		storageMock.isConnected.mockReturnValue(false);
 
@@ -102,6 +103,8 @@ describe('Property Timeseries (e2e)', () => {
 				whitelist: true,
 				forbidNonWhitelisted: true,
 				transform: true,
+				// As in main.ts
+				transformOptions: { enableImplicitConversion: true },
 			}),
 		);
 
