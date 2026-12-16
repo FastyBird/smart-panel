@@ -63,8 +63,7 @@ class SensorDetailMetrics {
   static const Duration ageInterval = Duration(seconds: 30);
   static const Duration reloadInterval = Duration(minutes: 5);
 
-  /// How many changes the page remembers; the history has the older ones, to
-  /// the bucket.
+  /// How many changes the page remembers; the history has the older ones.
   static const int keptChanges = 1000;
 }
 
@@ -138,14 +137,8 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   /// period loads, the old one stays, in grey.
   PropertyTimeseries? _history;
 
-  /// The level when [_history] was asked for.
-  TimeseriesPoint? _heldLevel;
-
-  /// The newest of [_changes] when [_history] was asked for; null for a level.
-  DateTime? _statesUntil;
-
-  /// The changes that this page saw. A bucket of the history does not say when
-  /// a value in it changed, so they stay when it loads again.
+  /// The changes that this page saw. They stay when the history loads again:
+  /// it may not have them yet, or no longer.
   final List<SensorChange> _changes = [];
 
   /// The points of [_history] with those; null until they are needed again.
@@ -289,8 +282,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
 
     final request = ++_request;
     final range = _range;
-    final held = _isState(sensor) ? null : _readingOf(sensor);
-    final statesUntil = _isState(sensor) ? _changes.lastOrNull?.to.time : null;
+    final known = _changes.toSet();
     _inFlight = true;
     _again = false;
     if (!quiet) {
@@ -310,22 +302,20 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       history = null;
     }
     if (!mounted || request != _request) return;
-    // The gateway also answers with no points when it could not read them.
-    // What was there before still holds. The same goes for an answer that
-    // lacks the value the range starts with.
+    // While the gateway cannot read its history, it answers from memory, which
+    // may have no points. What was there before still holds.
     final emptied =
         (history?.isEmpty ?? false) && !(_historyOf(sensor)?.isEmpty ?? true);
-    final cut =
-        !(history?.isComplete ?? true) && (_history?.isComplete ?? false);
-    if (quiet && (emptied || cut)) history = null;
+    if (quiet && emptied) history = null;
 
     _inFlight = false;
     _changed(() {
       _loading = false;
       if (history != null) {
         _history = history;
-        _heldLevel = held;
-        _statesUntil = statesUntil;
+        // A group has these changes already, but not their times. Beside it
+        // they would count twice.
+        if (history.isGrouped) _changes.removeWhere(known.contains);
         _points = null;
         _historyRange = range;
         _failed = false;
@@ -356,16 +346,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     return SensorHistory(
       range: _historyRange,
       now: widget.now(),
-      points: _points ??= SensorHistory.merge(
-        history.points,
-        bucket: TimeRange.widthOf(
-          _isState(sensor) ? _historyRange.stateBucket : _historyRange.bucket,
-        ),
-        bucketsFrom: history.bucketsFrom,
-        held: _heldLevel,
-        changes: _changes,
-        statesUntil: _statesUntil,
-      ),
+      points: _points ??= SensorHistory.merge(history.points, _changes),
       live: _liveOf(sensor),
       liveSince: sensor.property?.lastUpdated,
       isBinary: _isBinary(sensor),
