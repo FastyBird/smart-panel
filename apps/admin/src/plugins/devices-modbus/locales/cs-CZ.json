@@ -1,5 +1,10 @@
 {
 	"wizard": {
+		"errors": {
+			"createFailed": "Zařízení Modbus se nepodařilo vytvořit.",
+			"updateFailed": "Body zařízení Modbus se nepodařilo aktualizovat.",
+			"loadFailed": "Zařízení Modbus se nepodařilo načíst."
+		},
 		"title": "Add Modbus device",
 		"subtitle": "Connect a Modbus TCP gateway and map its registers to a device",
 		"breadcrumb": "Add Modbus device",

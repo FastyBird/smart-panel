@@ -235,7 +235,7 @@ export const useSpacesWizard = () => {
 			// Only store unmatched proposals in proposedSpaces
 			state.proposedSpaces = unmatchedProposals;
 		} catch (err) {
-			state.error = getRequestErrorMessage(err, 'Unknown error', t);
+			state.error = getRequestErrorMessage(err, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			throw err;
 		} finally {
 			state.isLoading = false;
@@ -420,7 +420,7 @@ export const useSpacesWizard = () => {
 
 			return createdSpaces;
 		} catch (err) {
-			state.error = getRequestErrorMessage(err, 'Unknown error', t);
+			state.error = getRequestErrorMessage(err, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			throw err;
 		} finally {
 			state.isLoading = false;
@@ -455,7 +455,7 @@ export const useSpacesWizard = () => {
 
 			return space;
 		} catch (err) {
-			state.error = getRequestErrorMessage(err, 'Unknown error', t);
+			state.error = getRequestErrorMessage(err, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			throw err;
 		} finally {
 			state.isLoading = false;
@@ -539,7 +539,7 @@ export const useSpacesWizard = () => {
 
 			return { devicesAssigned: totalDevicesAssigned, displaysAssigned: totalDisplaysAssigned, zonesAssigned: totalZonesAssigned };
 		} catch (err) {
-			state.error = getRequestErrorMessage(err, 'Unknown error', t);
+			state.error = getRequestErrorMessage(err, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			throw err;
 		} finally {
 			state.isLoading = false;
@@ -913,7 +913,7 @@ export const useSpacesWizard = () => {
 				spaceId: d.room_id ?? null,
 			}));
 		} catch (err) {
-			state.error = getRequestErrorMessage(err, 'Unknown error', t);
+			state.error = getRequestErrorMessage(err, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			throw err;
 		} finally {
 			state.isLoading = false;
@@ -938,7 +938,7 @@ export const useSpacesWizard = () => {
 				spaceId: d.space_id ?? null,
 			}));
 		} catch (err) {
-			state.error = getRequestErrorMessage(err, 'Unknown error', t);
+			state.error = getRequestErrorMessage(err, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			throw err;
 		} finally {
 			state.isLoading = false;
@@ -962,7 +962,7 @@ export const useSpacesWizard = () => {
 
 			return spaces;
 		} catch (err) {
-			state.error = getRequestErrorMessage(err, 'Unknown error', t);
+			state.error = getRequestErrorMessage(err, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			throw err;
 		} finally {
 			state.isLoading = false;

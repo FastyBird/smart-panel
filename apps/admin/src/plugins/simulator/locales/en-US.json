@@ -16,6 +16,8 @@
 			"viewDevice": "View device"
 		},
 		"errors": {
+			"categoriesLoadFailed": "The simulator device categories could not be loaded.",
+			"invalidOptions": "The simulator generation options are not valid.",
 			"roomsLoadFailed": "Rooms could not be loaded."
 		},
 		"fields": {

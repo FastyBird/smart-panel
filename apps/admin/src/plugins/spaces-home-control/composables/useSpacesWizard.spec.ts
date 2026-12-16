@@ -97,6 +97,19 @@ describe('useSpacesWizard', () => {
 		expect(wizard.error.value).toBe(TIMEOUT_TEXT);
 	});
 
+	it.each(failingActions)('sets state.error to the translated unknown error when %s fails without a message', async (_name, run) => {
+		const failure = new Error('');
+
+		mockGet.mockRejectedValue(failure);
+		mockPost.mockRejectedValue(failure);
+
+		const wizard = useSpacesWizard();
+
+		await expect(run(wizard)).rejects.toBe(failure);
+
+		expect(wizard.error.value).toBe('spacesHomeControlPlugin.messages.unknownError');
+	});
+
 	it('keeps the error text of other failures', async () => {
 		mockGet.mockRejectedValue(new Error('boom'));
 

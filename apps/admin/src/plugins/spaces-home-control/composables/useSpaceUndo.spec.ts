@@ -354,5 +354,16 @@ describe('useSpaceUndo', () => {
 
 			expect(error.value).toBe('boom');
 		});
+
+		it('falls back to the translated unknown error for a failure without a message', async () => {
+			mockGet.mockRejectedValueOnce(new Error(''));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { fetchUndoState, error } = scope.run(() => useSpaceUndo(spaceId))!;
+
+			await fetchUndoState();
+
+			expect(error.value).toBe('spacesHomeControlPlugin.messages.unknownError');
+		});
 	});
 });

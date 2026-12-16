@@ -538,6 +538,21 @@ describe('useSpaceMedia', () => {
 			expect(read(media)).toBe(TIMEOUT_TEXT);
 		});
 
+		it.each(actions)('sets the matching error ref to the translated unknown error when %s fails without a message', async (_name, run, read) => {
+			const failure = new Error('');
+
+			mockGet.mockRejectedValue(failure);
+			mockPatch.mockRejectedValue(failure);
+			mockPost.mockRejectedValue(failure);
+			mockDelete.mockRejectedValue(failure);
+
+			const media = useSpaceMedia(ref('space-1'));
+
+			await run(media);
+
+			expect(read(media)).toBe('spacesHomeControlPlugin.messages.unknownError');
+		});
+
 		it('keeps the error text of other failures', async () => {
 			mockGet.mockRejectedValue(new Error('boom'));
 

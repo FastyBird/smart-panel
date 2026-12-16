@@ -425,7 +425,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			const rawEndpoints = ((result as Record<string, unknown>).endpoints ?? []) as Record<string, unknown>[];
 			endpointsData.value = rawEndpoints.map(transformEndpoint);
 		} catch (e: unknown) {
-			endpointsError.value = getRequestErrorMessage(e, 'Unknown error', t);
+			endpointsError.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 		} finally {
 			fetchingEndpoints.value = false;
 		}
@@ -450,7 +450,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			const rawBindings = responseData.data ?? [];
 			bindingsData.value = (rawBindings as Record<string, unknown>[]).map(transformBinding);
 		} catch (e: unknown) {
-			bindingsError.value = getRequestErrorMessage(e, 'Unknown error', t);
+			bindingsError.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 		} finally {
 			fetchingBindings.value = false;
 		}
@@ -498,7 +498,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 
 			return updated;
 		} catch (e: unknown) {
-			saveError.value = getRequestErrorMessage(e, 'Unknown error', t);
+			saveError.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			throw e;
 		} finally {
 			savingBinding.value = false;
@@ -548,7 +548,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 
 			return created;
 		} catch (e: unknown) {
-			saveError.value = getRequestErrorMessage(e, 'Unknown error', t);
+			saveError.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			throw e;
 		} finally {
 			savingBinding.value = false;
@@ -577,7 +577,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 
 			bindingsData.value = bindingsData.value.filter((b) => b.id !== bindingId);
 		} catch (e: unknown) {
-			saveError.value = getRequestErrorMessage(e, 'Unknown error', t);
+			saveError.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			throw e;
 		} finally {
 			savingBinding.value = false;
@@ -602,7 +602,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			const rawBindings = responseData.data ?? [];
 			bindingsData.value = (rawBindings as Record<string, unknown>[]).map(transformBinding);
 		} catch (e: unknown) {
-			bindingsError.value = getRequestErrorMessage(e, 'Unknown error', t);
+			bindingsError.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			throw e;
 		} finally {
 			applyingDefaults.value = false;
@@ -628,7 +628,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 
 			activeState.value = responseData.data ? transformActiveEntity(responseData.data as Record<string, unknown>) : null;
 		} catch (e: unknown) {
-			activationError.value = getRequestErrorMessage(e, 'Unknown error', t);
+			activationError.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			activationErrorSource.value = 'fetch';
 		} finally {
 			fetchingActiveState.value = false;
@@ -713,7 +713,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 
 			return activeState.value ?? result;
 		} catch (e: unknown) {
-			activationError.value = getRequestErrorMessage(e, 'Unknown error', t);
+			activationError.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			activationErrorSource.value = 'activate';
 			activeState.value = {
 				activityKey,
@@ -751,7 +751,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 
 			return result;
 		} catch (e: unknown) {
-			activationError.value = getRequestErrorMessage(e, 'Unknown error', t);
+			activationError.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			activationErrorSource.value = 'deactivate';
 			throw e;
 		} finally {

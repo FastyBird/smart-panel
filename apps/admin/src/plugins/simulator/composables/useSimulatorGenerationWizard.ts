@@ -86,7 +86,7 @@ export const useSimulatorGenerationWizard = (): IUseSimulatorGenerationWizard =>
 				const { data, error } = await backend.client.GET(`/${PLUGINS_PREFIX}/${SIMULATOR_PLUGIN_PREFIX}/simulator/categories`, {});
 
 				if (typeof data === 'undefined') {
-					const fallback = 'Failed to load simulator device categories';
+					const fallback = t('simulatorPlugin.wizard.errors.categoriesLoadFailed');
 					throw new Error(error ? getErrorReason<GetSimulatorCategoriesOperation>(error, fallback) : fallback);
 				}
 
@@ -97,7 +97,7 @@ export const useSimulatorGenerationWizard = (): IUseSimulatorGenerationWizard =>
 				}));
 				categoriesLoaded = true;
 			} catch (error: unknown) {
-				categoriesError.value = getRequestErrorMessage(error, 'Failed to load simulator device categories', t);
+				categoriesError.value = getRequestErrorMessage(error, t('simulatorPlugin.wizard.errors.categoriesLoadFailed'), t);
 				throw error;
 			} finally {
 				loadingCategories.value = false;
@@ -142,7 +142,7 @@ export const useSimulatorGenerationWizard = (): IUseSimulatorGenerationWizard =>
 		try {
 			namePrefix = validateOptions(options);
 		} catch (error: unknown) {
-			generationError.value = getRequestErrorMessage(error, 'Invalid simulator generation options', t);
+			generationError.value = getRequestErrorMessage(error, t('simulatorPlugin.wizard.errors.invalidOptions'), t);
 			throw error;
 		}
 

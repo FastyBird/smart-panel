@@ -117,6 +117,14 @@ describe('useSimulatorGenerationWizard', () => {
 		expect(wizard.categoriesError.value).toBe('application.messages.requestTimedOut');
 	});
 
+	it('reports a category loading failure without a message with the translated fallback', async () => {
+		backendClient.GET.mockRejectedValueOnce(new Error(''));
+		const wizard = useSimulatorGenerationWizard();
+
+		await expect(wizard.fetchCategories()).rejects.toThrow();
+		expect(wizard.categoriesError.value).toBe('simulatorPlugin.wizard.errors.categoriesLoadFailed');
+	});
+
 	it('uses the prefix unchanged for one device and sends every generation option', async () => {
 		backendClient.POST.mockResolvedValue(success('device-1'));
 		const wizard = useSimulatorGenerationWizard();

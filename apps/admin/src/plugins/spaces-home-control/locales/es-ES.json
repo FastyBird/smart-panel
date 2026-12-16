@@ -3,6 +3,9 @@
 		"name": "Espacios de control doméstico",
 		"description": "Añade habitaciones y zonas físicas con controles de iluminación, clima, persianas, sensores y medios."
 	},
+	"messages": {
+		"unknownError": "Se ha producido un error desconocido."
+	},
 	"typeLabels": {
 		"room": "Habitación",
 		"zone": "Zona"

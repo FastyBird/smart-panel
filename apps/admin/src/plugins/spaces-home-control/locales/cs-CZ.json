@@ -3,6 +3,9 @@
 		"name": "Prostory domácí ovládání",
 		"description": "Přidává fyzické místnosti a zóny s ovládáním osvětlení, klimatu, stínění, senzorů a médií."
 	},
+	"messages": {
+		"unknownError": "Došlo k neznámé chybě."
+	},
 	"typeLabels": {
 		"room": "Místnost",
 		"zone": "Zóna"

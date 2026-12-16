@@ -364,6 +364,14 @@ describe('SpaceMediaActivitiesSummary', () => {
 			expect(wrapper.html()).toContain('application.messages.requestTimedOut');
 		});
 
+		it('sets the error to the translated unknown error when the preview fails without a message', async () => {
+			mockPreview.mockRejectedValueOnce(new Error(''));
+
+			await mountWithBinding();
+
+			expect(wrapper.html()).toContain('spacesHomeControlPlugin.messages.unknownError');
+		});
+
 		it('keeps the error text of other failures', async () => {
 			mockPreview.mockRejectedValueOnce(new Error('boom'));
 

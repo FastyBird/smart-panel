@@ -432,7 +432,7 @@ export const useModbusDeviceWizard = (): IUseModbusDeviceWizard => {
 			return creating;
 		}
 
-		const fallback = 'Failed to create the Modbus device.';
+		const fallback = t('devicesModbusPlugin.wizard.errors.createFailed');
 
 		if (state.endpointId === null || state.device.category === null) {
 			return Promise.reject(new Error(fallback));
@@ -539,7 +539,7 @@ export const useModbusDeviceWizard = (): IUseModbusDeviceWizard => {
 			return updating.promise;
 		}
 
-		const fallback = 'Failed to update the points of the Modbus device.';
+		const fallback = t('devicesModbusPlugin.wizard.errors.updateFailed');
 
 		if (state.device.category === null) {
 			return Promise.reject(new Error(fallback));
@@ -637,7 +637,7 @@ export const useModbusDeviceWizard = (): IUseModbusDeviceWizard => {
 
 	const loadDevice = async (id: string): Promise<void> => {
 		const token = ++loadToken;
-		const fallback = 'Failed to load the Modbus device.';
+		const fallback = t('devicesModbusPlugin.wizard.errors.loadFailed');
 
 		// A template preview, endpoint save, creation or update still pending belongs to the session this load ends: it
 		// must not replace the loaded device's points, endpoint or save state once it returns.

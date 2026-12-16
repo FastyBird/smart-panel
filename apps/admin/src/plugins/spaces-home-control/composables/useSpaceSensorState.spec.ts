@@ -56,5 +56,16 @@ describe('useSpaceSensorState', () => {
 
 			expect(error.value).toBe('boom');
 		});
+
+		it('falls back to the translated unknown error for a failure without a message', async () => {
+			mockGet.mockRejectedValueOnce(new Error(''));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { fetchSensorState, error } = useSpaceSensorState(spaceId);
+
+			await fetchSensorState();
+
+			expect(error.value).toBe('spacesHomeControlPlugin.messages.unknownError');
+		});
 	});
 });
