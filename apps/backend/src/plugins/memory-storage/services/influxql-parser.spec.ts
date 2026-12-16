@@ -51,6 +51,66 @@ describe('InfluxQLParser', () => {
 		expect(rows).toHaveLength(2);
 	});
 
+	it('includes the end of a range only when it is asked for with <=', () => {
+		const end = new Date('2026-08-06T12:00:00.000Z');
+
+		store.writePoints(
+			[-1, 0, 1].map((offset) => ({
+				measurement: 'property_value',
+				tags: { propertyId: 'property-a' },
+				fields: { numberValue: offset },
+				timestamp: new Date(end.getTime() + offset),
+			})),
+		);
+
+		const last = (operator: string) =>
+			parser.execute<{ numberValue: number }>(
+				`SELECT numberValue FROM property_value WHERE propertyId = 'property-a' AND time ${operator} ${end.getTime()}ms ORDER BY time DESC LIMIT 1`,
+			)[0].numberValue;
+
+		expect(last('<=')).toBe(0);
+		expect(last('<')).toBe(-1);
+	});
+
+	it.each([
+		["'2026-08-06T12:00:00Z'", false],
+		["'2026-08-06T12:00:00.000Z'", false],
+		["'2026-08-06T12:00:00.000000Z'", false],
+		["'2026-08-06T12:00:00.000500Z'", true],
+		['now()', true],
+	])('tells whether a point in the millisecond of the end is before "time < %s"', (end, isBefore) => {
+		const time = new Date('2026-08-06T12:00:00.000Z');
+
+		jest.useFakeTimers().setSystemTime(time);
+
+		try {
+			store.writePoints([
+				{ measurement: 'property_value', tags: { propertyId: 'a' }, fields: { numberValue: 1 }, timestamp: time },
+			]);
+
+			expect(
+				parser.execute(`SELECT numberValue FROM property_value WHERE time < ${end} ORDER BY time DESC LIMIT 1`),
+			).toHaveLength(isBefore ? 1 : 0);
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
+	it('keeps the end of a range before 1970', () => {
+		store.writePoints([
+			{
+				measurement: 'property_value',
+				tags: { propertyId: 'property-a' },
+				fields: { numberValue: 1 },
+				timestamp: new Date('2026-08-06T12:00:00.000Z'),
+			},
+		]);
+
+		expect(
+			parser.execute('SELECT numberValue FROM property_value WHERE time < -1000ms ORDER BY time DESC LIMIT 1'),
+		).toEqual([]);
+	});
+
 	it('deletes only matching measurements inside the requested time range', () => {
 		store.writePoints([
 			{

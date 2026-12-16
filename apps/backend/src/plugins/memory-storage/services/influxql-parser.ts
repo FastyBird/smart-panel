@@ -598,13 +598,22 @@ export class InfluxQLParser {
 					timeFrom = resolvedTime;
 					break;
 				case '<=':
-				case '<':
 					timeTo = resolvedTime;
+					break;
+				case '<':
+					// The store includes the end of a range, and its points have whole milliseconds. One in the same
+					// millisecond as the end is before it only when the end has a fraction, which a Date does not keep.
+					timeTo = this.hasFractionalMillisecond(cond.value) ? resolvedTime : new Date(resolvedTime.getTime() - 1);
 					break;
 			}
 		}
 
 		return { timeFrom, timeTo };
+	}
+
+	/** The clock of the database is finer than a millisecond, so now() has a fraction as well */
+	private hasFractionalMillisecond(value: string): boolean {
+		return /\bnow\(\)/i.test(value) || /\.\d{3}\d*[1-9]/.test(value);
 	}
 
 	private resolveTimeValue(value: string): Date | null {
@@ -639,7 +648,7 @@ export class InfluxQLParser {
 			return new Date(Date.now() - ms);
 		}
 
-		const epochMsMatch = trimmed.match(/^(\d+)ms$/);
+		const epochMsMatch = trimmed.match(/^(-?\d+)ms$/);
 
 		if (epochMsMatch) {
 			return new Date(parseInt(epochMsMatch[1], 10));

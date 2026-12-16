@@ -63,7 +63,7 @@ import { ChannelsPropertiesService } from '../services/channels.properties.servi
 import { ChannelsService } from '../services/channels.service';
 import { DevicesService } from '../services/devices.service';
 import { PropertyCommandService } from '../services/property-command.service';
-import { PropertyTimeseriesService } from '../services/property-timeseries.service';
+import { PropertyTimeseriesService, TIMESERIES_BUCKETS } from '../services/property-timeseries.service';
 
 @ApiTags(DEVICES_MODULE_API_TAG_NAME)
 @Controller('devices/:deviceId/channels/:channelId/properties')
@@ -159,7 +159,7 @@ export class DevicesChannelsPropertiesController {
 		tags: [DEVICES_MODULE_API_TAG_NAME],
 		summary: 'Get timeseries data for a specific property.',
 		description:
-			'Retrieves historical timeseries data for a property within a specified time range. Supports optional downsampling via bucket parameter. Returns empty array if no data exists.',
+			'Retrieves historical timeseries data for a property within a specified time range. Supports optional downsampling via bucket parameter. Returns empty array if no data exists, and an error if the storage cannot be read.',
 		operationId: 'get-devices-module-device-channel-property-timeseries',
 	})
 	@ApiParam({ name: 'deviceId', type: 'string', format: 'uuid', description: 'Device ID' })
@@ -167,7 +167,18 @@ export class DevicesChannelsPropertiesController {
 	@ApiParam({ name: 'id', type: 'string', format: 'uuid', description: 'Property ID' })
 	@ApiQuery({ name: 'from', type: 'string', required: false, description: 'Start date (ISO 8601 format)' })
 	@ApiQuery({ name: 'to', type: 'string', required: false, description: 'End date (ISO 8601 format)' })
-	@ApiQuery({ name: 'bucket', type: 'string', required: false, description: 'Time bucket for aggregation' })
+	@ApiQuery({
+		name: 'bucket',
+		enum: TIMESERIES_BUCKETS,
+		required: false,
+		description: 'Time bucket for aggregation, or `raw` for every stored point',
+	})
+	@ApiQuery({
+		name: 'include_previous',
+		type: 'boolean',
+		required: false,
+		description: 'Also return the last value stored before the range',
+	})
 	@ApiSuccessResponse(
 		PropertyTimeseriesResponseModel,
 		'The timeseries data was successfully retrieved. The response includes the timeseries data for the property, including the timestamp, value, and metadata.',
@@ -202,7 +213,13 @@ export class DevicesChannelsPropertiesController {
 			throw new BadRequestException([JSON.stringify({ field: 'to', reason: 'Invalid date format.' })]);
 		}
 
-		const result = await this.propertyTimeseriesService.queryTimeseries(property, from, to, query.bucket);
+		const result = await this.propertyTimeseriesService.queryTimeseries(
+			property,
+			from,
+			to,
+			query.bucket,
+			query.include_previous,
+		);
 
 		this.logger.debug(
 			`[TIMESERIES] Retrieved ${result.points.length} points for property id=${property.id} deviceId=${device.id} channelId=${channel.id}`,

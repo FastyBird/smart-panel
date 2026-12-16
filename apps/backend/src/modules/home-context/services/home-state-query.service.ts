@@ -131,8 +131,8 @@ export class HomeStateQueryService {
 			throw new HomeStatePropertyNotFoundError(query.propertyId);
 		}
 
-		const series = await this.timeseriesService.queryTimeseriesStrict(property, range.from, range.to, query.bucket);
-		const points = series.points.slice(0, limits.timeseriesPoints);
+		const series = await this.timeseriesService.queryTimeseries(property, range.from, range.to, query.bucket);
+		const points = series.points.slice(0, limits.timeseriesPoints).map(({ time, value }) => ({ time, value }));
 		const result: HomePropertyTimeseriesResult = {
 			property_id: property.id,
 			from: range.from.toISOString(),

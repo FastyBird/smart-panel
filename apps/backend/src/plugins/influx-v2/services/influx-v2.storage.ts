@@ -86,12 +86,20 @@ function toInfluxPoint(point: StoragePoint, schemas: Map<string, StorageMeasurem
 	return p;
 }
 
+/** The oldest time that InfluxDB can store, where a range without a start begins */
+const INFLUXDB_V2_MIN_TIME = '1677-09-21T00:12:43.145224194Z';
+
 function unescapeInfluxString(value: string): string {
 	return value.replace(/\\'/g, "'").replace(/\\\\/g, '\\');
 }
 
 function fluxString(value: string): string {
 	return JSON.stringify(value);
+}
+
+/** InfluxDB finds the series of these comparisons in its index. With contains() it reads all of the measurement. */
+function fluxIsOneOf(column: string, values: string[]): string {
+	return `  |> filter(fn: (r) => ${values.map((value) => `r.${column} == ${fluxString(value)}`).join(' or ')})`;
 }
 
 function translateStrictInfluxQl(query: string, bucket: string): string {
@@ -110,10 +118,19 @@ function translateStrictInfluxQl(query: string, bucket: string): string {
 	}
 
 	const [, selectClause, measurement, whereClause, groupByClause, orderDirection, limitValue] = statement;
-	const startMatch = whereClause.match(/time\s*>=\s*(\d+)ms/i);
-	const stopMatch = whereClause.match(/time\s*<=\s*(\d+)ms/i);
-	const start = startMatch ? `time(v: ${fluxString(new Date(Number(startMatch[1])).toISOString())})` : '0';
-	const stop = stopMatch ? `, stop: time(v: ${fluxString(new Date(Number(stopMatch[1]) + 1).toISOString())})` : '';
+	const startMatch = whereClause.match(/time\s*>=\s*(-?\d+)ms/i);
+	const stopMatch = whereClause.match(/time\s*(<=?)\s*(-?\d+)ms/i);
+	const start = startMatch ? new Date(Number(startMatch[1])).toISOString() : INFLUXDB_V2_MIN_TIME;
+	let stop = '';
+
+	if (stopMatch) {
+		const [, operator, time] = stopMatch;
+		const end = new Date(Number(time)).toISOString();
+
+		// The stop of a Flux range is exclusive, so one that includes the end is a nanosecond later
+		stop = `, stop: time(v: ${fluxString(operator === '<=' ? end.replace('Z', '000001Z') : end)})`;
+	}
+
 	const tagValues = new Map<string, string[]>();
 	const equalityPattern = /([A-Za-z_][\w]*)\s*=\s*'((?:\\.|[^'])*)'/g;
 
@@ -125,19 +142,14 @@ function translateStrictInfluxQl(query: string, bucket: string): string {
 		}
 	}
 
-	const tagFilters = [...tagValues.entries()].map(
-		([key, values]) => `  |> filter(fn: (r) => contains(value: r.${key}, set: [${values.map(fluxString).join(', ')}]))`,
-	);
+	const tagFilters = [...tagValues.entries()].map(([key, values]) => fluxIsOneOf(key, values));
 	const selectedFields = [...selectClause.matchAll(/(?:^|,\s*)(?:MEAN|LAST)?\(?"?([A-Za-z_][\w]*)"?\)?/gi)]
 		.map((match) => match[1])
 		.filter((field) => field !== '*');
-	const fieldFilter =
-		selectedFields.length > 0
-			? `  |> filter(fn: (r) => contains(value: r._field, set: [${selectedFields.map(fluxString).join(', ')}]))`
-			: null;
+	const fieldFilter = selectedFields.length > 0 ? fluxIsOneOf('_field', selectedFields) : null;
 	const base = [
 		`from(bucket: ${fluxString(bucket)})`,
-		`  |> range(start: ${start}${stop})`,
+		`  |> range(start: time(v: ${fluxString(start)})${stop})`,
 		`  |> filter(fn: (r) => r._measurement == ${fluxString(measurement)})`,
 		...tagFilters,
 	];
@@ -145,24 +157,27 @@ function translateStrictInfluxQl(query: string, bucket: string): string {
 
 	if (windowMatch) {
 		const every = windowMatch[1];
-		const aggregatePipelines: string[] = [];
+		const aggregates = [
+			...selectClause.matchAll(/(MEAN|MIN|MAX|LAST)\s*\(\s*"?(\w+)"?\s*\)(?:\s+AS\s+"?(\w+)"?)?/gi),
+		].map(([, func, field, alias]) => ({ func: func.toLowerCase(), field, alias: alias ?? field }));
 
-		if (/MEAN\s*\(\s*"?numberValue"?\s*\)/i.test(selectClause)) {
-			aggregatePipelines.push(
-				`numberValues = ${[...base, '  |> filter(fn: (r) => r._field == "numberValue")', `  |> aggregateWindow(every: ${every}, fn: mean, createEmpty: false)`].join('\n')}`,
-			);
-		}
-		if (/LAST\s*\(\s*"?stringValue"?\s*\)/i.test(selectClause)) {
-			aggregatePipelines.push(
-				`stringValues = ${[...base, '  |> filter(fn: (r) => r._field == "stringValue")', `  |> aggregateWindow(every: ${every}, fn: last, createEmpty: false)`].join('\n')}`,
-			);
-		}
-
-		if (aggregatePipelines.length === 0) {
+		if (aggregates.length === 0) {
 			throw new Error('InfluxDB v2 cannot translate the strict aggregate query');
 		}
 
-		const names = aggregatePipelines.map((pipeline) => pipeline.slice(0, pipeline.indexOf(' =')));
+		// A window has the time it starts at, as in InfluxQL. One that the range cuts off would get the start of the
+		// range instead, so the time is truncated to the window.
+		const aggregatePipelines = aggregates.map(({ func, field, alias }) =>
+			[
+				`${alias}s = ${base[0]}`,
+				...base.slice(1),
+				`  |> filter(fn: (r) => r._field == ${fluxString(field)})`,
+				`  |> aggregateWindow(every: ${every}, fn: ${func}, createEmpty: false, timeSrc: "_start")`,
+				`  |> truncateTimeColumn(unit: ${every})`,
+				`  |> set(key: "_field", value: ${fluxString(alias)})`,
+			].join('\n'),
+		);
+		const names = aggregates.map(({ alias }) => `${alias}s`);
 
 		return [
 			...aggregatePipelines,
@@ -178,6 +193,13 @@ function translateStrictInfluxQl(query: string, bucket: string): string {
 
 	if (fieldFilter) {
 		pipeline.push(fieldFilter);
+	}
+	if (limitValue) {
+		// No series can have more rows in the result, and its points are ordered by time, so the rest need no sorting
+		const limit = Number(limitValue);
+		const descending = orderDirection.toUpperCase() === 'DESC';
+
+		pipeline.push(descending ? (limit === 1 ? '  |> last()' : `  |> tail(n: ${limit})`) : `  |> limit(n: ${limit})`);
 	}
 	if (tagGroupMatch) {
 		pipeline.push(`  |> group(columns: [${fluxString(tagGroupMatch[1])}])`);

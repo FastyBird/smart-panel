@@ -523,6 +523,50 @@ export class StorageService implements OnApplicationShutdown {
 		throw new Error('No storage backend is available');
 	}
 
+	/**
+	 * Run several strict queries whose results belong together on one backend.
+	 *
+	 * When one of them fails on the primary, all of them run again on the fallback, so that the results never mix
+	 * what the two have stored. A query asked for after the read has failed is refused, as nobody waits for it.
+	 */
+	async readStrict<R>(
+		read: (query: <T>(query: string, options?: StorageQueryOptions) => Promise<T[]>) => Promise<R>,
+	): Promise<R> {
+		const readFrom = async (plugin: StoragePlugin): Promise<R> => {
+			let isOver = false;
+
+			try {
+				return await read(async <T>(query: string, options?: StorageQueryOptions) => {
+					if (isOver) {
+						throw new Error('The storage read is over');
+					}
+
+					return await (plugin.queryStrict?.<T>(query, options) ?? plugin.query<T>(query, options));
+				});
+			} finally {
+				isOver = true;
+			}
+		};
+
+		if (this.primary?.isAvailable()) {
+			try {
+				return await readFrom(this.primary);
+			} catch (error) {
+				if (!this.fallback?.isAvailable()) {
+					throw error;
+				}
+
+				this.logger.error(`Primary strict read failed, trying fallback: ${(error as Error).message}`);
+			}
+		}
+
+		if (this.fallback?.isAvailable()) {
+			return readFrom(this.fallback);
+		}
+
+		throw new Error('No storage backend is available');
+	}
+
 	/** Owned reads retain both original roles before primary I/O; health is qualified by the consuming cache. */
 	private async queryController<T>(
 		query: string,

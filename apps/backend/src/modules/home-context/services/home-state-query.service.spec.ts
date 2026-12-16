@@ -34,7 +34,7 @@ describe('HomeStateQueryService', () => {
 	let connectionStates: { readLatestManyStrict: jest.Mock };
 	let channels: { findSummaryPage: jest.Mock };
 	let properties: { findOne: jest.Mock; findBoundedForChannels: jest.Mock };
-	let timeseries: { queryTimeseriesStrict: jest.Mock };
+	let timeseries: { queryTimeseries: jest.Mock };
 	let weather: { getPrimaryWeather: jest.Mock; getWeather: jest.Mock };
 	let energy: { getSummary: jest.Mock; getSpaceSummary: jest.Mock; getDeviceZoneSummary: jest.Mock };
 	let security: { getBoundedStatus: jest.Mock };
@@ -61,7 +61,7 @@ describe('HomeStateQueryService', () => {
 			findOne: jest.fn().mockResolvedValue(null),
 			findBoundedForChannels: jest.fn().mockResolvedValue({ properties: [], totals: {} }),
 		};
-		timeseries = { queryTimeseriesStrict: jest.fn() };
+		timeseries = { queryTimeseries: jest.fn() };
 		weather = { getPrimaryWeather: jest.fn(), getWeather: jest.fn() };
 		energy = { getSummary: jest.fn(), getSpaceSummary: jest.fn(), getDeviceZoneSummary: jest.fn() };
 		security = { getBoundedStatus: jest.fn() };
@@ -204,7 +204,7 @@ describe('HomeStateQueryService', () => {
 			channel: { device: { hidden: false } },
 		} as unknown as ChannelPropertyEntity;
 		properties.findOne.mockResolvedValue(property);
-		timeseries.queryTimeseriesStrict.mockResolvedValue({ bucket: '1m', points: [] });
+		timeseries.queryTimeseries.mockResolvedValue({ bucket: '1m', points: [] });
 
 		await expect(
 			service.getPropertyTimeseries({
@@ -226,7 +226,7 @@ describe('HomeStateQueryService', () => {
 			}),
 		).rejects.toEqual(expect.objectContaining({ constructor: HomeStateTimeseriesPointLimitError, maxPoints: 500 }));
 		expect(properties.findOne).toHaveBeenCalledTimes(1);
-		expect(timeseries.queryTimeseriesStrict).toHaveBeenCalledTimes(1);
+		expect(timeseries.queryTimeseries).toHaveBeenCalledTimes(1);
 	});
 
 	it('rejects hidden property owners and preserves strict storage failures', async () => {
@@ -246,14 +246,14 @@ describe('HomeStateQueryService', () => {
 		).rejects.toEqual(
 			expect.objectContaining({ constructor: HomeStatePropertyNotFoundError, propertyId: 'property-id' }),
 		);
-		expect(timeseries.queryTimeseriesStrict).not.toHaveBeenCalled();
+		expect(timeseries.queryTimeseries).not.toHaveBeenCalled();
 
 		properties.findOne.mockResolvedValue({
 			id: 'property-id',
 			channel: { device: { hidden: false } },
 		} as unknown as ChannelPropertyEntity);
 		const storageError = new Error('storage unavailable');
-		timeseries.queryTimeseriesStrict.mockRejectedValue(storageError);
+		timeseries.queryTimeseries.mockRejectedValue(storageError);
 
 		await expect(
 			service.getPropertyTimeseries({
@@ -276,7 +276,11 @@ describe('HomeStateQueryService', () => {
 			value: index,
 		}));
 		properties.findOne.mockResolvedValue(property);
-		timeseries.queryTimeseriesStrict.mockResolvedValue({ bucket: '1h', points: sourcePoints });
+		// The result has the value of a bucket only
+		timeseries.queryTimeseries.mockResolvedValue({
+			bucket: '1h',
+			points: sourcePoints.map((point) => ({ ...point, min: 0, max: 600, last: 1 })),
+		});
 
 		const result = await service.getPropertyTimeseries({
 			propertyId: 'property-id',
@@ -288,7 +292,7 @@ describe('HomeStateQueryService', () => {
 
 		expect(result.points).toEqual(sourcePoints.slice(0, 500));
 		expect(result.truncated).toBe(true);
-		expect(timeseries.queryTimeseriesStrict).toHaveBeenCalledWith(
+		expect(timeseries.queryTimeseries).toHaveBeenCalledWith(
 			property,
 			new Date('2026-08-01T00:00:00.000Z'),
 			new Date('2026-08-14T00:00:00.000Z'),
