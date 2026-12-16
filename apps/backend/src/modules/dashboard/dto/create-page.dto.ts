@@ -11,12 +11,9 @@ import {
 	ValidateNested,
 } from 'class-validator';
 
-import { ApiProperty, ApiPropertyOptional, ApiSchema, getSchemaPath } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 
 import { ValidateDisplayExists } from '../../displays/validators/display-exists-constraint.validator';
-import { ValidateDataSourceType } from '../validators/data-source-type-constraint.validator';
-
-import { CreateDataSourceDto } from './create-data-source.dto';
 
 @ApiSchema({ name: 'DashboardModuleCreatePage' })
 export class CreatePageDto {
@@ -70,19 +67,6 @@ export class CreatePageDto {
 	@IsOptional()
 	@IsBoolean({ message: '[{"field":"show_top_bar","reason":"Show top bar attribute must be a valid true or false."}]' })
 	show_top_bar?: boolean;
-
-	@ApiPropertyOptional({
-		description: 'Associated data sources',
-		type: 'array',
-		items: { $ref: getSchemaPath(CreateDataSourceDto) },
-	})
-	@Expose()
-	@IsOptional()
-	@IsArray({ message: '[{"field":"data_source","reason":"Data source must be an array."}]' })
-	@ValidateNested({ each: true })
-	@ValidateDataSourceType()
-	@Type(() => CreateDataSourceDto)
-	data_source?: CreateDataSourceDto[];
 
 	@ApiPropertyOptional({
 		description: 'Display IDs. Empty array or null means visible to all displays.',

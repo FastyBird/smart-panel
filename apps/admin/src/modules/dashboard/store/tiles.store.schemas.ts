@@ -7,7 +7,7 @@ import type {
 	DashboardModuleTileSchema,
 } from '../../../openapi.constants';
 
-import { DataSourceCreateReqSchema, DataSourceResSchema } from './data-sources.store.schemas';
+import { DataSourceResSchema } from './data-sources.store.schemas';
 import { ItemIdSchema } from './types';
 
 type ApiCreateTile = DashboardModuleCreateTileSchema;
@@ -175,7 +175,6 @@ export const TileCreateReqSchema: ZodType<ApiCreateTile & { parent: { type: stri
 	row_span: z.number().default(1),
 	col_span: z.number().default(1),
 	hidden: z.boolean().default(false),
-	data_source: z.array(DataSourceCreateReqSchema).optional(),
 });
 
 export const TileUpdateReqSchema: ZodType<ApiUpdateTile & { parent: { type: string; id: string } }> = z.object({

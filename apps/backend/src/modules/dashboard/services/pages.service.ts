@@ -19,13 +19,11 @@ import {
 	DashboardRevisionConflictException,
 	DashboardValidationException,
 } from '../dashboard.exceptions';
-import { CreateDataSourceDto } from '../dto/create-data-source.dto';
 import { CreatePageDto } from '../dto/create-page.dto';
 import { ReorderPagesItemDto } from '../dto/reorder-pages.dto';
 import { UpdatePageDto } from '../dto/update-page.dto';
 import { DataSourceEntity, PageEntity } from '../entities/dashboard.entity';
 
-import { DataSourcesTypeMapperService } from './data-source-type-mapper.service';
 import { DataSourcesService } from './data-sources.service';
 import { PageCreateBuilderRegistryService } from './page-create-builder-registry.service';
 import { PageRelationsLoaderRegistryService } from './page-relations-loader-registry.service';
@@ -111,7 +109,6 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		private readonly repository: Repository<PageEntity>,
 		private readonly dataSourceService: DataSourcesService,
 		private readonly pagesMapperService: PagesTypeMapperService,
-		private readonly dataSourcesMapperService: DataSourcesTypeMapperService,
 		private readonly relationsRegistryService: PageRelationsLoaderRegistryService,
 		private readonly nestedCreateBuilders: PageCreateBuilderRegistryService,
 		private readonly displaysService: DisplaysService,
@@ -255,16 +252,6 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 				await builder.build(dtoInstance, page);
 			}
 		}
-
-		page['dataSource'] = (dtoInstance.data_source || []).map((createDataSourceDto: CreateDataSourceDto) => {
-			const dataSourceMapping = this.dataSourcesMapperService.getMapping(createDataSourceDto.type);
-
-			const dataSourceRepository: Repository<DataSourceEntity> = this.dataSource.getRepository(dataSourceMapping.class);
-
-			return dataSourceRepository.create(
-				toInstance(dataSourceMapping.class, { ...createDataSourceDto, parentType: 'page', parentId: page.id }),
-			);
-		});
 
 		const created = repository.create(page);
 

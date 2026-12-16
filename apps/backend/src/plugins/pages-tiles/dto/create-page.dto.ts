@@ -1,11 +1,9 @@
-import { Expose, Transform, Type } from 'class-transformer';
-import { IsArray, IsInt, IsNotEmpty, IsOptional, Min, ValidateNested } from 'class-validator';
+import { Expose } from 'class-transformer';
+import { IsInt, IsNotEmpty, IsOptional, Min } from 'class-validator';
 
-import { ApiProperty, ApiPropertyOptional, ApiSchema, getSchemaPath } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 
 import { CreatePageDto } from '../../../modules/dashboard/dto/create-page.dto';
-import { CreateTileDto } from '../../../modules/dashboard/dto/create-tile.dto';
-import { ValidateTileType } from '../../../modules/dashboard/validators/tile-type-constraint.validator';
 import { PAGES_TILES_TYPE } from '../pages-tiles.constants';
 
 @ApiSchema({ name: 'PagesTilesPluginCreateTilesPage' })
@@ -60,18 +58,4 @@ export class CreateTilesPageDto extends CreatePageDto {
 	@IsInt({ message: '[{"field":"cols","reason":"Column count must be a valid number."}]' })
 	@Min(1, { message: '[{"field":"cols","reason":"Column count minimum value must be greater than 0."}]' })
 	cols?: number | null;
-
-	@ApiPropertyOptional({
-		description: 'Page tiles',
-		type: 'array',
-		items: { $ref: getSchemaPath(CreateTileDto) },
-	})
-	@Expose()
-	@Transform(({ value }: { value: unknown }) => (value === null ? undefined : value))
-	@IsOptional()
-	@IsArray({ message: '[{"field":"tiles","reason":"Tiles must be a valid array."}]' })
-	@ValidateNested({ each: true })
-	@ValidateTileType()
-	@Type(() => CreateTileDto)
-	tiles?: CreateTileDto[];
 }

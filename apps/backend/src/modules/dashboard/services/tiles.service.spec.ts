@@ -22,7 +22,6 @@ import { CreateSingleTileDto } from '../dto/create-tile.dto';
 import { UpdateTileDto } from '../dto/update-tile.dto';
 import { PageEntity, TileEntity } from '../entities/dashboard.entity';
 
-import { DataSourcesTypeMapperService } from './data-source-type-mapper.service';
 import { DataSourcesService } from './data-sources.service';
 import { TileCreateBuilderRegistryService } from './tile-create-builder-registry.service';
 import { TileRelationsLoaderRegistryService } from './tile-relations-loader-registry.service';
@@ -82,7 +81,6 @@ describe('TilesService', () => {
 	let tilesService: TilesService;
 	let repository: Repository<TileEntity>;
 	let tilesMapper: TilesTypeMapperService;
-	let dataSourceMapper: DataSourcesTypeMapperService;
 	let eventEmitter: EventEmitter2;
 	let dataSource: OrmDataSource;
 
@@ -157,13 +155,6 @@ describe('TilesService', () => {
 					},
 				},
 				{
-					provide: DataSourcesTypeMapperService,
-					useValue: {
-						registerMapping: jest.fn(() => {}),
-						getMapping: jest.fn(() => {}),
-					},
-				},
-				{
 					provide: TileRelationsLoaderRegistryService,
 					useValue: {
 						getLoaders: jest.fn().mockReturnValue([]),
@@ -195,7 +186,6 @@ describe('TilesService', () => {
 		tilesService = module.get<TilesService>(TilesService);
 		repository = module.get<Repository<TileEntity>>(getRepositoryToken(TileEntity));
 		tilesMapper = module.get<TilesTypeMapperService>(TilesTypeMapperService);
-		dataSourceMapper = module.get<DataSourcesTypeMapperService>(DataSourcesTypeMapperService);
 		eventEmitter = module.get<EventEmitter2>(EventEmitter2);
 		dataSource = module.get<OrmDataSource>(OrmDataSource);
 	});
@@ -211,7 +201,6 @@ describe('TilesService', () => {
 		expect(tilesService).toBeDefined();
 		expect(repository).toBeDefined();
 		expect(tilesMapper).toBeDefined();
-		expect(dataSourceMapper).toBeDefined();
 		expect(eventEmitter).toBeDefined();
 		expect(dataSource).toBeDefined();
 	});

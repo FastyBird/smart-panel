@@ -30,7 +30,6 @@ import { CreatePageDto } from '../dto/create-page.dto';
 import { UpdatePageDto } from '../dto/update-page.dto';
 import { PageEntity } from '../entities/dashboard.entity';
 
-import { DataSourcesTypeMapperService } from './data-source-type-mapper.service';
 import { DataSourcesService } from './data-sources.service';
 import { PageCreateBuilderRegistryService } from './page-create-builder-registry.service';
 import { PageRelationsLoaderRegistryService } from './page-relations-loader-registry.service';
@@ -190,13 +189,6 @@ describe('PagesService', () => {
 				},
 				{
 					provide: PagesTypeMapperService,
-					useValue: {
-						registerMapping: jest.fn(() => {}),
-						getMapping: jest.fn(() => {}),
-					},
-				},
-				{
-					provide: DataSourcesTypeMapperService,
 					useValue: {
 						registerMapping: jest.fn(() => {}),
 						getMapping: jest.fn(() => {}),

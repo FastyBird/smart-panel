@@ -15,9 +15,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { toInstance } from '../../../common/utils/transform.utils';
-import { DataSourcesTypeMapperService } from '../../../modules/dashboard/services/data-source-type-mapper.service';
 import { PagesService } from '../../../modules/dashboard/services/pages.service';
-import { TilesTypeMapperService } from '../../../modules/dashboard/services/tiles-type-mapper.service';
 import { CreateSingleCardDto } from '../dto/create-card.dto';
 import { UpdateCardDto } from '../dto/update-card.dto';
 import { CardEntity, CardsPageEntity } from '../entities/pages-cards.entity';
@@ -31,8 +29,6 @@ describe('CardsService', () => {
 	let pagesService: PagesService;
 	let cardsService: CardsService;
 	let repository: Repository<CardEntity>;
-	let tilesMapper: TilesTypeMapperService;
-	let dataSourceMapper: DataSourcesTypeMapperService;
 	let eventEmitter: EventEmitter2;
 	let dataSource: OrmDataSource;
 
@@ -92,20 +88,6 @@ describe('CardsService', () => {
 					},
 				},
 				{
-					provide: TilesTypeMapperService,
-					useValue: {
-						registerMapping: jest.fn(() => {}),
-						getMapping: jest.fn(() => {}),
-					},
-				},
-				{
-					provide: DataSourcesTypeMapperService,
-					useValue: {
-						registerMapping: jest.fn(() => {}),
-						getMapping: jest.fn(() => {}),
-					},
-				},
-				{
 					provide: EventEmitter2,
 					useValue: {
 						emit: jest.fn(() => {}),
@@ -123,8 +105,6 @@ describe('CardsService', () => {
 		pagesService = module.get<PagesService>(PagesService);
 		cardsService = module.get<CardsService>(CardsService);
 		repository = module.get<Repository<CardEntity>>(getRepositoryToken(CardEntity));
-		tilesMapper = module.get<TilesTypeMapperService>(TilesTypeMapperService);
-		dataSourceMapper = module.get<DataSourcesTypeMapperService>(DataSourcesTypeMapperService);
 		eventEmitter = module.get<EventEmitter2>(EventEmitter2);
 		dataSource = module.get<OrmDataSource>(OrmDataSource);
 	});
@@ -140,8 +120,6 @@ describe('CardsService', () => {
 		expect(pagesService).toBeDefined();
 		expect(cardsService).toBeDefined();
 		expect(repository).toBeDefined();
-		expect(tilesMapper).toBeDefined();
-		expect(dataSourceMapper).toBeDefined();
 		expect(eventEmitter).toBeDefined();
 		expect(dataSource).toBeDefined();
 	});

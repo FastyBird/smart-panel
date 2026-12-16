@@ -1,7 +1,6 @@
 import { type ZodType, z } from 'zod';
 
 import {
-	DataSourceCreateReqSchema,
 	DataSourceResSchema,
 	PageCreateReqSchema,
 	PageResSchema,
@@ -33,7 +32,6 @@ export const CardsPageCreateReqSchema: ZodType<ApiCreateCardsPage> = PageCreateR
 	z.object({
 		type: z.literal(PAGES_CARDS_TYPE),
 		cards: z.array(CardCreateReqSchema).optional(),
-		data_source: z.array(DataSourceCreateReqSchema).optional(),
 	})
 );
 

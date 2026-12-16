@@ -639,7 +639,7 @@ describe('Dashboard page revisions (e2e)', () => {
 
 		it('drops the held events below a removed card also when its tile has none', async () => {
 			const late = holdLateAnnouncement();
-			const cards = [{ title: 'Nested', order: 1, tiles: [], data_source: [] }];
+			const cards = [{ title: 'Nested', order: 1 }];
 			const created = await post({ type: 'pages-cards', title: 'Nested', order: 99, cards }).expect(201);
 			const { id } = (created.body as { data: PageBody }).data;
 			const [card] = await app.get(CardsService).findAll(id);
