@@ -454,7 +454,7 @@ const onPreviewActivity = async (activityKey: string): Promise<void> => {
 		]);
 		previewData.value = previewResult;
 	} catch (e: unknown) {
-		previewError.value = getRequestErrorMessage(e, 'Unknown error', t);
+		previewError.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 	} finally {
 		previewLoading.value = false;
 	}

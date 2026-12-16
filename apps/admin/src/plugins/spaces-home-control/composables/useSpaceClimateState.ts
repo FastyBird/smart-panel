@@ -165,7 +165,7 @@ export const useSpaceClimateState = (spaceId: Ref<ISpace['id'] | undefined>): IU
 		} catch (e) {
 			// Only update error if this request is still current
 			if (spaceId.value === currentSpaceId && spaceGeneration === requestGeneration) {
-				error.value = getRequestErrorMessage(e, 'Unknown error', t);
+				error.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 			}
 			return null;
 		} finally {

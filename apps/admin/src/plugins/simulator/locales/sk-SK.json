@@ -16,6 +16,8 @@
 			"viewDevice": "Zobraziť zariadenie"
 		},
 		"errors": {
+			"categoriesLoadFailed": "Kategórie simulovaných zariadení sa nepodarilo načítať.",
+			"invalidOptions": "Možnosti generovania simulovaných zariadení nie sú platné.",
 			"roomsLoadFailed": "Miestnosti sa nepodarilo načítať."
 		},
 		"fields": {

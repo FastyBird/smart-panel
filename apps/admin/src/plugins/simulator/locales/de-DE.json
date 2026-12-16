@@ -16,6 +16,8 @@
 			"viewDevice": "Gerät anzeigen"
 		},
 		"errors": {
+			"categoriesLoadFailed": "Die Kategorien der simulierten Geräte konnten nicht geladen werden.",
+			"invalidOptions": "Die Optionen zum Erzeugen simulierter Geräte sind ungültig.",
 			"roomsLoadFailed": "Räume konnten nicht geladen werden."
 		},
 		"fields": {

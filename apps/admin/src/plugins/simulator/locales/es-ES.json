@@ -16,6 +16,8 @@
 			"viewDevice": "Ver dispositivo"
 		},
 		"errors": {
+			"categoriesLoadFailed": "No se pudieron cargar las categorías de dispositivos simulados.",
+			"invalidOptions": "Las opciones de generación de dispositivos simulados no son válidas.",
 			"roomsLoadFailed": "No se pudieron cargar las habitaciones."
 		},
 		"fields": {

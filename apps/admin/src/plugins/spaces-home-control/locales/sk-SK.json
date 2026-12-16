@@ -3,6 +3,9 @@
 		"name": "Priestory domáceho ovládania",
 		"description": "Pridáva fyzické miestnosti a zóny s ovládaním osvetlenia, klímy, tienenia, senzorov a médií."
 	},
+	"messages": {
+		"unknownError": "Vyskytla sa neznáma chyba."
+	},
 	"typeLabels": {
 		"room": "Miestnosť",
 		"zone": "Zóna"

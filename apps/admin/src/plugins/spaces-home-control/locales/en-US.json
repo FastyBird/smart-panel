@@ -3,6 +3,9 @@
 		"name": "Home Control Spaces",
 		"description": "Adds physical Room and Zone spaces with lighting, climate, covers, sensor and media controls."
 	},
+	"messages": {
+		"unknownError": "An unknown error occurred."
+	},
 	"typeLabels": {
 		"room": "Room",
 		"zone": "Zone"

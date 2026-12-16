@@ -50,4 +50,26 @@ describe('useActions', () => {
 			message: 'application.messages.requestTimedOut',
 		});
 	});
+
+	it('returns the translated fallback when an action fails without a message', async () => {
+		mockPost.mockRejectedValueOnce(new Error(''));
+
+		const { executeAction } = useActions();
+
+		await expect(executeAction('test-extension', 'flash-firmware')).resolves.toEqual({
+			success: false,
+			message: 'extensionsModule.actions.messages.error',
+		});
+	});
+
+	it('returns the translated fallback when the server refuses an action without a message', async () => {
+		mockPost.mockResolvedValueOnce({ data: undefined, error: {} });
+
+		const { executeAction } = useActions();
+
+		await expect(executeAction('test-extension', 'flash-firmware')).resolves.toEqual({
+			success: false,
+			message: 'extensionsModule.actions.messages.error',
+		});
+	});
 });

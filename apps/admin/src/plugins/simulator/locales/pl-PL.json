@@ -16,6 +16,8 @@
 			"viewDevice": "Pokaż urządzenie"
 		},
 		"errors": {
+			"categoriesLoadFailed": "Nie udało się załadować kategorii symulowanych urządzeń.",
+			"invalidOptions": "Opcje generowania symulowanych urządzeń są nieprawidłowe.",
 			"roomsLoadFailed": "Nie udało się załadować pomieszczeń."
 		},
 		"fields": {

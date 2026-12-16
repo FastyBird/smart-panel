@@ -156,12 +156,12 @@ export const useActions = (): IUseActions => {
 
 			return {
 				success: false,
-				message: error?.error?.message ?? 'Action execution failed',
+				message: error?.error?.message ?? t('extensionsModule.actions.messages.error'),
 			};
 		} catch (err) {
 			return {
 				success: false,
-				message: getRequestErrorMessage(err, 'Action execution failed', t),
+				message: getRequestErrorMessage(err, t('extensionsModule.actions.messages.error'), t),
 			};
 		} finally {
 			const remaining = (executingActions.value.get(actionId) ?? 1) - 1;

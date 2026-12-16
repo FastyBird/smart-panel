@@ -480,6 +480,17 @@ describe('useModbusDeviceWizard', () => {
 			expect(wizard.createError.value).toBe('application.messages.requestTimedOut');
 		});
 
+		it('sets createError to the translated fallback when creating the device fails without a message', async () => {
+			post.mockRejectedValue(new Error(''));
+
+			const wizard = await readyWizard();
+
+			await expect(wizard.create()).rejects.toThrow();
+
+			expect(wizard.submitState.value).toBe('error');
+			expect(wizard.createError.value).toBe('devicesModbusPlugin.wizard.errors.createFailed');
+		});
+
 		it('requires a name and a category on the device step', async () => {
 			const wizard = useModbusDeviceWizard();
 
@@ -790,6 +801,19 @@ describe('useModbusDeviceWizard', () => {
 			expect(wizard.createError.value).toBe('application.messages.requestTimedOut');
 		});
 
+		it('sets createError to the translated fallback when updating the structure fails without a message', async () => {
+			put.mockRejectedValue(new Error(''));
+
+			const wizard = useModbusDeviceWizard();
+
+			await wizard.loadDevice('d1');
+
+			await expect(wizard.submit()).rejects.toThrow();
+
+			expect(wizard.submitState.value).toBe('error');
+			expect(wizard.createError.value).toBe('devicesModbusPlugin.wizard.errors.updateFailed');
+		});
+
 		it('sets loadError to the translated timeout message when loading the device for edit times out', async () => {
 			get.mockRejectedValue(new ApiRequestTimeoutError(30_000));
 
@@ -798,6 +822,16 @@ describe('useModbusDeviceWizard', () => {
 			await wizard.loadDevice('d1');
 
 			expect(wizard.loadError.value).toBe('application.messages.requestTimedOut');
+		});
+
+		it('sets loadError to the translated fallback when loading the device for edit fails without a message', async () => {
+			get.mockRejectedValue(new Error(''));
+
+			const wizard = useModbusDeviceWizard();
+
+			await wizard.loadDevice('d1');
+
+			expect(wizard.loadError.value).toBe('devicesModbusPlugin.wizard.errors.loadFailed');
 		});
 
 		it('keeps the backend reason when the update is refused', async () => {

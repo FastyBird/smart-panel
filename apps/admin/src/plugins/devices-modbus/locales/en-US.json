@@ -1,5 +1,10 @@
 {
 	"wizard": {
+		"errors": {
+			"createFailed": "The Modbus device could not be created.",
+			"updateFailed": "The points of the Modbus device could not be updated.",
+			"loadFailed": "The Modbus device could not be loaded."
+		},
 		"title": "Add Modbus device",
 		"subtitle": "Connect a Modbus TCP gateway and map its registers to a device",
 		"breadcrumb": "Add Modbus device",

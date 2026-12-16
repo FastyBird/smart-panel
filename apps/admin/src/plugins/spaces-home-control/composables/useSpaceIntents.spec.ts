@@ -415,5 +415,16 @@ describe('useSpaceIntents', () => {
 
 			expect(error.value).toBe('boom');
 		});
+
+		it('falls back to the translated unknown error for a failure without a message', async () => {
+			mockPost.mockRejectedValueOnce(new Error(''));
+
+			const spaceId = ref<string | undefined>('space-123');
+			const { executeLightingIntent, error } = useSpaceIntents(spaceId);
+
+			await executeLightingIntent({ type: 'off' });
+
+			expect(error.value).toBe('spacesHomeControlPlugin.messages.unknownError');
+		});
 	});
 });
