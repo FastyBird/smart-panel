@@ -20,6 +20,9 @@ export type BucketDuration = Exclude<TimeseriesBucket, 'raw'>;
 /** A range with more stored points than this is returned in buckets, even when `raw` was asked for. */
 export const TIMESERIES_MAX_RAW_POINTS = 5_000;
 
+/** InfluxDB stores a time as nanoseconds in 64 bits, which is about the years 1677 to 2262. A later or earlier one overflows. */
+const STORAGE_TIME_LIMIT_MS = 9_223_372_036_854;
+
 type TimeseriesQuery = (query: string) => Promise<TimeseriesRow[]>;
 
 interface TimeseriesRow {
@@ -61,12 +64,16 @@ export class PropertyTimeseriesService {
 			`[TIMESERIES] Querying property id=${property.id} from=${from.toISOString()} to=${to.toISOString()} bucket=${bucket ?? 'none'}`,
 		);
 
+		const [start, end] = [from, to].map(
+			(time) => new Date(Math.min(Math.max(time.getTime(), -STORAGE_TIME_LIMIT_MS), STORAGE_TIME_LIMIT_MS)),
+		);
+
 		try {
 			// The value before the range belongs to its points, so both come from the same storage
 			const [series, previous] = await this.storageService.readStrict((query) =>
 				Promise.all([
-					this.fetchPoints(query, property, key, from, to, bucket),
-					includePrevious ? this.fetchPrevious(query, property, key, from) : undefined,
+					this.fetchPoints(query, property, key, start, end, bucket),
+					includePrevious ? this.fetchPrevious(query, property, key, start) : undefined,
 				]),
 			);
 

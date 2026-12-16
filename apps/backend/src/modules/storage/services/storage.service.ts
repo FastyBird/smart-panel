@@ -527,16 +527,26 @@ export class StorageService implements OnApplicationShutdown {
 	 * Run several strict queries whose results belong together on one backend.
 	 *
 	 * When one of them fails on the primary, all of them run again on the fallback, so that the results never mix
-	 * what the two have stored.
+	 * what the two have stored. A query asked for after the read has failed is refused, as nobody waits for it.
 	 */
 	async readStrict<R>(
 		read: (query: <T>(query: string, options?: StorageQueryOptions) => Promise<T[]>) => Promise<R>,
 	): Promise<R> {
-		const readFrom = (plugin: StoragePlugin): Promise<R> =>
-			read(
-				async <T>(query: string, options?: StorageQueryOptions) =>
-					await (plugin.queryStrict?.<T>(query, options) ?? plugin.query<T>(query, options)),
-			);
+		const readFrom = async (plugin: StoragePlugin): Promise<R> => {
+			let isOver = false;
+
+			try {
+				return await read(async <T>(query: string, options?: StorageQueryOptions) => {
+					if (isOver) {
+						throw new Error('The storage read is over');
+					}
+
+					return await (plugin.queryStrict?.<T>(query, options) ?? plugin.query<T>(query, options));
+				});
+			} finally {
+				isOver = true;
+			}
+		};
 
 		if (this.primary?.isAvailable()) {
 			try {

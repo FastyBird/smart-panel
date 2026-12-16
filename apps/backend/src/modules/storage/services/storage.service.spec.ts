@@ -1370,6 +1370,32 @@ describe('StorageService', () => {
 			expect(primary.query).not.toHaveBeenCalled();
 		});
 
+		it('does not send another query to a primary that was given up', async () => {
+			const { service, primary, fallback } = setup();
+			const { promise: slow, release } = gate();
+
+			primary.query.mockImplementation((query) =>
+				query === 'previous' ? Promise.reject(new Error('timeout')) : slow.then(() => []),
+			);
+			service.registerPlugin(primary.name, primary);
+			service.registerPlugin(fallback.name, fallback);
+
+			const branches: Promise<unknown>[] = [];
+			const result = await service.readStrict((query) => {
+				const points = query('raw').then(() => query<string>('buckets'));
+
+				branches.push(points);
+
+				return Promise.all([points, query<string>('previous')]);
+			});
+
+			expect(result).toEqual([['fallback buckets'], ['fallback previous']]);
+
+			release();
+			await expect(branches[0]).rejects.toThrow('The storage read is over');
+			expect(primary.query.mock.calls.map(([query]) => query)).toEqual(['raw', 'previous']);
+		});
+
 		it('reads from the fallback while the primary is unavailable', async () => {
 			const { service, primary, fallback, read } = setup();
 

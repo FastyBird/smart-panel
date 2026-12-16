@@ -298,6 +298,25 @@ describe('PropertyTimeseriesService', () => {
 			expect(storageService.query.mock.calls[0][0]).not.toContain('LIMIT');
 		});
 
+		it('should ask only for times the storage can hold', async () => {
+			storageService.query.mockResolvedValue([]);
+
+			const result = await service.queryTimeseries(
+				mockProperty,
+				new Date('1600-01-01T00:00:00Z'),
+				new Date('9999-12-31T23:59:59Z'),
+				'raw',
+				true,
+			);
+
+			const [[points], [previous]] = storageService.query.mock.calls;
+
+			expect(points).toContain('time >= -9223372036854ms AND time <= 9223372036854ms');
+			expect(previous).toContain('time < -9223372036854ms');
+			expect(result.from).toBe('1600-01-01T00:00:00.000Z');
+			expect(result.to).toBe('9999-12-31T23:59:59.000Z');
+		});
+
 		it('should read the points and the value before them from the same storage', async () => {
 			const rows = { primary: [{ time: '2025-01-01T10:00:00Z', numberValue: 1 }], fallback: [] };
 			const asked: string[] = [];
