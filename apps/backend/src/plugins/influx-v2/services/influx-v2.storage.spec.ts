@@ -208,7 +208,11 @@ describe('InfluxV2Storage', () => {
 			const [translatedQuery] = mockCollectRows.mock.calls.at(-1) as [string];
 			expect(translatedQuery).toContain('from(bucket: "test-bucket")');
 			expect(translatedQuery).toContain('r._measurement == "property_value"');
-			expect(translatedQuery).toContain('set: ["property-a", "property-b"]');
+			// A comparison uses the index of the database, contains() would read every series
+			expect(translatedQuery).toContain(
+				'filter(fn: (r) => r.propertyId == "property-a" or r.propertyId == "property-b")',
+			);
+			expect(translatedQuery).not.toContain('contains(');
 			expect(translatedQuery).toContain('group(columns: ["propertyId"])');
 			expect(translatedQuery).toContain('limit(n: 5)');
 			expect(result).toEqual([{ time: '2026-08-06T12:00:00Z', propertyId: 'property-a', numberValue: 12 }]);
@@ -267,7 +271,7 @@ describe('InfluxV2Storage', () => {
 
 			const [translatedQuery] = mockCollectRows.mock.calls.at(-1) as [string];
 			expect(translatedQuery).toContain('range(start: time(v:');
-			expect(translatedQuery).toContain('contains(value: r._field, set: ["stringValue", "numberValue"])');
+			expect(translatedQuery).toContain('filter(fn: (r) => r._field == "stringValue" or r._field == "numberValue")');
 			expect(translatedQuery).toContain('pivot(rowKey: ["_time"]');
 			expect(translatedQuery).toContain('desc: false');
 		});
@@ -288,6 +292,52 @@ describe('InfluxV2Storage', () => {
 
 			const [translatedQuery] = mockCollectRows.mock.calls.at(-1) as [string];
 			expect(translatedQuery).toContain(`range(start: 0, stop: time(v: "${stop}"))`);
+		});
+
+		it.each([
+			['ASC', 5001, 'limit(n: 5001)'],
+			['DESC', 5, 'tail(n: 5)'],
+			['DESC', 1, 'last()'],
+		])('should drop the points a limit leaves out before they are sorted (%s %s)', async (order, limit, expected) => {
+			mockCollectRows.mockResolvedValue([]);
+
+			await storage.queryStrict(
+				`SELECT numberValue FROM property_value WHERE propertyId = 'a' ORDER BY time ${order} LIMIT ${limit}`,
+			);
+
+			const [translatedQuery] = mockCollectRows.mock.calls.at(-1) as [string];
+			const steps = translatedQuery.split('\n').map((step) => step.trim());
+
+			expect(steps.indexOf(`|> ${expected}`)).toBe(steps.indexOf('|> group()') - 1);
+			// The series together can still have more
+			expect(steps.at(-1)).toBe(`|> limit(n: ${limit})`);
+		});
+
+		it('should keep the bounds of a range before 1970', async () => {
+			mockCollectRows.mockResolvedValue([]);
+
+			await storage.queryStrict(
+				`SELECT numberValue FROM property_value WHERE time >= -2000ms AND time < -1000ms ORDER BY time DESC LIMIT 1`,
+			);
+
+			const [translatedQuery] = mockCollectRows.mock.calls.at(-1) as [string];
+			expect(translatedQuery).toContain(
+				'range(start: time(v: "1969-12-31T23:59:58.000Z"), stop: time(v: "1969-12-31T23:59:59.000Z"))',
+			);
+		});
+
+		it.each([
+			['< 0', '1970-01-01T00:00:00.000Z', 'time(v: "1677-09-22T00:00:00.000Z")'],
+			['< 1', '1970-01-01T00:00:00.001Z', '0'],
+		])('should not start a range ending at "time %sms" at or after its end', async (end, stop, start) => {
+			mockCollectRows.mockResolvedValue([]);
+
+			await storage.queryStrict(
+				`SELECT numberValue FROM property_value WHERE time ${end}ms ORDER BY time DESC LIMIT 1`,
+			);
+
+			const [translatedQuery] = mockCollectRows.mock.calls.at(-1) as [string];
+			expect(translatedQuery).toContain(`range(start: ${start}, stop: time(v: "${stop}"))`);
 		});
 	});
 

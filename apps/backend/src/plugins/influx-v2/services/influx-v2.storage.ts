@@ -86,12 +86,20 @@ function toInfluxPoint(point: StoragePoint, schemas: Map<string, StorageMeasurem
 	return p;
 }
 
+/** The oldest whole day that InfluxDB can store */
+const INFLUXDB_V2_MIN_TIME = '1677-09-22T00:00:00.000Z';
+
 function unescapeInfluxString(value: string): string {
 	return value.replace(/\\'/g, "'").replace(/\\\\/g, '\\');
 }
 
 function fluxString(value: string): string {
 	return JSON.stringify(value);
+}
+
+/** InfluxDB finds the series of these comparisons in its index. With contains() it reads all of the measurement. */
+function fluxIsOneOf(column: string, values: string[]): string {
+	return `  |> filter(fn: (r) => ${values.map((value) => `r.${column} == ${fluxString(value)}`).join(' or ')})`;
 }
 
 function translateStrictInfluxQl(query: string, bucket: string): string {
@@ -110,11 +118,18 @@ function translateStrictInfluxQl(query: string, bucket: string): string {
 	}
 
 	const [, selectClause, measurement, whereClause, groupByClause, orderDirection, limitValue] = statement;
-	const startMatch = whereClause.match(/time\s*>=\s*(\d+)ms/i);
-	const stopMatch = whereClause.match(/time\s*(<=?)\s*(\d+)ms/i);
-	const start = startMatch ? `time(v: ${fluxString(new Date(Number(startMatch[1])).toISOString())})` : '0';
+	const startMatch = whereClause.match(/time\s*>=\s*(-?\d+)ms/i);
+	const stopMatch = whereClause.match(/time\s*(<=?)\s*(-?\d+)ms/i);
 	// The stop of a Flux range is exclusive
 	const stopTime = stopMatch ? Number(stopMatch[2]) + (stopMatch[1] === '<=' ? 1 : 0) : null;
+	let start = '0';
+
+	if (startMatch) {
+		start = `time(v: ${fluxString(new Date(Number(startMatch[1])).toISOString())})`;
+	} else if (stopTime !== null && stopTime <= 0) {
+		// A range from 1970 would be empty, which is an error in Flux
+		start = `time(v: ${fluxString(INFLUXDB_V2_MIN_TIME)})`;
+	}
 	const stop = stopTime === null ? '' : `, stop: time(v: ${fluxString(new Date(stopTime).toISOString())})`;
 	const tagValues = new Map<string, string[]>();
 	const equalityPattern = /([A-Za-z_][\w]*)\s*=\s*'((?:\\.|[^'])*)'/g;
@@ -127,16 +142,11 @@ function translateStrictInfluxQl(query: string, bucket: string): string {
 		}
 	}
 
-	const tagFilters = [...tagValues.entries()].map(
-		([key, values]) => `  |> filter(fn: (r) => contains(value: r.${key}, set: [${values.map(fluxString).join(', ')}]))`,
-	);
+	const tagFilters = [...tagValues.entries()].map(([key, values]) => fluxIsOneOf(key, values));
 	const selectedFields = [...selectClause.matchAll(/(?:^|,\s*)(?:MEAN|LAST)?\(?"?([A-Za-z_][\w]*)"?\)?/gi)]
 		.map((match) => match[1])
 		.filter((field) => field !== '*');
-	const fieldFilter =
-		selectedFields.length > 0
-			? `  |> filter(fn: (r) => contains(value: r._field, set: [${selectedFields.map(fluxString).join(', ')}]))`
-			: null;
+	const fieldFilter = selectedFields.length > 0 ? fluxIsOneOf('_field', selectedFields) : null;
 	const base = [
 		`from(bucket: ${fluxString(bucket)})`,
 		`  |> range(start: ${start}${stop})`,
@@ -183,6 +193,13 @@ function translateStrictInfluxQl(query: string, bucket: string): string {
 
 	if (fieldFilter) {
 		pipeline.push(fieldFilter);
+	}
+	if (limitValue) {
+		// No series can have more rows in the result, and its points are ordered by time, so the rest need no sorting
+		const limit = Number(limitValue);
+		const descending = orderDirection.toUpperCase() === 'DESC';
+
+		pipeline.push(descending ? (limit === 1 ? '  |> last()' : `  |> tail(n: ${limit})`) : `  |> limit(n: ${limit})`);
 	}
 	if (tagGroupMatch) {
 		pipeline.push(`  |> group(columns: [${fluxString(tagGroupMatch[1])}])`);
