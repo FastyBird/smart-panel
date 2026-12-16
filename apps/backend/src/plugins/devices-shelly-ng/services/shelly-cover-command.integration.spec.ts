@@ -178,6 +178,12 @@ const until = async (condition: () => boolean | Promise<boolean>): Promise<void>
 	throw new Error('Fixture did not reach expected transport boundary');
 };
 
+// A command whose readback the test holds back. It is a real deadline: the posts and reads the test waits for must
+// all go out before it, including the SQLite admission on a busy runner.
+const HELD_COMMAND_TTL_MS = 3000;
+// The held read itself must outlive that deadline, so it is the command that ends first.
+const HELD_REQUEST_TIMEOUT_S = 10;
+
 jest.setTimeout(30000);
 describe('real Shelly cover adapter, SQLite samples and core composite proof', () => {
 	let db: SqliteDataSource;
@@ -1991,7 +1997,8 @@ describe('real Shelly cover adapter, SQLite samples and core composite proof', (
 		'normal refreshed status after delta %j with an action tag cannot confirm an ACK-only command readback',
 		async (delta) => {
 			transports[0].post = () => HOLD;
-			const pending = send('open', groupCommand, 700);
+			transports[0].setRequestTimeoutForTest(HELD_REQUEST_TIMEOUT_S);
+			const pending = send('open', groupCommand, HELD_COMMAND_TTL_MS);
 			await until(() => transports[0].frames.length >= 3);
 			emitRaw(0, delta);
 			await until(() => transports[0].frames.length >= 4);
@@ -2041,9 +2048,8 @@ describe('real Shelly cover adapter, SQLite samples and core composite proof', (
 		try {
 			transports[0].post = () => HOLD;
 			// Keep the held read alive beyond the parent deadline so expiry precedes the late reply.
-			transports[0].setRequestTimeoutForTest(10);
-			// Leave room for real SQLite admission under coverage before observing ACK-only deadline expiry.
-			const pending = send('open', groupCommand, 3000);
+			transports[0].setRequestTimeoutForTest(HELD_REQUEST_TIMEOUT_S);
+			const pending = send('open', groupCommand, HELD_COMMAND_TTL_MS);
 			// Observe a side branch without replacing/awaiting pending or changing its rejection.
 			void pending.then(
 				(result) => {
@@ -2103,7 +2109,8 @@ describe('real Shelly cover adapter, SQLite samples and core composite proof', (
 	});
 	it('direct STOP supersedes the pending group OPEN readback and a late old reply cannot revive it', async () => {
 		transports[0].post = () => HOLD;
-		const old = send('open', groupCommand, 700);
+		transports[0].setRequestTimeoutForTest(HELD_REQUEST_TIMEOUT_S);
+		const old = send('open', groupCommand, HELD_COMMAND_TTL_MS);
 		await until(() => transports[0].frames.length >= 3);
 		const oldRead = transports[0].frames[2];
 		const oldTag = transports[0].actionTag;
@@ -2301,7 +2308,8 @@ describe('real Shelly cover adapter, SQLite samples and core composite proof', (
 	});
 	it('shutdown revokes pending observation authority, stops polling and never replays', async () => {
 		transports[0].post = () => HOLD;
-		const pending = send('open', groupCommand, 700);
+		transports[0].setRequestTimeoutForTest(HELD_REQUEST_TIMEOUT_S);
+		const pending = send('open', groupCommand, HELD_COMMAND_TTL_MS);
 		await until(() => transports[0].frames.length >= 3);
 		dispatcher.onModuleDestroy();
 		const result = await pending;

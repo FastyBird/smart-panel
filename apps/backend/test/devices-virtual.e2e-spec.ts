@@ -23,7 +23,11 @@ import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { AppModule } from '../src/app.module';
-import { SqliteDataSource, createSqliteDataSource } from '../src/common/database/sqlite-data-source';
+import {
+	SQLITE_BUSY_TIMEOUT_MS,
+	SqliteDataSource,
+	createSqliteDataSource,
+} from '../src/common/database/sqlite-data-source';
 import { TokenOwnerType } from '../src/modules/auth/auth.constants';
 import { AuthController } from '../src/modules/auth/controllers/auth.controller';
 import { IS_PUBLIC_KEY } from '../src/modules/auth/guards/auth.guard';
@@ -1525,8 +1529,11 @@ describe('devices-virtual plugin (e2e)', () => {
 			});
 			const commands = moduleRef.get(PropertyCommandService);
 			const target = native.properties.heating_setpoint;
+			// The command's deadline also covers waiting for the structure lock, which the controller's
+			// remaining creation work still takes in the background. Join that work first.
+			await linkSetupCompletion.finish();
 			const command = await commands.executePropertyCommandById(target, 21);
-			expect(command.success).toBe(true);
+			expect({ success: command.success, reason: command.reason }).toEqual({ success: true, reason: undefined });
 			expect(sends).toEqual([{ mode: 'heat' }, { heatingSetpoint: 21 }]);
 			const direct = await commands.executePropertyCommandById(sourceProperty.id, true);
 			expect(direct.success).toBe(false);
@@ -2340,7 +2347,9 @@ describe('devices-virtual plugin (e2e)', () => {
 
 			expect(secondaryPropertyBody.data.source_property).toBe(sourceSecondaryOnPropertyId);
 
-			// Delete the source property directly (not through the virtual device).
+			// Delete the source property directly (not through the virtual device), and retain the index pass it starts:
+			// the status assertion at the end depends on that pass.
+			linkSetupCompletion.begin();
 			await authDelete(
 				`/modules/devices/channels/${sourceSecondaryChannelId}/properties/${sourceSecondaryOnPropertyId}`,
 			).expect(204);
@@ -2380,6 +2389,8 @@ describe('devices-virtual plugin (e2e)', () => {
 			// recorded the orphan is now what triggers the recompute, which is the only signal that can
 			// reach a device whose last source is gone: such a device has dropped out of the source-device
 			// reverse index entirely, so no connection event can ever select it again.
+			await linkSetupCompletion.finish();
+
 			const status = await waitUntil(async () => {
 				const response = await authGet(`/modules/devices/devices/${virtualDeviceId}`);
 
@@ -4584,11 +4595,14 @@ function captureChannelWriterProgress(a: TestingModule, b: TestingModule) {
 					(row) => row.source === label && row.query === query && row.edge === edge && (edge !== 'ack' || row.success),
 				);
 			const aCommit = index('A', 'COMMIT', 'ack'),
+				aCommitSubmit = index('A', 'COMMIT', 'submit'),
 				bSubmit = index('B', 'BEGIN IMMEDIATE TRANSACTION', 'submit'),
 				bBegin = index('B', 'BEGIN IMMEDIATE TRANSACTION', 'ack');
 			expect(bSubmit).toBeGreaterThanOrEqual(0);
 			expect(aCommit).toBeGreaterThan(bSubmit);
-			expect(bBegin).toBeGreaterThan(aCommit);
+			// B holds the writer slot only after A's COMMIT released it. The two acknowledgements come from different
+			// connections, so they can be delivered in either order: compare with A's submission instead.
+			expect(bBegin).toBeGreaterThan(aCommitSubmit);
 			const current = facts.filter((row) => row.source === 'B' && row.runner === bRunner);
 			expect(current[0].query).toBe('BEGIN IMMEDIATE TRANSACTION');
 			expect(
@@ -6230,6 +6244,9 @@ describe('P05b1b fresh full AppModule schema composition', () => {
 			expect(first.source).not.toBe(second.source);
 			expect(first.source.manager).not.toBe(second.source.manager);
 			expect(first.source.options.database).toBe(second.source.options.database);
+			// Both owners write the same file while they start, so each must outwait the other's lock.
+			for (const { source } of [first, second])
+				expect(await owner.own(source.query('PRAGMA busy_timeout'))).toEqual([{ timeout: SQLITE_BUSY_TIMEOUT_MS }]);
 			const observations = [[], []] as [string[], string[]];
 			const catalogReads = [[], []] as [number[], number[]];
 			for (const [index, item] of [first, second].entries())
