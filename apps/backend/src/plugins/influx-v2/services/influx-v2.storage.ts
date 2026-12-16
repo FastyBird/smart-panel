@@ -86,7 +86,7 @@ function toInfluxPoint(point: StoragePoint, schemas: Map<string, StorageMeasurem
 	return p;
 }
 
-/** The oldest whole day that InfluxDB can store */
+/** The oldest whole day that InfluxDB can store, where a range without a start begins */
 const INFLUXDB_V2_MIN_TIME = '1677-09-22T00:00:00.000Z';
 
 function unescapeInfluxString(value: string): string {
@@ -120,17 +120,17 @@ function translateStrictInfluxQl(query: string, bucket: string): string {
 	const [, selectClause, measurement, whereClause, groupByClause, orderDirection, limitValue] = statement;
 	const startMatch = whereClause.match(/time\s*>=\s*(-?\d+)ms/i);
 	const stopMatch = whereClause.match(/time\s*(<=?)\s*(-?\d+)ms/i);
-	// The stop of a Flux range is exclusive
-	const stopTime = stopMatch ? Number(stopMatch[2]) + (stopMatch[1] === '<=' ? 1 : 0) : null;
-	let start = '0';
+	const start = startMatch ? new Date(Number(startMatch[1])).toISOString() : INFLUXDB_V2_MIN_TIME;
+	let stop = '';
 
-	if (startMatch) {
-		start = `time(v: ${fluxString(new Date(Number(startMatch[1])).toISOString())})`;
-	} else if (stopTime !== null && stopTime <= 0) {
-		// A range from 1970 would be empty, which is an error in Flux
-		start = `time(v: ${fluxString(INFLUXDB_V2_MIN_TIME)})`;
+	if (stopMatch) {
+		const [, operator, time] = stopMatch;
+		const end = new Date(Number(time)).toISOString();
+
+		// The stop of a Flux range is exclusive, so one that includes the end is a nanosecond later
+		stop = `, stop: time(v: ${fluxString(operator === '<=' ? end.replace('Z', '000001Z') : end)})`;
 	}
-	const stop = stopTime === null ? '' : `, stop: time(v: ${fluxString(new Date(stopTime).toISOString())})`;
+
 	const tagValues = new Map<string, string[]>();
 	const equalityPattern = /([A-Za-z_][\w]*)\s*=\s*'((?:\\.|[^'])*)'/g;
 
@@ -149,7 +149,7 @@ function translateStrictInfluxQl(query: string, bucket: string): string {
 	const fieldFilter = selectedFields.length > 0 ? fluxIsOneOf('_field', selectedFields) : null;
 	const base = [
 		`from(bucket: ${fluxString(bucket)})`,
-		`  |> range(start: ${start}${stop})`,
+		`  |> range(start: time(v: ${fluxString(start)})${stop})`,
 		`  |> filter(fn: (r) => r._measurement == ${fluxString(measurement)})`,
 		...tagFilters,
 	];

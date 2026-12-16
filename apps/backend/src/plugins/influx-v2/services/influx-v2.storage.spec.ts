@@ -277,7 +277,7 @@ describe('InfluxV2Storage', () => {
 		});
 
 		it.each([
-			['<=', '2026-08-06T13:00:00.001Z'],
+			['<=', '2026-08-06T13:00:00.000000001Z'],
 			['<', '2026-08-06T13:00:00.000Z'],
 		])('should translate an end of "time %s" into the exclusive stop of a Flux range', async (operator, stop) => {
 			mockCollectRows.mockResolvedValue([]);
@@ -291,7 +291,10 @@ describe('InfluxV2Storage', () => {
 			`);
 
 			const [translatedQuery] = mockCollectRows.mock.calls.at(-1) as [string];
-			expect(translatedQuery).toContain(`range(start: 0, stop: time(v: "${stop}"))`);
+			expect(translatedQuery).toContain(
+				// A range without a start has all older points, also those before 1970
+				`range(start: time(v: "1677-09-22T00:00:00.000Z"), stop: time(v: "${stop}"))`,
+			);
 		});
 
 		it.each([
@@ -324,20 +327,6 @@ describe('InfluxV2Storage', () => {
 			expect(translatedQuery).toContain(
 				'range(start: time(v: "1969-12-31T23:59:58.000Z"), stop: time(v: "1969-12-31T23:59:59.000Z"))',
 			);
-		});
-
-		it.each([
-			['< 0', '1970-01-01T00:00:00.000Z', 'time(v: "1677-09-22T00:00:00.000Z")'],
-			['< 1', '1970-01-01T00:00:00.001Z', '0'],
-		])('should not start a range ending at "time %sms" at or after its end', async (end, stop, start) => {
-			mockCollectRows.mockResolvedValue([]);
-
-			await storage.queryStrict(
-				`SELECT numberValue FROM property_value WHERE time ${end}ms ORDER BY time DESC LIMIT 1`,
-			);
-
-			const [translatedQuery] = mockCollectRows.mock.calls.at(-1) as [string];
-			expect(translatedQuery).toContain(`range(start: ${start}, stop: time(v: "${stop}"))`);
 		});
 	});
 
