@@ -366,8 +366,20 @@ interface ConnectionWaiter {
 	timer?: NodeJS.Timeout;
 }
 
+/**
+ * How long SQLite waits for another connection to release the database file before SQLITE_BUSY.
+ * The driver's default of 1 s is too short for a slow device.
+ */
+export const SQLITE_BUSY_TIMEOUT_MS = 3_000;
+
+/**
+ * How long work queues for the in-process connection. The owner keeps the connection while it waits for
+ * the database file, so allow one full wait plus time for the rest of its transaction.
+ */
+const SQLITE_ACQUISITION_TIMEOUT_MS = SQLITE_BUSY_TIMEOUT_MS + 4_000;
+
 export interface SqliteCoordinationOptions {
-	/** Queued work times out even if its owner is healthy; increase this for longer transactions. Default: 5s. */
+	/** Queued work times out even if its owner is healthy; increase this for longer transactions. Default: 7s. */
 	acquisitionTimeoutMs?: number;
 }
 
@@ -379,7 +391,7 @@ class SqliteConnectionCoordinator {
 	private owner?: ConnectionLease;
 	private failure?: Error;
 	private closed = false;
-	private acquisitionTimeoutMs = 5_000;
+	private acquisitionTimeoutMs = SQLITE_ACQUISITION_TIMEOUT_MS;
 
 	get isClosed(): boolean {
 		return this.closed;
@@ -895,14 +907,6 @@ export class SqliteDataSource extends DataSource {
 		return manager;
 	}
 }
-
-/**
- * How long SQLite waits for another connection to release the database file before SQLITE_BUSY.
- * The driver's default of 1 s is too short for a slow device. Keep this below the coordinator's
- * 5 s acquisition timeout: the waiting operation holds the in-process connection, and work queued
- * behind it must still get its turn.
- */
-export const SQLITE_BUSY_TIMEOUT_MS = 3_000;
 
 /** Nest's factory installs coordination before schema synchronization or migrations can run. */
 export function createSqliteDataSource(options: DataSourceOptions): Promise<SqliteDataSource> {
