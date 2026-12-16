@@ -86,8 +86,8 @@ function toInfluxPoint(point: StoragePoint, schemas: Map<string, StorageMeasurem
 	return p;
 }
 
-/** The oldest whole day that InfluxDB can store, where a range without a start begins */
-const INFLUXDB_V2_MIN_TIME = '1677-09-22T00:00:00.000Z';
+/** The oldest time that InfluxDB can store, where a range without a start begins */
+const INFLUXDB_V2_MIN_TIME = '1677-09-21T00:12:43.145224194Z';
 
 function unescapeInfluxString(value: string): string {
 	return value.replace(/\\'/g, "'").replace(/\\\\/g, '\\');

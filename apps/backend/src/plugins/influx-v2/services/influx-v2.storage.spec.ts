@@ -293,7 +293,7 @@ describe('InfluxV2Storage', () => {
 			const [translatedQuery] = mockCollectRows.mock.calls.at(-1) as [string];
 			expect(translatedQuery).toContain(
 				// A range without a start has all older points, also those before 1970
-				`range(start: time(v: "1677-09-22T00:00:00.000Z"), stop: time(v: "${stop}"))`,
+				`range(start: time(v: "1677-09-21T00:12:43.145224194Z"), stop: time(v: "${stop}"))`,
 			);
 		});
 
