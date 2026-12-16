@@ -66,9 +66,10 @@ interface LoadedPage {
 	complete: boolean;
 }
 
-// A saved page whose creation is not announced yet: the page and its children, and the events of those emitted meanwhile
+// A saved page whose creation is not announced yet: the page and its children, each with its parent, and the events of
+// the children emitted meanwhile
 interface UnannouncedCreation {
-	members: Set<string>;
+	members: Map<string, string | undefined>;
 	held: Map<string, { event: string; payload: ChildPayload }>;
 }
 
@@ -94,6 +95,10 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 	// The panel drops a child whose page it does not know, so the child events of a page whose creation is not announced
 	// yet are sent again after it (see replayChildren). Only events of such a page's own children are held
 	private readonly unannouncedCreations = new Map<string, UnannouncedCreation>();
+
+	// How many committed removals of a page wait for their announcement. A new page can take the identifier by then, and
+	// announcements of the removed one still running must leave the new one's creation alone
+	private readonly queuedRemovals = new Map<string, number>();
 
 	private replaying = false;
 
@@ -582,10 +587,22 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		this.logger.log(`Successfully removed page with id=${id}`);
 
 		// Announced once committed, in turn with the announcements of the writes committed before it
+		const creation = this.unannouncedCreations.get(id);
+
+		this.queuedRemovals.set(id, (this.queuedRemovals.get(id) ?? 0) + 1);
+
 		await this.enqueue(() => {
+			const removals = this.queuedRemovals.get(id) - 1;
+
+			if (removals > 0) {
+				this.queuedRemovals.set(id, removals);
+			} else {
+				this.queuedRemovals.delete(id);
+			}
+
 			this.settleLate(id);
 			this.announcedRevisions.delete(id);
-			this.unannouncedCreations.delete(id);
+			this.forgetCreation(id, creation);
 
 			this.eventEmitter.emit(EventType.PAGE_DELETED, fullPage);
 		});
@@ -717,12 +734,13 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		return changes.some(({ key, parent }) => parent === undefined || members.has(parent) || members.has(key));
 	}
 
-	// The page and the children it holds, of every depth. Children are lists named after their kind: `cards`, `tiles`,
+	// The page and the children it holds, of every depth, each with its parent. Children are lists named after their kind: `cards`, `tiles`,
 	// `dataSource`
-	private memberKeys(page: PageEntity): Set<string> {
-		const keys = new Set<string>([`page:${page.id}`]);
+	private memberKeys(page: PageEntity): Map<string, string | undefined> {
+		const root = `page:${page.id}`;
+		const keys = new Map<string, string | undefined>([[root, undefined]]);
 
-		const visit = (item: object): void => {
+		const visit = (item: object, parent: string): void => {
 			for (const [name, value] of Object.entries(item) as [string, unknown][]) {
 				if (!Array.isArray(value)) {
 					continue;
@@ -734,14 +752,14 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 					const key = `${kind}:${child?.id}`;
 
 					if (child?.id && !keys.has(key)) {
-						keys.add(key);
-						visit(child);
+						keys.set(key, parent);
+						visit(child, key);
 					}
 				}
 			}
 		};
 
-		visit(page);
+		visit(page, root);
 
 		return keys;
 	}
@@ -894,7 +912,7 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 
 		const creation = this.unannouncedCreations.get(page.id);
 
-		if (creation) {
+		if (creation && !this.queuedRemovals.has(page.id)) {
 			this.unannouncedCreations.delete(page.id);
 			this.replayChildren(creation);
 		}
@@ -912,10 +930,9 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		if (action === 'Reset') {
 			this.childChanges?.push({});
 
-			for (const { members, held } of this.unannouncedCreations.values()) {
-				for (const key of [...members, ...held.keys()].filter((member) => member.startsWith(`${kind}:`))) {
-					members.delete(key);
-					held.delete(key);
+			for (const creation of this.unannouncedCreations.values()) {
+				for (const key of [...creation.members.keys()].filter((member) => member.startsWith(`${kind}:`))) {
+					this.dropChild(creation, key);
 				}
 			}
 
@@ -941,7 +958,7 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 
 		for (const creation of creations) {
 			if (action !== 'Deleted' && parent !== undefined && creation.members.has(parent)) {
-				creation.members.add(key);
+				creation.members.set(key, parent);
 				creation.held.set(key, { event: first, payload: child });
 			} else {
 				this.dropChild(creation, key);
@@ -957,10 +974,17 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 
 		creation.held.delete(key);
 
-		for (const [childKey, { payload }] of [...creation.held]) {
-			if (this.parentOf(payload) === key) {
+		for (const [childKey, parent] of [...creation.members]) {
+			if (parent === key) {
 				this.dropChild(creation, childKey);
 			}
+		}
+	}
+
+	// Forgets the page's creation, unless a new page with the same identifier has replaced it
+	private forgetCreation(id: string, creation: UnannouncedCreation | undefined): void {
+		if (this.unannouncedCreations.get(id) === creation) {
+			this.unannouncedCreations.delete(id);
 		}
 	}
 
@@ -1015,12 +1039,17 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 		const timer = setTimeout(
 			() => {
 				// Another write's announcement may take over before this one's turn in the queue: it then announces the page, or
-				// owns the entry and its timer
-				const current = (): boolean => this.lateAnnouncements.get(id)?.timer === timer;
+				// owns the entry and its timer. A queued removal ends it: what is read by then can be a new page
+				const current = (): boolean => this.lateAnnouncements.get(id)?.timer === timer && !this.queuedRemovals.has(id);
+				let creation: UnannouncedCreation | undefined;
 
 				this.announce(
 					[id],
-					async () => ({ page: await this.findOne(id), complete: true }),
+					async () => {
+						creation = this.unannouncedCreations.get(id);
+
+						return { page: await this.findOne(id), complete: true };
+					},
 					(loaded) => {
 						if (!current()) {
 							return;
@@ -1040,7 +1069,7 @@ export class PagesService implements OnModuleInit, OnModuleDestroy {
 							this.emitPage(event, page);
 						} else {
 							// Removed meanwhile: its removal is announced on its own
-							this.unannouncedCreations.delete(id);
+							this.forgetCreation(id, creation);
 						}
 					},
 				).catch((error: Error) => {

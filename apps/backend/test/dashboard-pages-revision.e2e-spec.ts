@@ -4,7 +4,7 @@ eslint-disable @typescript-eslint/no-unsafe-argument
 import { useContainer } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -202,6 +202,40 @@ describe('Dashboard page revisions (e2e)', () => {
 			{ id: second.id, order: 10, revision: 2 },
 			{ id: third.id, order: 11, revision: 3 },
 		]);
+	});
+
+	it('POST /modules/dashboard/pages/reorder takes back the pages already written when a later one fails', async () => {
+		const pages = [await createPage('Rollback first', 13), await createPage('Rollback second', 14)];
+		const service = app.get<
+			PagesService,
+			{ bumpRevision: (manager: EntityManager, id: string, ...rest: unknown[]) => Promise<number> }
+		>(PagesService);
+		const bumpRevision = service.bumpRevision.bind(service) as typeof service.bumpRevision;
+		const written: number[] = [];
+
+		// Both pages pass the checks; the second one moves on right before its own conditional write
+		jest
+			.spyOn(service, 'bumpRevision')
+			.mockImplementationOnce(async (...args) => {
+				written.push(await bumpRevision(...args));
+
+				return written[0];
+			})
+			.mockImplementationOnce(async (manager, id, ...rest) => {
+				await manager.increment(PageEntity, { id }, 'revision', 1);
+
+				return bumpRevision(manager, id, ...rest);
+			});
+
+		await api()
+			.post('/modules/dashboard/pages/reorder')
+			.set('Authorization', `Bearer ${token}`)
+			.send({ data: { items: pages.map(({ id, revision }) => ({ id, revision, order: 15 })) } })
+			.expect(409);
+
+		expect(written).toEqual([2]);
+		expect(await getPage(pages[0].id)).toMatchObject({ order: 13, revision: 1 });
+		expect(await getPage(pages[1].id)).toMatchObject({ order: 14, revision: 1 });
 	});
 
 	it('POST /modules/dashboard/pages/reorder refuses a missing or repeated page and changes nothing', async () => {
@@ -449,22 +483,26 @@ describe('Dashboard page revisions (e2e)', () => {
 			}
 		};
 
-		it('sends the children added before a late page creation again after it', async () => {
-			jest.spyOn(app.get(DataSourcesService), 'findAll').mockRejectedValueOnce(new Error('Timed out'));
-
-			// The retry is held back until the children are written, however long that takes
+		// Fails the next load of relations and holds the retry back until the test runs it, however long that takes
+		const holdLateAnnouncement = (): { retry?: () => void } => {
 			const pages = app.get<PagesService, { announceLater: (...args: unknown[]) => void }>(PagesService);
 			const announceLater = pages.announceLater.bind(pages) as (...args: unknown[]) => void;
-			let retry: (() => void) | undefined;
+			const late: { retry?: () => void } = {};
 
+			jest.spyOn(app.get(DataSourcesService), 'findAll').mockRejectedValueOnce(new Error('Timed out'));
 			jest.spyOn(pages, 'announceLater').mockImplementationOnce((...args) => {
-				retry = () => announceLater(...args);
+				late.retry = () => announceLater(...args);
 			});
 
+			return late;
+		};
+
+		it('sends the children added before a late page creation again after it', async () => {
+			const late = holdLateAnnouncement();
 			const created = await post({ type: 'pages-cards', title: 'Late', order: 90, cards: [] }).expect(201);
 			const { id } = (created.body as { data: PageBody }).data;
 
-			expect(retry).toBeDefined();
+			expect(late.retry).toBeDefined();
 
 			// A card, its tile and an unrelated page can all have the same identifier
 			const sharedId = randomUUID();
@@ -485,7 +523,7 @@ describe('Dashboard page revisions (e2e)', () => {
 			]);
 
 			emitted.length = 0;
-			retry();
+			late.retry();
 
 			await settled('DashboardModule.Page.Created');
 
@@ -570,15 +608,16 @@ describe('Dashboard page revisions (e2e)', () => {
 		it('holds only the events of the children of pages not announced yet', async () => {
 			const other = await createPage('Announced fixture', 97);
 
-			jest.spyOn(app.get(DataSourcesService), 'findAll').mockRejectedValueOnce(new Error('Timed out'));
-
+			const late = holdLateAnnouncement();
 			const created = await post({ type: 'pages-cards', title: 'Held', order: 98, cards: [] }).expect(201);
 			const { id } = (created.body as { data: PageBody }).data;
 			const { unannouncedCreations } = app.get<
 				PagesService,
-				{ unannouncedCreations: Map<string, { held: Map<string, unknown>; members: Set<string> }> }
+				{ unannouncedCreations: Map<string, { held: Map<string, unknown>; members: Map<string, unknown> }> }
 			>(PagesService);
 			const creation = unannouncedCreations.get(id);
+
+			expect(late.retry).toBeDefined();
 
 			const card = await app.get(CardsService).create({ page: id, title: 'Card', order: 1 } as never);
 			const tileOfCard = await addTile('card', card.id);
@@ -591,12 +630,128 @@ describe('Dashboard page revisions (e2e)', () => {
 			await app.get(CardsService).remove(card.id, id);
 
 			expect(creation.held.size).toBe(0);
-			expect([...creation.members]).toEqual([`page:${id}`]);
+			expect([...creation.members.keys()]).toEqual([`page:${id}`]);
 
 			await app.get(PagesService).remove(id);
 
 			expect(unannouncedCreations.size).toBe(0);
 		});
+
+		it('drops the held events below a removed card also when its tile has none', async () => {
+			const late = holdLateAnnouncement();
+			const cards = [{ title: 'Nested', order: 1, tiles: [], data_source: [] }];
+			const created = await post({ type: 'pages-cards', title: 'Nested', order: 99, cards }).expect(201);
+			const { id } = (created.body as { data: PageBody }).data;
+			const [card] = await app.get(CardsService).findAll(id);
+			const { unannouncedCreations } = app.get<
+				PagesService,
+				{ unannouncedCreations: Map<string, { held: Map<string, unknown>; members: Map<string, unknown> }> }
+			>(PagesService);
+			const { held, members } = unannouncedCreations.get(id);
+			const tileId = randomUUID();
+			const sourceId = randomUUID();
+
+			expect(members.get(`card:${card.id}`)).toBe(`page:${id}`);
+
+			// A tile the page was created with: it is known, but no event of it was emitted
+			members.set(`tile:${tileId}`, `card:${card.id}`);
+
+			app
+				.get(EventEmitter2)
+				.emit('DashboardModule.DataSource.Created', { id: sourceId, parentType: 'tile', parentId: tileId });
+
+			expect([...held.keys()]).toEqual([`datasource:${sourceId}`]);
+
+			await app.get(CardsService).remove(card.id, id);
+
+			expect(held.size).toBe(0);
+			expect([...members.keys()]).toEqual([`page:${id}`]);
+
+			emitted.length = 0;
+			late.retry();
+
+			await settled('DashboardModule.Page.Created');
+
+			expect(emitted.map(([name]) => name)).toEqual(['DashboardModule.Page.Created']);
+		}, 15_000);
+
+		it('keeps the children of a page that takes the identifier of one whose removal is still queued', async () => {
+			const service = app.get<PagesService, { enqueue: (task: () => Promise<void>) => Promise<void> }>(PagesService);
+			const id = randomUUID();
+			const data = { id, type: 'pages-tiles', order: 100 };
+
+			await post({ ...data, title: 'Removed' }).expect(201);
+
+			emitted.length = 0;
+
+			let release: () => void;
+			const blocked = service.enqueue(() => new Promise<void>((resolve) => (release = resolve)));
+			const pages: PagesService = app.get(PagesService);
+			const stored = async (title: string | null): Promise<void> => {
+				const repository = app.get(DataSource).getRepository(PageEntity);
+
+				for (let i = 0; i < 100 && ((await repository.findOneBy({ id }))?.title ?? null) !== title; i++) {
+					await new Promise((resolve) => setTimeout(resolve, 20));
+				}
+			};
+
+			// An update, the removal and the new page are all written while the queue is held up
+			const updating = pages.update(id, { type: 'pages-tiles', title: 'Updated' } as never);
+			await stored('Updated');
+			const removing = pages.remove(id);
+			await stored(null);
+			const creating = pages.create({ ...data, title: 'Replacement' } as never);
+			await stored('Replacement');
+
+			const added = await addTile('page', id);
+
+			emitted.length = 0;
+			release();
+
+			await Promise.all([blocked, updating, removing, creating]);
+
+			expect(emitted.map(([name, payload]) => [name, payload.id])).toEqual([
+				['DashboardModule.Page.Updated', id],
+				['DashboardModule.Page.Deleted', id],
+				['DashboardModule.Page.Created', id],
+				['DashboardModule.Tile.Created', added.id],
+			]);
+		}, 15_000);
+
+		it('ends the late announcement of a page whose removal is queued', async () => {
+			const service = app.get<
+				PagesService,
+				{ enqueue: (task: () => Promise<void>) => Promise<void>; lateAnnouncements: Map<string, unknown> }
+			>(PagesService);
+			const late = holdLateAnnouncement();
+			const created = await post({ type: 'pages-tiles', title: 'Never announced', order: 101 }).expect(201);
+			const { id } = (created.body as { data: PageBody }).data;
+			const pages: PagesService = app.get(PagesService);
+			const findOne = pages.findOne.bind(pages) as PagesService['findOne'];
+			const retried = jest.spyOn(pages, 'findOne');
+			const removed = new Promise<void>((resolve) => {
+				// The retry reads the page, and the removal commits before the retry goes on
+				retried.mockImplementationOnce(async (pageId) => {
+					const page = await findOne(pageId);
+
+					void pages.remove(id).then(resolve);
+
+					while (await app.get(DataSource).getRepository(PageEntity).existsBy({ id })) {
+						await new Promise((next) => setTimeout(next, 20));
+					}
+
+					return page as never;
+				});
+			});
+
+			emitted.length = 0;
+			late.retry();
+
+			await removed;
+
+			expect(emitted.map(([name, payload]) => [name, payload.id])).toEqual([['DashboardModule.Page.Deleted', id]]);
+			expect(service.lateAnnouncements.has(id)).toBe(false);
+		}, 15_000);
 
 		it('announces no page with children a reset deleted while its relations were loading', async () => {
 			const page = await createPage('Reset fixture', 93);
