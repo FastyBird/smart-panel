@@ -122,8 +122,9 @@ void main() {
       (TimeRange.thirtyDays, false, 15),
     ]) {
       asked.clear();
-      await load(range, states: states);
+      final history = await load(range, states: states);
       final [buckets, start, before] = asked;
+      expect(history!.bucketsFrom!.isAtSameMomentAs(buckets.from), isTrue);
       expect(
         buckets.from.millisecondsSinceEpoch %
             Duration(minutes: minutes).inMilliseconds,

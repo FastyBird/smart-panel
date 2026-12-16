@@ -182,6 +182,19 @@ void main() {
       expect(history.average, closeTo((3 * 25 + 2 * 30) / 5, 1e-9));
     });
 
+    test('after a single point counts from its report', () {
+      // The last point is from before the first bucket.
+      final reported = _at(const Duration(hours: 3), 30);
+      final points = SensorHistory.merge(
+        [_at(const Duration(hours: 23, minutes: 55), 25)],
+        bucket: const Duration(minutes: 1),
+        bucketsFrom: _now.subtract(const Duration(hours: 23, minutes: 50)),
+        held: reported,
+      );
+
+      expect(points.last.time, reported.time);
+    });
+
     test('from before the last bucket is out of date', () {
       final history = _history([
         _at(const Duration(minutes: 10), 25),
@@ -310,6 +323,24 @@ void main() {
         (half, 30),
       ]);
       expect(history.lowest, 10);
+    });
+
+    test('leaves the single points before the first bucket', () {
+      // 20 came and went between two values that the page saw.
+      final start = _now.subtract(const Duration(minutes: 30));
+      TimeseriesPoint at(int second, double value) => TimeseriesPoint(
+        time: start.add(Duration(seconds: second)),
+        numericValue: value,
+      );
+      for (final (bucketsFrom, value) in [(1, 20), (0, 10)]) {
+        final points = SensorHistory.merge(
+          [at(0, 20)],
+          bucket: const Duration(minutes: 1),
+          bucketsFrom: start.add(Duration(seconds: bucketsFrom)),
+          changes: [SensorChange(from: at(-60, 10), to: at(20, 30))],
+        );
+        expect(points.map((p) => p.numericValue), [value, 30]);
+      }
     });
 
     test('leaves the average of another bucket, and exact points', () {

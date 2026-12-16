@@ -20,6 +20,7 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_utils.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_channel_detail_page.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_data.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_detail_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_history_chart.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
@@ -47,6 +48,10 @@ class _Config extends Mock implements ConfigModuleService {}
 
 const _id = 'sensor-1';
 
+/// The time each test starts at: every age in it counts from here, so a slow
+/// run does not move its readings against each other.
+late DateTime _start;
+
 ChannelPropertyView _property(
   String channel,
   DevicesModulePropertyCategory category,
@@ -64,7 +69,7 @@ ChannelPropertyView _property(
   permission: const [DevicesModulePermissionType.ro],
   valueState: PropertyValueState(
     value: value,
-    lastUpdated: DateTime.now().subtract(age),
+    lastUpdated: _start.subtract(age),
   ),
 );
 
@@ -171,7 +176,7 @@ SensorDeviceView _device(
 
 TimeseriesPoint _at(Duration ago, double value, {String? text}) =>
     TimeseriesPoint(
-      time: DateTime.now().subtract(ago),
+      time: _start.subtract(ago),
       numericValue: value,
       text: text,
     );
@@ -192,6 +197,7 @@ void main() {
   setUpAll(() => registerFallbackValue(TimeRange.oneDay));
 
   setUp(() {
+    _start = DateTime.now();
     asked.clear();
     answerWith([
       _at(const Duration(hours: 6), 20.1),
@@ -336,7 +342,9 @@ void main() {
     testWidgets('that changed once is drawn where it ended', (tester) async {
       // 20 and 30 within one bucket, and 30 for the ten hours since.
       answerWith([_at(const Duration(hours: 10), 25)]);
-      await mount(tester, [_temperature(value: 30)]);
+      await mount(tester, [
+        _temperature(value: 30, age: const Duration(minutes: 1)),
+      ]);
       expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
 
       // A later change does not reach back to then.
@@ -789,9 +797,7 @@ void main() {
       for (final sent in <Object>[1, 1.0, true, false]) {
         answerWith([
           TimeseriesPoint.fromJson({
-            'time': DateTime.now()
-                .subtract(const Duration(hours: 5))
-                .toIso8601String(),
+            'time': _start.subtract(const Duration(hours: 5)).toIso8601String(),
             'value': sent,
           })!,
         ]);
@@ -960,15 +966,90 @@ void main() {
     });
 
     testWidgets('has buckets of a minute in every period', (tester) async {
-      answerWith([_at(const Duration(minutes: 6), 1)]);
-      await mount(tester, [_contact(false, age: const Duration(minutes: 4))]);
-      await tester.tap(find.text('7D'));
-      await tester.pump();
-      await update(tester, [_contact(true, age: const Duration(minutes: 3))]);
+      for (final (label, range) in [
+        ('24H', TimeRange.oneDay),
+        ('7D', TimeRange.sevenDays),
+        ('30D', TimeRange.thirtyDays),
+      ]) {
+        asked.clear();
+        answerWith([_at(const Duration(minutes: 6), 1)]);
+        await mount(tester, [_contact(false, age: const Duration(minutes: 4))]);
+        await tester.tap(find.text(label));
+        await tester.pump();
+        expect(asked.last, ('contact-detected', range, true));
+        await update(tester, [_contact(true, age: const Duration(minutes: 3))]);
 
-      // The change is in another minute than the point, so that stays.
+        // The change is in another minute than the point, so that stays.
+        expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
+        expect(find.widgetWithText(AppListRow, 'Closed'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        locator.unregister<ScreenService>();
+      }
+    });
+
+    testWidgets('that comes first is in the log at once', (tester) async {
+      answerWith([]);
+      await mount(tester, [_contact(null)]);
+      answerWith([_at(Duration.zero, 1)]);
+      await update(tester, [_contact(true)]);
+      await tester.pump();
+
+      expect(asked, hasLength(2));
       expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
-      expect(find.widgetWithText(AppListRow, 'Closed'), findsNothing);
+      expect(inHero('Since '), findsNothing);
+
+      // The history has it now, so a gap does not load it again.
+      await update(tester, [_contact(null)]);
+      await update(tester, [_contact(true)]);
+      await tester.pump();
+      expect(asked, hasLength(2));
+    });
+
+    testWidgets('that comes first while the history loads is in the log', (
+      tester,
+    ) async {
+      final empty = PropertyTimeseries(points: []);
+      final found = PropertyTimeseries(points: [_at(Duration.zero, 1)]);
+      // The request under way may have missed it, or not.
+      for (final (first, requests) in [(empty, 2), (found, 1)]) {
+        asked.clear();
+        final loading = Completer<PropertyTimeseries?>();
+        answer = (_, _) => loading.future;
+        await mount(tester, [_contact(null)]);
+        await update(tester, [_contact(true)]);
+        expect(asked, hasLength(1));
+
+        answer = (_, _) async => found;
+        loading.complete(first);
+        await tester.pump();
+        await tester.pump();
+        expect(asked, hasLength(requests));
+        expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        locator.unregister<ScreenService>();
+      }
+    });
+
+    testWidgets('keeps the single points at the start of its history', (
+      tester,
+    ) async {
+      answer = (_, _) async => PropertyTimeseries(
+        points: [
+          _at(const Duration(hours: 30), 0),
+          _at(const Duration(hours: 23, minutes: 55), 1),
+        ],
+        bucketsFrom: _start.subtract(const Duration(hours: 23, minutes: 50)),
+      );
+      await mount(tester, [_contact(true, age: const Duration(hours: 24))]);
+      await update(tester, [
+        _contact(
+          false,
+          age: const Duration(hours: 23, minutes: 54, seconds: 30),
+        ),
+      ]);
+
+      expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
+      expect(find.widgetWithText(AppListRow, 'Closed'), findsOneWidget);
     });
 
     testWidgets('that changes while its history loads is listed', (
@@ -1105,7 +1186,7 @@ void main() {
     current = _device(
       [_temperature()],
       isOnline: false,
-      lastSeen: DateTime.now().subtract(const Duration(minutes: 10)),
+      lastSeen: _start.subtract(const Duration(minutes: 10)),
     );
     await mountWidget(
       tester,
@@ -1140,6 +1221,51 @@ void main() {
     await tester.pump(SensorDetailMetrics.ageInterval);
     expect(find.text('Offline · last seen 1 min ago'), findsOneWidget);
     expect(find.textContaining('just now'), findsNothing);
+  });
+
+  testWidgets('an old reading warns by the clock of its age', (tester) async {
+    // The clock of the page is far from that of the machine.
+    final read = DateTime.utc(2020, 1, 1, 12);
+    var now = read.add(const Duration(minutes: 10));
+    final property = ChannelPropertyView(
+      id: 'temp-temperature',
+      type: 'test',
+      channel: 'temp',
+      category: DevicesModulePropertyCategory.temperature,
+      dataType: DevicesModuleDataType.float,
+      unit: '°C',
+      permission: const [DevicesModulePermissionType.ro],
+      valueState: PropertyValueState(
+        value: NumberValueType(21),
+        lastUpdated: read,
+      ),
+    );
+    await mountWidget(
+      tester,
+      SensorDetailView(
+        title: 'Room sensor',
+        icon: Icons.sensors,
+        sensors: [
+          SensorData(
+            label: 'Temperature',
+            icon: Icons.thermostat,
+            channel: _channel(
+              'temp',
+              DevicesModuleChannelCategory.temperature,
+              [property],
+            ),
+            property: property,
+          ),
+        ],
+        now: () => now,
+      ),
+      const Size(1280, 800),
+    );
+    expect(find.text('Reporting · 10 min ago'), findsOneWidget);
+
+    now = read.add(const Duration(hours: 3));
+    await tester.pump(SensorDetailMetrics.ageInterval);
+    expect(find.text('Last update 3 h ago'), findsOneWidget);
   });
 
   testWidgets('a device without sensors shows the empty state', (tester) async {

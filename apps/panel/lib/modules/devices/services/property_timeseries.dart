@@ -120,7 +120,15 @@ class PropertyTimeseries {
   /// before it did not load.
   final bool isComplete;
 
-  PropertyTimeseries({required this.points, this.isComplete = true});
+  /// Where the first bucket starts: the [points] before it are single values
+  /// with their own times. Null when there is no such start.
+  final DateTime? bucketsFrom;
+
+  PropertyTimeseries({
+    required this.points,
+    this.isComplete = true,
+    this.bucketsFrom,
+  });
 
   bool get isEmpty => points.isEmpty;
   bool get isNotEmpty => points.isNotEmpty;
@@ -199,6 +207,7 @@ class PropertyTimeseriesService {
         : PropertyTimeseries(
             points: [?previous.point, ...start, ...points],
             isComplete: !previous.failed,
+            bucketsFrom: bucketsFrom,
           );
   }
 

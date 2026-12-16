@@ -55,7 +55,7 @@ class SensorHistory {
   ///
   /// With a [bucket] a point has the time its bucket starts at, and stands for
   /// all the values in it. Up to the first change seen in it, the value before
-  /// that change held.
+  /// that change held. The points before [bucketsFrom] are single values.
   ///
   /// [held] is what the last bucket ended on: since its own time when that is
   /// within the bucket, else since the end of the bucket. The gateway moves
@@ -69,12 +69,21 @@ class SensorHistory {
   static List<TimeseriesPoint> merge(
     List<TimeseriesPoint> points, {
     Duration? bucket,
+    DateTime? bucketsFrom,
     TimeseriesPoint? held,
     List<SensorChange> changes = const [],
     DateTime? statesUntil,
   }) {
     // That a value was there once does not say that it held.
     if (points.isEmpty && changes.isEmpty) return points;
+
+    /// Where the bucket of [point] ends; null when it is a single value.
+    DateTime? endOf(TimeseriesPoint? point) =>
+        bucket == null ||
+            point == null ||
+            (bucketsFrom != null && point.time.isBefore(bucketsFrom))
+        ? null
+        : point.time.add(bucket);
 
     final stored = points.sorted((a, b) => a.time.compareTo(b.time));
     final seen = [...changes];
@@ -93,7 +102,7 @@ class SensorHistory {
       }
 
       final group = next == 0 ? null : stored[next - 1];
-      final end = bucket == null ? null : group?.time.add(bucket);
+      final end = endOf(group);
       if (group == null || end == null || !to.time.isBefore(end)) {
         all.add(to);
         continue;
@@ -125,9 +134,7 @@ class SensorHistory {
       final at = all.lastIndexWhere((point) => !point.time.isAfter(held.time));
       final before = at < 0 ? null : all[at];
       if (before?.numericValue != held.numericValue) {
-        final end = bucket != null && identical(before, last)
-            ? last?.time.add(bucket)
-            : null;
+        final end = identical(before, last) ? endOf(last) : null;
         all.insert(
           at + 1,
           TimeseriesPoint(

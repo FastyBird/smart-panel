@@ -157,6 +157,10 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   /// Whether a request is under way, a quiet one too.
   bool _inFlight = false;
 
+  /// Whether the first value came while a request was under way, which may
+  /// have missed it.
+  bool _again = false;
+
   /// Counts the requests, so a late answer to an old one is dropped.
   int _request = 0;
 
@@ -208,11 +212,12 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       _load();
     } else if (sensor != null && _liveOf(sensor) != _liveOf(before!)) {
       // A value that comes back after none may have been there before, so that
-      // is no change.
-      if ((_readingOf(before), _readingOf(sensor)) case (
-        final from?,
-        final to?,
-      )) {
+      // is no change. But when the history has none, it has one now.
+      final (from, to) = (_readingOf(before), _readingOf(sensor));
+      if (from == null && to != null) {
+        _again = _inFlight;
+        if (!_inFlight && _hasNoPoints) _load(quiet: true);
+      } else if (from != null && to != null) {
         _changes.add(SensorChange(from: from, to: to));
         if (_changes.length > SensorDetailMetrics.keptChanges) {
           _changes.removeAt(0);
@@ -261,6 +266,12 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   // HISTORY
   // --------------------------------------------------------------------------
 
+  bool get _hasNoPoints {
+    final sensor = _sensor;
+
+    return sensor == null || (_historyOf(sensor)?.isEmpty ?? true);
+  }
+
   /// Loads the history of [_range]. A [quiet] load shows nothing until it is
   /// done, and keeps what there is when it fails.
   Future<void> _load({bool quiet = false}) async {
@@ -281,6 +292,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     final held = _isState(sensor) ? null : _readingOf(sensor);
     final statesUntil = _isState(sensor) ? _changes.lastOrNull?.to.time : null;
     _inFlight = true;
+    _again = false;
     if (!quiet) {
       _loading = true;
       _failed = false;
@@ -322,6 +334,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
         _failed = true;
       }
     });
+    if (_again && _hasNoPoints) unawaited(_load(quiet: true));
   }
 
   void _selectRange(TimeRange range) {
@@ -348,6 +361,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
         bucket: TimeRange.widthOf(
           _isState(sensor) ? _historyRange.stateBucket : _historyRange.bucket,
         ),
+        bucketsFrom: history.bucketsFrom,
         held: _heldLevel,
         changes: _changes,
         statesUntil: _statesUntil,
@@ -605,12 +619,10 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     if (_isState(sensor) || updated == null) {
       return (null, l.sensor_detail_reporting);
     }
-    final age = SensorFreshnessUtils.formatAge(
-      widget.now().difference(updated),
-      l,
-    );
+    final now = widget.now();
+    final age = SensorFreshnessUtils.formatAge(now.difference(updated), l);
     if (ageing != null &&
-        SensorFreshnessUtils.evaluate(updated, ageing) ==
+        SensorFreshnessUtils.evaluate(updated, ageing, now: now) ==
             SensorFreshness.stale) {
       return (AppStatus.warning, l.sensor_detail_last_update(age));
     }
