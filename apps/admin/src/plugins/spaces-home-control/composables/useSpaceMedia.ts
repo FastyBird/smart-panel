@@ -5,7 +5,7 @@ import {
 	type SpacesModuleMediaEndpointType,
 	SpacesModuleMediaActivityKey,
 } from '../../../openapi.constants';
-import { getRequestErrorMessage, useBackend } from '../../../common';
+import { getErrorReason, getRequestErrorMessage, useBackend } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
 import { SPACES_MODULE_PREFIX } from '../../../modules/spaces/spaces.constants';
 
@@ -405,6 +405,11 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 	const endpoints = computed<IDerivedMediaEndpoint[]>(() => endpointsData.value);
 	const bindings = computed<IMediaActivityBinding[]>(() => bindingsData.value);
 
+	// The reason the server gave for refusing a request. The alerts name the failed action in their title, so the
+	// fallback doesn't repeat it.
+	const refusal = (error: unknown): Error =>
+		new Error(getErrorReason<Record<string, unknown>>(error as never, t('spacesHomeControlPlugin.messages.unknownError')));
+
 	const fetchEndpoints = async (): Promise<void> => {
 		if (!spaceId.value || fetchingEndpoints.value) return;
 
@@ -418,7 +423,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			);
 
 			if (error || !responseData) {
-				throw new Error('Failed to fetch media endpoints');
+				throw refusal(error);
 			}
 
 			const result = responseData.data ?? {};
@@ -444,7 +449,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			);
 
 			if (error || !responseData) {
-				throw new Error('Failed to fetch media bindings');
+				throw refusal(error);
 			}
 
 			const rawBindings = responseData.data ?? [];
@@ -483,9 +488,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			);
 
 			if (error || !responseData || !responseData.data) {
-				const errBody = error as Record<string, unknown> | undefined;
-				const message = (errBody?.message as string) ?? 'Failed to save binding';
-				throw new Error(message);
+				throw refusal(error);
 			}
 
 			const updated = transformBinding(responseData.data as Record<string, unknown>);
@@ -538,9 +541,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			);
 
 			if (error || !responseData || !responseData.data) {
-				const errBody = error as Record<string, unknown> | undefined;
-				const message = (errBody?.message as string) ?? 'Failed to create binding';
-				throw new Error(message);
+				throw refusal(error);
 			}
 
 			const created = transformBinding(responseData.data as Record<string, unknown>);
@@ -570,9 +571,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			);
 
 			if (error) {
-				const errBody = error as Record<string, unknown> | undefined;
-				const message = (errBody?.message as string) ?? 'Failed to delete binding';
-				throw new Error(message);
+				throw refusal(error);
 			}
 
 			bindingsData.value = bindingsData.value.filter((b) => b.id !== bindingId);
@@ -596,7 +595,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			);
 
 			if (error || !responseData) {
-				throw new Error('Failed to apply defaults');
+				throw refusal(error);
 			}
 
 			const rawBindings = responseData.data ?? [];
@@ -623,7 +622,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			);
 
 			if (error || !responseData) {
-				throw new Error('Failed to fetch active state');
+				throw refusal(error);
 			}
 
 			activeState.value = responseData.data ? transformActiveEntity(responseData.data as Record<string, unknown>) : null;
@@ -663,9 +662,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			);
 
 			if (error || !responseData || !responseData.data) {
-				const errBody = error as Record<string, unknown> | undefined;
-				const message = (errBody?.message as string) ?? 'Failed to preview activity';
-				throw new Error(message);
+				throw refusal(error);
 			}
 
 			return transformDryRunPreview(responseData.data as Record<string, unknown>);
@@ -698,9 +695,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			);
 
 			if (error || !responseData || !responseData.data) {
-				const errBody = error as Record<string, unknown> | undefined;
-				const message = (errBody?.message as string) ?? 'Failed to activate activity';
-				throw new Error(message);
+				throw refusal(error);
 			}
 
 			const result = transformActivationResult(responseData.data as Record<string, unknown>);
@@ -741,9 +736,7 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 			);
 
 			if (error || !responseData || !responseData.data) {
-				const errBody = error as Record<string, unknown> | undefined;
-				const message = (errBody?.message as string) ?? 'Failed to deactivate';
-				throw new Error(message);
+				throw refusal(error);
 			}
 
 			const result = transformActivationResult(responseData.data as Record<string, unknown>);

@@ -421,6 +421,14 @@ describe('SpaceMediaActivitiesDialog', () => {
 			expect(findCollapseItemByName('watch').text()).toContain('application.messages.requestTimedOut');
 		});
 
+		it('sets the error to the translated unknown error when saving an activity fails without a message', async () => {
+			mockSaveBinding.mockRejectedValueOnce(new Error(''));
+
+			await autoSaveWatch();
+
+			expect(findCollapseItemByName('watch').text()).toContain('spacesHomeControlPlugin.messages.unknownError');
+		});
+
 		it('keeps the error text of other failures', async () => {
 			mockSaveBinding.mockRejectedValueOnce(new Error('boom'));
 
