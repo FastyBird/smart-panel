@@ -2347,9 +2347,7 @@ describe('devices-virtual plugin (e2e)', () => {
 
 			expect(secondaryPropertyBody.data.source_property).toBe(sourceSecondaryOnPropertyId);
 
-			// Delete the source property directly (not through the virtual device), and retain the index pass it starts:
-			// the status assertion at the end depends on that pass.
-			linkSetupCompletion.begin();
+			// Delete the source property directly (not through the virtual device).
 			await authDelete(
 				`/modules/devices/channels/${sourceSecondaryChannelId}/properties/${sourceSecondaryOnPropertyId}`,
 			).expect(204);
@@ -2389,6 +2387,7 @@ describe('devices-virtual plugin (e2e)', () => {
 			// recorded the orphan is now what triggers the recompute, which is the only signal that can
 			// reach a device whose last source is gone: such a device has dropped out of the source-device
 			// reverse index entirely, so no connection event can ever select it again.
+			// Join the index pass the deletion started, however long it takes, before polling its result.
 			await linkSetupCompletion.finish();
 
 			const status = await waitUntil(async () => {

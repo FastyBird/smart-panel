@@ -896,14 +896,15 @@ export class SqliteDataSource extends DataSource {
 	}
 }
 
-/** Nest's factory installs coordination before schema synchronization or migrations can run. */
 /**
- * How long a statement waits for another connection or process to release its lock on the database file before it
- * fails with SQLITE_BUSY. The driver's own default is one second, which a command line tool running next to the
- * server can exceed on slow storage.
+ * How long SQLite waits for another connection to release the database file before SQLITE_BUSY.
+ * The driver's default of 1 s is too short for a slow device. Keep this below the coordinator's
+ * 5 s acquisition timeout: the waiting operation holds the in-process connection, and work queued
+ * behind it must still get its turn.
  */
-export const SQLITE_BUSY_TIMEOUT_MS = 5_000;
+export const SQLITE_BUSY_TIMEOUT_MS = 3_000;
 
+/** Nest's factory installs coordination before schema synchronization or migrations can run. */
 export function createSqliteDataSource(options: DataSourceOptions): Promise<SqliteDataSource> {
 	return new SqliteDataSource(options).initialize();
 }
