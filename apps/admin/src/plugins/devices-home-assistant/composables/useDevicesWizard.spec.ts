@@ -330,4 +330,94 @@ describe('useDevicesWizard', () => {
 		});
 		expect(backendClient.GET).not.toHaveBeenCalled();
 	});
+
+	describe('when an adoption answer arrives after its session ended', () => {
+		const deferred = () => {
+			let resolve!: (value: unknown) => void;
+			let reject!: (reason: unknown) => void;
+			const promise = new Promise<unknown>((res, rej) => {
+				resolve = res;
+				reject = rej;
+			});
+
+			return { promise, resolve, reject };
+		};
+
+		const selection = [{ key: readyCandidate.key, name: readyCandidate.name, category: DevicesModuleDeviceCategory.generic }];
+		const created = {
+			data: { data: { results: [{ key: readyCandidate.key, name: readyCandidate.name, status: 'created', error: null }] } },
+			response: { status: 200 },
+		};
+		const nextSession = { data: { data: { ...wizardSession, id: 'session-2' } }, response: { status: 201 } };
+
+		beforeEach(() => {
+			backendClient.POST.mockResolvedValueOnce({ data: { data: wizardSession }, response: { status: 201 } });
+			backendClient.DELETE.mockResolvedValue({ response: { status: 204 } });
+		});
+
+		it.each([
+			['closed', 'success'],
+			['closed', 'error answer'],
+			['closed', 'timeout'],
+			['restarted', 'success'],
+			['restarted', 'error answer'],
+			['restarted', 'timeout'],
+		])('ignores it for a %s wizard (%s)', async (how, answer) => {
+			const request = deferred();
+			const adapter = useDevicesWizard();
+			await adapter.start();
+			backendClient.POST.mockReturnValueOnce(request.promise);
+
+			const adopting = adapter.adopt(selection);
+
+			if (how === 'closed') {
+				await adapter.dispose?.();
+			} else {
+				backendClient.POST.mockResolvedValueOnce(nextSession);
+				await adapter.restart?.();
+			}
+
+			const busy = adapter.busy.value;
+
+			if (answer === 'success') {
+				request.resolve(created);
+			} else if (answer === 'error answer') {
+				request.resolve({ error: { error: { message: 'Home Assistant is offline' } }, response: { status: 503 } });
+			} else {
+				request.reject(new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS));
+			}
+
+			await expect(adopting).resolves.toEqual([]);
+			expect(adapter.results.value).toEqual([]);
+			expect(adapter.busy.value).toBe(busy);
+			expect(devicesStore.fetch).not.toHaveBeenCalled();
+			expect(discoveredDevicesStore.fetch).not.toHaveBeenCalled();
+			expect(discoveredHelpersStore.fetch).not.toHaveBeenCalled();
+			expect(flashMessage.error).not.toHaveBeenCalled();
+			await adapter.dispose?.();
+		});
+
+		it('leaves a running restart busy when the store refreshes of the old session finish', async () => {
+			const refresh = deferred();
+			const restart = deferred();
+			const adapter = useDevicesWizard();
+			await adapter.start();
+			devicesStore.fetch.mockReturnValueOnce(refresh.promise);
+			backendClient.POST.mockResolvedValueOnce(created).mockReturnValueOnce(restart.promise);
+
+			const adopting = adapter.adopt(selection);
+			await vi.waitFor(() => expect(devicesStore.fetch).toHaveBeenCalledTimes(1));
+			const restarting = adapter.restart?.();
+			refresh.resolve([]);
+
+			await expect(adopting).resolves.toEqual([]);
+			expect(adapter.busy.value).toBe(true);
+
+			restart.resolve(nextSession);
+			await restarting;
+			expect(adapter.busy.value).toBe(false);
+			expect(adapter.results.value).toEqual([]);
+			await adapter.dispose?.();
+		});
+	});
 });

@@ -59,6 +59,9 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
 	let restartPromise: Promise<void> | null = null;
 	let disposed = false;
+	// Bumped whenever a session starts or ends (restart and dispose included), so an adoption answer that settles
+	// later can tell that its session is gone.
+	let sessionGeneration = 0;
 
 	const stopKeepalive = (): void => {
 		if (keepaliveTimer !== null) {
@@ -220,6 +223,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	});
 
 	const startSession = async (): Promise<void> => {
+		sessionGeneration += 1;
 		formResult.value = FormResult.WORKING;
 		sessionError.value = null;
 		let started;
@@ -261,6 +265,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 
 	const endSession = async (): Promise<void> => {
 		stopKeepalive();
+		sessionGeneration += 1;
 		const currentSession = session.value;
 		session.value = null;
 		sessionError.value = null;
@@ -299,6 +304,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		}
 
 		formResult.value = FormResult.WORKING;
+		const requestGeneration = sessionGeneration;
 		let adopted;
 
 		try {
@@ -308,11 +314,21 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 		} catch (transportError: unknown) {
+			// The wizard was closed or restarted meanwhile: its state is no longer this request's to change
+			if (sessionGeneration !== requestGeneration) {
+				return [];
+			}
+
 			const fallback = t('devicesHomeAssistantPlugin.wizard.messages.adoptionFailed');
 			const reason = getRequestErrorMessage(transportError, fallback, t);
 			formResult.value = FormResult.ERROR;
 			flashMessage.error(reason);
 			throw new DevicesHomeAssistantApiException(reason, null, transportError instanceof Error ? transportError : null);
+		}
+
+		// The wizard was closed or restarted meanwhile: its state is no longer this request's to change
+		if (sessionGeneration !== requestGeneration) {
+			return [];
 		}
 
 		const { data, error, response } = adopted;
@@ -325,6 +341,11 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 					if (refresh.status === 'rejected') {
 						logger.warn('Failed to refresh a device store after Home Assistant bulk adoption', refresh.reason);
 					}
+				}
+
+				// Same again: the wizard may have been closed or restarted while the stores were refreshing
+				if (sessionGeneration !== requestGeneration) {
+					return [];
 				}
 			}
 			formResult.value = adoptionResults.value.some((result) => result.status === 'failed') ? FormResult.ERROR : FormResult.OK;

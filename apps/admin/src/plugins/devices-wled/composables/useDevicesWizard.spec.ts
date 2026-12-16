@@ -714,4 +714,106 @@ describe('useDevicesWizard', () => {
 			await adapter.dispose?.();
 		});
 	});
+
+	describe('when an adoption answer arrives after its session ended', () => {
+		const deferred = () => {
+			let resolve!: (value: unknown) => void;
+			let reject!: (reason: unknown) => void;
+			const promise = new Promise<unknown>((res, rej) => {
+				resolve = res;
+				reject = rej;
+			});
+
+			return { promise, resolve, reject };
+		};
+
+		const selection = [{ key: 'mac:aabbccddeeff', name: 'Strip', category: DevicesModuleDeviceCategory.lighting }];
+		const created = {
+			data: { data: [{ host: '192.168.1.100', name: 'Strip', status: 'created', error: null }] },
+			response: { status: 200 },
+		};
+
+		const endSession = async (adapter: ReturnType<typeof useDevicesWizard>, how: string): Promise<void> => {
+			if (how === 'closed') {
+				await adapter.dispose?.();
+				return;
+			}
+
+			backendClient.POST.mockResolvedValueOnce({ data: { data: inventory }, response: { status: 200 } });
+			await adapter.restart?.();
+		};
+
+		it.each([
+			['closed', 'success'],
+			['closed', 'error answer'],
+			['closed', 'timeout'],
+			['rescanned', 'success'],
+			['rescanned', 'error answer'],
+			['rescanned', 'timeout'],
+		])('ignores it for a %s wizard (%s)', async (how, answer) => {
+			const request = deferred();
+			const adapter = useDevicesWizard();
+			await adapter.start();
+			backendClient.POST.mockReturnValueOnce(request.promise);
+
+			const adopting = adapter.adopt(selection);
+			await endSession(adapter, how);
+			const busy = adapter.busy.value;
+
+			if (answer === 'success') {
+				request.resolve(created);
+			} else if (answer === 'error answer') {
+				request.resolve({ error: { error: { message: 'Device offline' } }, response: { status: 422 } });
+			} else {
+				request.reject(new ApiRequestTimeoutError(DEVICE_OPERATION_REQUEST_TIMEOUT_MS));
+			}
+
+			await expect(adopting).resolves.toEqual([]);
+			expect(adapter.results.value).toEqual([]);
+			expect(adapter.busy.value).toBe(busy);
+			expect(devicesStore.fetch).not.toHaveBeenCalled();
+			expect(flashMessage.error).not.toHaveBeenCalled();
+			await adapter.dispose?.();
+		});
+
+		it('leaves a running rescan busy when the device-store refresh of the old session finishes', async () => {
+			const refresh = deferred();
+			const rescan = deferred();
+			const adapter = useDevicesWizard();
+			await adapter.start();
+			devicesStore.fetch.mockReturnValueOnce(refresh.promise);
+			backendClient.POST.mockResolvedValueOnce(created).mockReturnValueOnce(rescan.promise);
+
+			const adopting = adapter.adopt(selection);
+			await vi.waitFor(() => expect(devicesStore.fetch).toHaveBeenCalledTimes(1));
+			const rescanning = adapter.restart?.();
+			refresh.resolve([]);
+
+			await expect(adopting).resolves.toEqual([]);
+			expect(adapter.busy.value).toBe(true);
+
+			rescan.resolve({ data: { data: inventory }, response: { status: 200 } });
+			await rescanning;
+			expect(adapter.busy.value).toBe(false);
+			expect(adapter.results.value).toEqual([]);
+			await adapter.dispose?.();
+		});
+
+		it('still handles an answer of the current session when a discovery poll ran meanwhile', async () => {
+			const request = deferred();
+			const adapter = useDevicesWizard();
+			await adapter.start();
+			backendClient.POST.mockReturnValueOnce(request.promise);
+
+			const adopting = adapter.adopt(selection);
+			await vi.advanceTimersByTimeAsync(2_000);
+			expect(backendClient.GET).toHaveBeenCalledTimes(2);
+			request.resolve(created);
+
+			await expect(adopting).resolves.toEqual([expect.objectContaining({ key: 'mac:aabbccddeeff', status: 'created' })]);
+			expect(devicesStore.fetch).toHaveBeenCalledTimes(1);
+			expect(adapter.busy.value).toBe(false);
+			await adapter.dispose?.();
+		});
+	});
 });
