@@ -318,17 +318,45 @@ describe('Property Timeseries (e2e)', () => {
 			expect(response.body.data.property).toBe(propertyId);
 		});
 
-		it('should handle storage errors gracefully and return empty points', async () => {
+		it('should return every point and the value before the range on request', async () => {
+			storageMock.query.mockImplementation((query: string) =>
+				Promise.resolve(
+					query.includes('DESC LIMIT 1')
+						? [{ time: '2024-12-20T08:00:00Z', numberValue: 19 }]
+						: [{ time: '2025-01-01T10:00:00.250Z', numberValue: 21 }],
+				),
+			);
+
+			const range = { from: '2025-01-01T00:00:00Z', to: '2025-01-02T00:00:00Z' };
+			const response = await authGet(timeseriesUrl())
+				.query({ ...range, bucket: 'raw', include_previous: 'true' })
+				.expect(200);
+
+			expect(response.body.data.bucket).toBe('raw');
+			expect(response.body.data.points).toEqual([{ time: '2025-01-01T10:00:00.250Z', value: 21 }]);
+			expect(response.body.data.previous).toEqual({ time: '2024-12-20T08:00:00Z', value: 19 });
+
+			const without = await authGet(timeseriesUrl())
+				.query({ ...range, include_previous: 'false' })
+				.expect(200);
+
+			expect(without.body.data).not.toHaveProperty('previous');
+		});
+
+		it('should reject an unknown bucket and an include_previous that is not a boolean', async () => {
+			await authGet(timeseriesUrl()).query({ bucket: '2m' }).expect(400);
+			await authGet(timeseriesUrl()).query({ include_previous: 'maybe' }).expect(400);
+		});
+
+		it('should report storage errors instead of an empty history', async () => {
 			storageMock.query.mockRejectedValue(new Error('Storage connection failed'));
 
-			const response = await authGet(timeseriesUrl())
+			await authGet(timeseriesUrl())
 				.query({
 					from: '2025-01-01T00:00:00Z',
 					to: '2025-01-02T00:00:00Z',
 				})
-				.expect(200);
-
-			expect(response.body.data.points).toEqual([]);
+				.expect(500);
 		});
 
 		it('should return 404 for non-existent channel', async () => {

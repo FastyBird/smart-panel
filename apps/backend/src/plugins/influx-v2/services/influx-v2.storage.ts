@@ -145,24 +145,27 @@ function translateStrictInfluxQl(query: string, bucket: string): string {
 
 	if (windowMatch) {
 		const every = windowMatch[1];
-		const aggregatePipelines: string[] = [];
+		const aggregates = [
+			...selectClause.matchAll(/(MEAN|MIN|MAX|LAST)\s*\(\s*"?(\w+)"?\s*\)(?:\s+AS\s+"?(\w+)"?)?/gi),
+		].map(([, func, field, alias]) => ({ func: func.toLowerCase(), field, alias: alias ?? field }));
 
-		if (/MEAN\s*\(\s*"?numberValue"?\s*\)/i.test(selectClause)) {
-			aggregatePipelines.push(
-				`numberValues = ${[...base, '  |> filter(fn: (r) => r._field == "numberValue")', `  |> aggregateWindow(every: ${every}, fn: mean, createEmpty: false)`].join('\n')}`,
-			);
-		}
-		if (/LAST\s*\(\s*"?stringValue"?\s*\)/i.test(selectClause)) {
-			aggregatePipelines.push(
-				`stringValues = ${[...base, '  |> filter(fn: (r) => r._field == "stringValue")', `  |> aggregateWindow(every: ${every}, fn: last, createEmpty: false)`].join('\n')}`,
-			);
-		}
-
-		if (aggregatePipelines.length === 0) {
+		if (aggregates.length === 0) {
 			throw new Error('InfluxDB v2 cannot translate the strict aggregate query');
 		}
 
-		const names = aggregatePipelines.map((pipeline) => pipeline.slice(0, pipeline.indexOf(' =')));
+		// A window has the time it starts at, as in InfluxQL. One that the range cuts off would get the start of the
+		// range instead, so the time is truncated to the window.
+		const aggregatePipelines = aggregates.map(({ func, field, alias }) =>
+			[
+				`${alias}s = ${base[0]}`,
+				...base.slice(1),
+				`  |> filter(fn: (r) => r._field == ${fluxString(field)})`,
+				`  |> aggregateWindow(every: ${every}, fn: ${func}, createEmpty: false, timeSrc: "_start")`,
+				`  |> truncateTimeColumn(unit: ${every})`,
+				`  |> set(key: "_field", value: ${fluxString(alias)})`,
+			].join('\n'),
+		);
+		const names = aggregates.map(({ alias }) => `${alias}s`);
 
 		return [
 			...aggregatePipelines,

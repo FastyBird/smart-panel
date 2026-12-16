@@ -1,4 +1,6 @@
+import { Transform } from 'class-transformer';
 import {
+	IsBoolean,
 	IsDateString,
 	IsIn,
 	IsOptional,
@@ -9,6 +11,8 @@ import {
 } from 'class-validator';
 
 import { ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
+
+import { TIMESERIES_BUCKETS, type TimeseriesBucket } from '../services/property-timeseries.service';
 
 /**
  * Custom validator to ensure:
@@ -68,11 +72,24 @@ export class QueryPropertyTimeseriesDto {
 	to?: string;
 
 	@ApiPropertyOptional({
-		description: 'Time bucket aggregation interval',
-		enum: ['1m', '5m', '15m', '1h'],
+		description:
+			'Time bucket aggregation interval, or `raw` for every stored point. A range with too many points for `raw` is returned in buckets; the bucket in the response is the one used.',
+		enum: TIMESERIES_BUCKETS,
 		example: '1h',
 	})
 	@IsOptional()
-	@IsIn(['1m', '5m', '15m', '1h'])
-	bucket?: '1m' | '5m' | '15m' | '1h';
+	@IsIn(TIMESERIES_BUCKETS)
+	bucket?: TimeseriesBucket;
+
+	@ApiPropertyOptional({
+		description: 'Also return the last value stored before the range, which is the one the range starts with',
+		type: 'boolean',
+		default: false,
+		example: true,
+	})
+	@IsOptional()
+	// A query string has text only
+	@Transform(({ value }: { value: unknown }) => (value === 'true' ? true : value === 'false' ? false : value))
+	@IsBoolean()
+	include_previous?: boolean;
 }

@@ -218,7 +218,8 @@ describe('InfluxV2Storage', () => {
 			mockCollectRows.mockResolvedValue([]);
 
 			await storage.queryStrict(`
-				SELECT MEAN(numberValue) AS numberValue, LAST(stringValue) AS stringValue
+				SELECT MEAN(numberValue) AS numberValue, MIN(numberValue) AS minValue, MAX("numberValue") AS "maxValue",
+				LAST(numberValue) AS lastValue, LAST(stringValue) AS stringValue
 				FROM property_value
 				WHERE propertyId = 'property-a'
 				AND time >= 1786017600000ms
@@ -228,9 +229,27 @@ describe('InfluxV2Storage', () => {
 			`);
 
 			const [translatedQuery] = mockCollectRows.mock.calls.at(-1) as [string];
-			expect(translatedQuery).toContain('aggregateWindow(every: 5m, fn: mean');
-			expect(translatedQuery).toContain('aggregateWindow(every: 5m, fn: last');
-			expect(translatedQuery).toContain('union(tables: [numberValues, stringValues])');
+			for (const [field, func, alias] of [
+				['numberValue', 'mean', 'numberValue'],
+				['numberValue', 'min', 'minValue'],
+				['numberValue', 'max', 'maxValue'],
+				['numberValue', 'last', 'lastValue'],
+				['stringValue', 'last', 'stringValue'],
+			]) {
+				// A bucket has the time it starts at, also when the range cuts it off
+				expect(translatedQuery).toContain(
+					[
+						`  |> filter(fn: (r) => r._field == "${field}")`,
+						`  |> aggregateWindow(every: 5m, fn: ${func}, createEmpty: false, timeSrc: "_start")`,
+						'  |> truncateTimeColumn(unit: 5m)',
+						`  |> set(key: "_field", value: "${alias}")`,
+					].join('\n'),
+				);
+				expect(translatedQuery).toContain(`${alias}s = from(bucket:`);
+			}
+			expect(translatedQuery).toContain(
+				'union(tables: [numberValues, minValues, maxValues, lastValues, stringValues])',
+			);
 			expect(translatedQuery).toContain('desc: false');
 		});
 

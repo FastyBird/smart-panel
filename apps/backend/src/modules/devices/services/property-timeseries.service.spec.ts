@@ -11,7 +11,7 @@ import { StorageService } from '../../storage/services/storage.service';
 import { DataTypeType } from '../devices.constants';
 import { ChannelPropertyEntity } from '../entities/devices.entity';
 
-import { PropertyTimeseriesService } from './property-timeseries.service';
+import { PropertyTimeseriesService, TIMESERIES_MAX_RAW_POINTS } from './property-timeseries.service';
 import { PropertyValueSourceRegistryService } from './property-value-source.registry.service';
 
 describe('PropertyTimeseriesService', () => {
@@ -98,7 +98,7 @@ describe('PropertyTimeseriesService', () => {
 				{ time: '2025-01-01T10:00:00Z', numberValue: 21.4, propertyId: 'prop-123' },
 			]);
 
-			const result = await service.queryTimeseriesStrict(mockProperty, from, to, '5m');
+			const result = await service.queryTimeseries(mockProperty, from, to, '5m');
 
 			expect(result.points).toEqual([{ time: '2025-01-01T10:00:00Z', value: 21.4 }]);
 		});
@@ -201,26 +201,136 @@ describe('PropertyTimeseriesService', () => {
 			expect(result.points).toEqual([{ time: '2025-01-01T10:00:00Z', value: 43 }]);
 		});
 
-		it('should return empty points on query error', async () => {
-			const from = new Date('2025-01-01T10:00:00Z');
-			const to = new Date('2025-01-01T22:00:00Z');
-
-			storageService.query.mockRejectedValue(new Error('InfluxDB connection failed'));
-
-			const result = await service.queryTimeseries(mockProperty, from, to);
-
-			expect(result.points).toEqual([]);
-			expect(result.property).toBe('prop-123');
-		});
-
-		it('should propagate query errors in strict mode', async () => {
-			const from = new Date('2025-01-01T10:00:00Z');
-			const to = new Date('2025-01-01T22:00:00Z');
+		it('should report a failed read of the range', async () => {
 			const storageError = new Error('InfluxDB connection failed');
 
 			storageService.query.mockRejectedValue(storageError);
 
-			await expect(service.queryTimeseriesStrict(mockProperty, from, to)).rejects.toBe(storageError);
+			await expect(
+				service.queryTimeseries(mockProperty, new Date('2025-01-01T10:00:00Z'), new Date('2025-01-01T22:00:00Z')),
+			).rejects.toBe(storageError);
+		});
+
+		it('should report a failed read of the value before the range', async () => {
+			const storageError = new Error('InfluxDB connection failed');
+
+			storageService.query.mockImplementation((query: string) =>
+				query.includes('DESC LIMIT 1') ? Promise.reject(storageError) : Promise.resolve([]),
+			);
+
+			await expect(
+				service.queryTimeseries(
+					mockProperty,
+					new Date('2025-01-01T10:00:00Z'),
+					new Date('2025-01-01T22:00:00Z'),
+					undefined,
+					true,
+				),
+			).rejects.toBe(storageError);
+		});
+
+		it('should return every point of a long range on request', async () => {
+			storageService.query.mockResolvedValue([
+				{ time: '2025-01-01T10:00:00.120Z', numberValue: 20 },
+				{ time: '2025-01-01T10:00:07.450Z', numberValue: 30 },
+			]);
+
+			const result = await service.queryTimeseries(
+				mockProperty,
+				new Date('2025-01-01T00:00:00Z'),
+				new Date('2025-01-02T00:00:00Z'),
+				'raw',
+			);
+
+			expect(storageService.query).toHaveBeenCalledTimes(1);
+			expect(storageService.query.mock.calls[0][0]).toContain('SELECT stringValue, numberValue');
+			expect(storageService.query.mock.calls[0][0]).not.toContain('GROUP BY');
+			expect(result.bucket).toBe('raw');
+			expect(result.points).toEqual([
+				{ time: '2025-01-01T10:00:00.120Z', value: 20 },
+				{ time: '2025-01-01T10:00:07.450Z', value: 30 },
+			]);
+			expect(result).not.toHaveProperty('previous.time');
+		});
+
+		it.each([
+			['2025-01-01T10:30:00Z', '1m'],
+			['2025-01-02T10:00:00Z', '5m'],
+			['2025-01-31T10:00:00Z', '1h'],
+		])('should group a range until %s with too many points by %s', async (to, bucket) => {
+			const rows = (count: number) =>
+				Array.from({ length: count }, () => ({ time: '2025-01-01T10:00:00Z', numberValue: 1 }));
+			const ask = () => service.queryTimeseries(mockProperty, new Date('2025-01-01T10:00:00Z'), new Date(to), 'raw');
+
+			storageService.query.mockResolvedValue(rows(TIMESERIES_MAX_RAW_POINTS));
+			expect((await ask()).bucket).toBe('raw');
+			expect(storageService.query.mock.calls[0][0]).toContain(`LIMIT ${TIMESERIES_MAX_RAW_POINTS + 1}`);
+
+			storageService.query
+				.mockReset()
+				.mockResolvedValueOnce(rows(TIMESERIES_MAX_RAW_POINTS + 1))
+				.mockResolvedValueOnce(rows(2));
+			const result = await ask();
+
+			expect(result.bucket).toBe(bucket);
+			expect(result.points).toHaveLength(2);
+			expect(storageService.query.mock.calls[1][0]).toContain(`GROUP BY time(${bucket})`);
+		});
+
+		it('should return the lowest, highest and last number of a bucket', async () => {
+			const row = { time: '2025-01-01T10:00:00Z', numberValue: 20.4, minValue: 9.6, maxValue: 30.2, lastValue: 0 };
+			const ask = (dataType: DataTypeType) =>
+				service.queryTimeseries(
+					{ id: 'prop-123', dataType } as ChannelPropertyEntity,
+					new Date('2025-01-01T10:00:00Z'),
+					new Date('2025-01-01T22:00:00Z'),
+					'5m',
+				);
+
+			storageService.query.mockResolvedValue([row]);
+
+			expect((await ask(DataTypeType.FLOAT)).points).toEqual([
+				{ time: '2025-01-01T10:00:00Z', value: 20.4, min: 9.6, max: 30.2, last: 0 },
+			]);
+			expect((await ask(DataTypeType.INT)).points).toEqual([
+				{ time: '2025-01-01T10:00:00Z', value: 20, min: 10, max: 30, last: 0 },
+			]);
+
+			const query = storageService.query.mock.calls[0][0];
+
+			for (const field of ['MIN(numberValue) AS minValue', 'MAX(numberValue) AS maxValue']) {
+				expect(query).toContain(field);
+			}
+			expect(query).toContain('LAST(numberValue) AS lastValue');
+
+			// A text has none
+			storageService.query.mockResolvedValue([
+				{ time: '2025-01-01T10:00:00Z', stringValue: 'good', numberValue: null, minValue: null, lastValue: null },
+			]);
+
+			expect(Object.keys((await ask(DataTypeType.ENUM)).points[0])).toEqual(['time', 'value']);
+		});
+
+		it('should return the value before the range on request', async () => {
+			const from = new Date('2025-01-01T10:00:00Z');
+			const ask = () => service.queryTimeseries(mockProperty, from, new Date('2025-01-01T22:00:00Z'), 'raw', true);
+
+			storageService.query.mockImplementation((query: string) =>
+				Promise.resolve(
+					query.includes('DESC LIMIT 1') ? [{ time: '2024-11-02T08:15:30.500Z', numberValue: 19.5 }] : [],
+				),
+			);
+
+			const result = await ask();
+
+			expect(result.previous).toEqual({ time: '2024-11-02T08:15:30.500Z', value: 19.5 });
+			expect(result.points).toEqual([]);
+			// The range has the point at its start, so the one before it is older
+			expect(storageService.query).toHaveBeenCalledWith(expect.stringContaining(`time <= ${from.getTime() - 1}ms`));
+
+			storageService.query.mockResolvedValue([]);
+
+			expect((await ask()).previous).toBeNull();
 		});
 
 		it('should use raw data for short time ranges (< 1 hour)', async () => {
@@ -314,12 +424,19 @@ describe('PropertyTimeseriesService', () => {
 				dataType: DataTypeType.FLOAT,
 			} as unknown as ChannelPropertyEntity;
 
-			await service.queryTimeseries(property, new Date('2026-01-01'), new Date('2026-01-02'));
+			storageService.query.mockResolvedValue([]);
 
-			expect(storageService.query).toHaveBeenCalledWith(expect.stringContaining("propertyId = 'source-prop'"));
+			await service.queryTimeseries(property, new Date('2026-01-01'), new Date('2026-01-02'), undefined, true);
+
+			// The range and the value before it
+			expect(storageService.query).toHaveBeenCalledTimes(2);
+
+			for (const [query] of storageService.query.mock.calls) {
+				expect(query).toContain("propertyId = 'source-prop'");
+			}
 		});
 
-		it('contains resolver failures in best-effort queries and preserves them in strict queries', async () => {
+		it('reports resolver failures', async () => {
 			const registry = module.get<PropertyValueSourceRegistryService>(PropertyValueSourceRegistryService);
 			const failure = new Error('resolver unavailable');
 			registry.register({
@@ -336,8 +453,7 @@ describe('PropertyTimeseriesService', () => {
 			const from = new Date('2026-01-01');
 			const to = new Date('2026-01-02');
 
-			await expect(service.queryTimeseries(property, from, to)).resolves.toMatchObject({ points: [] });
-			await expect(service.queryTimeseriesStrict(property, from, to)).rejects.toBe(failure);
+			await expect(service.queryTimeseries(property, from, to)).rejects.toBe(failure);
 			expect(storageService.query).not.toHaveBeenCalled();
 		});
 	});

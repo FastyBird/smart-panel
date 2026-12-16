@@ -68,7 +68,7 @@ describe('McpContextService', () => {
 	let connectionStates: { readLatestManyStrict: jest.Mock };
 	let channels: { findSummaryPage: jest.Mock };
 	let properties: { findOne: jest.Mock; findBoundedForChannels: jest.Mock };
-	let timeseries: { queryTimeseriesStrict: jest.Mock };
+	let timeseries: { queryTimeseries: jest.Mock };
 	let scenes: { findSummaryPage: jest.Mock };
 	let automations: { findSummaryPage: jest.Mock };
 	let weather: { getPrimaryWeather: jest.Mock; getWeather: jest.Mock };
@@ -112,7 +112,7 @@ describe('McpContextService', () => {
 			findOne: jest.fn().mockResolvedValue(null),
 			findBoundedForChannels: jest.fn().mockResolvedValue({ properties: [], totals: {} }),
 		};
-		timeseries = { queryTimeseriesStrict: jest.fn() };
+		timeseries = { queryTimeseries: jest.fn() };
 		scenes = { findSummaryPage: jest.fn().mockResolvedValue({ scenes: [], total: 0 }) };
 		automations = { findSummaryPage: jest.fn().mockResolvedValue({ automations: [], total: 0 }) };
 		weather = {
@@ -1268,7 +1268,7 @@ describe('McpContextService', () => {
 			service.getPropertyTimeseries('property-id', '2026-08-01T00:00:00.000Z', '2026-08-02T00:00:00.000Z', '1m'),
 		).rejects.toThrow('would exceed');
 		expect(properties.findOne).not.toHaveBeenCalled();
-		expect(timeseries.queryTimeseriesStrict).not.toHaveBeenCalled();
+		expect(timeseries.queryTimeseries).not.toHaveBeenCalled();
 	});
 
 	it('accepts a 14-day timeseries range and rejects a longer range before querying storage', async () => {
@@ -1276,7 +1276,7 @@ describe('McpContextService', () => {
 			id: 'property-id',
 			channel: { device: { hidden: false } },
 		} as unknown as ChannelPropertyEntity);
-		timeseries.queryTimeseriesStrict.mockResolvedValue({ bucket: '1h', points: [] });
+		timeseries.queryTimeseries.mockResolvedValue({ bucket: '1h', points: [] });
 
 		await expect(
 			service.getPropertyTimeseries('property-id', '2026-08-01T00:00:00.000Z', '2026-08-15T00:00:00.000Z', '1h'),
@@ -1285,7 +1285,7 @@ describe('McpContextService', () => {
 			service.getPropertyTimeseries('property-id', '2026-08-01T00:00:00.000Z', '2026-08-15T00:00:01.000Z', '1h'),
 		).rejects.toThrow('may not exceed 14 days');
 		expect(properties.findOne).toHaveBeenCalledTimes(1);
-		expect(timeseries.queryTimeseriesStrict).toHaveBeenCalledTimes(1);
+		expect(timeseries.queryTimeseries).toHaveBeenCalledTimes(1);
 	});
 
 	it('rejects property history when the owning device is hidden before querying storage', async () => {
@@ -1297,7 +1297,7 @@ describe('McpContextService', () => {
 		await expect(
 			service.getPropertyTimeseries('property-id', '2026-08-01T00:00:00.000Z', '2026-08-02T00:00:00.000Z', '1h'),
 		).rejects.toThrow('Requested property does not exist');
-		expect(timeseries.queryTimeseriesStrict).not.toHaveBeenCalled();
+		expect(timeseries.queryTimeseries).not.toHaveBeenCalled();
 	});
 
 	it('maps the complete direct property-timeseries contract for a visible device', async () => {
@@ -1305,7 +1305,7 @@ describe('McpContextService', () => {
 			id: 'property-id',
 			channel: { device: { hidden: false } },
 		} as unknown as ChannelPropertyEntity);
-		timeseries.queryTimeseriesStrict.mockResolvedValue({
+		timeseries.queryTimeseries.mockResolvedValue({
 			bucket: '5m',
 			points: [
 				{ time: '2026-08-01T00:00:00.000Z', value: 1 },
@@ -1331,7 +1331,7 @@ describe('McpContextService', () => {
 			],
 			truncated: false,
 		});
-		expect(timeseries.queryTimeseriesStrict).toHaveBeenCalledWith(
+		expect(timeseries.queryTimeseries).toHaveBeenCalledWith(
 			expect.objectContaining({ id: 'property-id' }),
 			new Date('2026-08-01T00:00:00.000Z'),
 			new Date('2026-08-01T01:00:00.000Z'),
@@ -1346,7 +1346,7 @@ describe('McpContextService', () => {
 			id: 'property-id',
 			channel: { device: { hidden: false } },
 		} as unknown as ChannelPropertyEntity);
-		timeseries.queryTimeseriesStrict.mockResolvedValue({
+		timeseries.queryTimeseries.mockResolvedValue({
 			bucket: '1h',
 			points: Array.from({ length: 501 }, (_, index) => ({ time: pointTime(index), value: index })),
 		});
@@ -1370,7 +1370,7 @@ describe('McpContextService', () => {
 			channel: { device: { hidden: false } },
 		} as unknown as ChannelPropertyEntity);
 		const storageError = new Error('storage unavailable');
-		timeseries.queryTimeseriesStrict.mockRejectedValue(storageError);
+		timeseries.queryTimeseries.mockRejectedValue(storageError);
 
 		await expect(
 			service.getPropertyTimeseries('property-id', '2026-08-01T00:00:00.000Z', '2026-08-01T01:00:00.000Z', '5m'),

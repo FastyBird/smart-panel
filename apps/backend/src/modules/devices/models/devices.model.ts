@@ -553,12 +553,42 @@ export class TimeseriesPointModel {
 	time: string;
 
 	@ApiProperty({
-		description: 'Value of the data point',
+		description: 'Value of the data point. For a bucket the mean of its numbers, or its last text or boolean',
 		oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }],
 		example: 25.5,
 	})
 	@Expose()
 	value: string | number | boolean;
+
+	@ApiPropertyOptional({
+		description: 'Lowest number in the bucket. Not set for single points and for values that are not numbers',
+		type: 'number',
+		example: 24.1,
+	})
+	@Expose()
+	@IsOptional()
+	@IsNumber()
+	min?: number;
+
+	@ApiPropertyOptional({
+		description: 'Highest number in the bucket. Not set for single points and for values that are not numbers',
+		type: 'number',
+		example: 26.2,
+	})
+	@Expose()
+	@IsOptional()
+	@IsNumber()
+	max?: number;
+
+	@ApiPropertyOptional({
+		description: 'Last number in the bucket. Not set for single points and for values that are not numbers',
+		type: 'number',
+		example: 25.9,
+	})
+	@Expose()
+	@IsOptional()
+	@IsNumber()
+	last?: number;
 }
 
 @ApiSchema({ name: 'DevicesModuleDataPropertyTimeseries' })
@@ -594,7 +624,7 @@ export class PropertyTimeseriesModel {
 	to: string;
 
 	@ApiPropertyOptional({
-		description: 'Time bucket aggregation interval',
+		description: 'Time bucket aggregation interval that was used, or `raw` when the points are not grouped',
 		type: 'string',
 		nullable: true,
 		example: '1h',
@@ -613,4 +643,15 @@ export class PropertyTimeseriesModel {
 	@IsArray()
 	@ValidateNested({ each: true })
 	points: TimeseriesPointModel[];
+
+	@ApiPropertyOptional({
+		description:
+			'Last point stored before the range, with its own time, or null when there is none. Only set when it was asked for',
+		nullable: true,
+		allOf: [{ $ref: getSchemaPath(TimeseriesPointModel) }],
+	})
+	@Expose()
+	@IsOptional()
+	@ValidateNested()
+	previous?: TimeseriesPointModel | null;
 }

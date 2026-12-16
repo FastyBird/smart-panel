@@ -464,6 +464,7 @@ describe('DevicesChannelsPropertiesController', () => {
 				from: '2025-01-01T10:00:00Z',
 				to: '2025-01-01T22:00:00Z',
 				bucket: '5m' as const,
+				include_previous: true,
 			};
 
 			const result = await controller.getTimeseries(mockDevice.id, mockChannel.id, mockChannelProperty.id, query);
@@ -474,6 +475,7 @@ describe('DevicesChannelsPropertiesController', () => {
 				expect.any(Date),
 				expect.any(Date),
 				'5m',
+				true,
 			);
 		});
 
