@@ -352,6 +352,27 @@ void main() {
       expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
     });
 
+    testWidgets('keeps the single points at the start of its history', (
+      tester,
+    ) async {
+      // 5 came and went between 10 and 30, and the page missed it.
+      answer = (_, _) async => PropertyTimeseries(
+        points: [_at(const Duration(hours: 23, minutes: 55), 5)],
+        bucketsFrom: _start.subtract(const Duration(hours: 23, minutes: 50)),
+      );
+      await mount(tester, [
+        _temperature(value: 10, age: const Duration(hours: 23, minutes: 56)),
+      ]);
+      await update(tester, [
+        _temperature(
+          value: 30,
+          age: const Duration(hours: 23, minutes: 54, seconds: 30),
+        ),
+      ]);
+
+      expect(inRow('sensor-min', '5.0°'), findsOneWidget);
+    });
+
     testWidgets('that changed since its history loaded counts from then', (
       tester,
     ) async {
@@ -1030,26 +1051,20 @@ void main() {
       }
     });
 
-    testWidgets('keeps the single points at the start of its history', (
+    testWidgets('without any history asks for it once more only', (
       tester,
     ) async {
-      answer = (_, _) async => PropertyTimeseries(
-        points: [
-          _at(const Duration(hours: 30), 0),
-          _at(const Duration(hours: 23, minutes: 55), 1),
-        ],
-        bucketsFrom: _start.subtract(const Duration(hours: 23, minutes: 50)),
-      );
-      await mount(tester, [_contact(true, age: const Duration(hours: 24))]);
-      await update(tester, [
-        _contact(
-          false,
-          age: const Duration(hours: 23, minutes: 54, seconds: 30),
-        ),
-      ]);
+      final loading = Completer<PropertyTimeseries?>();
+      answer = (_, _) => loading.future;
+      await mount(tester, [_contact(null)]);
+      await update(tester, [_contact(true)]);
+      answerWith([]);
+      loading.complete(PropertyTimeseries(points: []));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
 
-      expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
-      expect(find.widgetWithText(AppListRow, 'Closed'), findsOneWidget);
+      expect(asked, hasLength(2));
     });
 
     testWidgets('that changes while its history loads is listed', (

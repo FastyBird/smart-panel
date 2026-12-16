@@ -216,7 +216,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       final (from, to) = (_readingOf(before), _readingOf(sensor));
       if (from == null && to != null) {
         _again = _inFlight;
-        if (!_inFlight && _hasNoPoints) _load(quiet: true);
+        if (_hasNoPoints) _load(quiet: true);
       } else if (from != null && to != null) {
         _changes.add(SensorChange(from: from, to: to));
         if (_changes.length > SensorDetailMetrics.keptChanges) {
