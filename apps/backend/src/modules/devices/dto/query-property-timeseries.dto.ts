@@ -73,7 +73,7 @@ export class QueryPropertyTimeseriesDto {
 
 	@ApiPropertyOptional({
 		description:
-			'Time bucket aggregation interval, or `raw` for every stored point. A range with too many points for `raw` is returned in buckets; the bucket in the response is the one used.',
+			'Time bucket aggregation interval, or `raw` for every stored point. A range with too many points for `raw`, or with numbers that are stored as summaries only, is returned in longer buckets; the bucket in the response is the one used.',
 		enum: TIMESERIES_BUCKETS,
 		example: '1h',
 	})

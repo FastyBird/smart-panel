@@ -1,0 +1,175 @@
+import { DataTypeType, PropertyStorageSchema } from '../src/modules/devices/devices.constants';
+import { ChannelPropertyEntity } from '../src/modules/devices/entities/devices.entity';
+import { PropertyTimeseriesService } from '../src/modules/devices/services/property-timeseries.service';
+import { PropertyValueSourceRegistryService } from '../src/modules/devices/services/property-value-source.registry.service';
+import { StorageService } from '../src/modules/storage/services/storage.service';
+import { InfluxV1Storage } from '../src/plugins/influx-v1/services/influx-v1.storage';
+
+/** The long-term history of property values with a real InfluxDB 1.8, which CI starts */
+describe('InfluxDB 1 long-term history (e2e)', () => {
+	const MINUTE = 60 * 1000;
+	const HOUR = 60 * MINUTE;
+	const database = `history_test_${process.pid}`;
+	const now = Date.now();
+	const level = { id: 'level', dataType: DataTypeType.FLOAT } as ChannelPropertyEntity;
+	const door = { id: 'door', dataType: DataTypeType.BOOL } as ChannelPropertyEntity;
+
+	// A value every 70 seconds, and a door that opens for a second every 40 minutes, for 20 hours
+	const levels = Array.from({ length: 1000 }, (_, index) => ({
+		time: now - 20 * HOUR + index * 70_000,
+		value: 20 + ((index * 7) % 13) / 4,
+	}));
+	const states = Array.from({ length: 60 }, (_, index) => ({
+		time: now - 20 * HOUR + Math.floor(index / 2) * 40 * MINUTE + (index % 2) * 1000,
+		value: index % 2 === 0,
+	}));
+
+	let storage: InfluxV1Storage;
+	let service: PropertyTimeseriesService;
+
+	const copy = () => (storage as unknown as { updateLongTermHistory(): Promise<void> }).updateLongTermHistory();
+
+	/** Ask as if it were some hours later. The database still has the single values, so a read from there would show */
+	const askAfter = async (hours: number, ...args: Parameters<PropertyTimeseriesService['queryTimeseries']>) => {
+		const clock = jest.spyOn(Date, 'now').mockReturnValue(now + hours * HOUR);
+
+		try {
+			return await service.queryTimeseries(...args);
+		} finally {
+			clock.mockRestore();
+		}
+	};
+
+	const expectedGroups = (from: number, to: number, width: number) => {
+		const groups = new Map<number, number[]>();
+
+		for (const { time, value } of levels) {
+			if (time >= from && time <= to) {
+				const start = Math.floor(time / width) * width;
+
+				groups.set(start, [...(groups.get(start) ?? []), value]);
+			}
+		}
+
+		return [...groups].map(([time, values]) => ({
+			time,
+			min: Math.min(...values),
+			max: Math.max(...values),
+			last: values.at(-1),
+			mean: values.reduce((sum, value) => sum + value, 0) / values.length,
+		}));
+	};
+
+	beforeAll(async () => {
+		storage = new InfluxV1Storage({ host: '127.0.0.1', database });
+		storage.registerSchema(PropertyStorageSchema);
+
+		// The values are there before the gateway first keeps a long-term history
+		const start = jest
+			.spyOn(storage as unknown as { startLongTermHistory(): void }, 'startLongTermHistory')
+			.mockImplementation(() => undefined);
+
+		await storage.initialize();
+		start.mockRestore();
+		expect(storage.isAvailable()).toBe(true);
+
+		await storage.writePoints([
+			...levels.map(({ time, value }) => ({
+				measurement: 'property_value',
+				tags: { propertyId: level.id },
+				fields: { numberValue: value },
+				timestamp: new Date(time),
+			})),
+			...states.map(({ time, value }) => ({
+				measurement: 'property_value',
+				tags: { propertyId: door.id },
+				fields: { stringValue: String(value) },
+				timestamp: new Date(time),
+			})),
+		]);
+		await copy();
+
+		const storageService = new StorageService({
+			getModuleConfig: () => ({ primaryStorage: storage.name, fallbackStorage: 'none' }),
+		} as never);
+
+		storageService.registerPlugin(storage.name, storage);
+		service = new PropertyTimeseriesService(storageService, new PropertyValueSourceRegistryService());
+	});
+
+	afterAll(async () => {
+		await storage.dropDatabase(database).catch(() => undefined);
+		await storage.destroy();
+	});
+
+	// After 15 hours the older part comes from the long-term history, after 72 all of it
+	it.each([15, 72])('has every change of a state after %d hours', async (hours) => {
+		const { bucket, points } = await askAfter(hours, door, new Date(now - 6 * 24 * HOUR), new Date(now), 'raw');
+
+		expect(bucket).toBe('raw');
+		expect(points.map(({ time, value }) => ({ time: new Date(time).getTime(), value }))).toEqual(states);
+	});
+
+	it.each([15, 72])('has the numbers in groups after %d hours', async (hours) => {
+		const from = now - 6 * 24 * HOUR;
+		const { bucket, points } = await askAfter(hours, level, new Date(from), new Date(now), 'raw');
+		const expected = expectedGroups(from, now, 5 * MINUTE);
+
+		expect(bucket).toBe('5m');
+		expect(points.map(({ time, min, max, last }) => ({ time: new Date(time).getTime(), min, max, last }))).toEqual(
+			expected.map(({ time, min, max, last }) => ({ time, min, max, last })),
+		);
+		points.forEach(({ value }, index) => expect(value).toBeCloseTo(expected[index].mean, 9));
+	});
+
+	it('has longer groups of the summaries', async () => {
+		const { points } = await askAfter(72, level, new Date(now - 6 * 24 * HOUR), new Date(now), '1h');
+		const expected = expectedGroups(0, now, HOUR);
+
+		expect(points.map(({ min, max, last }) => ({ min, max, last }))).toEqual(
+			expected.map(({ min, max, last }) => ({ min, max, last })),
+		);
+	});
+
+	it('has the value before a range', async () => {
+		const from = states[21].time + 10 * MINUTE;
+		const state = await askAfter(72, door, new Date(from), new Date(now), 'raw', true);
+
+		expect(new Date(state.previous?.time ?? 0).getTime()).toBe(states[21].time);
+		expect(state.previous?.value).toBe(false);
+
+		// The last value of the five minutes before those the range starts in
+		const number = await askAfter(72, level, new Date(from), new Date(now), 'raw', true);
+		const start = Math.floor(from / (5 * MINUTE)) * 5 * MINUTE;
+
+		expect(number.previous?.value).toBe(levels.filter(({ time }) => time < start).at(-1)?.value);
+	});
+
+	it('does not change when the values are copied again', async () => {
+		const read = () =>
+			storage.query('SELECT * FROM property_value ORDER BY time ASC', { retentionPolicy: 'history_31d' });
+		const before = JSON.stringify(await read());
+
+		await copy();
+		expect(JSON.stringify(await read())).toBe(before);
+	});
+
+	it('reads a range at the limits of the time InfluxDB has', async () => {
+		const { points } = await askAfter(0, door, new Date('1600-01-01'), new Date('9999-01-01'), 'raw', true);
+
+		expect(points).toHaveLength(states.length);
+	});
+
+	// Last, as it deletes the values
+	it('deletes the long-term history of a property with its values', async () => {
+		await storage.query(`DELETE FROM property_value WHERE propertyId = '${door.id}'`);
+
+		const from = new Date(now - 6 * 24 * HOUR);
+
+		expect((await askAfter(72, door, from, new Date(now), 'raw')).points).toEqual([]);
+		expect((await askAfter(72, level, from, new Date(now), 'raw')).points).not.toEqual([]);
+
+		await storage.dropMeasurement('property_value');
+		expect((await askAfter(72, level, from, new Date(now), 'raw')).points).toEqual([]);
+	});
+});

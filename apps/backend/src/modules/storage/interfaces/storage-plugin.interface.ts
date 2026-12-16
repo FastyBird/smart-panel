@@ -1,4 +1,4 @@
-import { StorageMeasurementSchema, StoragePoint, StorageQueryOptions } from '../storage.types';
+import { StorageLongTermHistory, StorageMeasurementSchema, StoragePoint, StorageQueryOptions } from '../storage.types';
 
 /**
  * Contract that all storage plugins must implement.
@@ -11,6 +11,11 @@ export interface StoragePlugin {
 	 * Unique plugin identifier (e.g., 'influx-v1-plugin', 'memory-storage-plugin').
 	 */
 	readonly name: string;
+
+	/**
+	 * Where older values of `longTerm` measurements are. Not set when the plugin keeps all its values in one place.
+	 */
+	readonly longTermHistory?: StorageLongTermHistory;
 
 	/**
 	 * Initialize the plugin (connect to database, set up structures, etc.).

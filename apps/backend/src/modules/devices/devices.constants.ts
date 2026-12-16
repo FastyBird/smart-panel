@@ -321,6 +321,7 @@ export const PropertyStorageSchema: StorageMeasurementSchema = {
 	measurement: 'property_value',
 	fields: { stringValue: StorageFieldType.STRING, numberValue: StorageFieldType.FLOAT },
 	tags: ['propertyId'],
+	longTerm: true,
 };
 
 export const DeviceStatusStorageSchema: StorageMeasurementSchema = {

@@ -31,6 +31,29 @@ export interface StorageMeasurementSchema {
 	fields: Record<string, StorageFieldType>;
 	/** List of tag (index) key names. */
 	tags: string[];
+	/**
+	 * Keep the values for about a month, also in a storage that deletes single values after a short time. Such a storage
+	 * keeps a summary of the numbers and every text, see `StorageLongTermHistory`.
+	 */
+	longTerm?: boolean;
+}
+
+// ─── Long-Term History ───────────────────────────────────────────────
+
+/**
+ * Where a storage keeps the values of `longTerm` measurements that are too old to be kept one by one.
+ *
+ * The measurement has the same name and tags there. Every text is kept with its own time. Numbers are kept as one point
+ * per `summaryMs`, at the time it starts: their mean has the name of the field, the lowest, highest and last one that
+ * name followed by `Min`, `Max` and `Last`.
+ */
+export interface StorageLongTermHistory {
+	/** Retention policy to query it from. */
+	readonly retentionPolicy: string;
+	/** How long single values are kept, in milliseconds. */
+	readonly singleValuesMs: number;
+	/** How long the time of one summary is, in milliseconds. */
+	readonly summaryMs: number;
 }
 
 // ─── Data Point ──────────────────────────────────────────────────────

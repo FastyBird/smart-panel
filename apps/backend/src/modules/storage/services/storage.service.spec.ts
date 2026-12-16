@@ -1355,6 +1355,19 @@ describe('StorageService', () => {
 			expect(fallback.query).not.toHaveBeenCalled();
 		});
 
+		it('tells where the backend it reads from has its older values', async () => {
+			const { service, primary, fallback } = setup();
+			const longTermHistory = { retentionPolicy: 'month', singleValuesMs: 2, summaryMs: 1 };
+
+			service.registerPlugin(primary.name, Object.assign(primary, { longTermHistory }));
+			service.registerPlugin(fallback.name, fallback);
+
+			await expect(service.readStrict((_, longTerm) => Promise.resolve(longTerm))).resolves.toBe(longTermHistory);
+
+			primary.isAvailable.mockReturnValue(false);
+			await expect(service.readStrict((_, longTerm) => Promise.resolve(longTerm))).resolves.toBeUndefined();
+		});
+
 		it('reads everything again from the fallback when one query fails on the primary', async () => {
 			const { service, primary, fallback, read } = setup();
 

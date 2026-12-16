@@ -646,7 +646,7 @@ export class PropertyTimeseriesModel {
 
 	@ApiPropertyOptional({
 		description:
-			'Last point stored before the range, with its own time, or null when there is none. Only set when it was asked for',
+			'Last point stored before the range, with its own time, or null when there is none. Of an older number that is the start of the five minutes it is from. Only set when it was asked for',
 		nullable: true,
 		allOf: [{ $ref: getSchemaPath(TimeseriesPointModel) }],
 	})

@@ -11,7 +11,7 @@ import { StorageService } from '../../storage/services/storage.service';
 import { DataTypeType } from '../devices.constants';
 import { ChannelPropertyEntity } from '../entities/devices.entity';
 
-import { PropertyTimeseriesService, TIMESERIES_MAX_RAW_POINTS } from './property-timeseries.service';
+import { PropertyTimeseriesService, TIMESERIES_MAX_RAW_POINTS, TimeseriesBucket } from './property-timeseries.service';
 import { PropertyValueSourceRegistryService } from './property-value-source.registry.service';
 
 describe('PropertyTimeseriesService', () => {
@@ -256,8 +256,11 @@ describe('PropertyTimeseriesService', () => {
 
 		it.each([
 			['2025-01-01T10:30:00Z', '1m'],
-			['2025-01-02T10:00:00Z', '5m'],
-			['2025-01-31T10:00:00Z', '1h'],
+			['2025-01-02T10:00:00Z', '1m'],
+			['2025-01-08T10:00:00Z', '5m'],
+			['2025-01-31T10:00:00Z', '15m'],
+			['2025-03-31T10:00:00Z', '1h'],
+			['2026-01-01T10:00:00Z', '1h'],
 		])('should group a range until %s with too many points by %s', async (to, bucket) => {
 			const rows = (count: number) =>
 				Array.from({ length: count }, () => ({ time: '2025-01-01T10:00:00Z', numberValue: 1 }));
@@ -481,6 +484,199 @@ describe('PropertyTimeseriesService', () => {
 			const query = storageService.query.mock.calls[0][0];
 
 			expect(query).toContain('GROUP BY time(15m)');
+		});
+
+		describe('with a long-term history', () => {
+			// The clock is at 2025-01-02T00:00:00Z, so single values go back to the midnight before
+			const longTerm = { retentionPolicy: 'month', singleValuesMs: 24 * 60 * 60 * 1000, summaryMs: 5 * 60 * 1000 };
+			const month = { retentionPolicy: 'month' };
+			const textProperty = { id: 'prop-text', dataType: DataTypeType.BOOL } as ChannelPropertyEntity;
+			const ms = (time: string): number => new Date(time).getTime();
+			const ask = (
+				property: ChannelPropertyEntity,
+				from: string,
+				to: string,
+				bucket?: TimeseriesBucket,
+				includePrevious = false,
+			) => service.queryTimeseries(property, new Date(from), new Date(to), bucket, includePrevious);
+			const calls = (): [string, unknown][] => storageService.query.mock.calls as [string, unknown][];
+
+			beforeEach(() => {
+				storageService.readStrict.mockImplementation((read) =>
+					read(storageService.query as Parameters<typeof read>[0], longTerm),
+				);
+				storageService.query.mockResolvedValue([]);
+			});
+
+			it.each(['2025-01-01T00:00:00Z', '2024-12-31T23:50:00Z'])(
+				'should read only single values of a range from %s',
+				async (from) => {
+					expect((await ask(mockProperty, from, '2025-01-02T00:00:00Z', 'raw')).bucket).toBe('raw');
+
+					expect(calls()).toHaveLength(1);
+					expect(calls()[0]).toHaveLength(1);
+				},
+			);
+
+			it('should read every text of an older range, from where it is', async () => {
+				storageService.query.mockImplementation((_, options) =>
+					Promise.resolve(
+						options
+							? [{ time: '2024-12-30T10:00:07Z', stringValue: 'true' }]
+							: [{ time: '2025-01-01T10:00:09Z', stringValue: 'false' }],
+					),
+				);
+
+				const result = await ask(textProperty, '2024-12-26T00:02:00Z', '2025-01-02T00:00:00Z', 'raw');
+
+				expect(result.bucket).toBe('raw');
+				expect(result.points).toEqual([
+					{ time: '2024-12-30T10:00:07Z', value: true },
+					{ time: '2025-01-01T10:00:09Z', value: false },
+				]);
+
+				const [[old, options], [recent, none]] = calls();
+				const split = ms('2025-01-01T00:00:00Z');
+
+				expect(old).toContain(`time >= ${ms('2024-12-26T00:02:00Z')}ms AND time < ${split}ms`);
+				expect(options).toEqual(month);
+				expect(recent).toContain(`time >= ${split}ms AND time <= ${ms('2025-01-02T00:00:00Z')}ms`);
+				expect(none).toBeUndefined();
+			});
+
+			it('should meet the single values at the next full hour', async () => {
+				jest.setSystemTime(new Date('2025-01-02T00:00:01Z'));
+
+				await ask(textProperty, '2024-12-26T00:00:00Z', '2025-01-02T00:00:01Z', 'raw');
+
+				expect(calls()[0][0]).toContain(`AND time < ${ms('2025-01-01T01:00:00Z')}ms`);
+				expect(calls()[1][0]).toContain(`time >= ${ms('2025-01-01T01:00:00Z')}ms`);
+			});
+
+			it('should read a range that is over before the single values from one place', async () => {
+				await ask(textProperty, '2024-12-26T00:00:00Z', '2024-12-27T00:00:00Z', 'raw');
+
+				expect(calls()).toHaveLength(1);
+				expect(calls()[0][0]).toContain(`AND time <= ${ms('2024-12-27T00:00:00Z')}ms`);
+				expect(calls()[0][1]).toEqual(month);
+			});
+
+			it('should count the texts of both places against the limit', async () => {
+				const rows = (count: number) =>
+					Array.from({ length: count }, () => ({ time: '2025-01-01T10:00:00Z', stringValue: 'true' }));
+
+				storageService.query.mockImplementation((query) => Promise.resolve(rows(query.includes('LIMIT') ? 2501 : 1)));
+
+				const result = await ask(textProperty, '2024-12-26T00:00:00Z', '2025-01-02T00:00:00Z', 'raw');
+
+				expect(result.bucket).toBe('5m');
+				expect(result.points).toHaveLength(2);
+				expect(calls()).toHaveLength(4);
+				expect(calls()[2][0]).toContain('GROUP BY time(5m)');
+			});
+
+			it('should group the numbers of an older range, from summaries and single values', async () => {
+				storageService.query.mockImplementation((_, options) =>
+					Promise.resolve(
+						options
+							? [{ time: '2024-12-30T10:00:00Z', numberValue: 20, minValue: 10, maxValue: 35, lastValue: 30 }]
+							: [{ time: '2025-01-01T10:00:00Z', numberValue: 22, minValue: 22, maxValue: 22, lastValue: 22 }],
+					),
+				);
+
+				const result = await ask(mockProperty, '2024-12-26T00:02:00Z', '2025-01-02T00:00:00Z', 'raw');
+
+				expect(result.bucket).toBe('5m');
+				expect(result.points).toEqual([
+					{ time: '2024-12-30T10:00:00Z', value: 20, min: 10, max: 35, last: 30 },
+					{ time: '2025-01-01T10:00:00Z', value: 22, min: 22, max: 22, last: 22 },
+				]);
+
+				const [[old, options], [recent]] = calls();
+
+				expect(calls()).toHaveLength(2);
+				expect(options).toEqual(month);
+				// The summary of the five minutes that the range starts in
+				expect(old).toContain(`time >= ${ms('2024-12-26T00:00:00Z')}ms`);
+				expect(old).toContain('MIN(numberValueMin) AS minValue');
+				expect(old).toContain('MAX(numberValueMax) AS maxValue');
+				expect(old).toContain('LAST(numberValueLast) AS lastValue');
+				expect(recent).toContain('MIN(numberValue) AS minValue');
+				expect(recent).toContain('MAX(numberValue) AS maxValue');
+				expect(recent).toContain('LAST(numberValue) AS lastValue');
+
+				for (const [query] of calls()) {
+					expect(query).toContain('MEAN(numberValue) AS numberValue');
+					expect(query).toContain('GROUP BY time(5m)');
+				}
+			});
+
+			it.each<[string, TimeseriesBucket | undefined, TimeseriesBucket]>([
+				['2025-01-02T00:00:00Z', 'raw', '5m'],
+				['2024-12-26T00:30:00Z', 'raw', '5m'],
+				['2024-12-26T00:30:00Z', undefined, '5m'],
+				['2024-12-26T05:00:00Z', undefined, '5m'],
+				['2025-01-02T00:00:00Z', '1m', '5m'],
+				['2025-01-02T00:00:00Z', '15m', '15m'],
+				['2025-01-02T00:00:00Z', '1h', '1h'],
+				['2025-01-02T00:00:00Z', undefined, '15m'],
+			])('should group numbers until %s by at least a summary, %s by %s', async (to, bucket, used) => {
+				const result = await ask(mockProperty, '2024-12-26T00:00:00Z', to, bucket);
+
+				expect(result.bucket).toBe(used);
+				expect(calls()[0][0]).toContain(`GROUP BY time(${used})`);
+			});
+
+			it('should look for the value before a range where it can be', async () => {
+				const previousOf = async (property: ChannelPropertyEntity, from: string) => {
+					storageService.query.mockClear();
+					const { previous } = await ask(property, from, '2025-01-02T00:00:00Z', 'raw', true);
+
+					return { previous, asked: calls().filter(([query]) => query.includes('DESC LIMIT 1')) };
+				};
+
+				// Nothing is older than the single values
+				storageService.query.mockImplementation((query, options) =>
+					Promise.resolve(
+						query.includes('DESC LIMIT 1') && options
+							? [{ time: '2024-12-25T10:00:00Z', numberValue: 30, stringValue: 'true' }]
+							: [],
+					),
+				);
+
+				const recent = await previousOf(mockProperty, '2025-01-01T12:02:00Z');
+
+				expect(recent.previous).toEqual({ time: '2024-12-25T10:00:00Z', value: 30 });
+				expect(recent.asked.map(([, options]) => options)).toEqual([undefined, month]);
+				expect(recent.asked[1][0]).toContain('SELECT numberValueLast AS numberValue');
+				expect(recent.asked[1][0]).toContain(`time < ${ms('2025-01-01T12:00:00Z')}ms`);
+
+				const text = await previousOf(textProperty, '2024-12-26T00:02:00Z');
+
+				expect(text.previous).toEqual({ time: '2024-12-25T10:00:00Z', value: true });
+				expect(text.asked).toHaveLength(1);
+				expect(text.asked[0][1]).toEqual(month);
+				expect(text.asked[0][0]).toContain(`time < ${ms('2024-12-26T00:02:00Z')}ms`);
+
+				// One of the single values is newer than all in the long-term history
+				storageService.query.mockImplementation((query, options) =>
+					Promise.resolve(
+						query.includes('DESC LIMIT 1') ? [{ time: '2025-01-01T01:00:00Z', numberValue: options ? 1 : 2 }] : [],
+					),
+				);
+
+				const single = await previousOf(mockProperty, '2025-01-01T12:00:00Z');
+
+				expect(single.previous?.value).toBe(2);
+				expect(single.asked).toHaveLength(1);
+			});
+
+			it('should ask only for times the storage can hold', async () => {
+				await ask(mockProperty, '1600-01-01T00:00:00Z', '2025-01-02T00:00:00Z', 'raw', true);
+
+				expect(calls()[0][0]).toContain('time >= -9223372036854ms');
+				expect(calls().at(-1)?.[0]).toContain('time < -9223372036854ms');
+			});
 		});
 
 		it('queries history under the source key for a projected property', async () => {
