@@ -64,8 +64,8 @@ class SensorHistory {
   ///
   /// A bucket of a level is the average of its values, one of a state the last
   /// of them. Set [statesUntil] for a state, to the newest of [changes] when
-  /// the points were asked for: a bucket that has no later one, and ends on
-  /// another state than its last, has a change that the page missed.
+  /// the points were asked for: a bucket that has no later one ends on its
+  /// own state, as the page may have missed a change.
   static List<TimeseriesPoint> merge(
     List<TimeseriesPoint> points, {
     Duration? bucket,
@@ -103,10 +103,7 @@ class SensorHistory {
 
       final isLast =
           index + 1 == seen.length || !seen[index + 1].to.time.isBefore(end);
-      if (isLast &&
-          statesUntil != null &&
-          !to.time.isAfter(statesUntil) &&
-          !group.isSameState(to)) {
+      if (isLast && statesUntil != null && !to.time.isAfter(statesUntil)) {
         // InfluxDB 2 gives a bucket the time it ends at. Then this one is from
         // before the change, and the next one has it.
         final following = stored.elementAtOrNull(next);
@@ -283,7 +280,7 @@ class SensorHistory {
 
   Object _stateOf(TimeseriesPoint point) => isBinary
       ? point.numericValue >= 0.5
-      : point.text ?? TimeseriesPoint.nameOf(point.numericValue);
+      : point.text ?? '${point.numericValue}';
 
   /// The states the sensor changed to within the range, newest first. The last
   /// may be the first one known, see [SensorEvent.isFirst].
