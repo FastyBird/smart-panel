@@ -678,7 +678,7 @@ const performAutoSave = async (key: ConfiguredActivityKey): Promise<void> => {
 			Object.assign(snapshots[key], savedSnapshot);
 		}
 	} catch (e: unknown) {
-		activityErrors[key] = getRequestErrorMessage(e, 'Failed to save', t);
+		activityErrors[key] = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 	} finally {
 		autoSaving[key] = false;
 	}

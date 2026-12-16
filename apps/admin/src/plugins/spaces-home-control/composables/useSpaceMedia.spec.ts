@@ -497,7 +497,7 @@ describe('useSpaceMedia', () => {
 		});
 	});
 
-	describe('request timeouts', () => {
+	describe('failed requests', () => {
 		const payload = {
 			displayEndpointId: 'ep-1',
 			audioEndpointId: null,
@@ -545,6 +545,58 @@ describe('useSpaceMedia', () => {
 			mockPatch.mockRejectedValue(failure);
 			mockPost.mockRejectedValue(failure);
 			mockDelete.mockRejectedValue(failure);
+
+			const media = useSpaceMedia(ref('space-1'));
+
+			await run(media);
+
+			expect(read(media)).toBe('spacesHomeControlPlugin.messages.unknownError');
+		});
+
+		// `preview` has no error ref of its own: its caller shows the message of the thrown error
+		const refusable: typeof actions = [
+			...actions,
+			[
+				'preview',
+				async (media) => {
+					previewError = await media.preview(MediaActivityKey.watch).then(
+						() => null,
+						(e: Error) => e.message,
+					);
+				},
+				() => previewError,
+			],
+		];
+		let previewError: string | null = null;
+
+		const refuseWith = (error: Record<string, unknown>): void => {
+			const refused = { data: undefined, error };
+
+			mockGet.mockResolvedValue(refused);
+			mockPatch.mockResolvedValue(refused);
+			mockPost.mockResolvedValue(refused);
+			mockDelete.mockResolvedValue(refused);
+		};
+
+		it.each(refusable)('shows the reason the server gave when %s is refused', async (_name, run, read) => {
+			refuseWith({
+				status: 'error',
+				error: {
+					code: 'UnprocessableEntity',
+					message: 'The request could not be processed due to semantic issues.',
+					details: { reason: 'No binding found for activity "watch"' },
+				},
+			});
+
+			const media = useSpaceMedia(ref('space-1'));
+
+			await run(media);
+
+			expect(read(media)).toBe('No binding found for activity "watch"');
+		});
+
+		it.each(refusable)('shows the translated unknown error when %s is refused without a reason', async (_name, run, read) => {
+			refuseWith({ statusCode: 403, message: 'Forbidden resource' });
 
 			const media = useSpaceMedia(ref('space-1'));
 
