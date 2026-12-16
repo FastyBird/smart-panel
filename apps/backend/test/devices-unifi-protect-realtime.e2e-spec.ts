@@ -479,13 +479,16 @@ describe('UniFi Protect real-time sync (e2e)', () => {
 
 		expect((await get(`${api}/modules/devices/devices/${sensor}`, ownerToken)).status).toBe(200);
 
+		// The issue is opened after the connection state is stored, so it can still be on its way here.
 		// Scoped to the plugin: the influx plugin of the app keeps its own storage issue open.
-		const active = await app.get(NotificationsService).findAll({
-			status: 'active',
-			source: DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
-		});
+		await eventually(async () => {
+			const active = await app.get(NotificationsService).findAll({
+				status: 'active',
+				source: DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
+			});
 
-		expect(active.map((row) => row.key)).toEqual([`device_removed:${SENSOR}`]);
+			expect(active.map((row) => row.key)).toEqual([`device_removed:${SENSOR}`]);
+		}, 2000);
 	});
 
 	it('polls while the sockets are refused and recovers', async () => {

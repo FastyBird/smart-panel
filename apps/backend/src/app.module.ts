@@ -11,7 +11,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { MODULES_PREFIX, PLUGINS_PREFIX } from './app.constants';
-import { createSqliteDataSource } from './common/database/sqlite-data-source';
+import { SQLITE_BUSY_TIMEOUT_MS, createSqliteDataSource } from './common/database/sqlite-data-source';
 import { getEnvValue } from './common/utils/config.utils';
 import { ApiModule } from './modules/api/api.module';
 import { AUTH_MODULE_PREFIX } from './modules/auth/auth.constants';
@@ -235,6 +235,7 @@ export class AppModule {
 										getEnvValue<string>(configService, 'FB_DB_PATH', path.resolve(__dirname, '../../../var/db')),
 										'database.sqlite',
 									),
+							busyTimeout: SQLITE_BUSY_TIMEOUT_MS,
 							entities: [__dirname + '/**/*.entity{.ts,.js}'],
 							subscribers: [__dirname + '/**/*.subscriber{.ts,.js}'],
 							migrations: [__dirname + '/migrations/*{.ts,.js}'],
