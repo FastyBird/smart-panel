@@ -115,6 +115,9 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	let pollTimer: ReturnType<typeof setTimeout> | null = null;
 	let rescanPromise: Promise<void> | null = null;
 	let disposed = false;
+	// Bumped on every start, rescan and dispose, so an adoption answer that settles later can tell that its session
+	// is gone. Separate from `generation`, which drives `sessionKey` and may only change once a rescan succeeded.
+	let sessionGeneration = 0;
 
 	const devices = computed<IWledWizardDevice[]>(() => {
 		const merged = new Map<string, IWledWizardDevice>();
@@ -237,6 +240,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 
 	const start = async (): Promise<void> => {
 		disposed = false;
+		sessionGeneration += 1;
 		formResult.value = FormResult.WORKING;
 		try {
 			await loadDiscovery();
@@ -253,6 +257,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	};
 
 	const performRescan = async (): Promise<void> => {
+		sessionGeneration += 1;
 		formResult.value = FormResult.WORKING;
 		let rescanned;
 		try {
@@ -380,6 +385,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 	});
 
 	const adopt = async (selection: IWizardAdoptSelection[]): Promise<IWizardResult[]> => {
+		const requestGeneration = sessionGeneration;
 		formResult.value = FormResult.WORKING;
 		const selectedDevices = selection.flatMap((item) => {
 			const device = devices.value.find((candidate) => deviceKey(candidate) === item.key);
@@ -400,11 +406,22 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 				requestTimeoutMs: DEVICE_OPERATION_REQUEST_TIMEOUT_MS,
 			});
 		} catch (error: unknown) {
+			// The wizard was closed or rescanned meanwhile: its state is no longer this request's to change
+			if (sessionGeneration !== requestGeneration) {
+				return [];
+			}
+
 			const reason = getRequestErrorMessage(error, t('devicesWledPlugin.wizard.messages.adoptionFailed'), t);
 			formResult.value = FormResult.ERROR;
 			flashMessage.error(reason);
 			throw new DevicesWledApiException(reason, 0);
 		}
+
+		// The wizard was closed or rescanned meanwhile: its state is no longer this request's to change
+		if (sessionGeneration !== requestGeneration) {
+			return [];
+		}
+
 		const { data, error, response } = adopted;
 		if (typeof data !== 'undefined') {
 			adoptionResults.value = data.data.map((result) => ({
@@ -421,6 +438,11 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 						message: error instanceof Error ? error.message : String(error),
 					});
 				}
+
+				// Same again: the wizard may have been closed or rescanned while the devices list was refreshing
+				if (sessionGeneration !== requestGeneration) {
+					return [];
+				}
 			}
 			formResult.value = adoptionResults.value.some((result) => result.status === 'failed') ? FormResult.ERROR : FormResult.OK;
 			return results.value;
@@ -435,6 +457,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 
 	const dispose = async (): Promise<void> => {
 		disposed = true;
+		sessionGeneration += 1;
 		stopPolling();
 	};
 
