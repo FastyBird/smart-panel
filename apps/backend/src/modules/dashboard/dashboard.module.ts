@@ -42,8 +42,6 @@ import { TileCreateBuilderRegistryService } from './services/tile-create-builder
 import { TileRelationsLoaderRegistryService } from './services/tile-relations-loader-registry.service';
 import { TilesTypeMapperService } from './services/tiles-type-mapper.service';
 import { TilesService } from './services/tiles.service';
-import { DataSourceTypeConstraintValidator } from './validators/data-source-type-constraint.validator';
-import { TileTypeConstraintValidator } from './validators/tile-type-constraint.validator';
 
 @ApiTag({
 	tagName: DASHBOARD_MODULE_NAME,
@@ -66,9 +64,7 @@ import { TileTypeConstraintValidator } from './validators/tile-type-constraint.v
 		DataSourcesService,
 		PagesTypeMapperService,
 		TilesTypeMapperService,
-		TileTypeConstraintValidator,
 		DataSourcesTypeMapperService,
-		DataSourceTypeConstraintValidator,
 		DashboardSeederService,
 		PageRelationsLoaderRegistryService,
 		TileRelationsLoaderRegistryService,

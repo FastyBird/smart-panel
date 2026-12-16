@@ -1,7 +1,7 @@
 import { v4 as uuid } from 'uuid';
 import { type ZodType, z } from 'zod';
 
-import { DataSourceCreateReqSchema, DataSourceResSchema, ItemIdSchema, TileCreateReqSchema, TileResSchema } from '../../../modules/dashboard';
+import { DataSourceResSchema, ItemIdSchema, TileResSchema } from '../../../modules/dashboard';
 import type {
 	PagesCardsPluginCreateCardSchema,
 	PagesCardsPluginUpdateCardSchema,
@@ -145,8 +145,6 @@ export const CardCreateReqSchema: ZodType<ApiCreateCard> = z.object({
 	order: z.number(),
 	rows: z.number().gte(1).nullable().optional(),
 	cols: z.number().gte(1).nullable().optional(),
-	tiles: z.array(TileCreateReqSchema).optional(),
-	data_source: z.array(DataSourceCreateReqSchema).optional(),
 });
 
 export const CardUpdateReqSchema: ZodType<ApiUpdateCard> = z.object({

@@ -1,22 +1,9 @@
 import { Expose, Transform, Type } from 'class-transformer';
-import {
-	IsArray,
-	IsBoolean,
-	IsNotEmpty,
-	IsNumber,
-	IsOptional,
-	IsString,
-	IsUUID,
-	Min,
-	ValidateNested,
-} from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Min, ValidateNested } from 'class-validator';
 
-import { ApiProperty, ApiPropertyOptional, ApiSchema, getSchemaPath } from '@nestjs/swagger';
-
-import { ValidateDataSourceType } from '../validators/data-source-type-constraint.validator';
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 
 import { ParentDto } from './common.dto';
-import { CreateDataSourceDto } from './create-data-source.dto';
 
 @ApiSchema({ name: 'DashboardModuleCreateTile' })
 export abstract class CreateTileDto {
@@ -36,19 +23,6 @@ export abstract class CreateTileDto {
 	@IsNotEmpty({ message: '[{"field":"type","reason":"Type must be one of the supported tile type."}]' })
 	@IsString({ message: '[{"field":"type","reason":"Type must be one of the supported tile type."}]' })
 	readonly type: string;
-
-	@ApiPropertyOptional({
-		description: 'Associated data sources',
-		type: 'array',
-		items: { $ref: getSchemaPath(CreateDataSourceDto) },
-	})
-	@Expose()
-	@IsOptional()
-	@IsArray({ message: '[{"field":"data_source","reason":"Data source must be an array."}]' })
-	@ValidateNested({ each: true })
-	@ValidateDataSourceType()
-	@Type(() => CreateDataSourceDto)
-	data_source?: CreateDataSourceDto[];
 
 	@ApiProperty({ description: 'Grid row position', type: 'integer', minimum: 1, example: 1 })
 	@Expose()

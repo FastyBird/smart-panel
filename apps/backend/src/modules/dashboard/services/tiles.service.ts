@@ -11,12 +11,10 @@ import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
 import { DASHBOARD_MODULE_NAME, EventType } from '../dashboard.constants';
 import { DashboardException, DashboardNotFoundException, DashboardValidationException } from '../dashboard.exceptions';
-import { CreateDataSourceDto } from '../dto/create-data-source.dto';
 import { CreateTileDto } from '../dto/create-tile.dto';
 import { UpdateTileDto } from '../dto/update-tile.dto';
 import { DataSourceEntity, TileEntity } from '../entities/dashboard.entity';
 
-import { DataSourcesTypeMapperService } from './data-source-type-mapper.service';
 import { DataSourcesService } from './data-sources.service';
 import { TileCreateBuilderRegistryService } from './tile-create-builder-registry.service';
 import { TileRelationsLoaderRegistryService } from './tile-relations-loader-registry.service';
@@ -36,7 +34,6 @@ export class TilesService {
 		private readonly repository: Repository<TileEntity>,
 		private readonly dataSourceService: DataSourcesService,
 		private readonly tilesMapperService: TilesTypeMapperService,
-		private readonly dataSourcesMapperService: DataSourcesTypeMapperService,
 		private readonly relationsRegistryService: TileRelationsLoaderRegistryService,
 		private readonly nestedCreateBuilders: TileCreateBuilderRegistryService,
 		private readonly dataSource: OrmDataSource,
@@ -193,16 +190,6 @@ export class TilesService {
 				await builder.build(dtoInstance, tile);
 			}
 		}
-
-		tile.dataSource = (dtoInstance.data_source || []).map((createDataSourceDto: CreateDataSourceDto) => {
-			const dataSourceMapping = this.dataSourcesMapperService.getMapping(createDataSourceDto.type);
-
-			const dataSourceRepository: Repository<DataSourceEntity> = this.dataSource.getRepository(dataSourceMapping.class);
-
-			return dataSourceRepository.create(
-				toInstance(dataSourceMapping.class, { ...createDataSourceDto, parentType: 'tile', parentId: tile.id }),
-			);
-		});
 
 		const created = repository.create(tile);
 

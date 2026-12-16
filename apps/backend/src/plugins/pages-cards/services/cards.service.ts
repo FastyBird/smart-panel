@@ -9,12 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
-import { CreateDataSourceDto } from '../../../modules/dashboard/dto/create-data-source.dto';
-import { CreateTileDto } from '../../../modules/dashboard/dto/create-tile.dto';
-import { DataSourceEntity, TileEntity } from '../../../modules/dashboard/entities/dashboard.entity';
-import { DataSourcesTypeMapperService } from '../../../modules/dashboard/services/data-source-type-mapper.service';
 import { PagesService } from '../../../modules/dashboard/services/pages.service';
-import { TilesTypeMapperService } from '../../../modules/dashboard/services/tiles-type-mapper.service';
 import { CreateSingleCardDto } from '../dto/create-card.dto';
 import { UpdateCardDto } from '../dto/update-card.dto';
 import { CardEntity, CardsPageEntity } from '../entities/pages-cards.entity';
@@ -29,8 +24,6 @@ export class CardsService {
 		@InjectRepository(CardEntity)
 		private readonly repository: Repository<CardEntity>,
 		private readonly pagesService: PagesService,
-		private readonly tilesMapperService: TilesTypeMapperService,
-		private readonly dataSourcesMapperService: DataSourcesTypeMapperService,
 		private readonly dataSource: OrmDataSource,
 		private readonly eventEmitter: EventEmitter2,
 	) {}
@@ -112,40 +105,6 @@ export class CardsService {
 		const dtoInstance = await this.validateDto<CreateSingleCardDto>(CreateSingleCardDto, createDto);
 
 		const card = toInstance(CardEntity, { ...dtoInstance, page: page.id });
-
-		card.tiles = (dtoInstance.tiles || []).map((createTileDto: CreateTileDto) => {
-			const tileMapping = this.tilesMapperService.getMapping(createTileDto.type);
-
-			const tileRepository: Repository<TileEntity> = this.dataSource.getRepository(tileMapping.class);
-
-			const tile = tileRepository.create(
-				toInstance(tileMapping.class, { ...createTileDto, parentType: 'card', parentId: card.id }),
-			);
-
-			tile.dataSource = (createTileDto.data_source ?? []).map((createDataSourceDto: CreateDataSourceDto) => {
-				const dataSourceMapping = this.dataSourcesMapperService.getMapping(createDataSourceDto.type);
-
-				const dataSourceRepository: Repository<DataSourceEntity> = this.dataSource.getRepository(
-					dataSourceMapping.class,
-				);
-
-				return dataSourceRepository.create(
-					toInstance(dataSourceMapping.class, { ...createDataSourceDto, parentType: 'tile', parentId: tile.id }),
-				);
-			});
-
-			return tile;
-		});
-
-		card.dataSource = (dtoInstance.data_source || []).map((createDataSourceDto: CreateDataSourceDto) => {
-			const dataSourceMapping = this.dataSourcesMapperService.getMapping(createDataSourceDto.type);
-
-			const dataSourceRepository: Repository<DataSourceEntity> = this.dataSource.getRepository(dataSourceMapping.class);
-
-			return dataSourceRepository.create(
-				toInstance(dataSourceMapping.class, { ...createDataSourceDto, parentType: 'card', parentId: card.id }),
-			);
-		});
 
 		const created = this.repository.create(card);
 

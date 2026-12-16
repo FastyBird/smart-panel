@@ -1,6 +1,5 @@
 import { Expose, Transform, Type } from 'class-transformer';
 import {
-	IsArray,
 	IsInt,
 	IsNotEmpty,
 	IsNumber,
@@ -12,12 +11,7 @@ import {
 	ValidateNested,
 } from 'class-validator';
 
-import { ApiProperty, ApiPropertyOptional, ApiSchema, getSchemaPath } from '@nestjs/swagger';
-
-import { CreateDataSourceDto } from '../../../modules/dashboard/dto/create-data-source.dto';
-import { CreateTileDto } from '../../../modules/dashboard/dto/create-tile.dto';
-import { ValidateDataSourceType } from '../../../modules/dashboard/validators/data-source-type-constraint.validator';
-import { ValidateTileType } from '../../../modules/dashboard/validators/tile-type-constraint.validator';
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 
 @ApiSchema({ name: 'PagesCardsPluginCreateCard' })
 export class CreateCardDto {
@@ -93,35 +87,6 @@ export class CreateCardDto {
 	@Min(1, { message: '[{"field":"cols","reason":"Cols must be at least 1."}]' })
 	@ValidateIf((_, value) => value !== null)
 	cols?: number | null;
-
-	@ApiPropertyOptional({
-		description: 'Card tiles',
-		type: 'array',
-		items: { $ref: getSchemaPath(CreateTileDto) },
-	})
-	@Expose()
-	@Transform(({ value }: { value: unknown }) => (value === null ? undefined : value))
-	@IsOptional()
-	@IsArray({ message: '[{"field":"tiles","reason":"Tiles must be a valid array."}]' })
-	@ValidateNested({ each: true })
-	@ValidateTileType()
-	@Type(() => CreateTileDto)
-	tiles?: CreateTileDto[] = [];
-
-	@ApiPropertyOptional({
-		description: 'Card data sources',
-		name: 'data_source',
-		type: 'array',
-		items: { $ref: getSchemaPath(CreateDataSourceDto) },
-	})
-	@Expose()
-	@Transform(({ value }: { value: unknown }) => (value === null ? undefined : value))
-	@IsOptional()
-	@IsArray({ message: '[{"field":"data_source","reason":"Data source must be an array."}]' })
-	@ValidateNested({ each: true })
-	@ValidateDataSourceType()
-	@Type(() => CreateDataSourceDto)
-	data_source?: CreateDataSourceDto[] = [];
 }
 
 @ApiSchema({ name: 'PagesCardsPluginCreateSingleCard' })
