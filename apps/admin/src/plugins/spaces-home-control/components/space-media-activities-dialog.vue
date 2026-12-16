@@ -333,7 +333,7 @@
 			<el-alert
 				v-if="activationError"
 				type="error"
-				:title="t('spacesHomeControlPlugin.media.activities.activateFailed')"
+				:title="activationErrorTitle"
 				:description="activationError"
 				show-icon
 				closable
@@ -416,6 +416,7 @@ const {
 	deactivating,
 	applyingDefaults,
 	activationError,
+	activationErrorSource,
 	fetchEndpoints,
 	fetchBindings,
 	fetchActiveState,
@@ -486,6 +487,17 @@ const autoSaving = reactive<Record<ConfiguredActivityKey, boolean>>({
 	[MediaActivityKey.listen]: false,
 	[MediaActivityKey.gaming]: false,
 	[MediaActivityKey.background]: false,
+});
+
+const activationErrorTitle = computed<string>((): string => {
+	switch (activationErrorSource.value) {
+		case 'fetch':
+			return t('spacesHomeControlPlugin.media.activities.fetchFailed');
+		case 'deactivate':
+			return t('spacesHomeControlPlugin.media.activities.deactivateFailed');
+		default:
+			return t('spacesHomeControlPlugin.media.activities.activateFailed');
+	}
 });
 
 const activityErrors = reactive<Record<ConfiguredActivityKey, string | null>>({
@@ -739,10 +751,6 @@ const onDeactivate = async (): Promise<void> => {
 		await deactivate();
 		flashMessage.success(t('spacesHomeControlPlugin.media.activities.deactivateSuccess'));
 	} catch {
-		// Clear activationError set by deactivate() to prevent the inline alert
-		// from showing the misleading "activateFailed" title — the flash message
-		// already provides the correct feedback.
-		activationError.value = null;
 		flashMessage.error(t('spacesHomeControlPlugin.media.activities.deactivateFailed'));
 	}
 };

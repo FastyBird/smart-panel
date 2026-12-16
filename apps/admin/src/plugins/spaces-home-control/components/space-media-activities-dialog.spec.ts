@@ -12,15 +12,20 @@ import type { IDerivedMediaEndpoint, IMediaActivityBinding } from '../composable
 const state: {
 	endpoints: IDerivedMediaEndpoint[];
 	bindings: IMediaActivityBinding[];
+	activationError: string | null;
+	activationErrorSource: 'activate' | 'deactivate' | 'fetch' | null;
 } = {
 	endpoints: [],
 	bindings: [],
+	activationError: null,
+	activationErrorSource: null,
 };
 
 const mockFetchEndpoints = vi.fn().mockResolvedValue(undefined);
 const mockFetchBindings = vi.fn().mockResolvedValue(undefined);
 const mockFetchActiveState = vi.fn().mockResolvedValue(undefined);
 const mockSaveBinding = vi.fn().mockResolvedValue({});
+const mockDeactivate = vi.fn().mockResolvedValue({});
 
 vi.mock('../composables/useSpaceMedia', async () => {
 	const { computed, ref } = await import('vue');
@@ -34,11 +39,13 @@ vi.mock('../composables/useSpaceMedia', async () => {
 			activating: ref(false),
 			deactivating: ref(false),
 			applyingDefaults: ref(false),
-			activationError: ref(null),
+			activationError: ref(state.activationError),
+			activationErrorSource: ref(state.activationErrorSource),
 			fetchEndpoints: mockFetchEndpoints,
 			fetchBindings: mockFetchBindings,
 			fetchActiveState: mockFetchActiveState,
 			activate: vi.fn().mockResolvedValue({}),
+			deactivate: mockDeactivate,
 			saveBinding: mockSaveBinding,
 			createBinding: vi.fn().mockResolvedValue({}),
 			deleteBinding: vi.fn().mockResolvedValue(undefined),
@@ -295,11 +302,14 @@ describe('SpaceMediaActivitiesDialog', () => {
 	beforeEach(() => {
 		state.endpoints = [...allEndpoints];
 		state.bindings = [mockWatchBinding];
+		state.activationError = null;
+		state.activationErrorSource = null;
 		vi.clearAllMocks();
 		mockFetchEndpoints.mockResolvedValue(undefined);
 		mockFetchBindings.mockResolvedValue(undefined);
 		mockFetchActiveState.mockResolvedValue(undefined);
 		mockSaveBinding.mockResolvedValue({});
+		mockDeactivate.mockResolvedValue({});
 	});
 
 	afterEach(() => {
@@ -402,6 +412,36 @@ describe('SpaceMediaActivitiesDialog', () => {
 
 			expect(gamingPanel.findAll('.option-stub')).toHaveLength(4);
 			expect(backgroundPanel.findAll('.option-stub')).toHaveLength(4);
+		});
+	});
+
+	describe('activation errors', () => {
+		const findAlert = () => wrapper.findAll('.alert-stub').find((el) => el.text().includes('boom'));
+
+		it.each([
+			['activate', 'activateFailed'],
+			['deactivate', 'deactivateFailed'],
+			['fetch', 'fetchFailed'],
+		] as const)('names the action that failed when the source is %s', async (source, title) => {
+			state.activationError = 'boom';
+			state.activationErrorSource = source;
+
+			await createWrapper();
+
+			expect(findAlert()?.text()).toBe(`spacesHomeControlPlugin.media.activities.${title} boom`);
+		});
+
+		it('keeps the reason visible after a failed deactivation', async () => {
+			state.activationError = 'boom';
+			state.activationErrorSource = 'deactivate';
+			mockDeactivate.mockRejectedValueOnce(new Error('boom'));
+
+			await createWrapper();
+			await (wrapper.vm as unknown as { onDeactivate: () => Promise<void> }).onDeactivate();
+			await flushPromises();
+
+			expect(mockDeactivate).toHaveBeenCalledOnce();
+			expect(findAlert()?.text()).toContain('boom');
 		});
 	});
 
