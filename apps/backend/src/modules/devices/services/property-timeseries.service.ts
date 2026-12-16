@@ -116,7 +116,7 @@ export class PropertyTimeseriesService {
 		key: string,
 		from: Date,
 	): Promise<TimeseriesPointModel | null> {
-		const query = `SELECT stringValue, numberValue FROM property_value WHERE propertyId = '${key}' AND time <= ${from.getTime() - 1}ms ORDER BY time DESC LIMIT 1`;
+		const query = `SELECT stringValue, numberValue FROM property_value WHERE propertyId = '${key}' AND time < ${from.getTime()}ms ORDER BY time DESC LIMIT 1`;
 		const [row] = await this.storageService.queryStrict<TimeseriesRow>(query);
 
 		return row ? this.toPoint(row, property.dataType) : null;

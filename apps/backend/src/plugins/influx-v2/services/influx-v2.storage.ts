@@ -111,9 +111,11 @@ function translateStrictInfluxQl(query: string, bucket: string): string {
 
 	const [, selectClause, measurement, whereClause, groupByClause, orderDirection, limitValue] = statement;
 	const startMatch = whereClause.match(/time\s*>=\s*(\d+)ms/i);
-	const stopMatch = whereClause.match(/time\s*<=\s*(\d+)ms/i);
+	const stopMatch = whereClause.match(/time\s*(<=?)\s*(\d+)ms/i);
 	const start = startMatch ? `time(v: ${fluxString(new Date(Number(startMatch[1])).toISOString())})` : '0';
-	const stop = stopMatch ? `, stop: time(v: ${fluxString(new Date(Number(stopMatch[1]) + 1).toISOString())})` : '';
+	// The stop of a Flux range is exclusive
+	const stopTime = stopMatch ? Number(stopMatch[2]) + (stopMatch[1] === '<=' ? 1 : 0) : null;
+	const stop = stopTime === null ? '' : `, stop: time(v: ${fluxString(new Date(stopTime).toISOString())})`;
 	const tagValues = new Map<string, string[]>();
 	const equalityPattern = /([A-Za-z_][\w]*)\s*=\s*'((?:\\.|[^'])*)'/g;
 

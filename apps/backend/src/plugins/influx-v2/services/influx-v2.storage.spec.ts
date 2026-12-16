@@ -271,6 +271,24 @@ describe('InfluxV2Storage', () => {
 			expect(translatedQuery).toContain('pivot(rowKey: ["_time"]');
 			expect(translatedQuery).toContain('desc: false');
 		});
+
+		it.each([
+			['<=', '2026-08-06T13:00:00.001Z'],
+			['<', '2026-08-06T13:00:00.000Z'],
+		])('should translate an end of "time %s" into the exclusive stop of a Flux range', async (operator, stop) => {
+			mockCollectRows.mockResolvedValue([]);
+
+			await storage.queryStrict(`
+				SELECT stringValue, numberValue
+				FROM property_value
+				WHERE propertyId = 'property-a'
+				AND time ${operator} ${Date.parse('2026-08-06T13:00:00.000Z')}ms
+				ORDER BY time DESC LIMIT 1
+			`);
+
+			const [translatedQuery] = mockCollectRows.mock.calls.at(-1) as [string];
+			expect(translatedQuery).toContain(`range(start: 0, stop: time(v: "${stop}"))`);
+		});
 	});
 
 	describe('queryRaw', () => {

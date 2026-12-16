@@ -325,8 +325,10 @@ describe('PropertyTimeseriesService', () => {
 
 			expect(result.previous).toEqual({ time: '2024-11-02T08:15:30.500Z', value: 19.5 });
 			expect(result.points).toEqual([]);
-			// The range has the point at its start, so the one before it is older
-			expect(storageService.query).toHaveBeenCalledWith(expect.stringContaining(`time <= ${from.getTime() - 1}ms`));
+			// The range has the point at its start, and one a fraction of a millisecond older is still before it
+			expect(storageService.query).toHaveBeenCalledWith(
+				expect.stringContaining(`time < ${from.getTime()}ms ORDER BY time DESC`),
+			);
 
 			storageService.query.mockResolvedValue([]);
 

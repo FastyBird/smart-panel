@@ -51,6 +51,27 @@ describe('InfluxQLParser', () => {
 		expect(rows).toHaveLength(2);
 	});
 
+	it('includes the end of a range only when it is asked for with <=', () => {
+		const end = new Date('2026-08-06T12:00:00.000Z');
+
+		store.writePoints(
+			[-1, 0, 1].map((offset) => ({
+				measurement: 'property_value',
+				tags: { propertyId: 'property-a' },
+				fields: { numberValue: offset },
+				timestamp: new Date(end.getTime() + offset),
+			})),
+		);
+
+		const last = (operator: string) =>
+			parser.execute<{ numberValue: number }>(
+				`SELECT numberValue FROM property_value WHERE propertyId = 'property-a' AND time ${operator} ${end.getTime()}ms ORDER BY time DESC LIMIT 1`,
+			)[0].numberValue;
+
+		expect(last('<=')).toBe(0);
+		expect(last('<')).toBe(-1);
+	});
+
 	it('deletes only matching measurements inside the requested time range', () => {
 		store.writePoints([
 			{

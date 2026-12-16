@@ -598,8 +598,11 @@ export class InfluxQLParser {
 					timeFrom = resolvedTime;
 					break;
 				case '<=':
-				case '<':
 					timeTo = resolvedTime;
+					break;
+				case '<':
+					// The store includes the end of a range, and its points have whole milliseconds
+					timeTo = new Date(resolvedTime.getTime() - 1);
 					break;
 			}
 		}
