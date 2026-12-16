@@ -88,6 +88,13 @@ class HeroCardMetrics {
   final double buttonsHeight;
   final double numeralMax;
 
+  /// A word in place of the numeral ("Open") is at most this high.
+  double get wordMax => switch (sizeClass) {
+    ScreenSizeClass.compact => 32,
+    ScreenSizeClass.regular => 60,
+    ScreenSizeClass.expanded => 88,
+  };
+
   /// Badge label and button text: 12, or 14 on Expanded.
   double get labelFontSize => sizeClass == ScreenSizeClass.expanded
       ? AppFontSize.base
@@ -149,6 +156,15 @@ class HeroCard extends StatelessWidget {
   final String? value;
   final String? unit;
 
+  /// What the value measures, in small text over it ("Temperature"). The
+  /// numeral takes the height it leaves (design canvas "9 · Device details"),
+  /// and it is left out when the numeral would not keep its smallest size.
+  final String? caption;
+
+  /// Whether [value] is a word ("Open") and not a number: it is set in the
+  /// text font, up to [HeroCardMetrics.wordMax].
+  final bool isWord;
+
   /// A colour dot after the value, such as the light's colour.
   final Color? swatch;
 
@@ -189,6 +205,8 @@ class HeroCard extends StatelessWidget {
     this.fill = false,
   }) : value = null,
        unit = null,
+       caption = null,
+       isWord = false,
        swatch = null,
        illustration = null,
        badge = null,
@@ -205,6 +223,8 @@ class HeroCard extends StatelessWidget {
     super.key,
     required String this.value,
     this.unit,
+    this.caption,
+    this.isWord = false,
     this.swatch,
     this.illustration,
     this.badge,
@@ -251,6 +271,8 @@ class HeroCard extends StatelessWidget {
                         !isSquare),
                 value: value!,
                 unit: unit,
+                caption: caption,
+                isWord: isWord,
                 swatch: swatch,
                 illustration: illustration,
                 badge: badge,
@@ -284,6 +306,8 @@ class _HeroSlots extends StatefulWidget {
     required this.showBadge,
     required this.value,
     required this.unit,
+    required this.caption,
+    required this.isWord,
     required this.swatch,
     required this.illustration,
     required this.badge,
@@ -301,6 +325,8 @@ class _HeroSlots extends StatefulWidget {
   final bool showBadge;
   final String value;
   final String? unit;
+  final String? caption;
+  final bool isWord;
   final Color? swatch;
   final Widget? illustration;
   final Widget? badge;
@@ -318,6 +344,11 @@ class _HeroSlots extends StatefulWidget {
 }
 
 class _HeroSlotsState extends State<_HeroSlots> {
+  static const double _captionLineHeight = 1.2;
+
+  /// Between the caption, the value and the feedback line, in design px.
+  static const double _valueGap = 2;
+
   /// The rows' height as last laid out, gaps between them included, in
   /// design px. A row only sets its minimum height: wrapped text or a larger
   /// text size makes it taller than the caller's `rowsHeight`.
@@ -346,6 +377,8 @@ class _HeroSlotsState extends State<_HeroSlots> {
       :showBadge,
       :value,
       :unit,
+      :caption,
+      :isWord,
       :swatch,
       :illustration,
       :badge,
@@ -414,7 +447,23 @@ class _HeroSlotsState extends State<_HeroSlots> {
           available = height - fixedWith(badge: false);
         }
 
-        final inline = hasBadge && available < 50;
+        // The caption goes before the value falls under the smallest
+        // numeral. A hero that scrolls anyway keeps it.
+        const inlineUnder = 50.0;
+        final numeralRoom = hasBadge ? inlineUnder : HeroCardMetrics.numeralMin;
+        final captionRoom =
+            AppSpacings.unscale(
+              MediaQuery.textScalerOf(context).scale(metrics.feedbackFontSize) *
+                  _captionLineHeight,
+            ) +
+            _valueGap;
+        final scrolls = available < HeroCardMetrics.inlineValueSize;
+        final hasCaption =
+            caption != null &&
+            (scrolls || available - captionRoom >= numeralRoom);
+        if (hasCaption && !scrolls) available -= captionRoom;
+
+        final inline = hasBadge && available < inlineUnder;
         // Under the smallest numeral the value takes the inline size, as it
         // does beside the badge (spec §4, "Physical floors": the square's
         // known miss), and a plain feedback line goes (a kept one is counted
@@ -447,8 +496,20 @@ class _HeroSlotsState extends State<_HeroSlots> {
         final bigValue = Column(
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
-          spacing: AppSpacings.scale(2),
+          spacing: AppSpacings.scale(_valueGap),
           children: [
+            if (hasCaption)
+              Text(
+                caption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: metrics.feedbackFontSize,
+                  fontWeight: FontWeight.w500,
+                  height: _captionLineHeight,
+                  color: neutrals.textSecondary,
+                ),
+              ),
             Flexible(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -456,7 +517,8 @@ class _HeroSlotsState extends State<_HeroSlots> {
                   value: value,
                   unit: unit,
                   swatch: swatch,
-                  size: numeral,
+                  isWord: isWord,
+                  size: isWord ? math.min(numeral, metrics.wordMax) : numeral,
                   weight: AppNumeralFont.display,
                   color: valueColor,
                 ),
@@ -492,7 +554,13 @@ class _HeroSlotsState extends State<_HeroSlots> {
                         value: value,
                         unit: unit,
                         swatch: swatch,
-                        size: HeroCardMetrics.inlineValueSize,
+                        isWord: isWord,
+                        size: isWord
+                            ? math.min(
+                                HeroCardMetrics.inlineValueSize,
+                                metrics.wordMax,
+                              )
+                            : HeroCardMetrics.inlineValueSize,
                         weight: AppNumeralFont.value,
                         color: valueColor,
                       ),
@@ -630,10 +698,12 @@ class _HeroValue extends StatelessWidget {
     required this.size,
     required this.weight,
     required this.color,
+    this.isWord = false,
   });
 
   final String value;
   final String? unit;
+  final bool isWord;
   final Color? swatch;
 
   /// In design px.
@@ -652,10 +722,10 @@ class _HeroValue extends StatelessWidget {
       TextSpan(
         text: value,
         style: TextStyle(
-          fontFamily: AppNumeralFont.family,
+          fontFamily: isWord ? null : AppNumeralFont.family,
           fontSize: fontSize,
-          fontWeight: weight,
-          height: 0.9,
+          fontWeight: isWord ? FontWeight.w500 : weight,
+          height: isWord ? 1.2 : 0.9,
           color: color,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),

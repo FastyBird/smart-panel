@@ -5,7 +5,6 @@ export 'package:fastybird_smart_panel/modules/devices/presentation/widgets/devic
 export 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_colors.dart';
 export 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_power_button.dart';
 export 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_channel_detail_page.dart';
-export 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_chart_painter.dart';
 export 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_data.dart';
-export 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_detail_content.dart';
+export 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_detail_view.dart';
 export 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_utils.dart';

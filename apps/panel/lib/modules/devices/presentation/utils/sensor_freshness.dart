@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/sensor_category.dart';
@@ -94,6 +95,34 @@ class SensorFreshnessUtils {
     if (age <= thresholds.recent) return SensorFreshness.recent;
     return SensorFreshness.stale;
   }
+
+  /// How fast a reading of [category] gets old, or null when it does not:
+  /// a battery or a filter may stay the same for weeks.
+  static SensorCategory? categoryOf(DevicesModuleChannelCategory category) =>
+      switch (category) {
+        DevicesModuleChannelCategory.battery ||
+        DevicesModuleChannelCategory.filter => null,
+        DevicesModuleChannelCategory.smoke ||
+        DevicesModuleChannelCategory.gas ||
+        DevicesModuleChannelCategory.leak ||
+        DevicesModuleChannelCategory.carbonMonoxide => SensorCategory.safety,
+        DevicesModuleChannelCategory.motion ||
+        DevicesModuleChannelCategory.occupancy ||
+        DevicesModuleChannelCategory.contact => SensorCategory.motion,
+        DevicesModuleChannelCategory.airQuality ||
+        DevicesModuleChannelCategory.airParticulate ||
+        DevicesModuleChannelCategory.carbonDioxide ||
+        DevicesModuleChannelCategory.nitrogenDioxide ||
+        DevicesModuleChannelCategory.ozone ||
+        DevicesModuleChannelCategory.sulphurDioxide ||
+        DevicesModuleChannelCategory.volatileOrganicCompounds =>
+          SensorCategory.airQuality,
+        DevicesModuleChannelCategory.electricalPower ||
+        DevicesModuleChannelCategory.electricalEnergy ||
+        DevicesModuleChannelCategory.electricalGeneration =>
+          SensorCategory.energy,
+        _ => SensorCategory.temperature,
+      };
 
   static Color color(SensorFreshness freshness, bool isDark) {
     switch (freshness) {

@@ -595,6 +595,93 @@ void main() {
       expect(find.byKey(const ValueKey('buttons')), findsOneWidget);
     });
 
+    group('the caption', () {
+      const numeral = ValueKey('hero');
+      // Compact: 8 + 8 of padding, the border, 36 of buttons and a gap of 4
+      // leave the value [height] less about 58.
+      Future<void> pump(WidgetTester tester, double height, {String? caption = 'Temperature', double textScale = 1}) =>
+          _pump(
+            tester,
+            MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+              child: SizedBox(
+                width: 300,
+                height: height,
+                child: HeroCard.slots(
+                  key: numeral,
+                  sizeClass: ScreenSizeClass.compact,
+                  orientation: Orientation.landscape,
+                  value: '21.4',
+                  caption: caption,
+                  buttons: const SizedBox.expand(key: ValueKey('buttons')),
+                ),
+              ),
+            ),
+          );
+      double sizeOf(WidgetTester tester) =>
+          (tester
+                      .widget<Text>(find.byWidgetPredicate((w) => w is Text && w.textSpan?.toPlainText() == '21.4'))
+                      .textSpan! as TextSpan)
+              .style!
+              .fontSize!;
+
+      testWidgets('names the value while there is room', (tester) async {
+        await pump(tester, 160);
+        expect(find.text('Temperature'), findsOneWidget);
+      });
+
+      testWidgets('never takes a numeral down to the small value', (tester) async {
+        var captioned = 0;
+        for (var height = 90.0; height <= 160; height += 2) {
+          await pump(tester, height, caption: null);
+          final alone = sizeOf(tester);
+          await pump(tester, height);
+          if (alone >= AppSpacings.scale(48)) {
+            expect(sizeOf(tester), greaterThanOrEqualTo(AppSpacings.scale(48)), reason: 'at $height');
+          }
+          if (find.text('Temperature').evaluate().isNotEmpty) captioned++;
+          expect(tester.takeException(), isNull, reason: 'at $height');
+        }
+        expect(captioned, greaterThan(0));
+      });
+
+      testWidgets('is counted at its enlarged size', (tester) async {
+        // Room for it as it is, but not at three times the size.
+        await pump(tester, 130);
+        expect(find.text('Temperature'), findsOneWidget);
+        await pump(tester, 130, textScale: 3);
+        expect(find.text('Temperature'), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    });
+
+    testWidgets('sets a word in the text font, smaller than a numeral', (tester) async {
+      Future<TextStyle> styleOf({required bool isWord}) async {
+        await _pump(
+          tester,
+          SizedBox(
+            width: 600,
+            height: 400,
+            child: HeroCard.slots(
+              sizeClass: ScreenSizeClass.regular,
+              orientation: Orientation.landscape,
+              value: 'Open',
+              isWord: isWord,
+            ),
+          ),
+        );
+        final text = tester.widget<Text>(find.byWidgetPredicate((w) => w is Text && w.textSpan?.toPlainText() == 'Open'));
+
+        return (text.textSpan! as TextSpan).style!;
+      }
+
+      final numeral = await styleOf(isWord: false);
+      final word = await styleOf(isWord: true);
+      expect(word.fontFamily, isNot(numeral.fontFamily));
+      expect(word.fontSize, AppSpacings.scale(60));
+      expect(numeral.fontSize, greaterThan(word.fontSize!));
+    });
+
     for (final sizeClass in _classes) {
       testWidgets('takes its content height inside a scroll view at ${sizeClass.name}', (tester) async {
         // Landscape, so the hero gets the scroll view's unbounded height.

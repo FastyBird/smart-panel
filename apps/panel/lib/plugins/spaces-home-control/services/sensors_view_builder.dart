@@ -3,14 +3,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
-import 'package:fastybird_smart_panel/core/utils/number.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/core/widgets/offline_note.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
-import 'package:fastybird_smart_panel/modules/deck/types/sensor_category.dart';
 import 'package:fastybird_smart_panel/modules/devices/export.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/properties/properties.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_freshness.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_number_format.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/sensor_state/sensor_state.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/sensors_view.dart';
 
@@ -225,11 +224,10 @@ String? _noteFor(
   final updated = reading.updatedAt;
   if (updated == null || !measured) return null;
 
-  final freshness = SensorFreshnessUtils.evaluate(
-    updated,
-    _freshnessCategory(category),
-    now: at,
-  );
+  final ageing = SensorFreshnessUtils.categoryOf(category);
+  if (ageing == null) return null;
+
+  final freshness = SensorFreshnessUtils.evaluate(updated, ageing, now: at);
 
   return freshness == SensorFreshness.stale
       ? SensorFreshnessUtils.formatAge(at.difference(updated), l)
@@ -341,40 +339,11 @@ String sensorValueText(
   }
   if (!value.isFinite) return _noValue;
 
-  var suffix = unit == 'lux' ? 'lx' : unit;
-
-  switch (category) {
-    case DevicesModuleChannelCategory.temperature:
-      final converted = UnitConverter.convertTemperature(
-        value.toDouble(),
-        units.temperature,
-      );
-
-      return '${NumberUtils.formatDecimal(converted)}°';
-    case DevicesModuleChannelCategory.pressure:
-      final perUnit = switch (sourceUnit?.toLowerCase()) {
-        'hpa' || 'mbar' => 1.0,
-        'kpa' => 10.0,
-        _ => null,
-      };
-      if (perUnit == null) {
-        suffix = sourceUnit;
-        break;
-      }
-
-      final number = NumberUtils.formatNumber(
-        UnitConverter.convertPressure(value * perUnit, units.pressure),
-        UnitConverter.pressureDecimals(units.pressure),
-      );
-
-      return '$number ${UnitConverter.pressureSymbol(units.pressure)}';
-    default:
-      break;
-  }
-
-  final number = SensorUtils.formatNumericValue(value, category);
-
-  return suffix == null || suffix.isEmpty ? number : '$number $suffix';
+  return SensorNumberFormat.of(
+    category,
+    units: units,
+    unit: category == DevicesModuleChannelCategory.pressure ? sourceUnit : unit,
+  ).text(value.toDouble());
 }
 
 /// [deviceName] without the room's name in front ("Bathroom leak sensor" in
@@ -422,14 +391,4 @@ SensorFilter sensorFilterFor(DevicesModuleChannelCategory category) =>
       DevicesModuleChannelCategory.electricalEnergy ||
       DevicesModuleChannelCategory.electricalGeneration => SensorFilter.energy,
       _ => SensorFilter.climate,
-    };
-
-/// How fast a reading of [category] gets old.
-SensorCategory _freshnessCategory(DevicesModuleChannelCategory category) =>
-    switch (sensorFilterFor(category)) {
-      SensorFilter.safety => SensorCategory.safety,
-      SensorFilter.presence => SensorCategory.motion,
-      SensorFilter.airQuality => SensorCategory.airQuality,
-      SensorFilter.energy => SensorCategory.energy,
-      SensorFilter.climate || SensorFilter.all => SensorCategory.temperature,
     };

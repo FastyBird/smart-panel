@@ -3375,15 +3375,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sensor_ui_event_log => 'Registro de eventos';
 
   @override
-  String get sensor_ui_history => 'Historial';
-
-  @override
   String get sensor_ui_current => 'Actual';
-
-  @override
-  String sensor_ui_current_value(String name) {
-    return '$name actual';
-  }
 
   @override
   String get sensor_ui_min => 'Mín';
@@ -3393,21 +3385,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get sensor_ui_avg => 'Med';
-
-  @override
-  String sensor_ui_period_min(String period) {
-    return '$period Mín';
-  }
-
-  @override
-  String sensor_ui_period_max(String period) {
-    return '$period Máx';
-  }
-
-  @override
-  String sensor_ui_period_avg(String period) {
-    return '$period Med';
-  }
 
   @override
   String get sensor_ui_online => 'En línea';
@@ -3426,15 +3403,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get sensor_ui_period_30d => '30D';
-
-  @override
-  String get sensor_empty_no_events => 'Sin eventos registrados';
-
-  @override
-  String get sensor_empty_no_state_changes => 'Sin cambios de estado';
-
-  @override
-  String get sensor_empty_no_history => 'Sin datos históricos disponibles';
 
   @override
   String get sensor_empty_no_data => 'Sin datos disponibles';
@@ -5631,4 +5599,57 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get media_gateway_error => 'La pasarela no pudo terminar';
+
+  @override
+  String get sensor_detail_reporting => 'Informando';
+
+  @override
+  String sensor_detail_last_update(String time) {
+    return 'Último dato $time';
+  }
+
+  @override
+  String sensor_detail_up_hour(String change) {
+    return '$change más en la última hora';
+  }
+
+  @override
+  String sensor_detail_down_hour(String change) {
+    return '$change menos en la última hora';
+  }
+
+  @override
+  String get sensor_detail_steady_hour => 'Estable en la última hora';
+
+  @override
+  String sensor_detail_since(String time) {
+    return 'Desde $time';
+  }
+
+  @override
+  String get sensor_range_hour => 'Última hora';
+
+  @override
+  String get sensor_range_day => 'Últimas 24 horas';
+
+  @override
+  String get sensor_range_week => 'Últimos 7 días';
+
+  @override
+  String get sensor_range_month => 'Últimos 30 días';
+
+  @override
+  String get sensor_events_all => 'Todos los eventos';
+
+  @override
+  String get sensor_event_first => 'Primera lectura conocida';
+
+  @override
+  String get sensor_history_unchanged => 'Sin cambios en este periodo';
+
+  @override
+  String get sensor_history_empty => 'Sin historial en este periodo';
+
+  @override
+  String get sensor_history_failed => 'No se cargó el historial';
 }

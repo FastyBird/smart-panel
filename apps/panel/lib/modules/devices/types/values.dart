@@ -57,14 +57,14 @@ abstract class ValueType {
       // Try to parse string as number first (API sometimes returns numeric values as strings)
       final numValue = num.tryParse(json);
       if (numValue != null) {
-        return NumberValueType(numValue);
+        return NumberValueType(numValue, source: json);
       }
       // Try to parse as boolean
       if (json.toLowerCase() == 'true') {
-        return BooleanValueType(true);
+        return BooleanValueType(true, source: json);
       }
       if (json.toLowerCase() == 'false') {
-        return BooleanValueType(false);
+        return BooleanValueType(false, source: json);
       }
       return StringValueType(json);
     }
@@ -86,12 +86,18 @@ class NumberValueType implements ValueType {
   @override
   final num value;
 
-  NumberValueType(this.value);
+  /// The text it was read from, if any: a state may be named "01".
+  final String? source;
+
+  NumberValueType(this.value, {this.source});
 }
 
 class BooleanValueType implements ValueType {
   @override
   final bool value;
 
-  BooleanValueType(this.value);
+  /// The text it was read from, if any: a state may be named "True".
+  final String? source;
+
+  BooleanValueType(this.value, {this.source});
 }

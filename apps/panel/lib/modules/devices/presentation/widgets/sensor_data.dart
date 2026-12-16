@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 /// View model for one sensor channel: label, icon, channel/property refs,
 /// optional value formatter, and detection/alert state for binary/alert sensors.
-/// Used by [SensorDeviceDetail], [SensorDetailContent], and [SensorChannelDetailPage].
+/// Used by [SensorDeviceDetail], [SensorDetailView], and [SensorChannelDetailPage].
 class SensorData {
   final String label;
   final IconData icon;

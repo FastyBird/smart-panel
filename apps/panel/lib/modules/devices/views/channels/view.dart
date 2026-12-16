@@ -46,6 +46,9 @@ class ChannelView {
 
   DevicesModuleChannelCategory get category => _category;
 
+  /// Whether the channel was given a name; [name] is its category without.
+  bool get hasName => _name?.isNotEmpty ?? false;
+
   String get name => _name ?? (_category.json ?? _category.toString());
 
   String? get description => _description;
