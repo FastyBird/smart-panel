@@ -339,40 +339,6 @@ void main() {
       expect(inHero('Steady for the last hour'), findsOneWidget);
     });
 
-    testWidgets('that changed once is drawn where it ended', (tester) async {
-      // 20 and 30 within one bucket, and 30 for the ten hours since.
-      answerWith([_at(const Duration(hours: 10), 25)]);
-      await mount(tester, [
-        _temperature(value: 30, age: const Duration(minutes: 1)),
-      ]);
-      expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
-
-      // A later change does not reach back to then.
-      await update(tester, [_temperature(value: 40)]);
-      expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
-    });
-
-    testWidgets('keeps the single points at the start of its history', (
-      tester,
-    ) async {
-      // 5 came and went between 10 and 30, and the page missed it.
-      answer = (_, _) async => PropertyTimeseries(
-        points: [_at(const Duration(hours: 23, minutes: 55), 5)],
-        bucketsFrom: _start.subtract(const Duration(hours: 23, minutes: 50)),
-      );
-      await mount(tester, [
-        _temperature(value: 10, age: const Duration(hours: 23, minutes: 56)),
-      ]);
-      await update(tester, [
-        _temperature(
-          value: 30,
-          age: const Duration(hours: 23, minutes: 54, seconds: 30),
-        ),
-      ]);
-
-      expect(inRow('sensor-min', '5.0°'), findsOneWidget);
-    });
-
     testWidgets('that changed since its history loaded counts from then', (
       tester,
     ) async {
@@ -527,58 +493,55 @@ void main() {
       );
     });
 
-    testWidgets('keeps its history when a later reload lacks its start', (
-      tester,
-    ) async {
-      await mount(tester, [_temperature()]);
-      answer = (_, _) async => PropertyTimeseries(
-        points: [_at(const Duration(minutes: 10), 21.4)],
-        isComplete: false,
-      );
-      await tester.pump(SensorDetailMetrics.reloadInterval);
-      await tester.pump();
-      expect(asked, hasLength(2));
-      expect(inRow('sensor-min', '20.1°'), findsOneWidget);
-
-      // It is better than nothing for another period, and a newer one like it
-      // takes its place.
-      await tester.tap(find.text('7D'));
-      await tester.pump();
-      await tester.pump();
-      expect(inRow('sensor-min', '21.4°'), findsOneWidget);
-      answer = (_, _) async => PropertyTimeseries(
-        points: [_at(const Duration(minutes: 5), 21)],
-        isComplete: false,
-      );
-      await tester.pump(SensorDetailMetrics.reloadInterval);
-      await tester.pump();
-      expect(inRow('sensor-min', '21.0°'), findsOneWidget);
-    });
-
-    testWidgets('keeps the times of its changes beside the averages', (
+    testWidgets('in groups has the changes from before them once', (
       tester,
     ) async {
       const start = Duration(hours: 10);
       answerWith([_at(start, 20)]);
       await mount(tester, [_temperature(value: 20, age: start)]);
       await update(tester, [
-        _temperature(value: 40, age: const Duration(hours: 8)),
+        _temperature(value: 40, age: const Duration(hours: 5)),
+      ]);
+      expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
+
+      // 40 came and went: the page knows when it came, the group does not.
+      // Those that come during the request may be missing from it.
+      final loading = Completer<PropertyTimeseries?>();
+      answer = (_, _) => loading.future;
+      await tester.pump(SensorDetailMetrics.reloadInterval);
+      await update(tester, [
+        _temperature(value: 35, age: const Duration(hours: 2)),
       ]);
       await update(tester, [
-        _temperature(value: 20, age: const Duration(hours: 3)),
+        _temperature(value: 25, age: const Duration(hours: 1)),
       ]);
-      // Both changes are in the history now, the first one as an average.
-      answerWith([
-        _at(start, 20),
-        _at(const Duration(hours: 8, seconds: 30), 30),
-        _at(const Duration(hours: 3, seconds: 30), 20),
-      ]);
-      await tester.pump(SensorDetailMetrics.reloadInterval);
+      loading.complete(
+        PropertyTimeseries(
+          points: [
+            _at(start, 20),
+            TimeseriesPoint(
+              time: _start.subtract(const Duration(hours: 5, minutes: 10)),
+              numericValue: 21,
+              until: _start.subtract(const Duration(minutes: 1)),
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
       await tester.pump();
 
-      // 40 for five of the ten hours.
       expect(asked, hasLength(2));
-      expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
+      expect(inRow('sensor-max', '35.0°'), findsOneWidget);
+      // About 20 for five hours, 21 for three, then 35 and 25 for one each.
+      expect(inRow('sensor-avg', '22.3°'), findsOneWidget);
+
+      // A period that comes as single points again, without one that the
+      // gateway could not store: the page still has it.
+      answerWith([_at(start, 20)]);
+      await tester.tap(find.text('7D'));
+      await tester.pump();
+      await tester.pump();
+      expect(inRow('sensor-max', '40.0°'), findsOneWidget);
     });
 
     testWidgets('remembers the last changes only', (tester) async {
@@ -632,9 +595,10 @@ void main() {
       expect(inRow('sensor-avg', '25.0°'), findsOneWidget);
     });
 
-    testWidgets('that comes back after none has no time of change', (
+    testWidgets('that comes back after none counts from its report', (
       tester,
     ) async {
+      // The gateway did not store it, so it counts from its report.
       answerWith([_at(const Duration(hours: 10), 25)]);
       await mount(tester, [_temperature(value: null)]);
       await update(tester, [
@@ -644,7 +608,7 @@ void main() {
       await tester.pump();
 
       expect(asked, hasLength(2));
-      expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
+      expect(inRow('sensor-avg', '27.5°'), findsOneWidget);
     });
 
     testWidgets('that got old or is missing warns', (tester) async {
@@ -701,7 +665,7 @@ void main() {
       expect(find.text('EVENT LOG'), findsOneWidget);
       expect(find.widgetWithText(AppListRow, 'Closed'), findsOneWidget);
       expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
-      // States ask for short buckets, so none of their changes are lost.
+      // As a state, so none of its changes are lost.
       expect(asked, [('contact-detected', TimeRange.oneDay, true)]);
     });
 
@@ -871,12 +835,12 @@ void main() {
       await update(tester, [_contact(true, age: const Duration(minutes: 3))]);
       expect(find.widgetWithText(AppListRow, 'Closed'), findsOneWidget);
 
-      // The minute ended on closed, which did not reach the page.
-      final points = [
+      // It closed ten seconds later, which did not reach the page.
+      answerWith([
         _at(const Duration(hours: 5), 0),
-        _at(const Duration(minutes: 3, seconds: 30), 0),
-      ];
-      answerWith(points);
+        _at(const Duration(minutes: 3), 1),
+        _at(const Duration(minutes: 2, seconds: 50), 0),
+      ]);
       await tester.pump(SensorDetailMetrics.reloadInterval);
       await tester.pump();
       expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
@@ -983,28 +947,6 @@ void main() {
       }
       for (final level in ['x1', 'x2', 'x3', 'x4']) {
         expect(find.widgetWithText(AppListRow, level), findsOneWidget);
-      }
-    });
-
-    testWidgets('has buckets of a minute in every period', (tester) async {
-      for (final (label, range) in [
-        ('24H', TimeRange.oneDay),
-        ('7D', TimeRange.sevenDays),
-        ('30D', TimeRange.thirtyDays),
-      ]) {
-        asked.clear();
-        answerWith([_at(const Duration(minutes: 6), 1)]);
-        await mount(tester, [_contact(false, age: const Duration(minutes: 4))]);
-        await tester.tap(find.text(label));
-        await tester.pump();
-        expect(asked.last, ('contact-detected', range, true));
-        await update(tester, [_contact(true, age: const Duration(minutes: 3))]);
-
-        // The change is in another minute than the point, so that stays.
-        expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
-        expect(find.widgetWithText(AppListRow, 'Closed'), findsNothing);
-        await tester.pumpWidget(const SizedBox());
-        locator.unregister<ScreenService>();
       }
     });
 
@@ -1146,12 +1088,12 @@ void main() {
         _temperature(id: 'other', value: 30),
       ]);
 
-      // The other one has read 30 since the bucket ten hours ago.
+      // The other one did not change five hours ago.
       await tester.tap(find.byKey(const ValueKey('sensor-channel-other')));
       await tester.pump();
       await tester.pump();
       expect(asked.last.$1, 'other-temperature');
-      expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
+      expect(inRow('sensor-avg', '20.0°'), findsOneWidget);
     });
 
     testWidgets('have no list when there is one', (tester) async {

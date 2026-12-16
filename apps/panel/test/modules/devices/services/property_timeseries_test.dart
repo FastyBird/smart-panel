@@ -3,56 +3,49 @@ import 'package:fastybird_smart_panel/modules/devices/services/property_timeseri
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  /// Every request: its range, and its bucket.
-  late List<({DateTime from, DateTime to, String? bucket})> asked;
+  /// The query of every request.
+  late List<Map<String, dynamic>> asked;
 
-  /// What the gateway answers, by request.
-  late List<(DateTime, Object?)> Function(
-    DateTime from,
-    DateTime to,
-    String? bucket,
-  )
-  answer;
+  /// What the gateway answers to a request for a bucket.
+  late Map<String, dynamic> Function(String bucket) answer;
   late PropertyTimeseriesService service;
 
   setUp(() {
     asked = [];
-    answer = (_, _, _) => [];
     final dio = Dio()
       ..interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) {
-            final query = options.queryParameters;
-            final from = DateTime.parse(query['from'] as String);
-            final to = DateTime.parse(query['to'] as String);
-            final bucket = query['bucket'] as String?;
-            asked.add((from: from, to: to, bucket: bucket));
-            final List<(DateTime, Object?)> points;
+            asked.add(options.queryParameters);
             try {
-              points = answer(from, to, bucket);
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'data': answer(options.queryParameters['bucket'] as String),
+                  },
+                ),
+              );
             } catch (_) {
               handler.reject(DioException(requestOptions: options));
-              return;
             }
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 200,
-                data: {
-                  'data': {
-                    'points': [
-                      for (final (time, value) in points)
-                        {'time': time.toIso8601String(), 'value': value},
-                    ],
-                  },
-                },
-              ),
-            );
           },
         ),
       );
     service = PropertyTimeseriesService(dio: dio);
   });
+
+  Map<String, dynamic> point(DateTime time, Object? value) => {
+    'time': time.toUtc().toIso8601String(),
+    'value': value,
+  };
+
+  Map<String, dynamic> data(
+    List<Map<String, dynamic>> points, {
+    String bucket = 'raw',
+    Map<String, dynamic>? previous,
+  }) => {'bucket': bucket, 'points': points, 'previous': previous};
 
   Future<PropertyTimeseries?> load(TimeRange range, {bool states = false}) =>
       service.getTimeseries(
@@ -62,249 +55,57 @@ void main() {
         states: states,
       );
 
-  test('30 days asks for 30 days', () async {
-    await load(TimeRange.thirtyDays);
+  test('asks once for every point and the one before the range', () async {
+    answer = (_) => data([]);
+    for (final range in TimeRange.values) {
+      for (final states in [false, true]) {
+        asked.clear();
+        final history = await load(range, states: states);
 
-    // The first minutes come on their own, as every point.
-    expect(asked[0].to.difference(asked[1].from).inDays, 30);
-    expect(asked[0].bucket, '15m');
-  });
-
-  test('an hour asks for every point', () async {
-    await load(TimeRange.oneHour);
-
-    expect(
-      asked.first.to.difference(asked.first.from),
-      const Duration(hours: 1),
-    );
-    expect(asked.first.bucket, isNull);
-    expect(asked, hasLength(2), reason: 'the range, and the time before it');
-  });
-
-  test('states keep their times to the minute in every period', () async {
-    for (final range in [
-      TimeRange.oneDay,
-      TimeRange.sevenDays,
-      TimeRange.thirtyDays,
-    ]) {
-      asked.clear();
-      await load(range, states: true);
-      expect(asked.first.bucket, '1m', reason: range.label);
-    }
-  });
-
-  test('a range starts with the exact value held before it', () async {
-    final now = DateTime.now().toUtc();
-    final hour = now.subtract(const Duration(hours: 50));
-    answer = (from, to, bucket) {
-      // The range itself.
-      if (bucket == '1m') return [(now.subtract(const Duration(hours: 1)), 22)];
-      // Hourly averages before it, then that hour's own points.
-      if (bucket == '1h') return [(hour, 19.4)];
-      // The start of the range.
-      if (from.isAfter(now.subtract(const Duration(hours: 25)))) return [];
-      return [
-        (hour.add(const Duration(minutes: 5)), 18.8),
-        (hour.add(const Duration(minutes: 40)), 20),
-      ];
-    };
-    final history = await load(TimeRange.oneDay);
-
-    expect(history!.points.map((p) => p.numericValue), [20, 22]);
-    expect(history.points.first.time, hour.add(const Duration(minutes: 40)));
-    expect(asked, hasLength(4));
-  });
-
-  test('a range starts with every point, then with whole buckets', () async {
-    for (final (range, states, minutes) in [
-      (TimeRange.oneDay, true, 1),
-      (TimeRange.sevenDays, false, 5),
-      (TimeRange.thirtyDays, false, 15),
-    ]) {
-      asked.clear();
-      final history = await load(range, states: states);
-      final [buckets, start, before] = asked;
-      expect(history!.bucketsFrom!.isAtSameMomentAs(buckets.from), isTrue);
-      expect(
-        buckets.from.millisecondsSinceEpoch %
-            Duration(minutes: minutes).inMilliseconds,
-        0,
-        reason: range.label,
-      );
-      expect(buckets.to.difference(start.from), range.duration);
-      expect(start.bucket, isNull);
-      // Without a gap.
-      expect(start.to, buckets.from);
-      expect(before.to, start.from);
-      // The range moves on until it loads again, after five minutes; and the
-      // gateway gives every point of an hour at most.
-      final exact = start.to.difference(start.from);
-      expect(exact, greaterThan(const Duration(minutes: 9)));
-      expect(exact, lessThan(const Duration(hours: 1)));
-    }
-  });
-
-  test('the start of the range comes with its own times', () async {
-    final now = DateTime.now().toUtc();
-    final opened = now.subtract(const Duration(hours: 23, minutes: 58));
-    answer = (from, to, bucket) =>
-        bucket == null && !opened.isBefore(from) && !opened.isAfter(to)
-        ? [(opened, true)]
-        : bucket == '1m'
-        ? [(to, false)]
-        : [];
-    final history = await load(TimeRange.oneDay, states: true);
-
-    expect(history!.points.map((p) => p.numericValue), [1, 0]);
-    expect(history.points.first.time, opened);
-  });
-
-  test('no point is lost or comes twice where the parts meet', () async {
-    const least = Duration(microseconds: 1);
-    late DateTime meet;
-    // Both ends of a query count at the gateway.
-    answer = (from, to, bucket) {
-      // The buckets are asked for first; the rest goes up to them.
-      if (bucket == '1m') meet = from;
-      return [
-        for (final (time, value) in [
-          (meet.subtract(least), 1),
-          (meet, 2),
-          (meet.add(least), 3),
-        ])
-          if (bucket != '1h' && !time.isBefore(from) && !time.isAfter(to))
-            (time, value),
-      ];
-    };
-    final history = await load(TimeRange.oneDay);
-
-    expect(history!.points.map((p) => p.numericValue), [1, 2, 3]);
-  });
-
-  test('a point at the very start of the range comes once', () async {
-    late DateTime start;
-    answer = (from, to, bucket) {
-      if (bucket == '1m') start = to.subtract(const Duration(days: 1));
-      return [
-        for (final (time, value) in [
-          (start.subtract(const Duration(minutes: 1)), 1),
-          (start, 2),
-        ])
-          if (!time.isBefore(from) && !time.isAfter(to)) (time, value),
-      ];
-    };
-    final history = await load(TimeRange.oneDay);
-
-    expect(history!.points.map((p) => p.numericValue), [1, 2]);
-  });
-
-  test('the value before is found by the end of its hour too', () async {
-    // As InfluxDB 2 does it: an hour has the time it ends at, and the last
-    // one that of the query.
-    for (final ago in [
-      const Duration(hours: 50),
-      const Duration(hours: 24, seconds: 5),
-    ]) {
-      final changed = DateTime.now().toUtc().subtract(ago);
-      answer = (from, to, bucket) {
-        if (changed.isBefore(from) || changed.isAfter(to)) return [];
-        if (bucket == null) return [(changed, 20)];
-        final width = Duration(minutes: bucket == '1h' ? 60 : 1);
-        final end = changed.add(
-          width -
-              Duration(
-                microseconds:
-                    changed.microsecondsSinceEpoch % width.inMicroseconds,
-              ),
+        expect(history!.isEmpty, isTrue);
+        final query = asked.single;
+        expect(query['bucket'], 'raw');
+        expect(query['include_previous'], true);
+        expect(
+          DateTime.parse(
+            query['to'] as String,
+          ).difference(DateTime.parse(query['from'] as String)),
+          range.duration,
         );
-        return [(end.isBefore(to) ? end : to, 19)];
-      };
-      final history = await load(TimeRange.oneDay);
-
-      expect(history!.points.single.numericValue, 20, reason: '$ago');
-      expect(history.points.single.time, changed);
+      }
     }
   });
 
-  test('a change just before the range is before it', () async {
-    // As the gateway does it: a bucket has the time it starts at.
+  test('a range starts with the value held before it', () async {
     final now = DateTime.now().toUtc();
-    final opened = now.subtract(const Duration(hours: 24, milliseconds: 500));
-    answer = (from, to, bucket) {
-      if (opened.isBefore(from) || opened.isAfter(to)) return [];
-      final width = switch (bucket) {
-        '1m' => const Duration(minutes: 1),
-        '1h' => const Duration(hours: 1),
-        _ => const Duration(microseconds: 1),
-      };
-      return [
-        (
-          opened.subtract(
-            Duration(
-              microseconds:
-                  opened.microsecondsSinceEpoch % width.inMicroseconds,
-            ),
-          ),
-          true,
-        ),
-      ];
-    };
-    final history = await load(TimeRange.oneDay, states: true);
-
-    expect(history!.points.single.time, opened);
-  });
-
-  test('a failed look at the time before keeps the range', () async {
-    answer = (from, to, bucket) => switch (bucket) {
-      '1m' => [(to, 22)],
-      '1h' => throw StateError('gateway'),
-      _ => [],
-    };
+    final before = now.subtract(const Duration(days: 40));
+    final changed = now.subtract(const Duration(hours: 1));
+    answer = (_) => data([point(changed, 22)], previous: point(before, 18.8));
     final history = await load(TimeRange.oneDay);
 
-    expect(history!.points.single.numericValue, 22);
-    expect(history.isComplete, isFalse);
-
-    // That there is none is no failure.
-    answer = (from, to, bucket) => bucket == '1m' ? [(to, 22)] : [];
-    expect((await load(TimeRange.oneDay))!.isComplete, isTrue);
+    expect(history!.points.map((p) => (p.time, p.numericValue)), [
+      (before, 18.8),
+      (changed, 22),
+    ]);
+    expect(history.points.map((p) => p.until), [null, null]);
   });
 
-  test('an average never stands in for the value held before', () async {
-    final now = DateTime.now().toUtc();
-    final hour = now.subtract(const Duration(hours: 50));
-    answer = (from, to, bucket) => switch (bucket) {
-      '1h' => [(hour, 15)],
-      '1m' => [(to, 22)],
-      _ when from.isAfter(now.subtract(const Duration(hours: 25))) => [],
-      _ => throw StateError('gateway'),
-    };
-    final history = await load(TimeRange.oneDay);
-
-    expect(history!.points.single.numericValue, 22);
-    expect(history.isComplete, isFalse);
-  });
-
-  test('a failed range has no history', () async {
-    answer = (from, to, bucket) =>
-        bucket == '1m' ? throw StateError('gateway') : [(from, 22)];
+  test('a range that did not load has no history', () async {
+    answer = (_) => throw StateError('gateway');
     expect(await load(TimeRange.oneDay), isNull);
 
-    // Nor has one whose start failed: a change may be missing.
-    answer = (from, to, bucket) =>
-        bucket == null ? throw StateError('gateway') : [];
+    // Nor has one in groups of a length that is not known.
+    answer = (_) => data([], bucket: '1y');
     expect(await load(TimeRange.oneDay), isNull);
   });
 
   test(
     'reads numbers, yes or no and names, and skips missing values',
     () async {
-      answer = (from, to, bucket) => bucket != '1m'
-          ? []
-          : [
-              for (final value in [21.5, 1, 2.0, true, 'False', 'good', null])
-                (to, value),
-            ];
+      answer = (_) => data([
+        for (final value in [21.5, 1, 2.0, true, 'False', 'good', null])
+          point(DateTime.now(), value),
+      ]);
       final history = await load(TimeRange.oneDay);
 
       expect(history!.points.map((p) => (p.numericValue, p.text)), [
@@ -318,4 +119,132 @@ void main() {
       ]);
     },
   );
+
+  group('too many points come in groups', () {
+    /// The start of the hour before the one [ago].
+    DateTime hourAt(Duration ago) {
+      final time = DateTime.now().toUtc().subtract(ago);
+
+      return DateTime.utc(time.year, time.month, time.day, time.hour);
+    }
+
+    Map<String, dynamic> numbers(
+      DateTime time,
+      num mean,
+      num min,
+      num max,
+      num last,
+    ) => {...point(time, mean), 'min': min, 'max': max, 'last': last};
+
+    test('whose last value holds from their end on', () async {
+      final hour = hourAt(const Duration(hours: 10));
+      const width = Duration(minutes: 5);
+      answer = (_) => data([
+        numbers(hour, 20, 10, 30, 30),
+        // Right after it, so nothing held in between.
+        numbers(hour.add(width), 25, 24, 26, 24),
+        // Its mean is what it ended on.
+        numbers(hour.add(width * 4), 22, 22, 22, 22),
+      ], bucket: '5m');
+      final history = await load(TimeRange.oneDay);
+
+      expect(
+        history!.points.map(
+          (p) => (p.time.difference(hour).inMinutes, p.numericValue),
+        ),
+        [(0, 20), (5, 25), (10, 24), (20, 22)],
+      );
+      expect(history.points.map((p) => (p.min, p.max)), [
+        (10, 30),
+        (24, 26),
+        (null, null),
+        (22, 22),
+      ]);
+      expect(history.points.map((p) => p.until?.difference(hour).inMinutes), [
+        5,
+        10,
+        null,
+        25,
+      ]);
+      expect(asked, hasLength(1));
+    });
+
+    test('the last of which may not be over yet', () async {
+      // The hour under way, and the one before.
+      for (final (ago, values) in [
+        (Duration.zero, [20]),
+        (const Duration(hours: 1), [20, 30]),
+      ]) {
+        answer = (_) =>
+            data([numbers(hourAt(ago), 20, 10, 30, 30)], bucket: '1h');
+        final history = await load(TimeRange.thirtyDays);
+
+        expect(history!.points.map((p) => p.numericValue), values);
+      }
+    });
+
+    test('the first of which starts with the range', () async {
+      late DateTime from;
+      late DateTime group;
+      answer = (_) {
+        from = DateTime.parse(asked.last['from'] as String);
+        group = DateTime.utc(from.year, from.month, from.day, from.hour);
+        return data(
+          [numbers(group, 20, 10, 30, 30)],
+          bucket: '1h',
+          previous: point(from.subtract(const Duration(microseconds: 1)), 5),
+        );
+      };
+      final history = await load(TimeRange.thirtyDays);
+
+      expect(history!.points.map((p) => p.numericValue), [5, 20, 30]);
+      expect(history.points[1].time.isAtSameMomentAs(from), isTrue);
+      expect(history.points[2].time, group.add(const Duration(hours: 1)));
+
+      // InfluxDB 2 gives it the time the range starts at. It ends as before.
+      answer = (_) {
+        from = DateTime.parse(asked.last['from'] as String);
+        group = DateTime.utc(from.year, from.month, from.day, from.hour);
+        return data([numbers(from, 20, 10, 30, 30)], bucket: '1h');
+      };
+      expect((await load(TimeRange.thirtyDays))!.points.map((p) => p.time), [
+        from,
+        group.add(const Duration(hours: 1)),
+      ]);
+    });
+
+    test('of a minute for a state, with the one they end on', () async {
+      final hour = hourAt(const Duration(hours: 10));
+      answer = (bucket) => data([
+        if (bucket == '1m') ...[
+          // A yes or no that is sent as a number.
+          numbers(hour, 1, 0, 1, 0),
+          numbers(hour.add(const Duration(minutes: 1)), 0, 0, 1, 1),
+          point(hour.add(const Duration(minutes: 2)), 'good'),
+        ] else
+          point(hour, 'of an hour'),
+      ], bucket: bucket == 'raw' ? '1h' : bucket);
+      final history = await load(TimeRange.thirtyDays, states: true);
+
+      expect(asked.map((query) => query['bucket']), ['raw', '1m']);
+      expect(asked.map((query) => query['include_previous']), [true, true]);
+      expect(asked.last['from'], asked.first['from']);
+      expect(history!.points.map((p) => (p.numericValue, p.text)), [
+        (0, '0'),
+        (1, '1'),
+        (0, 'good'),
+      ]);
+      expect(history.points.map((p) => p.until!.difference(p.time).inMinutes), [
+        1,
+        1,
+        1,
+      ]);
+
+      // A short range has groups of a minute anyway.
+      asked.clear();
+      answer = (_) => data([point(hour, true)], bucket: '1m');
+      await load(TimeRange.oneHour, states: true);
+      expect(asked, hasLength(1));
+    });
+  });
 }

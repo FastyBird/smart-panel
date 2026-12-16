@@ -48,104 +48,66 @@ class SensorHistory {
     this.isBinary = false,
   });
 
-  /// The [points] of the gateway in order of time, with what the page itself
-  /// knows: [changes], the ones it saw, and for a level [held], the live value
-  /// when the points were asked for. Each was true at its own time, so that is
-  /// where it goes.
+  /// The [points] of the gateway with the changes that the page saw, [seen], in
+  /// order of time. The gateway stores a change with the time it has here, so
+  /// one that both know is there twice, which changes nothing. One that it
+  /// could not store yet, or no longer has, is not lost.
   ///
-  /// With a [bucket] a point has the time its bucket starts at, and stands for
-  /// all the values in it. Up to the first change seen in it, the value before
-  /// that change held. The points before [bucketsFrom] are single values.
-  ///
-  /// [held] is what the last bucket ended on: since its own time when that is
-  /// within the bucket, else since the end of the bucket. The gateway moves
-  /// that time on when the same value is reported again, so a later one does
-  /// not say when the value changed. One of [changes] does.
-  ///
-  /// A bucket of a level is the average of its values, one of a state the last
-  /// of them. Set [statesUntil] for a state, to the newest of [changes] when
-  /// the points were asked for: a bucket that has no later one ends on its
-  /// own state, as the page may have missed a change.
+  /// A point that stands for several values has the changes in its time, but
+  /// not when they were. Beside it they would count twice, so it leaves out
+  /// the [known] ones: those the page saw before it asked for the points.
   static List<TimeseriesPoint> merge(
-    List<TimeseriesPoint> points, {
-    Duration? bucket,
-    DateTime? bucketsFrom,
-    TimeseriesPoint? held,
-    List<SensorChange> changes = const [],
-    DateTime? statesUntil,
+    List<TimeseriesPoint> points,
+    List<SensorChange> seen, {
+    Set<SensorChange> known = const {},
   }) {
-    // That a value was there once does not say that it held.
-    if (points.isEmpty && changes.isEmpty) return points;
+    final changes = [
+      for (final change in seen)
+        if (!known.contains(change) || !_isCovered(change.to.time, points))
+          change,
+    ];
+    if (changes.isEmpty) return points;
 
-    /// Where the bucket of [point] ends; null when it is a single value.
-    DateTime? endOf(TimeseriesPoint? point) =>
-        bucket == null ||
-            point == null ||
-            (bucketsFrom != null && point.time.isBefore(bucketsFrom))
-        ? null
-        : point.time.add(bucket);
+    final all = [...points, for (final change in changes) change.to];
+    mergeSort(all, compare: (a, b) => a.time.compareTo(b.time));
 
-    final stored = points.sorted((a, b) => a.time.compareTo(b.time));
-    final seen = [...changes];
-    mergeSort(seen, compare: (a, b) => a.to.time.compareTo(b.to.time));
-
-    final all = <TimeseriesPoint>[];
-    var next = 0;
-    for (final (index, SensorChange(:from, :to)) in seen.indexed) {
-      final first = next;
-      while (next < stored.length && !stored[next].time.isAfter(to.time)) {
-        all.add(stored[next++]);
-      }
-      // Nothing is older: the value before the change is the first one known.
-      if (all.isEmpty) {
-        all.add(from.time.isAfter(to.time) ? from.at(to.time) : from);
-      }
-
-      final group = next == 0 ? null : stored[next - 1];
-      final end = endOf(group);
-      if (group == null || end == null || !to.time.isBefore(end)) {
-        all.add(to);
-        continue;
-      }
-      if (next > first) all.last = from.at(group.time);
-      all.add(to);
-
-      final isLast =
-          index + 1 == seen.length || !seen[index + 1].to.time.isBefore(end);
-      if (isLast && statesUntil != null && !to.time.isAfter(statesUntil)) {
-        // InfluxDB 2 gives a bucket the time it ends at. Then this one is from
-        // before the change, and the next one has it.
-        final following = stored.elementAtOrNull(next);
-        final isNext =
-            following != null &&
-            !following.time.isAfter(end) &&
-            following.isSameState(to);
-        // Its time is known to the bucket only: right after the change.
-        if (!isNext) {
-          all.add(group.at(to.time.add(const Duration(microseconds: 1))));
-        }
-      }
-    }
-    all.addAll(stored.skip(next));
-
-    final last = stored.lastOrNull;
-    // One from before the last point is older than what the gateway knows.
-    if (held != null && !held.time.isBefore(last?.time ?? held.time)) {
-      final at = all.lastIndexWhere((point) => !point.time.isAfter(held.time));
-      final before = at < 0 ? null : all[at];
-      if (before?.numericValue != held.numericValue) {
-        final end = identical(before, last) ? endOf(last) : null;
-        all.insert(
-          at + 1,
-          TimeseriesPoint(
-            time: end != null && end.isBefore(held.time) ? end : held.time,
-            numericValue: held.numericValue,
-          ),
-        );
-      }
+    // Nothing is older than the first change: the value before it is the first
+    // one known.
+    final first = changes.reduce(
+      (a, b) => b.to.time.isBefore(a.to.time) ? b : a,
+    );
+    final time = first.to.time;
+    if (!all.first.time.isBefore(time)) {
+      final from = first.from;
+      all.insert(
+        0,
+        from.time.isAfter(time)
+            ? TimeseriesPoint(
+                time: time,
+                numericValue: from.numericValue,
+                text: from.text,
+              )
+            : from,
+      );
     }
 
     return all;
+  }
+
+  /// Whether one of the [points] stands for the values at [time].
+  static bool _isCovered(DateTime time, List<TimeseriesPoint> points) {
+    // The last one until then.
+    var (low, high) = (0, points.length);
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (points[middle].time.isAfter(time)) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+
+    return low > 0 && (points[low - 1].until?.isAfter(time) ?? false);
   }
 
   final TimeRange range;
@@ -154,6 +116,17 @@ class SensorHistory {
   /// In order of time, see [merge]. The first may be from before the range:
   /// the value it started with.
   final List<TimeseriesPoint> points;
+
+  /// The [points], and for a level the [live] one, which they do not have when
+  /// the gateway could not store it. Its time is that of its last report, so it
+  /// may have held for longer.
+  late final List<TimeseriesPoint> _levels = switch ((live, liveSince)) {
+    (final num value, final time?) when points.isNotEmpty && !_isLiveStale => [
+      ...points,
+      TimeseriesPoint(time: time, numericValue: value.toDouble()),
+    ],
+    _ => points,
+  };
   final Object? live;
 
   /// When [live] was reported, for a change the points do not have yet.
@@ -163,11 +136,6 @@ class SensorHistory {
   final bool isBinary;
 
   DateTime get from => now.subtract(range.duration);
-
-  late final List<TimeseriesPoint> _inRange = [
-    for (final point in points)
-      if (!point.time.isBefore(from)) point,
-  ];
 
   /// The newest level: the live one, unless a point is newer.
   double? get _liveNumber => switch (live) {
@@ -183,7 +151,7 @@ class SensorHistory {
   /// The value at [time]: that of the last point until then.
   double? valueAt(DateTime time) {
     double? value;
-    for (final point in points) {
+    for (final point in _levels) {
       if (point.time.isAfter(time)) break;
       value = point.numericValue;
     }
@@ -194,7 +162,12 @@ class SensorHistory {
   /// The values the range had, with the one it started with.
   late final List<double> _values = [
     ?valueAt(from.subtract(const Duration(microseconds: 1))),
-    for (final point in _inRange) point.numericValue,
+    for (final point in points)
+      if (!point.time.isBefore(from)) ...[
+        point.numericValue,
+        ?point.min,
+        ?point.max,
+      ],
   ];
 
   /// Whether the range has anything to draw.
@@ -220,9 +193,9 @@ class SensorHistory {
   double? _meanBetween(DateTime start, DateTime end) {
     var sum = 0.0;
     var total = 0;
-    for (final (index, point) in points.indexed) {
+    for (final (index, point) in _levels.indexed) {
       if (!point.time.isBefore(end)) break;
-      final next = index + 1 < points.length ? points[index + 1].time : end;
+      final next = index + 1 < _levels.length ? _levels[index + 1].time : end;
       final since = point.time.isBefore(start) ? start : point.time;
       final until = next.isAfter(end) ? end : next;
       final held = until.difference(since).inMicroseconds;
@@ -332,15 +305,4 @@ class SensorHistory {
         ? newest.time
         : null;
   }
-}
-
-extension on TimeseriesPoint {
-  /// The same value at another [time].
-  TimeseriesPoint at(DateTime time) =>
-      TimeseriesPoint(time: time, numericValue: numericValue, text: text);
-
-  /// A yes or no of the page has no name, so there the number counts.
-  bool isSameState(TimeseriesPoint other) => text == null || other.text == null
-      ? numericValue == other.numericValue
-      : text == other.text;
 }
