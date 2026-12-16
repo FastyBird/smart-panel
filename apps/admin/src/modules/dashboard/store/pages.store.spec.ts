@@ -226,37 +226,284 @@ describe('Pages Store', () => {
 		expect(store.findAll()).toHaveLength(0);
 	});
 
-	it('changes only the order, without sending back the rest of the cached page', async () => {
-		const now = new Date().toISOString();
-
-		store.set({
+	describe('page events that arrive out of commit order', () => {
+		const eventRes = (revision: number, title: string) => ({
 			id: pageId,
-			data: { type: 'some-page', title: 'Stale title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+			type: 'some-page',
+			title,
+			order: 1,
+			revision,
+			show_top_bar: true,
+			displays: [displayId],
+			created_at: new Date().toISOString(),
+			updated_at: new Date().toISOString(),
 		});
 
-		(mockBackendClient.PATCH as Mock).mockResolvedValue({
-			data: {
-				data: {
-					id: pageId,
-					type: 'some-page',
-					title: 'Title set by another client',
-					order: 4,
-					show_top_bar: true,
-					displays: [],
-					created_at: now,
-					updated_at: now,
+		it('does not bring back a removed page with an update event that arrives after its removal', () => {
+			store.onEvent({ id: pageId, type: 'some-page', data: eventRes(1, 'Page title') });
+
+			store.unset({ id: pageId });
+
+			const applied = store.onEvent({ id: pageId, type: 'some-page', data: eventRes(2, 'Edited before removal'), update: true });
+
+			expect(applied).toBeNull();
+			expect(store.findById(pageId)).toBeNull();
+		});
+
+		it('still adds a page announced as created', () => {
+			const applied = store.onEvent({ id: pageId, type: 'some-page', data: eventRes(1, 'Created elsewhere') });
+
+			expect(applied?.id).toBe(pageId);
+			expect(store.findById(pageId)?.title).toBe('Created elsewhere');
+		});
+
+		it('ignores an event carrying an older revision than the page holds', () => {
+			store.onEvent({ id: pageId, type: 'some-page', data: eventRes(3, 'Newer edit'), update: true });
+
+			const applied = store.onEvent({ id: pageId, type: 'some-page', data: eventRes(2, 'Older edit'), update: true });
+
+			expect(applied).toBeNull();
+			expect(store.findById(pageId)?.title).toBe('Newer edit');
+			expect(store.findById(pageId)?.revision).toBe(3);
+		});
+
+		it('applies an event carrying a newer revision', () => {
+			store.onEvent({ id: pageId, type: 'some-page', data: eventRes(2, 'First edit'), update: true });
+			store.onEvent({ id: pageId, type: 'some-page', data: eventRes(3, 'Second edit'), update: true });
+
+			expect(store.findById(pageId)?.title).toBe('Second edit');
+			expect(store.findById(pageId)?.revision).toBe(3);
+		});
+	});
+
+	describe('reorder', () => {
+		const otherId = uuid();
+
+		const pageRes = (id: string, order: number, revision: number, title = 'Page title') => ({
+			id,
+			type: 'some-page',
+			title,
+			order,
+			revision,
+			show_top_bar: true,
+			displays: [],
+			created_at: new Date().toISOString(),
+			updated_at: new Date().toISOString(),
+		});
+
+		beforeEach(() => {
+			store.set({
+				id: pageId,
+				data: { type: 'some-page', title: 'Stale title', order: 1, revision: 3, showTopBar: true, displays: [displayId], createdAt: new Date() },
+			});
+			store.set({
+				id: otherId,
+				data: { type: 'some-page', title: 'Other', order: 2, revision: 5, showTopBar: true, displays: [], createdAt: new Date() },
+			});
+		});
+
+		it('saves the orders in one request with the revisions given, and takes the pages it answers', async () => {
+			(mockBackendClient.POST as Mock).mockResolvedValue({
+				data: { data: [pageRes(pageId, 2, 4, 'Title set by another client'), pageRes(otherId, 1, 6, 'Other')] },
+			});
+
+			const result = await store.reorder({
+				items: [
+					{ id: pageId, order: 2, revision: 3 },
+					{ id: otherId, order: 1, revision: 5 },
+				],
+			});
+
+			expect(mockBackendClient.POST).toHaveBeenCalledWith(expect.stringContaining('/pages/reorder'), {
+				body: {
+					data: {
+						items: [
+							{ id: pageId, order: 2, revision: 3 },
+							{ id: otherId, order: 1, revision: 5 },
+						],
+					},
 				},
-			},
+			});
+			expect(mockBackendClient.PATCH).not.toHaveBeenCalled();
+			expect(result.map((page) => page.id)).toEqual([pageId, otherId]);
+			expect(store.findById(pageId)).toMatchObject({ order: 2, revision: 4, title: 'Title set by another client' });
+			expect(store.findById(otherId)).toMatchObject({ order: 1, revision: 6 });
 		});
 
-		const result = await store.setOrder({ id: pageId, order: 4 });
+		it('shows the new orders while the request is on its way', async () => {
+			let answer!: (value: unknown) => void;
 
-		expect(mockBackendClient.PATCH).toHaveBeenCalledWith(expect.any(String), {
-			params: { path: { id: pageId } },
-			body: { data: { type: 'some-page', order: 4 } },
+			(mockBackendClient.POST as Mock).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+			const saving = store.reorder({ items: [{ id: pageId, order: 7, revision: 3 }] });
+
+			expect(store.findById(pageId)?.order).toBe(7);
+			expect(store.saving(pageId)).toBe(true);
+
+			answer({ data: { data: [pageRes(pageId, 7, 4)] } });
+
+			await saving;
+
+			expect(store.saving(pageId)).toBe(false);
 		});
-		expect(result?.title).toBe('Title set by another client');
-		expect(store.findById(pageId)?.order).toBe(4);
+
+		it('puts every page back and throws the conflict when the backend refuses a stale reorder', async () => {
+			(mockBackendClient.POST as Mock).mockResolvedValue({
+				error: { message: 'The page was changed' },
+				response: { status: 409, headers: new Headers() },
+			});
+
+			const error = await store
+				.reorder({
+					items: [
+						{ id: pageId, order: 2, revision: 3 },
+						{ id: otherId, order: 1, revision: 4 },
+					],
+				})
+				.catch((caught: unknown) => caught);
+
+			expect(error).toBeInstanceOf(DashboardApiException);
+			expect((error as DashboardApiException).code).toBe(409);
+			expect(store.findById(pageId)?.order).toBe(1);
+			expect(store.findById(otherId)?.order).toBe(2);
+		});
+
+		it('puts the pages back when the request itself throws', async () => {
+			(mockBackendClient.POST as Mock).mockRejectedValue(new Error('offline'));
+
+			await expect(store.reorder({ items: [{ id: pageId, order: 3, revision: 3 }] })).rejects.toThrow(DashboardApiException);
+
+			expect(store.findById(pageId)?.order).toBe(1);
+		});
+
+		it('carries the Retry-After of a throttled reorder', async () => {
+			(mockBackendClient.POST as Mock).mockResolvedValue({
+				error: { message: 'Too many requests' },
+				response: { status: 429, headers: new Headers({ 'Retry-After': '42' }) },
+			});
+
+			const error = await store.reorder({ items: [{ id: pageId, order: 3, revision: 3 }] }).catch((caught: unknown) => caught);
+
+			expect((error as DashboardApiException).code).toBe(429);
+			expect((error as DashboardApiException).retryAfterSeconds).toBe(42);
+		});
+
+		it('sends negative and fractional orders, as older installs may hold them', async () => {
+			(mockBackendClient.POST as Mock).mockResolvedValue({ data: { data: [pageRes(pageId, -1, 4), pageRes(otherId, 2.5, 6)] } });
+
+			await store.reorder({
+				items: [
+					{ id: pageId, order: -1, revision: 3 },
+					{ id: otherId, order: 2.5, revision: 5 },
+				],
+			});
+
+			expect(mockBackendClient.POST).toHaveBeenCalledWith(expect.any(String), {
+				body: {
+					data: {
+						items: [
+							{ id: pageId, order: -1, revision: 3 },
+							{ id: otherId, order: 2.5, revision: 5 },
+						],
+					},
+				},
+			});
+		});
+
+		it('orders a draft only in the store', async () => {
+			const draftId = uuid();
+
+			await store.add({ id: draftId, draft: true, data: { type: 'some-page', title: 'Draft', order: 9 } });
+
+			const result = await store.reorder({ items: [{ id: draftId, order: 4, revision: 1 }] });
+
+			expect(mockBackendClient.POST).not.toHaveBeenCalled();
+			expect(result[0]?.order).toBe(4);
+			expect(store.findById(draftId)?.order).toBe(4);
+		});
+
+		it('puts a draft back with the other pages when the request fails', async () => {
+			const draftId = uuid();
+
+			await store.add({ id: draftId, draft: true, data: { type: 'some-page', title: 'Draft', order: 9 } });
+
+			(mockBackendClient.POST as Mock).mockRejectedValue(new Error('offline'));
+
+			await expect(
+				store.reorder({
+					items: [
+						{ id: draftId, order: 1, revision: 1 },
+						{ id: pageId, order: 9, revision: 3 },
+					],
+				})
+			).rejects.toThrow(DashboardApiException);
+
+			expect(store.findById(draftId)?.order).toBe(9);
+			expect(store.findById(pageId)?.order).toBe(1);
+		});
+
+		it('keeps a draft changed while the request was on its way', async () => {
+			const draftId = uuid();
+
+			await store.add({ id: draftId, draft: true, data: { type: 'some-page', title: 'Draft', order: 9 } });
+
+			let answer!: (value: unknown) => void;
+
+			(mockBackendClient.POST as Mock).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+			const saving = store
+				.reorder({
+					items: [
+						{ id: draftId, order: 1, revision: 1 },
+						{ id: pageId, order: 9, revision: 3 },
+					],
+				})
+				.catch((caught: unknown) => caught);
+
+			store.set({ id: draftId, data: { ...store.findById(draftId)!, title: 'Draft renamed', order: 5 } });
+
+			answer({ error: { message: 'The page was changed' }, response: { status: 409, headers: new Headers() } });
+
+			await saving;
+
+			expect(store.findById(draftId)).toMatchObject({ title: 'Draft renamed', order: 5 });
+			expect(store.findById(pageId)?.order).toBe(1);
+		});
+
+		it('puts the pages back and throws an unknown result when the answer cannot be read', async () => {
+			(mockBackendClient.POST as Mock).mockResolvedValue({
+				data: { data: [pageRes(pageId, 2, 4), { ...pageRes(otherId, 1, 6), title: 42 }] },
+			});
+
+			const error = await store
+				.reorder({
+					items: [
+						{ id: pageId, order: 2, revision: 3 },
+						{ id: otherId, order: 1, revision: 5 },
+					],
+				})
+				.catch((caught: unknown) => caught);
+
+			expect(error).toBeInstanceOf(DashboardApiException);
+			expect((error as DashboardApiException).code).toBeNull();
+			expect(store.findById(pageId)).toMatchObject({ order: 1, revision: 3 });
+			expect(store.findById(otherId)).toMatchObject({ order: 2, revision: 5 });
+			expect(store.saving(pageId)).toBe(false);
+		});
+
+		it('refuses a page listed twice without sending anything', async () => {
+			await expect(
+				store.reorder({
+					items: [
+						{ id: pageId, order: 2, revision: 3 },
+						{ id: pageId, order: 3, revision: 3 },
+					],
+				})
+			).rejects.toThrow();
+
+			expect(mockBackendClient.POST).not.toHaveBeenCalled();
+			expect(store.findById(pageId)?.order).toBe(1);
+		});
 	});
 
 	it('does not send the cached order on an edit that leaves the order out, so a reorder made elsewhere is kept', async () => {
@@ -319,135 +566,7 @@ describe('Pages Store', () => {
 		expect((mockBackendClient.PATCH as Mock).mock.calls[0]![1].body.data).toMatchObject({ type: 'some-page', order: 3 });
 	});
 
-	it('reloads the page and throws when the order change fails', async () => {
-		store.set({
-			id: pageId,
-			data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
-		});
-
-		(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
-		(mockBackendClient.GET as Mock).mockResolvedValue({
-			data: {
-				data: {
-					id: pageId,
-					type: 'some-page',
-					title: 'Page title',
-					order: 1,
-					displays: [displayId],
-					created_at: new Date().toISOString(),
-				},
-			},
-		});
-
-		await expect(store.setOrder({ id: pageId, order: 3 })).rejects.toThrow(DashboardApiException);
-		expect(mockBackendClient.GET).toHaveBeenCalled();
-	});
-
-	it('sets a negative order, as a failed reorder puts it back', async () => {
-		store.set({
-			id: pageId,
-			data: { type: 'some-page', title: 'Page title', order: 2, showTopBar: true, displays: [displayId], createdAt: new Date() },
-		});
-
-		(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
-		(mockBackendClient.GET as Mock).mockResolvedValue({ data: undefined, error: { message: 'nope' }, response: { status: 500 } });
-
-		await expect(store.setOrder({ id: pageId, order: -1 })).rejects.toThrow(DashboardApiException);
-		expect(mockBackendClient.PATCH).toHaveBeenCalledWith(expect.any(String), {
-			params: { path: { id: pageId } },
-			body: { data: { type: 'some-page', order: -1 } },
-		});
-	});
-
-	it('moves a page that holds a fractional order, as older installs may', async () => {
-		store.set({
-			id: pageId,
-			data: { type: 'some-page', title: 'Page title', order: 2, showTopBar: true, displays: [displayId], createdAt: new Date() },
-		});
-
-		(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
-		(mockBackendClient.GET as Mock).mockResolvedValue({ data: undefined, error: { message: 'nope' }, response: { status: 500 } });
-
-		await expect(store.setOrder({ id: pageId, order: 2.5 })).rejects.toThrow(DashboardApiException);
-		expect(mockBackendClient.PATCH).toHaveBeenCalledWith(expect.any(String), {
-			params: { path: { id: pageId } },
-			body: { data: { type: 'some-page', order: 2.5 } },
-		});
-	});
-
-	it('carries the Retry-After of a throttled order change', async () => {
-		store.set({
-			id: pageId,
-			data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
-		});
-
-		(mockBackendClient.PATCH as Mock).mockResolvedValue({
-			error: { message: 'Too many requests' },
-			response: { status: 429, headers: new Headers({ 'Retry-After': '42' }) },
-		});
-		(mockBackendClient.GET as Mock).mockResolvedValue({
-			data: { data: { id: pageId, type: 'some-page', title: 'Page title', order: 1, displays: [displayId], created_at: new Date().toISOString() } },
-		});
-
-		const error = await store.setOrder({ id: pageId, order: 3 }).catch((caught: unknown) => caught);
-
-		expect(error).toBeInstanceOf(DashboardApiException);
-		expect((error as DashboardApiException).code).toBe(429);
-		expect((error as DashboardApiException).retryAfterSeconds).toBe(42);
-	});
-
-	it('keeps the throttled order change error when the refresh after it fails too', async () => {
-		store.set({
-			id: pageId,
-			data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
-		});
-
-		(mockBackendClient.PATCH as Mock).mockResolvedValue({
-			error: { message: 'Too many requests' },
-			response: { status: 429, headers: new Headers({ 'Retry-After': '42' }) },
-		});
-		(mockBackendClient.GET as Mock).mockResolvedValue({
-			data: undefined,
-			error: { message: 'Too many requests' },
-			response: { status: 503, headers: new Headers() },
-		});
-
-		const error = await store.setOrder({ id: pageId, order: 3 }).catch((caught: unknown) => caught);
-
-		expect(mockBackendClient.GET).toHaveBeenCalled();
-		expect(error).toBeInstanceOf(DashboardApiException);
-		expect((error as DashboardApiException).code).toBe(429);
-		expect((error as DashboardApiException).retryAfterSeconds).toBe(42);
-	});
-
-	it('puts the page back to its old order when the order change and the refresh after it both fail', async () => {
-		store.set({
-			id: pageId,
-			data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
-		});
-
-		(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
-		(mockBackendClient.GET as Mock).mockResolvedValue({ data: undefined, error: { message: 'nope' }, response: { status: 500 } });
-
-		await expect(store.setOrder({ id: pageId, order: 3 })).rejects.toThrow(DashboardApiException);
-
-		// The order 3 set ahead of the request was never confirmed, so the store does not show it
-		expect(store.findById(pageId)?.order).toBe(1);
-	});
-
-	it('puts the page back to its old order when the order change request itself throws', async () => {
-		store.set({
-			id: pageId,
-			data: { type: 'some-page', title: 'Page title', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
-		});
-
-		(mockBackendClient.PATCH as Mock).mockRejectedValue(new Error('offline'));
-
-		await expect(store.setOrder({ id: pageId, order: 3 })).rejects.toThrow('offline');
-
-		expect(store.findById(pageId)?.order).toBe(1);
-	});
-	describe('answers to an order change that arrive after a newer page update', () => {
+	describe('answers to a reorder that arrive after a newer page update', () => {
 		const pageRes = (order: number, title = 'Page title') => ({
 			id: pageId,
 			type: 'some-page',
@@ -477,13 +596,13 @@ describe('Pages Store', () => {
 		it('keeps a page event received while the order change was saving', async () => {
 			const patch = deferred<unknown>();
 
-			(mockBackendClient.PATCH as Mock).mockReturnValue(patch.promise);
+			(mockBackendClient.POST as Mock).mockReturnValue(patch.promise);
 
-			const saving = store.setOrder({ id: pageId, order: 2 });
+			const saving = store.reorder({ items: [{ id: pageId, order: 2, revision: 1 }] });
 
 			store.onEvent({ id: pageId, type: 'some-page', data: pageRes(9, 'Edited elsewhere') });
 
-			patch.resolve({ data: { data: pageRes(2) } });
+			patch.resolve({ data: { data: [pageRes(2)] } });
 
 			await saving;
 
@@ -491,41 +610,51 @@ describe('Pages Store', () => {
 			expect(store.findById(pageId)?.title).toBe('Edited elsewhere');
 		});
 
-		it('refreshes a failed order change with a request of its own, not a read sent before the failure', async () => {
-			const earlierRead = deferred<unknown>();
+		it('takes the saved order over a late page event of a write from before the order change', async () => {
+			const patch = deferred<unknown>();
 
-			(mockBackendClient.GET as Mock).mockReturnValueOnce(earlierRead.promise).mockResolvedValueOnce({ data: { data: pageRes(1) } });
-			(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
+			(mockBackendClient.POST as Mock).mockReturnValue(patch.promise);
 
-			const reading = store.get({ id: pageId });
+			const saving = store.reorder({ items: [{ id: pageId, order: 2, revision: 3 }] });
 
-			await expect(store.setOrder({ id: pageId, order: 3 })).rejects.toThrow(DashboardApiException);
+			store.onEvent({ id: pageId, type: 'some-page', data: { ...pageRes(1), revision: 3 } });
 
-			expect(mockBackendClient.GET).toHaveBeenCalledTimes(2);
-			expect(store.findById(pageId)?.order).toBe(1);
+			patch.resolve({ data: { data: [{ ...pageRes(2), revision: 4 }] } });
 
-			earlierRead.resolve({ data: { data: pageRes(1) } });
-
-			await reading;
+			expect((await saving)[0]?.order).toBe(2);
+			expect(store.findById(pageId)?.order).toBe(2);
+			expect(store.findById(pageId)?.revision).toBe(4);
 		});
 
-		it('keeps a page event received while the failed order change was refreshing', async () => {
-			const refresh = deferred<unknown>();
+		it('keeps a page event newer than the saved order, and a local change made while it saves', async () => {
+			const patch = deferred<unknown>();
 
-			(mockBackendClient.PATCH as Mock).mockResolvedValue({ error: { message: 'nope' }, response: { status: 500 } });
-			(mockBackendClient.GET as Mock).mockReturnValue(refresh.promise);
+			(mockBackendClient.POST as Mock).mockReturnValue(patch.promise);
 
-			const saving = store.setOrder({ id: pageId, order: 3 }).catch((caught: unknown) => caught);
+			const saving = store.reorder({ items: [{ id: pageId, order: 2, revision: 3 }] });
 
-			await vi.waitFor(() => expect(mockBackendClient.GET).toHaveBeenCalled());
+			store.onEvent({ id: pageId, type: 'some-page', data: { ...pageRes(1), revision: 3 } });
+			store.set({
+				id: pageId,
+				data: { type: 'some-page', title: 'Changed here', order: 1, showTopBar: true, displays: [displayId], createdAt: new Date() },
+			});
 
-			store.onEvent({ id: pageId, type: 'some-page', data: pageRes(9, 'Edited elsewhere') });
+			patch.resolve({ data: { data: [{ ...pageRes(2), revision: 4 }] } });
+			await saving;
 
-			refresh.resolve({ data: { data: pageRes(1) } });
+			expect(store.findById(pageId)?.title).toBe('Changed here');
 
-			expect(await saving).toBeInstanceOf(DashboardApiException);
+			const second = deferred<unknown>();
+
+			(mockBackendClient.POST as Mock).mockReturnValue(second.promise);
+
+			const savingAgain = store.reorder({ items: [{ id: pageId, order: 2, revision: 4 }] });
+
+			store.onEvent({ id: pageId, type: 'some-page', data: { ...pageRes(9), revision: 6 } });
+			second.resolve({ data: { data: [{ ...pageRes(2), revision: 5 }] } });
+			await savingAgain;
+
 			expect(store.findById(pageId)?.order).toBe(9);
-			expect(store.findById(pageId)?.title).toBe('Edited elsewhere');
 		});
 
 		it('keeps the saved order when a page read sent before the order change answers while it saves', async () => {
@@ -533,11 +662,11 @@ describe('Pages Store', () => {
 			const patch = deferred<unknown>();
 
 			(mockBackendClient.GET as Mock).mockReturnValue(earlierRead.promise);
-			(mockBackendClient.PATCH as Mock).mockReturnValue(patch.promise);
+			(mockBackendClient.POST as Mock).mockReturnValue(patch.promise);
 
 			const reading = store.get({ id: pageId });
 
-			const saving = store.setOrder({ id: pageId, order: 2 });
+			const saving = store.reorder({ items: [{ id: pageId, order: 2, revision: 1 }] });
 
 			earlierRead.resolve({ data: { data: pageRes(1) } });
 
@@ -545,9 +674,9 @@ describe('Pages Store', () => {
 
 			expect(store.findById(pageId)?.order).toBe(2);
 
-			patch.resolve({ data: { data: pageRes(2) } });
+			patch.resolve({ data: { data: [pageRes(2)] } });
 
-			expect((await saving)?.order).toBe(2);
+			expect((await saving)[0]?.order).toBe(2);
 			expect(store.findById(pageId)?.order).toBe(2);
 		});
 
@@ -556,11 +685,11 @@ describe('Pages Store', () => {
 			const patch = deferred<unknown>();
 
 			(mockBackendClient.GET as Mock).mockReturnValue(earlierList.promise);
-			(mockBackendClient.PATCH as Mock).mockReturnValue(patch.promise);
+			(mockBackendClient.POST as Mock).mockReturnValue(patch.promise);
 
 			const listing = store.fetch();
 
-			const saving = store.setOrder({ id: pageId, order: 2 });
+			const saving = store.reorder({ items: [{ id: pageId, order: 2, revision: 1 }] });
 
 			earlierList.resolve({ data: { data: [pageRes(1)] } });
 
@@ -568,9 +697,9 @@ describe('Pages Store', () => {
 
 			expect(store.findById(pageId)?.order).toBe(2);
 
-			patch.resolve({ data: { data: pageRes(2) } });
+			patch.resolve({ data: { data: [pageRes(2)] } });
 
-			expect((await saving)?.order).toBe(2);
+			expect((await saving)[0]?.order).toBe(2);
 			expect(store.findById(pageId)?.order).toBe(2);
 		});
 
@@ -675,18 +804,18 @@ describe('Pages Store', () => {
 			expect(store.findById(pageId)?.order).toBe(3);
 		});
 
-		it('reports a page removed while its order was saving as gone, not saved', async () => {
+		it('does not bring back a page removed while its order was saving', async () => {
 			const patch = deferred<unknown>();
 
-			(mockBackendClient.PATCH as Mock).mockReturnValue(patch.promise);
+			(mockBackendClient.POST as Mock).mockReturnValue(patch.promise);
 
-			const saving = store.setOrder({ id: pageId, order: 2 });
+			const saving = store.reorder({ items: [{ id: pageId, order: 2, revision: 1 }] });
 
 			store.unset({ id: pageId });
 
-			patch.resolve({ data: { data: pageRes(2) } });
+			patch.resolve({ data: { data: [pageRes(2)] } });
 
-			expect(await saving).toBeNull();
+			expect(await saving).toEqual([]);
 			expect(store.findById(pageId)).toBeNull();
 		});
 
@@ -866,7 +995,9 @@ describe('Pages Store', () => {
 			(mockBackendClient.POST as Mock).mockResolvedValue(throttled);
 
 			expectThrottled(
-				await store.add({ id: pageId, draft: false, data: { type: 'some-page', title: 'New page', order: 1 } as never }).catch((caught: unknown) => caught)
+				await store
+					.add({ id: pageId, draft: false, data: { type: 'some-page', title: 'New page', order: 1 } as never })
+					.catch((caught: unknown) => caught)
 			);
 		});
 

@@ -491,6 +491,7 @@ export type DashboardModuleGetPagesOperation = operations['get-dashboard-module-
 export type DashboardModuleCreatePageOperation = operations['create-dashboard-module-page'];
 export type DashboardModuleUpdatePageOperation = operations['update-dashboard-module-page'];
 export type DashboardModuleDeletePageOperation = operations['delete-dashboard-module-page'];
+export type DashboardModuleCreatePagesReorderOperation = operations['create-dashboard-module-pages-reorder'];
 export type DashboardModuleGetTileOperation = operations['get-dashboard-module-tile'];
 export type DashboardModuleGetTilesOperation = operations['get-dashboard-module-tiles'];
 export type DashboardModuleCreateTileOperation = operations['create-dashboard-module-tile'];

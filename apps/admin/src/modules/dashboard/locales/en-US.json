@@ -126,8 +126,8 @@
       "bulkRemoveFailed": "Failed to remove {count} pages.",
       "bulkRemoveCanceled": "Bulk page removal has been canceled.",
       "notReordered": "Something went wrong. The new order of {page} was not saved.",
-      "reorderPartlySaved": "The order of {pages} could not be put back, so the page order may be partly saved. The next time you move a page, they are put back first.",
-      "reorderConflict": "The page order was changed elsewhere while {page} was moving, so the move was undone. Check the order and move the page again."
+      "reorderConflict": "The pages were changed elsewhere, so {page} was not moved and nothing was saved. The list is being reloaded. Once it is, check the order and move the page again.",
+      "tooManyToReorder": "Pages can be moved only while the list has at most {count} pages, so this page was not moved."
     },
     "tiles": {
       "notFound": "The tile you are looking for doesn’t exist or may have been removed.",

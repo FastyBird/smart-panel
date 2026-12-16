@@ -8,6 +8,7 @@ import { MODULES_PREFIX } from '../../../app.constants';
 import { createRecordOrder, getErrorReason, injectStoresManager, markFirstLoad, uniqueIds, useBackend, useLogger } from '../../../common';
 import type {
 	DashboardModuleCreatePageOperation,
+	DashboardModuleCreatePagesReorderOperation,
 	DashboardModuleDeletePageOperation,
 	DashboardModuleGetPageOperation,
 	DashboardModuleGetPagesOperation,
@@ -30,7 +31,7 @@ import {
 	PagesAddActionPayloadSchema,
 	PagesBulkResultSchema,
 	PagesEditActionPayloadSchema,
-	PagesSetOrderActionPayloadSchema,
+	PagesReorderActionPayloadSchema,
 } from './pages.store.schemas';
 import type {
 	IPage,
@@ -45,9 +46,9 @@ import type {
 	IPagesGetActionPayload,
 	IPagesOnEventActionPayload,
 	IPagesRemoveActionPayload,
+	IPagesReorderActionPayload,
 	IPagesSaveActionPayload,
 	IPagesSetActionPayload,
-	IPagesSetOrderActionPayload,
 	IPagesStateSemaphore,
 	IPagesStoreActions,
 	IPagesStoreState,
@@ -109,18 +110,46 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 	 */
 	const order = createRecordOrder<IPage['id']>();
 
+	// The pages exactly as a page event left them: any other write replaces the object, and it is no longer in here
+	const fromEvents = new WeakSet<IPage>();
+
 	// Whether a create, edit, order change or removal of the page is on its way, the read after a failure included: until
 	// it ends the store may show the page as this client changed it, not as the backend holds it
 	const saving = (id: IPage['id']): boolean =>
 		semaphore.value.creating.includes(id) || semaphore.value.updating.includes(id) || semaphore.value.deleting.includes(id);
 
-	const onEvent = (payload: IPagesOnEventActionPayload): IPage => {
+	/*
+	 * The backend announces a saved page only after loading its relations, so events can arrive out of the order their
+	 * writes were committed in: an update can come after the page's removal, or after a newer update. An update event
+	 * for a page the store saw removed is ignored (the removal is its tombstone: page ids are never reused), and so is
+	 * any event carrying an older revision than the page holds. Returns null for an ignored event.
+	 */
+	const onEvent = (payload: IPagesOnEventActionPayload): IPage | null => {
+		if (payload.update === true && !(payload.id in data.value) && order.removedSince(payload.id, 0)) {
+			logger.log(`Ignoring an update event of the removed page ${payload.id}`);
+
+			return null;
+		}
+
+		const stored = data.value[payload.id];
+		const revision = payload.data.revision;
+
+		if (stored !== undefined && typeof revision === 'number' && revision < stored.revision) {
+			logger.log(`Ignoring an event of the page ${payload.id} with the older revision ${revision}`);
+
+			return null;
+		}
+
 		const element = getPluginElement(payload.type);
 
-		return set({
+		const page = set({
 			id: payload.id,
 			data: transformPageResponse(payload.data as IPageRes, element?.schemas?.pageSchema || PageSchema),
 		});
+
+		fromEvents.add(data.value[page.id]!);
+
+		return page;
 	};
 
 	const set = (payload: IPagesSetActionPayload): IPage => {
@@ -624,127 +653,185 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 	};
 
 	/*
-	 * Change only the page's order. The request carries the type and the order and nothing else, so a page another
-	 * client changed after this one loaded it keeps that change: a full edit would send back the cached title,
-	 * displays and the rest. Answers null when the page was removed while the request was on its way: there is no page
-	 * left holding the order, so a move stops there.
+	 * Save the order of several pages in one request. The backend saves all of them or none, and refuses the whole
+	 * reorder (409) when any page no longer holds the revision the caller based it on, so a page changed elsewhere is
+	 * never overwritten. The new orders show at once; when the request fails they are put back to what the pages held
+	 * (unless something newer, such as a page event, replaced a page meanwhile) and the error is thrown, so the caller
+	 * can reload the pages. A draft only changes here: it was never sent to the backend, but it is put back with the
+	 * others when the request fails, unless it was changed since.
 	 */
-	const setOrder = async (payload: IPagesSetOrderActionPayload): Promise<IPage | null> => {
-		if (semaphore.value.updating.includes(payload.id)) {
-			throw new DashboardException('Page is already being updated.');
-		}
-
-		const page = data.value[payload.id];
-
-		if (!page) {
-			throw new DashboardException('Failed to get page data to update.');
-		}
-
-		const parsedPayload = PagesSetOrderActionPayloadSchema.safeParse(payload);
+	const reorder = async (payload: IPagesReorderActionPayload): Promise<IPage[]> => {
+		const parsedPayload = PagesReorderActionPayloadSchema.safeParse(payload);
 
 		if (!parsedPayload.success) {
 			logger.error('Schema validation failed with:', parsedPayload.error);
 
-			throw new DashboardValidationException('Failed to edit page.');
+			throw new DashboardValidationException('Failed to reorder pages.');
 		}
 
-		const ordered: IPage = { ...page, order: parsedPayload.data.order };
+		const items = parsedPayload.data.items;
 
-		data.value[page.id] = ordered;
-
-		if (page.draft) {
-			order.write(page.id);
-
-			return ordered;
+		if (new Set(items.map((item) => item.id)).size !== items.length) {
+			throw new DashboardValidationException('Failed to reorder pages.');
 		}
 
-		semaphore.value.updating.push(page.id);
+		const previous = new Map<IPage['id'], IPage>();
 
-		const mark = order.begin(page.id);
+		for (const item of items) {
+			if (semaphore.value.updating.includes(item.id)) {
+				throw new DashboardException('Page is already being updated.');
+			}
+
+			const page = data.value[item.id];
+
+			if (!page) {
+				throw new DashboardException('Failed to get page data to reorder.');
+			}
+
+			previous.set(item.id, page);
+		}
+
+		// What each page holds once the new order shows: a draft still holding it when the request fails is put back
+		const written = new Map<IPage['id'], IPage>();
+
+		for (const item of items) {
+			data.value[item.id] = { ...previous.get(item.id)!, order: item.order };
+
+			// Read back: the store hands out its reactive copy, and that is what a later check compares
+			written.set(item.id, data.value[item.id]!);
+		}
+
+		const drafts = items.filter((item) => previous.get(item.id)!.draft);
+		const persisted = items.filter((item) => !previous.get(item.id)!.draft);
+
+		for (const item of drafts) {
+			order.write(item.id);
+		}
+
+		if (persisted.length === 0) {
+			return items.map((item) => data.value[item.id]!);
+		}
+
+		const ids = persisted.map((item) => item.id);
+
+		semaphore.value.updating.push(...ids);
+
+		const marks = order.beginAll(ids);
 
 		let settled = false;
+
+		const settle = (): void => {
+			if (!settled) {
+				ids.forEach((id) => order.settle(id));
+
+				settled = true;
+			}
+		};
 
 		try {
 			let failure: unknown;
 
 			try {
-				const element = getPluginElement(page.type);
-
 				const {
 					data: responseData,
 					error,
 					response,
-				} = await backend.client.PATCH(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages/{id}`, {
-					params: {
-						path: {
-							id: page.id,
-						},
-					},
+				} = await backend.client.POST(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages/reorder`, {
 					body: {
 						data: {
-							type: page.type,
-							order: parsedPayload.data.order,
+							items: persisted.map((item) => ({ id: item.id, order: item.order, revision: item.revision })),
 						},
 					},
 				});
 
 				if (typeof responseData !== 'undefined') {
-					const transformed = transformPageResponse(responseData.data, element?.schemas?.pageSchema || PageSchema);
+					let answer: IPage[];
 
-					if (order.result(transformed.id, mark)) {
-						data.value[transformed.id] = transformed;
+					try {
+						// Every page of the answer is read before any is applied, so an answer the store cannot read applies nothing
+						answer = responseData.data.map((pageRes) => {
+							const element = getPluginElement(pageRes.type);
 
-						return transformed;
+							return transformPageResponse(pageRes, element?.schemas?.pageSchema || PageSchema);
+						});
+					} catch (e: unknown) {
+						logger.error('Failed to read the reordered pages:', e);
+
+						// The reorder was saved but its answer cannot be read, so the store cannot tell the orders it holds: the
+						// caller reloads the pages, as after an answer that never came
+						throw new DashboardApiException('Failed to reorder pages.', null, e as Error);
 					}
 
-					// A write after the request was sent (a page event, an edit, a removal) is newer than the answer and is
-					// kept: overwriting it would let a later put-back see this move's order and write over the newer one on
-					// the backend. A page removed meanwhile answers null
-					return data.value[page.id] ?? null;
+					for (const transformed of answer) {
+						const mark = marks.get(transformed.id);
+
+						if (mark === undefined) {
+							continue;
+						}
+
+						// A write after the request was sent (a page event, an edit, a removal) is newer than the answer
+						if (order.result(transformed.id, mark)) {
+							data.value[transformed.id] = transformed;
+
+							continue;
+						}
+
+						// Except a page event of a write from before the reorder that came late: its revision tells it is older
+						const stored = data.value[transformed.id];
+
+						if (
+							stored !== undefined &&
+							fromEvents.has(stored) &&
+							stored.revision < transformed.revision &&
+							!semaphore.value.deleting.includes(transformed.id)
+						) {
+							data.value[transformed.id] = transformed;
+
+							order.write(transformed.id);
+						}
+					}
+
+					// A page removed while the request was on its way is not brought back
+					return items.map((item) => data.value[item.id]).filter((page): page is IPage => page !== undefined);
 				}
 
-				let errorReason: string | null = 'Failed to update page.';
+				let errorReason: string | null = 'Failed to reorder pages.';
 
 				if (error) {
-					errorReason = getErrorReason<DashboardModuleUpdatePageOperation>(error, errorReason);
+					errorReason = getErrorReason<DashboardModuleCreatePagesReorderOperation>(error, errorReason);
 				}
 
 				failure = apiFailure(errorReason, response);
 			} catch (e: unknown) {
-				if (e instanceof DashboardException) {
-					throw e;
-				}
-
-				// The request never got an answer (network error): the order may have been saved or not
-				failure = e;
+				// The request never got an answer (network error), or its answer could not be read: whether the reorder was
+				// saved is unknown, so the caller reloads the pages
+				failure = e instanceof DashboardException ? e : new DashboardApiException('Failed to reorder pages.', null, e as Error);
 			}
 
-			// Updating the record on api failed: settle first, so a fresh read of the backend version is newer than the
-			// order set here and replaces it, while a write made during that read still wins over it. A failed read (the
-			// same throttling, for one) must not hide the update's error: its status and Retry-After drive the caller's
-			// retry
-			order.settle(page.id);
-			settled = true;
+			// Nothing was saved (or it is unknown): put back the orders the pages had, except on a page something newer
+			// replaced meanwhile
+			settle();
 
-			try {
-				await read(page.id, { dropMissing: true });
-			} catch (refreshError: unknown) {
-				logger.error('Failed to refresh page after a failed order update:', refreshError);
+			for (const item of persisted) {
+				if (order.result(item.id, marks.get(item.id)!)) {
+					data.value[item.id] = previous.get(item.id)!;
+				}
+			}
 
-				// Neither saved nor read back: the order set ahead of the request was never confirmed, so the page goes
-				// back to the order it had, unless something newer replaced it meanwhile
-				if (order.result(page.id, mark)) {
-					data.value[page.id] = page;
+			// A draft took its new order with the others, so it goes back with them, unless it was changed since
+			for (const item of drafts) {
+				if (data.value[item.id] === written.get(item.id)) {
+					data.value[item.id] = previous.get(item.id)!;
+
+					order.write(item.id);
 				}
 			}
 
 			throw failure;
 		} finally {
-			if (!settled) {
-				order.settle(page.id);
-			}
+			settle();
 
-			semaphore.value.updating = semaphore.value.updating.filter((item) => item !== page.id);
+			semaphore.value.updating = semaphore.value.updating.filter((item) => !ids.includes(item));
 		}
 	};
 
@@ -1111,7 +1198,7 @@ export const usePages = defineStore<'dashboard_module-pages', PagesStoreSetup>('
 		fetch,
 		add,
 		edit,
-		setOrder,
+		reorder,
 		save,
 		remove,
 		bulkRemove,

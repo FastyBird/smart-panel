@@ -126,8 +126,8 @@
 			"bulkRemoveFailed": "Error al eliminar {count} páginas.",
 			"bulkRemoveCanceled": "La eliminación masiva de páginas ha sido cancelada.",
 			"notReordered": "Algo salió mal. No se guardó el nuevo orden de {page}.",
-			"reorderPartlySaved": "No se pudo restaurar el orden de {pages}, por lo que es posible que el orden de las páginas se haya guardado solo en parte. La próxima vez que muevas una página, se restaurarán primero.",
-			"reorderConflict": "El orden de las páginas cambió en otro lugar mientras se movía {page}, así que el movimiento se deshizo. Revisa el orden y vuelve a mover la página."
+			"reorderConflict": "Las páginas se cambiaron en otro lugar, así que {page} no se movió y no se guardó nada. La lista se está volviendo a cargar. Cuando termine, revisa el orden y vuelve a mover la página.",
+			"tooManyToReorder": "Las páginas solo se pueden mover si la lista tiene como máximo {count} páginas, así que esta página no se movió."
 		},
 		"tiles": {
 			"notFound": "El mosaico que buscas no existe o pudo haber sido eliminado.",
