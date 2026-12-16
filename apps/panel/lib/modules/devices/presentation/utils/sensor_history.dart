@@ -91,15 +91,14 @@ class SensorHistory {
   /// the value it started with.
   final List<TimeseriesPoint> points;
 
-  /// The [points], and for a level the [live] one when they do not have it:
-  /// the gateway could not store it. Its time is that of its last report, so
-  /// it may have held for longer.
+  /// The [points], and for a level the [live] one, which they do not have when
+  /// the gateway could not store it. Its time is that of its last report, so it
+  /// may have held for longer.
   late final List<TimeseriesPoint> _levels = switch ((live, liveSince)) {
-    (final num value, final time?)
-        when points.isNotEmpty &&
-            !_isLiveStale &&
-            points.last.numericValue != value =>
-      [...points, TimeseriesPoint(time: time, numericValue: value.toDouble())],
+    (final num value, final time?) when points.isNotEmpty && !_isLiveStale => [
+      ...points,
+      TimeseriesPoint(time: time, numericValue: value.toDouble()),
+    ],
     _ => points,
   };
   final Object? live;

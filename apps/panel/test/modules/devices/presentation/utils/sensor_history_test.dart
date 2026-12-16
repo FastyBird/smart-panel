@@ -269,6 +269,16 @@ void main() {
 
       expect(history.isEmpty, isFalse);
       expect(history.average, closeTo((2 * 20 + 30) / 3, 1e-9));
+
+      // With the value before the first one, also when that comes late.
+      final late = _history(
+        const [],
+        changes: [
+          _changed(const Duration(hours: 1), 30, 40),
+          _changed(const Duration(hours: 2), 20, 30),
+        ],
+      );
+      expect(late.points.map((p) => p.numericValue), [20, 30, 40]);
     });
   });
 

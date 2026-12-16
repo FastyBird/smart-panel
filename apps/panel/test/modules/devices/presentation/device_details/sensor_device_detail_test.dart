@@ -504,11 +504,14 @@ void main() {
       ]);
       expect(inRow('sensor-avg', '30.0°'), findsOneWidget);
 
-      // 40 came and went: the page knows when it came, the group does not. The
-      // one that comes during the request may be missing from it.
+      // 40 came and went: the page knows when it came, the group does not.
+      // Those that come during the request may be missing from it.
       final loading = Completer<PropertyTimeseries?>();
       answer = (_, _) => loading.future;
       await tester.pump(SensorDetailMetrics.reloadInterval);
+      await update(tester, [
+        _temperature(value: 35, age: const Duration(hours: 2)),
+      ]);
       await update(tester, [
         _temperature(value: 25, age: const Duration(hours: 1)),
       ]);
@@ -525,9 +528,9 @@ void main() {
       await tester.pump();
 
       expect(asked, hasLength(2));
-      expect(inRow('sensor-max', '25.0°'), findsOneWidget);
-      // About 20 for five hours, 21 for four and 25 for the last one.
-      expect(inRow('sensor-avg', '20.9°'), findsOneWidget);
+      expect(inRow('sensor-max', '35.0°'), findsOneWidget);
+      // About 20 for five hours, 21 for three, then 35 and 25 for one each.
+      expect(inRow('sensor-avg', '22.3°'), findsOneWidget);
     });
 
     testWidgets('remembers the last changes only', (tester) async {

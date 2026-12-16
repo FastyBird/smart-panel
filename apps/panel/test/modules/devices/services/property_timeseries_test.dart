@@ -195,6 +195,17 @@ void main() {
       expect(history!.points.map((p) => p.numericValue), [5, 20, 30]);
       expect(history.points[1].time.isAtSameMomentAs(from), isTrue);
       expect(history.points[2].time, group.add(const Duration(hours: 1)));
+
+      // InfluxDB 2 gives it the time the range starts at. It ends as before.
+      answer = (_) {
+        from = DateTime.parse(asked.last['from'] as String);
+        group = DateTime.utc(from.year, from.month, from.day, from.hour);
+        return data([numbers(from, 20, 10, 30, 30)], bucket: '1h');
+      };
+      expect((await load(TimeRange.thirtyDays))!.points.map((p) => p.time), [
+        from,
+        group.add(const Duration(hours: 1)),
+      ]);
     });
 
     test('of a minute for a state, with the one they end on', () async {
