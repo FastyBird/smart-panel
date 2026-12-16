@@ -6444,6 +6444,10 @@
   "@sensor_events_all": {
     "description": "Sensor detail: row that opens the whole list of events"
   },
+  "sensor_event_first": "First known reading",
+  "@sensor_event_first": {
+    "description": "Sensor detail, event log: second line of the oldest state when nothing is known from before it, so it may not be a change"
+  },
   "sensor_history_unchanged": "No changes in this period",
   "@sensor_history_unchanged": {
     "description": "Sensor detail: the state is known for the chosen period and did not change"

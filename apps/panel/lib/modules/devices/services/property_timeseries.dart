@@ -68,8 +68,8 @@ class TimeseriesPoint {
   final DateTime time;
   final double numericValue;
 
-  /// A value sent as text, such as a state's name ("good", "low"); null for a
-  /// number or a yes or no.
+  /// The value as the name of a state ("good", "low", "1"), see [nameOf]; null
+  /// when only the number counts.
   final String? text;
 
   TimeseriesPoint({
@@ -77,6 +77,11 @@ class TimeseriesPoint {
     required this.numericValue,
     this.text,
   });
+
+  /// How a state reads that was sent as [value]: a number and a yes or no have
+  /// one name, whether they come from the history or live.
+  static String nameOf(Object value) =>
+      '$value'.replaceFirst(RegExp(r'\.0$'), '');
 
   /// Null for a point without a value.
   static TimeseriesPoint? fromJson(Map<String, dynamic> json) {
@@ -87,10 +92,12 @@ class TimeseriesPoint {
       final num value => TimeseriesPoint(
         time: time,
         numericValue: value.toDouble(),
+        text: nameOf(value),
       ),
       final bool value => TimeseriesPoint(
         time: time,
         numericValue: value ? 1 : 0,
+        text: nameOf(value),
       ),
       final String value => TimeseriesPoint(
         time: time,

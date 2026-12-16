@@ -5692,6 +5692,9 @@ class AppLocalizationsPl extends AppLocalizations {
   String get sensor_events_all => 'Wszystkie zdarzenia';
 
   @override
+  String get sensor_event_first => 'Pierwszy znany odczyt';
+
+  @override
   String get sensor_history_unchanged => 'Brak zmian w tym okresie';
 
   @override

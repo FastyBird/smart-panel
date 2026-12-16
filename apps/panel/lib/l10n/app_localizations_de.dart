@@ -5655,6 +5655,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get sensor_events_all => 'Alle Ereignisse';
 
   @override
+  String get sensor_event_first => 'Erster bekannter Messwert';
+
+  @override
   String get sensor_history_unchanged => 'Keine Änderungen in diesem Zeitraum';
 
   @override

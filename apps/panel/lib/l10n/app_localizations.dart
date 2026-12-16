@@ -9916,6 +9916,12 @@ abstract class AppLocalizations {
   /// **'All events'**
   String get sensor_events_all;
 
+  /// Sensor detail, event log: second line of the oldest state when nothing is known from before it, so it may not be a change
+  ///
+  /// In en, this message translates to:
+  /// **'First known reading'**
+  String get sensor_event_first;
+
   /// Sensor detail: the state is known for the chosen period and did not change
   ///
   /// In en, this message translates to:

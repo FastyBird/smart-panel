@@ -5647,6 +5647,9 @@ class AppLocalizationsSk extends AppLocalizations {
   String get sensor_events_all => 'Všetky udalosti';
 
   @override
+  String get sensor_event_first => 'Prvý známy údaj';
+
+  @override
   String get sensor_history_unchanged => 'V tomto období nie je žiadna zmena';
 
   @override

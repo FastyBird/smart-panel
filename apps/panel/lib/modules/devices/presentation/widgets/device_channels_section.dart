@@ -29,6 +29,8 @@ class DeviceChannelsSection {
   ///
   /// When [listenable] is set, the content rebuilds when it is notified
   /// (e.g. so channel state changes are reflected without closing the sheet).
+  /// Set [currentCount] when the number of items may change with it; it is read
+  /// before each build, and [itemCount] is then the number to open with.
   static void showChannelsSheet(
     BuildContext context, {
     required String title,
@@ -38,6 +40,7 @@ class DeviceChannelsSection {
     required Widget Function(BuildContext context, int index) tileBuilder,
     bool showCountInHeader = false,
     Listenable? listenable,
+    int Function()? currentCount,
   }) {
     if (itemCount == 0) return;
 
@@ -50,7 +53,7 @@ class DeviceChannelsSection {
           isDark ? AppFillColorDark.base : AppFillColorLight.blank;
 
       return _ChannelsSheetContent(
-        itemCount: itemCount,
+        itemCount: currentCount?.call() ?? itemCount,
         tileBuilder: tileBuilder,
         backgroundColor: bgColor,
         shrinkWrap: !isLandscape,

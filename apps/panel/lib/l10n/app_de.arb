@@ -1690,6 +1690,7 @@
   "sensor_range_week": "Letzte 7 Tage",
   "sensor_range_month": "Letzte 30 Tage",
   "sensor_events_all": "Alle Ereignisse",
+  "sensor_event_first": "Erster bekannter Messwert",
   "sensor_history_unchanged": "Keine Änderungen in diesem Zeitraum",
   "sensor_history_empty": "Kein Verlauf für diesen Zeitraum",
   "sensor_history_failed": "Verlauf wurde nicht geladen"

@@ -301,14 +301,16 @@ void main() {
       answer = (from, to, bucket) => bucket != '1m'
           ? []
           : [
-              for (final value in [21.5, true, 'False', 'good', null])
+              for (final value in [21.5, 1, 2.0, true, 'False', 'good', null])
                 (to, value),
             ];
       final history = await load(TimeRange.oneDay);
 
       expect(history!.points.map((p) => (p.numericValue, p.text)), [
-        (21.5, null),
-        (1, null),
+        (21.5, '21.5'),
+        (1, '1'),
+        (2, '2'),
+        (1, 'true'),
         // As it was sent: a state may be named so.
         (0, 'False'),
         (0, 'good'),

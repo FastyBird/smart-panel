@@ -12,6 +12,7 @@ import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
+import 'package:fastybird_smart_panel/core/widgets/vertical_scroll_with_gradient.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
@@ -780,6 +781,101 @@ void main() {
         findsNWidgets(2),
         reason: 'two events, each with its time',
       );
+    });
+
+    testWidgets('sent without a name is one state in the history and live', (
+      tester,
+    ) async {
+      for (final sent in <Object>[1, 1.0, true, false]) {
+        answerWith([
+          TimeseriesPoint.fromJson({
+            'time': DateTime.now()
+                .subtract(const Duration(hours: 5))
+                .toIso8601String(),
+            'value': sent,
+          })!,
+        ]);
+        await mount(tester, [
+          _channel('air', DevicesModuleChannelCategory.airQuality, [
+            _property(
+              'air',
+              DevicesModulePropertyCategory.level,
+              ValueType.fromJson(sent),
+              dataType: DevicesModuleDataType.valueEnum,
+            ),
+          ], name: 'Air'),
+        ]);
+
+        expect(
+          find.descendant(
+            of: find.byType(AppListRow),
+            matching: find.textContaining(':'),
+          ),
+          findsOneWidget,
+          reason: '$sent is one event, with its time',
+        );
+        await tester.pumpWidget(const SizedBox());
+        locator.unregister<ScreenService>();
+      }
+    });
+
+    testWidgets('without one before it is no change', (tester) async {
+      answerWith([_at(const Duration(hours: 5), 1)]);
+      await mount(tester, [_contact(true)]);
+      expect(inHero('Since '), findsNothing);
+      expect(
+        find.widgetWithText(AppListRow, 'First known reading'),
+        findsOneWidget,
+      );
+
+      answerWith([
+        _at(const Duration(hours: 30), 0),
+        _at(const Duration(hours: 5), 1),
+      ]);
+      await tester.pump(SensorDetailMetrics.reloadInterval);
+      await tester.pump();
+      expect(inHero('Since '), findsOneWidget);
+      expect(find.text('First known reading'), findsNothing);
+    });
+
+    testWidgets('that the page missed is in the log', (tester) async {
+      answerWith([_at(const Duration(hours: 5), 0)]);
+      await mount(tester, [_contact(false)]);
+      await update(tester, [_contact(true, age: const Duration(minutes: 3))]);
+      expect(find.widgetWithText(AppListRow, 'Closed'), findsOneWidget);
+
+      // The minute ended on closed, which did not reach the page.
+      final points = [
+        _at(const Duration(hours: 5), 0),
+        _at(const Duration(minutes: 3, seconds: 30), 0),
+      ];
+      answerWith(points);
+      await tester.pump(SensorDetailMetrics.reloadInterval);
+      await tester.pump();
+      expect(find.widgetWithText(AppListRow, 'Open'), findsOneWidget);
+      expect(find.widgetWithText(AppListRow, 'Closed'), findsNWidgets(2));
+    });
+
+    testWidgets('keeps the list of all events up to date', (tester) async {
+      answerWith([
+        for (var i = 8; i > 0; i--) _at(Duration(hours: i), i.isOdd ? 1 : 0),
+      ]);
+      await mount(tester, [_contact(true, age: const Duration(hours: 1))]);
+      final all = find.byKey(const ValueKey('sensor-events-all'));
+      await tester.ensureVisible(all);
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+
+      final list = find.byType(VerticalScrollWithGradient).last;
+      final rows = find.descendant(of: list, matching: find.byType(AppListRow));
+      Finder inTop(String text) =>
+          find.descendant(of: rows.first, matching: find.text(text));
+      expect(rows, findsNWidgets(8));
+      expect(inTop('Open'), findsOneWidget);
+
+      await update(tester, [_contact(false, age: const Duration(minutes: 3))]);
+      expect(rows, findsNWidgets(9));
+      expect(inTop('Closed'), findsOneWidget);
     });
 
     testWidgets('lists five events and opens the others', (tester) async {

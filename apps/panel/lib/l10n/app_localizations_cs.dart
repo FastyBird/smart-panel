@@ -5631,6 +5631,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get sensor_events_all => 'Všechny události';
 
   @override
+  String get sensor_event_first => 'První známý údaj';
+
+  @override
   String get sensor_history_unchanged => 'V tomto období není žádná změna';
 
   @override

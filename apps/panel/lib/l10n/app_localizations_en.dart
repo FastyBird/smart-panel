@@ -5593,6 +5593,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sensor_events_all => 'All events';
 
   @override
+  String get sensor_event_first => 'First known reading';
+
+  @override
   String get sensor_history_unchanged => 'No changes in this period';
 
   @override

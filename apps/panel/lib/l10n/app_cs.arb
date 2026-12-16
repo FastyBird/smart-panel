@@ -1741,6 +1741,7 @@
   "sensor_range_week": "Posledních 7 dní",
   "sensor_range_month": "Posledních 30 dní",
   "sensor_events_all": "Všechny události",
+  "sensor_event_first": "První známý údaj",
   "sensor_history_unchanged": "V tomto období není žádná změna",
   "sensor_history_empty": "Pro toto období není žádná historie",
   "sensor_history_failed": "Historie se nenačetla"

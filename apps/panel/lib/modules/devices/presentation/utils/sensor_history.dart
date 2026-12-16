@@ -4,15 +4,23 @@ import 'package:collection/collection.dart' show IterableExtension;
 import 'package:fastybird_smart_panel/modules/devices/services/property_timeseries.dart';
 import 'package:flutter/foundation.dart';
 
-/// One state a sensor changed to.
+/// One state a sensor changed to, or the first one known of it.
 @immutable
 class SensorEvent {
-  const SensorEvent({required this.time, required this.state});
+  const SensorEvent({
+    required this.time,
+    required this.state,
+    this.isFirst = false,
+  });
 
   final DateTime time;
 
   /// A yes or no as a [bool], any other state by its name.
   final Object state;
+
+  /// Whether nothing is known from before: the sensor may have had this state
+  /// for long.
+  final bool isFirst;
 }
 
 /// A change of a sensor that the page saw: [to] with the time it came, and
@@ -53,11 +61,17 @@ class SensorHistory {
   /// within the bucket, else since the end of the bucket. The gateway moves
   /// that time on when the same value is reported again, so a later one does
   /// not say when the value changed. One of [changes] does.
+  ///
+  /// A bucket of a level is the average of its values, one of a state the last
+  /// of them. Set [statesUntil] for a state, to the newest of [changes] when
+  /// the points were asked for: a bucket that has no later one, and ends on
+  /// another state than its last, has a change that the page missed.
   static List<TimeseriesPoint> merge(
     List<TimeseriesPoint> points, {
     Duration? bucket,
     TimeseriesPoint? held,
     List<SensorChange> changes = const [],
+    DateTime? statesUntil,
   }) {
     // That a value was there once does not say that it held.
     if (points.isEmpty && changes.isEmpty) return points;
@@ -68,22 +82,43 @@ class SensorHistory {
 
     final all = <TimeseriesPoint>[];
     var next = 0;
-    for (final SensorChange(:from, :to) in seen) {
+    for (final (index, SensorChange(:from, :to)) in seen.indexed) {
       final first = next;
       while (next < stored.length && !stored[next].time.isAfter(to.time)) {
         all.add(stored[next++]);
       }
-      if (bucket != null && next > first) {
-        final time = all.last.time;
-        if (to.time.isBefore(time.add(bucket))) {
-          all.last = TimeseriesPoint(
-            time: time,
-            numericValue: from.numericValue,
-            text: from.text,
-          );
+      // Nothing is older: the value before the change is the first one known.
+      if (all.isEmpty) {
+        all.add(from.time.isAfter(to.time) ? from.at(to.time) : from);
+      }
+
+      final group = next == 0 ? null : stored[next - 1];
+      final end = bucket == null ? null : group?.time.add(bucket);
+      if (group == null || end == null || !to.time.isBefore(end)) {
+        all.add(to);
+        continue;
+      }
+      if (next > first) all.last = from.at(group.time);
+      all.add(to);
+
+      final isLast =
+          index + 1 == seen.length || !seen[index + 1].to.time.isBefore(end);
+      if (isLast &&
+          statesUntil != null &&
+          !to.time.isAfter(statesUntil) &&
+          !group.isSameState(to)) {
+        // InfluxDB 2 gives a bucket the time it ends at. Then this one is from
+        // before the change, and the next one has it.
+        final following = stored.elementAtOrNull(next);
+        final isNext =
+            following != null &&
+            !following.time.isAfter(end) &&
+            following.isSameState(to);
+        // Its time is known to the bucket only: right after the change.
+        if (!isNext) {
+          all.add(group.at(to.time.add(const Duration(microseconds: 1))));
         }
       }
-      all.add(to);
     }
     all.addAll(stored.skip(next));
 
@@ -248,9 +283,10 @@ class SensorHistory {
 
   Object _stateOf(TimeseriesPoint point) => isBinary
       ? point.numericValue >= 0.5
-      : point.text ?? '${point.numericValue}';
+      : point.text ?? TimeseriesPoint.nameOf(point.numericValue);
 
-  /// The states the sensor changed to within the range, newest first.
+  /// The states the sensor changed to within the range, newest first. The last
+  /// may be the first one known, see [SensorEvent.isFirst].
   late final List<SensorEvent> events = _buildEvents();
 
   List<SensorEvent> _buildEvents() {
@@ -259,7 +295,13 @@ class SensorHistory {
     for (final point in points) {
       final state = _stateOf(point);
       if (state != previous && !point.time.isBefore(from)) {
-        events.add(SensorEvent(time: point.time, state: state));
+        events.add(
+          SensorEvent(
+            time: point.time,
+            state: state,
+            isFirst: previous == null,
+          ),
+        );
       }
       previous = state;
     }
@@ -277,11 +319,24 @@ class SensorHistory {
     return events.reversed.toList();
   }
 
-  /// When the sensor changed to its [live] state, or null when it did before
-  /// the range.
+  /// When the sensor changed to its [live] state, or null when that is not
+  /// known: it did before the range, or before the first state known.
   DateTime? get since {
     final newest = events.firstOrNull;
 
-    return newest != null && newest.state == live ? newest.time : null;
+    return newest != null && !newest.isFirst && newest.state == live
+        ? newest.time
+        : null;
   }
+}
+
+extension on TimeseriesPoint {
+  /// The same value at another [time].
+  TimeseriesPoint at(DateTime time) =>
+      TimeseriesPoint(time: time, numericValue: numericValue, text: text);
+
+  /// A yes or no of the page has no name, so there the number counts.
+  bool isSameState(TimeseriesPoint other) => text == null || other.text == null
+      ? numericValue == other.numericValue
+      : text == other.text;
 }

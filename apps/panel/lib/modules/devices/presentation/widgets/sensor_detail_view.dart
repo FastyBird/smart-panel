@@ -141,6 +141,9 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   /// The level when [_history] was asked for.
   TimeseriesPoint? _heldLevel;
 
+  /// The newest of [_changes] when [_history] was asked for; null for a level.
+  DateTime? _statesUntil;
+
   /// The changes that this page saw. A bucket of the history does not say when
   /// a value in it changed, so they stay when it loads again.
   final List<SensorChange> _changes = [];
@@ -276,6 +279,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     final request = ++_request;
     final range = _range;
     final held = _isState(sensor) ? null : _readingOf(sensor);
+    final statesUntil = _isState(sensor) ? _changes.lastOrNull?.to.time : null;
     _inFlight = true;
     if (!quiet) {
       _loading = true;
@@ -309,6 +313,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       if (history != null) {
         _history = history;
         _heldLevel = held;
+        _statesUntil = statesUntil;
         _points = null;
         _historyRange = range;
         _failed = false;
@@ -345,6 +350,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
         ),
         held: _heldLevel,
         changes: _changes,
+        statesUntil: _statesUntil,
       ),
       live: _liveOf(sensor),
       liveSince: sensor.property?.lastUpdated,
@@ -388,8 +394,10 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       NumberValueType(:final value) when !_isState(sensor) => value.toDouble(),
       // A named state may be called "True" or "01": it stays the name that was
       // sent, as it does in the history.
-      NumberValueType(:final value, :final source) => source ?? '$value',
-      BooleanValueType(:final value, :final source) => source ?? '$value',
+      NumberValueType(:final value, :final source) =>
+        source ?? TimeseriesPoint.nameOf(value),
+      BooleanValueType(:final value, :final source) =>
+        source ?? TimeseriesPoint.nameOf(value),
       StringValueType(:final value) => value,
       _ => text,
     };
@@ -1012,6 +1020,9 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     ScreenSizeClass sizeClass,
   ) => AppListRow(
     title: _stateLabel(AppLocalizations.of(context)!, sensor, event.state),
+    subtitle: event.isFirst
+        ? AppLocalizations.of(context)!.sensor_event_first
+        : null,
     sizeClass: sizeClass,
     trailing: _rowValue(context, _clock(context, event.time)),
   );
@@ -1062,21 +1073,31 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   );
 
   void _showEventsSheet() {
-    final sensor = _sensor;
-    if (sensor == null) return;
-    // What the list showed when it opened: a lazy list of a fixed length.
-    final events = _historyOf(sensor)?.events ?? const <SensorEvent>[];
+    // Read once for each build of the list, not for each of its rows.
+    var events = const <SensorEvent>[];
+    int count() {
+      final sensor = _sensor;
+      events = sensor == null
+          ? const []
+          : _historyOf(sensor)?.events ?? const [];
+
+      return events.length;
+    }
 
     DeviceChannelsSection.showChannelsSheet(
       context,
       title: AppLocalizations.of(context)!.sensor_ui_event_log,
       icon: MdiIcons.history,
-      itemCount: events.length,
+      itemCount: count(),
+      currentCount: count,
       tileBuilder: (c, index) {
         _track(c);
+        final sensor = _sensor;
+        if (sensor == null) return const SizedBox.shrink();
 
         return _eventRow(c, sensor, events[index], _screenService.sizeClass);
       },
+      listenable: _version,
     );
   }
 

@@ -420,7 +420,10 @@ void main() {
 
     test('a state named "true" matches the live one', () {
       final history = _history(
-        [_at(const Duration(hours: 4), 1, text: 'true')],
+        [
+          _at(const Duration(hours: 30), 0, text: 'false'),
+          _at(const Duration(hours: 4), 1, text: 'true'),
+        ],
         live: 'true',
         liveSince: _now,
       );
@@ -469,6 +472,195 @@ void main() {
         ('fair', minute.add(const Duration(seconds: 10))),
         ('good', _now.subtract(const Duration(hours: 4))),
       ]);
+    });
+
+    group('of a minute', () {
+      // The minute started on good; the page saw poor ten seconds into it.
+      final minute = _now.subtract(const Duration(hours: 2));
+      TimeseriesPoint state(int second, String name) => TimeseriesPoint(
+        time: minute.add(Duration(seconds: second)),
+        numericValue: 0,
+        text: name,
+      );
+      final poor = SensorChange(from: state(-9, 'good'), to: state(10, 'poor'));
+      List<(Object, int)> eventsOf(
+        List<TimeseriesPoint> points, {
+        List<SensorChange>? changes,
+        int? until = 10,
+      }) => [
+        for (final event in SensorHistory(
+          range: TimeRange.oneDay,
+          now: _now,
+          points: SensorHistory.merge(
+            [_at(const Duration(hours: 4), 0, text: 'good'), ...points],
+            bucket: const Duration(minutes: 1),
+            changes: changes ?? [poor],
+            statesUntil: until == null
+                ? null
+                : minute.add(Duration(seconds: until)),
+          ),
+        ).events.reversed.skip(1))
+          (event.state, event.time.difference(minute).inSeconds),
+      ];
+
+      test('end on the last state in it, also when the page missed it', () {
+        expect(eventsOf([state(0, 'good')]), [('poor', 10), ('good', 10)]);
+        expect(eventsOf([state(0, 'fair')]), [('poor', 10), ('fair', 10)]);
+        expect(eventsOf([state(0, 'poor')]), [('poor', 10)]);
+        // It holds until the next one.
+        expect(eventsOf([state(0, 'fair'), state(300, 'good')]), [
+          ('poor', 10),
+          ('fair', 10),
+          ('good', 300),
+        ]);
+      });
+
+      test('end on a change that came after the points', () {
+        expect(eventsOf([state(0, 'good')], until: 9), [('poor', 10)]);
+        expect(eventsOf([state(0, 'good')], until: null), [('poor', 10)]);
+        // Also when the minute had one before.
+        final fair = SensorChange(
+          from: state(10, 'poor'),
+          to: state(30, 'fair'),
+        );
+        expect(eventsOf([state(0, 'good')], changes: [poor, fair]), [
+          ('poor', 10),
+          ('fair', 30),
+        ]);
+      });
+
+      test('compare with its last change only', () {
+        final fair = SensorChange(
+          from: state(10, 'poor'),
+          to: state(30, 'fair'),
+        );
+        expect(eventsOf([state(0, 'fair')], changes: [poor, fair], until: 30), [
+          ('poor', 10),
+          ('fair', 30),
+        ]);
+        expect(eventsOf([state(0, 'good')], changes: [poor, fair], until: 30), [
+          ('poor', 10),
+          ('fair', 30),
+          ('good', 30),
+        ]);
+        // The next minute has its own.
+        final later = SensorChange(
+          from: state(10, 'good'),
+          to: state(70, 'fair'),
+        );
+        expect(
+          eventsOf(
+            [state(0, 'good'), state(60, 'fair')],
+            changes: [poor, later],
+            until: 70,
+          ),
+          [('poor', 10), ('good', 10), ('fair', 70)],
+        );
+      });
+
+      test('may have the time they end at', () {
+        // As InfluxDB 2 gives them: good until the minute, poor in it. The
+        // minute under way has the time of the request.
+        for (final end in [60, 20]) {
+          expect(eventsOf([state(0, 'good'), state(end, 'poor')]), [
+            ('poor', 10),
+          ]);
+        }
+        // A minute later it is another change.
+        expect(eventsOf([state(0, 'good'), state(120, 'poor')]), [
+          ('poor', 10),
+          ('good', 10),
+          ('poor', 120),
+        ]);
+      });
+
+      test('of a yes or no compare without names', () {
+        TimeseriesPoint open(int second, bool value, {String? text}) =>
+            TimeseriesPoint(
+              time: minute.add(Duration(seconds: second)),
+              numericValue: value ? 1 : 0,
+              text: text,
+            );
+        final history = SensorHistory(
+          range: TimeRange.oneDay,
+          now: _now,
+          points: SensorHistory.merge(
+            [
+              _at(const Duration(hours: 4), 0, text: 'false'),
+              open(0, true, text: 'true'),
+            ],
+            bucket: const Duration(minutes: 1),
+            changes: [SensorChange(from: open(-9, false), to: open(10, true))],
+            statesUntil: minute.add(const Duration(seconds: 10)),
+          ),
+          isBinary: true,
+          live: true,
+        );
+
+        expect(history.events.map((e) => e.state), [true, false]);
+        expect(history.since, minute.add(const Duration(seconds: 10)));
+      });
+
+      test(
+        'that end on another state than the live one have no event of it',
+        () {
+          final history = SensorHistory(
+            range: TimeRange.oneDay,
+            now: _now,
+            points: SensorHistory.merge(
+              [state(-600, 'good'), state(0, 'good')],
+              bucket: const Duration(minutes: 1),
+              changes: [poor],
+              statesUntil: minute.add(const Duration(seconds: 10)),
+            ),
+            live: 'poor',
+            liveSince: minute.add(const Duration(seconds: 10)),
+          );
+
+          expect(history.events.map((e) => e.state), ['good', 'poor', 'good']);
+          expect(history.since, isNull);
+        },
+      );
+    });
+
+    test('the first state known is not a change', () {
+      // Nothing says how long it was open before.
+      final first = _history(
+        [_at(const Duration(hours: 4), 1)],
+        isBinary: true,
+        live: true,
+      );
+      expect(first.events.single.isFirst, isTrue);
+      expect(first.since, isNull);
+
+      final changed = _history(
+        [_at(const Duration(hours: 30), 0), _at(const Duration(hours: 4), 1)],
+        isBinary: true,
+        live: true,
+      );
+      expect(changed.events.single.isFirst, isFalse);
+      expect(changed.since, _now.subtract(const Duration(hours: 4)));
+    });
+
+    test('a change the page saw has the state before it', () {
+      final opened = _now.subtract(const Duration(hours: 1));
+      final change = _changed(const Duration(hours: 1), 0, 1);
+      SensorHistory since(SensorChange change) =>
+          _history(const [], isBinary: true, live: true, changes: [change]);
+
+      final history = since(change);
+      expect(history.events.map((e) => (e.state, e.isFirst)), [
+        (true, false),
+        (false, true),
+      ]);
+      expect(history.since, opened);
+
+      // A time before it that is later than its own does not count.
+      final late = since(
+        SensorChange(from: _at(const Duration(minutes: 5), 0), to: change.to),
+      );
+      expect(late.points.map((p) => p.time), [opened, opened]);
+      expect(late.since, opened);
     });
 
     test('a live state older than the last change is no event', () {
