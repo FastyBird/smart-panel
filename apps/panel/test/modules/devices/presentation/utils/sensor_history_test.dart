@@ -256,6 +256,37 @@ void main() {
       expect(history.points.map((p) => p.numericValue), [10, 20, 30]);
     });
 
+    test('counts once beside a point that stands for its time', () {
+      const start = Duration(hours: 5);
+      final group = TimeseriesPoint(
+        time: _now.subtract(start),
+        numericValue: 20,
+        until: _now.subtract(const Duration(hours: 4)),
+      );
+      List<double> values(Duration ago, {bool isKnown = true}) {
+        final change = _changed(ago, 10, 30);
+
+        return [
+          for (final point in SensorHistory.merge(
+            [_at(const Duration(hours: 8), 10), group],
+            [change],
+            known: {if (isKnown) change},
+          ))
+            point.numericValue,
+        ];
+      }
+
+      const second = Duration(seconds: 1);
+      expect(values(start), [10, 20]);
+      expect(values(const Duration(hours: 4) + second), [10, 20]);
+      // The group may not have one that came after it was asked for.
+      expect(values(start, isKnown: false), [10, 20, 30]);
+      // None of the points stands for these.
+      expect(values(start + second), [10, 30, 20]);
+      expect(values(const Duration(hours: 4)), [10, 20, 30]);
+      expect(values(const Duration(hours: 9)), [10, 30, 10, 20]);
+    });
+
     test('starts a history that has no points', () {
       final history = _history(
         const [],

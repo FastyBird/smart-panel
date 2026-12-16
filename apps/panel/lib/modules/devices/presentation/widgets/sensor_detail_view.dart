@@ -141,6 +141,9 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   /// it may not have them yet, or no longer.
   final List<SensorChange> _changes = [];
 
+  /// Those of them from before [_history] was asked for.
+  Set<SensorChange> _known = const {};
+
   /// The points of [_history] with those; null until they are needed again.
   List<TimeseriesPoint>? _points;
   TimeRange _historyRange = TimeRange.oneDay;
@@ -313,9 +316,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       _loading = false;
       if (history != null) {
         _history = history;
-        // A group has these changes already, but not their times. Beside it
-        // they would count twice.
-        if (history.isGrouped) _changes.removeWhere(known.contains);
+        _known = known;
         _points = null;
         _historyRange = range;
         _failed = false;
@@ -346,7 +347,11 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     return SensorHistory(
       range: _historyRange,
       now: widget.now(),
-      points: _points ??= SensorHistory.merge(history.points, _changes),
+      points: _points ??= SensorHistory.merge(
+        history.points,
+        _changes,
+        known: _known,
+      ),
       live: _liveOf(sensor),
       liveSince: sensor.property?.lastUpdated,
       isBinary: _isBinary(sensor),

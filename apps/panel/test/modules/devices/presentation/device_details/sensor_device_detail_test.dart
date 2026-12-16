@@ -519,9 +519,12 @@ void main() {
         PropertyTimeseries(
           points: [
             _at(start, 20),
-            _at(const Duration(hours: 5, minutes: 10), 21),
+            TimeseriesPoint(
+              time: _start.subtract(const Duration(hours: 5, minutes: 10)),
+              numericValue: 21,
+              until: _start.subtract(const Duration(minutes: 1)),
+            ),
           ],
-          isGrouped: true,
         ),
       );
       await tester.pump();
@@ -531,6 +534,14 @@ void main() {
       expect(inRow('sensor-max', '35.0°'), findsOneWidget);
       // About 20 for five hours, 21 for three, then 35 and 25 for one each.
       expect(inRow('sensor-avg', '22.3°'), findsOneWidget);
+
+      // A period that comes as single points again, without one that the
+      // gateway could not store: the page still has it.
+      answerWith([_at(start, 20)]);
+      await tester.tap(find.text('7D'));
+      await tester.pump();
+      await tester.pump();
+      expect(inRow('sensor-max', '40.0°'), findsOneWidget);
     });
 
     testWidgets('remembers the last changes only', (tester) async {

@@ -87,7 +87,7 @@ void main() {
       (before, 18.8),
       (changed, 22),
     ]);
-    expect(history.isGrouped, isFalse);
+    expect(history.points.map((p) => p.until), [null, null]);
   });
 
   test('a range that did not load has no history', () async {
@@ -148,9 +148,8 @@ void main() {
       ], bucket: '5m');
       final history = await load(TimeRange.oneDay);
 
-      expect(history!.isGrouped, isTrue);
       expect(
-        history.points.map(
+        history!.points.map(
           (p) => (p.time.difference(hour).inMinutes, p.numericValue),
         ),
         [(0, 20), (5, 25), (10, 24), (20, 22)],
@@ -160,6 +159,12 @@ void main() {
         (24, 26),
         (null, null),
         (22, 22),
+      ]);
+      expect(history.points.map((p) => p.until?.difference(hour).inMinutes), [
+        5,
+        10,
+        null,
+        25,
       ]);
       expect(asked, hasLength(1));
     });
@@ -229,7 +234,11 @@ void main() {
         (1, '1'),
         (0, 'good'),
       ]);
-      expect(history.isGrouped, isTrue);
+      expect(history.points.map((p) => p.until!.difference(p.time).inMinutes), [
+        1,
+        1,
+        1,
+      ]);
 
       // A short range has groups of a minute anyway.
       asked.clear();

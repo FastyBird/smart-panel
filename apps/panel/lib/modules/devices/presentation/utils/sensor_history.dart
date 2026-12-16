@@ -48,14 +48,24 @@ class SensorHistory {
     this.isBinary = false,
   });
 
-  /// The [points] of the gateway with the [changes] that the page saw, in
+  /// The [points] of the gateway with the changes that the page saw, [seen], in
   /// order of time. The gateway stores a change with the time it has here, so
   /// one that both know is there twice, which changes nothing. One that it
   /// could not store yet, or no longer has, is not lost.
+  ///
+  /// A point that stands for several values has the changes in its time, but
+  /// not when they were. Beside it they would count twice, so it leaves out
+  /// the [known] ones: those the page saw before it asked for the points.
   static List<TimeseriesPoint> merge(
     List<TimeseriesPoint> points,
-    List<SensorChange> changes,
-  ) {
+    List<SensorChange> seen, {
+    Set<SensorChange> known = const {},
+  }) {
+    final changes = [
+      for (final change in seen)
+        if (!known.contains(change) || !_isCovered(change.to.time, points))
+          change,
+    ];
     if (changes.isEmpty) return points;
 
     final all = [...points, for (final change in changes) change.to];
@@ -82,6 +92,22 @@ class SensorHistory {
     }
 
     return all;
+  }
+
+  /// Whether one of the [points] stands for the values at [time].
+  static bool _isCovered(DateTime time, List<TimeseriesPoint> points) {
+    // The last one until then.
+    var (low, high) = (0, points.length);
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (points[middle].time.isAfter(time)) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+
+    return low > 0 && (points[low - 1].until?.isAfter(time) ?? false);
   }
 
   final TimeRange range;

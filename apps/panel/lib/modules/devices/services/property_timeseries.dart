@@ -43,12 +43,16 @@ class TimeseriesPoint {
   final double? min;
   final double? max;
 
+  /// Where the time of those values ends; null for a single value.
+  final DateTime? until;
+
   TimeseriesPoint({
     required this.time,
     required this.numericValue,
     this.text,
     this.min,
     this.max,
+    this.until,
   });
 
   /// How a state reads that was sent as [value]: a number and a yes or no have
@@ -89,11 +93,7 @@ class TimeseriesPoint {
 class PropertyTimeseries {
   final List<TimeseriesPoint> points;
 
-  /// Whether the gateway had too many values for the range and returned them
-  /// in groups, so the [points] do not have the time of every change.
-  final bool isGrouped;
-
-  PropertyTimeseries({required this.points, this.isGrouped = false});
+  PropertyTimeseries({required this.points});
 
   bool get isEmpty => points.isEmpty;
   bool get isNotEmpty => points.isNotEmpty;
@@ -116,8 +116,7 @@ class PropertyTimeseriesService {
   /// starts with comes first, with its own earlier time.
   ///
   /// Every value comes with its own time. When the range has too many of them,
-  /// the gateway groups them by time instead, see
-  /// [PropertyTimeseries.isGrouped].
+  /// the gateway groups them by time instead, see [TimeseriesPoint.until].
   Future<PropertyTimeseries?> getTimeseries({
     required String channelId,
     required String propertyId,
@@ -151,7 +150,6 @@ class PropertyTimeseriesService {
           else
             ..._pointsOf(points, width, from: from, to: to, states: states),
         ],
-        isGrouped: width != null,
       );
     } catch (e) {
       if (kDebugMode) {
@@ -190,6 +188,10 @@ class PropertyTimeseriesService {
         result.add(ending);
       }
       ending = null;
+      final over = point.time.microsecondsSinceEpoch % width.inMicroseconds;
+      final until = point.time.add(
+        Duration(microseconds: width.inMicroseconds - over),
+      );
       result.add(
         TimeseriesPoint(
           time: point.time.isBefore(from) ? from : point.time,
@@ -197,16 +199,11 @@ class PropertyTimeseriesService {
           text: point.text,
           min: (group['min'] as num?)?.toDouble(),
           max: (group['max'] as num?)?.toDouble(),
+          until: until,
         ),
       );
       if (last != null && last != point.numericValue) {
-        final over = point.time.microsecondsSinceEpoch % width.inMicroseconds;
-        ending = TimeseriesPoint(
-          time: point.time.add(
-            Duration(microseconds: width.inMicroseconds - over),
-          ),
-          numericValue: last,
-        );
+        ending = TimeseriesPoint(time: until, numericValue: last);
       }
     }
     // The last group may not be over yet.
