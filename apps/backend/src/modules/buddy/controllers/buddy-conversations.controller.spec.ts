@@ -22,7 +22,7 @@ const KEY = '5b2f8f0e-4b8c-4f43-9a38-2d3f1c0a7e11';
 const AUDIO = Buffer.from([82, 73, 70, 70, 1, 2, 3, 4]);
 
 type Part =
-	| { type: 'field'; fieldname: string; value: unknown }
+	| { type: 'field'; fieldname: string; value: unknown; valueTruncated?: boolean }
 	| { type: 'file'; fieldname: string; mimetype: string; bytes: Buffer };
 
 const audioPart = (bytes: Buffer = AUDIO, mimetype = 'audio/wav'): Part => ({
@@ -215,6 +215,23 @@ describe('BuddyConversationsController audio messages', () => {
 		);
 		expect(req.drained).toEqual([]);
 		expect(conversationService.sendMessage).not.toHaveBeenCalled();
+	});
+
+	it('rejects a field that the parser cut at its fieldSize', async () => {
+		const long: Part = { type: 'field', fieldname: 'extra', value: 'x'.repeat(1024), valueTruncated: true };
+
+		await expect(
+			controller.sendAudioMessage('conv-1', multipartRequest([long, audioPart(), keyPart()])),
+		).rejects.toBeInstanceOf(BuddyAudioUploadTooManyPartsException);
+		expect(conversationService.sendMessage).not.toHaveBeenCalled();
+	});
+
+	it('reports a missing recording before a cut field', async () => {
+		const long: Part = { type: 'field', fieldname: 'extra', value: 'x'.repeat(1024), valueTruncated: true };
+
+		await expect(controller.sendAudioMessage('conv-1', multipartRequest([long]))).rejects.toBeInstanceOf(
+			BuddyAudioMissingException,
+		);
 	});
 
 	it('accepts four fields with the recording', async () => {

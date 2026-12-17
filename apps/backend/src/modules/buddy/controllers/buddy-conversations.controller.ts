@@ -314,7 +314,7 @@ export class BuddyConversationsController {
 
 	/**
 	 * Reads the recording (the only file) and the optional idempotency key, in whichever order they arrive.
-	 * Another file, or more than AUDIO_UPLOAD_MAX_FIELDS fields, rejects the request.
+	 * Another file, more than AUDIO_UPLOAD_MAX_FIELDS fields, or a field longer than its fieldSize rejects the request.
 	 */
 	private async readAudioUpload(
 		req: Request,
@@ -330,6 +330,8 @@ export class BuddyConversationsController {
 		// Reported after the audio checks, so a request answers the same whatever order its parts come in
 		let keyInvalid = false;
 		let fields = 0;
+		// The parser cuts a longer field at fieldSize without failing; reported after the audio checks too
+		let fieldTruncated = false;
 
 		try {
 			for await (const part of parts) {
@@ -360,6 +362,10 @@ export class BuddyConversationsController {
 					throw new BuddyAudioUploadTooManyPartsException();
 				}
 
+				if (part.valueTruncated) {
+					fieldTruncated = true;
+				}
+
 				if (part.fieldname === 'idempotency_key') {
 					// Only a missing key is optional; a second one would leave it unclear which applies
 					if (keySeen || typeof part.value !== 'string' || !isUUID(part.value, '4')) {
@@ -381,6 +387,10 @@ export class BuddyConversationsController {
 
 		if (!audio) {
 			throw new BuddyAudioMissingException();
+		}
+
+		if (fieldTruncated) {
+			throw new BuddyAudioUploadTooManyPartsException();
 		}
 
 		if (keyInvalid) {

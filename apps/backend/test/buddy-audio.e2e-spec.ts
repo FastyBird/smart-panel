@@ -263,6 +263,22 @@ describe('Buddy audio messages (e2e)', () => {
 		expect(await getMessages(id)).toHaveLength(0);
 	});
 
+	it.each([
+		[1024, 201],
+		[1025, 400],
+	])('answers a field of %i bytes with %i', async (size, status) => {
+		const id = await createConversation(`Audio field ${size}`);
+
+		await request(app.getHttpServer())
+			.post(`/modules/buddy/conversations/${id}/audio`)
+			.set('Authorization', `Bearer ${accessToken}`)
+			.field('extra', 'x'.repeat(size))
+			.attach('audio', audio(12), { filename: 'audio.wav', contentType: 'audio/wav' })
+			.expect(status);
+
+		expect(await getMessages(id)).toHaveLength(status === 201 ? 2 : 0);
+	});
+
 	it('still sends audio without a key, each time', async () => {
 		const id = await createConversation('Audio unkeyed');
 

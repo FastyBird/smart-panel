@@ -81,7 +81,7 @@ export class BuddyAudioMissingException extends BadRequestException {
 
 export class BuddyAudioUploadTooManyPartsException extends BadRequestException {
 	constructor() {
-		super('An audio message takes one audio file and an optional idempotency key.');
+		super('An audio message takes one audio file and an optional idempotency key, with fields of at most 1 KiB.');
 	}
 }
 
