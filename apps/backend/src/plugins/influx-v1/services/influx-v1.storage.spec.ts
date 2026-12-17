@@ -274,6 +274,20 @@ describe('InfluxV1Storage', () => {
 				expect(alterRetentionPolicy.mock.calls).toEqual([raw]);
 			});
 
+			it('extends a history that is too short, but never shortens one', async () => {
+				const ensureHistory = (duration: string) =>
+					ensure([policy('raw_24h', '25h0m0s'), policy('min_14d', '336h0m0s'), policy('history_31d', duration)]);
+
+				await ensureHistory('743h59m0s');
+				expect(createRetentionPolicy).not.toHaveBeenCalled();
+				expect(alterRetentionPolicy.mock.calls).toEqual([history]);
+
+				for (const duration of ['744h0m0s', '8760h0m0s', '0s']) {
+					await ensureHistory(duration);
+					expect(alterRetentionPolicy).not.toHaveBeenCalled();
+				}
+			});
+
 			it.each(['25h0m0s', '168h0m0s', '0s'])('does not change single values kept for %s', async (duration) => {
 				await ensure([policy('raw_24h', duration), policy('min_14d', '336h0m0s'), policy('history_31d', '744h0m0s')]);
 

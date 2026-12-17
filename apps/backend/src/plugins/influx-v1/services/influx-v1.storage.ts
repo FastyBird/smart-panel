@@ -596,6 +596,7 @@ export class InfluxV1Storage implements StoragePlugin {
 	private async ensureLongTermHistory(database: string, existing: Map<string, RetentionPolicyRow>): Promise<void> {
 		const { retentionPolicy, singleValuesMs } = LONG_TERM_HISTORY;
 		const raw = existing.get('raw_24h');
+		const history = existing.get(retentionPolicy);
 		const rawMs = raw ? parsePolicyDuration(raw.duration) : singleValuesMs;
 
 		if (rawMs >= LONG_TERM_MS) {
@@ -605,11 +606,18 @@ export class InfluxV1Storage implements StoragePlugin {
 		}
 
 		try {
-			if (!existing.has(retentionPolicy)) {
+			if (!history) {
 				await this.createRetentionPolicy(retentionPolicy, {
 					database,
 					duration: toPolicyDuration(LONG_TERM_MS),
 					replication: 1,
+				});
+			} else if (parsePolicyDuration(history.duration) < LONG_TERM_MS) {
+				// A longer one is kept, as a shorter time would delete what it has
+				await this.alterRetentionPolicy(retentionPolicy, {
+					database,
+					duration: toPolicyDuration(LONG_TERM_MS),
+					replication: history.replicaN,
 				});
 			}
 
