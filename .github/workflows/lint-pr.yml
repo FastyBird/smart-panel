@@ -1,7 +1,9 @@
 name: Lint PR
 
+# Not `pull_request_target`: GitHub blocks it on public repositories unless a policy allows it, and the
+# run then fails without showing up on the PR. Reading the title does not need its extra access.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, edited, synchronize]
 
 jobs:

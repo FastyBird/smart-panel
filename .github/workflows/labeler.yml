@@ -1,12 +1,13 @@
 name: "Labeler"
 
+# Not `pull_request_target`: GitHub blocks it on public repositories unless a policy allows it, and the
+# run then fails without showing up on the PR.
 on:
-  pull_request_target: # required for auto labeler
+  pull_request:
     types:
       - "opened"
       - "reopened"
       - "synchronize"
-  workflow_dispatch:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -15,6 +16,12 @@ jobs:
   labeler:
     name: "Labeler"
     runs-on: "ubuntu-latest"
+    # A PR from a fork or from Dependabot gets a read-only token here and can not be labelled.
+    # Label those by hand; Dependabot sets its own labels.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    permissions:
+      contents: read
+      pull-requests: write
 
     steps:
       - name: "Label"
