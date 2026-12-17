@@ -1,5 +1,118 @@
+import { validate as uuidValidate, version as uuidVersion } from 'uuid';
+
 import { BuddyMessageRequestFailedException } from './buddy.exceptions';
-import { getLocalTimeOfDay, getSendFailureReply, toMinuteOfDay } from './buddy.utils';
+import {
+	getBuddyPlatformMessageKey,
+	getLocalTimeOfDay,
+	getSendFailureReply,
+	sendBuddyPlatformMessage,
+	toMinuteOfDay,
+} from './buddy.utils';
+import { BuddyConversationService } from './services/buddy-conversation.service';
+import { FakeIdempotentConversationService } from './testing/fake-idempotent-conversation.helper';
+
+const asConversationService = (fake: FakeIdempotentConversationService): BuddyConversationService =>
+	fake as unknown as BuddyConversationService;
+
+describe('getBuddyPlatformMessageKey', () => {
+	it('gives the same UUID v5 for the same platform message', () => {
+		const key = getBuddyPlatformMessageKey('telegram', 42, 1001, 7);
+
+		expect(getBuddyPlatformMessageKey('telegram', 42, 1001, 7)).toBe(key);
+		expect(uuidValidate(key)).toBe(true);
+		expect(uuidVersion(key)).toBe(5);
+	});
+
+	it('gives a different key for another platform, chat or message', () => {
+		const key = getBuddyPlatformMessageKey('telegram', 42, 1001, 7);
+
+		expect(getBuddyPlatformMessageKey('discord', 42, 1001, 7)).not.toBe(key);
+		expect(getBuddyPlatformMessageKey('telegram', 43, 1001, 7)).not.toBe(key);
+		expect(getBuddyPlatformMessageKey('telegram', 42, 1002, 7)).not.toBe(key);
+		expect(getBuddyPlatformMessageKey('telegram', 42, 1001, 8)).not.toBe(key);
+	});
+
+	it('does not confuse ids that contain the separator', () => {
+		expect(getBuddyPlatformMessageKey('whatsapp', 'a:b', 'c')).not.toBe(
+			getBuddyPlatformMessageKey('whatsapp', 'a', 'b:c'),
+		);
+	});
+});
+
+describe('sendBuddyPlatformMessage', () => {
+	const KEY = getBuddyPlatformMessageKey('test', 'chat-1', 'msg-1');
+	let service: FakeIdempotentConversationService;
+
+	beforeEach(() => {
+		service = new FakeIdempotentConversationService();
+	});
+
+	it('returns the reply of a new message', async () => {
+		await expect(sendBuddyPlatformMessage(asConversationService(service), 'conv-1', 'Hi', KEY)).resolves.toEqual({
+			repeat: null,
+			reply: { id: 'reply-1', content: 'Reply to Hi' },
+		});
+		expect(service.sendMessage).toHaveBeenCalledWith('conv-1', 'Hi', expect.objectContaining({ idempotencyKey: KEY }));
+	});
+
+	it('reports a repeat while the first send runs, without running it again', async () => {
+		const hold = service.holdNextSend();
+		const first = sendBuddyPlatformMessage(asConversationService(service), 'conv-1', 'Hi', KEY);
+
+		await hold.started;
+
+		await expect(sendBuddyPlatformMessage(asConversationService(service), 'conv-1', 'Hi', KEY)).resolves.toEqual({
+			repeat: 'pending',
+			reply: null,
+		});
+
+		hold.release();
+
+		await expect(first).resolves.toMatchObject({ repeat: null });
+		expect(service.processed).toEqual(['Hi']);
+	});
+
+	it('reports a repeat after the first send completed, without its reply', async () => {
+		await sendBuddyPlatformMessage(asConversationService(service), 'conv-1', 'Hi', KEY);
+
+		await expect(sendBuddyPlatformMessage(asConversationService(service), 'conv-1', 'Hi', KEY)).resolves.toEqual({
+			repeat: 'completed',
+			reply: null,
+		});
+		expect(service.processed).toEqual(['Hi']);
+	});
+
+	it('throws the failure of a new send, and reports a repeat of it afterwards', async () => {
+		service.failNextSend();
+
+		await expect(sendBuddyPlatformMessage(asConversationService(service), 'conv-1', 'Hi', KEY)).rejects.toBeInstanceOf(
+			BuddyMessageRequestFailedException,
+		);
+		await expect(sendBuddyPlatformMessage(asConversationService(service), 'conv-1', 'Hi', KEY)).resolves.toEqual({
+			repeat: 'failed',
+			reply: null,
+		});
+		expect(service.processed).toEqual(['Hi']);
+	});
+
+	it('reports the same key with other content as reused', async () => {
+		await sendBuddyPlatformMessage(asConversationService(service), 'conv-1', 'Hi', KEY);
+
+		await expect(sendBuddyPlatformMessage(asConversationService(service), 'conv-1', 'Bye', KEY)).resolves.toEqual({
+			repeat: 'reused',
+			reply: null,
+		});
+		expect(service.processed).toEqual(['Hi']);
+	});
+
+	it('throws other errors unchanged', async () => {
+		const error = new Error('conversation gone');
+
+		service.sendMessage.mockRejectedValueOnce(error);
+
+		await expect(sendBuddyPlatformMessage(asConversationService(service), 'conv-1', 'Hi', KEY)).rejects.toBe(error);
+	});
+});
 
 describe('getSendFailureReply', () => {
 	it('asks to check the state first when actions may have run', () => {

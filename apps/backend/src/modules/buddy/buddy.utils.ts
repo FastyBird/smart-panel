@@ -1,12 +1,18 @@
+import { v5 as uuidv5 } from 'uuid';
+
 import { ConfigService } from '../config/services/config.service';
 import { getConfigTimezone as getHouseTimezone } from '../system/utils/timezone.utils';
 
+import { BUDDY_PLATFORM_MESSAGE_KEY_NAMESPACE } from './buddy.constants';
 import {
+	BuddyIdempotencyKeyReusedException,
 	BuddyMessageRequestFailedException,
 	BuddyProviderTimeoutException,
 	BuddySttProviderTimeoutException,
 	BuddyTtsProviderTimeoutException,
 } from './buddy.exceptions';
+import type { BuddyMessageEntity } from './entities/buddy-message.entity';
+import type { BuddyConversationService, BuddySendMessageOptions } from './services/buddy-conversation.service';
 
 /** Preserve Buddy's best-effort pattern timezone without weakening scheduled activation. */
 export function getConfigTimezone(configService: ConfigService): string {
@@ -295,4 +301,54 @@ export function getSendFailureReply(error: unknown): string {
 	}
 
 	return 'Sorry, I encountered an error processing your message. Please try again.';
+}
+
+/**
+ * The idempotency key of a chat platform message: a UUID v5 of the platform name and the ids that make the message
+ * unique, so every delivery of the same message gives the same key. A JSON array keeps ids that contain `:` apart.
+ */
+export function getBuddyPlatformMessageKey(platform: string, ...ids: (string | number)[]): string {
+	return uuidv5(JSON.stringify([platform, ...ids.map(String)]), BUDDY_PLATFORM_MESSAGE_KEY_NAMESPACE);
+}
+
+/** Why a platform message was not processed again: its key's claim, or `reused` for the same id with other text. */
+export type BuddyPlatformMessageRepeat = Parameters<NonNullable<BuddySendMessageOptions['onRepeat']>>[0] | 'reused';
+
+export type BuddyPlatformMessageResult =
+	| { repeat: null; reply: BuddyMessageEntity }
+	| { repeat: BuddyPlatformMessageRepeat; reply: null };
+
+/**
+ * Send a chat platform message to Buddy under its idempotency key. A message that was already received (still
+ * running, answered or failed) resolves with its `repeat` kind and no reply: its first delivery answers the chat.
+ * Any other error of the send is thrown as before.
+ */
+export async function sendBuddyPlatformMessage(
+	conversationService: Pick<BuddyConversationService, 'sendMessage'>,
+	conversationId: string,
+	content: string,
+	idempotencyKey: string,
+): Promise<BuddyPlatformMessageResult> {
+	const seen: { repeat: BuddyPlatformMessageRepeat | null } = { repeat: null };
+
+	try {
+		const reply = await conversationService.sendMessage(conversationId, content, {
+			idempotencyKey,
+			onRepeat: (kind) => {
+				seen.repeat = kind;
+			},
+		});
+
+		return seen.repeat === null ? { repeat: null, reply } : { repeat: seen.repeat, reply: null };
+	} catch (error) {
+		if (seen.repeat !== null) {
+			return { repeat: seen.repeat, reply: null };
+		}
+
+		if (error instanceof BuddyIdempotencyKeyReusedException) {
+			return { repeat: 'reused', reply: null };
+		}
+
+		throw error;
+	}
 }
