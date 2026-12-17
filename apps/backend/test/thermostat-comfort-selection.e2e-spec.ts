@@ -980,6 +980,7 @@ describe('P06a default-migrated authenticated manual selection HTTP', () => {
 		const actor = jwt.decode<{ sub: string }>(token).sub;
 		const displayId = randomUUID(),
 			bearer = jwt.sign({ sub: displayId, type: TokenOwnerType.DISPLAY });
+		await database.manager.insert(DisplayEntity, { id: displayId, macAddress: '02:00:00:00:06:03' });
 		const credential = await module.get(TokensService).createLongLiveToken({
 			token: bearer,
 			ownerType: TokenOwnerType.DISPLAY,
