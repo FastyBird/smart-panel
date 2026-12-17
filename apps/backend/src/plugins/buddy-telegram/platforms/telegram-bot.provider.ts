@@ -325,11 +325,9 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			}
 
 			const reply = result.reply.content;
-			const sent = await this.replyDeliveries.deliver(key, async () => {
-				if (!this.bot) {
-					throw new Error('Telegram bot is not running');
-				}
-
+			// By the stored reply, not the platform key: a copy that runs again as a new message (its conversation
+			// was deleted, or its key expired) has a new reply that an earlier delivery must not suppress
+			const sent = await this.replyDeliveries.deliver(result.reply.id, async () => {
 				for (const chunk of this.splitMessage(reply)) {
 					await this.sendWithRetry(chatId, chunk);
 				}
@@ -416,8 +414,9 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	 * Send a Telegram message with retry and exponential backoff.
 	 */
 	private async sendWithRetry(chatId: number, text: string, extra?: Record<string, unknown>): Promise<void> {
+		// Thrown, so a reply cut short by a stop does not count as delivered
 		if (!this.bot) {
-			return;
+			throw new Error('Telegram bot is not running');
 		}
 
 		for (let attempt = 0; attempt <= TELEGRAM_RETRY_DELAYS_MS.length; attempt++) {

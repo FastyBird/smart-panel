@@ -387,10 +387,11 @@ export function runSingleFlight<T>(inFlight: Map<string, Promise<T>>, key: strin
 }
 
 /**
- * Which stored replies a chat bot has sent, or is sending, to the platform, by idempotency key. A completed key means
- * only that Buddy stored the reply: when sending it to the chat failed, a later copy of the message sends it again,
- * and while it is being sent or once it was sent, a copy sends nothing. Marks live as long as the ledger keeps a key.
- * They are in memory, so after a restart a copy can send a stored reply once more. No action runs again.
+ * Which stored replies a chat bot has sent, or is sending, to the platform, by the id of the stored reply. A completed
+ * key means only that Buddy stored the reply: when sending it to the chat failed, a later copy of the message sends it
+ * again, and while it is being sent or once it was sent, a copy sends nothing. A reply that a copy produces anew has
+ * its own id, so an earlier delivery never suppresses it. Marks live as long as the ledger keeps a key. They are in
+ * memory, so after a restart a copy can send a stored reply once more. No action runs again.
  */
 export class BuddyReplyDeliveryTracker {
 	private readonly marks = new Map<string, { state: 'delivering' | 'delivered'; expiresAt: number }>();

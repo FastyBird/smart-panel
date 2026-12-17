@@ -370,6 +370,19 @@ describe('DiscordBotProvider', () => {
 			expect(sentTexts()).toEqual(['Reply to Lights on']);
 		});
 
+		it('delivers the new reply of a copy that runs again after its conversation was deleted', async () => {
+			await handle(makeMessage('1300000000000000001', 'Lights on'));
+
+			// The conversation is gone, so the copy gets a new one and runs as a new message
+			ledger.findOne.mockResolvedValueOnce(null);
+
+			await handle(makeMessage('1300000000000000001', 'Lights on'));
+
+			expect(ledger.create).toHaveBeenCalledTimes(2);
+			expect(ledger.processed).toEqual(['Lights on', 'Lights on']);
+			expect(sentTexts()).toEqual(['Reply to Lights on', 'Reply to Lights on']);
+		});
+
 		it('does not answer a known message id that arrives with other text', async () => {
 			await handle(makeMessage('1300000000000000001', 'Lights on'));
 			await handle(makeMessage('1300000000000000001', 'Lights off'));

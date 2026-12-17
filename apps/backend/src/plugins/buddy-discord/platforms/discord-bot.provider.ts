@@ -444,7 +444,9 @@ export class DiscordBotProvider implements IManagedExtensionService {
 
 			const reply = result.reply.content;
 			const channel = message.channel;
-			const sent = await this.replyDeliveries.deliver(key, async () => {
+			// By the stored reply, not the platform key: a copy that runs again as a new message (its conversation
+			// was deleted, or its key expired) has a new reply that an earlier delivery must not suppress
+			const sent = await this.replyDeliveries.deliver(result.reply.id, async () => {
 				// Split long messages if needed
 				for (const chunk of this.splitMessage(reply)) {
 					await channel.send(chunk);

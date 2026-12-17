@@ -500,7 +500,9 @@ export class WhatsAppBotProvider implements IManagedExtensionService {
 			}
 
 			const reply = result.reply.content;
-			const sent = await this.replyDeliveries.deliver(key, async () => {
+			// By the stored reply, not the platform key: a copy that runs again as a new message (its conversation
+			// was deleted, or its key expired) has a new reply that an earlier delivery must not suppress
+			const sent = await this.replyDeliveries.deliver(result.reply.id, async () => {
 				// Without a socket nothing is sent: a copy after the reconnect may send it
 				if (!this.socket) {
 					throw new Error('WhatsApp is not connected');

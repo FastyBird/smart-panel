@@ -302,6 +302,47 @@ describe('TelegramBotProvider', () => {
 			expect(telegramSend).toHaveBeenCalledTimes(1);
 		});
 
+		it('delivers the new reply of a copy that runs again after its conversation was deleted', async () => {
+			await handle(makeContext(7, 'Lights on'));
+
+			// The conversation is gone, so the copy gets a new one and runs as a new message
+			ledger.findOne.mockResolvedValueOnce(null);
+
+			await handle(makeContext(7, 'Lights on'));
+
+			expect(ledger.create).toHaveBeenCalledTimes(2);
+			expect(ledger.processed).toEqual(['Lights on', 'Lights on']);
+			expect(telegramSend).toHaveBeenCalledTimes(2);
+		});
+
+		it('does not count a reply as delivered when the bot stops while sending it', async () => {
+			const longText = Array.from({ length: 900 }, () => 'word').join(' ');
+
+			(provider as unknown as { sleep: () => Promise<void> }).sleep = () => Promise.resolve();
+
+			// The bot stops after the first chunk of the reply
+			telegramSend.mockImplementationOnce(() => {
+				(provider as unknown as { bot: unknown }).bot = null;
+
+				return Promise.resolve();
+			});
+
+			const first = makeContext(7, longText);
+
+			await handle(first);
+
+			expect(telegramSend).toHaveBeenCalledTimes(1);
+			expect(first.reply).toHaveBeenCalledTimes(1);
+
+			(provider as unknown as { bot: unknown }).bot = { telegram: { sendMessage: telegramSend } };
+			telegramSend.mockClear();
+
+			await handle(makeContext(7, longText));
+
+			expect(ledger.processed).toEqual([longText]);
+			expect(telegramSend).toHaveBeenCalledTimes(2);
+		});
+
 		it('does not answer a known message id that arrives with other text', async () => {
 			await handle(makeContext(7, 'Lights on'));
 
