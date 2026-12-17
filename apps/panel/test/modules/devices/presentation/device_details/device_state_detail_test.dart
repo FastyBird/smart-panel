@@ -26,6 +26,8 @@ import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/water_heater.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/domain_view.dart'
+    show HeroButtonRow;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -272,6 +274,12 @@ void main() {
         }
         await tester.pump();
         expect(sent, isEmpty);
+        // Nor are the buttons under the overlay offered to a screen reader.
+        for (final row in tester.widgetList<HeroButtonRow>(
+          find.byType(HeroButtonRow),
+        )) {
+          expect(row.buttons.map((b) => b.onTap), everyElement(isNull));
+        }
       });
     }
   });
@@ -621,6 +629,21 @@ void main() {
       await tester.pump(_settled);
     });
 
+    testWidgets('All off leaves a channel that only reports alone', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.switcher, [
+          onOff('a', Ch.switcher, true),
+          onOff('b', Ch.switcher, true, writable: false),
+        ]),
+      );
+      await tap(tester, key('off'));
+      expect(sent, [('a-${Prop.valueOn.json}', false)]);
+      await tester.pump(_settled);
+    });
+
     testWidgets('a channel row switches its channel and shows its feedback', (
       tester,
     ) async {
@@ -748,7 +771,12 @@ void main() {
       await tap(tester, key('run'));
       await tester.pumpAndSettle();
       expect(find.text('Run Garden?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
       expect(sent, isEmpty);
+
+      await tap(tester, key('run'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Run').last);
       await tester.pumpAndSettle();
       expect(sent, [('valve-${Prop.valueOn.json}', true)]);
@@ -889,6 +917,22 @@ void main() {
       expect(valueOf(tester, 'f2'), 'Idle');
       expect(valueOf(tester, 'door-in'), 'On');
       expect(valueOf(tester, 'supply'), '3.2 V');
+    });
+
+    testWidgets('of several used buttons the newest is the hero', (
+      tester,
+    ) async {
+      final buttons = [
+        for (final (id, minutes) in [('F1', 9), ('F2', 3), ('F3', 40)])
+          channel(id, Ch.button, [
+            P(Prop.event, 'press', at: ago(Duration(minutes: minutes))),
+          ], name: id),
+        channel('F4', Ch.button, const [P(Prop.event, 'press')], name: 'F4'),
+      ];
+      for (final order in [buttons, buttons.reversed.toList()]) {
+        await pump(tester, device(Kind.inputController, order));
+        expect(inHero('F2'), findsOneWidget);
+      }
     });
 
     testWidgets('a held button says so, and one without a name its number', (

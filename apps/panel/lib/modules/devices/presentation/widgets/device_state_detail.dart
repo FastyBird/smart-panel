@@ -263,9 +263,9 @@ class _DeviceStateDetailState<T extends DeviceView>
     }
 
     if (sent) {
+      // This tells the listeners: a report that came before the answer ends
+      // the command right here.
       service?.setSettling(deviceId, channel.id, property.id);
-      // The report may have come before the answer.
-      if (mounted) _onChanged();
 
       return;
     }
