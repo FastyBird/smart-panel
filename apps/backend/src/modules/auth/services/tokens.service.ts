@@ -340,40 +340,57 @@ export class TokensService {
 	}
 
 	/**
-	 * Atomically marks a display token as rotated and links its successor, then revokes every other live token of the
-	 * display, so it keeps exactly one live token. Returns false when the token is not a live, unrotated token of this
-	 * display (already rotated or revoked), so exactly one concurrent caller wins.
+	 * Rotates a display token in one transaction: claims the presented token (marks it revoked and rotated and links
+	 * its successor), stores the successor, and revokes every other live token of the display, so the display keeps
+	 * exactly one live token. All or nothing: if any statement fails, nothing is written and the presented token stays
+	 * live, so the display can retry. Returns false, writing nothing, when the presented token is not a live,
+	 * unrotated token of this display (a concurrent refresh rotated it, or a re-pair, revoke or unregister revoked
+	 * it). The SQLite data source gives its one connection to a single transaction until it settles, so a concurrent
+	 * re-pair's revoke runs wholly before this (the claim fails) or wholly after it (the successor is revoked too).
 	 */
-	async claimDisplayTokenRotation(claim: {
+	async rotateDisplayToken(rotation: {
 		tokenId: string;
 		displayId: string;
-		successorId: string;
+		successor: { id: string; token: string; expiresAt: Date; name: string; description: string | null };
 	}): Promise<boolean> {
-		const claimed = await this.dataSource.transaction(async (manager) => {
+		const rotated = await this.dataSource.transaction(async (manager) => {
 			const repository = manager.getRepository(LongLiveTokenEntity);
-			// Stamped once the write is admitted, so a queued claim does not start its grace period early.
+			// Stamped once the write is admitted, so a queued rotation does not start its grace period early.
 			const rotatedAt = new Date();
-			const result = await repository.update(
+			const claim = await repository.update(
 				{
-					id: claim.tokenId,
+					id: rotation.tokenId,
 					ownerType: TokenOwnerType.DISPLAY,
-					tokenOwnerId: claim.displayId,
+					tokenOwnerId: rotation.displayId,
 					revoked: false,
 					rotatedAt: IsNull(),
 				},
-				{ revoked: true, rotatedAt, successorId: claim.successorId },
+				{ revoked: true, rotatedAt, successorId: rotation.successor.id },
 			);
 
-			if (result.affected !== 1) {
+			if (claim.affected !== 1) {
 				return false;
 			}
+
+			const successor = new LongLiveTokenEntity();
+
+			successor.id = rotation.successor.id;
+			// The raw token: the entity's insert listener stores only its hash.
+			successor.hashedToken = rotation.successor.token;
+			successor.ownerType = TokenOwnerType.DISPLAY;
+			successor.tokenOwnerId = rotation.displayId;
+			successor.name = rotation.successor.name;
+			successor.description = rotation.successor.description;
+			successor.expiresAt = rotation.successor.expiresAt;
+
+			await repository.insert(successor);
 
 			await repository.update(
 				{
 					ownerType: TokenOwnerType.DISPLAY,
-					tokenOwnerId: claim.displayId,
+					tokenOwnerId: rotation.displayId,
 					revoked: false,
-					id: Not(claim.successorId),
+					id: Not(rotation.successor.id),
 				},
 				{ revoked: true },
 			);
@@ -385,15 +402,10 @@ export class TokensService {
 		this.tokenMetadata.invalidate();
 
 		this.logger.debug(
-			`Display token id=${claim.tokenId} display=${claim.displayId} rotation ${claimed ? 'claimed' : 'not claimed'}`,
+			`Display token id=${rotation.tokenId} display=${rotation.displayId} ${rotated ? 'rotated' : 'not rotated'}`,
 		);
 
-		return claimed;
-	}
-
-	/** Deletes a display token this process has just issued and nobody received, by id. */
-	async removeIssuedDisplayToken(id: string): Promise<void> {
-		await this.dataSource.getRepository(LongLiveTokenEntity).delete({ id, ownerType: TokenOwnerType.DISPLAY });
+		return rotated;
 	}
 
 	async findAllByOwnerType(ownerType: TokenOwnerType): Promise<LongLiveTokenEntity[]> {

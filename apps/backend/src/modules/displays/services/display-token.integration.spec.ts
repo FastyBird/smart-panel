@@ -92,6 +92,18 @@ describe('DisplayTokenService with real SQLite and JwtService', () => {
 		expect(issued.expiresAt.getTime()).toBe(claims.exp * 1000);
 	});
 
+	it('prepares a signed display token without storing anything', async () => {
+		const display = makeDisplay();
+
+		const prepared = service.prepare(display);
+		const claims = jwt.decode<{ jti: string; iat: number; exp: number }>(prepared.accessToken);
+
+		expect(claims.jti).toBe(prepared.tokenId);
+		expect(prepared.expiresAt.getTime()).toBe(claims.exp * 1000);
+		expect(prepared.name).toBe(`Display Token - ${display.macAddress}`);
+		expect(await database.getRepository(LongLiveTokenEntity).count()).toBe(0);
+	});
+
 	it('signs the identical display token again from its stored row', async () => {
 		const display = makeDisplay();
 		const issued = await service.issue(display);

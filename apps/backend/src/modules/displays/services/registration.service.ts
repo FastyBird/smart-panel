@@ -100,8 +100,8 @@ export class RegistrationService {
 	}
 
 	/**
-	 * Rotates the presented display token: issues its successor, then claims the presented token atomically, which
-	 * revokes it and the display's other tokens. A token presented again within REFRESH_TOKEN_REUSE_GRACE_MS of its
+	 * Rotates the presented display token: in one transaction its successor is stored, the presented token is marked
+	 * rotated, and the display's other tokens are revoked. A token presented again within REFRESH_TOKEN_REUSE_GRACE_MS of its
 	 * rotation (a display whose refresh answer was lost) gets the successor that was already issued, signed again
 	 * from its row, as long as that successor is still the display's live token. No token value is stored or logged.
 	 */
@@ -120,34 +120,40 @@ export class RegistrationService {
 			throw new UnauthorizedException('Token has been revoked');
 		}
 
-		const issued = await this.displayTokenService.issue(display);
+		// Signed only: it is stored by the same transaction that rotates the presented token, so a failure or a lost
+		// race leaves no orphan live token behind.
+		const successor = this.displayTokenService.prepare(display);
 
-		const claimed = await this.tokensService.claimDisplayTokenRotation({
+		const rotated = await this.tokensService.rotateDisplayToken({
 			tokenId: storedToken.id,
 			displayId,
-			successorId: issued.tokenId,
+			successor: {
+				id: successor.tokenId,
+				token: successor.accessToken,
+				expiresAt: successor.expiresAt,
+				name: successor.name,
+				description: successor.description,
+			},
 		});
 
-		if (claimed) {
-			this.logger.debug(`Rotated display token id=${storedToken.id} to id=${issued.tokenId} display=${displayId}`);
+		if (rotated) {
+			this.logger.debug(`Rotated display token id=${storedToken.id} to id=${successor.tokenId} display=${displayId}`);
 
-			return { accessToken: issued.accessToken, expiresAt: issued.expiresAt };
+			return { accessToken: successor.accessToken, expiresAt: successor.expiresAt };
 		}
 
-		// A concurrent refresh with the same token won: drop this request's token and answer with the winner's.
+		// The presented token was rotated or revoked meanwhile; nothing was stored for this request.
 		this.logger.debug(`Lost the rotation of display token id=${storedToken.id} display=${displayId}`);
 
-		await this.discardIssuedToken(issued.tokenId, displayId);
+		const current = await this.findDisplayToken(displayId, currentToken);
 
-		const rotated = await this.findDisplayToken(displayId, currentToken);
-
-		if (!rotated.rotatedAt) {
+		if (!current.rotatedAt) {
 			// Revoked meanwhile without a rotation (re-pairing, unregister): nothing to hand out.
 			this.logger.warn(`Token is revoked for display=${displayId}`);
 			throw new UnauthorizedException('Token has been revoked');
 		}
 
-		return this.answerRepeatedRefresh(display, rotated);
+		return this.answerRepeatedRefresh(display, current);
 	}
 
 	private async findDisplayToken(displayId: string, token: string): Promise<LongLiveTokenEntity> {
@@ -209,23 +215,6 @@ export class RegistrationService {
 		);
 
 		throw new UnauthorizedException('Token has been revoked');
-	}
-
-	/** Removes a token this request issued but lost the claim for; revokes it if it cannot be removed. */
-	private async discardIssuedToken(tokenId: string, displayId: string): Promise<void> {
-		try {
-			await this.tokensService.removeIssuedDisplayToken(tokenId);
-
-			return;
-		} catch (error) {
-			const err = error as Error;
-
-			this.logger.warn(`Failed to remove unused display token id=${tokenId} display=${displayId}, revoking it`, {
-				message: err.message,
-			});
-		}
-
-		await this.tokensService.revoke(tokenId);
 	}
 
 	private async validateDto<T extends object>(DtoClass: new () => T, dto: any): Promise<T> {

@@ -1,3 +1,4 @@
+import { UpdateEvent } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
@@ -267,18 +268,18 @@ describe('Display token refresh with real SQLite and JwtService', () => {
 		expect(await countTokens()).toBe(2);
 	});
 
-	it('drops its own token and answers with the winner’s when it loses the claim', async () => {
+	it('stores nothing and answers with the winner’s token when it loses the rotation', async () => {
 		const old = (await displayTokens.issue(display)).accessToken;
 		let winner: { accessToken: string; expiresAt: Date } | undefined;
 		let loserTokenId: string | undefined;
 
-		jest.spyOn(tokens, 'claimDisplayTokenRotation').mockImplementationOnce(async (attempt) => {
-			loserTokenId = attempt.successorId;
-			// Another request rotates the same token between this request's issue and its claim.
+		jest.spyOn(tokens, 'rotateDisplayToken').mockImplementationOnce(async (rotation) => {
+			loserTokenId = rotation.successor.id;
+			// Another request rotates the same token after this one signed its successor, before it writes.
 			winner = await service.refreshDisplayToken(display.id, old);
 
-			// The one-off implementation is used up, so this runs the real claim.
-			return tokens.claimDisplayTokenRotation(attempt);
+			// The one-off implementation is used up, so this runs the real rotation.
+			return tokens.rotateDisplayToken(rotation);
 		});
 
 		const loser = await service.refreshDisplayToken(display.id, old);
@@ -290,27 +291,81 @@ describe('Display token refresh with real SQLite and JwtService', () => {
 		expect((await liveTokens(display.id)).length).toBe(1);
 	});
 
-	it('revokes its own token when it loses the claim and cannot remove it', async () => {
-		const old = (await displayTokens.issue(display)).accessToken;
-		let loserTokenId: string | undefined;
+	it('leaves only the presented token live when the rotation fails after the successor was signed', async () => {
+		const original = await displayTokens.issue(display);
+		const taken = (
+			await displayTokens.issue(
+				Object.assign(new DisplayEntity(), { id: uuid(), macAddress: '00:00:00:00:00:02', name: null }),
+			)
+		).tokenId;
+		// A second signer with the same secret, so the spy below can still sign a real token.
+		const signer = new DisplayTokenService(tokens, new JwtService({ secret: 'test-secret' }));
 
-		jest.spyOn(tokens, 'claimDisplayTokenRotation').mockImplementationOnce(async (attempt) => {
-			// The winner rotates before this request has even stored its token's claim attempt.
-			await service.refreshDisplayToken(display.id, old);
-			loserTokenId = attempt.successorId;
-			// Undo what the winner's claim did to this request's token, as if it had been stored after that claim.
-			await database.getRepository(LongLiveTokenEntity).update({ id: attempt.successorId }, { revoked: false });
+		// The successor's id collides with a stored row, so its insert fails inside the rotation's transaction.
+		jest
+			.spyOn(displayTokens, 'prepare')
+			.mockImplementationOnce((target) => ({ ...signer.prepare(target), tokenId: taken }));
 
-			// The one-off implementation is used up, so this runs the real claim.
-			return tokens.claimDisplayTokenRotation(attempt);
-		});
-		jest.spyOn(tokens, 'removeIssuedDisplayToken').mockRejectedValueOnce(new Error('database is locked'));
+		await expect(service.refreshDisplayToken(display.id, original.accessToken)).rejects.toThrow();
 
-		await service.refreshDisplayToken(display.id, old);
-
-		expect((await row(loserTokenId ?? '')).revoked).toBe(true);
+		expect((await liveTokens(display.id)).map((token) => token.id)).toEqual([original.tokenId]);
+		expect((await row(original.tokenId)).rotatedAt).toBeNull();
+		// The display can simply retry with the same token.
+		await expect(service.refreshDisplayToken(display.id, original.accessToken)).resolves.toBeDefined();
 		expect((await liveTokens(display.id)).length).toBe(1);
-		expect(warnedReasons()).toContain(`id=${loserTokenId}`);
+	});
+
+	it('leaves no orphan live token when the rotation is interrupted after the successor was stored', async () => {
+		const original = await displayTokens.issue(display);
+		const interrupt = {
+			beforeUpdate(event: UpdateEvent<unknown>) {
+				// The rotation's last statement (revoking the display's other tokens) dies, as on a crash.
+				if (Object.keys(event.entity ?? {}).join(',') === 'revoked') {
+					throw new Error('connection lost');
+				}
+			},
+		};
+
+		database.subscribers.push(interrupt);
+
+		try {
+			await expect(service.refreshDisplayToken(display.id, original.accessToken)).rejects.toThrow('connection lost');
+		} finally {
+			database.subscribers.splice(database.subscribers.indexOf(interrupt), 1);
+		}
+
+		expect(await countTokens()).toBe(1);
+		expect((await liveTokens(display.id)).map((token) => token.id)).toEqual([original.tokenId]);
+	});
+
+	it('leaves only the re-pairing token live when a re-pair lands before the rotation writes', async () => {
+		const old = (await displayTokens.issue(display)).accessToken;
+		let paired: string | undefined;
+
+		jest.spyOn(tokens, 'rotateDisplayToken').mockImplementationOnce(async (rotation) => {
+			// registerDisplay for the same MAC: revoke every token of the display, then issue the new pairing's token.
+			await tokens.revokeByOwnerId(display.id, TokenOwnerType.DISPLAY);
+			paired = (await displayTokens.issue(display)).accessToken;
+
+			return tokens.rotateDisplayToken(rotation);
+		});
+
+		await expect(service.refreshDisplayToken(display.id, old)).rejects.toThrow(UnauthorizedException);
+
+		expect((await liveTokens(display.id)).map((token) => token.hashedToken)).toEqual([hashToken(paired ?? '')]);
+	});
+
+	it('leaves only the re-pairing token live when a re-pair races a refresh', async () => {
+		const old = (await displayTokens.issue(display)).accessToken;
+		const repair = async () => {
+			await tokens.revokeByOwnerId(display.id, TokenOwnerType.DISPLAY);
+
+			return (await displayTokens.issue(display)).accessToken;
+		};
+
+		const [, paired] = await Promise.all([service.refreshDisplayToken(display.id, old).catch(() => null), repair()]);
+
+		expect((await liveTokens(display.id)).map((token) => token.hashedToken)).toEqual([hashToken(paired)]);
 	});
 
 	it('never logs a token value', async () => {

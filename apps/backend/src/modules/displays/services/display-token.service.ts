@@ -17,6 +17,12 @@ export interface IssuedDisplayToken {
 	expiresAt: Date;
 }
 
+/** A signed display token and the row facts to store it with; nothing is stored yet. */
+export interface PreparedDisplayToken extends IssuedDisplayToken {
+	name: string;
+	description: string;
+}
+
 /**
  * Issues display tokens whose JWT `jti` is the id of the stored row and whose stored expiry is exactly the JWT `exp`,
  * so the identical token can be signed again from the row alone (no token value is stored).
@@ -28,25 +34,39 @@ export class DisplayTokenService {
 		private readonly jwtService: JwtService,
 	) {}
 
-	/** Issues and stores a new, live display token. */
-	async issue(display: DisplayEntity): Promise<IssuedDisplayToken> {
+	/**
+	 * Signs a new display token for `display` without storing it. A refresh stores it in the same transaction that
+	 * rotates the presented token (`TokensService.rotateDisplayToken`), so it never exists as an orphan.
+	 */
+	prepare(display: DisplayEntity): PreparedDisplayToken {
 		const iat = Math.floor(Date.now() / 1000);
 		const tokenId = uuid();
-		const accessToken = this.sign(display, iat, tokenId);
-		const expiresAt = new Date((iat + DISPLAY_TOKEN_LIFETIME_SECONDS) * 1000);
 
-		await this.tokensService.create<LongLiveTokenEntity, CreateLongLiveTokenDto>({
-			id: tokenId,
-			type: TokenType.LONG_LIVE,
-			token: accessToken,
-			ownerType: TokenOwnerType.DISPLAY,
-			ownerId: display.id,
+		return {
+			accessToken: this.sign(display, iat, tokenId),
+			tokenId,
+			expiresAt: new Date((iat + DISPLAY_TOKEN_LIFETIME_SECONDS) * 1000),
 			name: `Display Token - ${display.macAddress}`,
 			description: `Auto-generated token for display ${display.name ?? display.macAddress}`,
-			expiresAt,
+		};
+	}
+
+	/** Issues and stores a new, live display token (pairing). */
+	async issue(display: DisplayEntity): Promise<IssuedDisplayToken> {
+		const prepared = this.prepare(display);
+
+		await this.tokensService.create<LongLiveTokenEntity, CreateLongLiveTokenDto>({
+			id: prepared.tokenId,
+			type: TokenType.LONG_LIVE,
+			token: prepared.accessToken,
+			ownerType: TokenOwnerType.DISPLAY,
+			ownerId: display.id,
+			name: prepared.name,
+			description: prepared.description,
+			expiresAt: prepared.expiresAt,
 		});
 
-		return { accessToken, tokenId, expiresAt };
+		return { accessToken: prepared.accessToken, tokenId: prepared.tokenId, expiresAt: prepared.expiresAt };
 	}
 
 	/**
