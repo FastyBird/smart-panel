@@ -40,6 +40,7 @@ class GenericDeviceDetail extends StatelessWidget {
           (c) => c.category == DevicesModuleChannelCategory.deviceInformation,
         )
         .firstOrNull;
+    final known = _information(l, information);
 
     return DeviceStateDetailContent(
       line: l.device_detail_no_controls,
@@ -52,11 +53,10 @@ class GenericDeviceDetail extends StatelessWidget {
             ...DeviceStateRows.readings(l, device),
             for (final channel in device.channels)
               if (channel != information) ..._values(l, device, channel),
-            ..._information(l, information),
+            ...known,
             if (information != null)
               for (final (property, value) in _left(l, information, {
-                for (final category in _informationShown)
-                  ?information.propertyOf(category)?.id,
+                for (final row in known) row.id,
               }))
                 DeviceStateRow(
                   id: property.id,
@@ -143,17 +143,6 @@ class GenericDeviceDetail extends StatelessWidget {
               ) ??
               text;
   }
-
-  /// The properties [_information] has a row for.
-  static const List<DevicesModulePropertyCategory> _informationShown = [
-    DevicesModulePropertyCategory.manufacturer,
-    DevicesModulePropertyCategory.model,
-    DevicesModulePropertyCategory.serialNumber,
-    DevicesModulePropertyCategory.firmwareRevision,
-    DevicesModulePropertyCategory.hardwareRevision,
-    DevicesModulePropertyCategory.linkQuality,
-    DevicesModulePropertyCategory.connectionType,
-  ];
 
   static List<DeviceStateRow> _information(
     AppLocalizations l,

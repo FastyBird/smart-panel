@@ -15,6 +15,16 @@ import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+/// A write on its way to the gateway.
+class _PropertyWrite {
+  /// Completes once it is answered or given up.
+  final Completer<void> done = Completer<void>();
+
+  /// Whether its property was removed in the meantime: its answer says nothing
+  /// about a property that came back.
+  bool isRemoved = false;
+}
+
 class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
   final CommandDispatchService _commandDispatch;
 
@@ -26,7 +36,12 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
   final Map<String, Completer<bool>> _pendingCommands = {};
 
   /// The write each property is waiting on an answer for.
-  final Map<String, Future<void>> _writes = {};
+  final Map<String, _PropertyWrite> _writes = {};
+
+  /// How long a write may go without an answer. It is longer than the gateway
+  /// works on one command (up to 30 s, as for a group), so a write given up is
+  /// not still on its way when the next one goes.
+  static const Duration writeTimeout = Duration(seconds: 35);
   final Set<String> _removedChannels = {};
 
   void restoreChannel(String id) => _removedChannels.remove(id);
@@ -99,6 +114,7 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
   void delete(String id) {
     _debounceTimers.remove(id)?.cancel();
     _valueBackup.remove(id);
+    _writes[id]?.isRemoved = true;
     final pending = _pendingCommands.remove(id);
     if (pending != null && !pending.isCompleted) {
       pending.complete(false);
@@ -235,15 +251,16 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
         // order, and the older value would win.
         final previousWrite = _writes[id];
         if (previousWrite != null) {
-          await previousWrite;
+          await previousWrite.done.future;
           // A newer command took over, or the property is gone.
           if (_pendingCommands[id] != completer) return;
         }
         // Send command and wait for result
-        final write = _sendCommandToBackend(channel!, property!, completer);
+        final write = _PropertyWrite();
         _writes[id] = write;
-        await write;
-        if (identical(_writes[id], write)) _writes.remove(id);
+        await _sendCommandToBackend(channel!, property!, completer, write);
+        _writes.remove(id);
+        write.done.complete();
 
         // Note: _valueBackup is cleared in _sendCommandToBackend on success,
         // or used for revert on failure. Don't clear here as ack is async.
@@ -282,6 +299,7 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
     ChannelModel channel,
     ChannelPropertyModel property,
     Completer<bool> completer,
+    _PropertyWrite write,
   ) async {
     // Generate a unique request ID for tracking this command through the intent system
     final requestId = const Uuid().v4();
@@ -300,20 +318,29 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
 
     try {
       // Use command dispatch with WebSocket primary and API fallback
-      final result = await _commandDispatch.dispatch(
-        event: DevicesModuleConstants.setPropertyEvent,
-        handler: DevicesModuleEventHandlerName.setProperty,
-        payload: payload,
-        apiFallback: () => _setPropertyValueViaApi(
-          channel.id,
-          property.id,
-          property.value?.value,
-        ),
-      );
+      final result = await _commandDispatch
+          .dispatch(
+            event: DevicesModuleConstants.setPropertyEvent,
+            handler: DevicesModuleEventHandlerName.setProperty,
+            payload: payload,
+            apiFallback: () => _setPropertyValueViaApi(
+              channel.id,
+              property.id,
+              property.value?.value,
+            ),
+          )
+          .timeout(writeTimeout);
 
       // A hide/delete (or a newer command) invalidates this acknowledgement.
       // It must not revert or clear backups belonging to a restored property.
       if (_pendingCommands[property.id] != completer) {
+        // The gateway has this value now: that is what a newer command goes
+        // back to when it fails.
+        if (result.success &&
+            !write.isRemoved &&
+            _valueBackup.containsKey(property.id)) {
+          _valueBackup[property.id] = property.valueState;
+        }
         return;
       }
       _pendingCommands.remove(property.id);

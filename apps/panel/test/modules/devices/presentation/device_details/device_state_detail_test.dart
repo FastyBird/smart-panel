@@ -1077,6 +1077,26 @@ void main() {
       expect(valueOf(tester, 'meter-${Prop.overCurrent.json}'), 'Off');
     });
 
+    testWidgets('a value of another kind than expected is still listed', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.generic, [
+          channel('info', Ch.deviceInformation, const [
+            P(Prop.linkQuality, 'excellent'),
+          ]),
+          channel('flow', Ch.flow, const [P(Prop.rate, 'slow')], name: 'Pipe'),
+          channel('input', Ch.analogInput, const [
+            P(Prop.value, 'high'),
+          ], name: 'Level'),
+        ]),
+      );
+      expect(valueOf(tester, 'info-${Prop.linkQuality.json}'), 'excellent');
+      expect(valueOf(tester, 'flow-${Prop.rate.json}'), 'slow');
+      expect(valueOf(tester, 'input-${Prop.value.json}'), 'high');
+    });
+
     testWidgets('without a value it says it has no controls', (tester) async {
       await pump(tester, device(Kind.generic, const []));
       expect(key('empty'), findsOneWidget);

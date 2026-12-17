@@ -216,25 +216,83 @@ void main() {
       });
     });
 
-    test('a write without an answer fails in time and holds nothing up', () {
+    test('a slow answer is waited for, and nothing is sent twice', () {
       fakeAsync((async) {
         final first = set(async, false);
-        async.elapse(kWebSocketCommandTimeout);
+        // Longer than a UniFi Protect command may take.
+        async.elapse(const Duration(seconds: 30));
+        expect(first, isEmpty);
+        expect(repo.getItem(id)?.value?.value, isFalse);
+        expect(socket.sent, hasLength(1));
+
+        socket.sent.first.$2(true);
+        async.flushMicrotasks();
+        expect(first, [true]);
+      });
+    });
+
+    test('a write that is never answered fails and holds nothing up', () {
+      fakeAsync((async) {
+        final first = set(async, false);
+        async.elapse(ChannelPropertiesRepository.writeTimeout);
         expect(first, [false]);
         expect(repo.getItem(id)?.value?.value, isTrue);
 
         set(async, false);
         final third = set(async, true);
         expect(socket.sent, hasLength(2));
-        async.elapse(kWebSocketCommandTimeout);
+        async.elapse(ChannelPropertiesRepository.writeTimeout);
         expect(socket.sent.map((s) => s.$1), [false, false, true]);
         socket.sent.last.$2(true);
         async.flushMicrotasks();
         expect(third, [true]);
 
-        // An answer after the time is up is of no use and does no harm.
+        // An answer after the time is up does no harm.
         socket.sent.first.$2(true);
         async.flushMicrotasks();
+        expect(repo.getItem(id)?.value?.value, isTrue);
+      });
+    });
+
+    for (final (accepted, value) in [(true, false), (false, true)]) {
+      test('a failed write goes back to the value the gateway has: '
+          '${accepted ? 'the one accepted before' : 'the first'}', () {
+        fakeAsync((async) {
+          set(async, false);
+          final second = set(async, true);
+          socket.sent.first.$2(accepted);
+          async.flushMicrotasks();
+          // The newer value stays in place meanwhile.
+          expect(repo.getItem(id)?.value?.value, isTrue);
+
+          socket.sent.last.$2(false);
+          async.flushMicrotasks();
+          expect(second, [false]);
+          expect(repo.getItem(id)?.value?.value, value);
+        });
+      });
+    }
+
+    test('an answer from before a property was removed is not its value', () {
+      fakeAsync((async) {
+        final json = {
+          'id': id,
+          'channel': channel,
+          'type': 'generic',
+          'category': 'on',
+          'data_type': 'bool',
+          'value': {'value': true},
+        };
+        set(async, false);
+        repo.delete(id);
+        repo.insert([json]);
+        final next = set(async, true);
+        socket.sent.first.$2(true);
+        async.flushMicrotasks();
+        socket.sent.last.$2(false);
+        async.flushMicrotasks();
+        expect(next, [false]);
+        expect(repo.getItem(id)?.value?.value, isTrue);
       });
     });
 

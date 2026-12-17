@@ -259,13 +259,16 @@ class DeviceStateRows {
     );
   }
 
-  /// The properties of [channel] that [readings] and [inputs] show; none for
-  /// a channel they leave out.
+  /// The properties of [channel] whose value [readings] and [inputs] show;
+  /// none for a channel they leave out. A measure reported as text has no row
+  /// of theirs.
   static Set<String> shownOf(AppLocalizations l, ChannelView channel) {
-    final categories = switch (channel.category) {
-      _Channel.button => const [_Property.event, _Property.detected],
-      _Channel.binaryInput => const [_Property.state],
-      _Channel.analogInput => const [_Property.value, _Property.unit],
+    Set<String> ids(List<_Property> categories) => {
+      for (final category in categories) ?channel.propertyOf(category)?.id,
+    };
+
+    final measures = switch (channel.category) {
+      _Channel.analogInput => const [_Property.value],
       _Channel.electricalPower => const [
         _Property.power,
         _Property.voltage,
@@ -275,19 +278,31 @@ class DeviceStateRows {
       _Channel.electricalEnergy => const [_Property.consumption],
       _Channel.electricalGeneration => const [_Property.production],
       _Channel.flow => const [_Property.rate],
-      _Channel.leak => const [_Property.detected],
-      _ => null,
+      _ => const <_Property>[],
     };
-    if (categories != null) {
+    if (measures.isNotEmpty) {
       return {
-        for (final category in categories) ?channel.propertyOf(category)?.id,
+        for (final category in measures)
+          if (channel.propertyOf(category) case final property?
+              when numberValueOf(property) != null)
+            property.id,
+        if (channel.category == _Channel.analogInput) ...ids([_Property.unit]),
       };
     }
-    if (!_measured.contains(channel.category)) return const {};
 
-    return {
-      ?SensorUtils.buildSensorData(channel, localizations: l).property?.id,
-    };
+    switch (channel.category) {
+      case _Channel.button:
+        return ids(const [_Property.event, _Property.detected]);
+      case _Channel.binaryInput:
+        return ids(const [_Property.state]);
+      case _Channel.leak:
+        return ids(const [_Property.detected]);
+      default:
+        if (!_measured.contains(channel.category)) return const {};
+        final sensor = SensorUtils.buildSensorData(channel, localizations: l);
+
+        return {if (SensorReading.liveOf(sensor) != null) ?sensor.property?.id};
+    }
   }
 
   /// The fault code and the tamper contact of [channel], where it has them.
