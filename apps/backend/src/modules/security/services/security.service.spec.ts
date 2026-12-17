@@ -3,9 +3,17 @@
 import { NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
+import { ChannelCategory, DeviceCategory, PropertyCategory } from '../../devices/devices.constants';
+import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../devices/entities/devices.entity';
+import { PropertyValueState } from '../../devices/models/property-value-state.model';
+import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
+import { DevicesService } from '../../devices/services/devices.service';
+import { PropertyValueSourceRegistryService } from '../../devices/services/property-value-source.registry.service';
 import { SecurityAlertAckEntity } from '../entities/security-alert-ack.entity';
 import { SecurityAlertModel, SecurityStatusModel } from '../models/security-status.model';
+import { SecuritySensorsProvider } from '../providers/security-sensors.provider';
 import { SecurityAlertType, Severity } from '../security.constants';
+import { DetectionRulesLoaderService } from '../spec/detection-rules-loader.service';
 
 import { SecurityAggregatorService } from './security-aggregator.service';
 import { SecurityAlertAckService } from './security-alert-ack.service';
@@ -210,6 +218,97 @@ describe('SecurityService', () => {
 
 			const result = await service.getStatus();
 			expect(result.activeAlerts[0].acknowledged).toBe(false);
+		});
+	});
+
+	describe('acknowledgements across the per-type alert ids', () => {
+		/** The status the real sensors provider builds from the builtin rules for one camera. */
+		const cameraStatus = async (): Promise<SecurityStatusModel> => {
+			const previousSpecPath = process.env.SECURITY_SPEC_PATH;
+
+			process.env.SECURITY_SPEC_PATH = '/nonexistent/security-spec-path';
+
+			const loader = new DetectionRulesLoaderService();
+
+			loader.loadAllRules();
+
+			if (previousSpecPath === undefined) {
+				delete process.env.SECURITY_SPEC_PATH;
+			} else {
+				process.env.SECURITY_SPEC_PATH = previousSpecPath;
+			}
+
+			const property = (category: PropertyCategory, value: string | boolean, id: string): ChannelPropertyEntity => {
+				const entity = new ChannelPropertyEntity();
+				entity.id = id;
+				entity.category = category;
+				entity.value = new PropertyValueState(value, '2025-01-01T00:00:00.000Z');
+
+				return entity;
+			};
+			const channel = (category: ChannelCategory, properties: ChannelPropertyEntity[], id: string): ChannelEntity => {
+				const entity = new ChannelEntity();
+				entity.id = id;
+				entity.category = category;
+				entity.properties = properties;
+
+				return entity;
+			};
+
+			const camera = new DeviceEntity();
+			camera.id = 'cam';
+			camera.name = 'Front door';
+			camera.category = DeviceCategory.CAMERA;
+			camera.channels = [
+				channel(ChannelCategory.MOTION, [property(PropertyCategory.DETECTED, true, 'motion-detected')], 'motion'),
+				channel(
+					ChannelCategory.OBJECT_DETECTION,
+					[
+						property(PropertyCategory.DETECTED, true, 'person-detected'),
+						property(PropertyCategory.OBJECT_TYPE, 'person', 'person-type'),
+					],
+					'person',
+				),
+			];
+
+			const provider = new SecuritySensorsProvider(
+				{ findAll: jest.fn().mockResolvedValue([camera]) } as unknown as DevicesService,
+				loader,
+				{ findOne: jest.fn().mockResolvedValue(null) } as unknown as ChannelsPropertiesService,
+				new PropertyValueSourceRegistryService(),
+			);
+
+			const signal = await provider.getSignals({ armedState: null });
+
+			return makeStatus((signal.activeAlerts ?? []).map((alert) => Object.assign(new SecurityAlertModel(), alert)));
+		};
+
+		it('keeps an acknowledgement stored under a pre-upgrade id on the motion alert', async () => {
+			aggregator.aggregate.mockResolvedValue(await cameraStatus());
+
+			// Stored before the upgrade, when camera motion was the only intrusion alert of this camera.
+			ackService.findByIds.mockResolvedValue([
+				{
+					id: 'sensor:cam:intrusion',
+					acknowledged: true,
+					acknowledgedAt: new Date('2025-01-01T00:00:00Z'),
+					lastEventAt: new Date('2025-01-01T00:00:00Z'),
+					updatedAt: new Date(),
+				} as SecurityAlertAckEntity,
+			]);
+
+			const result = await service.getStatus();
+			const acknowledged = new Map(result.activeAlerts.map((alert) => [alert.id, alert.acknowledged]));
+
+			expect(ackService.findByIds).toHaveBeenCalledWith(
+				expect.arrayContaining(['sensor:cam:intrusion', 'sensor:cam:intrusion:person']),
+			);
+			expect(acknowledged).toEqual(
+				new Map([
+					['sensor:cam:intrusion', true],
+					['sensor:cam:intrusion:person', false],
+				]),
+			);
 		});
 	});
 
