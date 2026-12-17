@@ -156,5 +156,8 @@ export enum BuddyMessageRequestStatus {
 
 export const BUDDY_MESSAGE_REQUEST_TTL_MS = 86_400_000; // 24 hours
 
+// Namespace of the UUID v5 idempotency keys that the chat bot plugins derive from platform message ids
+export const BUDDY_PLATFORM_MESSAGE_KEY_NAMESPACE = 'da5c2640-ec1d-4dc1-be60-6f31fba3424f';
+
 // Tells a client that the send with its idempotency key has ended, which an error of a gateway in between cannot
 export const BUDDY_MESSAGE_REQUEST_FAILED_CODE = 'message-request-failed';

@@ -1,12 +1,18 @@
+import { v5 as uuidv5 } from 'uuid';
+
 import { ConfigService } from '../config/services/config.service';
 import { getConfigTimezone as getHouseTimezone } from '../system/utils/timezone.utils';
 
+import { BUDDY_MESSAGE_REQUEST_TTL_MS, BUDDY_PLATFORM_MESSAGE_KEY_NAMESPACE } from './buddy.constants';
 import {
+	BuddyIdempotencyKeyReusedException,
 	BuddyMessageRequestFailedException,
 	BuddyProviderTimeoutException,
 	BuddySttProviderTimeoutException,
 	BuddyTtsProviderTimeoutException,
 } from './buddy.exceptions';
+import type { BuddyMessageEntity } from './entities/buddy-message.entity';
+import type { BuddyConversationService } from './services/buddy-conversation.service';
 
 /** Preserve Buddy's best-effort pattern timezone without weakening scheduled activation. */
 export function getConfigTimezone(configService: ConfigService): string {
@@ -295,4 +301,163 @@ export function getSendFailureReply(error: unknown): string {
 	}
 
 	return 'Sorry, I encountered an error processing your message. Please try again.';
+}
+
+/**
+ * The idempotency key of a chat platform message: a UUID v5 of the platform name and the ids that make the message
+ * unique, so every delivery of the same message gives the same key. A JSON array keeps ids that contain `:` apart.
+ */
+export function getBuddyPlatformMessageKey(platform: string, ...ids: (string | number)[]): string {
+	return uuidv5(JSON.stringify([platform, ...ids.map(String)]), BUDDY_PLATFORM_MESSAGE_KEY_NAMESPACE);
+}
+
+/** Why a platform message was not processed again: its key's claim, or `reused` for the same id with other text. */
+export type BuddyPlatformMessageRepeat = 'completed' | 'pending' | 'failed' | 'reused';
+
+export type BuddyPlatformMessageResult =
+	| { repeat: 'new' | 'completed'; reply: BuddyMessageEntity }
+	| { repeat: Exclude<BuddyPlatformMessageRepeat, 'completed'>; reply: null };
+
+/**
+ * Send a chat platform message to Buddy under its idempotency key. A first delivery resolves as `new` with its reply.
+ * A message that was already received resolves with its `repeat` kind. A completed one carries its stored reply,
+ * which the caller sends only if its first delivery did not reach the chat (see BuddyReplyDeliveryTracker). A message
+ * that is still running or failed carries no reply: its first delivery answers the chat. Any other error of the send
+ * is thrown as before.
+ */
+export async function sendBuddyPlatformMessage(
+	conversationService: Pick<BuddyConversationService, 'sendMessage'>,
+	conversationId: string,
+	content: string,
+	idempotencyKey: string,
+): Promise<BuddyPlatformMessageResult> {
+	const seen: { repeat: BuddyPlatformMessageRepeat | 'new' } = { repeat: 'new' };
+
+	try {
+		const reply = await conversationService.sendMessage(conversationId, content, {
+			idempotencyKey,
+			onRepeat: (kind) => {
+				seen.repeat = kind;
+			},
+		});
+
+		const repeat = seen.repeat;
+
+		return repeat === 'new' || repeat === 'completed' ? { repeat, reply } : { repeat, reply: null };
+	} catch (error) {
+		const repeat = seen.repeat;
+
+		// A completed key throws only when its stored reply is gone: that is a failure like any other
+		if (repeat === 'pending' || repeat === 'failed') {
+			return { repeat, reply: null };
+		}
+
+		if (error instanceof BuddyIdempotencyKeyReusedException) {
+			return { repeat: 'reused', reply: null };
+		}
+
+		throw error;
+	}
+}
+
+/**
+ * Run `task` once per key at a time: a call while one for the same key is running gets its promise. The key is
+ * released when the task settles, so a failure is not cached. A chat bot resolves its conversation through this, so
+ * two copies of a first message cannot create two conversations and claim the same idempotency key in each.
+ */
+export function runSingleFlight<T>(inFlight: Map<string, Promise<T>>, key: string, task: () => Promise<T>): Promise<T> {
+	const running = inFlight.get(key);
+
+	if (running !== undefined) {
+		return running;
+	}
+
+	// Started on a microtask, so the entry is set before the task can settle and clear it
+	const started: Promise<T> = Promise.resolve()
+		.then(task)
+		.finally(() => {
+			if (inFlight.get(key) === started) {
+				inFlight.delete(key);
+			}
+		});
+
+	inFlight.set(key, started);
+
+	return started;
+}
+
+/**
+ * Which stored replies a chat bot has sent, or is sending, to the platform, by the id of the stored reply. A completed
+ * key means only that Buddy stored the reply: when sending it to the chat failed, a later copy of the message sends it
+ * again, and while it is being sent or once it was sent, a copy sends nothing. A reply that a copy produces anew has
+ * its own id, so an earlier delivery never suppresses it. Marks live as long as the ledger keeps a key. They are in
+ * memory, so after a restart a copy can send a stored reply once more. No action runs again.
+ */
+export class BuddyReplyDeliveryTracker {
+	private readonly marks = new Map<string, { state: 'delivering' | 'delivered'; expiresAt: number }>();
+
+	get size(): number {
+		return this.marks.size;
+	}
+
+	/** Marks the key as being delivered. False when it is already being delivered or was delivered. */
+	begin(key: string): boolean {
+		this.prune();
+
+		if (this.marks.has(key)) {
+			return false;
+		}
+
+		this.marks.set(key, { state: 'delivering', expiresAt: Date.now() + BUDDY_MESSAGE_REQUEST_TTL_MS });
+
+		return true;
+	}
+
+	delivered(key: string): void {
+		const mark = this.marks.get(key);
+
+		if (mark) {
+			mark.state = 'delivered';
+		}
+	}
+
+	/** The send failed: a later copy of the message may deliver the stored reply. */
+	failed(key: string): void {
+		this.marks.delete(key);
+	}
+
+	/**
+	 * Sends a reply unless it is already being sent or was sent. A failed send releases the key and is rethrown.
+	 * Resolves false when nothing was sent.
+	 */
+	async deliver(key: string, send: () => Promise<void>): Promise<boolean> {
+		if (!this.begin(key)) {
+			return false;
+		}
+
+		try {
+			await send();
+		} catch (error) {
+			this.failed(key);
+
+			throw error;
+		}
+
+		this.delivered(key);
+
+		return true;
+	}
+
+	private prune(): void {
+		const now = Date.now();
+
+		// Insertion order is expiry order, as every mark lives equally long
+		for (const [key, mark] of this.marks) {
+			if (mark.expiresAt > now) {
+				break;
+			}
+
+			this.marks.delete(key);
+		}
+	}
 }

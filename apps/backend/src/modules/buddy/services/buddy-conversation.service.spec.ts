@@ -1284,6 +1284,34 @@ describe('BuddyConversationService', () => {
 			expect(messageRequests.fail).not.toHaveBeenCalled();
 		});
 
+		it.each([
+			['completed', { kind: 'completed', assistantMessageId: 'm-2' }],
+			['pending', { kind: 'pending' }],
+			['failed', { kind: 'failed', status: 500, actionsMayHaveRun: false }],
+		])('tells the caller that a %s key is a repeat', async (kind, claim) => {
+			const onRepeat = jest.fn();
+
+			messageRequests.claim.mockResolvedValue(claim);
+			messageRepo.findOne.mockResolvedValue({ id: 'm-2', conversationId: 'conv-1', role: MessageRole.ASSISTANT });
+
+			await service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY, onRepeat }).catch(() => undefined);
+
+			expect(onRepeat).toHaveBeenCalledTimes(1);
+			expect(onRepeat).toHaveBeenCalledWith(kind);
+			expect(onRepeat.mock.invocationCallOrder[0]).toBeLessThan(
+				messageRepo.findOne.mock.invocationCallOrder[0] ?? Infinity,
+			);
+		});
+
+		it('does not report a new key or a send without a key as a repeat', async () => {
+			const onRepeat = jest.fn();
+
+			await service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY, onRepeat });
+			await service.sendMessage('conv-1', 'Hello', { onRepeat });
+
+			expect(onRepeat).not.toHaveBeenCalled();
+		});
+
 		it('propagates a reused key with different content', async () => {
 			messageRequests.claim.mockRejectedValue(new BuddyIdempotencyKeyReusedException());
 
