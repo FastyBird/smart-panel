@@ -410,6 +410,27 @@ void main() {
       expect(ring(tester).tone, AppStatus.ok);
     });
 
+    testWidgets('a lock that is neither locked nor unlocked is not called so', (
+      tester,
+    ) async {
+      for (final kind in [Kind.door, Kind.doorbell]) {
+        for (final (status, value) in [
+          ('locked', 'Locked'),
+          ('unlocked', 'Unlocked'),
+          ('jammed', '–'),
+          (null, null),
+        ]) {
+          await pump(
+            tester,
+            device(kind, [
+              channel('lock', Ch.lock, [P(Prop.status, status)]),
+            ]),
+          );
+          expect(valueOf(tester, 'lock'), value, reason: '$kind $status');
+        }
+      }
+    });
+
     testWidgets('a camera that does not work warns', (tester) async {
       DeviceView camera(String? status) => device(Kind.camera, [
         channel('camera', Ch.camera, [P(Prop.status, status)]),
@@ -871,6 +892,24 @@ void main() {
       await tester.pump(_settled);
     });
 
+    testWidgets('one that has not said if it is on takes either', (
+      tester,
+    ) async {
+      await pump(tester, heaterDevice(on: null, writable: false));
+      expect(key('off'), findsNothing);
+      expect(key('power'), findsNothing);
+
+      await pump(tester, heaterDevice(on: null));
+      expect(inHero('No data'), findsOneWidget);
+      // A power button would show it as off.
+      expect(key('power'), findsNothing);
+      await tap(tester, key('off'));
+      expect(sent, [('heater-${Prop.valueOn.json}', false)]);
+      expect(key('on'), findsNothing);
+      expect(key('power'), findsOneWidget);
+      await tester.pump(_settled);
+    });
+
     testWidgets('a heater that only reports has a slider that does not move', (
       tester,
     ) async {
@@ -1001,6 +1040,42 @@ void main() {
         expect(rows.first.title, 'Uptime');
       },
     );
+
+    testWidgets('a channel with a row keeps the rest of what it reports', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.generic, [
+          battery(level: 64, status: 'low'),
+          channel('meter', Ch.electricalPower, const [
+            P(Prop.power, 42, unit: 'W'),
+            P(Prop.overCurrent, false),
+          ], name: 'Boiler'),
+          channel('info', Ch.deviceInformation, const [
+            P(Prop.model, 'X1'),
+            P(Prop.status, 'connected'),
+          ]),
+        ]),
+      );
+      final rows = [
+        for (final row in tester.widgetList<AppListRow>(
+          find.byType(AppListRow),
+        ))
+          row.title,
+      ];
+      expect(rows, [
+        'Power',
+        'Battery',
+        'Battery · Status',
+        'Boiler · Over current',
+        'Model',
+        'Status',
+      ]);
+      expect(valueOf(tester, 'battery'), '64 %');
+      expect(valueOf(tester, 'battery-${Prop.status.json}'), 'Low Battery');
+      expect(valueOf(tester, 'meter-${Prop.overCurrent.json}'), 'Off');
+    });
 
     testWidgets('without a value it says it has no controls', (tester) async {
       await pump(tester, device(Kind.generic, const []));

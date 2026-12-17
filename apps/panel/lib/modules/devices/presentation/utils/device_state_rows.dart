@@ -13,6 +13,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/channels/button.dart
 import 'package:fastybird_smart_panel/modules/devices/views/channels/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/view.dart';
+import 'package:fastybird_smart_panel/spec/channels_properties_payloads_spec.g.dart';
 
 typedef _Channel = DevicesModuleChannelCategory;
 typedef _Property = DevicesModulePropertyCategory;
@@ -228,6 +229,65 @@ class DeviceStateRows {
         _measure(channel.propertyOf(_Property.frequency), 'Hz', 1),
       ),
     ];
+  }
+
+  /// The lock beside a door or a doorbell; null for a device without one, or
+  /// one that has reported nothing.
+  static DeviceStateRow? lock(AppLocalizations l, DeviceView device) {
+    final channel = device.channels
+        .where((c) => c.category == _Channel.lock)
+        .firstOrNull;
+    final status = textValueOf(channel?.propertyOf(_Property.status));
+    if (channel == null || status == null) return null;
+
+    final known = LockStatusValue.fromValue(status);
+
+    return DeviceStateRow(
+      id: channel.id,
+      label: l.sensor_label_lock,
+      // A lock on its way, or jammed, is neither.
+      value: switch (known) {
+        LockStatusValue.locked => l.security_point_locked,
+        LockStatusValue.unlocked => l.security_point_unlocked,
+        null => unknown,
+      },
+      tone: switch (known) {
+        LockStatusValue.locked => DeviceStateTone.ok,
+        LockStatusValue.unlocked => DeviceStateTone.plain,
+        null => DeviceStateTone.dim,
+      },
+    );
+  }
+
+  /// The properties of [channel] that [readings] and [inputs] show; none for
+  /// a channel they leave out.
+  static Set<String> shownOf(AppLocalizations l, ChannelView channel) {
+    final categories = switch (channel.category) {
+      _Channel.button => const [_Property.event, _Property.detected],
+      _Channel.binaryInput => const [_Property.state],
+      _Channel.analogInput => const [_Property.value, _Property.unit],
+      _Channel.electricalPower => const [
+        _Property.power,
+        _Property.voltage,
+        _Property.current,
+        _Property.frequency,
+      ],
+      _Channel.electricalEnergy => const [_Property.consumption],
+      _Channel.electricalGeneration => const [_Property.production],
+      _Channel.flow => const [_Property.rate],
+      _Channel.leak => const [_Property.detected],
+      _ => null,
+    };
+    if (categories != null) {
+      return {
+        for (final category in categories) ?channel.propertyOf(category)?.id,
+      };
+    }
+    if (!_measured.contains(channel.category)) return const {};
+
+    return {
+      ?SensorUtils.buildSensorData(channel, localizations: l).property?.id,
+    };
   }
 
   /// The fault code and the tamper contact of [channel], where it has them.

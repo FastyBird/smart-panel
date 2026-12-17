@@ -9,7 +9,6 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/devic
 import 'package:fastybird_smart_panel/modules/devices/views/devices/door.dart';
 import 'package:flutter/material.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/door.dart';
-import 'package:fastybird_smart_panel/modules/devices/views/channels/lock.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart'
     show SecurityAlarmLook, SecurityRingStyle;
 import 'package:fastybird_smart_panel/spec/channels_properties_payloads_spec.g.dart';
@@ -46,10 +45,6 @@ class DoorDeviceDetail extends StatelessWidget {
     );
     final position = numberValueOf(
       channel?.propertyOf(DevicesModulePropertyCategory.percentage),
-    );
-    final lock = device.channels.whereType<LockChannelView>().firstOrNull;
-    final lockStatus = textValueOf(
-      lock?.propertyOf(DevicesModulePropertyCategory.status),
     );
     final word = switch (status) {
       DoorStatusValue.opened => l.window_covering_status_open,
@@ -99,17 +94,7 @@ class DoorDeviceDetail extends StatelessWidget {
                     ? DeviceStateTone.warning
                     : DeviceStateTone.ok,
               ),
-            if (lock != null && lockStatus != null)
-              DeviceStateRow(
-                id: lock.id,
-                label: l.sensor_label_lock,
-                value: lockStatus == LockStatusValue.locked.value
-                    ? l.security_point_locked
-                    : l.security_point_unlocked,
-                tone: lockStatus == LockStatusValue.locked.value
-                    ? DeviceStateTone.ok
-                    : DeviceStateTone.plain,
-              ),
+            ?DeviceStateRows.lock(l, device),
             ...DeviceStateRows.readings(l, device),
             ...DeviceStateRows.health(l, channel),
           ],

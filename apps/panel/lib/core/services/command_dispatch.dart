@@ -117,7 +117,10 @@ class CommandDispatchService {
   }) async {
     final completer = Completer<CommandDispatchResult>();
 
-    await _socketService.sendCommand(
+    // This waits for the acknowledgement itself, so the timeout below has to
+    // run beside it: an acknowledgement that never comes would hold the
+    // command forever.
+    final sending = _socketService.sendCommand(
       event,
       payload,
       handler,
@@ -144,6 +147,17 @@ class CommandDispatchService {
           ));
         }
       },
+    );
+
+    unawaited(
+      sending.then(
+        (_) {},
+        onError: (Object error, StackTrace stackTrace) {
+          if (!completer.isCompleted) {
+            completer.completeError(error, stackTrace);
+          }
+        },
+      ),
     );
 
     // Add timeout for WebSocket response

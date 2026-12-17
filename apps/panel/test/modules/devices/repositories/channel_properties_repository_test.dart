@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/devices_module/devices_module_client.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
@@ -6,6 +9,7 @@ import 'package:fastybird_smart_panel/modules/devices/constants.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/properties/properties.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/channel_properties.dart';
+import 'package:fastybird_smart_panel/modules/devices/repositories/channels.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/property.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
 import 'package:fastybird_smart_panel/plugins/devices-virtual/models/property.dart';
@@ -34,6 +38,34 @@ class _FakeSocketService extends SocketService {
     lastData = data;
     lastHandler = handler;
     onAck?.call(SocketCommandResponseModel(status: true, message: 'ok'));
+  }
+}
+
+/// A socket that answers when told to. As the real one, it is done with a
+/// command only once the answer is there.
+class _HoldingSocketService extends SocketService {
+  final List<(Object?, void Function(bool))> sent = [];
+
+  @override
+  bool get isConnected => true;
+
+  @override
+  Future<void> sendCommand(
+    String event,
+    dynamic data,
+    String handler, {
+    Function(SocketCommandResponseModel?)? onAck,
+  }) {
+    final done = Completer<void>();
+    sent.add((
+      ((data as Map)['properties'] as List).first['value'],
+      (status) {
+        onAck?.call(SocketCommandResponseModel(status: status, message: ''));
+        done.complete();
+      },
+    ));
+
+    return done.future;
   }
 }
 
@@ -110,6 +142,113 @@ void main() {
       expect(repo.getItem(id)?.valueState?.producer?.revision, 3);
     },
   );
+
+  group('ChannelPropertiesRepository.setValue', () {
+    const id = 'ce557266-3554-49f9-bd41-56f7c84b1691';
+    const channel = 'ce557266-3554-49f9-bd41-56f7c84b1692';
+    const wait = Duration(milliseconds: 301);
+    late _HoldingSocketService socket;
+    late ChannelPropertiesRepository repo;
+
+    setUp(() {
+      socket = _HoldingSocketService();
+      final client = DevicesModuleClient(Dio(), baseUrl: 'http://localhost');
+      repo = ChannelPropertiesRepository(
+        apiClient: client,
+        commandDispatch: CommandDispatchService(socketService: socket),
+      );
+      final channels = ChannelsRepository(
+        apiClient: client,
+        channelPropertiesRepository: repo,
+      );
+      repo.setChannelsRepository(channels);
+      channels.insert([
+        {
+          'id': channel,
+          'type': 'generic',
+          'category': 'switcher',
+          'device': 'ce557266-3554-49f9-bd41-56f7c84b1693',
+          'properties': <Map<String, dynamic>>[],
+        },
+      ]);
+      repo.insert([
+        {
+          'id': id,
+          'channel': channel,
+          'type': 'generic',
+          'category': 'on',
+          'data_type': 'bool',
+          'value': {'value': true},
+        },
+      ]);
+    });
+
+    /// Sends [value]; the list gets the answer.
+    List<bool> set(FakeAsync async, bool value) {
+      final answer = <bool>[];
+      repo.setValue(id, value).then(answer.add);
+      async.elapse(wait);
+
+      return answer;
+    }
+
+    test('a write waits for the one before it, and only the last one goes', () {
+      fakeAsync((async) {
+        final first = set(async, false);
+        final second = set(async, true);
+        final third = set(async, false);
+        expect(socket.sent.map((s) => s.$1), [false]);
+        expect(first, [false]);
+        expect(second, [false]);
+
+        socket.sent.first.$2(true);
+        async.flushMicrotasks();
+        expect(socket.sent.map((s) => s.$1), [false, false]);
+        expect(third, isEmpty);
+
+        socket.sent.last.$2(true);
+        async.flushMicrotasks();
+        expect(third, [true]);
+
+        // Nothing is on its way any more: the next one goes right away.
+        set(async, true);
+        expect(socket.sent, hasLength(3));
+      });
+    });
+
+    test('a write without an answer fails in time and holds nothing up', () {
+      fakeAsync((async) {
+        final first = set(async, false);
+        async.elapse(kWebSocketCommandTimeout);
+        expect(first, [false]);
+        expect(repo.getItem(id)?.value?.value, isTrue);
+
+        set(async, false);
+        final third = set(async, true);
+        expect(socket.sent, hasLength(2));
+        async.elapse(kWebSocketCommandTimeout);
+        expect(socket.sent.map((s) => s.$1), [false, false, true]);
+        socket.sent.last.$2(true);
+        async.flushMicrotasks();
+        expect(third, [true]);
+
+        // An answer after the time is up is of no use and does no harm.
+        socket.sent.first.$2(true);
+        async.flushMicrotasks();
+      });
+    });
+
+    test('a property removed while its write waits is not written', () {
+      fakeAsync((async) {
+        set(async, false);
+        set(async, true);
+        repo.delete(id);
+        socket.sent.first.$2(true);
+        async.flushMicrotasks();
+        expect(socket.sent, hasLength(1));
+      });
+    });
+  });
 
   group('ChannelPropertiesRepository.setMultipleValues', () {
     test(

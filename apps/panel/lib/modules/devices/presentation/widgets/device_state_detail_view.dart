@@ -328,12 +328,14 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
   @override
   void dispose() {
     final routes = [..._routes];
+    final version = _version;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final route in routes) {
         if (route.isActive) route.navigator?.removeRoute(route);
       }
+      // The sheets listen to it until they are gone.
+      version.dispose();
     });
-    _version.dispose();
     super.dispose();
   }
 

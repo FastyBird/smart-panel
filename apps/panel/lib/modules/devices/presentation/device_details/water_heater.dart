@@ -89,7 +89,9 @@ class WaterHeaterDeviceDetail extends StatelessWidget {
           : outcomeLine([l.on_state_on, targetText]),
       warnings: DeviceStateRows.warnings(l, device),
       isActive: isOn && channel != null,
-      power: channel == null || power == null
+      // A heater that has not said whether it is on gets both buttons in the
+      // hero: the power button would show it as off.
+      power: channel == null || power == null || reportsOn == null
           ? null
           : DeviceStatePower(
               isOn: isOn,
@@ -116,6 +118,18 @@ class WaterHeaterDeviceDetail extends StatelessWidget {
                 control.stateOf(channel, power),
                 control.stateOf(channel, target),
               ]),
+        buttons: [
+          if (channel != null &&
+              power != null &&
+              power.isWritable &&
+              reportsOn == null)
+            for (final on in const [false, true])
+              DeviceStateButton(
+                id: on ? 'on' : 'off',
+                label: on ? l.on_state_on : l.on_state_off,
+                onTap: () => control.set(channel, power, on),
+              ),
+        ],
         slider: isOn && channel != null && target != null && shown != null
             ? DeviceStateSlider(
                 value: shown,

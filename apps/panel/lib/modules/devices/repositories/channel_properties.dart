@@ -24,6 +24,9 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
   final Map<String, PropertyValueState?> _valueBackup = {};
   final Map<String, Timer> _debounceTimers = {};
   final Map<String, Completer<bool>> _pendingCommands = {};
+
+  /// The write each property is waiting on an answer for.
+  final Map<String, Future<void>> _writes = {};
   final Set<String> _removedChannels = {};
 
   void restoreChannel(String id) => _removedChannels.remove(id);
@@ -228,8 +231,19 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
       // Start new debounce timer
       _debounceTimers[id] = Timer(const Duration(milliseconds: 300), () async {
         _debounceTimers.remove(id);
+        // One write at a time: two on their way could be applied in either
+        // order, and the older value would win.
+        final previousWrite = _writes[id];
+        if (previousWrite != null) {
+          await previousWrite;
+          // A newer command took over, or the property is gone.
+          if (_pendingCommands[id] != completer) return;
+        }
         // Send command and wait for result
-        await _sendCommandToBackend(channel!, property!, completer);
+        final write = _sendCommandToBackend(channel!, property!, completer);
+        _writes[id] = write;
+        await write;
+        if (identical(_writes[id], write)) _writes.remove(id);
 
         // Note: _valueBackup is cleared in _sendCommandToBackend on success,
         // or used for revert on failure. Don't clear here as ack is async.

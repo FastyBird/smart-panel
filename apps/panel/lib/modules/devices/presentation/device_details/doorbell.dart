@@ -9,9 +9,7 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/doorbell.dart';
-import 'package:fastybird_smart_panel/modules/devices/views/channels/lock.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/doorbell.dart';
-import 'package:fastybird_smart_panel/spec/channels_properties_payloads_spec.g.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart'
     show SecurityAlarmLook, SecurityRingStyle;
 import 'package:flutter/material.dart';
@@ -49,10 +47,6 @@ class DoorbellDeviceDetail extends StatelessWidget {
     final ago = event == null || at == null
         ? null
         : DatetimeUtils.formatTimeAgo(at, l);
-    final lock = device.channels.whereType<LockChannelView>().firstOrNull;
-    final lockStatus = textValueOf(
-      lock?.propertyOf(DevicesModulePropertyCategory.status),
-    );
     final word = event == null
         ? l.device_state_idle
         : DeviceStateRows.eventLabel(l, event);
@@ -76,17 +70,7 @@ class DoorbellDeviceDetail extends StatelessWidget {
         DeviceStateSection(
           title: l.window_covering_info_status,
           rows: [
-            if (lock != null && lockStatus != null)
-              DeviceStateRow(
-                id: lock.id,
-                label: l.sensor_label_lock,
-                value: lockStatus == LockStatusValue.locked.value
-                    ? l.security_point_locked
-                    : l.security_point_unlocked,
-                tone: lockStatus == LockStatusValue.locked.value
-                    ? DeviceStateTone.ok
-                    : DeviceStateTone.plain,
-              ),
+            ?DeviceStateRows.lock(l, device),
             ...cameraRows(l, device),
             ...DeviceStateRows.readings(l, device),
             ...DeviceStateRows.health(l, channel),

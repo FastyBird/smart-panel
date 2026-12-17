@@ -5,6 +5,7 @@ import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/channel_values.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_utils.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/view.dart';
@@ -39,14 +40,6 @@ class GenericDeviceDetail extends StatelessWidget {
           (c) => c.category == DevicesModuleChannelCategory.deviceInformation,
         )
         .firstOrNull;
-    final read = [
-      ...DeviceStateRows.inputs(l, device),
-      ...DeviceStateRows.readings(l, device),
-    ];
-    // A channel may have more than one row, named after it.
-    bool isRead(ChannelView channel) => read.any(
-      (r) => r.id == channel.id || r.id.startsWith('${channel.id}-'),
-    );
 
     return DeviceStateDetailContent(
       line: l.device_detail_no_controls,
@@ -55,38 +48,76 @@ class GenericDeviceDetail extends StatelessWidget {
         DeviceStateSection(
           title: l.device_state_properties,
           rows: [
-            ...read,
+            ...DeviceStateRows.inputs(l, device),
+            ...DeviceStateRows.readings(l, device),
             for (final channel in device.channels)
-              if (channel != information && !isRead(channel))
-                ..._values(l, channel),
+              if (channel != information) ..._values(l, device, channel),
             ..._information(l, information),
+            if (information != null)
+              for (final (property, value) in _left(l, information, {
+                for (final category in _informationShown)
+                  ?information.propertyOf(category)?.id,
+              }))
+                DeviceStateRow(
+                  id: property.id,
+                  label: _nameOf(property),
+                  value: value,
+                ),
           ],
         ),
       ],
     );
   }
 
-  /// Every value [channel] reports, named after the channel, and after the
-  /// property when it has more than one.
-  static List<DeviceStateRow> _values(AppLocalizations l, ChannelView channel) {
-    final values = [
-      for (final property in channel.properties)
-        if (property.isReadable) (property, _valueOf(l, property)),
-    ].where((v) => v.$2 != null).toList();
+  /// What [channel] reports besides the rows it has by now, named after the
+  /// channel, and after the property unless it is the channel's only value.
+  static List<DeviceStateRow> _values(
+    AppLocalizations l,
+    DeviceView device,
+    ChannelView channel,
+  ) {
+    final shown = DeviceStateRows.shownOf(l, channel);
+    final values = _left(l, channel, shown);
+    final name = shown.isEmpty || channel.hasName
+        ? channel.name
+        : DeviceStateRows.nameOf(l, channel, device.channels);
 
     return [
       for (final (property, value) in values)
         DeviceStateRow(
           id: property.id,
-          label: values.length == 1
-              ? channel.name
-              : outcomeLine([channel.name, property.name]),
-          value: value!,
+          label: shown.isEmpty && values.length == 1
+              ? name
+              : outcomeLine([name, _nameOf(property)]),
+          value: value,
         ),
     ];
   }
 
-  static String? _valueOf(AppLocalizations l, ChannelPropertyView property) {
+  /// The values of [channel] without the properties in [shown].
+  static List<(ChannelPropertyView, String)> _left(
+    AppLocalizations l,
+    ChannelView channel,
+    Set<String> shown,
+  ) => [
+    for (final property in channel.properties)
+      if (property.isReadable && !shown.contains(property.id))
+        if (_valueOf(l, channel, property) case final value?) (property, value),
+  ];
+
+  /// A property's own name; its kind in plain words for one without.
+  static String _nameOf(ChannelPropertyView property) {
+    final name = property.name;
+    if (name != property.category.json || name.isEmpty) return name;
+
+    return name[0].toUpperCase() + name.substring(1).replaceAll('_', ' ');
+  }
+
+  static String? _valueOf(
+    AppLocalizations l,
+    ChannelView channel,
+    ChannelPropertyView property,
+  ) {
     if (boolValueOf(property) case final on?) {
       return on ? l.on_state_on : l.on_state_off;
     }
@@ -99,8 +130,30 @@ class GenericDeviceDetail extends StatelessWidget {
       ].join(' ');
     }
 
-    return textValueOf(property);
+    final text = textValueOf(property);
+
+    return text == null
+        ? null
+        : SensorUtils.translate(
+                l,
+                channel.category,
+                property.category,
+                text,
+                short: false,
+              ) ??
+              text;
   }
+
+  /// The properties [_information] has a row for.
+  static const List<DevicesModulePropertyCategory> _informationShown = [
+    DevicesModulePropertyCategory.manufacturer,
+    DevicesModulePropertyCategory.model,
+    DevicesModulePropertyCategory.serialNumber,
+    DevicesModulePropertyCategory.firmwareRevision,
+    DevicesModulePropertyCategory.hardwareRevision,
+    DevicesModulePropertyCategory.linkQuality,
+    DevicesModulePropertyCategory.connectionType,
+  ];
 
   static List<DeviceStateRow> _information(
     AppLocalizations l,
