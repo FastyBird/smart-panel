@@ -1097,6 +1097,32 @@ void main() {
       expect(valueOf(tester, 'input-${Prop.value.json}'), 'high');
     });
 
+    testWidgets('a detector or button reporting text keeps its value', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.generic, [
+          channel('leak', Ch.leak, const [P(Prop.detected, 'wet')]),
+          channel('button', Ch.button, const [
+            P(Prop.event, 'press'),
+            P(Prop.detected, 'pushed'),
+          ], name: 'Bell'),
+          channel('door', Ch.binaryInput, const [
+            P(Prop.state, 'ajar'),
+          ], name: 'Door'),
+        ]),
+      );
+      expect(valueOf(tester, 'leak'), '–');
+      expect(valueOf(tester, 'leak-${Prop.detected.json}'), 'wet');
+      expect(valueOf(tester, 'button'), startsWith('Pressed'));
+      expect(valueOf(tester, 'button-${Prop.event.json}'), isNull);
+      expect(valueOf(tester, 'button-${Prop.detected.json}'), 'pushed');
+      // A binary input names a state it does not know.
+      expect(valueOf(tester, 'door'), 'ajar');
+      expect(valueOf(tester, 'door-${Prop.state.json}'), isNull);
+    });
+
     testWidgets('without a value it says it has no controls', (tester) async {
       await pump(tester, device(Kind.generic, const []));
       expect(key('empty'), findsOneWidget);

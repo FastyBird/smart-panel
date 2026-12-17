@@ -263,40 +263,49 @@ class DeviceStateRows {
   /// none for a channel they leave out. A measure reported as text has no row
   /// of theirs.
   static Set<String> shownOf(AppLocalizations l, ChannelView channel) {
-    Set<String> ids(List<_Property> categories) => {
-      for (final category in categories) ?channel.propertyOf(category)?.id,
+    // A property counts only when its row can say what it reports.
+    Set<String> shown(
+      List<_Property> categories,
+      bool Function(ChannelPropertyView property) readable,
+    ) => {
+      for (final category in categories)
+        if (channel.propertyOf(category) case final property?
+            when readable(property))
+          property.id,
     };
-
-    final measures = switch (channel.category) {
-      _Channel.analogInput => const [_Property.value],
-      _Channel.electricalPower => const [
-        _Property.power,
-        _Property.voltage,
-        _Property.current,
-        _Property.frequency,
-      ],
-      _Channel.electricalEnergy => const [_Property.consumption],
-      _Channel.electricalGeneration => const [_Property.production],
-      _Channel.flow => const [_Property.rate],
-      _ => const <_Property>[],
-    };
-    if (measures.isNotEmpty) {
-      return {
-        for (final category in measures)
-          if (channel.propertyOf(category) case final property?
-              when numberValueOf(property) != null)
-            property.id,
-        if (channel.category == _Channel.analogInput) ...ids([_Property.unit]),
-      };
-    }
+    bool isNumber(ChannelPropertyView p) => numberValueOf(p) != null;
+    bool isYesOrNo(ChannelPropertyView p) => boolValueOf(p) != null;
+    bool isText(ChannelPropertyView p) => textValueOf(p) != null;
 
     switch (channel.category) {
+      case _Channel.analogInput:
+        return {
+          ...shown(const [_Property.value], isNumber),
+          ...shown(const [_Property.unit], isText),
+        };
+      case _Channel.electricalPower:
+        return shown(const [
+          _Property.power,
+          _Property.voltage,
+          _Property.current,
+          _Property.frequency,
+        ], isNumber);
+      case _Channel.electricalEnergy:
+        return shown(const [_Property.consumption], isNumber);
+      case _Channel.electricalGeneration:
+        return shown(const [_Property.production], isNumber);
+      case _Channel.flow:
+        return shown(const [_Property.rate], isNumber);
       case _Channel.button:
-        return ids(const [_Property.event, _Property.detected]);
+        return {
+          ...shown(const [_Property.event], isText),
+          ...shown(const [_Property.detected], isYesOrNo),
+        };
       case _Channel.binaryInput:
-        return ids(const [_Property.state]);
+        // Its row reads a yes or no, else the state's name.
+        return shown(const [_Property.state], isText);
       case _Channel.leak:
-        return ids(const [_Property.detected]);
+        return shown(const [_Property.detected], isYesOrNo);
       default:
         if (!_measured.contains(channel.category)) return const {};
         final sensor = SensorUtils.buildSensorData(channel, localizations: l);
