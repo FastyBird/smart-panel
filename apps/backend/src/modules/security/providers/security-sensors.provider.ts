@@ -83,29 +83,41 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 					continue;
 				}
 
-				const rule = rules.get(channel.category);
+				// Every rule of the category is asked: per-type rules (object and sound detection) list one rule
+				// per type, each guarded on the channel's type, so at most the matching one fires.
+				for (const rule of rules.get(channel.category) ?? []) {
+					const result = this.evaluateRule(channel, rule);
 
-				if (!rule) {
-					continue;
-				}
+					if (!result.triggered) {
+						continue;
+					}
 
-				const result = this.evaluateRule(channel, rule);
-
-				if (result.triggered) {
 					// Lower severity for intrusion/entry alerts when disarmed
 					const severity = this.adjustSeverityForArmedState(rule.alertType, rule.severity, armedState);
 
 					const sensor = await this.identifySensor(channel, rule, channelOfProperty);
 
+					const alert: SecurityAlert = {
+						// A per-type rule appends its subtype, so a person and a glass break on one camera, or
+						// camera motion next to a person, stay distinct alerts. A rule without a subtype keeps
+						// the ID it always had, which is what stored acknowledgements are keyed by.
+						id:
+							rule.subtype === null
+								? `sensor:${device.id}:${rule.alertType}`
+								: `sensor:${device.id}:${rule.alertType}:${rule.subtype}`,
+						type: rule.alertType,
+						severity,
+						sourceDeviceId: device.id,
+						timestamp: result.lastUpdated ?? new Date().toISOString(),
+						acknowledged: false,
+					};
+
+					if (rule.subtype !== null) {
+						alert.message = `${this.describeSubtype(rule.subtype)} detected by ${device.name ?? device.id}`;
+					}
+
 					candidates.push({
-						alert: {
-							id: `sensor:${device.id}:${rule.alertType}`,
-							type: rule.alertType,
-							severity,
-							sourceDeviceId: device.id,
-							timestamp: result.lastUpdated ?? new Date().toISOString(),
-							acknowledged: false,
-						},
+						alert,
 						device,
 						sensorId: sensor.id,
 						isProjection: sensor.isProjection,
@@ -202,7 +214,9 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 	): Promise<{ id: string; isProjection: boolean }> {
 		const sourceChannels = new Set<string>();
 
-		for (const check of rule.properties) {
+		// The guard reads the channel too: a projected `object_type` names the same source as a projected
+		// `detected`.
+		for (const check of [...rule.when, ...rule.properties]) {
 			const property = this.findProperty(channel, check.property);
 
 			if (!property) {
@@ -393,6 +407,16 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 		channel: ChannelEntity,
 		rule: ResolvedSensorRule,
 	): { triggered: boolean; lastUpdated: string | null; property: ChannelPropertyEntity | null } {
+		// The guard first: every check must match. A property that is missing or has no value fails it, so a
+		// channel that does not say what it detected never passes a per-type rule.
+		for (const check of rule.when) {
+			const actual = this.readValue(this.findProperty(channel, check.property));
+
+			if (actual == null || !this.matchesCondition(actual, check)) {
+				return { triggered: false, lastUpdated: null, property: null };
+			}
+		}
+
 		for (const check of rule.properties) {
 			const prop = this.findProperty(channel, check.property);
 
@@ -426,6 +450,23 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 		}
 
 		return { triggered: false, lastUpdated: null, property: null };
+	}
+
+	private readValue(property: ChannelPropertyEntity | null): unknown {
+		const valueState = property?.value;
+
+		if (valueState == null) {
+			return null;
+		}
+
+		return valueState instanceof PropertyValueState ? valueState.value : valueState;
+	}
+
+	/** `glass_break` → `Glass break`: the detection type as the alert message names it. */
+	private describeSubtype(subtype: string): string {
+		const words = subtype.replace(/_/g, ' ');
+
+		return words.charAt(0).toUpperCase() + words.slice(1);
 	}
 
 	private findProperty(channel: ChannelEntity, category: PropertyCategory): ChannelPropertyEntity | null {
