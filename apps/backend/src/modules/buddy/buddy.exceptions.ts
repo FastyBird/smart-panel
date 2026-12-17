@@ -79,6 +79,12 @@ export class BuddyAudioMissingException extends BadRequestException {
 	}
 }
 
+export class BuddyAudioUploadTooManyPartsException extends BadRequestException {
+	constructor() {
+		super('An audio message takes one audio file and an optional idempotency key.');
+	}
+}
+
 export class BuddyTranscriptionEmptyException extends BadRequestException {
 	constructor() {
 		super('No speech was detected in the audio. Please try again and speak clearly.');

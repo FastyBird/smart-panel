@@ -29,6 +29,7 @@ import {
 	BuddyAudioMissingException,
 	BuddyAudioTooLargeException,
 	BuddyAudioUnsupportedFormatException,
+	BuddyAudioUploadTooManyPartsException,
 	BuddyIdempotencyKeyInvalidException,
 	BuddyMessageNotFoundException,
 	BuddySttNotConfiguredException,
@@ -43,6 +44,21 @@ import { BuddyConversationService } from '../services/buddy-conversation.service
 import { BuddyDeferredMessageContent, hashBuddyAudioContent } from '../services/buddy-message-request.service';
 import { SttProviderService } from '../services/stt-provider.service';
 import { TtsProviderService } from '../services/tts-provider.service';
+
+/**
+ * An audio message has one recording and an optional idempotency key. The parser stops a request at a second file
+ * and cuts each field at 1 KiB, so a request cannot stream more files or large fields without bound.
+ */
+const AUDIO_UPLOAD_LIMITS = { files: 1, fieldSize: 1024 };
+
+/**
+ * Fields are counted while reading rather than by the parser: its fields limit can end the request while the file is
+ * being read, which then fails as a closed stream instead of the limit.
+ */
+const AUDIO_UPLOAD_MAX_FIELDS = 4;
+
+/** What @fastify/multipart throws when a request passes the limits above */
+const MULTIPART_LIMIT_ERROR_CODES = new Set(['FST_FILES_LIMIT', 'FST_PARTS_LIMIT']);
 
 @ApiTags(BUDDY_MODULE_API_TAG_NAME)
 @Controller('conversations')
@@ -232,7 +248,7 @@ export class BuddyConversationsController {
 				audio: {
 					type: 'string',
 					format: 'binary',
-					description: 'Audio file (WAV, WebM, OGG, or MP3, max 25 MB)',
+					description: 'Audio file (WAV, WebM, OGG, or MP3, max 25 MB). The only file of the request.',
 				},
 				idempotency_key: {
 					type: 'string',
@@ -245,7 +261,7 @@ export class BuddyConversationsController {
 		},
 	})
 	@ApiCreatedSuccessResponse(MessageResponseModel, 'The audio was transcribed and the buddy responded successfully.')
-	@ApiBadRequestResponse('No audio file provided, or an invalid idempotency key')
+	@ApiBadRequestResponse('No audio file provided, more than one file or too many fields, or an invalid idempotency key')
 	@ApiNotFoundResponse('Conversation not found')
 	@ApiConflictResponse('The message with this idempotency key is still being processed')
 	@ApiUnprocessableEntityResponse('The idempotency key was already used for a different message')
@@ -297,55 +313,70 @@ export class BuddyConversationsController {
 	}
 
 	/**
-	 * Reads the recording (the first file) and the optional idempotency key, in whichever order they arrive.
-	 * Any other file is drained unread.
+	 * Reads the recording (the only file) and the optional idempotency key, in whichever order they arrive.
+	 * Another file, or more than AUDIO_UPLOAD_MAX_FIELDS fields, rejects the request.
 	 */
 	private async readAudioUpload(
 		req: Request,
 	): Promise<{ buffer: Buffer; mimeType: string; idempotencyKey: string | undefined }> {
 		// @fastify/multipart augments FastifyRequest at runtime
-		const parts = (req as Request & { parts: () => AsyncIterableIterator<Multipart> }).parts();
+		const parts = (
+			req as Request & { parts: (options: { limits: typeof AUDIO_UPLOAD_LIMITS }) => AsyncIterableIterator<Multipart> }
+		).parts({ limits: AUDIO_UPLOAD_LIMITS });
 
 		let audio: { buffer: Buffer; mimeType: string } | undefined;
 		let idempotencyKey: string | undefined;
 		let keySeen = false;
 		// Reported after the audio checks, so a request answers the same whatever order its parts come in
 		let keyInvalid = false;
+		let fields = 0;
 
-		for await (const part of parts) {
-			if (part.type === 'file') {
-				if (audio) {
-					part.file.resume();
+		try {
+			for await (const part of parts) {
+				if (part.type === 'file') {
+					if (audio) {
+						throw new BuddyAudioUploadTooManyPartsException();
+					}
+
+					if (!STT_ALLOWED_MIME_TYPES.includes(part.mimetype)) {
+						throw new BuddyAudioUnsupportedFormatException();
+					}
+
+					// Read the file buffer (must call toBuffer before checking truncated)
+					const buffer = await part.toBuffer();
+
+					if (part.file.truncated) {
+						throw new BuddyAudioTooLargeException(Math.round(MULTIPART_MAX_FILE_SIZE_BYTES / (1024 * 1024)));
+					}
+
+					audio = { buffer, mimeType: part.mimetype };
 
 					continue;
 				}
 
-				if (!STT_ALLOWED_MIME_TYPES.includes(part.mimetype)) {
-					throw new BuddyAudioUnsupportedFormatException();
+				fields += 1;
+
+				if (fields > AUDIO_UPLOAD_MAX_FIELDS) {
+					throw new BuddyAudioUploadTooManyPartsException();
 				}
 
-				// Read the file buffer (must call toBuffer before checking truncated)
-				const buffer = await part.toBuffer();
+				if (part.fieldname === 'idempotency_key') {
+					// Only a missing key is optional; a second one would leave it unclear which applies
+					if (keySeen || typeof part.value !== 'string' || !isUUID(part.value, '4')) {
+						keyInvalid = true;
+					} else {
+						idempotencyKey = part.value;
+					}
 
-				if (part.file.truncated) {
-					throw new BuddyAudioTooLargeException(Math.round(MULTIPART_MAX_FILE_SIZE_BYTES / (1024 * 1024)));
+					keySeen = true;
 				}
-
-				audio = { buffer, mimeType: part.mimetype };
-
-				continue;
+			}
+		} catch (error) {
+			if (error instanceof Error && MULTIPART_LIMIT_ERROR_CODES.has((error as Error & { code?: string }).code ?? '')) {
+				throw new BuddyAudioUploadTooManyPartsException();
 			}
 
-			if (part.fieldname === 'idempotency_key') {
-				// Only a missing key is optional; a second one would leave it unclear which applies
-				if (keySeen || typeof part.value !== 'string' || !isUUID(part.value, '4')) {
-					keyInvalid = true;
-				} else {
-					idempotencyKey = part.value;
-				}
-
-				keySeen = true;
-			}
+			throw error;
 		}
 
 		if (!audio) {

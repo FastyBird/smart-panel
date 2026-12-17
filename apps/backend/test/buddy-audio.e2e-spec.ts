@@ -233,6 +233,36 @@ describe('Buddy audio messages (e2e)', () => {
 		expect(transcribe.mock.calls.length - sttBefore).toBe(0);
 	});
 
+	it('rejects a second file with 400 before transcribing', async () => {
+		const id = await createConversation('Audio two files');
+		const sttBefore = transcribe.mock.calls.length;
+
+		await request(app.getHttpServer())
+			.post(`/modules/buddy/conversations/${id}/audio`)
+			.set('Authorization', `Bearer ${accessToken}`)
+			.attach('audio', audio(9), { filename: 'audio.wav', contentType: 'audio/wav' })
+			.attach('extra', audio(10), { filename: 'extra.wav', contentType: 'audio/wav' })
+			.expect(400);
+
+		expect(transcribe.mock.calls.length - sttBefore).toBe(0);
+		expect(await getMessages(id)).toHaveLength(0);
+	});
+
+	it('rejects more fields than an audio message takes with 400', async () => {
+		const id = await createConversation('Audio many fields');
+		const req = request(app.getHttpServer())
+			.post(`/modules/buddy/conversations/${id}/audio`)
+			.set('Authorization', `Bearer ${accessToken}`);
+
+		for (let i = 0; i < 5; i++) {
+			req.field(`extra_${i}`, 'x');
+		}
+
+		await req.attach('audio', audio(11), { filename: 'audio.wav', contentType: 'audio/wav' }).expect(400);
+
+		expect(await getMessages(id)).toHaveLength(0);
+	});
+
 	it('still sends audio without a key, each time', async () => {
 		const id = await createConversation('Audio unkeyed');
 

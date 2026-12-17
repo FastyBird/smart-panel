@@ -6,6 +6,7 @@ import { BadRequestException } from '@nestjs/common';
 import {
 	BuddyAudioMissingException,
 	BuddyAudioUnsupportedFormatException,
+	BuddyAudioUploadTooManyPartsException,
 	BuddyConversationNotFoundException,
 	BuddySttNotConfiguredException,
 	BuddyTranscriptionEmptyException,
@@ -183,19 +184,63 @@ describe('BuddyConversationsController audio messages', () => {
 		expect(conversationService.sendMessage).not.toHaveBeenCalled();
 	});
 
-	it('uses the first file as the recording and drains any other file', async () => {
-		const other = Buffer.from([9, 9, 9]);
+	it('rejects a second file without reading it', async () => {
 		const req = multipartRequest([
 			audioPart(),
-			{ type: 'file', fieldname: 'extra', mimetype: 'audio/wav', bytes: other },
+			{ type: 'file', fieldname: 'extra', mimetype: 'audio/wav', bytes: Buffer.from([9, 9, 9]) },
 			keyPart(),
 		]);
 
-		await controller.sendAudioMessage('conv-1', req);
-
-		expect(sentContent().hash).toBe(hashBuddyAudioContent(AUDIO, 'audio/wav'));
-		expect(req.drained).toEqual(['audio', 'extra']);
+		await expect(controller.sendAudioMessage('conv-1', req)).rejects.toBeInstanceOf(
+			BuddyAudioUploadTooManyPartsException,
+		);
+		expect(req.drained).toEqual(['audio']);
+		expect(conversationService.sendMessage).not.toHaveBeenCalled();
 	});
+
+	it('bounds the files and fields the parser reads', async () => {
+		const parts = jest.fn(() => multipartRequest([audioPart()]).parts());
+
+		await controller.sendAudioMessage('conv-1', { parts } as unknown as Request);
+
+		expect(parts).toHaveBeenCalledWith({ limits: { files: 1, fieldSize: 1024 } });
+	});
+
+	it('rejects a fifth field before reading the recording', async () => {
+		const extra = (i: number): Part => ({ type: 'field', fieldname: `extra_${i}`, value: 'x' });
+		const req = multipartRequest([keyPart(), extra(1), extra(2), extra(3), extra(4), audioPart()]);
+
+		await expect(controller.sendAudioMessage('conv-1', req)).rejects.toBeInstanceOf(
+			BuddyAudioUploadTooManyPartsException,
+		);
+		expect(req.drained).toEqual([]);
+		expect(conversationService.sendMessage).not.toHaveBeenCalled();
+	});
+
+	it('accepts four fields with the recording', async () => {
+		const extra = (i: number): Part => ({ type: 'field', fieldname: `extra_${i}`, value: 'x' });
+
+		await controller.sendAudioMessage(
+			'conv-1',
+			multipartRequest([keyPart(), extra(1), extra(2), audioPart(), extra(3)]),
+		);
+
+		expect(conversationService.sendMessage).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(['FST_FILES_LIMIT', 'FST_PARTS_LIMIT'])(
+		'answers 400 when the parser stops the upload with %s',
+		async (code) => {
+			const parts = async function* (): AsyncGenerator<unknown> {
+				yield await Promise.reject(Object.assign(new Error('reach limit'), { code }));
+			};
+
+			await expect(controller.sendAudioMessage('conv-1', { parts } as unknown as Request)).rejects.toBeInstanceOf(
+				BuddyAudioUploadTooManyPartsException,
+			);
+			expect(conversationService.sendMessage).not.toHaveBeenCalled();
+		},
+	);
 
 	it('does not read the upload of a conversation that does not exist', async () => {
 		conversationService.findOneOrThrow.mockRejectedValue(new BuddyConversationNotFoundException('conv-1'));
