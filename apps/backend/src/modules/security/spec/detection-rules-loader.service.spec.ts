@@ -523,6 +523,141 @@ sensors:
 			expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid subtype'));
 		});
 
+		it.each([
+			['null', '    when: null'],
+			['empty', '    when:'],
+			['an empty list', '    when: []'],
+		])('should keep the default person rule when an override guard is %s', (_label, when) => {
+			loadWithUserYaml(`
+sensors:
+  object_detection:
+    subtype: person
+    alert_type: intrusion
+    severity: critical
+${when}
+    properties:
+      - property: detected
+        operator: eq
+        value: true
+`);
+
+			const person = (service.getSensorRules().get(ChannelCategory.OBJECT_DETECTION) ?? []).find(
+				(r) => r.subtype === 'person',
+			);
+
+			expect(person?.severity).toBe(Severity.WARNING);
+			expect(person?.when).toEqual([{ property: PropertyCategory.OBJECT_TYPE, operator: 'eq', value: 'person' }]);
+			expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid guard'));
+		});
+
+		it.each([
+			['in', 'null'],
+			['in', '[]'],
+			['in', 'person'],
+			['in', '[1, 2]'],
+			['eq', 'null'],
+			['eq', '[person]'],
+			['gt', 'person'],
+			['gte', 'null'],
+		])('should keep the default person rule when an override guard uses %s with %s', (operator, value) => {
+			loadWithUserYaml(`
+sensors:
+  object_detection:
+    subtype: person
+    alert_type: intrusion
+    severity: critical
+    when:
+      - property: object_type
+        operator: ${operator}
+        value: ${value}
+    properties:
+      - property: detected
+        operator: eq
+        value: true
+`);
+
+			const person = (service.getSensorRules().get(ChannelCategory.OBJECT_DETECTION) ?? []).find(
+				(r) => r.subtype === 'person',
+			);
+
+			expect(person?.severity).toBe(Severity.WARNING);
+			expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid value for operator'));
+		});
+
+		it('should accept an override guard with an in list', () => {
+			loadWithUserYaml(`
+sensors:
+  object_detection:
+    subtype: person
+    alert_type: intrusion
+    severity: critical
+    when:
+      - property: object_type
+        operator: in
+        value: [person]
+    properties:
+      - property: detected
+        operator: eq
+        value: true
+`);
+
+			const person = (service.getSensorRules().get(ChannelCategory.OBJECT_DETECTION) ?? []).find(
+				(r) => r.subtype === 'person',
+			);
+
+			expect(person?.severity).toBe(Severity.CRITICAL);
+			expect(person?.when).toEqual([{ property: PropertyCategory.OBJECT_TYPE, operator: 'in', value: ['person'] }]);
+		});
+
+		it('should drop a rule that reuses a subtype of the same alert type in another category', () => {
+			loadWithUserYaml(`
+sensors:
+  sound_detection:
+    - subtype: person
+      alert_type: intrusion
+      severity: warning
+      when:
+        - property: sound_type
+          operator: eq
+          value: speech
+      properties:
+        - property: detected
+          operator: eq
+          value: true
+`);
+
+			const sound = service.getSensorRules().get(ChannelCategory.SOUND_DETECTION) ?? [];
+			const objects = service.getSensorRules().get(ChannelCategory.OBJECT_DETECTION) ?? [];
+
+			expect(sound.map((r) => r.subtype)).not.toContain('person');
+			expect(objects.map((r) => r.subtype)).toContain('person');
+			expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining('is already used by channel'));
+		});
+
+		it('should report the channel and property categories the loaded rules read', () => {
+			loadWithUserYaml(`
+sensors:
+  motion:
+    alert_type: intrusion
+    severity: warning
+    when:
+      - property: distance
+        operator: gte
+        value: 2
+    properties:
+      - property: detected
+        operator: eq
+        value: true
+`);
+
+			const watched = service.getWatchedCategories();
+
+			expect(watched.properties.has(PropertyCategory.DISTANCE)).toBe(true);
+			expect(watched.properties.has(PropertyCategory.OBJECT_TYPE)).toBe(true);
+			expect(watched.channels.has(ChannelCategory.OBJECT_DETECTION)).toBe(true);
+			expect(watched.properties.has(PropertyCategory.BRIGHTNESS)).toBe(false);
+		});
+
 		it('should return empty map when builtin file is missing', () => {
 			const loggerErrorSpy = jest
 				.spyOn((service as never as Record<string, unknown>).logger as never, 'error')

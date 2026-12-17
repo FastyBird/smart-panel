@@ -11,10 +11,12 @@ import { AlarmState, ArmedState, EventType, SECURITY_STATE_DEBOUNCE_MS } from '.
 import { SecurityAggregatorService } from '../services/security-aggregator.service';
 import { SecurityAlertAckService } from '../services/security-alert-ack.service';
 import { SecurityEventsService } from '../services/security-events.service';
+import { DetectionRulesLoaderService } from '../spec/detection-rules-loader.service';
 
 import { SecurityStateListener } from './security-state.listener';
 
 describe('SecurityStateListener', () => {
+	let watchedCategories: { channels: Set<string>; properties: Set<string> };
 	let module: TestingModule | undefined;
 	let listener: SecurityStateListener;
 	let channelRepository: jest.Mocked<Repository<ChannelEntity>>;
@@ -39,6 +41,8 @@ describe('SecurityStateListener', () => {
 		// The resolved channel deliberately carries a non-security category by default: a relevant
 		// property should reach this lookup and then stop right after it (see the supplementary case
 		// below), without falling through to scheduleStateRecalculation()'s debounced setTimeout.
+		watchedCategories = { channels: new Set(), properties: new Set() };
+
 		channelQueryBuilder = {
 			where: jest.fn().mockReturnThis(),
 			getOne: jest.fn().mockResolvedValue({ category: ChannelCategory.ELECTRICAL_ENERGY }),
@@ -79,6 +83,10 @@ describe('SecurityStateListener', () => {
 				{
 					provide: EventEmitter2,
 					useValue: { emit: jest.fn() },
+				},
+				{
+					provide: DetectionRulesLoaderService,
+					useValue: { getWatchedCategories: () => watchedCategories },
 				},
 			],
 		}).compile();
@@ -180,6 +188,45 @@ describe('SecurityStateListener', () => {
 			expect(aggregator.aggregateWithErrors).toHaveBeenCalled();
 		},
 	);
+
+	// A loaded rule may guard on a property outside the fixed list (a user rule on `distance`, say). Its
+	// changes must recalculate too, or the alert keeps its last state until an unrelated event.
+	it('recalculates for a property that a loaded rule reads outside the fixed list', async () => {
+		jest.useFakeTimers();
+		watchedCategories.properties.add(PropertyCategory.DISTANCE);
+		channelIn(ChannelCategory.MOTION);
+
+		await listener.handlePropertyValueSet({
+			id: 'property-4',
+			category: PropertyCategory.DISTANCE,
+			channel: 'channel-4',
+		} as unknown as ChannelPropertyEntity);
+
+		await flushDebounce();
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalled();
+	});
+
+	it('ignores a property outside the fixed list that no loaded rule reads', async () => {
+		await listener.handlePropertyValueSet({
+			id: 'property-4',
+			category: PropertyCategory.DISTANCE,
+			channel: 'channel-4',
+		} as unknown as ChannelPropertyEntity);
+
+		expect(channelRepository.createQueryBuilder).not.toHaveBeenCalled();
+	});
+
+	it('recalculates for a channel category that a loaded rule reads outside the fixed list', async () => {
+		jest.useFakeTimers();
+		watchedCategories.channels.add(ChannelCategory.DOORBELL);
+
+		listener.handleChannelChanged({ category: ChannelCategory.DOORBELL } as ChannelEntity);
+
+		await flushDebounce();
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalled();
+	});
 
 	// -- supplementary case -----------------------------------------------------------------------
 	// Pinned by the original task's self-review checklist ("do not change what the aggregator does with

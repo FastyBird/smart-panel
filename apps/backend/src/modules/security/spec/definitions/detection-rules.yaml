@@ -28,8 +28,8 @@
 #             operator: eq
 #             value: true
 #
-# A doorbell ring (doorbell channel `event`) is not a security alert: there is no rule for it, and the panel doorbell
-# overlay handles it.
+# A doorbell ring (doorbell channel `event`) is not a security alert: there is no rule for it. A separate panel doorbell
+# overlay is planned to handle it (UP-14).
 
 sensors:
   smoke:

@@ -19,6 +19,7 @@ import {
 import { SecurityAggregatorService } from '../services/security-aggregator.service';
 import { SecurityAlertAckService } from '../services/security-alert-ack.service';
 import { SecurityEventsService } from '../services/security-events.service';
+import { DetectionRulesLoaderService } from '../spec/detection-rules-loader.service';
 
 /**
  * Property categories that can impact security state.
@@ -75,7 +76,22 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 		private readonly eventsService: SecurityEventsService,
 		private readonly ackService: SecurityAlertAckService,
 		private readonly eventEmitter: EventEmitter2,
+		private readonly rulesLoader: DetectionRulesLoaderService,
 	) {}
+
+	/** A fixed security category, or one a loaded detection rule reads (a custom guard on `distance`, say) */
+	private isSecurityChannel(category: ChannelCategory): boolean {
+		return (
+			SECURITY_CHANNEL_CATEGORIES.includes(category) || this.rulesLoader.getWatchedCategories().channels.has(category)
+		);
+	}
+
+	private isSecurityProperty(category: PropertyCategory): boolean {
+		return (
+			SECURITY_PROPERTY_CATEGORIES.includes(category) ||
+			this.rulesLoader.getWatchedCategories().properties.has(category)
+		);
+	}
 
 	async onModuleInit(): Promise<void> {
 		this.logger.debug('Security state listener initialized');
@@ -159,7 +175,7 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 	@OnEvent(DevicesEventType.CHANNEL_DELETED)
 	@OnEvent(DevicesEventType.CHANNEL_RESET)
 	handleChannelChanged(channel: ChannelEntity | null): void {
-		if (channel != null && !SECURITY_CHANNEL_CATEGORIES.includes(channel.category)) {
+		if (channel != null && !this.isSecurityChannel(channel.category)) {
 			return;
 		}
 
@@ -179,7 +195,7 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 
 	private async processPropertyChange(property: ChannelPropertyEntity): Promise<void> {
 		// Quick-filter by property category
-		if (!SECURITY_PROPERTY_CATEGORIES.includes(property.category)) {
+		if (!this.isSecurityProperty(property.category)) {
 			return;
 		}
 
@@ -195,7 +211,7 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 				.where('channel.id = :channelId', { channelId })
 				.getOne();
 
-			if (channel && !SECURITY_CHANNEL_CATEGORIES.includes(channel.category)) {
+			if (channel && !this.isSecurityChannel(channel.category)) {
 				return;
 			}
 		}

@@ -31,6 +31,12 @@ export class DetectionRulesLoaderService implements OnModuleInit {
 
 	private sensorRules: Map<string, ResolvedSensorRule[]> = new Map();
 
+	/** The channel and property categories the loaded rules read, so the state listener can follow every rule. */
+	private watchedCategories: { channels: Set<string>; properties: Set<string> } = {
+		channels: new Set(),
+		properties: new Set(),
+	};
+
 	private readonly builtinSpecPath = join(__dirname, 'definitions');
 	private readonly userSpecPath = process.env.SECURITY_SPEC_PATH ?? join(__dirname, '../../../../../../var/security');
 
@@ -41,6 +47,7 @@ export class DetectionRulesLoaderService implements OnModuleInit {
 	loadAllRules(): void {
 		this.rulesByIdentity.clear();
 		this.sensorRules = new Map();
+		this.watchedCategories = { channels: new Set(), properties: new Set() };
 
 		const builtinPath = join(this.builtinSpecPath, 'detection-rules.yaml');
 		const userPath = join(this.userSpecPath, 'detection-rules.yaml');
@@ -65,13 +72,50 @@ export class DetectionRulesLoaderService implements OnModuleInit {
 			}
 		}
 
+		// An alert ID names the alert type and the subtype, not the channel category, so one subtype under one alert
+		// type in two categories would give two detections on one device the same ID. Built-in rules load first,
+		// so the later (user) rule is the one dropped.
+		const subtypeOwners = new Map<string, string>();
+
 		for (const [category, rules] of this.rulesByIdentity) {
-			this.sensorRules.set(category, Array.from(rules.values()));
+			const kept: ResolvedSensorRule[] = [];
+
+			for (const rule of rules.values()) {
+				if (rule.subtype !== null) {
+					const alertIdentity = `${rule.alertType}:${rule.subtype}`;
+					const owner = subtypeOwners.get(alertIdentity);
+
+					if (owner !== undefined && owner !== category) {
+						this.logger.warn(
+							`Subtype "${rule.subtype}" of alert type "${rule.alertType}" is already used by channel "${owner}", skipping the rule for channel "${category}"`,
+						);
+
+						continue;
+					}
+
+					subtypeOwners.set(alertIdentity, category);
+				}
+
+				kept.push(rule);
+
+				this.watchedCategories.channels.add(rule.channelCategory);
+
+				for (const check of [...rule.when, ...rule.properties]) {
+					this.watchedCategories.properties.add(check.property);
+				}
+			}
+
+			this.sensorRules.set(category, kept);
 		}
 
 		const count = Array.from(this.sensorRules.values()).reduce((total, rules) => total + rules.length, 0);
 
 		this.logger.log(`Loaded ${count} sensor detection rules`);
+	}
+
+	/** The channel and property categories that any loaded rule reads, in its guard or its trigger. */
+	getWatchedCategories(): { channels: ReadonlySet<string>; properties: ReadonlySet<string> } {
+		return this.watchedCategories;
 	}
 
 	/** The rules of each channel category, built-in order first, then the rules the user file adds. */
@@ -177,9 +221,11 @@ export class DetectionRulesLoaderService implements OnModuleInit {
 		// the check would widen the rule, so a person rule would fire for every detected object.
 		const resolvedWhen: ResolvedPropertyCheck[] = [];
 
-		if (rule.when !== undefined && rule.when !== null) {
-			if (!Array.isArray(rule.when)) {
-				this.logger.warn(`Invalid guard for channel "${key}": "when" must be a list, skipping rule`);
+		// Only an omitted guard means no guard. `when: null`, an empty `when:` or `when: []` would otherwise turn a
+		// per-type rule into one that fires for every type.
+		if ('when' in rule) {
+			if (!Array.isArray(rule.when) || rule.when.length === 0) {
+				this.logger.warn(`Invalid guard for channel "${key}": "when" must be a non-empty list, skipping rule`);
 
 				return null;
 			}
@@ -253,6 +299,15 @@ export class DetectionRulesLoaderService implements OnModuleInit {
 			return null;
 		}
 
+		// A value the operator cannot compare would never match, so a rule built on it would silently stop alerting
+		if (!this.isValidOperand(check.operator, check.value)) {
+			this.logger.warn(
+				`Invalid value for operator "${check.operator}" of property "${check.property}" for channel "${channelKey}", skipping check`,
+			);
+
+			return null;
+		}
+
 		return {
 			property,
 			operator: check.operator,
@@ -260,6 +315,23 @@ export class DetectionRulesLoaderService implements OnModuleInit {
 		};
 	}
 
+	private isValidOperand(operator: DetectionOperator, value: unknown): boolean {
+		switch (operator) {
+			case 'eq':
+				return (
+					typeof value === 'boolean' ||
+					typeof value === 'string' ||
+					(typeof value === 'number' && Number.isFinite(value))
+				);
+			case 'gt':
+			case 'gte':
+				return typeof value === 'number' && Number.isFinite(value);
+			case 'in':
+				return Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === 'string');
+			default:
+				return false;
+		}
+	}
 	private loadYamlFile(filePath: string): YamlDetectionRulesConfig | null {
 		try {
 			if (!existsSync(filePath)) {
