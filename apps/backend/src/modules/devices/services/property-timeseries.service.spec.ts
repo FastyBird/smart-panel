@@ -613,6 +613,7 @@ describe('PropertyTimeseriesService', () => {
 
 			it.each<[string, TimeseriesBucket | undefined, TimeseriesBucket]>([
 				['2025-01-02T00:00:00Z', 'raw', '5m'],
+				['2025-01-25T00:00:00Z', 'raw', '15m'],
 				['2024-12-26T00:30:00Z', 'raw', '5m'],
 				['2024-12-26T00:30:00Z', undefined, '5m'],
 				['2024-12-26T05:00:00Z', undefined, '5m'],

@@ -164,6 +164,7 @@ describe('InfluxV1Storage', () => {
 			query.mockReturnValue(new Promise((resolve) => (finish = resolve)));
 			await run();
 			await storage.destroy();
+			expect(jest.getTimerCount()).toBe(0);
 			finish([]);
 			await jest.advanceTimersByTimeAsync(HOUR);
 
