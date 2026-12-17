@@ -2,6 +2,7 @@ import { ConfigService } from '../config/services/config.service';
 import { getConfigTimezone as getHouseTimezone } from '../system/utils/timezone.utils';
 
 import {
+	BuddyMessageRequestFailedException,
 	BuddyProviderTimeoutException,
 	BuddySttProviderTimeoutException,
 	BuddyTtsProviderTimeoutException,
@@ -282,4 +283,16 @@ export function circularMeanTime<T>(items: T[], minuteOfDayFn: (item: T) => numb
 		hour: Math.floor(meanMinutes / 60),
 		minute: meanMinutes % 60,
 	};
+}
+
+/** What a chat bot answers when a message could not be processed. */
+export function getSendFailureReply(error: unknown): string {
+	if (error instanceof BuddyMessageRequestFailedException && error.actionsMayHaveRun) {
+		return (
+			'Sorry, I encountered an error after I started to process your message. Some actions may already have run. ' +
+			'Please check the current state before you send it again.'
+		);
+	}
+
+	return 'Sorry, I encountered an error processing your message. Please try again.';
 }

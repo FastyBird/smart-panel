@@ -11,7 +11,7 @@ import {
 } from '../buddy.constants';
 import type { IConversation, IMessage } from '../buddy.types';
 import { acquireSendKey, forgetConversationSends, settleSendKey } from '../services/unsettled-sends.service';
-import { getSendOutcome } from '../utils/send-outcome.utils';
+import { getSendOutcome, mayHaveRunActions } from '../utils/send-outcome.utils';
 
 import { type IProviderStatus, useBuddyProviders } from './useBuddyProviders';
 import { useBuddyTtsProviders } from './useBuddyTtsProviders';
@@ -439,9 +439,13 @@ export const useBuddyChat = (): IUseBuddyChat => {
 					// Remove optimistic message on error
 					dropPending();
 
-					flashMessage.error(
-						result?.response.status === 503 ? t('buddyModule.messages.errors.providerUnavailable') : t('buddyModule.messages.errors.sendMessage')
-					);
+					if (mayHaveRunActions(result?.error)) {
+						flashMessage.error(t('buddyModule.messages.errors.actionsMayHaveRun'));
+					} else {
+						flashMessage.error(
+							result?.response.status === 503 ? t('buddyModule.messages.errors.providerUnavailable') : t('buddyModule.messages.errors.sendMessage')
+						);
+					}
 
 					return;
 				}

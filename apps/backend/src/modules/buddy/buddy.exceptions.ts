@@ -122,11 +122,21 @@ export class BuddyIdempotencyKeyReusedException extends UnprocessableEntityExcep
 }
 
 export class BuddyMessageRequestFailedException extends HttpException {
+	/** @param actionsMayHaveRun whether sending the message again may repeat actions of the failed send */
 	constructor(
 		status: number,
-		message = 'The request with this idempotency key failed. Some of its actions may already have run.',
+		readonly actionsMayHaveRun: boolean,
+		message = 'The message could not be processed.',
 	) {
 		// An object, not a string: the HTTP exception filter sends it unchanged as the JSON body
-		super({ statusCode: status, code: BUDDY_MESSAGE_REQUEST_FAILED_CODE, message }, status);
+		super(
+			{
+				statusCode: status,
+				code: BUDDY_MESSAGE_REQUEST_FAILED_CODE,
+				message: actionsMayHaveRun ? `${message} Some of its actions may already have run.` : message,
+				actions_may_have_run: actionsMayHaveRun,
+			},
+			status,
+		);
 	}
 }

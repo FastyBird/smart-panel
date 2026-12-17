@@ -7,7 +7,12 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { ConfigService } from '../../config/services/config.service';
 import { PropertyCategory } from '../../devices/devices.constants';
-import { ToolAccessKind, ToolAudience, createToolDefinition } from '../../tools/platforms/tool-provider.platform';
+import {
+	ToolAccessKind,
+	ToolAudience,
+	ToolExecutionStatus,
+	createToolDefinition,
+} from '../../tools/platforms/tool-provider.platform';
 import {
 	MAX_SCOPED_SHORT_ID_MAPPINGS_PER_CONVERSATION,
 	ScopedShortIdTargetKind,
@@ -1268,12 +1273,13 @@ describe('BuddyConversationService', () => {
 		});
 
 		it('replays a failed key as BuddyMessageRequestFailedException with its status', async () => {
-			messageRequests.claim.mockResolvedValue({ kind: 'failed', status: 504 });
+			messageRequests.claim.mockResolvedValue({ kind: 'failed', status: 504, actionsMayHaveRun: true });
 
 			const error = await service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY }).catch((e: unknown) => e);
 
 			expect(error).toBeInstanceOf(BuddyMessageRequestFailedException);
 			expect((error as BuddyMessageRequestFailedException).getStatus()).toBe(504);
+			expect((error as BuddyMessageRequestFailedException).actionsMayHaveRun).toBe(true);
 			expect(llmProvider.sendMessage).not.toHaveBeenCalled();
 			expect(messageRequests.fail).not.toHaveBeenCalled();
 		});
@@ -1299,8 +1305,9 @@ describe('BuddyConversationService', () => {
 				statusCode: 504,
 				code: BUDDY_MESSAGE_REQUEST_FAILED_CODE,
 				message: failure.message,
+				actions_may_have_run: false,
 			});
-			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 504);
+			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 504, false);
 			expect(messageRequests.complete).not.toHaveBeenCalled();
 		});
 
@@ -1317,7 +1324,7 @@ describe('BuddyConversationService', () => {
 			expect((error as BuddyMessageRequestFailedException).getStatus()).toBe(500);
 			expect(JSON.stringify((error as BuddyMessageRequestFailedException).getResponse())).not.toContain('boom');
 			expect(logged).toHaveBeenCalledTimes(1);
-			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 500);
+			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 500, false);
 		});
 
 		it('rethrows an error below 500 unchanged, as its status tells the end of the send', async () => {
@@ -1326,7 +1333,7 @@ describe('BuddyConversationService', () => {
 			llmProvider.sendMessage.mockRejectedValue(failure);
 
 			await expect(service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY })).rejects.toBe(failure);
-			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 400);
+			expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 400, false);
 		});
 
 		it('rethrows the original error of a send without a key', async () => {
@@ -1378,6 +1385,87 @@ describe('BuddyConversationService', () => {
 				BuddyMessageNotFoundException,
 			);
 			expect(llmProvider.sendMessage).not.toHaveBeenCalled();
+		});
+
+		describe('after a tool was started', () => {
+			const callTool = (name: string) => ({
+				...llmResponse,
+				content: '',
+				toolCalls: [{ id: 'call-1', name, arguments: {} }],
+			});
+
+			beforeEach(() => {
+				jest
+					.spyOn((service as unknown as { logger: { error: (message: string) => void } }).logger, 'error')
+					.mockImplementation();
+
+				llmProvider.supportsTools.mockReturnValue(true);
+				toolProviderRegistry.getAllToolDefinitions.mockReturnValue(BUDDY_SELECTION_TOOLS);
+				toolProviderRegistry.executeTool.mockResolvedValue({
+					success: true,
+					status: ToolExecutionStatus.COMPLETED,
+					message: 'done',
+				});
+			});
+
+			it('stores a reply when the provider fails, also without native tool results', async () => {
+				llmProvider.sendMessage
+					.mockResolvedValueOnce(callTool('control_device'))
+					.mockRejectedValueOnce(new BuddyProviderTimeoutException());
+
+				const saved = await service.sendMessage('conv-1', 'Turn on the bedroom light', { idempotencyKey: KEY });
+
+				expect(saved.content).toContain('Please check the current state before retrying.');
+				expect(messageRequests.complete).toHaveBeenCalledTimes(1);
+				expect(messageRequests.fail).not.toHaveBeenCalled();
+			});
+
+			it('says that actions may have run when the reply cannot be stored', async () => {
+				llmProvider.sendMessage.mockResolvedValueOnce(callTool('control_device'));
+				dataSource.transaction.mockRejectedValue(new Error('disk full'));
+
+				const error = await service
+					.sendMessage('conv-1', 'Turn on the bedroom light', { idempotencyKey: KEY })
+					.catch((e: unknown) => e);
+
+				expect(error).toBeInstanceOf(BuddyMessageRequestFailedException);
+				expect((error as BuddyMessageRequestFailedException).getResponse()).toEqual({
+					statusCode: 500,
+					code: BUDDY_MESSAGE_REQUEST_FAILED_CODE,
+					message: 'The message could not be processed. Some of its actions may already have run.',
+					actions_may_have_run: true,
+				});
+				expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 500, true);
+			});
+
+			it('says so for a send without a key', async () => {
+				llmProvider.sendMessage.mockResolvedValueOnce(callTool('control_device'));
+				dataSource.transaction.mockRejectedValue(new Error('disk full'));
+
+				await expect(service.sendMessage('conv-1', 'Turn on the bedroom light')).rejects.toMatchObject({
+					actionsMayHaveRun: true,
+				});
+			});
+
+			it('answers 500 for an error below 500, whose answer could not say it', async () => {
+				llmProvider.sendMessage.mockResolvedValueOnce(callTool('control_device'));
+				toolProviderRegistry.executeTool.mockRejectedValue(new BadRequestException('no'));
+
+				await expect(
+					service.sendMessage('conv-1', 'Turn on the bedroom light', { idempotencyKey: KEY }),
+				).rejects.toMatchObject({ status: 500, actionsMayHaveRun: true });
+				expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 500, true);
+			});
+
+			it('does not count a tool that only reads', async () => {
+				llmProvider.supportsNativeToolResults.mockReturnValue(true);
+				llmProvider.sendMessage.mockResolvedValueOnce(callTool(SEARCH_HOME_TOOL_NAME));
+				dataSource.transaction.mockRejectedValue(new Error('disk full'));
+
+				await expect(
+					service.sendMessage('conv-1', 'What is the bedroom temperature?', { idempotencyKey: KEY }),
+				).rejects.toMatchObject({ actionsMayHaveRun: false });
+			});
 		});
 
 		it('runs the LLM once for two concurrent sends of one key', async () => {

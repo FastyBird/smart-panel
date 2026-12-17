@@ -485,6 +485,25 @@ void main() {
       });
     }
 
+    for (final status in [500, 503]) {
+      test('tells that actions may have run when the failed send with $status says so', () async {
+        final adapter = _FakeAdapter([status])
+          ..errorBodies = {
+            status: {
+              'statusCode': status,
+              'code': 'message-request-failed',
+              'message': 'x',
+              'actions_may_have_run': true,
+            },
+          };
+        final repository = BuddyRepository(dio: _dio(adapter));
+
+        await repository.sendMessage('c1', 'hi');
+
+        expect(repository.errorType, BuddyErrorType.actionsMayHaveRun);
+      });
+    }
+
     for (final (status, body) in [
       (502, {'statusCode': 502, 'message': 'x'}),
       (504, {'statusCode': 504, 'message': 'x'}),

@@ -517,6 +517,8 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 				return localizations.buddy_error_load_messages;
 			case BuddyErrorType.sendMessage:
 				return localizations.buddy_error_send_message;
+			case BuddyErrorType.actionsMayHaveRun:
+				return localizations.buddy_error_actions_may_have_run;
 			case BuddyErrorType.providerNotConfigured:
 				return localizations.buddy_error_provider_not_configured;
 			case BuddyErrorType.requestTimeout:

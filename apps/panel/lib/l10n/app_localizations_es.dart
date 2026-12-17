@@ -3740,6 +3740,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Buddy ya respondió a este mensaje. Si lo envía de nuevo, se ejecutará otra vez.';
 
   @override
+  String get buddy_error_actions_may_have_run =>
+      'El envío falló, pero es posible que algunas acciones ya se hayan ejecutado. Comprueba el estado actual antes de enviarlo de nuevo.';
+
+  @override
   String get buddy_error_generic => 'Algo salió mal. Inténtelo de nuevo.';
 
   @override

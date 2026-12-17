@@ -17,6 +17,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { EventType } from '../../../modules/buddy/buddy.constants';
+import { getSendFailureReply } from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
 import { BuddySuggestion, SuggestionEngineService } from '../../../modules/buddy/services/suggestion-engine.service';
 import { ConfigService } from '../../../modules/config/services/config.service';
@@ -426,7 +427,7 @@ export class DiscordBotProvider implements IManagedExtensionService {
 			this.logger.error(`Error processing Discord message: ${String(error)}`);
 
 			try {
-				await message.channel.send('Sorry, I encountered an error processing your message. Please try again.');
+				await message.channel.send(getSendFailureReply(error));
 			} catch {
 				// Ignore send failure for error message
 			}

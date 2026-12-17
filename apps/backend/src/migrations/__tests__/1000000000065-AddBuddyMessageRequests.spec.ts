@@ -1,6 +1,7 @@
 import { DataSource } from 'typeorm';
 
 import { AddBuddyMessageRequests1000000000065 } from '../1000000000065-AddBuddyMessageRequests';
+import { AddBuddyMessageRequestActions1000000000069 } from '../1000000000069-AddBuddyMessageRequestActions';
 import { BuddyMessageRequestStatus } from '../../modules/buddy/buddy.constants';
 import { BuddyMessageRequestEntity } from '../../modules/buddy/entities/buddy-message-request.entity';
 
@@ -40,6 +41,7 @@ describe('AddBuddyMessageRequests migration', () => {
 		const runner = database.createQueryRunner();
 		try {
 			await migration.up(runner);
+			await new AddBuddyMessageRequestActions1000000000069().up(runner);
 			const repository = database.getRepository(BuddyMessageRequestEntity);
 			await repository.save({
 				conversationId: 'c-1',
@@ -56,6 +58,7 @@ describe('AddBuddyMessageRequests migration', () => {
 				status: 'pending',
 				assistantMessageId: null,
 				errorStatus: null,
+				actionsMayHaveRun: false,
 				expiresAt: 1_700_000_000_000,
 			});
 		} finally {

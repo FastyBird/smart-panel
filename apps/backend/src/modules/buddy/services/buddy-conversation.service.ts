@@ -7,7 +7,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { ConfigService } from '../../config/services/config.service';
-import { ToolAudience, ToolExecutionResult, ToolExecutionStatus } from '../../tools/platforms/tool-provider.platform';
+import {
+	ToolAccessKind,
+	ToolAudience,
+	ToolExecutionResult,
+	ToolExecutionStatus,
+} from '../../tools/platforms/tool-provider.platform';
 import { ScopedShortIdTargetKind, ShortIdMappingService } from '../../tools/services/short-id-mapping.service';
 import { ToolProviderRegistryService } from '../../tools/services/tool-provider-registry.service';
 import {
@@ -71,6 +76,12 @@ const PROMPT_TOKEN_BUDGET_RATIO = 0.8;
  */
 function estimateTokens(text: string): number {
 	return Math.ceil(Buffer.byteLength(text, 'utf8') / 3);
+}
+
+/** How far a send got, for the answer when it fails */
+interface SendProgress {
+	/** A tool that may have changed something was started */
+	actionStarted: boolean;
 }
 
 @Injectable()
@@ -150,8 +161,18 @@ export class BuddyConversationService {
 		const conversation = await this.findOneOrThrow(conversationId);
 		const idempotencyKey = options?.idempotencyKey;
 
+		const progress: SendProgress = { actionStarted: false };
+
 		if (idempotencyKey === undefined) {
-			return this.executeSend(conversation, content);
+			try {
+				return await this.executeSend(conversation, content, progress);
+			} catch (error) {
+				if (!progress.actionStarted) {
+					throw error;
+				}
+
+				throw this.toFailedSend(conversation.id, error, true);
+			}
 		}
 
 		const claim = await this.messageRequests.claim(conversation.id, idempotencyKey, content);
@@ -175,15 +196,18 @@ export class BuddyConversationService {
 			case 'pending':
 				throw new BuddyMessageInProgressException();
 			case 'failed':
-				throw new BuddyMessageRequestFailedException(claim.status);
+				throw new BuddyMessageRequestFailedException(claim.status, claim.actionsMayHaveRun);
 		}
 
 		try {
-			return await this.executeSend(conversation, content, idempotencyKey);
+			return await this.executeSend(conversation, content, progress, idempotencyKey);
 		} catch (error) {
-			const status = error instanceof HttpException ? error.getStatus() : 500;
+			const { actionStarted } = progress;
+			const errorStatus = error instanceof HttpException ? error.getStatus() : 500;
+			// An answer below 500 cannot say that actions may have run
+			const status = actionStarted && errorStatus < 500 ? 500 : errorStatus;
 
-			await this.messageRequests.fail(conversation.id, idempotencyKey, status).catch(() => {
+			await this.messageRequests.fail(conversation.id, idempotencyKey, status, actionStarted).catch(() => {
 				this.logger.warn(`Could not mark the message request failed in conversation id=${conversation.id}`);
 			});
 
@@ -192,24 +216,34 @@ export class BuddyConversationService {
 				throw error;
 			}
 
-			// Wrapped below, so the global error filter no longer logs it
-			if (!(error instanceof HttpException)) {
-				this.logger.error(
-					`Message send failed in conversation id=${conversation.id}`,
-					error instanceof Error ? error : undefined,
-				);
-			}
-
-			// As everywhere, what is behind a 500 stays out of the answer
-			throw error instanceof HttpException && status !== 500
-				? new BuddyMessageRequestFailedException(status, error.message)
-				: new BuddyMessageRequestFailedException(status);
+			throw this.toFailedSend(conversation.id, error, actionStarted);
 		}
+	}
+
+	/** Wraps the error that ended a send in the answer that says so, and whether some of its actions may have run. */
+	private toFailedSend(
+		conversationId: string,
+		error: unknown,
+		actionsMayHaveRun: boolean,
+	): BuddyMessageRequestFailedException {
+		// Wrapped, so the global error filter no longer logs it
+		if (!(error instanceof HttpException)) {
+			this.logger.error(
+				`Message send failed in conversation id=${conversationId}`,
+				error instanceof Error ? error : undefined,
+			);
+		}
+
+		// As everywhere, what is behind a 500 stays out of the answer
+		return error instanceof HttpException && error.getStatus() > 500
+			? new BuddyMessageRequestFailedException(error.getStatus(), actionsMayHaveRun, error.message)
+			: new BuddyMessageRequestFailedException(500, actionsMayHaveRun);
 	}
 
 	private async executeSend(
 		conversation: BuddyConversationEntity,
 		content: string,
+		progress: SendProgress,
 		idempotencyKey?: string,
 	): Promise<BuddyMessageEntity> {
 		const supportsTools = this.llmProvider.supportsTools();
@@ -262,6 +296,7 @@ export class BuddyConversationService {
 			systemPrompt,
 			chatMessages,
 			conversation.id,
+			progress,
 			tools,
 			maxIterations,
 		);
@@ -357,6 +392,7 @@ export class BuddyConversationService {
 		systemPrompt: string,
 		messages: LlmConversationItem[],
 		conversationId: string,
+		progress: SendProgress,
 		tools?: ToolDefinition[],
 		maxIterations: number = DEFAULT_MAX_TOOL_ITERATIONS,
 	): Promise<LlmResponse> {
@@ -370,6 +406,13 @@ export class BuddyConversationService {
 		let response = await this.llmProvider.sendMessage(systemPrompt, workingMessages, { tools });
 		const activeProviderType = response.meta.provider;
 		const useNativeToolResults = this.llmProvider.supportsNativeToolResults(activeProviderType);
+
+		const markStarted = (toolCall: LlmToolCall): void => {
+			hasAttemptedToolExecution = true;
+			// Only reading changes nothing. A tool that was not offered counts as an action
+			progress.actionStarted ||=
+				tools?.find((definition) => definition.name === toolCall.name)?.access !== ToolAccessKind.READ;
+		};
 
 		const hasToolWork = (r: typeof response): boolean =>
 			(r.toolCalls !== undefined && r.toolCalls.length > 0) || (r.toolErrors !== undefined && r.toolErrors.length > 0);
@@ -436,7 +479,7 @@ export class BuddyConversationService {
 					const canonicalCall = canonicalCalls[callIndex];
 					let result: ToolExecutionResult;
 
-					hasAttemptedToolExecution = true;
+					markStarted(toolCall);
 
 					try {
 						result = await this.toolProviderRegistry.executeTool(toolCall, {
@@ -548,7 +591,8 @@ export class BuddyConversationService {
 			}
 
 			for (const [callIndex, toolCall] of toolCalls.entries()) {
-				hasAttemptedToolExecution = true;
+				markStarted(toolCall);
+
 				const result = await this.toolProviderRegistry.executeTool(toolCall, {
 					audience: ToolAudience.BUDDY,
 					source: ToolAudience.BUDDY,
@@ -630,7 +674,8 @@ export class BuddyConversationService {
 				);
 				this.accumulateMeta(accumulatedMeta, response.meta);
 			} catch (error) {
-				if (!useNativeToolResults || callCount === 0) {
+				// Once a tool ran, the failure is answered and stored, so the user does not send the text again unaware
+				if (!hasAttemptedToolExecution) {
 					throw error;
 				}
 

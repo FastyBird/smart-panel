@@ -18,6 +18,9 @@ enum BuddyErrorType {
 	createConversation,
 	loadMessages,
 	sendMessage,
+	/// The send failed after it started an action, so sending the text again may
+	/// repeat it.
+	actionsMayHaveRun,
 	providerNotConfigured,
 	requestTimeout,
 	connectionError,
@@ -68,7 +71,9 @@ class BuddyRepository extends ChangeNotifier {
 
 	/// Keys of the sends whose outcome is not known, by conversation and text.
 	/// Such a send may still be running on the backend, so the same text sent
-	/// again carries the same key instead of running twice.
+	/// again carries the same key instead of running twice. Kept in memory only:
+	/// a restart of the panel while a send is unsettled is rare enough to accept
+	/// that the text then counts as a new message.
 	final Map<(String, String), _SendKey> _unsettledSends = {};
 
 	/// Per-operation error type fields for localization.
@@ -938,7 +943,20 @@ class BuddyRepository extends ChangeNotifier {
 		super.dispose();
 	}
 
+	/// Whether the backend said that the failed send may have run some actions.
+	bool _mayHaveRunActions(DioException e) {
+		final body = e.response?.data;
+
+		return body is Map &&
+			body['code'] == BuddyModuleConstants.messageRequestFailedCode &&
+			body['actions_may_have_run'] == true;
+	}
+
 	BuddyErrorType _parseErrorType(DioException e) {
+		if (_mayHaveRunActions(e)) {
+			return BuddyErrorType.actionsMayHaveRun;
+		}
+
 		if (e.response?.statusCode == 503) {
 			return BuddyErrorType.providerNotConfigured;
 		}
@@ -947,6 +965,10 @@ class BuddyRepository extends ChangeNotifier {
 	}
 
 	BuddyErrorType _parseAudioError(DioException e) {
+		if (_mayHaveRunActions(e)) {
+			return BuddyErrorType.actionsMayHaveRun;
+		}
+
 		if (e.response?.statusCode == 503) {
 			// The audio endpoint can return 503 from either the STT provider
 			// (transcription step) or the LLM provider (chat step). Inspect

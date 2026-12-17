@@ -3744,6 +3744,10 @@ class AppLocalizationsSk extends AppLocalizations {
       'Buddy už na túto správu odpovedal. Ak ju odošlete znova, vykoná sa ešte raz.';
 
   @override
+  String get buddy_error_actions_may_have_run =>
+      'Odoslanie zlyhalo, ale niektoré akcie sa už mohli vykonať. Skôr než správu odošlete znova, skontrolujte aktuálny stav.';
+
+  @override
   String get buddy_error_generic =>
       'Niečo sa pokazilo. Skúste to prosím znova.';
 

@@ -3740,6 +3740,10 @@ class AppLocalizationsCs extends AppLocalizations {
       'Buddy už na tuto zprávu odpověděl. Když ji odešlete znovu, provede se ještě jednou.';
 
   @override
+  String get buddy_error_actions_may_have_run =>
+      'Odeslání selhalo, ale některé akce se už mohly provést. Než zprávu odešlete znovu, zkontrolujte aktuální stav.';
+
+  @override
   String get buddy_error_generic => 'Něco se pokazilo. Zkuste to prosím znovu.';
 
   @override
