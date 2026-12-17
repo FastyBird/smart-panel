@@ -27,12 +27,21 @@ import {
 	BUDDY_TELEGRAM_PLUGIN_NAME,
 	TELEGRAM_CONNECT_TIMEOUT_MS,
 	TELEGRAM_MAX_MESSAGE_LENGTH,
+	TELEGRAM_MAX_PENDING_PER_CHAT,
+	TELEGRAM_MAX_PENDING_TOTAL,
 	TELEGRAM_RETRY_DELAYS_MS,
 	TELEGRAM_STOP_TIMEOUT_MS,
 } from '../buddy-telegram.constants';
 import { BuddyTelegramConfigModel } from '../models/config.model';
 
 const BUDDY_TELEGRAM_PLATFORM = 'telegram';
+
+const BUSY_REPLY = '⏳ I am still answering your earlier messages. Please send this one again in a moment.';
+
+type TelegrafApiSignal = NonNullable<Parameters<Telegraf['telegram']['callApi']>[2]>['signal'];
+
+/** A reply that may no longer be sent: the user lost access, or the bot now runs with another token. */
+class ReplyWithdrawnError extends Error {}
 
 /** The part of Telegraf's text message context the handler uses. */
 interface TelegramTextContext {
@@ -67,6 +76,13 @@ export class TelegramBotProvider implements IManagedExtensionService {
 
 	/** Last text message task of each chat, so one chat's messages are answered in order */
 	private readonly chatQueues = new Map<number, Promise<void>>();
+
+	/** Messages waiting or being answered, per chat and in total, to bound the queues */
+	private readonly chatPending = new Map<number, number>();
+	private totalPending = 0;
+
+	/** Aborts the requests of the connection in progress */
+	private connectAbort: AbortController | null = null;
 
 	/** Snapshot of the last applied config to detect actual changes */
 	private activeConfig: { botToken: string | null; allowedUserIds: string | null } | null = null;
@@ -253,7 +269,7 @@ export class TelegramBotProvider implements IManagedExtensionService {
 					return;
 				}
 
-				this.enqueueTextMessage(bot, ctx);
+				await this.enqueueTextMessage(bot, ctx);
 			});
 
 			// Inline keyboard callback handler (suggestion feedback)
@@ -335,19 +351,34 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	 * Check the token and switch the bot to long polling, dropping the updates that arrived while it was off.
 	 */
 	private async connect(bot: Telegraf): Promise<void> {
+		// Aborted on a timeout or a stop, so a late deleteWebhook cannot drop updates meant for a newer bot
+		const abort = new AbortController();
+		// Telegraf types the signal with the abort-controller polyfill, which Node's own signal satisfies at runtime
+		const signal = abort.signal as unknown as TelegrafApiSignal;
+
+		this.connectAbort = abort;
+
 		const connecting = (async () => {
-			bot.botInfo = await bot.telegram.getMe();
+			bot.botInfo = await bot.telegram.callApi('getMe', {}, { signal });
 
 			// Stopped or timed out meanwhile: a newer bot may be polling, and its updates must not be dropped
 			if (this.bot !== bot) {
 				return;
 			}
 
-			await bot.telegram.deleteWebhook({ drop_pending_updates: true });
+			await bot.telegram.callApi('deleteWebhook', { drop_pending_updates: true }, { signal });
 		})();
 
-		if (!(await this.settlesWithin(connecting, TELEGRAM_CONNECT_TIMEOUT_MS))) {
-			throw new Error('Connecting to Telegram timed out');
+		try {
+			if (!(await this.settlesWithin(connecting, TELEGRAM_CONNECT_TIMEOUT_MS))) {
+				abort.abort();
+
+				throw new Error('Connecting to Telegram timed out');
+			}
+		} finally {
+			if (this.connectAbort === abort) {
+				this.connectAbort = null;
+			}
 		}
 	}
 
@@ -389,10 +420,23 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	}
 
 	/**
-	 * Answer a text message in the background, after the earlier messages of the same chat.
+	 * Answer a text message in the background, after the earlier messages of the same chat. When too many messages
+	 * wait already, the user is asked to send it again later.
 	 */
-	private enqueueTextMessage(bot: Telegraf, ctx: TelegramTextContext): void {
+	private async enqueueTextMessage(bot: Telegraf, ctx: TelegramTextContext): Promise<void> {
 		const chatId = ctx.chat.id;
+		const pending = this.chatPending.get(chatId) ?? 0;
+
+		if (pending >= TELEGRAM_MAX_PENDING_PER_CHAT || this.totalPending >= TELEGRAM_MAX_PENDING_TOTAL) {
+			this.logger.warn(`Refused a Telegram message in chat ${chatId}, too many messages are waiting`);
+			await ctx.reply(BUSY_REPLY);
+
+			return;
+		}
+
+		this.chatPending.set(chatId, pending + 1);
+		this.totalPending++;
+
 		const previous = this.chatQueues.get(chatId) ?? Promise.resolve();
 
 		const task: Promise<void> = previous
@@ -409,6 +453,16 @@ export class TelegramBotProvider implements IManagedExtensionService {
 				this.logger.error(`Failed to answer a Telegram message in chat ${chatId}: ${this.describeError(error)}`);
 			})
 			.finally(() => {
+				const left = (this.chatPending.get(chatId) ?? 1) - 1;
+
+				if (left > 0) {
+					this.chatPending.set(chatId, left);
+				} else {
+					this.chatPending.delete(chatId);
+				}
+
+				this.totalPending--;
+
 				if (this.chatQueues.get(chatId) === task) {
 					this.chatQueues.delete(chatId);
 				}
@@ -433,6 +487,8 @@ export class TelegramBotProvider implements IManagedExtensionService {
 		this.registeredChats.set(ctx.chat.id, userId);
 
 		const chatId = ctx.chat.id;
+		// The reply goes out only through a bot with the token this message came in on
+		const token = this.bot?.telegram.token;
 		// message_id is unique only within one chat of one bot, and a private chat id is the same for every bot
 		const key = getBuddyPlatformMessageKey(BUDDY_TELEGRAM_PLATFORM, ctx.botInfo.id, chatId, ctx.message.message_id);
 
@@ -452,6 +508,7 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			// was deleted, or its key expired) has a new reply that an earlier delivery must not suppress
 			const sent = await this.replyDeliveries.deliver(result.reply.id, async () => {
 				for (const chunk of this.splitMessage(reply)) {
+					this.assertReplyAllowed(token, userId);
 					await this.sendWithRetry(chatId, chunk);
 				}
 			});
@@ -460,8 +517,30 @@ export class TelegramBotProvider implements IManagedExtensionService {
 				this.logger.debug(`Reply to a repeated Telegram message in chat ${chatId} was already sent`);
 			}
 		} catch (error) {
+			if (error instanceof ReplyWithdrawnError) {
+				this.logger.warn(`Did not send a Telegram reply to chat ${chatId}: ${error.message}`);
+
+				return;
+			}
+
 			this.logger.error(`Error processing Telegram message: ${String(error)}`);
 			await ctx.reply(getSendFailureReply(error));
+		}
+	}
+
+	/**
+	 * Checked right before each part of a reply is sent, because producing the reply can take minutes, and a config
+	 * change meanwhile can withdraw the user's access or switch the bot to another token.
+	 */
+	private assertReplyAllowed(token: string | undefined, userId: number): void {
+		if (this.bot !== null && this.bot.telegram.token !== token) {
+			throw new ReplyWithdrawnError('the bot now runs with another token');
+		}
+
+		const allowedUserIds = this.parseAllowedUserIds(this.getPluginConfig()?.allowedUserIds);
+
+		if (allowedUserIds.size > 0 && !allowedUserIds.has(userId)) {
+			throw new ReplyWithdrawnError('the user no longer has access');
 		}
 	}
 
@@ -471,6 +550,8 @@ export class TelegramBotProvider implements IManagedExtensionService {
 
 		this.bot = null;
 		this.polling = null;
+		this.connectAbort?.abort();
+		this.connectAbort = null;
 
 		if (!bot) {
 			this.state = 'stopped';

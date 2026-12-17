@@ -375,7 +375,7 @@ describe('TelegramBotProvider', () => {
 		let calls: { method: string; payload: Record<string, unknown> }[];
 		let outcomes: Outcome[];
 		let wake: () => void;
-		let onMethod: Record<string, () => Promise<unknown>>;
+		let onMethod: Record<string, (signal?: AbortSignal) => Promise<unknown>>;
 		let nextUpdateId: number;
 
 		const flush = async (): Promise<void> => {
@@ -446,7 +446,7 @@ describe('TelegramBotProvider', () => {
 				calls.push({ method, payload });
 
 				if (onMethod[method]) {
-					return onMethod[method]();
+					return onMethod[method](options?.signal);
 				}
 
 				if (method === 'getMe') {
@@ -689,6 +689,108 @@ describe('TelegramBotProvider', () => {
 			await starting;
 
 			expect(countCalls('deleteWebhook')).toBe(0);
+		});
+
+		it('aborts a webhook deletion that is still running when the connection times out', async () => {
+			jest.useFakeTimers();
+
+			try {
+				let deleteSignal: AbortSignal | undefined;
+
+				onMethod.deleteWebhook = (signal) => {
+					deleteSignal = signal;
+
+					return new Promise(() => {});
+				};
+
+				const starting = expect(provider.start()).rejects.toThrow('timed out');
+
+				await jest.advanceTimersByTimeAsync(30_000);
+				await starting;
+
+				expect(deleteSignal?.aborted).toBe(true);
+			} finally {
+				jest.useRealTimers();
+			}
+		});
+
+		it('does not send a reply to a user who lost access while it was produced', async () => {
+			let release = (): void => {};
+
+			configService.getPluginConfig.mockReturnValue(
+				makeConfig({ enabled: true, botToken: TOKEN, allowedUserIds: String(CHAT_ID) }),
+			);
+			conversationService.sendMessage.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						release = () => resolve({ id: 'reply-slow', content: 'Slow reply' });
+					}),
+			);
+
+			await provider.start();
+			await push({ updates: [textUpdate('slow')] });
+
+			configService.getPluginConfig.mockReturnValue(
+				makeConfig({ enabled: true, botToken: TOKEN, allowedUserIds: String(CHAT_ID + 1) }),
+			);
+			release();
+			await flush();
+
+			expect(sentTexts()).toEqual([]);
+		});
+
+		it('does not send a reply through a bot that runs with another token', async () => {
+			let release = (): void => {};
+
+			conversationService.sendMessage.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						release = () => resolve({ id: 'reply-slow', content: 'Slow reply' });
+					}),
+			);
+
+			await provider.start();
+			await push({ updates: [textUpdate('slow')] });
+
+			configService.getPluginConfig.mockReturnValue(makeConfig({ enabled: true, botToken: '901:other-token' }));
+			await provider.stop();
+			await provider.start();
+
+			release();
+			await flush();
+
+			expect(sentTexts()).toEqual([]);
+		});
+
+		it('still sends a reply after a restart with the same token', async () => {
+			let release = (): void => {};
+
+			conversationService.sendMessage.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						release = () => resolve({ id: 'reply-slow', content: 'Slow reply' });
+					}),
+			);
+
+			await provider.start();
+			await push({ updates: [textUpdate('slow')] });
+			await provider.stop();
+			await provider.start();
+
+			release();
+			await flush();
+
+			expect(sentTexts()).toEqual(['Slow reply']);
+		});
+
+		it('asks the user to wait when too many of their messages are queued', async () => {
+			conversationService.sendMessage.mockImplementation(() => new Promise(() => {}));
+
+			await provider.start();
+			await push({ updates: Array.from({ length: 6 }, (_, i) => textUpdate(`message ${i}`)) });
+
+			expect(conversationService.sendMessage).toHaveBeenCalledTimes(1);
+			expect(sentTexts()).toEqual([expect.stringContaining('still answering your earlier messages')]);
 		});
 
 		it('does not start polling when it is stopped while connecting', async () => {

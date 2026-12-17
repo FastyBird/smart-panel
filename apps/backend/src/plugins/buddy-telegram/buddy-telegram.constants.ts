@@ -15,3 +15,9 @@ export const TELEGRAM_CONNECT_TIMEOUT_MS = 30_000;
 
 /** How long a stop waits for polling to end, so a restarted bot does not poll next to its predecessor. */
 export const TELEGRAM_STOP_TIMEOUT_MS = 5_000;
+
+/** How many messages of one chat may wait for an answer, the one being answered included. */
+export const TELEGRAM_MAX_PENDING_PER_CHAT = 5;
+
+/** How many messages of all chats together may wait for an answer. */
+export const TELEGRAM_MAX_PENDING_TOTAL = 50;
