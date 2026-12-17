@@ -6,7 +6,11 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { EventType } from '../../../modules/buddy/buddy.constants';
-import { getSendFailureReply } from '../../../modules/buddy/buddy.utils';
+import {
+	getBuddyPlatformMessageKey,
+	getSendFailureReply,
+	sendBuddyPlatformMessage,
+} from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
 import { BuddySuggestion, SuggestionEngineService } from '../../../modules/buddy/services/suggestion-engine.service';
 import { ConfigService } from '../../../modules/config/services/config.service';
@@ -22,6 +26,17 @@ import {
 	TELEGRAM_RETRY_DELAYS_MS,
 } from '../buddy-telegram.constants';
 import { BuddyTelegramConfigModel } from '../models/config.model';
+
+const BUDDY_TELEGRAM_PLATFORM = 'telegram';
+
+/** The part of Telegraf's text message context the handler uses. */
+interface TelegramTextContext {
+	from: { id: number };
+	chat: { id: number };
+	botInfo: { id: number };
+	message: { message_id: number; text: string };
+	reply(text: string): Promise<unknown>;
+}
 
 /**
  * Telegram bot provider that bridges Telegram messages to buddy conversations.
@@ -206,35 +221,7 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			});
 
 			// Text message handler
-			this.bot.on(message('text'), async (ctx) => {
-				const userId = ctx.from.id;
-				const currentConfig = this.getPluginConfig();
-				const allowedUserIds = this.parseAllowedUserIds(currentConfig?.allowedUserIds);
-
-				if (allowedUserIds.size > 0 && !allowedUserIds.has(userId)) {
-					this.logger.debug(`Rejected message from unauthorized Telegram user ${userId}`);
-					await ctx.reply('⛔ You are not authorized to use this bot.');
-
-					return;
-				}
-
-				// Register chat for suggestion forwarding
-				this.registeredChats.set(ctx.chat.id, userId);
-
-				try {
-					const conversationId = await this.getOrCreateConversation(userId);
-					const response = await this.conversationService.sendMessage(conversationId, ctx.message.text);
-
-					const chunks = this.splitMessage(response.content);
-
-					for (const chunk of chunks) {
-						await this.sendWithRetry(ctx.chat.id, chunk);
-					}
-				} catch (error) {
-					this.logger.error(`Error processing Telegram message: ${String(error)}`);
-					await ctx.reply(getSendFailureReply(error));
-				}
-			});
+			this.bot.on(message('text'), (ctx) => this.handleTextMessage(ctx));
 
 			// Inline keyboard callback handler (suggestion feedback)
 			this.bot.on('callback_query', async (ctx) => {
@@ -292,6 +279,53 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			this.state = 'error';
 
 			throw error;
+		}
+	}
+
+	/**
+	 * Handle a Telegram text message. A message that arrives again (same bot, chat and message id) reuses its
+	 * idempotency key, so it never runs twice and gets no second reply.
+	 */
+	private async handleTextMessage(ctx: TelegramTextContext): Promise<void> {
+		const userId = ctx.from.id;
+		const currentConfig = this.getPluginConfig();
+		const allowedUserIds = this.parseAllowedUserIds(currentConfig?.allowedUserIds);
+
+		if (allowedUserIds.size > 0 && !allowedUserIds.has(userId)) {
+			this.logger.debug(`Rejected message from unauthorized Telegram user ${userId}`);
+			await ctx.reply('⛔ You are not authorized to use this bot.');
+
+			return;
+		}
+
+		// Register chat for suggestion forwarding
+		this.registeredChats.set(ctx.chat.id, userId);
+
+		try {
+			const conversationId = await this.getOrCreateConversation(userId);
+			const result = await sendBuddyPlatformMessage(
+				this.conversationService,
+				conversationId,
+				ctx.message.text,
+				// message_id is unique only within one chat of one bot, and a private chat id is the same for every bot
+				getBuddyPlatformMessageKey(BUDDY_TELEGRAM_PLATFORM, ctx.botInfo.id, ctx.chat.id, ctx.message.message_id),
+			);
+
+			if (result.repeat !== null) {
+				// Its first delivery is still running or has already answered
+				this.logger.debug(`Ignoring a repeated Telegram message in chat ${ctx.chat.id}, repeat=${result.repeat}`);
+
+				return;
+			}
+
+			const chunks = this.splitMessage(result.reply.content);
+
+			for (const chunk of chunks) {
+				await this.sendWithRetry(ctx.chat.id, chunk);
+			}
+		} catch (error) {
+			this.logger.error(`Error processing Telegram message: ${String(error)}`);
+			await ctx.reply(getSendFailureReply(error));
 		}
 	}
 

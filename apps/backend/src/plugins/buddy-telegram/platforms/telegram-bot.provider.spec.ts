@@ -1,6 +1,8 @@
 import { SuggestionType } from '../../../modules/buddy/buddy.constants';
+import { getBuddyPlatformMessageKey } from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
 import { BuddySuggestion, SuggestionEngineService } from '../../../modules/buddy/services/suggestion-engine.service';
+import { FakeIdempotentConversationService } from '../../../modules/buddy/testing/fake-idempotent-conversation.helper';
 import { ConfigService } from '../../../modules/config/services/config.service';
 import { BUDDY_TELEGRAM_PLUGIN_NAME } from '../buddy-telegram.constants';
 import { BuddyTelegramConfigModel } from '../models/config.model';
@@ -119,6 +121,137 @@ describe('TelegramBotProvider', () => {
 
 			expect(provider.getState()).toBe('stopped');
 			expect(provider.isRunning()).toBe(false);
+		});
+	});
+
+	describe('a Telegram message that arrives again', () => {
+		const BOT_ID = 900;
+		const CHAT_ID = 1001;
+
+		let ledger: FakeIdempotentConversationService;
+		let telegramSend: jest.Mock;
+
+		interface TextContext {
+			from: { id: number };
+			chat: { id: number };
+			botInfo: { id: number };
+			message: { message_id: number; text: string };
+			reply: jest.Mock;
+		}
+
+		const makeContext = (messageId: number, text: string, botId = BOT_ID): TextContext => ({
+			from: { id: CHAT_ID },
+			chat: { id: CHAT_ID },
+			botInfo: { id: botId },
+			message: { message_id: messageId, text },
+			reply: jest.fn().mockResolvedValue(undefined),
+		});
+
+		const handle = (ctx: TextContext): Promise<void> =>
+			(provider as unknown as { handleTextMessage(ctx: TextContext): Promise<void> }).handleTextMessage(ctx);
+
+		beforeEach(() => {
+			ledger = new FakeIdempotentConversationService();
+			telegramSend = jest.fn().mockResolvedValue(undefined);
+
+			provider = new TelegramBotProvider(
+				configService as unknown as ConfigService,
+				ledger as unknown as BuddyConversationService,
+				suggestionEngine as unknown as SuggestionEngineService,
+			);
+
+			(provider as unknown as { bot: unknown }).bot = { telegram: { sendMessage: telegramSend } };
+		});
+
+		it('sends the message under the key of its bot, chat and message id', async () => {
+			await handle(makeContext(7, 'Lights on'));
+
+			expect(ledger.sendMessage).toHaveBeenCalledWith(
+				'conv-1',
+				'Lights on',
+				expect.objectContaining({ idempotencyKey: getBuddyPlatformMessageKey('telegram', BOT_ID, CHAT_ID, 7) }),
+			);
+			expect(telegramSend).toHaveBeenCalledWith(CHAT_ID, 'Reply to Lights on', undefined);
+		});
+
+		it('neither runs nor answers a copy that arrives while the first one runs', async () => {
+			const hold = ledger.holdNextSend();
+			const first = handle(makeContext(7, 'Lights on'));
+
+			await hold.started;
+
+			const copy = makeContext(7, 'Lights on');
+
+			await handle(copy);
+
+			expect(telegramSend).not.toHaveBeenCalled();
+			expect(copy.reply).not.toHaveBeenCalled();
+
+			hold.release();
+			await first;
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(telegramSend).toHaveBeenCalledTimes(1);
+			expect(telegramSend).toHaveBeenCalledWith(CHAT_ID, 'Reply to Lights on', undefined);
+		});
+
+		it('neither runs nor answers a copy that arrives after the first one completed', async () => {
+			await handle(makeContext(7, 'Lights on'));
+
+			const copy = makeContext(7, 'Lights on');
+
+			await handle(copy);
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(telegramSend).toHaveBeenCalledTimes(1);
+			expect(copy.reply).not.toHaveBeenCalled();
+		});
+
+		it('does not repeat the failure text for a copy of a failed message', async () => {
+			ledger.failNextSend();
+
+			const first = makeContext(7, 'Lights on');
+
+			await handle(first);
+
+			expect(first.reply).toHaveBeenCalledTimes(1);
+			expect(first.reply).toHaveBeenCalledWith(expect.stringContaining('Some actions may already have run'));
+
+			const copy = makeContext(7, 'Lights on');
+
+			await handle(copy);
+
+			expect(copy.reply).not.toHaveBeenCalled();
+			expect(telegramSend).not.toHaveBeenCalled();
+			expect(ledger.processed).toEqual(['Lights on']);
+		});
+
+		it('runs a new message with the same text', async () => {
+			await handle(makeContext(7, 'Lights on'));
+			await handle(makeContext(8, 'Lights on'));
+
+			expect(ledger.processed).toEqual(['Lights on', 'Lights on']);
+			expect(telegramSend).toHaveBeenCalledTimes(2);
+		});
+
+		it('runs a message of another bot with the same chat and message id', async () => {
+			await handle(makeContext(7, 'Lights on'));
+			await handle(makeContext(7, 'Lights on', BOT_ID + 1));
+
+			expect(ledger.processed).toEqual(['Lights on', 'Lights on']);
+			expect(telegramSend).toHaveBeenCalledTimes(2);
+		});
+
+		it('does not answer a known message id that arrives with other text', async () => {
+			await handle(makeContext(7, 'Lights on'));
+
+			const other = makeContext(7, 'Lights off');
+
+			await handle(other);
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(telegramSend).toHaveBeenCalledTimes(1);
+			expect(other.reply).not.toHaveBeenCalled();
 		});
 	});
 });
