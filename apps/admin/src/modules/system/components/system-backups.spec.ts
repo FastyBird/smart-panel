@@ -213,7 +213,7 @@ describe('SystemBackups', () => {
 	});
 
 	it('restores a backup from its dialog', async () => {
-		mocks.restoreBackup.mockResolvedValue(true);
+		mocks.restoreBackup.mockResolvedValue({ success: true, reason: null });
 		mocks.backups.value = [backup('a', 1)];
 
 		const wrapper = mountBackups();
@@ -226,6 +226,25 @@ describe('SystemBackups', () => {
 		await flushPromises();
 
 		expect(mocks.restoreBackup).toHaveBeenCalledWith('a');
+	});
+
+	it.each([
+		['the reason the server gave', 'Update Smart Panel first', 'Update Smart Panel first'],
+		['a general message without one', null, 'systemModule.backups.messages.restoreError'],
+	])('shows %s when a restore fails', async (_case, reason, message) => {
+		mocks.restoreBackup.mockResolvedValue({ success: false, reason });
+		mocks.backups.value = [backup('a', 1)];
+
+		const wrapper = mountBackups();
+		await flushPromises();
+
+		wrapper.findComponent(SystemBackupActions).vm.$emit('restore', mocks.backups.value[0]);
+		await flushPromises();
+
+		(document.querySelector('[data-test-id="system-backups-restore-confirm"]') as HTMLButtonElement).click();
+		await flushPromises();
+
+		expect(mocks.flashError).toHaveBeenCalledWith(message);
 	});
 
 	it('uploads the picked file', async () => {
