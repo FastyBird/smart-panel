@@ -17,7 +17,11 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { EventType } from '../../../modules/buddy/buddy.constants';
-import { getSendFailureReply } from '../../../modules/buddy/buddy.utils';
+import {
+	getBuddyPlatformMessageKey,
+	getSendFailureReply,
+	sendBuddyPlatformMessage,
+} from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
 import { BuddySuggestion, SuggestionEngineService } from '../../../modules/buddy/services/suggestion-engine.service';
 import { ConfigService } from '../../../modules/config/services/config.service';
@@ -33,6 +37,8 @@ import {
 	DISCORD_RETRY_DELAYS_MS,
 } from '../buddy-discord.constants';
 import { BuddyDiscordConfigModel } from '../models/config.model';
+
+const BUDDY_DISCORD_PLATFORM = 'discord';
 
 /**
  * Discord bot provider that bridges Discord messages to buddy conversations.
@@ -342,7 +348,8 @@ export class DiscordBotProvider implements IManagedExtensionService {
 	}
 
 	/**
-	 * Handle an incoming Discord message.
+	 * Handle an incoming Discord message. A gateway resume can deliver a message again: the copy reuses the idempotency
+	 * key of the first one, so it never runs twice and gets no reply.
 	 */
 	private async handleMessage(message: Message): Promise<void> {
 		const config = this.getPluginConfig();
@@ -415,10 +422,24 @@ export class DiscordBotProvider implements IManagedExtensionService {
 			const conversationKey = isDm ? `dm:${message.author.id}` : message.channelId;
 			const conversationId = await this.getOrCreateConversation(conversationKey, spaceId);
 
-			const response = await this.conversationService.sendMessage(conversationId, content);
+			const result = await sendBuddyPlatformMessage(
+				this.conversationService,
+				conversationId,
+				content,
+				getBuddyPlatformMessageKey(BUDDY_DISCORD_PLATFORM, message.channelId, message.id),
+			);
+
+			if (result.repeat !== null) {
+				// Its first delivery is still running or has already answered
+				this.logger.debug(
+					`Ignoring a repeated Discord message in channel ${message.channelId}, repeat=${result.repeat}`,
+				);
+
+				return;
+			}
 
 			// Split long messages if needed
-			const chunks = this.splitMessage(response.content);
+			const chunks = this.splitMessage(result.reply.content);
 
 			for (const chunk of chunks) {
 				await message.channel.send(chunk);
