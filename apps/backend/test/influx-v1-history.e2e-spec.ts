@@ -218,6 +218,82 @@ describe('InfluxDB 1 long-term history (e2e)', () => {
 		expect((await askAfter(72, recent, new Date(oldest), new Date(now), 'raw')).points).toHaveLength(1);
 	});
 
+	it('copies the values that a database with days in one piece has for longer than it has to', async () => {
+		const old = { id: 'old', dataType: DataTypeType.BOOL } as ChannelPropertyEntity;
+		const own = `${database}_days`;
+		const time = now - 7 * 24 * HOUR - 2 * HOUR;
+		const days = new InfluxV1Storage({ host: '127.0.0.1', database: own });
+		const restarted = new InfluxV1Storage({ host: '127.0.0.1', database: own });
+		const keepFor = (duration: string) =>
+			days.alterRetentionPolicy('raw_24h', { database: own, duration, replication: 1, isDefault: true });
+
+		try {
+			await days.initialize();
+			await days.dropRetentionPolicy('raw_24h', own);
+			await days.createRetentionPolicy('raw_24h', { database: own, duration: '8d', replication: 1, isDefault: true });
+			await days.writePoints([
+				{
+					measurement: 'property_value',
+					tags: { propertyId: old.id },
+					fields: { stringValue: 'true' },
+					timestamp: new Date(time),
+				},
+			]);
+			await keepFor('7d');
+
+			restarted.registerSchema(PropertyStorageSchema);
+			await restarted.initialize();
+			await (restarted as unknown as { updateLongTermHistory(): Promise<void> }).updateLongTermHistory();
+
+			const rows = await restarted.query<{ time: Date }>('SELECT * FROM property_value', {
+				retentionPolicy: 'history_31d',
+			});
+
+			expect(rows.map((row) => new Date(row.time).getTime())).toEqual([time]);
+		} finally {
+			await days.dropDatabase(own).catch(() => undefined);
+			await restarted.destroy();
+			await days.destroy();
+		}
+	});
+
+	it('copies from a database that keeps every value for almost as long as the history', async () => {
+		const own = `${database}_month`;
+		const month = new InfluxV1Storage({ host: '127.0.0.1', database: own });
+		const restarted = new InfluxV1Storage({ host: '127.0.0.1', database: own });
+		// The history refuses the first one, which must not keep the others from it
+		const times = [now - 745 * HOUR, now - 742 * HOUR + MINUTE, now - 2 * 24 * HOUR];
+
+		try {
+			await month.initialize();
+			await month.dropRetentionPolicy('raw_24h', own);
+			await month.createRetentionPolicy('raw_24h', { database: own, duration: '32d', replication: 1, isDefault: true });
+			await month.writePoints(
+				times.map((time) => ({
+					measurement: 'property_value',
+					tags: { propertyId: 'old' },
+					fields: { stringValue: 'true' },
+					timestamp: new Date(time),
+				})),
+			);
+			await month.alterRetentionPolicy('raw_24h', { database: own, duration: '743h', replication: 1, isDefault: true });
+
+			restarted.registerSchema(PropertyStorageSchema);
+			await restarted.initialize();
+			await (restarted as unknown as { updateLongTermHistory(): Promise<void> }).updateLongTermHistory();
+
+			const rows = await restarted.query<{ time: Date }>('SELECT * FROM property_value', {
+				retentionPolicy: 'history_31d',
+			});
+
+			expect(rows.map((row) => new Date(row.time).getTime())).toEqual(times.slice(1));
+		} finally {
+			await month.dropDatabase(own).catch(() => undefined);
+			await restarted.destroy();
+			await month.destroy();
+		}
+	});
+
 	it('has the value before a range', async () => {
 		const from = states[21].time + 10 * MINUTE;
 		const state = await askAfter(72, door, new Date(from), new Date(now), 'raw', true);

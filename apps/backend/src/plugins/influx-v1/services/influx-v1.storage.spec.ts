@@ -83,7 +83,7 @@ describe('InfluxV1Storage', () => {
 		it('copies summaries of the numbers and every text', async () => {
 			await run();
 
-			const from = Date.parse('2024-12-31T23:00:00Z');
+			const from = Date.parse('2024-12-31T22:00:00Z');
 			const range = `WHERE time >= ${from}ms AND time < ${from + HOUR}ms`;
 
 			expect(query.mock.calls.slice(0, 2).map(([text]: [string]) => text)).toEqual([
@@ -111,9 +111,9 @@ describe('InfluxV1Storage', () => {
 
 			const copied = ranges('SUM');
 
-			// The whole hour that the oldest of them are in, as the gateway may have been off until now
-			expect(copied).toHaveLength(26);
-			expect(copied[0][0]).toBe(Date.parse('2024-12-31T23:00:00Z'));
+			// The database has values for up to an hour longer than it has to, and the gateway may have been off until now
+			expect(copied).toHaveLength(27);
+			expect(copied[0][0]).toBe(Date.parse('2024-12-31T22:00:00Z'));
 			expect(copied.at(-1)).toEqual([Date.parse('2025-01-02T00:00:00Z'), Date.parse('2025-01-02T00:20:00Z')]);
 			expect(copied.slice(1).map(([from]) => from)).toEqual(copied.slice(0, -1).map(([, to]) => to));
 			expect(ranges('stringValue')).toEqual(copied);
@@ -147,7 +147,7 @@ describe('InfluxV1Storage', () => {
 			await jest.advanceTimersByTimeAsync(48 * HOUR);
 			query.mockReset().mockResolvedValue([]);
 			await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
-			expect(ranges('SUM')[0][0]).toBe(Math.floor((Date.now() - 25 * HOUR) / HOUR) * HOUR);
+			expect(ranges('SUM')[0][0]).toBe(Math.floor((Date.now() - 26 * HOUR) / HOUR) * HOUR);
 		});
 
 		it('does not start a copy while another one runs', async () => {
@@ -229,10 +229,11 @@ describe('InfluxV1Storage', () => {
 		});
 
 		describe('retention policies', () => {
-			const policy = (name: string, duration: string) => ({
+			const policy = (name: string, duration: string, shardGroupDuration = '1h0m0s') => ({
 				name,
 				default: name === 'raw_24h',
 				duration,
+				shardGroupDuration,
 				replicaN: 1,
 			});
 			const history = ['history_31d', { database: 'test', duration: '744h', replication: 1 }];
@@ -296,22 +297,32 @@ describe('InfluxV1Storage', () => {
 			});
 
 			it.each([
-				['24h0m0s', 25],
-				['25h0m0s', 25],
-				['49h30m0s', 49.5],
-				['743h0m0s', 743],
-			])('copies and reads all that a policy of %s can have', async (duration, hours) => {
-				jest
-					.spyOn(storage as any, 'setupDatabase')
-					.mockImplementation(() =>
-						ensure([policy('raw_24h', duration), policy('min_14d', '336h0m0s'), policy('history_31d', '744h0m0s')]),
-					);
-				await storage.initialize();
-				await jest.advanceTimersByTimeAsync(1);
+				['24h0m0s', '1h0m0s', 25, 26],
+				['25h0m0s', '1h0m0s', 25, 26],
+				['49h30m0s', '24h0m0s', 49.5, 73.5],
+				['168h0m0s', '24h0m0s', 168, 192],
+				// The history refuses values from before its 744 hours
+				['720h0m0s', '24h0m0s', 720, 743],
+				['743h30m0s', '24h0m0s', 743.5, 743],
+			])(
+				'copies and reads all that a policy of %s with shards of %s can have',
+				async (duration, shard, read, copied) => {
+					jest
+						.spyOn(storage as any, 'setupDatabase')
+						.mockImplementation(() =>
+							ensure([
+								policy('raw_24h', duration, shard),
+								policy('min_14d', '336h0m0s'),
+								policy('history_31d', '744h0m0s'),
+							]),
+						);
+					await storage.initialize();
+					await jest.advanceTimersByTimeAsync(1);
 
-				expect(storage.longTermHistory?.singleValuesMs).toBe(hours * HOUR);
-				expect(ranges('SUM')[0][0]).toBe(Math.floor((start - hours * HOUR) / HOUR) * HOUR);
-			});
+					expect(storage.longTermHistory?.singleValuesMs).toBe(read * HOUR);
+					expect(ranges('SUM')[0][0]).toBe(Math.floor((start - copied * HOUR) / HOUR) * HOUR);
+				},
+			);
 
 			it.each(['744h0m0s', '1000h0m0s', '0s'])('needs no history with every value for %s', async (duration) => {
 				jest

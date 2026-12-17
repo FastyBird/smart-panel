@@ -170,6 +170,9 @@ export class InfluxV1Storage implements StoragePlugin {
 	/** Until when the long-term history has the values */
 	private longTermUntil: number | null = null;
 
+	/** How old a value can be that the database still has in `raw_24h` */
+	private longTermOldestMs = LONG_TERM_HISTORY.singleValuesMs + HOUR_MS;
+
 	private config: InfluxV1Config;
 
 	constructor(config?: Partial<InfluxV1Config>) {
@@ -455,16 +458,16 @@ export class InfluxV1Storage implements StoragePlugin {
 	 * The database copies the values itself. Copying one again replaces it, so the ranges may overlap.
 	 *
 	 * A summary is made of whole five minutes only: one of a part would replace that of all of them. The minutes under way
-	 * wait for the next time. The database deletes values by the hour, so the oldest one it has any of is whole.
+	 * wait for the next time. The database deletes values by the hour or more, so the oldest one it has any of is whole.
 	 */
 	private async copyToLongTermHistory(): Promise<void> {
 		if (!this.longTermHistory) {
 			return;
 		}
 
-		const { singleValuesMs, summaryMs } = this.longTermHistory;
+		const { summaryMs } = this.longTermHistory;
 		const now = Date.now();
-		const oldest = Math.floor((now - singleValuesMs) / HOUR_MS) * HOUR_MS;
+		const oldest = Math.floor((now - this.longTermOldestMs) / HOUR_MS) * HOUR_MS;
 		const since = this.longTermUntil === null ? oldest : Math.max(this.longTermUntil - LONG_TERM_OVERLAP_MS, oldest);
 		const end = (Math.floor(now / summaryMs) - 1) * summaryMs;
 
@@ -630,7 +633,15 @@ export class InfluxV1Storage implements StoragePlugin {
 				});
 			}
 
-			this.longTermHistory = { ...LONG_TERM_HISTORY, singleValuesMs: Math.max(rawMs, singleValuesMs) };
+			const keptMs = Math.max(rawMs, singleValuesMs);
+
+			this.longTermHistory = { ...LONG_TERM_HISTORY, singleValuesMs: keptMs };
+			// Values are deleted a whole shard at a time, when the newest of it is too old. The history refuses those that are
+			// older than its own time, with an hour left as a copy starts at a full one
+			this.longTermOldestMs = Math.min(
+				keptMs + (raw ? parsePolicyDuration(raw.shardGroupDuration) : HOUR_MS),
+				LONG_TERM_MS - HOUR_MS,
+			);
 		} catch (error) {
 			this.longTermHistory = undefined;
 			this.logger.warn('Failed to set up the long-term history, values are kept for a day only', {
