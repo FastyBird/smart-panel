@@ -330,6 +330,30 @@ void main() {
       expect(audioKey(adapter, 1), isNot(audioKey(adapter, 0)));
     });
 
+    for (final (label, body, stt) in [
+      ('the STT provider', {'message': 'No STT provider is configured.'}, true),
+      (
+        'a replayed failure',
+        {'statusCode': 503, 'code': 'message-request-failed', 'message': 'The original request failed.'},
+        false,
+      ),
+      (
+        'a failed send of the STT provider',
+        {'statusCode': 503, 'code': 'message-request-failed', 'message': 'No STT provider is configured.'},
+        true,
+      ),
+    ]) {
+      test('marks STT as not configured after a 503 of $label: $stt', () async {
+        final adapter = _FakeAdapter([503])..errorBodies = {503: body};
+        final repository = BuddyRepository(dio: _dio(adapter));
+
+        await repository.sendAudioMessage('c1', recording, 'audio/wav');
+
+        expect(repository.isSttNotConfigured, stt);
+        expect(repository.errorType, isNotNull);
+      });
+    }
+
     for (final status in [_dropped, 502, 503, 504]) {
       test('resends the same key and audio when the retry interceptor repeats the request after $status', () async {
         final adapter = _FakeAdapter([status, 201]);

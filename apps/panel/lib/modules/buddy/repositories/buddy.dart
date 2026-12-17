@@ -1010,9 +1010,16 @@ class BuddyRepository extends ChangeNotifier {
 				return BuddyErrorType.providerNotConfigured;
 			}
 
-			_isSttNotConfigured = true;
+			// A replayed failure does not tell which provider failed: it
+			// must not switch the microphone off as if STT were missing.
+			final isReplayed = data is Map<String, dynamic> &&
+				data['code'] == BuddyModuleConstants.messageRequestFailedCode;
 
-			return BuddyErrorType.providerNotConfigured;
+			if (!isReplayed || (message != null && message.contains('STT provider'))) {
+				_isSttNotConfigured = true;
+
+				return BuddyErrorType.providerNotConfigured;
+			}
 		}
 
 		return _parseGenericError(e);
