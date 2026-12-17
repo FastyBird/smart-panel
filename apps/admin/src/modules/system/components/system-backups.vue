@@ -499,13 +499,14 @@ const onConfirmRestore = async (): Promise<void> => {
 	try {
 		const result = await restoreBackup(restoreTarget.value.id);
 
-		if (result) {
+		if (result.success) {
 			showRestoreDialog.value = false;
 			restoreTarget.value = null;
 
 			flashMessage.success(t('systemModule.backups.messages.restored'));
 		} else {
-			flashMessage.error(t('systemModule.backups.messages.restoreError'));
+			// The server's reason says what to do, for example to update before restoring a backup of a newer version
+			flashMessage.error(result.reason ?? t('systemModule.backups.messages.restoreError'));
 		}
 	} catch {
 		flashMessage.error(t('systemModule.backups.messages.restoreError'));

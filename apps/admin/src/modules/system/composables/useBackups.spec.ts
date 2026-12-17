@@ -168,6 +168,28 @@ describe('useBackups', () => {
 		);
 	});
 
+	it('passes on why the server refused a restore', async () => {
+		const { restoreBackup } = useBackups();
+
+		await expect(restoreBackup('backup-1')).resolves.toEqual({ success: true, reason: null });
+
+		mockPost.mockResolvedValue({ data: undefined, error: { error: { details: { reason: 'Update Smart Panel first' } } }, response: { status: 400 } });
+		await expect(restoreBackup('backup-1')).resolves.toEqual({ success: false, reason: 'Update Smart Panel first' });
+
+		mockPost.mockResolvedValue({ data: undefined, error: {}, response: { status: 400 } });
+		await expect(restoreBackup('backup-1')).resolves.toEqual({ success: false, reason: null });
+
+		mockPost.mockResolvedValue({
+			data: undefined,
+			error: { error: { details: { reason: 'Something went wrong on our side.' } } },
+			response: { status: 500 },
+		});
+		await expect(restoreBackup('backup-1')).resolves.toEqual({ success: false, reason: null });
+
+		mockPost.mockRejectedValue(new TypeError('Failed to fetch'));
+		await expect(restoreBackup('backup-1')).resolves.toEqual({ success: false, reason: null });
+	});
+
 	it('keeps loading until overlapping reads settle, and keeps the newest list', async () => {
 		const resolvers: ((value: unknown) => void)[] = [];
 

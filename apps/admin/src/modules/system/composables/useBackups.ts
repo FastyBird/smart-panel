@@ -1,8 +1,8 @@
 import { type Ref, ref } from 'vue';
 
 import { MODULES_PREFIX } from '../../../app.constants';
-import { injectStoresManager, useBackend } from '../../../common';
-import type { components } from '../../../openapi';
+import { getErrorReason, injectStoresManager, useBackend } from '../../../common';
+import type { components, operations } from '../../../openapi';
 import { sessionStoreKey } from '../../auth/store/keys';
 import { BACKUP_REQUEST_TIMEOUT_MS, SYSTEM_MODULE_PREFIX } from '../system.constants';
 
@@ -13,6 +13,12 @@ const ingressBase = ingressMatch ? ingressMatch[1] : '';
 
 export type IBackupContribution = components['schemas']['SystemModuleDataBackupContribution'];
 export type IBackup = components['schemas']['SystemModuleDataBackup'];
+
+export interface IBackupRestoreResult {
+	success: boolean;
+	/** Why the server refused the restore, if it said so */
+	reason: string | null;
+}
 
 /** The session ended while a backup was being uploaded or downloaded; the user has to sign in again */
 export class BackupSessionExpiredError extends Error {
@@ -31,7 +37,7 @@ export interface IUseBackups {
 	fetchBackups: () => Promise<void>;
 	createBackup: (name?: string) => Promise<IBackup | null>;
 	deleteBackup: (id: string) => Promise<boolean>;
-	restoreBackup: (id: string) => Promise<boolean>;
+	restoreBackup: (id: string) => Promise<IBackupRestoreResult>;
 	downloadBackup: (backup: IBackup) => Promise<void>;
 	uploadBackup: (file: File) => Promise<boolean>;
 }
@@ -162,22 +168,28 @@ export const useBackups = (): IUseBackups => {
 		}
 	};
 
-	const restoreBackup = async (id: string): Promise<boolean> => {
+	const restoreBackup = async (id: string): Promise<IBackupRestoreResult> => {
 		try {
 			// openapi-fetch does not throw on HTTP errors — inspect `error` to avoid
 			// silently reporting success on 4xx/5xx responses
-			const { error } = await backend.client.POST('/modules/system/backups/{id}/restore', {
+			const { error, response } = await backend.client.POST('/modules/system/backups/{id}/restore', {
 				params: { path: { id } },
 				requestTimeoutMs: BACKUP_REQUEST_TIMEOUT_MS,
 			});
 
 			if (error) {
-				return false;
+				// A server error carries only a generic text, which says less than the caller's own message
+				const refused = response.status < 500;
+
+				return {
+					success: false,
+					reason: refused ? getErrorReason<operations['post-system-module-backup-restore']>(error, '') || null : null,
+				};
 			}
 
-			return true;
+			return { success: true, reason: null };
 		} catch {
-			return false;
+			return { success: false, reason: null };
 		}
 	};
 
