@@ -1,3 +1,4 @@
+import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -7,8 +8,6 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/camera.dart';
-import 'package:fastybird_smart_panel/modules/devices/views/channels/light.dart';
-import 'package:fastybird_smart_panel/modules/devices/views/channels/microphone.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/camera.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/mixins.dart'
     show selectMainCameraChannel;
@@ -80,6 +79,8 @@ class CameraDeviceDetail extends StatelessWidget {
               : AppStatus.info,
           style: status == null
               ? SecurityRingStyle.dashed
+              : works
+              ? SecurityRingStyle.solid
               : SecurityRingStyle.outlined,
           icon: broken ? MdiIcons.videoOff : MdiIcons.video,
           label: word,
@@ -109,9 +110,11 @@ List<DeviceStateRow> cameraRows(AppLocalizations l, DeviceView device) {
           value: on ? l.on_state_on : l.on_state_off,
           tone: on ? DeviceStateTone.plain : DeviceStateTone.dim,
         );
-  final light = device.channels.whereType<LightChannelView>().firstOrNull;
+  final light = device.channels
+      .where((c) => c.category == DevicesModuleChannelCategory.light)
+      .firstOrNull;
   final microphone = device.channels
-      .whereType<MicrophoneChannelView>()
+      .where((c) => c.category == DevicesModuleChannelCategory.microphone)
       .firstOrNull;
 
   return [

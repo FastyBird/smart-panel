@@ -565,6 +565,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
       illustration: ring == null
           ? null
           : SecurityStatusRing(look: ring, sizeClass: sizeClass),
+      groupIllustration: true,
       feedback: feedback,
       slider: slider == null
           ? null
@@ -692,6 +693,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
       warning: warns || unconfirmed,
       selected: row.selected,
       sizeClass: sizeClass,
+      trailingTakesFreeWidth: true,
       trailing: Padding(
         padding: EdgeInsetsDirectional.only(end: AppSpacings.pMd),
         child: Text(

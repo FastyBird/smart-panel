@@ -6727,5 +6727,40 @@
   "camera_state_starting": "Starting",
   "@camera_state_starting": {
     "description": "The camera starts up"
+  },
+  "sensor_label_flow": "Flow",
+  "@sensor_label_flow": {
+    "description": "Label of a water flow sensor"
+  },
+  "sensor_label_air_quality": "Air quality",
+  "@sensor_label_air_quality": {
+    "description": "Label of an air quality sensor"
+  },
+  "input_age_minutes": "{count} min",
+  "@input_age_minutes": {
+    "description": "How long ago an input was used, short",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "input_age_hours": "{count} h",
+  "@input_age_hours": {
+    "description": "How long ago an input was used, short",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "input_age_days": "{count} d",
+  "@input_age_days": {
+    "description": "How long ago an input was used, short",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

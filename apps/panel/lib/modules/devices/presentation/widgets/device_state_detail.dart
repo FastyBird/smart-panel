@@ -307,7 +307,17 @@ class _DeviceStateDetailState<T extends DeviceView>
           final changed = !_isValue(reported, before.value);
           final reportedAgain =
               state.isMixed && property.lastUpdated != before.at;
-          if (!confirmed && !changed && !reportedAgain) continue;
+          if (!confirmed && !changed && !reportedAgain) {
+            // The old value, told again in the meantime, is not the report
+            // that comes after the wait.
+            if (state.isSettling) {
+              _before[property.id] = (
+                value: before.value,
+                at: property.lastUpdated,
+              );
+            }
+            continue;
+          }
 
           service.checkPropertyConvergence(
             deviceId,

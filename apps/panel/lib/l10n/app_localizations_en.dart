@@ -5787,4 +5787,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get camera_state_starting => 'Starting';
+
+  @override
+  String get sensor_label_flow => 'Flow';
+
+  @override
+  String get sensor_label_air_quality => 'Air quality';
+
+  @override
+  String input_age_minutes(int count) {
+    return '$count min';
+  }
+
+  @override
+  String input_age_hours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String input_age_days(int count) {
+    return '$count d';
+  }
 }

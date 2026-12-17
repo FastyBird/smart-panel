@@ -1,6 +1,5 @@
 import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
-import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/number.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -383,6 +382,19 @@ class DeviceStateRows {
         _level(l, device, input),
   ];
 
+  /// How long ago [at] was, short enough for a narrow row: "2 min".
+  static String _age(AppLocalizations l, DateTime at) {
+    final age = DateTime.now().difference(at);
+
+    return age.inMinutes < 1
+        ? l.time_ago_just_now
+        : age.inHours < 1
+        ? l.input_age_minutes(age.inMinutes)
+        : age.inDays < 1
+        ? l.input_age_hours(age.inHours)
+        : l.input_age_days(age.inDays);
+  }
+
   static DeviceStateRow _button(
     AppLocalizations l,
     DeviceView device,
@@ -397,10 +409,7 @@ class DeviceStateRows {
       label: inputNameOf(l, device, button),
       value: press == null
           ? l.device_state_idle
-          : outcomeLine([
-              press,
-              if (at != null && !held) DatetimeUtils.formatTimeAgo(at, l),
-            ]),
+          : outcomeLine([press, if (at != null && !held) _age(l, at)]),
       tone: press == null ? DeviceStateTone.dim : DeviceStateTone.plain,
     );
   }

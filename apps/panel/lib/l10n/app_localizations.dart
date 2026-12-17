@@ -10257,6 +10257,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Starting'**
   String get camera_state_starting;
+
+  /// Label of a water flow sensor
+  ///
+  /// In en, this message translates to:
+  /// **'Flow'**
+  String get sensor_label_flow;
+
+  /// Label of an air quality sensor
+  ///
+  /// In en, this message translates to:
+  /// **'Air quality'**
+  String get sensor_label_air_quality;
+
+  /// How long ago an input was used, short
+  ///
+  /// In en, this message translates to:
+  /// **'{count} min'**
+  String input_age_minutes(int count);
+
+  /// How long ago an input was used, short
+  ///
+  /// In en, this message translates to:
+  /// **'{count} h'**
+  String input_age_hours(int count);
+
+  /// How long ago an input was used, short
+  ///
+  /// In en, this message translates to:
+  /// **'{count} d'**
+  String input_age_days(int count);
 }
 
 class _AppLocalizationsDelegate

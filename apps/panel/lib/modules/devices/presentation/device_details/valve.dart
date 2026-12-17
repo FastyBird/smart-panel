@@ -75,6 +75,8 @@ class ValveDeviceDetail extends StatelessWidget {
           tone: open ?? false ? AppStatus.ok : AppStatus.info,
           style: open == null
               ? SecurityRingStyle.dashed
+              : open
+              ? SecurityRingStyle.solid
               : SecurityRingStyle.outlined,
           icon: open ?? false ? MdiIcons.check : MdiIcons.valveClosed,
           label: word,

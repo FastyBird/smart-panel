@@ -1746,5 +1746,10 @@
   "camera_state_available": "Dostępna",
   "camera_state_in_use": "W użyciu",
   "camera_state_unavailable": "Niedostępna",
-  "camera_state_starting": "Uruchamia się"
+  "camera_state_starting": "Uruchamia się",
+  "sensor_label_flow": "Przepływ",
+  "sensor_label_air_quality": "Jakość powietrza",
+  "input_age_minutes": "{count} min",
+  "input_age_hours": "{count} godz.",
+  "input_age_days": "{count} d"
 }
