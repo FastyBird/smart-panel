@@ -190,10 +190,7 @@ export class DisplaysController {
 
 		this.logger.debug(`Display self-unregistering with id=${auth.ownerId}`);
 
-		// Revoke all tokens for this display
-		await this.tokensService.revokeByOwnerId(auth.ownerId, TokenOwnerType.DISPLAY);
-
-		// Remove the display
+		// Remove the display, which also revokes its tokens
 		await this.displaysService.remove(auth.ownerId);
 
 		this.logger.debug(`Display ${auth.ownerId} successfully self-unregistered`);

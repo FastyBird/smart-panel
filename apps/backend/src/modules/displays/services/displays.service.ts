@@ -10,6 +10,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
 import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
+import { TokenOwnerType } from '../../auth/auth.constants';
+import { TokensService } from '../../auth/services/tokens.service';
 import { PageEntity } from '../../dashboard/entities/dashboard.entity';
 import { SpaceEntity } from '../../spaces/entities/space.entity';
 import { DISPLAYS_MODULE_NAME, EventType, HomeMode } from '../displays.constants';
@@ -33,6 +35,7 @@ export class DisplaysService {
 		private readonly dataSource: DataSource,
 		private readonly eventEmitter: EventEmitter2,
 		private readonly spaceSelectionValidatorRegistry: SpaceSelectionValidatorRegistryService,
+		private readonly tokensService: TokensService,
 	) {}
 
 	async findAll(): Promise<DisplayEntity[]> {
@@ -171,21 +174,26 @@ export class DisplaysService {
 		return display;
 	}
 
+	/** Removes the display and revokes all its tokens, so a deleted display cannot authenticate any more. */
 	async remove(id: string): Promise<void> {
 		this.logger.debug(`Removing display with id=${id}`);
 
 		const display = await this.getOneOrThrow(id);
 
-		// Explicitly clean up page-display relations in the join table
-		// TypeORM should handle this automatically, but we do it explicitly to be safe
-		await this.dataSource
-			.createQueryBuilder()
-			.delete()
-			.from('dashboard_module_pages_displays')
-			.where('displayId = :id', { id })
-			.execute();
+		await this.dataSource.transaction(async (manager) => {
+			await this.tokensService.revokeByOwnerId(id, TokenOwnerType.DISPLAY, manager);
 
-		await this.repository.remove(display);
+			// Explicitly clean up page-display relations in the join table
+			// TypeORM should handle this automatically, but we do it explicitly to be safe
+			await manager
+				.createQueryBuilder()
+				.delete()
+				.from('dashboard_module_pages_displays')
+				.where('displayId = :id', { id })
+				.execute();
+
+			await manager.getRepository(DisplayEntity).remove(display);
+		});
 
 		this.logger.debug(`Successfully removed display with id=${id}`);
 

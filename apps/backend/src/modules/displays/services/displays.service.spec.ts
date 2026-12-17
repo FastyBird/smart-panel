@@ -13,6 +13,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { toInstance } from '../../../common/utils/transform.utils';
+import { TokenOwnerType } from '../../auth/auth.constants';
+import { TokensService } from '../../auth/services/tokens.service';
 import { PageEntity } from '../../dashboard/entities/dashboard.entity';
 import { SpaceEntity } from '../../spaces/entities/space.entity';
 import { ConnectionState, EventType, HomeMode } from '../displays.constants';
@@ -135,6 +137,7 @@ describe('DisplaysService', () => {
 
 		const mockDataSource = {
 			query: jest.fn().mockResolvedValue([]),
+			transaction: jest.fn(),
 			createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
 		};
 
@@ -152,6 +155,7 @@ describe('DisplaysService', () => {
 					},
 				},
 				SpaceSelectionValidatorRegistryService,
+				{ provide: TokensService, useValue: { revokeByOwnerId: jest.fn() } },
 			],
 		}).compile();
 
@@ -299,33 +303,42 @@ describe('DisplaysService', () => {
 	});
 
 	describe('remove', () => {
-		it('should remove a display', async () => {
-			const mockDataSource = service['dataSource'];
-			const mockQueryBuilder: any = {
+		it('removes the display and revokes its tokens in one transaction', async () => {
+			const queryBuilder = {
 				delete: jest.fn().mockReturnThis(),
 				from: jest.fn().mockReturnThis(),
 				where: jest.fn().mockReturnThis(),
 				execute: jest.fn().mockResolvedValue({ affected: 1 }),
 			};
+			const manager = {
+				createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
+				getRepository: jest.fn().mockReturnValue(repository),
+			};
+			const tokensService = module.get(TokensService);
 
 			jest.spyOn(repository, 'findOne').mockResolvedValue(toInstance(DisplayEntity, mockDisplay));
 			jest.spyOn(repository, 'remove').mockResolvedValue(undefined);
-			// eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-			jest.spyOn(mockDataSource, 'createQueryBuilder').mockReturnValue(mockQueryBuilder);
+			(module.get(DataSource).transaction as jest.Mock).mockImplementation(
+				(run: (m: typeof manager) => Promise<void>) => run(manager),
+			);
 
 			await service.remove(mockDisplay.id);
 
-			expect(mockDataSource.createQueryBuilder).toHaveBeenCalled();
-			// eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-			expect(mockQueryBuilder.delete).toHaveBeenCalled();
-			// eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-			expect(mockQueryBuilder.from).toHaveBeenCalledWith('dashboard_module_pages_displays');
-			// eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-			expect(mockQueryBuilder.where).toHaveBeenCalledWith('displayId = :id', { id: mockDisplay.id });
-			// eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-			expect(mockQueryBuilder.execute).toHaveBeenCalled();
+			expect(tokensService.revokeByOwnerId).toHaveBeenCalledWith(mockDisplay.id, TokenOwnerType.DISPLAY, manager);
+			expect(queryBuilder.from).toHaveBeenCalledWith('dashboard_module_pages_displays');
+			expect(queryBuilder.where).toHaveBeenCalledWith('displayId = :id', { id: mockDisplay.id });
+			expect(queryBuilder.execute).toHaveBeenCalled();
+			expect(manager.getRepository).toHaveBeenCalledWith(DisplayEntity);
 			expect(repository.remove).toHaveBeenCalledWith(toInstance(DisplayEntity, mockDisplay));
 			expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.DISPLAY_DELETED, { id: mockDisplay.id });
+		});
+
+		it('reports nothing as deleted when the transaction fails', async () => {
+			jest.spyOn(repository, 'findOne').mockResolvedValue(toInstance(DisplayEntity, mockDisplay));
+			(module.get(DataSource).transaction as jest.Mock).mockRejectedValue(new Error('database is locked'));
+
+			await expect(service.remove(mockDisplay.id)).rejects.toThrow('database is locked');
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
 		});
 
 		it('should throw DisplaysNotFoundException if display not found', async () => {

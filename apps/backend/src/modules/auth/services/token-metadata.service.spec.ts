@@ -44,7 +44,11 @@ describe('Bounded runtime token metadata', () => {
 		};
 		database = {
 			subscribers: [],
-			getRepository: () => ({ findOne: query, createQueryBuilder: () => builder }),
+			getRepository: () => ({
+				findOne: query,
+				existsBy: () => Promise.resolve(true),
+				createQueryBuilder: () => builder,
+			}),
 		} as unknown as DataSource;
 		service = new TokenMetadataService(database, new ConfigService({ FB_PROPERTY_VALUE_LOCKS_ENABLED: false }));
 	});

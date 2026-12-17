@@ -13,7 +13,9 @@ import { Injectable, OnModuleDestroy, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { getEnvValue } from '../../../common/utils/config.utils';
+import { DisplayEntity } from '../../displays/entities/displays.entity';
 import { UserEntity } from '../../users/entities/users.entity';
+import { TokenOwnerType } from '../auth.constants';
 import { AccessTokenEntity, LongLiveTokenEntity, TokenEntity } from '../entities/auth.entity';
 
 export type AuthenticationToken = Pick<
@@ -154,10 +156,10 @@ export class TokenMetadataService implements EntitySubscriberInterface, OnModule
 		this.mutation(event);
 	}
 	beforeRemove(event: RemoveEvent<unknown>): void {
-		this.mutation(event);
+		this.removal(event);
 	}
 	afterRemove(event: RemoveEvent<unknown>): void {
-		this.mutation(event);
+		this.removal(event);
 	}
 	beforeUpdate(event: UpdateEvent<unknown>): void {
 		if (!this.isUsageOnly(event)) this.mutation(event);
@@ -180,9 +182,19 @@ export class TokenMetadataService implements EntitySubscriberInterface, OnModule
 		this.dirtyTransactions.clear();
 	}
 
+	/** A removed display takes its tokens with it (see `query`); other display changes do not affect credentials. */
+	private removal(event: RemoveEvent<unknown>): void {
+		if (event.metadata.inheritanceTree.includes(DisplayEntity)) this.drop(event.queryRunner);
+		else this.mutation(event);
+	}
+
 	private mutation(event: InsertEvent<unknown> | UpdateEvent<unknown> | RemoveEvent<unknown>): void {
 		if (!event.metadata.inheritanceTree.some((type) => type === TokenEntity || type === UserEntity)) return;
-		if (event.queryRunner.isTransactionActive) this.dirtyTransactions.add(event.queryRunner);
+		this.drop(event.queryRunner);
+	}
+
+	private drop(runner: QueryRunner): void {
+		if (runner.isTransactionActive) this.dirtyTransactions.add(runner);
 		this.invalidate();
 	}
 
@@ -213,6 +225,15 @@ export class TokenMetadataService implements EntitySubscriberInterface, OnModule
 			},
 			where: { hashedToken: hash },
 		});
+		// The token of a deleted display is not a credential. Deleting a display also revokes its tokens, so this
+		// matters for tokens that were left live, such as those of displays deleted before that was the case.
+		if (
+			token?.ownerType === TokenOwnerType.DISPLAY &&
+			token.ownerId &&
+			!(await this.dataSource.getRepository(DisplayEntity).existsBy({ id: token.ownerId }))
+		) {
+			return null;
+		}
 		return token
 			? {
 					id: token.id,

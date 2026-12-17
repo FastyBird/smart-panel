@@ -436,10 +436,10 @@ export class TokensService {
 		return tokens;
 	}
 
-	async revokeByOwnerId(ownerId: string, ownerType: TokenOwnerType): Promise<void> {
+	async revokeByOwnerId(ownerId: string, ownerType: TokenOwnerType, manager?: EntityManager): Promise<void> {
 		this.logger.debug(`Revoking all tokens for ownerId=${ownerId}, ownerType=${ownerType}`);
 
-		const repository = this.dataSource.getRepository(LongLiveTokenEntity);
+		const repository = (manager ?? this.dataSource).getRepository(LongLiveTokenEntity);
 
 		await repository.update({ tokenOwnerId: ownerId, ownerType }, { revoked: true });
 
