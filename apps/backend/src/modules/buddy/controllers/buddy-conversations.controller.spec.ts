@@ -157,6 +157,18 @@ describe('BuddyConversationsController audio messages', () => {
 		expect(conversationService.sendMessage).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		['before', (bad: Part) => [keyPart('not-a-uuid'), bad]],
+		['after', (bad: Part) => [bad, keyPart('not-a-uuid')]],
+	])('checks the audio before an invalid key sent %s it', async (_label, parts) => {
+		await expect(
+			controller.sendAudioMessage('conv-1', multipartRequest(parts(audioPart(AUDIO, 'text/plain')))),
+		).rejects.toBeInstanceOf(BuddyAudioUnsupportedFormatException);
+		await expect(
+			controller.sendAudioMessage('conv-1', multipartRequest([keyPart('not-a-uuid')])),
+		).rejects.toBeInstanceOf(BuddyAudioMissingException);
+	});
+
 	it('rejects a request without audio with 400', async () => {
 		await expect(controller.sendAudioMessage('conv-1', multipartRequest([keyPart()]))).rejects.toBeInstanceOf(
 			BuddyAudioMissingException,

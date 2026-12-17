@@ -309,6 +309,8 @@ export class BuddyConversationsController {
 		let audio: { buffer: Buffer; mimeType: string } | undefined;
 		let idempotencyKey: string | undefined;
 		let keySeen = false;
+		// Reported after the audio checks, so a request answers the same whatever order its parts come in
+		let keyInvalid = false;
 
 		for await (const part of parts) {
 			if (part.type === 'file') {
@@ -337,16 +339,21 @@ export class BuddyConversationsController {
 			if (part.fieldname === 'idempotency_key') {
 				// Only a missing key is optional; a second one would leave it unclear which applies
 				if (keySeen || typeof part.value !== 'string' || !isUUID(part.value, '4')) {
-					throw new BuddyIdempotencyKeyInvalidException();
+					keyInvalid = true;
+				} else {
+					idempotencyKey = part.value;
 				}
 
 				keySeen = true;
-				idempotencyKey = part.value;
 			}
 		}
 
 		if (!audio) {
 			throw new BuddyAudioMissingException();
+		}
+
+		if (keyInvalid) {
+			throw new BuddyIdempotencyKeyInvalidException();
 		}
 
 		return { ...audio, idempotencyKey };

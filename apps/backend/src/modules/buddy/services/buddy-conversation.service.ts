@@ -169,7 +169,7 @@ export class BuddyConversationService {
 
 		if (idempotencyKey === undefined) {
 			try {
-				return await this.executeSend(conversation, await resolveContent(content), progress);
+				return await this.executeSend(conversation, await this.resolveContent(conversation.id, content), progress);
 			} catch (error) {
 				if (!progress.actionStarted) {
 					throw error;
@@ -204,7 +204,12 @@ export class BuddyConversationService {
 		}
 
 		try {
-			return await this.executeSend(conversation, await resolveContent(content), progress, idempotencyKey);
+			return await this.executeSend(
+				conversation,
+				await this.resolveContent(conversation.id, content),
+				progress,
+				idempotencyKey,
+			);
 		} catch (error) {
 			const { actionStarted } = progress;
 			const errorStatus = error instanceof HttpException ? error.getStatus() : 500;
@@ -222,6 +227,20 @@ export class BuddyConversationService {
 
 			throw this.toFailedSend(conversation.id, error, actionStarted);
 		}
+	}
+
+	/**
+	 * A deferred content can take long to resolve (a transcription), and the conversation may be deleted meanwhile.
+	 * Nothing then runs for it, as before the content was deferred.
+	 */
+	private async resolveContent(conversationId: string, content: string | BuddyDeferredMessageContent): Promise<string> {
+		const resolved = await resolveContent(content);
+
+		if (typeof content !== 'string') {
+			await this.findOneOrThrow(conversationId);
+		}
+
+		return resolved;
 	}
 
 	/** Wraps the error that ended a send in the answer that says so, and whether some of its actions may have run. */

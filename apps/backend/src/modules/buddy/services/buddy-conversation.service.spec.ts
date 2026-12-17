@@ -1544,6 +1544,25 @@ describe('BuddyConversationService', () => {
 				expect(messageRequests.claim).not.toHaveBeenCalled();
 			});
 
+			it.each([
+				['with', { idempotencyKey: KEY }],
+				['without', undefined],
+			])(
+				'runs nothing for a deferred content %s a key when the conversation was deleted meanwhile',
+				async (_label, options) => {
+					resolve.mockImplementation(() => {
+						conversationRepo.findOne.mockResolvedValue(null);
+
+						return Promise.resolve('Turn on the light');
+					});
+
+					await expect(service.sendMessage('conv-1', deferred(), options)).rejects.toBeInstanceOf(
+						BuddyConversationNotFoundException,
+					);
+					expect(llmProvider.sendMessage).not.toHaveBeenCalled();
+				},
+			);
+
 			it('rethrows a failure of the resolve of a send without a key unchanged', async () => {
 				const failure = new BuddySttProviderTimeoutException();
 
