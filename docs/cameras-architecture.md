@@ -568,8 +568,8 @@ type (`detected`, `object_type`) and one `sound_detection` channel per sound typ
   notification carries it.
 - Users change the defaults in `var/security/detection-rules.yaml`: a rule replaces the built-in rule with the same
   channel category and subtype, and a new subtype is added (for example an `animal` rule to be told about animals).
-- **A doorbell ring is not a security alert.** There is no rule for the `doorbell` channel; the panel's doorbell
-  overlay handles a ring.
+- **A doorbell ring is not a security alert.** There is no rule for the `doorbell` channel. A separate panel doorbell
+  overlay is planned to handle a ring (UP-14, #1190); until it ships, a ring shows nothing on the panel.
 
 ## Admin
 
