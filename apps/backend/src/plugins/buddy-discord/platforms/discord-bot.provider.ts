@@ -20,6 +20,7 @@ import { EventType } from '../../../modules/buddy/buddy.constants';
 import {
 	getBuddyPlatformMessageKey,
 	getSendFailureReply,
+	runSingleFlight,
 	sendBuddyPlatformMessage,
 } from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
@@ -70,6 +71,9 @@ export class DiscordBotProvider implements IManagedExtensionService {
 
 	/** Discord channel ID → active buddy conversation ID */
 	private readonly channelConversations = new Map<string, string>();
+
+	/** Conversation lookups in flight, so concurrent first messages of one chat resolve to one conversation */
+	private readonly conversationLookups = new Map<string, Promise<string>>();
 
 	constructor(
 		private readonly configService: ConfigService,
@@ -458,7 +462,13 @@ export class DiscordBotProvider implements IManagedExtensionService {
 	/**
 	 * Get the active conversation for a Discord channel, or create a new one.
 	 */
-	private async getOrCreateConversation(channelId: string, spaceId: string | null): Promise<string> {
+	private getOrCreateConversation(channelId: string, spaceId: string | null): Promise<string> {
+		return runSingleFlight(this.conversationLookups, channelId, () =>
+			this.findOrCreateConversation(channelId, spaceId),
+		);
+	}
+
+	private async findOrCreateConversation(channelId: string, spaceId: string | null): Promise<string> {
 		const existingId = this.channelConversations.get(channelId);
 
 		if (existingId) {

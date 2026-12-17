@@ -317,6 +317,17 @@ describe('DiscordBotProvider', () => {
 			expect(sentTexts()).toHaveLength(2);
 		});
 
+		it('runs two copies of a first message that arrive together once', async () => {
+			await Promise.all([
+				handle(makeMessage('1300000000000000001', 'Lights on')),
+				handle(makeMessage('1300000000000000001', 'Lights on')),
+			]);
+
+			expect(ledger.create).toHaveBeenCalledTimes(1);
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(sentTexts()).toEqual(['Reply to Lights on']);
+		});
+
 		it('does not answer a known message id that arrives with other text', async () => {
 			await handle(makeMessage('1300000000000000001', 'Lights on'));
 			await handle(makeMessage('1300000000000000001', 'Lights off'));

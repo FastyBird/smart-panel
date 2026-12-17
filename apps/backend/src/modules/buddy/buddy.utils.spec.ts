@@ -5,6 +5,7 @@ import {
 	getBuddyPlatformMessageKey,
 	getLocalTimeOfDay,
 	getSendFailureReply,
+	runSingleFlight,
 	sendBuddyPlatformMessage,
 	toMinuteOfDay,
 } from './buddy.utils';
@@ -36,6 +37,65 @@ describe('getBuddyPlatformMessageKey', () => {
 		expect(getBuddyPlatformMessageKey('whatsapp', 'a:b', 'c')).not.toBe(
 			getBuddyPlatformMessageKey('whatsapp', 'a', 'b:c'),
 		);
+	});
+});
+
+describe('runSingleFlight', () => {
+	it('runs concurrent calls for one key once and gives them the same result', async () => {
+		const inFlight = new Map<string, Promise<string>>();
+		let release = (): void => {};
+		const task = jest.fn(
+			() =>
+				new Promise<string>((resolve) => {
+					release = () => resolve('conv-1');
+				}),
+		);
+
+		const first = runSingleFlight(inFlight, 'chat-1', task);
+		const second = runSingleFlight(inFlight, 'chat-1', task);
+
+		await new Promise((resolve) => setImmediate(resolve));
+
+		expect(inFlight.size).toBe(1);
+
+		release();
+
+		await expect(Promise.all([first, second])).resolves.toEqual(['conv-1', 'conv-1']);
+		expect(task).toHaveBeenCalledTimes(1);
+		expect(inFlight.size).toBe(0);
+	});
+
+	it('runs different keys independently', async () => {
+		const inFlight = new Map<string, Promise<string>>();
+
+		await expect(
+			Promise.all([
+				runSingleFlight(inFlight, 'chat-1', () => Promise.resolve('conv-1')),
+				runSingleFlight(inFlight, 'chat-2', () => Promise.resolve('conv-2')),
+			]),
+		).resolves.toEqual(['conv-1', 'conv-2']);
+	});
+
+	it('clears the key after a failure, so the next call runs again', async () => {
+		const inFlight = new Map<string, Promise<string>>();
+
+		await expect(runSingleFlight(inFlight, 'chat-1', () => Promise.reject(new Error('db down')))).rejects.toThrow(
+			'db down',
+		);
+		expect(inFlight.size).toBe(0);
+
+		await expect(runSingleFlight(inFlight, 'chat-1', () => Promise.resolve('conv-1'))).resolves.toBe('conv-1');
+	});
+
+	it('clears the key when the task throws synchronously', async () => {
+		const inFlight = new Map<string, Promise<string>>();
+
+		await expect(
+			runSingleFlight(inFlight, 'chat-1', () => {
+				throw new Error('boom');
+			}),
+		).rejects.toThrow('boom');
+		expect(inFlight.size).toBe(0);
 	});
 });
 

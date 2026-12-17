@@ -242,6 +242,14 @@ describe('TelegramBotProvider', () => {
 			expect(telegramSend).toHaveBeenCalledTimes(2);
 		});
 
+		it('runs two copies of a first message that arrive together once', async () => {
+			await Promise.all([handle(makeContext(7, 'Lights on')), handle(makeContext(7, 'Lights on'))]);
+
+			expect(ledger.create).toHaveBeenCalledTimes(1);
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(telegramSend).toHaveBeenCalledTimes(1);
+		});
+
 		it('does not answer a known message id that arrives with other text', async () => {
 			await handle(makeContext(7, 'Lights on'));
 

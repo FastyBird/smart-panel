@@ -352,3 +352,29 @@ export async function sendBuddyPlatformMessage(
 		throw error;
 	}
 }
+
+/**
+ * Run `task` once per key at a time: a call while one for the same key is running gets its promise. The key is
+ * released when the task settles, so a failure is not cached. A chat bot resolves its conversation through this, so
+ * two copies of a first message cannot create two conversations and claim the same idempotency key in each.
+ */
+export function runSingleFlight<T>(inFlight: Map<string, Promise<T>>, key: string, task: () => Promise<T>): Promise<T> {
+	const running = inFlight.get(key);
+
+	if (running !== undefined) {
+		return running;
+	}
+
+	// Started on a microtask, so the entry is set before the task can settle and clear it
+	const started: Promise<T> = Promise.resolve()
+		.then(task)
+		.finally(() => {
+			if (inFlight.get(key) === started) {
+				inFlight.delete(key);
+			}
+		});
+
+	inFlight.set(key, started);
+
+	return started;
+}

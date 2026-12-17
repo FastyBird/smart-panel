@@ -23,7 +23,14 @@ export class FakeIdempotentConversationService {
 
 	readonly findOne = jest.fn((id: string) => Promise.resolve({ id }));
 
-	readonly create = jest.fn(() => Promise.resolve({ id: 'conv-1' }));
+	private conversations = 0;
+
+	/** Every conversation gets its own id, as the ledger is scoped to it: conv-1, conv-2, ... */
+	readonly create = jest.fn(() => {
+		this.conversations += 1;
+
+		return Promise.resolve({ id: `conv-${this.conversations}` });
+	});
 
 	readonly sendMessage = jest.fn((conversationId: string, content: string, options?: BuddySendMessageOptions) =>
 		this.send(conversationId, content, options),

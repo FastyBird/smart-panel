@@ -9,6 +9,7 @@ import { EventType } from '../../../modules/buddy/buddy.constants';
 import {
 	getBuddyPlatformMessageKey,
 	getSendFailureReply,
+	runSingleFlight,
 	sendBuddyPlatformMessage,
 } from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
@@ -62,6 +63,9 @@ export class TelegramBotProvider implements IManagedExtensionService {
 
 	/** Telegram user ID → active buddy conversation ID */
 	private readonly userConversations = new Map<number, string>();
+
+	/** Conversation lookups in flight, so concurrent first messages of one chat resolve to one conversation */
+	private readonly conversationLookups = new Map<string, Promise<string>>();
 
 	/** Registered Telegram chat ID → user ID for suggestion forwarding (populated on first message from allowed user) */
 	private readonly registeredChats = new Map<number, number>();
@@ -350,7 +354,13 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	/**
 	 * Get the active conversation for a Telegram user, or create a new one.
 	 */
-	private async getOrCreateConversation(telegramUserId: number): Promise<string> {
+	private getOrCreateConversation(telegramUserId: number): Promise<string> {
+		return runSingleFlight(this.conversationLookups, String(telegramUserId), () =>
+			this.findOrCreateConversation(telegramUserId),
+		);
+	}
+
+	private async findOrCreateConversation(telegramUserId: number): Promise<string> {
 		const existingId = this.userConversations.get(telegramUserId);
 
 		if (existingId) {

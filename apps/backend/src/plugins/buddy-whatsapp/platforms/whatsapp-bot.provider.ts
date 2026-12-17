@@ -9,6 +9,7 @@ import { EventType } from '../../../modules/buddy/buddy.constants';
 import {
 	getBuddyPlatformMessageKey,
 	getSendFailureReply,
+	runSingleFlight,
 	sendBuddyPlatformMessage,
 } from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
@@ -64,6 +65,9 @@ export class WhatsAppBotProvider implements IManagedExtensionService {
 
 	/** WhatsApp JID → active buddy conversation ID */
 	private readonly jidConversations = new Map<string, string>();
+
+	/** Conversation lookups in flight, so concurrent first messages of one chat resolve to one conversation */
+	private readonly conversationLookups = new Map<string, Promise<string>>();
 
 	/** Registered JIDs that have interacted (for suggestion forwarding) */
 	private readonly registeredJids = new Set<string>();
@@ -530,7 +534,11 @@ export class WhatsAppBotProvider implements IManagedExtensionService {
 		return null;
 	}
 
-	private async getOrCreateConversation(jid: string, phone: string): Promise<string> {
+	private getOrCreateConversation(jid: string, phone: string): Promise<string> {
+		return runSingleFlight(this.conversationLookups, jid, () => this.findOrCreateConversation(jid, phone));
+	}
+
+	private async findOrCreateConversation(jid: string, phone: string): Promise<string> {
 		const existingId = this.jidConversations.get(jid);
 
 		if (existingId) {
