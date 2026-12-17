@@ -941,6 +941,35 @@ describe('ManagedServiceManagerService', () => {
 			expect(notifications.resolve).toHaveBeenCalledWith('flaky-plugin', 'service:plugin:flaky-plugin:runtime');
 		});
 
+		it('raises the service issue when a started service reports a failure, and resolves it on the next start', async () => {
+			const service = createMockService('plugin', 'chat-plugin', 'bot');
+
+			manager.register(service);
+			await manager.startServiceManually('plugin', 'chat-plugin', 'bot');
+
+			service._state = 'error';
+			await manager.reportServiceFailure(service, 'polling ended');
+			await manager.reportServiceFailure(service, 'polling ended');
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(notifications.notify).toHaveBeenCalledWith(
+				expect.objectContaining({ key: 'service:plugin:chat-plugin:bot', message: 'polling ended' }),
+			);
+			await expect(manager.getServiceStatus('plugin', 'chat-plugin', 'bot')).resolves.toEqual(
+				expect.objectContaining({ state: 'error', lastError: 'polling ended' }),
+			);
+
+			await manager.startServiceManually('plugin', 'chat-plugin', 'bot');
+
+			expect(notifications.resolve).toHaveBeenCalledWith('chat-plugin', 'service:plugin:chat-plugin:bot');
+		});
+
+		it('ignores a failure of a service that is not registered', async () => {
+			await manager.reportServiceFailure(createMockService('plugin', 'unknown', 'bot'), 'polling ended');
+
+			expect(notifications.notify).not.toHaveBeenCalled();
+		});
+
 		it('raises the service issue once readiness retries are exhausted', async () => {
 			const service = createMockService('plugin', 'devices-provider', 'connector');
 

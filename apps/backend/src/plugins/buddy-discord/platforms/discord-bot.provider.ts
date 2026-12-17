@@ -239,11 +239,15 @@ export class DiscordBotProvider implements IManagedExtensionService {
 			});
 
 			this.client.on('messageCreate', (message: Message) => {
-				void this.handleMessage(message);
+				this.handleMessage(message).catch((error: Error) => {
+					this.logger.error(`Failed to handle a Discord message: ${String(error)}`);
+				});
 			});
 
 			this.client.on('interactionCreate', (interaction: Interaction) => {
-				void this.handleInteraction(interaction);
+				this.handleInteraction(interaction).catch((error: Error) => {
+					this.logger.error(`Failed to handle a Discord interaction: ${String(error)}`);
+				});
 			});
 
 			await this.client.login(config.botToken);
@@ -333,25 +337,26 @@ export class DiscordBotProvider implements IManagedExtensionService {
 		const [, action, suggestionId] = match;
 		const feedback = action === 'accept' ? SuggestionFeedback.APPLIED : SuggestionFeedback.DISMISSED;
 
+		// Discord drops an interaction that gets no answer in 3 s, and recording may wait for other suggestion work
+		await interaction.deferReply({ ephemeral: true });
+
 		try {
 			await this.suggestionEngine.recordFeedback(suggestionId, feedback);
-
-			await interaction.reply({
-				content: action === 'accept' ? 'Suggestion accepted ✅' : 'Suggestion dismissed',
-				ephemeral: true,
-			});
-
-			// Update the original message to remove buttons — failure here is non-critical
-			try {
-				await interaction.message.edit({ components: [] });
-			} catch (editError) {
-				this.logger.warn(`Failed to remove buttons from suggestion message: ${String(editError)}`);
-			}
 		} catch {
-			// Only reply if we haven't already replied (recordFeedback may throw before reply)
-			if (!interaction.replied) {
-				await interaction.reply({ content: 'Suggestion not found or expired', ephemeral: true });
-			}
+			await interaction.editReply({ content: 'Suggestion not found or expired' });
+
+			return;
+		}
+
+		await interaction.editReply({
+			content: action === 'accept' ? 'Suggestion accepted ✅' : 'Suggestion dismissed',
+		});
+
+		// Update the original message to remove buttons — failure here is non-critical
+		try {
+			await interaction.message.edit({ components: [] });
+		} catch (editError) {
+			this.logger.warn(`Failed to remove buttons from suggestion message: ${String(editError)}`);
 		}
 	}
 

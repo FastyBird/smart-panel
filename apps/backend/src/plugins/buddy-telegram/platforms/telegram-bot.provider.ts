@@ -21,6 +21,7 @@ import {
 	IManagedExtensionService,
 	ServiceState,
 } from '../../../modules/extensions/services/managed-extension-service.interface';
+import { ManagedServiceManagerService } from '../../../modules/extensions/services/managed-service-manager.service';
 import { SuggestionFeedback } from '../../../modules/spaces/spaces.constants';
 import {
 	BUDDY_TELEGRAM_PLUGIN_NAME,
@@ -86,6 +87,7 @@ export class TelegramBotProvider implements IManagedExtensionService {
 		private readonly configService: ConfigService,
 		private readonly conversationService: BuddyConversationService,
 		private readonly suggestionEngine: SuggestionEngineService,
+		private readonly managedServiceManager: ManagedServiceManagerService,
 	) {}
 
 	/**
@@ -176,7 +178,8 @@ export class TelegramBotProvider implements IManagedExtensionService {
 		const text = `💡 *${this.escapeMarkdown(suggestion.title)}*\n\n${this.escapeMarkdown(suggestion.reason)}`;
 
 		for (const [chatId, userId] of this.registeredChats) {
-			if (allowedUserIds.size > 0 && !allowedUserIds.has(userId)) {
+			// With an allow-list only private chats, whose id is the user's: anyone in a group could read the suggestion
+			if (allowedUserIds.size > 0 && (!allowedUserIds.has(userId) || chatId !== userId)) {
 				continue;
 			}
 
@@ -244,7 +247,12 @@ export class TelegramBotProvider implements IManagedExtensionService {
 
 			// Text message handler. Not awaited: Telegraf fetches no further updates until the handlers of a batch
 			// settle, and gives up on a handler after 90 s, while a reply may take longer.
-			bot.on(message('text'), (ctx) => {
+			bot.on(message('text'), async (ctx) => {
+				// Before it is queued, so a user without access cannot fill the queue
+				if (await this.rejectUnauthorized(ctx)) {
+					return;
+				}
+
 				this.enqueueTextMessage(bot, ctx);
 			});
 
@@ -330,6 +338,11 @@ export class TelegramBotProvider implements IManagedExtensionService {
 		const connecting = (async () => {
 			bot.botInfo = await bot.telegram.getMe();
 
+			// Stopped or timed out meanwhile: a newer bot may be polling, and its updates must not be dropped
+			if (this.bot !== bot) {
+				return;
+			}
+
 			await bot.telegram.deleteWebhook({ drop_pending_updates: true });
 		})();
 
@@ -346,12 +359,33 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			return;
 		}
 
-		this.logger.error(
-			`Telegram bot stopped receiving messages: ${error === undefined ? 'polling ended' : this.describeError(error)}`,
-		);
+		const failure = `Telegram bot stopped receiving messages: ${error === undefined ? 'polling ended' : this.describeError(error)}`;
+
+		this.logger.error(failure);
 		this.bot = null;
 		this.polling = null;
 		this.state = 'error';
+
+		this.managedServiceManager.reportServiceFailure(this, failure).catch((reportError: unknown) => {
+			this.logger.error(`Failed to report the stopped Telegram bot: ${this.describeError(reportError)}`);
+		});
+	}
+
+	/**
+	 * Tell a user who is not on the allow-list that they have no access. Returns whether the user was rejected.
+	 */
+	private async rejectUnauthorized(ctx: TelegramTextContext): Promise<boolean> {
+		const userId = ctx.from.id;
+		const allowedUserIds = this.parseAllowedUserIds(this.getPluginConfig()?.allowedUserIds);
+
+		if (allowedUserIds.size === 0 || allowedUserIds.has(userId)) {
+			return false;
+		}
+
+		this.logger.debug(`Rejected message from unauthorized Telegram user ${userId}`);
+		await ctx.reply('⛔ You are not authorized to use this bot.');
+
+		return true;
 	}
 
 	/**
@@ -389,13 +423,9 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	 */
 	private async handleTextMessage(ctx: TelegramTextContext): Promise<void> {
 		const userId = ctx.from.id;
-		const currentConfig = this.getPluginConfig();
-		const allowedUserIds = this.parseAllowedUserIds(currentConfig?.allowedUserIds);
 
-		if (allowedUserIds.size > 0 && !allowedUserIds.has(userId)) {
-			this.logger.debug(`Rejected message from unauthorized Telegram user ${userId}`);
-			await ctx.reply('⛔ You are not authorized to use this bot.');
-
+		// Again here, access may have been withdrawn while the message waited
+		if (await this.rejectUnauthorized(ctx)) {
 			return;
 		}
 

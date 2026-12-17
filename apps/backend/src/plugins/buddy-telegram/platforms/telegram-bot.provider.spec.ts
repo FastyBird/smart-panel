@@ -6,6 +6,7 @@ import { BuddyConversationService } from '../../../modules/buddy/services/buddy-
 import { BuddySuggestion, SuggestionEngineService } from '../../../modules/buddy/services/suggestion-engine.service';
 import { FakeIdempotentConversationService } from '../../../modules/buddy/testing/fake-idempotent-conversation.helper';
 import { ConfigService } from '../../../modules/config/services/config.service';
+import { ManagedServiceManagerService } from '../../../modules/extensions/services/managed-service-manager.service';
 import { BUDDY_TELEGRAM_PLUGIN_NAME } from '../buddy-telegram.constants';
 import { BuddyTelegramConfigModel } from '../models/config.model';
 
@@ -44,6 +45,7 @@ describe('TelegramBotProvider', () => {
 		sendMessage: jest.Mock;
 	};
 	let suggestionEngine: { recordFeedback: jest.Mock };
+	let managedServiceManager: { reportServiceFailure: jest.Mock };
 
 	beforeEach(() => {
 		configService = {
@@ -60,10 +62,13 @@ describe('TelegramBotProvider', () => {
 			recordFeedback: jest.fn().mockReturnValue({ success: true }),
 		};
 
+		managedServiceManager = { reportServiceFailure: jest.fn().mockResolvedValue(undefined) };
+
 		provider = new TelegramBotProvider(
 			configService as unknown as ConfigService,
 			conversationService as unknown as BuddyConversationService,
 			suggestionEngine as unknown as SuggestionEngineService,
+			managedServiceManager as unknown as ManagedServiceManagerService,
 		);
 	});
 
@@ -160,6 +165,7 @@ describe('TelegramBotProvider', () => {
 				configService as unknown as ConfigService,
 				ledger as unknown as BuddyConversationService,
 				suggestionEngine as unknown as SuggestionEngineService,
+				managedServiceManager as unknown as ManagedServiceManagerService,
 			);
 
 			(provider as unknown as { bot: unknown }).bot = { telegram: { sendMessage: telegramSend } };
@@ -384,13 +390,16 @@ describe('TelegramBotProvider', () => {
 			await flush();
 		};
 
-		const textUpdate = (text: string, chatId = CHAT_ID): unknown => ({
+		const textUpdate = (text: string, userId = CHAT_ID, chatId = userId): unknown => ({
 			update_id: nextUpdateId++,
 			message: {
 				message_id: nextUpdateId,
 				date: 0,
-				from: { id: chatId, is_bot: false, first_name: 'User' },
-				chat: { id: chatId, type: 'private', first_name: 'User' },
+				from: { id: userId, is_bot: false, first_name: 'User' },
+				chat:
+					chatId === userId
+						? { id: chatId, type: 'private', first_name: 'User' }
+						: { id: chatId, type: 'group', title: 'Group' },
 				text,
 				...(text.startsWith('/') ? { entities: [{ type: 'bot_command', offset: 0, length: text.length }] } : {}),
 			},
@@ -594,6 +603,10 @@ describe('TelegramBotProvider', () => {
 
 			expect(provider.getState()).toBe('error');
 			expect(await provider.isHealthy()).toBe(false);
+			expect(managedServiceManager.reportServiceFailure).toHaveBeenCalledWith(
+				provider,
+				expect.stringContaining('Unauthorized'),
+			);
 
 			await provider.start();
 			await push({ updates: [textUpdate('again')] });
@@ -625,6 +638,57 @@ describe('TelegramBotProvider', () => {
 
 			expect(countCalls('getUpdates')).toBe(polls);
 			expect(conversationService.sendMessage).toHaveBeenCalledTimes(1);
+		});
+
+		it('sends suggestions to a group only without an allow-list', async () => {
+			configService.getPluginConfig.mockReturnValue(
+				makeConfig({ enabled: true, botToken: TOKEN, allowedUserIds: String(CHAT_ID) }),
+			);
+
+			await provider.start();
+			await push({ updates: [textUpdate('hello'), textUpdate('hello', CHAT_ID, -500)] });
+
+			calls = [];
+			await provider.onSuggestionCreated(makeSuggestion());
+			expect(calls.map(({ payload }) => payload.chat_id)).toEqual([CHAT_ID]);
+
+			configService.getPluginConfig.mockReturnValue(makeConfig({ enabled: true, botToken: TOKEN }));
+
+			calls = [];
+			await provider.onSuggestionCreated(makeSuggestion());
+			expect(calls.map(({ payload }) => payload.chat_id)).toEqual([CHAT_ID, -500]);
+		});
+
+		it('does not queue messages of a user without access', async () => {
+			configService.getPluginConfig.mockReturnValue(
+				makeConfig({ enabled: true, botToken: TOKEN, allowedUserIds: String(CHAT_ID) }),
+			);
+
+			const enqueue = jest.spyOn(provider as unknown as { enqueueTextMessage: () => void }, 'enqueueTextMessage');
+
+			await provider.start();
+			await push({ updates: [textUpdate('hello', CHAT_ID + 1)] });
+
+			expect(sentTexts()).toEqual(['⛔ You are not authorized to use this bot.']);
+			expect(enqueue).not.toHaveBeenCalled();
+		});
+
+		it('does not drop pending updates once a late connection was given up', async () => {
+			let release = (): void => {};
+
+			onMethod.getMe = () =>
+				new Promise((resolve) => {
+					release = () => resolve({ id: 900, is_bot: true, first_name: 'Buddy', username: 'buddy_bot' });
+				});
+
+			const starting = provider.start();
+
+			await flush();
+			await provider.stop();
+			release();
+			await starting;
+
+			expect(countCalls('deleteWebhook')).toBe(0);
 		});
 
 		it('does not start polling when it is stopped while connecting', async () => {

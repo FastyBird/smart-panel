@@ -218,27 +218,55 @@ describe('DiscordBotProvider', () => {
 	});
 
 	describe('suggestion feedback', () => {
-		it('tells the user when the suggestion they accept has expired', async () => {
-			suggestionEngine.recordFeedback.mockRejectedValueOnce(new Error('Not found'));
+		const accept = async (): Promise<{ order: string[]; editReply: jest.Mock; edit: jest.Mock }> => {
+			const order: string[] = [];
+			const editReply = jest.fn().mockResolvedValue(undefined);
+			const edit = jest.fn().mockResolvedValue(undefined);
+
+			suggestionEngine.recordFeedback.mockImplementationOnce(
+				((original: jest.Mock) => () => {
+					order.push('record');
+
+					return original() as unknown;
+				})(suggestionEngine.recordFeedback.getMockImplementation() as jest.Mock),
+			);
 			configService.getPluginConfig.mockReturnValue(makeConfig({ enabled: true, guildId: 'guild-1' }));
 
-			const reply = jest.fn().mockResolvedValue(undefined);
-			const interaction = {
+			await (provider as unknown as { handleInteraction(interaction: unknown): Promise<void> }).handleInteraction({
 				isButton: () => true,
 				customId: 'suggestion:accept:sug-1',
 				guildId: 'guild-1',
 				member: null,
-				replied: false,
-				reply,
-				message: { edit: jest.fn() },
-			};
+				deferReply: () => {
+					order.push('defer');
 
-			await (provider as unknown as { handleInteraction(interaction: unknown): Promise<void> }).handleInteraction(
-				interaction,
-			);
+					return Promise.resolve();
+				},
+				editReply,
+				message: { edit },
+			});
 
-			expect(reply).toHaveBeenCalledTimes(1);
-			expect(reply).toHaveBeenCalledWith({ content: 'Suggestion not found or expired', ephemeral: true });
+			return { order, editReply, edit };
+		};
+
+		it('acknowledges the click before it records the feedback', async () => {
+			suggestionEngine.recordFeedback.mockImplementation(() => Promise.resolve({ success: true }));
+
+			const { order, editReply, edit } = await accept();
+
+			expect(order).toEqual(['defer', 'record']);
+			expect(editReply).toHaveBeenCalledWith({ content: 'Suggestion accepted ✅' });
+			expect(edit).toHaveBeenCalledWith({ components: [] });
+		});
+
+		it('tells the user when the suggestion they accept has expired', async () => {
+			suggestionEngine.recordFeedback.mockImplementation(() => Promise.reject(new Error('Not found')));
+
+			const { editReply, edit } = await accept();
+
+			expect(editReply).toHaveBeenCalledTimes(1);
+			expect(editReply).toHaveBeenCalledWith({ content: 'Suggestion not found or expired' });
+			expect(edit).not.toHaveBeenCalled();
 		});
 	});
 
