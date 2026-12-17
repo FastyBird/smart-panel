@@ -146,6 +146,41 @@ describe('SecurityStateListener', () => {
 		expect(aggregator.aggregateWithErrors).not.toHaveBeenCalled();
 	});
 
+	// Camera detections: one channel per type, so both the detection and the type it reports must
+	// reach a recalculation, or a person alert waits for the next unrelated change.
+	it.each([
+		[ChannelCategory.OBJECT_DETECTION, PropertyCategory.DETECTED],
+		[ChannelCategory.OBJECT_DETECTION, PropertyCategory.OBJECT_TYPE],
+		[ChannelCategory.SOUND_DETECTION, PropertyCategory.DETECTED],
+		[ChannelCategory.SOUND_DETECTION, PropertyCategory.SOUND_TYPE],
+	])('recalculates for a %s channel when its %s changes', async (channelCategory, propertyCategory) => {
+		jest.useFakeTimers();
+		channelIn(channelCategory);
+
+		await listener.handlePropertyValueSet({
+			id: 'property-3',
+			category: propertyCategory,
+			channel: 'channel-3',
+		} as unknown as ChannelPropertyEntity);
+
+		await flushDebounce();
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalled();
+	});
+
+	it.each([ChannelCategory.OBJECT_DETECTION, ChannelCategory.SOUND_DETECTION])(
+		'recalculates when a %s channel is created',
+		async (category) => {
+			jest.useFakeTimers();
+
+			listener.handleChannelChanged({ category } as ChannelEntity);
+
+			await flushDebounce();
+
+			expect(aggregator.aggregateWithErrors).toHaveBeenCalled();
+		},
+	);
+
 	// -- supplementary case -----------------------------------------------------------------------
 	// Pinned by the original task's self-review checklist ("do not change what the aggregator does with
 	// non-projected properties"): a relevant property still reaches the channel lookup.

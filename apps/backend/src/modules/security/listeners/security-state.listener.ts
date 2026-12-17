@@ -34,6 +34,8 @@ const SECURITY_PROPERTY_CATEGORIES: PropertyCategory[] = [
 	PropertyCategory.DETECTED,
 	PropertyCategory.CONCENTRATION,
 	PropertyCategory.STATUS,
+	PropertyCategory.OBJECT_TYPE,
+	PropertyCategory.SOUND_TYPE,
 ];
 
 /**
@@ -48,6 +50,8 @@ const SECURITY_CHANNEL_CATEGORIES: ChannelCategory[] = [
 	ChannelCategory.MOTION,
 	ChannelCategory.OCCUPANCY,
 	ChannelCategory.CONTACT,
+	ChannelCategory.OBJECT_DETECTION,
+	ChannelCategory.SOUND_DETECTION,
 ];
 
 type SecurityStateTransitionValue<K extends 'armed' | 'alarm'> = K extends 'armed'
