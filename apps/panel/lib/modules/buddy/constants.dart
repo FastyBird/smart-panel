@@ -15,6 +15,9 @@ class BuddyModuleConstants {
 	static const Duration replyPollInterval = Duration(seconds: 5);
 	static const Duration replySettleDeadline = Duration(minutes: 15);
 
+	// How long the refresh of the messages after an answered send may take
+	static const Duration reconcileTimeout = Duration(seconds: 30);
+
 	// Lines of the toast that warns that actions may have run; enough for every
 	// language on the smallest panel
 	static const int warningToastMaxLines = 4;

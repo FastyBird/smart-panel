@@ -567,7 +567,7 @@ void main() {
     });
   });
 
-  test('bounds the reconcile after the reply by replySettleDeadline', () {
+  test('bounds the reconcile after the reply by reconcileTimeout', () {
     fakeAsync((async) {
       final adapter = _FakeAdapter([201]);
       final repository = BuddyRepository(dio: _dio(adapter));
@@ -580,13 +580,65 @@ void main() {
       repository.sendMessage('c1', 'hi').then((m) => result = m);
 
       async.elapse(
-        BuddyModuleConstants.replySettleDeadline + const Duration(seconds: 1),
+        BuddyModuleConstants.reconcileTimeout + const Duration(seconds: 1),
       );
 
       expect(result?.id, 'assistant-0');
       expect(repository.messages.map((m) => m.id), ['assistant-0']);
       expect(repository.errorType, isNull);
     });
+  });
+
+  group('a reply that arrives near replySettleDeadline', () {
+    final storedConversation = [
+      {
+        'id': 'user-0',
+        'conversation_id': 'c1',
+        'role': 'user',
+        'content': 'hi',
+        'created_at': '2026-12-06T10:00:00.000Z',
+      },
+      {
+        'id': 'assistant-0',
+        'conversation_id': 'c1',
+        'role': 'assistant',
+        'content': 'hello',
+        'created_at': '2026-12-06T10:00:01.000Z',
+      },
+    ];
+
+    for (final (label, send) in [
+      ('a text send', (BuddyRepository r) => r.sendMessage('c1', 'hi')),
+      (
+        'an audio send',
+        (BuddyRepository r) => r.sendAudioMessage('c1', Uint8List.fromList([1, 2, 3]), 'audio/wav'),
+      ),
+    ]) {
+      test('still shows the stored user message after $label', () {
+        fakeAsync((async) {
+          final adapter = _FakeAdapter([201]);
+          final repository = BuddyRepository(dio: _dio(adapter));
+          BuddyMessageModel? result;
+
+          repository.fetchConversationMessages('c1');
+          async.elapse(const Duration(milliseconds: 10));
+
+          adapter
+            ..postDuration = BuddyModuleConstants.replySettleDeadline - const Duration(seconds: 1)
+            ..getDuration = const Duration(seconds: 5)
+            ..storedMessages = storedConversation;
+          send(repository).then((m) => result = m);
+
+          async.elapse(
+            BuddyModuleConstants.replySettleDeadline + const Duration(seconds: 10),
+          );
+
+          expect(result?.id, 'assistant-0');
+          expect(repository.messages.map((m) => m.id), ['user-0', 'assistant-0']);
+          expect(repository.errorType, isNull);
+        });
+      });
+    }
   });
 
   group('unsettled sends', () {

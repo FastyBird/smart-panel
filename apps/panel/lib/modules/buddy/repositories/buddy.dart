@@ -346,6 +346,10 @@ class BuddyRepository extends ChangeNotifier {
 				cancelToken,
 			);
 
+			// The send is answered: the reconcile below has its own timeout,
+			// so a reply near the deadline still shows the stored messages.
+			deadline.cancel();
+
 			if (unsettled != null && shownIds.contains(_replyId(response))) {
 				// The earlier send had gone through and its reply was already
 				// on screen. Whether the user meant to repeat it is not known,
@@ -391,7 +395,7 @@ class BuddyRepository extends ChangeNotifier {
 					// state. This must NOT reset _error or toggle
 					// _isLoadingMessages — a fetch failure here should not
 					// overwrite the successful send context.
-					await _reconcileMessages(conversationId, cancelToken: cancelToken);
+					await _reconcileMessages(conversationId);
 
 					return assistantMessage;
 				}
@@ -404,7 +408,7 @@ class BuddyRepository extends ChangeNotifier {
 			decremented = true;
 			notifyListeners();
 
-			await _reconcileMessages(conversationId, cancelToken: cancelToken);
+			await _reconcileMessages(conversationId);
 		} on DioException catch (e) {
 			if (!_settlesSend(e)) {
 				_unsettledSends[unsettledId] = sendKey;
@@ -587,6 +591,10 @@ class BuddyRepository extends ChangeNotifier {
 				cancelToken,
 			);
 
+			// The send is answered: the reconcile below has its own timeout,
+			// so a reply near the deadline still shows the stored messages.
+			deadline.cancel();
+
 			if (response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300 && response.data != null) {
 				final data = response.data['data'];
 
@@ -605,7 +613,7 @@ class BuddyRepository extends ChangeNotifier {
 					decremented = true;
 					notifyListeners();
 
-					await _reconcileMessages(conversationId, cancelToken: cancelToken);
+					await _reconcileMessages(conversationId);
 
 					return assistantMessage;
 				}
@@ -615,7 +623,7 @@ class BuddyRepository extends ChangeNotifier {
 			decremented = true;
 			notifyListeners();
 
-			await _reconcileMessages(conversationId, cancelToken: cancelToken);
+			await _reconcileMessages(conversationId);
 		} on DioException catch (e) {
 			_sendErrorType = _parseAudioError(e);
 
@@ -892,13 +900,20 @@ class BuddyRepository extends ChangeNotifier {
 	///
 	/// Does nothing when another conversation is on screen, before or after the
 	/// request: a send can outlive its conversation there by minutes.
-	Future<void> _reconcileMessages(
-		String conversationId, {
-		CancelToken? cancelToken,
-	}) async {
+	///
+	/// Bounded by [BuddyModuleConstants.reconcileTimeout] of its own, not by the
+	/// deadline of the send it follows: a reply that arrives near that deadline
+	/// would otherwise lose the stored version of its user message.
+	Future<void> _reconcileMessages(String conversationId) async {
 		if (_activeConversationId != conversationId) {
 			return;
 		}
+
+		final cancelToken = CancelToken();
+		final timeout = Timer(
+			BuddyModuleConstants.reconcileTimeout,
+			cancelToken.cancel,
+		);
 
 		try {
 			final response = await _dio.get(
@@ -939,6 +954,8 @@ class BuddyRepository extends ChangeNotifier {
 					'[BUDDY MODULE] Silent message reconciliation failed: $e',
 				);
 			}
+		} finally {
+			timeout.cancel();
 		}
 	}
 
