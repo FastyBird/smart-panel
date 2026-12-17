@@ -22,8 +22,10 @@ import { ConfigService as NestConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource } from '@nestjs/typeorm';
 
+import { migrateSqliteFile } from '../../../common/database/migrate-sqlite-file';
 import { createExtensionLogger } from '../../../common/logger';
 import { getEnvValue } from '../../../common/utils/config.utils';
+import { compareSemver } from '../../../common/utils/semver';
 import { EventType as ConfigEventType } from '../../config/config.constants';
 import { SYSTEM_MODULE_NAME } from '../system.constants';
 
@@ -89,6 +91,8 @@ export interface BackupMetadata {
 type StoredBackupMetadata = Omit<BackupMetadata, 'sizeBytes'>;
 
 const ALLOWED_CONTRIBUTION_TYPES: readonly BackupContributionType[] = ['file', 'directory'];
+
+const SEMVER_REGEX = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 
 const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -164,6 +168,23 @@ function parseStoredMetadata(raw: unknown): StoredBackupMetadata {
 		createdAt: candidate.createdAt,
 		contributions,
 	};
+}
+
+/**
+ * A backup of a newer version holds data this version can not read, and there is no way to migrate it down.
+ * Backups of older versions are fine: restore() migrates their database.
+ */
+function assertCompatibleVersion(version: string): void {
+	if (!SEMVER_REGEX.test(version)) {
+		throw new BackupArchiveError(`Incompatible backup: "${version}" is not a valid version`);
+	}
+
+	if (compareSemver(version, packageJson.version) > 0) {
+		throw new BackupArchiveError(
+			`Incompatible backup: it was created by version ${version}, which is newer than the installed version ` +
+				`${packageJson.version}. Update Smart Panel first, then restore the backup.`,
+		);
+	}
 }
 
 @Injectable()
@@ -484,6 +505,8 @@ export class BackupService {
 				);
 			}
 
+			assertCompatibleVersion(storedMetadata.version);
+
 			return {
 				metadata: {
 					...storedMetadata,
@@ -516,6 +539,19 @@ export class BackupService {
 			// prepareRestore(); just extract the full contents into the shared tempDir.
 			// metadata.json will be overwritten with identical content — ignore.
 			await execFileAsync('tar', ['--no-same-owner', '--no-same-permissions', '-xzf', workingArchive, '-C', tempDir]);
+
+			const backupDbPath = join(tempDir, 'database.sqlite');
+
+			// A backup of an older version has an older schema, and an installed service does not run
+			// migrations when it starts. Migrate the extracted copy while the live state is still
+			// untouched, so a failing migration only aborts the restore.
+			if (existsSync(backupDbPath)) {
+				const migrated = await migrateSqliteFile(backupDbPath, this.dataSource.options);
+
+				if (migrated.length > 0) {
+					this.logger.log(`Applied ${migrated.length} migration(s) to the database of the backup`);
+				}
+			}
 
 			// Contributions first — overwriting the DB while the app is still running with
 			// open connections lets SQLite rewrite WAL from its cached view of the OLD DB,
@@ -660,8 +696,6 @@ export class BackupService {
 			// first so SQLite flushes its WAL and releases file handles — otherwise the
 			// running engine could rewrite WAL/SHM between our file swap and process.exit,
 			// and those stale entries would replay onto the restored DB at next boot.
-			const backupDbPath = join(tempDir, 'database.sqlite');
-
 			if (existsSync(backupDbPath)) {
 				// Flip PNR before ANY DB mutation — including the case where the
 				// DataSource wasn't initialized (so destroy() is skipped). A later

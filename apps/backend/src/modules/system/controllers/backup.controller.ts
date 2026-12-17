@@ -272,7 +272,7 @@ export class BackupController {
 
 		// Schedule the clean exit after Fastify has flushed the success envelope.
 		// The restore body has already mutated disk state — systemd/the supervisor
-		// restarts the process and migrations run on boot.
+		// restarts the process. The restored database is already migrated.
 		setTimeout(() => process.exit(0), 1000);
 
 		return response;
