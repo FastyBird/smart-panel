@@ -339,6 +339,63 @@ export class TokensService {
 		return revoked;
 	}
 
+	/**
+	 * Atomically marks a display token as rotated and links its successor, then revokes every other live token of the
+	 * display, so it keeps exactly one live token. Returns false when the token is not a live, unrotated token of this
+	 * display (already rotated or revoked), so exactly one concurrent caller wins.
+	 */
+	async claimDisplayTokenRotation(claim: {
+		tokenId: string;
+		displayId: string;
+		successorId: string;
+	}): Promise<boolean> {
+		const claimed = await this.dataSource.transaction(async (manager) => {
+			const repository = manager.getRepository(LongLiveTokenEntity);
+			// Stamped once the write is admitted, so a queued claim does not start its grace period early.
+			const rotatedAt = new Date();
+			const result = await repository.update(
+				{
+					id: claim.tokenId,
+					ownerType: TokenOwnerType.DISPLAY,
+					tokenOwnerId: claim.displayId,
+					revoked: false,
+					rotatedAt: IsNull(),
+				},
+				{ revoked: true, rotatedAt, successorId: claim.successorId },
+			);
+
+			if (result.affected !== 1) {
+				return false;
+			}
+
+			await repository.update(
+				{
+					ownerType: TokenOwnerType.DISPLAY,
+					tokenOwnerId: claim.displayId,
+					revoked: false,
+					id: Not(claim.successorId),
+				},
+				{ revoked: true },
+			);
+
+			return true;
+		});
+
+		// Bulk update: make sure no cached credential of the display outlives the rotation.
+		this.tokenMetadata.invalidate();
+
+		this.logger.debug(
+			`Display token id=${claim.tokenId} display=${claim.displayId} rotation ${claimed ? 'claimed' : 'not claimed'}`,
+		);
+
+		return claimed;
+	}
+
+	/** Deletes a display token this process has just issued and nobody received, by id. */
+	async removeIssuedDisplayToken(id: string): Promise<void> {
+		await this.dataSource.getRepository(LongLiveTokenEntity).delete({ id, ownerType: TokenOwnerType.DISPLAY });
+	}
+
 	async findAllByOwnerType(ownerType: TokenOwnerType): Promise<LongLiveTokenEntity[]> {
 		this.logger.debug(`Fetching all long-live tokens by owner type=${ownerType}`);
 

@@ -18,7 +18,7 @@ import { AccessTokenEntity, LongLiveTokenEntity, TokenEntity } from '../entities
 
 export type AuthenticationToken = Pick<
 	LongLiveTokenEntity,
-	'id' | 'hashedToken' | 'ownerType' | 'ownerId' | 'revoked' | 'expiresAt'
+	'id' | 'hashedToken' | 'ownerType' | 'ownerId' | 'revoked' | 'expiresAt' | 'rotatedAt'
 >;
 export interface AuthenticationAccessToken {
 	id: string;
@@ -202,7 +202,15 @@ export class TokenMetadataService implements EntitySubscriberInterface, OnModule
 
 	private async query(hash: string): Promise<AuthenticationToken | null> {
 		const token = await this.dataSource.getRepository(LongLiveTokenEntity).findOne({
-			select: { id: true, hashedToken: true, ownerType: true, tokenOwnerId: true, revoked: true, expiresAt: true },
+			select: {
+				id: true,
+				hashedToken: true,
+				ownerType: true,
+				tokenOwnerId: true,
+				revoked: true,
+				expiresAt: true,
+				rotatedAt: true,
+			},
 			where: { hashedToken: hash },
 		});
 		return token
@@ -213,6 +221,7 @@ export class TokenMetadataService implements EntitySubscriberInterface, OnModule
 					ownerId: token.ownerId,
 					revoked: token.revoked,
 					expiresAt: token.expiresAt,
+					rotatedAt: token.rotatedAt,
 				}
 			: null;
 	}
