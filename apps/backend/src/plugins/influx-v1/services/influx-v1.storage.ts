@@ -5,6 +5,7 @@ import { safeNumber, safeToString } from '../../../common/utils/transform.utils'
 import { StoragePlugin } from '../../../modules/storage/interfaces/storage-plugin.interface';
 import {
 	StorageFieldType,
+	StorageLongTermHistory,
 	StorageMeasurementSchema,
 	StoragePoint,
 	StorageQueryOptions,
@@ -38,6 +39,34 @@ export interface InfluxV1Config {
 	username?: string;
 	password?: string;
 }
+
+const MINUTE_MS = 60 * 1_000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+/** Where values older than those of `raw_24h` are, see `StorageLongTermHistory` */
+const LONG_TERM_HISTORY: StorageLongTermHistory = {
+	retentionPolicy: 'history_31d',
+	// An hour more than a day, as the clock of a client that asks for the last 24 hours may differ
+	singleValuesMs: 25 * HOUR_MS,
+	summaryMs: 5 * MINUTE_MS,
+};
+
+const LONG_TERM_MS = 31 * 24 * HOUR_MS;
+
+const toPolicyDuration = (ms: number): string => `${ms / HOUR_MS}h`;
+
+/** A value may be stored some time after the time it has, so the last hour is copied again each time */
+const LONG_TERM_OVERLAP_MS = HOUR_MS;
+
+/** How much is copied at once. A day of all values may take a small computer too long for one query */
+const LONG_TERM_STEP_MS = HOUR_MS;
+
+/** The time of a retention policy, like `25h0m0s`. One of `0s` never deletes anything */
+const parsePolicyDuration = (duration: string): number => {
+	const [, hours = 0, minutes = 0, seconds = 0] = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(duration) ?? [];
+
+	return Number(hours) * HOUR_MS + Number(minutes) * MINUTE_MS + Number(seconds) * 1_000 || Infinity;
+};
 
 const isObject = (v: unknown): boolean => {
 	return typeof v === 'object' && v !== null;
@@ -124,10 +153,26 @@ function toInfluxQueryOptions(options?: StorageQueryOptions): IQueryOptions | un
 export class InfluxV1Storage implements StoragePlugin {
 	readonly name = INFLUX_V1_PLUGIN_NAME;
 
+	/** Not set when the database does not let the gateway create it, or has every single value for as long */
+	longTermHistory?: StorageLongTermHistory = LONG_TERM_HISTORY;
+
 	private readonly logger = createExtensionLogger(INFLUX_V1_PLUGIN_NAME, 'InfluxV1Storage');
 
 	private connection: InfluxDB | null = null;
 	private readonly schemas: ISchemaOptions[] = [];
+	private readonly longTermSchemas = new Map<string, StorageMeasurementSchema>();
+	private longTermTimer: ReturnType<typeof setInterval> | null = null;
+	private longTermCopy: Promise<void> | null = null;
+
+	/** The last of the queries that must not run at the same time, see `withoutCopying` */
+	private longTermQuery: Promise<unknown> = Promise.resolve();
+
+	/** Until when the long-term history has the values */
+	private longTermUntil: number | null = null;
+
+	/** How old a value can be that the database still has in `raw_24h` */
+	private longTermOldestMs = LONG_TERM_HISTORY.singleValuesMs + HOUR_MS;
+
 	private config: InfluxV1Config;
 
 	constructor(config?: Partial<InfluxV1Config>) {
@@ -156,9 +201,18 @@ export class InfluxV1Storage implements StoragePlugin {
 		});
 
 		await this.setupDatabase();
+
+		if (this.isAvailable()) {
+			this.startLongTermHistory();
+		}
 	}
 
 	destroy(): Promise<void> {
+		if (this.longTermTimer) {
+			clearInterval(this.longTermTimer);
+			this.longTermTimer = null;
+		}
+
 		this.connection = null;
 		this.logger.log('Connection closed.');
 
@@ -177,7 +231,7 @@ export class InfluxV1Storage implements StoragePlugin {
 
 	async query<T>(query: string, options?: StorageQueryOptions): Promise<T[]> {
 		try {
-			const results: IResults<T> = await this.getConnection().query(query, toInfluxQueryOptions(options));
+			const results = await this.runQuery<T>(query, options);
 
 			return results as unknown as T[];
 		} catch (error) {
@@ -196,7 +250,7 @@ export class InfluxV1Storage implements StoragePlugin {
 
 	async queryStrict<T>(query: string, options?: StorageQueryOptions): Promise<T[]> {
 		try {
-			const results: IResults<T> = await this.getConnection().query(query, toInfluxQueryOptions(options));
+			const results = await this.runQuery<T>(query, options);
 
 			return results as unknown as T[];
 		} catch (error) {
@@ -230,10 +284,14 @@ export class InfluxV1Storage implements StoragePlugin {
 
 	registerSchema(schema: StorageMeasurementSchema): void {
 		this.schemas.push(toInfluxSchema(schema));
+
+		if (schema.longTerm) {
+			this.longTermSchemas.set(schema.measurement, schema);
+		}
 	}
 
 	async dropMeasurement(measurement: string): Promise<void> {
-		return this.getConnection().dropMeasurement(measurement);
+		return this.withoutCopying(() => this.getConnection().dropMeasurement(measurement));
 	}
 
 	async getMeasurements(): Promise<string[]> {
@@ -363,7 +421,113 @@ export class InfluxV1Storage implements StoragePlugin {
 		return this.getConnection().getSeries();
 	}
 
+	// ─── Long-Term History ────────────────────────────────────────────
+
+	/**
+	 * Copy new values to the long-term history now and every few minutes. At the start that is all there is, so values
+	 * from before an update or an outage are kept too.
+	 */
+	private startLongTermHistory(): void {
+		if (this.longTermTimer) {
+			clearInterval(this.longTermTimer);
+		}
+
+		this.longTermTimer = setInterval(() => void this.updateLongTermHistory(), LONG_TERM_HISTORY.summaryMs);
+		this.longTermTimer.unref();
+
+		void this.updateLongTermHistory();
+	}
+
+	/** Never rejects. What could not be copied is tried again the next time */
+	private updateLongTermHistory(): Promise<void> {
+		this.longTermCopy ??= this.copyToLongTermHistory()
+			.catch((error: unknown) => {
+				// Nothing is wrong when the storage was stopped meanwhile
+				if (this.isAvailable()) {
+					this.logger.warn('Failed to update the long-term history', { message: (error as Error).message });
+				}
+			})
+			.finally(() => {
+				this.longTermCopy = null;
+			});
+
+		return this.longTermCopy;
+	}
+
+	/**
+	 * The database copies the values itself. Copying one again replaces it, so the ranges may overlap.
+	 *
+	 * A summary is made of whole five minutes only: one of a part would replace that of all of them. The minutes under way
+	 * wait for the next time. The database deletes values by the hour or more, so the oldest one it has any of is whole.
+	 */
+	private async copyToLongTermHistory(): Promise<void> {
+		if (!this.longTermHistory) {
+			return;
+		}
+
+		const { summaryMs } = this.longTermHistory;
+		const now = Date.now();
+		const oldest = Math.floor((now - this.longTermOldestMs) / HOUR_MS) * HOUR_MS;
+		const since = this.longTermUntil === null ? oldest : Math.max(this.longTermUntil - LONG_TERM_OVERLAP_MS, oldest);
+		const end = (Math.floor(now / summaryMs) - 1) * summaryMs;
+
+		for (let from = since; from < end; from += LONG_TERM_STEP_MS) {
+			const to = Math.min(from + LONG_TERM_STEP_MS, end);
+
+			for (const schema of this.longTermSchemas.values()) {
+				for (const query of this.buildLongTermQueries(schema, from, to)) {
+					await this.withoutCopying(() => this.getConnection().query(query));
+				}
+			}
+
+			this.longTermUntil = to;
+		}
+	}
+
+	/**
+	 * Run one query of a copy, or one that deletes values. A copy reads the values before it writes them, so it could bring
+	 * back the ones deleted in between.
+	 */
+	private withoutCopying<T>(run: () => Promise<T>): Promise<T> {
+		const result = this.longTermQuery.then(run);
+
+		this.longTermQuery = result.catch(() => undefined);
+
+		return result;
+	}
+
+	private buildLongTermQueries(schema: StorageMeasurementSchema, from: number, to: number): string[] {
+		const fieldsOf = (isText: boolean): string[] =>
+			Object.entries(schema.fields)
+				.filter(([, type]) => [StorageFieldType.STRING, StorageFieldType.BOOLEAN].includes(type) === isText)
+				.map(([name]) => name);
+		const tags = schema.tags.map((tag) => `"${tag}"`);
+		const summaries = fieldsOf(false).flatMap((name) => [
+			`SUM("${name}") AS "${name}Sum"`,
+			`COUNT("${name}") AS "${name}Count"`,
+			`MIN("${name}") AS "${name}Min"`,
+			`MAX("${name}") AS "${name}Max"`,
+			`LAST("${name}") AS "${name}Last"`,
+		]);
+		const texts = fieldsOf(true).map((name) => `"${name}"`);
+		const build = (fields: string[], groups: string[], rest = ''): string =>
+			`SELECT ${fields.join(', ')} INTO "${LONG_TERM_HISTORY.retentionPolicy}"."${schema.measurement}" FROM "raw_24h"."${schema.measurement}" WHERE time >= ${from}ms AND time < ${to}ms${groups.length ? ` GROUP BY ${groups.join(', ')}` : ''}${rest}`;
+
+		return [
+			...(summaries.length
+				? [build(summaries, [`time(${LONG_TERM_HISTORY.summaryMs / MINUTE_MS}m)`, ...tags], ' fill(none)')]
+				: []),
+			...(texts.length ? [build(texts, tags)] : []),
+		];
+	}
+
 	// ─── Private Helpers ──────────────────────────────────────────────
+
+	private runQuery<T>(query: string, options?: StorageQueryOptions): Promise<IResults<T>> {
+		const run = (): Promise<IResults<T>> => this.getConnection().query<T>(query, toInfluxQueryOptions(options));
+
+		return /^\s*DELETE\s/i.test(query) ? this.withoutCopying(run) : run();
+	}
 
 	private getConnection(): InfluxDB {
 		if (!this.connection) {
@@ -400,7 +564,12 @@ export class InfluxV1Storage implements StoragePlugin {
 		const byName = new Map(existing.map((rp) => [rp.name, rp]));
 
 		if (!byName.has('raw_24h')) {
-			await this.createRetentionPolicy('raw_24h', { database, duration: '24h', replication: 1, isDefault: true });
+			await this.createRetentionPolicy('raw_24h', {
+				database,
+				duration: toPolicyDuration(LONG_TERM_HISTORY.singleValuesMs),
+				replication: 1,
+				isDefault: true,
+			});
 		}
 
 		if (!byName.has('min_14d')) {
@@ -418,6 +587,66 @@ export class InfluxV1Storage implements StoragePlugin {
 					isDefault: true,
 				});
 			}
+		}
+
+		await this.ensureLongTermHistory(database, byName);
+	}
+
+	/**
+	 * A database set up by hand may refuse this to the user of the gateway. Values are still stored then, as before there
+	 * was a long-term history.
+	 */
+	private async ensureLongTermHistory(database: string, existing: Map<string, RetentionPolicyRow>): Promise<void> {
+		const { retentionPolicy, singleValuesMs } = LONG_TERM_HISTORY;
+		const raw = existing.get('raw_24h');
+		const history = existing.get(retentionPolicy);
+		const rawMs = raw ? parsePolicyDuration(raw.duration) : singleValuesMs;
+
+		if (rawMs >= LONG_TERM_MS) {
+			this.longTermHistory = undefined;
+
+			return;
+		}
+
+		try {
+			if (!history) {
+				await this.createRetentionPolicy(retentionPolicy, {
+					database,
+					duration: toPolicyDuration(LONG_TERM_MS),
+					replication: 1,
+				});
+			} else if (parsePolicyDuration(history.duration) < LONG_TERM_MS) {
+				// A longer one is kept, as a shorter time would delete what it has
+				await this.alterRetentionPolicy(retentionPolicy, {
+					database,
+					duration: toPolicyDuration(LONG_TERM_MS),
+					replication: history.replicaN,
+				});
+			}
+
+			if (raw && rawMs < singleValuesMs) {
+				await this.alterRetentionPolicy('raw_24h', {
+					database,
+					duration: toPolicyDuration(singleValuesMs),
+					replication: raw.replicaN,
+					isDefault: true,
+				});
+			}
+
+			const keptMs = Math.max(rawMs, singleValuesMs);
+
+			this.longTermHistory = { ...LONG_TERM_HISTORY, singleValuesMs: keptMs };
+			// Values are deleted a whole shard at a time, when the newest of it is too old. The history refuses those that are
+			// older than its own time, with an hour left as a copy starts at a full one
+			this.longTermOldestMs = Math.min(
+				keptMs + (raw ? parsePolicyDuration(raw.shardGroupDuration) : HOUR_MS),
+				LONG_TERM_MS - HOUR_MS,
+			);
+		} catch (error) {
+			this.longTermHistory = undefined;
+			this.logger.warn('Failed to set up the long-term history, values are kept for a day only', {
+				message: (error as Error).message,
+			});
 		}
 	}
 

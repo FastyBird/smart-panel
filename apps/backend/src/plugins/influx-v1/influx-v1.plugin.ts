@@ -63,7 +63,8 @@ Time-series storage backend that connects Smart Panel to an InfluxDB 1.x server.
 ## Capabilities
 
 - **Bulk writes** — buffered batched writes to keep load on the DB low
-- **Retention policies** — automatically created from each module's schema (e.g. raw 24h, 1-minute / 14d, 1-hour / 1y)
+- **Retention policies** — automatically created from each module's schema (e.g. raw 24h, 1-minute / 14d)
+- **Property history for 31 days** — every value for 24 hours, then 5-minute summaries of numbers and every change of a state
 - **Continuous queries** — automatic downsampling so dashboards have fast roll-ups
 - **Time-bucketed reads** — the storage module's query helpers translate to optimal InfluxQL
 - **Health checks** — surface degraded connectivity to the system module so the admin UI can warn the user

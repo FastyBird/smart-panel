@@ -10,7 +10,7 @@ import { captureCreation, invokeCreation } from '../../devices/services/creation
 import { StoragePlugin } from '../interfaces/storage-plugin.interface';
 import { StorageConfigModel } from '../models/config.model';
 import { STORAGE_MODULE_NAME } from '../storage.constants';
-import { StorageMeasurementSchema, StoragePoint, StorageQueryOptions } from '../storage.types';
+import { StorageLongTermHistory, StorageMeasurementSchema, StoragePoint, StorageQueryOptions } from '../storage.types';
 
 import { StorageWriteBuffer } from './storage-write-buffer';
 
@@ -528,9 +528,14 @@ export class StorageService implements OnApplicationShutdown {
 	 *
 	 * When one of them fails on the primary, all of them run again on the fallback, so that the results never mix
 	 * what the two have stored. A query asked for after the read has failed is refused, as nobody waits for it.
+	 *
+	 * The read is also told where that backend has its older values.
 	 */
 	async readStrict<R>(
-		read: (query: <T>(query: string, options?: StorageQueryOptions) => Promise<T[]>) => Promise<R>,
+		read: (
+			query: <T>(query: string, options?: StorageQueryOptions) => Promise<T[]>,
+			longTermHistory?: StorageLongTermHistory,
+		) => Promise<R>,
 	): Promise<R> {
 		const readFrom = async (plugin: StoragePlugin): Promise<R> => {
 			let isOver = false;
@@ -542,7 +547,7 @@ export class StorageService implements OnApplicationShutdown {
 					}
 
 					return await (plugin.queryStrict?.<T>(query, options) ?? plugin.query<T>(query, options));
-				});
+				}, plugin.longTermHistory);
 			} finally {
 				isOver = true;
 			}
