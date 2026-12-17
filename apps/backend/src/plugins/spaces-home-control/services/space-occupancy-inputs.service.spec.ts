@@ -72,7 +72,7 @@ describe('explicit multi-sensor occupancy evidence', () => {
 
 describe('camera person detections as occupancy evidence', () => {
 	const OBJECT_TYPES = ['person', 'vehicle', 'animal', 'package', 'face', 'license_plate', 'unknown'];
-	type Sample = { value: unknown; quality: string } | null;
+	type Sample = { value: unknown; quality: string; ageMs?: number } | null;
 	let samples: Map<string, Sample>;
 	let online: Set<string>;
 	let devicesBySpace: Map<string, unknown[]>;
@@ -123,7 +123,13 @@ describe('camera person detections as occupancy evidence', () => {
 		service = new SpaceOccupancyInputsService(
 			{ findDevicesBySpace: (spaceId: string) => Promise.resolve(devicesBySpace.get(spaceId) ?? []) } as never,
 			{ getGeneration: () => 1 } as never,
-			{ readQualifiedSampleSnapshot: (property: { id: string }) => samples.get(property.id) ?? null } as never,
+			{
+				// Like the real read: a sample older than the allowed age is no sample
+				readQualifiedSampleSnapshot: (property: { id: string }, maxAgeMs: number) => {
+					const sample = samples.get(property.id) ?? null;
+					return sample && (sample.ageMs ?? 0) > maxAgeMs ? null : sample;
+				},
+			} as never,
 			{ isCurrentlyOnline: (deviceId: string) => online.has(deviceId) } as never,
 		);
 	});
@@ -214,6 +220,23 @@ describe('camera person detections as occupancy evidence', () => {
 		expect(observation.isCurrent()).toBe(false);
 		expect((await service.capture(selected)).status).toBe(OccupancyStatus.VACANT);
 	});
+	it('keeps an online camera detection past the maximum age, but not an occupancy sensor reading', async () => {
+		devicesBySpace = new Map([['room', [occupancySensor, camera()]]]);
+		const past = 2 * 3600 * 1000;
+
+		samples.set('camera-person', { ...good(true), ageMs: past } as Sample);
+		expect((await service.capture(row('room', ['camera-person']))).status).toBe(OccupancyStatus.OCCUPIED);
+
+		samples.set('camera-person', { ...good(false), ageMs: past } as Sample);
+		expect((await service.capture(row('room', ['camera-person']))).status).toBe(OccupancyStatus.VACANT);
+
+		samples.set('sensor-detected', { ...good(false), ageMs: past } as Sample);
+		expect((await service.capture(row('room', ['sensor-detected']))).status).toBe(OccupancyStatus.UNKNOWN);
+
+		online.delete('camera');
+		expect((await service.capture(row('room', ['camera-person']))).status).toBe(OccupancyStatus.UNKNOWN);
+	});
+
 	it('labels an unnamed person channel by its object type', async () => {
 		devicesBySpace = new Map([['room', [{ ...camera(), channels: [objectChannel('person', 'unnamed', null)] }]]]);
 		expect(await service.list('room')).toEqual([

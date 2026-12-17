@@ -48,7 +48,9 @@ export class SpaceOccupancyInputsService {
 		private readonly connectivity: DeviceConnectionStateService,
 	) {}
 
-	private async candidates(spaceId: string): Promise<{ sensor: OccupancySensor; property: ChannelPropertyEntity }[]> {
+	private async candidates(
+		spaceId: string,
+	): Promise<{ sensor: OccupancySensor; property: ChannelPropertyEntity; eventDriven: boolean }[]> {
 		const devices = await this.reads.findDevicesBySpace(spaceId);
 		return devices
 			.filter((device) => device.enabled && !device.hidden)
@@ -60,6 +62,7 @@ export class SpaceOccupancyInputsService {
 							.filter((property) => property.category === PropertyCategory.DETECTED)
 							.map((property) => ({
 								property,
+								eventDriven: channel.category === ChannelCategory.OBJECT_DETECTION,
 								sensor: {
 									propertyId: property.id,
 									deviceId: device.id,
@@ -82,7 +85,11 @@ export class SpaceOccupancyInputsService {
 			if (this.metadata.getGeneration() !== generation || !selected.length) return OccupancyStatus.UNKNOWN;
 			const values = selected.map((item) => {
 				if (!item || !this.connectivity.isCurrentlyOnline(item.sensor.deviceId)) return null;
-				const sample = this.values.readQualifiedSampleSnapshot(item.property, row.maximumAgeSeconds * 1000, new Date());
+				// A camera writes its detection only when it starts and ends, so a person in view or a quiet room
+				// leaves an old sample that is still true. Its age does not count while the camera is online; the
+				// online check above and the sample's quality still apply.
+				const maxAgeMs = item.eventDriven ? Number.MAX_SAFE_INTEGER : row.maximumAgeSeconds * 1000;
+				const sample = this.values.readQualifiedSampleSnapshot(item.property, maxAgeMs, new Date());
 				if (!sample || sample.quality !== 'good') return null;
 				return sample.value === true || sample.value === 1 || sample.value === 'true'
 					? true
