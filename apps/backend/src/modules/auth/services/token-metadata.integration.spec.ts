@@ -1,5 +1,5 @@
 import { Socket } from 'socket.io';
-import { DataSource } from 'typeorm';
+import { DataSource, EntitySchema } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 
+import { DisplayEntity } from '../../displays/entities/displays.entity';
 import { McpCapability } from '../../mcp/mcp.constants';
 import { UserEntity } from '../../users/entities/users.entity';
 import { UsersService } from '../../users/services/users.service';
@@ -22,6 +23,14 @@ import { hashToken } from '../utils/token.utils';
 import { TokenMetadataService } from './token-metadata.service';
 import { TokenUsageService } from './token-usage.service';
 import { TokensService } from './tokens.service';
+
+/** Only the id of a display matters here, so its table is created without the tables it relates to. */
+const displaySchema = new EntitySchema<Pick<DisplayEntity, 'id'>>({
+	name: 'DisplayEntity',
+	target: DisplayEntity,
+	tableName: 'displays_module_displays',
+	columns: { id: { type: 'varchar', primary: true } },
+});
 
 describe('Runtime credential facts with real SQLite and JWT verification', () => {
 	let database: DataSource;
@@ -42,13 +51,14 @@ describe('Runtime credential facts with real SQLite and JWT verification', () =>
 			type: 'sqlite',
 			database: ':memory:',
 			synchronize: true,
-			entities: [UserEntity, TokenEntity, AccessTokenEntity, RefreshTokenEntity, LongLiveTokenEntity],
+			entities: [UserEntity, TokenEntity, AccessTokenEntity, RefreshTokenEntity, LongLiveTokenEntity, displaySchema],
 		}).initialize();
 		metadata = new TokenMetadataService(database, new ConfigService({ FB_PROPERTY_VALUE_LOCKS_ENABLED: false }));
 		usage = new TokenUsageService(database);
 		tokens = new TokensService(database.getRepository(TokenEntity), null as never, database, usage, metadata);
 		jwt = new JwtService({ secret: 'test-only-local-signing-secret' });
 		credential = jwt.sign({ sub: ownerId, type: TokenOwnerType.DISPLAY }, { expiresIn: 3600 });
+		await database.getRepository(DisplayEntity).insert({ id: ownerId });
 		row = await insert(credential, TokenOwnerType.DISPLAY, ownerId);
 		isMcp = false;
 		const users = {
@@ -133,6 +143,14 @@ describe('Runtime credential facts with real SQLite and JWT verification', () =>
 			await expect(ws.validateClient(socket())).rejects.toBeInstanceOf(WebsocketNotAllowedException);
 		},
 	);
+
+	it('rejects both transports once the display is gone, although its token was never revoked', async () => {
+		await authenticate();
+		await database.getRepository(DisplayEntity).delete(ownerId);
+		expect((await database.getRepository(LongLiveTokenEntity).findOneByOrFail({ id: row.id })).revoked).toBe(false);
+		await expect(authenticate()).rejects.toBeInstanceOf(UnauthorizedException);
+		await expect(ws.validateClient(socket())).rejects.toBeInstanceOf(WebsocketNotAllowedException);
+	});
 
 	it('rejects a warmed token when time passes its database expiry without a mutation', async () => {
 		const expiry = Date.now() + 1000;

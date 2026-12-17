@@ -62,6 +62,7 @@ import { PropertyCommandService } from '../src/modules/devices/services/property
 import { PropertyValueSourceRegistryService } from '../src/modules/devices/services/property-value-source.registry.service';
 import { PropertyValueService } from '../src/modules/devices/services/property-value.service';
 import { getPropertyMetadata } from '../src/modules/devices/utils/schema.utils';
+import { DisplayEntity } from '../src/modules/displays/entities/displays.entity';
 import { NotificationKind, NotificationSeverity } from '../src/modules/notifications/notifications.constants';
 import { NotificationsService } from '../src/modules/notifications/services/notifications.service';
 import { StorageService } from '../src/modules/storage/services/storage.service';
@@ -1482,6 +1483,7 @@ describe('devices-virtual plugin (e2e)', () => {
 		const jwt = Reflect.get(moduleRef.get(AuthService), 'jwtService') as JwtService;
 		const displayId = uuid();
 		const displayBearer = jwt.sign({ sub: displayId, type: TokenOwnerType.DISPLAY });
+		await moduleRef.get(DataSource).manager.insert(DisplayEntity, { id: displayId, macAddress: '02:00:00:00:07:01' });
 		const credentials = moduleRef.get(TokensService);
 		const credential = await credentials.createLongLiveToken({
 			token: displayBearer,

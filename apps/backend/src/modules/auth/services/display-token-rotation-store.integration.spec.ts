@@ -1,9 +1,10 @@
-import { UpdateEvent } from 'typeorm';
+import { EntitySchema, UpdateEvent } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 
 import { ConfigService } from '@nestjs/config';
 
 import { SqliteDataSource } from '../../../common/database/sqlite-data-source';
+import { DisplayEntity } from '../../displays/entities/displays.entity';
 import { UserEntity } from '../../users/entities/users.entity';
 import { TokenOwnerType } from '../auth.constants';
 import { AccessTokenEntity, LongLiveTokenEntity, RefreshTokenEntity, TokenEntity } from '../entities/auth.entity';
@@ -12,6 +13,14 @@ import { hashToken } from '../utils/token.utils';
 import { TokenMetadataService } from './token-metadata.service';
 import { TokenUsageService } from './token-usage.service';
 import { TokensService } from './tokens.service';
+
+/** Only the id of a display matters here, so its table is created without the tables it relates to. */
+const displaySchema = new EntitySchema<Pick<DisplayEntity, 'id'>>({
+	name: 'DisplayEntity',
+	target: DisplayEntity,
+	tableName: 'displays_module_displays',
+	columns: { id: { type: 'varchar', primary: true } },
+});
 
 describe('Display token rotation store operations with real SQLite', () => {
 	let database: SqliteDataSource;
@@ -73,7 +82,7 @@ describe('Display token rotation store operations with real SQLite', () => {
 			type: 'sqlite',
 			database: ':memory:',
 			synchronize: true,
-			entities: [UserEntity, TokenEntity, AccessTokenEntity, RefreshTokenEntity, LongLiveTokenEntity],
+			entities: [UserEntity, TokenEntity, AccessTokenEntity, RefreshTokenEntity, LongLiveTokenEntity, displaySchema],
 		}).initialize();
 		metadata = new TokenMetadataService(database, new ConfigService({ FB_PROPERTY_VALUE_LOCKS_ENABLED: false }));
 		service = new TokensService(
@@ -237,6 +246,9 @@ describe('Display token rotation store operations with real SQLite', () => {
 
 	it('reports a rotated token as revoked and rotated for authentication, also when it was cached', async () => {
 		const displayId = uuid();
+
+		await database.getRepository(DisplayEntity).insert({ id: displayId });
+
 		const presented = await insertDisplayToken(displayId, 'presented');
 
 		const cached = await service.findAuthenticationTokenByHash(hashToken('presented'));
