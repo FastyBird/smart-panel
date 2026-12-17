@@ -229,11 +229,24 @@ describe('Admin session (e2e)', () => {
 			it('refuses a non-JSON body, a cross-site Origin and Sec-Fetch-Site: cross-site, leaving the token unused', async () => {
 				const token = cookieValue(sessionCookie(await login()));
 
-				await request(server)
-					.post(`${AUTH}/refresh`)
-					.set({ Origin: booted.selfOrigin, Cookie: `fb_refresh_token=${token}`, 'Content-Type': 'text/plain' })
-					.send('{}')
-					.expect(415);
+				for (const path of ['refresh', 'logout']) {
+					// A text body is not an object, so validation refuses it before the session check.
+					await request(server)
+						.post(`${AUTH}/${path}`)
+						.set({ Origin: booted.selfOrigin, Cookie: `fb_refresh_token=${token}`, 'Content-Type': 'text/plain' })
+						.send('{}')
+						.expect(400);
+					// An empty form passes validation, so only the session check refuses it.
+					await request(server)
+						.post(`${AUTH}/${path}`)
+						.set({
+							Origin: booted.selfOrigin,
+							Cookie: `fb_refresh_token=${token}`,
+							'Content-Type': 'application/x-www-form-urlencoded',
+						})
+						.expect(415);
+				}
+
 				await refreshWithCookie(token, { Origin: EVIL_ORIGIN }).expect(403);
 				await refreshWithCookie(token, { Origin: HA_ORIGIN }).expect(403);
 				await request(server)

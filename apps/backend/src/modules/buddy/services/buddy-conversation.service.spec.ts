@@ -904,14 +904,14 @@ describe('BuddyConversationService', () => {
 			        "jsonUtf8Bytes": 0,
 			      },
 			      "tools": {
-			        "estimatedTokens": 470,
-			        "jsonUtf8Bytes": 1410,
+			        "estimatedTokens": 461,
+			        "jsonUtf8Bytes": 1382,
 			      },
 			    },
 			    "deviceCount": 10,
-			    "estimatedInputTokens": 2811,
+			    "estimatedInputTokens": 2802,
 			    "fitsWindow": true,
-			    "jsonUtf8Bytes": 8461,
+			    "jsonUtf8Bytes": 8433,
 			  },
 			  {
 			    "availableInputTokens": 126688,
@@ -937,14 +937,14 @@ describe('BuddyConversationService', () => {
 			        "jsonUtf8Bytes": 0,
 			      },
 			      "tools": {
-			        "estimatedTokens": 470,
-			        "jsonUtf8Bytes": 1410,
+			        "estimatedTokens": 461,
+			        "jsonUtf8Bytes": 1382,
 			      },
 			    },
 			    "deviceCount": 100,
-			    "estimatedInputTokens": 4976,
+			    "estimatedInputTokens": 4967,
 			    "fitsWindow": true,
-			    "jsonUtf8Bytes": 14957,
+			    "jsonUtf8Bytes": 14929,
 			  },
 			  {
 			    "availableInputTokens": 126688,
@@ -970,14 +970,14 @@ describe('BuddyConversationService', () => {
 			        "jsonUtf8Bytes": 0,
 			      },
 			      "tools": {
-			        "estimatedTokens": 470,
-			        "jsonUtf8Bytes": 1410,
+			        "estimatedTokens": 461,
+			        "jsonUtf8Bytes": 1382,
 			      },
 			    },
 			    "deviceCount": 1000,
-			    "estimatedInputTokens": 1536,
+			    "estimatedInputTokens": 1527,
 			    "fitsWindow": true,
-			    "jsonUtf8Bytes": 4637,
+			    "jsonUtf8Bytes": 4609,
 			  },
 			]
 		`);
@@ -1045,13 +1045,13 @@ describe('BuddyConversationService', () => {
 			      "jsonUtf8Bytes": 0,
 			    },
 			    "tools": {
-			      "estimatedTokens": 470,
-			      "jsonUtf8Bytes": 1410,
+			      "estimatedTokens": 461,
+			      "jsonUtf8Bytes": 1382,
 			    },
 			  },
-			  "estimatedInputTokens": 2575,
+			  "estimatedInputTokens": 2566,
 			  "fitsWindow": false,
-			  "jsonUtf8Bytes": 7753,
+			  "jsonUtf8Bytes": 7725,
 			}
 		`);
 		});
