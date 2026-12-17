@@ -41,7 +41,7 @@ typedef _SendKey = ({String key, DateTime at});
 class BuddyRepository extends ChangeNotifier {
 	final Dio _dio;
 
-	/// Creates the idempotency key for one sendMessage call.
+	/// Creates the idempotency key for one sendMessage or sendAudioMessage call.
 	final String Function() _idempotencyKeyFactory;
 
 	final DateTime Function() _now;
@@ -338,7 +338,13 @@ class BuddyRepository extends ChangeNotifier {
 		notifyListeners();
 
 		try {
-			final response = await _postMessage(conversationId, content, sendKey.key, cancelToken);
+			final response = await _postUntilAnswered(
+				'${BuddyModuleConstants.conversationsPath}/$conversationId/messages',
+				() => {
+					'data': {'content': content, 'idempotency_key': sendKey.key},
+				},
+				cancelToken,
+			);
 
 			if (unsettled != null && shownIds.contains(_replyId(response))) {
 				// The earlier send had gone through and its reply was already
@@ -437,23 +443,21 @@ class BuddyRepository extends ChangeNotifier {
 	}
 
 	/// Posts a message and, while the backend answers 409 (the first send with
-	/// this key is still running), waits [BuddyModuleConstants.replyPollInterval]
-	/// and posts again with the same key, until [deadline] is cancelled. The
+	/// its key is still running), waits [BuddyModuleConstants.replyPollInterval]
+	/// and posts again, until [deadline] is cancelled. [body] builds each post's
+	/// body, carrying the same key: a sent FormData cannot be sent again. The
 	/// deadline surfaces as a receive timeout, which maps to
 	/// [BuddyErrorType.requestTimeout].
-	Future<Response<dynamic>> _postMessage(
-		String conversationId,
-		String content,
-		String idempotencyKey,
+	Future<Response<dynamic>> _postUntilAnswered(
+		String path,
+		Object Function() body,
 		CancelToken deadline,
 	) async {
 		while (true) {
 			try {
 				return await _dio.post(
-					'${BuddyModuleConstants.conversationsPath}/$conversationId/messages',
-					data: {
-						'data': {'content': content, 'idempotency_key': idempotencyKey},
-					},
+					path,
+					data: body(),
 					options: Options(extra: _endedSendIsFinal),
 					cancelToken: deadline,
 				);
@@ -542,6 +546,20 @@ class BuddyRepository extends ChangeNotifier {
 		// so the finally block doesn't double-decrement.
 		bool decremented = false;
 
+		// One key per recording: a resend of the same request (by the retry
+		// interceptor or the 409 wait below) carries the same key, so the
+		// backend never runs the recording twice. A recording cannot be sent
+		// again from the UI, so the key is not kept after this call.
+		final idempotencyKey = _idempotencyKeyFactory();
+
+		// Ends the send at the deadline, whatever it waits for: the posts, the
+		// attempts of the retry interceptor and the waits between them.
+		final cancelToken = CancelToken();
+		final deadline = Timer(
+			BuddyModuleConstants.replySettleDeadline,
+			cancelToken.cancel,
+		);
+
 		// Add optimistic "transcribing…" placeholder
 		final userMessage = BuddyMessageModel(
 			id: 'pending_audio_${DateTime.now().millisecondsSinceEpoch}',
@@ -556,21 +574,17 @@ class BuddyRepository extends ChangeNotifier {
 		try {
 			final extension = _mimeToExtension(mimeType);
 
-			final formData = FormData.fromMap({
-				'audio': MultipartFile.fromBytes(
-					audioBytes,
-					filename: 'audio.$extension',
-					contentType: DioMediaType.parse(mimeType),
-				),
-			});
-
-			final response = await _dio.post(
+			final response = await _postUntilAnswered(
 				'${BuddyModuleConstants.conversationsPath}/$conversationId/audio',
-				data: formData,
-				options: Options(
-					contentType: 'multipart/form-data; boundary=${formData.boundary}',
-					extra: _endedSendIsFinal,
-				),
+				() => FormData.fromMap({
+					'idempotency_key': idempotencyKey,
+					'audio': MultipartFile.fromBytes(
+						audioBytes,
+						filename: 'audio.$extension',
+						contentType: DioMediaType.parse(mimeType),
+					),
+				}),
+				cancelToken,
 			);
 
 			if (response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300 && response.data != null) {
@@ -579,7 +593,9 @@ class BuddyRepository extends ChangeNotifier {
 				if (data is Map<String, dynamic>) {
 					final assistantMessage = BuddyMessageModel.fromJson(data);
 
-					if (_activeConversationId == conversationId) {
+					// A refresh during the send may have loaded it already.
+					if (_activeConversationId == conversationId &&
+						!_messages.any((m) => m.id == assistantMessage.id)) {
 						_messages.add(assistantMessage);
 					}
 
@@ -589,7 +605,7 @@ class BuddyRepository extends ChangeNotifier {
 					decremented = true;
 					notifyListeners();
 
-					await _reconcileMessages(conversationId);
+					await _reconcileMessages(conversationId, cancelToken: cancelToken);
 
 					return assistantMessage;
 				}
@@ -599,7 +615,7 @@ class BuddyRepository extends ChangeNotifier {
 			decremented = true;
 			notifyListeners();
 
-			await _reconcileMessages(conversationId);
+			await _reconcileMessages(conversationId, cancelToken: cancelToken);
 		} on DioException catch (e) {
 			_sendErrorType = _parseAudioError(e);
 
@@ -619,6 +635,8 @@ class BuddyRepository extends ChangeNotifier {
 				debugPrint('[BUDDY MODULE] Error sending audio: $e');
 			}
 		} finally {
+			deadline.cancel();
+
 			if (!decremented) {
 				_activeSendCount--;
 			}
