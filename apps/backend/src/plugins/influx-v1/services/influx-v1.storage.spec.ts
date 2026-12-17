@@ -39,10 +39,10 @@ describe('InfluxV1Storage', () => {
 
 		/** Finish the copy under way, but start none */
 		const settle = () => jest.advanceTimersByTimeAsync(0);
-		const ranges = (kind: 'MEAN' | 'stringValue') =>
+		const ranges = (kind: 'SUM' | 'stringValue') =>
 			query.mock.calls
 				.map(([text]: [string]) => text)
-				.filter((text) => text.startsWith(kind === 'MEAN' ? 'SELECT MEAN' : 'SELECT "stringValue"'))
+				.filter((text) => text.startsWith(kind === 'SUM' ? 'SELECT SUM' : 'SELECT "stringValue"'))
 				.map((text) => /time >= (\d+)ms AND time < (\d+)ms/.exec(text))
 				.map((match) => [Number(match?.[1]), Number(match?.[2])]);
 
@@ -87,7 +87,7 @@ describe('InfluxV1Storage', () => {
 			const range = `WHERE time >= ${from}ms AND time < ${from + HOUR}ms`;
 
 			expect(query.mock.calls.slice(0, 2).map(([text]: [string]) => text)).toEqual([
-				`SELECT MEAN("numberValue") AS "numberValue", MIN("numberValue") AS "numberValueMin", MAX("numberValue") AS "numberValueMax", LAST("numberValue") AS "numberValueLast" INTO "history_31d"."kept" FROM "raw_24h"."kept" ${range} GROUP BY time(5m), "propertyId" fill(none)`,
+				`SELECT SUM("numberValue") AS "numberValueSum", COUNT("numberValue") AS "numberValueCount", MIN("numberValue") AS "numberValueMin", MAX("numberValue") AS "numberValueMax", LAST("numberValue") AS "numberValueLast" INTO "history_31d"."kept" FROM "raw_24h"."kept" ${range} GROUP BY time(5m), "propertyId" fill(none)`,
 				`SELECT "stringValue" INTO "history_31d"."kept" FROM "raw_24h"."kept" ${range} GROUP BY "propertyId"`,
 			]);
 			expect(query.mock.calls.filter(([text]: [string]) => text.includes('other'))).toEqual([]);
@@ -102,14 +102,14 @@ describe('InfluxV1Storage', () => {
 			});
 			await run();
 
-			expect(ranges('MEAN')).toEqual([]);
+			expect(ranges('SUM')).toEqual([]);
 			expect(query.mock.calls[0][0]).toMatch(/ms$/);
 		});
 
 		it('copies the whole minutes of a day at the start, an hour at a time', async () => {
 			await run();
 
-			const copied = ranges('MEAN');
+			const copied = ranges('SUM');
 
 			expect(copied).toHaveLength(24);
 			expect(copied[0][0]).toBe(Date.parse('2025-01-01T00:05:00Z'));
@@ -123,7 +123,7 @@ describe('InfluxV1Storage', () => {
 			query.mockClear();
 			await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
 
-			expect(ranges('MEAN')).toEqual([
+			expect(ranges('SUM')).toEqual([
 				[Date.parse('2025-01-01T22:55:00Z'), Date.parse('2025-01-01T23:55:00Z')],
 				[Date.parse('2025-01-01T23:55:00Z'), Date.parse('2025-01-02T00:00:00Z')],
 			]);
@@ -136,17 +136,17 @@ describe('InfluxV1Storage', () => {
 					: Promise.resolve([]),
 			);
 			await run();
-			expect(ranges('MEAN').at(-1)?.[0]).toBe(Date.parse('2025-01-01T03:05:00Z'));
+			expect(ranges('SUM').at(-1)?.[0]).toBe(Date.parse('2025-01-01T03:05:00Z'));
 
 			query.mockReset().mockResolvedValue([]);
 			await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
-			expect(ranges('MEAN')[0][0]).toBe(Date.parse('2025-01-01T02:05:00Z'));
+			expect(ranges('SUM')[0][0]).toBe(Date.parse('2025-01-01T02:05:00Z'));
 
 			query.mockReset().mockRejectedValue(new Error('offline'));
 			await jest.advanceTimersByTimeAsync(48 * HOUR);
 			query.mockReset().mockResolvedValue([]);
 			await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
-			expect(ranges('MEAN')[0][0]).toBe(Math.ceil((Date.now() - 24 * HOUR) / 300_000) * 300_000);
+			expect(ranges('SUM')[0][0]).toBe(Math.ceil((Date.now() - 24 * HOUR) / 300_000) * 300_000);
 		});
 
 		it('does not start a copy while another one runs', async () => {
@@ -180,22 +180,76 @@ describe('InfluxV1Storage', () => {
 			expect(jest.getTimerCount()).toBe(0);
 		});
 
-		it('creates its retention policy once', async () => {
-			const policy = (name: string, isDefault = false) => ({ name, default: isDefault, duration: '24h', replicaN: 1 });
-			const policies = [policy('raw_24h', true), policy('min_14d')];
+		describe('retention policies', () => {
+			const policy = (name: string, duration: string) => ({
+				name,
+				default: name === 'raw_24h',
+				duration,
+				replicaN: 1,
+			});
+			const history = ['history_31d', { database: 'test', duration: '31d', replication: 1 }];
+			const raw = ['raw_24h', { database: 'test', duration: '25h', replication: 1, isDefault: true }];
+			let alterRetentionPolicy: jest.Mock;
 
-			(storage as any).connection = {
-				createRetentionPolicy,
-				showRetentionPolicies: jest.fn(() => Promise.resolve(policies)),
+			const ensure = async (policies: ReturnType<typeof policy>[]): Promise<void> => {
+				createRetentionPolicy.mockClear();
+				alterRetentionPolicy.mockClear();
+				(storage as any).connection = {
+					createRetentionPolicy,
+					alterRetentionPolicy,
+					query,
+					getDatabaseNames: () => Promise.resolve(['test']),
+					showRetentionPolicies: () => Promise.resolve(policies),
+				};
+				await (storage as any).ensureRetentionPolicies('test');
 			};
-			await (storage as any).ensureRetentionPolicies('test');
-			expect(createRetentionPolicy.mock.calls).toEqual([
-				['history_31d', { database: 'test', duration: '31d', replication: 1 }],
-			]);
 
-			policies.push(policy('history_31d'));
-			await (storage as any).ensureRetentionPolicies('test');
-			expect(createRetentionPolicy).toHaveBeenCalledTimes(1);
+			beforeEach(() => {
+				alterRetentionPolicy = jest.fn().mockResolvedValue(undefined);
+			});
+
+			it('creates them with an hour more of single values than are read', async () => {
+				await ensure([]);
+
+				expect(createRetentionPolicy.mock.calls).toEqual([
+					raw,
+					['min_14d', { database: 'test', duration: '14d', replication: 1 }],
+					history,
+				]);
+				expect(alterRetentionPolicy).not.toHaveBeenCalled();
+			});
+
+			it('adds the history and the hour to a database from before', async () => {
+				await ensure([policy('raw_24h', '24h0m0s'), policy('min_14d', '336h0m0s')]);
+
+				expect(createRetentionPolicy.mock.calls).toEqual([history]);
+				expect(alterRetentionPolicy.mock.calls).toEqual([raw]);
+			});
+
+			it.each(['25h0m0s', '168h0m0s', '0s'])('does not change single values kept for %s', async (duration) => {
+				await ensure([policy('raw_24h', duration), policy('min_14d', '336h0m0s'), policy('history_31d', '744h0m0s')]);
+
+				expect(createRetentionPolicy).not.toHaveBeenCalled();
+				expect(alterRetentionPolicy).not.toHaveBeenCalled();
+			});
+
+			it('goes on without a history when the database refuses it', async () => {
+				const warn = jest.spyOn((storage as any).logger, 'warn').mockImplementation(() => undefined);
+
+				createRetentionPolicy.mockRejectedValue(new Error('requires admin privilege'));
+				jest
+					.spyOn(storage as any, 'setupDatabase')
+					.mockImplementation(() => ensure([policy('raw_24h', '24h0m0s'), policy('min_14d', '336h0m0s')]));
+				expect(storage.longTermHistory).toBeDefined();
+				await storage.initialize();
+				await settle();
+
+				expect(storage.isAvailable()).toBe(true);
+				expect(storage.longTermHistory).toBeUndefined();
+				expect(warn).toHaveBeenCalledTimes(1);
+				expect(query).not.toHaveBeenCalled();
+				expect(jest.getTimerCount()).toBe(0);
+			});
 		});
 	});
 });

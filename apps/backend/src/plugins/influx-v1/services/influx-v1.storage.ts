@@ -50,6 +50,9 @@ const LONG_TERM_HISTORY: StorageLongTermHistory = {
 	summaryMs: 5 * MINUTE_MS,
 };
 
+/** An hour more than `singleValuesMs`, so that all of those are there for a read that starts a little earlier */
+const SINGLE_VALUES_KEPT_HOURS = LONG_TERM_HISTORY.singleValuesMs / HOUR_MS + 1;
+
 /** A value may be stored some time after the time it has, so the last hour is copied again each time */
 const LONG_TERM_OVERLAP_MS = HOUR_MS;
 
@@ -141,7 +144,8 @@ function toInfluxQueryOptions(options?: StorageQueryOptions): IQueryOptions | un
 export class InfluxV1Storage implements StoragePlugin {
 	readonly name = INFLUX_V1_PLUGIN_NAME;
 
-	readonly longTermHistory = LONG_TERM_HISTORY;
+	/** Not set when the database does not let the gateway create it */
+	longTermHistory?: StorageLongTermHistory = LONG_TERM_HISTORY;
 
 	private readonly logger = createExtensionLogger(INFLUX_V1_PLUGIN_NAME, 'InfluxV1Storage');
 
@@ -183,7 +187,7 @@ export class InfluxV1Storage implements StoragePlugin {
 
 		await this.setupDatabase();
 
-		if (this.isAvailable()) {
+		if (this.isAvailable() && this.longTermHistory) {
 			this.startLongTermHistory();
 		}
 	}
@@ -468,7 +472,8 @@ export class InfluxV1Storage implements StoragePlugin {
 				.map(([name]) => name);
 		const tags = schema.tags.map((tag) => `"${tag}"`);
 		const summaries = fieldsOf(false).flatMap((name) => [
-			`MEAN("${name}") AS "${name}"`,
+			`SUM("${name}") AS "${name}Sum"`,
+			`COUNT("${name}") AS "${name}Count"`,
 			`MIN("${name}") AS "${name}Min"`,
 			`MAX("${name}") AS "${name}Max"`,
 			`LAST("${name}") AS "${name}Last"`,
@@ -522,19 +527,16 @@ export class InfluxV1Storage implements StoragePlugin {
 		const byName = new Map(existing.map((rp) => [rp.name, rp]));
 
 		if (!byName.has('raw_24h')) {
-			await this.createRetentionPolicy('raw_24h', { database, duration: '24h', replication: 1, isDefault: true });
+			await this.createRetentionPolicy('raw_24h', {
+				database,
+				duration: `${SINGLE_VALUES_KEPT_HOURS}h`,
+				replication: 1,
+				isDefault: true,
+			});
 		}
 
 		if (!byName.has('min_14d')) {
 			await this.createRetentionPolicy('min_14d', { database, duration: '14d', replication: 1 });
-		}
-
-		if (!byName.has(LONG_TERM_HISTORY.retentionPolicy)) {
-			await this.createRetentionPolicy(LONG_TERM_HISTORY.retentionPolicy, {
-				database,
-				duration: '31d',
-				replication: 1,
-			});
 		}
 
 		if (!byName.get('raw_24h')?.default) {
@@ -548,6 +550,38 @@ export class InfluxV1Storage implements StoragePlugin {
 					isDefault: true,
 				});
 			}
+		}
+
+		await this.ensureLongTermHistory(database, byName);
+	}
+
+	/**
+	 * A database set up by hand may refuse this to the user of the gateway. Values are still stored then, as before there
+	 * was a long-term history.
+	 */
+	private async ensureLongTermHistory(database: string, existing: Map<string, RetentionPolicyRow>): Promise<void> {
+		const { retentionPolicy } = LONG_TERM_HISTORY;
+		// Like `24h0m0s`, or `0s` when the values are never deleted
+		const hours = /^(\d+)h/.exec(existing.get('raw_24h')?.duration ?? '')?.[1];
+
+		try {
+			if (!existing.has(retentionPolicy)) {
+				await this.createRetentionPolicy(retentionPolicy, { database, duration: '31d', replication: 1 });
+			}
+
+			if (hours !== undefined && Number(hours) < SINGLE_VALUES_KEPT_HOURS) {
+				await this.alterRetentionPolicy('raw_24h', {
+					database,
+					duration: `${SINGLE_VALUES_KEPT_HOURS}h`,
+					replication: existing.get('raw_24h')?.replicaN ?? 1,
+					isDefault: true,
+				});
+			}
+		} catch (error) {
+			this.longTermHistory = undefined;
+			this.logger.warn('Failed to set up the long-term history, values are kept for a day only', {
+				message: (error as Error).message,
+			});
 		}
 	}
 

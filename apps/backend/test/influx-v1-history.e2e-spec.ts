@@ -123,12 +123,41 @@ describe('InfluxDB 1 long-term history (e2e)', () => {
 	});
 
 	it('has longer groups of the summaries', async () => {
-		const { points } = await askAfter(72, level, new Date(now - 6 * 24 * HOUR), new Date(now), '1h');
-		const expected = expectedGroups(0, now, HOUR);
+		// The last summary of the range is not complete
+		const to = Math.floor(now / (5 * MINUTE)) * 5 * MINUTE;
+		const { points } = await askAfter(72, level, new Date(now - 6 * 24 * HOUR), new Date(to), '1h');
+		const expected = expectedGroups(0, to - 1, HOUR);
 
 		expect(points.map(({ min, max, last }) => ({ min, max, last }))).toEqual(
 			expected.map(({ min, max, last }) => ({ min, max, last })),
 		);
+		// The five minutes have four or five values, so the mean of their means would be another one
+		points.forEach(({ value }, index) => expect(value).toBeCloseTo(expected[index].mean, 9));
+	});
+
+	it('has no numbers from after a range', async () => {
+		const start = Math.floor((now - 10 * HOUR) / HOUR) * HOUR;
+		const read = async (from: number, to: number) =>
+			(await askAfter(72, level, new Date(from), new Date(to), '5m')).points.map(({ time, last }) => ({
+				time: new Date(time).getTime(),
+				last,
+			}));
+		const until = (end: number) => expectedGroups(start, end - 1, 5 * MINUTE).map(({ time, last }) => ({ time, last }));
+
+		expect(await read(start, start + 12 * MINUTE)).toEqual(until(start + 10 * MINUTE));
+		expect(await read(start, start + 10 * MINUTE)).toEqual(until(start + 10 * MINUTE));
+		expect(await read(start, start + 15 * MINUTE - 1)).toEqual(until(start + 15 * MINUTE));
+		expect(await read(start + MINUTE, start + 4 * MINUTE)).toEqual([]);
+	});
+
+	it('keeps the single values of a database from before for an hour more', async () => {
+		const raw = async () => (await storage.showRetentionPolicies(database)).find(({ name }) => name === 'raw_24h');
+
+		await storage.alterRetentionPolicy('raw_24h', { database, duration: '24h', replication: 1, isDefault: true });
+		expect((await raw())?.duration).toBe('24h0m0s');
+
+		await (storage as unknown as { setupDatabase(): Promise<void> }).setupDatabase();
+		expect(await raw()).toMatchObject({ duration: '25h0m0s', shardGroupDuration: '1h0m0s', default: true });
 	});
 
 	it('has the value before a range', async () => {

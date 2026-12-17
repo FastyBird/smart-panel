@@ -44,13 +44,13 @@ export interface StorageMeasurementSchema {
  * Where a storage keeps the values of `longTerm` measurements that are too old to be kept one by one.
  *
  * The measurement has the same name and tags there. Every text is kept with its own time. Numbers are kept as one point
- * per `summaryMs`, at the time it starts: their mean has the name of the field, the lowest, highest and last one that
- * name followed by `Min`, `Max` and `Last`.
+ * per `summaryMs`, at the time it starts, with the name of the field followed by `Sum`, `Count`, `Min`, `Max` and `Last`.
+ * A mean of several summaries needs the sum and the count, as they may have different numbers of values.
  */
 export interface StorageLongTermHistory {
 	/** Retention policy to query it from. */
 	readonly retentionPolicy: string;
-	/** How long single values are kept, in milliseconds. */
+	/** How long single values are kept at least, in milliseconds. The storage has them for an hour more. */
 	readonly singleValuesMs: number;
 	/** How long the time of one summary is, in milliseconds. */
 	readonly summaryMs: number;

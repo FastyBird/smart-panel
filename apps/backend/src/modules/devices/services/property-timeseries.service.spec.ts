@@ -557,8 +557,19 @@ describe('PropertyTimeseriesService', () => {
 				await ask(textProperty, '2024-12-26T00:00:00Z', '2024-12-27T00:00:00Z', 'raw');
 
 				expect(calls()).toHaveLength(1);
-				expect(calls()[0][0]).toContain(`AND time <= ${ms('2024-12-27T00:00:00Z')}ms`);
+				expect(calls()[0][0]).toContain(`AND time < ${ms('2024-12-27T00:00:00Z') + 1}ms`);
 				expect(calls()[0][1]).toEqual(month);
+			});
+
+			it.each([
+				['2024-12-27T12:02:00Z', '2024-12-27T12:00:00Z'],
+				['2024-12-27T12:00:00Z', '2024-12-27T12:00:00Z'],
+				['2024-12-27T12:04:59.999Z', '2024-12-27T12:05:00Z'],
+			])('should leave out the summary with numbers from after %s', async (to, end) => {
+				await ask(mockProperty, '2024-12-26T00:02:00Z', to, 'raw');
+
+				expect(calls()).toHaveLength(1);
+				expect(calls()[0][0]).toContain(`time >= ${ms('2024-12-26T00:00:00Z')}ms AND time < ${ms(end)}ms`);
 			});
 
 			it('should count the texts of both places against the limit', async () => {
@@ -605,8 +616,10 @@ describe('PropertyTimeseriesService', () => {
 				expect(recent).toContain('MAX(numberValue) AS maxValue');
 				expect(recent).toContain('LAST(numberValue) AS lastValue');
 
+				expect(old).toContain('SUM(numberValueSum) / SUM(numberValueCount) AS numberValue');
+				expect(recent).toContain('MEAN(numberValue) AS numberValue');
+
 				for (const [query] of calls()) {
-					expect(query).toContain('MEAN(numberValue) AS numberValue');
 					expect(query).toContain('GROUP BY time(5m)');
 				}
 			});

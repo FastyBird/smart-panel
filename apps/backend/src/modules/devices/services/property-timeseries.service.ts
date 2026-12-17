@@ -33,7 +33,7 @@ const BUCKET_MS: Record<BucketDuration, number> = {
 	'1h': HOUR_MS,
 };
 
-/** The clock of a client may differ, so the last 24 hours may start a little earlier than the single values */
+/** The clock of a client may differ, so its last 24 hours may start a little earlier. The storage still has those values */
 const SINGLE_VALUES_TOLERANCE_MS = 10 * 60 * 1000;
 
 type TimeseriesQuery = (query: string, options?: StorageQueryOptions) => Promise<TimeseriesRow[]>;
@@ -203,6 +203,9 @@ export class PropertyTimeseriesService {
 	 * The part of a range that comes from the long-term history, and the one after it with the single values.
 	 *
 	 * They meet at a full hour, where a bucket of any length starts, so none of them is in both.
+	 *
+	 * Of numbers, the summary that the range starts in is included: its time tells that it starts earlier. The one that
+	 * the range ends in is not, as nothing would tell that it has values from after the range.
 	 */
 	private splitRange(
 		longTerm: StorageLongTermHistory,
@@ -211,19 +214,27 @@ export class PropertyTimeseriesService {
 		to: Date,
 	): TimeseriesPart[] {
 		const split = new Date(Math.ceil((Date.now() - longTerm.singleValuesMs) / HOUR_MS) * HOUR_MS);
-		// The summary that the range starts in has a time from before it
-		const start = this.isNumeric(property) ? new Date(this.alignToSummary(longTerm, from)) : from;
+		const isNumeric = this.isNumeric(property);
+		const start = isNumeric ? this.alignToSummary(longTerm, from) : from.getTime();
 
-		return to < split
-			? [{ condition: this.between(start, to), longTerm }]
-			: [
-					{ condition: `time >= ${start.getTime()}ms AND time < ${split.getTime()}ms`, longTerm },
-					{ condition: this.between(split, to) },
-				];
+		if (to < split) {
+			// The end belongs to the range
+			const end = to.getTime() + 1;
+
+			return [
+				{ condition: this.until(start, isNumeric ? this.alignToSummary(longTerm, new Date(end)) : end), longTerm },
+			];
+		}
+
+		return [{ condition: this.until(start, split.getTime()), longTerm }, { condition: this.between(split, to) }];
 	}
 
 	private alignToSummary(longTerm: StorageLongTermHistory, time: Date): number {
 		return Math.max(Math.floor(time.getTime() / longTerm.summaryMs) * longTerm.summaryMs, -STORAGE_TIME_LIMIT_MS);
+	}
+
+	private until(from: number, end: number): string {
+		return `time >= ${from}ms AND time < ${end}ms`;
 	}
 
 	private between(from: Date, to: Date): string {
@@ -240,11 +251,11 @@ export class PropertyTimeseriesService {
 			return `SELECT stringValue, numberValue ${range} ORDER BY time ASC${limit === undefined ? '' : ` LIMIT ${limit}`}`;
 		}
 
-		const [min, max, last] = part.longTerm
-			? ['numberValueMin', 'numberValueMax', 'numberValueLast']
-			: ['numberValue', 'numberValue', 'numberValue'];
+		const [mean, min, max, last] = part.longTerm
+			? ['SUM(numberValueSum) / SUM(numberValueCount)', 'numberValueMin', 'numberValueMax', 'numberValueLast']
+			: ['MEAN(numberValue)', 'numberValue', 'numberValue', 'numberValue'];
 		const fields = [
-			'MEAN(numberValue) AS numberValue',
+			`${mean} AS numberValue`,
 			`MIN(${min}) AS minValue`,
 			`MAX(${max}) AS maxValue`,
 			`LAST(${last}) AS lastValue`,
