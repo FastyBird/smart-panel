@@ -238,16 +238,16 @@ that is not a valid UUID, an unknown `status`, or an unknown `kind` value is a 4
 
 The service emits `NotificationsModule.Notification.Created`, `.Updated` and `.Deleted`
 through `EventEmitter2`; the websocket gateway bridges them to connected clients. Payloads are
-thin pointers, not full bodies - `{ id, kind, severity, source }` for Created and Updated,
-`{ id }` for Deleted - because any authenticated socket can join the exchange room. A client
-fetches the full row through the REST endpoint above after receiving a pointer.
+thin pointers, not full bodies: `{ id, kind, severity, source }` for Created and Updated,
+`{ id }` for Deleted. A client fetches the full row through the REST endpoint above after
+receiving a pointer.
 
 `'NotificationsModule.'` is one of the `ADMIN_ONLY_EVENT_PREFIXES` in
 `apps/backend/src/modules/websocket/gateway/websocket.gateway.ts`, so these events are
 delivered only to sockets in `ADMIN_ROOM` - joined automatically at connection time by an
-owner or admin principal - never to a `USER`-role socket or a display, even though
-`subscribe-exchange` itself currently admits any authenticated socket (restricting that join
-is a separate, tracked hardening task).
+owner or admin principal - never to a `USER`-role socket or a display. The exchange room is
+wider: `subscribe-exchange` also admits the long-lived tokens of owners and admins, which do
+not receive these events.
 
 ## Writing a channel
 

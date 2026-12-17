@@ -36,7 +36,7 @@ This task covers the remaining actionable findings that require more careful imp
 
 - L3 done (#1142, #1145, #1150, #1151): hashed-token lookup.
 - L4 done (#919): client address resolution ignores untrusted forwarded headers.
-- Open findings: H2 CORS -> #1331 (done); H6 exchange room -> #1332; M3 InfluxDB auth -> #1333 (installer) + #1334 (plugin); H4 cookie flags -> #1335 (SameSite, Secure) + #1363 (HttpOnly via server-issued cookies).
+- Open findings: H2 CORS -> #1331 (done); H6 exchange room -> #1332 (done); M3 InfluxDB auth -> #1333 (installer) + #1334 (plugin); H4 cookie flags -> #1335 (SameSite, Secure) + #1363 (HttpOnly via server-issued cookies).
 - Remote access and MCP OAuth proxy setups affect the CORS design (H2); account for them.
 
 ## 3. Scope
@@ -66,7 +66,7 @@ This task covers the remaining actionable findings that require more careful imp
   (admin PR, closes #1335, #1363 and #1815); the script-readable cookies of earlier versions are
   deleted on the first load and their refresh token is used once to move the session over
 
-### H6. WebSocket exchange room authorization (open, #1332)
+### H6. WebSocket exchange room authorization — DONE (#1332)
 - Any authenticated user can join the EXCHANGE_ROOM which receives all system events
 - Add role check before allowing room join — only OWNER and ADMIN roles
 - USER-role clients and display tokens should receive only events relevant to them
@@ -102,8 +102,8 @@ This task covers the remaining actionable findings that require more careful imp
 - [x] JWT cookies have SameSite=Lax; Secure when HTTPS detected (#1335): the only cookie left is the server-set
   `HttpOnly; SameSite=Strict` refresh cookie, `Secure` over HTTPS
 - [x] Tokens are not readable from JavaScript: HttpOnly server-set cookie or memory-only access token (#1363)
-- [ ] WebSocket exchange room requires OWNER or ADMIN role
-- [ ] USER-role clients cannot join the exchange room
+- [x] WebSocket exchange room requires OWNER or ADMIN role
+- [x] USER-role clients cannot join the exchange room
 - [ ] InfluxDB authentication enabled in install-server.sh
 - [ ] InfluxDB authentication enabled in Raspbian first-boot script
 - [ ] InfluxDB credentials stored in environment file and used by influx-v1 plugin

@@ -206,10 +206,9 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 				}
 			}
 
-			// Owner/admin user principals join ADMIN_ROOM automatically, because
-			// subscribe-exchange admits any authenticated socket today and admin-only
-			// events (e.g. notifications) must not reach a plain user or a display, even
-			// one that later subscribes to the exchange room.
+			// Owner/admin user principals join ADMIN_ROOM automatically. Admin-only events
+			// (e.g. notifications) must not reach a plain user, a display or a long-lived
+			// token, and the exchange room also admits the long-lived tokens of owners and admins.
 			if (
 				clientData.user &&
 				clientData.user.type === 'user' &&
@@ -265,6 +264,16 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		@MessageBody() _message: CommandMessageDto,
 		@ConnectedSocket() client: Socket,
 	): Promise<boolean> {
+		const role = (client.data as ClientData).user?.role;
+
+		// The exchange room receives events from all modules. Displays do not need it: they join their own
+		// rooms at connection time.
+		if (role !== UserRole.OWNER && role !== UserRole.ADMIN) {
+			this.logger.warn(`Client ${client.id} is not allowed to subscribe to the exchange room`);
+
+			return false;
+		}
+
 		try {
 			await client.join(EXCHANGE_ROOM);
 
@@ -465,10 +474,10 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		'SystemModule.System.Update.', // Update progress is admin-only
 	];
 
-	// Events that must reach only owner/admin sockets, not every exchange-subscribed
-	// client. `subscribe-exchange` admits any authenticated socket today, so these are
-	// routed to ADMIN_ROOM - joined automatically at connection time by owner/admin user
-	// principals - instead of the wider EXCHANGE_ROOM.
+	// Events that must reach only signed-in owners and admins, not every exchange-subscribed
+	// client. `subscribe-exchange` also admits the long-lived tokens of owners and admins, so
+	// these are routed to ADMIN_ROOM - joined automatically at connection time by owner/admin
+	// user principals - instead of the wider EXCHANGE_ROOM.
 	private static readonly ADMIN_ONLY_EVENT_PREFIXES = [
 		'NotificationsModule.', // Notifications are owner/admin-only
 		'RemoteAccessModule.', // Provider/URL/setup state is owner/admin-only, never for USER sockets or displays
@@ -572,7 +581,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		}
 
 		// Admin-only events: narrower than exchange-only, delivered to ADMIN_ROOM alone so
-		// a USER-role socket that subscribed to the exchange room still does not receive them.
+		// a long-lived token that subscribed to the exchange room still does not receive them.
 		if (WebsocketGateway.ADMIN_ONLY_EVENT_PREFIXES.some((prefix) => event.startsWith(prefix))) {
 			this.logger.debug(`Emitting admin-only event: ${this.formatMessageForLogging(message)}`);
 

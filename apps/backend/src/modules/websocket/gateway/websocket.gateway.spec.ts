@@ -491,6 +491,7 @@ describe('WebsocketGateway', () => {
 		let fakeServer: { to: jest.Mock; emit: jest.Mock };
 		let ownerSocket: FakeSocket;
 		let adminSocket: FakeSocket;
+		let adminTokenSocket: FakeSocket;
 		let userSocket: FakeSocket;
 		let displaySocket: FakeSocket;
 
@@ -548,6 +549,13 @@ describe('WebsocketGateway', () => {
 			ownerSocket = createFakeSocket('owner-socket', { id: 'owner-1', role: UserRole.OWNER, type: 'user' });
 			adminSocket = createFakeSocket('admin-socket', { id: 'admin-1', role: UserRole.ADMIN, type: 'user' });
 			userSocket = createFakeSocket('user-socket', { id: 'user-1', role: UserRole.USER, type: 'user' });
+			adminTokenSocket = createFakeSocket('admin-token-socket', {
+				id: 'admin-1',
+				role: UserRole.ADMIN,
+				type: 'token',
+				ownerType: TokenOwnerType.USER,
+				tokenId: 'admin-token',
+			});
 			displaySocket = createFakeSocket('display-socket', {
 				id: null,
 				role: UserRole.USER,
@@ -556,14 +564,12 @@ describe('WebsocketGateway', () => {
 				tokenId: 'display-token',
 			});
 
-			for (const socket of [ownerSocket, adminSocket, userSocket, displaySocket]) {
+			for (const socket of [ownerSocket, adminSocket, adminTokenSocket, userSocket, displaySocket]) {
 				await gateway.handleConnection(socket as unknown as Socket);
 			}
 
-			// Every non-display socket subscribes to the exchange room, same as any
-			// authenticated socket can today - proves EXCHANGE_ROOM membership alone
-			// is not what decides admin-only delivery.
-			for (const socket of [ownerSocket, adminSocket, userSocket]) {
+			// Every socket asks for the exchange room; only those with an owner or admin role get it.
+			for (const socket of [ownerSocket, adminSocket, adminTokenSocket, userSocket, displaySocket]) {
 				await gateway.handleSubscribeExchange(
 					{ event: 'subscribe-exchange', payload: {} },
 					socket as unknown as Socket,
@@ -574,8 +580,35 @@ describe('WebsocketGateway', () => {
 		it('joins owner and admin user principals to ADMIN_ROOM, but not a plain user or a display', () => {
 			expect(ownerSocket.join).toHaveBeenCalledWith('admin-room');
 			expect(adminSocket.join).toHaveBeenCalledWith('admin-room');
+			expect(adminTokenSocket.join).not.toHaveBeenCalledWith('admin-room');
 			expect(userSocket.join).not.toHaveBeenCalledWith('admin-room');
 			expect(displaySocket.join).not.toHaveBeenCalledWith('admin-room');
+		});
+
+		it('admits only clients with an owner or admin role to the exchange room', async () => {
+			const subscribe = (socket: FakeSocket) =>
+				gateway.handleSubscribeExchange({ event: 'subscribe-exchange', payload: {} }, socket as unknown as Socket);
+
+			await expect(subscribe(ownerSocket)).resolves.toBe(true);
+			await expect(subscribe(adminSocket)).resolves.toBe(true);
+			await expect(subscribe(adminTokenSocket)).resolves.toBe(true);
+			await expect(subscribe(userSocket)).resolves.toBe(false);
+			await expect(subscribe(displaySocket)).resolves.toBe(false);
+
+			const anonymousSocket = createFakeSocket('anonymous-socket', undefined);
+			await expect(subscribe(anonymousSocket)).resolves.toBe(false);
+
+			for (const socket of [userSocket, displaySocket, anonymousSocket]) {
+				expect(socket.join).not.toHaveBeenCalledWith(EXCHANGE_ROOM);
+			}
+		});
+
+		it('delivers an ordinary event to a display once, and not to a plain user', () => {
+			emitBusEvent('DevicesModule.Device.Updated', { id: 'd-1' });
+
+			expect(ownerSocket.emit).toHaveBeenCalledTimes(1);
+			expect(displaySocket.emit).toHaveBeenCalledTimes(1);
+			expect(userSocket.emit).not.toHaveBeenCalled();
 		});
 
 		it('delivers a NotificationsModule event to an owner socket and an admin socket only', () => {
@@ -588,8 +621,9 @@ describe('WebsocketGateway', () => {
 
 			expect(ownerSocket.emit).toHaveBeenCalledTimes(1);
 			expect(adminSocket.emit).toHaveBeenCalledTimes(1);
-			// The USER-role socket joined the exchange room, and the display socket is
-			// connected, but neither ever joined ADMIN_ROOM, so neither receives it.
+			// The admin's long-lived token is in the exchange room, but it never joined
+			// ADMIN_ROOM, so EXCHANGE_ROOM membership alone does not deliver it.
+			expect(adminTokenSocket.emit).not.toHaveBeenCalled();
 			expect(userSocket.emit).not.toHaveBeenCalled();
 			expect(displaySocket.emit).not.toHaveBeenCalled();
 		});
@@ -654,14 +688,13 @@ describe('WebsocketGateway', () => {
 		});
 
 		it('still delivers a SystemModule.System.Update event to every exchange-subscribed socket', () => {
-			// Unchanged pre-existing behaviour: EXCHANGE_ONLY_EVENT_PREFIXES keeps
-			// reaching the whole exchange room, admin-only or not.
 			emitBusEvent('SystemModule.System.Update.Progress', { progress: 50 });
 
 			expect(ownerSocket.emit).toHaveBeenCalledTimes(1);
 			expect(adminSocket.emit).toHaveBeenCalledTimes(1);
-			expect(userSocket.emit).toHaveBeenCalledTimes(1);
-			// The display socket never subscribed to the exchange room.
+			expect(adminTokenSocket.emit).toHaveBeenCalledTimes(1);
+			// Neither was admitted to the exchange room.
+			expect(userSocket.emit).not.toHaveBeenCalled();
 			expect(displaySocket.emit).not.toHaveBeenCalled();
 		});
 	});
