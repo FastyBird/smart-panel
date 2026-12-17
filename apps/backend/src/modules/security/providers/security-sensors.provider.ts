@@ -22,6 +22,8 @@ interface SensorAlertCandidate {
 	sensorId: string;
 	/** Whether this device is presenting somebody else's sensor rather than its own. */
 	isProjection: boolean;
+	/** The rule's subtype: two per-type rules matching one sensor are two detections, not one. */
+	subtype: string | null;
 }
 
 /** Alert types that represent intrusion/entry detection (not life-safety) */
@@ -121,6 +123,7 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 						device,
 						sensorId: sensor.id,
 						isProjection: sensor.isProjection,
+						subtype: rule.subtype,
 					});
 				}
 			}
@@ -313,7 +316,12 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 		const bySensor = new Map<string, { representative: SensorAlertCandidate; alert: SecurityAlert }>();
 
 		for (const candidate of candidates) {
-			const key = `${candidate.sensorId}:${candidate.alert.type}`;
+			// A rule without a subtype keeps the key `<sensorId>:<alertType>`. A per-type rule adds its subtype, so two
+			// such rules matching one channel stay two alerts with their own IDs, as they are acknowledged apart.
+			const key =
+				candidate.subtype === null
+					? `${candidate.sensorId}:${candidate.alert.type}`
+					: `${candidate.sensorId}:${candidate.alert.type}:${candidate.subtype}`;
 			const held = bySensor.get(key);
 
 			if (!held) {
@@ -409,12 +417,19 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 	): { triggered: boolean; lastUpdated: string | null; property: ChannelPropertyEntity | null } {
 		// The guard first: every check must match. A property that is missing or has no value fails it, so a
 		// channel that does not say what it detected never passes a per-type rule.
+		// The newest guard reading takes part in the occurrence time: a guard that starts matching while the
+		// trigger stays true is a new occurrence, which the acknowledgement records tell apart by time.
+		let guardUpdated: string | null = null;
+
 		for (const check of rule.when) {
-			const actual = this.readValue(this.findProperty(channel, check.property));
+			const guardProperty = this.findProperty(channel, check.property);
+			const actual = this.readValue(guardProperty);
 
 			if (actual == null || !this.matchesCondition(actual, check)) {
 				return { triggered: false, lastUpdated: null, property: null };
 			}
+
+			guardUpdated = this.newerOf(guardUpdated, this.readTimestamp(guardProperty));
 		}
 
 		for (const check of rule.properties) {
@@ -431,25 +446,49 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 			}
 
 			const actual = valueState instanceof PropertyValueState ? valueState.value : valueState;
-			let lastUpdated = valueState instanceof PropertyValueState ? (valueState.lastUpdated ?? null) : null;
-
-			// Fall back to entity-level timestamp when InfluxDB timestamp is absent
-			if (lastUpdated == null) {
-				const entityTs = prop.updatedAt ?? prop.createdAt;
-
-				if (entityTs != null) {
-					lastUpdated = entityTs instanceof Date ? entityTs.toISOString() : entityTs;
-				}
-			}
 
 			if (this.matchesCondition(actual, check)) {
 				// The property is carried out with the verdict: which series it reads is what decides
 				// whether another device's alert is the same sensor or a different one.
-				return { triggered: true, lastUpdated, property: prop };
+				return { triggered: true, lastUpdated: this.newerOf(this.readTimestamp(prop), guardUpdated), property: prop };
 			}
 		}
 
 		return { triggered: false, lastUpdated: null, property: null };
+	}
+
+	/** When the property last changed: its stored sample's time, or the entity's own when there is no sample time. */
+	private readTimestamp(property: ChannelPropertyEntity | null): string | null {
+		if (property == null) {
+			return null;
+		}
+
+		const valueState = property.value;
+		const sampled = valueState instanceof PropertyValueState ? (valueState.lastUpdated ?? null) : null;
+
+		if (sampled != null) {
+			return sampled;
+		}
+
+		const entityTs = property.updatedAt ?? property.createdAt;
+
+		if (entityTs == null) {
+			return null;
+		}
+
+		return entityTs instanceof Date ? entityTs.toISOString() : entityTs;
+	}
+
+	private newerOf(a: string | null, b: string | null): string | null {
+		if (a == null) {
+			return b;
+		}
+
+		if (b == null) {
+			return a;
+		}
+
+		return this.newerTimestamp(a, b);
 	}
 
 	private readValue(property: ChannelPropertyEntity | null): unknown {

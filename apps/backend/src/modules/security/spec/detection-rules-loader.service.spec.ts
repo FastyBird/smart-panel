@@ -634,6 +634,29 @@ sensors:
 			expect(loggerWarnSpy).toHaveBeenCalledWith(expect.stringContaining('is already used by channel'));
 		});
 
+		it('should keep a built-in subtype when a user rule in an earlier category reuses it', () => {
+			loadWithUserYaml(`
+sensors:
+  smoke:
+    - subtype: person
+      alert_type: intrusion
+      severity: warning
+      properties:
+        - property: detected
+          operator: eq
+          value: true
+`);
+
+			const smoke = service.getSensorRules().get(ChannelCategory.SMOKE) ?? [];
+			const objects = service.getSensorRules().get(ChannelCategory.OBJECT_DETECTION) ?? [];
+
+			expect(smoke.map((r) => r.subtype)).toEqual([null]);
+			expect(objects.map((r) => r.subtype)).toContain('person');
+			expect(loggerWarnSpy).toHaveBeenCalledWith(
+				expect.stringContaining('is already used by channel "object_detection"'),
+			);
+		});
+
 		it('should report the channel and property categories the loaded rules read', () => {
 			loadWithUserYaml(`
 sensors:

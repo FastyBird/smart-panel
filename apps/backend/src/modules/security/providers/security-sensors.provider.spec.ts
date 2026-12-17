@@ -1026,6 +1026,65 @@ describe('SecuritySensorsProvider', () => {
 			expect(signal.activeAlerts).toEqual([]);
 		});
 
+		it('keeps two per-type rules of one alert type matching one channel as two alerts', async () => {
+			const rules = loadBuiltinRules();
+
+			rules.get(ChannelCategory.OBJECT_DETECTION)?.push({
+				channelCategory: ChannelCategory.OBJECT_DETECTION,
+				subtype: 'anyone',
+				alertType: SecurityAlertType.INTRUSION,
+				severity: Severity.CRITICAL,
+				when: [{ property: PropertyCategory.OBJECT_TYPE, operator: 'in', value: ['person', 'vehicle'] }],
+				properties: [{ property: PropertyCategory.DETECTED, operator: 'eq', value: true }],
+			});
+			rulesLoader.getSensorRules.mockReturnValue(rules);
+
+			devicesService.findAll.mockResolvedValue([
+				createCamera('cam', 'Front door', [
+					createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, 'person', true),
+				]),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+			expect(signal.activeAlerts?.map((alert) => [alert.id, alert.severity, alert.message]).sort()).toEqual([
+				['sensor:cam:intrusion:anyone', Severity.CRITICAL, 'Anyone detected by Front door'],
+				['sensor:cam:intrusion:person', Severity.WARNING, 'Person detected by Front door'],
+			]);
+		});
+
+		it('dates an alert by its guard when the guard started matching after the trigger', async () => {
+			const rules = loadBuiltinRules();
+
+			rules.set(ChannelCategory.MOTION, [
+				{
+					channelCategory: ChannelCategory.MOTION,
+					subtype: 'near',
+					alertType: SecurityAlertType.INTRUSION,
+					severity: Severity.WARNING,
+					when: [{ property: PropertyCategory.DISTANCE, operator: 'gte', value: 2 }],
+					properties: [{ property: PropertyCategory.DETECTED, operator: 'eq', value: true }],
+				},
+			]);
+			rulesLoader.getSensorRules.mockReturnValue(rules);
+
+			const detected = createProperty(PropertyCategory.DETECTED, true);
+			const distance = createProperty(PropertyCategory.DISTANCE, 3);
+
+			detected.value = new PropertyValueState(true, '2026-12-17T10:00:00.000Z');
+			distance.value = new PropertyValueState(3, '2026-12-17T10:05:00.000Z');
+
+			devicesService.findAll.mockResolvedValue([
+				createCamera('cam', 'Hall', [createChannel(ChannelCategory.MOTION, [detected, distance])]),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+			expect(signal.activeAlerts).toEqual([
+				expect.objectContaining({ id: 'sensor:cam:intrusion:near', timestamp: '2026-12-17T10:05:00.000Z' }),
+			]);
+		});
+
 		it('lowers person and glass break alerts to info when disarmed, like motion', async () => {
 			devicesService.findAll.mockResolvedValue([
 				createCamera('cam', 'Front door', [

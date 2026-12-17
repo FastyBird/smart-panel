@@ -31,6 +31,9 @@ export class DetectionRulesLoaderService implements OnModuleInit {
 
 	private sensorRules: Map<string, ResolvedSensorRule[]> = new Map();
 
+	/** `<channel category>:<subtype or ''>` of every rule the built-in file defines */
+	private builtinIdentities = new Set<string>();
+
 	/** The channel and property categories the loaded rules read, so the state listener can follow every rule. */
 	private watchedCategories: { channels: Set<string>; properties: Set<string> } = {
 		channels: new Set(),
@@ -47,6 +50,7 @@ export class DetectionRulesLoaderService implements OnModuleInit {
 	loadAllRules(): void {
 		this.rulesByIdentity.clear();
 		this.sensorRules = new Map();
+		this.builtinIdentities = new Set();
 		this.watchedCategories = { channels: new Set(), properties: new Set() };
 
 		const builtinPath = join(this.builtinSpecPath, 'detection-rules.yaml');
@@ -63,6 +67,12 @@ export class DetectionRulesLoaderService implements OnModuleInit {
 
 		this.resolveAndMergeRules(builtinConfig);
 
+		for (const [category, rules] of this.rulesByIdentity) {
+			for (const identity of rules.keys()) {
+				this.builtinIdentities.add(`${category}:${identity}`);
+			}
+		}
+
 		// Load user overrides (optional)
 		if (existsSync(userPath)) {
 			const userConfig = this.loadYamlFile(userPath);
@@ -73,9 +83,23 @@ export class DetectionRulesLoaderService implements OnModuleInit {
 		}
 
 		// An alert ID names the alert type and the subtype, not the channel category, so one subtype under one alert
-		// type in two categories would give two detections on one device the same ID. Built-in rules load first,
-		// so the later (user) rule is the one dropped.
+		// type in two categories would give two detections on one device the same ID. The built-in rules claim their
+		// subtypes first, whatever order the categories come in, so a user rule never displaces one; between two user
+		// rules, the one whose channel category loaded first keeps it.
 		const subtypeOwners = new Map<string, string>();
+		const claim = (rule: ResolvedSensorRule): void => {
+			if (rule.subtype !== null && !subtypeOwners.has(`${rule.alertType}:${rule.subtype}`)) {
+				subtypeOwners.set(`${rule.alertType}:${rule.subtype}`, rule.channelCategory);
+			}
+		};
+
+		for (const [category, rules] of this.rulesByIdentity) {
+			for (const [identity, rule] of rules) {
+				if (this.builtinIdentities.has(`${category}:${identity}`)) {
+					claim(rule);
+				}
+			}
+		}
 
 		for (const [category, rules] of this.rulesByIdentity) {
 			const kept: ResolvedSensorRule[] = [];
@@ -93,7 +117,7 @@ export class DetectionRulesLoaderService implements OnModuleInit {
 						continue;
 					}
 
-					subtypeOwners.set(alertIdentity, category);
+					claim(rule);
 				}
 
 				kept.push(rule);
