@@ -1,3 +1,5 @@
+import { Telegram, TelegramError } from 'telegraf';
+
 import { SuggestionType } from '../../../modules/buddy/buddy.constants';
 import { getBuddyPlatformMessageKey } from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
@@ -353,6 +355,323 @@ describe('TelegramBotProvider', () => {
 			expect(ledger.processed).toEqual(['Lights on']);
 			expect(telegramSend).toHaveBeenCalledTimes(1);
 			expect(other.reply).not.toHaveBeenCalled();
+		});
+	});
+
+	// Runs the real Telegraf against a fake Bot API, because the polling behaviour under test is Telegraf's own
+	describe('polling', () => {
+		type Outcome = { updates: unknown[] } | { error: Error };
+
+		const CHAT_ID = 1001;
+		const TOKEN = '900:secret-token';
+
+		let callApi: jest.SpyInstance;
+		let calls: { method: string; payload: Record<string, unknown> }[];
+		let outcomes: Outcome[];
+		let wake: () => void;
+		let onMethod: Record<string, () => Promise<unknown>>;
+		let nextUpdateId: number;
+
+		const flush = async (): Promise<void> => {
+			for (let i = 0; i < 20; i++) {
+				await new Promise((resolve) => setImmediate(resolve));
+			}
+		};
+
+		const push = async (outcome: Outcome): Promise<void> => {
+			outcomes.push(outcome);
+			wake();
+			await flush();
+		};
+
+		const textUpdate = (text: string, chatId = CHAT_ID): unknown => ({
+			update_id: nextUpdateId++,
+			message: {
+				message_id: nextUpdateId,
+				date: 0,
+				from: { id: chatId, is_bot: false, first_name: 'User' },
+				chat: { id: chatId, type: 'private', first_name: 'User' },
+				text,
+				...(text.startsWith('/') ? { entities: [{ type: 'bot_command', offset: 0, length: text.length }] } : {}),
+			},
+		});
+
+		const sentTexts = (): unknown[] =>
+			calls.filter(({ method }) => method === 'sendMessage').map(({ payload }) => payload.text);
+
+		const countCalls = (method: string): number => calls.filter((call) => call.method === method).length;
+
+		const getUpdates = async (signal?: AbortSignal): Promise<unknown[]> => {
+			while (outcomes.length === 0) {
+				if (signal?.aborted) {
+					throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+				}
+
+				await new Promise<void>((resolve) => {
+					wake = resolve;
+					signal?.addEventListener('abort', () => resolve());
+				});
+			}
+
+			const outcome = outcomes.shift();
+
+			if ('error' in outcome) {
+				throw outcome.error;
+			}
+
+			return outcome.updates;
+		};
+
+		beforeEach(() => {
+			calls = [];
+			outcomes = [];
+			wake = () => {};
+			onMethod = {};
+			nextUpdateId = 1;
+
+			callApi = jest.spyOn(Telegram.prototype, 'callApi').mockImplementation((async (
+				method: string,
+				payload: Record<string, unknown>,
+				options?: { signal?: AbortSignal },
+			) => {
+				calls.push({ method, payload });
+
+				if (onMethod[method]) {
+					return onMethod[method]();
+				}
+
+				if (method === 'getMe') {
+					return { id: 900, is_bot: true, first_name: 'Buddy', username: 'buddy_bot' };
+				}
+
+				if (method === 'getUpdates') {
+					// Without a signal it is the offset sync Telegraf does when polling ends
+					return options?.signal ? getUpdates(options.signal) : [];
+				}
+
+				return true;
+			}) as never);
+
+			conversationService.findOne.mockResolvedValue({ id: 'conv-1' });
+			conversationService.sendMessage.mockImplementation((_id: string, text: string) =>
+				Promise.resolve({ id: `reply-${text}`, content: `Reply to ${text}` }),
+			);
+			configService.getPluginConfig.mockReturnValue(makeConfig({ enabled: true, botToken: TOKEN }));
+		});
+
+		afterEach(async () => {
+			await provider.stop();
+			callApi.mockRestore();
+		});
+
+		it('reports started while it polls, and forwards suggestions', async () => {
+			await provider.start();
+
+			expect(provider.getState()).toBe('started');
+			expect(await provider.isHealthy()).toBe(true);
+
+			await push({ updates: [textUpdate('/start')] });
+			await provider.onSuggestionCreated(makeSuggestion());
+
+			expect(sentTexts()).toEqual([
+				expect.stringContaining("I'm your Smart Panel buddy"),
+				expect.stringContaining('Heating conflict'),
+			]);
+		});
+
+		it('answers other chats while a reply is slow, and still delivers the slow reply', async () => {
+			let release = (): void => {};
+
+			conversationService.sendMessage.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						release = () => resolve({ id: 'reply-slow', content: 'Slow reply' });
+					}),
+			);
+
+			await provider.start();
+			await push({ updates: [textUpdate('slow')] });
+			await push({ updates: [textUpdate('quick', CHAT_ID + 1)] });
+
+			expect(sentTexts()).toEqual(['Reply to quick']);
+			expect(provider.getState()).toBe('started');
+
+			release();
+			await flush();
+
+			expect(sentTexts()).toEqual(['Reply to quick', 'Slow reply']);
+		});
+
+		it('answers the messages of one chat in order', async () => {
+			let release = (): void => {};
+
+			conversationService.sendMessage.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						release = () => resolve({ id: 'reply-first', content: 'First' });
+					}),
+			);
+
+			await provider.start();
+			await push({ updates: [textUpdate('first')] });
+			await push({ updates: [textUpdate('second')] });
+
+			expect(conversationService.sendMessage).toHaveBeenCalledTimes(1);
+
+			release();
+			await flush();
+
+			expect(sentTexts()).toEqual(['First', 'Reply to second']);
+		});
+
+		it('keeps polling after a handler outlasts the Telegraf timeout', async () => {
+			await provider.start();
+
+			const bot = (provider as unknown as { bot: { options: { handlerTimeout: number } } }).bot;
+
+			bot.options.handlerTimeout = 10;
+			onMethod.sendMessage = () => new Promise(() => {});
+
+			await push({ updates: [textUpdate('/start')] });
+			await new Promise((resolve) => setTimeout(resolve, 50));
+
+			delete onMethod.sendMessage;
+			await push({ updates: [textUpdate('after', CHAT_ID + 1)] });
+
+			expect(provider.getState()).toBe('started');
+			expect(sentTexts()).toContain('Reply to after');
+		});
+
+		it('keeps polling after a handler fails, and does not log the message', async () => {
+			const error = jest.spyOn((provider as unknown as { logger: { error: () => void } }).logger, 'error');
+			const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+			onMethod.sendMessage = () =>
+				Promise.reject(new TelegramError({ error_code: 403, description: 'Forbidden: bot was blocked by the user' }));
+			conversationService.sendMessage.mockRejectedValueOnce(new Error('Provider down'));
+
+			await provider.start();
+			await push({ updates: [textUpdate('/start'), textUpdate('private words', CHAT_ID + 1)] });
+
+			delete onMethod.sendMessage;
+			await push({ updates: [textUpdate('after')] });
+
+			expect(provider.getState()).toBe('started');
+			expect(sentTexts()).toContain('Reply to after');
+			expect(error).toHaveBeenCalledTimes(3);
+			expect(JSON.stringify(error.mock.calls)).not.toMatch(/private words|secret-token/);
+			expect(consoleError).not.toHaveBeenCalled();
+
+			consoleError.mockRestore();
+		});
+
+		it('tells the user when the suggestion they accept has expired', async () => {
+			suggestionEngine.recordFeedback.mockRejectedValueOnce(new Error('Not found'));
+
+			await provider.start();
+			await push({
+				updates: [
+					{
+						update_id: nextUpdateId++,
+						callback_query: {
+							id: 'callback-1',
+							from: { id: CHAT_ID, is_bot: false, first_name: 'User' },
+							chat_instance: '1',
+							data: 'suggestion:accept:sug-1',
+						},
+					},
+				],
+			});
+
+			expect(calls.filter(({ method }) => method === 'answerCallbackQuery').map(({ payload }) => payload.text)).toEqual(
+				['Suggestion not found or expired'],
+			);
+		});
+
+		it('reports an error when Telegram ends polling, and can start again', async () => {
+			await provider.start();
+			await push({ error: new TelegramError({ error_code: 401, description: 'Unauthorized' }) });
+
+			expect(provider.getState()).toBe('error');
+			expect(await provider.isHealthy()).toBe(false);
+
+			await provider.start();
+			await push({ updates: [textUpdate('again')] });
+
+			expect(provider.getState()).toBe('started');
+			expect(sentTexts()).toEqual(['Reply to again']);
+		});
+
+		it('stops polling and drops waiting messages when it is stopped', async () => {
+			let release = (): void => {};
+
+			conversationService.sendMessage.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						release = () => resolve({ id: 'reply-first', content: 'First' });
+					}),
+			);
+
+			await provider.start();
+			await push({ updates: [textUpdate('first'), textUpdate('second')] });
+			await provider.stop();
+
+			expect(provider.getState()).toBe('stopped');
+
+			const polls = countCalls('getUpdates');
+
+			release();
+			await flush();
+
+			expect(countCalls('getUpdates')).toBe(polls);
+			expect(conversationService.sendMessage).toHaveBeenCalledTimes(1);
+		});
+
+		it('does not start polling when it is stopped while connecting', async () => {
+			let release = (): void => {};
+
+			onMethod.deleteWebhook = () =>
+				new Promise((resolve) => {
+					release = () => resolve(true);
+				});
+
+			const starting = provider.start();
+
+			await flush();
+			expect(provider.getState()).toBe('starting');
+
+			await provider.stop();
+			release();
+			await starting;
+
+			expect(provider.getState()).toBe('stopped');
+			expect(countCalls('getUpdates')).toBe(0);
+		});
+
+		it('reports an error when the token is refused', async () => {
+			onMethod.getMe = () => Promise.reject(new TelegramError({ error_code: 401, description: 'Unauthorized' }));
+
+			await expect(provider.start()).rejects.toThrow('Unauthorized');
+
+			expect(provider.getState()).toBe('error');
+			expect(countCalls('getUpdates')).toBe(0);
+		});
+
+		it('fails the start when Telegram does not answer', async () => {
+			jest.useFakeTimers();
+
+			try {
+				onMethod.getMe = () => new Promise(() => {});
+
+				const starting = expect(provider.start()).rejects.toThrow('timed out');
+
+				await jest.advanceTimersByTimeAsync(30_000);
+				await starting;
+
+				expect(provider.getState()).toBe('error');
+			} finally {
+				jest.useRealTimers();
+			}
 		});
 	});
 });

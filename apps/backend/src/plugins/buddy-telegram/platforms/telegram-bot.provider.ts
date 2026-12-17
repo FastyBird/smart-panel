@@ -24,8 +24,10 @@ import {
 import { SuggestionFeedback } from '../../../modules/spaces/spaces.constants';
 import {
 	BUDDY_TELEGRAM_PLUGIN_NAME,
+	TELEGRAM_CONNECT_TIMEOUT_MS,
 	TELEGRAM_MAX_MESSAGE_LENGTH,
 	TELEGRAM_RETRY_DELAYS_MS,
+	TELEGRAM_STOP_TIMEOUT_MS,
 } from '../buddy-telegram.constants';
 import { BuddyTelegramConfigModel } from '../models/config.model';
 
@@ -58,6 +60,12 @@ export class TelegramBotProvider implements IManagedExtensionService {
 
 	private bot: Telegraf | null = null;
 	private state: ServiceState = 'stopped';
+
+	/** Settles when the polling loop of the running bot has ended; never rejects */
+	private polling: Promise<void> | null = null;
+
+	/** Last text message task of each chat, so one chat's messages are answered in order */
+	private readonly chatQueues = new Map<number, Promise<void>>();
 
 	/** Snapshot of the last applied config to detect actual changes */
 	private activeConfig: { botToken: string | null; allowedUserIds: string | null } | null = null;
@@ -113,9 +121,8 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	 * don't need to re-message after a config change. The maps are in-memory
 	 * and will be garbage-collected on full shutdown anyway.
 	 */
-	// eslint-disable-next-line @typescript-eslint/require-await
 	async stop(): Promise<void> {
-		this.stopBot();
+		await this.stopBot();
 	}
 
 	/**
@@ -202,12 +209,19 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	private async startBot(config: BuddyTelegramConfigModel & { botToken: string }): Promise<void> {
 		this.state = 'starting';
 
+		const bot = new Telegraf(config.botToken);
+
+		this.bot = bot;
+
 		try {
-			this.bot = new Telegraf(config.botToken);
+			// Telegraf's default handler prints the whole update, message text included, and rethrows, which ends polling
+			bot.catch((error, ctx) => {
+				this.logger.error(`Error handling Telegram update ${ctx.update.update_id}: ${this.describeError(error)}`);
+			});
 
 			// /start command — must be registered before the generic text handler
 			// so that Telegraf matches `/start` as a command rather than plain text.
-			this.bot.command('start', async (ctx) => {
+			bot.command('start', async (ctx) => {
 				const userId = ctx.from.id;
 				const currentConfig = this.getPluginConfig();
 				const allowedUserIds = this.parseAllowedUserIds(currentConfig?.allowedUserIds);
@@ -228,11 +242,14 @@ export class TelegramBotProvider implements IManagedExtensionService {
 				);
 			});
 
-			// Text message handler
-			this.bot.on(message('text'), (ctx) => this.handleTextMessage(ctx));
+			// Text message handler. Not awaited: Telegraf fetches no further updates until the handlers of a batch
+			// settle, and gives up on a handler after 90 s, while a reply may take longer.
+			bot.on(message('text'), (ctx) => {
+				this.enqueueTextMessage(bot, ctx);
+			});
 
 			// Inline keyboard callback handler (suggestion feedback)
-			this.bot.on('callback_query', async (ctx) => {
+			bot.on('callback_query', async (ctx) => {
 				const userId = ctx.from.id;
 				const currentConfig = this.getPluginConfig();
 				const cbAllowedUserIds = this.parseAllowedUserIds(currentConfig?.allowedUserIds);
@@ -264,7 +281,7 @@ export class TelegramBotProvider implements IManagedExtensionService {
 				const feedback = action === 'accept' ? SuggestionFeedback.APPLIED : SuggestionFeedback.DISMISSED;
 
 				try {
-					this.suggestionEngine.recordFeedback(suggestionId, feedback);
+					await this.suggestionEngine.recordFeedback(suggestionId, feedback);
 
 					await ctx.answerCbQuery(action === 'accept' ? 'Suggestion accepted ✅' : 'Suggestion dismissed');
 
@@ -277,17 +294,93 @@ export class TelegramBotProvider implements IManagedExtensionService {
 				}
 			});
 
-			await this.bot.launch({ dropPendingUpdates: true });
+			await this.connect(bot);
+
+			if (this.bot !== bot) {
+				// Stopped while connecting
+				return;
+			}
+
+			// `launch()` settles only when polling ends, so it cannot tell that the bot has started. It runs the same
+			// steps as connect() and then this method, which Telegraf's typings mark as private.
+			this.polling = (bot as unknown as { startPolling(): Promise<void> }).startPolling().then(
+				() => this.onPollingEnded(bot),
+				(error: unknown) => this.onPollingEnded(bot, error),
+			);
 			this.state = 'started';
 
 			this.logger.log('Telegram bot started (long polling)');
 		} catch (error) {
+			if (this.bot !== bot) {
+				return;
+			}
+
 			this.logger.error(`Failed to start Telegram bot: ${String(error)}`);
 			this.bot = null;
 			this.state = 'error';
 
 			throw error;
 		}
+	}
+
+	/**
+	 * Check the token and switch the bot to long polling, dropping the updates that arrived while it was off.
+	 */
+	private async connect(bot: Telegraf): Promise<void> {
+		const connecting = (async () => {
+			bot.botInfo = await bot.telegram.getMe();
+
+			await bot.telegram.deleteWebhook({ drop_pending_updates: true });
+		})();
+
+		if (!(await this.settlesWithin(connecting, TELEGRAM_CONNECT_TIMEOUT_MS))) {
+			throw new Error('Connecting to Telegram timed out');
+		}
+	}
+
+	/**
+	 * Polling ends by itself only on an error Telegraf does not retry, such as a revoked token or a second poller.
+	 */
+	private onPollingEnded(bot: Telegraf, error?: unknown): void {
+		if (this.bot !== bot) {
+			return;
+		}
+
+		this.logger.error(
+			`Telegram bot stopped receiving messages: ${error === undefined ? 'polling ended' : this.describeError(error)}`,
+		);
+		this.bot = null;
+		this.polling = null;
+		this.state = 'error';
+	}
+
+	/**
+	 * Answer a text message in the background, after the earlier messages of the same chat.
+	 */
+	private enqueueTextMessage(bot: Telegraf, ctx: TelegramTextContext): void {
+		const chatId = ctx.chat.id;
+		const previous = this.chatQueues.get(chatId) ?? Promise.resolve();
+
+		const task: Promise<void> = previous
+			.then(async () => {
+				if (this.bot !== bot) {
+					this.logger.warn(`Dropped a waiting Telegram message in chat ${chatId}, the bot was stopped`);
+
+					return;
+				}
+
+				await this.handleTextMessage(ctx);
+			})
+			.catch((error: unknown) => {
+				this.logger.error(`Failed to answer a Telegram message in chat ${chatId}: ${this.describeError(error)}`);
+			})
+			.finally(() => {
+				if (this.chatQueues.get(chatId) === task) {
+					this.chatQueues.delete(chatId);
+				}
+			});
+
+		this.chatQueues.set(chatId, task);
 	}
 
 	/**
@@ -342,22 +435,31 @@ export class TelegramBotProvider implements IManagedExtensionService {
 		}
 	}
 
-	private stopBot(): void {
-		if (this.bot) {
-			const wasStarted = this.state === 'started';
+	private async stopBot(): Promise<void> {
+		const bot = this.bot;
+		const polling = this.polling;
 
-			this.state = 'stopping';
+		this.bot = null;
+		this.polling = null;
 
-			if (wasStarted) {
-				this.bot.stop('reconfigure');
-			}
-
-			this.bot = null;
+		if (!bot) {
 			this.state = 'stopped';
-			this.logger.log('Telegram bot stopped');
-		} else {
-			this.state = 'stopped';
+
+			return;
 		}
+
+		// Without polling the bot is still connecting, and startBot() gives up once it sees it was replaced
+		if (polling !== null) {
+			this.state = 'stopping';
+			bot.stop('reconfigure');
+
+			if (!(await this.settlesWithin(polling, TELEGRAM_STOP_TIMEOUT_MS))) {
+				this.logger.warn('Telegram polling did not end in time, continuing without waiting for it');
+			}
+		}
+
+		this.state = 'stopped';
+		this.logger.log('Telegram bot stopped');
 	}
 
 	/**
@@ -479,6 +581,28 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	 */
 	private escapeMarkdown(text: string): string {
 		return text.replace(/([_*[\]()~`>#+\-=|{}.!\\])/g, '\\$1');
+	}
+
+	/**
+	 * Whether the task settles in the given time. Rejects when the task does.
+	 */
+	private async settlesWithin(task: Promise<void>, ms: number): Promise<boolean> {
+		let timer: NodeJS.Timeout | undefined;
+
+		try {
+			return await Promise.race([
+				task.then(() => true),
+				new Promise<boolean>((resolve) => {
+					timer = setTimeout(() => resolve(false), ms);
+				}),
+			]);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	private describeError(error: unknown): string {
+		return error instanceof Error ? error.message : 'unknown error';
 	}
 
 	private sleep(ms: number): Promise<void> {

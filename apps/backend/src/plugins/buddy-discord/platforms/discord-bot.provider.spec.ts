@@ -217,6 +217,31 @@ describe('DiscordBotProvider', () => {
 		});
 	});
 
+	describe('suggestion feedback', () => {
+		it('tells the user when the suggestion they accept has expired', async () => {
+			suggestionEngine.recordFeedback.mockRejectedValueOnce(new Error('Not found'));
+			configService.getPluginConfig.mockReturnValue(makeConfig({ enabled: true, guildId: 'guild-1' }));
+
+			const reply = jest.fn().mockResolvedValue(undefined);
+			const interaction = {
+				isButton: () => true,
+				customId: 'suggestion:accept:sug-1',
+				guildId: 'guild-1',
+				member: null,
+				replied: false,
+				reply,
+				message: { edit: jest.fn() },
+			};
+
+			await (provider as unknown as { handleInteraction(interaction: unknown): Promise<void> }).handleInteraction(
+				interaction,
+			);
+
+			expect(reply).toHaveBeenCalledTimes(1);
+			expect(reply).toHaveBeenCalledWith({ content: 'Suggestion not found or expired', ephemeral: true });
+		});
+	});
+
 	describe('a Discord message that arrives again', () => {
 		const CHANNEL_ID = '1200000000000000001';
 

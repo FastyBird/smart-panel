@@ -334,7 +334,7 @@ export class DiscordBotProvider implements IManagedExtensionService {
 		const feedback = action === 'accept' ? SuggestionFeedback.APPLIED : SuggestionFeedback.DISMISSED;
 
 		try {
-			this.suggestionEngine.recordFeedback(suggestionId, feedback);
+			await this.suggestionEngine.recordFeedback(suggestionId, feedback);
 
 			await interaction.reply({
 				content: action === 'accept' ? 'Suggestion accepted ✅' : 'Suggestion dismissed',
