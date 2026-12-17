@@ -10,10 +10,12 @@ revoked, unregistered or deleted, is still rejected (#1856, follow-up of #1839 /
 `docs/superpowers/plans/2026-12-06-refresh-rotation-grace.md`).
 
 **Architecture:** the same approach as the user refresh grace (#1855), applied to the display's long-lived token. A
-refresh first issues the successor token, then claims the presented token row with one conditional
-`UPDATE … WHERE revoked = false AND rotatedAt IS NULL` that sets `revoked`, `rotatedAt` and `successorId`, and revokes
-the display's other live tokens in the same transaction. A refresh that presents a rotated token, inside the grace
-period, with a live successor, gets the successor back. The successor is signed again from data its row already holds
+refresh first only **signs** the successor token in memory (`DisplayTokenService.prepare()`); nothing is stored yet.
+Then `TokensService.rotateDisplayToken()` runs **one transaction** that claims the presented token row with one
+conditional `UPDATE … WHERE revoked = false AND rotatedAt IS NULL` (setting `revoked`, `rotatedAt` and
+`successorId`), inserts the successor row, and revokes the display's other live tokens. Either all three writes
+commit or none does, so a failure, a crash or a lost race never leaves an unreturned successor live. A refresh that
+presents a rotated token, inside the grace period, with a live successor, gets the successor back. The successor is signed again from data its row already holds
 (the JWT `jti` is the row id, `iat` follows from the stored `expiresAt`) and returned only if it hashes to the stored
 hash. Nothing new is stored, no token value is stored, and no migration is needed: the `rotatedAt` and `successorId`
 columns already exist on `auth_module_tokens` (migration `1000000000066`).
@@ -34,6 +36,10 @@ columns already exist on `auth_module_tokens` (migration `1000000000066`).
 `apps/panel/lib/modules/displays/repositories/display.dart` (`refreshToken` :165-235, `fetchCurrentDisplay` :288-370),
 `apps/panel/lib/core/interceptors/token_refresh_interceptor.dart`, `apps/panel/lib/core/interceptors/retry_interceptor.dart`,
 `apps/panel/lib/core/services/startup_manager.dart:255-265, 784-795` (interceptor order).
+
+> **Revision (after the DiffNode review of #1930):** D6 and D7 originally stored the successor before claiming the
+> presented token and cleaned it up on a lost claim. They now sign the successor up front and store it inside the
+> rotation transaction (D6, D7, D7a); the clean-up path is gone. Open question 4 (#1931) was added.
 
 ## How a display-token refresh works today (facts the decisions rely on)
 
@@ -77,14 +83,15 @@ columns already exist on `auth_module_tokens` (migration `1000000000066`).
 | D3 | **No token value and no extra claim is stored.** The display token gets a `jti` equal to its row id (passed as the create DTO's existing optional `id`) and an explicit `iat`. On replay `iat = successor.expiresAt / 1000 − DISPLAY_TOKEN_LIFETIME_SECONDS`, the payload is rebuilt from the display (`sub`, `type`, `mac`), and the token is returned only when `hashToken(token) === successor.hashedToken`. Otherwise the replay is rejected. | Same reasoning as Q3 of the #1855 plan: ids and expiry are already stored, re-signing needs `FB_TOKEN_SECRET`, and the hash check fails closed if anything differs (a different secret, a changed MAC, a changed lifetime). Tokens issued before this change keep working; only tokens issued by the new code can be returned by a replay, and a successor is always issued by the new code. |
 | D4 | **`DISPLAY_TOKEN_LIFETIME_SECONDS = 365 * 24 * 60 * 60`** in `displays.constants.ts` replaces the `'365d'` literal and the calendar-year arithmetic. The row's `expiresAt` is exactly the JWT `exp`, and the response `expiresAt` is the stored row's `expiresAt`. | Fact 4. A replay can only recover `iat` when the stored expiry is exactly `iat + lifetime`. The lifetime stays 365 days; the row expiry moves by at most one day in a leap year. |
 | D5 | **No migration. `rotatedAt` and `successorId` move from `RefreshTokenEntity` to the abstract `TokenEntity`**, keeping `@Exclude()`, no Swagger decorator and the same column definitions, so `LongLiveTokenEntity` maps them too. `familyId` stays on `RefreshTokenEntity`. | Fact 6: the physical columns exist already on the single table. Declaring them once on the base avoids a duplicate column in the inheritance tree. Refresh housekeeping is filtered by type, so display rows are never swept by it. `spec/api/v1/openapi.json` does not change. If the SQLite schema-sync check disagrees, fall back to declaring both columns on `LongLiveTokenEntity` as well and record it in the PR. |
-| D6 | **Rotation order: issue the successor, then claim the presented row atomically.** `TokensService.claimDisplayTokenRotation({ tokenId, displayId, successorId })` runs one transaction: `UPDATE … SET revoked = true, rotatedAt = now, successorId WHERE id = :tokenId AND revoked = false AND rotatedAt IS NULL`, and only when one row changed, `UPDATE … SET revoked = true` on every other unrevoked token of the display except the successor. Returns whether it claimed. | Keeps today's "one live token per display" rule (fact 2) while fixing its order. SQLite serialises the update, so exactly one request wins. A failure between issuing and claiming leaves the presented token unrotated, so the panel can retry. |
-| D7 | **A request that loses the claim removes its own new token and answers like a replay** (D2), so both concurrent requests return the identical token. If removing it fails, the row is already revoked by the winner's claim (D6, "every other unrevoked token") or by this request's fallback revoke; the error is logged without values. | Fact 3. No orphaned live token, no 500. |
+| D6 | **The successor is signed up front and stored only inside the rotation transaction.** `DisplayTokenService.prepare(display)` signs the successor (new row id as `jti`, `iat`, expiry) without touching the database. `TokensService.rotateDisplayToken({ tokenId, displayId, successor })` then runs one transaction: (1) `UPDATE … SET revoked = true, rotatedAt = now, successorId WHERE id = :tokenId AND ownerType = display AND tokenOwnerId = :displayId AND revoked = false AND rotatedAt IS NULL`; only when exactly one row changed, (2) insert the successor row (the entity's insert listener stores only its hash) and (3) `UPDATE … SET revoked = true` on every other unrevoked token of the display except the successor. It returns `false` and writes nothing when the claim matches no row. | Keeps today's "one live token per display" rule (fact 2) and makes the rotation all or nothing. The successor never exists as a live row outside a committed rotation, so there is nothing to clean up. `rotatedAt` is stamped inside the transaction, so a queued rotation does not start its grace early. |
+| D7 | **Failures and lost races write nothing.** If any statement of the rotation throws (a lock, a lost connection, a crash), the transaction rolls back: no successor row, the presented token stays live and unrotated, and the display can retry with it. A request whose claim matches no row (a concurrent refresh won) stored nothing, reads the presented token again and answers like a replay (D2), so both concurrent requests return the identical token. If the presented token was revoked without rotation meanwhile, it answers 401. There is no delete-or-revoke clean-up path. | Fact 3, and the DiffNode review of #1930: storing the successor before the claim could leave an unreturned live token after a failed claim, a crash between the steps, or a re-pair that revoked the presented token first. |
+| D7a | **Coordination with re-pairing, revoke and unregister.** Re-pairing (`registerDisplay` → `revokeByOwnerId`, then issue its own token), self-unregister and an admin revoke of the presented token each revoke with a single statement. The SQLite data source gives its one connection to one transaction until it settles, so such a revoke runs wholly before the rotation (the claim fails, nothing is stored, the refresh answers 401) or wholly after it (it revokes the successor too). A re-pair revokes before it issues its token, so the rotation's "revoke the other tokens" step can never revoke the re-pair's token. | After a re-pair that races a refresh, only the re-pair's token is live. No extra locking is needed on SQLite. |
 | D8 | **The guard admits a rotated display token only on routes marked `@AcceptRotatedDisplayToken()`** (new decorator next to `Public` in `auth.guard.ts`, used only by `POST /displays/me/refresh-token`), and only while `rotatedAt + grace` has not passed. `AuthenticationToken` facts gain `rotatedAt`. Every other route, and the websocket, keep rejecting a revoked token. No usage is recorded for an admitted rotated token. | Fact 1: the replay must get past the guard. Scoping it to the one route means the old token cannot read or control anything after rotation; all it can do for 60 s is fetch the already-issued successor. The service still checks the successor (D9). |
-| D9 | **A replay is rejected (401) when any of these holds:** the row is revoked but not rotated (as today); the grace has passed; `successorId` is null or the successor row is missing, revoked, expired, not a display token of this display, or rotated itself; or the re-sign check fails. A deleted display still answers 404 from `getOneOrThrow`, as today. The service logs one `warn` with the token row id, the display id and a reason code: `grace_expired`, `successor_invalid`, `successor_rotated`, `reissue_mismatch`. | Issue "Expected" 2. Re-pairing (`registerDisplay` → `revokeByOwnerId`), revoking the token in the admin, self-unregister and a later refresh all revoke or rotate the successor, so they all end the grace. |
+| D9 | **A replay is rejected (401) when any of these holds:** the row is revoked but not rotated (as today); the grace has passed; `successorId` is null or the successor row is missing, revoked, expired, not a display token of this display, or rotated itself; or the re-sign check fails. A deleted display still answers 404 from `getOneOrThrow`, as today. The service logs one `warn` with the token row id, the display id and a reason code: `grace_expired`, `successor_invalid`, `successor_rotated`, `reissue_mismatch`. | Issue "Expected" 2. Re-pairing (`registerDisplay` → `revokeByOwnerId`), revoking the token in the admin, self-unregister and a later refresh all revoke or rotate the successor, so they all end the grace. Deleting a display from the admin does not revoke its tokens today (#1931, open question 4). |
 | D10 | **Lookup by hash:** `refreshDisplayToken` uses the indexed `TokensService.findOneByHashedToken` and requires `ownerType === display` and `tokenOwnerId === displayId`. | Replaces the `O(tokens)` scan (fact 2). The owner check keeps today's binding of the token to the display. |
-| D11 | **Signing moves into a new `DisplayTokenService`** (displays module): `issue(display)` and `reissue(display, row)`. `RegistrationService.registerDisplay` and `refreshDisplayToken` use it; `generateDisplayToken` is deleted. | `issue` and `reissue` must build the payload identically, so they live together and can be tested with a real `JwtService` and SQLite. Mirrors `TokenPairService` (#1855 Q12) without bending it to a second token shape. |
+| D11 | **Signing moves into a new `DisplayTokenService`** (displays module): `prepare(display)` (sign only), `issue(display)` (`prepare` + store, used by pairing) and `reissue(display, row)`. `RegistrationService.registerDisplay` uses `issue`, `refreshDisplayToken` uses `prepare` and `reissue`; `generateDisplayToken` is deleted. | `prepare`, `issue` and `reissue` must build the payload identically, so they live together and can be tested with a real `JwtService` and SQLite. Mirrors `TokenPairService` (#1855 Q12) without bending it to a second token shape. |
 | D12 | **Rotated display rows stay as revoked rows.** No new clean-up. | Today every refresh and every re-pairing already leaves a revoked row behind. The panel refreshes rarely (fact 8). A sweep, if ever wanted, belongs to all revoked display tokens, not only rotated ones (open question 3). |
-| D13 | **Logs carry row ids, display ids and reason codes only.** No token, hash, `jti` or claim. Rotation, replay answered and lost claim: `debug`. Rejected replay: `warn`. | Issue "Expected" 3. Tests spy on every logger method of the services involved and assert that no logged argument contains a token string. |
+| D13 | **Logs carry row ids, display ids and reason codes only.** No token, hash, `jti` or claim. Rotation, replay answered and lost rotation: `debug`. Rejected replay: `warn`. | Issue "Expected" 3. Tests spy on every logger method of the services involved and assert that no logged argument contains a token string. |
 | D14 | **No panel change, no admin change.** The OpenAPI contract does not change (the operation description is reworded only if its text becomes wrong; it does not: it still returns a new token and revokes the old one). | Fact 8: the panel already retries a lost refresh with the old token, within seconds, and starts another refresh with the old token on the next 401. With D1-D9 both paths recover. A panel test is not added because the panel code does not change. |
 
 ## Open questions
@@ -98,6 +105,9 @@ columns already exist on `auth_module_tokens` (migration `1000000000066`).
    the time; displays have no family id.
 3. **Revoked display token rows are never removed** (today already). **Recommended default: accept**, raise a sweep of
    revoked display tokens as its own issue if the table is observed to grow.
+4. **Deleting a display from the admin does not revoke its tokens** (`DisplaysService.remove`, today already). The
+   display token stays live after the deletion whether or not a refresh races it; a refresh then answers 404 because
+   the display lookup fails. Found while reviewing #1930. **Tracked as #1931**, not changed here.
 
 ## Global Constraints
 
@@ -123,13 +133,17 @@ columns already exist on `auth_module_tokens` (migration `1000000000066`).
 
 1. **A concurrent double refresh.** Both requests must return the identical token and leave exactly one live display
    token. Task 3 forces the losing path deterministically and also runs two refreshes with `Promise.all`.
-2. **The grace outliving the pairing.** After re-registration, after an admin revoke of the successor, after
+2. **A failed or interrupted rotation, and a re-pair racing a refresh.** A rotation that throws after the successor
+   was signed, or after it was inserted, must leave only the presented token live (never two, never an orphan). A
+   re-pair that lands before or races a refresh must leave only the re-pair's token live. Task 2 (store) and Task 3
+   (service) cover each case.
+3. **The grace outliving the pairing.** After re-registration, after an admin revoke of the successor, after
    self-unregister, and after the successor was rotated, a replay must fail. Task 3 has one test each.
-3. **The old token doing anything but refresh.** After rotation, the old token must be rejected on
+4. **The old token doing anything but refresh.** After rotation, the old token must be rejected on
    `GET /displays/me` and on the websocket path, inside the grace too. Task 2 (guard) and Task 4 (e2e) cover it.
-4. **A re-signed token that differs from the stored one** (different MAC, different secret). It must be rejected, not
+5. **A re-signed token that differs from the stored one** (different MAC, different secret). It must be rejected, not
    returned as an unusable token. Task 1 covers it.
-5. **A token value reaching a log.** Task 3 spies on every logger method of `RegistrationService`,
+6. **A token value reaching a log.** Task 3 spies on every logger method of `RegistrationService`,
    `DisplayTokenService` and `TokensService` across all paths.
 
 ---
@@ -149,31 +163,36 @@ columns already exist on `auth_module_tokens` (migration `1000000000066`).
 ```ts
 export const DISPLAY_TOKEN_LIFETIME_SECONDS = 365 * 24 * 60 * 60;
 export interface IssuedDisplayToken { accessToken: string; tokenId: string; expiresAt: Date }
+export interface PreparedDisplayToken extends IssuedDisplayToken { name: string; description: string }
 @Injectable() export class DisplayTokenService {
-	issue(display: DisplayEntity): Promise<IssuedDisplayToken>;
+	prepare(display: DisplayEntity): PreparedDisplayToken; // signs only, no DB access
+	issue(display: DisplayEntity): Promise<IssuedDisplayToken>; // prepare + store (pairing)
 	reissue(display: DisplayEntity, stored: LongLiveTokenEntity): IssuedDisplayToken | null; // no DB access
 }
 ```
 
-- [ ] Tests first: issued token's `jti` is its row id, `exp − iat === DISPLAY_TOKEN_LIFETIME_SECONDS`, row
+- [ ] Tests first: `prepare` signs a token whose `jti` is its id and stores nothing; issued token's `jti` is its row id, `exp − iat === DISPLAY_TOKEN_LIFETIME_SECONDS`, row
   `expiresAt === exp * 1000`, row is a display token of the display; `reissue` returns the identical string; `reissue`
   returns `null` for another MAC, a row of a token signed with another secret, or a row whose `expiresAt` is not a
   whole second; long-lived entity serialisation has no `rotatedAt`/`successorId`.
 - [ ] Implement, run the specs, `pnpm exec jest src/modules/auth src/common/database`, tsc, eslint, prettier.
 - [ ] Commit `feat(backend): issue display tokens that can be signed again from their row`
 
-### Task 2: Atomic rotation claim and the guard admission
+### Task 2: Atomic rotation and the guard admission
 
 **Files:**
-- Modify: `apps/backend/src/modules/auth/services/tokens.service.ts` (`claimDisplayTokenRotation`),
+- Modify: `apps/backend/src/modules/auth/services/tokens.service.ts` (`rotateDisplayToken`),
   `apps/backend/src/modules/auth/services/token-metadata.service.ts` (`rotatedAt` in facts),
   `apps/backend/src/modules/auth/guards/auth.guard.ts` (`AcceptRotatedDisplayToken`, `validateDisplayToken`)
 - Test: `apps/backend/src/modules/auth/services/display-token-rotation-store.integration.spec.ts`,
   `apps/backend/src/modules/auth/guards/auth.guard.spec.ts`
 
-- [ ] Tests first: a claim succeeds once and revokes the display's other live tokens but not the successor; a second
-  claim returns false and leaves the first successor; a revoked, unrotated token cannot be claimed; another display's
-  tokens are untouched; the guard admits a rotated display token in grace only on a route with the decorator, rejects
+- [ ] Tests first: a rotation claims the token, stores the successor and revokes the display's other live tokens in one
+  write; a second rotation returns false and stores nothing; a revoked, unrotated token cannot be rotated and nothing
+  is stored; another display's tokens are untouched; a successor insert that fails after the claim rolls everything
+  back (only the presented token live); a throw in the last statement (revoking the other tokens) rolls back the
+  stored successor too; a re-pair revoke that lands first makes the rotation fail and store nothing; a revoke racing
+  the rotation leaves nothing of the display live; the guard admits a rotated display token in grace only on a route with the decorator, rejects
   it after the grace, rejects it on a route without the decorator, and rejects a revoked, unrotated token everywhere.
 - [ ] Implement, run, tsc, eslint, prettier.
 - [ ] Commit `feat(backend): let a rotated display token reach the refresh route during its grace`
@@ -190,8 +209,11 @@ export interface IssuedDisplayToken { accessToken: string; tokenId: string; expi
   and marks the old row rotated with the successor; a replay in grace returns the identical token and creates no row;
   a replay after the grace is rejected (`grace_expired`); after re-registration, after revoking the successor, after
   the successor rotated, and with a successor of another display, a replay is rejected; a revoked, unrotated token is
-  rejected; `Promise.all` of two refreshes returns the same token and leaves one live token; a forced lost claim
-  deletes its own row and returns the winner's token; no logger argument contains a token string.
+  rejected; `Promise.all` of two refreshes returns the same token and leaves one live token; a forced lost rotation
+  stores nothing and returns the winner's token; a rotation that fails after the successor was signed leaves only the
+  presented token live and a retry then succeeds; a rotation interrupted after the successor was stored leaves no
+  orphan; a re-pair that lands before the rotation writes, and one racing a refresh with `Promise.all`, leave only the
+  re-pair's token live; no logger argument contains a token string.
 - [ ] Implement, run, tsc, eslint, prettier.
 - [ ] Commit `feat(backend): answer a repeated display token refresh with the token already issued`
 
@@ -200,8 +222,8 @@ export interface IssuedDisplayToken { accessToken: string; tokenId: string; expi
 **Files:**
 - Create: `apps/backend/test/display-token-refresh.e2e-spec.ts`
 
-- [ ] Register a display; refresh → 200 with a new token; `GET /displays/me` with the old token → 401; refresh again
-  with the old token → 200 with the identical token; the new token works on `GET /displays/me`; backdate the old
+- [ ] Register a display; refresh → 201 with a new token; `GET /displays/me` with the old token → 401; refresh again
+  with the old token → 201 with the identical token; the new token works on `GET /displays/me`; backdate the old
   row's `rotatedAt` past the grace → refresh with the old token → 401; the new token still works.
 - [ ] `pnpm run generate:openapi`, expect no change. Run the full `pnpm exec jest src/modules/auth src/modules/displays`
   and the e2e spec.
