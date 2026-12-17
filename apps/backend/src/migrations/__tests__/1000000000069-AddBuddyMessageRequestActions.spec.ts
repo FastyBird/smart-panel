@@ -27,29 +27,33 @@ describe('AddBuddyMessageRequestActions migration', () => {
 
 		try {
 			await new AddBuddyMessageRequests1000000000065().up(runner);
-			for (const [key, status] of [
-				['k-1', 'failed'],
-				['k-2', 'completed'],
+			for (const [key, status, errorStatus] of [
+				['k-1', 'failed', 400],
+				['k-2', 'completed', null],
+				['k-3', 'failed', 504],
 			]) {
 				await database.query(
-					'INSERT INTO buddy_module_message_requests ("conversationId", "idempotencyKey", "contentHash", "status", "expiresAt") VALUES (?, ?, ?, ?, ?)',
-					['c-1', key, 'hash', status, 1_700_000_000_000],
+					'INSERT INTO buddy_module_message_requests ("conversationId", "idempotencyKey", "contentHash", "status", "errorStatus", "expiresAt") VALUES (?, ?, ?, ?, ?, ?)',
+					['c-1', key, 'hash', status, errorStatus, 1_700_000_000_000],
 				);
 			}
 
 			await migration.up(runner);
 
 			await expect(
-				database.query('SELECT "idempotencyKey", "actionsMayHaveRun" FROM buddy_module_message_requests'),
+				database.query(
+					'SELECT "idempotencyKey", "errorStatus", "actionsMayHaveRun" FROM buddy_module_message_requests',
+				),
 			).resolves.toEqual([
-				{ idempotencyKey: 'k-1', actionsMayHaveRun: 1 },
-				{ idempotencyKey: 'k-2', actionsMayHaveRun: 0 },
+				{ idempotencyKey: 'k-1', errorStatus: 500, actionsMayHaveRun: 1 },
+				{ idempotencyKey: 'k-2', errorStatus: null, actionsMayHaveRun: 0 },
+				{ idempotencyKey: 'k-3', errorStatus: 504, actionsMayHaveRun: 1 },
 			]);
 
 			await migration.down(runner);
 
 			expect(await columns()).not.toContain('actionsMayHaveRun');
-			await expect(database.query('SELECT * FROM buddy_module_message_requests')).resolves.toHaveLength(2);
+			await expect(database.query('SELECT * FROM buddy_module_message_requests')).resolves.toHaveLength(3);
 		} finally {
 			await runner.release();
 		}
