@@ -1,24 +1,17 @@
 import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
-import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/lighting.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/sensor.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/window_covering.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_not_found.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/lighting.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/sensor.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/window_covering.dart';
 import 'package:flutter/material.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:provider/provider.dart';
 
-/// Check whether a device category has a registered detail widget
-/// (which provides its own Scaffold + header).
-bool _hasCustomDetailWidget(DevicesModuleDeviceCategory category) =>
-    deviceWidgetMappers.containsKey(category);
-
+/// The detail of one device, by its kind; each brings its own page and header.
 class DeviceDetailPage extends StatelessWidget {
   final String id;
   final String? initialChannelId;
@@ -32,122 +25,36 @@ class DeviceDetailPage extends StatelessWidget {
         var device = devicesService.getDevice(id);
 
         if (device == null) {
-          final localizations = AppLocalizations.of(context)!;
-          final isDark = Theme.of(context).brightness == Brightness.dark;
-
-          final warningColor = isDark
-              ? AppColorsDark.warning
-              : AppColorsLight.warning;
-          final warningBgColor = isDark
-              ? AppColorsDark.warningLight9
-              : AppColorsLight.warningLight9;
-
-          return Scaffold(
-            body: Center(
-              child: Padding(
-                padding: AppSpacings.paddingXl,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: AppSpacings.pMd,
-                  children: [
-                    Container(
-                      width: AppSpacings.scale(80),
-                      height: AppSpacings.scale(80),
-                      decoration: BoxDecoration(
-                        color: warningBgColor,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        MdiIcons.alertCircleOutline,
-                        size: AppSpacings.scale(48),
-                        color: warningColor,
-                      ),
-                    ),
-                    Text(
-                      localizations.message_error_device_not_found_title,
-                      style: TextStyle(
-                        fontSize: AppFontSize.large,
-                        fontWeight: FontWeight.w600,
-                        color: isDark
-                            ? AppTextColorDark.primary
-                            : AppTextColorLight.primary,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    Text(
-                      localizations.message_error_device_not_found_description,
-                      style: TextStyle(
-                        fontSize: AppFontSize.base,
-                        color: isDark
-                            ? AppTextColorDark.secondary
-                            : AppTextColorLight.secondary,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
+          return DeviceNotFound(onBack: () => Navigator.of(context).pop());
         }
 
         if (device.isCompositeGroup) return buildDeviceWidget(device);
 
-        // Devices with a registered detail widget provide their own Scaffold
-        if (_hasCustomDetailWidget(device.category)) {
-          // For lighting devices, pass initial channel ID if available
-          if (device.category == DevicesModuleDeviceCategory.lighting &&
-              device is LightingDeviceView) {
-            return LightingDeviceDetail(
-              device: device,
-              initialChannelId: initialChannelId,
-            );
-          }
-          // For window covering devices, pass initial channel ID if available
-          if (device.category == DevicesModuleDeviceCategory.windowCovering &&
-              device is WindowCoveringDeviceView) {
-            return WindowCoveringDeviceDetail(
-              device: device,
-              initialChannelId: initialChannelId,
-            );
-          }
-          // For sensor devices, pass initial channel ID to preselect the sensor
-          if (device.category == DevicesModuleDeviceCategory.sensor &&
-              device is SensorDeviceView) {
-            return SensorDeviceDetail(
-              device: device,
-              initialChannelId: initialChannelId,
-            );
-          }
-          return buildDeviceWidget(device);
+        // For lighting devices, pass initial channel ID if available
+        if (device.category == DevicesModuleDeviceCategory.lighting &&
+            device is LightingDeviceView) {
+          return LightingDeviceDetail(
+            device: device,
+            initialChannelId: initialChannelId,
+          );
         }
-
-        final localizations = AppLocalizations.of(context)!;
-
-        return Scaffold(
-          body: SafeArea(
-            child: Column(
-              children: [
-                PageHeader(
-                  title: device.name,
-                  subtitle: device.isOnline
-                      ? null
-                      : localizations.device_status_offline,
-                  subtitleIcon: device.isOnline ? null : MdiIcons.alert,
-                  subtitleColor: device.isOnline
-                      ? null
-                      : Theme.of(context).warning,
-                  icon: buildDeviceIcon(device.category, device.icon),
-                  iconColor: device.isOnline
-                      ? ThemeColors.primary
-                      : ThemeColors.neutral,
-                  onBack: () => Navigator.pop(context),
-                ),
-                Expanded(child: buildDeviceWidget(device)),
-              ],
-            ),
-          ),
-        );
+        // For window covering devices, pass initial channel ID if available
+        if (device.category == DevicesModuleDeviceCategory.windowCovering &&
+            device is WindowCoveringDeviceView) {
+          return WindowCoveringDeviceDetail(
+            device: device,
+            initialChannelId: initialChannelId,
+          );
+        }
+        // For sensor devices, pass initial channel ID to preselect the sensor
+        if (device.category == DevicesModuleDeviceCategory.sensor &&
+            device is SensorDeviceView) {
+          return SensorDeviceDetail(
+            device: device,
+            initialChannelId: initialChannelId,
+          );
+        }
+        return buildDeviceWidget(device);
       },
     );
   }

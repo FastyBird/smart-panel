@@ -9,12 +9,10 @@
 
 import 'dart:async';
 
-import 'package:fastybird_smart_panel/api/models/devices_module_data_type.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/core/widgets/mode_selector.dart';
@@ -27,8 +25,7 @@ import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_s
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_freshness.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_history.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_number_format.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_utils.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_reading.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_channels_section.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_detail_layout.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_landscape_layout.dart';
@@ -38,7 +35,6 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/senso
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/property_timeseries.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
-import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
 import 'package:fastybird_smart_panel/plugins/devices-virtual/presentation/measurement_diagnostics.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -206,7 +202,8 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       _history = null;
       _changes.clear();
       _load();
-    } else if (sensor != null && _liveOf(sensor) != _liveOf(before!)) {
+    } else if (sensor != null &&
+        SensorReading.liveOf(sensor) != SensorReading.liveOf(before!)) {
       // A value that comes back after none may have been there before, so that
       // is no change. But when the history has none, it has one now.
       final (from, to) = (_readingOf(before), _readingOf(sensor));
@@ -299,7 +296,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
         channelId: sensor.channel.id,
         propertyId: property.id,
         timeRange: range,
-        states: _isState(sensor),
+        states: SensorReading.isState(sensor),
       );
     } catch (_) {
       history = null;
@@ -352,9 +349,9 @@ class _SensorDetailViewState extends State<SensorDetailView> {
         _changes,
         known: _known,
       ),
-      live: _liveOf(sensor),
+      live: SensorReading.liveOf(sensor),
       liveSince: sensor.property?.lastUpdated,
-      isBinary: _isBinary(sensor),
+      isBinary: SensorReading.isBinary(sensor),
     );
   }
 
@@ -362,53 +359,12 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   // VALUE
   // --------------------------------------------------------------------------
 
-  bool _isBinary(SensorData sensor) =>
-      sensor.isDetection != null ||
-      sensor.property?.dataType == DevicesModuleDataType.valueBool;
-
-  /// Whether the sensor has states ("Open", "Good") and not a level: they
-  /// make events instead of a chart.
-  bool _isState(SensorData sensor) =>
-      _isBinary(sensor) ||
-      switch (sensor.property?.dataType) {
-        DevicesModuleDataType.valueEnum || DevicesModuleDataType.string => true,
-        _ => false,
-      };
-
-  /// What the sensor reads now: a number, a yes or no, or a state's name.
-  /// Null without a valid reading.
-  Object? _liveOf(SensorData sensor) {
-    final property = sensor.property;
-    final value = property?.value;
-    if (property == null || value == null) return null;
-    if (sensor.isDetection case final detected?) return detected;
-
-    final format =
-        sensor.valueFormatter ??
-        SensorUtils.valueFormatterForCategory(sensor.channel.category);
-    final text = format(property);
-    if (text == null) return null;
-
-    return switch (value) {
-      BooleanValueType(:final value) when _isBinary(sensor) => value,
-      NumberValueType(:final value) when !_isState(sensor) => value.toDouble(),
-      // A named state may be called "True" or "01": it stays the name that was
-      // sent, as it does in the history.
-      NumberValueType(:final value, :final source) =>
-        source ?? TimeseriesPoint.nameOf(value),
-      BooleanValueType(:final value, :final source) =>
-        source ?? TimeseriesPoint.nameOf(value),
-      StringValueType(:final value) => value,
-      _ => text,
-    };
-  }
-
   /// What the sensor reads now, as a point of its history at the time it was
   /// last reported; null without a valid reading.
   TimeseriesPoint? _readingOf(SensorData sensor) {
     final time = sensor.property?.lastUpdated ?? widget.now();
 
-    return switch (_liveOf(sensor)) {
+    return switch (SensorReading.liveOf(sensor)) {
       final double level => TimeseriesPoint(time: time, numericValue: level),
       final bool state => TimeseriesPoint(
         time: time,
@@ -423,34 +379,14 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     };
   }
 
-  SensorNumberFormat _formatOf(SensorData sensor) => SensorNumberFormat.of(
-    sensor.channel.category,
-    units: DisplayUnits.fromLocator(),
-    unit: sensor.unit,
-    property: sensor.property,
-  );
-
-  String _stateLabel(AppLocalizations l, SensorData sensor, Object state) =>
-      state is bool
-      ? SensorUtils.translateBinaryState(
-          l,
-          sensor.channel.category,
-          state,
-          short: false,
-        )
-      : SensorUtils.translateSensorValue(
-          l,
-          '$state',
-          sensor.channel.category,
-          short: false,
-        );
-
   /// The value and its unit; "–" without one.
   (String, String?) _valueOf(AppLocalizations l, SensorData sensor) {
-    final live = _liveOf(sensor);
+    final live = SensorReading.liveOf(sensor);
     if (live == null) return ('–', null);
-    if (live is! double) return (_stateLabel(l, sensor, live), null);
-    final format = _formatOf(sensor);
+    if (live is! double) {
+      return (SensorReading.stateLabel(l, sensor, live), null);
+    }
+    final format = SensorReading.formatOf(sensor);
 
     return (format.number(live), format.suffix);
   }
@@ -588,13 +524,15 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     }
     if (sensor == null) return (null, '');
 
-    final live = _liveOf(sensor);
+    final live = SensorReading.liveOf(sensor);
     // An alarm shows even while the level it belongs to has no value.
     if (sensor.isAlert ?? false) {
       return (
         AppStatus.danger,
         sensor.alertLabel ??
-            (live == null ? l.outcome_no_data : _stateLabel(l, sensor, live)),
+            (live == null
+                ? l.outcome_no_data
+                : SensorReading.stateLabel(l, sensor, live)),
       );
     }
     if (live == null) return (AppStatus.warning, l.outcome_no_data);
@@ -602,7 +540,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     // A door that stays shut has nothing new to say: only levels get old.
     final updated = sensor.property?.lastUpdated;
     final ageing = SensorFreshnessUtils.categoryOf(sensor.channel.category);
-    if (_isState(sensor) || updated == null) {
+    if (SensorReading.isState(sensor) || updated == null) {
       return (null, l.sensor_detail_reporting);
     }
     final now = widget.now();
@@ -628,7 +566,8 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     final localizations = AppLocalizations.of(context)!;
     final (value, unit) = _valueOf(localizations, sensor);
     final history = _historyOf(sensor);
-    final showsChart = !_isState(sensor) && sensor.property != null;
+    final showsChart =
+        !SensorReading.isState(sensor) && sensor.property != null;
 
     return HeroCard.slots(
       key: const ValueKey('sensor-hero'),
@@ -637,8 +576,10 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       caption: _nameOf(sensor),
       value: value,
       unit: unit,
-      isWord: _liveOf(sensor) is! double && _liveOf(sensor) != null,
-      dimmed: !widget.isOnline || _liveOf(sensor) == null,
+      isWord:
+          SensorReading.liveOf(sensor) is! double &&
+          SensorReading.liveOf(sensor) != null,
+      dimmed: !widget.isOnline || SensorReading.liveOf(sensor) == null,
       feedback: _buildFeedback(context, sensor, history, sizeClass),
       rows: [
         if (showsChart)
@@ -699,7 +640,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     if (quality != null) {
       text = _qualityLine(localizations, quality);
       warning = quality != PropertyProducerQuality.good;
-    } else if (!_isState(sensor) && sensor.alertLabel != null) {
+    } else if (!SensorReading.isState(sensor) && sensor.alertLabel != null) {
       text = sensor.alertLabel;
       warning = sensor.isAlert ?? false;
     } else if (widget.isOnline) {
@@ -733,7 +674,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     SensorHistory? history,
   ) {
     final localizations = AppLocalizations.of(context)!;
-    final live = _liveOf(sensor);
+    final live = SensorReading.liveOf(sensor);
     if (history == null || live == null) return null;
 
     if (live is! double) {
@@ -746,7 +687,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
 
     final hourAgo = history.hourAgo;
     if (hourAgo == null) return null;
-    final change = _formatOf(sensor).change(hourAgo, live);
+    final change = SensorReading.formatOf(sensor).change(hourAgo, live);
 
     return change == null
         ? localizations.sensor_detail_steady_hour
@@ -782,7 +723,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       return Center(
         child: Text(
           key: const ValueKey('sensor-history-empty'),
-          _liveOf(sensor) == null
+          SensorReading.liveOf(sensor) == null
               ? localizations.outcome_no_data
               : localizations.sensor_history_empty,
           maxLines: 2,
@@ -874,7 +815,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
           ],
         ),
       if (sensor.property != null)
-        _isState(sensor)
+        SensorReading.isState(sensor)
             ? _buildEvents(context, sensor, history, sizeClass, closeSheet)
             : _buildStatistics(context, sensor, history, sizeClass),
       if (_qualityOf(sensor) case final quality? when sheet && !_showsHeader)
@@ -924,7 +865,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     ScreenSizeClass sizeClass,
   ) {
     final localizations = AppLocalizations.of(context)!;
-    final format = _formatOf(sensor);
+    final format = SensorReading.formatOf(sensor);
 
     Widget row(String key, String label, double? value) => AppListRow(
       key: ValueKey('sensor-$key'),
@@ -1017,7 +958,11 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     SensorEvent event,
     ScreenSizeClass sizeClass,
   ) => AppListRow(
-    title: _stateLabel(AppLocalizations.of(context)!, sensor, event.state),
+    title: SensorReading.stateLabel(
+      AppLocalizations.of(context)!,
+      sensor,
+      event.state,
+    ),
     subtitle: event.isFirst
         ? AppLocalizations.of(context)!.sensor_event_first
         : null,

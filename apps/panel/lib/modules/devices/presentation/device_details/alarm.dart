@@ -1,83 +1,103 @@
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
-import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart'
-    show buildDeviceIcon;
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/channel_values.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/alarm.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/alarm.dart';
+import 'package:fastybird_smart_panel/modules/security/models/security_status.dart';
+import 'package:fastybird_smart_panel/modules/security/types/security.dart';
+import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart'
+    show SecurityAlarmLook;
 import 'package:flutter/material.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
+/// An alarm: its arming state with the ring of the Security view, and what
+/// its siren and contacts say. It is read here; arming it is a follow-up.
 class AlarmDeviceDetail extends StatelessWidget {
   final AlarmDeviceView device;
   final DeviceDetailConfig? config;
 
-  const AlarmDeviceDetail({
-    super.key,
-    required this.device,
-    this.config,
-  });
+  const AlarmDeviceDetail({super.key, required this.device, this.config});
 
   @override
-  Widget build(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget build(BuildContext context) => DeviceStateDetail<AlarmDeviceView>(
+    device: device,
+    config: config,
+    builder: _content,
+  );
 
-    final body = Center(
-      child: Padding(
-        padding: AppSpacings.paddingMd,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          spacing: AppSpacings.pMd,
-          children: [
-            Icon(
-              MdiIcons.alert,
-              color: Theme.of(context).warning,
-              size: AppSpacings.scale(64),
-            ),
-            Text(
-              localizations.message_error_no_device_detail_preparing_title,
-              textAlign: TextAlign.center,
-            ),
-            Text(
-              localizations
-                  .message_error_no_device_detail_preparing_description,
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
+  static DeviceStateDetailContent _content(
+    BuildContext context,
+    AlarmDeviceView device,
+    DeviceStateControl control,
+  ) {
+    final l = AppLocalizations.of(context)!;
+    final channel = device.channels.whereType<AlarmChannelView>().firstOrNull;
+    final triggered = boolValueOf(
+      channel?.propertyOf(DevicesModulePropertyCategory.triggered),
     );
+    final siren = boolValueOf(
+      channel?.propertyOf(DevicesModulePropertyCategory.siren),
+    );
+    final lastEvent = textValueOf(
+      channel?.propertyOf(DevicesModulePropertyCategory.lastEvent),
+    );
+    // The lifecycle state says more than the plain trigger, where an alarm
+    // has it.
+    final alarmState =
+        AlarmState.fromString(
+          textValueOf(
+            channel?.propertyOf(DevicesModulePropertyCategory.alarmState),
+          ),
+        ) ??
+        (triggered ?? false ? AlarmState.triggered : null);
+    final look = SecurityAlarmLook.of(
+      SecurityStatusModel(
+        armedState: ArmedState.fromString(
+          textValueOf(channel?.propertyOf(DevicesModulePropertyCategory.state)),
+        ),
+        alarmState: alarmState,
+        highestSeverity: Severity.info,
+        activeAlertsCount: 0,
+        hasCriticalAlert: false,
+        activeAlerts: const [],
+      ),
+      l,
+    );
+    final alarming = alarmState != null && alarmState != AlarmState.idle;
 
-    if (!(config?.showHeader ?? true)) return body;
-
-    final showBack = config?.showBackButton ?? true;
-    final iconData =
-        config?.iconOverride ?? buildDeviceIcon(device.category, device.icon);
-
-    return Scaffold(
-      backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: config?.titleOverride ?? device.name,
-              leading: showBack
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: AppSpacings.pMd,
-                      children: [
-                        HeaderBackButton(onTap: () => Navigator.of(context).pop()),
-                        HeaderMainIcon(icon: iconData),
-                      ],
-                    )
-                  : HeaderMainIcon(icon: iconData),
-              trailing: config?.trailing,
-            ),
-            Expanded(child: body),
+    return DeviceStateDetailContent(
+      line: look.label,
+      warnings: [
+        if (alarming) look.label,
+        ...DeviceStateRows.warnings(l, device),
+      ],
+      isActive: !look.calm,
+      hero: DeviceStateHero(value: look.label, ring: look),
+      sections: [
+        DeviceStateSection(
+          title: l.window_covering_info_status,
+          rows: [
+            if (siren != null)
+              DeviceStateRow(
+                id: 'siren',
+                label: l.device_state_siren,
+                value: siren ? l.on_state_on : l.on_state_off,
+                tone: siren ? DeviceStateTone.warning : DeviceStateTone.dim,
+              ),
+            if (lastEvent != null)
+              DeviceStateRow(
+                id: 'last-event',
+                label: l.device_state_last_event,
+                value: lastEvent,
+              ),
+            ...DeviceStateRows.readings(l, device),
+            ...DeviceStateRows.health(l, channel),
           ],
         ),
-      ),
+      ],
     );
   }
 }

@@ -185,21 +185,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Das angeforderte Gerät konnte in der Anwendung nicht gefunden werden.';
 
   @override
-  String get message_error_no_device_detail_title => 'Keine Gerätedetails!';
-
-  @override
-  String get message_error_no_device_detail_description =>
-      'Für das ausgewählte Gerät ist keine Detailseite verfügbar.';
-
-  @override
-  String get message_error_no_device_detail_preparing_title =>
-      'Gerätedetails nicht bereit!';
-
-  @override
-  String get message_error_no_device_detail_preparing_description =>
-      'Die Detailseite für das ausgewählte Gerät ist noch nicht bereit.';
-
-  @override
   String get device_status_offline => 'Offline';
 
   @override
@@ -5669,4 +5654,199 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get sensor_history_failed => 'Verlauf wurde nicht geladen';
+
+  @override
+  String get device_state_running => 'Läuft';
+
+  @override
+  String get device_state_idle => 'Inaktiv';
+
+  @override
+  String get device_state_power_now => 'Aktuelle Leistung';
+
+  @override
+  String device_state_channels_count(int on, int total) {
+    return '$on von $total';
+  }
+
+  @override
+  String get device_state_channels_on => 'Kanäle an';
+
+  @override
+  String device_state_channels_line(int on, int total) {
+    return '$on von $total an';
+  }
+
+  @override
+  String device_state_now(String value) {
+    return 'Jetzt $value';
+  }
+
+  @override
+  String get device_state_fault => 'Störung';
+
+  @override
+  String get device_state_none => 'Keine';
+
+  @override
+  String get device_state_tamper => 'Sabotage';
+
+  @override
+  String get device_state_tampered => 'Manipuliert';
+
+  @override
+  String get device_state_siren => 'Sirene';
+
+  @override
+  String get device_state_microphone => 'Mikrofon';
+
+  @override
+  String get device_state_last_event => 'Letztes Ereignis';
+
+  @override
+  String get device_state_last_ring => 'Letztes Klingeln';
+
+  @override
+  String get device_state_properties => 'Eigenschaften';
+
+  @override
+  String get device_state_manufacturer => 'Hersteller';
+
+  @override
+  String get device_state_model => 'Modell';
+
+  @override
+  String get device_state_serial => 'Seriennummer';
+
+  @override
+  String get device_state_firmware => 'Firmware';
+
+  @override
+  String get device_state_hardware => 'Hardware';
+
+  @override
+  String get device_state_signal => 'Signal';
+
+  @override
+  String get device_state_connection => 'Verbindung';
+
+  @override
+  String get device_state_connection_wired => 'Kabel';
+
+  @override
+  String get device_state_mode_auto => 'Automatisch';
+
+  @override
+  String get device_state_mode_spot => 'Punktuell';
+
+  @override
+  String get device_state_mode_manual => 'Manuell';
+
+  @override
+  String get device_state_mode_scheduled => 'Nach Zeitplan';
+
+  @override
+  String get input_event_pressed => 'Gedrückt';
+
+  @override
+  String get input_event_long => 'Lang gedrückt';
+
+  @override
+  String get input_event_double => 'Doppelt gedrückt';
+
+  @override
+  String get input_event_triple => 'Dreifach gedrückt';
+
+  @override
+  String get input_event_down => 'Gehalten';
+
+  @override
+  String get input_event_up => 'Losgelassen';
+
+  @override
+  String get input_list => 'Eingänge';
+
+  @override
+  String input_read_only(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Eingänge',
+      one: '1 Eingang',
+    );
+    return 'Nur lesen · $_temp0';
+  }
+
+  @override
+  String get valve_open_action => 'Ventil öffnen';
+
+  @override
+  String get valve_close_action => 'Ventil schließen';
+
+  @override
+  String valve_open_confirm_title(String name) {
+    return '$name öffnen?';
+  }
+
+  @override
+  String get valve_open_confirm_message =>
+      'Das Wasser fließt, sobald das Ventil öffnet.';
+
+  @override
+  String get sprinkler_run => 'Starten';
+
+  @override
+  String sprinkler_run_minutes(int minutes) {
+    return '$minutes min laufen';
+  }
+
+  @override
+  String sprinkler_run_confirm_title(String name) {
+    return '$name starten?';
+  }
+
+  @override
+  String get sprinkler_run_confirm_message => 'Er läuft, bis Sie ihn stoppen.';
+
+  @override
+  String sprinkler_remaining(int minutes) {
+    return 'noch $minutes min';
+  }
+
+  @override
+  String get vacuum_start => 'Starten';
+
+  @override
+  String get vacuum_cleaning => 'Reinigt';
+
+  @override
+  String get vacuum_vacuuming => 'Saugt';
+
+  @override
+  String get vacuum_mopping => 'Wischt';
+
+  @override
+  String get vacuum_docking => 'Fährt zur Station';
+
+  @override
+  String input_number(int number) {
+    return 'Eingang $number';
+  }
+
+  @override
+  String device_state_channel_number(int number) {
+    return 'Kanal $number';
+  }
+
+  @override
+  String get camera_state_available => 'Verfügbar';
+
+  @override
+  String get camera_state_in_use => 'In Benutzung';
+
+  @override
+  String get camera_state_unavailable => 'Nicht verfügbar';
+
+  @override
+  String get camera_state_starting => 'Startet';
 }

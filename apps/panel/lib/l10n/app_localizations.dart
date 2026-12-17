@@ -442,30 +442,6 @@ abstract class AppLocalizations {
   /// **'Requested device could not be found in the application.'**
   String get message_error_device_not_found_description;
 
-  /// Title for error when no device detail is available
-  ///
-  /// In en, this message translates to:
-  /// **'No device detail!'**
-  String get message_error_no_device_detail_title;
-
-  /// Indicates that the selected device has no detailed page available
-  ///
-  /// In en, this message translates to:
-  /// **'For selected device is not available a detail page.'**
-  String get message_error_no_device_detail_description;
-
-  /// Title for error when no device detail is available
-  ///
-  /// In en, this message translates to:
-  /// **'Device detail not ready!'**
-  String get message_error_no_device_detail_preparing_title;
-
-  /// Indicates that the selected device has no detailed page available
-  ///
-  /// In en, this message translates to:
-  /// **'For selected device detail page is not ready yet.'**
-  String get message_error_no_device_detail_preparing_description;
-
   /// Label shown when a device is offline/disconnected
   ///
   /// In en, this message translates to:
@@ -9945,6 +9921,342 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'History did not load'**
   String get sensor_history_failed;
+
+  /// State of a pump or sprinkler that runs
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get device_state_running;
+
+  /// State of a device or input with nothing going on
+  ///
+  /// In en, this message translates to:
+  /// **'Idle'**
+  String get device_state_idle;
+
+  /// Over the power an outlet draws now
+  ///
+  /// In en, this message translates to:
+  /// **'Power now'**
+  String get device_state_power_now;
+
+  /// How many channels of a switch are on
+  ///
+  /// In en, this message translates to:
+  /// **'{on} of {total}'**
+  String device_state_channels_count(int on, int total);
+
+  /// Under the count of channels that are on
+  ///
+  /// In en, this message translates to:
+  /// **'Channels on'**
+  String get device_state_channels_on;
+
+  /// Header line of a switch with several channels
+  ///
+  /// In en, this message translates to:
+  /// **'{on} of {total} on'**
+  String device_state_channels_line(int on, int total);
+
+  /// The measured temperature beside the target
+  ///
+  /// In en, this message translates to:
+  /// **'Now {value}'**
+  String device_state_now(String value);
+
+  /// Label of a device's fault code
+  ///
+  /// In en, this message translates to:
+  /// **'Fault'**
+  String get device_state_fault;
+
+  /// There is no fault
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get device_state_none;
+
+  /// Label of the tamper contact
+  ///
+  /// In en, this message translates to:
+  /// **'Tamper'**
+  String get device_state_tamper;
+
+  /// Someone tampered with the device
+  ///
+  /// In en, this message translates to:
+  /// **'Tampered'**
+  String get device_state_tampered;
+
+  /// Label of an alarm's siren
+  ///
+  /// In en, this message translates to:
+  /// **'Siren'**
+  String get device_state_siren;
+
+  /// Label of a camera's microphone
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone'**
+  String get device_state_microphone;
+
+  /// Over the input used last, and the alarm's last event
+  ///
+  /// In en, this message translates to:
+  /// **'Last event'**
+  String get device_state_last_event;
+
+  /// Over the doorbell's last press
+  ///
+  /// In en, this message translates to:
+  /// **'Last ring'**
+  String get device_state_last_ring;
+
+  /// Title of a generic device's values
+  ///
+  /// In en, this message translates to:
+  /// **'Properties'**
+  String get device_state_properties;
+
+  /// Label of the device's manufacturer
+  ///
+  /// In en, this message translates to:
+  /// **'Manufacturer'**
+  String get device_state_manufacturer;
+
+  /// Label of the device's model
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get device_state_model;
+
+  /// Label of the device's serial number
+  ///
+  /// In en, this message translates to:
+  /// **'Serial number'**
+  String get device_state_serial;
+
+  /// Label of the device's firmware version
+  ///
+  /// In en, this message translates to:
+  /// **'Firmware'**
+  String get device_state_firmware;
+
+  /// Label of the device's hardware version
+  ///
+  /// In en, this message translates to:
+  /// **'Hardware'**
+  String get device_state_hardware;
+
+  /// Label of the device's link quality
+  ///
+  /// In en, this message translates to:
+  /// **'Signal'**
+  String get device_state_signal;
+
+  /// Label of how the device is connected
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get device_state_connection;
+
+  /// The device is connected by cable
+  ///
+  /// In en, this message translates to:
+  /// **'Wired'**
+  String get device_state_connection_wired;
+
+  /// A robot vacuum's automatic mode
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get device_state_mode_auto;
+
+  /// A robot vacuum's spot cleaning mode
+  ///
+  /// In en, this message translates to:
+  /// **'Spot'**
+  String get device_state_mode_spot;
+
+  /// A vacuum or valve set by hand
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get device_state_mode_manual;
+
+  /// A valve that follows a schedule
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled'**
+  String get device_state_mode_scheduled;
+
+  /// A button was pressed once
+  ///
+  /// In en, this message translates to:
+  /// **'Pressed'**
+  String get input_event_pressed;
+
+  /// A button was held
+  ///
+  /// In en, this message translates to:
+  /// **'Long press'**
+  String get input_event_long;
+
+  /// A button was pressed twice
+  ///
+  /// In en, this message translates to:
+  /// **'Double press'**
+  String get input_event_double;
+
+  /// A button was pressed three times
+  ///
+  /// In en, this message translates to:
+  /// **'Triple press'**
+  String get input_event_triple;
+
+  /// A button is held down
+  ///
+  /// In en, this message translates to:
+  /// **'Held'**
+  String get input_event_down;
+
+  /// A button was let go
+  ///
+  /// In en, this message translates to:
+  /// **'Released'**
+  String get input_event_up;
+
+  /// Title of the list of hardware inputs
+  ///
+  /// In en, this message translates to:
+  /// **'Inputs'**
+  String get input_list;
+
+  /// Header line of the hardware inputs
+  ///
+  /// In en, this message translates to:
+  /// **'Read only · {count, plural, =1{1 input} other{{count} inputs}}'**
+  String input_read_only(int count);
+
+  /// Button that opens a water valve
+  ///
+  /// In en, this message translates to:
+  /// **'Open valve'**
+  String get valve_open_action;
+
+  /// Button that closes a water valve
+  ///
+  /// In en, this message translates to:
+  /// **'Close valve'**
+  String get valve_close_action;
+
+  /// Asks before a valve opens
+  ///
+  /// In en, this message translates to:
+  /// **'Open {name}?'**
+  String valve_open_confirm_title(String name);
+
+  /// Under the question before a valve opens
+  ///
+  /// In en, this message translates to:
+  /// **'Water flows as soon as the valve opens.'**
+  String get valve_open_confirm_message;
+
+  /// Button that starts a sprinkler without a run time
+  ///
+  /// In en, this message translates to:
+  /// **'Run'**
+  String get sprinkler_run;
+
+  /// Button that starts a sprinkler for its run time
+  ///
+  /// In en, this message translates to:
+  /// **'Run {minutes} min'**
+  String sprinkler_run_minutes(int minutes);
+
+  /// Asks before a sprinkler without a run time starts
+  ///
+  /// In en, this message translates to:
+  /// **'Run {name}?'**
+  String sprinkler_run_confirm_title(String name);
+
+  /// Under the question before a sprinkler starts
+  ///
+  /// In en, this message translates to:
+  /// **'It runs until you stop it.'**
+  String get sprinkler_run_confirm_message;
+
+  /// How long the water still runs
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min left'**
+  String sprinkler_remaining(int minutes);
+
+  /// Button that starts a robot vacuum
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get vacuum_start;
+
+  /// The robot vacuum cleans
+  ///
+  /// In en, this message translates to:
+  /// **'Cleaning'**
+  String get vacuum_cleaning;
+
+  /// The robot vacuum vacuums
+  ///
+  /// In en, this message translates to:
+  /// **'Vacuuming'**
+  String get vacuum_vacuuming;
+
+  /// The robot vacuum mops
+  ///
+  /// In en, this message translates to:
+  /// **'Mopping'**
+  String get vacuum_mopping;
+
+  /// The robot vacuum returns to its dock
+  ///
+  /// In en, this message translates to:
+  /// **'Going to the dock'**
+  String get vacuum_docking;
+
+  /// Name of a hardware input that has none
+  ///
+  /// In en, this message translates to:
+  /// **'Input {number}'**
+  String input_number(int number);
+
+  /// Name of a switch channel that has none
+  ///
+  /// In en, this message translates to:
+  /// **'Channel {number}'**
+  String device_state_channel_number(int number);
+
+  /// The camera can be watched
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get camera_state_available;
+
+  /// Someone watches the camera
+  ///
+  /// In en, this message translates to:
+  /// **'In use'**
+  String get camera_state_in_use;
+
+  /// The camera cannot be watched
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get camera_state_unavailable;
+
+  /// The camera starts up
+  ///
+  /// In en, this message translates to:
+  /// **'Starting'**
+  String get camera_state_starting;
 }
 
 class _AppLocalizationsDelegate

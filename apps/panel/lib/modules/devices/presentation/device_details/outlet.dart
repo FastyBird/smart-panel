@@ -1,83 +1,105 @@
+import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
-import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart'
-    show buildDeviceIcon;
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/channel_values.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_switches.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/electrical_power.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/outlet.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/outlet.dart';
 import 'package:flutter/material.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
+/// An outlet: the power it draws now, or whether it is on, and one switch
+/// for each socket of a strip.
 class OutletDeviceDetail extends StatelessWidget {
   final OutletDeviceView device;
   final DeviceDetailConfig? config;
 
-  const OutletDeviceDetail({
-    super.key,
-    required this.device,
-    this.config,
-  });
+  const OutletDeviceDetail({super.key, required this.device, this.config});
 
   @override
-  Widget build(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget build(BuildContext context) => DeviceStateDetail<OutletDeviceView>(
+    device: device,
+    config: config,
+    color: ThemeColors.energy,
+    builder: _content,
+  );
 
-    final body = Center(
-      child: Padding(
-        padding: AppSpacings.paddingMd,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          spacing: AppSpacings.pMd,
-          children: [
-            Icon(
-              MdiIcons.alert,
-              color: Theme.of(context).warning,
-              size: AppSpacings.scale(64),
-            ),
-            Text(
-              localizations.message_error_no_device_detail_preparing_title,
-              textAlign: TextAlign.center,
-            ),
-            Text(
-              localizations
-                  .message_error_no_device_detail_preparing_description,
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
+  static DeviceStateDetailContent _content(
+    BuildContext context,
+    OutletDeviceView device,
+    DeviceStateControl control,
+  ) {
+    final l = AppLocalizations.of(context)!;
+    final switches = DeviceStateSwitches(
+      control,
+      device.channels.whereType<OutletChannelView>(),
     );
+    final meter = device.channels
+        .whereType<ElectricalPowerChannelView>()
+        .firstOrNull;
+    final power = numberValueOf(
+      meter?.propertyOf(DevicesModulePropertyCategory.power),
+    );
+    final state = !switches.isKnown
+        ? l.outcome_no_data
+        : switches.channels.length > 1
+        ? l.device_state_channels_line(
+            switches.onCount,
+            switches.channels.length,
+          )
+        : switches.anyOn
+        ? l.on_state_on
+        : l.on_state_off;
 
-    if (!(config?.showHeader ?? true)) return body;
-
-    final showBack = config?.showBackButton ?? true;
-    final iconData =
-        config?.iconOverride ?? buildDeviceIcon(device.category, device.icon);
-
-    return Scaffold(
-      backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: config?.titleOverride ?? device.name,
-              leading: showBack
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: AppSpacings.pMd,
-                      children: [
-                        HeaderBackButton(onTap: () => Navigator.of(context).pop()),
-                        HeaderMainIcon(icon: iconData),
-                      ],
-                    )
-                  : HeaderMainIcon(icon: iconData),
-              trailing: config?.trailing,
+    return DeviceStateDetailContent(
+      line: outcomeLine([
+        state,
+        if (switches.anyOn) DeviceStateRows.power(meter),
+      ]),
+      warnings: DeviceStateRows.warnings(l, device),
+      isActive: switches.anyOn,
+      hero: power == null
+          ? DeviceStateHero(
+              value: state,
+              dimmed: !switches.anyOn,
+              state: switches.state,
+              buttons: switches.buttons(l),
+            )
+          : DeviceStateHero(
+              value: DeviceStateRows.number(power, 1),
+              unit: ' W',
+              caption: l.device_state_power_now,
+              isWord: false,
+              dimmed: !switches.anyOn,
+              feedback: state,
+              state: switches.state,
+              buttons: switches.buttons(l),
             ),
-            Expanded(child: body),
+      sections: [
+        DeviceStateSection(title: l.device_channels, rows: switches.rows(l)),
+        DeviceStateSection(
+          title: l.thermostat_details,
+          rows: [
+            // The hero has the power.
+            ...DeviceStateRows.readings(
+              l,
+              device,
+              except: {DevicesModuleChannelCategory.electricalPower},
+            ),
+            ...DeviceStateRows.electricity(l, meter),
           ],
         ),
-      ),
+        DeviceStateSection(
+          title: l.input_list,
+          rows: DeviceStateRows.inputs(l, device),
+        ),
+      ],
     );
   }
 }
