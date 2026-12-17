@@ -121,6 +121,13 @@ export class BuddyIdempotencyKeyReusedException extends UnprocessableEntityExcep
 	}
 }
 
+/** The same shape the validation pipe gives the key of a text message */
+export class BuddyIdempotencyKeyInvalidException extends BadRequestException {
+	constructor() {
+		super(['[{"field":"idempotency_key","reason":"Idempotency key must be a valid UUID v4, sent once."}]']);
+	}
+}
+
 export class BuddyMessageRequestFailedException extends HttpException {
 	/** @param actionsMayHaveRun whether sending the message again may repeat actions of the failed send */
 	constructor(

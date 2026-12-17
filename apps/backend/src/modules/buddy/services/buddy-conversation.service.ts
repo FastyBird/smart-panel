@@ -52,7 +52,7 @@ import {
 } from '../platforms/llm-provider.platform';
 
 import { BuddyContext, BuddyContextService } from './buddy-context.service';
-import { BuddyMessageRequestService } from './buddy-message-request.service';
+import { BuddyDeferredMessageContent, BuddyMessageRequestService } from './buddy-message-request.service';
 import { BuddyPersonalityService } from './buddy-personality.service';
 import { BuddyToolSelectionService } from './buddy-tool-selection.service';
 import { QUERY_HOME_STATE_TOOL_NAME, SEARCH_HOME_TOOL_NAME } from './home-context-tool-provider.service';
@@ -77,6 +77,9 @@ const PROMPT_TOKEN_BUDGET_RATIO = 0.8;
 function estimateTokens(text: string): number {
 	return Math.ceil(Buffer.byteLength(text, 'utf8') / 3);
 }
+
+const resolveContent = (content: string | BuddyDeferredMessageContent): Promise<string> =>
+	typeof content === 'string' ? Promise.resolve(content) : content.resolve();
 
 /** How far a send got, for the answer when it fails */
 interface SendProgress {
@@ -153,9 +156,10 @@ export class BuddyConversationService {
 		return saved;
 	}
 
+	/** A deferred content is resolved only once its key is claimed, so a repeated key never resolves it */
 	async sendMessage(
 		conversationId: string,
-		content: string,
+		content: string | BuddyDeferredMessageContent,
 		options?: BuddySendMessageOptions,
 	): Promise<BuddyMessageEntity> {
 		const conversation = await this.findOneOrThrow(conversationId);
@@ -165,7 +169,7 @@ export class BuddyConversationService {
 
 		if (idempotencyKey === undefined) {
 			try {
-				return await this.executeSend(conversation, content, progress);
+				return await this.executeSend(conversation, await resolveContent(content), progress);
 			} catch (error) {
 				if (!progress.actionStarted) {
 					throw error;
@@ -200,7 +204,7 @@ export class BuddyConversationService {
 		}
 
 		try {
-			return await this.executeSend(conversation, content, progress, idempotencyKey);
+			return await this.executeSend(conversation, await resolveContent(content), progress, idempotencyKey);
 		} catch (error) {
 			const { actionStarted } = progress;
 			const errorStatus = error instanceof HttpException ? error.getStatus() : 500;

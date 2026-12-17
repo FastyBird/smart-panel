@@ -1,5 +1,7 @@
+import { isUUID } from 'class-validator';
 import { FastifyRequest as Request, FastifyReply as Response } from 'fastify';
 
+import type { Multipart } from '@fastify/multipart';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiBody, ApiConsumes, ApiNoContentResponse, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 
@@ -27,6 +29,7 @@ import {
 	BuddyAudioMissingException,
 	BuddyAudioTooLargeException,
 	BuddyAudioUnsupportedFormatException,
+	BuddyIdempotencyKeyInvalidException,
 	BuddyMessageNotFoundException,
 	BuddySttNotConfiguredException,
 	BuddyTranscriptionEmptyException,
@@ -37,6 +40,7 @@ import { ReqSendMessageDto } from '../dto/send-message.dto';
 import { ConversationResponseModel, ConversationsResponseModel } from '../models/conversation-response.model';
 import { MessageResponseModel, MessagesResponseModel } from '../models/message-response.model';
 import { BuddyConversationService } from '../services/buddy-conversation.service';
+import { BuddyDeferredMessageContent, hashBuddyAudioContent } from '../services/buddy-message-request.service';
 import { SttProviderService } from '../services/stt-provider.service';
 import { TtsProviderService } from '../services/tts-provider.service';
 
@@ -215,7 +219,7 @@ export class BuddyConversationsController {
 		tags: [BUDDY_MODULE_API_TAG_NAME],
 		summary: 'Send an audio message to the buddy',
 		description:
-			'Uploads an audio file, transcribes it using the configured STT provider, and sends the transcribed text as a user message. Returns the assistant response. Accepts WAV, WebM, OGG, and MP3 audio formats (max 25 MB).',
+			'Uploads an audio file, transcribes it using the configured STT provider, and sends the transcribed text as a user message. Returns the assistant response. Accepts WAV, WebM, OGG, and MP3 audio formats (max 25 MB). An optional idempotency key makes the send safe to repeat: the same key with the same audio returns the stored reply without transcribing or running the buddy again.',
 		operationId: 'send-buddy-module-conversation-audio-message',
 	})
 	@ApiParam({ name: 'id', type: 'string', format: 'uuid', description: 'Conversation ID' })
@@ -230,13 +234,21 @@ export class BuddyConversationsController {
 					format: 'binary',
 					description: 'Audio file (WAV, WebM, OGG, or MP3, max 25 MB)',
 				},
+				idempotency_key: {
+					type: 'string',
+					format: 'uuid',
+					description:
+						'Client-generated UUID v4, sent once, before or after the file. A repeated send with the same key and the same audio returns the stored reply, 409 while the first send is still running, or the status of its failure. Other audio under the same key is rejected with 422. Keys expire after 24 hours.',
+				},
 			},
 			required: ['audio'],
 		},
 	})
 	@ApiCreatedSuccessResponse(MessageResponseModel, 'The audio was transcribed and the buddy responded successfully.')
-	@ApiBadRequestResponse('No audio file provided or invalid format')
+	@ApiBadRequestResponse('No audio file provided, or an invalid idempotency key')
 	@ApiNotFoundResponse('Conversation not found')
+	@ApiConflictResponse('The message with this idempotency key is still being processed')
+	@ApiUnprocessableEntityResponse('The idempotency key was already used for a different message')
 	@ApiServiceUnavailableResponse('STT or AI provider not configured')
 	@ApiInternalServerErrorResponse('Internal server error')
 	@Post(':id/audio')
@@ -255,43 +267,25 @@ export class BuddyConversationsController {
 			throw new BuddySttNotConfiguredException();
 		}
 
-		// Parse multipart file from the request (@fastify/multipart augments FastifyRequest at runtime)
-		const file = await (
-			req as Request & {
-				file: () => Promise<
-					{ mimetype: string; file: { truncated: boolean }; toBuffer: () => Promise<Buffer> } | undefined
-				>;
-			}
-		).file();
+		const { buffer, mimeType, idempotencyKey } = await this.readAudioUpload(req);
 
-		if (!file) {
-			throw new BuddyAudioMissingException();
-		}
+		// Transcribed only once the key is claimed: a repeated key never reaches the STT provider
+		const content: BuddyDeferredMessageContent = {
+			hash: hashBuddyAudioContent(buffer),
+			resolve: async () => {
+				const transcription = await this.sttProviderService.transcribe(buffer, mimeType);
 
-		const mimeType = file.mimetype;
+				this.logger.debug(`Audio transcribed for conversation id=${id}: "${transcription.substring(0, 100)}..."`);
 
-		if (!STT_ALLOWED_MIME_TYPES.includes(mimeType)) {
-			throw new BuddyAudioUnsupportedFormatException();
-		}
+				if (!transcription.trim()) {
+					throw new BuddyTranscriptionEmptyException();
+				}
 
-		// Read the file buffer (must call toBuffer before checking truncated)
-		const buffer = await file.toBuffer();
+				return transcription;
+			},
+		};
 
-		if (file.file.truncated) {
-			throw new BuddyAudioTooLargeException(Math.round(MULTIPART_MAX_FILE_SIZE_BYTES / (1024 * 1024)));
-		}
-
-		// Transcribe the audio
-		const transcription = await this.sttProviderService.transcribe(buffer, mimeType);
-
-		this.logger.debug(`Audio transcribed for conversation id=${id}: "${transcription.substring(0, 100)}..."`);
-
-		if (!transcription.trim()) {
-			throw new BuddyTranscriptionEmptyException();
-		}
-
-		// Send the transcribed text as a regular message
-		const assistantMessage = await this.conversationService.sendMessage(id, transcription);
+		const assistantMessage = await this.conversationService.sendMessage(id, content, { idempotencyKey });
 
 		this.logger.debug(`Buddy responded to audio in conversation id=${id}, message id=${assistantMessage.id}`);
 
@@ -300,6 +294,62 @@ export class BuddyConversationsController {
 		response.data = assistantMessage;
 
 		return response;
+	}
+
+	/**
+	 * Reads the recording (the first file) and the optional idempotency key, in whichever order they arrive.
+	 * Any other file is drained unread.
+	 */
+	private async readAudioUpload(
+		req: Request,
+	): Promise<{ buffer: Buffer; mimeType: string; idempotencyKey: string | undefined }> {
+		// @fastify/multipart augments FastifyRequest at runtime
+		const parts = (req as Request & { parts: () => AsyncIterableIterator<Multipart> }).parts();
+
+		let audio: { buffer: Buffer; mimeType: string } | undefined;
+		let idempotencyKey: string | undefined;
+		let keySeen = false;
+
+		for await (const part of parts) {
+			if (part.type === 'file') {
+				if (audio) {
+					part.file.resume();
+
+					continue;
+				}
+
+				if (!STT_ALLOWED_MIME_TYPES.includes(part.mimetype)) {
+					throw new BuddyAudioUnsupportedFormatException();
+				}
+
+				// Read the file buffer (must call toBuffer before checking truncated)
+				const buffer = await part.toBuffer();
+
+				if (part.file.truncated) {
+					throw new BuddyAudioTooLargeException(Math.round(MULTIPART_MAX_FILE_SIZE_BYTES / (1024 * 1024)));
+				}
+
+				audio = { buffer, mimeType: part.mimetype };
+
+				continue;
+			}
+
+			if (part.fieldname === 'idempotency_key') {
+				// Only a missing key is optional; a second one would leave it unclear which applies
+				if (keySeen || typeof part.value !== 'string' || !isUUID(part.value, '4')) {
+					throw new BuddyIdempotencyKeyInvalidException();
+				}
+
+				keySeen = true;
+				idempotencyKey = part.value;
+			}
+		}
+
+		if (!audio) {
+			throw new BuddyAudioMissingException();
+		}
+
+		return { ...audio, idempotencyKey };
 	}
 
 	@ApiOperation({

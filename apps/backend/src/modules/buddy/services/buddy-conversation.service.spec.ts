@@ -28,6 +28,8 @@ import {
 	BuddyMessageRequestFailedException,
 	BuddyProviderNotConfiguredException,
 	BuddyProviderTimeoutException,
+	BuddySttProviderTimeoutException,
+	BuddyTranscriptionEmptyException,
 } from '../buddy.exceptions';
 import { BuddyConversationEntity } from '../entities/buddy-conversation.entity';
 import { BuddyMessageEntity } from '../entities/buddy-message.entity';
@@ -1465,6 +1467,89 @@ describe('BuddyConversationService', () => {
 				await expect(
 					service.sendMessage('conv-1', 'What is the bedroom temperature?', { idempotencyKey: KEY }),
 				).rejects.toMatchObject({ actionsMayHaveRun: false });
+			});
+		});
+
+		describe('deferred content', () => {
+			const HASH = 'audio:0123';
+			let resolve: jest.Mock;
+
+			beforeEach(() => {
+				resolve = jest.fn().mockResolvedValue('Turn on the light');
+			});
+
+			const deferred = () => ({ hash: HASH, resolve });
+
+			it('claims the key with the deferred content before resolving it, then sends the resolved text', async () => {
+				await service.sendMessage('conv-1', deferred(), { idempotencyKey: KEY });
+
+				expect(messageRequests.claim).toHaveBeenCalledWith('conv-1', KEY, expect.objectContaining({ hash: HASH }));
+				expect(resolve).toHaveBeenCalledTimes(1);
+				expect(messageRequests.claim.mock.invocationCallOrder[0]).toBeLessThan(resolve.mock.invocationCallOrder[0]);
+
+				const providerMessages = llmProvider.sendMessage.mock.calls[0][1] as Array<{ content: string }>;
+
+				expect(providerMessages[providerMessages.length - 1].content).toBe('Turn on the light');
+				expect(messageRequests.complete).toHaveBeenCalledTimes(1);
+			});
+
+			it.each([
+				['completed', { kind: 'completed', assistantMessageId: 'm-2' }],
+				['pending', { kind: 'pending' }],
+				['failed', { kind: 'failed', status: 502, actionsMayHaveRun: false }],
+			])('does not resolve the content of a %s key', async (_label, claim) => {
+				messageRequests.claim.mockResolvedValue(claim);
+				messageRepo.findOne.mockResolvedValue({ id: 'm-2', conversationId: 'conv-1', role: MessageRole.ASSISTANT });
+
+				await service.sendMessage('conv-1', deferred(), { idempotencyKey: KEY }).catch(() => undefined);
+
+				expect(resolve).not.toHaveBeenCalled();
+				expect(llmProvider.sendMessage).not.toHaveBeenCalled();
+			});
+
+			it('does not resolve the content of a reused key', async () => {
+				messageRequests.claim.mockRejectedValue(new BuddyIdempotencyKeyReusedException());
+
+				await expect(service.sendMessage('conv-1', deferred(), { idempotencyKey: KEY })).rejects.toBeInstanceOf(
+					BuddyIdempotencyKeyReusedException,
+				);
+				expect(resolve).not.toHaveBeenCalled();
+			});
+
+			it('stores a failure of the resolve below 500 with its status and rethrows it', async () => {
+				const failure = new BuddyTranscriptionEmptyException();
+
+				resolve.mockRejectedValue(failure);
+
+				await expect(service.sendMessage('conv-1', deferred(), { idempotencyKey: KEY })).rejects.toBe(failure);
+				expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 400, false);
+				expect(llmProvider.sendMessage).not.toHaveBeenCalled();
+			});
+
+			it('stores a failure of the resolve from 500 and answers it as the end of the send', async () => {
+				resolve.mockRejectedValue(new BuddySttProviderTimeoutException());
+
+				const error = await service.sendMessage('conv-1', deferred(), { idempotencyKey: KEY }).catch((e: unknown) => e);
+
+				expect(error).toBeInstanceOf(BuddyMessageRequestFailedException);
+				expect((error as BuddyMessageRequestFailedException).getStatus()).toBe(504);
+				expect(messageRequests.fail).toHaveBeenCalledWith('conv-1', KEY, 504, false);
+			});
+
+			it('resolves and sends a deferred content without a key and never touches the ledger', async () => {
+				const result = await service.sendMessage('conv-1', deferred());
+
+				expect(result.role).toBe(MessageRole.ASSISTANT);
+				expect(resolve).toHaveBeenCalledTimes(1);
+				expect(messageRequests.claim).not.toHaveBeenCalled();
+			});
+
+			it('rethrows a failure of the resolve of a send without a key unchanged', async () => {
+				const failure = new BuddySttProviderTimeoutException();
+
+				resolve.mockRejectedValue(failure);
+
+				await expect(service.sendMessage('conv-1', deferred())).rejects.toBe(failure);
 			});
 		});
 
