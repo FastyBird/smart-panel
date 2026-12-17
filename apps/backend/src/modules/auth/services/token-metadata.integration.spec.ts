@@ -166,7 +166,15 @@ describe('Runtime credential facts with real SQLite and JWT verification', () =>
 
 	it('keeps usage timestamps fresh for administrative reads and isolates facts from callers', async () => {
 		const facts = await tokens.findAuthenticationTokenByHash(hashToken(credential));
-		expect(Object.keys(facts).sort()).toEqual(['expiresAt', 'hashedToken', 'id', 'ownerId', 'ownerType', 'revoked']);
+		expect(Object.keys(facts).sort()).toEqual([
+			'expiresAt',
+			'hashedToken',
+			'id',
+			'ownerId',
+			'ownerType',
+			'revoked',
+			'rotatedAt',
+		]);
 		facts.revoked = true;
 		facts.ownerId = uuid();
 		expect((await tokens.findAuthenticationTokenByHash(hashToken(credential))).ownerId).toBe(ownerId);

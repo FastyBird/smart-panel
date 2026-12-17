@@ -17,7 +17,7 @@ import { ApiBody, ApiNoContentResponse, ApiOperation, ApiParam, ApiTags } from '
 
 import { createExtensionLogger } from '../../../common/logger';
 import { TokenOwnerType } from '../../auth/auth.constants';
-import { AuthenticatedRequest } from '../../auth/guards/auth.guard';
+import { AcceptRotatedDisplayToken, AuthenticatedRequest } from '../../auth/guards/auth.guard';
 import { TokensService } from '../../auth/services/tokens.service';
 import {
 	ApiBadRequestResponse,
@@ -139,6 +139,8 @@ export class DisplaysController {
 	})
 	@ApiSuccessResponse(DisplayTokenRefreshResponseModel, 'Returns the new access token')
 	@ApiForbiddenResponse('Not authenticated as a display')
+	// A display whose refresh answer was lost may repeat the refresh with its previous token for a short grace period.
+	@AcceptRotatedDisplayToken()
 	async refreshToken(
 		@Req() req: AuthenticatedRequest,
 		@Headers('authorization') authHeader: string,

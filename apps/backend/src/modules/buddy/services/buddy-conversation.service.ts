@@ -52,7 +52,11 @@ import {
 } from '../platforms/llm-provider.platform';
 
 import { BuddyContext, BuddyContextService } from './buddy-context.service';
-import { BuddyDeferredMessageContent, BuddyMessageRequestService } from './buddy-message-request.service';
+import {
+	BuddyDeferredMessageContent,
+	BuddyMessageRequestClaim,
+	BuddyMessageRequestService,
+} from './buddy-message-request.service';
 import { BuddyPersonalityService } from './buddy-personality.service';
 import { BuddyToolSelectionService } from './buddy-tool-selection.service';
 import { QUERY_HOME_STATE_TOOL_NAME, SEARCH_HOME_TOOL_NAME } from './home-context-tool-provider.service';
@@ -60,6 +64,8 @@ import { ChatMessage, LlmProviderService } from './llm-provider.service';
 
 export interface BuddySendMessageOptions {
 	idempotencyKey?: string;
+	/** Called when the key is already known, before its stored reply is returned or its error thrown. */
+	onRepeat?: (kind: Exclude<BuddyMessageRequestClaim['kind'], 'new'>) => void;
 }
 
 const MAX_HISTORY_MESSAGES = 20;
@@ -183,6 +189,8 @@ export class BuddyConversationService {
 
 		if (claim.kind !== 'new') {
 			this.logger.debug(`Repeated message request in conversation id=${conversation.id}, claim=${claim.kind}`);
+
+			options?.onRepeat?.(claim.kind);
 		}
 
 		switch (claim.kind) {

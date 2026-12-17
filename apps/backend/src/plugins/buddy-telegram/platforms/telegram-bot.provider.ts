@@ -6,7 +6,13 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { EventType } from '../../../modules/buddy/buddy.constants';
-import { getSendFailureReply } from '../../../modules/buddy/buddy.utils';
+import {
+	BuddyReplyDeliveryTracker,
+	getBuddyPlatformMessageKey,
+	getSendFailureReply,
+	runSingleFlight,
+	sendBuddyPlatformMessage,
+} from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
 import { BuddySuggestion, SuggestionEngineService } from '../../../modules/buddy/services/suggestion-engine.service';
 import { ConfigService } from '../../../modules/config/services/config.service';
@@ -22,6 +28,17 @@ import {
 	TELEGRAM_RETRY_DELAYS_MS,
 } from '../buddy-telegram.constants';
 import { BuddyTelegramConfigModel } from '../models/config.model';
+
+const BUDDY_TELEGRAM_PLATFORM = 'telegram';
+
+/** The part of Telegraf's text message context the handler uses. */
+interface TelegramTextContext {
+	from: { id: number };
+	chat: { id: number };
+	botInfo: { id: number };
+	message: { message_id: number; text: string };
+	reply(text: string): Promise<unknown>;
+}
 
 /**
  * Telegram bot provider that bridges Telegram messages to buddy conversations.
@@ -47,6 +64,12 @@ export class TelegramBotProvider implements IManagedExtensionService {
 
 	/** Telegram user ID → active buddy conversation ID */
 	private readonly userConversations = new Map<number, string>();
+
+	/** Conversation lookups in flight, so concurrent first messages of one chat resolve to one conversation */
+	private readonly conversationLookups = new Map<string, Promise<string>>();
+
+	/** Which stored replies were sent to the chat, so a copy of a message sends an undelivered reply once */
+	private readonly replyDeliveries = new BuddyReplyDeliveryTracker();
 
 	/** Registered Telegram chat ID → user ID for suggestion forwarding (populated on first message from allowed user) */
 	private readonly registeredChats = new Map<number, number>();
@@ -206,35 +229,7 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			});
 
 			// Text message handler
-			this.bot.on(message('text'), async (ctx) => {
-				const userId = ctx.from.id;
-				const currentConfig = this.getPluginConfig();
-				const allowedUserIds = this.parseAllowedUserIds(currentConfig?.allowedUserIds);
-
-				if (allowedUserIds.size > 0 && !allowedUserIds.has(userId)) {
-					this.logger.debug(`Rejected message from unauthorized Telegram user ${userId}`);
-					await ctx.reply('⛔ You are not authorized to use this bot.');
-
-					return;
-				}
-
-				// Register chat for suggestion forwarding
-				this.registeredChats.set(ctx.chat.id, userId);
-
-				try {
-					const conversationId = await this.getOrCreateConversation(userId);
-					const response = await this.conversationService.sendMessage(conversationId, ctx.message.text);
-
-					const chunks = this.splitMessage(response.content);
-
-					for (const chunk of chunks) {
-						await this.sendWithRetry(ctx.chat.id, chunk);
-					}
-				} catch (error) {
-					this.logger.error(`Error processing Telegram message: ${String(error)}`);
-					await ctx.reply(getSendFailureReply(error));
-				}
-			});
+			this.bot.on(message('text'), (ctx) => this.handleTextMessage(ctx));
 
 			// Inline keyboard callback handler (suggestion feedback)
 			this.bot.on('callback_query', async (ctx) => {
@@ -295,6 +290,58 @@ export class TelegramBotProvider implements IManagedExtensionService {
 		}
 	}
 
+	/**
+	 * Handle a Telegram text message. A message that arrives again (same bot, chat and message id) reuses its
+	 * idempotency key, so it never runs twice and gets no second reply.
+	 */
+	private async handleTextMessage(ctx: TelegramTextContext): Promise<void> {
+		const userId = ctx.from.id;
+		const currentConfig = this.getPluginConfig();
+		const allowedUserIds = this.parseAllowedUserIds(currentConfig?.allowedUserIds);
+
+		if (allowedUserIds.size > 0 && !allowedUserIds.has(userId)) {
+			this.logger.debug(`Rejected message from unauthorized Telegram user ${userId}`);
+			await ctx.reply('⛔ You are not authorized to use this bot.');
+
+			return;
+		}
+
+		// Register chat for suggestion forwarding
+		this.registeredChats.set(ctx.chat.id, userId);
+
+		const chatId = ctx.chat.id;
+		// message_id is unique only within one chat of one bot, and a private chat id is the same for every bot
+		const key = getBuddyPlatformMessageKey(BUDDY_TELEGRAM_PLATFORM, ctx.botInfo.id, chatId, ctx.message.message_id);
+
+		try {
+			const conversationId = await this.getOrCreateConversation(userId);
+			const result = await sendBuddyPlatformMessage(this.conversationService, conversationId, ctx.message.text, key);
+
+			if (result.reply === null) {
+				// Its first delivery is still running, or has already sent the failure text
+				this.logger.debug(`Ignoring a repeated Telegram message in chat ${chatId}, repeat=${result.repeat}`);
+
+				return;
+			}
+
+			const reply = result.reply.content;
+			// By the stored reply, not the platform key: a copy that runs again as a new message (its conversation
+			// was deleted, or its key expired) has a new reply that an earlier delivery must not suppress
+			const sent = await this.replyDeliveries.deliver(result.reply.id, async () => {
+				for (const chunk of this.splitMessage(reply)) {
+					await this.sendWithRetry(chatId, chunk);
+				}
+			});
+
+			if (!sent) {
+				this.logger.debug(`Reply to a repeated Telegram message in chat ${chatId} was already sent`);
+			}
+		} catch (error) {
+			this.logger.error(`Error processing Telegram message: ${String(error)}`);
+			await ctx.reply(getSendFailureReply(error));
+		}
+	}
+
 	private stopBot(): void {
 		if (this.bot) {
 			const wasStarted = this.state === 'started';
@@ -316,7 +363,13 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	/**
 	 * Get the active conversation for a Telegram user, or create a new one.
 	 */
-	private async getOrCreateConversation(telegramUserId: number): Promise<string> {
+	private getOrCreateConversation(telegramUserId: number): Promise<string> {
+		return runSingleFlight(this.conversationLookups, String(telegramUserId), () =>
+			this.findOrCreateConversation(telegramUserId),
+		);
+	}
+
+	private async findOrCreateConversation(telegramUserId: number): Promise<string> {
 		const existingId = this.userConversations.get(telegramUserId);
 
 		if (existingId) {
@@ -361,8 +414,9 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	 * Send a Telegram message with retry and exponential backoff.
 	 */
 	private async sendWithRetry(chatId: number, text: string, extra?: Record<string, unknown>): Promise<void> {
+		// Thrown, so a reply cut short by a stop does not count as delivered
 		if (!this.bot) {
-			return;
+			throw new Error('Telegram bot is not running');
 		}
 
 		for (let attempt = 0; attempt <= TELEGRAM_RETRY_DELAYS_MS.length; attempt++) {

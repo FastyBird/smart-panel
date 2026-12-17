@@ -81,6 +81,19 @@ export abstract class TokenEntity extends BaseEntity {
 	@Column({ default: false })
 	revoked: boolean;
 
+	/**
+	 * When the token was rotated: it is revoked, and for a short grace period presenting it again returns its successor
+	 * (refresh tokens and display tokens). `null` on a token that was never rotated.
+	 */
+	@Exclude()
+	@Column({ type: 'datetime', nullable: true, default: null })
+	rotatedAt: Date | null;
+
+	/** Id of the token issued in place of this one at its rotation. Plain id, not a relation. */
+	@Exclude()
+	@Column({ type: 'varchar', nullable: true, default: null })
+	successorId: string | null;
+
 	@ApiProperty({
 		description: 'Token type',
 		type: 'string',
@@ -184,14 +197,6 @@ export class RefreshTokenEntity extends TokenEntity {
 	@ManyToOne(() => AccessTokenEntity, (token) => token.children, { onDelete: 'CASCADE' })
 	@JoinColumn({ name: 'parentId' })
 	parent: AccessTokenEntity;
-
-	@Exclude()
-	@Column({ type: 'datetime', nullable: true, default: null })
-	rotatedAt: Date | null;
-
-	@Exclude()
-	@Column({ type: 'varchar', nullable: true, default: null })
-	successorId: string | null;
 
 	/**
 	 * Id of the first refresh token of the login session this token belongs to; every rotation passes it on. A rotated

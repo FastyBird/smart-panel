@@ -906,14 +906,14 @@ describe('BuddyConversationService', () => {
 			        "jsonUtf8Bytes": 0,
 			      },
 			      "tools": {
-			        "estimatedTokens": 470,
-			        "jsonUtf8Bytes": 1410,
+			        "estimatedTokens": 461,
+			        "jsonUtf8Bytes": 1382,
 			      },
 			    },
 			    "deviceCount": 10,
-			    "estimatedInputTokens": 2811,
+			    "estimatedInputTokens": 2802,
 			    "fitsWindow": true,
-			    "jsonUtf8Bytes": 8461,
+			    "jsonUtf8Bytes": 8433,
 			  },
 			  {
 			    "availableInputTokens": 126688,
@@ -939,14 +939,14 @@ describe('BuddyConversationService', () => {
 			        "jsonUtf8Bytes": 0,
 			      },
 			      "tools": {
-			        "estimatedTokens": 470,
-			        "jsonUtf8Bytes": 1410,
+			        "estimatedTokens": 461,
+			        "jsonUtf8Bytes": 1382,
 			      },
 			    },
 			    "deviceCount": 100,
-			    "estimatedInputTokens": 4976,
+			    "estimatedInputTokens": 4967,
 			    "fitsWindow": true,
-			    "jsonUtf8Bytes": 14957,
+			    "jsonUtf8Bytes": 14929,
 			  },
 			  {
 			    "availableInputTokens": 126688,
@@ -972,14 +972,14 @@ describe('BuddyConversationService', () => {
 			        "jsonUtf8Bytes": 0,
 			      },
 			      "tools": {
-			        "estimatedTokens": 470,
-			        "jsonUtf8Bytes": 1410,
+			        "estimatedTokens": 461,
+			        "jsonUtf8Bytes": 1382,
 			      },
 			    },
 			    "deviceCount": 1000,
-			    "estimatedInputTokens": 1536,
+			    "estimatedInputTokens": 1527,
 			    "fitsWindow": true,
-			    "jsonUtf8Bytes": 4637,
+			    "jsonUtf8Bytes": 4609,
 			  },
 			]
 		`);
@@ -1047,13 +1047,13 @@ describe('BuddyConversationService', () => {
 			      "jsonUtf8Bytes": 0,
 			    },
 			    "tools": {
-			      "estimatedTokens": 470,
-			      "jsonUtf8Bytes": 1410,
+			      "estimatedTokens": 461,
+			      "jsonUtf8Bytes": 1382,
 			    },
 			  },
-			  "estimatedInputTokens": 2575,
+			  "estimatedInputTokens": 2566,
 			  "fitsWindow": false,
-			  "jsonUtf8Bytes": 7753,
+			  "jsonUtf8Bytes": 7725,
 			}
 		`);
 		});
@@ -1284,6 +1284,34 @@ describe('BuddyConversationService', () => {
 			expect((error as BuddyMessageRequestFailedException).actionsMayHaveRun).toBe(true);
 			expect(llmProvider.sendMessage).not.toHaveBeenCalled();
 			expect(messageRequests.fail).not.toHaveBeenCalled();
+		});
+
+		it.each([
+			['completed', { kind: 'completed', assistantMessageId: 'm-2' }],
+			['pending', { kind: 'pending' }],
+			['failed', { kind: 'failed', status: 500, actionsMayHaveRun: false }],
+		])('tells the caller that a %s key is a repeat', async (kind, claim) => {
+			const onRepeat = jest.fn();
+
+			messageRequests.claim.mockResolvedValue(claim);
+			messageRepo.findOne.mockResolvedValue({ id: 'm-2', conversationId: 'conv-1', role: MessageRole.ASSISTANT });
+
+			await service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY, onRepeat }).catch(() => undefined);
+
+			expect(onRepeat).toHaveBeenCalledTimes(1);
+			expect(onRepeat).toHaveBeenCalledWith(kind);
+			expect(onRepeat.mock.invocationCallOrder[0]).toBeLessThan(
+				messageRepo.findOne.mock.invocationCallOrder[0] ?? Infinity,
+			);
+		});
+
+		it('does not report a new key or a send without a key as a repeat', async () => {
+			const onRepeat = jest.fn();
+
+			await service.sendMessage('conv-1', 'Hello', { idempotencyKey: KEY, onRepeat });
+			await service.sendMessage('conv-1', 'Hello', { onRepeat });
+
+			expect(onRepeat).not.toHaveBeenCalled();
 		});
 
 		it('propagates a reused key with different content', async () => {
