@@ -154,6 +154,14 @@ class RetryInterceptor extends Interceptor {
     // Update retry count in request extras
     requestOptions.extra['retryCount'] = retryCount + 1;
 
+    // A FormData body is finalized once it was sent and cannot be sent again.
+    // The clone keeps the boundary, so the Content-Type header still matches.
+    final data = requestOptions.data;
+
+    if (data is FormData) {
+      requestOptions.data = data.clone();
+    }
+
     try {
       // Retry the request
       final response = await _dio.fetch(requestOptions);

@@ -79,6 +79,12 @@ export class BuddyAudioMissingException extends BadRequestException {
 	}
 }
 
+export class BuddyAudioUploadTooManyPartsException extends BadRequestException {
+	constructor() {
+		super('An audio message takes one audio file and an optional idempotency key, with fields of at most 1 KiB.');
+	}
+}
+
 export class BuddyTranscriptionEmptyException extends BadRequestException {
 	constructor() {
 		super('No speech was detected in the audio. Please try again and speak clearly.');
@@ -118,6 +124,13 @@ export class BuddyMessageInProgressException extends ConflictException {
 export class BuddyIdempotencyKeyReusedException extends UnprocessableEntityException {
 	constructor() {
 		super('The idempotency key was already used for a different message.');
+	}
+}
+
+/** The same shape the validation pipe gives the key of a text message */
+export class BuddyIdempotencyKeyInvalidException extends BadRequestException {
+	constructor() {
+		super(['[{"field":"idempotency_key","reason":"Idempotency key must be a valid UUID v4, sent once."}]']);
 	}
 }
 

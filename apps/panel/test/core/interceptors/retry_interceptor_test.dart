@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
@@ -10,6 +12,40 @@ class MockDio extends Mock implements Dio {}
 
 class MockErrorInterceptorHandler extends Mock
     implements ErrorInterceptorHandler {}
+
+/// Fails the first request on the network, then answers 200. Records the body
+/// of every request that reached it.
+class _DropFirstAdapter implements HttpClientAdapter {
+  final List<String> bodies = [];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final bytes = <int>[];
+
+    if (requestStream != null) {
+      await for (final chunk in requestStream) {
+        bytes.addAll(chunk);
+      }
+    }
+
+    bodies.add(latin1.decode(bytes));
+
+    if (bodies.length == 1) {
+      throw const SocketException('connection lost');
+    }
+
+    return ResponseBody.fromString('{}', 200, headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    });
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
 
 void main() {
   late MockDio mockDio;
@@ -499,6 +535,32 @@ void main() {
         await Future.delayed(const Duration(milliseconds: 50));
 
         verify(() => mockHandler.resolve(any())).called(1);
+      });
+    });
+
+    group('FormData body', () {
+      test('resends the same fields and files instead of failing on a finalized FormData', () async {
+        final adapter = _DropFirstAdapter();
+        final dio = Dio(BaseOptions(baseUrl: 'http://panel.test'))
+          ..httpClientAdapter = adapter;
+        dio.interceptors.add(RetryInterceptor(dio, config: RetryConfig.testConfig));
+
+        final formData = FormData.fromMap({
+          'idempotency_key': 'key-1',
+          'audio': MultipartFile.fromBytes([1, 2, 3, 4], filename: 'audio.wav'),
+        });
+
+        final response = await dio.post('/upload', data: formData);
+
+        expect(response.statusCode, 200);
+        expect(adapter.bodies, hasLength(2));
+        expect(adapter.bodies[1], adapter.bodies[0]);
+        expect(adapter.bodies[1], contains('key-1'));
+        expect(adapter.bodies[1], contains(String.fromCharCodes([1, 2, 3, 4])));
+        expect(
+          response.requestOptions.headers[Headers.contentTypeHeader],
+          contains(formData.boundary),
+        );
       });
     });
 

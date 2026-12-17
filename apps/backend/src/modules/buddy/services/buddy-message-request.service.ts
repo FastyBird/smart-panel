@@ -15,9 +15,24 @@ export type BuddyMessageRequestClaim =
 	| { kind: 'pending' }
 	| { kind: 'failed'; status: number; actionsMayHaveRun: boolean };
 
+/** A message whose text is known only once its key is claimed, such as the transcription of a recording */
+export interface BuddyDeferredMessageContent {
+	/** Compared with the stored hash when the key is sent again */
+	hash: string;
+	resolve: () => Promise<string>;
+}
+
 // As UTF-16: UTF-8 turns every lone surrogate into the same character
 export const hashBuddyMessageContent = (content: string): string =>
 	createHash('sha256').update(content, 'utf16le').digest('hex');
+
+// The bytes, not their transcription, which may differ between two calls. The prefix keeps it apart from a text hash.
+// The format is part of it: the STT provider reads the same bytes by their type, so another type is another request.
+export const hashBuddyAudioContent = (audio: Buffer, mimeType: string): string =>
+	`audio:${createHash('sha256')
+		.update(`${mimeType.split(';')[0].trim().toLowerCase()}\n`)
+		.update(audio)
+		.digest('hex')}`;
 
 const isUniqueViolation = (error: unknown): boolean =>
 	error instanceof QueryFailedError &&
@@ -34,12 +49,16 @@ export class BuddyMessageRequestService implements OnApplicationBootstrap {
 
 	/**
 	 * Deletes expired rows, then inserts a pending row. A unique violation means the key exists already.
-	 * Throws BuddyIdempotencyKeyReusedException when the stored content differs.
+	 * Throws BuddyIdempotencyKeyReusedException when the stored content differs. A deferred content is not resolved.
 	 */
-	async claim(conversationId: string, idempotencyKey: string, content: string): Promise<BuddyMessageRequestClaim> {
+	async claim(
+		conversationId: string,
+		idempotencyKey: string,
+		content: string | BuddyDeferredMessageContent,
+	): Promise<BuddyMessageRequestClaim> {
 		await this.repository.delete({ expiresAt: LessThanOrEqual(Date.now()) });
 
-		const contentHash = hashBuddyMessageContent(content);
+		const contentHash = typeof content === 'string' ? hashBuddyMessageContent(content) : content.hash;
 
 		// The row may vanish between the failed insert and the read, so the insert is tried twice.
 		for (let attempt = 0; attempt < 2; attempt++) {

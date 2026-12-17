@@ -4,7 +4,11 @@ import { BUDDY_MESSAGE_REQUEST_TTL_MS, BuddyMessageRequestStatus } from '../budd
 import { BuddyIdempotencyKeyReusedException, BuddyMessageRequestFailedException } from '../buddy.exceptions';
 import { BuddyMessageRequestEntity } from '../entities/buddy-message-request.entity';
 
-import { BuddyMessageRequestService, hashBuddyMessageContent } from './buddy-message-request.service';
+import {
+	BuddyMessageRequestService,
+	hashBuddyAudioContent,
+	hashBuddyMessageContent,
+} from './buddy-message-request.service';
 
 describe('BuddyMessageRequestService', () => {
 	const NOW = 1_800_000_000_000;
@@ -105,6 +109,62 @@ describe('BuddyMessageRequestService', () => {
 		await service.claim('c-1', 'k-1', '\ud800');
 
 		await expect(service.claim('c-1', 'k-1', '\ufffd')).rejects.toThrow(BuddyIdempotencyKeyReusedException);
+	});
+
+	describe('deferred content', () => {
+		const deferred = (hash: string) => ({ hash, resolve: jest.fn().mockResolvedValue('text') });
+
+		it('stores and compares the hash it carries, without resolving it', async () => {
+			const content = deferred(hashBuddyAudioContent(Buffer.from([1, 2, 3]), 'audio/wav'));
+
+			await expect(service.claim('c-1', 'k-1', content)).resolves.toEqual({ kind: 'new' });
+			await expect(service.claim('c-1', 'k-1', deferred(content.hash))).resolves.toEqual({ kind: 'pending' });
+
+			const row = await repository.findOneByOrFail({ conversationId: 'c-1', idempotencyKey: 'k-1' });
+
+			expect(row.contentHash).toBe(content.hash);
+			expect(content.resolve).not.toHaveBeenCalled();
+		});
+
+		it('rejects a key reused with other audio', async () => {
+			await service.claim('c-1', 'k-1', deferred(hashBuddyAudioContent(Buffer.from([1]), 'audio/wav')));
+
+			await expect(
+				service.claim('c-1', 'k-1', deferred(hashBuddyAudioContent(Buffer.from([2]), 'audio/wav'))),
+			).rejects.toThrow(BuddyIdempotencyKeyReusedException);
+		});
+
+		it('rejects a key used for a text and then for audio', async () => {
+			await service.claim('c-1', 'k-1', 'hello');
+
+			await expect(
+				service.claim('c-1', 'k-1', deferred(hashBuddyAudioContent(Buffer.from('hello', 'utf16le'), 'audio/wav'))),
+			).rejects.toThrow(BuddyIdempotencyKeyReusedException);
+		});
+	});
+
+	describe('hashBuddyAudioContent', () => {
+		it('tells the same bytes of another audio format apart, whatever the case or parameters of the type', () => {
+			const bytes = Buffer.from([1, 2, 3]);
+
+			expect(hashBuddyAudioContent(bytes, 'audio/wav')).not.toBe(hashBuddyAudioContent(bytes, 'audio/webm'));
+			expect(hashBuddyAudioContent(bytes, 'Audio/WebM; codecs=opus')).toBe(hashBuddyAudioContent(bytes, 'audio/webm'));
+		});
+
+		it('is the same for equal bytes and differs for other bytes', () => {
+			expect(hashBuddyAudioContent(Buffer.from([1, 2, 3]), 'audio/wav')).toBe(
+				hashBuddyAudioContent(Buffer.from([1, 2, 3]), 'audio/wav'),
+			);
+			expect(hashBuddyAudioContent(Buffer.from([1, 2, 3]), 'audio/wav')).not.toBe(
+				hashBuddyAudioContent(Buffer.from([1, 2, 4]), 'audio/wav'),
+			);
+		});
+
+		it('never equals the hash of a text with the same bytes', () => {
+			expect(hashBuddyAudioContent(Buffer.from('hello', 'utf16le'), 'audio/wav')).not.toBe(
+				hashBuddyMessageContent('hello'),
+			);
+		});
 	});
 
 	it('keeps keys of different conversations apart', async () => {

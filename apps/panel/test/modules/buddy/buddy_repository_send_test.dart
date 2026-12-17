@@ -72,7 +72,14 @@ class _FakeAdapter implements HttpClientAdapter {
     final data = options.data;
 
     postBodies.add(
-      data is Map<String, dynamic> ? Map<String, dynamic>.from(data) : {},
+      data is Map<String, dynamic>
+          ? Map<String, dynamic>.from(data)
+          : data is FormData
+              ? {
+                  for (final field in data.fields) field.key: field.value,
+                  for (final file in data.files) file.key: file.value.length,
+                }
+              : {},
     );
 
     final index = _next < statuses.length ? _next : statuses.length - 1;
@@ -303,6 +310,170 @@ void main() {
     });
   });
 
+  group('audio sends', () {
+    final recording = Uint8List.fromList([1, 2, 3, 4]);
+
+    String? audioKey(_FakeAdapter adapter, int index) =>
+        adapter.postBodies[index]['idempotency_key'] as String?;
+
+    test('sends the audio with a new idempotency key for each recording', () async {
+      final adapter = _FakeAdapter([201]);
+      final repository = BuddyRepository(dio: _dio(adapter));
+
+      await repository.sendAudioMessage('c1', recording, 'audio/wav');
+      await repository.sendAudioMessage('c1', recording, 'audio/wav');
+
+      expect(adapter.postBodies, hasLength(2));
+      expect(adapter.postBodies[0]['audio'], recording.length);
+      expect(audioKey(adapter, 0), isA<String>());
+      expect(audioKey(adapter, 1), isA<String>());
+      expect(audioKey(adapter, 1), isNot(audioKey(adapter, 0)));
+    });
+
+    for (final (label, body, stt) in [
+      ('the STT provider', {'message': 'No STT provider is configured.'}, true),
+      (
+        'a replayed failure',
+        {'statusCode': 503, 'code': 'message-request-failed', 'message': 'The original request failed.'},
+        false,
+      ),
+      (
+        'a failed send of the STT provider',
+        {'statusCode': 503, 'code': 'message-request-failed', 'message': 'No STT provider is configured.'},
+        true,
+      ),
+    ]) {
+      test('marks STT as not configured after a 503 of $label: $stt', () async {
+        final adapter = _FakeAdapter([503])..errorBodies = {503: body};
+        final repository = BuddyRepository(dio: _dio(adapter));
+
+        await repository.sendAudioMessage('c1', recording, 'audio/wav');
+
+        expect(repository.isSttNotConfigured, stt);
+        expect(repository.errorType, isNotNull);
+      });
+    }
+
+    for (final status in [_dropped, 502, 503, 504]) {
+      test('resends the same key and audio when the retry interceptor repeats the request after $status', () async {
+        final adapter = _FakeAdapter([status, 201]);
+        final repository = BuddyRepository(dio: _dio(adapter, retry: true));
+
+        final result = await repository.sendAudioMessage('c1', recording, 'audio/wav');
+
+        expect(result?.role, BuddyMessageRole.assistant);
+        expect(adapter.postBodies, hasLength(2));
+        expect(adapter.postBodies[1]['audio'], recording.length);
+        expect(audioKey(adapter, 1), audioKey(adapter, 0));
+      });
+    }
+
+    test('posts the same key and audio again after replyPollInterval while the backend answers 409', () {
+      fakeAsync((async) {
+        final adapter = _FakeAdapter([409, 201]);
+        final repository = BuddyRepository(dio: _dio(adapter));
+        BuddyMessageModel? result;
+
+        repository.sendAudioMessage('c1', recording, 'audio/wav').then((m) => result = m);
+        async.flushMicrotasks();
+        async.elapse(const Duration(milliseconds: 10));
+
+        expect(adapter.postBodies, hasLength(1));
+        expect(repository.isSendingMessage, isTrue);
+
+        async.elapse(BuddyModuleConstants.replyPollInterval);
+
+        expect(adapter.postBodies, hasLength(2));
+        expect(adapter.postBodies[1]['audio'], recording.length);
+        expect(audioKey(adapter, 1), audioKey(adapter, 0));
+        expect(result?.role, BuddyMessageRole.assistant);
+        expect(repository.isSendingMessage, isFalse);
+      });
+    });
+
+    test('gives up at replySettleDeadline as requestTimeout while 409 repeats', () {
+      fakeAsync((async) {
+        final adapter = _FakeAdapter([409]);
+        final repository = BuddyRepository(dio: _dio(adapter, retry: true));
+        var done = false;
+
+        repository.sendAudioMessage('c1', recording, 'audio/wav').then((_) => done = true);
+
+        async.elapse(BuddyModuleConstants.replySettleDeadline - const Duration(seconds: 6));
+
+        expect(done, isFalse);
+
+        async.elapse(const Duration(seconds: 12));
+
+        expect(done, isTrue);
+        expect(repository.errorType, BuddyErrorType.requestTimeout);
+        expect(repository.isSendingMessage, isFalse);
+        expect(repository.messages, isEmpty);
+        expect(
+          List.generate(adapter.postBodies.length, (i) => audioKey(adapter, i)).toSet(),
+          hasLength(1),
+        );
+      });
+    });
+
+    test('does not add the reply to another conversation opened during the send', () {
+      fakeAsync((async) {
+        final adapter = _FakeAdapter([409, 201]);
+        final repository = BuddyRepository(dio: _dio(adapter));
+        BuddyMessageModel? result;
+
+        repository.fetchConversationMessages('c1');
+        async.elapse(const Duration(milliseconds: 10));
+        repository.sendAudioMessage('c1', recording, 'audio/wav').then((m) => result = m);
+        async.elapse(const Duration(milliseconds: 10));
+
+        adapter.storedMessages = [
+          {
+            'id': 'other',
+            'conversation_id': 'c2',
+            'role': 'assistant',
+            'content': 'hello',
+            'created_at': '2026-12-06T10:00:00.000Z',
+          },
+        ];
+        repository.fetchConversationMessages('c2');
+        async.elapse(const Duration(milliseconds: 10));
+
+        async.elapse(BuddyModuleConstants.replyPollInterval);
+
+        expect(result?.id, 'assistant-1');
+        expect(repository.messages.map((m) => m.id), ['other']);
+        expect(repository.isSendingMessage, isFalse);
+      });
+    });
+
+    test('shows a reply once that a refresh loaded while it was asked for', () async {
+      final adapter = _FakeAdapter([_dropped, 201])
+        ..postDuration = const Duration(milliseconds: 50);
+      final repository = BuddyRepository(dio: _dio(adapter, retry: true));
+
+      await repository.fetchConversationMessages('c1');
+
+      final sending = repository.sendAudioMessage('c1', recording, 'audio/wav');
+
+      adapter.storedMessages = [
+        {
+          'id': 'assistant-1',
+          'conversation_id': 'c1',
+          'role': 'assistant',
+          'content': 'hello',
+          'created_at': '2026-12-06T10:00:00.000Z',
+        },
+      ];
+
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await repository.fetchConversationMessages('c1');
+      await sending;
+
+      expect(repository.messages.where((m) => m.id == 'assistant-1'), hasLength(1));
+    });
+  });
+
   group('another conversation opened during a send', () {
     Map<String, dynamic> stored(String id, String conversationId) => {
       'id': id,
@@ -396,7 +567,7 @@ void main() {
     });
   });
 
-  test('bounds the reconcile after the reply by replySettleDeadline', () {
+  test('bounds the reconcile after the reply by reconcileTimeout', () {
     fakeAsync((async) {
       final adapter = _FakeAdapter([201]);
       final repository = BuddyRepository(dio: _dio(adapter));
@@ -409,13 +580,65 @@ void main() {
       repository.sendMessage('c1', 'hi').then((m) => result = m);
 
       async.elapse(
-        BuddyModuleConstants.replySettleDeadline + const Duration(seconds: 1),
+        BuddyModuleConstants.reconcileTimeout + const Duration(seconds: 1),
       );
 
       expect(result?.id, 'assistant-0');
       expect(repository.messages.map((m) => m.id), ['assistant-0']);
       expect(repository.errorType, isNull);
     });
+  });
+
+  group('a reply that arrives near replySettleDeadline', () {
+    final storedConversation = [
+      {
+        'id': 'user-0',
+        'conversation_id': 'c1',
+        'role': 'user',
+        'content': 'hi',
+        'created_at': '2026-12-06T10:00:00.000Z',
+      },
+      {
+        'id': 'assistant-0',
+        'conversation_id': 'c1',
+        'role': 'assistant',
+        'content': 'hello',
+        'created_at': '2026-12-06T10:00:01.000Z',
+      },
+    ];
+
+    for (final (label, send) in [
+      ('a text send', (BuddyRepository r) => r.sendMessage('c1', 'hi')),
+      (
+        'an audio send',
+        (BuddyRepository r) => r.sendAudioMessage('c1', Uint8List.fromList([1, 2, 3]), 'audio/wav'),
+      ),
+    ]) {
+      test('still shows the stored user message after $label', () {
+        fakeAsync((async) {
+          final adapter = _FakeAdapter([201]);
+          final repository = BuddyRepository(dio: _dio(adapter));
+          BuddyMessageModel? result;
+
+          repository.fetchConversationMessages('c1');
+          async.elapse(const Duration(milliseconds: 10));
+
+          adapter
+            ..postDuration = BuddyModuleConstants.replySettleDeadline - const Duration(seconds: 1)
+            ..getDuration = const Duration(seconds: 5)
+            ..storedMessages = storedConversation;
+          send(repository).then((m) => result = m);
+
+          async.elapse(
+            BuddyModuleConstants.replySettleDeadline + const Duration(seconds: 10),
+          );
+
+          expect(result?.id, 'assistant-0');
+          expect(repository.messages.map((m) => m.id), ['user-0', 'assistant-0']);
+          expect(repository.errorType, isNull);
+        });
+      });
+    }
   });
 
   group('unsettled sends', () {
