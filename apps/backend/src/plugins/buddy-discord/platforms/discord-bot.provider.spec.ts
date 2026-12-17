@@ -328,6 +328,48 @@ describe('DiscordBotProvider', () => {
 			expect(sentTexts()).toEqual(['Reply to Lights on']);
 		});
 
+		it('sends the stored reply for a copy when the first delivery failed', async () => {
+			channelSend.mockRejectedValueOnce(new Error('Discord down'));
+
+			await handle(makeMessage('1300000000000000001', 'Lights on'));
+
+			channelSend.mockClear();
+
+			await handle(makeMessage('1300000000000000001', 'Lights on'));
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(sentTexts()).toEqual(['Reply to Lights on']);
+
+			// Delivered now, so a further copy sends nothing
+			await handle(makeMessage('1300000000000000001', 'Lights on'));
+
+			expect(sentTexts()).toEqual(['Reply to Lights on']);
+		});
+
+		it('does not send the stored reply for a copy while the first one is sending it', async () => {
+			let release = (): void => {};
+
+			channelSend.mockImplementationOnce(
+				() =>
+					new Promise<void>((resolve) => {
+						release = resolve;
+					}),
+			);
+
+			const first = handle(makeMessage('1300000000000000001', 'Lights on'));
+
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(channelSend).toHaveBeenCalledTimes(1);
+
+			await handle(makeMessage('1300000000000000001', 'Lights on'));
+
+			release();
+			await first;
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(sentTexts()).toEqual(['Reply to Lights on']);
+		});
+
 		it('does not answer a known message id that arrives with other text', async () => {
 			await handle(makeMessage('1300000000000000001', 'Lights on'));
 			await handle(makeMessage('1300000000000000001', 'Lights off'));

@@ -303,6 +303,48 @@ describe('WhatsAppBotProvider', () => {
 			expect(sentTexts()).toEqual(['Reply to Lights on']);
 		});
 
+		it('sends the stored reply for a copy when the first delivery failed', async () => {
+			socketSend.mockRejectedValueOnce(new Error('WhatsApp down'));
+
+			await handle(makeMessage('3EB0A1', 'Lights on'));
+
+			socketSend.mockClear();
+
+			await handle(makeMessage('3EB0A1', 'Lights on'));
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(sentTexts()).toEqual(['Reply to Lights on']);
+
+			// Delivered now, so a further copy sends nothing
+			await handle(makeMessage('3EB0A1', 'Lights on'));
+
+			expect(sentTexts()).toEqual(['Reply to Lights on']);
+		});
+
+		it('does not send the stored reply for a copy while the first one is sending it', async () => {
+			let release = (): void => {};
+
+			socketSend.mockImplementationOnce(
+				() =>
+					new Promise<void>((resolve) => {
+						release = resolve;
+					}),
+			);
+
+			const first = handle(makeMessage('3EB0A1', 'Lights on'));
+
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(socketSend).toHaveBeenCalledTimes(1);
+
+			await handle(makeMessage('3EB0A1', 'Lights on'));
+
+			release();
+			await first;
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(sentTexts()).toEqual(['Reply to Lights on']);
+		});
+
 		it('does not answer a known message id that arrives with other text', async () => {
 			await handle(makeMessage('3EB0A1', 'Lights on'));
 			await handle(makeMessage('3EB0A1', 'Lights off'));

@@ -7,6 +7,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { createExtensionLogger } from '../../../common/logger';
 import { EventType } from '../../../modules/buddy/buddy.constants';
 import {
+	BuddyReplyDeliveryTracker,
 	getBuddyPlatformMessageKey,
 	getSendFailureReply,
 	runSingleFlight,
@@ -66,6 +67,9 @@ export class TelegramBotProvider implements IManagedExtensionService {
 
 	/** Conversation lookups in flight, so concurrent first messages of one chat resolve to one conversation */
 	private readonly conversationLookups = new Map<string, Promise<string>>();
+
+	/** Which stored replies were sent to the chat, so a copy of a message sends an undelivered reply once */
+	private readonly replyDeliveries = new BuddyReplyDeliveryTracker();
 
 	/** Registered Telegram chat ID → user ID for suggestion forwarding (populated on first message from allowed user) */
 	private readonly registeredChats = new Map<number, number>();
@@ -305,27 +309,34 @@ export class TelegramBotProvider implements IManagedExtensionService {
 		// Register chat for suggestion forwarding
 		this.registeredChats.set(ctx.chat.id, userId);
 
+		const chatId = ctx.chat.id;
+		// message_id is unique only within one chat of one bot, and a private chat id is the same for every bot
+		const key = getBuddyPlatformMessageKey(BUDDY_TELEGRAM_PLATFORM, ctx.botInfo.id, chatId, ctx.message.message_id);
+
 		try {
 			const conversationId = await this.getOrCreateConversation(userId);
-			const result = await sendBuddyPlatformMessage(
-				this.conversationService,
-				conversationId,
-				ctx.message.text,
-				// message_id is unique only within one chat of one bot, and a private chat id is the same for every bot
-				getBuddyPlatformMessageKey(BUDDY_TELEGRAM_PLATFORM, ctx.botInfo.id, ctx.chat.id, ctx.message.message_id),
-			);
+			const result = await sendBuddyPlatformMessage(this.conversationService, conversationId, ctx.message.text, key);
 
-			if (result.repeat !== null) {
-				// Its first delivery is still running or has already answered
-				this.logger.debug(`Ignoring a repeated Telegram message in chat ${ctx.chat.id}, repeat=${result.repeat}`);
+			if (result.reply === null) {
+				// Its first delivery is still running, or has already sent the failure text
+				this.logger.debug(`Ignoring a repeated Telegram message in chat ${chatId}, repeat=${result.repeat}`);
 
 				return;
 			}
 
-			const chunks = this.splitMessage(result.reply.content);
+			const reply = result.reply.content;
+			const sent = await this.replyDeliveries.deliver(key, async () => {
+				if (!this.bot) {
+					throw new Error('Telegram bot is not running');
+				}
 
-			for (const chunk of chunks) {
-				await this.sendWithRetry(ctx.chat.id, chunk);
+				for (const chunk of this.splitMessage(reply)) {
+					await this.sendWithRetry(chatId, chunk);
+				}
+			});
+
+			if (!sent) {
+				this.logger.debug(`Reply to a repeated Telegram message in chat ${chatId} was already sent`);
 			}
 		} catch (error) {
 			this.logger.error(`Error processing Telegram message: ${String(error)}`);

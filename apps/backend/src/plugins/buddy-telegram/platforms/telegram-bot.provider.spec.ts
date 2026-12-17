@@ -250,6 +250,58 @@ describe('TelegramBotProvider', () => {
 			expect(telegramSend).toHaveBeenCalledTimes(1);
 		});
 
+		it('sends the stored reply for a copy when the first delivery failed', async () => {
+			(provider as unknown as { sleep: () => Promise<void> }).sleep = () => Promise.resolve();
+			telegramSend.mockRejectedValue(new Error('Telegram down'));
+
+			const first = makeContext(7, 'Lights on');
+
+			await handle(first);
+
+			expect(first.reply).toHaveBeenCalledTimes(1);
+
+			telegramSend.mockReset();
+			telegramSend.mockResolvedValue(undefined);
+
+			const copy = makeContext(7, 'Lights on');
+
+			await handle(copy);
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(telegramSend).toHaveBeenCalledTimes(1);
+			expect(telegramSend).toHaveBeenCalledWith(CHAT_ID, 'Reply to Lights on', undefined);
+			expect(copy.reply).not.toHaveBeenCalled();
+
+			// Delivered now, so a further copy sends nothing
+			await handle(makeContext(7, 'Lights on'));
+
+			expect(telegramSend).toHaveBeenCalledTimes(1);
+		});
+
+		it('does not send the stored reply for a copy while the first one is sending it', async () => {
+			let release = (): void => {};
+
+			telegramSend.mockImplementationOnce(
+				() =>
+					new Promise<void>((resolve) => {
+						release = resolve;
+					}),
+			);
+
+			const first = handle(makeContext(7, 'Lights on'));
+
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(telegramSend).toHaveBeenCalledTimes(1);
+
+			await handle(makeContext(7, 'Lights on'));
+
+			release();
+			await first;
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(telegramSend).toHaveBeenCalledTimes(1);
+		});
+
 		it('does not answer a known message id that arrives with other text', async () => {
 			await handle(makeContext(7, 'Lights on'));
 

@@ -18,6 +18,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { createExtensionLogger } from '../../../common/logger';
 import { EventType } from '../../../modules/buddy/buddy.constants';
 import {
+	BuddyReplyDeliveryTracker,
 	getBuddyPlatformMessageKey,
 	getSendFailureReply,
 	runSingleFlight,
@@ -74,6 +75,9 @@ export class DiscordBotProvider implements IManagedExtensionService {
 
 	/** Conversation lookups in flight, so concurrent first messages of one chat resolve to one conversation */
 	private readonly conversationLookups = new Map<string, Promise<string>>();
+
+	/** Which stored replies were sent to the chat, so a copy of a message sends an undelivered reply once */
+	private readonly replyDeliveries = new BuddyReplyDeliveryTracker();
 
 	constructor(
 		private readonly configService: ConfigService,
@@ -426,15 +430,11 @@ export class DiscordBotProvider implements IManagedExtensionService {
 			const conversationKey = isDm ? `dm:${message.author.id}` : message.channelId;
 			const conversationId = await this.getOrCreateConversation(conversationKey, spaceId);
 
-			const result = await sendBuddyPlatformMessage(
-				this.conversationService,
-				conversationId,
-				content,
-				getBuddyPlatformMessageKey(BUDDY_DISCORD_PLATFORM, message.channelId, message.id),
-			);
+			const key = getBuddyPlatformMessageKey(BUDDY_DISCORD_PLATFORM, message.channelId, message.id);
+			const result = await sendBuddyPlatformMessage(this.conversationService, conversationId, content, key);
 
-			if (result.repeat !== null) {
-				// Its first delivery is still running or has already answered
+			if (result.reply === null) {
+				// Its first delivery is still running, or has already sent the failure text
 				this.logger.debug(
 					`Ignoring a repeated Discord message in channel ${message.channelId}, repeat=${result.repeat}`,
 				);
@@ -442,11 +442,17 @@ export class DiscordBotProvider implements IManagedExtensionService {
 				return;
 			}
 
-			// Split long messages if needed
-			const chunks = this.splitMessage(result.reply.content);
+			const reply = result.reply.content;
+			const channel = message.channel;
+			const sent = await this.replyDeliveries.deliver(key, async () => {
+				// Split long messages if needed
+				for (const chunk of this.splitMessage(reply)) {
+					await channel.send(chunk);
+				}
+			});
 
-			for (const chunk of chunks) {
-				await message.channel.send(chunk);
+			if (!sent) {
+				this.logger.debug(`Reply to a repeated Discord message in channel ${message.channelId} was already sent`);
 			}
 		} catch (error) {
 			this.logger.error(`Error processing Discord message: ${String(error)}`);

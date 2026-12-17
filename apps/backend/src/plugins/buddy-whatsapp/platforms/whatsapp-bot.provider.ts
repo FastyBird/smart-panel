@@ -7,6 +7,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { createExtensionLogger } from '../../../common/logger';
 import { EventType } from '../../../modules/buddy/buddy.constants';
 import {
+	BuddyReplyDeliveryTracker,
 	getBuddyPlatformMessageKey,
 	getSendFailureReply,
 	runSingleFlight,
@@ -68,6 +69,9 @@ export class WhatsAppBotProvider implements IManagedExtensionService {
 
 	/** Conversation lookups in flight, so concurrent first messages of one chat resolve to one conversation */
 	private readonly conversationLookups = new Map<string, Promise<string>>();
+
+	/** Which stored replies were sent to the chat, so a copy of a message sends an undelivered reply once */
+	private readonly replyDeliveries = new BuddyReplyDeliveryTracker();
 
 	/** Registered JIDs that have interacted (for suggestion forwarding) */
 	private readonly registeredJids = new Set<string>();
@@ -472,33 +476,42 @@ export class WhatsAppBotProvider implements IManagedExtensionService {
 
 		try {
 			const conversationId = await this.getOrCreateConversation(jid, phone);
-			let reply: string;
 
-			if (msg.key.id) {
-				const result = await sendBuddyPlatformMessage(
-					this.conversationService,
-					conversationId,
-					text,
-					// The sender's client chooses the id, so the chat is part of the key
-					getBuddyPlatformMessageKey(BUDDY_WHATSAPP_PLATFORM, jid, msg.key.id),
-				);
-
-				if (result.repeat !== null) {
-					// Its first delivery is still running or has already answered
-					this.logger.debug(`Ignoring a repeated WhatsApp message from ${phone}, repeat=${result.repeat}`);
-
-					return;
-				}
-
-				reply = result.reply.content;
-			} else {
+			if (!msg.key.id) {
 				// Baileys always sets the id. Without one the message cannot be recognised again, so it is sent as before.
 				this.logger.debug(`WhatsApp message from ${phone} has no id, sending it without an idempotency key`);
 
-				reply = (await this.conversationService.sendMessage(conversationId, text)).content;
+				const response = await this.conversationService.sendMessage(conversationId, text);
+
+				await this.socket?.sendMessage(jid, { text: response.content });
+
+				return;
 			}
 
-			await this.socket?.sendMessage(jid, { text: reply });
+			// The sender's client chooses the id, so the chat is part of the key
+			const key = getBuddyPlatformMessageKey(BUDDY_WHATSAPP_PLATFORM, jid, msg.key.id);
+			const result = await sendBuddyPlatformMessage(this.conversationService, conversationId, text, key);
+
+			if (result.reply === null) {
+				// Its first delivery is still running, or has already sent the failure text
+				this.logger.debug(`Ignoring a repeated WhatsApp message from ${phone}, repeat=${result.repeat}`);
+
+				return;
+			}
+
+			const reply = result.reply.content;
+			const sent = await this.replyDeliveries.deliver(key, async () => {
+				// Without a socket nothing is sent: a copy after the reconnect may send it
+				if (!this.socket) {
+					throw new Error('WhatsApp is not connected');
+				}
+
+				await this.socket.sendMessage(jid, { text: reply });
+			});
+
+			if (!sent) {
+				this.logger.debug(`Reply to a repeated WhatsApp message from ${phone} was already sent`);
+			}
 		} catch (error) {
 			this.logger.error(`Error processing WhatsApp message from ${phone}: ${String(error)}`);
 
