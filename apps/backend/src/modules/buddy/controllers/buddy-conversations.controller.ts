@@ -271,7 +271,7 @@ export class BuddyConversationsController {
 
 		// Transcribed only once the key is claimed: a repeated key never reaches the STT provider
 		const content: BuddyDeferredMessageContent = {
-			hash: hashBuddyAudioContent(buffer),
+			hash: hashBuddyAudioContent(buffer, mimeType),
 			resolve: async () => {
 				const transcription = await this.sttProviderService.transcribe(buffer, mimeType);
 

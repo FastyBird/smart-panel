@@ -27,8 +27,12 @@ export const hashBuddyMessageContent = (content: string): string =>
 	createHash('sha256').update(content, 'utf16le').digest('hex');
 
 // The bytes, not their transcription, which may differ between two calls. The prefix keeps it apart from a text hash.
-export const hashBuddyAudioContent = (audio: Buffer): string =>
-	`audio:${createHash('sha256').update(audio).digest('hex')}`;
+// The format is part of it: the STT provider reads the same bytes by their type, so another type is another request.
+export const hashBuddyAudioContent = (audio: Buffer, mimeType: string): string =>
+	`audio:${createHash('sha256')
+		.update(`${mimeType.split(';')[0].trim().toLowerCase()}\n`)
+		.update(audio)
+		.digest('hex')}`;
 
 const isUniqueViolation = (error: unknown): boolean =>
 	error instanceof QueryFailedError &&

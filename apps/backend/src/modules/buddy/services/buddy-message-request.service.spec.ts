@@ -115,7 +115,7 @@ describe('BuddyMessageRequestService', () => {
 		const deferred = (hash: string) => ({ hash, resolve: jest.fn().mockResolvedValue('text') });
 
 		it('stores and compares the hash it carries, without resolving it', async () => {
-			const content = deferred(hashBuddyAudioContent(Buffer.from([1, 2, 3])));
+			const content = deferred(hashBuddyAudioContent(Buffer.from([1, 2, 3]), 'audio/wav'));
 
 			await expect(service.claim('c-1', 'k-1', content)).resolves.toEqual({ kind: 'new' });
 			await expect(service.claim('c-1', 'k-1', deferred(content.hash))).resolves.toEqual({ kind: 'pending' });
@@ -127,30 +127,43 @@ describe('BuddyMessageRequestService', () => {
 		});
 
 		it('rejects a key reused with other audio', async () => {
-			await service.claim('c-1', 'k-1', deferred(hashBuddyAudioContent(Buffer.from([1]))));
+			await service.claim('c-1', 'k-1', deferred(hashBuddyAudioContent(Buffer.from([1]), 'audio/wav')));
 
-			await expect(service.claim('c-1', 'k-1', deferred(hashBuddyAudioContent(Buffer.from([2]))))).rejects.toThrow(
-				BuddyIdempotencyKeyReusedException,
-			);
+			await expect(
+				service.claim('c-1', 'k-1', deferred(hashBuddyAudioContent(Buffer.from([2]), 'audio/wav'))),
+			).rejects.toThrow(BuddyIdempotencyKeyReusedException);
 		});
 
 		it('rejects a key used for a text and then for audio', async () => {
 			await service.claim('c-1', 'k-1', 'hello');
 
 			await expect(
-				service.claim('c-1', 'k-1', deferred(hashBuddyAudioContent(Buffer.from('hello', 'utf16le')))),
+				service.claim('c-1', 'k-1', deferred(hashBuddyAudioContent(Buffer.from('hello', 'utf16le'), 'audio/wav'))),
 			).rejects.toThrow(BuddyIdempotencyKeyReusedException);
 		});
 	});
 
 	describe('hashBuddyAudioContent', () => {
+		it('tells the same bytes of another audio format apart, whatever the case or parameters of the type', () => {
+			const bytes = Buffer.from([1, 2, 3]);
+
+			expect(hashBuddyAudioContent(bytes, 'audio/wav')).not.toBe(hashBuddyAudioContent(bytes, 'audio/webm'));
+			expect(hashBuddyAudioContent(bytes, 'Audio/WebM; codecs=opus')).toBe(hashBuddyAudioContent(bytes, 'audio/webm'));
+		});
+
 		it('is the same for equal bytes and differs for other bytes', () => {
-			expect(hashBuddyAudioContent(Buffer.from([1, 2, 3]))).toBe(hashBuddyAudioContent(Buffer.from([1, 2, 3])));
-			expect(hashBuddyAudioContent(Buffer.from([1, 2, 3]))).not.toBe(hashBuddyAudioContent(Buffer.from([1, 2, 4])));
+			expect(hashBuddyAudioContent(Buffer.from([1, 2, 3]), 'audio/wav')).toBe(
+				hashBuddyAudioContent(Buffer.from([1, 2, 3]), 'audio/wav'),
+			);
+			expect(hashBuddyAudioContent(Buffer.from([1, 2, 3]), 'audio/wav')).not.toBe(
+				hashBuddyAudioContent(Buffer.from([1, 2, 4]), 'audio/wav'),
+			);
 		});
 
 		it('never equals the hash of a text with the same bytes', () => {
-			expect(hashBuddyAudioContent(Buffer.from('hello', 'utf16le'))).not.toBe(hashBuddyMessageContent('hello'));
+			expect(hashBuddyAudioContent(Buffer.from('hello', 'utf16le'), 'audio/wav')).not.toBe(
+				hashBuddyMessageContent('hello'),
+			);
 		});
 	});
 

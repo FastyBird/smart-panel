@@ -113,7 +113,7 @@ describe('BuddyConversationsController audio messages', () => {
 		expect(response.data).toEqual(expect.objectContaining({ id: 'm-1' }));
 		expect(conversationService.sendMessage).toHaveBeenCalledWith(
 			'conv-1',
-			expect.objectContaining({ hash: hashBuddyAudioContent(AUDIO) }),
+			expect.objectContaining({ hash: hashBuddyAudioContent(AUDIO, 'audio/wav') }),
 			{ idempotencyKey: KEY },
 		);
 	});
@@ -193,7 +193,7 @@ describe('BuddyConversationsController audio messages', () => {
 
 		await controller.sendAudioMessage('conv-1', req);
 
-		expect(sentContent().hash).toBe(hashBuddyAudioContent(AUDIO));
+		expect(sentContent().hash).toBe(hashBuddyAudioContent(AUDIO, 'audio/wav'));
 		expect(req.drained).toEqual(['audio', 'extra']);
 	});
 
