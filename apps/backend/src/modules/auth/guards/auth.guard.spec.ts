@@ -21,13 +21,13 @@ import { McpOAuthRouteGateService } from '../../mcp/services/mcp-oauth-route-gat
 import { UserEntity } from '../../users/entities/users.entity';
 import { UsersService } from '../../users/services/users.service';
 import { UserRole } from '../../users/users.constants';
-import { TokenOwnerType } from '../auth.constants';
+import { REFRESH_TOKEN_REUSE_GRACE_MS, TokenOwnerType } from '../auth.constants';
 import { LongLiveTokenEntity } from '../entities/auth.entity';
 import { AuthenticationAccessToken } from '../services/token-metadata.service';
 import { TokensService } from '../services/tokens.service';
 import { hashToken } from '../utils/token.utils';
 
-import { AuthGuard, AuthenticatedRequest, IS_PUBLIC_KEY } from './auth.guard';
+import { ACCEPT_ROTATED_DISPLAY_TOKEN_KEY, AuthGuard, AuthenticatedRequest, IS_PUBLIC_KEY } from './auth.guard';
 
 jest.mock('../utils/token.utils', () => ({
 	hashToken: jest.fn((token) => `hashed-${token}`),
@@ -408,6 +408,79 @@ describe('AuthGuard', () => {
 
 			await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
 			expect(tokensService.recordUsage).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('rotated display token', () => {
+		const rotatedToken = (rotatedAgoMs: number) =>
+			({
+				...mockDisplayLongLiveToken,
+				revoked: true,
+				rotatedAt: new Date(Date.now() - rotatedAgoMs),
+			}) as unknown as LongLiveTokenEntity;
+
+		const activate = (stored: LongLiveTokenEntity, acceptRotated: boolean) => {
+			const context = createMockExecutionContext({
+				authorization: `Bearer ${mockDisplayToken}`,
+			});
+
+			jest
+				.spyOn(reflector, 'getAllAndOverride')
+				.mockImplementation((key: unknown) => key === ACCEPT_ROTATED_DISPLAY_TOKEN_KEY && acceptRotated);
+			jest.spyOn(jwtService, 'verifyAsync').mockResolvedValue({ sub: mockDisplayId, type: 'display' });
+			jest.spyOn(tokensService, 'findAuthenticationTokenByHash').mockResolvedValue(stored);
+
+			return { context, result: guard.canActivate(context) };
+		};
+
+		it('admits a display token rotated within its grace period on a route that accepts it', async () => {
+			const { context, result } = activate(rotatedToken(1_000), true);
+
+			await expect(result).resolves.toBe(true);
+			expect(context.switchToHttp().getRequest<AuthenticatedRequest>().auth).toEqual({
+				type: 'token',
+				tokenId: mockDisplayLongLiveToken.id,
+				ownerType: TokenOwnerType.DISPLAY,
+				ownerId: mockDisplayId,
+				role: UserRole.USER,
+			});
+			expect(tokensService.recordUsage).not.toHaveBeenCalled();
+		});
+
+		it('rejects a display token whose grace period has passed, also on a route that accepts rotated tokens', async () => {
+			const { result } = activate(rotatedToken(REFRESH_TOKEN_REUSE_GRACE_MS + 1_000), true);
+
+			await expect(result).rejects.toThrow(UnauthorizedException);
+		});
+
+		it('rejects a display token rotated within its grace period on any other route', async () => {
+			const { result } = activate(rotatedToken(1_000), false);
+
+			await expect(result).rejects.toThrow(UnauthorizedException);
+		});
+
+		it('rejects a revoked display token that was never rotated, also on a route that accepts rotated tokens', async () => {
+			const { result } = activate(
+				{ ...mockDisplayLongLiveToken, revoked: true, rotatedAt: null } as unknown as LongLiveTokenEntity,
+				true,
+			);
+
+			await expect(result).rejects.toThrow(UnauthorizedException);
+		});
+
+		it('rejects a rotated display token of another display', async () => {
+			const { result } = activate({ ...rotatedToken(1_000), ownerId: uuid() } as unknown as LongLiveTokenEntity, true);
+
+			await expect(result).rejects.toThrow(UnauthorizedException);
+		});
+
+		it('rejects an expired rotated display token', async () => {
+			const { result } = activate(
+				{ ...rotatedToken(1_000), expiresAt: new Date(Date.now() - 1_000) } as unknown as LongLiveTokenEntity,
+				true,
+			);
+
+			await expect(result).rejects.toThrow(UnauthorizedException);
 		});
 	});
 

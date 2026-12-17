@@ -16,6 +16,12 @@ export enum EventType {
 	DISPLAY_TOKEN_REVOKED = 'DisplaysModule.Display.TokenRevoked',
 }
 
+/**
+ * Lifetime of a display token. The token's JWT `exp` and its stored `expiresAt` are both `iat` plus this, so a token
+ * can be signed again from its row (see `DisplayTokenService.reissue`).
+ */
+export const DISPLAY_TOKEN_LIFETIME_SECONDS = 365 * 24 * 60 * 60;
+
 export const ALLOWED_USER_AGENTS = ['FastyBird Smart Panel', 'FastyBird-Display'];
 
 export enum DeploymentMode {

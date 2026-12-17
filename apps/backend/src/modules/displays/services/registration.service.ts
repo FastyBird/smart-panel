@@ -1,16 +1,14 @@
 import { validate } from 'class-validator';
-import { CreateLongLiveTokenDto } from 'src/modules/auth/dto/create-token.dto';
-import { LongLiveTokenEntity } from 'src/modules/auth/entities/auth.entity';
 import { Repository } from 'typeorm';
 
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
 import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
-import { TokenOwnerType, TokenType } from '../../auth/auth.constants';
+import { REFRESH_TOKEN_REUSE_GRACE_MS, TokenOwnerType } from '../../auth/auth.constants';
+import { LongLiveTokenEntity } from '../../auth/entities/auth.entity';
 import { TokensService } from '../../auth/services/tokens.service';
 import { hashToken } from '../../auth/utils/token.utils';
 import { DISPLAYS_MODULE_NAME } from '../displays.constants';
@@ -18,6 +16,7 @@ import { DisplaysValidationException } from '../displays.exceptions';
 import { RegisterDisplayDto } from '../dto/register-display.dto';
 import { DisplayEntity } from '../entities/displays.entity';
 
+import { DisplayTokenService } from './display-token.service';
 import { DisplaysService } from './displays.service';
 
 export interface RegistrationResult {
@@ -30,6 +29,9 @@ export interface TokenRefreshResult {
 	expiresAt: Date;
 }
 
+/** Why a repeated refresh with an already rotated display token was refused. Logged, never returned. */
+type ReplayRejection = 'grace_expired' | 'successor_invalid' | 'successor_rotated' | 'reissue_mismatch';
+
 @Injectable()
 export class RegistrationService {
 	private readonly logger = createExtensionLogger(DISPLAYS_MODULE_NAME, 'RegistrationService');
@@ -37,7 +39,7 @@ export class RegistrationService {
 	constructor(
 		private readonly displaysService: DisplaysService,
 		private readonly tokensService: TokensService,
-		private readonly jwtService: JwtService,
+		private readonly displayTokenService: DisplayTokenService,
 		@InjectRepository(DisplayEntity)
 		private readonly displayRepository: Repository<DisplayEntity>,
 	) {}
@@ -92,30 +94,25 @@ export class RegistrationService {
 		}
 
 		// Generate long-lived token for the display
-		const accessToken = await this.generateDisplayToken(display);
+		const { accessToken } = await this.displayTokenService.issue(display);
 
 		return { display, accessToken };
 	}
 
+	/**
+	 * Rotates the presented display token: in one transaction its successor is stored, the presented token is marked
+	 * rotated, and the display's other tokens are revoked. A token presented again within REFRESH_TOKEN_REUSE_GRACE_MS of its
+	 * rotation (a display whose refresh answer was lost) gets the successor that was already issued, signed again
+	 * from its row, as long as that successor is still the display's live token. No token value is stored or logged.
+	 */
 	async refreshDisplayToken(displayId: string, currentToken: string): Promise<TokenRefreshResult> {
 		// Verify the display exists
 		const display = await this.displaysService.getOneOrThrow(displayId);
 
-		// Find and validate the current token
-		const displayTokens = await this.tokensService.findByOwnerId(displayId, TokenOwnerType.DISPLAY);
+		const storedToken = await this.findDisplayToken(displayId, currentToken);
 
-		let storedToken: LongLiveTokenEntity | null = null;
-
-		for (const token of displayTokens) {
-			if (hashToken(currentToken) === token.hashedToken) {
-				storedToken = token;
-				break;
-			}
-		}
-
-		if (!storedToken) {
-			this.logger.warn(`Token not found for display=${displayId}`);
-			throw new UnauthorizedException('Invalid token');
+		if (storedToken.rotatedAt) {
+			return this.answerRepeatedRefresh(display, storedToken);
 		}
 
 		if (storedToken.revoked) {
@@ -123,48 +120,101 @@ export class RegistrationService {
 			throw new UnauthorizedException('Token has been revoked');
 		}
 
-		// Revoke the current token
-		await this.tokensService.revokeByOwnerId(displayId, TokenOwnerType.DISPLAY);
+		// Signed only: it is stored by the same transaction that rotates the presented token, so a failure or a lost
+		// race leaves no orphan live token behind.
+		const successor = this.displayTokenService.prepare(display);
 
-		// Generate new token
-		const newToken = await this.generateDisplayToken(display);
-
-		// Get the expiration date
-		const expiresAt = new Date();
-		expiresAt.setFullYear(expiresAt.getFullYear() + 1);
-
-		return { accessToken: newToken, expiresAt };
-	}
-
-	private async generateDisplayToken(display: DisplayEntity): Promise<string> {
-		// Calculate expiration date (1 year from now)
-		const expiresAt = new Date();
-		expiresAt.setFullYear(expiresAt.getFullYear() + 1);
-
-		// Generate JWT token with display info
-		const token = this.jwtService.sign(
-			{
-				sub: display.id,
-				type: TokenOwnerType.DISPLAY,
-				mac: display.macAddress,
+		const rotated = await this.tokensService.rotateDisplayToken({
+			tokenId: storedToken.id,
+			displayId,
+			successor: {
+				id: successor.tokenId,
+				token: successor.accessToken,
+				expiresAt: successor.expiresAt,
+				name: successor.name,
+				description: successor.description,
 			},
-			{
-				expiresIn: '365d', // Long-lived token (1 year)
-			},
-		);
-
-		// Store token in database
-		await this.tokensService.create<LongLiveTokenEntity, CreateLongLiveTokenDto>({
-			type: TokenType.LONG_LIVE,
-			token: token,
-			ownerType: TokenOwnerType.DISPLAY,
-			ownerId: display.id,
-			name: `Display Token - ${display.macAddress}`,
-			description: `Auto-generated token for display ${display.name ?? display.macAddress}`,
-			expiresAt: expiresAt,
 		});
 
-		return token;
+		if (rotated) {
+			this.logger.debug(`Rotated display token id=${storedToken.id} to id=${successor.tokenId} display=${displayId}`);
+
+			return { accessToken: successor.accessToken, expiresAt: successor.expiresAt };
+		}
+
+		// The presented token was rotated or revoked meanwhile; nothing was stored for this request.
+		this.logger.debug(`Lost the rotation of display token id=${storedToken.id} display=${displayId}`);
+
+		const current = await this.findDisplayToken(displayId, currentToken);
+
+		if (!current.rotatedAt) {
+			// Revoked meanwhile without a rotation (re-pairing, unregister): nothing to hand out.
+			this.logger.warn(`Token is revoked for display=${displayId}`);
+			throw new UnauthorizedException('Token has been revoked');
+		}
+
+		return this.answerRepeatedRefresh(display, current);
+	}
+
+	private async findDisplayToken(displayId: string, token: string): Promise<LongLiveTokenEntity> {
+		const storedToken = await this.tokensService.findOneByHashedToken(hashToken(token));
+
+		if (!storedToken || storedToken.ownerType !== TokenOwnerType.DISPLAY || storedToken.tokenOwnerId !== displayId) {
+			this.logger.warn(`Token not found for display=${displayId}`);
+			throw new UnauthorizedException('Invalid token');
+		}
+
+		return storedToken;
+	}
+
+	private async answerRepeatedRefresh(
+		display: DisplayEntity,
+		rotated: LongLiveTokenEntity,
+	): Promise<TokenRefreshResult> {
+		const rotatedAt = rotated.rotatedAt;
+
+		if (!rotatedAt || Date.now() > rotatedAt.getTime() + REFRESH_TOKEN_REUSE_GRACE_MS) {
+			this.rejectRepeatedRefresh(display, rotated, 'grace_expired');
+		}
+
+		const successor = rotated.successorId
+			? await this.tokensService.findOne<LongLiveTokenEntity>(rotated.successorId, LongLiveTokenEntity)
+			: null;
+
+		if (successor?.rotatedAt) {
+			this.rejectRepeatedRefresh(display, rotated, 'successor_rotated');
+		}
+
+		if (
+			!successor ||
+			successor.revoked ||
+			successor.ownerType !== TokenOwnerType.DISPLAY ||
+			successor.tokenOwnerId !== display.id ||
+			!successor.expiresAt ||
+			successor.expiresAt.getTime() <= Date.now()
+		) {
+			this.rejectRepeatedRefresh(display, rotated, 'successor_invalid');
+		}
+
+		const reissued = this.displayTokenService.reissue(display, successor);
+
+		if (!reissued) {
+			this.rejectRepeatedRefresh(display, rotated, 'reissue_mismatch');
+		}
+
+		this.logger.debug(
+			`Answered a repeated refresh of display token id=${rotated.id} with id=${successor.id} display=${display.id}`,
+		);
+
+		return { accessToken: reissued.accessToken, expiresAt: reissued.expiresAt };
+	}
+
+	private rejectRepeatedRefresh(display: DisplayEntity, rotated: LongLiveTokenEntity, reason: ReplayRejection): never {
+		this.logger.warn(
+			`Rejected a repeated refresh of display token id=${rotated.id} display=${display.id} reason=${reason}`,
+		);
+
+		throw new UnauthorizedException('Token has been revoked');
 	}
 
 	private async validateDto<T extends object>(DtoClass: new () => T, dto: any): Promise<T> {

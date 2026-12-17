@@ -8,18 +8,17 @@ handling of Jest mocks, which ESLint rules flag unnecessarily.
 import { Repository } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 
-import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { toInstance } from '../../../common/utils/transform.utils';
-import { TokenOwnerType, TokenType } from '../../auth/auth.constants';
-import { LongLiveTokenEntity } from '../../auth/entities/auth.entity';
+import { TokenOwnerType } from '../../auth/auth.constants';
 import { TokensService } from '../../auth/services/tokens.service';
 import { ConnectionState, HomeMode } from '../displays.constants';
 import { RegisterDisplayDto } from '../dto/register-display.dto';
 import { DisplayEntity } from '../entities/displays.entity';
 
+import { DisplayTokenService } from './display-token.service';
 import { DisplaysService } from './displays.service';
 import { RegistrationService } from './registration.service';
 
@@ -28,7 +27,7 @@ describe('RegistrationService', () => {
 	let service: RegistrationService;
 	let displaysService: DisplaysService;
 	let tokensService: TokensService;
-	let jwtService: JwtService;
+	let displayTokenService: DisplayTokenService;
 
 	const mockDisplay: DisplayEntity = {
 		id: uuid().toString(),
@@ -94,14 +93,13 @@ describe('RegistrationService', () => {
 				{
 					provide: TokensService,
 					useValue: {
-						create: jest.fn(),
 						revokeByOwnerId: jest.fn(),
 					},
 				},
 				{
-					provide: JwtService,
+					provide: DisplayTokenService,
 					useValue: {
-						sign: jest.fn().mockReturnValue(mockToken),
+						issue: jest.fn().mockResolvedValue({ accessToken: mockToken, tokenId: uuid(), expiresAt: new Date() }),
 					},
 				},
 				{
@@ -114,7 +112,7 @@ describe('RegistrationService', () => {
 		service = module.get<RegistrationService>(RegistrationService);
 		displaysService = module.get<DisplaysService>(DisplaysService);
 		tokensService = module.get<TokensService>(TokensService);
-		jwtService = module.get<JwtService>(JwtService);
+		displayTokenService = module.get<DisplayTokenService>(DisplayTokenService);
 
 		// Store module reference for later use in tests
 
@@ -132,7 +130,7 @@ describe('RegistrationService', () => {
 		expect(service).toBeDefined();
 		expect(displaysService).toBeDefined();
 		expect(tokensService).toBeDefined();
-		expect(jwtService).toBeDefined();
+		expect(displayTokenService).toBeDefined();
 	});
 
 	describe('registerDisplay', () => {
@@ -151,7 +149,6 @@ describe('RegistrationService', () => {
 
 			jest.spyOn(displaysService, 'findByMacAddress').mockResolvedValue(null);
 			jest.spyOn(displaysService, 'create').mockResolvedValue(toInstance(DisplayEntity, mockDisplay));
-			jest.spyOn(tokensService, 'create').mockResolvedValue({} as unknown as LongLiveTokenEntity);
 
 			const result = await service.registerDisplay(registerDto, 'FlutterApp', '127.0.0.1');
 
@@ -172,24 +169,7 @@ describe('RegistrationService', () => {
 				audioInputSupported: false,
 				registeredFromIp: '127.0.0.1',
 			});
-			expect(jwtService.sign).toHaveBeenCalledWith(
-				{
-					sub: mockDisplay.id,
-					type: TokenOwnerType.DISPLAY,
-					mac: mockDisplay.macAddress,
-				},
-				{ expiresIn: '365d' },
-			);
-			expect(tokensService.create).toHaveBeenCalledWith({
-				type: TokenType.LONG_LIVE,
-				token: mockToken,
-				ownerType: TokenOwnerType.DISPLAY,
-				ownerId: mockDisplay.id,
-				name: `Display Token - ${mockDisplay.macAddress}`,
-				description: `Auto-generated token for display ${mockDisplay.name ?? mockDisplay.macAddress}`,
-				// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-				expiresAt: expect.any(Date),
-			});
+			expect(displayTokenService.issue).toHaveBeenCalledWith(toInstance(DisplayEntity, mockDisplay));
 		});
 
 		it('should update existing display and revoke old tokens', async () => {
@@ -210,7 +190,6 @@ describe('RegistrationService', () => {
 			jest.spyOn(displaysService, 'findByMacAddress').mockResolvedValue(toInstance(DisplayEntity, mockDisplay));
 			jest.spyOn(displaysService, 'update').mockResolvedValue(toInstance(DisplayEntity, updatedDisplay));
 			jest.spyOn(tokensService, 'revokeByOwnerId').mockResolvedValue(undefined);
-			jest.spyOn(tokensService, 'create').mockResolvedValue({} as unknown as LongLiveTokenEntity);
 
 			const testModule = (service as { testModule?: TestingModule }).testModule;
 			const mockRepository = testModule.get<Repository<DisplayEntity>>(getRepositoryToken(DisplayEntity));
@@ -245,7 +224,6 @@ describe('RegistrationService', () => {
 
 			jest.spyOn(displaysService, 'findByMacAddress').mockResolvedValue(null);
 			jest.spyOn(displaysService, 'create').mockResolvedValue(toInstance(DisplayEntity, mockDisplay));
-			jest.spyOn(tokensService, 'create').mockResolvedValue({} as unknown as LongLiveTokenEntity);
 
 			await service.registerDisplay(registerDto, 'FlutterApp', '192.168.1.100');
 

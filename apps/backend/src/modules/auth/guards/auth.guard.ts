@@ -23,11 +23,12 @@ import { McpOAuthRouteGateService } from '../../mcp/services/mcp-oauth-route-gat
 import { ApiPublic } from '../../swagger/decorators/api-documentation.decorator';
 import { UsersService } from '../../users/services/users.service';
 import { UserRole } from '../../users/users.constants';
-import { AUTH_MODULE_NAME, TokenOwnerType } from '../auth.constants';
+import { AUTH_MODULE_NAME, REFRESH_TOKEN_REUSE_GRACE_MS, TokenOwnerType } from '../auth.constants';
 import { TokensService } from '../services/tokens.service';
 import { extractAccessTokenFromHeader, hashToken } from '../utils/token.utils';
 
 export const IS_PUBLIC_KEY = 'isPublic';
+export const ACCEPT_ROTATED_DISPLAY_TOKEN_KEY = 'acceptRotatedDisplayToken';
 
 /**
  * Authenticated user entity (via access token from login flow)
@@ -68,6 +69,13 @@ export interface AuthenticatedRequest extends Request {
  */
 export const Public = () => applyDecorators(SetMetadata(IS_PUBLIC_KEY, true), ApiPublic());
 
+/**
+ * Lets a display token that was rotated less than `REFRESH_TOKEN_REUSE_GRACE_MS` ago authenticate on this route,
+ * although it is revoked. Only for the display token refresh route, so a display whose refresh answer was lost can
+ * fetch the token that was already issued; the route handler must check the successor itself.
+ */
+export const AcceptRotatedDisplayToken = () => SetMetadata(ACCEPT_ROTATED_DISPLAY_TOKEN_KEY, true);
+
 @Injectable()
 export class AuthGuard implements CanActivate {
 	private readonly logger = createExtensionLogger(AUTH_MODULE_NAME, 'AuthGuard');
@@ -107,8 +115,14 @@ export class AuthGuard implements CanActivate {
 		// Try authenticating with JWT (Bearer token)
 		const token = extractAccessTokenFromHeader(request);
 
+		const acceptsRotatedDisplayToken =
+			this.reflector.getAllAndOverride<boolean>(ACCEPT_ROTATED_DISPLAY_TOKEN_KEY, [
+				context.getHandler(),
+				context.getClass(),
+			]) === true;
+
 		try {
-			if (token && (await this.validateToken(request, token, isMcpEndpoint))) {
+			if (token && (await this.validateToken(request, token, isMcpEndpoint, acceptsRotatedDisplayToken))) {
 				return true;
 			}
 		} catch (error) {
@@ -143,7 +157,12 @@ export class AuthGuard implements CanActivate {
 		throw new UnauthorizedException('Authentication required');
 	}
 
-	private async validateToken(request: AuthenticatedRequest, token: string, isMcpEndpoint: boolean): Promise<boolean> {
+	private async validateToken(
+		request: AuthenticatedRequest,
+		token: string,
+		isMcpEndpoint: boolean,
+		acceptsRotatedDisplayToken = false,
+	): Promise<boolean> {
 		let payload: { sub?: string; type?: string; role?: string };
 		const audience = isMcpEndpoint ? await this.mcpInstallationService.getAudience() : undefined;
 
@@ -173,7 +192,7 @@ export class AuthGuard implements CanActivate {
 
 		// Check if this is a display token (type: TokenOwnerType.DISPLAY in payload)
 		if ((payload.type as TokenOwnerType) === TokenOwnerType.DISPLAY && payload.sub) {
-			return this.validateDisplayToken(request, token, payload.sub);
+			return this.validateDisplayToken(request, token, payload.sub, acceptsRotatedDisplayToken);
 		}
 
 		// Check if this is a user access token (has sub and role, but no type)
@@ -218,6 +237,7 @@ export class AuthGuard implements CanActivate {
 		request: AuthenticatedRequest,
 		token: string,
 		_displayId: string,
+		acceptsRotatedDisplayToken: boolean,
 	): Promise<boolean> {
 		const hashedValue = hashToken(token);
 		const storedToken = await this.tokensService.findAuthenticationTokenByHash(hashedValue);
@@ -227,7 +247,16 @@ export class AuthGuard implements CanActivate {
 			throw new UnauthorizedException('Token not found');
 		}
 
-		if (storedToken.revoked) {
+		// A rotated token is revoked; the refresh route alone admits it during its grace period (see
+		// AcceptRotatedDisplayToken) so it can fetch the token already issued in its place.
+		const admittedAsRotated =
+			storedToken.revoked &&
+			acceptsRotatedDisplayToken &&
+			storedToken.rotatedAt != null &&
+			// Facts are structured clones, so compare the time value rather than rely on `instanceof Date`.
+			Date.now() <= new Date(storedToken.rotatedAt).getTime() + REFRESH_TOKEN_REUSE_GRACE_MS;
+
+		if (storedToken.revoked && !admittedAsRotated) {
 			this.logger.warn('Display token is revoked');
 			throw new UnauthorizedException('Token revoked');
 		}
@@ -241,8 +270,12 @@ export class AuthGuard implements CanActivate {
 			throw new UnauthorizedException('Invalid display token owner');
 		}
 
-		// Record usage in memory; persistence runs outside the request path.
-		this.tokensService.recordUsage(storedToken);
+		if (admittedAsRotated) {
+			this.logger.debug(`Rotated display token id=${storedToken.id} admitted within its grace period`);
+		} else {
+			// Record usage in memory; persistence runs outside the request path.
+			this.tokensService.recordUsage(storedToken);
+		}
 
 		request.auth = {
 			type: 'token',
