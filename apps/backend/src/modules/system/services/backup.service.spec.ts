@@ -1,10 +1,14 @@
-import { copyFileSync, cpSync, existsSync, readdirSync, rmSync } from 'fs';
+import { execFile, execFileSync } from 'child_process';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { DataSource } from 'typeorm';
 
 import { DiscoveredBackendExtension } from '@fastybird/smart-panel-extension-sdk';
 import { ConfigService as NestConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
+import { migrateSqliteFile } from '../../../common/database/migrate-sqlite-file';
 import { VirtualNumericOperatorHostService } from '../../../plugins/devices-virtual/services/virtual-numeric-operator-host.service';
 import { VirtualNumericOperatorRegistry } from '../../../plugins/devices-virtual/services/virtual-numeric-operator.registry';
 import { EventType as ConfigEvent } from '../../config/config.constants';
@@ -31,6 +35,8 @@ jest.mock('child_process', () => ({
 		callback(null, '', '');
 	}),
 }));
+
+jest.mock('../../../common/database/migrate-sqlite-file', () => ({ migrateSqliteFile: jest.fn() }));
 
 class FixtureConfig {}
 class FixtureConfigDto {}
@@ -85,9 +91,11 @@ describe('BackupService restore config reload boundary', () => {
 	let destroy: jest.Mock;
 	let order: string[];
 	let lazyPath: jest.Mock;
+	const dataSourceOptions = { type: 'sqlite', database: '/live/database.sqlite' };
 	beforeEach(async () => {
 		jest.clearAllMocks();
 		jest.mocked(existsSync).mockReturnValue(true);
+		jest.mocked(migrateSqliteFile).mockResolvedValue([]);
 		jest.mocked(readdirSync).mockReturnValue(['entry'] as never);
 		diskEnabled = cachedEnabled = true;
 		order = [];
@@ -143,6 +151,7 @@ describe('BackupService restore config reload boundary', () => {
 		destroy = jest.fn().mockResolvedValue(undefined);
 		service = new BackupService(new NestConfigService(), contributions, events, {
 			isInitialized: true,
+			options: dataSourceOptions,
 			destroy,
 		} as unknown as DataSource);
 	});
@@ -219,4 +228,110 @@ describe('BackupService restore config reload boundary', () => {
 			expect(rmSync).toHaveBeenCalledWith('/restore', { recursive: true, force: true });
 		},
 	);
+
+	it('migrates the extracted database before it touches any live state', async () => {
+		jest.mocked(migrateSqliteFile).mockImplementation(() => {
+			order.push('migrate');
+
+			return Promise.resolve(['AddSomething1000000000099']);
+		});
+		destroy.mockImplementation(() => {
+			order.push('database');
+
+			return Promise.resolve();
+		});
+
+		await service.restore(prepared(false));
+
+		expect(migrateSqliteFile).toHaveBeenCalledWith('/restore/database.sqlite', dataSourceOptions);
+		expect(order).toEqual(['migrate', 'static', 'database']);
+	});
+
+	it('aborts without touching live state when the extracted database can not be migrated', async () => {
+		const exit = jest.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+		jest.mocked(migrateSqliteFile).mockRejectedValue(new Error('migration failed'));
+
+		await expect(service.restore(prepared(false))).rejects.toThrow('migration failed');
+
+		expect(exit).not.toHaveBeenCalled();
+		expect(destroy).not.toHaveBeenCalled();
+		expect(copyFileSync).not.toHaveBeenCalled();
+		expect(rmSync).toHaveBeenCalledWith('/restore', { recursive: true, force: true });
+	});
+});
+
+describe('BackupService version compatibility', () => {
+	const fs = jest.requireActual<typeof import('fs')>('fs');
+	const { execFile: realExecFile } = jest.requireActual<typeof import('child_process')>('child_process');
+	const { version: installed } = JSON.parse(fs.readFileSync(join(__dirname, '../../../../package.json'), 'utf-8')) as {
+		version: string;
+	};
+	const id = 'de710c62-6acc-4600-a4ca-a5ae18df9846';
+
+	let dataDir: string;
+	let service: BackupService;
+
+	const storeBackup = (version: string): void => {
+		const source = fs.mkdtempSync(join(dataDir, 'source-'));
+
+		fs.writeFileSync(
+			join(source, 'metadata.json'),
+			JSON.stringify({ id, name: 'Fixture', version, createdAt: '2026-10-15T10:00:00Z', contributions: [] }),
+		);
+		execFileSync('tar', ['-czf', join(dataDir, 'backups', `${id}.tar.gz`), '-C', source, '.']);
+	};
+
+	beforeEach(() => {
+		jest.mocked(existsSync).mockImplementation(fs.existsSync);
+		jest.mocked(readdirSync).mockImplementation(fs.readdirSync as never);
+		jest.mocked(copyFileSync).mockImplementation(fs.copyFileSync);
+		jest.mocked(mkdirSync).mockImplementation(fs.mkdirSync as never);
+		jest.mocked(rmSync).mockImplementation(fs.rmSync);
+		// The service promisified the mock, which lacks execFile's own promisify: hand over both outputs as one value.
+		jest
+			.mocked(execFile)
+			.mockImplementation(((
+				file: string,
+				args: string[],
+				callback: (error: Error | null, output: { stdout: string; stderr: string }) => void,
+			) => realExecFile(file, args, (error, stdout, stderr) => callback(error, { stdout, stderr }))) as never);
+
+		dataDir = fs.mkdtempSync(join(tmpdir(), 'backup-service-'));
+		fs.mkdirSync(join(dataDir, 'backups'));
+
+		service = new BackupService(
+			{ get: (key: string) => (key === 'FB_DATA_DIR' || key === 'FB_DB_PATH' ? dataDir : undefined) } as never,
+			new BackupContributionRegistry(),
+			new EventEmitter2(),
+			{} as DataSource,
+		);
+	});
+
+	afterEach(() => {
+		fs.rmSync(dataDir, { recursive: true, force: true });
+	});
+
+	it.each([installed, '1.0.0-alpha.1', '0.9.0'])('prepares a backup of version %s', async (version) => {
+		storeBackup(version);
+
+		await expect(service.prepareRestore(id)).resolves.toMatchObject({ metadata: { id, version } });
+	});
+
+	it('refuses a backup of a newer version and names both versions', async () => {
+		storeBackup('99.0.0');
+
+		const refusal = service.prepareRestore(id);
+
+		await expect(refusal).rejects.toBeInstanceOf(BackupArchiveError);
+		await expect(refusal).rejects.toThrow(/created by version 99\.0\.0.*Update Smart Panel first/);
+		await expect(refusal).rejects.toThrow(installed);
+		// Nothing but the stored backup is left behind.
+		expect(fs.readdirSync(join(dataDir, 'backups'))).toEqual([`${id}.tar.gz`]);
+	});
+
+	it('refuses a backup whose version can not be compared', async () => {
+		storeBackup('latest');
+
+		await expect(service.prepareRestore(id)).rejects.toThrow('"latest" is not a valid version');
+	});
 });

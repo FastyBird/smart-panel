@@ -15,7 +15,6 @@ Tracking: #1346
 > - #1348 admin tests
 > - #1349 automatic backup before system updates
 > - #1350 configurable retention (currently hard-coded `MAX_BACKUPS = 5`)
-> - #1351 restore version compatibility check (verify first whether it exists)
 > - #1352 website docs
 
 ## 1. Business goal
@@ -129,7 +128,7 @@ On restore: files are restored to their original paths based on the metadata.
 - [x] POST /modules/system/backups/:id/restore stops service, replaces database + contributed files, restarts
 - [x] DELETE /modules/system/backups/:id removes the backup file
 - [x] Database is copied (not moved) during backup to avoid locking issues
-- [ ] Restore validates the backup metadata (version compatibility check) (not verified, #1351; archive-safety validation is implemented)
+- [x] Restore validates the backup metadata (version compatibility check, #1351): a backup of a newer version is refused, the database of an older one is migrated before it goes live
 - [x] Old backups are automatically cleaned up when limit is exceeded
 - [x] Endpoints require OWNER or ADMIN role
 - [ ] Unit tests for registry, backup creation, listing, and metadata parsing (#1347)
