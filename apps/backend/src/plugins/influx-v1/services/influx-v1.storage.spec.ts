@@ -83,7 +83,7 @@ describe('InfluxV1Storage', () => {
 		it('copies summaries of the numbers and every text', async () => {
 			await run();
 
-			const from = Date.parse('2025-01-01T00:05:00Z');
+			const from = Date.parse('2024-12-31T23:05:00Z');
 			const range = `WHERE time >= ${from}ms AND time < ${from + HOUR}ms`;
 
 			expect(query.mock.calls.slice(0, 2).map(([text]: [string]) => text)).toEqual([
@@ -106,13 +106,14 @@ describe('InfluxV1Storage', () => {
 			expect(query.mock.calls[0][0]).toMatch(/ms$/);
 		});
 
-		it('copies the whole minutes of a day at the start, an hour at a time', async () => {
+		it('copies the whole minutes of all single values at the start, an hour at a time', async () => {
 			await run();
 
 			const copied = ranges('SUM');
 
-			expect(copied).toHaveLength(24);
-			expect(copied[0][0]).toBe(Date.parse('2025-01-01T00:05:00Z'));
+			// The last hour before they are deleted too, as the gateway may have been off until now
+			expect(copied).toHaveLength(25);
+			expect(copied[0][0]).toBe(Date.parse('2024-12-31T23:05:00Z'));
 			expect(copied.at(-1)).toEqual([Date.parse('2025-01-01T23:05:00Z'), Date.parse('2025-01-01T23:55:00Z')]);
 			expect(copied.slice(1).map(([from]) => from)).toEqual(copied.slice(0, -1).map(([, to]) => to));
 			expect(ranges('stringValue')).toEqual(copied);
@@ -146,7 +147,7 @@ describe('InfluxV1Storage', () => {
 			await jest.advanceTimersByTimeAsync(48 * HOUR);
 			query.mockReset().mockResolvedValue([]);
 			await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
-			expect(ranges('SUM')[0][0]).toBe(Math.ceil((Date.now() - 24 * HOUR) / 300_000) * 300_000);
+			expect(ranges('SUM')[0][0]).toBe(Math.ceil((Date.now() - 25 * HOUR) / 300_000) * 300_000);
 		});
 
 		it('does not start a copy while another one runs', async () => {
@@ -219,8 +220,8 @@ describe('InfluxV1Storage', () => {
 				expect(alterRetentionPolicy).not.toHaveBeenCalled();
 			});
 
-			it('adds the history and the hour to a database from before', async () => {
-				await ensure([policy('raw_24h', '24h0m0s'), policy('min_14d', '336h0m0s')]);
+			it.each(['24h0m0s', '24h59m59s', '1h30m0s', '30m0s'])('adds the history and time to %s', async (duration) => {
+				await ensure([policy('raw_24h', duration), policy('min_14d', '336h0m0s')]);
 
 				expect(createRetentionPolicy.mock.calls).toEqual([history]);
 				expect(alterRetentionPolicy.mock.calls).toEqual([raw]);
@@ -231,6 +232,25 @@ describe('InfluxV1Storage', () => {
 
 				expect(createRetentionPolicy).not.toHaveBeenCalled();
 				expect(alterRetentionPolicy).not.toHaveBeenCalled();
+			});
+
+			it.each([
+				['24h0m0s', 25],
+				['25h0m0s', 25],
+				['49h30m0s', 49.5],
+				// The history does not take values older than its own time
+				['1000h0m0s', 30 * 24],
+				['0s', 30 * 24],
+			])('copies all that a policy of %s can have', async (duration, hours) => {
+				jest
+					.spyOn(storage as any, 'setupDatabase')
+					.mockImplementation(() =>
+						ensure([policy('raw_24h', duration), policy('min_14d', '336h0m0s'), policy('history_31d', '744h0m0s')]),
+					);
+				await storage.initialize();
+				await jest.advanceTimersByTimeAsync(1);
+
+				expect(ranges('SUM')[0][0]).toBe(Math.ceil((start - hours * HOUR) / 300_000) * 300_000);
 			});
 
 			it('goes on without a history when the database refuses it', async () => {

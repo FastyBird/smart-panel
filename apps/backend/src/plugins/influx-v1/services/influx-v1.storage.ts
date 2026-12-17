@@ -51,13 +51,24 @@ const LONG_TERM_HISTORY: StorageLongTermHistory = {
 };
 
 /** An hour more than `singleValuesMs`, so that all of those are there for a read that starts a little earlier */
-const SINGLE_VALUES_KEPT_HOURS = LONG_TERM_HISTORY.singleValuesMs / HOUR_MS + 1;
+const SINGLE_VALUES_KEPT_MS = LONG_TERM_HISTORY.singleValuesMs + HOUR_MS;
+const SINGLE_VALUES_POLICY_DURATION = `${SINGLE_VALUES_KEPT_MS / HOUR_MS}h`;
+
+/** How old a value may be when it is copied. The database refuses one that is older than the 31 days of the history */
+const LONG_TERM_MAX_AGE_MS = 30 * 24 * HOUR_MS;
 
 /** A value may be stored some time after the time it has, so the last hour is copied again each time */
 const LONG_TERM_OVERLAP_MS = HOUR_MS;
 
 /** How much is copied at once. A day of all values may take a small computer too long for one query */
 const LONG_TERM_STEP_MS = HOUR_MS;
+
+/** The time of a retention policy, like `25h0m0s`. One of `0s` never deletes anything */
+const parsePolicyDuration = (duration: string): number => {
+	const [, hours = 0, minutes = 0, seconds = 0] = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(duration) ?? [];
+
+	return Number(hours) * HOUR_MS + Number(minutes) * MINUTE_MS + Number(seconds) * 1_000 || Infinity;
+};
 
 const isObject = (v: unknown): boolean => {
 	return typeof v === 'object' && v !== null;
@@ -157,6 +168,9 @@ export class InfluxV1Storage implements StoragePlugin {
 
 	/** Until when the long-term history has the values */
 	private longTermUntil: number | null = null;
+
+	/** How old the single values in the database can be */
+	private singleValuesKeptMs = SINGLE_VALUES_KEPT_MS;
 
 	private config: InfluxV1Config;
 
@@ -446,9 +460,9 @@ export class InfluxV1Storage implements StoragePlugin {
 	 * wait for the next time.
 	 */
 	private async copyToLongTermHistory(): Promise<void> {
-		const { singleValuesMs, summaryMs } = LONG_TERM_HISTORY;
+		const { summaryMs } = LONG_TERM_HISTORY;
 		const now = Date.now();
-		const oldest = now - singleValuesMs;
+		const oldest = now - Math.min(this.singleValuesKeptMs, LONG_TERM_MAX_AGE_MS);
 		const since = this.longTermUntil === null ? oldest : Math.max(this.longTermUntil - LONG_TERM_OVERLAP_MS, oldest);
 		const end = (Math.floor(now / summaryMs) - 1) * summaryMs;
 
@@ -529,7 +543,7 @@ export class InfluxV1Storage implements StoragePlugin {
 		if (!byName.has('raw_24h')) {
 			await this.createRetentionPolicy('raw_24h', {
 				database,
-				duration: `${SINGLE_VALUES_KEPT_HOURS}h`,
+				duration: SINGLE_VALUES_POLICY_DURATION,
 				replication: 1,
 				isDefault: true,
 			});
@@ -561,22 +575,24 @@ export class InfluxV1Storage implements StoragePlugin {
 	 */
 	private async ensureLongTermHistory(database: string, existing: Map<string, RetentionPolicyRow>): Promise<void> {
 		const { retentionPolicy } = LONG_TERM_HISTORY;
-		// Like `24h0m0s`, or `0s` when the values are never deleted
-		const hours = /^(\d+)h/.exec(existing.get('raw_24h')?.duration ?? '')?.[1];
+		const raw = existing.get('raw_24h');
+		const rawMs = raw ? parsePolicyDuration(raw.duration) : SINGLE_VALUES_KEPT_MS;
 
 		try {
 			if (!existing.has(retentionPolicy)) {
 				await this.createRetentionPolicy(retentionPolicy, { database, duration: '31d', replication: 1 });
 			}
 
-			if (hours !== undefined && Number(hours) < SINGLE_VALUES_KEPT_HOURS) {
+			if (raw && rawMs < SINGLE_VALUES_KEPT_MS) {
 				await this.alterRetentionPolicy('raw_24h', {
 					database,
-					duration: `${SINGLE_VALUES_KEPT_HOURS}h`,
-					replication: existing.get('raw_24h')?.replicaN ?? 1,
+					duration: SINGLE_VALUES_POLICY_DURATION,
+					replication: raw.replicaN,
 					isDefault: true,
 				});
 			}
+
+			this.singleValuesKeptMs = Math.max(rawMs, SINGLE_VALUES_KEPT_MS);
 		} catch (error) {
 			this.longTermHistory = undefined;
 			this.logger.warn('Failed to set up the long-term history, values are kept for a day only', {

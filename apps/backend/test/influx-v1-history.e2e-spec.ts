@@ -160,6 +160,32 @@ describe('InfluxDB 1 long-term history (e2e)', () => {
 		expect(await raw()).toMatchObject({ duration: '25h0m0s', shardGroupDuration: '1h0m0s', default: true });
 	});
 
+	it('copies the values of the last hour before they are deleted, after a longer stop', async () => {
+		const late = { id: 'late', dataType: DataTypeType.BOOL } as ChannelPropertyEntity;
+		const time = now - 24.5 * HOUR;
+
+		await storage.writePoints([
+			{
+				measurement: 'property_value',
+				tags: { propertyId: late.id },
+				fields: { stringValue: 'true' },
+				timestamp: new Date(time),
+			},
+		]);
+
+		// Like a gateway that starts again
+		const restarted = new InfluxV1Storage({ host: '127.0.0.1', database });
+
+		restarted.registerSchema(PropertyStorageSchema);
+		await restarted.initialize();
+		await (restarted as unknown as { updateLongTermHistory(): Promise<void> }).updateLongTermHistory();
+		await restarted.destroy();
+
+		const { points } = await askAfter(72, late, new Date(now - 6 * 24 * HOUR), new Date(now), 'raw');
+
+		expect(points.map((point) => new Date(point.time).getTime())).toEqual([time]);
+	});
+
 	it('has the value before a range', async () => {
 		const from = states[21].time + 10 * MINUTE;
 		const state = await askAfter(72, door, new Date(from), new Date(now), 'raw', true);
