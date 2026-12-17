@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { UserEntity } from '../../users/entities/users.entity';
 import { AUTH_MODULE_NAME, TokenOwnerType } from '../auth.constants';
 import { AuthException, AuthNotFoundException, AuthValidationException } from '../auth.exceptions';
@@ -15,7 +16,6 @@ import { CreateTokenDto } from '../dto/create-token.dto';
 import { UpdateTokenDto } from '../dto/update-token.dto';
 import { AccessTokenEntity, LongLiveTokenEntity, RefreshTokenEntity, TokenEntity } from '../entities/auth.entity';
 import { hashToken } from '../utils/token.utils';
-import { describeValidationErrors } from '../utils/validation-errors.utils';
 
 import { AuthenticationAccessToken, AuthenticationToken, TokenMetadataService } from './token-metadata.service';
 import { TokenUsageService } from './token-usage.service';

@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { SpacesTypeMapperService } from '../../../modules/spaces/services/spaces-type-mapper.service';
 import { SpacesService } from '../../../modules/spaces/services/spaces.service';
 import { SpaceType } from '../../../modules/spaces/spaces.constants';
@@ -240,7 +241,7 @@ export class SignageAnnouncementsService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Announcement DTO validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`Announcement DTO validation failed: ${describeValidationErrors(errors)}`);
 
 			throw new SpacesSignageInfoPanelValidationException('Provided announcement data are invalid.');
 		}

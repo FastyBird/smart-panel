@@ -11,6 +11,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { createExtensionLogger } from '../../../common/logger';
 import { buildSqliteFtsNameRankExpression } from '../../../common/utils/sqlite-fts.utils';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { SpacesService } from '../../spaces/services/spaces.service';
 import { CreateSceneActionDto } from '../dto/create-scene-action.dto';
 import { CreateSceneDto } from '../dto/create-scene.dto';
@@ -402,7 +403,9 @@ export class ScenesService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for scene update error=${JSON.stringify(errors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for scene update error=${describeValidationErrors(errors)}`,
+			);
 			throw new ScenesValidationException('Provided scene data are invalid.');
 		}
 
@@ -498,7 +501,7 @@ export class ScenesService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] DTO validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`[VALIDATION FAILED] DTO validation failed: ${describeValidationErrors(errors)}`);
 			throw new ScenesValidationException('Provided data are invalid.');
 		}
 

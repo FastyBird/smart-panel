@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { TokenOwnerType, TokenType } from '../../auth/auth.constants';
 import { TokensService } from '../../auth/services/tokens.service';
 import { hashToken } from '../../auth/utils/token.utils';
@@ -178,7 +179,7 @@ export class RegistrationService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed: ${describeValidationErrors(errors)}`);
 
 			throw new DisplaysValidationException('Provided registration data is invalid.');
 		}

@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ConfigService } from '../../../modules/config/services/config.service';
 import { SystemConfigModel } from '../../../modules/system/models/config.model';
 import { LanguageType, TemperatureUnitType } from '../../../modules/system/system.constants';
@@ -54,7 +55,7 @@ export class OpenWeatherMapHttpService {
 			const errors = await validate(weather);
 
 			if (errors.length) {
-				this.logger.error(`[VALIDATION] Weather response validation failed error=${JSON.stringify(errors)}`);
+				this.logger.error(`[VALIDATION] Weather response validation failed error=${describeValidationErrors(errors)}`);
 				return null;
 			}
 
@@ -99,7 +100,7 @@ export class OpenWeatherMapHttpService {
 			const errors = await validate(forecast);
 
 			if (errors.length) {
-				this.logger.error(`[VALIDATION] Forecast response validation failed error=${JSON.stringify(errors)}`);
+				this.logger.error(`[VALIDATION] Forecast response validation failed error=${describeValidationErrors(errors)}`);
 				return null;
 			}
 

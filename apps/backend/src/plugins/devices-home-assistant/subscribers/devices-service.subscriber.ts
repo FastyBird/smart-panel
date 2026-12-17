@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ChannelCategory, ConnectionState, PropertyCategory } from '../../../modules/devices/devices.constants';
 import { ChannelSpecModel } from '../../../modules/devices/models/devices.model';
 import { ChannelsService } from '../../../modules/devices/services/channels.service';
@@ -103,7 +104,7 @@ export class DevicesServiceSubscriber {
 
 		if (errors.length) {
 			this.logger.error(
-				`Home Assistant device create hook channel spec validation failed error=${JSON.stringify(errors)}`,
+				`Home Assistant device create hook channel spec validation failed error=${describeValidationErrors(errors)}`,
 			);
 
 			return device;

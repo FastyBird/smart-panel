@@ -5,6 +5,7 @@ import { ApiBody, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ValidationExceptionFactory } from '../../../common/validation/validation-exception-factory';
 import {
 	ApiBadRequestResponse,
@@ -181,7 +182,7 @@ export class ConfigController {
 			const redactedErrors = this.configSecrets.redactForLogging(errors, mapping.secretFields, dtoInstance);
 
 			this.logger.error(
-				`[VALIDATION FAILED] Validation failed for plugin modification error=${JSON.stringify(redactedErrors)} plugin=${plugin} `,
+				`[VALIDATION FAILED] Validation failed for plugin modification error=${describeValidationErrors(redactedErrors)} plugin=${plugin} `,
 			);
 
 			throw ValidationExceptionFactory.createException(redactedErrors);
@@ -404,7 +405,7 @@ export class ConfigController {
 			const redactedErrors = this.configSecrets.redactForLogging(errors, mapping.secretFields, dtoInstance);
 
 			this.logger.error(
-				`[VALIDATION FAILED] Validation failed for module modification error=${JSON.stringify(redactedErrors)} module=${module} `,
+				`[VALIDATION FAILED] Validation failed for module modification error=${describeValidationErrors(redactedErrors)} module=${module} `,
 			);
 
 			throw ValidationExceptionFactory.createException(redactedErrors);

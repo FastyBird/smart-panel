@@ -22,6 +22,7 @@ import { ApiBody, ApiHeader, ApiNoContentResponse, ApiOperation, ApiParam, ApiTa
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ValidationExceptionFactory } from '../../../common/validation/validation-exception-factory';
 import { parseIfMatchRevision } from '../../api/utils/if-match.utils';
 import { setLocationHeader } from '../../api/utils/location-header.utils';
@@ -157,7 +158,9 @@ export class PagesController {
 		});
 
 		if (baseErrors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for tile creation error=${JSON.stringify(baseErrors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for tile creation error=${describeValidationErrors(baseErrors)}`,
+			);
 
 			throw ValidationExceptionFactory.createException(baseErrors);
 		}
@@ -189,7 +192,9 @@ export class PagesController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for page creation error=${JSON.stringify(errors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for page creation error=${describeValidationErrors(errors)}`,
+			);
 
 			throw ValidationExceptionFactory.createException(errors);
 		}
@@ -306,7 +311,9 @@ export class PagesController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for page modification error=${JSON.stringify(errors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for page modification error=${describeValidationErrors(errors)}`,
+			);
 
 			throw ValidationExceptionFactory.createException(errors);
 		}

@@ -6,6 +6,7 @@ import { Injectable } from '@nestjs/common';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { CreatePageDto } from '../../../modules/dashboard/dto/create-page.dto';
 import { IPageNestedCreateBuilder } from '../../../modules/dashboard/entities/dashboard.relations';
 import { CreateCardDto } from '../dto/create-card.dto';
@@ -49,7 +50,7 @@ export class CardsPageNestedBuilderService implements IPageNestedCreateBuilder {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[PAGES CARDS][NESTED BUILDER SERVICE] ${JSON.stringify(errors)}`);
+			this.logger.error(`[PAGES CARDS][NESTED BUILDER SERVICE] ${describeValidationErrors(errors)}`);
 
 			throw new PagesCardsValidationException('Provided card data are invalid.');
 		}

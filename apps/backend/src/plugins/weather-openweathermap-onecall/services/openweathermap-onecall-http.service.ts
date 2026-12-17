@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ConfigService } from '../../../modules/config/services/config.service';
 import { SystemConfigModel } from '../../../modules/system/models/config.model';
 import { LanguageType, TemperatureUnitType } from '../../../modules/system/system.constants';
@@ -68,7 +69,9 @@ export class OpenWeatherMapOneCallHttpService {
 			const errors = await validate(oneCallData);
 
 			if (errors.length) {
-				this.logger.error(`[VALIDATION] One Call API response validation failed error=${JSON.stringify(errors)}`);
+				this.logger.error(
+					`[VALIDATION] One Call API response validation failed error=${describeValidationErrors(errors)}`,
+				);
 				return null;
 			}
 

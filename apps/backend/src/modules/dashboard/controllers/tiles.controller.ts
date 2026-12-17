@@ -22,6 +22,7 @@ import { ApiBody, ApiNoContentResponse, ApiOperation, ApiParam, ApiQuery, ApiTag
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ValidationExceptionFactory } from '../../../common/validation/validation-exception-factory';
 import { setLocationHeader } from '../../api/utils/location-header.utils';
 import {
@@ -164,7 +165,9 @@ export class TilesController {
 		});
 
 		if (baseErrors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for tile creation error=${JSON.stringify(baseErrors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for tile creation error=${describeValidationErrors(baseErrors)}`,
+			);
 
 			throw ValidationExceptionFactory.createException(baseErrors);
 		}
@@ -198,7 +201,9 @@ export class TilesController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for tile creation error=${JSON.stringify(errors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for tile creation error=${describeValidationErrors(errors)}`,
+			);
 
 			throw ValidationExceptionFactory.createException(errors);
 		}
@@ -262,7 +267,7 @@ export class TilesController {
 
 		if (baseErrors.length > 0) {
 			this.logger.error(
-				`[VALIDATION FAILED] Validation failed for tile modification error=${JSON.stringify(baseErrors)}`,
+				`[VALIDATION FAILED] Validation failed for tile modification error=${describeValidationErrors(baseErrors)}`,
 			);
 
 			throw ValidationExceptionFactory.createException(baseErrors);
@@ -300,7 +305,9 @@ export class TilesController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for tile modification error=${JSON.stringify(errors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for tile modification error=${describeValidationErrors(errors)}`,
+			);
 
 			throw ValidationExceptionFactory.createException(errors);
 		}

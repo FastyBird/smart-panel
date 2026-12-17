@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ChannelCategory, ConnectionState, PropertyCategory } from '../../../modules/devices/devices.constants';
 import { ChannelSpecModel } from '../../../modules/devices/models/devices.model';
 import { ChannelsPropertiesService } from '../../../modules/devices/services/channels.properties.service';
@@ -110,7 +111,7 @@ export class DeviceAdoptionService {
 
 		const errors = await validate(createDeviceDto);
 		if (errors.length) {
-			this.logger.error(`[DEVICE ADOPTION] Device validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`[DEVICE ADOPTION] Device validation failed: ${describeValidationErrors(errors)}`);
 			throw new DevicesHomeAssistantValidationException('Device validation failed');
 		}
 
@@ -261,9 +262,12 @@ export class DeviceAdoptionService {
 		const specValidationErrors = await validate(categorySpec);
 
 		if (specValidationErrors.length) {
-			this.logger.error(`[DEVICE ADOPTION] Channel spec validation failed: ${JSON.stringify(specValidationErrors)}`, {
-				resource: device.id,
-			});
+			this.logger.error(
+				`[DEVICE ADOPTION] Channel spec validation failed: ${describeValidationErrors(specValidationErrors)}`,
+				{
+					resource: device.id,
+				},
+			);
 			return;
 		}
 
@@ -409,15 +413,8 @@ export class DeviceAdoptionService {
 		const channelValidationErrors = await validate(createChannelDto, { skipMissingProperties: true });
 
 		if (channelValidationErrors.length) {
-			this.logger.debug(
-				`[DEVICE ADOPTION] Validation errors details: ${JSON.stringify(channelValidationErrors, null, 2)}`,
-				{ resource: device.id },
-			);
-		}
-
-		if (channelValidationErrors.length) {
 			this.logger.error(
-				`[DEVICE ADOPTION] Device information channel validation failed: ${JSON.stringify(channelValidationErrors)}`,
+				`[DEVICE ADOPTION] Device information channel validation failed: ${describeValidationErrors(channelValidationErrors)}`,
 				{ resource: device.id },
 			);
 			throw new DevicesHomeAssistantValidationException('Device information channel validation failed');
@@ -474,7 +471,7 @@ export class DeviceAdoptionService {
 				const propertyValidationErrors = await validate(createPropertyDto, { skipMissingProperties: true });
 				if (propertyValidationErrors.length) {
 					this.logger.warn(
-						`[DEVICE ADOPTION] Property ${propDef.category} validation failed: ${JSON.stringify(propertyValidationErrors)}, skipping`,
+						`[DEVICE ADOPTION] Property ${propDef.category} validation failed: ${describeValidationErrors(propertyValidationErrors)}, skipping`,
 					);
 					continue;
 				}
@@ -546,7 +543,7 @@ export class DeviceAdoptionService {
 			const propertyValidationErrors = await validate(createPropertyDto, { skipMissingProperties: true });
 			if (propertyValidationErrors.length) {
 				this.logger.warn(
-					`[DEVICE ADOPTION] Base property ${category} validation failed: ${JSON.stringify(propertyValidationErrors)}, skipping`,
+					`[DEVICE ADOPTION] Base property ${category} validation failed: ${describeValidationErrors(propertyValidationErrors)}, skipping`,
 				);
 				continue;
 			}
@@ -624,7 +621,7 @@ export class DeviceAdoptionService {
 
 		if (channelValidationErrors.length) {
 			this.logger.error(
-				`[DEVICE ADOPTION] Channel validation failed for ${channelDef.category}: ${JSON.stringify(channelValidationErrors)}`,
+				`[DEVICE ADOPTION] Channel validation failed for ${channelDef.category}: ${describeValidationErrors(channelValidationErrors)}`,
 				{ resource: device.id },
 			);
 			throw new DevicesHomeAssistantValidationException(`Channel validation failed for ${channelDef.category}`);
@@ -1068,7 +1065,7 @@ export class DeviceAdoptionService {
 			const specErrors = await validate(categorySpec);
 			if (specErrors.length) {
 				validationErrors.push(
-					`Channel ${channel.id} (${channel.category}): Schema validation failed: ${JSON.stringify(specErrors)}`,
+					`Channel ${channel.id} (${channel.category}): Schema validation failed: ${describeValidationErrors(specErrors)}`,
 				);
 			}
 

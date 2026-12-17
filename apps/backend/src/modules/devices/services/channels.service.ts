@@ -10,6 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { SqliteDataSource, hasCurrentSqliteConnectionLease } from '../../../common/database/sqlite-data-source';
 import { createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { DEVICES_MODULE_NAME, EventType } from '../devices.constants';
 import { DevicesException, DevicesNotFoundException, DevicesValidationException } from '../devices.exceptions';
 import { CreateChannelDto } from '../dto/create-channel.dto';
@@ -394,7 +395,7 @@ export class ChannelsService {
 		);
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed for channel creation error=${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed for channel creation error=${describeValidationErrors(errors)}`);
 
 			throw new DevicesValidationException('Provided channel data are invalid.');
 		}
@@ -847,7 +848,7 @@ export class ChannelsService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed: ${describeValidationErrors(errors)}`);
 
 			throw new DevicesValidationException('Provided channel data are invalid.');
 		}

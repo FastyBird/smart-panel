@@ -21,6 +21,7 @@ import { ApiBody, ApiNoContentResponse, ApiOperation, ApiParam, ApiTags } from '
 
 import { createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ValidationExceptionFactory } from '../../../common/validation/validation-exception-factory';
 import { setLocationHeader } from '../../api/utils/location-header.utils';
 import {
@@ -204,7 +205,9 @@ export class ChannelsController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for channel creation error=${JSON.stringify(errors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for channel creation error=${describeValidationErrors(errors)}`,
+			);
 
 			throw ValidationExceptionFactory.createException(errors);
 		}
@@ -289,7 +292,7 @@ export class ChannelsController {
 
 		if (errors.length > 0) {
 			this.logger.error(
-				`[VALIDATION FAILED] Validation failed for device modification error=${JSON.stringify(errors)} id=${id} `,
+				`[VALIDATION FAILED] Validation failed for device modification error=${describeValidationErrors(errors)} id=${id} `,
 			);
 
 			throw ValidationExceptionFactory.createException(errors);

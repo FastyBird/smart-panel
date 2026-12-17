@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ChannelCategory, PermissionType } from '../../../modules/devices/devices.constants';
 import { IDevicePlatform, IDevicePropertyData } from '../../../modules/devices/platforms/device.platform';
 import { HttpDevicePlatform } from '../../../modules/devices/platforms/http-device.platform';
@@ -153,7 +154,7 @@ export class ThirdPartyDevicePlatform extends HttpDevicePlatform implements IDev
 
 		if (errors.length > 0) {
 			this.logger.error(
-				`${context === 'request' ? 'Request payload' : 'Response body'} validation failed error=${JSON.stringify(errors)}`,
+				`${context === 'request' ? 'Request payload' : 'Response body'} validation failed error=${describeValidationErrors(errors)}`,
 			);
 
 			return false;
