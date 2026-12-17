@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
 import 'package:fastybird_smart_panel/modules/buddy/constants.dart';
 import 'package:fastybird_smart_panel/modules/buddy/models/conversation.dart';
 import 'package:fastybird_smart_panel/modules/buddy/models/message.dart';
@@ -65,6 +66,12 @@ class BuddyRepository extends ChangeNotifier {
 	bool _isLoadingConversations = false;
 	bool _isLoadingMessages = false;
 	bool _isLoadingSuggestions = false;
+
+	/// The answer that a send has ended is not retried: a retry cannot change it,
+	/// and a retry that fails would hide what the answer says.
+	static const Map<String, dynamic> _endedSendIsFinal = {
+		RetryInterceptor.finalCodesKey: {BuddyModuleConstants.messageRequestFailedCode},
+	};
 
 	/// Number of in-flight sendMessage calls. The UI treats > 0 as "sending".
 	int _activeSendCount = 0;
@@ -447,6 +454,7 @@ class BuddyRepository extends ChangeNotifier {
 					data: {
 						'data': {'content': content, 'idempotency_key': idempotencyKey},
 					},
+					options: Options(extra: _endedSendIsFinal),
 					cancelToken: deadline,
 				);
 			} on DioException catch (e) {
@@ -561,6 +569,7 @@ class BuddyRepository extends ChangeNotifier {
 				data: formData,
 				options: Options(
 					contentType: 'multipart/form-data; boundary=${formData.boundary}',
+					extra: _endedSendIsFinal,
 				),
 			);
 

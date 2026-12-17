@@ -3749,7 +3749,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get buddy_error_actions_may_have_run =>
-      'Das Senden ist fehlgeschlagen, aber einige Aktionen wurden möglicherweise bereits ausgeführt. Prüfen Sie den aktuellen Zustand, bevor Sie die Nachricht erneut senden.';
+      'Aktionen wurden möglicherweise ausgeführt. Vor dem erneuten Senden prüfen.';
 
   @override
   String get buddy_error_generic =>

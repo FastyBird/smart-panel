@@ -21,27 +21,35 @@ describe('AddBuddyMessageRequestActions migration', () => {
 		await database.destroy();
 	});
 
-	it('adds the column with false for stored rows, and removes it on down', async () => {
+	it('adds the column with true for requests that failed before, and removes it on down', async () => {
 		const runner = database.createQueryRunner();
 		const migration = new AddBuddyMessageRequestActions1000000000069();
 
 		try {
 			await new AddBuddyMessageRequests1000000000065().up(runner);
-			await database.query(
-				'INSERT INTO buddy_module_message_requests ("conversationId", "idempotencyKey", "contentHash", "status", "expiresAt") VALUES (?, ?, ?, ?, ?)',
-				['c-1', 'k-1', 'hash', 'failed', 1_700_000_000_000],
-			);
+			for (const [key, status] of [
+				['k-1', 'failed'],
+				['k-2', 'completed'],
+			]) {
+				await database.query(
+					'INSERT INTO buddy_module_message_requests ("conversationId", "idempotencyKey", "contentHash", "status", "expiresAt") VALUES (?, ?, ?, ?, ?)',
+					['c-1', key, 'hash', status, 1_700_000_000_000],
+				);
+			}
 
 			await migration.up(runner);
 
 			await expect(
 				database.query('SELECT "idempotencyKey", "actionsMayHaveRun" FROM buddy_module_message_requests'),
-			).resolves.toEqual([{ idempotencyKey: 'k-1', actionsMayHaveRun: 0 }]);
+			).resolves.toEqual([
+				{ idempotencyKey: 'k-1', actionsMayHaveRun: 1 },
+				{ idempotencyKey: 'k-2', actionsMayHaveRun: 0 },
+			]);
 
 			await migration.down(runner);
 
 			expect(await columns()).not.toContain('actionsMayHaveRun');
-			await expect(database.query('SELECT * FROM buddy_module_message_requests')).resolves.toHaveLength(1);
+			await expect(database.query('SELECT * FROM buddy_module_message_requests')).resolves.toHaveLength(2);
 		} finally {
 			await runner.release();
 		}

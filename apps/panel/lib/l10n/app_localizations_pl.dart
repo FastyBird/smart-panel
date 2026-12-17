@@ -3770,7 +3770,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get buddy_error_actions_may_have_run =>
-      'Wysyłanie nie powiodło się, ale niektóre akcje mogły już zostać wykonane. Sprawdź bieżący stan, zanim wyślesz wiadomość ponownie.';
+      'Niektóre akcje mogły się już wykonać. Sprawdź stan przed ponownym wysłaniem.';
 
   @override
   String get buddy_error_generic => 'Coś poszło nie tak. Spróbuj ponownie.';

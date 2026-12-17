@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/buddy/constants.dart';
 import 'package:fastybird_smart_panel/modules/buddy/models/buddy_config.dart';
 import 'package:fastybird_smart_panel/modules/buddy/models/message.dart';
 import 'package:fastybird_smart_panel/modules/buddy/repositories/buddy.dart';
@@ -163,6 +164,14 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 					context,
 					message: errorMessage,
 					duration: const Duration(seconds: 6),
+				);
+			} else if (_buddyService.errorType == BuddyErrorType.actionsMayHaveRun) {
+				// The advice to check the state is at the end: it must not be cut off
+				Toast.showError(
+					context,
+					message: errorMessage,
+					duration: const Duration(seconds: 6),
+					maxLines: BuddyModuleConstants.warningToastMaxLines,
 				);
 			} else {
 				Toast.showError(context, message: errorMessage);

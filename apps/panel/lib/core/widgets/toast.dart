@@ -87,6 +87,7 @@ class Toast {
     required ToastType type,
     IconData? icon,
     Duration duration = const Duration(seconds: 3),
+    int maxLines = ToastMetrics.maxLines,
     OverlayState? overlay,
     String? actionLabel,
     VoidCallback? onAction,
@@ -104,6 +105,7 @@ class Toast {
         type: type,
         icon: icon,
         duration: duration,
+        maxLines: maxLines,
         brightness: brightness,
         actionLabel: actionLabel,
         onAction: onAction,
@@ -181,6 +183,7 @@ class Toast {
     BuildContext context, {
     required String message,
     Duration duration = const Duration(seconds: 4),
+    int maxLines = ToastMetrics.maxLines,
     OverlayState? overlay,
   }) =>
       show(
@@ -188,6 +191,7 @@ class Toast {
         message: message,
         type: ToastType.error,
         duration: duration,
+        maxLines: maxLines,
         overlay: overlay,
       );
 }
@@ -203,6 +207,7 @@ class ToastView extends StatefulWidget {
     required this.onDismiss,
     this.icon,
     this.duration = const Duration(seconds: 3),
+    this.maxLines = ToastMetrics.maxLines,
     this.actionLabel,
     this.onAction,
     this.sizeClass,
@@ -214,6 +219,9 @@ class ToastView extends StatefulWidget {
   final ToastType type;
   final IconData? icon;
   final Duration duration;
+
+  /// More than the usual two lines is for a warning whose end must not be cut.
+  final int maxLines;
   final Brightness brightness;
   final String? actionLabel;
   final VoidCallback? onAction;
@@ -371,7 +379,7 @@ class _ToastViewState extends State<ToastView>
               padding: EdgeInsets.symmetric(vertical: AppSpacings.pSm),
               child: Text(
                 widget.message,
-                maxLines: ToastMetrics.maxLines,
+                maxLines: widget.maxLines,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: foreground,

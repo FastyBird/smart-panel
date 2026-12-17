@@ -69,8 +69,10 @@ class _FakeAdapter implements HttpClientAdapter {
       return _json(204, {});
     }
 
+    final data = options.data;
+
     postBodies.add(
-      Map<String, dynamic>.from(options.data as Map<String, dynamic>),
+      data is Map<String, dynamic> ? Map<String, dynamic>.from(data) : {},
     );
 
     final index = _next < statuses.length ? _next : statuses.length - 1;
@@ -503,6 +505,30 @@ void main() {
         expect(repository.errorType, BuddyErrorType.actionsMayHaveRun);
       });
     }
+
+    test('does not retry an answer that the send has ended', () async {
+      for (final audio in [false, true]) {
+        final adapter = _FakeAdapter([500, _dropped])
+          ..errorBodies = {
+            500: {
+              'statusCode': 500,
+              'code': 'message-request-failed',
+              'message': 'x',
+              'actions_may_have_run': true,
+            },
+          };
+        final repository = BuddyRepository(dio: _dio(adapter, retry: true));
+
+        if (audio) {
+          await repository.sendAudioMessage('c1', Uint8List(4), 'audio/wav');
+        } else {
+          await repository.sendMessage('c1', 'hi');
+        }
+
+        expect(adapter.postBodies, hasLength(1), reason: 'audio $audio');
+        expect(repository.errorType, BuddyErrorType.actionsMayHaveRun);
+      }
+    });
 
     for (final (status, body) in [
       (502, {'statusCode': 502, 'message': 'x'}),

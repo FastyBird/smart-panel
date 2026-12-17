@@ -1168,7 +1168,7 @@
   "buddy_error_request_timeout": "Požadavek vypršel. Zkuste to prosím znovu.",
   "buddy_error_connection_error": "Chyba připojení. Zkontrolujte prosím síť.",
   "buddy_error_already_answered": "Buddy už na tuto zprávu odpověděl. Když ji odešlete znovu, provede se ještě jednou.",
-  "buddy_error_actions_may_have_run": "Odeslání selhalo, ale některé akce se už mohly provést. Než zprávu odešlete znovu, zkontrolujte aktuální stav.",
+  "buddy_error_actions_may_have_run": "Některé akce už mohly proběhnout. Před dalším odesláním ověřte stav.",
   "buddy_error_generic": "Něco se pokazilo. Zkuste to prosím znovu.",
   "buddy_hint_recording": "Nahrávání zvuku...",
   "buddy_recording_progress": "Nahrávání... {seconds}s / {maxSeconds}s",

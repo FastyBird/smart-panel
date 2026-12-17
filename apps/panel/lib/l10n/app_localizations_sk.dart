@@ -3745,7 +3745,7 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get buddy_error_actions_may_have_run =>
-      'Odoslanie zlyhalo, ale niektoré akcie sa už mohli vykonať. Skôr než správu odošlete znova, skontrolujte aktuálny stav.';
+      'Niektoré akcie už mohli prebehnúť. Pred ďalším odoslaním overte stav.';
 
   @override
   String get buddy_error_generic =>
