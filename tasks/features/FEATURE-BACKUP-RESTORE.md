@@ -15,7 +15,6 @@ Tracking: #1346
 > - #1348 admin tests
 > - #1349 automatic backup before system updates
 > - #1350 configurable retention (currently hard-coded `MAX_BACKUPS = 5`)
-> - #1351 restore version compatibility check (verify first whether it exists)
 > - #1352 website docs
 
 ## 1. Business goal
