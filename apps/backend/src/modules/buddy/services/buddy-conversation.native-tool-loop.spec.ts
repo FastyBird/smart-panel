@@ -23,6 +23,7 @@ interface NativeToolLoopHarness {
 		systemPrompt: string,
 		messages: LlmConversationItem[],
 		conversationId: string,
+		progress: { actionStarted: boolean },
 		tools?: ToolDefinition[],
 		maxIterations?: number,
 	): Promise<LlmResponse>;
@@ -664,6 +665,7 @@ async function runToolLoop(
 		'system',
 		[{ role: MessageRole.USER, content: 'Control the kitchen.' }],
 		'conversation-native-loop',
+		{ actionStarted: false },
 		tools,
 		maxIterations,
 	);

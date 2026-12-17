@@ -59,6 +59,28 @@ void main() {
         verifyNever(() => mockDio.fetch(any()));
       });
 
+      test('should not retry an answer whose code the request named as final', () {
+        final requestOptions = createRequestOptions(
+          extra: {
+            RetryInterceptor.finalCodesKey: {'ended'},
+          },
+        );
+        final error = DioException(
+          type: DioExceptionType.badResponse,
+          requestOptions: requestOptions,
+          response: Response(
+            requestOptions: requestOptions,
+            statusCode: 500,
+            data: {'code': 'ended'},
+          ),
+        );
+
+        interceptor.onError(error, mockHandler);
+
+        verify(() => mockHandler.next(error)).called(1);
+        verifyNever(() => mockDio.fetch(any()));
+      });
+
       test('should retry on connection timeout', () async {
         final requestOptions = createRequestOptions();
         final error = DioException(

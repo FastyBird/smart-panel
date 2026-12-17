@@ -540,6 +540,21 @@ describe('useBuddyChat', () => {
 			expect(keyOf(1)).toBe(keyOf(0));
 		});
 
+		it.each([500, 503])('says that actions may have run when the send that failed with %i says so', async (status) => {
+			const chat = await open();
+
+			mocks.POST.mockResolvedValueOnce({
+				data: undefined,
+				error: { statusCode: status, code: 'message-request-failed', message: 'x', actions_may_have_run: true },
+				response: { status },
+			});
+
+			await chat.sendMessage('Hello');
+
+			expect(mocks.flashError).toHaveBeenCalledTimes(1);
+			expect(mocks.flashError).toHaveBeenCalledWith('buddyModule.messages.errors.actionsMayHaveRun');
+		});
+
 		it('keeps the providerUnavailable message for a 503', async () => {
 			const chat = await open();
 

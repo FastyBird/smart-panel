@@ -6,6 +6,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { EventType } from '../../../modules/buddy/buddy.constants';
+import { getSendFailureReply } from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
 import { BuddySuggestion, SuggestionEngineService } from '../../../modules/buddy/services/suggestion-engine.service';
 import { ConfigService } from '../../../modules/config/services/config.service';
@@ -462,7 +463,7 @@ export class WhatsAppBotProvider implements IManagedExtensionService {
 
 			try {
 				await this.socket?.sendMessage(jid, {
-					text: 'Sorry, I encountered an error processing your message. Please try again.',
+					text: getSendFailureReply(error),
 				});
 			} catch {
 				// Ignore send failure for error message

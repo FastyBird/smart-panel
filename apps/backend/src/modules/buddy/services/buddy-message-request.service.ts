@@ -13,7 +13,7 @@ export type BuddyMessageRequestClaim =
 	| { kind: 'new' }
 	| { kind: 'completed'; assistantMessageId: string }
 	| { kind: 'pending' }
-	| { kind: 'failed'; status: number };
+	| { kind: 'failed'; status: number; actionsMayHaveRun: boolean };
 
 // As UTF-16: UTF-8 turns every lone surrogate into the same character
 export const hashBuddyMessageContent = (content: string): string =>
@@ -76,7 +76,11 @@ export class BuddyMessageRequestService implements OnApplicationBootstrap {
 			}
 
 			if (existing.status === BuddyMessageRequestStatus.FAILED) {
-				return { kind: 'failed', status: existing.errorStatus ?? 500 };
+				return {
+					kind: 'failed',
+					status: existing.errorStatus ?? 500,
+					actionsMayHaveRun: existing.actionsMayHaveRun,
+				};
 			}
 
 			return { kind: 'pending' };
@@ -99,18 +103,23 @@ export class BuddyMessageRequestService implements OnApplicationBootstrap {
 		);
 	}
 
-	async fail(conversationId: string, idempotencyKey: string, status: number): Promise<void> {
+	async fail(
+		conversationId: string,
+		idempotencyKey: string,
+		status: number,
+		actionsMayHaveRun: boolean,
+	): Promise<void> {
 		await this.repository.update(
 			{ conversationId, idempotencyKey, status: BuddyMessageRequestStatus.PENDING },
-			{ status: BuddyMessageRequestStatus.FAILED, errorStatus: status },
+			{ status: BuddyMessageRequestStatus.FAILED, errorStatus: status, actionsMayHaveRun },
 		);
 	}
 
-	/** pending -> failed (500). A restart ends every running send without storing it. */
+	/** pending -> failed (500). A restart ends every running send without storing it or what it had run by then. */
 	async failInterrupted(): Promise<number> {
 		const result = await this.repository.update(
 			{ status: BuddyMessageRequestStatus.PENDING },
-			{ status: BuddyMessageRequestStatus.FAILED, errorStatus: 500 },
+			{ status: BuddyMessageRequestStatus.FAILED, errorStatus: 500, actionsMayHaveRun: true },
 		);
 
 		return result.affected ?? 0;

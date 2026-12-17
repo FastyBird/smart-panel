@@ -1,4 +1,18 @@
-import { getLocalTimeOfDay, toMinuteOfDay } from './buddy.utils';
+import { BuddyMessageRequestFailedException } from './buddy.exceptions';
+import { getLocalTimeOfDay, getSendFailureReply, toMinuteOfDay } from './buddy.utils';
+
+describe('getSendFailureReply', () => {
+	it('asks to check the state first when actions may have run', () => {
+		expect(getSendFailureReply(new BuddyMessageRequestFailedException(500, true))).toContain('check the current state');
+	});
+
+	it.each([new BuddyMessageRequestFailedException(500, false), new Error('boom')])(
+		'asks to try again otherwise',
+		(error) => {
+			expect(getSendFailureReply(error)).toContain('Please try again.');
+		},
+	);
+});
 
 describe('getLocalTimeOfDay', () => {
 	it('should extract correct local time for a known timezone', () => {

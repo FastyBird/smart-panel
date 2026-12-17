@@ -70,7 +70,7 @@ describe('BuddyMessageRequestService', () => {
 	it('does not overwrite a completed row when fail arrives late', async () => {
 		await service.claim('c-1', 'k-1', 'hello');
 		await service.complete(dataSource.manager, 'c-1', 'k-1', 'm-2');
-		await service.fail('c-1', 'k-1', 500);
+		await service.fail('c-1', 'k-1', 500, true);
 
 		await expect(service.claim('c-1', 'k-1', 'hello')).resolves.toEqual({
 			kind: 'completed',
@@ -78,11 +78,15 @@ describe('BuddyMessageRequestService', () => {
 		});
 	});
 
-	it('replays the status of a failed key', async () => {
+	it.each([true, false])('replays the status of a failed key, with actionsMayHaveRun=%s', async (actionsMayHaveRun) => {
 		await service.claim('c-1', 'k-1', 'hello');
-		await service.fail('c-1', 'k-1', 504);
+		await service.fail('c-1', 'k-1', 504, actionsMayHaveRun);
 
-		await expect(service.claim('c-1', 'k-1', 'hello')).resolves.toEqual({ kind: 'failed', status: 504 });
+		await expect(service.claim('c-1', 'k-1', 'hello')).resolves.toEqual({
+			kind: 'failed',
+			status: 504,
+			actionsMayHaveRun,
+		});
 	});
 
 	it('rejects a key reused with different content', async () => {
@@ -138,7 +142,11 @@ describe('BuddyMessageRequestService', () => {
 
 		await expect(service.failInterrupted()).resolves.toBe(1);
 
-		await expect(service.claim('c-1', 'k-pending', 'a')).resolves.toEqual({ kind: 'failed', status: 500 });
+		await expect(service.claim('c-1', 'k-pending', 'a')).resolves.toEqual({
+			kind: 'failed',
+			status: 500,
+			actionsMayHaveRun: true,
+		});
 		await expect(service.claim('c-1', 'k-done', 'b')).resolves.toEqual({
 			kind: 'completed',
 			assistantMessageId: 'm-2',
@@ -170,7 +178,11 @@ describe('BuddyMessageRequestService', () => {
 
 		await service.onApplicationBootstrap();
 
-		await expect(service.claim('c-1', 'k-1', 'a')).resolves.toEqual({ kind: 'failed', status: 500 });
+		await expect(service.claim('c-1', 'k-1', 'a')).resolves.toEqual({
+			kind: 'failed',
+			status: 500,
+			actionsMayHaveRun: true,
+		});
 	});
 
 	it('leaves pending rows alone on bootstrap inside a CLI process', async () => {
@@ -196,20 +208,19 @@ describe('BuddyMessageRequestService', () => {
 	});
 
 	it('gives the replayed failure the stored status and a fixed message', () => {
-		const exception = new BuddyMessageRequestFailedException(503);
+		const exception = new BuddyMessageRequestFailedException(503, false);
 
 		expect(exception.getStatus()).toBe(503);
-		expect(exception.message).toBe(
-			'The request with this idempotency key failed. Some of its actions may already have run.',
-		);
+		expect(exception.message).toBe('The message could not be processed.');
 	});
 
 	// The HTTP exception filter sends the response of a 5xx as it is: a bare string is not a JSON body for the clients
 	it('answers a replayed failure with a JSON object', () => {
-		expect(new BuddyMessageRequestFailedException(504).getResponse()).toEqual({
+		expect(new BuddyMessageRequestFailedException(504, true).getResponse()).toEqual({
 			statusCode: 504,
 			code: 'message-request-failed',
-			message: 'The request with this idempotency key failed. Some of its actions may already have run.',
+			message: 'The message could not be processed. Some of its actions may already have run.',
+			actions_may_have_run: true,
 		});
 	});
 });

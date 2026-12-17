@@ -14,6 +14,9 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 // The backend's own answer that the send has ended
 const isEndedSend = (body: unknown): boolean => isObject(body) && body.code === BUDDY_MESSAGE_REQUEST_FAILED_CODE;
 
+/** The send failed after it started an action, so sending the text again may repeat it */
+export const mayHaveRunActions = (body: unknown): boolean => isEndedSend(body) && isObject(body) && body.actions_may_have_run === true;
+
 // The error envelope of the backend. A gateway answers with a page or JSON of its own
 const isBackendError = (body: unknown): boolean => isObject(body) && body.status === 'error' && isObject(body.error);
 

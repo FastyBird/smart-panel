@@ -6808,6 +6808,12 @@ abstract class AppLocalizations {
   /// **'Buddy already answered this message. Send it again to run it once more.'**
   String get buddy_error_already_answered;
 
+  /// Error when a buddy message failed after some of its actions may have run. Shown in a toast of four lines that is narrow on a small panel: keep it under about 80 characters, so that the advice to check is not cut off
+  ///
+  /// In en, this message translates to:
+  /// **'Some actions may already have run. Check the state before sending again.'**
+  String get buddy_error_actions_may_have_run;
+
   /// Generic buddy error message
   ///
   /// In en, this message translates to:

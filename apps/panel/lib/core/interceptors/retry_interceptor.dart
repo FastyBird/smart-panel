@@ -60,6 +60,11 @@ class RetryConfig {
 /// Requests are retried with exponential backoff to avoid overwhelming
 /// the server during outages or high load periods.
 class RetryInterceptor extends Interceptor {
+  /// Key in [RequestOptions.extra] of the answer codes (a `Set<String>`) that
+  /// are final for a request. An answer with such a `code` in its body is
+  /// passed on at once, whatever its status.
+  static const String finalCodesKey = 'retryFinalCodes';
+
   final Dio _dio;
   final RetryConfig _config;
 
@@ -192,6 +197,10 @@ class RetryInterceptor extends Interceptor {
       return true;
     }
 
+    if (_isFinalAnswer(err)) {
+      return false;
+    }
+
     // Retry specific status codes
     final statusCode = err.response?.statusCode;
     if (statusCode != null && _config.retryStatusCodes.contains(statusCode)) {
@@ -199,6 +208,16 @@ class RetryInterceptor extends Interceptor {
     }
 
     return false;
+  }
+
+  /// Whether the request named the code of this answer as final
+  bool _isFinalAnswer(DioException err) {
+    final finalCodes = err.requestOptions.extra[finalCodesKey];
+    final body = err.response?.data;
+
+    return finalCodes is Set<String> &&
+        body is Map &&
+        finalCodes.contains(body['code']);
   }
 
   /// Checks if the error is a network-related error

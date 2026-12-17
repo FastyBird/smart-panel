@@ -25,6 +25,10 @@ export class BuddyMessageRequestEntity {
 	@Column({ type: 'integer', nullable: true, default: null })
 	errorStatus: number | null;
 
+	/** A failed send may have run some of its actions, so sending the text again may repeat them */
+	@Column({ type: 'boolean', default: false })
+	actionsMayHaveRun: boolean;
+
 	@Index('IDX_buddy_module_message_requests_expiresAt')
 	@Column({ type: 'integer' })
 	expiresAt: number;

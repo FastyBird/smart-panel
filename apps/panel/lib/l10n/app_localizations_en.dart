@@ -3710,6 +3710,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Buddy already answered this message. Send it again to run it once more.';
 
   @override
+  String get buddy_error_actions_may_have_run =>
+      'Some actions may already have run. Check the state before sending again.';
+
+  @override
   String get buddy_error_generic => 'Something went wrong. Please try again.';
 
   @override

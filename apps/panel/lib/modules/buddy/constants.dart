@@ -15,6 +15,10 @@ class BuddyModuleConstants {
 	static const Duration replyPollInterval = Duration(seconds: 5);
 	static const Duration replySettleDeadline = Duration(minutes: 15);
 
+	// Lines of the toast that warns that actions may have run; enough for every
+	// language on the smallest panel
+	static const int warningToastMaxLines = 4;
+
 	// The code of the backend's own answer that a send has ended with an error
 	static const String messageRequestFailedCode = 'message-request-failed';
 

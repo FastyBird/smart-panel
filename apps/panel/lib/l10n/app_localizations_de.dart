@@ -3748,6 +3748,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Buddy hat diese Nachricht bereits beantwortet. Wenn Sie sie erneut senden, wird sie noch einmal ausgeführt.';
 
   @override
+  String get buddy_error_actions_may_have_run =>
+      'Aktionen wurden möglicherweise ausgeführt. Vor dem erneuten Senden prüfen.';
+
+  @override
   String get buddy_error_generic =>
       'Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.';
 

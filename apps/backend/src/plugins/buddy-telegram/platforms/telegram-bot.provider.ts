@@ -6,6 +6,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { EventType } from '../../../modules/buddy/buddy.constants';
+import { getSendFailureReply } from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
 import { BuddySuggestion, SuggestionEngineService } from '../../../modules/buddy/services/suggestion-engine.service';
 import { ConfigService } from '../../../modules/config/services/config.service';
@@ -231,7 +232,7 @@ export class TelegramBotProvider implements IManagedExtensionService {
 					}
 				} catch (error) {
 					this.logger.error(`Error processing Telegram message: ${String(error)}`);
-					await ctx.reply('Sorry, I encountered an error processing your message. Please try again.');
+					await ctx.reply(getSendFailureReply(error));
 				}
 			});
 

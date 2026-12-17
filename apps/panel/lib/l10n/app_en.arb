@@ -4285,6 +4285,10 @@
   "@buddy_error_already_answered": {
     "description": "Notice when a repeated message had been answered before and did not run again"
   },
+  "buddy_error_actions_may_have_run": "Some actions may already have run. Check the state before sending again.",
+  "@buddy_error_actions_may_have_run": {
+    "description": "Error when a buddy message failed after some of its actions may have run. Shown in a toast of four lines that is narrow on a small panel: keep it under about 80 characters, so that the advice to check is not cut off"
+  },
   "buddy_error_generic": "Something went wrong. Please try again.",
   "@buddy_error_generic": {
     "description": "Generic buddy error message"
