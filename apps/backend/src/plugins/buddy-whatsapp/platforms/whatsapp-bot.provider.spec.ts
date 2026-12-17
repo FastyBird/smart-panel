@@ -1,6 +1,8 @@
 import { SuggestionType } from '../../../modules/buddy/buddy.constants';
+import { getBuddyPlatformMessageKey } from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
 import { BuddySuggestion, SuggestionEngineService } from '../../../modules/buddy/services/suggestion-engine.service';
+import { FakeIdempotentConversationService } from '../../../modules/buddy/testing/fake-idempotent-conversation.helper';
 import { ConfigService } from '../../../modules/config/services/config.service';
 import { ManagedServiceManagerService } from '../../../modules/extensions/services/managed-service-manager.service';
 import { BUDDY_WHATSAPP_PLUGIN_NAME, WhatsAppConnectionStatus } from '../buddy-whatsapp.constants';
@@ -199,6 +201,113 @@ describe('WhatsAppBotProvider', () => {
 			const result = await provider.onConfigChanged();
 
 			expect(result).toEqual({ restartRequired: false });
+		});
+	});
+
+	describe('a WhatsApp message that arrives again', () => {
+		const JID = '420123456789@s.whatsapp.net';
+
+		let ledger: FakeIdempotentConversationService;
+		let socketSend: jest.Mock;
+
+		interface IncomingMessage {
+			key: { remoteJid: string; id?: string | null };
+			message: { conversation: string };
+		}
+
+		const makeMessage = (id: string | null, text: string): IncomingMessage => ({
+			key: { remoteJid: JID, id },
+			message: { conversation: text },
+		});
+
+		const handle = (msg: IncomingMessage): Promise<void> =>
+			(provider as unknown as { handleMessage(msg: IncomingMessage): Promise<void> }).handleMessage(msg);
+
+		const sentTexts = (): string[] => socketSend.mock.calls.map((call: [string, { text: string }]) => call[1].text);
+
+		beforeEach(() => {
+			configService.getPluginConfig.mockReturnValue(makeConfig({ enabled: true }));
+
+			ledger = new FakeIdempotentConversationService();
+			socketSend = jest.fn().mockResolvedValue(undefined);
+
+			provider = new WhatsAppBotProvider(
+				configService as unknown as ConfigService,
+				ledger as unknown as BuddyConversationService,
+				suggestionEngine as unknown as SuggestionEngineService,
+				managedServiceManager as unknown as ManagedServiceManagerService,
+			);
+
+			(provider as unknown as { socket: unknown }).socket = { sendMessage: socketSend, end: jest.fn() };
+		});
+
+		it('sends the message under the key of its chat and message id', async () => {
+			await handle(makeMessage('3EB0A1', 'Lights on'));
+
+			expect(ledger.sendMessage).toHaveBeenCalledWith(
+				'conv-1',
+				'Lights on',
+				expect.objectContaining({ idempotencyKey: getBuddyPlatformMessageKey('whatsapp', JID, '3EB0A1') }),
+			);
+			expect(socketSend).toHaveBeenCalledWith(JID, { text: 'Reply to Lights on' });
+		});
+
+		it('neither runs nor answers a copy that arrives while the first one runs', async () => {
+			const hold = ledger.holdNextSend();
+			const first = handle(makeMessage('3EB0A1', 'Lights on'));
+
+			await hold.started;
+			await handle(makeMessage('3EB0A1', 'Lights on'));
+
+			expect(socketSend).not.toHaveBeenCalled();
+
+			hold.release();
+			await first;
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(sentTexts()).toEqual(['Reply to Lights on']);
+		});
+
+		it('neither runs nor answers a copy that arrives after the first one completed', async () => {
+			await handle(makeMessage('3EB0A1', 'Lights on'));
+			await handle(makeMessage('3EB0A1', 'Lights on'));
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(sentTexts()).toEqual(['Reply to Lights on']);
+		});
+
+		it('does not repeat the failure text for a copy of a failed message', async () => {
+			ledger.failNextSend();
+
+			await handle(makeMessage('3EB0A1', 'Lights on'));
+			await handle(makeMessage('3EB0A1', 'Lights on'));
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(sentTexts()).toHaveLength(1);
+			expect(sentTexts()[0]).toContain('Some actions may already have run');
+		});
+
+		it('runs a new message with the same text', async () => {
+			await handle(makeMessage('3EB0A1', 'Lights on'));
+			await handle(makeMessage('3EB0A2', 'Lights on'));
+
+			expect(ledger.processed).toEqual(['Lights on', 'Lights on']);
+			expect(sentTexts()).toHaveLength(2);
+		});
+
+		it('does not answer a known message id that arrives with other text', async () => {
+			await handle(makeMessage('3EB0A1', 'Lights on'));
+			await handle(makeMessage('3EB0A1', 'Lights off'));
+
+			expect(ledger.processed).toEqual(['Lights on']);
+			expect(sentTexts()).toEqual(['Reply to Lights on']);
+		});
+
+		it('sends a message without an id without a key, as before', async () => {
+			await handle(makeMessage(null, 'Lights on'));
+
+			expect(ledger.sendMessage).toHaveBeenCalledWith('conv-1', 'Lights on');
+			expect(sentTexts()).toEqual(['Reply to Lights on']);
 		});
 	});
 });

@@ -6,7 +6,11 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { EventType } from '../../../modules/buddy/buddy.constants';
-import { getSendFailureReply } from '../../../modules/buddy/buddy.utils';
+import {
+	getBuddyPlatformMessageKey,
+	getSendFailureReply,
+	sendBuddyPlatformMessage,
+} from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
 import { BuddySuggestion, SuggestionEngineService } from '../../../modules/buddy/services/suggestion-engine.service';
 import { ConfigService } from '../../../modules/config/services/config.service';
@@ -24,6 +28,8 @@ import {
 	WhatsAppConnectionStatus,
 } from '../buddy-whatsapp.constants';
 import { BuddyWhatsappConfigModel } from '../models/config.model';
+
+const BUDDY_WHATSAPP_PLATFORM = 'whatsapp';
 
 /**
  * WhatsApp bot provider using Baileys (WhatsApp Web protocol).
@@ -421,7 +427,14 @@ export class WhatsAppBotProvider implements IManagedExtensionService {
 		}
 	}
 
-	private async handleMessage(msg: { key: { remoteJid?: string | null }; message?: object | null }): Promise<void> {
+	/**
+	 * Handle an incoming WhatsApp message. The server sends a message again when it missed the receipt, for example
+	 * after a reconnect: a copy reuses the idempotency key of the first one, so it never runs twice and gets no reply.
+	 */
+	private async handleMessage(msg: {
+		key: { remoteJid?: string | null; id?: string | null };
+		message?: object | null;
+	}): Promise<void> {
 		const jid = msg.key.remoteJid;
 
 		if (!jid || jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid === 'status@broadcast') {
@@ -455,9 +468,33 @@ export class WhatsAppBotProvider implements IManagedExtensionService {
 
 		try {
 			const conversationId = await this.getOrCreateConversation(jid, phone);
-			const response = await this.conversationService.sendMessage(conversationId, text);
+			let reply: string;
 
-			await this.socket?.sendMessage(jid, { text: response.content });
+			if (msg.key.id) {
+				const result = await sendBuddyPlatformMessage(
+					this.conversationService,
+					conversationId,
+					text,
+					// The sender's client chooses the id, so the chat is part of the key
+					getBuddyPlatformMessageKey(BUDDY_WHATSAPP_PLATFORM, jid, msg.key.id),
+				);
+
+				if (result.repeat !== null) {
+					// Its first delivery is still running or has already answered
+					this.logger.debug(`Ignoring a repeated WhatsApp message from ${phone}, repeat=${result.repeat}`);
+
+					return;
+				}
+
+				reply = result.reply.content;
+			} else {
+				// Baileys always sets the id. Without one the message cannot be recognised again, so it is sent as before.
+				this.logger.debug(`WhatsApp message from ${phone} has no id, sending it without an idempotency key`);
+
+				reply = (await this.conversationService.sendMessage(conversationId, text)).content;
+			}
+
+			await this.socket?.sendMessage(jid, { text: reply });
 		} catch (error) {
 			this.logger.error(`Error processing WhatsApp message from ${phone}: ${String(error)}`);
 
