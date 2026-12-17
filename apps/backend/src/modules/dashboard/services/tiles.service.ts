@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { DASHBOARD_MODULE_NAME, EventType } from '../dashboard.constants';
 import { DashboardException, DashboardNotFoundException, DashboardValidationException } from '../dashboard.exceptions';
 import { CreateTileDto } from '../dto/create-tile.dto';
@@ -331,7 +332,7 @@ export class TilesService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] ${JSON.stringify(errors)}`);
+			this.logger.error(`[VALIDATION FAILED] ${describeValidationErrors(errors)}`);
 
 			throw new DashboardValidationException('Provided tile data are invalid.');
 		}

@@ -21,6 +21,7 @@ import { ApiBody, ApiNoContentResponse, ApiOperation, ApiParam, ApiTags } from '
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ValidationExceptionFactory } from '../../../common/validation/validation-exception-factory';
 import { setLocationHeader } from '../../api/utils/location-header.utils';
 import {
@@ -157,7 +158,9 @@ export class ScenesController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for scene creation error=${JSON.stringify(errors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for scene creation error=${describeValidationErrors(errors)}`,
+			);
 			throw ValidationExceptionFactory.createException(errors);
 		}
 
@@ -219,7 +222,9 @@ export class ScenesController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for scene update error=${JSON.stringify(errors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for scene update error=${describeValidationErrors(errors)}`,
+			);
 			throw ValidationExceptionFactory.createException(errors);
 		}
 

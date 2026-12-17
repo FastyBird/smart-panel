@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { PageEntity } from '../../dashboard/entities/dashboard.entity';
 import { SpaceEntity } from '../../spaces/entities/space.entity';
 import { DISPLAYS_MODULE_NAME, EventType, HomeMode } from '../displays.constants';
@@ -272,7 +273,7 @@ export class DisplaysService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed: ${describeValidationErrors(errors)}`);
 
 			throw new DisplaysValidationException('Provided display data is invalid.');
 		}

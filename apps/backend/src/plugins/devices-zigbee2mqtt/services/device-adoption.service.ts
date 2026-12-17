@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import {
 	ChannelCategory,
 	ConnectionState,
@@ -275,7 +276,9 @@ export class Z2mDeviceAdoptionService {
 
 		const channelErrors = await validate(createChannelDto, { skipMissingProperties: true });
 		if (channelErrors.length) {
-			this.logger.error(`[DEVICE ADOPTION] Device info channel validation failed: ${JSON.stringify(channelErrors)}`);
+			this.logger.error(
+				`[DEVICE ADOPTION] Device info channel validation failed: ${describeValidationErrors(channelErrors)}`,
+			);
 			throw new DevicesZigbee2mqttValidationException('Device information channel validation failed');
 		}
 
@@ -397,7 +400,7 @@ export class Z2mDeviceAdoptionService {
 		const channelErrors = await validate(createChannelDto, { skipMissingProperties: true });
 		if (channelErrors.length) {
 			this.logger.error(
-				`[DEVICE ADOPTION] Channel validation failed for ${channelDef.category}: ${JSON.stringify(channelErrors)}`,
+				`[DEVICE ADOPTION] Channel validation failed for ${channelDef.category}: ${describeValidationErrors(channelErrors)}`,
 			);
 			throw new DevicesZigbee2mqttValidationException(`Channel validation failed for ${channelDef.category}`);
 		}
@@ -544,7 +547,7 @@ export class Z2mDeviceAdoptionService {
 			const propertyErrors = await validate(createPropertyDto, { skipMissingProperties: true });
 			if (propertyErrors.length) {
 				this.logger.warn(
-					`[DEVICE ADOPTION] Property validation failed for ${propDef.category}: ${JSON.stringify(propertyErrors)}`,
+					`[DEVICE ADOPTION] Property validation failed for ${propDef.category}: ${describeValidationErrors(propertyErrors)}`,
 				);
 				// Continue with other properties
 				continue;
@@ -636,7 +639,7 @@ export class Z2mDeviceAdoptionService {
 			const propertyErrors = await validate(createPropertyDto, { skipMissingProperties: true });
 			if (propertyErrors.length) {
 				this.logger.warn(
-					`[DEVICE ADOPTION] Static property validation failed for ${staticProp.category}: ${JSON.stringify(propertyErrors)}`,
+					`[DEVICE ADOPTION] Static property validation failed for ${staticProp.category}: ${describeValidationErrors(propertyErrors)}`,
 				);
 				continue;
 			}

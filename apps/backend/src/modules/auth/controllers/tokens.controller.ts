@@ -22,6 +22,7 @@ import { ApiBody, ApiNoContentResponse, ApiOperation, ApiParam, ApiTags } from '
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ValidationExceptionFactory } from '../../../common/validation/validation-exception-factory';
 import { setLocationHeader } from '../../api/utils/location-header.utils';
 import {
@@ -175,7 +176,7 @@ export class TokensController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed for token creation error=${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed for token creation error=${describeValidationErrors(errors)}`);
 
 			throw ValidationExceptionFactory.createException(errors);
 		}
@@ -259,7 +260,7 @@ export class TokensController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed for token modification error=${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed for token modification error=${describeValidationErrors(errors)}`);
 
 			throw ValidationExceptionFactory.createException(errors);
 		}

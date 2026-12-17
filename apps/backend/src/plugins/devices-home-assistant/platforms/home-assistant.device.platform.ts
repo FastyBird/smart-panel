@@ -5,6 +5,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { EventType as ConfigModuleEventType } from '../../../modules/config/config.constants';
 import { ConfigService } from '../../../modules/config/services/config.service';
 import { ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/entities/devices.entity';
@@ -223,7 +224,7 @@ export class HomeAssistantDevicePlatform extends HttpDevicePlatform implements I
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Request payload validation failed error=${JSON.stringify(errors)}`);
+			this.logger.error(`Request payload validation failed error=${describeValidationErrors(errors)}`);
 
 			return false;
 		}

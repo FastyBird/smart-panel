@@ -5,6 +5,7 @@ import { Injectable } from '@nestjs/common';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import {
 	ChannelCategory,
 	ConnectionState,
@@ -124,7 +125,7 @@ export class HelperAdoptionService {
 
 		const errors = await validate(createDeviceDto);
 		if (errors.length) {
-			this.logger.error(`[HELPER ADOPTION] Device validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`[HELPER ADOPTION] Device validation failed: ${describeValidationErrors(errors)}`);
 			throw new DevicesHomeAssistantValidationException('Device validation failed');
 		}
 

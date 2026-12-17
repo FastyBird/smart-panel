@@ -5,6 +5,7 @@ import { Injectable } from '@nestjs/common';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ConfigService } from '../../../modules/config/services/config.service';
 import { nextSampleIngress } from '../../../modules/devices/services/property-sample-ingress';
 import { BaseManagedExtensionService } from '../../../modules/extensions/services/base-managed-extension.service';
@@ -535,7 +536,9 @@ export class HomeAssistantWsService extends BaseManagedExtensionService {
 			const errors = await validate(devicesRegistry);
 
 			if (errors.length) {
-				this.logger.error(`Home Assistant devices registry response validation failed error=${JSON.stringify(errors)}`);
+				this.logger.error(
+					`Home Assistant devices registry response validation failed error=${describeValidationErrors(errors)}`,
+				);
 			} else {
 				return devicesRegistry.result;
 			}
@@ -579,7 +582,7 @@ export class HomeAssistantWsService extends BaseManagedExtensionService {
 
 			if (errors.length) {
 				this.logger.error(
-					`Home Assistant entities registry response validation failed error=${JSON.stringify(errors)}`,
+					`Home Assistant entities registry response validation failed error=${describeValidationErrors(errors)}`,
 				);
 			} else {
 				return entitiesRegistry.result;

@@ -4,6 +4,7 @@ import { Injectable, OnModuleDestroy, Optional } from '@nestjs/common';
 
 import { createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { TokenOwnerType } from '../../auth/auth.constants';
 import { DEFAULT_TTL_DEVICE_COMMAND, IntentTargetStatus, IntentType } from '../../intents/intents.constants';
 import { IntentContext, IntentTarget, IntentTargetResult } from '../../intents/models/intent.model';
@@ -172,7 +173,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Command validation failed error=${JSON.stringify(errors)}`);
+			this.logger.error(`Command validation failed error=${describeValidationErrors(errors)}`);
 
 			return { success: false, results: 'Invalid payload' };
 		}

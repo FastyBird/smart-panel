@@ -22,6 +22,7 @@ import { ApiBody, ApiNoContentResponse, ApiOperation, ApiParam, ApiQuery, ApiTag
 
 import { createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance, toSnakeCaseKeys } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ValidationExceptionFactory } from '../../../common/validation/validation-exception-factory';
 import { setLocationHeader } from '../../api/utils/location-header.utils';
 import { SpacesResponseModel } from '../../spaces/models/spaces-response.model';
@@ -275,7 +276,9 @@ export class DevicesController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for device creation error=${JSON.stringify(errors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for device creation error=${describeValidationErrors(errors)}`,
+			);
 
 			throw ValidationExceptionFactory.createException(errors);
 		}
@@ -369,7 +372,7 @@ export class DevicesController {
 
 		if (errors.length > 0) {
 			this.logger.error(
-				`[VALIDATION FAILED] Validation failed for device modification error=${JSON.stringify(errors)} id=${id} `,
+				`[VALIDATION FAILED] Validation failed for device modification error=${describeValidationErrors(errors)} id=${id} `,
 			);
 
 			throw ValidationExceptionFactory.createException(errors);

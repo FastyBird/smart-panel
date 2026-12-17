@@ -11,6 +11,7 @@ import { SqliteDataSource, hasCurrentSqliteConnectionLease } from '../../../comm
 import { createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { buildSqliteFtsNameRankExpression } from '../../../common/utils/sqlite-fts.utils';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { type StorageBackendBinding } from '../../storage/services/storage.service';
 import {
 	ChannelCategory,
@@ -811,7 +812,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 
 		if (errors.length > 0) {
 			this.logger.error(
-				`Validation failed:Validation failed for channel property creation error=${JSON.stringify(errors)}`,
+				`Validation failed:Validation failed for channel property creation error=${describeValidationErrors(errors)}`,
 			);
 
 			throw new DevicesValidationException('Provided channel property data are invalid.');
@@ -1721,7 +1722,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed:${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed:${describeValidationErrors(errors)}`);
 
 			throw new DevicesValidationException('Provided property data are invalid.');
 		}

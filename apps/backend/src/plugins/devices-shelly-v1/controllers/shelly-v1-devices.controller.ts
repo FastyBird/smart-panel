@@ -5,6 +5,7 @@ import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import {
 	ApiBadRequestResponse,
 	ApiInternalServerErrorResponse,
@@ -182,7 +183,7 @@ export class ShellyV1DevicesController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed: ${describeValidationErrors(errors)}`);
 
 			throw new UnprocessableEntityException('Device info model could not be created');
 		}
@@ -228,7 +229,7 @@ export class ShellyV1DevicesController {
 			});
 
 			if (errors.length > 0) {
-				this.logger.error(`Validation failed: ${JSON.stringify(errors)}`);
+				this.logger.error(`Validation failed: ${describeValidationErrors(errors)}`);
 
 				continue;
 			}

@@ -21,6 +21,7 @@ import { ApiBody, ApiNoContentResponse, ApiOperation, ApiParam, ApiTags } from '
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ValidationExceptionFactory } from '../../../common/validation/validation-exception-factory';
 import { setLocationHeader } from '../../api/utils/location-header.utils';
 import {
@@ -181,7 +182,7 @@ export class LocationsController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed for location creation error=${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed for location creation error=${describeValidationErrors(errors)}`);
 
 			throw ValidationExceptionFactory.createException(errors);
 		}
@@ -267,7 +268,9 @@ export class LocationsController {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed for location modification error=${JSON.stringify(errors)} id=${id} `);
+			this.logger.error(
+				`Validation failed for location modification error=${describeValidationErrors(errors)} id=${id} `,
+			);
 
 			throw ValidationExceptionFactory.createException(errors);
 		}

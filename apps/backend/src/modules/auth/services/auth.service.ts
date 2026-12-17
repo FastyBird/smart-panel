@@ -7,6 +7,7 @@ import { JwtService, JwtSignOptions } from '@nestjs/jwt';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { NotificationKind, NotificationSeverity } from '../../notifications/notifications.constants';
 import { NotificationsService } from '../../notifications/services/notifications.service';
 import { UserEntity } from '../../users/entities/users.entity';
@@ -26,7 +27,6 @@ import { RegisterDto } from '../dto/register.dto';
 import { RefreshTokenEntity } from '../entities/auth.entity';
 import { CheckModel, LoggedInModel, RefreshTokenModel } from '../models/auth.model';
 import { hashToken } from '../utils/token.utils';
-import { describeValidationErrors } from '../utils/validation-errors.utils';
 
 import { IssuedTokenPair, TokenPairService } from './token-pair.service';
 import { TokensService } from './tokens.service';

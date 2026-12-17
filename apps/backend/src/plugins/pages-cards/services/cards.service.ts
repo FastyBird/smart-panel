@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { PagesService } from '../../../modules/dashboard/services/pages.service';
 import { CreateSingleCardDto } from '../dto/create-card.dto';
 import { UpdateCardDto } from '../dto/update-card.dto';
@@ -221,7 +222,7 @@ export class CardsService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[PAGES CARDS][CARDS SERVICE] ${JSON.stringify(errors)}`);
+			this.logger.error(`[PAGES CARDS][CARDS SERVICE] ${describeValidationErrors(errors)}`);
 
 			throw new PagesCardsValidationException('Provided card data are invalid.');
 		}

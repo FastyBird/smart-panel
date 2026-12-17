@@ -37,4 +37,19 @@ export default tseslint.config(
 			'preserve-caught-error': 'warn',
 		},
 	},
+	{
+		files: ['src/**/*.ts'],
+		ignores: ['src/**/*.spec.ts'],
+		rules: {
+			// A class-validator error carries the submitted `value` and `target`, which can hold passwords and tokens.
+			'no-restricted-syntax': [
+				'error',
+				{
+					selector:
+						'CallExpression[callee.object.name="JSON"][callee.property.name="stringify"] > Identifier.arguments[name=/errors$/i]',
+					message: 'Validation errors contain the submitted data; use describeValidationErrors() instead.',
+				},
+			],
+		},
+	},
 );

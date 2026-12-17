@@ -11,6 +11,7 @@ import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { createExtensionLogger } from '../../../common/logger';
 import { getEnvValue } from '../../../common/utils/config.utils';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { PlatformService } from '../../platform/services/platform.service';
 import { CONFIG_MODULE_NAME, EventType } from '../config.constants';
 import { ConfigCorruptedException, ConfigNotFoundException, ConfigValidationException } from '../config.exceptions';
@@ -112,7 +113,7 @@ export class ConfigService {
 			const errors = validateSync(appConfigInstance, this.validationOptions);
 
 			if (errors.length > 0) {
-				this.logger.error(`[VALIDATION] Configuration validation failed error=${JSON.stringify(errors)}`);
+				this.logger.error(`[VALIDATION] Configuration validation failed error=${describeValidationErrors(errors)}`);
 
 				throw new ConfigValidationException('Loaded configuration is not valid');
 			}
@@ -347,10 +348,8 @@ export class ConfigService {
 			const errors = validateSync(instance, this.validationOptions);
 
 			if (errors.length > 0) {
-				const redactedErrors = this.configSecrets.redactForLogging(errors, mapping.secretFields, instance);
-
 				this.logger.error(
-					`[VALIDATION] Configuration plugin=${pluginConfig.type} is corrupted error=${JSON.stringify(redactedErrors)}`,
+					`[VALIDATION] Configuration plugin=${pluginConfig.type} is corrupted error=${describeValidationErrors(errors)}`,
 				);
 
 				throw new ConfigCorruptedException(
@@ -402,10 +401,8 @@ export class ConfigService {
 		const errors = validateSync(instance, this.validationOptions);
 
 		if (errors.length > 0) {
-			const redactedErrors = this.configSecrets.redactForLogging(errors, mapping.secretFields, instance);
-
 			this.logger.error(
-				`[VALIDATION] Configuration plugin=${plugin} is corrupted error=${JSON.stringify(redactedErrors)}`,
+				`[VALIDATION] Configuration plugin=${plugin} is corrupted error=${describeValidationErrors(errors)}`,
 			);
 
 			throw new ConfigCorruptedException(`Configuration plugin '${plugin}' is corrupted and can not be loaded.`);
@@ -456,9 +453,9 @@ export class ConfigService {
 		const errors = validateSync(instance, this.validationOptions);
 
 		if (errors.length > 0) {
-			const redactedErrors = this.configSecrets.redactForLogging(errors, mapping.secretFields, instance);
-
-			this.logger.error(`[VALIDATION] Validation failed for plugin=${plugin} error=${JSON.stringify(redactedErrors)}`);
+			this.logger.error(
+				`[VALIDATION] Validation failed for plugin=${plugin} error=${describeValidationErrors(errors)}`,
+			);
 
 			throw new ConfigValidationException(`New configuration for plugin '${plugin}' is invalid.`);
 		}
@@ -474,10 +471,8 @@ export class ConfigService {
 		const candidateErrors = validateSync(candidate, this.validationOptions);
 
 		if (candidateErrors.length > 0) {
-			const redactedErrors = this.configSecrets.redactForLogging(candidateErrors, mapping.secretFields, candidate);
-
 			this.logger.error(
-				`[VALIDATION] Resolved configuration is invalid for plugin=${plugin} error=${JSON.stringify(redactedErrors)}`,
+				`[VALIDATION] Resolved configuration is invalid for plugin=${plugin} error=${describeValidationErrors(candidateErrors)}`,
 			);
 
 			throw new ConfigValidationException(`New configuration for plugin '${plugin}' is invalid.`);
@@ -539,10 +534,8 @@ export class ConfigService {
 			const errors = validateSync(instance, this.validationOptions);
 
 			if (errors.length > 0) {
-				const redactedErrors = this.configSecrets.redactForLogging(errors, mapping.secretFields, instance);
-
 				this.logger.error(
-					`[VALIDATION] Configuration module=${moduleConfig.type} is corrupted error=${JSON.stringify(redactedErrors)}`,
+					`[VALIDATION] Configuration module=${moduleConfig.type} is corrupted error=${describeValidationErrors(errors)}`,
 				);
 
 				throw new ConfigCorruptedException(
@@ -594,10 +587,8 @@ export class ConfigService {
 		const errors = validateSync(instance, this.validationOptions);
 
 		if (errors.length > 0) {
-			const redactedErrors = this.configSecrets.redactForLogging(errors, mapping.secretFields, instance);
-
 			this.logger.error(
-				`[VALIDATION] Configuration module=${module} is corrupted error=${JSON.stringify(redactedErrors)}`,
+				`[VALIDATION] Configuration module=${module} is corrupted error=${describeValidationErrors(errors)}`,
 			);
 
 			throw new ConfigCorruptedException(`Configuration module '${module}' is corrupted and can not be loaded.`);
@@ -648,9 +639,9 @@ export class ConfigService {
 		const errors = validateSync(instance, this.validationOptions);
 
 		if (errors.length > 0) {
-			const redactedErrors = this.configSecrets.redactForLogging(errors, mapping.secretFields, instance);
-
-			this.logger.error(`[VALIDATION] Validation failed for module=${module} error=${JSON.stringify(redactedErrors)}`);
+			this.logger.error(
+				`[VALIDATION] Validation failed for module=${module} error=${describeValidationErrors(errors)}`,
+			);
 
 			throw new ConfigValidationException(`New configuration for module '${module}' is invalid.`);
 		}

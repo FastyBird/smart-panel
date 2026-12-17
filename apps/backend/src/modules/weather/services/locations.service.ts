@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { ConfigService } from '../../config/services/config.service';
 import { CreateLocationDto } from '../dto/create-location.dto';
 import { UpdateLocationDto } from '../dto/update-location.dto';
@@ -92,7 +93,7 @@ export class LocationsService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed for location creation error=${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed for location creation error=${describeValidationErrors(errors)}`);
 
 			throw new WeatherValidationException('Provided location data are invalid.');
 		}
@@ -244,7 +245,7 @@ export class LocationsService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed: ${describeValidationErrors(errors)}`);
 
 			throw new WeatherValidationException('Provided location data are invalid.');
 		}

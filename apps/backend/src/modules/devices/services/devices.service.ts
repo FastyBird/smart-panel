@@ -17,6 +17,7 @@ import {
 import { createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { buildSqliteFtsNameRankExpression } from '../../../common/utils/sqlite-fts.utils';
 import { toInstance, toSnakeCase, toSnakeCaseKeys } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { SpaceEntity } from '../../spaces/entities/space.entity';
 import { SpaceType } from '../../spaces/spaces.constants';
 import {
@@ -675,7 +676,7 @@ export class DevicesService {
 		);
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed for device creation error=${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed for device creation error=${describeValidationErrors(errors)}`);
 
 			throw new DevicesValidationException('Provided device data are invalid.');
 		}
@@ -1396,7 +1397,7 @@ export class DevicesService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`Validation failed: ${JSON.stringify(errors)}`);
+			this.logger.error(`Validation failed: ${describeValidationErrors(errors)}`);
 
 			throw new DevicesValidationException('Provided device data are invalid.');
 		}

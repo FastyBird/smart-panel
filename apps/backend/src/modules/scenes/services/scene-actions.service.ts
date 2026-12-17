@@ -16,6 +16,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { CreateSceneActionDto } from '../dto/create-scene-action.dto';
 import { UpdateSceneActionDto } from '../dto/update-scene-action.dto';
 import { SceneActionEntity } from '../entities/scenes.entity';
@@ -84,7 +85,9 @@ export class SceneActionsService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for action creation error=${JSON.stringify(errors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for action creation error=${describeValidationErrors(errors)}`,
+			);
 			throw new ScenesValidationException('Provided action data are invalid.');
 		}
 
@@ -124,7 +127,9 @@ export class SceneActionsService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for action creation error=${JSON.stringify(errors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for action creation error=${describeValidationErrors(errors)}`,
+			);
 			throw new ScenesValidationException('Provided action data are invalid.');
 		}
 
@@ -156,7 +161,9 @@ export class SceneActionsService {
 		});
 
 		if (errors.length > 0) {
-			this.logger.error(`[VALIDATION FAILED] Validation failed for action update error=${JSON.stringify(errors)}`);
+			this.logger.error(
+				`[VALIDATION FAILED] Validation failed for action update error=${describeValidationErrors(errors)}`,
+			);
 			throw new ScenesValidationException('Provided action data are invalid.');
 		}
 

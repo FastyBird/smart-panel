@@ -7,6 +7,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { toInstance } from '../../../common/utils/transform.utils';
+import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { EventType as ConfigModuleEventType } from '../../../modules/config/config.constants';
 import { ConfigService } from '../../../modules/config/services/config.service';
 import { ChannelCategory, ConnectionState, PropertyCategory } from '../../../modules/devices/devices.constants';
@@ -924,7 +925,9 @@ export class HomeAssistantHttpService implements OnModuleDestroy {
 			);
 
 			if (errors.some((e) => e.length > 0)) {
-				this.logger.error(`Home Assistant device response validation failed error=${JSON.stringify(errors)}`);
+				this.logger.error(
+					`Home Assistant device response validation failed error=${describeValidationErrors(errors.flat())}`,
+				);
 
 				return null;
 			}
@@ -977,7 +980,9 @@ export class HomeAssistantHttpService implements OnModuleDestroy {
 			);
 
 			if (errors.some((e) => e.length > 0)) {
-				this.logger.error(`Home Assistant devices response validation failed error=${JSON.stringify(errors)}`);
+				this.logger.error(
+					`Home Assistant devices response validation failed error=${describeValidationErrors(errors.flat())}`,
+				);
 
 				return null;
 			}
@@ -1020,7 +1025,7 @@ export class HomeAssistantHttpService implements OnModuleDestroy {
 			const errors = await validate(state);
 
 			if (errors.length) {
-				this.logger.error(`Home Assistant states response validation failed error=${JSON.stringify(errors)}`);
+				this.logger.error(`Home Assistant states response validation failed error=${describeValidationErrors(errors)}`);
 
 				return null;
 			}
@@ -1066,7 +1071,9 @@ export class HomeAssistantHttpService implements OnModuleDestroy {
 			);
 
 			if (errors.some((e) => e.length > 0)) {
-				this.logger.error(`Home Assistant states response validation failed error=${JSON.stringify(errors)}`);
+				this.logger.error(
+					`Home Assistant states response validation failed error=${describeValidationErrors(errors.flat())}`,
+				);
 
 				return null;
 			}
@@ -1114,7 +1121,9 @@ export class HomeAssistantHttpService implements OnModuleDestroy {
 			);
 
 			if (errors.some((e) => e.length > 0)) {
-				this.logger.error(`Home Assistant helpers response validation failed error=${JSON.stringify(errors)}`);
+				this.logger.error(
+					`Home Assistant helpers response validation failed error=${describeValidationErrors(errors.flat())}`,
+				);
 
 				return null;
 			}
