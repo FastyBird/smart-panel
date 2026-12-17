@@ -50,7 +50,10 @@ export interface StorageMeasurementSchema {
 export interface StorageLongTermHistory {
 	/** Retention policy to query it from. */
 	readonly retentionPolicy: string;
-	/** How long single values are kept at least, in milliseconds. The storage has them for an hour more. */
+	/**
+	 * How long single values are kept, in milliseconds. They are deleted by the hour, so there are all of them since the
+	 * start of the hour this long ago. Older ones are only here, newer ones may not be here yet.
+	 */
 	readonly singleValuesMs: number;
 	/** How long the time of one summary is, in milliseconds. */
 	readonly summaryMs: number;

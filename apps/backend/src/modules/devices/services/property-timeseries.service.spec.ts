@@ -508,15 +508,22 @@ describe('PropertyTimeseriesService', () => {
 				storageService.query.mockResolvedValue([]);
 			});
 
-			it.each(['2025-01-01T00:00:00Z', '2024-12-31T23:50:00Z'])(
-				'should read only single values of a range from %s',
-				async (from) => {
-					expect((await ask(mockProperty, from, '2025-01-02T00:00:00Z', 'raw')).bucket).toBe('raw');
+			it('should read only single values of a range as long as there are all of them', async () => {
+				jest.setSystemTime(new Date('2025-01-02T00:40:00Z'));
 
-					expect(calls()).toHaveLength(1);
-					expect(calls()[0]).toHaveLength(1);
-				},
-			);
+				expect((await ask(mockProperty, '2025-01-01T00:00:00Z', '2025-01-02T00:00:00Z', 'raw')).bucket).toBe('raw');
+				expect(calls()).toHaveLength(1);
+				expect(calls()[0]).toHaveLength(1);
+
+				const older = await ask(mockProperty, '2024-12-31T23:59:59.999Z', '2025-01-02T00:00:00Z', 'raw');
+
+				expect(older.bucket).toBe('5m');
+				expect(
+					calls()
+						.slice(1)
+						.map(([, options]) => options),
+				).toEqual([month, undefined]);
+			});
 
 			it('should read every text of an older range, from where it is', async () => {
 				storageService.query.mockImplementation((_, options) =>
@@ -544,13 +551,13 @@ describe('PropertyTimeseriesService', () => {
 				expect(none).toBeUndefined();
 			});
 
-			it('should meet the single values at the next full hour', async () => {
-				jest.setSystemTime(new Date('2025-01-02T00:00:01Z'));
+			it('should meet the single values at the full hour before the oldest of them', async () => {
+				jest.setSystemTime(new Date('2025-01-02T00:59:59Z'));
 
-				await ask(textProperty, '2024-12-26T00:00:00Z', '2025-01-02T00:00:01Z', 'raw');
+				await ask(textProperty, '2024-12-26T00:00:00Z', '2025-01-02T00:59:59Z', 'raw');
 
-				expect(calls()[0][0]).toContain(`AND time < ${ms('2025-01-01T01:00:00Z')}ms`);
-				expect(calls()[1][0]).toContain(`time >= ${ms('2025-01-01T01:00:00Z')}ms`);
+				expect(calls()[0][0]).toContain(`AND time < ${ms('2025-01-01T00:00:00Z')}ms`);
+				expect(calls()[1][0]).toContain(`time >= ${ms('2025-01-01T00:00:00Z')}ms`);
 			});
 
 			it('should read a range that is over before the single values from one place', async () => {

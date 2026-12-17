@@ -29,6 +29,16 @@ describe('InfluxDB 1 long-term history (e2e)', () => {
 
 	const copy = () => (storage as unknown as { updateLongTermHistory(): Promise<void> }).updateLongTermHistory();
 
+	/** Like a gateway that starts again */
+	const copyAfterRestart = async () => {
+		const restarted = new InfluxV1Storage({ host: '127.0.0.1', database });
+
+		restarted.registerSchema(PropertyStorageSchema);
+		await restarted.initialize();
+		await (restarted as unknown as { updateLongTermHistory(): Promise<void> }).updateLongTermHistory();
+		await restarted.destroy();
+	};
+
 	/** Ask as if it were some hours later. The database still has the single values, so a read from there would show */
 	const askAfter = async (hours: number, ...args: Parameters<PropertyTimeseriesService['queryTimeseries']>) => {
 		const clock = jest.spyOn(Date, 'now').mockReturnValue(now + hours * HOUR);
@@ -95,7 +105,7 @@ describe('InfluxDB 1 long-term history (e2e)', () => {
 
 		storageService.registerPlugin(storage.name, storage);
 		service = new PropertyTimeseriesService(storageService, new PropertyValueSourceRegistryService());
-	});
+	}, 60_000);
 
 	afterAll(async () => {
 		await storage.dropDatabase(database).catch(() => undefined);
@@ -173,17 +183,39 @@ describe('InfluxDB 1 long-term history (e2e)', () => {
 			},
 		]);
 
-		// Like a gateway that starts again
-		const restarted = new InfluxV1Storage({ host: '127.0.0.1', database });
-
-		restarted.registerSchema(PropertyStorageSchema);
-		await restarted.initialize();
-		await (restarted as unknown as { updateLongTermHistory(): Promise<void> }).updateLongTermHistory();
-		await restarted.destroy();
+		await copyAfterRestart();
 
 		const { points } = await askAfter(72, late, new Date(now - 6 * 24 * HOUR), new Date(now), 'raw');
 
 		expect(points.map((point) => new Date(point.time).getTime())).toEqual([time]);
+	});
+
+	it('has the values that are not copied yet, up to the oldest the database is sure to have', async () => {
+		const recent = { id: 'recent', dataType: DataTypeType.BOOL } as ChannelPropertyEntity;
+		const oldest = Math.floor((now - 25 * HOUR) / HOUR) * HOUR;
+		const keepFor = (duration: string) =>
+			storage.alterRetentionPolicy('raw_24h', { database, duration, replication: 1, isDefault: true });
+
+		// A new value this old is refused, but one from before is kept as long as its whole hour
+		await keepFor('48h');
+		await storage.writePoints([
+			{
+				measurement: 'property_value',
+				tags: { propertyId: recent.id },
+				fields: { stringValue: 'true' },
+				timestamp: new Date(oldest),
+			},
+		]);
+		await keepFor('25h');
+
+		const { points } = await askAfter(0, recent, new Date(now - 6 * 24 * HOUR), new Date(now), 'raw');
+		const { previous } = await askAfter(0, recent, new Date(oldest + 1), new Date(now), 'raw', true);
+
+		expect(points.map(({ time }) => new Date(time).getTime())).toEqual([oldest]);
+		expect(new Date(previous?.time ?? 0).getTime()).toBe(oldest);
+
+		await copyAfterRestart();
+		expect((await askAfter(72, recent, new Date(oldest), new Date(now), 'raw')).points).toHaveLength(1);
 	});
 
 	it('has the value before a range', async () => {

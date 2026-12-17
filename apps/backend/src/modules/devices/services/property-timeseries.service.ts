@@ -33,9 +33,6 @@ const BUCKET_MS: Record<BucketDuration, number> = {
 	'1h': HOUR_MS,
 };
 
-/** The clock of a client may differ, so its last 24 hours may start a little earlier. The storage still has those values */
-const SINGLE_VALUES_TOLERANCE_MS = 10 * 60 * 1000;
-
 type TimeseriesQuery = (query: string, options?: StorageQueryOptions) => Promise<TimeseriesRow[]>;
 
 /** A part of a range that comes from one place */
@@ -135,7 +132,7 @@ export class PropertyTimeseriesService {
 		to: Date,
 		bucket?: TimeseriesBucket,
 	): Promise<{ bucket: TimeseriesBucket; points: TimeseriesPointModel[] }> {
-		const isOld = longTerm !== undefined && this.isBeforeSingleValues(longTerm, from);
+		const isOld = longTerm !== undefined && from < this.getSingleValuesStart(longTerm);
 		const parts = isOld ? this.splitRange(longTerm, property, from, to) : [{ condition: this.between(from, to) }];
 		const read = async (used: TimeseriesBucket, limit?: number): Promise<TimeseriesRow[]> => {
 			const rows = await Promise.all(
@@ -180,7 +177,7 @@ export class PropertyTimeseriesService {
 			`SELECT ${fields} FROM property_value WHERE propertyId = '${key}' AND time < ${time}ms ORDER BY time DESC LIMIT 1`;
 		let row: TimeseriesRow | undefined;
 
-		if (!longTerm || !this.isBeforeSingleValues(longTerm, from)) {
+		if (!longTerm || from >= this.getSingleValuesStart(longTerm)) {
 			[row] = await query(build('stringValue, numberValue', from.getTime()));
 		}
 
@@ -195,14 +192,13 @@ export class PropertyTimeseriesService {
 		return row ? this.toPoint(row, property.dataType) : null;
 	}
 
-	private isBeforeSingleValues(longTerm: StorageLongTermHistory, time: Date): boolean {
-		return time.getTime() < Date.now() - longTerm.singleValuesMs - SINGLE_VALUES_TOLERANCE_MS;
+	/** Since when there are single values. It is a full hour, where a bucket of any length starts */
+	private getSingleValuesStart(longTerm: StorageLongTermHistory): Date {
+		return new Date(Math.floor((Date.now() - longTerm.singleValuesMs) / HOUR_MS) * HOUR_MS);
 	}
 
 	/**
 	 * The part of a range that comes from the long-term history, and the one after it with the single values.
-	 *
-	 * They meet at a full hour, where a bucket of any length starts, so none of them is in both.
 	 *
 	 * Of numbers, the summary that the range starts in is included: its time tells that it starts earlier. The one that
 	 * the range ends in is not, as nothing would tell that it has values from after the range.
@@ -213,7 +209,7 @@ export class PropertyTimeseriesService {
 		from: Date,
 		to: Date,
 	): TimeseriesPart[] {
-		const split = new Date(Math.ceil((Date.now() - longTerm.singleValuesMs) / HOUR_MS) * HOUR_MS);
+		const split = this.getSingleValuesStart(longTerm);
 		const isNumeric = this.isNumeric(property);
 		const start = isNumeric ? this.alignToSummary(longTerm, from) : from.getTime();
 

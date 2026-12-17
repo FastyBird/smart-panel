@@ -32,7 +32,7 @@ describe('InfluxV1Storage', () => {
 
 	describe('long-term history', () => {
 		const HOUR = 60 * 60 * 1000;
-		const start = Date.parse('2025-01-02T00:02:00Z');
+		const start = Date.parse('2025-01-02T00:27:00Z');
 		let storage: InfluxV1Storage;
 		let query: jest.Mock;
 		let createRetentionPolicy: jest.Mock;
@@ -83,7 +83,7 @@ describe('InfluxV1Storage', () => {
 		it('copies summaries of the numbers and every text', async () => {
 			await run();
 
-			const from = Date.parse('2024-12-31T23:05:00Z');
+			const from = Date.parse('2024-12-31T23:00:00Z');
 			const range = `WHERE time >= ${from}ms AND time < ${from + HOUR}ms`;
 
 			expect(query.mock.calls.slice(0, 2).map(([text]: [string]) => text)).toEqual([
@@ -111,10 +111,10 @@ describe('InfluxV1Storage', () => {
 
 			const copied = ranges('SUM');
 
-			// The last hour before they are deleted too, as the gateway may have been off until now
-			expect(copied).toHaveLength(25);
-			expect(copied[0][0]).toBe(Date.parse('2024-12-31T23:05:00Z'));
-			expect(copied.at(-1)).toEqual([Date.parse('2025-01-01T23:05:00Z'), Date.parse('2025-01-01T23:55:00Z')]);
+			// The whole hour that the oldest of them are in, as the gateway may have been off until now
+			expect(copied).toHaveLength(26);
+			expect(copied[0][0]).toBe(Date.parse('2024-12-31T23:00:00Z'));
+			expect(copied.at(-1)).toEqual([Date.parse('2025-01-02T00:00:00Z'), Date.parse('2025-01-02T00:20:00Z')]);
 			expect(copied.slice(1).map(([from]) => from)).toEqual(copied.slice(0, -1).map(([, to]) => to));
 			expect(ranges('stringValue')).toEqual(copied);
 		});
@@ -125,29 +125,29 @@ describe('InfluxV1Storage', () => {
 			await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
 
 			expect(ranges('SUM')).toEqual([
-				[Date.parse('2025-01-01T22:55:00Z'), Date.parse('2025-01-01T23:55:00Z')],
-				[Date.parse('2025-01-01T23:55:00Z'), Date.parse('2025-01-02T00:00:00Z')],
+				[Date.parse('2025-01-01T23:20:00Z'), Date.parse('2025-01-02T00:20:00Z')],
+				[Date.parse('2025-01-02T00:20:00Z'), Date.parse('2025-01-02T00:25:00Z')],
 			]);
 		});
 
 		it('continues where a copy failed, but not with values that are deleted', async () => {
 			query.mockImplementation((text: string) =>
-				text.includes(`time >= ${Date.parse('2025-01-01T03:05:00Z')}ms`)
+				text.includes(`time >= ${Date.parse('2025-01-01T03:00:00Z')}ms`)
 					? Promise.reject(new Error('timeout'))
 					: Promise.resolve([]),
 			);
 			await run();
-			expect(ranges('SUM').at(-1)?.[0]).toBe(Date.parse('2025-01-01T03:05:00Z'));
+			expect(ranges('SUM').at(-1)?.[0]).toBe(Date.parse('2025-01-01T03:00:00Z'));
 
 			query.mockReset().mockResolvedValue([]);
 			await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
-			expect(ranges('SUM')[0][0]).toBe(Date.parse('2025-01-01T02:05:00Z'));
+			expect(ranges('SUM')[0][0]).toBe(Date.parse('2025-01-01T02:00:00Z'));
 
 			query.mockReset().mockRejectedValue(new Error('offline'));
 			await jest.advanceTimersByTimeAsync(48 * HOUR);
 			query.mockReset().mockResolvedValue([]);
 			await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
-			expect(ranges('SUM')[0][0]).toBe(Math.ceil((Date.now() - 25 * HOUR) / 300_000) * 300_000);
+			expect(ranges('SUM')[0][0]).toBe(Math.floor((Date.now() - 25 * HOUR) / HOUR) * HOUR);
 		});
 
 		it('does not start a copy while another one runs', async () => {
@@ -156,6 +156,53 @@ describe('InfluxV1Storage', () => {
 			await jest.advanceTimersByTimeAsync(20 * 60 * 1000);
 
 			expect(query).toHaveBeenCalledTimes(1);
+		});
+
+		it.each<[string, () => Promise<unknown>]>([
+			['a dropped measurement', () => storage.dropMeasurement('kept')],
+			['a delete', () => storage.query('DELETE FROM kept')],
+			['a strict delete', () => storage.queryStrict(' delete FROM kept')],
+		])('does not bring back the values of %s', async (_, remove) => {
+			const order: string[] = [];
+			const finish: (() => void)[] = [];
+			const wait = (name: string) => {
+				order.push(name);
+
+				return new Promise((resolve) => finish.push(() => resolve([])));
+			};
+
+			query.mockImplementation((text: string) => wait(text.includes('INTO') ? 'copy' : 'delete'));
+			await run();
+			(storage as any).connection.dropMeasurement = () => wait('delete');
+
+			const removed = remove();
+
+			// The query under way is finished first, and the copy goes on afterwards
+			await settle();
+			expect(order).toEqual(['copy']);
+			finish[0]();
+			await settle();
+			expect(order).toEqual(['copy', 'delete']);
+			finish[1]();
+			await removed;
+			await settle();
+			expect(order).toEqual(['copy', 'delete', 'copy']);
+		});
+
+		it('reads while a copy runs, and deletes after one that failed', async () => {
+			let fail: (error: Error) => void = () => undefined;
+
+			jest.spyOn((storage as any).logger, 'warn').mockImplementation(() => undefined);
+			query.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+			await run();
+			await storage.query('SELECT * FROM kept');
+			expect(query).toHaveBeenCalledTimes(2);
+
+			const removed = storage.query('DELETE FROM kept');
+
+			fail(new Error('timeout'));
+			await removed;
+			expect(query.mock.calls.at(-1)?.[0]).toBe('DELETE FROM kept');
 		});
 
 		it('stops with the storage, without a warning', async () => {
@@ -188,7 +235,7 @@ describe('InfluxV1Storage', () => {
 				duration,
 				replicaN: 1,
 			});
-			const history = ['history_31d', { database: 'test', duration: '31d', replication: 1 }];
+			const history = ['history_31d', { database: 'test', duration: '744h', replication: 1 }];
 			const raw = ['raw_24h', { database: 'test', duration: '25h', replication: 1, isDefault: true }];
 			let alterRetentionPolicy: jest.Mock;
 
@@ -209,7 +256,7 @@ describe('InfluxV1Storage', () => {
 				alterRetentionPolicy = jest.fn().mockResolvedValue(undefined);
 			});
 
-			it('creates them with an hour more of single values than are read', async () => {
+			it('creates them with an hour more than a day of single values', async () => {
 				await ensure([]);
 
 				expect(createRetentionPolicy.mock.calls).toEqual([
@@ -238,10 +285,8 @@ describe('InfluxV1Storage', () => {
 				['24h0m0s', 25],
 				['25h0m0s', 25],
 				['49h30m0s', 49.5],
-				// The history does not take values older than its own time
-				['1000h0m0s', 30 * 24],
-				['0s', 30 * 24],
-			])('copies all that a policy of %s can have', async (duration, hours) => {
+				['743h0m0s', 743],
+			])('copies and reads all that a policy of %s can have', async (duration, hours) => {
 				jest
 					.spyOn(storage as any, 'setupDatabase')
 					.mockImplementation(() =>
@@ -250,7 +295,21 @@ describe('InfluxV1Storage', () => {
 				await storage.initialize();
 				await jest.advanceTimersByTimeAsync(1);
 
-				expect(ranges('SUM')[0][0]).toBe(Math.ceil((start - hours * HOUR) / 300_000) * 300_000);
+				expect(storage.longTermHistory?.singleValuesMs).toBe(hours * HOUR);
+				expect(ranges('SUM')[0][0]).toBe(Math.floor((start - hours * HOUR) / HOUR) * HOUR);
+			});
+
+			it.each(['744h0m0s', '1000h0m0s', '0s'])('needs no history with every value for %s', async (duration) => {
+				jest
+					.spyOn(storage as any, 'setupDatabase')
+					.mockImplementation(() => ensure([policy('raw_24h', duration), policy('min_14d', '336h0m0s')]));
+				await storage.initialize();
+				await jest.advanceTimersByTimeAsync(HOUR);
+
+				expect(storage.longTermHistory).toBeUndefined();
+				expect(createRetentionPolicy).not.toHaveBeenCalled();
+				expect(alterRetentionPolicy).not.toHaveBeenCalled();
+				expect(query).not.toHaveBeenCalled();
 			});
 
 			it('goes on without a history when the database refuses it', async () => {
@@ -262,13 +321,12 @@ describe('InfluxV1Storage', () => {
 					.mockImplementation(() => ensure([policy('raw_24h', '24h0m0s'), policy('min_14d', '336h0m0s')]));
 				expect(storage.longTermHistory).toBeDefined();
 				await storage.initialize();
-				await settle();
+				await jest.advanceTimersByTimeAsync(HOUR);
 
 				expect(storage.isAvailable()).toBe(true);
 				expect(storage.longTermHistory).toBeUndefined();
 				expect(warn).toHaveBeenCalledTimes(1);
 				expect(query).not.toHaveBeenCalled();
-				expect(jest.getTimerCount()).toBe(0);
 			});
 		});
 	});

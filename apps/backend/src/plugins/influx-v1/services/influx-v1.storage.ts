@@ -46,16 +46,14 @@ const HOUR_MS = 60 * MINUTE_MS;
 /** Where values older than those of `raw_24h` are, see `StorageLongTermHistory` */
 const LONG_TERM_HISTORY: StorageLongTermHistory = {
 	retentionPolicy: 'history_31d',
-	singleValuesMs: 24 * HOUR_MS,
+	// An hour more than a day, as the clock of a client that asks for the last 24 hours may differ
+	singleValuesMs: 25 * HOUR_MS,
 	summaryMs: 5 * MINUTE_MS,
 };
 
-/** An hour more than `singleValuesMs`, so that all of those are there for a read that starts a little earlier */
-const SINGLE_VALUES_KEPT_MS = LONG_TERM_HISTORY.singleValuesMs + HOUR_MS;
-const SINGLE_VALUES_POLICY_DURATION = `${SINGLE_VALUES_KEPT_MS / HOUR_MS}h`;
+const LONG_TERM_MS = 31 * 24 * HOUR_MS;
 
-/** How old a value may be when it is copied. The database refuses one that is older than the 31 days of the history */
-const LONG_TERM_MAX_AGE_MS = 30 * 24 * HOUR_MS;
+const toPolicyDuration = (ms: number): string => `${ms / HOUR_MS}h`;
 
 /** A value may be stored some time after the time it has, so the last hour is copied again each time */
 const LONG_TERM_OVERLAP_MS = HOUR_MS;
@@ -155,7 +153,7 @@ function toInfluxQueryOptions(options?: StorageQueryOptions): IQueryOptions | un
 export class InfluxV1Storage implements StoragePlugin {
 	readonly name = INFLUX_V1_PLUGIN_NAME;
 
-	/** Not set when the database does not let the gateway create it */
+	/** Not set when the database does not let the gateway create it, or has every single value for as long */
 	longTermHistory?: StorageLongTermHistory = LONG_TERM_HISTORY;
 
 	private readonly logger = createExtensionLogger(INFLUX_V1_PLUGIN_NAME, 'InfluxV1Storage');
@@ -166,11 +164,11 @@ export class InfluxV1Storage implements StoragePlugin {
 	private longTermTimer: ReturnType<typeof setInterval> | null = null;
 	private longTermCopy: Promise<void> | null = null;
 
+	/** The last of the queries that must not run at the same time, see `withoutCopying` */
+	private longTermQuery: Promise<unknown> = Promise.resolve();
+
 	/** Until when the long-term history has the values */
 	private longTermUntil: number | null = null;
-
-	/** How old the single values in the database can be */
-	private singleValuesKeptMs = SINGLE_VALUES_KEPT_MS;
 
 	private config: InfluxV1Config;
 
@@ -201,7 +199,7 @@ export class InfluxV1Storage implements StoragePlugin {
 
 		await this.setupDatabase();
 
-		if (this.isAvailable() && this.longTermHistory) {
+		if (this.isAvailable()) {
 			this.startLongTermHistory();
 		}
 	}
@@ -230,7 +228,7 @@ export class InfluxV1Storage implements StoragePlugin {
 
 	async query<T>(query: string, options?: StorageQueryOptions): Promise<T[]> {
 		try {
-			const results: IResults<T> = await this.getConnection().query(query, toInfluxQueryOptions(options));
+			const results = await this.runQuery<T>(query, options);
 
 			return results as unknown as T[];
 		} catch (error) {
@@ -249,7 +247,7 @@ export class InfluxV1Storage implements StoragePlugin {
 
 	async queryStrict<T>(query: string, options?: StorageQueryOptions): Promise<T[]> {
 		try {
-			const results: IResults<T> = await this.getConnection().query(query, toInfluxQueryOptions(options));
+			const results = await this.runQuery<T>(query, options);
 
 			return results as unknown as T[];
 		} catch (error) {
@@ -290,7 +288,7 @@ export class InfluxV1Storage implements StoragePlugin {
 	}
 
 	async dropMeasurement(measurement: string): Promise<void> {
-		return this.getConnection().dropMeasurement(measurement);
+		return this.withoutCopying(() => this.getConnection().dropMeasurement(measurement));
 	}
 
 	async getMeasurements(): Promise<string[]> {
@@ -457,26 +455,42 @@ export class InfluxV1Storage implements StoragePlugin {
 	 * The database copies the values itself. Copying one again replaces it, so the ranges may overlap.
 	 *
 	 * A summary is made of whole five minutes only: one of a part would replace that of all of them. The minutes under way
-	 * wait for the next time.
+	 * wait for the next time. The database deletes values by the hour, so the oldest one it has any of is whole.
 	 */
 	private async copyToLongTermHistory(): Promise<void> {
-		const { summaryMs } = LONG_TERM_HISTORY;
+		if (!this.longTermHistory) {
+			return;
+		}
+
+		const { singleValuesMs, summaryMs } = this.longTermHistory;
 		const now = Date.now();
-		const oldest = now - Math.min(this.singleValuesKeptMs, LONG_TERM_MAX_AGE_MS);
+		const oldest = Math.floor((now - singleValuesMs) / HOUR_MS) * HOUR_MS;
 		const since = this.longTermUntil === null ? oldest : Math.max(this.longTermUntil - LONG_TERM_OVERLAP_MS, oldest);
 		const end = (Math.floor(now / summaryMs) - 1) * summaryMs;
 
-		for (let from = Math.ceil(since / summaryMs) * summaryMs; from < end; from += LONG_TERM_STEP_MS) {
+		for (let from = since; from < end; from += LONG_TERM_STEP_MS) {
 			const to = Math.min(from + LONG_TERM_STEP_MS, end);
 
 			for (const schema of this.longTermSchemas.values()) {
 				for (const query of this.buildLongTermQueries(schema, from, to)) {
-					await this.getConnection().query(query);
+					await this.withoutCopying(() => this.getConnection().query(query));
 				}
 			}
 
 			this.longTermUntil = to;
 		}
+	}
+
+	/**
+	 * Run one query of a copy, or one that deletes values. A copy reads the values before it writes them, so it could bring
+	 * back the ones deleted in between.
+	 */
+	private withoutCopying<T>(run: () => Promise<T>): Promise<T> {
+		const result = this.longTermQuery.then(run);
+
+		this.longTermQuery = result.catch(() => undefined);
+
+		return result;
 	}
 
 	private buildLongTermQueries(schema: StorageMeasurementSchema, from: number, to: number): string[] {
@@ -505,6 +519,12 @@ export class InfluxV1Storage implements StoragePlugin {
 	}
 
 	// ─── Private Helpers ──────────────────────────────────────────────
+
+	private runQuery<T>(query: string, options?: StorageQueryOptions): Promise<IResults<T>> {
+		const run = (): Promise<IResults<T>> => this.getConnection().query<T>(query, toInfluxQueryOptions(options));
+
+		return /^\s*DELETE\s/i.test(query) ? this.withoutCopying(run) : run();
+	}
 
 	private getConnection(): InfluxDB {
 		if (!this.connection) {
@@ -543,7 +563,7 @@ export class InfluxV1Storage implements StoragePlugin {
 		if (!byName.has('raw_24h')) {
 			await this.createRetentionPolicy('raw_24h', {
 				database,
-				duration: SINGLE_VALUES_POLICY_DURATION,
+				duration: toPolicyDuration(LONG_TERM_HISTORY.singleValuesMs),
 				replication: 1,
 				isDefault: true,
 			});
@@ -574,25 +594,35 @@ export class InfluxV1Storage implements StoragePlugin {
 	 * was a long-term history.
 	 */
 	private async ensureLongTermHistory(database: string, existing: Map<string, RetentionPolicyRow>): Promise<void> {
-		const { retentionPolicy } = LONG_TERM_HISTORY;
+		const { retentionPolicy, singleValuesMs } = LONG_TERM_HISTORY;
 		const raw = existing.get('raw_24h');
-		const rawMs = raw ? parsePolicyDuration(raw.duration) : SINGLE_VALUES_KEPT_MS;
+		const rawMs = raw ? parsePolicyDuration(raw.duration) : singleValuesMs;
+
+		if (rawMs >= LONG_TERM_MS) {
+			this.longTermHistory = undefined;
+
+			return;
+		}
 
 		try {
 			if (!existing.has(retentionPolicy)) {
-				await this.createRetentionPolicy(retentionPolicy, { database, duration: '31d', replication: 1 });
+				await this.createRetentionPolicy(retentionPolicy, {
+					database,
+					duration: toPolicyDuration(LONG_TERM_MS),
+					replication: 1,
+				});
 			}
 
-			if (raw && rawMs < SINGLE_VALUES_KEPT_MS) {
+			if (raw && rawMs < singleValuesMs) {
 				await this.alterRetentionPolicy('raw_24h', {
 					database,
-					duration: SINGLE_VALUES_POLICY_DURATION,
+					duration: toPolicyDuration(singleValuesMs),
 					replication: raw.replicaN,
 					isDefault: true,
 				});
 			}
 
-			this.singleValuesKeptMs = Math.max(rawMs, SINGLE_VALUES_KEPT_MS);
+			this.longTermHistory = { ...LONG_TERM_HISTORY, singleValuesMs: Math.max(rawMs, singleValuesMs) };
 		} catch (error) {
 			this.longTermHistory = undefined;
 			this.logger.warn('Failed to set up the long-term history, values are kept for a day only', {
