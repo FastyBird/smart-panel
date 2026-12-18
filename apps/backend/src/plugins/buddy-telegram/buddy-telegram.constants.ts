@@ -10,7 +10,7 @@ export const TELEGRAM_RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 16_000]; // expone
 
 export const TELEGRAM_MAX_MESSAGE_LENGTH = 4096;
 
-/** How long connecting to Telegram may take before the start fails, so an unreachable API does not hold up the boot. */
+/** How long connecting with one token may take before the start fails, so an unreachable API does not hold up the boot. */
 export const TELEGRAM_CONNECT_TIMEOUT_MS = 30_000;
 
 /** How long a stop waits for polling to end, so a restarted bot does not poll next to its predecessor. */

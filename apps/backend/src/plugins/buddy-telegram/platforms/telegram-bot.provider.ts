@@ -41,6 +41,15 @@ const BUSY_REPLY = '⏳ I am still answering your earlier messages. Please send 
 
 type TelegrafApiSignal = NonNullable<Parameters<Telegraf['telegram']['callApi']>[2]>['signal'];
 
+/** The text messages of one bot that wait for an answer or are being answered. */
+interface TelegramMessageQueue {
+	/** Last task of each chat, so one chat's messages are answered in order */
+	tasks: Map<number, Promise<void>>;
+	/** Messages per chat and in total, to bound the queue */
+	pending: Map<number, number>;
+	total: number;
+}
+
 /** A message that may no longer be sent: the user lost access, or the bot now runs with another token. */
 class SendWithdrawnError extends Error {}
 
@@ -75,13 +84,6 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	/** Settles when the polling loop of the running bot has ended; never rejects */
 	private polling: Promise<void> | null = null;
 
-	/** Last text message task of each chat, so one chat's messages are answered in order */
-	private readonly chatQueues = new Map<number, Promise<void>>();
-
-	/** Messages waiting or being answered, per chat and in total, to bound the queues */
-	private readonly chatPending = new Map<number, number>();
-	private totalPending = 0;
-
 	/** Aborts the requests of the connection in progress */
 	private connectAbort: AbortController | null = null;
 
@@ -100,6 +102,9 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	/** Registered Telegram chat ID → user ID for suggestion forwarding (populated on first message from allowed user) */
 	private readonly registeredChats = new Map<number, number>();
 
+	/** The bot the chats registered with: another bot must not write to them until they write to it */
+	private registeredBotId: number | null = null;
+
 	constructor(
 		private readonly configService: ConfigService,
 		private readonly conversationService: BuddyConversationService,
@@ -116,20 +121,27 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			return;
 		}
 
-		const config = this.getPluginConfig();
+		this.state = 'starting';
 
-		this.activeConfig = {
-			botToken: config?.botToken ?? null,
-			allowedUserIds: config?.allowedUserIds ?? null,
-		};
+		let tokenReplaced = true;
 
-		if (!config?.botToken) {
-			this.state = 'stopped';
+		// Again when the token was changed or cleared while the bot was connecting, unless the service was stopped
+		while (tokenReplaced && this.state === 'starting') {
+			const config = this.getPluginConfig();
 
-			throw new Error('Telegram bot token is not configured');
+			this.activeConfig = {
+				botToken: config?.botToken ?? null,
+				allowedUserIds: config?.allowedUserIds ?? null,
+			};
+
+			if (!config?.botToken) {
+				this.state = 'stopped';
+
+				throw new Error('Telegram bot token is not configured');
+			}
+
+			tokenReplaced = await this.startBot(config.botToken);
 		}
-
-		await this.startBot(config as BuddyTelegramConfigModel & { botToken: string });
 	}
 
 	/**
@@ -235,10 +247,12 @@ export class TelegramBotProvider implements IManagedExtensionService {
 		return Promise.resolve(this.state === 'started' && this.bot !== null);
 	}
 
-	private async startBot(config: BuddyTelegramConfigModel & { botToken: string }): Promise<void> {
-		this.state = 'starting';
-
-		const bot = new Telegraf(config.botToken);
+	/**
+	 * Connect a bot and start polling. Returns true when it gave up because the token was replaced meanwhile.
+	 */
+	private async startBot(token: string): Promise<boolean> {
+		const bot = new Telegraf(token);
+		const queue: TelegramMessageQueue = { tasks: new Map(), pending: new Map(), total: 0 };
 
 		this.bot = bot;
 
@@ -276,7 +290,7 @@ export class TelegramBotProvider implements IManagedExtensionService {
 					return;
 				}
 
-				await this.enqueueTextMessage(bot, ctx);
+				await this.enqueueTextMessage(bot, queue, ctx);
 			});
 
 			// Inline keyboard callback handler (suggestion feedback)
@@ -309,9 +323,10 @@ export class TelegramBotProvider implements IManagedExtensionService {
 				const [, action, suggestionId] = match;
 				const feedback = action === 'accept' ? SuggestionFeedback.APPLIED : SuggestionFeedback.DISMISSED;
 
-				// Answered first, because a callback query expires while recording may wait for other suggestion work. It
-				// can be answered only once, so the result goes to the chat.
-				await ctx.answerCbQuery().catch((error: unknown) => {
+				// Answered at once, because a callback query expires while recording may wait for other suggestion work. It
+				// can be answered only once, so the result goes to the chat. Not awaited, so the feedback is recorded right
+				// after the access check above.
+				void ctx.answerCbQuery().catch((error: unknown) => {
 					this.logger.warn(`Failed to acknowledge a Telegram button: ${this.describeError(error)}`);
 				});
 
@@ -345,11 +360,18 @@ export class TelegramBotProvider implements IManagedExtensionService {
 
 			if (this.bot !== bot) {
 				// Stopped while connecting
-				return;
+				return false;
 			}
 
-			if (this.isTokenReplaced(config.botToken)) {
-				return await this.restartWithNewToken();
+			if (this.isTokenReplaced(token)) {
+				this.bot = null;
+
+				return true;
+			}
+
+			if (this.registeredBotId !== bot.botInfo?.id) {
+				this.registeredChats.clear();
+				this.registeredBotId = bot.botInfo?.id ?? null;
 			}
 
 			// `launch()` settles only when polling ends, so it cannot tell that the bot has started. It runs the same
@@ -361,13 +383,17 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			this.state = 'started';
 
 			this.logger.log('Telegram bot started (long polling)');
+
+			return false;
 		} catch (error) {
 			if (this.bot !== bot) {
-				return;
+				return false;
 			}
 
-			if (this.isTokenReplaced(config.botToken)) {
-				return await this.restartWithNewToken();
+			if (this.isTokenReplaced(token)) {
+				this.bot = null;
+
+				return true;
 			}
 
 			this.logger.error(`Failed to start Telegram bot: ${String(error)}`);
@@ -379,21 +405,20 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	}
 
 	/**
-	 * Whether another token was configured while the bot was connecting. The service manager waits for a starting service
+	 * Whether the token was changed or cleared while the bot was connecting. The service manager waits for a starting service
 	 * only for a while and then skips the config change, so the start has to notice it itself.
 	 */
 	private isTokenReplaced(token: string): boolean {
-		const current = this.getPluginConfig()?.botToken;
+		const config = this.getPluginConfig();
 
-		return !!current && current !== token;
-	}
+		// Null when the config could not be read, which says nothing about the token
+		if (config === null || config.botToken === token) {
+			return false;
+		}
 
-	private restartWithNewToken(): Promise<void> {
-		this.logger.log('Bot token changed while connecting, connecting again');
-		this.bot = null;
-		this.state = 'stopped';
+		this.logger.log('Bot token changed while connecting');
 
-		return this.start();
+		return true;
 	}
 
 	/**
@@ -471,21 +496,25 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	 * Answer a text message in the background, after the earlier messages of the same chat. When too many messages
 	 * wait already, the user is asked to send it again later.
 	 */
-	private async enqueueTextMessage(bot: Telegraf, ctx: TelegramTextContext): Promise<void> {
+	private async enqueueTextMessage(
+		bot: Telegraf,
+		queue: TelegramMessageQueue,
+		ctx: TelegramTextContext,
+	): Promise<void> {
 		const chatId = ctx.chat.id;
-		const pending = this.chatPending.get(chatId) ?? 0;
+		const pending = queue.pending.get(chatId) ?? 0;
 
-		if (pending >= TELEGRAM_MAX_PENDING_PER_CHAT || this.totalPending >= TELEGRAM_MAX_PENDING_TOTAL) {
+		if (pending >= TELEGRAM_MAX_PENDING_PER_CHAT || queue.total >= TELEGRAM_MAX_PENDING_TOTAL) {
 			this.logger.warn(`Refused a Telegram message in chat ${chatId}, too many messages are waiting`);
 			await ctx.reply(BUSY_REPLY);
 
 			return;
 		}
 
-		this.chatPending.set(chatId, pending + 1);
-		this.totalPending++;
+		queue.pending.set(chatId, pending + 1);
+		queue.total++;
 
-		const previous = this.chatQueues.get(chatId) ?? Promise.resolve();
+		const previous = queue.tasks.get(chatId) ?? Promise.resolve();
 
 		const task: Promise<void> = previous
 			.then(async () => {
@@ -501,22 +530,22 @@ export class TelegramBotProvider implements IManagedExtensionService {
 				this.logger.error(`Failed to answer a Telegram message in chat ${chatId}: ${this.describeError(error)}`);
 			})
 			.finally(() => {
-				const left = (this.chatPending.get(chatId) ?? 1) - 1;
+				const left = (queue.pending.get(chatId) ?? 1) - 1;
 
 				if (left > 0) {
-					this.chatPending.set(chatId, left);
+					queue.pending.set(chatId, left);
 				} else {
-					this.chatPending.delete(chatId);
+					queue.pending.delete(chatId);
 				}
 
-				this.totalPending--;
+				queue.total--;
 
-				if (this.chatQueues.get(chatId) === task) {
-					this.chatQueues.delete(chatId);
+				if (queue.tasks.get(chatId) === task) {
+					queue.tasks.delete(chatId);
 				}
 			});
 
-		this.chatQueues.set(chatId, task);
+		queue.tasks.set(chatId, task);
 	}
 
 	/**

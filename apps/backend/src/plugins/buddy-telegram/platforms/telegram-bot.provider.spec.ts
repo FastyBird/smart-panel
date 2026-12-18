@@ -729,6 +729,105 @@ describe('TelegramBotProvider', () => {
 			},
 		);
 
+		describe('a token that changes while the bot connects', () => {
+			const startAndChangeTokenTo = async (botToken: string | null): Promise<{ starting: Promise<void> }> => {
+				let settle = (): void => {};
+
+				onMethod.getMe = () =>
+					new Promise((resolve) => {
+						settle = () => resolve({ id: 900, is_bot: true, username: 'old' });
+					});
+
+				const starting = provider.start();
+
+				starting.catch(() => {});
+				await flush();
+				configService.getPluginConfig.mockReturnValue(makeConfig({ enabled: true, botToken }));
+				onMethod.getMe = () => Promise.reject(new Error('new token refused'));
+				settle();
+
+				return { starting };
+			};
+
+			it('fails the start when the new token is refused', async () => {
+				const { starting } = await startAndChangeTokenTo('901:new-token');
+
+				await expect(starting).rejects.toThrow('new token refused');
+				expect(provider.getState()).toBe('error');
+			});
+
+			it('does not poll with the old token once it was cleared', async () => {
+				const { starting } = await startAndChangeTokenTo(null);
+
+				await expect(starting).rejects.toThrow('Telegram bot token is not configured');
+				expect(provider.getState()).toBe('stopped');
+				expect(countCalls('getUpdates')).toBe(0);
+			});
+		});
+
+		it('runs one bot when it is stopped and started again while connecting', async () => {
+			const settle: (() => void)[] = [];
+
+			onMethod.getMe = () =>
+				new Promise((resolve) => {
+					settle.push(() => resolve({ id: 900, is_bot: true, username: 'buddy_bot' }));
+				});
+
+			const first = provider.start();
+
+			await flush();
+			await provider.stop();
+
+			const second = provider.start();
+
+			await flush();
+			settle[0]();
+			await first;
+			await flush();
+
+			expect(countCalls('getMe')).toBe(2);
+
+			settle[1]();
+			await second;
+
+			expect(provider.getState()).toBe('started');
+			expect(countCalls('getUpdates')).toBe(1);
+		});
+
+		it('keeps registered chats for the same bot only', async () => {
+			await provider.start();
+			await push({ updates: [textUpdate('hello')] });
+			await provider.stop();
+			await provider.start();
+
+			calls = [];
+			await provider.onSuggestionCreated(makeSuggestion());
+			expect(countCalls('sendMessage')).toBe(1);
+
+			await provider.stop();
+			onMethod.getMe = () => Promise.resolve({ id: 901, is_bot: true, username: 'other_bot' });
+			configService.getPluginConfig.mockReturnValue(makeConfig({ enabled: true, botToken: '901:other-token' }));
+			await provider.start();
+
+			calls = [];
+			await provider.onSuggestionCreated(makeSuggestion());
+			expect(countCalls('sendMessage')).toBe(0);
+		});
+
+		it('does not hold up a restarted bot with the messages of its predecessor', async () => {
+			conversationService.sendMessage.mockImplementation((_id: string, text: string) =>
+				text === 'new' ? Promise.resolve({ id: 'reply-new', content: 'New' }) : new Promise(() => {}),
+			);
+
+			await provider.start();
+			await push({ updates: Array.from({ length: 5 }, (_, i) => textUpdate(`old ${i}`)) });
+			await provider.stop();
+			await provider.start();
+			await push({ updates: [textUpdate('new')] });
+
+			expect(sentTexts()).toEqual(['New']);
+		});
+
 		it('reports an error when Telegram ends polling, and can start again', async () => {
 			await provider.start();
 			await push({ error: new TelegramError({ error_code: 401, description: 'Unauthorized' }) });
