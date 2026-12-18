@@ -452,6 +452,18 @@ void main() {
 
       await report(tester, with_(true));
       expect(valueOf(tester, 'member-desk-lamp'), 'On · 80 %');
+
+      // One that falls silent has no news.
+      await report(
+        tester,
+        lightGroup.copyWith(
+          members: [
+            ...lightGroup.members.take(3),
+            const Member('Desk lamp', reasons: ['no_fresh_provider_feedback']),
+          ],
+        ),
+      );
+      expect(valueOf(tester, 'member-desk-lamp'), 'No answer');
       // What came of the command stays behind the pill.
       expect(pill(tester).label, 'Partial · 1 light did not answer');
       await close(tester);

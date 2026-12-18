@@ -414,7 +414,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       _stopping = false;
       _outcome = outcome;
       // A cover that confirmed is on its way: it says itself where it is.
-      if (!outcome.confirmed || isCover || _definition != _askedOf) {
+      if (!outcome.confirmed || isCover) {
         _asked.clear();
       } else {
         _askedTimer = Timer(_reportWait, () {
