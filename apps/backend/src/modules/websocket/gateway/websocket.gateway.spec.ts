@@ -254,7 +254,17 @@ describe('WebsocketGateway', () => {
 
 			const error = await runHandshakeMiddleware(mockSocket);
 
-			expect(error).toBeInstanceOf(Error);
+			expect(error?.message).toBe('Unauthorized');
+			expect(mockSocket.join).not.toHaveBeenCalled();
+		});
+
+		it('should not call a client unauthorized when its token could not be checked', async () => {
+			jest.spyOn(wsAuthService, 'validateClient').mockRejectedValue(new Error('SQLITE_BUSY: token table is locked'));
+
+			const error = await runHandshakeMiddleware(mockSocket);
+
+			// The panel tries again on this wording, and goes back to pairing on "unauthorized"
+			expect(error?.message).toBe('Service unavailable');
 			expect(mockSocket.join).not.toHaveBeenCalled();
 		});
 	});
