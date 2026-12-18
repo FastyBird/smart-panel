@@ -456,12 +456,13 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
         (outcome ? HeroCardMetrics.feedbackTapHeight + metrics.gap : 0);
   }
 
-  /// Whether the hero has no height left for an outcome, on a screen of
-  /// [height] logical px: it would push the buttons off the card, so the
-  /// header says it instead.
+  /// Whether the hero has no height left for an outcome or for Setting, on a
+  /// screen of [height] logical px: it would push the buttons off the card or
+  /// be dropped, so the header says it instead.
   bool _isCrowded(double height, ScreenSizeClass sizeClass) {
     final hero = _data.hero;
-    if (hero == null || hero.outcome == null) return false;
+    final isPending = hero?.state == ControlState.pending;
+    if (hero == null || hero.outcome == null && !isPending) return false;
     if (!_showsHeader || !height.isFinite) return false;
     final header = PageHeaderMetrics.of(sizeClass);
     final pad = DeviceLayoutMetrics.padFor(sizeClass);
@@ -477,30 +478,32 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
         _heroNeeds(
           hero,
           sizeClass,
-          numeral: HeroCardMetrics.inlineValueSize,
-          outcome: true,
+          // Setting is a plain line: it shows from the smallest numeral on.
+          numeral: isPending
+              ? HeroCardMetrics.numeralMin
+              : HeroCardMetrics.inlineValueSize,
+          outcome: !isPending,
         );
   }
 
-  /// The least height of a portrait hero, in design px: its controls and the
-  /// smallest numeral fit, so that no button scrolls out of the card.
+  /// The least height of a portrait hero, in design px: its controls, the
+  /// smallest numeral and a line under it fit, so that no button scrolls out
+  /// of the card.
   double _minHeroHeight(
     DeviceStateHero hero,
     ScreenSizeClass sizeClass, {
     required bool crowded,
-  }) => hero.segments.isEmpty
-      ? DeviceDetailLayoutMetrics.minHeroHeight
-      : math.max(
-          DeviceDetailLayoutMetrics.minHeroHeight,
-          _heroNeeds(
-            hero,
-            sizeClass,
-            numeral: crowded
-                ? HeroCardMetrics.inlineValueSize
-                : HeroCardMetrics.numeralMin,
-            outcome: hero.outcome != null && !crowded,
-          ),
-        );
+  }) => math.max(
+    DeviceDetailLayoutMetrics.minHeroHeight,
+    _heroNeeds(
+      hero,
+      sizeClass,
+      numeral: crowded
+          ? HeroCardMetrics.inlineValueSize
+          : HeroCardMetrics.numeralMin + HeroCardMetrics.feedbackHeight,
+      outcome: hero.outcome != null && !crowded,
+    ),
+  );
 
   bool get _canSlide => _data.isOnline && _data.hero?.slider?.onChanged != null;
 
@@ -641,7 +644,11 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
     final showBack = widget.config?.showBackButton ?? true;
     final power = data.power;
     final action = data.action;
-    final outcome = crowded && data.isOnline ? data.hero?.outcome : null;
+    final isPending =
+        crowded && data.isOnline && data.hero?.state == ControlState.pending;
+    final outcome = crowded && data.isOnline && !isPending
+        ? data.hero?.outcome
+        : null;
     final outcomeStyle = outcome == null
         ? null
         : OutcomeStyle.of(theme, outcome.outcome);
@@ -658,6 +665,9 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
       subtitle = localizations.outcome_not_confirmed;
     } else if (data.warnings.isNotEmpty) {
       subtitle = outcomeLine(data.warnings);
+    } else if (isPending) {
+      warning = false;
+      subtitle = localizations.outcome_setting;
     } else if (outcome != null) {
       warning = false;
       subtitle = outcome.label;
@@ -671,6 +681,8 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
       subtitle: subtitle,
       subtitleIcon: warning
           ? MdiIcons.alert
+          : isPending
+          ? MdiIcons.refresh
           : subtitle == outcome?.label
           ? outcomeStyle?.icon
           : null,

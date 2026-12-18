@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
@@ -291,7 +290,7 @@ class _VirtualMeasurementDiagnosticsState
     final service = locator.isRegistered<DevicesService>()
         ? locator<DevicesService>()
         : null;
-    final names = <List<String>>[];
+    final sources = <({List<String> name, String identity})>[];
     for (final input in inputs) {
       final property = input.sourceId == null
           ? null
@@ -302,40 +301,21 @@ class _VirtualMeasurementDiagnosticsState
       final device = channel == null
           ? null
           : service?.getDevice(channel.device);
-      names.add(
-        device == null
-            // The gateway drops the property of a source that is gone; one it
-            // still names is only not known here.
+      sources.add((
+        // The gateway drops the property of a source that is gone; one it
+        // still names is only not known here.
+        name: device == null
             ? [
                 input.sourceId == null
                     ? l.group_member_removed
                     : l.group_member_unknown,
-                DeviceStateRows.shortIdentity(input.identity),
-                input.identity,
               ]
             : [device.name, channel!.name, property!.name],
-      );
+        identity: input.identity,
+      ));
     }
-    bool isUnique(int index, int parts) => names.indexed.every(
-      (other) =>
-          other.$1 == index ||
-          !listEquals(
-            other.$2.take(parts).toList(),
-            names[index].take(parts).toList(),
-          ),
-    );
 
-    return [
-      for (var i = 0; i < names.length; i++)
-        outcomeLine(
-          names[i].take(
-            Iterable<int>.generate(names[i].length, (n) => n + 1).firstWhere(
-              (parts) => isUnique(i, parts),
-              orElse: () => names[i].length,
-            ),
-          ),
-        ),
-    ];
+    return DeviceStateRows.distinctNames(sources);
   }
 
   /// What the input reads now, as the sensor pages write it.
@@ -370,11 +350,20 @@ class _VirtualMeasurementDiagnosticsState
   /// A number no device says how to write: three decimals, or for a small one
   /// as many as keep its first six digits.
   static String _measure(num value, String? unit) {
-    const digits = 6, least = 3, most = 12;
+    const digits = 6, least = 3;
     final first = value == 0 ? 0 : (math.log(value.abs()) / math.ln10).floor();
-    final decimals = first >= 0
-        ? least
-        : (digits - 1 - first).clamp(least, most);
+
+    return _withUnit(
+      value,
+      first >= 0 ? least : (digits - 1 - first).clamp(least, _exact),
+      unit,
+    );
+  }
+
+  /// The decimals that keep every digit someone configured.
+  static const int _exact = 12;
+
+  static String _withUnit(num value, int decimals, String? unit) {
     final number = DeviceStateRows.number(value, decimals);
 
     return unit == null || unit.isEmpty ? number : '$number $unit';
@@ -445,7 +434,7 @@ class _VirtualMeasurementDiagnosticsState
         if (exclusion != null) measurementDiagnosticLabel(l, exclusion),
         if (title != source) source,
         if (weight != null)
-          l.virtual_measurement_weight(DeviceStateRows.number(weight, 2)),
+          l.virtual_measurement_weight(DeviceStateRows.number(weight, _exact)),
         if (sampledAt != null) DatetimeUtils.formatTimeAgo(sampledAt, l),
       ]),
       warning: exclusion != null,
@@ -498,7 +487,7 @@ class _VirtualMeasurementDiagnosticsState
                   _row(
                     key: const ValueKey('measurement-step'),
                     title: l.virtual_measurement_rounded,
-                    value: _measure(step, data!.unit),
+                    value: _withUnit(step, _exact, data!.unit),
                   ),
                 for (final error in errors)
                   _row(

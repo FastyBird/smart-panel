@@ -5877,7 +5877,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String group_not_completed(int count, int total) {
-    return '$count von $total nicht ausgeführt';
+    return '$count von $total nicht abgeschlossen';
   }
 
   @override
@@ -5891,9 +5891,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get group_reason_missing => 'Gerät gibt es nicht mehr';
-
-  @override
-  String get group_reason_unavailable => 'Fehlt, deaktiviert oder offline';
 
   @override
   String get group_reason_power_unknown => 'Meldet nicht, ob es an ist';

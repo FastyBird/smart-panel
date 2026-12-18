@@ -5792,17 +5792,17 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String group_count(int count) {
-    return 'Skupina $count';
+    return 'Skupina · $count zařízení';
   }
 
   @override
   String group_line_on(int count) {
-    return 'Skupina $count · zapnuto';
+    return 'Skupina · $count zařízení · zapnuto';
   }
 
   @override
   String group_line_off(int count) {
-    return 'Skupina $count · vypnuto';
+    return 'Skupina · $count zařízení · vypnuto';
   }
 
   @override
@@ -5869,9 +5869,6 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get group_reason_missing => 'Zařízení už neexistuje';
-
-  @override
-  String get group_reason_unavailable => 'Chybí, je zakázané nebo offline';
 
   @override
   String get group_reason_power_unknown => 'Nehlásí, zda je zapnuté';

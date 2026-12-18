@@ -6840,10 +6840,6 @@
   "@group_reason_missing": {
     "description": "Device group: why a member takes no part, its device was deleted"
   },
-  "group_reason_unavailable": "Missing, disabled or offline",
-  "@group_reason_unavailable": {
-    "description": "Device group: why a member did not do a command"
-  },
   "group_reason_power_unknown": "Does not say whether it is on",
   "@group_reason_power_unknown": {
     "description": "Light group: why a member's brightness was not set"

@@ -50,6 +50,7 @@ void main() {
     expect(fractional.isSame(0.625, 0.625), isTrue);
     expect(fractional.isSame(0.6250001, 0.625), isTrue);
     expect(fractional.isSame(0.375, 0.625), isFalse);
+    expect(contract(step: 0.000001)!.isSame(1.999999, 2), isFalse);
     expect(contract(step: null)!.isSame(0.61, 0.6), isFalse);
     expect(contract(step: null)!.isSame(0.6000000238, 0.6), isTrue);
   });

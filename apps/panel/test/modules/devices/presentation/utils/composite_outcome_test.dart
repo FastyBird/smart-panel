@@ -117,7 +117,7 @@ void main() {
         en,
         'Member is missing, disabled, offline, incompatible or quarantined',
       ),
-      'Missing, disabled or offline',
+      'Unavailable',
     );
     expect(
       groupReasonText(en, 'Binding revision changed'),

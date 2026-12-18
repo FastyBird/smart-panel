@@ -106,9 +106,19 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
   final Map<String, Object> _asked = {};
   Timer? _askedTimer;
 
+  /// What the group was when it was asked: a changed one has other members or
+  /// another range, so the values asked for say nothing of it.
+  String? _askedOf;
+
+  /// What each member's row said when the command went out.
+  Map<String, String> _before = const {};
+
   /// The last command's result and what it asked for.
   CompositeCommandOutcome? _outcome;
   String? _outcomeTitle;
+
+  /// Whether the last command moves covers all the way.
+  bool _isTravel = false;
 
   /// A command sent before this page opened that is still on its way.
   String? _running;
@@ -128,6 +138,12 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
   ActuatorGroupConfiguration? get _group => _state.configuration;
 
   String? get _profile => _group?.profile.json;
+
+  /// Who is in the group and what all of them can do.
+  String? get _definition => switch (_group) {
+    final group? => '${group.revision} ${group.commonCapabilities}',
+    _ => null,
+  };
 
   @override
   void initState() {
@@ -169,8 +185,12 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
     setState(() {
       // The group reports what it was asked for: from here on it speaks for
       // itself.
-      if (!_busy && _asked.isNotEmpty && _asked.entries.every(_isReported)) {
+      if (_definition != _askedOf ||
+          !_busy && _asked.isNotEmpty && _asked.entries.every(_isReported)) {
         _asked.clear();
+      }
+      if (_running != null && _before.isEmpty && _group != null) {
+        _before = _memberTexts();
       }
     });
   }
@@ -304,6 +324,14 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
   bool _isReported(MapEntry<String, Object> asked) {
     final reported = _reported(asked.key);
     if (reported == null || reported.mixed) return false;
+    // A value can come from a part of the group: one that is on and does not
+    // tell its own may still have the old one.
+    final isComplete =
+        asked.key == 'on' ||
+        (_group?.reportedState?.members ?? const [])
+            .where((member) => member.onValue == true)
+            .every((m) => reported.contributors.contains(m.sourceIdentity));
+    if (!isComplete) return false;
     final value = reported.value;
     final wanted = asked.value;
     if (value is num && wanted is num) {
@@ -354,6 +382,9 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       _running = null;
       _outcome = null;
       _outcomeTitle = title;
+      _isTravel = const ['open', 'close'].contains(values['command']);
+      _before = _memberTexts();
+      _askedOf = _definition;
       _asked
         ..clear()
         ..addAll(values);
@@ -383,7 +414,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       _stopping = false;
       _outcome = outcome;
       // A cover that confirmed is on its way: it says itself where it is.
-      if (!outcome.confirmed || isCover) {
+      if (!outcome.confirmed || isCover || _definition != _askedOf) {
         _asked.clear();
       } else {
         _askedTimer = Timer(_reportWait, () {
@@ -545,33 +576,30 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
         _ => null,
       };
 
-  /// The member's device, and its channel where the group has several of one
-  /// device.
-  String _memberName(
-    AppLocalizations l,
-    DevicesVirtualPluginDataLightGroupMember member,
-  ) {
-    final channel = _source(member);
-    final device = _sourceDevice(member);
-    if (channel == null || device == null) {
-      // The gateway drops the channel of a device that is gone; one it still
-      // names is only not known here.
-      final isOnly = _group!.members.every(
-        (other) => other.id == member.id || _sourceDevice(other) != null,
-      );
+  /// The members' devices by member, each with its channel and the start of
+  /// its identity as far as they tell the members apart.
+  Map<String, String> _memberNames(AppLocalizations l) {
+    final members = _group!.members;
+    final names = DeviceStateRows.distinctNames([
+      for (final member in members)
+        (
+          // The gateway drops the channel of a device that is gone; one it
+          // still names is only not known here.
+          name: switch ((_sourceDevice(member), _source(member))) {
+            (final device?, final channel?) => [device.name, channel.name],
+            _ => [
+              member.sourceChannel == null
+                  ? l.group_member_removed
+                  : l.group_member_unknown,
+            ],
+          },
+          identity: member.sourceIdentity,
+        ),
+    ]);
 
-      return outcomeLine([
-        member.sourceChannel == null
-            ? l.group_member_removed
-            : l.group_member_unknown,
-        if (!isOnly) DeviceStateRows.shortIdentity(member.sourceIdentity),
-      ]);
-    }
-    final isOnly = _group!.members.every(
-      (other) => other.id == member.id || _sourceDevice(other)?.id != device.id,
-    );
-
-    return isOnly ? device.name : outcomeLine([device.name, channel.name]);
+    return {
+      for (final (index, member) in members.indexed) member.id: names[index],
+    };
   }
 
   String _nameOf(AppLocalizations l, String identity) {
@@ -579,7 +607,9 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       (member) => member.sourceIdentity == identity,
     );
 
-    return member == null ? l.group_member_removed : _memberName(l, member);
+    return member == null
+        ? l.group_member_removed
+        : _memberNames(l)[member.id]!;
   }
 
   /// Why the gateway leaves the member out, if it does.
@@ -616,14 +646,39 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
     return reported?.onValue != null && !_isPowerExpired;
   }
 
+  /// What the members' rows say without the result of a command.
+  Map<String, String> _memberTexts() {
+    final l = AppLocalizations.of(context)!;
+
+    return {
+      for (final member in _group?.members ?? const [])
+        member.sourceIdentity: _memberRow(l, member, '', const {}).value,
+    };
+  }
+
+  /// Whether a member that did not answer has reported something else since
+  /// it was asked: what it does now then counts.
+  bool _hasNews(AppLocalizations l, String identity) {
+    final before = _before[identity];
+    final member = _group?.members.firstWhereOrNull(
+      (member) => member.sourceIdentity == identity,
+    );
+
+    return before != null &&
+        member != null &&
+        _isReporting(member) &&
+        _memberRow(l, member, '', const {}).value != before;
+  }
+
   DeviceStateRow _memberRow(
     AppLocalizations l,
     DevicesVirtualPluginDataLightGroupMember member,
+    String name,
     Set<String> silent,
   ) {
     DeviceStateRow row(String value, DeviceStateTone tone) => DeviceStateRow(
       id: 'member-${member.sourceIdentity}',
-      label: _memberName(l, member),
+      label: name,
       value: value,
       tone: tone,
     );
@@ -1208,7 +1263,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       return DeviceStateOutcome(
         outcome: compositeOutcome(outcome),
         label: compositeOutcomeLine(l, outcome, lights: _profile == 'light'),
-        onDetails: results.isEmpty || outcome.confirmed
+        onDetails: results.isEmpty || outcome.confirmed && !_isTravel
             ? null
             : () => _showResults(results),
       );
@@ -1240,6 +1295,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
             status: compositeResultText(l, result),
           ),
       ],
+      note: _isTravel ? l.groupCoverMeaning : null,
     );
   }
 
@@ -1406,8 +1462,9 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
     final silent = {
       if (_outcome case final outcome?)
         for (final result in compositeMemberResults(outcome))
-          if (result.timedOut) result.identity,
+          if (result.timedOut && !_hasNews(l, result.identity)) result.identity,
     };
+    final names = _memberNames(l);
     final obstruction = _reported('obstruction');
     final reporting = group.members.where(_isReporting).length;
     final hero = switch (_profile) {
@@ -1439,7 +1496,8 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
           DeviceStateSection(
             title: l.group_members,
             rows: [
-              for (final member in group.members) _memberRow(l, member, silent),
+              for (final member in group.members)
+                _memberRow(l, member, names[member.id]!, silent),
             ],
           ),
           if (_profile == 'cover')

@@ -82,7 +82,10 @@ class LightGroupNumericContract {
   /// Whether [reported] is the setting [asked] for, and not the one beside it.
   bool isSame(num reported, num asked) =>
       (reported - asked).abs() <
-      math.max((step ?? 0) / 2, 1e-6 * math.max(1, asked.abs()));
+      switch (step) {
+        final step? => step / 2,
+        _ => 1e-6 * math.max(1, asked.abs()),
+      };
 
   /// [value] on the nearest step; null outside the range.
   num? target(double value) {

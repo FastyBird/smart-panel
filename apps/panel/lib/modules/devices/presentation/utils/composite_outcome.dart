@@ -164,7 +164,7 @@ String? groupReasonText(AppLocalizations l, String? reason) {
   final isCode = codes.every(RegExp(r'^[a-z0-9_]+$').hasMatch);
   if (!isCode) {
     if (reason.startsWith('Member is missing')) {
-      return l.group_reason_unavailable;
+      return l.groupUnavailable;
     }
     if (reason.startsWith('Qualified member power')) {
       return l.group_reason_power_unknown;

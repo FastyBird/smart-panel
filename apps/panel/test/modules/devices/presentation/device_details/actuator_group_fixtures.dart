@@ -265,7 +265,11 @@ class GroupSample {
               'mixed': value.mixed,
               'contributors': [
                 for (final member in members)
-                  if (member.values.containsKey(key) || key == 'on') member.id,
+                  // Where no member lists its own value, all of them tell it.
+                  if (key == 'on' ||
+                      member.values.containsKey(key) ||
+                      !members.any((m) => m.values.containsKey(key)))
+                    member.id,
               ],
               'sampled_at': now
                   .subtract(const Duration(seconds: 1))

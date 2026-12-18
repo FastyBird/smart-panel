@@ -182,12 +182,77 @@ void main() {
     expect(row(tester, 'cccccccc-1').first, 'Removed device');
     await tester.pumpWidget(const SizedBox.shrink());
   });
+  testWidgets('sources of one name show their identity, and small weights', (
+    tester,
+  ) async {
+    final service = MockDevicesService();
+    locator.registerSingleton<DevicesService>(service);
+    addTearDown(() => locator.unregister<DevicesService>());
+    for (final id in ['a', 'b']) {
+      when(() => service.getChannelProperty(id)).thenReturn(
+        ChannelPropertyView(
+          id: id,
+          type: 'generic',
+          name: 'Value',
+          channel: 'channel-$id',
+        ),
+      );
+      when(() => service.getChannel('channel-$id')).thenReturn(
+        ChannelView(
+          id: 'channel-$id',
+          type: 'generic',
+          name: 'Reading',
+          device: 'device-$id',
+          properties: const [],
+        ),
+      );
+      when(() => service.getDevice('device-$id')).thenReturn(
+        DeviceView(
+          id: 'device-$id',
+          type: 'generic',
+          name: 'Meter',
+          channels: const [],
+        ),
+      );
+    }
+    await tester.pumpWidget(
+      app(
+        property(),
+        (_) async => const MeasurementDiagnostics(
+          transform: false,
+          inputs: [
+            MeasurementInputDiagnostic(
+              identity: 'aaaaaaaa-1',
+              sourceId: 'a',
+              weight: 0.001,
+            ),
+            MeasurementInputDiagnostic(
+              identity: 'bbbbbbbb-1',
+              sourceId: 'b',
+              weight: 2,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(row(tester, 'aaaaaaaa-1').take(2), [
+      'Meter · Reading · Value · aaaaaaaa',
+      'Weight 0.001',
+    ]);
+    expect(row(tester, 'bbbbbbbb-1').take(2), [
+      'Meter · Reading · Value · bbbbbbbb',
+      'Weight 2',
+    ]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('a small rounding step keeps its digits', (tester) async {
     for (final (step, text) in [
       (0.0001, '0.0001 V'),
       (0.00025, '0.00025 V'),
       (0.000001, '0.000001 V'),
       (2.5, '2.5 V'),
+      (1.0001, '1.0001 V'),
     ]) {
       await tester.pumpWidget(
         app(

@@ -5855,17 +5855,38 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String group_count(int count) {
-    return 'Grupa $count';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count urządzeń',
+      few: '$count urządzenia',
+      one: '1 urządzenie',
+    );
+    return 'Grupa · $_temp0';
   }
 
   @override
   String group_line_on(int count) {
-    return 'Grupa $count · wł.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count urządzeń',
+      few: '$count urządzenia',
+      one: '1 urządzenie',
+    );
+    return 'Grupa · $_temp0 · wł.';
   }
 
   @override
   String group_line_off(int count) {
-    return 'Grupa $count · wył.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count urządzeń',
+      few: '$count urządzenia',
+      one: '1 urządzenie',
+    );
+    return 'Grupa · $_temp0 · wył.';
   }
 
   @override
@@ -5918,7 +5939,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String group_not_completed(int count, int total) {
-    return 'nie wykonano $count z $total';
+    return 'nie ukończono $count z $total';
   }
 
   @override
@@ -5932,9 +5953,6 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get group_reason_missing => 'Urządzenie już nie istnieje';
-
-  @override
-  String get group_reason_unavailable => 'Brak, wyłączone lub offline';
 
   @override
   String get group_reason_power_unknown => 'Nie podaje, czy jest włączone';

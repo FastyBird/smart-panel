@@ -372,6 +372,124 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('a value that only some lights report does not end the wait', (
+      tester,
+    ) async {
+      GroupSample at(int value, {bool all = false}) => lightGroup.copyWith(
+        members: [
+          for (final (index, member) in lightGroup.members.indexed)
+            index == 3
+                // Off, so nothing to wait for.
+                ? Member(member.name, on: false)
+                : Member(
+                    member.name,
+                    on: true,
+                    values: {if (index == 0 || all) 'brightness': value},
+                  ),
+        ],
+        reported: {'brightness': (value: value, mixed: false)},
+      );
+      await pump(tester, lightGroup);
+      await slide(tester, 0.6);
+      await tester.pump();
+      await report(tester, at(60));
+      await report(tester, at(70));
+      expect(inHero('60 %'), findsOneWidget);
+
+      await report(tester, at(60, all: true));
+      await report(tester, at(70, all: true));
+      expect(inHero('70 %'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('a changed group does not keep what the old one was asked', (
+      tester,
+    ) async {
+      final changed = lightGroup.copyWith(revision: 2);
+      await pump(tester, lightGroup);
+      await slide(tester, 0.35);
+      await tester.pump();
+      expect(slider(tester).value, closeTo(0.35, 0.001));
+      await report(tester, lightGroup);
+      expect(slider(tester).value, closeTo(0.35, 0.001));
+      await report(tester, changed);
+      expect(slider(tester).value, closeTo(0.8, 0.001));
+      await close(tester);
+
+      // Nor when the answer comes after the change.
+      final answer = Completer<CompositeCommandOutcome>();
+      answers
+        ..clear()
+        ..add(answer);
+      sent.clear();
+      await pump(tester, lightGroup);
+      await slide(tester, 0.35);
+      await report(tester, changed);
+      expect(slider(tester).value, closeTo(0.8, 0.001));
+      answer.complete(_outcome('confirmed'));
+      await tester.pump();
+      await tester.pump();
+      expect(slider(tester).value, closeTo(0.8, 0.001));
+      await close(tester);
+    });
+
+    testWidgets('a light that reports after it timed out shows its state', (
+      tester,
+    ) async {
+      GroupSample with_(bool on) => lightGroup.copyWith(
+        members: [
+          ...lightGroup.members.take(3),
+          Member('Desk lamp', on: on, values: const {'brightness': 80}),
+        ],
+      );
+      final answer = answerLater();
+      await pump(tester, with_(false));
+      await tap(tester, key('on'));
+      answer.complete(_outcome('partial', members: {'desk-lamp': 'timed_out'}));
+      await tester.pump();
+      await tester.pump();
+      expect(valueOf(tester, 'member-desk-lamp'), 'No answer');
+
+      await report(tester, with_(true));
+      expect(valueOf(tester, 'member-desk-lamp'), 'On · 80 %');
+      // What came of the command stays behind the pill.
+      expect(pill(tester).label, 'Partial · 1 light did not answer');
+      await close(tester);
+    });
+
+    for (final name in ['XS', '208', 'square', 'S']) {
+      testWidgets('on $name Setting is seen while the command is on its way', (
+        tester,
+      ) async {
+        answerLater();
+        await pump(tester, lightGroup, size: _sizes[name]!);
+        await tester.tap(key('off'));
+        await tester.pump();
+        expect(find.textContaining('Setting').hitTestable(), findsOneWidget);
+        final card = tester.getRect(key('hero'));
+        expect(
+          tester.getRect(key('on')).bottom,
+          lessThanOrEqualTo(card.bottom),
+        );
+        await close(tester);
+      });
+    }
+
+    testWidgets('lights of one name can be told apart', (tester) async {
+      await pump(
+        tester,
+        lightGroup.copyWith(
+          members: const [
+            Member('Aaaaaaaa-1', device: 'Lamp', on: true),
+            Member('Bbbbbbbb-1', device: 'Lamp', on: true),
+          ],
+        ),
+      );
+      expect(find.text('Lamp · Aaaaaaaa-1'), findsOneWidget);
+      expect(find.text('Lamp · Bbbbbbbb-1'), findsOneWidget);
+      await close(tester);
+    });
+
     testWidgets('an old report one step away does not end the wait', (
       tester,
     ) async {
@@ -452,6 +570,8 @@ void main() {
       // The gateway still knows it, only this panel does not.
       expect(name('led-strip'), 'Unknown device');
 
+      when(() => devices.getChannel('floor-lamp')).thenReturn(null);
+
       await pump(
         tester,
         lightGroup.copyWith(
@@ -462,7 +582,8 @@ void main() {
         ),
       );
       expect(name('led-strip'), 'Unknown device · led-stri');
-      expect(name('desk-lamp'), 'Removed device · desk-lam');
+      expect(name('floor-lamp'), 'Unknown device · floor-la');
+      expect(name('desk-lamp'), 'Removed device');
       expect(name('ceiling'), 'Ceiling');
       await close(tester);
     });
@@ -936,6 +1057,30 @@ void main() {
       expect(line(tester), 'Obstruction detected');
       await close(tester);
     });
+  });
+
+  testWidgets('a confirmed Open says what it confirms, a Stop needs no word', (
+    tester,
+  ) async {
+    const members = {'left': 'confirmed', 'right': 'confirmed'};
+    answers
+      ..add(Completer()..complete(_outcome('confirmed', members: members)))
+      ..add(Completer()..complete(_outcome('confirmed', members: members)));
+    await pump(tester, coverGroup);
+    await tap(tester, key('open'));
+    await tester.pump();
+    expect(pill(tester).outcome, AppOutcome.completed);
+    await tap(tester, key('outcome'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('not full travel'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    await tap(tester, key('stop'));
+    await tester.pump();
+    expect(pill(tester).outcome, AppOutcome.completed);
+    expect(pill(tester).onDetails, isNull);
+    await close(tester);
   });
 
   testWidgets('a cover group does not repeat the state the hero says', (

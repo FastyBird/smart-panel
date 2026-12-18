@@ -5879,9 +5879,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get group_reason_missing => 'El dispositivo ya no existe';
 
   @override
-  String get group_reason_unavailable => 'Falta, desactivado o sin conexión';
-
-  @override
   String get group_reason_power_unknown => 'No indica si está encendido';
 
   @override

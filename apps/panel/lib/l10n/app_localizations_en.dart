@@ -5831,9 +5831,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get group_reason_missing => 'Device no longer exists';
 
   @override
-  String get group_reason_unavailable => 'Missing, disabled or offline';
-
-  @override
   String get group_reason_power_unknown => 'Does not say whether it is on';
 
   @override

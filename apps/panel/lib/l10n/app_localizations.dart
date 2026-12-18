@@ -10288,12 +10288,6 @@ abstract class AppLocalizations {
   /// **'Device no longer exists'**
   String get group_reason_missing;
 
-  /// Device group: why a member did not do a command
-  ///
-  /// In en, this message translates to:
-  /// **'Missing, disabled or offline'**
-  String get group_reason_unavailable;
-
   /// Light group: why a member's brightness was not set
   ///
   /// In en, this message translates to:

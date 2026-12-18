@@ -5808,17 +5808,38 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String group_count(int count) {
-    return 'Skupina $count';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zariadení',
+      few: '$count zariadenia',
+      one: '1 zariadenie',
+    );
+    return 'Skupina · $_temp0';
   }
 
   @override
   String group_line_on(int count) {
-    return 'Skupina $count · zapnuté';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zariadení',
+      few: '$count zariadenia',
+      one: '1 zariadenie',
+    );
+    return 'Skupina · $_temp0 · zapnuté';
   }
 
   @override
   String group_line_off(int count) {
-    return 'Skupina $count · vypnuté';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zariadení',
+      few: '$count zariadenia',
+      one: '1 zariadenie',
+    );
+    return 'Skupina · $_temp0 · vypnuté';
   }
 
   @override
@@ -5885,9 +5906,6 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get group_reason_missing => 'Zariadenie už neexistuje';
-
-  @override
-  String get group_reason_unavailable => 'Chýba, je zakázané alebo offline';
 
   @override
   String get group_reason_power_unknown => 'Nehlási, či je zapnuté';

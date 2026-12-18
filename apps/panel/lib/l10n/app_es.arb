@@ -1718,7 +1718,6 @@
   "group_member_removed": "Dispositivo eliminado",
   "group_member_unknown": "Dispositivo desconocido",
   "group_reason_missing": "El dispositivo ya no existe",
-  "group_reason_unavailable": "Falta, desactivado o sin conexión",
   "group_reason_power_unknown": "No indica si está encendido",
   "group_reason_no_report": "Sin informes recientes",
   "group_reason_incompatible": "No encaja en el grupo",
