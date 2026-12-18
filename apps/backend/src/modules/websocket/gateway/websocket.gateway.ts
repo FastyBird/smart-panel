@@ -48,7 +48,15 @@ interface ClientData {
 	user?: ClientUserDto;
 	/** The login session of a signed-in user. Not part of `user`, which is also sent to other clients. */
 	sessionId?: string | null;
+	/** The client asked for the exchange room, so it joins it once its role allows it */
+	exchangeRequested?: boolean;
 }
+
+const isAdminRole = (role: UserRole | undefined): boolean => role === UserRole.OWNER || role === UserRole.ADMIN;
+
+/** The user's sessions and personal tokens. Ids of displays and other token owners are not user ids. */
+const belongsToUser = (user: ClientUserDto, userId: string): boolean =>
+	(user.type === 'user' || user.ownerType === TokenOwnerType.USER) && user.id === userId;
 
 // No static `cors` option: allowed origins depend on `FB_CORS_ORIGIN` and on the request
 // (same-origin, trusted proxy), so CORS headers and the origin check are installed on the
@@ -64,9 +72,9 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
 	private readonly warnedRefusedOrigins = new Set<string>();
 
-	/** How many revocations were handled, and how many of them before each client's credentials were checked */
-	private revocations = 0;
-	private readonly revocationsAtHandshake = new WeakMap<Socket, number>();
+	/** How many revocations and user changes were handled, and how many of them before each client was checked */
+	private accessChanges = 0;
+	private readonly accessChangesAtHandshake = new WeakMap<Socket, number>();
 
 	constructor(
 		private readonly commandEventRegistry: CommandEventRegistryService,
@@ -80,6 +88,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			this.handleBusEvent(event, payload);
 			// After the event is sent, so a display learns why its connection ends
 			this.closeRevokedClients(event, payload);
+			this.applyUserRole(event, payload);
 		});
 	}
 
@@ -112,7 +121,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		// dropped link without waiting to see what happens next. Refusing here surfaces as
 		// `connect_error`, which says what it means and arrives before the client is ever admitted.
 		io?.use((client: Socket, next: (err?: Error) => void): void => {
-			this.revocationsAtHandshake.set(client, this.revocations);
+			this.accessChangesAtHandshake.set(client, this.accessChanges);
 
 			this.wsAuthService
 				.validateClient(client)
@@ -203,8 +212,13 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			this.observeAcknowledgementTrace(() => this.commandAcknowledgementTrace.attachSocket(client));
 			this.logger.log(`Client connected: ${client.id}`);
 
-			// A revocation during the handshake did not find this client among the connected ones. Later ones do.
-			if ((this.revocationsAtHandshake.get(client) ?? this.revocations) !== this.revocations) {
+			// A revocation or a role change during the handshake did not find this client among the connected ones.
+			// Another one during the check may be missing from what the check has read, so check until there is none.
+			let checkedChanges = this.accessChangesAtHandshake.get(client) ?? this.accessChanges;
+
+			while (checkedChanges !== this.accessChanges) {
+				checkedChanges = this.accessChanges;
+
 				if (!(await this.wsAuthService.validateClient(client))) {
 					throw new WebsocketNotAllowedException('Unauthorized');
 				}
@@ -227,11 +241,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			// Owner/admin user principals join ADMIN_ROOM automatically. Admin-only events
 			// (e.g. notifications) must not reach a plain user, a display or a long-lived
 			// token, and the exchange room also admits the long-lived tokens of owners and admins.
-			if (
-				clientData.user &&
-				clientData.user.type === 'user' &&
-				(clientData.user.role === UserRole.OWNER || clientData.user.role === UserRole.ADMIN)
-			) {
+			if (clientData.user?.type === 'user' && isAdminRole(clientData.user.role)) {
 				await client.join(ADMIN_ROOM);
 			}
 
@@ -282,11 +292,13 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		@MessageBody() _message: CommandMessageDto,
 		@ConnectedSocket() client: Socket,
 	): Promise<boolean> {
-		const role = (client.data as ClientData).user?.role;
+		const clientData = client.data as ClientData;
+
+		clientData.exchangeRequested = true;
 
 		// The exchange room receives events from all modules. Displays do not need it: they join their own
 		// rooms at connection time.
-		if (role !== UserRole.OWNER && role !== UserRole.ADMIN) {
+		if (!isAdminRole(clientData.user?.role)) {
 			this.logger.warn(`Client ${client.id} is not allowed to subscribe to the exchange room`);
 
 			return false;
@@ -348,6 +360,11 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 							const response = await handler(clientData.user, payload, {
 								id: client.id,
 								join: async (room) => {
+									// The role may have changed while the handler was working
+									if (requiredRoles && !requiredRoles.includes(clientData.user?.role)) {
+										throw new WebsocketNotAllowedException('Insufficient permissions');
+									}
+
 									await client.join(room);
 								},
 								leave: async (room) => {
@@ -580,8 +597,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 				isRevoked = (user) => user.ownerType === TokenOwnerType.DISPLAY && user.id === id;
 				break;
 			case UsersEventType.USER_DELETED:
-				// The user's sessions and personal tokens
-				isRevoked = (user) => (user.type === 'user' || user.ownerType === TokenOwnerType.USER) && user.id === id;
+				isRevoked = (user) => belongsToUser(user, id);
 				break;
 			case AuthEventType.TOKEN_REVOKED:
 				// By session or display too: the token a connection was opened with may have been refreshed since
@@ -594,7 +610,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 				return;
 		}
 
-		this.revocations++;
+		this.accessChanges++;
 
 		for (const client of this.server?.of('/').sockets.values() ?? []) {
 			const data = client.data as ClientData;
@@ -604,6 +620,61 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
 				client.disconnect(true);
 			}
+		}
+	}
+
+	/**
+	 * The role is read only when a client connects, so a changed one has to be applied to the open connections here.
+	 * The connections stay open: a client does not reconnect by itself after the server closed its connection.
+	 */
+	private applyUserRole(event: string, payload: Record<string, any> | undefined): void {
+		const id = payload?.id as string | undefined;
+		const role = payload?.role as UserRole | undefined;
+
+		if ((event as UsersEventType) !== UsersEventType.USER_UPDATED || !id || !role) {
+			return;
+		}
+
+		this.accessChanges++;
+
+		for (const client of this.server?.of('/').sockets.values() ?? []) {
+			const data = client.data as ClientData;
+
+			if (!data.user || !belongsToUser(data.user, id) || data.user.role === role) {
+				continue;
+			}
+
+			this.logger.log(`The role of client ${client.id} changed from ${data.user.role} to ${role}`);
+
+			data.user = Object.assign(new ClientUserDto(), data.user, { role });
+
+			this.updateRoleRooms(client, data).catch((error: unknown) => {
+				// Without the right rooms the client could keep receiving what its role no longer allows
+				this.logger.error(`Changing the rooms of client ${client.id} failed: ${(error as Error).message}`);
+
+				client.disconnect(true);
+			});
+		}
+	}
+
+	private async updateRoleRooms(client: Socket, { user, exchangeRequested }: ClientData): Promise<void> {
+		if (isAdminRole(user?.role)) {
+			if (user?.type === 'user') {
+				await client.join(ADMIN_ROOM);
+			}
+
+			if (exchangeRequested) {
+				await client.join(EXCHANGE_ROOM);
+			}
+
+			return;
+		}
+
+		// Every other room, also one joined by a command, needed the previous role
+		const rooms = [...client.rooms].filter((room) => room !== client.id && room !== CLIENT_DEFAULT_ROOM);
+
+		for (const room of rooms) {
+			await client.leave(room);
 		}
 	}
 

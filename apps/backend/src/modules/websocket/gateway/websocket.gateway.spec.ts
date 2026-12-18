@@ -280,13 +280,17 @@ describe('WebsocketGateway', () => {
 	});
 
 	describe('a revocation during the handshake', () => {
-		const connectWhile = async (event: string): Promise<void> => {
+		afterEach(() => {
+			mockSocket.data = { user: mockClientUser };
+		});
+
+		const connectWhile = async (event: string, payload: object = {}): Promise<void> => {
 			await runHandshakeMiddleware(mockSocket);
 
 			const onAny = (eventEmitter.onAny as jest.Mock).mock.calls[0][0] as (event: string, payload: object) => void;
 
 			(gateway as any).server = { of: () => ({ sockets: new Map() }), to: () => ({ emit: jest.fn() }) };
-			onAny(event, { id: 'd-1' });
+			onAny(event, { id: 'd-1', ...payload });
 
 			await gateway.handleConnection(mockSocket);
 		};
@@ -313,12 +317,167 @@ describe('WebsocketGateway', () => {
 			expect(mockSocket.join).toHaveBeenCalledWith('default-room');
 		});
 
+		it('checks the client again when a user was changed, also during that check', async () => {
+			const role = (name: UserRole) => () => {
+				mockSocket.data = { user: { id: 'u-1', role: name, type: 'user' } };
+
+				return Promise.resolve(true);
+			};
+
+			jest
+				.spyOn(wsAuthService, 'validateClient')
+				.mockImplementationOnce(role(UserRole.ADMIN))
+				.mockImplementationOnce(() => {
+					// Changed after this check has read the role
+					const onAny = (eventEmitter.onAny as jest.Mock).mock.calls[0][0] as (event: string, payload: object) => void;
+
+					onAny(UsersEventType.USER_UPDATED, { id: 'u-1', role: UserRole.USER });
+
+					return role(UserRole.ADMIN)();
+				})
+				.mockImplementationOnce(role(UserRole.USER));
+
+			await connectWhile(UsersEventType.USER_UPDATED, { role: UserRole.ADMIN });
+
+			expect(wsAuthService.validateClient).toHaveBeenCalledTimes(3);
+			expect(mockSocket.join).toHaveBeenCalledWith('default-room');
+			expect(mockSocket.join).not.toHaveBeenCalledWith('admin-room');
+		});
+
 		it('does not check the client again after other events', async () => {
 			jest.spyOn(wsAuthService, 'validateClient').mockResolvedValue(true);
 
 			await connectWhile(DisplaysEventType.DISPLAY_UPDATED);
 
 			expect(wsAuthService.validateClient).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	describe('a changed user role', () => {
+		const createSocket = (id: string, user: ClientUserDto) => {
+			const rooms = new Set([id]);
+
+			return {
+				id,
+				data: { user },
+				rooms,
+				join: jest.fn((room: string) => Promise.resolve(void rooms.add(room))),
+				leave: jest.fn((room: string) => Promise.resolve(void rooms.delete(room))),
+				disconnect: jest.fn(),
+				handshake: { headers: {}, address: '127.0.0.1' },
+				request: { headers: {}, socket: { remoteAddress: '127.0.0.1' } },
+			};
+		};
+		type TestSocket = ReturnType<typeof createSocket>;
+
+		const open = async (role: UserRole): Promise<Record<'session' | 'token' | 'other' | 'display', TestSocket>> => {
+			const opened = {
+				session: createSocket('session', { id: 'u-1', role, type: 'user' }),
+				token: createSocket('token', { id: 'u-1', role, type: 'token', ownerType: TokenOwnerType.USER, tokenId: 't' }),
+				other: createSocket('other', { id: 'u-2', role, type: 'user' }),
+				// The same id as the user's, to show that ids of another kind do not match
+				display: createSocket('display', {
+					id: 'u-1',
+					role: UserRole.USER,
+					type: 'token',
+					ownerType: TokenOwnerType.DISPLAY,
+				}),
+			};
+			const sockets = new Map(Object.entries(opened));
+
+			(gateway as any).server = { of: () => ({ sockets }), to: () => ({ emit: jest.fn() }) };
+
+			for (const socket of sockets.values()) {
+				await gateway.handleConnection(socket as unknown as Socket);
+				await gateway.handleSubscribeExchange(
+					{ event: 'subscribe-exchange', payload: {} },
+					socket as unknown as Socket,
+				);
+			}
+
+			return opened;
+		};
+
+		const changeRole = async (role: UserRole): Promise<void> => {
+			const onAny = (eventEmitter.onAny as jest.Mock).mock.calls[0][0] as (event: string, payload: object) => void;
+
+			onAny(UsersEventType.USER_UPDATED, { id: 'u-1', role });
+			await new Promise((resolve) => setImmediate(resolve));
+		};
+
+		const adminRooms = ['default-room', 'admin-room', EXCHANGE_ROOM];
+
+		it('takes a lowered role out of every room that needed the previous one', async () => {
+			const { session, token, other, display } = await open(UserRole.ADMIN);
+
+			await session.join('automation-1');
+			await changeRole(UserRole.USER);
+
+			expect(session.data.user).toEqual({ id: 'u-1', role: UserRole.USER, type: 'user' });
+			expect(token.data.user.role).toBe(UserRole.USER);
+			expect([...session.rooms]).toEqual(['session', 'default-room']);
+			expect([...token.rooms]).toEqual(['token', 'default-room']);
+			expect([...other.rooms]).toEqual(['other', ...adminRooms]);
+			expect([...display.rooms]).toEqual(['display', 'default-room', 'display-room', 'display-u-1']);
+			expect(session.disconnect).not.toHaveBeenCalled();
+		});
+
+		it('puts a raised role into the rooms it was refused before', async () => {
+			const { session, token, other, display } = await open(UserRole.USER);
+
+			expect([...session.rooms]).toEqual(['session', 'default-room']);
+
+			await changeRole(UserRole.ADMIN);
+
+			expect(session.data.user.role).toBe(UserRole.ADMIN);
+			expect([...session.rooms]).toEqual(['session', ...adminRooms]);
+			// A personal token never receives the admin-only events
+			expect([...token.rooms]).toEqual(['token', 'default-room', EXCHANGE_ROOM]);
+			expect([...other.rooms]).toEqual(['other', 'default-room']);
+			expect(display.data.user.role).toBe(UserRole.USER);
+		});
+
+		it('keeps the rooms when the role changes between admin and owner', async () => {
+			const { session } = await open(UserRole.ADMIN);
+
+			await changeRole(UserRole.OWNER);
+
+			expect(session.data.user.role).toBe(UserRole.OWNER);
+			expect([...session.rooms]).toEqual(['session', ...adminRooms]);
+		});
+
+		it('closes the connection when its rooms can not be changed', async () => {
+			const { session } = await open(UserRole.ADMIN);
+
+			session.leave.mockRejectedValue(new Error('adapter failed'));
+			await changeRole(UserRole.USER);
+
+			expect(session.disconnect).toHaveBeenCalledWith(true);
+		});
+
+		it('refuses commands, and the room of a command that was already running', async () => {
+			const { session } = await open(UserRole.ADMIN);
+			const handler = jest.fn(
+				async (_user: unknown, _payload: unknown, client: { join: (r: string) => Promise<void> }) => {
+					await changeRole(UserRole.USER);
+					await client.join('automation-1');
+
+					return { success: true };
+				},
+			);
+
+			jest.spyOn(eventRegistry, 'has').mockReturnValue(true);
+			jest
+				.spyOn(eventRegistry, 'get')
+				.mockReturnValue([{ name: 'watch', handler, requiredRoles: [UserRole.OWNER, UserRole.ADMIN] }]);
+
+			const send = () => gateway.handleCommand({ event: 'watch', payload: {} }, session as unknown as Socket);
+			const refused = [{ handler: 'watch', success: false, reason: 'Insufficient permissions' }];
+
+			expect((await send()).results).toEqual(refused);
+			expect((await send()).results).toEqual(refused);
+			expect(handler).toHaveBeenCalledTimes(1);
+			expect([...session.rooms]).toEqual(['session', 'default-room']);
 		});
 	});
 

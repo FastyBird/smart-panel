@@ -201,7 +201,7 @@ describe('Display token refresh (e2e)', () => {
 						} else if (packet.startsWith('42')) {
 							const [, { event }] = JSON.parse(packet.slice(2)) as [string, { event: string }];
 
-							if (/Display\.(Deleted|TokenRevoked)$/.test(event)) {
+							if (/(Display\.(Deleted|TokenRevoked)|User\.Created)$/.test(event)) {
 								log.push(event);
 							}
 						}
@@ -279,6 +279,61 @@ describe('Display token refresh (e2e)', () => {
 				await revoked.closed;
 
 				expect(kept.socket.readyState).toBe(WebSocket.OPEN);
+			});
+
+			it('applies a changed role of its user without closing it', async () => {
+				const createUser = async (username: string, role: UserRole): Promise<string> =>
+					(
+						(
+							await request(server)
+								.post('/modules/users/users')
+								.set('Authorization', `Bearer ${ownerToken}`)
+								.send({ data: { username, password: 'securePassword123!', role } })
+								.expect(201)
+						).body as { data: { id: string } }
+					).data.id;
+				const id = await createUser('rolechange', UserRole.ADMIN);
+				const { access_token: token } = (
+					(
+						await request(server)
+							.post('/modules/auth/auth/login')
+							.send({ data: { username: 'rolechange', password: 'securePassword123!' } })
+							.expect(201)
+					).body as { data: { access_token: string } }
+				).data;
+				const { socket, log } = await connect(token);
+				// The answer comes over the same connection, so every event sent before it has arrived
+				const send = async (event: string): Promise<void> => {
+					const answered = new Promise((resolve) => socket.once('answer', resolve));
+
+					socket.send(`421${JSON.stringify([event, { event: 'unknown', payload: {} }])}`);
+					await answered;
+				};
+				const setRole = (role: UserRole) =>
+					request(server)
+						.patch(`/modules/users/users/${id}`)
+						.set('Authorization', `Bearer ${ownerToken}`)
+						.send({ data: { role } })
+						.expect(200);
+
+				await send('subscribe-exchange');
+				await createUser('whileadmin', UserRole.USER);
+				await send('command');
+
+				expect(log).toEqual(['answer', 'UsersModule.User.Created', 'answer']);
+
+				await setRole(UserRole.USER);
+				await createUser('whileuser', UserRole.USER);
+				await send('command');
+
+				expect(log.slice(3)).toEqual(['answer']);
+
+				await setRole(UserRole.ADMIN);
+				await createUser('whileadminagain', UserRole.USER);
+				await send('command');
+
+				expect(log.slice(4)).toEqual(['UsersModule.User.Created', 'answer']);
+				expect(socket.readyState).toBe(WebSocket.OPEN);
 			});
 
 			it('closes it when the token the display refreshed to is revoked', async () => {
