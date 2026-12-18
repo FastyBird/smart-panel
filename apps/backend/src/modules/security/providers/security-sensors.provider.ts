@@ -39,7 +39,7 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 
 	/**
 	 * Since when each guard check has matched, by property id and then by check; `since` is null while the check
-	 * does not match. See trackGuard().
+	 * does not match, or when its start was not seen. See trackGuard().
 	 */
 	private readonly guardMatches = new Map<string, Map<string, { matching: boolean; since: string | null }>>();
 
@@ -485,12 +485,15 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 	}
 
 	/**
-	 * Since when this guard check has matched, or null while it does not.
+	 * Since when this guard check has matched, or null while it does not or when that is not known.
 	 *
 	 * A reading's own time does not answer that: a device repeating an unchanged value renews it, and an alert dated
 	 * by it would look like a new occurrence on every repeat and lose its acknowledgement. So the time is taken once,
-	 * when the check is first seen matching, and kept until it is seen not matching. After a restart the first reading
-	 * stands in for it. A pass that did not load the property, or has no value for it, says nothing and is not recorded.
+	 * when the check goes from not matching to matching, and kept until it is seen not matching.
+	 *
+	 * A check that already matches when it is first seen, as after a restart, started at a time nobody saw. Its reading
+	 * may be a repeat, so it is not used, and the alert is dated by its trigger alone. A pass that did not load the
+	 * property, or has no value for it, says nothing and is not recorded.
 	 */
 	private trackGuard(property: ChannelPropertyEntity, check: ResolvedPropertyCheck, matching: boolean): string | null {
 		const key = JSON.stringify([check.operator, check.value]);
@@ -501,7 +504,7 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 			return held.since;
 		}
 
-		const since = matching ? this.readTimestamp(property) : null;
+		const since = matching && held !== undefined ? this.readTimestamp(property) : null;
 
 		checks.set(key, { matching, since });
 		this.guardMatches.set(property.id, checks);

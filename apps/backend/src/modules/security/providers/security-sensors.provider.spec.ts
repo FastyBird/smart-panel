@@ -1078,6 +1078,11 @@ describe('SecuritySensorsProvider', () => {
 				return (signal.activeAlerts ?? []).map((alert) => alert.timestamp);
 			};
 
+			const seeGuardNotMatching = async (): Promise<void> => {
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [1, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual([]);
+			};
+
 			let detectedProperty: ChannelPropertyEntity;
 			let distanceProperty: ChannelPropertyEntity;
 
@@ -1101,14 +1106,15 @@ describe('SecuritySensorsProvider', () => {
 			});
 
 			it('is when the guard started matching after the trigger', async () => {
-				setReadings([true, '2026-12-17T10:00:00.000Z'], [1, '2026-12-17T10:00:00.000Z']);
-				expect(await alertTimes()).toEqual([]);
+				await seeGuardNotMatching();
 
 				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
 				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
 			});
 
 			it('does not move when a matching guard is reported again', async () => {
+				await seeGuardNotMatching();
+
 				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
 				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
 
@@ -1121,6 +1127,8 @@ describe('SecuritySensorsProvider', () => {
 			});
 
 			it('moves when the guard stops matching and starts again', async () => {
+				await seeGuardNotMatching();
+
 				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
 				await alertTimes();
 
@@ -1140,6 +1148,8 @@ describe('SecuritySensorsProvider', () => {
 			});
 
 			it('does not move after a pass that did not load the guard property', async () => {
+				await seeGuardNotMatching();
+
 				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
 				await alertTimes();
 
@@ -1150,14 +1160,24 @@ describe('SecuritySensorsProvider', () => {
 				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
 			});
 
+			it('is the trigger time when the guard already matched when first seen, as after a restart', async () => {
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:30:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:00:00.000Z']);
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:31:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:00:00.000Z']);
+			});
+
 			it('is forgotten with the deleted guard property', async () => {
+				await seeGuardNotMatching();
+
 				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
 				await alertTimes();
 
 				provider.handlePropertyDeleted(distanceProperty);
 
 				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:06:00.000Z']);
-				expect(await alertTimes()).toEqual(['2026-12-17T10:06:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:00:00.000Z']);
 			});
 		});
 
