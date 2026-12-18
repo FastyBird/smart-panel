@@ -1,14 +1,20 @@
+import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
 import 'package:fastybird_smart_panel/api/models/scenes_module_data_scene_category.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
+import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_tile.dart';
+import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/intent_result.dart';
+import 'package:fastybird_smart_panel/modules/deck/services/bottom_nav_mode_notifier.dart';
 import 'package:fastybird_smart_panel/modules/deck/services/intents_service.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/intent_type.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/system_view_type.dart';
@@ -19,8 +25,10 @@ import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/scenes/service.dart';
 import 'package:fastybird_smart_panel/modules/scenes/views/scenes/view.dart';
 import 'package:fastybird_smart_panel/modules/security/models/security_status.dart';
+import 'package:fastybird_smart_panel/modules/security/presentation/security_screen.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_lists.dart';
+import 'package:fastybird_smart_panel/modules/security/repositories/security_events.dart';
 import 'package:fastybird_smart_panel/modules/security/services/security_overlay_controller.dart';
 import 'package:fastybird_smart_panel/modules/security/types/security.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-synthetic-entry/presentation/system_pages/entry_overview.dart';
@@ -28,6 +36,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
+
+import '../../modules/cameras/camera_fixtures.dart';
+import '../../modules/devices/presentation/device_details/device_state_fixtures.dart';
 
 class _Devices extends Mock implements DevicesService {}
 
@@ -89,6 +101,8 @@ DeviceView _camera(String id, {required bool online}) {
   when(() => device.id).thenReturn(id);
   when(() => device.name).thenReturn(id);
   when(() => device.isOnline).thenReturn(online);
+  when(() => device.category).thenReturn(DevicesModuleDeviceCategory.camera);
+  when(() => device.channels).thenReturn(const []);
 
   return device;
 }
@@ -146,7 +160,11 @@ void main() {
     await locator.reset();
   });
 
-  Future<void> mount(WidgetTester tester, Size size) async {
+  Future<void> mount(
+    WidgetTester tester,
+    Size size, {
+    List<SingleChildWidget> providers = const [],
+  }) async {
     // One design px is one logical px at DPR 2 and density 1.0.
     locator.registerSingleton<ScreenService>(
       ScreenService(
@@ -168,6 +186,7 @@ void main() {
             value: controller,
           ),
           ChangeNotifierProvider<DevicesService>.value(value: devices),
+          ...providers,
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
@@ -367,6 +386,83 @@ void main() {
 
     expect(find.text(_l10n.entry_cameras_status_active(1)), findsOneWidget);
     expect(find.text(_l10n.entry_cameras_status_active(2)), findsNothing);
+  });
+
+  group('the Cameras row', () {
+    late BottomNavModeNotifier modes;
+    late SecurityEventsRepository events;
+
+    setUp(() {
+      modes = BottomNavModeNotifier();
+      events = SecurityEventsRepository(dio: Dio());
+      locator
+        ..registerSingleton<CamerasRepository>(FakeCameras())
+        ..registerSingleton<CameraSnapshotService>(FakeSnapshots());
+      final cameras = [_camera('Yard', online: true)];
+      final doorbells = [
+        device(Kind.doorbell, name: 'Front door', [
+          channel('camera', Ch.camera, const []),
+        ]),
+        // A doorbell without a camera is none.
+        device(Kind.doorbell, const [], name: 'Back door'),
+      ];
+      when(
+        () => devices.getDevicesByCategory(DevicesModuleDeviceCategory.camera),
+      ).thenReturn(cameras);
+      when(
+        () =>
+            devices.getDevicesByCategory(DevicesModuleDeviceCategory.doorbell),
+      ).thenReturn(doorbells);
+    });
+
+    tearDown(() {
+      modes.dispose();
+      events.dispose();
+    });
+
+    List<SingleChildWidget> more() => [
+      ChangeNotifierProvider<SecurityEventsRepository>.value(value: events),
+      ChangeNotifierProvider<BottomNavModeNotifier>.value(value: modes),
+    ];
+    final row = find.widgetWithText(SecurityListRow, _l10n.entry_cameras);
+
+    Future<void> expectCameras(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(SecurityScreen), findsOneWidget);
+      expect(find.byType(CameraGrid), findsOneWidget);
+      expect(tester.widget<PageHeader>(
+        find.descendant(
+          of: find.byType(SecurityScreen),
+          matching: find.byType(PageHeader),
+        ),
+      ).onBack, isNotNull);
+      expect(tester.takeException(), isNull);
+    }
+
+    testWidgets('counts doorbells with a camera, and opens the cameras', (
+      tester,
+    ) async {
+      await mount(tester, const Size(800, 480), providers: more());
+      expect(find.text(_l10n.entry_cameras_status_active(2)), findsOneWidget);
+
+      await tester.tap(row);
+      await expectCameras(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('on the square the sheet closes first', (tester) async {
+      await mount(tester, const Size(240, 240), providers: more());
+      await tester.tap(find.bySemanticsLabel(_l10n.entry_locks));
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await expectCameras(tester);
+
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(SecurityAlarmCard), findsOneWidget);
+      expect(row, findsNothing);
+    });
   });
 
   testWidgets('the alarm card says how many entry points are open', (

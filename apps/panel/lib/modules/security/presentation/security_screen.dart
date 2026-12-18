@@ -5,13 +5,15 @@
 // - The alarm card shows the status ring with the arming state. It is
 //   read-only; the arm control of the alarm keypad epic goes into its slot
 //   (see [SecurityAlarmCard]).
-// - Tabs switch the list: Entry points (when there are any), Alerts with the
-//   count of new ones, Events. Cameras come with the UniFi Protect epic.
+// - Tabs switch the list: Entry points and Cameras (when there are any),
+//   Alerts with the count of new ones, Events.
 // - Landscape: the alarm card left (two parts), the tabs and list right
 //   (three parts). Portrait: the card over the tabs and list. Square: the
 //   card and the tabs; a tab replaces the card with its list, and the header's
 //   shield button brings the card back.
 // - Each list has its own empty, loading and failed state; the card stays.
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -24,6 +26,9 @@ import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_tile.dart';
+import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
+import 'package:fastybird_smart_panel/modules/cameras/utils/camera_devices.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/deck_mode_chip.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
@@ -43,7 +48,7 @@ import 'package:fastybird_smart_panel/modules/system/models/system.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 
 /// The Security view's lists.
-enum SecurityTab { entryPoints, alerts, events }
+enum SecurityTab { entryPoints, cameras, alerts, events }
 
 /// The header icon's colour for a status tone.
 ThemeColors securityToneColor(AppStatus tone) => switch (tone) {
@@ -53,7 +58,8 @@ ThemeColors securityToneColor(AppStatus tone) => switch (tone) {
 	AppStatus.info => ThemeColors.info,
 };
 
-/// Security domain page: the alarm card, entry points, alerts and events.
+/// Security domain page: the alarm card, entry points, cameras, alerts and
+/// events.
 ///
 /// Can run standalone (with back button) or embedded in deck (no back).
 /// Uses [SecurityOverlayController], [DevicesService], [SecurityEventsRepository].
@@ -61,7 +67,11 @@ class SecurityScreen extends StatefulWidget {
 	/// When true, hides back/home navigation buttons (used when embedded in deck).
 	final bool embedded;
 
-	const SecurityScreen({super.key, this.embedded = false});
+	/// The list to open with, on the square too; by default Alerts, and on the
+	/// square the alarm card.
+	final SecurityTab? initialTab;
+
+	const SecurityScreen({super.key, this.embedded = false, this.initialTab});
 
 	@override
 	State<SecurityScreen> createState() => _SecurityScreenState();
@@ -70,13 +80,24 @@ class SecurityScreen extends StatefulWidget {
 class _SecurityScreenState extends State<SecurityScreen> {
 	static const int _maxDisplayedEvents = 10;
 
-	SecurityTab _selectedTab = SecurityTab.alerts;
+	late SecurityTab _selectedTab = widget.initialTab ?? SecurityTab.alerts;
 
 	/// On the square, a list replaces the alarm card until the header's
 	/// shield button brings the card back.
-	bool _squareList = false;
+	late bool _squareList = widget.initialTab != null;
+
+	@override
+	void initState() {
+		super.initState();
+		if (_selectedTab == SecurityTab.cameras) _loadCameras();
+	}
+
+	/// Which pictures each camera has may have changed since the last look.
+	void _loadCameras() => unawaited(locator<CamerasRepository>().fetchAll());
 
 	void _select(SecurityTab tab) {
+		final opens = tab != _selectedTab || (!_squareList && locator<ScreenService>().isSquare);
+		if (opens && tab == SecurityTab.cameras) _loadCameras();
 		setState(() {
 			_selectedTab = tab;
 			_squareList = true;
@@ -98,9 +119,12 @@ class _SecurityScreenState extends State<SecurityScreen> {
 					final status = controller.status;
 					final entryPoints = buildEntryPointsSummary(devicesService);
 					final look = SecurityAlarmLook.of(status, localizations, entryPoints: entryPoints);
-					final tab = _selectedTab == SecurityTab.entryPoints && entryPoints.isEmpty
-							? SecurityTab.alerts
-							: _selectedTab;
+					final cameras = cameraDevicesOf(devicesService);
+					final tab = switch (_selectedTab) {
+						SecurityTab.entryPoints when entryPoints.isEmpty => SecurityTab.alerts,
+						SecurityTab.cameras when cameras.isEmpty => SecurityTab.alerts,
+						final selected => selected,
+					};
 					final showList = !square || _squareList;
 					final pad = AppSpacings.scale(SecurityMetrics.padFor(sizeClass));
 
@@ -114,6 +138,13 @@ class _SecurityScreenState extends State<SecurityScreen> {
 									label: localizations.security_tab_entry_points,
 									selected: showList && tab == SecurityTab.entryPoints,
 									onTap: () => _select(SecurityTab.entryPoints),
+								),
+							if (cameras.isNotEmpty)
+								SecurityTabData(
+									icon: MdiIcons.cctv,
+									label: localizations.entry_cameras,
+									selected: showList && tab == SecurityTab.cameras,
+									onTap: () => _select(SecurityTab.cameras),
 								),
 							SecurityTabData(
 								icon: MdiIcons.alertOutline,
@@ -140,6 +171,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
 						devicesService: devicesService,
 						eventsRepo: eventsRepo,
 						entryPoints: entryPoints,
+						cameras: cameras,
 						sizeClass: sizeClass,
 						localizations: localizations,
 					);
@@ -217,6 +249,11 @@ class _SecurityScreenState extends State<SecurityScreen> {
 		);
 	}
 
+	void _openDevice(String deviceId) => Navigator.push(
+		context,
+		MaterialPageRoute(builder: (context) => DeviceDetailPage(deviceId)),
+	);
+
 	Widget? _headerActions({
 		required bool square,
 		required bool showList,
@@ -254,6 +291,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
 		required DevicesService devicesService,
 		required SecurityEventsRepository eventsRepo,
 		required EntryPointsSummary entryPoints,
+		required List<DeviceView> cameras,
 		required ScreenSizeClass sizeClass,
 		required AppLocalizations localizations,
 	}) {
@@ -272,10 +310,13 @@ class _SecurityScreenState extends State<SecurityScreen> {
 				return EntryPointGrid(
 					points: sortedEntryPoints(entryPoints.all),
 					sizeClass: sizeClass,
-					onOpen: (point) => Navigator.push(
-						context,
-						MaterialPageRoute(builder: (context) => DeviceDetailPage(point.deviceId)),
-					),
+					onOpen: (point) => _openDevice(point.deviceId),
+				);
+			case SecurityTab.cameras:
+				return CameraGrid(
+					cameras: cameras,
+					sizeClass: sizeClass,
+					onOpen: (camera) => _openDevice(camera.id),
 				);
 			case SecurityTab.alerts:
 				return _AlertsList(

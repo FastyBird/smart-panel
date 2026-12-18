@@ -13,6 +13,7 @@ import 'package:fastybird_smart_panel/core/widgets/bottom_sheet_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/cameras/utils/camera_devices.dart';
 import 'package:fastybird_smart_panel/modules/deck/export.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/export.dart';
@@ -184,6 +185,16 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
     );
   }
 
+  void _openCameras() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            const SecurityScreen(initialTab: SecurityTab.cameras),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenService = locator<ScreenService>();
@@ -230,8 +241,7 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
     );
     final locks =
         devicesService.getDevicesByCategory(DevicesModuleDeviceCategory.lock);
-    final cameras =
-        devicesService.getDevicesByCategory(DevicesModuleDeviceCategory.camera);
+    final cameras = cameraDevicesOf(devicesService);
     final scenes = _houseModeScenes;
     final lockedCount = locks
         .where((lock) => EntryLockStatus.of(lock) == EntryLockStatus.locked)
@@ -256,6 +266,7 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
           camerasOnline: cameras.where((camera) => camera.isOnline).length,
           sizeClass: sizeClass,
           onOpen: _openDevice,
+          onOpenCameras: _openCameras,
         );
 
     return Scaffold(
@@ -341,9 +352,7 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
                         titleIcon: MdiIcons.lock,
                         content: Consumer<DevicesService>(
                           builder: (context, service, _) {
-                            final sheetCameras = service.getDevicesByCategory(
-                              DevicesModuleDeviceCategory.camera,
-                            );
+                            final sheetCameras = cameraDevicesOf(service);
 
                             return _EntryDevices(
                               locks: service.getDevicesByCategory(
@@ -358,6 +367,10 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
                               onOpen: (deviceId) {
                                 Navigator.of(context).pop();
                                 _openDevice(deviceId);
+                              },
+                              onOpenCameras: () {
+                                Navigator.of(context).pop();
+                                _openCameras();
                               },
                             );
                           },
@@ -484,6 +497,7 @@ class _EntryDevices extends StatelessWidget {
     required this.camerasOnline,
     required this.sizeClass,
     required this.onOpen,
+    required this.onOpenCameras,
     this.scroll = true,
   });
 
@@ -494,6 +508,9 @@ class _EntryDevices extends StatelessWidget {
   final int camerasOnline;
   final ScreenSizeClass sizeClass;
   final ValueChanged<String> onOpen;
+
+  /// Opens the Security view on its cameras.
+  final VoidCallback onOpenCameras;
 
   /// Scrolls in its own area; in a sheet the sheet scrolls.
   final bool scroll;
@@ -540,6 +557,7 @@ class _EntryDevices extends StatelessWidget {
           label: localizations.entry_cameras,
           detail: localizations.entry_cameras_status_active(camerasOnline),
           minHeight: SecurityMetrics.lockRowFor(sizeClass),
+          onTap: onOpenCameras,
         ),
     ];
 
