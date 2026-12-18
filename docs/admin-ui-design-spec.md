@@ -397,7 +397,7 @@ version is drawn next to each.
 
 | Feature | Needs | Build today |
 | --- | --- | --- |
-| "Show doorbell overlay" switch on a display (60 s, choice of doorbells) | a display setting and the panel overlay (UP-14) | display edit without the switch |
+| Duration and choice of doorbells for the doorbell overlay on a display | more display settings | the "Show doorbell rings" on/off switch on display edit; the overlay itself comes with the panel part of UP-14 |
 | "Attach snapshot" and "Hold for" on a camera trigger | trigger options | generic device property trigger, for example Smart detection › `object_type` = person |
 | Snapshot thumbnail and "Save snapshot" on notifications | an image or camera reference on notifications | notification row with an "Open camera" link, no thumbnail |
 

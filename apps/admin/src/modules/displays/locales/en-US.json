@@ -140,6 +140,10 @@
 			"screenPowerOff": {
 				"title": "Screen power off"
 			},
+			"doorbellOverlay": {
+				"title": "Show doorbell rings",
+				"description": "Wakes this display and shows the doorbell's camera when someone rings."
+			},
 			"audio": {
 				"speaker": {
 					"title": "Speaker (audio output)"
@@ -391,6 +395,7 @@
 			"screenLockDuration": "Screen lock duration",
 			"screenSaver": "Screen saver",
 			"screenPowerOff": "Screen power off",
+			"doorbellOverlay": "Show doorbell rings",
 			"speakerEnabled": "Speaker enabled",
 			"speakerVolume": "Speaker volume",
 			"microphoneEnabled": "Microphone enabled",

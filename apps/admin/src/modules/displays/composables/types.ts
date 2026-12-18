@@ -74,6 +74,7 @@ export interface IDisplayEditForm {
 	darkMode: boolean;
 	screenSaver: boolean;
 	screenPowerOff: boolean;
+	doorbellOverlay: boolean;
 	// Audio settings
 	speaker: boolean;
 	speakerVolume: number;

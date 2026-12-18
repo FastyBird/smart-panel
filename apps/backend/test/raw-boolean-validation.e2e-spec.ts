@@ -357,7 +357,7 @@ describe('Raw boolean validation (e2e)', () => {
 				control: false,
 			}),
 		),
-		...['dark_mode', 'screen_saver', 'screen_power_off', 'speaker', 'microphone'].map(
+		...['dark_mode', 'screen_saver', 'screen_power_off', 'doorbell_overlay', 'speaker', 'microphone'].map(
 			(field): RawBooleanCase => ({
 				label: 'PATCH displays/:id',
 				controlStatus: 404,

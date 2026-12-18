@@ -140,6 +140,10 @@
 			"screenPowerOff": {
 				"title": "Vypnutie obrazovky"
 			},
+			"doorbellOverlay": {
+				"title": "Zobraziť zvonenie pri dverách",
+				"description": "Keď niekto zazvoní, prebudí tento displej a zobrazí kameru zvončeka."
+			},
 			"audio": {
 				"speaker": {
 					"title": "Reproduktor (zvukový výstup)"
@@ -391,6 +395,7 @@
 			"screenLockDuration": "Trvanie uzamknutia obrazovky",
 			"screenSaver": "Šetrič obrazovky",
 			"screenPowerOff": "Vypnutie obrazovky",
+			"doorbellOverlay": "Zobraziť zvonenie pri dverách",
 			"speakerEnabled": "Reproduktor povolený",
 			"speakerVolume": "Hlasitosť reproduktora",
 			"microphoneEnabled": "Mikrofón povolený",

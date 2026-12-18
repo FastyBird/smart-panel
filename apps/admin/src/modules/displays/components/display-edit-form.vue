@@ -191,6 +191,20 @@
 					</el-form-item>
 
 					<el-form-item
+						:label="t('displaysModule.fields.displays.doorbellOverlay.title')"
+						:prop="['doorbellOverlay']"
+						label-position="left"
+					>
+						<el-switch
+							v-model="model.doorbellOverlay"
+							name="doorbellOverlay"
+						/>
+						<div class="w-full text-help mt-1">
+							{{ t('displaysModule.fields.displays.doorbellOverlay.description') }}
+						</div>
+					</el-form-item>
+
+					<el-form-item
 						:label="t('displaysModule.fields.displays.screenLockDuration.title')"
 						:prop="['screenLockDuration']"
 					>
