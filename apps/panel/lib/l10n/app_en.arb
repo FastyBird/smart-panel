@@ -6728,6 +6728,10 @@
   "@camera_state_starting": {
     "description": "The camera starts up"
   },
+  "camera_no_image": "No image",
+  "@camera_no_image": {
+    "description": "Where a camera's picture would be, when there is none"
+  },
   "sensor_label_flow": "Flow",
   "@sensor_label_flow": {
     "description": "Label of a water flow sensor"

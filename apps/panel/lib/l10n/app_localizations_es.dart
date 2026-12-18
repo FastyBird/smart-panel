@@ -5837,6 +5837,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get camera_state_starting => 'Iniciando';
 
   @override
+  String get camera_no_image => 'Sin imagen';
+
+  @override
   String get sensor_label_flow => 'Caudal';
 
   @override

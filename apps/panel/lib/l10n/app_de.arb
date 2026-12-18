@@ -1747,6 +1747,7 @@
   "camera_state_in_use": "In Benutzung",
   "camera_state_unavailable": "Nicht verfügbar",
   "camera_state_starting": "Startet",
+  "camera_no_image": "Kein Bild",
   "sensor_label_flow": "Durchfluss",
   "sensor_label_air_quality": "Luftqualität",
   "input_age_minutes": "{count} Min.",

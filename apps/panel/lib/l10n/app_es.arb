@@ -1747,6 +1747,7 @@
   "camera_state_in_use": "En uso",
   "camera_state_unavailable": "No disponible",
   "camera_state_starting": "Iniciando",
+  "camera_no_image": "Sin imagen",
   "sensor_label_flow": "Caudal",
   "sensor_label_air_quality": "Calidad del aire",
   "input_age_minutes": "{count} min",

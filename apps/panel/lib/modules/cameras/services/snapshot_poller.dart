@@ -163,9 +163,7 @@ class SnapshotPoller extends ChangeNotifier {
         notifyListeners();
       case SnapshotFailure(:final supported):
         final before = status;
-        _failed(
-          supported ? SnapshotStatus.failed : SnapshotStatus.unsupported,
-        );
+        _failed(supported ? SnapshotStatus.failed : SnapshotStatus.unsupported);
         if (status != before) notifyListeners();
     }
   }

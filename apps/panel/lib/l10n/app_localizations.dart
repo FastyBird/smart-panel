@@ -10258,6 +10258,12 @@ abstract class AppLocalizations {
   /// **'Starting'**
   String get camera_state_starting;
 
+  /// Where a camera's picture would be, when there is none
+  ///
+  /// In en, this message translates to:
+  /// **'No image'**
+  String get camera_no_image;
+
   /// Label of a water flow sensor
   ///
   /// In en, this message translates to:

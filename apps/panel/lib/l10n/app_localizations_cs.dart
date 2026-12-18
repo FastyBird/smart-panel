@@ -5827,6 +5827,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get camera_state_starting => 'Spouští se';
 
   @override
+  String get camera_no_image => 'Bez obrazu';
+
+  @override
   String get sensor_label_flow => 'Průtok';
 
   @override

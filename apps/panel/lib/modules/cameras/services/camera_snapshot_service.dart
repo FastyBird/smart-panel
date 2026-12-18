@@ -61,10 +61,7 @@ class CameraSnapshotService {
     try {
       final response = await _dio.get<Uint8List>(
         '/modules/cameras/cameras/${Uri.encodeComponent(deviceId)}/snapshot',
-        queryParameters: {
-          'profile': ?profileId,
-          if (highQuality) 'hq': true,
-        },
+        queryParameters: {'profile': ?profileId, if (highQuality) 'hq': true},
         options: Options(
           responseType: ResponseType.bytes,
           extra: {RetryInterceptor.noRetryKey: true},

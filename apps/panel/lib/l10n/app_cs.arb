@@ -1798,6 +1798,7 @@
   "camera_state_in_use": "Používá se",
   "camera_state_unavailable": "Nedostupná",
   "camera_state_starting": "Spouští se",
+  "camera_no_image": "Bez obrazu",
   "sensor_label_flow": "Průtok",
   "sensor_label_air_quality": "Kvalita vzduchu",
   "input_age_minutes": "{count} min",

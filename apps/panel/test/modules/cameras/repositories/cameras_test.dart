@@ -81,10 +81,8 @@ void main() {
   test('keeps the cameras it loaded, and tells only of changes', () async {
     expect(repository.camera('a'), isNull);
 
-    adapter.answer = (_) => _json([
-      _camera('a'),
-      _camera('b', liveView: false),
-    ]);
+    adapter.answer = (_) =>
+        _json([_camera('a'), _camera('b', liveView: false)]);
     await repository.fetchAll();
 
     expect(repository.camera('a')?.hasPictures, isTrue);

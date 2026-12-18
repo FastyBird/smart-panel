@@ -108,7 +108,9 @@ void main() {
       for (final wait in [4, 8, 16, 30, 30]) {
         h.fail();
         final asked = h.requests.length;
-        h.async.elapse(Duration(seconds: wait) - const Duration(milliseconds: 1));
+        h.async.elapse(
+          Duration(seconds: wait) - const Duration(milliseconds: 1),
+        );
         expect(h.requests, hasLength(asked), reason: '$wait');
         h.async.elapse(const Duration(milliseconds: 1));
         expect(h.requests, hasLength(asked + 1), reason: '$wait');

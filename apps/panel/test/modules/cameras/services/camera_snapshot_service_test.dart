@@ -21,7 +21,10 @@ class _Adapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) {
     requests.add(options);
-    cancelFuture?.then((_) => cancelled = true, onError: (_) => cancelled = true);
+    cancelFuture?.then(
+      (_) => cancelled = true,
+      onError: (_) => cancelled = true,
+    );
 
     return answer();
   }
@@ -54,9 +57,7 @@ void main() {
     adapter = _Adapter();
     dio = Dio(BaseOptions(baseUrl: 'http://panel.test/api/v1'))
       ..httpClientAdapter = adapter;
-    dio.interceptors.add(
-      RetryInterceptor(dio, config: RetryConfig.testConfig),
-    );
+    dio.interceptors.add(RetryInterceptor(dio, config: RetryConfig.testConfig));
     service = CameraSnapshotService(dio: dio, clock: () => now);
   });
 
