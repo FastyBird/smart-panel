@@ -11,6 +11,7 @@ import {
 	BuddyReplyDeliveryTracker,
 	getBuddyPlatformMessageKey,
 	getSendFailureReply,
+	getSuggestionFeedbackReply,
 	runSingleFlight,
 	sendBuddyPlatformMessage,
 } from '../../../modules/buddy/buddy.utils';
@@ -330,10 +331,19 @@ export class TelegramBotProvider implements IManagedExtensionService {
 					this.logger.warn(`Failed to acknowledge a Telegram button: ${this.describeError(error)}`);
 				});
 
-				let result = action === 'accept' ? 'Suggestion accepted ✅' : 'Suggestion dismissed';
+				let reply = 'Suggestion not found or expired';
 
 				try {
-					await this.suggestionEngine.recordFeedback(suggestionId, feedback);
+					const result = await this.suggestionEngine.recordFeedback(suggestionId, feedback);
+
+					reply = getSuggestionFeedbackReply(feedback, result);
+
+					if (!result.success) {
+						// The suggestion is still active, so its buttons stay
+						await ctx.reply(reply);
+
+						return;
+					}
 				} catch (error) {
 					if (!(error instanceof BuddySuggestionNotFoundException)) {
 						this.logger.error(`Failed to record suggestion feedback: ${this.describeError(error)}`);
@@ -342,8 +352,6 @@ export class TelegramBotProvider implements IManagedExtensionService {
 
 						return;
 					}
-
-					result = 'Suggestion not found or expired';
 				}
 
 				// Update the message to remove inline keyboard — failure here is non-critical
@@ -353,7 +361,7 @@ export class TelegramBotProvider implements IManagedExtensionService {
 					});
 				}
 
-				await ctx.reply(result);
+				await ctx.reply(reply);
 			});
 
 			await this.connect(bot);

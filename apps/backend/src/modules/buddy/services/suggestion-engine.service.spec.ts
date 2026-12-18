@@ -14,6 +14,7 @@ import { BuddySuggestionEntity } from '../entities/buddy-suggestion.entity';
 
 import { EvaluatorResult } from './heartbeat.types';
 import { DetectedPattern, PatternDetectorService } from './pattern-detector.service';
+import { SceneSuggestionEvaluator } from './scene-suggestion-evaluator.service';
 import { BuddySuggestion, SuggestionEngineService } from './suggestion-engine.service';
 
 function makePattern(overrides: Partial<DetectedPattern> = {}): DetectedPattern {
@@ -149,6 +150,7 @@ describe('SuggestionEngineService', () => {
 	let patternDetector: { detectPatterns: jest.Mock };
 	let spacesService: { findOne: jest.Mock };
 	let eventEmitter: jest.Mocked<EventEmitter2>;
+	let sceneSuggestion: { createSceneFromSuggestion: jest.Mock };
 	let mockRepo: ReturnType<typeof createMockRepository>;
 
 	beforeEach(() => {
@@ -164,6 +166,10 @@ describe('SuggestionEngineService', () => {
 			emit: jest.fn(),
 		} as any;
 
+		sceneSuggestion = {
+			createSceneFromSuggestion: jest.fn().mockResolvedValue({ sceneId: 'scene-1', name: 'Evening', actionCount: 2 }),
+		};
+
 		mockRepo = createMockRepository();
 
 		service = new SuggestionEngineService(
@@ -171,6 +177,7 @@ describe('SuggestionEngineService', () => {
 			patternDetector as unknown as PatternDetectorService,
 			spacesService as unknown as SpacesService,
 			eventEmitter,
+			sceneSuggestion as unknown as SceneSuggestionEvaluator,
 		);
 	});
 
@@ -333,6 +340,61 @@ describe('SuggestionEngineService', () => {
 			const result = await service.recordFeedback(createdSuggestion.id, SuggestionFeedback.DISMISSED);
 
 			expect(result.success).toBe(true);
+		});
+
+		it('should create the scene of an applied scene suggestion', async () => {
+			const result = await service.recordFeedback(createdSuggestion.id, SuggestionFeedback.APPLIED);
+
+			expect(sceneSuggestion.createSceneFromSuggestion).toHaveBeenCalledWith(
+				createdSuggestion.id,
+				'space-1',
+				createdSuggestion.metadata,
+			);
+			expect(result.scene).toEqual({ sceneId: 'scene-1', name: 'Evening', actionCount: 2 });
+		});
+
+		it('should create one scene when a suggestion is applied twice at once', async () => {
+			const results = await Promise.allSettled([
+				service.recordFeedback(createdSuggestion.id, SuggestionFeedback.APPLIED),
+				service.recordFeedback(createdSuggestion.id, SuggestionFeedback.APPLIED),
+			]);
+
+			expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected']);
+			expect(sceneSuggestion.createSceneFromSuggestion).toHaveBeenCalledTimes(1);
+		});
+
+		it('should keep the suggestion active when its scene could not be created', async () => {
+			sceneSuggestion.createSceneFromSuggestion.mockResolvedValueOnce({ error: 'Space not found' });
+
+			const failed = await service.recordFeedback(createdSuggestion.id, SuggestionFeedback.APPLIED);
+
+			expect(failed).toMatchObject({ success: false, scene: { error: 'Space not found' } });
+			expect(await service.getActiveSuggestions()).toHaveLength(1);
+
+			const retried = await service.recordFeedback(createdSuggestion.id, SuggestionFeedback.APPLIED);
+
+			expect(retried.success).toBe(true);
+			expect(await service.getActiveSuggestions()).toHaveLength(0);
+		});
+
+		it('should reject an expired suggestion that the cleanup has not marked yet', async () => {
+			mockRepo._store.get(createdSuggestion.id).expiresAt = new Date(Date.now() - 1);
+
+			await expect(service.recordFeedback(createdSuggestion.id, SuggestionFeedback.APPLIED)).rejects.toThrow(
+				BuddySuggestionNotFoundException,
+			);
+			expect(sceneSuggestion.createSceneFromSuggestion).not.toHaveBeenCalled();
+		});
+
+		it('should not create a scene for dismissed or other suggestions', async () => {
+			await service.recordFeedback(createdSuggestion.id, SuggestionFeedback.DISMISSED);
+
+			const [other] = await service.createFromEvaluatorResults([
+				{ type: SuggestionType.CONFLICT_HEATING_WINDOW, title: 'T', reason: 'R', spaceId: 'space-1', metadata: {} },
+			]);
+
+			expect(await service.recordFeedback(other.id, SuggestionFeedback.APPLIED)).toMatchObject({ success: true });
+			expect(sceneSuggestion.createSceneFromSuggestion).not.toHaveBeenCalled();
 		});
 
 		it('should set cooldown after feedback', async () => {

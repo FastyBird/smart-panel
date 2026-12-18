@@ -87,6 +87,9 @@ export function getTimePeriodLabel(hour: number, rule: ResolvedPatternRule | und
 	return 'Night';
 }
 
+/** The scene created from an accepted suggestion, or why there is none. */
+export type SuggestionSceneResult = { sceneId: string; name: string; actionCount: number } | { error: string };
+
 @Injectable()
 export class SceneSuggestionEvaluator implements HeartbeatEvaluator {
 	readonly name = 'SceneSuggestion';
@@ -218,11 +221,22 @@ export class SceneSuggestionEvaluator implements HeartbeatEvaluator {
 		return patterns;
 	}
 
+	/**
+	 * Create the scene a suggestion offers. The scene gets the id of the suggestion, so accepting it again after the
+	 * acceptance could not be saved finds the scene instead of creating a second one.
+	 */
 	async createSceneFromSuggestion(
+		suggestionId: string,
 		spaceId: string,
 		metadata: Record<string, unknown>,
-	): Promise<{ sceneId: string } | { error: string }> {
+	): Promise<SuggestionSceneResult> {
 		try {
+			const existing = await this.scenesService.findOne(suggestionId);
+
+			if (existing) {
+				return { sceneId: existing.id, name: existing.name, actionCount: existing.actions.length };
+			}
+
 			const sceneName = (metadata.sceneName as string) ?? 'Automated Scene';
 
 			// Build scene actions from the recorded action targets
@@ -240,6 +254,7 @@ export class SceneSuggestionEvaluator implements HeartbeatEvaluator {
 				}));
 
 			const scene = await this.scenesService.create({
+				id: suggestionId,
 				name: sceneName,
 				primary_space_id: spaceId,
 				enabled: true,
@@ -251,7 +266,7 @@ export class SceneSuggestionEvaluator implements HeartbeatEvaluator {
 				`Created scene "${sceneName}" (id=${scene.id}) with ${sceneActions.length} action(s) from suggestion`,
 			);
 
-			return { sceneId: scene.id };
+			return { sceneId: scene.id, name: sceneName, actionCount: sceneActions.length };
 		} catch (error) {
 			const message = error instanceof Error ? error.message : 'Unknown error';
 

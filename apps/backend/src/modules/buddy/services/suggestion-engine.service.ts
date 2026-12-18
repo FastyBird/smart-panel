@@ -22,6 +22,7 @@ import { BuddySuggestionEntity, SuggestionStatus } from '../entities/buddy-sugge
 
 import { EvaluatorResult } from './heartbeat.types';
 import { DetectedPattern, PatternDetectorService, patternToEvaluatorResult } from './pattern-detector.service';
+import { SceneSuggestionEvaluator, SuggestionSceneResult } from './scene-suggestion-evaluator.service';
 
 /**
  * Suggestions that can be applied in the admin only: the draft they carry opens in the automation editor. They are
@@ -54,6 +55,14 @@ export interface BuddySuggestion {
 	expiresAt: Date;
 }
 
+export interface SuggestionFeedbackResult {
+	/** False when the suggestion could not be applied; it then stays active */
+	success: boolean;
+	suggestion: BuddySuggestion;
+	/** Set when a scene suggestion was accepted */
+	scene?: SuggestionSceneResult;
+}
+
 @Injectable()
 export class SuggestionEngineService implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = createExtensionLogger(BUDDY_MODULE_NAME, 'SuggestionEngineService');
@@ -73,6 +82,7 @@ export class SuggestionEngineService implements OnModuleInit, OnModuleDestroy {
 		private readonly patternDetector: PatternDetectorService,
 		private readonly spacesService: SpacesService,
 		private readonly eventEmitter: EventEmitter2,
+		private readonly sceneSuggestion: SceneSuggestionEvaluator,
 	) {}
 
 	async onModuleInit(): Promise<void> {
@@ -243,12 +253,11 @@ export class SuggestionEngineService implements OnModuleInit, OnModuleDestroy {
 	/**
 	 * Record feedback for a suggestion.
 	 * Both 'applied' and 'dismissed' update the status and set feedbackAt for cooldown.
+	 * Applying a scene suggestion creates the scene first, so that a suggestion whose scene could not be created
+	 * stays active and can be tried again or dismissed.
 	 * Serialized via the shared mutex to prevent TOCTOU races on concurrent requests.
 	 */
-	async recordFeedback(
-		id: string,
-		feedback: SuggestionFeedback,
-	): Promise<{ success: boolean; suggestion: BuddySuggestion }> {
+	async recordFeedback(id: string, feedback: SuggestionFeedback): Promise<SuggestionFeedbackResult> {
 		return this.withMutex(async () => {
 			const entity = await this.suggestionRepo.findOne({ where: { id } });
 
@@ -256,9 +265,22 @@ export class SuggestionEngineService implements OnModuleInit, OnModuleDestroy {
 				throw new BuddySuggestionNotFoundException(id);
 			}
 
-			// Reject feedback on already-processed suggestions to prevent duplicate side-effects
-			if (entity.status !== SuggestionStatus.ACTIVE) {
+			// Reject feedback on already-processed suggestions to prevent duplicate side-effects,
+			// and on expired ones, which stay active in the database until the next cleanup
+			if (entity.status !== SuggestionStatus.ACTIVE || entity.expiresAt.getTime() <= Date.now()) {
 				throw new BuddySuggestionNotFoundException(id);
+			}
+
+			let scene: SuggestionSceneResult | undefined;
+
+			if (feedback === SuggestionFeedback.APPLIED && entity.type === SuggestionType.PATTERN_SCENE_CREATE) {
+				scene = await this.sceneSuggestion.createSceneFromSuggestion(entity.id, entity.spaceId, entity.metadata ?? {});
+
+				if ('error' in scene) {
+					this.logger.warn(`Suggestion id=${id} stays active, its scene could not be created: ${scene.error}`);
+
+					return { success: false, suggestion: this.entityToSuggestion(entity), scene };
+				}
 			}
 
 			entity.status = feedback === SuggestionFeedback.APPLIED ? SuggestionStatus.ACCEPTED : SuggestionStatus.DISMISSED;
@@ -268,7 +290,7 @@ export class SuggestionEngineService implements OnModuleInit, OnModuleDestroy {
 
 			this.logger.debug(`Feedback "${feedback}" recorded for suggestion id=${id}`);
 
-			return { success: true, suggestion: this.entityToSuggestion(entity) };
+			return { success: true, suggestion: this.entityToSuggestion(entity), scene };
 		});
 	}
 

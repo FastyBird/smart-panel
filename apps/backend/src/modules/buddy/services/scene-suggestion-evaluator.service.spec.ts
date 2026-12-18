@@ -104,12 +104,13 @@ function makeRulesLoader(overrides: Partial<Record<string, ResolvedPatternRule>>
 describe('SceneSuggestionEvaluator', () => {
 	let service: SceneSuggestionEvaluator;
 	let actionObserver: ActionObserverService;
-	let scenesService: { create: jest.Mock };
+	let scenesService: { create: jest.Mock; findOne: jest.Mock };
 
 	beforeEach(() => {
 		actionObserver = new ActionObserverService();
 		scenesService = {
 			create: jest.fn().mockResolvedValue({ id: 'scene-123', name: 'Test Scene' }),
+			findOne: jest.fn().mockResolvedValue(null),
 		};
 
 		// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
@@ -457,7 +458,7 @@ describe('SceneSuggestionEvaluator', () => {
 
 	describe('scene creation from suggestion', () => {
 		it('should create a scene when suggestion is applied', async () => {
-			const result = await service.createSceneFromSuggestion('space-1', {
+			const result = await service.createSceneFromSuggestion('sug-1', 'space-1', {
 				sceneName: 'Living Room Night',
 				intentTypes: [IntentType.SPACE_LIGHTING_OFF, IntentType.SPACE_CLIMATE_SETPOINT_SET],
 				deviceIds: ['light-1', 'thermo-1'],
@@ -466,6 +467,7 @@ describe('SceneSuggestionEvaluator', () => {
 			expect('sceneId' in result).toBe(true);
 			expect((result as { sceneId: string }).sceneId).toBe('scene-123');
 			expect(scenesService.create).toHaveBeenCalledWith({
+				id: 'sug-1',
 				name: 'Living Room Night',
 				primary_space_id: 'space-1',
 				enabled: true,
@@ -474,8 +476,17 @@ describe('SceneSuggestionEvaluator', () => {
 			});
 		});
 
+		it('should reuse the scene an earlier attempt already created', async () => {
+			scenesService.findOne.mockResolvedValue({ id: 'sug-1', name: 'Living Room Night', actions: [{}, {}] });
+
+			const result = await service.createSceneFromSuggestion('sug-1', 'space-1', {});
+
+			expect(result).toEqual({ sceneId: 'sug-1', name: 'Living Room Night', actionCount: 2 });
+			expect(scenesService.create).not.toHaveBeenCalled();
+		});
+
 		it('should use fallback name when sceneName not in metadata', async () => {
-			await service.createSceneFromSuggestion('space-1', {});
+			await service.createSceneFromSuggestion('sug-1', 'space-1', {});
 
 			expect(scenesService.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Automated Scene' }));
 		});
@@ -483,7 +494,7 @@ describe('SceneSuggestionEvaluator', () => {
 		it('should handle scene creation errors gracefully', async () => {
 			scenesService.create.mockRejectedValue(new Error('Space not found'));
 
-			const result = await service.createSceneFromSuggestion('space-1', {
+			const result = await service.createSceneFromSuggestion('sug-1', 'space-1', {
 				sceneName: 'Test Scene',
 			});
 

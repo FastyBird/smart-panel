@@ -1,6 +1,7 @@
 import { ChannelType } from 'discord.js';
 
 import { SuggestionType } from '../../../modules/buddy/buddy.constants';
+import { BuddySuggestionNotFoundException } from '../../../modules/buddy/buddy.exceptions';
 import { getBuddyPlatformMessageKey } from '../../../modules/buddy/buddy.utils';
 import { BuddySuggestion } from '../../../modules/buddy/services/suggestion-engine.service';
 import { FakeIdempotentConversationService } from '../../../modules/buddy/testing/fake-idempotent-conversation.helper';
@@ -259,8 +260,39 @@ describe('DiscordBotProvider', () => {
 			expect(edit).toHaveBeenCalledWith({ components: [] });
 		});
 
+		it('names the scene it created', async () => {
+			suggestionEngine.recordFeedback.mockImplementation(() =>
+				Promise.resolve({
+					success: true,
+					scene: { sceneId: 'scene-1', name: 'Living Room Evening', actionCount: 2 },
+				}),
+			);
+
+			const { editReply, edit } = await accept();
+
+			expect(editReply).toHaveBeenCalledWith({ content: 'Scene "Living Room Evening" created ✅' });
+			expect(edit).toHaveBeenCalledWith({ components: [] });
+		});
+
+		it.each([
+			[
+				'the scene could not be created',
+				() => Promise.resolve({ success: false, scene: { error: 'Space not found' } }),
+			],
+			['the feedback could not be saved', () => Promise.reject(new Error('database is locked'))],
+		])('keeps the buttons when %s', async (_case, recordFeedback) => {
+			suggestionEngine.recordFeedback.mockImplementation(recordFeedback);
+
+			const { editReply, edit } = await accept();
+
+			expect(editReply).toHaveBeenCalledWith({ content: expect.stringContaining('Sorry, I could not') as string });
+			expect(edit).not.toHaveBeenCalled();
+		});
+
 		it('tells the user when the suggestion they accept has expired', async () => {
-			suggestionEngine.recordFeedback.mockImplementation(() => Promise.reject(new Error('Not found')));
+			suggestionEngine.recordFeedback.mockImplementation(() =>
+				Promise.reject(new BuddySuggestionNotFoundException('sug-1')),
+			);
 
 			const { editReply, edit } = await accept();
 

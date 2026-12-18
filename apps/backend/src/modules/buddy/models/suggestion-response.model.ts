@@ -105,7 +105,8 @@ export class SuggestionsResponseModel extends BaseSuccessResponseModel<Suggestio
 @ApiSchema({ name: 'BuddyModuleDataSuggestionFeedbackResult' })
 export class SuggestionFeedbackResultDataModel {
 	@ApiProperty({
-		description: 'Whether the feedback was recorded successfully',
+		description:
+			'Whether the feedback was recorded; false when the scene of an applied suggestion could not be created',
 		type: 'boolean',
 		example: true,
 	})
