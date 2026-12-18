@@ -663,6 +663,21 @@ describe('TelegramBotProvider', () => {
 			expect(sentTexts()).toEqual(['⛔ You are not authorized to use this bot.']);
 		});
 
+		it('gives nobody access while the configuration cannot be read', async () => {
+			await provider.start();
+			await push({ updates: [textUpdate('hello')] });
+
+			configService.getPluginConfig.mockImplementation(() => {
+				throw new Error('Config corrupted');
+			});
+
+			calls = [];
+			await push({ updates: [textUpdate('again')] });
+			await provider.onSuggestionCreated(makeSuggestion());
+
+			expect(sentTexts()).toEqual(['⛔ You are not authorized to use this bot.']);
+		});
+
 		it('checks the allow-list again for every chat and every retry of a suggestion', async () => {
 			const restrictTo = (allowedUserIds: string): void => {
 				configService.getPluginConfig.mockReturnValue(makeConfig({ enabled: true, botToken: TOKEN, allowedUserIds }));
@@ -814,18 +829,46 @@ describe('TelegramBotProvider', () => {
 			expect(countCalls('sendMessage')).toBe(0);
 		});
 
-		it('does not hold up a restarted bot with the messages of its predecessor', async () => {
-			conversationService.sendMessage.mockImplementation((_id: string, text: string) =>
-				text === 'new' ? Promise.resolve({ id: 'reply-new', content: 'New' }) : new Promise(() => {}),
-			);
+		describe('a chat whose message is still being answered when the bot restarts', () => {
+			let release: () => void;
 
-			await provider.start();
-			await push({ updates: Array.from({ length: 5 }, (_, i) => textUpdate(`old ${i}`)) });
-			await provider.stop();
-			await provider.start();
-			await push({ updates: [textUpdate('new')] });
+			const restartWhileAnswering = async (): Promise<void> => {
+				conversationService.sendMessage.mockImplementationOnce(
+					() =>
+						new Promise((resolve) => {
+							release = () => resolve({ id: 'reply-old', content: 'Old' });
+						}),
+				);
 
-			expect(sentTexts()).toEqual(['New']);
+				await provider.start();
+				await push({ updates: Array.from({ length: 5 }, (_, i) => textUpdate(`old ${i}`)) });
+				await provider.stop();
+				await provider.start();
+				await push({ updates: [textUpdate('new')] });
+			};
+
+			it('answers new messages after it, without the ones that were waiting', async () => {
+				await restartWhileAnswering();
+
+				// Accepted although the chat's limit was reached before the restart, but not run yet
+				expect(sentTexts()).toEqual([]);
+				expect(conversationService.sendMessage).toHaveBeenCalledTimes(1);
+
+				release();
+				await flush();
+
+				expect(sentTexts()).toEqual(['Old', 'Reply to new']);
+				expect(conversationService.sendMessage).toHaveBeenCalledTimes(2);
+			});
+
+			it('answers new messages at once when another bot replaced it', async () => {
+				onMethod.getMe = () =>
+					Promise.resolve({ id: 900 + countCalls('getMe'), is_bot: true, first_name: 'Buddy', username: 'buddy_bot' });
+
+				await restartWhileAnswering();
+
+				expect(sentTexts()).toEqual(['Reply to new']);
+			});
 		});
 
 		it('reports an error when Telegram ends polling, and can start again', async () => {

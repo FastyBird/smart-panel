@@ -41,11 +41,8 @@ const BUSY_REPLY = '⏳ I am still answering your earlier messages. Please send 
 
 type TelegrafApiSignal = NonNullable<Parameters<Telegraf['telegram']['callApi']>[2]>['signal'];
 
-/** The text messages of one bot that wait for an answer or are being answered. */
+/** How many text messages one started bot has accepted and not finished yet, per chat and in total. */
 interface TelegramMessageQueue {
-	/** Last task of each chat, so one chat's messages are answered in order */
-	tasks: Map<number, Promise<void>>;
-	/** Messages per chat and in total, to bound the queue */
 	pending: Map<number, number>;
 	total: number;
 }
@@ -102,8 +99,11 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	/** Registered Telegram chat ID → user ID for suggestion forwarding (populated on first message from allowed user) */
 	private readonly registeredChats = new Map<number, number>();
 
-	/** The bot the chats registered with: another bot must not write to them until they write to it */
-	private registeredBotId: number | null = null;
+	/** Last message task of each chat. Kept across restarts of the same bot, so a chat's messages stay in order */
+	private chatTasks = new Map<number, Promise<void>>();
+
+	/** The bot that registeredChats and chatTasks belong to: another bot has chats of its own */
+	private lastBotId: number | null = null;
 
 	constructor(
 		private readonly configService: ConfigService,
@@ -252,7 +252,7 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	 */
 	private async startBot(token: string): Promise<boolean> {
 		const bot = new Telegraf(token);
-		const queue: TelegramMessageQueue = { tasks: new Map(), pending: new Map(), total: 0 };
+		const queue: TelegramMessageQueue = { pending: new Map(), total: 0 };
 
 		this.bot = bot;
 
@@ -369,9 +369,10 @@ export class TelegramBotProvider implements IManagedExtensionService {
 				return true;
 			}
 
-			if (this.registeredBotId !== bot.botInfo?.id) {
+			if (this.lastBotId !== bot.botInfo?.id) {
 				this.registeredChats.clear();
-				this.registeredBotId = bot.botInfo?.id ?? null;
+				this.chatTasks = new Map();
+				this.lastBotId = bot.botInfo?.id ?? null;
 			}
 
 			// `launch()` settles only when polling ends, so it cannot tell that the bot has started. It runs the same
@@ -514,7 +515,8 @@ export class TelegramBotProvider implements IManagedExtensionService {
 		queue.pending.set(chatId, pending + 1);
 		queue.total++;
 
-		const previous = queue.tasks.get(chatId) ?? Promise.resolve();
+		const chatTasks = this.chatTasks;
+		const previous = chatTasks.get(chatId) ?? Promise.resolve();
 
 		const task: Promise<void> = previous
 			.then(async () => {
@@ -540,12 +542,12 @@ export class TelegramBotProvider implements IManagedExtensionService {
 
 				queue.total--;
 
-				if (queue.tasks.get(chatId) === task) {
-					queue.tasks.delete(chatId);
+				if (chatTasks.get(chatId) === task) {
+					chatTasks.delete(chatId);
 				}
 			});
 
-		queue.tasks.set(chatId, task);
+		chatTasks.set(chatId, task);
 	}
 
 	/**
@@ -677,11 +679,17 @@ export class TelegramBotProvider implements IManagedExtensionService {
 
 	/**
 	 * The user IDs on the allow-list, or null when none is set and everyone has access. A list without any valid ID
-	 * gives an empty set, so a mistyped list locks everyone out instead of letting everyone in.
+	 * or a config that cannot be read gives an empty set, which locks everyone out instead of letting everyone in.
 	 */
 	private getAllowedUserIds(): Set<number> | null {
-		const raw = this.getPluginConfig()?.allowedUserIds;
+		const config = this.getPluginConfig();
 		const ids = new Set<number>();
+
+		if (config === null) {
+			return ids;
+		}
+
+		const raw = config.allowedUserIds;
 
 		if (!raw || raw.trim() === '') {
 			return null;
