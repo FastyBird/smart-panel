@@ -1053,36 +1053,112 @@ describe('SecuritySensorsProvider', () => {
 			]);
 		});
 
-		it('dates an alert by its guard when the guard started matching after the trigger', async () => {
-			const rules = loadBuiltinRules();
+		describe('occurrence time of a guarded rule', () => {
+			const setReadings = (detected: [boolean, string], distance: [number, string] | null): void => {
+				detectedProperty.value = new PropertyValueState(...detected);
 
-			rules.set(ChannelCategory.MOTION, [
-				{
-					channelCategory: ChannelCategory.MOTION,
-					subtype: 'near',
-					alertType: SecurityAlertType.INTRUSION,
-					severity: Severity.WARNING,
-					when: [{ property: PropertyCategory.DISTANCE, operator: 'gte', value: 2 }],
-					properties: [{ property: PropertyCategory.DETECTED, operator: 'eq', value: true }],
-				},
-			]);
-			rulesLoader.getSensorRules.mockReturnValue(rules);
+				if (distance !== null) {
+					distanceProperty.value = new PropertyValueState(...distance);
+				}
 
-			const detected = createProperty(PropertyCategory.DETECTED, true);
-			const distance = createProperty(PropertyCategory.DISTANCE, 3);
+				devicesService.findAll.mockResolvedValue([
+					createCamera('cam', 'Hall', [
+						createChannel(
+							ChannelCategory.MOTION,
+							distance === null ? [detectedProperty] : [detectedProperty, distanceProperty],
+							'motion',
+						),
+					]),
+				]);
+			};
 
-			detected.value = new PropertyValueState(true, '2026-12-17T10:00:00.000Z');
-			distance.value = new PropertyValueState(3, '2026-12-17T10:05:00.000Z');
+			const alertTimes = async (): Promise<string[]> => {
+				const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
 
-			devicesService.findAll.mockResolvedValue([
-				createCamera('cam', 'Hall', [createChannel(ChannelCategory.MOTION, [detected, distance])]),
-			]);
+				return (signal.activeAlerts ?? []).map((alert) => alert.timestamp);
+			};
 
-			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+			let detectedProperty: ChannelPropertyEntity;
+			let distanceProperty: ChannelPropertyEntity;
 
-			expect(signal.activeAlerts).toEqual([
-				expect.objectContaining({ id: 'sensor:cam:intrusion:near', timestamp: '2026-12-17T10:05:00.000Z' }),
-			]);
+			beforeEach(() => {
+				const rules = loadBuiltinRules();
+
+				rules.set(ChannelCategory.MOTION, [
+					{
+						channelCategory: ChannelCategory.MOTION,
+						subtype: 'near',
+						alertType: SecurityAlertType.INTRUSION,
+						severity: Severity.WARNING,
+						when: [{ property: PropertyCategory.DISTANCE, operator: 'gte', value: 2 }],
+						properties: [{ property: PropertyCategory.DETECTED, operator: 'eq', value: true }],
+					},
+				]);
+				rulesLoader.getSensorRules.mockReturnValue(rules);
+
+				detectedProperty = createProperty(PropertyCategory.DETECTED, true);
+				distanceProperty = createProperty(PropertyCategory.DISTANCE, 3);
+			});
+
+			it('is when the guard started matching after the trigger', async () => {
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [1, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual([]);
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+			});
+
+			it('does not move when a matching guard is reported again', async () => {
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+
+				// The same value again, then another value that still matches.
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:06:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [4, '2026-12-17T10:07:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+			});
+
+			it('moves when the guard stops matching and starts again', async () => {
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				await alertTimes();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [1, '2026-12-17T10:06:00.000Z']);
+				expect(await alertTimes()).toEqual([]);
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:07:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:07:00.000Z']);
+			});
+
+			it('is the trigger time when the trigger comes after the guard', async () => {
+				setReadings([false, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				expect(await alertTimes()).toEqual([]);
+
+				setReadings([true, '2026-12-17T10:08:00.000Z'], [3, '2026-12-17T10:09:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:08:00.000Z']);
+			});
+
+			it('does not move after a pass that did not load the guard property', async () => {
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				await alertTimes();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], null);
+				expect(await alertTimes()).toEqual([]);
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:06:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+			});
+
+			it('is forgotten with the deleted guard property', async () => {
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				await alertTimes();
+
+				provider.handlePropertyDeleted(distanceProperty);
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:06:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:06:00.000Z']);
+			});
 		});
 
 		it('lowers person and glass break alerts to info when disarmed, like motion', async () => {

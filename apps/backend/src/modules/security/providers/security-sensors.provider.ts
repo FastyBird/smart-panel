@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
-import { PropertyCategory } from '../../devices/devices.constants';
+import { EventType as DevicesEventType, PropertyCategory } from '../../devices/devices.constants';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../devices/entities/devices.entity';
 import { PropertyValueState } from '../../devices/models/property-value-state.model';
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
@@ -36,6 +37,12 @@ const INTRUSION_ALERT_TYPES: Set<SecurityAlertType> = new Set([
 export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 	private readonly logger = createExtensionLogger(SECURITY_MODULE_NAME, 'SecuritySensorsProvider');
 
+	/**
+	 * Since when each guard check has matched, by property id and then by check; `since` is null while the check
+	 * does not match. See trackGuard().
+	 */
+	private readonly guardMatches = new Map<string, Map<string, { matching: boolean; since: string | null }>>();
+
 	constructor(
 		private readonly devicesService: DevicesService,
 		private readonly detectionRulesLoader: DetectionRulesLoaderService,
@@ -49,6 +56,11 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 
 	getKey(): string {
 		return 'security_sensors';
+	}
+
+	@OnEvent(DevicesEventType.CHANNEL_PROPERTY_DELETED)
+	handlePropertyDeleted(property: Pick<ChannelPropertyEntity, 'id'>): void {
+		this.guardMatches.delete(property.id);
 	}
 
 	async getSignals(context?: SecurityAggregationContext): Promise<SecuritySignal> {
@@ -417,19 +429,34 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 	): { triggered: boolean; lastUpdated: string | null; property: ChannelPropertyEntity | null } {
 		// The guard first: every check must match. A property that is missing or has no value fails it, so a
 		// channel that does not say what it detected never passes a per-type rule.
-		// The newest guard reading takes part in the occurrence time: a guard that starts matching while the
-		// trigger stays true is a new occurrence, which the acknowledgement records tell apart by time.
-		let guardUpdated: string | null = null;
+		// Every check is asked, even after one failed, so that each one's transitions are followed.
+		// The time the guard started matching takes part in the occurrence time: a guard that starts matching
+		// while the trigger stays true is a new occurrence, which the acknowledgement records tell apart by time.
+		let guardMatches = true;
+		let guardSince: string | null = null;
 
 		for (const check of rule.when) {
 			const guardProperty = this.findProperty(channel, check.property);
 			const actual = this.readValue(guardProperty);
 
-			if (actual == null || !this.matchesCondition(actual, check)) {
-				return { triggered: false, lastUpdated: null, property: null };
+			if (guardProperty == null || actual == null) {
+				guardMatches = false;
+
+				continue;
 			}
 
-			guardUpdated = this.newerOf(guardUpdated, this.readTimestamp(guardProperty));
+			const matching = this.matchesCondition(actual, check);
+			const since = this.trackGuard(guardProperty, check, matching);
+
+			if (matching) {
+				guardSince = this.newerOf(guardSince, since);
+			} else {
+				guardMatches = false;
+			}
+		}
+
+		if (!guardMatches) {
+			return { triggered: false, lastUpdated: null, property: null };
 		}
 
 		for (const check of rule.properties) {
@@ -450,19 +477,40 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 			if (this.matchesCondition(actual, check)) {
 				// The property is carried out with the verdict: which series it reads is what decides
 				// whether another device's alert is the same sensor or a different one.
-				return { triggered: true, lastUpdated: this.newerOf(this.readTimestamp(prop), guardUpdated), property: prop };
+				return { triggered: true, lastUpdated: this.newerOf(this.readTimestamp(prop), guardSince), property: prop };
 			}
 		}
 
 		return { triggered: false, lastUpdated: null, property: null };
 	}
 
-	/** When the property last changed: its stored sample's time, or the entity's own when there is no sample time. */
-	private readTimestamp(property: ChannelPropertyEntity | null): string | null {
-		if (property == null) {
-			return null;
+	/**
+	 * Since when this guard check has matched, or null while it does not.
+	 *
+	 * A reading's own time does not answer that: a device repeating an unchanged value renews it, and an alert dated
+	 * by it would look like a new occurrence on every repeat and lose its acknowledgement. So the time is taken once,
+	 * when the check is first seen matching, and kept until it is seen not matching. After a restart the first reading
+	 * stands in for it. A pass that did not load the property, or has no value for it, says nothing and is not recorded.
+	 */
+	private trackGuard(property: ChannelPropertyEntity, check: ResolvedPropertyCheck, matching: boolean): string | null {
+		const key = JSON.stringify([check.operator, check.value]);
+		const checks = this.guardMatches.get(property.id) ?? new Map<string, { matching: boolean; since: string | null }>();
+		const held = checks.get(key);
+
+		if (held?.matching === matching) {
+			return held.since;
 		}
 
+		const since = matching ? this.readTimestamp(property) : null;
+
+		checks.set(key, { matching, since });
+		this.guardMatches.set(property.id, checks);
+
+		return since;
+	}
+
+	/** When the property was last reported: its sample's time, or the entity's own when there is no sample time. */
+	private readTimestamp(property: ChannelPropertyEntity): string | null {
 		const valueState = property.value;
 		const sampled = valueState instanceof PropertyValueState ? (valueState.lastUpdated ?? null) : null;
 
