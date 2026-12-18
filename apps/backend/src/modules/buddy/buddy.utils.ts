@@ -1,6 +1,7 @@
 import { v5 as uuidv5 } from 'uuid';
 
 import { ConfigService } from '../config/services/config.service';
+import { SuggestionFeedback } from '../spaces/spaces.constants';
 import { getConfigTimezone as getHouseTimezone } from '../system/utils/timezone.utils';
 
 import { BUDDY_MESSAGE_REQUEST_TTL_MS, BUDDY_PLATFORM_MESSAGE_KEY_NAMESPACE } from './buddy.constants';
@@ -13,6 +14,7 @@ import {
 } from './buddy.exceptions';
 import type { BuddyMessageEntity } from './entities/buddy-message.entity';
 import type { BuddyConversationService } from './services/buddy-conversation.service';
+import type { SuggestionFeedbackResult } from './services/suggestion-engine.service';
 
 /** Preserve Buddy's best-effort pattern timezone without weakening scheduled activation. */
 export function getConfigTimezone(configService: ConfigService): string {
@@ -301,6 +303,29 @@ export function getSendFailureReply(error: unknown): string {
 	}
 
 	return 'Sorry, I encountered an error processing your message. Please try again.';
+}
+
+/** What a chat bot answers when the user accepted or dismissed a suggestion. */
+export function getSuggestionFeedbackReply(
+	feedback: SuggestionFeedback,
+	{ scene }: Pick<SuggestionFeedbackResult, 'scene'>,
+): string {
+	if (feedback === SuggestionFeedback.DISMISSED) {
+		return 'Suggestion dismissed';
+	}
+
+	if (scene === undefined) {
+		return 'Suggestion accepted ✅';
+	}
+
+	if ('error' in scene) {
+		return 'Sorry, I could not create the scene. You can try again or dismiss the suggestion.';
+	}
+
+	// Some routines, such as switching off a whole room, name no device a scene could set
+	return scene.actionCount > 0
+		? `Scene "${scene.name}" created ✅`
+		: `Scene "${scene.name}" created, but it has no actions yet. Please add them in the admin.`;
 }
 
 /**

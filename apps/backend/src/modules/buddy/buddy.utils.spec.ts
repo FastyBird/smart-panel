@@ -1,5 +1,7 @@
 import { validate as uuidValidate, version as uuidVersion } from 'uuid';
 
+import { SuggestionFeedback } from '../spaces/spaces.constants';
+
 import { BUDDY_MESSAGE_REQUEST_TTL_MS } from './buddy.constants';
 import { BuddyMessageRequestFailedException } from './buddy.exceptions';
 import {
@@ -7,6 +9,7 @@ import {
 	getBuddyPlatformMessageKey,
 	getLocalTimeOfDay,
 	getSendFailureReply,
+	getSuggestionFeedbackReply,
 	runSingleFlight,
 	sendBuddyPlatformMessage,
 	toMinuteOfDay,
@@ -272,6 +275,20 @@ describe('getSendFailureReply', () => {
 			expect(getSendFailureReply(error)).toContain('Please try again.');
 		},
 	);
+});
+
+describe('getSuggestionFeedbackReply', () => {
+	const scene = { sceneId: 'scene-1', name: 'Evening', actionCount: 2 };
+
+	it.each([
+		[SuggestionFeedback.DISMISSED, undefined, 'Suggestion dismissed'],
+		[SuggestionFeedback.APPLIED, undefined, 'Suggestion accepted'],
+		[SuggestionFeedback.APPLIED, scene, 'Scene "Evening" created ✅'],
+		[SuggestionFeedback.APPLIED, { ...scene, actionCount: 0 }, 'it has no actions yet'],
+		[SuggestionFeedback.APPLIED, { error: 'Space not found' }, 'could not create the scene'],
+	])('answers %s feedback with scene %j', (feedback, result, expected) => {
+		expect(getSuggestionFeedbackReply(feedback, { scene: result })).toContain(expected);
+	});
 });
 
 describe('getLocalTimeOfDay', () => {

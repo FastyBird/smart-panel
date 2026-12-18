@@ -398,8 +398,7 @@ describe('Buddy module (e2e)', () => {
 	});
 
 	describe('POST /modules/buddy/suggestions/:id/feedback', () => {
-		it('should accept feedback for a suggestion', async () => {
-			// Ensure we have a suggestion to give feedback on
+		const suggestSceneFor = async (spaceId: string): Promise<string> => {
 			for (let i = 1; i <= 4; i++) {
 				const ts = new Date();
 
@@ -407,31 +406,57 @@ describe('Buddy module (e2e)', () => {
 				ts.setHours(22, 0, 0, 0);
 
 				actionObserver.recordAction({
-					intentId: `e2e-fb-intent-${i}`,
+					intentId: `e2e-fb-intent-${spaceId}-${i}`,
 					type: IntentType.SPACE_LIGHTING_OFF,
-					spaceId: 'e2e-space-fb',
+					spaceId,
 					deviceIds: ['e2e-dev-fb'],
 					timestamp: ts,
 				});
 			}
 
-			const suggestionsResponse = await authGet('/modules/buddy/suggestions').expect(200);
-
-			// Find a suggestion from our e2e-space-fb
-			const suggestions = (suggestionsResponse.body.data as Array<{ id: string; space_id: string }>).filter(
-				(s) => s.space_id === 'e2e-space-fb',
+			const response = await authGet('/modules/buddy/suggestions').expect(200);
+			const suggestion = (response.body.data as Array<{ id: string; space_id: string }>).find(
+				(s) => s.space_id === spaceId,
 			);
 
-			expect(suggestions.length).toBeGreaterThanOrEqual(1);
+			expect(suggestion).toBeDefined();
 
-			const suggestionId = suggestions[0].id;
+			return suggestion.id;
+		};
+
+		it('should create the scene of an applied suggestion', async () => {
+			const space = await authPost('/modules/spaces/spaces')
+				.send({ data: { name: 'Feedback room', type: 'room' } })
+				.expect(201);
+			const spaceId = space.body.data.id as string;
+			const suggestionId = await suggestSceneFor(spaceId);
 
 			const response = await authPost(`/modules/buddy/suggestions/${suggestionId}/feedback`)
 				.send({ data: { feedback: 'applied' } })
 				.expect(201);
 
-			expect(response.body).toHaveProperty('data');
 			expect(response.body.data).toHaveProperty('success', true);
+
+			const scenes = await authGet('/modules/scenes/scenes').expect(200);
+
+			expect(
+				(scenes.body.data as Array<{ primary_space_id: string }>).filter((s) => s.primary_space_id === spaceId),
+			).toHaveLength(1);
+		});
+
+		it('should keep a suggestion whose scene cannot be created', async () => {
+			// No such space, so the scene is refused
+			const suggestionId = await suggestSceneFor('e2e-space-fb');
+
+			const response = await authPost(`/modules/buddy/suggestions/${suggestionId}/feedback`)
+				.send({ data: { feedback: 'applied' } })
+				.expect(201);
+
+			expect(response.body.data).toHaveProperty('success', false);
+
+			const active = await authGet('/modules/buddy/suggestions').expect(200);
+
+			expect((active.body.data as Array<{ id: string }>).map(({ id }) => id)).toContain(suggestionId);
 		});
 
 		it('should return 404 for non-existent suggestion', async () => {

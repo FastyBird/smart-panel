@@ -627,6 +627,29 @@ describe('TelegramBotProvider', () => {
 				expect(sentTexts()).toEqual(['Suggestion accepted ✅']);
 			});
 
+			it('names the scene it created', async () => {
+				suggestionEngine.recordFeedback.mockResolvedValueOnce({
+					success: true,
+					scene: { sceneId: 'scene-1', name: 'Living Room Evening', actionCount: 2 },
+				});
+
+				await provider.start();
+				await press();
+
+				expect(countCalls('editMessageReplyMarkup')).toBe(1);
+				expect(sentTexts()).toEqual(['Scene "Living Room Evening" created ✅']);
+			});
+
+			it('keeps the buttons when the scene could not be created', async () => {
+				suggestionEngine.recordFeedback.mockResolvedValueOnce({ success: false, scene: { error: 'Space not found' } });
+
+				await provider.start();
+				await press();
+
+				expect(countCalls('editMessageReplyMarkup')).toBe(0);
+				expect(sentTexts()).toEqual([expect.stringContaining('could not create the scene')]);
+			});
+
 			it('tells the user when the suggestion has expired', async () => {
 				suggestionEngine.recordFeedback.mockRejectedValueOnce(new BuddySuggestionNotFoundException('sug-1'));
 

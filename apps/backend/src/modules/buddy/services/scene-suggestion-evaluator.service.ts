@@ -87,6 +87,9 @@ export function getTimePeriodLabel(hour: number, rule: ResolvedPatternRule | und
 	return 'Night';
 }
 
+/** The scene created from an accepted suggestion, or why there is none. */
+export type SuggestionSceneResult = { sceneId: string; name: string; actionCount: number } | { error: string };
+
 @Injectable()
 export class SceneSuggestionEvaluator implements HeartbeatEvaluator {
 	readonly name = 'SceneSuggestion';
@@ -218,10 +221,7 @@ export class SceneSuggestionEvaluator implements HeartbeatEvaluator {
 		return patterns;
 	}
 
-	async createSceneFromSuggestion(
-		spaceId: string,
-		metadata: Record<string, unknown>,
-	): Promise<{ sceneId: string } | { error: string }> {
+	async createSceneFromSuggestion(spaceId: string, metadata: Record<string, unknown>): Promise<SuggestionSceneResult> {
 		try {
 			const sceneName = (metadata.sceneName as string) ?? 'Automated Scene';
 
@@ -251,7 +251,7 @@ export class SceneSuggestionEvaluator implements HeartbeatEvaluator {
 				`Created scene "${sceneName}" (id=${scene.id}) with ${sceneActions.length} action(s) from suggestion`,
 			);
 
-			return { sceneId: scene.id };
+			return { sceneId: scene.id, name: sceneName, actionCount: sceneActions.length };
 		} catch (error) {
 			const message = error instanceof Error ? error.message : 'Unknown error';
 

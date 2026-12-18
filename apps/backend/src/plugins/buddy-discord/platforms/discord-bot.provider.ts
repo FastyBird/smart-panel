@@ -17,15 +17,21 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { EventType } from '../../../modules/buddy/buddy.constants';
+import { BuddySuggestionNotFoundException } from '../../../modules/buddy/buddy.exceptions';
 import {
 	BuddyReplyDeliveryTracker,
 	getBuddyPlatformMessageKey,
 	getSendFailureReply,
+	getSuggestionFeedbackReply,
 	runSingleFlight,
 	sendBuddyPlatformMessage,
 } from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
-import { BuddySuggestion, SuggestionEngineService } from '../../../modules/buddy/services/suggestion-engine.service';
+import {
+	BuddySuggestion,
+	SuggestionEngineService,
+	SuggestionFeedbackResult,
+} from '../../../modules/buddy/services/suggestion-engine.service';
 import { ConfigService } from '../../../modules/config/services/config.service';
 import {
 	ConfigChangeResult,
@@ -340,17 +346,29 @@ export class DiscordBotProvider implements IManagedExtensionService {
 		// Discord drops an interaction that gets no answer in 3 s, and recording may wait for other suggestion work
 		await interaction.deferReply({ ephemeral: true });
 
+		let result: SuggestionFeedbackResult;
+
 		try {
-			await this.suggestionEngine.recordFeedback(suggestionId, feedback);
-		} catch {
-			await interaction.editReply({ content: 'Suggestion not found or expired' });
+			result = await this.suggestionEngine.recordFeedback(suggestionId, feedback);
+		} catch (error) {
+			if (error instanceof BuddySuggestionNotFoundException) {
+				await interaction.editReply({ content: 'Suggestion not found or expired' });
+
+				return;
+			}
+
+			this.logger.error(`Failed to record suggestion feedback: ${String(error)}`);
+			await interaction.editReply({ content: 'Sorry, I could not save your answer. Please try again.' });
 
 			return;
 		}
 
-		await interaction.editReply({
-			content: action === 'accept' ? 'Suggestion accepted ✅' : 'Suggestion dismissed',
-		});
+		await interaction.editReply({ content: getSuggestionFeedbackReply(feedback, result) });
+
+		if (!result.success) {
+			// The suggestion is still active, so its buttons stay
+			return;
+		}
 
 		// Update the original message to remove buttons — failure here is non-critical
 		try {
