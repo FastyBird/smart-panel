@@ -5893,6 +5893,30 @@ class AppLocalizationsPl extends AppLocalizations {
   String get camera_no_image => 'Brak obrazu';
 
   @override
+  String get camera_detection_person => 'Osoba';
+
+  @override
+  String get camera_detection_vehicle => 'Pojazd';
+
+  @override
+  String get camera_detection_animal => 'Zwierzę';
+
+  @override
+  String get camera_detection_package => 'Paczka';
+
+  @override
+  String get camera_detection_license_plate => 'Tablica rejestracyjna';
+
+  @override
+  String get camera_detection_face => 'Twarz';
+
+  @override
+  String get camera_detection_object => 'Obiekt';
+
+  @override
+  String get camera_full_screen => 'Pełny ekran';
+
+  @override
   String get sensor_label_flow => 'Przepływ';
 
   @override

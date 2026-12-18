@@ -24,6 +24,7 @@ import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
+import 'package:fastybird_smart_panel/core/widgets/base_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
@@ -171,6 +172,7 @@ class DeviceStateHero {
     this.state = ControlState.idle,
     this.slider,
     this.buttons = const [],
+    this.media,
   });
 
   final String value;
@@ -191,6 +193,11 @@ class DeviceStateHero {
   final ControlState state;
   final DeviceStateSlider? slider;
   final List<DeviceStateButton> buttons;
+
+  /// Drawn edge to edge in the card in place of the ring and the value, such
+  /// as a camera's picture. The buttons stay under it; the header says the
+  /// value, and the hero only where there is no header.
+  final Widget? media;
 }
 
 /// The power button in the header.
@@ -552,6 +559,17 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
     };
 
     final buttons = _buildButtons(context, hero, localizations);
+    final buttonRow = buttons.isEmpty
+        ? null
+        : HeroButtonRow(
+            color: data.color,
+            sizeClass: sizeClass,
+            buttons: buttons,
+          );
+    final media = hero.media;
+    if (media != null) {
+      return _buildMediaHero(hero, media, buttonRow, sizeClass);
+    }
 
     return HeroCard.slots(
       key: const ValueKey('device-state-hero'),
@@ -597,13 +615,70 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
                     }
                   : null,
             ),
-      buttons: buttons.isEmpty
-          ? null
-          : HeroButtonRow(
-              color: data.color,
-              sizeClass: sizeClass,
-              buttons: buttons,
-            ),
+      buttons: buttonRow,
+    );
+  }
+
+  /// The hero of a device with a picture: the picture fills the card, and
+  /// under it are one line of text and the buttons.
+  Widget _buildMediaHero(
+    DeviceStateHero hero,
+    Widget media,
+    Widget? buttonRow,
+    ScreenSizeClass sizeClass,
+  ) {
+    final metrics = HeroCardMetrics.of(sizeClass);
+    final warns = !_showsHeader && _data.warnings.isNotEmpty;
+    final feedback = hero.feedback ?? '';
+    final text = warns
+        ? outcomeLine(_data.warnings)
+        : feedback.isNotEmpty
+        ? [?hero.caption, feedback].join(' · ')
+        : _showsHeader
+        ? null
+        : hero.value;
+    // The card's border is drawn around its child.
+    final radius = Radius.circular(AppBorderRadius.base - AppSpacings.scale(1));
+
+    return BaseCard(
+      key: const ValueKey('device-state-hero'),
+      width: double.infinity,
+      padding: EdgeInsets.zero,
+      child: ClipRRect(
+        borderRadius: BorderRadius.all(radius),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: media),
+            if (text != null || buttonRow != null)
+              Padding(
+                padding: EdgeInsets.all(AppSpacings.scale(metrics.padding)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppSpacings.scale(metrics.gap),
+                  children: [
+                    if (text != null)
+                      HeroFeedback(
+                        key: ValueKey(
+                          warns
+                              ? 'device-state-warning'
+                              : 'device-state-feedback',
+                        ),
+                        text: text,
+                        warning: warns,
+                        sizeClass: sizeClass,
+                      ),
+                    if (buttonRow != null)
+                      SizedBox(
+                        height: AppSpacings.scale(metrics.buttonsHeight),
+                        child: buttonRow,
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 

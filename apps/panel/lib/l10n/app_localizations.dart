@@ -10264,6 +10264,54 @@ abstract class AppLocalizations {
   /// **'No image'**
   String get camera_no_image;
 
+  /// A person is in view of the camera
+  ///
+  /// In en, this message translates to:
+  /// **'Person'**
+  String get camera_detection_person;
+
+  /// A vehicle is in view of the camera
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle'**
+  String get camera_detection_vehicle;
+
+  /// An animal is in view of the camera
+  ///
+  /// In en, this message translates to:
+  /// **'Animal'**
+  String get camera_detection_animal;
+
+  /// A package is in view of the camera
+  ///
+  /// In en, this message translates to:
+  /// **'Package'**
+  String get camera_detection_package;
+
+  /// A license plate is in view of the camera
+  ///
+  /// In en, this message translates to:
+  /// **'License plate'**
+  String get camera_detection_license_plate;
+
+  /// A face is in view of the camera
+  ///
+  /// In en, this message translates to:
+  /// **'Face'**
+  String get camera_detection_face;
+
+  /// The camera detects something it cannot name
+  ///
+  /// In en, this message translates to:
+  /// **'Object'**
+  String get camera_detection_object;
+
+  /// Opens the camera's picture on the whole screen
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get camera_full_screen;
+
   /// Label of a water flow sensor
   ///
   /// In en, this message translates to:

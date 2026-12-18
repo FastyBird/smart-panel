@@ -4,6 +4,7 @@ import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/camera.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/camera_picture.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/channel_values.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
@@ -15,8 +16,8 @@ import 'package:fastybird_smart_panel/modules/security/presentation/widgets/secu
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
-/// A doorbell: its last ring, and what it watches. The live image is a
-/// follow-up.
+/// A doorbell: its camera's picture if it has one, its last ring, and what it
+/// watches.
 class DoorbellDeviceDetail extends StatelessWidget {
   final DoorbellDeviceView device;
   final DeviceDetailConfig? config;
@@ -24,10 +25,9 @@ class DoorbellDeviceDetail extends StatelessWidget {
   const DoorbellDeviceDetail({super.key, required this.device, this.config});
 
   @override
-  Widget build(BuildContext context) => DeviceStateDetail<DoorbellDeviceView>(
+  Widget build(BuildContext context) => CameraPictureDetail<DoorbellDeviceView>(
     device: device,
     config: config,
-    color: ThemeColors.indigo,
     tellsTime: true,
     builder: _content,
   );
@@ -35,7 +35,7 @@ class DoorbellDeviceDetail extends StatelessWidget {
   static DeviceStateDetailContent _content(
     BuildContext context,
     DoorbellDeviceView device,
-    DeviceStateControl control,
+    CameraHeroPicture? picture,
   ) {
     final l = AppLocalizations.of(context)!;
     final channel = device.channels
@@ -52,7 +52,9 @@ class DoorbellDeviceDetail extends StatelessWidget {
         : DeviceStateRows.eventLabel(l, event);
 
     return DeviceStateDetailContent(
-      line: ago ?? word,
+      // Under a picture the hero says when; a time alone would pass for the
+      // picture's age.
+      line: picture == null ? ago ?? word : word,
       warnings: DeviceStateRows.warnings(l, device),
       isActive: true,
       hero: DeviceStateHero(
@@ -65,6 +67,8 @@ class DoorbellDeviceDetail extends StatelessWidget {
           label: word,
         ),
         feedback: ago,
+        media: picture?.media,
+        buttons: picture?.buttons ?? const [],
       ),
       sections: [
         DeviceStateSection(

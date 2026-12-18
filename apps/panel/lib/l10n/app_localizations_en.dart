@@ -5792,6 +5792,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get camera_no_image => 'No image';
 
   @override
+  String get camera_detection_person => 'Person';
+
+  @override
+  String get camera_detection_vehicle => 'Vehicle';
+
+  @override
+  String get camera_detection_animal => 'Animal';
+
+  @override
+  String get camera_detection_package => 'Package';
+
+  @override
+  String get camera_detection_license_plate => 'License plate';
+
+  @override
+  String get camera_detection_face => 'Face';
+
+  @override
+  String get camera_detection_object => 'Object';
+
+  @override
+  String get camera_full_screen => 'Full screen';
+
+  @override
   String get sensor_label_flow => 'Flow';
 
   @override

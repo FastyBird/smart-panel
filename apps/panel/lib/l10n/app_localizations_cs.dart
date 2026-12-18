@@ -5830,6 +5830,30 @@ class AppLocalizationsCs extends AppLocalizations {
   String get camera_no_image => 'Bez obrazu';
 
   @override
+  String get camera_detection_person => 'Osoba';
+
+  @override
+  String get camera_detection_vehicle => 'Vozidlo';
+
+  @override
+  String get camera_detection_animal => 'Zvíře';
+
+  @override
+  String get camera_detection_package => 'Balík';
+
+  @override
+  String get camera_detection_license_plate => 'SPZ';
+
+  @override
+  String get camera_detection_face => 'Obličej';
+
+  @override
+  String get camera_detection_object => 'Objekt';
+
+  @override
+  String get camera_full_screen => 'Celá obrazovka';
+
+  @override
   String get sensor_label_flow => 'Průtok';
 
   @override

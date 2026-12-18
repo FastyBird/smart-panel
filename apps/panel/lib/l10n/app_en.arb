@@ -6732,6 +6732,38 @@
   "@camera_no_image": {
     "description": "Where a camera's picture would be, when there is none"
   },
+  "camera_detection_person": "Person",
+  "@camera_detection_person": {
+    "description": "A person is in view of the camera"
+  },
+  "camera_detection_vehicle": "Vehicle",
+  "@camera_detection_vehicle": {
+    "description": "A vehicle is in view of the camera"
+  },
+  "camera_detection_animal": "Animal",
+  "@camera_detection_animal": {
+    "description": "An animal is in view of the camera"
+  },
+  "camera_detection_package": "Package",
+  "@camera_detection_package": {
+    "description": "A package is in view of the camera"
+  },
+  "camera_detection_license_plate": "License plate",
+  "@camera_detection_license_plate": {
+    "description": "A license plate is in view of the camera"
+  },
+  "camera_detection_face": "Face",
+  "@camera_detection_face": {
+    "description": "A face is in view of the camera"
+  },
+  "camera_detection_object": "Object",
+  "@camera_detection_object": {
+    "description": "The camera detects something it cannot name"
+  },
+  "camera_full_screen": "Full screen",
+  "@camera_full_screen": {
+    "description": "Opens the camera's picture on the whole screen"
+  },
   "sensor_label_flow": "Flow",
   "@sensor_label_flow": {
     "description": "Label of a water flow sensor"
