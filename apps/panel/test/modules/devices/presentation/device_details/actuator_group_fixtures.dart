@@ -15,6 +15,7 @@ class Member {
     this.name, {
     this.on,
     this.values = const {},
+    this.old = const [],
     this.reasons = const [],
     this.online = true,
     this.exists = true,
@@ -28,6 +29,9 @@ class Member {
 
   /// What its channel reports, by property.
   final Map<String, Object> values;
+
+  /// The properties whose last report is too old for the gateway.
+  final List<String> old;
   final List<String> reasons;
   final bool online;
 
@@ -266,9 +270,10 @@ class GroupSample {
               'contributors': [
                 for (final member in members)
                   // Where no member lists its own value, all of them tell it.
-                  if (key == 'on' ||
-                      member.values.containsKey(key) ||
-                      !members.any((m) => m.values.containsKey(key)))
+                  if (!member.old.contains(key) &&
+                      (key == 'on' ||
+                          member.values.containsKey(key) ||
+                          !members.any((m) => m.values.containsKey(key))))
                     member.id,
               ],
               'sampled_at': now

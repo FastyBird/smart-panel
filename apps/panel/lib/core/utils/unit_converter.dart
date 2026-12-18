@@ -101,6 +101,17 @@ class UnitConverter {
 		}
 	}
 
+	/// Converts a difference of temperatures, such as a step, from Celsius to
+	/// the target unit: 1 °C apart is 1.8 °F apart.
+	static double convertTemperatureDifference(double celsius, TemperatureUnit to) {
+		switch (to) {
+			case TemperatureUnit.celsius:
+				return celsius;
+			case TemperatureUnit.fahrenheit:
+				return celsius * 9 / 5;
+		}
+	}
+
 	/// Converts a temperature value from the given unit back to Celsius.
 	static double temperatureToCelsius(double value, TemperatureUnit from) {
 		switch (from) {

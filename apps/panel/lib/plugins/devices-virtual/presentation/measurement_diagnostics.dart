@@ -344,7 +344,36 @@ class _VirtualMeasurementDiagnosticsState
       ).text(value.toDouble());
     }
 
-    return _measure(value, input.unit);
+    return input.unit == _celsius
+        ? _measure(
+            UnitConverter.convertTemperature(value.toDouble(), _temperature),
+            UnitConverter.temperatureSymbol(_temperature),
+          )
+        : _measure(value, input.unit);
+  }
+
+  /// The unit the gateway keeps temperatures in.
+  static const String _celsius = '°C';
+
+  /// The unit this display shows temperatures in.
+  static TemperatureUnit get _temperature =>
+      DisplayUnits.fromLocator().temperature;
+
+  /// The [step] the result is rounded to, in the unit the result is shown in.
+  String _stepText(num step) {
+    // The result's own unit: its first source can be gone.
+    final unit = widget.property.unit ?? _data?.unit;
+
+    return unit == _celsius
+        ? _withUnit(
+            UnitConverter.convertTemperatureDifference(
+              step.toDouble(),
+              _temperature,
+            ),
+            _exact,
+            UnitConverter.temperatureSymbol(_temperature),
+          )
+        : _withUnit(step, _exact, unit);
   }
 
   /// A number no device says how to write: three decimals, or for a small one
@@ -487,7 +516,7 @@ class _VirtualMeasurementDiagnosticsState
                   _row(
                     key: const ValueKey('measurement-step'),
                     title: l.virtual_measurement_rounded,
-                    value: _withUnit(step, _exact, data!.unit),
+                    value: _stepText(step),
                   ),
                 for (final error in errors)
                   _row(

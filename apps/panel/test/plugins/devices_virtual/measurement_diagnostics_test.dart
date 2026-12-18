@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/view.dart';
@@ -20,16 +21,22 @@ class MockDevicesService extends Mock implements DevicesService {}
 
 class _Display extends ChangeNotifier implements DisplayRepository {
   @override
+  TemperatureUnit? temperatureUnit;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 class _Config extends Mock implements ConfigModuleService {}
 
 void main() {
+  late _Display display;
+
   setUp(() {
     registerTestScreenService();
+    display = _Display();
     locator
-      ..registerSingleton<DisplayRepository>(_Display())
+      ..registerSingleton<DisplayRepository>(display)
       ..registerSingleton<ConfigModuleService>(_Config());
   });
   tearDown(() {
@@ -267,6 +274,46 @@ void main() {
       );
       await tester.pump();
       expect(find.text(text), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+  testWidgets('temperatures follow the unit of the display', (tester) async {
+    final now = DateTime.now();
+    for (final (unit, step, rounded, value) in [
+      (TemperatureUnit.celsius, 1, '1 °C', '21.5 °C'),
+      (TemperatureUnit.fahrenheit, 1, '1.8 °F', '70.7 °F'),
+      (TemperatureUnit.fahrenheit, 0.1, '0.18 °F', '70.7 °F'),
+      (TemperatureUnit.fahrenheit, 0.01, '0.018 °F', '70.7 °F'),
+    ]) {
+      display.temperatureUnit = unit;
+      await tester.pumpWidget(
+        app(
+          // The unit of the result counts, also when no source tells one.
+          ChannelPropertyView(
+            id: 'output',
+            type: 'virtual',
+            channel: 'channel',
+            unit: '°C',
+          ),
+          (_) async => MeasurementDiagnostics(
+            transform: false,
+            outputStep: step,
+            inputs: [
+              MeasurementInputDiagnostic(
+                identity: 'elsewhere',
+                sourceId: 'not-known-here',
+                value: 21.5,
+                unit: '°C',
+                sampledAt: now.subtract(const Duration(seconds: 2)),
+                expiresAt: now.add(const Duration(seconds: 60)),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text(rounded), findsOneWidget);
+      expect(row(tester, 'elsewhere').last, value);
       await tester.pumpWidget(const SizedBox.shrink());
     }
   });

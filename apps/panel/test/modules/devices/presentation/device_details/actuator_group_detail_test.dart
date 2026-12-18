@@ -495,6 +495,38 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('a level that grew too old is neither shown nor news', (
+      tester,
+    ) async {
+      GroupSample with_(List<String> old) => lightGroup.copyWith(
+        members: [
+          ...lightGroup.members.take(3),
+          Member(
+            'Desk lamp',
+            on: true,
+            values: const {'brightness': 80},
+            old: old,
+          ),
+        ],
+      );
+      final answer = answerLater();
+      await pump(tester, with_(const []));
+      expect(valueOf(tester, 'member-desk-lamp'), 'On · 80 %');
+      await report(tester, with_(const ['brightness']));
+      expect(valueOf(tester, 'member-desk-lamp'), 'On');
+      expect(valueOf(tester, 'member-ceiling'), 'On · 80 %');
+
+      await report(tester, with_(const []));
+      await tap(tester, key('on'));
+      answer.complete(_outcome('partial', members: {'desk-lamp': 'timed_out'}));
+      await tester.pump();
+      await tester.pump();
+      expect(valueOf(tester, 'member-desk-lamp'), 'No answer');
+      await report(tester, with_(const ['brightness']));
+      expect(valueOf(tester, 'member-desk-lamp'), 'No answer');
+      await close(tester);
+    });
+
     for (final name in ['XS', '208', 'square', 'S']) {
       testWidgets('on $name Setting is seen while the command is on its way', (
         tester,
@@ -967,6 +999,42 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('a cover says only what is not too old', (tester) async {
+      const values = {'position': 20, 'status': 'opening'};
+      for (final (old, text) in const [
+        (<String>[], 'Moving'),
+        (['status'], '20 %'),
+        (['position'], 'Moving'),
+        (['position', 'status'], 'No data'),
+      ]) {
+        await pump(
+          tester,
+          coverGroup.copyWith(
+            members: [
+              ...coverGroup.members.take(2),
+              Member('Kitchen', values: values, old: old),
+            ],
+          ),
+        );
+        expect(valueOf(tester, 'member-kitchen'), text);
+        await close(tester);
+      }
+      await pump(
+        tester,
+        coverGroup.copyWith(
+          members: const [
+            Member(
+              'Kitchen',
+              values: {'position': 20, 'status': 'stopped'},
+              old: ['position'],
+            ),
+          ],
+        ),
+      );
+      expect(valueOf(tester, 'member-kitchen'), 'Stopped');
+      await close(tester);
+    });
+
     testWidgets('Stop goes out while the covers still open', (tester) async {
       final open = answerLater();
       final stop = answerLater();
@@ -1165,6 +1233,21 @@ void main() {
       await tap(tester, find.text('Counter-Clockwise'));
       await tester.pumpAndSettle();
       expect(sent.last, {'direction': 'counter_clockwise'});
+      await close(tester);
+    });
+
+    testWidgets('a fan does not say a speed that is too old', (tester) async {
+      await pump(
+        tester,
+        fanGroup.copyWith(
+          members: const [
+            Member('Window', on: true, values: {'speed': 'low'}),
+            Member('Door', on: true, values: {'speed': 'low'}, old: ['speed']),
+          ],
+        ),
+      );
+      expect(valueOf(tester, 'member-window'), 'On · Low');
+      expect(valueOf(tester, 'member-door'), 'On');
       await close(tester);
     });
 

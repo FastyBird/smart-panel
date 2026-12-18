@@ -110,8 +110,8 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
   /// another range, so the values asked for say nothing of it.
   String? _askedOf;
 
-  /// What each member's row said when the command went out.
-  Map<String, String> _before = const {};
+  /// What each member said when the command went out, by property.
+  Map<String, Map<String, String>> _before = const {};
 
   /// The last command's result and what it asked for.
   CompositeCommandOutcome? _outcome;
@@ -193,7 +193,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
         _asked.clear();
       }
       if (_running != null && _before.isEmpty && _group != null) {
-        _before = _memberTexts();
+        _before = _allReports();
       }
     });
   }
@@ -391,7 +391,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       _outcome = null;
       _outcomeTitle = title;
       _isTravel = _travels.contains(values['command']);
-      _before = _memberTexts();
+      _before = _allReports();
       _askedOf = _definition;
       _asked
         ..clear()
@@ -641,11 +641,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
   /// where the cover is.
   bool _isReporting(DevicesVirtualPluginDataLightGroupMember member) {
     if (_profile == 'cover') {
-      return ['position', 'status'].any(
-        (category) =>
-            _reported(category)?.contributors.contains(member.sourceIdentity) ??
-            false,
-      );
+      return ['position', 'status'].any((category) => _tells(member, category));
     }
     final reported = _group?.reportedState?.members.firstWhereOrNull(
       (reported) => reported.sourceIdentity == member.sourceIdentity,
@@ -654,18 +650,19 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
     return reported?.onValue != null && !_isPowerExpired;
   }
 
-  /// What the members' rows say without the result of a command.
-  Map<String, String> _memberTexts() {
+  /// What every member says now.
+  Map<String, Map<String, String>> _allReports() {
     final l = AppLocalizations.of(context)!;
 
     return {
       for (final member in _group?.members ?? const [])
-        member.sourceIdentity: _memberRow(l, member, '', const {}).value,
+        member.sourceIdentity: _memberReports(l, member),
     };
   }
 
   /// Whether a member that did not answer has reported something else since
-  /// it was asked: what it does now then counts.
+  /// it was asked: what it does now then counts. A report that only grew too
+  /// old is none.
   bool _hasNews(AppLocalizations l, String identity) {
     final before = _before[identity];
     final member = _group?.members.firstWhereOrNull(
@@ -674,8 +671,10 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
 
     return before != null &&
         member != null &&
-        _isReporting(member) &&
-        _memberRow(l, member, '', const {}).value != before;
+        _memberReports(
+          l,
+          member,
+        ).entries.any((report) => before[report.key] != report.value);
   }
 
   DeviceStateRow _memberRow(
@@ -697,7 +696,6 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
         reasons.any((reason) => reason.startsWith('missing_'))) {
       return warning(l.thermostat_member_missing);
     }
-    final channel = _source(member);
     final isReporting = _isReporting(member);
     if (!isReporting) {
       final reason = reasons
@@ -720,58 +718,72 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
           : warning(l.outcome_no_data);
     }
 
-    return _profile == 'cover'
-        ? row(_coverText(l, channel), DeviceStateTone.plain)
-        : _powerRow(l, member, channel, row);
+    final reports = _memberReports(l, member);
+    if (_profile == 'cover') {
+      return row(_coverText(l, member, reports), DeviceStateTone.plain);
+    }
+
+    return row(
+      outcomeLine(reports.values.toList()),
+      reports['on'] == l.groupOff ? DeviceStateTone.dim : DeviceStateTone.plain,
+    );
   }
 
-  DeviceStateRow _powerRow(
+  /// Whether what the member says of [category] is fresh: the gateway counts
+  /// each property of a member by itself, and leaves out the old ones.
+  bool _tells(
+    DevicesVirtualPluginDataLightGroupMember member,
+    String category,
+  ) =>
+      _reported(category)?.contributors.contains(member.sourceIdentity) ??
+      false;
+
+  /// What the member says now, by property, in words.
+  Map<String, String> _memberReports(
     AppLocalizations l,
     DevicesVirtualPluginDataLightGroupMember member,
-    ChannelView? channel,
-    DeviceStateRow Function(String value, DeviceStateTone tone) row,
   ) {
+    if (!_isReporting(member)) return const {};
+    String? text(String category) {
+      if (!_tells(member, category)) return null;
+      final property = _source(
+        member,
+      )?.propertyOf(DevicesModulePropertyCategory.fromJson(category));
+      final number = numberValueOf(property);
+      if (number != null) return '${_format(category, number)} %';
+      final choice = textValueOf(property);
+
+      return choice == null ? null : _choiceLabel(l, category, choice);
+    }
+
+    if (_profile == 'cover') {
+      return {'position': ?text('position'), 'status': ?text('status')};
+    }
     final isOn = _group!.reportedState!.members
         .firstWhere((m) => m.sourceIdentity == member.sourceIdentity)
         .onValue!;
-    if (!isOn) return row(l.groupOff, DeviceStateTone.dim);
-    final level = switch (_profile) {
-      'light' => numberValueOf(
-        channel?.propertyOf(DevicesModulePropertyCategory.brightness),
-      ),
-      'fan' => numberValueOf(
-        channel?.propertyOf(DevicesModulePropertyCategory.speed),
-      ),
-      _ => null,
-    };
-    final step = _profile == 'fan' && level == null
-        ? textValueOf(channel?.propertyOf(DevicesModulePropertyCategory.speed))
-        : null;
 
-    return row(
-      outcomeLine([
-        l.groupOn,
-        if (level != null)
-          '${_format(_profile == 'fan' ? 'speed' : 'brightness', level)} %',
-        if (step != null) _choiceLabel(l, 'speed', step),
-      ]),
-      DeviceStateTone.plain,
-    );
+    return {
+      'on': isOn ? l.groupOn : l.groupOff,
+      if (isOn && _profile == 'light') 'brightness': ?text('brightness'),
+      if (isOn && _profile == 'fan') 'speed': ?text('speed'),
+    };
   }
 
-  String _coverText(AppLocalizations l, ChannelView? channel) {
+  String _coverText(
+    AppLocalizations l,
+    DevicesVirtualPluginDataLightGroupMember member,
+    Map<String, String> reports,
+  ) {
     final status = textValueOf(
-      channel?.propertyOf(DevicesModulePropertyCategory.status),
+      _source(member)?.propertyOf(DevicesModulePropertyCategory.status),
     );
-    if (status == 'opening' || status == 'closing') return l.group_moving;
-    final position = numberValueOf(
-      channel?.propertyOf(DevicesModulePropertyCategory.position),
-    );
-    if (position != null) {
-      return '${_format('position', position)} %';
+    if (reports['status'] != null &&
+        const ['opening', 'closing'].contains(status)) {
+      return l.group_moving;
     }
 
-    return status == null ? l.groupUnknown : _choiceLabel(l, 'status', status);
+    return reports['position'] ?? reports['status'] ?? l.groupUnknown;
   }
 
   // --------------------------------------------------------------------------
