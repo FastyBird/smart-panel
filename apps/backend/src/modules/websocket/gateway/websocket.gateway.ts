@@ -50,6 +50,8 @@ interface ClientData {
 	sessionId?: string | null;
 	/** The client asked for the exchange room, so it joins it once its role allows it */
 	exchangeRequested?: boolean;
+	/** The newest role reported for the user, also while the client still waits to get it */
+	latestRole?: UserRole;
 }
 
 const isAdminRole = (role: UserRole | undefined): boolean => role === UserRole.OWNER || role === UserRole.ADMIN;
@@ -216,12 +218,19 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			// Another one during the check may be missing from what the check has read, so check until there is none.
 			let checkedChanges = this.accessChangesAtHandshake.get(client) ?? this.accessChanges;
 
+			const isChecked = checkedChanges === this.accessChanges;
+
 			while (checkedChanges !== this.accessChanges) {
 				checkedChanges = this.accessChanges;
 
 				if (!(await this.wsAuthService.validateClient(client))) {
 					throw new WebsocketNotAllowedException('Unauthorized');
 				}
+			}
+
+			if (!isChecked) {
+				// The client may have joined rooms with the role it had before the check
+				await this.updateRoleRooms(client);
 			}
 
 			await client.join(CLIENT_DEFAULT_ROOM);
@@ -640,30 +649,66 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		for (const client of this.server?.of('/').sockets.values() ?? []) {
 			const data = client.data as ClientData;
 
-			if (!data.user || !belongsToUser(data.user, id) || data.user.role === role) {
+			if (!data.user || !belongsToUser(data.user, id)) {
 				continue;
 			}
 
-			this.logger.log(`The role of client ${client.id} changed from ${data.user.role} to ${role}`);
+			data.latestRole = role;
 
-			data.user = Object.assign(new ClientUserDto(), data.user, { role });
+			if (data.user.role === role) {
+				continue;
+			}
 
-			this.updateRoleRooms(client, data).catch((error: unknown) => {
+			this.changeClientRole(client, role).catch((error: unknown) => {
 				// Without the right rooms the client could keep receiving what its role no longer allows
-				this.logger.error(`Changing the rooms of client ${client.id} failed: ${(error as Error).message}`);
+				this.logger.error(`Changing the role of client ${client.id} failed: ${(error as Error).message}`);
 
 				client.disconnect(true);
 			});
 		}
 	}
 
-	private async updateRoleRooms(client: Socket, { user, exchangeRequested }: ClientData): Promise<void> {
-		if (isAdminRole(user?.role)) {
-			if (user?.type === 'user') {
+	private async changeClientRole(client: Socket, role: UserRole): Promise<void> {
+		const data = client.data as ClientData;
+
+		// A lower role applies at once. New rights are given only to credentials that would still be admitted now:
+		// a connection stays open after its token expired or its user logged out.
+		if (isAdminRole(role) && !isAdminRole(data.user?.role)) {
+			const isValid = await this.wsAuthService.hasValidCredentials(client);
+
+			// The role was changed again, or the connection closed, during the check
+			if (data.latestRole !== role || client.disconnected) {
+				return;
+			}
+
+			if (!isValid) {
+				this.logger.log(`Closing the connection of client ${client.id}, its credentials are no longer valid`);
+
+				client.disconnect(true);
+
+				return;
+			}
+		}
+
+		this.logger.log(`The role of client ${client.id} changed from ${data.user?.role} to ${role}`);
+
+		data.user = Object.assign(new ClientUserDto(), data.user, { role });
+
+		await this.updateRoleRooms(client);
+	}
+
+	/** Puts the client into the rooms of its current role, and stops when the role changes meanwhile. */
+	private async updateRoleRooms(client: Socket): Promise<void> {
+		const data = client.data as ClientData;
+		const isAdmin = isAdminRole(data.user?.role);
+		const isCurrent = (): boolean => isAdminRole(data.user?.role) === isAdmin;
+
+		if (isAdmin) {
+			if (data.user?.type === 'user') {
 				await client.join(ADMIN_ROOM);
 			}
 
-			if (exchangeRequested) {
+			if (data.exchangeRequested && isCurrent()) {
 				await client.join(EXCHANGE_ROOM);
 			}
 
@@ -671,10 +716,10 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		}
 
 		// Every other room, also one joined by a command, needed the previous role
-		const rooms = [...client.rooms].filter((room) => room !== client.id && room !== CLIENT_DEFAULT_ROOM);
-
-		for (const room of rooms) {
-			await client.leave(room);
+		for (const room of [...client.rooms]) {
+			if (room !== client.id && room !== CLIENT_DEFAULT_ROOM && isCurrent()) {
+				await client.leave(room);
+			}
 		}
 	}
 

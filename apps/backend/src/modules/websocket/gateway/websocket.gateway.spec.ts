@@ -67,7 +67,9 @@ describe('WebsocketGateway', () => {
 
 	const mockSocket = {
 		id: 'test-socket-id',
+		rooms: new Set<string>(),
 		join: jest.fn().mockResolvedValue(undefined),
+		leave: jest.fn().mockResolvedValue(undefined),
 		emit: jest.fn(),
 		disconnect: jest.fn(),
 		data: {
@@ -119,6 +121,7 @@ describe('WebsocketGateway', () => {
 					provide: WsAuthService,
 					useValue: {
 						validateClient: jest.fn(),
+						hasValidCredentials: jest.fn().mockResolvedValue(true),
 					},
 				},
 				TrustedProxyRegistryService,
@@ -435,6 +438,54 @@ describe('WebsocketGateway', () => {
 			expect([...token.rooms]).toEqual(['token', 'default-room', EXCHANGE_ROOM]);
 			expect([...other.rooms]).toEqual(['other', 'default-room']);
 			expect(display.data.user.role).toBe(UserRole.USER);
+		});
+
+		it('closes the connection instead of raising the role when its credentials are no longer valid', async () => {
+			const { session, token } = await open(UserRole.USER);
+
+			jest
+				.spyOn(wsAuthService, 'hasValidCredentials')
+				.mockImplementation((client) => Promise.resolve(client.id === 'session'));
+			await changeRole(UserRole.ADMIN);
+
+			expect(session.data.user.role).toBe(UserRole.ADMIN);
+			expect(token.data.user.role).toBe(UserRole.USER);
+			expect([...token.rooms]).toEqual(['token', 'default-room']);
+			expect(token.disconnect).toHaveBeenCalledWith(true);
+		});
+
+		it.each([
+			['raised and lowered', UserRole.USER, UserRole.ADMIN, ['default-room']],
+			['lowered and raised', UserRole.ADMIN, UserRole.USER, adminRooms],
+		])('ends with the last role when it is %s at once', async (_case, role, between, rooms) => {
+			const { session } = await open(role);
+
+			void changeRole(between);
+			await changeRole(role);
+
+			expect(session.data.user.role).toBe(role);
+			expect([...session.rooms].sort()).toEqual(['session', ...rooms].sort());
+		});
+
+		it('takes a client out of the exchange room it joined while its lowered role was read', async () => {
+			const socket = createSocket('new', { id: 'u-1', role: UserRole.ADMIN, type: 'user' });
+			const client = socket as unknown as Socket;
+
+			jest.spyOn(wsAuthService, 'validateClient').mockImplementation(async () => {
+				await gateway.handleSubscribeExchange({ event: 'subscribe-exchange', payload: {} }, client);
+				expect([...socket.rooms]).toContain(EXCHANGE_ROOM);
+				socket.data.user = { ...socket.data.user, role: UserRole.USER };
+
+				return true;
+			});
+			(gateway as unknown as { accessChangesAtHandshake: WeakMap<Socket, number> }).accessChangesAtHandshake.set(
+				client,
+				-1,
+			);
+
+			await gateway.handleConnection(client);
+
+			expect([...socket.rooms]).toEqual(['new', 'default-room']);
 		});
 
 		it('keeps the rooms when the role changes between admin and owner', async () => {

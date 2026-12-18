@@ -293,15 +293,15 @@ describe('Display token refresh (e2e)', () => {
 						).body as { data: { id: string } }
 					).data.id;
 				const id = await createUser('rolechange', UserRole.ADMIN);
-				const { access_token: token } = (
+				const { access_token: token, refresh_token: refreshToken } = (
 					(
 						await request(server)
 							.post('/modules/auth/auth/login')
 							.send({ data: { username: 'rolechange', password: 'securePassword123!' } })
 							.expect(201)
-					).body as { data: { access_token: string } }
+					).body as { data: { access_token: string; refresh_token: string } }
 				).data;
-				const { socket, log } = await connect(token);
+				const { socket, log, closed } = await connect(token);
 				// The answer comes over the same connection, so every event sent before it has arrived
 				const send = async (event: string): Promise<void> => {
 					const answered = new Promise((resolve) => socket.once('answer', resolve));
@@ -334,6 +334,18 @@ describe('Display token refresh (e2e)', () => {
 
 				expect(log.slice(4)).toEqual(['UsersModule.User.Created', 'answer']);
 				expect(socket.readyState).toBe(WebSocket.OPEN);
+
+				// The connection outlives a logout, but it gets no new rights after it
+				await setRole(UserRole.USER);
+				await request(server)
+					.post('/modules/auth/auth/logout')
+					.send({ data: { token: refreshToken } });
+				await send('command');
+
+				expect(socket.readyState).toBe(WebSocket.OPEN);
+
+				await setRole(UserRole.ADMIN);
+				await closed;
 			});
 
 			it('closes it when the token the display refreshed to is revoked', async () => {
