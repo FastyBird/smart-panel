@@ -245,6 +245,31 @@ export class ManagedServiceManagerService implements OnApplicationBootstrap, OnM
 	}
 
 	/**
+	 * Report that a service failed by itself after its start had succeeded, such as a bot whose connection ended for
+	 * good. Raises the same issue as a failed start; the next successful start resolves it. Does not restart the service.
+	 */
+	async reportServiceFailure(service: IManagedExtensionService, message: string): Promise<void> {
+		const registration = Array.from(this.services.values()).find((candidate) => candidate.service === service);
+
+		if (!registration || this.shutdownInProgress) {
+			return;
+		}
+
+		const key = this.getRegistrationKey(registration);
+		const runtime = this.runtimeInfo.get(key);
+
+		if (runtime) {
+			runtime.lastError = message;
+		}
+
+		if (!this.openIssues.has(key)) {
+			this.openIssues.set(key, registration);
+
+			await this.raiseServiceError(registration, message);
+		}
+	}
+
+	/**
 	 * Called by NestJS when the module is being destroyed.
 	 * Stops all running services in reverse priority order.
 	 *
