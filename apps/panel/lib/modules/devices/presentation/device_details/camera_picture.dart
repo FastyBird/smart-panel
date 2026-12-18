@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -13,6 +14,7 @@ import 'package:fastybird_smart_panel/modules/devices/models/device_detail_confi
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
@@ -54,19 +56,20 @@ class _CameraPictureDetailState<T extends DeviceView>
   /// The channel whose picture is selected; null for the first one.
   String? _channelId;
 
+  /// The device and its camera channels when its pictures were last looked
+  /// up; null for a device without a camera.
+  List<String>? _lookedUp;
+
   @override
   void initState() {
     super.initState();
     _cameras.addListener(_onChanged);
-    _load();
   }
 
   @override
   void didUpdateWidget(covariant CameraPictureDetail<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.device.id == oldWidget.device.id) return;
-    _channelId = null;
-    _load();
+    if (widget.device.id != oldWidget.device.id) _channelId = null;
   }
 
   @override
@@ -75,10 +78,20 @@ class _CameraPictureDetailState<T extends DeviceView>
     super.dispose();
   }
 
-  void _load() {
-    if (isCameraDevice(widget.device)) {
-      unawaited(_cameras.fetchOne(widget.device.id));
-    }
+  /// Looks the device's pictures up once, and again when it gains or loses a
+  /// camera. [device] is the live one, which the widget's own is not.
+  void _lookUp(T device) {
+    final cameras = isCameraDevice(device)
+        ? [
+            device.id,
+            for (final channel in device.channels)
+              if (channel.category == DevicesModuleChannelCategory.camera)
+                channel.id,
+          ]
+        : null;
+    if (listEquals(cameras, _lookedUp)) return;
+    _lookedUp = cameras;
+    if (cameras != null) unawaited(_cameras.fetchOne(device.id));
   }
 
   void _onChanged() {
@@ -96,6 +109,7 @@ class _CameraPictureDetailState<T extends DeviceView>
   );
 
   CameraHeroPicture? _pictureOf(BuildContext context, T device) {
+    _lookUp(device);
     if (!isCameraDevice(device)) return null;
 
     // A camera that is not known yet is asked for its default picture.

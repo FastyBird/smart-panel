@@ -13,6 +13,11 @@ class CamerasRepository extends ChangeNotifier {
 
   final CamerasModuleClient _client;
   final Map<String, CameraModel> _cameras = {};
+
+  /// Counts the requests, and for each camera the one that answered for it
+  /// last: a list can arrive after a newer answer for one of its cameras.
+  int _requests = 0;
+  final Map<String, int> _answeredBy = {};
   Future<void>? _loading;
   bool _disposed = false;
 
@@ -41,6 +46,7 @@ class CamerasRepository extends ChangeNotifier {
     String what,
     Future<List<CamerasModuleDataCamera>> Function() request,
   ) async {
+    final number = ++_requests;
     final List<CamerasModuleDataCamera> loaded;
     try {
       loaded = await request().timeout(_timeout);
@@ -55,6 +61,9 @@ class CamerasRepository extends ChangeNotifier {
 
     var changed = false;
     for (final data in loaded) {
+      if ((_answeredBy[data.deviceId] ?? 0) > number) continue;
+      _answeredBy[data.deviceId] = number;
+
       final known = _cameras[data.deviceId];
       // An integration that cannot be reached lists no profiles: the camera
       // still has the pictures it had.

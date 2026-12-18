@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:fastybird_smart_panel/app/locator.dart';
@@ -38,7 +39,10 @@ class CameraTileMetrics {
 
 /// Every camera with its picture, in as many columns as fit. Only the tiles
 /// in view exist, so only they ask for pictures.
-class CameraGrid extends StatelessWidget {
+///
+/// It loads what each camera can show when it appears, and for a camera that
+/// is added later.
+class CameraGrid extends StatefulWidget {
   const CameraGrid({
     super.key,
     required this.cameras,
@@ -53,9 +57,34 @@ class CameraGrid extends StatelessWidget {
   final ScreenSizeClass? sizeClass;
 
   @override
+  State<CameraGrid> createState() => _CameraGridState();
+}
+
+class _CameraGridState extends State<CameraGrid> {
+  final CamerasRepository _repository = locator<CamerasRepository>();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_repository.fetchAll());
+  }
+
+  @override
+  void didUpdateWidget(covariant CameraGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final before = {for (final camera in oldWidget.cameras) camera.id};
+    for (final camera in widget.cameras) {
+      if (!before.contains(camera.id)) {
+        unawaited(_repository.fetchOne(camera.id));
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final repository = locator<CamerasRepository>();
-    final resolvedClass = sizeClass ?? locator<ScreenService>().sizeClass;
+    final CameraGrid(:cameras, :onOpen) = widget;
+    final resolvedClass =
+        widget.sizeClass ?? locator<ScreenService>().sizeClass;
     final gap = AppSpacings.scale(CameraTileMetrics.gap);
     final least = AppSpacings.scale(
       CameraTileMetrics.minWidthFor(resolvedClass),
@@ -70,7 +99,7 @@ class CameraGrid extends StatelessWidget {
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
 
         return ListenableBuilder(
-          listenable: repository,
+          listenable: _repository,
           builder: (context, _) => GridView.builder(
             padding: EdgeInsets.zero,
             // A tile out of view must not go on asking for pictures.
@@ -88,7 +117,7 @@ class CameraGrid extends StatelessWidget {
               final camera = cameras[index];
               // One that is not known yet is asked for a picture.
               final hasPictures =
-                  repository.camera(camera.id)?.hasPictures ?? true;
+                  _repository.camera(camera.id)?.hasPictures ?? true;
 
               return CameraTile(
                 key: ValueKey('camera-${camera.id}'),

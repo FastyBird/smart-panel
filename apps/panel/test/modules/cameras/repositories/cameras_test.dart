@@ -137,6 +137,31 @@ void main() {
     expect(repository.camera('a')?.pictures, isEmpty);
   });
 
+  test('a late answer does not undo a newer one', () async {
+    final list = Completer<ResponseBody>();
+    adapter.answer = (_) => list.future;
+    final loading = repository.fetchAll();
+    await pumpEventQueue();
+    adapter.answer = (_) => _json(_camera('a', liveView: false));
+    await repository.fetchOne('a');
+
+    list.complete(await _json([_camera('a'), _camera('b')]));
+    await loading;
+    expect(repository.camera('a')?.hasPictures, isFalse);
+    expect(repository.camera('b')?.hasPictures, isTrue);
+
+    // A newer request that failed says nothing: the older answer counts.
+    final older = Completer<ResponseBody>();
+    adapter.answer = (_) => older.future;
+    final waiting = repository.fetchAll();
+    await pumpEventQueue();
+    adapter.answer = (_) async => ResponseBody.fromString('', 503);
+    await repository.fetchOne('a');
+    older.complete(await _json([_camera('a')]));
+    await waiting;
+    expect(repository.camera('a')?.hasPictures, isTrue);
+  });
+
   test('an answer after it was disposed of changes nothing', () async {
     final answer = Completer<ResponseBody>();
     adapter.answer = (_) => answer.future;

@@ -678,6 +678,43 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('a doorbell that gains a camera while open loads it', (
+      tester,
+    ) async {
+      await pump(tester, doorbell(camera: false));
+      expect(cameras.loaded, isEmpty);
+
+      await report(tester, doorbell());
+      expect(cameras.loaded, [deviceId]);
+      expect(picture, findsOneWidget);
+
+      // A value that changes is no reason to load again; a camera is.
+      await report(tester, doorbell(event: null));
+      expect(cameras.loaded, [deviceId]);
+      await report(tester, doorbell(camera: false));
+      await report(tester, doorbell());
+      expect(cameras.loaded, [deviceId, deviceId]);
+      await close(tester);
+    });
+
+    testWidgets('without a header a doorbell says its state and last ring', (
+      tester,
+    ) async {
+      cameras.set(one);
+      await pump(
+        tester,
+        doorbell(),
+        child: Scaffold(
+          body: buildDeviceWidget(
+            doorbell(),
+            config: const DeviceDetailConfig(showHeader: false),
+          ),
+        ),
+      );
+      expect(inHero('Pressed · Last ring · 12 min ago'), findsOneWidget);
+      await close(tester);
+    });
+
     testWidgets('without a header the hero says the status', (tester) async {
       cameras.set(one);
       Widget detail(DeviceView view) => Scaffold(

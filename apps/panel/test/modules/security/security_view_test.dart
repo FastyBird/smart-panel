@@ -521,6 +521,14 @@ void main() {
 				expect(find.byType(CameraGrid), findsNothing);
 				expect(_tab(MdiIcons.cctv), findsNothing);
 				expect(find.text(_l10n.security_alerts_empty_title), findsOneWidget);
+
+				// When one is back, the grid is too, and what it can show is loaded again.
+				install([yard]);
+				devices.changed();
+				await tester.pump();
+				expect(find.byType(CameraTile), findsOneWidget);
+				expect(cameras.listed, 2);
+				await tester.pumpWidget(const SizedBox());
 			});
 
 			testWidgets('opened on its cameras, the square shows them and not the alarm card', (tester) async {

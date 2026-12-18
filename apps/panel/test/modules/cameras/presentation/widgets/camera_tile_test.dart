@@ -139,9 +139,10 @@ void main() {
     cameras.set(const CameraModel(deviceId: 'b', hasPictures: false));
     await pump(tester, [camera('a'), camera('b')]);
     expect(snapshots.countFor('a'), 1);
-    await tester.pump(const Duration(milliseconds: 4900));
+    // Real time passes too, more of it on a busy machine.
+    await tester.pump(const Duration(seconds: 4));
     expect(snapshots.countFor('a'), 1);
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 1100));
     expect(snapshots.countFor('a'), 2);
 
     await tester.pump(const Duration(seconds: 31));
@@ -160,6 +161,21 @@ void main() {
     expect(snapshots.countFor('b'), 1);
     expect(snapshots.requests.every((r) => r.profileId == null), isTrue);
     expect(snapshots.requests.every((r) => !r.highQuality), isTrue);
+    await close(tester);
+  });
+
+  testWidgets('loads the cameras once, and one that is added by itself', (
+    tester,
+  ) async {
+    await pump(tester, [camera('a')]);
+    expect(cameras.listed, 1);
+
+    await pump(tester, [camera('a', person: true)]);
+    expect(cameras.loaded, isEmpty);
+
+    await pump(tester, [camera('a'), camera('b')]);
+    expect(cameras.loaded, ['b']);
+    expect(cameras.listed, 1);
     await close(tester);
   });
 

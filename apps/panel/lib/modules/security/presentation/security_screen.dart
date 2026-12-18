@@ -13,8 +13,6 @@
 //   shield button brings the card back.
 // - Each list has its own empty, loading and failed state; the card stays.
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
@@ -27,7 +25,6 @@ import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_tile.dart';
-import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
 import 'package:fastybird_smart_panel/modules/cameras/utils/camera_devices.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/deck_mode_chip.dart';
@@ -86,18 +83,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
 	/// shield button brings the card back.
 	late bool _squareList = widget.initialTab != null;
 
-	@override
-	void initState() {
-		super.initState();
-		if (_selectedTab == SecurityTab.cameras) _loadCameras();
-	}
-
-	/// Which pictures each camera has may have changed since the last look.
-	void _loadCameras() => unawaited(locator<CamerasRepository>().fetchAll());
-
 	void _select(SecurityTab tab) {
-		final opens = tab != _selectedTab || (!_squareList && locator<ScreenService>().isSquare);
-		if (opens && tab == SecurityTab.cameras) _loadCameras();
 		setState(() {
 			_selectedTab = tab;
 			_squareList = true;

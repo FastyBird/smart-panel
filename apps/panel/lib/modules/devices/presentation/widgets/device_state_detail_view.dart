@@ -633,7 +633,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
     final text = warns
         ? outcomeLine(_data.warnings)
         : feedback.isNotEmpty
-        ? [?hero.caption, feedback].join(' · ')
+        ? [if (!_showsHeader) hero.value, ?hero.caption, feedback].join(' · ')
         : _showsHeader
         ? null
         : hero.value;
