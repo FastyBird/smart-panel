@@ -202,6 +202,23 @@ export class UpdateDisplayDto {
 	screen_power_off?: boolean;
 
 	@ApiPropertyOptional({
+		name: 'doorbell_overlay',
+		description: "Wake the display and show the doorbell's camera when someone rings",
+		type: 'boolean',
+		example: true,
+	})
+	@Expose()
+	// The raw JSON value: implicit conversion would turn the string "false" into true before it is validated
+	@Transform(
+		({ obj }: { obj: { doorbell_overlay?: unknown } }) =>
+			obj.doorbell_overlay === null ? undefined : obj.doorbell_overlay,
+		{ toClassOnly: true },
+	)
+	@IsOptional()
+	@IsBoolean({ message: '[{"field":"doorbell_overlay","reason":"Doorbell overlay must be a boolean."}]' })
+	doorbell_overlay?: boolean;
+
+	@ApiPropertyOptional({
 		description: 'Display friendly name',
 		type: 'string',
 		nullable: true,

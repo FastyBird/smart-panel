@@ -52,6 +52,7 @@ export const useDisplayEditForm = ({ display, messages }: IUseDisplayEditFormPro
 		darkMode: display.darkMode,
 		screenSaver: display.screenSaver,
 		screenPowerOff: display.screenPowerOff,
+		doorbellOverlay: display.doorbellOverlay,
 		// Audio settings
 		speaker: display.speaker,
 		speakerVolume: display.speakerVolume,
@@ -105,6 +106,7 @@ export const useDisplayEditForm = ({ display, messages }: IUseDisplayEditFormPro
 				darkMode: boolean;
 				screenSaver: boolean;
 				screenPowerOff: boolean;
+				doorbellOverlay: boolean;
 				speaker?: boolean;
 				speakerVolume?: number;
 				microphone?: boolean;
@@ -129,6 +131,7 @@ export const useDisplayEditForm = ({ display, messages }: IUseDisplayEditFormPro
 				darkMode: model.darkMode,
 				screenSaver: model.screenSaver,
 				screenPowerOff: model.screenPowerOff,
+				doorbellOverlay: model.doorbellOverlay,
 				homeMode: model.homeMode,
 				// Home page: clear if not explicit mode
 				homePageId: model.homeMode === 'explicit' ? model.homePageId : null,
