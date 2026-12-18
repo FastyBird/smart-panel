@@ -110,6 +110,7 @@ ChannelView _contact(Object? open, {Duration age = Duration.zero}) =>
         switch (open) {
           final bool value => BooleanValueType(value),
           final num value => NumberValueType(value),
+          final String value => StringValueType(value),
           _ => null,
         },
         dataType: DevicesModuleDataType.valueBool,
@@ -691,6 +692,16 @@ void main() {
     testWidgets('without a value is not read as Closed', (tester) async {
       answerWith([]);
       await mount(tester, [_contact(null)]);
+
+      expect(inHero('Closed'), findsNothing);
+      expect(find.text('No data'), findsOneWidget);
+    });
+
+    testWidgets('sent as a word not known here is not read as Closed', (
+      tester,
+    ) async {
+      answerWith([]);
+      await mount(tester, [_contact('ajar')]);
 
       expect(inHero('Closed'), findsNothing);
       expect(find.text('No data'), findsOneWidget);

@@ -30,7 +30,9 @@ class SensorReading {
     final property = sensor.property;
     final value = property?.value;
     if (property == null || value == null) return null;
-    if (sensor.isDetection case final detected?) return detected;
+    if (sensor.isDetection case final detected?) {
+      return _isYesOrNo(value) ? detected : null;
+    }
 
     final format =
         sensor.valueFormatter ??
@@ -51,6 +53,18 @@ class SensorReading {
       _ => text,
     };
   }
+
+  /// Whether a detector's [value] says yes or no. A word not known here, such
+  /// as "alarm", is neither: it must not read as clear.
+  static bool _isYesOrNo(ValueType value) => switch (value) {
+    StringValueType(:final value) => const {
+      'true',
+      'false',
+      '1',
+      '0',
+    }.contains(value),
+    _ => true,
+  };
 
   static SensorNumberFormat formatOf(SensorData sensor) =>
       SensorNumberFormat.of(

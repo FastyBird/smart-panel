@@ -1123,6 +1123,102 @@ void main() {
       expect(valueOf(tester, 'door-${Prop.state.json}'), isNull);
     });
 
+    testWidgets('a button keeps the value its row does not say', (
+      tester,
+    ) async {
+      final event = 'button-${Prop.event.json}';
+      final detected = 'button-${Prop.detected.json}';
+      Future<void> pumpButton(List<P> properties) => pump(
+        tester,
+        device(Kind.generic, [
+          channel('button', Ch.button, properties, name: 'Bell'),
+        ]),
+      );
+
+      await pumpButton(const [
+        P(Prop.event, 'long_press'),
+        P(Prop.detected, true),
+      ]);
+      expect(valueOf(tester, 'button'), 'Held');
+      expect(valueOf(tester, detected), isNull);
+      expect(valueOf(tester, event), 'Long press');
+
+      await pumpButton(const [
+        P(Prop.event, 'long_press'),
+        P(Prop.detected, false),
+      ]);
+      expect(valueOf(tester, 'button'), 'Long press');
+      expect(valueOf(tester, detected), 'Off');
+      expect(valueOf(tester, event), isNull);
+
+      // Idle is what a button that is not held reports.
+      await pumpButton(const [P(Prop.detected, false)]);
+      expect(valueOf(tester, 'button'), 'Idle');
+      expect(valueOf(tester, detected), isNull);
+    });
+
+    testWidgets('the unit of an analog input is listed without a number', (
+      tester,
+    ) async {
+      final unit = 'input-${Prop.unit.json}';
+      for (final (value, row, rest) in [
+        (4.8, '4.8 V', null),
+        ('high', '–', 'V'),
+        (null, '–', 'V'),
+      ]) {
+        await pump(
+          tester,
+          device(Kind.generic, [
+            channel('input', Ch.analogInput, [
+              P(Prop.value, value),
+              const P(Prop.unit, 'V'),
+            ], name: 'Level'),
+          ]),
+        );
+        expect(valueOf(tester, 'input'), row);
+        expect(valueOf(tester, unit), rest, reason: '$value');
+      }
+    });
+
+    testWidgets('a binary input reporting yes or no has one row', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.generic, [
+          channel('door', Ch.binaryInput, const [
+            P(Prop.state, true),
+          ], name: 'Door'),
+        ]),
+      );
+      expect(valueOf(tester, 'door'), 'On');
+      expect(valueOf(tester, 'door-${Prop.state.json}'), isNull);
+    });
+
+    testWidgets('a detector reporting an unknown word is not clear', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.generic, [
+          for (final category in [Ch.smoke, Ch.contact])
+            channel(category.json!, category, const [
+              P(Prop.detected, 'alarm'),
+            ]),
+          channel('known', Ch.motion, const [P(Prop.detected, 'false')]),
+        ]),
+      );
+      for (final category in [Ch.smoke, Ch.contact]) {
+        expect(valueOf(tester, category.json!), '–');
+        expect(
+          valueOf(tester, '${category.json}-${Prop.detected.json}'),
+          'alarm',
+        );
+      }
+      expect(valueOf(tester, 'known'), 'Clear');
+      expect(valueOf(tester, 'known-${Prop.detected.json}'), isNull);
+    });
+
     testWidgets('without a value it says it has no controls', (tester) async {
       await pump(tester, device(Kind.generic, const []));
       expect(key('empty'), findsOneWidget);
@@ -1201,16 +1297,17 @@ void main() {
     });
 
     testWidgets('says the device is gone, with a way back', (tester) async {
+      final missing = find.byKey(const ValueKey('device-not-found'));
       await pump(tester, samples()[Kind.lock]!, page: true);
-      current = null;
-      await pump(tester, samples()[Kind.lock]!);
-      await report(tester, null);
-      await tester.pumpWidget(const SizedBox.shrink());
+      expect(inHero('Locked'), findsOneWidget);
+      expect(missing, findsNothing);
 
-      when(() => devices.getDevice(any())).thenReturn(null);
-      await pump(tester, samples()[Kind.lock]!, page: true);
-      expect(find.byKey(const ValueKey('device-not-found')), findsOneWidget);
+      // It is removed while its page is open.
+      await report(tester, null);
+      expect(missing, findsOneWidget);
+      expect(key('hero'), findsNothing);
       expect(find.text('Back'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

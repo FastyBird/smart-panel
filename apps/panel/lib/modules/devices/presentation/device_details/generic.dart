@@ -131,6 +131,11 @@ class GenericDeviceDetail extends StatelessWidget {
     }
 
     final text = textValueOf(property);
+    if (text != null &&
+        channel.category == DevicesModuleChannelCategory.button &&
+        property.category == DevicesModulePropertyCategory.event) {
+      return DeviceStateRows.eventLabel(l, text);
+    }
 
     return text == null
         ? null

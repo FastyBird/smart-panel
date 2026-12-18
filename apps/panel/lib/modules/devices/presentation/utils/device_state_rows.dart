@@ -279,9 +279,12 @@ class DeviceStateRows {
 
     switch (channel.category) {
       case _Channel.analogInput:
+        final value = shown(const [_Property.value], isNumber);
+
+        // The unit is read with a number, and not without one.
         return {
-          ...shown(const [_Property.value], isNumber),
-          ...shown(const [_Property.unit], isText),
+          ...value,
+          if (value.isNotEmpty) ...shown(const [_Property.unit], isText),
         };
       case _Channel.electricalPower:
         return shown(const [
@@ -297,13 +300,21 @@ class DeviceStateRows {
       case _Channel.flow:
         return shown(const [_Property.rate], isNumber);
       case _Channel.button:
-        return {
-          ...shown(const [_Property.event], isText),
-          ...shown(const [_Property.detected], isYesOrNo),
-        };
+        // One of the two, as [pressOf] reads them. Without an event the row is
+        // idle, which is what a button that is not held reports.
+        final held = boolValueOf(channel.propertyOf(_Property.detected));
+        final event = held ?? false
+            ? const <String>{}
+            : shown(const [_Property.event], isText);
+
+        return event.isNotEmpty
+            ? event
+            : shown(const [_Property.detected], isYesOrNo);
       case _Channel.binaryInput:
         // Its row reads a yes or no, else the state's name.
-        return shown(const [_Property.state], isText);
+        return shown(const [
+          _Property.state,
+        ], (property) => isYesOrNo(property) || isText(property));
       case _Channel.leak:
         return shown(const [_Property.detected], isYesOrNo);
       default:
