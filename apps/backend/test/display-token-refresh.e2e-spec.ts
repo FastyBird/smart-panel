@@ -10,10 +10,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 
 import { AppModule } from '../src/app.module';
 import { REFRESH_TOKEN_REUSE_GRACE_MS } from '../src/modules/auth/auth.constants';
-import { LongLiveTokenEntity } from '../src/modules/auth/entities/auth.entity';
+import { LongLiveTokenEntity, TokenEntity } from '../src/modules/auth/entities/auth.entity';
 import { DisplayAwareThrottlerGuard } from '../src/modules/auth/guards/display-aware-throttler.guard';
 import { hashToken } from '../src/modules/auth/utils/token.utils';
 import { DisplayEntity } from '../src/modules/displays/entities/displays.entity';
+import { UserRole } from '../src/modules/users/users.constants';
 import { WebsocketGateway } from '../src/modules/websocket/gateway/websocket.gateway';
 
 const REGISTER = '/modules/displays/register';
@@ -235,6 +236,49 @@ describe('Display token refresh (e2e)', () => {
 				expect(display.log).toEqual([`DisplaysModule.Display.${event}`, 'disconnect']);
 				expect(other.socket.readyState).toBe(WebSocket.OPEN);
 				await expect(connect(token)).rejects.toThrow('Unauthorized');
+			});
+
+			it.each(['access', 'refresh'])('closes the connection of a session whose %s token is revoked', async (type) => {
+				const credentials = { username: `session${type}`, password: 'securePassword123!' };
+
+				await request(server)
+					.post('/modules/users/users')
+					.set('Authorization', `Bearer ${ownerToken}`)
+					.send({ data: { ...credentials, role: UserRole.USER } })
+					.expect(201);
+
+				const logIn = async (): Promise<{ access_token: string; refresh_token: string }> =>
+					(
+						(await request(server).post('/modules/auth/auth/login').send({ data: credentials }).expect(201)).body as {
+							data: { access_token: string; refresh_token: string };
+						}
+					).data;
+				const session = await logIn();
+				const revoked = await connect(session.access_token);
+				const kept = await connect((await logIn()).access_token);
+
+				// The connection was opened with the access token before the refresh
+				const refreshed = (
+					(
+						await request(server)
+							.post('/modules/auth/auth/refresh')
+							.send({ data: { token: session.refresh_token } })
+							.expect(201)
+					).body as { data: { access_token: string; refresh_token: string } }
+				).data;
+
+				expect(revoked.socket.readyState).toBe(WebSocket.OPEN);
+
+				const value = type === 'access' ? refreshed.access_token : refreshed.refresh_token;
+				const { id } = await dataSource.getRepository(TokenEntity).findOneByOrFail({ hashedToken: hashToken(value) });
+
+				await request(server)
+					.delete(`/modules/auth/tokens/${id}`)
+					.set('Authorization', `Bearer ${ownerToken}`)
+					.expect(204);
+				await revoked.closed;
+
+				expect(kept.socket.readyState).toBe(WebSocket.OPEN);
 			});
 
 			it('stays open when the display refreshes its token', async () => {

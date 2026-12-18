@@ -279,6 +279,49 @@ describe('WebsocketGateway', () => {
 		});
 	});
 
+	describe('a revocation during the handshake', () => {
+		const connectWhile = async (event: string): Promise<void> => {
+			await runHandshakeMiddleware(mockSocket);
+
+			const onAny = (eventEmitter.onAny as jest.Mock).mock.calls[0][0] as (event: string, payload: object) => void;
+
+			(gateway as any).server = { of: () => ({ sockets: new Map() }), to: () => ({ emit: jest.fn() }) };
+			onAny(event, { id: 'd-1' });
+
+			await gateway.handleConnection(mockSocket);
+		};
+
+		it('checks the client again and disconnects it when its access is gone', async () => {
+			jest
+				.spyOn(wsAuthService, 'validateClient')
+				.mockResolvedValueOnce(true)
+				.mockRejectedValueOnce(new WebsocketNotAllowedException('Token revoked'));
+
+			await connectWhile(DisplaysEventType.DISPLAY_DELETED);
+
+			expect(mockSocket.disconnect).toHaveBeenCalled();
+			expect(mockSocket.join).not.toHaveBeenCalled();
+		});
+
+		it('admits the client when the revocation was about another one', async () => {
+			jest.spyOn(wsAuthService, 'validateClient').mockResolvedValue(true);
+
+			await connectWhile(DisplaysEventType.DISPLAY_DELETED);
+
+			expect(wsAuthService.validateClient).toHaveBeenCalledTimes(2);
+			expect(mockSocket.disconnect).not.toHaveBeenCalled();
+			expect(mockSocket.join).toHaveBeenCalledWith('default-room');
+		});
+
+		it('does not check the client again after other events', async () => {
+			jest.spyOn(wsAuthService, 'validateClient').mockResolvedValue(true);
+
+			await connectWhile(DisplaysEventType.DISPLAY_UPDATED);
+
+			expect(wsAuthService.validateClient).toHaveBeenCalledTimes(1);
+		});
+	});
+
 	describe('handleDisconnect', () => {
 		it('should log when a client disconnects', () => {
 			const logSpy = jest.spyOn(Logger.prototype, 'log');
@@ -505,13 +548,19 @@ describe('WebsocketGateway', () => {
 			[UsersEventType.USER_DELETED, 'd-1', []],
 			[AuthEventType.TOKEN_REVOKED, 't-3', ['user-1-token']],
 			[AuthEventType.TOKEN_REVOKED, 't-1', ['display-1']],
+			// A session token is matched by its session: the token the connection was opened with may be refreshed since
+			[AuthEventType.TOKEN_REVOKED, 'session-token', ['user-1']],
 			[DisplaysEventType.DISPLAY_UPDATED, 'd-1', []],
 		])('on %s of %s closes %j', (event, id, expected) => {
 			const log: string[] = [];
 			const sockets = new Map(
 				Object.entries(clients).map(([name, user]) => [
 					name,
-					{ id: name, data: { user }, disconnect: (close: boolean) => log.push(`${name}:${close}`) },
+					{
+						id: name,
+						data: { user, sessionId: user?.type === 'user' ? `session-of-${name}` : undefined },
+						disconnect: (close: boolean) => log.push(`${name}:${close}`),
+					},
 				]),
 			);
 
@@ -522,7 +571,7 @@ describe('WebsocketGateway', () => {
 
 			const onAny = (eventEmitter.onAny as jest.Mock).mock.calls[0][0] as (event: string, payload: object) => void;
 
-			onAny(event, { id });
+			onAny(event, { id, sessionId: id === 'session-token' ? 'session-of-user-1' : null });
 
 			// The event goes out first, and the internal token event not at all
 			const sent = event === AuthEventType.TOKEN_REVOKED ? [] : ['event', 'event'];

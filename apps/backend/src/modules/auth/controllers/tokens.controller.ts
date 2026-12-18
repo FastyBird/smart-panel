@@ -273,13 +273,12 @@ export class TokensController {
 			throw ValidationExceptionFactory.createException(errors);
 		}
 
+		const sessionId = await this.tokensService.findSessionId(token);
 		const updatedToken = await this.tokensService.update(token.id, updateDto.data);
 
 		this.logger.debug(`Successfully updated token id=${updatedToken.id}`);
 
-		if (updatedToken.revoked) {
-			this.eventEmitter.emit(EventType.TOKEN_REVOKED, { id: updatedToken.id });
-		}
+		this.announceRevocation(token, sessionId, updatedToken.revoked);
 
 		const response = new TokenResponseModel();
 
@@ -312,18 +311,20 @@ export class TokensController {
 		const { auth } = req;
 
 		// Prevent token from deleting themselves
-		if (auth && auth.type === 'user' && token instanceof AccessTokenEntity && token.owner.id === auth.id) {
+		if (auth && auth.type === 'user' && token instanceof AccessTokenEntity && token.ownerId === auth.id) {
 			throw new ForbiddenException('You cannot delete your own account');
 		}
 
 		// Ownership enforcement: non-admin users can only delete their own tokens
 		this.enforceOwnership(auth, token, 'delete');
 
+		const sessionId = await this.tokensService.findSessionId(token);
+
 		await this.tokensService.remove(token.id);
 
 		this.logger.debug(`Successfully deleted token id=${id}`);
 
-		this.eventEmitter.emit(EventType.TOKEN_REVOKED, { id });
+		this.announceRevocation(token, sessionId, true);
 	}
 
 	@ApiOperation({
@@ -411,6 +412,16 @@ export class TokensController {
 			token.tokenOwnerId !== callerId
 		) {
 			throw new ForbiddenException(`You do not have permission to ${action} this token`);
+		}
+	}
+
+	/**
+	 * Only for a token that was still valid: a token replaced by a refresh stays stored as revoked, and removing it
+	 * later must not end the login session that goes on with its successor.
+	 */
+	private announceRevocation(token: TokenEntity, sessionId: string | null, revoked: boolean): void {
+		if (revoked && !token.revoked) {
+			this.eventEmitter.emit(EventType.TOKEN_REVOKED, { id: token.id, sessionId });
 		}
 	}
 

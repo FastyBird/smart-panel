@@ -315,7 +315,7 @@ describe('Runtime credential facts with real SQLite and JWT verification', () =>
 		expect(await authenticate()).toEqual({ type: 'user', id: user.id, role: UserRole.ADMIN });
 		const client = socket();
 		expect(await ws.validateClient(client)).toBe(true);
-		expect(client.data).toEqual({ user: { type: 'user', id: user.id, role: UserRole.ADMIN } });
+		expect(client.data).toMatchObject({ user: { type: 'user', id: user.id, role: UserRole.ADMIN } });
 		expect(verify).toHaveBeenCalledTimes(2);
 		expect(query).not.toHaveBeenCalled();
 		expect(repository).not.toHaveBeenCalled();
@@ -372,10 +372,17 @@ describe('Runtime credential facts with real SQLite and JWT verification', () =>
 	);
 
 	it('requires both owner and hash and isolates the projected owner facts', async () => {
-		const { user, access } = await createAccess();
+		const { user, access, refresh } = await createAccess();
 		const hash = hashToken(credential);
 		const facts = await tokens.findAuthenticationAccessToken(user.id, hash);
-		expect(facts).toMatchObject({ id: access.id, owner: { id: user.id, role: UserRole.ADMIN }, refreshRevoked: false });
+		expect(facts).toMatchObject({
+			id: access.id,
+			owner: { id: user.id, role: UserRole.ADMIN },
+			refreshRevoked: false,
+			sessionId: refresh.id,
+		});
+		expect(await tokens.findSessionId(access)).toBe(refresh.id);
+		expect(await tokens.findSessionId(refresh)).toBe(refresh.id);
 		expect(Object.keys(facts.owner).sort()).toEqual(['id', 'role']);
 		facts.owner.role = UserRole.OWNER;
 		facts.expiresAt.setFullYear(1990);

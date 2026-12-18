@@ -5,7 +5,7 @@ import { UsersService } from '../../users/services/users.service';
 import { UserRole } from '../../users/users.constants';
 import { EventType, TokenOwnerType, TokenType } from '../auth.constants';
 import { UpdateLongLiveTokenDto } from '../dto/update-token.dto';
-import { LongLiveTokenEntity } from '../entities/auth.entity';
+import { LongLiveTokenEntity, RefreshTokenEntity } from '../entities/auth.entity';
 import { TokensTypeMapperService } from '../services/tokens-type-mapper.service';
 import { TokensService } from '../services/tokens.service';
 
@@ -25,6 +25,7 @@ describe('TokensController', () => {
 		findOne: jest.fn(),
 		remove: jest.fn(),
 		update: jest.fn(),
+		findSessionId: jest.fn(),
 	};
 	const eventEmitter = { emit: jest.fn() };
 	const admin = { auth: { type: 'user', id: 'admin', role: UserRole.ADMIN } } as never;
@@ -56,11 +57,24 @@ describe('TokensController', () => {
 
 	it('announces a deleted token', async () => {
 		tokensService.findOne.mockResolvedValue(userToken);
+		tokensService.findSessionId.mockResolvedValue('session-1');
 
 		await controller.remove(userToken.id, admin);
 
 		expect(tokensService.remove).toHaveBeenCalledWith(userToken.id);
-		expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.TOKEN_REVOKED, { id: userToken.id });
+		expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.TOKEN_REVOKED, {
+			id: userToken.id,
+			sessionId: 'session-1',
+		});
+	});
+
+	it('does not announce a deleted token that was already revoked, for example by a refresh', async () => {
+		tokensService.findOne.mockResolvedValue(Object.assign(new RefreshTokenEntity(), { id: 'old', revoked: true }));
+
+		await controller.remove('old', admin);
+
+		expect(tokensService.remove).toHaveBeenCalledWith('old');
+		expect(eventEmitter.emit).not.toHaveBeenCalled();
 	});
 
 	it.each([true, false])('announces an updated token only when it is revoked (%s)', async (revoked) => {

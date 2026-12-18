@@ -93,6 +93,7 @@ export class WsAuthService {
 		}
 
 		(client.data as object)['user'] = toInstance(ClientUserDto, { id: user.id, role: user.role, type: 'user' });
+		(client.data as object)['sessionId'] = storedAccessToken.sessionId;
 
 		this.logger.debug(`User authentication successful for user=${user.id}`);
 

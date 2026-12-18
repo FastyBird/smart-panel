@@ -73,6 +73,7 @@ describe('WebSocket user access credentials', () => {
 			revoked: false,
 			expiresAt: null,
 			refreshRevoked: false,
+			sessionId: 'session-1',
 			owner: { id: userId, role: UserRole.USER },
 		};
 		tokens = { findAuthenticationAccessToken: jest.fn().mockResolvedValue(access), findAllByOwner: jest.fn() };
@@ -90,7 +91,7 @@ describe('WebSocket user access credentials', () => {
 		await expect(service.validateClient(client)).resolves.toBe(true);
 		expect(tokens.findAuthenticationAccessToken).toHaveBeenCalledWith(userId, hashToken(token));
 		expect(tokens.findAllByOwner).not.toHaveBeenCalled();
-		expect(client.data).toEqual({ user: { id: userId, role: UserRole.USER, type: 'user' } });
+		expect(client.data).toEqual({ user: { id: userId, role: UserRole.USER, type: 'user' }, sessionId: 'session-1' });
 	});
 
 	it.each(['missing', 'access revoked', 'refresh revoked', 'missing user'])('rejects %s', async (condition) => {

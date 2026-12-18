@@ -15,7 +15,7 @@ import { AuthException, AuthNotFoundException, AuthValidationException } from '.
 import { CreateTokenDto } from '../dto/create-token.dto';
 import { UpdateTokenDto } from '../dto/update-token.dto';
 import { AccessTokenEntity, LongLiveTokenEntity, RefreshTokenEntity, TokenEntity } from '../entities/auth.entity';
-import { hashToken } from '../utils/token.utils';
+import { hashToken, refreshFamilyOf } from '../utils/token.utils';
 
 import { AuthenticationAccessToken, AuthenticationToken, TokenMetadataService } from './token-metadata.service';
 import { TokenUsageService } from './token-usage.service';
@@ -472,6 +472,23 @@ export class TokensService {
 	/** Runtime access credential facts; role changes and refresh revocation invalidate the shared cache. */
 	findAuthenticationAccessToken(ownerId: string, hashedToken: string): Promise<AuthenticationAccessToken | null> {
 		return this.tokenMetadata.findAccessToken(ownerId, hashedToken);
+	}
+
+	/** The login session (refresh token family) an access or refresh token belongs to, or null for other tokens. */
+	async findSessionId(token: TokenEntity): Promise<string | null> {
+		if (token instanceof RefreshTokenEntity) {
+			return refreshFamilyOf(token);
+		}
+
+		if (!(token instanceof AccessTokenEntity)) {
+			return null;
+		}
+
+		const refreshToken = await this.dataSource
+			.getRepository(RefreshTokenEntity)
+			.findOne({ where: { parentId: token.id } });
+
+		return refreshToken ? refreshFamilyOf(refreshToken) : null;
 	}
 
 	/** Runtime credential lookup. Administrative token reads retain fresh telemetry and full entities. */

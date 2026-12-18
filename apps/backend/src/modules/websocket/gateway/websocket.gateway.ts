@@ -46,6 +46,8 @@ const REFUSED_ORIGIN_WARNING_MAX_ENTRIES = 100;
 
 interface ClientData {
 	user?: ClientUserDto;
+	/** The login session of a signed-in user. Not part of `user`, which is also sent to other clients. */
+	sessionId?: string | null;
 }
 
 // No static `cors` option: allowed origins depend on `FB_CORS_ORIGIN` and on the request
@@ -61,6 +63,10 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 	private readonly logger = createExtensionLogger(WEBSOCKET_MODULE_NAME, 'WebsocketGateway');
 
 	private readonly warnedRefusedOrigins = new Set<string>();
+
+	/** How many revocations were handled, and how many of them before each client's credentials were checked */
+	private revocations = 0;
+	private readonly revocationsAtHandshake = new WeakMap<Socket, number>();
 
 	constructor(
 		private readonly commandEventRegistry: CommandEventRegistryService,
@@ -106,6 +112,8 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		// dropped link without waiting to see what happens next. Refusing here surfaces as
 		// `connect_error`, which says what it means and arrives before the client is ever admitted.
 		io?.use((client: Socket, next: (err?: Error) => void): void => {
+			this.revocationsAtHandshake.set(client, this.revocations);
+
 			this.wsAuthService
 				.validateClient(client)
 				.then((isAllowed): void => {
@@ -194,6 +202,13 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			// changing authentication or admission behavior.
 			this.observeAcknowledgementTrace(() => this.commandAcknowledgementTrace.attachSocket(client));
 			this.logger.log(`Client connected: ${client.id}`);
+
+			// A revocation during the handshake did not find this client among the connected ones. Later ones do.
+			if ((this.revocationsAtHandshake.get(client) ?? this.revocations) !== this.revocations) {
+				if (!(await this.wsAuthService.validateClient(client))) {
+					throw new WebsocketNotAllowedException('Unauthorized');
+				}
+			}
 
 			await client.join(CLIENT_DEFAULT_ROOM);
 
@@ -554,7 +569,9 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			return;
 		}
 
-		let isRevoked: (user: ClientUserDto) => boolean;
+		const sessionId = payload?.sessionId as string | null | undefined;
+
+		let isRevoked: (user: ClientUserDto, data: ClientData) => boolean;
 
 		switch (event as DisplaysEventType | UsersEventType | AuthEventType) {
 			case DisplaysEventType.DISPLAY_DELETED:
@@ -566,16 +583,18 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 				isRevoked = (user) => (user.type === 'user' || user.ownerType === TokenOwnerType.USER) && user.id === id;
 				break;
 			case AuthEventType.TOKEN_REVOKED:
-				isRevoked = (user) => user.tokenId === id;
+				isRevoked = (user, data) => user.tokenId === id || (!!sessionId && data.sessionId === sessionId);
 				break;
 			default:
 				return;
 		}
 
-		for (const client of this.server?.of('/').sockets.values() ?? []) {
-			const user = (client.data as ClientData).user;
+		this.revocations++;
 
-			if (user && isRevoked(user)) {
+		for (const client of this.server?.of('/').sockets.values() ?? []) {
+			const data = client.data as ClientData;
+
+			if (data.user && isRevoked(data.user, data)) {
 				this.logger.log(`Closing the connection of client ${client.id}, its access was revoked`);
 
 				client.disconnect(true);

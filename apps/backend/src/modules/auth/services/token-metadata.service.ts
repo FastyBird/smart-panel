@@ -16,7 +16,8 @@ import { getEnvValue } from '../../../common/utils/config.utils';
 import { DisplayEntity } from '../../displays/entities/displays.entity';
 import { UserEntity } from '../../users/entities/users.entity';
 import { TokenOwnerType } from '../auth.constants';
-import { AccessTokenEntity, LongLiveTokenEntity, TokenEntity } from '../entities/auth.entity';
+import { AccessTokenEntity, LongLiveTokenEntity, RefreshTokenEntity, TokenEntity } from '../entities/auth.entity';
+import { refreshFamilyOf } from '../utils/token.utils';
 
 export type AuthenticationToken = Pick<
 	LongLiveTokenEntity,
@@ -28,6 +29,8 @@ export interface AuthenticationAccessToken {
 	expiresAt: Date | null;
 	owner: Pick<UserEntity, 'id' | 'role'> | null;
 	refreshRevoked: boolean;
+	/** The login session, i.e. the refresh token family; it stays the same when the tokens are refreshed */
+	sessionId: string | null;
 }
 
 export const tokenMetadataCapacity = 1_000;
@@ -81,11 +84,13 @@ export class TokenMetadataService implements EntitySubscriberInterface, OnModule
 					'owner.role',
 					'children.id',
 					'children.revoked',
+					'children.familyId',
 				])
 				.where('owner.id = :ownerId', { ownerId })
 				.andWhere('token.hashedToken = :hash', { hash })
 				.getOne();
 			if (!token) return null;
+			const refreshToken = token.children.find((child) => child instanceof RefreshTokenEntity);
 			return {
 				kind: 'access',
 				facts: {
@@ -95,6 +100,7 @@ export class TokenMetadataService implements EntitySubscriberInterface, OnModule
 					owner: token.owner ? { id: token.owner.id, role: token.owner.role } : null,
 					// Preserve the entity's missing/multiple refresh-child rejection before retaining any facts.
 					refreshRevoked: token.revoked || token.refreshToken.revoked,
+					sessionId: refreshToken ? refreshFamilyOf(refreshToken) : null,
 				},
 			};
 		});
