@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -303,7 +304,15 @@ class _VirtualMeasurementDiagnosticsState
           : service?.getDevice(channel.device);
       names.add(
         device == null
-            ? [l.group_member_removed]
+            // The gateway drops the property of a source that is gone; one it
+            // still names is only not known here.
+            ? [
+                input.sourceId == null
+                    ? l.group_member_removed
+                    : l.group_member_unknown,
+                DeviceStateRows.shortIdentity(input.identity),
+                input.identity,
+              ]
             : [device.name, channel!.name, property!.name],
       );
     }
@@ -358,9 +367,14 @@ class _VirtualMeasurementDiagnosticsState
     return _measure(value, input.unit);
   }
 
-  /// A number no device says how to write.
+  /// A number no device says how to write: three decimals, or for a small one
+  /// as many as keep its first six digits.
   static String _measure(num value, String? unit) {
-    const decimals = 3;
+    const digits = 6, least = 3, most = 12;
+    final first = value == 0 ? 0 : (math.log(value.abs()) / math.ln10).floor();
+    final decimals = first >= 0
+        ? least
+        : (digits - 1 - first).clamp(least, most);
     final number = DeviceStateRows.number(value, decimals);
 
     return unit == null || unit.isEmpty ? number : '$number $unit';

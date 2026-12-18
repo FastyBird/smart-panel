@@ -72,6 +72,11 @@ class DeviceStateRows {
     return '$kind ${same.indexWhere((c) => c.id == channel.id) + 1}';
   }
 
+  /// The start of a gateway [identity], enough to tell two nameless sources
+  /// apart.
+  static String shortIdentity(String identity) =>
+      identity.length > 8 ? identity.substring(0, 8) : identity;
+
   /// [value] with at most [decimals] decimals, and no more than it needs.
   static String number(num value, int decimals) {
     var places = decimals;

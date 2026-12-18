@@ -5928,6 +5928,9 @@ class AppLocalizationsPl extends AppLocalizations {
   String get group_member_removed => 'Usunięte urządzenie';
 
   @override
+  String get group_member_unknown => 'Nieznane urządzenie';
+
+  @override
   String get group_reason_missing => 'Urządzenie już nie istnieje';
 
   @override

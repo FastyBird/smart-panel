@@ -1716,6 +1716,7 @@
   "group_not_completed": "nie wykonano {count} z {total}",
   "group_moving": "W ruchu",
   "group_member_removed": "Usunięte urządzenie",
+  "group_member_unknown": "Nieznane urządzenie",
   "group_reason_missing": "Urządzenie już nie istnieje",
   "group_reason_unavailable": "Brak, wyłączone lub offline",
   "group_reason_power_unknown": "Nie podaje, czy jest włączone",

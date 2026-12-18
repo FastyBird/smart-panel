@@ -160,6 +160,51 @@ void main() {
     expect(quality(tester), ['Quality', 'Reduced quality']);
   });
 
+  testWidgets('a source the panel does not know is not called removed', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      app(
+        property(),
+        (_) async => const MeasurementDiagnostics(
+          transform: false,
+          inputs: [
+            MeasurementInputDiagnostic(identity: 'aaaaaaaa-1', sourceId: 'a'),
+            MeasurementInputDiagnostic(identity: 'bbbbbbbb-1', sourceId: 'b'),
+            MeasurementInputDiagnostic(identity: 'cccccccc-1'),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(row(tester, 'aaaaaaaa-1').first, 'Unknown device · aaaaaaaa');
+    expect(row(tester, 'bbbbbbbb-1').first, 'Unknown device · bbbbbbbb');
+    expect(row(tester, 'cccccccc-1').first, 'Removed device');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('a small rounding step keeps its digits', (tester) async {
+    for (final (step, text) in [
+      (0.0001, '0.0001 V'),
+      (0.00025, '0.00025 V'),
+      (0.000001, '0.000001 V'),
+      (2.5, '2.5 V'),
+    ]) {
+      await tester.pumpWidget(
+        app(
+          property(),
+          (_) async => MeasurementDiagnostics(
+            transform: false,
+            outputStep: step,
+            unit: 'V',
+            inputs: const [],
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text(text), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
   testWidgets('distinguishes two resolved inputs from the same channel', (
     tester,
   ) async {
@@ -297,12 +342,12 @@ void main() {
       );
       await tester.pump();
       expect(row(tester, 'boolean source'), [
-        'Removed device',
+        'Removed device · boolean ',
         'just now',
         'Not detected',
       ]);
       expect(row(tester, 'rejected source'), [
-        'Removed device',
+        'Removed device · rejected',
         'Outlier excluded · Weight 2 · just now',
         '–',
       ]);
@@ -480,7 +525,7 @@ void main() {
       expect(row(tester, 'temperature-id').first, 'Temperature');
       expect(row(tester, 'retained-rh'), [
         'Humidity',
-        'Source missing · Removed device',
+        'Source missing · Removed device · retained',
         '–',
       ]);
       expect(quality(tester).last, 'Unavailable');

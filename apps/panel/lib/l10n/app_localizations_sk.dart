@@ -5881,6 +5881,9 @@ class AppLocalizationsSk extends AppLocalizations {
   String get group_member_removed => 'Odstránené zariadenie';
 
   @override
+  String get group_member_unknown => 'Neznáme zariadenie';
+
+  @override
   String get group_reason_missing => 'Zariadenie už neexistuje';
 
   @override

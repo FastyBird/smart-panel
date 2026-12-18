@@ -5865,6 +5865,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get group_member_removed => 'Odebrané zařízení';
 
   @override
+  String get group_member_unknown => 'Neznámé zařízení';
+
+  @override
   String get group_reason_missing => 'Zařízení už neexistuje';
 
   @override

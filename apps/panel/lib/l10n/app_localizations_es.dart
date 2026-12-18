@@ -5873,6 +5873,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get group_member_removed => 'Dispositivo eliminado';
 
   @override
+  String get group_member_unknown => 'Dispositivo desconocido';
+
+  @override
   String get group_reason_missing => 'El dispositivo ya no existe';
 
   @override

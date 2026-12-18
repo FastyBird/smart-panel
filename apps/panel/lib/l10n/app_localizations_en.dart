@@ -5825,6 +5825,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get group_member_removed => 'Removed device';
 
   @override
+  String get group_member_unknown => 'Unknown device';
+
+  @override
   String get group_reason_missing => 'Device no longer exists';
 
   @override

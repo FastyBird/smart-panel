@@ -372,6 +372,101 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('an old report one step away does not end the wait', (
+      tester,
+    ) async {
+      await pump(tester, lightGroup);
+      await slide(tester, 0.79);
+      expect(sent.single, {'brightness': 79});
+      await tester.pump();
+      await report(tester, lightGroup);
+      expect(inHero('79 %'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('lights with fractions show and keep them', (tester) async {
+      GroupSample at(double value) => lightGroup.copyWith(
+        caps: const {
+          'on': Cap('bool'),
+          'brightness': Cap(
+            'float',
+            format: [0.125, 1.125],
+            unit: '%',
+            step: 0.25,
+          ),
+        },
+        members: [
+          for (final member in lightGroup.members)
+            Member(member.name, on: true, values: {'brightness': value}),
+        ],
+        reported: {'brightness': (value: value, mixed: false)},
+      );
+      await pump(tester, at(0.625));
+      expect(inHero('0.625 %'), findsOneWidget);
+      expect(valueOf(tester, 'member-ceiling'), 'On · 0.625 %');
+
+      slider(tester).onChanged!(0.75);
+      await tester.pump();
+      expect(inHero('0.875 %'), findsOneWidget);
+      slider(tester).onChangeEnd!(0.75);
+      await tester.pump();
+      expect(sent.single, {'brightness': 0.875});
+      await tester.pump();
+
+      // The old value is less than 1 away from the one asked for.
+      await report(tester, at(0.625));
+      expect(inHero('0.875 %'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('a report that is too old says nothing of the lights', (
+      tester,
+    ) async {
+      final group = lightGroup.copyWith(
+        reported: {...lightGroup.reported, 'on': (value: true, mixed: false)},
+      );
+      await pump(tester, group);
+      expect(line(tester), 'Group of 4 · on');
+      expect(valueOf(tester, 'member-ceiling'), 'On · 80 %');
+
+      await pump(tester, group.copyWith(expired: true));
+      expect(inHero('Unknown'), findsOneWidget);
+      expect(line(tester), 'Group · 0 of 4 reporting');
+      expect(valueOf(tester, 'member-ceiling'), 'No data');
+      await close(tester);
+    });
+
+    testWidgets('members without a device can be told apart', (tester) async {
+      String name(String member) => tester
+          .widgetList<Text>(
+            find.descendant(
+              of: key('row-member-$member'),
+              matching: find.byType(Text),
+            ),
+          )
+          .first
+          .data!;
+
+      when(() => devices.getChannel('led-strip')).thenReturn(null);
+      await pump(tester, lightGroup);
+      // The gateway still knows it, only this panel does not.
+      expect(name('led-strip'), 'Unknown device');
+
+      await pump(
+        tester,
+        lightGroup.copyWith(
+          members: [
+            ...lightGroup.members.take(3),
+            const Member('Desk lamp', exists: false),
+          ],
+        ),
+      );
+      expect(name('led-strip'), 'Unknown device · led-stri');
+      expect(name('desk-lamp'), 'Removed device · desk-lam');
+      expect(name('ceiling'), 'Ceiling');
+      await close(tester);
+    });
+
     testWidgets('a confirmed value the group never reports is let go', (
       tester,
     ) async {

@@ -1767,6 +1767,7 @@
   "group_not_completed": "nedokončeno {count} z {total}",
   "group_moving": "V pohybu",
   "group_member_removed": "Odebrané zařízení",
+  "group_member_unknown": "Neznámé zařízení",
   "group_reason_missing": "Zařízení už neexistuje",
   "group_reason_unavailable": "Chybí, je zakázané nebo offline",
   "group_reason_power_unknown": "Nehlásí, zda je zapnuté",

@@ -11,7 +11,6 @@
 // which commands they can take come from `ActuatorGroupState`.
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
@@ -23,7 +22,6 @@ import 'package:fastybird_smart_panel/api/models/devices_virtual_plugin_data_lig
 import 'package:fastybird_smart_panel/api/models/devices_virtual_plugin_data_light_group_member.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
-import 'package:fastybird_smart_panel/core/utils/number.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
@@ -39,6 +37,7 @@ import 'package:fastybird_smart_panel/modules/devices/models/device_detail_confi
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/channel_values.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/composite_outcome.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/actuator_group_state.dart';
@@ -219,12 +218,14 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       ?.outputProperty;
 
   /// The range and step of [category], for a number that can be set.
-  LightGroupNumericContract? _range(String category) {
+  LightGroupNumericContract? _range(String category) =>
+      _isWritable(category) ? _contract(category) : null;
+
+  /// The range and step of [category], for a number of any access.
+  LightGroupNumericContract? _contract(String category) {
     final capability = _capability(category);
     final format = capability?.format;
-    if (capability == null || format is! List || !_isWritable(category)) {
-      return null;
-    }
+    if (capability == null || format is! List) return null;
 
     return LightGroupNumericContract.fromMetadata(
       DevicesModuleDataType.fromJson(capability.dataType.json ?? 'unknown'),
@@ -306,8 +307,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
     final value = reported.value;
     final wanted = asked.value;
     if (value is num && wanted is num) {
-      return (value - wanted).abs() <=
-          math.max(1, _range(asked.key)?.step ?? 0);
+      return _contract(asked.key)?.isSame(value, wanted) ?? value == wanted;
     }
 
     return value == wanted;
@@ -318,8 +318,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
     if (asked is bool) return asked ? _Power.on : _Power.off;
     final state = _group?.reportedState;
     if (state == null) return _Power.unknown;
-    final hasReport = state.properties.any((p) => p.category.json == 'on');
-    if (hasReport && _reported('on') == null) return _Power.unknown;
+    if (_isPowerExpired) return _Power.unknown;
     if (state.onCount > 0) {
       return state.offCount > 0 ? _Power.some : _Power.on;
     }
@@ -513,7 +512,16 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
 
   /// A number with its unit.
   String _numberText(String category, double value) =>
-      '${NumberUtils.formatInteger(value.round())}${_unit(category)}';
+      '${_format(category, value)}${_unit(category)}';
+
+  /// A number with the decimals its settings need. A colour is the hue, or
+  /// whole degrees where the lights take red, green and blue.
+  String _format(String category, num value) => DeviceStateRows.number(
+    value,
+    category == 'color' && !_hasHue
+        ? 0
+        : _contract(category == 'color' ? 'hue' : category)?.decimals ?? 2,
+  );
 
   String _unit(String category) => switch (_capability(category)?.unit) {
     final String unit when unit.isNotEmpty => ' $unit',
@@ -545,7 +553,20 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
   ) {
     final channel = _source(member);
     final device = _sourceDevice(member);
-    if (channel == null || device == null) return l.group_member_removed;
+    if (channel == null || device == null) {
+      // The gateway drops the channel of a device that is gone; one it still
+      // names is only not known here.
+      final isOnly = _group!.members.every(
+        (other) => other.id == member.id || _sourceDevice(other) != null,
+      );
+
+      return outcomeLine([
+        member.sourceChannel == null
+            ? l.group_member_removed
+            : l.group_member_unknown,
+        if (!isOnly) DeviceStateRows.shortIdentity(member.sourceIdentity),
+      ]);
+    }
     final isOnly = _group!.members.every(
       (other) => other.id == member.id || _sourceDevice(other)?.id != device.id,
     );
@@ -572,6 +593,12 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
           ?.reasons ??
       const [];
 
+  /// Whether what the members said of their power is too old to show.
+  bool get _isPowerExpired =>
+      (_group?.reportedState?.properties.any((p) => p.category.json == 'on') ??
+          false) &&
+      _reported('on') == null;
+
   /// Whether the member says what the group is about: whether it is on, or
   /// where the cover is.
   bool _isReporting(DevicesVirtualPluginDataLightGroupMember member) {
@@ -586,7 +613,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       (reported) => reported.sourceIdentity == member.sourceIdentity,
     );
 
-    return reported?.onValue != null;
+    return reported?.onValue != null && !_isPowerExpired;
   }
 
   DeviceStateRow _memberRow(
@@ -661,7 +688,8 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
     return row(
       outcomeLine([
         l.groupOn,
-        if (level != null) '${NumberUtils.formatInteger(level.round())} %',
+        if (level != null)
+          '${_format(_profile == 'fan' ? 'speed' : 'brightness', level)} %',
         if (step != null) _choiceLabel(l, 'speed', step),
       ]),
       DeviceStateTone.plain,
@@ -677,7 +705,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       channel?.propertyOf(DevicesModulePropertyCategory.position),
     );
     if (position != null) {
-      return '${NumberUtils.formatInteger(position.round())} %';
+      return '${_format('position', position)} %';
     }
 
     return status == null ? l.groupUnknown : _choiceLabel(l, 'status', status);
@@ -690,6 +718,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
   /// How the hero's value reads: a number with its unit, or a word.
   DeviceStateHero _hero(
     AppLocalizations l, {
+    required String category,
     required String? word,
     double? number,
     String unit = ' %',
@@ -703,7 +732,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
     final text = word ?? (number == null ? l.groupUnknown : null);
 
     return DeviceStateHero(
-      value: text ?? NumberUtils.formatInteger(number!.round()),
+      value: text ?? _format(category, number!),
       unit: text == null ? unit : null,
       isWord: text != null,
       dimmed: dimmed || text == l.groupUnknown,
@@ -745,7 +774,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       max: range.max,
       step: range.step ?? 0,
       label: label,
-      format: (value) => NumberUtils.formatInteger(value.round()),
+      format: (value) => _format(category, value),
       unit: _unit(category),
       track: track,
       onChanged: enabled && _isReady(category)
@@ -794,6 +823,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
 
   DeviceStateHero _switchHero(AppLocalizations l) => _hero(
     l,
+    category: 'on',
     word: switch (_power) {
       _Power.on => l.groupOn,
       _Power.some => l.groupMixed,
@@ -866,6 +896,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
 
     return _hero(
       l,
+      category: category,
       // The brightness of lights that differ is their average, so it stays a
       // number the slider can stand at.
       word: _powerWord(l) ?? (mixed && !isBrightness ? l.groupMixed : null),
@@ -928,12 +959,14 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       max: max,
       step: range?.step ?? 1,
       label: label,
-      format: (value) => NumberUtils.formatInteger(value.round()),
+      format: (value) => _format('color', value),
       unit: '°',
       track: AppHeroTracks.hue,
       onChanged: enabled && categories.every(_isReady)
-          ? (value) =>
-                _sendColor(value, outcomeLine([label, '${value.round()}°']))
+          ? (value) => _sendColor(
+              value,
+              outcomeLine([label, '${_format('color', value)}°']),
+            )
           : null,
     );
   }
@@ -1008,6 +1041,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
 
     return _hero(
       l,
+      category: 'speed',
       word:
           _powerWord(l) ??
           (_isMixed('speed') || _power == _Power.some && !hasSpeed
@@ -1110,6 +1144,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
 
     return _hero(
       l,
+      category: category,
       word: number != null
           ? null
           : _isMixed(category)

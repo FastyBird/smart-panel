@@ -10276,6 +10276,12 @@ abstract class AppLocalizations {
   /// **'Removed device'**
   String get group_member_removed;
 
+  /// Device group and virtual sensor: the name of a source the panel does not know
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown device'**
+  String get group_member_unknown;
+
   /// Device group: why a member takes no part, its device was deleted
   ///
   /// In en, this message translates to:

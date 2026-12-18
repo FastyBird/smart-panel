@@ -23,6 +23,36 @@ void main() {
       }
     },
   );
+  test('its decimals tell two settings apart', () {
+    LightGroupNumericContract of(
+      DevicesModuleDataType type,
+      List<num> range,
+      double? step,
+    ) => LightGroupNumericContract.fromMetadata(
+      type,
+      NumberListFormatType(range),
+      step,
+    )!;
+    const float = DevicesModuleDataType.float;
+
+    expect(of(DevicesModuleDataType.uchar, [0, 100], 1).decimals, 0);
+    expect(of(float, [0, 100], 1).decimals, 0);
+    expect(of(float, [0, 100], 0.5).decimals, 1);
+    // The grid starts at 0.125, so its values need all three.
+    expect(contract()!.decimals, 3);
+    expect(of(float, [0, 1], 0.000001).decimals, 6);
+    expect(of(float, [0, 100], null).decimals, 0);
+    expect(of(float, [0, 10], null).decimals, 1);
+    expect(of(float, [0, 1], null).decimals, 2);
+  });
+  test('a setting is not the one beside it', () {
+    final fractional = contract()!;
+    expect(fractional.isSame(0.625, 0.625), isTrue);
+    expect(fractional.isSame(0.6250001, 0.625), isTrue);
+    expect(fractional.isSame(0.375, 0.625), isFalse);
+    expect(contract(step: null)!.isSame(0.61, 0.6), isFalse);
+    expect(contract(step: null)!.isSame(0.6000000238, 0.6), isTrue);
+  });
   test('refuses an unsupported step', () {
     expect(contract(step: 0), isNull);
   });

@@ -175,6 +175,45 @@ void main() {
       state.dispose();
     },
   );
+  for (final lost in [false, true]) {
+    test(
+      'a refresh asked for that ${lost ? 'lost its connection' : 'failed'} '
+      'does not accept what a later read brings',
+      () async {
+        final socket = GroupSocket();
+        final asked = Completer<ActuatorGroupConfiguration>();
+        var calls = 0;
+        final state = ActuatorGroupState(
+          channelId: 'group-channel',
+          socket: socket,
+          loader: () => ++calls == 2
+              ? asked.future
+              : Future.value(config(revision: calls == 1 ? 1 : 2)),
+        );
+        await state.refresh();
+        final refresh = state.refresh(explicit: true);
+        if (lost) {
+          socket.connect(false);
+          asked.complete(config());
+        } else {
+          asked.completeError(StateError('gone'));
+        }
+        await refresh;
+        expect(state.commandable, isFalse);
+
+        if (lost) {
+          socket.connect(true);
+          await Future<void>.delayed(Duration.zero);
+        } else {
+          await state.refresh();
+        }
+        expect(state.configuration!.revision, 2);
+        expect(state.needsReload, isTrue);
+        expect(state.commandable, isFalse);
+        state.dispose();
+      },
+    );
+  }
   test(
     'a refresh asked for counts when another read overtakes it',
     () async {

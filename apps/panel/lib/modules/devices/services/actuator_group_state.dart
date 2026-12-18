@@ -60,6 +60,7 @@ class ActuatorGroupState extends ChangeNotifier {
     ++_generation;
     _current = false;
     _changedSince = false;
+    _accepts = false;
     pending = false;
     error = value ? null : 'disconnected';
     configuration = configuration?.copyWith(
@@ -127,6 +128,8 @@ class ActuatorGroupState extends ChangeNotifier {
     } catch (_) {
       if (!_disposed && generation == _generation) {
         error = 'unavailable';
+        // Nothing was accepted: a later read on its own must not count as it.
+        _accepts = false;
         configuration = configuration?.copyWith(
           reportedState: null,
           operations: null,
