@@ -79,7 +79,11 @@ export class SecurityAggregatorService implements SecurityAggregatorInterface {
 		const propertyCategories = Array.from(
 			new Set([
 				...ALARM_PROPERTY_CATEGORIES,
-				...Array.from(sensorRules.values()).flatMap((rule) => rule.properties.map((check) => check.property)),
+				// The guard's properties too: a bounded pass that did not load `object_type` would fail every
+				// per-type guard and drop person alerts from the scoped view.
+				...Array.from(sensorRules.values())
+					.flat()
+					.flatMap((rule) => [...rule.when, ...rule.properties].map((check) => check.property)),
 			]),
 		);
 		const page = await this.devicesService.findVisibleBoundedStateByChannelCategories(

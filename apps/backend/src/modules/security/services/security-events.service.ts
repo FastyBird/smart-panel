@@ -262,6 +262,8 @@ export class SecurityEventsService implements OnModuleInit {
 			key: `alert:${alert.id}`,
 			severity: NotificationSeverity.CRITICAL,
 			title: `Security alert: ${alert.type}`,
+			// Per-type alerts name what was detected and where ("Person detected by Front door").
+			...(alert.message ? { message: alert.message } : {}),
 			actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
 			data: { alert_type: alert.type, source_device_id: alert.sourceDeviceId ?? null },
 		});

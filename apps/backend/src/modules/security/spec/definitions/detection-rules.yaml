@@ -1,3 +1,36 @@
+# Security detection rules: which channel readings raise a security alert.
+#
+# A channel category maps to one rule, or to a list of rules. A rule has:
+#   alert_type  - the security alert type it raises
+#   severity    - info, warning or critical (intrusion and entry_open drop to info while disarmed)
+#   properties  - trigger checks; the rule fires when ANY of them matches
+#   when        - optional guard checks; ALL of them must match before the trigger is looked at
+#   subtype     - optional name of a per-type rule ([a-z0-9_]); its alerts get the ID
+#                 sensor:<deviceId>:<alertType>:<subtype> and the message "<Type> detected by <device>".
+#                 A rule without a subtype keeps the ID sensor:<deviceId>:<alertType>.
+# A check is { property, operator: eq | gt | gte | in, value }.
+#
+# User overrides live in var/security/detection-rules.yaml (folder overridable with SECURITY_SPEC_PATH). A rule there
+# replaces the built-in rule with the same channel category and subtype, and a new subtype is added. For example,
+# to raise an alert for animals seen by a camera:
+#
+#   sensors:
+#     object_detection:
+#       - subtype: animal
+#         alert_type: intrusion
+#         severity: info
+#         when:
+#           - property: object_type
+#             operator: eq
+#             value: animal
+#         properties:
+#           - property: detected
+#             operator: eq
+#             value: true
+#
+# A doorbell ring (doorbell channel `event`) is not a security alert: there is no rule for it. A separate panel doorbell
+# overlay is planned to handle it (UP-14).
+
 sensors:
   smoke:
     alert_type: smoke
@@ -60,3 +93,57 @@ sensors:
       - property: detected
         operator: eq
         value: true
+
+  # Camera object detections: one channel per type. No rule for animal, package, face, license_plate or unknown, so
+  # a cat in the garden or a parcel does not raise an alert.
+  object_detection:
+    - subtype: person
+      alert_type: intrusion
+      severity: warning
+      when:
+        - property: object_type
+          operator: eq
+          value: person
+      properties:
+        - property: detected
+          operator: eq
+          value: true
+
+    - subtype: vehicle
+      alert_type: intrusion
+      severity: info
+      when:
+        - property: object_type
+          operator: eq
+          value: vehicle
+      properties:
+        - property: detected
+          operator: eq
+          value: true
+
+  # Camera sound detections: one channel per type. No rule for siren, baby_cry, speech, dog_bark, car_horn or
+  # unknown. Smoke and CO alarm sounds are reported on smoke / carbon_monoxide channels and use the rules above.
+  sound_detection:
+    - subtype: glass_break
+      alert_type: intrusion
+      severity: critical
+      when:
+        - property: sound_type
+          operator: eq
+          value: glass_break
+      properties:
+        - property: detected
+          operator: eq
+          value: true
+
+    - subtype: burglar_alarm
+      alert_type: intrusion
+      severity: critical
+      when:
+        - property: sound_type
+          operator: eq
+          value: burglar_alarm
+      properties:
+        - property: detected
+          operator: eq
+          value: true

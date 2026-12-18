@@ -335,7 +335,9 @@ describe('SecurityAggregatorService', () => {
 						getSensorRules: jest
 							.fn()
 							.mockReturnValue(
-								new Map([[ChannelCategory.SMOKE, { properties: [{ property: PropertyCategory.DETECTED }] }]]),
+								new Map([
+									[ChannelCategory.SMOKE, [{ when: [], properties: [{ property: PropertyCategory.DETECTED }] }]],
+								]),
 							),
 					},
 				},
@@ -369,6 +371,56 @@ describe('SecurityAggregatorService', () => {
 		expect(result.devicesTruncated).toBe(true);
 		expect(result.channelsTruncated).toBe(true);
 		expect(result.propertiesTruncated).toBe(true);
+	});
+
+	it('loads the guard properties of per-type rules in bounded aggregation', async () => {
+		const deviceService = {
+			findAll: jest.fn(),
+			findVisibleBoundedStateByChannelCategories: jest.fn().mockResolvedValue({
+				devices: [],
+				devicesTruncated: false,
+				channelsTruncated: false,
+				propertiesTruncated: false,
+			}),
+		};
+		const detected = { property: PropertyCategory.DETECTED };
+		const module: TestingModule = await Test.createTestingModule({
+			providers: [
+				{ provide: SECURITY_STATE_PROVIDERS, useValue: [] },
+				{ provide: DevicesService, useValue: deviceService },
+				{
+					provide: DetectionRulesLoaderService,
+					useValue: {
+						getSensorRules: jest.fn().mockReturnValue(
+							new Map([
+								[
+									ChannelCategory.OBJECT_DETECTION,
+									[{ when: [{ property: PropertyCategory.OBJECT_TYPE }], properties: [detected] }],
+								],
+								[
+									ChannelCategory.SOUND_DETECTION,
+									[{ when: [{ property: PropertyCategory.SOUND_TYPE }], properties: [detected] }],
+								],
+							]),
+						),
+					},
+				},
+				SecurityAggregatorService,
+			],
+		}).compile();
+		testingModules.push(module);
+		const aggregator = module.get<SecurityAggregatorService>(SecurityAggregatorService);
+
+		await aggregator.aggregateBounded(100, 10, 20);
+
+		expect(deviceService.findVisibleBoundedStateByChannelCategories).toHaveBeenCalledWith(
+			[ChannelCategory.ALARM, ChannelCategory.OBJECT_DETECTION, ChannelCategory.SOUND_DETECTION],
+			100,
+			10,
+			20,
+			{},
+			expect.arrayContaining([PropertyCategory.DETECTED, PropertyCategory.OBJECT_TYPE, PropertyCategory.SOUND_TYPE]),
+		);
 	});
 
 	it('propagates bounded security device load failures', async () => {

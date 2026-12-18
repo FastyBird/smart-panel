@@ -7,14 +7,23 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { ChannelCategory, PropertyCategory } from '../../devices/devices.constants';
 import { ChannelEntity, ChannelPropertyEntity } from '../../devices/entities/devices.entity';
-import { AlarmState, ArmedState, EventType, SECURITY_STATE_DEBOUNCE_MS } from '../security.constants';
+import { SecurityStatusModel } from '../models/security-status.model';
+import {
+	AlarmState,
+	ArmedState,
+	EventType,
+	SECURITY_STATE_DEBOUNCE_MS,
+	SECURITY_STATE_MAX_WAIT_MS,
+} from '../security.constants';
 import { SecurityAggregatorService } from '../services/security-aggregator.service';
 import { SecurityAlertAckService } from '../services/security-alert-ack.service';
 import { SecurityEventsService } from '../services/security-events.service';
+import { DetectionRulesLoaderService } from '../spec/detection-rules-loader.service';
 
 import { SecurityStateListener } from './security-state.listener';
 
 describe('SecurityStateListener', () => {
+	let watchedCategories: { channels: Set<string>; properties: Set<string> };
 	let module: TestingModule | undefined;
 	let listener: SecurityStateListener;
 	let channelRepository: jest.Mocked<Repository<ChannelEntity>>;
@@ -39,6 +48,8 @@ describe('SecurityStateListener', () => {
 		// The resolved channel deliberately carries a non-security category by default: a relevant
 		// property should reach this lookup and then stop right after it (see the supplementary case
 		// below), without falling through to scheduleStateRecalculation()'s debounced setTimeout.
+		watchedCategories = { channels: new Set(), properties: new Set() };
+
 		channelQueryBuilder = {
 			where: jest.fn().mockReturnThis(),
 			getOne: jest.fn().mockResolvedValue({ category: ChannelCategory.ELECTRICAL_ENERGY }),
@@ -79,6 +90,10 @@ describe('SecurityStateListener', () => {
 				{
 					provide: EventEmitter2,
 					useValue: { emit: jest.fn() },
+				},
+				{
+					provide: DetectionRulesLoaderService,
+					useValue: { getWatchedCategories: () => watchedCategories },
 				},
 			],
 		}).compile();
@@ -144,6 +159,141 @@ describe('SecurityStateListener', () => {
 		await flushDebounce();
 
 		expect(aggregator.aggregateWithErrors).not.toHaveBeenCalled();
+	});
+
+	// Camera detections: one channel per type, so both the detection and the type it reports must
+	// reach a recalculation, or a person alert waits for the next unrelated change.
+	it.each([
+		[ChannelCategory.OBJECT_DETECTION, PropertyCategory.DETECTED],
+		[ChannelCategory.OBJECT_DETECTION, PropertyCategory.OBJECT_TYPE],
+		[ChannelCategory.SOUND_DETECTION, PropertyCategory.DETECTED],
+		[ChannelCategory.SOUND_DETECTION, PropertyCategory.SOUND_TYPE],
+	])('recalculates for a %s channel when its %s changes', async (channelCategory, propertyCategory) => {
+		jest.useFakeTimers();
+		channelIn(channelCategory);
+
+		await listener.handlePropertyValueSet({
+			id: 'property-3',
+			category: propertyCategory,
+			channel: 'channel-3',
+		} as unknown as ChannelPropertyEntity);
+
+		await flushDebounce();
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalled();
+	});
+
+	it.each([ChannelCategory.OBJECT_DETECTION, ChannelCategory.SOUND_DETECTION])(
+		'recalculates when a %s channel is created',
+		async (category) => {
+			jest.useFakeTimers();
+
+			listener.handleChannelChanged({ category } as ChannelEntity);
+
+			await flushDebounce();
+
+			expect(aggregator.aggregateWithErrors).toHaveBeenCalled();
+		},
+	);
+
+	// A loaded rule may guard on a property outside the fixed list (a user rule on `distance`, say). Its
+	// changes must recalculate too, or the alert keeps its last state until an unrelated event.
+	it('recalculates for a property that a loaded rule reads outside the fixed list', async () => {
+		jest.useFakeTimers();
+		watchedCategories.properties.add(PropertyCategory.DISTANCE);
+		channelIn(ChannelCategory.MOTION);
+
+		await listener.handlePropertyValueSet({
+			id: 'property-4',
+			category: PropertyCategory.DISTANCE,
+			channel: 'channel-4',
+		} as unknown as ChannelPropertyEntity);
+
+		await flushDebounce();
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalled();
+	});
+
+	it('ignores a property outside the fixed list that no loaded rule reads', async () => {
+		await listener.handlePropertyValueSet({
+			id: 'property-4',
+			category: PropertyCategory.DISTANCE,
+			channel: 'channel-4',
+		} as unknown as ChannelPropertyEntity);
+
+		expect(channelRepository.createQueryBuilder).not.toHaveBeenCalled();
+	});
+
+	it('recalculates for a channel category that a loaded rule reads outside the fixed list', async () => {
+		jest.useFakeTimers();
+		watchedCategories.channels.add(ChannelCategory.DOORBELL);
+
+		listener.handleChannelChanged({ category: ChannelCategory.DOORBELL } as ChannelEntity);
+
+		await flushDebounce();
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalled();
+	});
+
+	// A guard on a property that never goes quiet must not hold back the alerts of every other sensor.
+	it('recalculates within the maximum wait while changes keep arriving', async () => {
+		jest.useFakeTimers();
+
+		const step = SECURITY_STATE_DEBOUNCE_MS - 50;
+
+		for (let elapsed = 0; elapsed < SECURITY_STATE_MAX_WAIT_MS; elapsed += step) {
+			expect(aggregator.aggregateWithErrors).not.toHaveBeenCalled();
+
+			listener.handleModuleReset();
+			await jest.advanceTimersByTimeAsync(step);
+		}
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(1);
+	});
+
+	it('still folds a burst of changes into one recalculation', async () => {
+		jest.useFakeTimers();
+
+		for (let change = 0; change < 5; change++) {
+			listener.handleModuleReset();
+			await jest.advanceTimersByTimeAsync(10);
+		}
+
+		await jest.advanceTimersByTimeAsync(SECURITY_STATE_MAX_WAIT_MS * 2);
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps at most one recalculation waiting behind a slow one', async () => {
+		jest.useFakeTimers();
+
+		const result = {
+			status: { activeAlerts: [], armedState: null, alarmState: null } as unknown as SecurityStatusModel,
+			providerErrors: 0,
+		};
+		let finish: () => void = () => {};
+
+		aggregator.aggregateWithErrors.mockImplementationOnce(
+			() => new Promise((resolve) => (finish = () => resolve(result))),
+		);
+
+		for (let change = 0; change < 4; change++) {
+			listener.handleModuleReset();
+			await jest.advanceTimersByTimeAsync(SECURITY_STATE_DEBOUNCE_MS);
+		}
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(1);
+
+		finish();
+		await jest.advanceTimersByTimeAsync(0);
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(2);
+
+		// And a later change still gets its own run.
+		listener.handleModuleReset();
+		await jest.advanceTimersByTimeAsync(SECURITY_STATE_DEBOUNCE_MS);
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(3);
 	});
 
 	// -- supplementary case -----------------------------------------------------------------------

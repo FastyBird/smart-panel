@@ -545,6 +545,32 @@ session token. Logs carry ids, stream names, fixed reason codes and error class 
   - an external go2rtc's own config file and its backups, which are outside this backend's control: it keeps a source
     until the stream is deleted, and operators must protect that file and its backups.
 
+## Security alerts
+
+Camera detections reach the security module as ordinary channels: `motion`, one `object_detection` channel per object
+type (`detected`, `object_type`) and one `sound_detection` channel per sound type (`detected`, `sound_type`).
+`SecuritySensorsProvider` evaluates them with the detection rules in
+`apps/backend/src/modules/security/spec/definitions/detection-rules.yaml` (the file's header describes the format).
+
+| Detection | Alert type | Severity | Alert ID |
+|---|---|---|---|
+| `motion` | intrusion | warning | `sensor:<deviceId>:intrusion` |
+| `object_detection` `person` | intrusion | warning | `sensor:<deviceId>:intrusion:person` |
+| `object_detection` `vehicle` | intrusion | info | `sensor:<deviceId>:intrusion:vehicle` |
+| `sound_detection` `glass_break`, `burglar_alarm` | intrusion | critical | `sensor:<deviceId>:intrusion:<type>` |
+| `object_detection` `animal`, `package`, `face`, `license_plate`; other sounds | none | — | — |
+
+- A per-type rule guards on the type (`when:`, all checks must match) and triggers on `detected`. Its alert ID ends with
+  the rule's subtype, so motion, a person and breaking glass on one camera are three alerts, each acknowledged and
+  tracked on its own. Rules without a subtype keep the ID `sensor:<deviceId>:<alertType>`.
+- Like every intrusion alert, these drop to `info` while the alarm is disarmed.
+- The alert message names the detection type and the device (`Person detected by Front door`), and the raised
+  notification carries it.
+- Users change the defaults in `var/security/detection-rules.yaml`: a rule replaces the built-in rule with the same
+  channel category and subtype, and a new subtype is added (for example an `animal` rule to be told about animals).
+- **A doorbell ring is not a security alert.** There is no rule for the `doorbell` channel. A separate panel doorbell
+  overlay is planned to handle a ring (UP-14, #1190); until it ships, a ring shows nothing on the panel.
+
 ## Admin
 
 The admin app's `modules/cameras` renders the module. It reads the REST API above and never talks to go2rtc directly.

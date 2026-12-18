@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
-import { PropertyCategory } from '../../devices/devices.constants';
+import { EventType as DevicesEventType, PropertyCategory } from '../../devices/devices.constants';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../devices/entities/devices.entity';
 import { PropertyValueState } from '../../devices/models/property-value-state.model';
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
@@ -22,6 +23,19 @@ interface SensorAlertCandidate {
 	sensorId: string;
 	/** Whether this device is presenting somebody else's sensor rather than its own. */
 	isProjection: boolean;
+	/** The rule's subtype: two per-type rules matching one sensor are two detections, not one. */
+	subtype: string | null;
+}
+
+/** What is known about one check of one property. See trackCheck(). */
+interface CheckHistory {
+	matching: boolean;
+	/** The time of the reading that the current match was first seen with; null while the check does not match */
+	since: string | null;
+	/** Whether the check was seen not matching before, so that `since` is when the match started */
+	startSeen: boolean;
+	/** The time of the newest reading seen */
+	readAt: string | null;
 }
 
 /** Alert types that represent intrusion/entry detection (not life-safety) */
@@ -33,6 +47,9 @@ const INTRUSION_ALERT_TYPES: Set<SecurityAlertType> = new Set([
 @Injectable()
 export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 	private readonly logger = createExtensionLogger(SECURITY_MODULE_NAME, 'SecuritySensorsProvider');
+
+	/** The checks of per-type and guarded rules, by property id and then by check. See trackCheck(). */
+	private readonly checkHistory = new Map<string, Map<string, CheckHistory>>();
 
 	constructor(
 		private readonly devicesService: DevicesService,
@@ -47,6 +64,11 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 
 	getKey(): string {
 		return 'security_sensors';
+	}
+
+	@OnEvent(DevicesEventType.CHANNEL_PROPERTY_DELETED)
+	handlePropertyDeleted(property: Pick<ChannelPropertyEntity, 'id'>): void {
+		this.checkHistory.delete(property.id);
 	}
 
 	async getSignals(context?: SecurityAggregationContext): Promise<SecuritySignal> {
@@ -83,32 +105,45 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 					continue;
 				}
 
-				const rule = rules.get(channel.category);
+				// Every rule of the category is asked: per-type rules (object and sound detection) list one rule
+				// per type, each guarded on the channel's type, so at most the matching one fires.
+				for (const rule of rules.get(channel.category) ?? []) {
+					const result = this.evaluateRule(channel, rule);
 
-				if (!rule) {
-					continue;
-				}
+					if (!result.triggered) {
+						continue;
+					}
 
-				const result = this.evaluateRule(channel, rule);
-
-				if (result.triggered) {
 					// Lower severity for intrusion/entry alerts when disarmed
 					const severity = this.adjustSeverityForArmedState(rule.alertType, rule.severity, armedState);
 
 					const sensor = await this.identifySensor(channel, rule, channelOfProperty);
 
+					const alert: SecurityAlert = {
+						// A per-type rule appends its subtype, so a person and a glass break on one camera, or
+						// camera motion next to a person, stay distinct alerts. A rule without a subtype keeps
+						// the ID it always had, which is what stored acknowledgements are keyed by.
+						id:
+							rule.subtype === null
+								? `sensor:${device.id}:${rule.alertType}`
+								: `sensor:${device.id}:${rule.alertType}:${rule.subtype}`,
+						type: rule.alertType,
+						severity,
+						sourceDeviceId: device.id,
+						timestamp: result.lastUpdated ?? new Date().toISOString(),
+						acknowledged: false,
+					};
+
+					if (rule.subtype !== null) {
+						alert.message = `${this.describeSubtype(rule.subtype)} detected by ${device.name ?? device.id}`;
+					}
+
 					candidates.push({
-						alert: {
-							id: `sensor:${device.id}:${rule.alertType}`,
-							type: rule.alertType,
-							severity,
-							sourceDeviceId: device.id,
-							timestamp: result.lastUpdated ?? new Date().toISOString(),
-							acknowledged: false,
-						},
+						alert,
 						device,
 						sensorId: sensor.id,
 						isProjection: sensor.isProjection,
+						subtype: rule.subtype,
 					});
 				}
 			}
@@ -202,7 +237,9 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 	): Promise<{ id: string; isProjection: boolean }> {
 		const sourceChannels = new Set<string>();
 
-		for (const check of rule.properties) {
+		// The guard reads the channel too: a projected `object_type` names the same source as a projected
+		// `detected`.
+		for (const check of [...rule.when, ...rule.properties]) {
 			const property = this.findProperty(channel, check.property);
 
 			if (!property) {
@@ -299,7 +336,12 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 		const bySensor = new Map<string, { representative: SensorAlertCandidate; alert: SecurityAlert }>();
 
 		for (const candidate of candidates) {
-			const key = `${candidate.sensorId}:${candidate.alert.type}`;
+			// A rule without a subtype keeps the key `<sensorId>:<alertType>`. A per-type rule adds its subtype, so two
+			// such rules matching one channel stay two alerts with their own IDs, as they are acknowledged apart.
+			const key =
+				candidate.subtype === null
+					? `${candidate.sensorId}:${candidate.alert.type}`
+					: `${candidate.sensorId}:${candidate.alert.type}:${candidate.subtype}`;
 			const held = bySensor.get(key);
 
 			if (!held) {
@@ -393,6 +435,46 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 		channel: ChannelEntity,
 		rule: ResolvedSensorRule,
 	): { triggered: boolean; lastUpdated: string | null; property: ChannelPropertyEntity | null } {
+		// The guard first: every check must match. A property that is missing or has no value fails it, so a
+		// channel that does not say what it detected never passes a per-type rule.
+		// Every check is asked, even after one failed, so that each one's transitions are followed.
+		// The time the guard started matching takes part in the occurrence time: a guard that starts matching
+		// while the trigger stays true is a new occurrence, which the acknowledgement records tell apart by time.
+		let guardMatches = true;
+		let guardSince: string | null = null;
+
+		for (const check of rule.when) {
+			const guardProperty = this.findProperty(channel, check.property);
+			const actual = this.readValue(guardProperty);
+
+			if (guardProperty == null || actual == null) {
+				guardMatches = false;
+
+				continue;
+			}
+
+			const matching = this.matchesCondition(actual, check);
+			const history = this.trackCheck(guardProperty, check, matching);
+
+			if (matching) {
+				// A guard that already matched when first seen, as after a restart, started at a time nobody saw. Its
+				// reading may be a repeat, so it is not used, and the trigger alone dates the alert.
+				guardSince = this.newerOf(guardSince, history.startSeen ? history.since : null);
+			} else {
+				guardMatches = false;
+			}
+		}
+
+		if (!guardMatches) {
+			return { triggered: false, lastUpdated: null, property: null };
+		}
+
+		// A rule without a subtype or a guard keeps dating its alert by the trigger's latest reading, as it always did.
+		// The other rules date it by when the trigger started matching, so a repeated detection is not a new one.
+		const tracksTrigger = rule.subtype !== null || rule.when.length > 0;
+
+		let fired: { property: ChannelPropertyEntity; since: string | null } | null = null;
+
 		for (const check of rule.properties) {
 			const prop = this.findProperty(channel, check.property);
 
@@ -407,25 +489,110 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 			}
 
 			const actual = valueState instanceof PropertyValueState ? valueState.value : valueState;
-			let lastUpdated = valueState instanceof PropertyValueState ? (valueState.lastUpdated ?? null) : null;
+			const matching = this.matchesCondition(actual, check);
+			const since = tracksTrigger ? this.trackCheck(prop, check, matching).since : null;
 
-			// Fall back to entity-level timestamp when InfluxDB timestamp is absent
-			if (lastUpdated == null) {
-				const entityTs = prop.updatedAt ?? prop.createdAt;
-
-				if (entityTs != null) {
-					lastUpdated = entityTs instanceof Date ? entityTs.toISOString() : entityTs;
-				}
-			}
-
-			if (this.matchesCondition(actual, check)) {
-				// The property is carried out with the verdict: which series it reads is what decides
-				// whether another device's alert is the same sensor or a different one.
-				return { triggered: true, lastUpdated, property: prop };
+			// The first matching trigger speaks for the rule; the others are only followed.
+			if (matching && fired === null) {
+				fired = { property: prop, since: since ?? this.readTimestamp(prop) };
 			}
 		}
 
-		return { triggered: false, lastUpdated: null, property: null };
+		if (fired === null) {
+			return { triggered: false, lastUpdated: null, property: null };
+		}
+
+		// The property is carried out with the verdict: which series it reads is what decides
+		// whether another device's alert is the same sensor or a different one.
+		return { triggered: true, lastUpdated: this.newerOf(fired.since, guardSince), property: fired.property };
+	}
+
+	/**
+	 * Follows one check of one property across passes, to tell since when it has matched.
+	 *
+	 * A reading's own time does not answer that: a device repeating an unchanged value renews it, and an alert dated
+	 * by it would look like a new occurrence on every repeat and lose its acknowledgement. So the time is taken once,
+	 * when the check is first seen matching, and kept until it is seen not matching.
+	 *
+	 * Passes can overlap (a status request beside a recalculation), so a reading older than the newest one seen
+	 * changes nothing. A pass that did not load the property, or has no value for it, is not recorded at all.
+	 */
+	private trackCheck(property: ChannelPropertyEntity, check: ResolvedPropertyCheck, matching: boolean): CheckHistory {
+		const key = JSON.stringify([check.property, check.operator, check.value]);
+		const checks = this.checkHistory.get(property.id) ?? new Map<string, CheckHistory>();
+		const held = checks.get(key);
+		const readAt = this.readTimestamp(property);
+
+		if (held !== undefined) {
+			if (readAt !== null && held.readAt !== null && new Date(readAt).getTime() < new Date(held.readAt).getTime()) {
+				return held;
+			}
+
+			if (held.matching === matching) {
+				held.readAt = readAt ?? held.readAt;
+
+				return held;
+			}
+		}
+
+		const history: CheckHistory = {
+			matching,
+			since: matching ? readAt : null,
+			startSeen: matching && held !== undefined,
+			readAt: readAt ?? held?.readAt ?? null,
+		};
+
+		checks.set(key, history);
+		this.checkHistory.set(property.id, checks);
+
+		return history;
+	}
+
+	/** When the property was last reported: its sample's time, or the entity's own when there is no sample time. */
+	private readTimestamp(property: ChannelPropertyEntity): string | null {
+		const valueState = property.value;
+		const sampled = valueState instanceof PropertyValueState ? (valueState.lastUpdated ?? null) : null;
+
+		if (sampled != null) {
+			return sampled;
+		}
+
+		const entityTs = property.updatedAt ?? property.createdAt;
+
+		if (entityTs == null) {
+			return null;
+		}
+
+		return entityTs instanceof Date ? entityTs.toISOString() : entityTs;
+	}
+
+	private newerOf(a: string | null, b: string | null): string | null {
+		if (a == null) {
+			return b;
+		}
+
+		if (b == null) {
+			return a;
+		}
+
+		return this.newerTimestamp(a, b);
+	}
+
+	private readValue(property: ChannelPropertyEntity | null): unknown {
+		const valueState = property?.value;
+
+		if (valueState == null) {
+			return null;
+		}
+
+		return valueState instanceof PropertyValueState ? valueState.value : valueState;
+	}
+
+	/** `glass_break` → `Glass break`: the detection type as the alert message names it. */
+	private describeSubtype(subtype: string): string {
+		const words = subtype.replace(/_/g, ' ');
+
+		return words.charAt(0).toUpperCase() + words.slice(1);
 	}
 
 	private findProperty(channel: ChannelEntity, category: PropertyCategory): ChannelPropertyEntity | null {

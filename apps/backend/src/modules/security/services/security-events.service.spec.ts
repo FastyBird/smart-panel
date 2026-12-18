@@ -217,6 +217,37 @@ describe('SecurityEventsService', () => {
 			});
 		});
 
+		it('should carry the alert message into the notification when the alert has one', async () => {
+			await service.recordAlertTransitions([], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			const alert = makeAlert({
+				id: 'sensor:cam:intrusion:person',
+				type: SecurityAlertType.INTRUSION,
+				sourceDeviceId: 'cam',
+			});
+			alert.message = 'Person detected by Front door';
+
+			await service.recordAlertTransitions([alert], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(notifications.notify).toHaveBeenCalledWith(
+				expect.objectContaining({
+					key: 'alert:sensor:cam:intrusion:person',
+					title: 'Security alert: intrusion',
+					message: 'Person detected by Front door',
+				}),
+			);
+		});
+
+		it('should send no message key when the alert has no message', async () => {
+			await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE);
+
+			await service.recordAlertTransitions([makeAlert()], ArmedState.DISARMED, AlarmState.IDLE);
+
+			const [input] = (notifications.notify as jest.Mock<Promise<unknown>, [Record<string, unknown>]>).mock.calls[0];
+
+			expect(input).not.toHaveProperty('message');
+		});
+
 		it('should fall back to a null source_device_id when the alert carries none', async () => {
 			await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE);
 

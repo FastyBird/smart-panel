@@ -53,8 +53,8 @@ function createDevice(id: string, channels: ChannelEntity[], category = DeviceCa
 /**
  * Build a default rules map matching the builtin YAML for testing.
  */
-function buildDefaultRules(): Map<string, ResolvedSensorRule> {
-	const rules = new Map<string, ResolvedSensorRule>();
+function buildDefaultRules(): Map<string, ResolvedSensorRule[]> {
+	const rules = new Map<string, Omit<ResolvedSensorRule, 'subtype' | 'when'>>();
 
 	rules.set(ChannelCategory.SMOKE, {
 		channelCategory: ChannelCategory.SMOKE,
@@ -111,7 +111,54 @@ function buildDefaultRules(): Map<string, ResolvedSensorRule> {
 		properties: [{ property: PropertyCategory.DETECTED, operator: 'eq', value: true }],
 	});
 
-	return rules;
+	return new Map(Array.from(rules, ([category, rule]) => [category, [{ ...rule, subtype: null, when: [] }]]));
+}
+
+/**
+ * The real rules: the builtin YAML, loaded by the real loader, without any user file.
+ */
+function loadBuiltinRules(): Map<string, ResolvedSensorRule[]> {
+	const previous = process.env.SECURITY_SPEC_PATH;
+
+	process.env.SECURITY_SPEC_PATH = '/nonexistent/security-spec-path';
+
+	try {
+		const loader = new DetectionRulesLoaderService();
+
+		loader.loadAllRules();
+
+		return loader.getSensorRules();
+	} finally {
+		if (previous === undefined) {
+			delete process.env.SECURITY_SPEC_PATH;
+		} else {
+			process.env.SECURITY_SPEC_PATH = previous;
+		}
+	}
+}
+
+function createTypedDetectionChannel(
+	category: ChannelCategory.OBJECT_DETECTION | ChannelCategory.SOUND_DETECTION,
+	type: string | null,
+	detected: boolean,
+	id?: string,
+): ChannelEntity {
+	const typeProperty =
+		category === ChannelCategory.OBJECT_DETECTION ? PropertyCategory.OBJECT_TYPE : PropertyCategory.SOUND_TYPE;
+
+	return createChannel(
+		category,
+		[createProperty(PropertyCategory.DETECTED, detected), createProperty(typeProperty, type)],
+		id,
+	);
+}
+
+function createCamera(id: string, name: string, channels: ChannelEntity[]): DeviceEntity {
+	const device = createDevice(id, channels, DeviceCategory.CAMERA);
+
+	device.name = name;
+
+	return device;
 }
 
 describe('SecuritySensorsProvider', () => {
@@ -856,6 +903,436 @@ describe('SecuritySensorsProvider', () => {
 		expect(signal.activeAlerts).toEqual([
 			expect.objectContaining({ sourceDeviceId: 'virtual', timestamp: '2026-08-01T11:00:00.000Z' }),
 		]);
+	});
+
+	// -- camera detections, per type ---------------------------------------------------------------
+	//
+	// Object and sound detections are one channel per type, and the builtin rules guard each one on its
+	// type. These cases run the real builtin YAML through the real loader, so they also prove the defaults.
+
+	describe('camera detections', () => {
+		beforeEach(() => {
+			rulesLoader.getSensorRules.mockReturnValue(loadBuiltinRules());
+		});
+
+		it('keeps motion, person and glass break on one camera as three alerts', async () => {
+			devicesService.findAll.mockResolvedValue([
+				createCamera('cam', 'Front door', [
+					createDetectedChannel(ChannelCategory.MOTION, true),
+					createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, 'person', true),
+					createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, 'animal', false),
+					createTypedDetectionChannel(ChannelCategory.SOUND_DETECTION, 'glass_break', true),
+				]),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+			expect(signal.activeAlertsCount).toBe(3);
+			expect(signal.activeAlerts?.map((alert) => [alert.id, alert.type, alert.severity]).sort()).toEqual([
+				['sensor:cam:intrusion', SecurityAlertType.INTRUSION, Severity.WARNING],
+				['sensor:cam:intrusion:glass_break', SecurityAlertType.INTRUSION, Severity.CRITICAL],
+				['sensor:cam:intrusion:person', SecurityAlertType.INTRUSION, Severity.WARNING],
+			]);
+			expect(signal.hasCriticalAlert).toBe(true);
+		});
+
+		it('raises no alert for an animal-only detection', async () => {
+			devicesService.findAll.mockResolvedValue([
+				createCamera('cam', 'Garden', [
+					createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, 'animal', true),
+					createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, 'person', false),
+				]),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+			expect(signal.activeAlertsCount).toBe(0);
+			expect(signal.activeAlerts).toEqual([]);
+		});
+
+		it('raises no alert for the default no-alert types', async () => {
+			devicesService.findAll.mockResolvedValue([
+				createCamera('cam', 'Porch', [
+					...['animal', 'package', 'face', 'license_plate', 'unknown'].map((type) =>
+						createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, type, true),
+					),
+					...['siren', 'baby_cry', 'speech', 'dog_bark', 'car_horn', 'unknown'].map((type) =>
+						createTypedDetectionChannel(ChannelCategory.SOUND_DETECTION, type, true),
+					),
+				]),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+			expect(signal.activeAlerts).toEqual([]);
+		});
+
+		it('raises the vehicle and burglar alarm defaults', async () => {
+			devicesService.findAll.mockResolvedValue([
+				createCamera('cam', 'Driveway', [
+					createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, 'vehicle', true),
+					createTypedDetectionChannel(ChannelCategory.SOUND_DETECTION, 'burglar_alarm', true),
+				]),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+			expect(signal.activeAlerts?.map((alert) => [alert.id, alert.severity]).sort()).toEqual([
+				['sensor:cam:intrusion:burglar_alarm', Severity.CRITICAL],
+				['sensor:cam:intrusion:vehicle', Severity.INFO],
+			]);
+		});
+
+		it('raises an animal alert once a user override promotes it', async () => {
+			const rules = loadBuiltinRules();
+
+			rules.get(ChannelCategory.OBJECT_DETECTION)?.push({
+				channelCategory: ChannelCategory.OBJECT_DETECTION,
+				subtype: 'animal',
+				alertType: SecurityAlertType.INTRUSION,
+				severity: Severity.INFO,
+				when: [{ property: PropertyCategory.OBJECT_TYPE, operator: 'eq', value: 'animal' }],
+				properties: [{ property: PropertyCategory.DETECTED, operator: 'eq', value: true }],
+			});
+			rulesLoader.getSensorRules.mockReturnValue(rules);
+
+			devicesService.findAll.mockResolvedValue([
+				createCamera('cam', 'Garden', [createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, 'animal', true)]),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+			expect(signal.activeAlerts).toEqual([
+				expect.objectContaining({
+					id: 'sensor:cam:intrusion:animal',
+					severity: Severity.INFO,
+					message: 'Animal detected by Garden',
+				}),
+			]);
+		});
+
+		it('does not trigger when the type is missing or different, or nothing is detected', async () => {
+			devicesService.findAll.mockResolvedValue([
+				createCamera('cam', 'Front door', [
+					createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, null, true),
+					createChannel(ChannelCategory.OBJECT_DETECTION, [createProperty(PropertyCategory.DETECTED, true)]),
+					createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, 'person', false),
+					createTypedDetectionChannel(ChannelCategory.SOUND_DETECTION, 'siren', true),
+				]),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+			expect(signal.activeAlerts).toEqual([]);
+		});
+
+		it('keeps two per-type rules of one alert type matching one channel as two alerts', async () => {
+			const rules = loadBuiltinRules();
+
+			rules.get(ChannelCategory.OBJECT_DETECTION)?.push({
+				channelCategory: ChannelCategory.OBJECT_DETECTION,
+				subtype: 'anyone',
+				alertType: SecurityAlertType.INTRUSION,
+				severity: Severity.CRITICAL,
+				when: [{ property: PropertyCategory.OBJECT_TYPE, operator: 'in', value: ['person', 'vehicle'] }],
+				properties: [{ property: PropertyCategory.DETECTED, operator: 'eq', value: true }],
+			});
+			rulesLoader.getSensorRules.mockReturnValue(rules);
+
+			devicesService.findAll.mockResolvedValue([
+				createCamera('cam', 'Front door', [
+					createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, 'person', true),
+				]),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+			expect(signal.activeAlerts?.map((alert) => [alert.id, alert.severity, alert.message]).sort()).toEqual([
+				['sensor:cam:intrusion:anyone', Severity.CRITICAL, 'Anyone detected by Front door'],
+				['sensor:cam:intrusion:person', Severity.WARNING, 'Person detected by Front door'],
+			]);
+		});
+
+		describe('occurrence time of a guarded rule', () => {
+			const setReadings = (detected: [boolean, string], distance: [number, string] | null): void => {
+				detectedProperty.value = new PropertyValueState(...detected);
+
+				if (distance !== null) {
+					distanceProperty.value = new PropertyValueState(...distance);
+				}
+
+				devicesService.findAll.mockResolvedValue([
+					createCamera('cam', 'Hall', [
+						createChannel(
+							ChannelCategory.MOTION,
+							distance === null ? [detectedProperty] : [detectedProperty, distanceProperty],
+							'motion',
+						),
+					]),
+				]);
+			};
+
+			const alertTimes = async (): Promise<string[]> => {
+				const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+				return (signal.activeAlerts ?? []).map((alert) => alert.timestamp);
+			};
+
+			const seeGuardNotMatching = async (): Promise<void> => {
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [1, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual([]);
+			};
+
+			let detectedProperty: ChannelPropertyEntity;
+			let distanceProperty: ChannelPropertyEntity;
+
+			beforeEach(() => {
+				const rules = loadBuiltinRules();
+
+				rules.set(ChannelCategory.MOTION, [
+					{
+						channelCategory: ChannelCategory.MOTION,
+						subtype: 'near',
+						alertType: SecurityAlertType.INTRUSION,
+						severity: Severity.WARNING,
+						when: [{ property: PropertyCategory.DISTANCE, operator: 'gte', value: 2 }],
+						properties: [{ property: PropertyCategory.DETECTED, operator: 'eq', value: true }],
+					},
+				]);
+				rulesLoader.getSensorRules.mockReturnValue(rules);
+
+				detectedProperty = createProperty(PropertyCategory.DETECTED, true);
+				distanceProperty = createProperty(PropertyCategory.DISTANCE, 3);
+			});
+
+			it('is when the guard started matching after the trigger', async () => {
+				await seeGuardNotMatching();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+			});
+
+			it('does not move when a matching guard is reported again', async () => {
+				await seeGuardNotMatching();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+
+				// The same value again, then another value that still matches.
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:06:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [4, '2026-12-17T10:07:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+			});
+
+			it('moves when the guard stops matching and starts again', async () => {
+				await seeGuardNotMatching();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				await alertTimes();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [1, '2026-12-17T10:06:00.000Z']);
+				expect(await alertTimes()).toEqual([]);
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:07:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:07:00.000Z']);
+			});
+
+			it('is the trigger time when the trigger comes after the guard', async () => {
+				setReadings([false, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				expect(await alertTimes()).toEqual([]);
+
+				setReadings([true, '2026-12-17T10:08:00.000Z'], [3, '2026-12-17T10:09:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:08:00.000Z']);
+			});
+
+			it('does not move after a pass that did not load the guard property', async () => {
+				await seeGuardNotMatching();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				await alertTimes();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], null);
+				expect(await alertTimes()).toEqual([]);
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:06:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+			});
+
+			it('is the trigger time when the guard already matched when first seen, as after a restart', async () => {
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:30:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:00:00.000Z']);
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:31:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:00:00.000Z']);
+			});
+
+			it('does not move when a matching trigger is reported again', async () => {
+				setReadings([false, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual([]);
+
+				setReadings([true, '2026-12-17T10:08:00.000Z'], [3, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:08:00.000Z']);
+
+				setReadings([true, '2026-12-17T10:09:00.000Z'], [3, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:08:00.000Z']);
+			});
+
+			it('moves when the trigger stops matching and starts again', async () => {
+				setReadings([true, '2026-12-17T10:08:00.000Z'], [3, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:08:00.000Z']);
+
+				setReadings([false, '2026-12-17T10:09:00.000Z'], [3, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual([]);
+
+				setReadings([true, '2026-12-17T10:10:00.000Z'], [3, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:10:00.000Z']);
+			});
+
+			it('does not move after an overlapping pass that read an older state', async () => {
+				await seeGuardNotMatching();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+
+				// The older reading arrives late, then the device repeats its current value.
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [1, '2026-12-17T10:00:00.000Z']);
+				await alertTimes();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:06:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+			});
+
+			it('is the latest trigger reading for a rule without a subtype or a guard, as before', async () => {
+				rulesLoader.getSensorRules.mockReturnValue(loadBuiltinRules());
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], null);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:00:00.000Z']);
+
+				setReadings([true, '2026-12-17T10:01:00.000Z'], null);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:01:00.000Z']);
+			});
+
+			it('is forgotten with the deleted guard property', async () => {
+				await seeGuardNotMatching();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				await alertTimes();
+
+				provider.handlePropertyDeleted(distanceProperty);
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:06:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:00:00.000Z']);
+			});
+		});
+
+		it('lowers person and glass break alerts to info when disarmed, like motion', async () => {
+			devicesService.findAll.mockResolvedValue([
+				createCamera('cam', 'Front door', [
+					createDetectedChannel(ChannelCategory.MOTION, true),
+					createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, 'person', true),
+					createTypedDetectionChannel(ChannelCategory.SOUND_DETECTION, 'glass_break', true),
+				]),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.DISARMED });
+
+			expect(signal.activeAlerts?.map((alert) => alert.severity)).toEqual([
+				Severity.INFO,
+				Severity.INFO,
+				Severity.INFO,
+			]);
+			expect(signal.hasCriticalAlert).toBe(false);
+		});
+
+		it('names the detection type and the device in the message', async () => {
+			devicesService.findAll.mockResolvedValue([
+				createCamera('cam', 'Front door', [
+					createDetectedChannel(ChannelCategory.MOTION, true),
+					createTypedDetectionChannel(ChannelCategory.OBJECT_DETECTION, 'person', true),
+					createTypedDetectionChannel(ChannelCategory.SOUND_DETECTION, 'glass_break', true),
+				]),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+			const messages = new Map(signal.activeAlerts?.map((alert) => [alert.id, alert.message]));
+
+			expect(messages.get('sensor:cam:intrusion:person')).toBe('Person detected by Front door');
+			expect(messages.get('sensor:cam:intrusion:glass_break')).toBe('Glass break detected by Front door');
+			// An alert of an existing rule keeps today's output: no message.
+			expect(messages.get('sensor:cam:intrusion')).toBeUndefined();
+		});
+
+		it('keeps the alert ids of every existing rule', async () => {
+			devicesService.findAll.mockResolvedValue([
+				createDevice('dev', [
+					createDetectedChannel(ChannelCategory.SMOKE, true),
+					createDetectedChannel(ChannelCategory.CARBON_MONOXIDE, true),
+					createDetectedChannel(ChannelCategory.LEAK, true),
+					createDetectedChannel(ChannelCategory.GAS, true),
+					createDetectedChannel(ChannelCategory.CONTACT, true),
+				]),
+				createDevice('motion-dev', [createDetectedChannel(ChannelCategory.MOTION, true)]),
+				createDevice('occupancy-dev', [createDetectedChannel(ChannelCategory.OCCUPANCY, true)]),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+			expect(signal.activeAlerts?.map((alert) => alert.id).sort()).toEqual([
+				'sensor:dev:co',
+				'sensor:dev:entry_open',
+				'sensor:dev:gas',
+				'sensor:dev:smoke',
+				'sensor:dev:water_leak',
+				'sensor:motion-dev:intrusion',
+				'sensor:occupancy-dev:intrusion',
+			]);
+			expect(signal.activeAlerts?.every((alert) => alert.message === undefined)).toBe(true);
+		});
+
+		it('counts a projected person channel once with its source', async () => {
+			registerProjections(testingModule);
+
+			const detected = createProperty(PropertyCategory.DETECTED, true);
+			const objectType = createProperty(PropertyCategory.OBJECT_TYPE, 'person');
+
+			devicesService.findAll.mockResolvedValue([
+				createCamera('cam', 'Front door', [
+					createChannel(ChannelCategory.OBJECT_DETECTION, [detected, objectType], 'cam-person'),
+				]),
+				createDevice(
+					'virtual',
+					[
+						createChannel(ChannelCategory.OBJECT_DETECTION, [
+							projecting(PropertyCategory.DETECTED, true, detected.id),
+							projecting(PropertyCategory.OBJECT_TYPE, 'person', objectType.id),
+						]),
+					],
+					DeviceCategory.CAMERA,
+				),
+			]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+			expect(signal.activeAlerts).toEqual([
+				expect.objectContaining({ id: 'sensor:virtual:intrusion:person', sourceDeviceId: 'virtual' }),
+			]);
+		});
+
+		it('raises no alert for a doorbell ring', async () => {
+			const doorbell = createDevice(
+				'bell',
+				[createChannel(ChannelCategory.DOORBELL, [createProperty(PropertyCategory.EVENT, 'single_press')])],
+				DeviceCategory.DOORBELL,
+			);
+
+			devicesService.findAll.mockResolvedValue([doorbell]);
+
+			const signal = await provider.getSignals({ armedState: ArmedState.ARMED_AWAY });
+
+			expect(signal.activeAlerts).toEqual([]);
+		});
 	});
 
 	afterEach(async () => {
