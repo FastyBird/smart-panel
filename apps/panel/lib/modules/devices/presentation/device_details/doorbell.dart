@@ -1,83 +1,82 @@
+import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
+import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
-import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart'
-    show buildDeviceIcon;
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/camera.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/channel_values.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/doorbell.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/doorbell.dart';
+import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart'
+    show SecurityAlarmLook, SecurityRingStyle;
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
+/// A doorbell: its last ring, and what it watches. The live image is a
+/// follow-up.
 class DoorbellDeviceDetail extends StatelessWidget {
   final DoorbellDeviceView device;
   final DeviceDetailConfig? config;
 
-  const DoorbellDeviceDetail({
-    super.key,
-    required this.device,
-    this.config,
-  });
+  const DoorbellDeviceDetail({super.key, required this.device, this.config});
 
   @override
-  Widget build(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget build(BuildContext context) => DeviceStateDetail<DoorbellDeviceView>(
+    device: device,
+    config: config,
+    color: ThemeColors.indigo,
+    tellsTime: true,
+    builder: _content,
+  );
 
-    final body = Center(
-      child: Padding(
-        padding: AppSpacings.paddingMd,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          spacing: AppSpacings.pMd,
-          children: [
-            Icon(
-              MdiIcons.alert,
-              color: Theme.of(context).warning,
-              size: AppSpacings.scale(64),
-            ),
-            Text(
-              localizations.message_error_no_device_detail_preparing_title,
-              textAlign: TextAlign.center,
-            ),
-            Text(
-              localizations
-                  .message_error_no_device_detail_preparing_description,
-              textAlign: TextAlign.center,
-            ),
+  static DeviceStateDetailContent _content(
+    BuildContext context,
+    DoorbellDeviceView device,
+    DeviceStateControl control,
+  ) {
+    final l = AppLocalizations.of(context)!;
+    final channel = device.channels
+        .whereType<DoorbellChannelView>()
+        .firstOrNull;
+    final property = channel?.propertyOf(DevicesModulePropertyCategory.event);
+    final event = textValueOf(property);
+    final at = property?.lastUpdated;
+    final ago = event == null || at == null
+        ? null
+        : DatetimeUtils.formatTimeAgo(at, l);
+    final word = event == null
+        ? l.device_state_idle
+        : DeviceStateRows.eventLabel(l, event);
+
+    return DeviceStateDetailContent(
+      line: ago ?? word,
+      warnings: DeviceStateRows.warnings(l, device),
+      isActive: true,
+      hero: DeviceStateHero(
+        value: word,
+        caption: event == null ? null : l.device_state_last_ring,
+        ring: SecurityAlarmLook(
+          tone: AppStatus.info,
+          style: SecurityRingStyle.outlined,
+          icon: MdiIcons.bell,
+          label: word,
+        ),
+        feedback: ago,
+      ),
+      sections: [
+        DeviceStateSection(
+          title: l.window_covering_info_status,
+          rows: [
+            ?DeviceStateRows.lock(l, device),
+            ...cameraRows(l, device),
+            ...DeviceStateRows.readings(l, device),
+            ...DeviceStateRows.health(l, channel),
           ],
         ),
-      ),
-    );
-
-    if (!(config?.showHeader ?? true)) return body;
-
-    final showBack = config?.showBackButton ?? true;
-    final iconData =
-        config?.iconOverride ?? buildDeviceIcon(device.category, device.icon);
-
-    return Scaffold(
-      backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: config?.titleOverride ?? device.name,
-              leading: showBack
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: AppSpacings.pMd,
-                      children: [
-                        HeaderBackButton(onTap: () => Navigator.of(context).pop()),
-                        HeaderMainIcon(icon: iconData),
-                      ],
-                    )
-                  : HeaderMainIcon(icon: iconData),
-              trailing: config?.trailing,
-            ),
-            Expanded(child: body),
-          ],
-        ),
-      ),
+      ],
     );
   }
 }

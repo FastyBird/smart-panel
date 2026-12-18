@@ -60,6 +60,7 @@ class AppListRow extends StatelessWidget {
     this.warning = false,
     this.enabled = true,
     this.surface = true,
+    this.trailingTakesFreeWidth = false,
     this.sizeClass,
   });
 
@@ -81,8 +82,29 @@ class AppListRow extends StatelessWidget {
   /// Whether the row draws its card surface and outline.
   final bool surface;
 
+  /// Whether a trailing text may grow past [AppListRowMetrics.trailingShare]
+  /// into the width a short title leaves free.
+  final bool trailingTakesFreeWidth;
+
   /// The class to size the row for; defaults to the screen's.
   final ScreenSizeClass? sizeClass;
+
+  /// The width [text] takes on one line.
+  static double _textWidth(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+
+    return width.ceilToDouble();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +137,11 @@ class AppListRow extends StatelessWidget {
     final radius = BorderRadius.circular(AppBorderRadius.base);
     final hasSubtitle = subtitle != null && subtitle!.isNotEmpty;
 
+    final titleStyle = TextStyle(
+      fontSize: AppFontSize.base,
+      fontWeight: FontWeight.w500,
+      color: titleColor,
+    );
     final text = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,11 +151,7 @@ class AppListRow extends StatelessWidget {
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: AppFontSize.base,
-            fontWeight: FontWeight.w500,
-            color: titleColor,
-          ),
+          style: titleStyle,
         ),
         if (hasSubtitle)
           Text(
@@ -181,6 +204,14 @@ class AppListRow extends StatelessWidget {
             (control == null ? 0.0 : gap);
         final shared = math.max(0.0, constraints.maxWidth - fixed);
 
+        var controlWidth = shared * AppListRowMetrics.trailingShare;
+        if (trailingTakesFreeWidth && control != null) {
+          controlWidth = math.max(
+            controlWidth,
+            shared - _textWidth(context, title, titleStyle),
+          );
+        }
+
         return Row(
           spacing: gap,
           children: [
@@ -188,9 +219,7 @@ class AppListRow extends StatelessWidget {
             Expanded(child: text),
             if (control != null)
               ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: shared * AppListRowMetrics.trailingShare,
-                ),
+                constraints: BoxConstraints(maxWidth: controlWidth),
                 child: control,
               ),
           ],
@@ -200,7 +229,9 @@ class AppListRow extends StatelessWidget {
 
     final content = ConstrainedBox(
       constraints: BoxConstraints(
-        minHeight: AppSpacings.scale(AppListRowMetrics.heightFor(resolvedClass)),
+        minHeight: AppSpacings.scale(
+          AppListRowMetrics.heightFor(resolvedClass),
+        ),
       ),
       child: Padding(
         padding: EdgeInsetsDirectional.only(

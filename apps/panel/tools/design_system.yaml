@@ -125,6 +125,27 @@ strict:
   - lib/modules/devices/presentation/widgets/sensor_history_chart.dart
   - lib/modules/devices/presentation/widgets/sensor_channel_detail_page.dart
   - lib/modules/devices/presentation/device_details/sensor.dart
+  # DR-18: the details with little to set, on one shared view, and the pages
+  # that show a device.
+  - lib/modules/devices/presentation/widgets/device_state_detail_view.dart
+  - lib/modules/devices/presentation/widgets/device_state_detail.dart
+  - lib/modules/devices/presentation/widgets/device_not_found.dart
+  - lib/modules/devices/presentation/device_details/alarm.dart
+  - lib/modules/devices/presentation/device_details/camera.dart
+  - lib/modules/devices/presentation/device_details/door.dart
+  - lib/modules/devices/presentation/device_details/doorbell.dart
+  - lib/modules/devices/presentation/device_details/lock.dart
+  - lib/modules/devices/presentation/device_details/outlet.dart
+  - lib/modules/devices/presentation/device_details/pump.dart
+  - lib/modules/devices/presentation/device_details/robot_vacuum.dart
+  - lib/modules/devices/presentation/device_details/sprinkler.dart
+  - lib/modules/devices/presentation/device_details/switcher.dart
+  - lib/modules/devices/presentation/device_details/valve.dart
+  - lib/modules/devices/presentation/device_details/water_heater.dart
+  - lib/modules/devices/presentation/device_details/input_controller.dart
+  - lib/modules/devices/presentation/device_details/generic.dart
+  - lib/modules/devices/presentation/device_detail_page.dart
+  - lib/plugins/pages-device-detail/presentation/page.dart
 
 # Generated code is never checked.
 exclude:

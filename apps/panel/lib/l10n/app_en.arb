@@ -230,22 +230,6 @@
   "@message_error_device_not_found_description": {
     "description": "Indicates that the requested device is unavailable in the system"
   },
-  "message_error_no_device_detail_title": "No device detail!",
-  "@message_error_no_device_detail_title": {
-    "description": "Title for error when no device detail is available"
-  },
-  "message_error_no_device_detail_description": "For selected device is not available a detail page.",
-  "@message_error_no_device_detail_description": {
-    "description": "Indicates that the selected device has no detailed page available"
-  },
-  "message_error_no_device_detail_preparing_title": "Device detail not ready!",
-  "@message_error_no_device_detail_preparing_title": {
-    "description": "Title for error when no device detail is available"
-  },
-  "message_error_no_device_detail_preparing_description": "For selected device detail page is not ready yet.",
-  "@message_error_no_device_detail_preparing_description": {
-    "description": "Indicates that the selected device has no detailed page available"
-  },
   "device_status_offline": "Offline",
   "@device_status_offline": {
     "description": "Label shown when a device is offline/disconnected"
@@ -6463,5 +6447,320 @@
   "sensor_history_failed": "History did not load",
   "@sensor_history_failed": {
     "description": "Sensor detail: the history request failed"
+  },
+  "device_state_running": "Running",
+  "@device_state_running": {
+    "description": "State of a pump or sprinkler that runs"
+  },
+  "device_state_idle": "Idle",
+  "@device_state_idle": {
+    "description": "State of a device or input with nothing going on"
+  },
+  "device_state_power_now": "Power now",
+  "@device_state_power_now": {
+    "description": "Over the power an outlet draws now"
+  },
+  "device_state_channels_count": "{on} of {total}",
+  "@device_state_channels_count": {
+    "description": "How many channels of a switch are on",
+    "placeholders": {
+      "on": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "device_state_channels_on": "Channels on",
+  "@device_state_channels_on": {
+    "description": "Under the count of channels that are on"
+  },
+  "device_state_channels_line": "{on} of {total} on",
+  "@device_state_channels_line": {
+    "description": "Header line of a switch with several channels",
+    "placeholders": {
+      "on": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "device_state_now": "Now {value}",
+  "@device_state_now": {
+    "description": "The measured temperature beside the target",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "device_state_fault": "Fault",
+  "@device_state_fault": {
+    "description": "Label of a device's fault code"
+  },
+  "device_state_none": "None",
+  "@device_state_none": {
+    "description": "There is no fault"
+  },
+  "device_state_tamper": "Tamper",
+  "@device_state_tamper": {
+    "description": "Label of the tamper contact"
+  },
+  "device_state_tampered": "Tampered",
+  "@device_state_tampered": {
+    "description": "Someone tampered with the device"
+  },
+  "device_state_siren": "Siren",
+  "@device_state_siren": {
+    "description": "Label of an alarm's siren"
+  },
+  "device_state_microphone": "Microphone",
+  "@device_state_microphone": {
+    "description": "Label of a camera's microphone"
+  },
+  "device_state_last_event": "Last event",
+  "@device_state_last_event": {
+    "description": "Over the input used last, and the alarm's last event"
+  },
+  "device_state_last_ring": "Last ring",
+  "@device_state_last_ring": {
+    "description": "Over the doorbell's last press"
+  },
+  "device_state_properties": "Properties",
+  "@device_state_properties": {
+    "description": "Title of a generic device's values"
+  },
+  "device_state_manufacturer": "Manufacturer",
+  "@device_state_manufacturer": {
+    "description": "Label of the device's manufacturer"
+  },
+  "device_state_model": "Model",
+  "@device_state_model": {
+    "description": "Label of the device's model"
+  },
+  "device_state_serial": "Serial number",
+  "@device_state_serial": {
+    "description": "Label of the device's serial number"
+  },
+  "device_state_firmware": "Firmware",
+  "@device_state_firmware": {
+    "description": "Label of the device's firmware version"
+  },
+  "device_state_hardware": "Hardware",
+  "@device_state_hardware": {
+    "description": "Label of the device's hardware version"
+  },
+  "device_state_signal": "Signal",
+  "@device_state_signal": {
+    "description": "Label of the device's link quality"
+  },
+  "device_state_connection": "Connection",
+  "@device_state_connection": {
+    "description": "Label of how the device is connected"
+  },
+  "device_state_connection_wired": "Wired",
+  "@device_state_connection_wired": {
+    "description": "The device is connected by cable"
+  },
+  "device_state_mode_auto": "Auto",
+  "@device_state_mode_auto": {
+    "description": "A robot vacuum's automatic mode"
+  },
+  "device_state_mode_spot": "Spot",
+  "@device_state_mode_spot": {
+    "description": "A robot vacuum's spot cleaning mode"
+  },
+  "device_state_mode_manual": "Manual",
+  "@device_state_mode_manual": {
+    "description": "A vacuum or valve set by hand"
+  },
+  "device_state_mode_scheduled": "Scheduled",
+  "@device_state_mode_scheduled": {
+    "description": "A valve that follows a schedule"
+  },
+  "input_event_pressed": "Pressed",
+  "@input_event_pressed": {
+    "description": "A button was pressed once"
+  },
+  "input_event_long": "Long press",
+  "@input_event_long": {
+    "description": "A button was held"
+  },
+  "input_event_double": "Double press",
+  "@input_event_double": {
+    "description": "A button was pressed twice"
+  },
+  "input_event_triple": "Triple press",
+  "@input_event_triple": {
+    "description": "A button was pressed three times"
+  },
+  "input_event_down": "Held",
+  "@input_event_down": {
+    "description": "A button is held down"
+  },
+  "input_event_up": "Released",
+  "@input_event_up": {
+    "description": "A button was let go"
+  },
+  "input_list": "Inputs",
+  "@input_list": {
+    "description": "Title of the list of hardware inputs"
+  },
+  "input_read_only": "Read only · {count, plural, =1{1 input} other{{count} inputs}}",
+  "@input_read_only": {
+    "description": "Header line of the hardware inputs",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "valve_open_action": "Open valve",
+  "@valve_open_action": {
+    "description": "Button that opens a water valve"
+  },
+  "valve_close_action": "Close valve",
+  "@valve_close_action": {
+    "description": "Button that closes a water valve"
+  },
+  "valve_open_confirm_title": "Open {name}?",
+  "@valve_open_confirm_title": {
+    "description": "Asks before a valve opens",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "valve_open_confirm_message": "Water flows as soon as the valve opens.",
+  "@valve_open_confirm_message": {
+    "description": "Under the question before a valve opens"
+  },
+  "sprinkler_run": "Run",
+  "@sprinkler_run": {
+    "description": "Button that starts a sprinkler without a run time"
+  },
+  "sprinkler_run_minutes": "Run {minutes} min",
+  "@sprinkler_run_minutes": {
+    "description": "Button that starts a sprinkler for its run time",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "sprinkler_run_confirm_title": "Run {name}?",
+  "@sprinkler_run_confirm_title": {
+    "description": "Asks before a sprinkler without a run time starts",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sprinkler_run_confirm_message": "It runs until you stop it.",
+  "@sprinkler_run_confirm_message": {
+    "description": "Under the question before a sprinkler starts"
+  },
+  "sprinkler_remaining": "{minutes} min left",
+  "@sprinkler_remaining": {
+    "description": "How long the water still runs",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "vacuum_start": "Start",
+  "@vacuum_start": {
+    "description": "Button that starts a robot vacuum"
+  },
+  "vacuum_cleaning": "Cleaning",
+  "@vacuum_cleaning": {
+    "description": "The robot vacuum cleans"
+  },
+  "vacuum_vacuuming": "Vacuuming",
+  "@vacuum_vacuuming": {
+    "description": "The robot vacuum vacuums"
+  },
+  "vacuum_mopping": "Mopping",
+  "@vacuum_mopping": {
+    "description": "The robot vacuum mops"
+  },
+  "vacuum_docking": "Going to the dock",
+  "@vacuum_docking": {
+    "description": "The robot vacuum returns to its dock"
+  },
+  "input_number": "Input {number}",
+  "@input_number": {
+    "description": "Name of a hardware input that has none",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "device_state_channel_number": "Channel {number}",
+  "@device_state_channel_number": {
+    "description": "Name of a switch channel that has none",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "camera_state_available": "Available",
+  "@camera_state_available": {
+    "description": "The camera can be watched"
+  },
+  "camera_state_in_use": "In use",
+  "@camera_state_in_use": {
+    "description": "Someone watches the camera"
+  },
+  "camera_state_unavailable": "Unavailable",
+  "@camera_state_unavailable": {
+    "description": "The camera cannot be watched"
+  },
+  "camera_state_starting": "Starting",
+  "@camera_state_starting": {
+    "description": "The camera starts up"
+  },
+  "sensor_label_flow": "Flow",
+  "@sensor_label_flow": {
+    "description": "Label of a water flow sensor"
+  },
+  "sensor_label_air_quality": "Air quality",
+  "@sensor_label_air_quality": {
+    "description": "Label of an air quality sensor"
+  },
+  "input_age_minutes": "{count} min",
+  "@input_age_minutes": {
+    "description": "How long ago an input was used, short",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "input_age_hours": "{count} h",
+  "@input_age_hours": {
+    "description": "How long ago an input was used, short",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "input_age_days": "{count} d",
+  "@input_age_days": {
+    "description": "How long ago an input was used, short",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

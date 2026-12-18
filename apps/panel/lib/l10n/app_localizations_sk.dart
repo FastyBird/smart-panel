@@ -185,22 +185,6 @@ class AppLocalizationsSk extends AppLocalizations {
       'Požadované zariadenie sa nenašlo v aplikácii.';
 
   @override
-  String get message_error_no_device_detail_title =>
-      'Žiadne podrobnosti o zariadení!';
-
-  @override
-  String get message_error_no_device_detail_description =>
-      'Pre vybrané zariadenie nie je k dispozícii stránka s podrobnosťami.';
-
-  @override
-  String get message_error_no_device_detail_preparing_title =>
-      'Podrobnosti o zariadení nie sú pripravené!';
-
-  @override
-  String get message_error_no_device_detail_preparing_description =>
-      'Pre vybrané zariadenie stránka s podrobnosťami ešte nie je pripravená.';
-
-  @override
   String get device_status_offline => 'Offline';
 
   @override
@@ -5661,4 +5645,221 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get sensor_history_failed => 'História sa nenačítala';
+
+  @override
+  String get device_state_running => 'Beží';
+
+  @override
+  String get device_state_idle => 'Nečinné';
+
+  @override
+  String get device_state_power_now => 'Aktuálny príkon';
+
+  @override
+  String device_state_channels_count(int on, int total) {
+    return '$on z $total';
+  }
+
+  @override
+  String get device_state_channels_on => 'Zapnuté kanály';
+
+  @override
+  String device_state_channels_line(int on, int total) {
+    return 'Zapnuté $on z $total';
+  }
+
+  @override
+  String device_state_now(String value) {
+    return 'Teraz $value';
+  }
+
+  @override
+  String get device_state_fault => 'Porucha';
+
+  @override
+  String get device_state_none => 'Žiadna';
+
+  @override
+  String get device_state_tamper => 'Neoprávnená manipulácia';
+
+  @override
+  String get device_state_tampered => 'Narušené';
+
+  @override
+  String get device_state_siren => 'Siréna';
+
+  @override
+  String get device_state_microphone => 'Mikrofón';
+
+  @override
+  String get device_state_last_event => 'Posledná udalosť';
+
+  @override
+  String get device_state_last_ring => 'Posledné zazvonenie';
+
+  @override
+  String get device_state_properties => 'Vlastnosti';
+
+  @override
+  String get device_state_manufacturer => 'Výrobca';
+
+  @override
+  String get device_state_model => 'Model';
+
+  @override
+  String get device_state_serial => 'Sériové číslo';
+
+  @override
+  String get device_state_firmware => 'Firmvér';
+
+  @override
+  String get device_state_hardware => 'Hardvér';
+
+  @override
+  String get device_state_signal => 'Signál';
+
+  @override
+  String get device_state_connection => 'Pripojenie';
+
+  @override
+  String get device_state_connection_wired => 'Káblom';
+
+  @override
+  String get device_state_mode_auto => 'Automaticky';
+
+  @override
+  String get device_state_mode_spot => 'Miestne';
+
+  @override
+  String get device_state_mode_manual => 'Ručne';
+
+  @override
+  String get device_state_mode_scheduled => 'Podľa plánu';
+
+  @override
+  String get input_event_pressed => 'Stlačené';
+
+  @override
+  String get input_event_long => 'Dlhé stlačenie';
+
+  @override
+  String get input_event_double => 'Dvojité stlačenie';
+
+  @override
+  String get input_event_triple => 'Trojité stlačenie';
+
+  @override
+  String get input_event_down => 'Držané';
+
+  @override
+  String get input_event_up => 'Uvoľnené';
+
+  @override
+  String get input_list => 'Vstupy';
+
+  @override
+  String input_read_only(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count vstupov',
+      few: '$count vstupy',
+      one: '1 vstup',
+    );
+    return 'Len na čítanie · $_temp0';
+  }
+
+  @override
+  String get valve_open_action => 'Otvoriť ventil';
+
+  @override
+  String get valve_close_action => 'Zatvoriť ventil';
+
+  @override
+  String valve_open_confirm_title(String name) {
+    return 'Otvoriť $name?';
+  }
+
+  @override
+  String get valve_open_confirm_message =>
+      'Voda potečie hneď po otvorení ventilu.';
+
+  @override
+  String get sprinkler_run => 'Spustiť';
+
+  @override
+  String sprinkler_run_minutes(int minutes) {
+    return 'Spustiť na $minutes min';
+  }
+
+  @override
+  String sprinkler_run_confirm_title(String name) {
+    return 'Spustiť $name?';
+  }
+
+  @override
+  String get sprinkler_run_confirm_message => 'Pobeží, kým ho nezastavíte.';
+
+  @override
+  String sprinkler_remaining(int minutes) {
+    return 'zostáva $minutes min';
+  }
+
+  @override
+  String get vacuum_start => 'Spustiť';
+
+  @override
+  String get vacuum_cleaning => 'Upratuje';
+
+  @override
+  String get vacuum_vacuuming => 'Vysáva';
+
+  @override
+  String get vacuum_mopping => 'Umýva podlahu';
+
+  @override
+  String get vacuum_docking => 'Ide do doku';
+
+  @override
+  String input_number(int number) {
+    return 'Vstup $number';
+  }
+
+  @override
+  String device_state_channel_number(int number) {
+    return 'Kanál $number';
+  }
+
+  @override
+  String get camera_state_available => 'Dostupná';
+
+  @override
+  String get camera_state_in_use => 'Používa sa';
+
+  @override
+  String get camera_state_unavailable => 'Nedostupná';
+
+  @override
+  String get camera_state_starting => 'Spúšťa sa';
+
+  @override
+  String get sensor_label_flow => 'Prietok';
+
+  @override
+  String get sensor_label_air_quality => 'Kvalita vzduchu';
+
+  @override
+  String input_age_minutes(int count) {
+    return '$count min';
+  }
+
+  @override
+  String input_age_hours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String input_age_days(int count) {
+    return '$count d';
+  }
 }

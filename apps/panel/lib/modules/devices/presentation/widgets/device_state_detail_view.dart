@@ -1,0 +1,745 @@
+// The device detail of the kinds with little to set (design canvas
+// "9 · Device details", the DeviceUtility and DeviceGaps boards;
+// docs/display-ui-design-spec.md §6): alarm, camera, door, doorbell, lock,
+// outlet, pump, robot vacuum, sprinkler, switcher, valve, water heater, the
+// hardware inputs and the generic device share it.
+//
+// - Header: the device's icon and name, one line of state, the list on the
+//   square and the power button of the kinds that have one.
+// - Hero: a status ring, a word or a number, what it says besides, the
+//   slider and up to three buttons. A device with nothing to say in one
+//   value has no hero: its values fill the page in a grid.
+// - List: the rest of what the device reports; on the square in a sheet.
+//
+// `DeviceStateDetail` keeps the commands and their feedback; this view draws
+// the data a kind builds from its device.
+
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
+import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
+import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
+import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
+import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_channels_section.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_detail_layout.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_landscape_layout.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_power_button.dart';
+import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart'
+    show SecurityAlarmLook, SecurityStatusRing;
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/domain_view.dart'
+    show HeroButtonData, HeroButtonRow;
+
+/// The worst of the feedback [states]: Not confirmed, then Setting.
+ControlState worstControlState(Iterable<ControlState> states) {
+  var worst = ControlState.idle;
+  for (final state in states) {
+    if (state == ControlState.unconfirmed) return state;
+    if (state == ControlState.pending) worst = state;
+  }
+
+  return worst;
+}
+
+/// How a row's value reads: as it is, good, in need of attention, or not
+/// worth a look (Off, Idle).
+enum DeviceStateTone { plain, ok, warning, dim }
+
+/// One value in the list.
+@immutable
+class DeviceStateRow {
+  const DeviceStateRow({
+    required this.id,
+    required this.label,
+    required this.value,
+    this.tone = DeviceStateTone.plain,
+    this.selected = false,
+    this.state = ControlState.idle,
+    this.onTap,
+  });
+
+  /// Names the row in its key.
+  final String id;
+  final String label;
+  final String value;
+  final DeviceStateTone tone;
+
+  /// A channel that is on.
+  final bool selected;
+
+  /// The feedback of the command the row sends.
+  final ControlState state;
+
+  /// Switches the channel; null for a value that is only shown.
+  final VoidCallback? onTap;
+}
+
+/// One titled block of the list.
+@immutable
+class DeviceStateSection {
+  const DeviceStateSection({required this.title, required this.rows});
+
+  final String title;
+  final List<DeviceStateRow> rows;
+}
+
+/// One of the hero's buttons.
+@immutable
+class DeviceStateButton {
+  const DeviceStateButton({
+    required this.id,
+    required this.label,
+    this.icon,
+    this.selected = false,
+    this.onTap,
+  });
+
+  final String id;
+  final String label;
+  final IconData? icon;
+  final bool selected;
+
+  /// Null disables the button.
+  final VoidCallback? onTap;
+}
+
+/// The hero's slider. It sends the value once the finger is lifted; the
+/// numeral follows the finger.
+@immutable
+class DeviceStateSlider {
+  const DeviceStateSlider({
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.step,
+    required this.label,
+    required this.format,
+    this.onChanged,
+  });
+
+  final double value;
+  final double min;
+  final double max;
+  final double step;
+
+  /// What it sets, for screen readers.
+  final String label;
+
+  /// A value as the numeral shows it, without its unit.
+  final String Function(double value) format;
+
+  /// Null for a value the device only reports.
+  final ValueChanged<double>? onChanged;
+
+  double get share =>
+      max > min ? ((value - min) / (max - min)).clamp(0.0, 1.0) : 0.0;
+
+  /// The value at [share] of the range, on a step.
+  double valueAt(double share) {
+    final raw = min + share * (max - min);
+    if (step <= 0) return raw;
+
+    return (min + ((raw - min) / step).round() * step)
+        .clamp(min, max)
+        .toDouble();
+  }
+}
+
+/// What the hero shows.
+@immutable
+class DeviceStateHero {
+  const DeviceStateHero({
+    required this.value,
+    this.unit,
+    this.caption,
+    this.isWord = true,
+    this.dimmed = false,
+    this.ring,
+    this.feedback,
+    this.state = ControlState.idle,
+    this.slider,
+    this.buttons = const [],
+  });
+
+  final String value;
+  final String? unit;
+  final String? caption;
+
+  /// Whether [value] is a word ("Locked") and not a number.
+  final bool isWord;
+  final bool dimmed;
+
+  /// The status ring before the value.
+  final SecurityAlarmLook? ring;
+
+  /// What the value does not say: "8 min left".
+  final String? feedback;
+
+  /// The feedback of the commands the hero sends.
+  final ControlState state;
+  final DeviceStateSlider? slider;
+  final List<DeviceStateButton> buttons;
+}
+
+/// The power button in the header.
+@immutable
+class DeviceStatePower {
+  const DeviceStatePower({required this.isOn, this.onTap});
+
+  final bool isOn;
+
+  /// Null disables the button.
+  final VoidCallback? onTap;
+}
+
+/// Everything the detail draws.
+@immutable
+class DeviceStateDetailData {
+  const DeviceStateDetailData({
+    required this.name,
+    required this.isOnline,
+    this.lastSeenText,
+    this.line,
+    this.warnings = const [],
+    this.color = ThemeColors.primary,
+    this.isActive = false,
+    this.hero,
+    this.power,
+    this.sections = const [],
+  });
+
+  final String name;
+  final bool isOnline;
+  final String? lastSeenText;
+
+  /// The state under the name: "On · 42 W".
+  final String? line;
+
+  /// What needs attention ("Leak detected"): in the header it takes the
+  /// place of [line], and the hero says it where that has room.
+  final List<String> warnings;
+
+  /// The domain colour; the accent for a device of no domain.
+  final ThemeColors color;
+
+  /// Whether the header's icon takes [color].
+  final bool isActive;
+
+  /// Null for a device whose values fill the page.
+  final DeviceStateHero? hero;
+  final DeviceStatePower? power;
+  final List<DeviceStateSection> sections;
+
+  /// The worst feedback of everything the detail sends.
+  ControlState get state => worstControlState([
+    if (hero != null) hero!.state,
+    for (final section in sections)
+      for (final row in section.rows) row.state,
+  ]);
+}
+
+/// The sizes of the detail, in design px.
+class DeviceStateDetailMetrics {
+  DeviceStateDetailMetrics._();
+
+  /// A column of the values that fill the page is at least this wide.
+  static const double gridColumnMinWidth = 200;
+}
+
+class DeviceStateDetailView extends StatefulWidget {
+  const DeviceStateDetailView({
+    super.key,
+    required this.data,
+    required this.icon,
+    this.config,
+    this.onBack,
+  });
+
+  final DeviceStateDetailData data;
+
+  /// The device's icon, for the header and the empty state.
+  final IconData icon;
+  final DeviceDetailConfig? config;
+  final VoidCallback? onBack;
+
+  @override
+  State<DeviceStateDetailView> createState() => _DeviceStateDetailViewState();
+}
+
+class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
+  final ScreenService _screenService = locator<ScreenService>();
+
+  /// Bumped with every new [DeviceStateDetailData], so the open list follows
+  /// the device.
+  final ValueNotifier<int> _version = ValueNotifier(0);
+
+  /// The sheets opened over the page. They act for this detail, so they
+  /// close with it, such as when the device is removed.
+  final Set<Route<dynamic>> _routes = {};
+  bool _bumpScheduled = false;
+
+  /// The slider's place while the finger is on it, from 0 to 1.
+  double? _drag;
+
+  DeviceStateDetailData get _data => widget.data;
+
+  bool get _showsHeader => widget.config?.showHeader ?? true;
+
+  List<DeviceStateSection> get _sections => [
+    for (final section in _data.sections)
+      if (section.rows.isNotEmpty) section,
+  ];
+
+  /// On the square the list leaves the body: a button opens it. A device
+  /// without a hero keeps its values on the page.
+  bool get _hasListButton =>
+      _data.hero != null &&
+      !DeviceDetailLayout.showsSections() &&
+      _sections.isNotEmpty;
+
+  @override
+  void didUpdateWidget(covariant DeviceStateDetailView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A slider that stops taking input drops its gesture without an end.
+    if (!_canSlide) _drag = null;
+    if (_bumpScheduled) return;
+
+    // The sheet is another route: rebuilding it while this page builds is
+    // not allowed, so it hears of it after the frame.
+    _bumpScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _bumpScheduled = false;
+      if (mounted) _version.value++;
+    });
+  }
+
+  @override
+  void dispose() {
+    final routes = [..._routes];
+    final version = _version;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final route in routes) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      }
+      // The sheets listen to it until they are gone.
+      version.dispose();
+    });
+    super.dispose();
+  }
+
+  bool get _canSlide => _data.isOnline && _data.hero?.slider?.onChanged != null;
+
+  // --------------------------------------------------------------------------
+  // BUILD
+  // --------------------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final localizations = AppLocalizations.of(context)!;
+
+    return ListenableBuilder(
+      listenable: _screenService,
+      builder: (context, _) {
+        final sizeClass = _screenService.sizeClass;
+        final pad = DeviceLayoutMetrics.pad(sizeClass);
+        final hero = _data.hero;
+
+        final Widget content;
+        if (hero == null && _sections.isEmpty) {
+          content = Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(pad),
+              child: StateTemplate(
+                key: const ValueKey('device-state-empty'),
+                state: AppScreenState.empty,
+                icon: widget.icon,
+                domain: _data.color,
+                title: localizations.device_detail_no_controls,
+              ),
+            ),
+          );
+        } else if (hero == null) {
+          content = _buildGrid(context, sizeClass, pad);
+        } else {
+          content = Padding(
+            padding: EdgeInsets.only(top: _showsHeader ? 0 : pad),
+            child: DeviceDetailLayout(
+              sizeClass: sizeClass,
+              hero: _buildHero(context, hero, sizeClass),
+              sections: _buildSections(context, sizeClass),
+            ),
+          );
+        }
+
+        final body = Stack(
+          children: [
+            Positioned.fill(child: content),
+            if (!_data.isOnline)
+              DeviceOfflineState(
+                isDark: theme.brightness == Brightness.dark,
+                lastSeenText: _data.lastSeenText,
+              ),
+          ],
+        );
+
+        if (!_showsHeader) return body;
+
+        return Scaffold(
+          backgroundColor: theme.neutrals.surfacePage,
+          body: SafeArea(
+            child: Column(
+              children: [
+                _buildHeader(context, localizations),
+                Expanded(child: body),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// The values of a device without a hero: as many columns as keep their
+  /// smallest width, on the square too.
+  Widget _buildGrid(
+    BuildContext context,
+    ScreenSizeClass sizeClass,
+    double pad,
+  ) {
+    final gap = AppSpacings.scale(
+      DeviceDetailLayoutMetrics.rowGapFor(sizeClass),
+    );
+    final least = AppSpacings.scale(
+      DeviceStateDetailMetrics.gridColumnMinWidth,
+    );
+
+    return SingleChildScrollView(
+      key: const ValueKey('device-state-grid'),
+      padding: EdgeInsets.fromLTRB(pad, _showsHeader ? 0 : pad, pad, pad),
+      child: LayoutBuilder(
+        builder: (context, constraints) => DeviceSideSections(
+          sections: _buildSections(context, sizeClass),
+          sizeClass: sizeClass,
+          columns: math.max(
+            1,
+            ((constraints.maxWidth + gap) / (least + gap)).floor(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // HEADER
+  // --------------------------------------------------------------------------
+
+  Widget _buildHeader(BuildContext context, AppLocalizations localizations) {
+    final theme = Theme.of(context);
+    final data = _data;
+    final showBack = widget.config?.showBackButton ?? true;
+    final power = data.power;
+
+    final String? subtitle;
+    var warning = true;
+    if (!data.isOnline) {
+      final lastSeen = data.lastSeenText;
+      subtitle = lastSeen == null
+          ? localizations.device_status_offline
+          : localizations.device_offline_line(lastSeen);
+    } else if (data.state == ControlState.unconfirmed) {
+      subtitle = localizations.outcome_not_confirmed;
+    } else if (data.warnings.isNotEmpty) {
+      subtitle = outcomeLine(data.warnings);
+    } else {
+      warning = false;
+      subtitle = data.line;
+    }
+
+    return PageHeader(
+      title: widget.config?.titleOverride ?? data.name,
+      subtitle: subtitle,
+      subtitleIcon: warning ? MdiIcons.alert : null,
+      subtitleColor: warning ? theme.status(AppStatus.warning).text : null,
+      onBack: showBack
+          ? (widget.onBack ?? () => Navigator.of(context).pop())
+          : null,
+      icon: widget.config?.iconOverride ?? widget.icon,
+      iconColor: data.isOnline && data.isActive
+          ? data.color
+          : ThemeColors.neutral,
+      trailing: buildCombinedTrailing(
+        config: widget.config,
+        deviceTrailing: !_hasListButton && power == null
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: AppSpacings.pMd,
+                children: [
+                  if (_hasListButton)
+                    HeaderIconButton(
+                      key: const ValueKey('device-state-list'),
+                      icon: MdiIcons.dotsHorizontal,
+                      semanticLabel: _sections.first.title,
+                      onTap: _showSectionsSheet,
+                    ),
+                  if (power != null)
+                    DevicePowerButton(
+                      key: const ValueKey('device-state-power'),
+                      isOn: power.isOn,
+                      themeColor: data.color,
+                      onTap: data.isOnline ? power.onTap : null,
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // HERO
+  // --------------------------------------------------------------------------
+
+  Widget _buildHero(
+    BuildContext context,
+    DeviceStateHero hero,
+    ScreenSizeClass sizeClass,
+  ) {
+    final localizations = AppLocalizations.of(context)!;
+    final data = _data;
+    final ring = hero.ring;
+    final slider = hero.slider;
+    final drag = _drag;
+    final text = hero.feedback;
+
+    final Widget? feedback = switch (hero.state) {
+      ControlState.unconfirmed => const OutcomeIndicator(
+        key: ValueKey('device-state-outcome'),
+        outcome: AppOutcome.notConfirmed,
+      ),
+      ControlState.pending => HeroFeedback(
+        key: const ValueKey('device-state-outcome'),
+        text: localizations.outcome_setting,
+        icon: MdiIcons.refresh,
+      ),
+      // The header says the warnings; a page without one has only the hero.
+      _
+          when data.warnings.isNotEmpty &&
+              (!_showsHeader || (text ?? '').isEmpty) =>
+        HeroFeedback(
+          key: const ValueKey('device-state-warning'),
+          text: outcomeLine(data.warnings),
+          warning: true,
+          keep: !_showsHeader,
+        ),
+      _ when text != null && text.isNotEmpty => HeroFeedback(
+        key: const ValueKey('device-state-feedback'),
+        text: text,
+      ),
+      _ => null,
+    };
+
+    final buttons = _buildButtons(context, hero, localizations);
+
+    return HeroCard.slots(
+      key: const ValueKey('device-state-hero'),
+      fill: true,
+      sizeClass: sizeClass,
+      value: slider != null && drag != null
+          ? slider.format(slider.valueAt(drag))
+          : hero.value,
+      unit: hero.unit,
+      caption: hero.caption,
+      isWord: hero.isWord,
+      dimmed: hero.dimmed || hero.state == ControlState.pending,
+      illustration: ring == null
+          ? null
+          : SecurityStatusRing(look: ring, sizeClass: sizeClass),
+      groupIllustration: true,
+      feedback: feedback,
+      slider: slider == null
+          ? null
+          : AppSlider(
+              key: const ValueKey('device-state-slider'),
+              value: drag ?? slider.share,
+              hero: true,
+              sizeClass: sizeClass,
+              color: data.color,
+              divisions: slider.step > 0 && slider.max > slider.min
+                  ? math.max(
+                      1,
+                      ((slider.max - slider.min) / slider.step).round(),
+                    )
+                  : null,
+              state: hero.state,
+              semanticLabel: slider.label,
+              semanticFormatter: (share) =>
+                  '${slider.format(slider.valueAt(share))}${hero.unit ?? ''}',
+              onChanged: _canSlide
+                  ? (share) => setState(() => _drag = share)
+                  : null,
+              onChangeEnd: _canSlide
+                  ? (share) {
+                      setState(() => _drag = null);
+                      slider.onChanged?.call(slider.valueAt(share));
+                    }
+                  : null,
+            ),
+      buttons: buttons.isEmpty
+          ? null
+          : HeroButtonRow(
+              color: data.color,
+              sizeClass: sizeClass,
+              buttons: buttons,
+            ),
+    );
+  }
+
+  /// The hero's buttons; without the header the power and the list join them.
+  List<HeroButtonData> _buildButtons(
+    BuildContext context,
+    DeviceStateHero hero,
+    AppLocalizations localizations,
+  ) {
+    final data = _data;
+    final power = data.power;
+    final onPower = power?.onTap;
+
+    return [
+      if (!_showsHeader && power != null)
+        HeroButtonData(
+          key: const ValueKey('device-state-power'),
+          icon: MdiIcons.power,
+          semanticLabel: power.isOn
+              ? localizations.power_hint_tap_to_turn_off
+              : localizations.power_hint_tap_to_turn_on,
+          selected: power.isOn,
+          onTap: data.isOnline && onPower != null
+              ? () {
+                  HapticFeedback.mediumImpact();
+                  onPower();
+                }
+              : null,
+        ),
+      for (final button in hero.buttons)
+        HeroButtonData(
+          key: ValueKey('device-state-${button.id}'),
+          label: button.label,
+          icon: button.icon,
+          selected: button.selected,
+          onTap: data.isOnline && button.onTap != null
+              ? () {
+                  HapticFeedback.lightImpact();
+                  button.onTap!();
+                }
+              : null,
+        ),
+      if (!_showsHeader && _hasListButton)
+        HeroButtonData(
+          key: const ValueKey('device-state-list'),
+          icon: MdiIcons.dotsHorizontal,
+          semanticLabel: _sections.first.title,
+          onTap: _showSectionsSheet,
+        ),
+    ];
+  }
+
+  // --------------------------------------------------------------------------
+  // LIST
+  // --------------------------------------------------------------------------
+
+  List<DeviceSideSection> _buildSections(
+    BuildContext context,
+    ScreenSizeClass sizeClass,
+  ) => [
+    for (final section in _sections)
+      DeviceSideSection(
+        label: section.title,
+        rows: [
+          for (final row in section.rows) _buildRow(context, row, sizeClass),
+        ],
+      ),
+  ];
+
+  Widget _buildRow(
+    BuildContext context,
+    DeviceStateRow row,
+    ScreenSizeClass sizeClass,
+  ) {
+    final theme = Theme.of(context);
+    final localizations = AppLocalizations.of(context)!;
+    final warns = row.tone == DeviceStateTone.warning;
+    final unconfirmed = row.state == ControlState.unconfirmed;
+
+    return AppListRow(
+      key: ValueKey('device-state-row-${row.id}'),
+      title: row.label,
+      subtitle: switch (row.state) {
+        ControlState.unconfirmed => localizations.outcome_not_confirmed,
+        ControlState.pending => localizations.outcome_setting,
+        _ => null,
+      },
+      icon: warns || unconfirmed ? MdiIcons.alert : null,
+      warning: warns || unconfirmed,
+      selected: row.selected,
+      sizeClass: sizeClass,
+      trailingTakesFreeWidth: true,
+      trailing: Padding(
+        padding: EdgeInsetsDirectional.only(end: AppSpacings.pMd),
+        child: Text(
+          row.value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: AppFontSize.small,
+            fontWeight: FontWeight.w500,
+            color: switch (row.tone) {
+              DeviceStateTone.ok => theme.status(AppStatus.ok).text,
+              DeviceStateTone.warning => theme.status(AppStatus.warning).text,
+              DeviceStateTone.dim => theme.neutrals.textSecondary,
+              DeviceStateTone.plain => theme.neutrals.textPrimary,
+            },
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+      onTap: row.onTap == null || !_data.isOnline
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              row.onTap!();
+            },
+    );
+  }
+
+  /// On the square the list sits in a sheet.
+  void _showSectionsSheet() {
+    DeviceChannelsSection.showChannelsSheet(
+      context,
+      title: _data.name,
+      icon: widget.icon,
+      itemCount: 1,
+      tileBuilder: (c, _) {
+        final route = ModalRoute.of(c);
+        if (route != null) _routes.add(route);
+
+        return DeviceSideSections(
+          sections: _buildSections(c, _screenService.sizeClass),
+        );
+      },
+      listenable: _version,
+    );
+  }
+}

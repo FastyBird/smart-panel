@@ -1,13 +1,16 @@
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
-import 'package:fastybird_smart_panel/core/widgets/universal_tile.dart';
-import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart'
-    show buildDeviceIcon;
+import 'package:fastybird_smart_panel/core/utils/datetime.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/button.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/input_controller.dart';
 import 'package:flutter/material.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
+/// The hardware inputs: the button used last, and what every input reads.
+/// They are only read here.
 class InputControllerDeviceDetail extends StatelessWidget {
   final InputControllerDeviceView device;
   final DeviceDetailConfig? config;
@@ -19,101 +22,61 @@ class InputControllerDeviceDetail extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget build(BuildContext context) =>
+      DeviceStateDetail<InputControllerDeviceView>(
+        device: device,
+        config: config,
+        tellsTime: true,
+        builder: _content,
+      );
 
-    final buttons = device.buttonChannels;
-    final binaryInputs = device.binaryInputChannels;
-    final analogInputs = device.analogInputChannels;
-    final battery = device.batteryChannel;
+  static DeviceStateDetailContent _content(
+    BuildContext context,
+    InputControllerDeviceView device,
+    DeviceStateControl control,
+  ) {
+    final l = AppLocalizations.of(context)!;
+    final inputs = DeviceStateRows.inputsOf(device);
+    final pressed = [
+      for (final input in inputs.whereType<ButtonChannelView>())
+        if (DeviceStateRows.pressOf(l, input) != null) input,
+    ];
+    // The one used last; one that does not say when comes after the rest.
+    final last = pressed.isEmpty
+        ? null
+        : pressed.reduce((a, b) {
+            final at = DeviceStateRows.pressedAt(a);
+            final bt = DeviceStateRows.pressedAt(b);
+            if (bt == null) return a;
 
-    final body = SingleChildScrollView(
-      padding: AppSpacings.paddingMd,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacings.pMd,
-        children: [
-          for (final button in buttons)
-            UniversalTile(
-              layout: TileLayout.horizontal,
-              icon: MdiIcons.gestureTapButton,
-              name: button.name,
-              status: button.event ?? (button.detected ? 'Detected' : 'Idle'),
-              isActive: button.detected,
-              showGlow: false,
-              showDoubleBorder: false,
-              showInactiveBorder: false,
-            ),
-          for (final binaryInput in binaryInputs)
-            UniversalTile(
-              layout: TileLayout.horizontal,
-              icon: MdiIcons.toggleSwitch,
-              name: binaryInput.name,
-              status: binaryInput.state == true
-                  ? 'ON'
-                  : binaryInput.state == false
-                      ? 'OFF'
-                      : '-',
-              isActive: binaryInput.state == true,
-              showGlow: false,
-              showDoubleBorder: false,
-              showInactiveBorder: false,
-            ),
-          for (final analogInput in analogInputs)
-            UniversalTile(
-              layout: TileLayout.horizontal,
-              icon: MdiIcons.tuneVertical,
-              name: analogInput.name,
-              status: analogInput.value != null
-                  ? '${analogInput.value}${analogInput.unit != null ? ' ${analogInput.unit}' : ''}'
-                  : '-',
-              showGlow: false,
-              showDoubleBorder: false,
-              showInactiveBorder: false,
-            ),
-          if (battery != null)
-            UniversalTile(
-              layout: TileLayout.horizontal,
-              icon: MdiIcons.battery,
-              name: battery.name,
-              status: '${battery.percentage}%',
-              showGlow: false,
-              showDoubleBorder: false,
-              showInactiveBorder: false,
-            ),
-        ],
-      ),
-    );
+            return at == null || bt.isAfter(at) ? b : a;
+          });
+    final at = last == null ? null : DeviceStateRows.pressedAt(last);
 
-    if (!(config?.showHeader ?? true)) return body;
-
-    final showBack = config?.showBackButton ?? true;
-    final iconData =
-        config?.iconOverride ?? buildDeviceIcon(device.category, device.icon);
-
-    return Scaffold(
-      backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: config?.titleOverride ?? device.name,
-              leading: showBack
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: AppSpacings.pMd,
-                      children: [
-                        HeaderBackButton(onTap: () => Navigator.of(context).pop()),
-                        HeaderMainIcon(icon: iconData),
-                      ],
-                    )
-                  : HeaderMainIcon(icon: iconData),
-              trailing: config?.trailing,
+    return DeviceStateDetailContent(
+      line: l.input_read_only(inputs.length),
+      warnings: DeviceStateRows.warnings(l, device),
+      hero: inputs.isEmpty
+          ? null
+          : last == null
+          ? DeviceStateHero(value: l.device_state_idle, dimmed: true)
+          : DeviceStateHero(
+              value: DeviceStateRows.inputNameOf(l, device, last),
+              caption: l.device_state_last_event,
+              feedback: outcomeLine([
+                DeviceStateRows.pressOf(l, last),
+                if (at != null) DatetimeUtils.formatTimeAgo(at, l),
+              ]),
             ),
-            Expanded(child: body),
+      sections: [
+        DeviceStateSection(
+          title: l.input_list,
+          rows: [
+            ...DeviceStateRows.inputs(l, device),
+            ...DeviceStateRows.readings(l, device),
           ],
         ),
-      ),
+      ],
     );
   }
 }

@@ -173,6 +173,11 @@ class HeroCard extends StatelessWidget {
   /// [HeroCardMetrics.illustrationMax], and is left out when the value has
   /// to shrink.
   final Widget? illustration;
+
+  /// Centres the illustration and the value as one group, the value's lines
+  /// starting beside it, such as a status ring and its word. Otherwise the
+  /// illustration sits at the card's start.
+  final bool groupIllustration;
   final Widget? badge;
   final Widget? feedback;
   final Widget? slider;
@@ -209,6 +214,7 @@ class HeroCard extends StatelessWidget {
        isWord = false,
        swatch = null,
        illustration = null,
+       groupIllustration = false,
        badge = null,
        feedback = null,
        slider = null,
@@ -227,6 +233,7 @@ class HeroCard extends StatelessWidget {
     this.isWord = false,
     this.swatch,
     this.illustration,
+    this.groupIllustration = false,
     this.badge,
     this.feedback,
     this.slider,
@@ -275,6 +282,7 @@ class HeroCard extends StatelessWidget {
                 isWord: isWord,
                 swatch: swatch,
                 illustration: illustration,
+                groupIllustration: groupIllustration,
                 badge: badge,
                 feedback: feedback,
                 slider: slider,
@@ -310,6 +318,7 @@ class _HeroSlots extends StatefulWidget {
     required this.isWord,
     required this.swatch,
     required this.illustration,
+    required this.groupIllustration,
     required this.badge,
     required this.feedback,
     required this.slider,
@@ -329,6 +338,7 @@ class _HeroSlots extends StatefulWidget {
   final bool isWord;
   final Color? swatch;
   final Widget? illustration;
+  final bool groupIllustration;
   final Widget? badge;
   final Widget? feedback;
   final Widget? slider;
@@ -381,6 +391,7 @@ class _HeroSlotsState extends State<_HeroSlots> {
       :isWord,
       :swatch,
       :illustration,
+      :groupIllustration,
       :badge,
       :feedback,
       :slider,
@@ -493,8 +504,19 @@ class _HeroSlotsState extends State<_HeroSlots> {
             ? IgnorePointer(child: Opacity(opacity: 0.4, child: control))
             : control;
 
+        // The value alone stays centred in the card.
+        final grouped =
+            groupIllustration &&
+            illustration != null &&
+            !inline &&
+            !shrink &&
+            !small;
+
         final bigValue = Column(
           mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: grouped
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
           mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
           spacing: AppSpacings.scale(_valueGap),
           children: [
@@ -576,6 +598,7 @@ class _HeroSlotsState extends State<_HeroSlots> {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, box) => Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: AppSpacings.scale(
                       HeroCardMetrics.illustrationGapFor(metrics.sizeClass),
@@ -594,7 +617,10 @@ class _HeroSlotsState extends State<_HeroSlots> {
                           child: illustration,
                         ),
                       ),
-                      Expanded(child: bigValue),
+                      if (grouped)
+                        Flexible(child: bigValue)
+                      else
+                        Expanded(child: bigValue),
                     ],
                   ),
                 ),

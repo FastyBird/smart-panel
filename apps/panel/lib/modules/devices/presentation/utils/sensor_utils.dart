@@ -849,6 +849,10 @@ class SensorUtils {
         return l.sensor_label_voc;
       case DevicesModuleChannelCategory.airParticulate:
         return l.sensor_label_particulate_matter;
+      case DevicesModuleChannelCategory.airQuality:
+        return l.sensor_label_air_quality;
+      case DevicesModuleChannelCategory.flow:
+        return l.sensor_label_flow;
       case DevicesModuleChannelCategory.motion:
         return l.sensor_label_motion;
       case DevicesModuleChannelCategory.objectDetection:
