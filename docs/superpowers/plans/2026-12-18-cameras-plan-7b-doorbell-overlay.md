@@ -47,7 +47,7 @@ nothing else. **PR 2** (Tasks 2–4) `feat(panel): show the doorbell camera on r
 | R3 | It wakes the panel by hiding `inactivity`. With the setting off, nothing is shown and nothing wakes. |
 | R4 | One overlay only. A new ring of the same doorbell updates the time and keeps the picture running; a ring of another doorbell replaces it. |
 | R5 | It closes by itself **60 s** after the last ring. After Dismiss, rings of the same doorbell within **10 s** are ignored. |
-| R6 | A ring delivered more than **60 s** after it happened (`timestamp` − `sourceTimestamp`, both set by the server side, so the panel's clock does not matter) is not shown. |
+| R6 | A ring that arrives late is not shown: `timestamp` − `sourceTimestamp` is more than **60 s** and at most **10 min**. `sourceTimestamp` is the device's or console's own clock, so any other difference (negative, or larger) means that clock is wrong, and the ring is shown. The panel's clock is never compared. |
 | R7 | A doorbell the panel does not know (hidden or removed) shows nothing. One without pictures shows the bell icon, its name and the time. |
 | R8 | Buttons: **Open** (device page) and **Dismiss**. A tap on the picture does nothing. No Answer or Unlock: those belong to the doorbell epic and #1729. |
 | R9 | The alert card shows the camera of the first listed alert that is not acknowledged and whose source is a camera device; an alert from any other sensor shows no picture. |
@@ -131,6 +131,7 @@ class DoorbellOverlayProvider {
   static const Duration visibleFor = Duration(seconds: 60);
   static const Duration quietAfterDismiss = Duration(seconds: 10);
   static const Duration tooLate = Duration(seconds: 60);
+  static const Duration wrongClock = Duration(minutes: 10);
   void init();
   void dispose();
 }
@@ -139,8 +140,8 @@ class DoorbellOverlayProvider {
 - [ ] **Step 1: Write the failing tests** (`fakeAsync`, a real `OverlayManager`)
   - an occurrence with an unknown category or without `deviceId` is ignored, and other device events still work.
   - R1–R7, one test each, with the exact times: closes at 60 s and not at 59 s; a ring at 50 s keeps it until 110 s;
-    after Dismiss a ring at 9 s is ignored and one at 11 s shows; delivered 61 s late is ignored; `sourceTimestamp`
-    missing is shown.
+    after Dismiss a ring at 9 s is ignored and one at 11 s shows; delivered 61 s late is ignored; a missing
+    `sourceTimestamp`, one 2 hours old and one in the future are shown, with the server's time.
   - a button channel's `single_press` shows nothing.
   - with the screen saver active, a ring hides it; with the real `InactivityOverlayProvider` and a fake
     `ScreenPowerService`, `screenOn` is called, and the screen goes off again after the overlay closed and the lock time
