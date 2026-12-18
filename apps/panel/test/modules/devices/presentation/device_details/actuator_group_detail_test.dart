@@ -492,6 +492,26 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('a silent light whose device is offline says Offline', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        lightGroup.copyWith(
+          members: [
+            ...lightGroup.members.take(3),
+            const Member(
+              'Desk lamp',
+              reasons: ['no_fresh_provider_feedback'],
+              online: false,
+            ),
+          ],
+        ),
+      );
+      expect(valueOf(tester, 'member-desk-lamp'), 'Offline');
+      await close(tester);
+    });
+
     testWidgets('a light that neither answered nor reports says No answer', (
       tester,
     ) async {
@@ -1008,6 +1028,37 @@ void main() {
       changed!();
       await tester.pump();
       expect(pill(tester).label, 'Partial · 1 light did not answer');
+      await close(tester);
+    });
+
+    testWidgets('the result of a later command from elsewhere is not shown', (
+      tester,
+    ) async {
+      final commands = _MockCommands();
+      VoidCallback? changed;
+      when(() => commands.addListener(any())).thenAnswer((i) {
+        changed = i.positionalArguments.first as VoidCallback;
+      });
+      when(() => commands.removeListener(any())).thenReturn(null);
+      when(() => devices.compositeCommands).thenReturn(commands);
+      when(
+        () => devices.latestCompositeFor(any()),
+      ).thenReturn(_outcome('pending', terminal: false));
+      await pump(tester, lightGroup);
+      expect(inHero('Setting'), findsOneWidget);
+
+      when(() => devices.latestCompositeFor(any())).thenReturn(
+        _outcome(
+          'partial',
+          requestId: 'later',
+          members: {'desk-lamp': 'timed_out'},
+        ),
+      );
+      changed!();
+      await tester.pump();
+      expect(key('outcome'), findsNothing);
+      expect(valueOf(tester, 'member-desk-lamp'), 'On · 80 %');
+      expect(isEnabled(tester, 'off'), isTrue);
       await close(tester);
     });
 
