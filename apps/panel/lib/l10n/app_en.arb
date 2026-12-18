@@ -6732,6 +6732,10 @@
   "@camera_no_image": {
     "description": "Where a camera's picture would be, when there is none"
   },
+  "camera_under_a_minute_ago": "under 1 min ago",
+  "@camera_under_a_minute_ago": {
+    "description": "The age of a camera's picture that stopped refreshing less than a minute ago"
+  },
   "camera_detection_person": "Person",
   "@camera_detection_person": {
     "description": "A person is in view of the camera"

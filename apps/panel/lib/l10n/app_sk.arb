@@ -1748,6 +1748,7 @@
   "camera_state_unavailable": "Nedostupná",
   "camera_state_starting": "Spúšťa sa",
   "camera_no_image": "Bez obrazu",
+  "camera_under_a_minute_ago": "pred menej ako minútou",
   "camera_detection_person": "Osoba",
   "camera_detection_vehicle": "Vozidlo",
   "camera_detection_animal": "Zviera",

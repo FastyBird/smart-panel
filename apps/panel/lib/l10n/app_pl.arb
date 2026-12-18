@@ -1748,6 +1748,7 @@
   "camera_state_unavailable": "Niedostępna",
   "camera_state_starting": "Uruchamia się",
   "camera_no_image": "Brak obrazu",
+  "camera_under_a_minute_ago": "mniej niż minutę temu",
   "camera_detection_person": "Osoba",
   "camera_detection_vehicle": "Pojazd",
   "camera_detection_animal": "Zwierzę",

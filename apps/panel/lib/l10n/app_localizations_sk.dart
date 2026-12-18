@@ -5846,6 +5846,9 @@ class AppLocalizationsSk extends AppLocalizations {
   String get camera_no_image => 'Bez obrazu';
 
   @override
+  String get camera_under_a_minute_ago => 'pred menej ako minútou';
+
+  @override
   String get camera_detection_person => 'Osoba';
 
   @override

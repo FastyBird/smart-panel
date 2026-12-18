@@ -382,6 +382,30 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a picture that stopped refreshing is never "just now"', (
+    tester,
+  ) async {
+    for (final (seconds, word) in [
+      (5, null),
+      (15, 'under 1 min ago'),
+      (55, 'under 1 min ago'),
+      (65, '1 min ago'),
+    ]) {
+      snapshots.result = () => FakeSnapshots.image(Duration(seconds: seconds));
+      await tester.pumpWidget(app(view(deviceId: 'camera-$seconds')));
+      await tester.pump();
+      await decode(tester);
+      expect(find.text('just now'), findsNothing, reason: '$seconds s');
+      expect(
+        find.textContaining('min ago'),
+        word == null ? findsNothing : findsOneWidget,
+        reason: '$seconds s',
+      );
+      if (word != null) expect(find.text(word), findsOneWidget);
+    }
+    await close(tester);
+  });
+
   testWidgets('fits any space; a narrow one drops the words', (tester) async {
     for (final dark in [false, true]) {
       for (final size in const [

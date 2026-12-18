@@ -317,6 +317,9 @@ class CameraSnapshotFrame extends StatelessWidget {
     final now = DateTime.now();
     final ageText = age == null
         ? null
+        // "Just now" would pass an old picture for the current one.
+        : age < const Duration(minutes: 1)
+        ? localizations.camera_under_a_minute_ago
         : DatetimeUtils.formatTimeAgo(
             now.subtract(age),
             localizations,

@@ -5840,6 +5840,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get camera_no_image => 'Sin imagen';
 
   @override
+  String get camera_under_a_minute_ago => 'hace menos de 1 min';
+
+  @override
   String get camera_detection_person => 'Persona';
 
   @override

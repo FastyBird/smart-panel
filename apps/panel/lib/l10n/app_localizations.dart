@@ -10264,6 +10264,12 @@ abstract class AppLocalizations {
   /// **'No image'**
   String get camera_no_image;
 
+  /// The age of a camera's picture that stopped refreshing less than a minute ago
+  ///
+  /// In en, this message translates to:
+  /// **'under 1 min ago'**
+  String get camera_under_a_minute_ago;
+
   /// A person is in view of the camera
   ///
   /// In en, this message translates to:

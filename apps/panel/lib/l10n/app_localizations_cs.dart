@@ -5830,6 +5830,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get camera_no_image => 'Bez obrazu';
 
   @override
+  String get camera_under_a_minute_ago => 'před méně než minutou';
+
+  @override
   String get camera_detection_person => 'Osoba';
 
   @override

@@ -5893,6 +5893,9 @@ class AppLocalizationsPl extends AppLocalizations {
   String get camera_no_image => 'Brak obrazu';
 
   @override
+  String get camera_under_a_minute_ago => 'mniej niż minutę temu';
+
+  @override
   String get camera_detection_person => 'Osoba';
 
   @override
