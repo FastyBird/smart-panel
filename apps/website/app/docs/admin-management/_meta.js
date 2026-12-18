@@ -6,6 +6,7 @@ export default {
   },
   devices: "Devices",
   "virtual-devices": "Virtual Devices",
+  cameras: "Cameras & Live View",
   "home-management": {
     type: "separator",
     title: "Home Management",

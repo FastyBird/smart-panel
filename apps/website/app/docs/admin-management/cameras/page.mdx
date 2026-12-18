@@ -1,0 +1,169 @@
+import { Callout } from "nextra/components";
+
+# Cameras & Live View
+
+Smart Panel shows the pictures of your cameras and doorbells in one place. This page explains snapshots and live video
+in the Admin UI, the relay that live video needs, what wall displays show, and who can see your cameras.
+
+Pictures come from the integration a camera belongs to. At the moment only
+[**UniFi Protect**](/docs/extensions/unifi-protect) provides them. Cameras from other integrations, such as Home
+Assistant, are listed with their status but without pictures.
+
+## Snapshots and Live Video
+
+|                   | Snapshots                                 | Live video                                                                     |
+| ----------------- | ----------------------------------------- | ------------------------------------------------------------------------------ |
+| **What it is**    | Still images, refreshed every few seconds | Moving picture, with sound if the camera sends it                              |
+| **Where**         | Admin UI and wall displays                | Admin UI only                                                                  |
+| **What it needs** | A connected camera                        | A stream enabled on the camera, a codec your browser supports, a running relay |
+
+## The Cameras Page
+
+Open **Cameras** in the Admin UI. Every camera and doorbell has a tile with its latest snapshot:
+
+- Filter the tiles by space, or choose **All**.
+- Choose how often snapshots refresh: every 5, 10 or 30 seconds, or every minute. Your browser remembers the choice.
+  Snapshots refresh only while the page is visible.
+- The label at the top shows whether live view is available: **Live view on**, **Live view off** or **Live view
+  unavailable**.
+- Owners and admins can choose **Add camera** to adopt cameras with an integration's wizard.
+
+Click a tile to open live view. There you can pick another stream profile, switch to another camera, take a
+**Snapshot**, turn the sound on with **Unmute** (it always starts muted) and go **Full screen**.
+
+The same player is in the **Camera** section of a camera's page under [Devices](/docs/admin-management/devices). It also
+lists all stream profiles and says why one is not available.
+
+### Browsers and Codecs
+
+Smart Panel does not convert video; it passes the camera's stream on as it is.
+
+| Camera codec     | Live view                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| **H.264**        | Works in all current browsers                                                              |
+| **HEVC / H.265** | Depends on the browser, the operating system and the hardware. Try Chrome, Edge or Safari. |
+| **AV1**          | Not supported                                                                              |
+
+When a browser cannot play the stream, the player says so and shows a snapshot instead.
+
+## The Relay (go2rtc)
+
+Live video runs through [go2rtc](https://github.com/AlexxIT/go2rtc), a small program on the Smart Panel server. It
+connects to a camera only while somebody is watching, and stops about 30 seconds after the last viewer leaves. Snapshots do
+not use it.
+
+### Installation
+
+The relay is already included in the Raspberry Pi image and the Docker image. The install script and
+`smart-panel-service install` download it too. Two cases need a manual step:
+
+- **Older installations updated from the Admin UI** may not receive it. Run `sudo smart-panel-service update` once, or run
+  the install script again.
+- **Manual tarball installations** do not include it. Install it with:
+
+```bash copy
+sudo sh /opt/smart-panel/dist/go2rtc/install-go2rtc.sh
+```
+
+To install Smart Panel without the relay, pass `--skip-go2rtc` to the install script. A failed relay download never stops
+an installation; you then have snapshots only. The Raspberry Pi Zero and the first Raspberry Pi (ARMv6) are not
+supported by the relay.
+
+### Relay Settings
+
+Owners and admins find the settings in **Configuration → Modules → Cameras**:
+
+| Setting                           | Meaning                                                                                                   | Default                 |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------- |
+| **Relay mode**                    | **Managed** runs the included relay, **External** uses your own go2rtc, **Disabled** turns live video off | Managed                 |
+| **go2rtc binary path**            | Where the program is (managed mode)                                                                       | Set by the installation |
+| **go2rtc URL**                    | Address of your go2rtc (external mode)                                                                    | Not set                 |
+| **Maximum live views**            | How many live views may be open at the same time, 1 to 32                                                 | 8                       |
+| **Maximum live views per camera** | The same for a single camera, 1 to 16                                                                     | 4                       |
+
+**Relay status** next to the form shows whether the relay runs, its version and the number of open live views.
+
+<Callout type="warning">
+  **Keep the managed relay unless you have a reason not to.** An external go2rtc stores the addresses of your camera
+  streams in its own configuration, and anyone who can reach it can watch them. The connection between it and Smart
+  Panel is not encrypted. Use it only on a network you trust and protect it yourself.
+</Callout>
+
+## Cameras on Wall Displays
+
+Wall displays show **snapshots, not live video**. The picture refreshes by itself:
+
+- **Camera and doorbell pages** show a picture that refreshes every 2 seconds. Tap it to see it full screen. On a doorbell
+  with a package camera you can switch between the two pictures.
+- **The Security screen** has a **Cameras** tab with all cameras side by side, refreshed every 5 seconds. The tab appears
+  only if you have cameras.
+
+A display loads pictures only while they are on the screen; it stops during the screen saver. If the camera stops
+answering, the last picture stays with its age. After 5 minutes it is replaced by "No image", so an old picture is never
+mistaken for a current one.
+
+## Who Can See Your Cameras
+
+<Callout type="warning">
+  **Every signed-in user and every registered display can see every camera**, including its live video. The role does
+  not matter: Owners, Admins and Users all have access. There is no permission per camera.
+</Callout>
+
+Keep this in mind before you add an indoor camera or create an account for a guest:
+
+- **Accounts.** Give accounts only to people who may see your cameras. See [Users & Roles](/docs/admin-management/users).
+- **Displays.** Anyone standing in front of a wall display can open its cameras. Remove displays you no longer use.
+- **Hidden devices.** Hiding a camera removes it from the list. It does not protect it: someone with access who knows its
+  ID can still request its picture.
+- **Integrations.** Access tokens for third-party applications and AI assistants (MCP) cannot open snapshots or live video.
+- **Remote access.** If Smart Panel is reachable from outside your home, so are your cameras for everyone who can sign in.
+  See [Remote Access](/docs/admin-management/remote-access).
+
+Smart Panel protects the streams themselves in these ways:
+
+- It does not record. Snapshots are kept in memory for a few minutes only.
+- Stream addresses and the console's credentials are never sent to a browser or a display, and never written to the log.
+  The managed relay keeps the addresses in a private file that exists only while it runs.
+- A live view is opened with a one-time link that is valid for one minute and one camera.
+- An open live view ends after 4 hours at the latest; the player then reconnects. It ends at once when the user, the
+  display or the camera is deleted, when a display's access is revoked, or when you turn off the Cameras module or the
+  integration. Signing out alone does not close a live view that is still open in another tab.
+
+To switch camera access off completely, disable the **Cameras** module in **Configuration → Modules → Cameras**. To keep
+snapshots but no live video, set **Relay mode** to **Disabled**.
+
+## Troubleshooting
+
+### Live View Is Off or Unavailable
+
+Open **Configuration → Modules → Cameras** and read **Relay status**:
+
+| Message                                 | What to do                                                                                                           |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| go2rtc was not found at this path       | Install the relay; see [Installation](#installation).                                                                |
+| go2rtc was found but cannot be run      | Check the file's permissions, or install the relay again.                                                            |
+| Another program is using the relay port | Stop the program that uses port `11984` on the server, then restart Smart Panel.                                     |
+| go2rtc stopped unexpectedly             | Smart Panel restarts it a few times. If it stays in **Error**, check the log and turn the Cameras module off and on. |
+| The external go2rtc does not answer     | Check the URL and whether your go2rtc runs. Smart Panel tries again every 30 seconds.                                |
+
+### One Camera Does Not Play
+
+The **Camera** section of the device shows the reason for each stream profile. For UniFi Protect see
+[A Camera Shows Snapshots but No Live Video](/docs/extensions/unifi-protect#a-camera-shows-snapshots-but-no-live-video).
+
+### Too Many Viewers
+
+"Too many viewers on this camera" and "Too many live views open" mean that a limit in the relay settings is reached. Close
+another live view or raise the limit, then choose **Retry**.
+
+### Live View Works at Home but Not Through a Proxy
+
+Live video uses a WebSocket. Your reverse proxy must forward WebSocket connections; see
+[Network Requirements](/docs/get-started/network-requirements#reverse-proxy). The proxy should not log query strings,
+because the one-time link is part of the address.
+
+## What's Next?
+
+- [**UniFi Protect**](/docs/extensions/unifi-protect) – connect a console and add its cameras
+- [**Spaces & Rooms**](/docs/admin-management/spaces) – assign cameras to rooms
+- [**Automations**](/docs/admin-management/automations) – react to a doorbell ring or a detection

@@ -15,6 +15,7 @@ These files contain detailed domain architecture documentation:
 - `docs/climate-architecture.md` - Climate domain architecture
 - `docs/media-architecture.md` - Media domain architecture
 - `docs/optimistic-ui-architecture.md` - Panel optimistic UI patterns
+- `docs/cameras-architecture.md` - Cameras module: stream provider contract, live view sessions, go2rtc relay, adding a camera plugin
 - `docs/notifications.md` - Notifications module: lifecycle, emitting, writing a channel
 - `docs/remote-access-architecture.md` - Remote access module, provider plugins, proxy trust, privileged worker
 

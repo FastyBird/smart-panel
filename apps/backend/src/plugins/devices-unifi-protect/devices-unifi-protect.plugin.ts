@@ -262,9 +262,10 @@ Connects Smart Panel to a UniFi Protect console over its local Integration API. 
 ## Setup
 
 1. Make sure the console runs Protect 7.2.105 or newer.
-2. In Protect, open Integrations and create an API key.
-3. Enter the console host and the API key in this plugin's configuration.
-4. Choose how the console certificate is trusted (see TLS), save and enable the plugin.
+2. In Protect, open Settings › Control Plane › Integrations › API Keys and create an API key.
+3. Scan for the console or enter its host in this plugin's configuration, and enter the API key.
+4. Choose how the console certificate is trusted (see TLS), test the connection, enable the plugin and save.
+5. Open Devices › Wizard, pick UniFi Protect and choose the devices to add.
 
 The API key is write-only: it is stored locally and never returned by the API.
 
@@ -342,9 +343,9 @@ There is no insecure mode: the API key is never sent over a connection that is n
 
 Adoption enables the RTSPS streams of every adopted camera unless the request opts out (\`stream.enabled: false\`); the plugin never deletes a stream, and changes no console setting other than those listed under Control. The plugin never disables a camera microphone. Recording, users and firmware stay in Protect.
 
-Adoption is API-only until the admin wizard (UP-12) ships. Provider settings are managed in the Smart Panel admin application. The API key is write-only and is never returned by the API.`,
+Devices are adopted with the wizard in the Smart Panel admin application, where the provider settings are managed too. The API key is write-only and is never returned by the API.`,
 			links: {
-				documentation: 'https://smart-panel.fastybird.com/docs',
+				documentation: 'https://smart-panel.fastybird.com/docs/extensions/unifi-protect',
 				repository: 'https://github.com/FastyBird/smart-panel',
 			},
 		});
