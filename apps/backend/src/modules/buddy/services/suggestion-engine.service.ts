@@ -265,15 +265,16 @@ export class SuggestionEngineService implements OnModuleInit, OnModuleDestroy {
 				throw new BuddySuggestionNotFoundException(id);
 			}
 
-			// Reject feedback on already-processed suggestions to prevent duplicate side-effects
-			if (entity.status !== SuggestionStatus.ACTIVE) {
+			// Reject feedback on already-processed suggestions to prevent duplicate side-effects,
+			// and on expired ones, which stay active in the database until the next cleanup
+			if (entity.status !== SuggestionStatus.ACTIVE || entity.expiresAt.getTime() <= Date.now()) {
 				throw new BuddySuggestionNotFoundException(id);
 			}
 
 			let scene: SuggestionSceneResult | undefined;
 
 			if (feedback === SuggestionFeedback.APPLIED && entity.type === SuggestionType.PATTERN_SCENE_CREATE) {
-				scene = await this.sceneSuggestion.createSceneFromSuggestion(entity.spaceId, entity.metadata ?? {});
+				scene = await this.sceneSuggestion.createSceneFromSuggestion(entity.id, entity.spaceId, entity.metadata ?? {});
 
 				if ('error' in scene) {
 					this.logger.warn(`Suggestion id=${id} stays active, its scene could not be created: ${scene.error}`);

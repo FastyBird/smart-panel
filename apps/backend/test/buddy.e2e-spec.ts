@@ -439,9 +439,12 @@ describe('Buddy module (e2e)', () => {
 
 			const scenes = await authGet('/modules/scenes/scenes').expect(200);
 
+			// The scene has the id of the suggestion, so a repeated attempt cannot create a second one
 			expect(
-				(scenes.body.data as Array<{ primary_space_id: string }>).filter((s) => s.primary_space_id === spaceId),
-			).toHaveLength(1);
+				(scenes.body.data as Array<{ id: string; primary_space_id: string }>)
+					.filter((s) => s.primary_space_id === spaceId)
+					.map(({ id }) => id),
+			).toEqual([suggestionId]);
 		});
 
 		it('should keep a suggestion whose scene cannot be created', async () => {

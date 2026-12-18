@@ -345,7 +345,11 @@ describe('SuggestionEngineService', () => {
 		it('should create the scene of an applied scene suggestion', async () => {
 			const result = await service.recordFeedback(createdSuggestion.id, SuggestionFeedback.APPLIED);
 
-			expect(sceneSuggestion.createSceneFromSuggestion).toHaveBeenCalledWith('space-1', createdSuggestion.metadata);
+			expect(sceneSuggestion.createSceneFromSuggestion).toHaveBeenCalledWith(
+				createdSuggestion.id,
+				'space-1',
+				createdSuggestion.metadata,
+			);
 			expect(result.scene).toEqual({ sceneId: 'scene-1', name: 'Evening', actionCount: 2 });
 		});
 
@@ -371,6 +375,15 @@ describe('SuggestionEngineService', () => {
 
 			expect(retried.success).toBe(true);
 			expect(await service.getActiveSuggestions()).toHaveLength(0);
+		});
+
+		it('should reject an expired suggestion that the cleanup has not marked yet', async () => {
+			mockRepo._store.get(createdSuggestion.id).expiresAt = new Date(Date.now() - 1);
+
+			await expect(service.recordFeedback(createdSuggestion.id, SuggestionFeedback.APPLIED)).rejects.toThrow(
+				BuddySuggestionNotFoundException,
+			);
+			expect(sceneSuggestion.createSceneFromSuggestion).not.toHaveBeenCalled();
 		});
 
 		it('should not create a scene for dismissed or other suggestions', async () => {
