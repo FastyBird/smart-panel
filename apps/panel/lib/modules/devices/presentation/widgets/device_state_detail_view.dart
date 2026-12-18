@@ -345,6 +345,9 @@ class DeviceStateDetailMetrics {
 
   /// A segment narrower than this shows its icon alone.
   static const double segmentLabelMinWidth = 96;
+
+  /// A list under a portrait hero keeps at least its label and one row.
+  static const double listMinHeight = 60;
 }
 
 class DeviceStateDetailView extends StatefulWidget {
@@ -434,6 +437,71 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
     super.dispose();
   }
 
+  /// The height the hero's controls and a [numeral] take, in design px.
+  double _heroNeeds(
+    DeviceStateHero hero,
+    ScreenSizeClass sizeClass, {
+    required double numeral,
+    required bool outcome,
+  }) {
+    final metrics = HeroCardMetrics.of(sizeClass);
+
+    return metrics.padding * 2 +
+        numeral +
+        (hero.segments.isEmpty
+            ? 0
+            : DeviceStateDetailMetrics.segmentsHeight + metrics.gap) +
+        (hero.slider == null ? 0 : metrics.sliderHeight + metrics.gap) +
+        (hero.buttons.isEmpty ? 0 : metrics.buttonsHeight + metrics.gap) +
+        (outcome ? HeroCardMetrics.feedbackTapHeight + metrics.gap : 0);
+  }
+
+  /// Whether the hero has no height left for an outcome, on a screen of
+  /// [height] logical px: it would push the buttons off the card, so the
+  /// header says it instead.
+  bool _isCrowded(double height, ScreenSizeClass sizeClass) {
+    final hero = _data.hero;
+    if (hero == null || hero.outcome == null) return false;
+    if (!_showsHeader || !height.isFinite) return false;
+    final header = PageHeaderMetrics.of(sizeClass);
+    final pad = DeviceLayoutMetrics.padFor(sizeClass);
+    final hasListBelow =
+        DeviceDetailLayout.showsSections() &&
+        _sections.isNotEmpty &&
+        _screenService.orientation == Orientation.portrait;
+
+    return AppSpacings.unscale(height) -
+            (header.height + header.padding * 2) -
+            pad -
+            (hasListBelow ? DeviceStateDetailMetrics.listMinHeight + pad : 0) <
+        _heroNeeds(
+          hero,
+          sizeClass,
+          numeral: HeroCardMetrics.inlineValueSize,
+          outcome: true,
+        );
+  }
+
+  /// The least height of a portrait hero, in design px: its controls and the
+  /// smallest numeral fit, so that no button scrolls out of the card.
+  double _minHeroHeight(
+    DeviceStateHero hero,
+    ScreenSizeClass sizeClass, {
+    required bool crowded,
+  }) => hero.segments.isEmpty
+      ? DeviceDetailLayoutMetrics.minHeroHeight
+      : math.max(
+          DeviceDetailLayoutMetrics.minHeroHeight,
+          _heroNeeds(
+            hero,
+            sizeClass,
+            numeral: crowded
+                ? HeroCardMetrics.inlineValueSize
+                : HeroCardMetrics.numeralMin,
+            outcome: hero.outcome != null && !crowded,
+          ),
+        );
+
   bool get _canSlide => _data.isOnline && _data.hero?.slider?.onChanged != null;
 
   // --------------------------------------------------------------------------
@@ -447,69 +515,85 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
 
     return ListenableBuilder(
       listenable: _screenService,
-      builder: (context, _) {
-        final sizeClass = _screenService.sizeClass;
-        final pad = DeviceLayoutMetrics.pad(sizeClass);
-        final hero = _data.hero;
-
-        final placeholder = widget.placeholder;
-        final Widget content;
-        if (placeholder != null) {
-          content = Padding(
-            padding: EdgeInsets.fromLTRB(pad, _showsHeader ? 0 : pad, pad, pad),
-            child: placeholder,
+      builder: (context, _) => LayoutBuilder(
+        builder: (context, constraints) {
+          final sizeClass = _screenService.sizeClass;
+          final crowded = _isCrowded(
+            constraints.maxHeight - MediaQuery.paddingOf(context).vertical,
+            sizeClass,
           );
-        } else if (hero == null && _sections.isEmpty) {
-          content = Center(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.all(pad),
-              child: StateTemplate(
-                key: const ValueKey('device-state-empty'),
-                state: AppScreenState.empty,
-                icon: widget.icon,
-                domain: _data.color,
-                title: localizations.device_detail_no_controls,
+          final pad = DeviceLayoutMetrics.pad(sizeClass);
+          final hero = _data.hero;
+
+          final placeholder = widget.placeholder;
+          final Widget content;
+          if (placeholder != null) {
+            content = Padding(
+              padding: EdgeInsets.fromLTRB(
+                pad,
+                _showsHeader ? 0 : pad,
+                pad,
+                pad,
+              ),
+              child: placeholder,
+            );
+          } else if (hero == null && _sections.isEmpty) {
+            content = Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(pad),
+                child: StateTemplate(
+                  key: const ValueKey('device-state-empty'),
+                  state: AppScreenState.empty,
+                  icon: widget.icon,
+                  domain: _data.color,
+                  title: localizations.device_detail_no_controls,
+                ),
+              ),
+            );
+          } else if (hero == null) {
+            content = _buildGrid(context, sizeClass, pad);
+          } else {
+            content = Padding(
+              padding: EdgeInsets.only(top: _showsHeader ? 0 : pad),
+              child: DeviceDetailLayout(
+                sizeClass: sizeClass,
+                hero: _buildHero(context, hero, sizeClass, crowded: crowded),
+                sections: _buildSections(context, sizeClass),
+                minHeroHeight: _minHeroHeight(
+                  hero,
+                  sizeClass,
+                  crowded: crowded,
+                ),
+              ),
+            );
+          }
+
+          final body = Stack(
+            children: [
+              Positioned.fill(child: content),
+              if (!_data.isOnline)
+                DeviceOfflineState(
+                  isDark: theme.brightness == Brightness.dark,
+                  lastSeenText: _data.lastSeenText,
+                ),
+            ],
+          );
+
+          if (!_showsHeader) return body;
+
+          return Scaffold(
+            backgroundColor: theme.neutrals.surfacePage,
+            body: SafeArea(
+              child: Column(
+                children: [
+                  _buildHeader(context, localizations, crowded: crowded),
+                  Expanded(child: body),
+                ],
               ),
             ),
           );
-        } else if (hero == null) {
-          content = _buildGrid(context, sizeClass, pad);
-        } else {
-          content = Padding(
-            padding: EdgeInsets.only(top: _showsHeader ? 0 : pad),
-            child: DeviceDetailLayout(
-              sizeClass: sizeClass,
-              hero: _buildHero(context, hero, sizeClass),
-              sections: _buildSections(context, sizeClass),
-            ),
-          );
-        }
-
-        final body = Stack(
-          children: [
-            Positioned.fill(child: content),
-            if (!_data.isOnline)
-              DeviceOfflineState(
-                isDark: theme.brightness == Brightness.dark,
-                lastSeenText: _data.lastSeenText,
-              ),
-          ],
-        );
-
-        if (!_showsHeader) return body;
-
-        return Scaffold(
-          backgroundColor: theme.neutrals.surfacePage,
-          body: SafeArea(
-            child: Column(
-              children: [
-                _buildHeader(context, localizations),
-                Expanded(child: body),
-              ],
-            ),
-          ),
-        );
-      },
+        },
+      ),
     );
   }
 
@@ -547,12 +631,21 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
   // HEADER
   // --------------------------------------------------------------------------
 
-  Widget _buildHeader(BuildContext context, AppLocalizations localizations) {
+  Widget _buildHeader(
+    BuildContext context,
+    AppLocalizations localizations, {
+    required bool crowded,
+  }) {
     final theme = Theme.of(context);
     final data = _data;
     final showBack = widget.config?.showBackButton ?? true;
     final power = data.power;
     final action = data.action;
+    final outcome = crowded && data.isOnline ? data.hero?.outcome : null;
+    final outcomeStyle = outcome == null
+        ? null
+        : OutcomeStyle.of(theme, outcome.outcome);
+    final onDetails = outcome?.onDetails;
 
     final String? subtitle;
     var warning = true;
@@ -565,6 +658,9 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
       subtitle = localizations.outcome_not_confirmed;
     } else if (data.warnings.isNotEmpty) {
       subtitle = outcomeLine(data.warnings);
+    } else if (outcome != null) {
+      warning = false;
+      subtitle = outcome.label;
     } else {
       warning = false;
       subtitle = data.line;
@@ -573,8 +669,16 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
     return PageHeader(
       title: widget.config?.titleOverride ?? data.name,
       subtitle: subtitle,
-      subtitleIcon: warning ? MdiIcons.alert : null,
-      subtitleColor: warning ? theme.status(AppStatus.warning).text : null,
+      subtitleIcon: warning
+          ? MdiIcons.alert
+          : subtitle == outcome?.label
+          ? outcomeStyle?.icon
+          : null,
+      subtitleColor: warning
+          ? theme.status(AppStatus.warning).text
+          : subtitle == outcome?.label
+          ? outcomeStyle?.color
+          : null,
       onBack: showBack
           ? (widget.onBack ?? () => Navigator.of(context).pop())
           : null,
@@ -584,12 +688,23 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
           : ThemeColors.neutral,
       trailing: buildCombinedTrailing(
         config: widget.config,
-        deviceTrailing: !_hasListButton && power == null && action == null
+        deviceTrailing:
+            !_hasListButton &&
+                power == null &&
+                action == null &&
+                onDetails == null
             ? null
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: AppSpacings.pMd,
                 children: [
+                  if (onDetails != null)
+                    HeaderIconButton(
+                      key: const ValueKey('device-state-outcome'),
+                      icon: outcomeStyle?.icon ?? MdiIcons.alertOutline,
+                      semanticLabel: outcome!.label,
+                      onTap: onDetails,
+                    ),
                   if (_hasListButton)
                     HeaderIconButton(
                       key: const ValueKey('device-state-list'),
@@ -624,15 +739,16 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
   Widget _buildHero(
     BuildContext context,
     DeviceStateHero hero,
-    ScreenSizeClass sizeClass,
-  ) {
+    ScreenSizeClass sizeClass, {
+    required bool crowded,
+  }) {
     final localizations = AppLocalizations.of(context)!;
     final data = _data;
     final ring = hero.ring;
     final slider = hero.slider;
     final drag = _drag;
     final text = hero.feedback;
-    final outcome = hero.outcome;
+    final outcome = crowded ? null : hero.outcome;
 
     final Widget? feedback = switch (hero.state) {
       ControlState.unconfirmed => const OutcomeIndicator(

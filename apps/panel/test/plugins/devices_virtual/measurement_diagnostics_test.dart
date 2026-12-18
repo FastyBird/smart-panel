@@ -132,6 +132,34 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+  testWidgets('a quality whose reason reads the same says it once', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    await tester.pumpWidget(
+      app(
+        ChannelPropertyView(
+          id: 'output',
+          type: 'virtual',
+          channel: 'channel',
+          valueState: PropertyValueState(
+            producer: PropertyProducerState(
+              quality: PropertyProducerQuality.degraded,
+              reasons: const ['input_degraded'],
+              revision: 1,
+              evaluatedAt: now,
+              sampledAt: now,
+              expiresAt: now.add(const Duration(hours: 1)),
+            ),
+          ),
+        ),
+        (_) async => const MeasurementDiagnostics(transform: false, inputs: []),
+      ),
+    );
+    await tester.pump();
+    expect(quality(tester), ['Quality', 'Reduced quality']);
+  });
+
   testWidgets('distinguishes two resolved inputs from the same channel', (
     tester,
   ) async {

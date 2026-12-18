@@ -3979,10 +3979,6 @@ class AppLocalizationsSk extends AppLocalizations {
   String get groupReload => 'Znovu načítať / pripojiť';
 
   @override
-  String get groupRepair =>
-      'Konfigurácia alebo schopnosti sa zmenili. Znovu načítajte a opravte členstvo v Admine.';
-
-  @override
   String get groupUncertain =>
       'Výsledok príkazu nie je istý. Pred ďalším pokusom načítajte skutočný stav.';
 
@@ -4011,21 +4007,6 @@ class AppLocalizationsSk extends AppLocalizations {
   String get groupStop => 'Zastaviť';
 
   @override
-  String get groupSelectValue => 'Vyberte natívnu hodnotu';
-
-  @override
-  String get groupApply => 'Použiť';
-
-  @override
-  String get groupApplyTogether => 'Použiť spolu';
-
-  @override
-  String get groupConfigured => 'Konfiguračné metadáta';
-
-  @override
-  String get groupMissing => 'Chýbajúci člen; opravte v Admine';
-
-  @override
   String get groupReadinessUnavailable =>
       'Pripravenosť príkazu nie je dostupná';
 
@@ -4034,18 +4015,8 @@ class AppLocalizationsSk extends AppLocalizations {
       'OTVORIŤ/ZATVORIŤ potvrdzuje začiatok pohybu alebo dosiahnutú krajnú polohu, nie celý pohyb. STOP vyžaduje kvalifikované potvrdenie zastavenia.';
 
   @override
-  String groupContributors(int count, int total) {
-    return '$count/$total prispievajúcich členov';
-  }
-
-  @override
   String groupCommandOutcome(String status) {
     return 'Príkaz skupiny: $status';
-  }
-
-  @override
-  String groupStep(String value) {
-    return 'Krok $value';
   }
 
   @override
@@ -4094,28 +4065,10 @@ class AppLocalizationsSk extends AppLocalizations {
   String get groupFieldStatus => 'Stav';
 
   @override
-  String get groupFieldObstruction => 'Prekážka';
-
-  @override
   String get groupFieldInUse => 'Používa sa';
 
   @override
   String get groupFieldBrightness => 'Jas';
-
-  @override
-  String get groupFieldColorTemperature => 'Teplota farby';
-
-  @override
-  String get groupFieldColorRed => 'Červená';
-
-  @override
-  String get groupFieldColorGreen => 'Zelená';
-
-  @override
-  String get groupFieldColorBlue => 'Modrá';
-
-  @override
-  String get groupFieldHue => 'Odtieň';
 
   @override
   String get groupFieldSaturation => 'Sýtosť';

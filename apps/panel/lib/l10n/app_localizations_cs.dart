@@ -3972,10 +3972,6 @@ class AppLocalizationsCs extends AppLocalizations {
   String get groupReload => 'Znovu načíst / připojit';
 
   @override
-  String get groupRepair =>
-      'Konfigurace nebo schopnosti se změnily. Znovu načtěte a opravte členství v Adminu.';
-
-  @override
   String get groupUncertain =>
       'Výsledek příkazu není jistý. Před dalším pokusem načtěte skutečnou zpětnou vazbu.';
 
@@ -4004,21 +4000,6 @@ class AppLocalizationsCs extends AppLocalizations {
   String get groupStop => 'Zastavit';
 
   @override
-  String get groupSelectValue => 'Vyberte nativní hodnotu';
-
-  @override
-  String get groupApply => 'Použít';
-
-  @override
-  String get groupApplyTogether => 'Použít společně';
-
-  @override
-  String get groupConfigured => 'Konfigurační metadata';
-
-  @override
-  String get groupMissing => 'Chybějící člen; opravte v Adminu';
-
-  @override
   String get groupReadinessUnavailable => 'Připravenost příkazu není dostupná';
 
   @override
@@ -4026,18 +4007,8 @@ class AppLocalizationsCs extends AppLocalizations {
       'OTEVŘÍT/ZAVŘÍT potvrzuje zahájení pohybu nebo již dosaženou krajní polohu, nikoli celý pohyb. STOP vyžaduje ověřené zastavení.';
 
   @override
-  String groupContributors(int count, int total) {
-    return '$count/$total přispívajících členů';
-  }
-
-  @override
   String groupCommandOutcome(String status) {
     return 'Příkaz skupiny: $status';
-  }
-
-  @override
-  String groupStep(String value) {
-    return 'Krok $value';
   }
 
   @override
@@ -4086,28 +4057,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get groupFieldStatus => 'Stav';
 
   @override
-  String get groupFieldObstruction => 'Překážka';
-
-  @override
   String get groupFieldInUse => 'Používá se';
 
   @override
   String get groupFieldBrightness => 'Jas';
-
-  @override
-  String get groupFieldColorTemperature => 'Teplota barvy';
-
-  @override
-  String get groupFieldColorRed => 'Červená';
-
-  @override
-  String get groupFieldColorGreen => 'Zelená';
-
-  @override
-  String get groupFieldColorBlue => 'Modrá';
-
-  @override
-  String get groupFieldHue => 'Odstín';
 
   @override
   String get groupFieldSaturation => 'Sytost';

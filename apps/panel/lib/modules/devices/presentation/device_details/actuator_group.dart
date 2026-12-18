@@ -1130,12 +1130,14 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
     );
   }
 
-  /// What a cover group reports besides its position.
-  List<DeviceStateRow> _coverDetails(AppLocalizations l) => [
+  /// What a cover group reports besides its position, without a state that
+  /// [shown], the hero's value, says already.
+  List<DeviceStateRow> _coverDetails(AppLocalizations l, String shown) => [
     for (final category in const ['status', 'tilt', 'type'])
       if (_reported(category) case final reported?
           when (reported.mixed || reported.value != null) &&
-              !(category == 'tilt' && _isOffered('tilt')))
+              !(category == 'tilt' && _isOffered('tilt')) &&
+              !(category == 'status' && _valueText(l, category) == shown))
         DeviceStateRow(
           id: category,
           label: _fieldLabel(l, category),
@@ -1373,6 +1375,12 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
     };
     final obstruction = _reported('obstruction');
     final reporting = group.members.where(_isReporting).length;
+    final hero = switch (_profile) {
+      'light' => _lightHero(l),
+      'fan' => _fanHero(l),
+      'cover' => _coverHero(l),
+      _ => _switchHero(l),
+    };
 
     return DeviceStateDetailView(
       // The gateway keeps no connection state for a group: its members say
@@ -1388,12 +1396,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
         ],
         color: color,
         isActive: _isActive,
-        hero: switch (_profile) {
-          'light' => _lightHero(l),
-          'fan' => _fanHero(l),
-          'cover' => _coverHero(l),
-          _ => _switchHero(l),
-        },
+        hero: hero,
         action: _action(l),
         sections: [
           if (_profile == 'fan')
@@ -1407,7 +1410,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
           if (_profile == 'cover')
             DeviceStateSection(
               title: l.thermostat_details,
-              rows: _coverDetails(l),
+              rows: _coverDetails(l, hero.value),
             ),
           if (_capability('in_use') != null)
             DeviceStateSection(

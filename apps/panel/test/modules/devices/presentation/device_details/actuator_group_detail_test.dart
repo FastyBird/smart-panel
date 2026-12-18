@@ -8,6 +8,7 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_details_sheet.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -395,6 +396,66 @@ void main() {
       await close(tester);
     });
 
+    for (final name in ['XS', '208', 'square', 'S', 'portrait']) {
+      testWidgets('on $name every control stays on the card with a result', (
+        tester,
+      ) async {
+        for (final language in ['en', 'de']) {
+          final answer = answerLater();
+          sent.clear();
+          answers
+            ..clear()
+            ..add(answer);
+          await pump(
+            tester,
+            lightGroup,
+            size: _sizes[name]!,
+            language: language,
+          );
+
+          void expectOnCard() {
+            expect(tester.takeException(), isNull, reason: language);
+            final card = tester.getRect(key('hero'));
+            for (final id in ['segments', 'slider', 'off', 'on']) {
+              final rect = tester.getRect(key(id));
+              expect(rect.bottom, lessThanOrEqualTo(card.bottom), reason: id);
+              expect(rect.top, greaterThanOrEqualTo(card.top), reason: id);
+            }
+          }
+
+          expectOnCard();
+          await tester.tap(key('on'));
+          await tester.pump();
+          answer.complete(
+            _outcome(
+              'partial',
+              members: {'ceiling': 'confirmed', 'desk-lamp': 'timed_out'},
+            ),
+          );
+          await tester.pump();
+          await tester.pump();
+          expectOnCard();
+
+          // Where the hero has no room for it, the header says it.
+          final inHeader = _sizes[name]!.height <= 240;
+          if (language == 'en') {
+            const text = 'Partial · 1 light did not answer';
+            expect(line(tester), inHeader ? text : 'Group of 4 · on');
+            expect(
+              find.descendant(of: key('hero'), matching: key('outcome')),
+              inHeader ? findsNothing : findsOneWidget,
+            );
+          }
+          await tester.tap(key('outcome'));
+          await tester.pumpAndSettle();
+          expect(find.byType(OutcomeDetailsList), findsOneWidget);
+          expect(tester.takeException(), isNull, reason: language);
+          await close(tester);
+          await tester.pumpAndSettle();
+        }
+      });
+    }
+
     testWidgets('one light that did not answer makes it Partial, with the '
         'members behind the pill', (tester) async {
       final answer = answerLater();
@@ -760,6 +821,15 @@ void main() {
       expect(line(tester), 'Obstruction detected');
       await close(tester);
     });
+  });
+
+  testWidgets('a cover group does not repeat the state the hero says', (
+    tester,
+  ) async {
+    await pump(tester, coverGroup);
+    expect(inHero('Mixed'), findsOneWidget);
+    expect(key('row-status'), findsNothing);
+    await close(tester);
   });
 
   group('switch, outlet and fan', () {

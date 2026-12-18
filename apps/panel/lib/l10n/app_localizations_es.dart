@@ -3978,10 +3978,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get groupReload => 'Recargar / reconectar';
 
   @override
-  String get groupRepair =>
-      'La configuración o las capacidades cambiaron. Recargue y repare los miembros en Admin.';
-
-  @override
   String get groupUncertain =>
       'Resultado del comando incierto. Recargue la información real antes de otro intento.';
 
@@ -4010,21 +4006,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get groupStop => 'Detener';
 
   @override
-  String get groupSelectValue => 'Seleccionar valor nativo';
-
-  @override
-  String get groupApply => 'Aplicar';
-
-  @override
-  String get groupApplyTogether => 'Aplicar juntos';
-
-  @override
-  String get groupConfigured => 'Metadatos de configuración';
-
-  @override
-  String get groupMissing => 'Falta un miembro; reparar en Admin';
-
-  @override
   String get groupReadinessUnavailable =>
       'Disponibilidad del comando desconocida';
 
@@ -4033,18 +4014,8 @@ class AppLocalizationsEs extends AppLocalizations {
       'ABRIR/CERRAR confirma el inicio del movimiento o un extremo alcanzado, no todo el recorrido. STOP requiere información de parada cualificada.';
 
   @override
-  String groupContributors(int count, int total) {
-    return '$count/$total miembros contribuyentes';
-  }
-
-  @override
   String groupCommandOutcome(String status) {
     return 'Comando de grupo: $status';
-  }
-
-  @override
-  String groupStep(String value) {
-    return 'Paso $value';
   }
 
   @override
@@ -4093,28 +4064,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get groupFieldStatus => 'Estado';
 
   @override
-  String get groupFieldObstruction => 'Obstrucción';
-
-  @override
   String get groupFieldInUse => 'En uso';
 
   @override
   String get groupFieldBrightness => 'Brillo';
-
-  @override
-  String get groupFieldColorTemperature => 'Temperatura de color';
-
-  @override
-  String get groupFieldColorRed => 'Rojo';
-
-  @override
-  String get groupFieldColorGreen => 'Verde';
-
-  @override
-  String get groupFieldColorBlue => 'Azul';
-
-  @override
-  String get groupFieldHue => 'Tono';
 
   @override
   String get groupFieldSaturation => 'Saturación';

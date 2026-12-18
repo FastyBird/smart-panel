@@ -388,7 +388,7 @@ class _VirtualMeasurementDiagnosticsState
     return AppListRow(
       key: key,
       title: title,
-      subtitle: subtitle,
+      subtitle: (subtitle ?? '').isEmpty ? null : subtitle,
       icon: warning ? MdiIcons.alert : null,
       warning: warning,
       trailingTakesFreeWidth: true,
@@ -451,6 +451,7 @@ class _VirtualMeasurementDiagnosticsState
       ...?producer?.reasons,
       if (producer?.expiresAt?.isAfter(now) == false) 'stale',
     };
+    final label = measurementDiagnosticLabel(l, quality.name);
     final step = data?.outputStep;
     final sources = _sourceNames(l);
     // What the value's own reasons do not say already.
@@ -471,13 +472,12 @@ class _VirtualMeasurementDiagnosticsState
                 _row(
                   key: const ValueKey('measurement-quality'),
                   title: l.virtual_measurement_quality_label,
-                  value: measurementDiagnosticLabel(l, quality.name),
-                  subtitle: reasons.isEmpty
-                      ? null
-                      : reasons
-                            .map((r) => measurementDiagnosticLabel(l, r))
-                            .toSet()
-                            .join(', '),
+                  value: label,
+                  subtitle: reasons
+                      .map((r) => measurementDiagnosticLabel(l, r))
+                      .toSet()
+                      .where((text) => text != label)
+                      .join(', '),
                   warning: quality != PropertyProducerQuality.good,
                 ),
                 if (step != null)

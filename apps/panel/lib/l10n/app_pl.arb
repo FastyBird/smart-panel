@@ -1198,7 +1198,6 @@
   "virtual_measurement_false": "Nie wykryto",
   "groupActualFeedback": "Zgłoszony stan fizyczny",
   "groupReload": "Wczytaj / połącz ponownie",
-  "groupRepair": "Konfiguracja lub możliwości uległy zmianie. Wczytaj ponownie i napraw członkostwo w Adminie.",
   "groupUncertain": "Wynik polecenia niepewny. Przed kolejną próbą wczytaj rzeczywisty stan.",
   "groupUnknown": "Nieznany",
   "groupMixed": "Mieszany",
@@ -1208,16 +1207,9 @@
   "groupOpen": "Otwórz",
   "groupClose": "Zamknij",
   "groupStop": "Zatrzymaj",
-  "groupSelectValue": "Wybierz wartość natywną",
-  "groupApply": "Zastosuj",
-  "groupApplyTogether": "Zastosuj razem",
-  "groupConfigured": "Metadane konfiguracji",
-  "groupMissing": "Brak członka; napraw w Adminie",
   "groupReadinessUnavailable": "Gotowość polecenia niedostępna",
   "groupCoverMeaning": "OTWÓRZ/ZAMKNIJ potwierdza rozpoczęcie ruchu lub osiągnięty koniec, nie cały przejazd. STOP wymaga kwalifikowanego potwierdzenia zatrzymania.",
-  "groupContributors": "{count}/{total} uczestniczących członków",
   "groupCommandOutcome": "Polecenie grupy: {status}",
-  "groupStep": "Krok {value}",
   "groupPending": "Oczekiwanie",
   "groupConfirmed": "Potwierdzone",
   "groupPartial": "Częściowe",
@@ -1233,35 +1225,12 @@
   "groupFieldTilt": "Nachylenie",
   "groupFieldType": "Typ",
   "groupFieldStatus": "Stan",
-  "groupFieldObstruction": "Przeszkoda",
   "groupFieldInUse": "W użyciu",
   "groupFieldBrightness": "Jasność",
-  "groupFieldColorTemperature": "Temperatura barwowa",
-  "groupFieldColorRed": "Czerwony",
-  "groupFieldColorGreen": "Zielony",
-  "groupFieldColorBlue": "Niebieski",
-  "groupFieldHue": "Odcień",
   "groupFieldSaturation": "Nasycenie",
-  "@groupContributors": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
   "@groupCommandOutcome": {
     "placeholders": {
       "status": {
-        "type": "String"
-      }
-    }
-  },
-  "@groupStep": {
-    "placeholders": {
-      "value": {
         "type": "String"
       }
     }

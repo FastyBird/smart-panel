@@ -4461,7 +4461,6 @@
   "virtual_measurement_false": "Not detected",
   "groupActualFeedback": "Reported physical feedback",
   "groupReload": "Reload / reconnect",
-  "groupRepair": "Configuration or capabilities changed. Reload and repair membership in Admin.",
   "groupUncertain": "Command result uncertain. Reload actual feedback before another attempt.",
   "groupUnknown": "Unknown",
   "groupMixed": "Mixed",
@@ -4471,16 +4470,9 @@
   "groupOpen": "Open",
   "groupClose": "Close",
   "groupStop": "Stop",
-  "groupSelectValue": "Select native value",
-  "groupApply": "Apply",
-  "groupApplyTogether": "Apply together",
-  "groupConfigured": "Configured metadata",
-  "groupMissing": "Missing member; repair in Admin",
   "groupReadinessUnavailable": "Command readiness unavailable",
   "groupCoverMeaning": "OPEN/CLOSE confirms motion begun or an already reached endpoint, not full travel. STOP requires qualified stopped feedback.",
-  "groupContributors": "{count}/{total} contributing members",
   "groupCommandOutcome": "Group command: {status}",
-  "groupStep": "Step {value}",
   "groupPending": "Pending",
   "groupConfirmed": "Confirmed",
   "groupPartial": "Partial",
@@ -4496,35 +4488,12 @@
   "groupFieldTilt": "Tilt",
   "groupFieldType": "Type",
   "groupFieldStatus": "Status",
-  "groupFieldObstruction": "Obstruction",
   "groupFieldInUse": "In use",
   "groupFieldBrightness": "Brightness",
-  "groupFieldColorTemperature": "Color temperature",
-  "groupFieldColorRed": "Red",
-  "groupFieldColorGreen": "Green",
-  "groupFieldColorBlue": "Blue",
-  "groupFieldHue": "Hue",
   "groupFieldSaturation": "Saturation",
-  "@groupContributors": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
   "@groupCommandOutcome": {
     "placeholders": {
       "status": {
-        "type": "String"
-      }
-    }
-  },
-  "@groupStep": {
-    "placeholders": {
-      "value": {
         "type": "String"
       }
     }

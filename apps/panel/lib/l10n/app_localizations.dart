@@ -7210,12 +7210,6 @@ abstract class AppLocalizations {
   /// **'Reload / reconnect'**
   String get groupReload;
 
-  /// No description provided for @groupRepair.
-  ///
-  /// In en, this message translates to:
-  /// **'Configuration or capabilities changed. Reload and repair membership in Admin.'**
-  String get groupRepair;
-
   /// No description provided for @groupUncertain.
   ///
   /// In en, this message translates to:
@@ -7270,36 +7264,6 @@ abstract class AppLocalizations {
   /// **'Stop'**
   String get groupStop;
 
-  /// No description provided for @groupSelectValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Select native value'**
-  String get groupSelectValue;
-
-  /// No description provided for @groupApply.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply'**
-  String get groupApply;
-
-  /// No description provided for @groupApplyTogether.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply together'**
-  String get groupApplyTogether;
-
-  /// No description provided for @groupConfigured.
-  ///
-  /// In en, this message translates to:
-  /// **'Configured metadata'**
-  String get groupConfigured;
-
-  /// No description provided for @groupMissing.
-  ///
-  /// In en, this message translates to:
-  /// **'Missing member; repair in Admin'**
-  String get groupMissing;
-
   /// No description provided for @groupReadinessUnavailable.
   ///
   /// In en, this message translates to:
@@ -7312,23 +7276,11 @@ abstract class AppLocalizations {
   /// **'OPEN/CLOSE confirms motion begun or an already reached endpoint, not full travel. STOP requires qualified stopped feedback.'**
   String get groupCoverMeaning;
 
-  /// No description provided for @groupContributors.
-  ///
-  /// In en, this message translates to:
-  /// **'{count}/{total} contributing members'**
-  String groupContributors(int count, int total);
-
   /// No description provided for @groupCommandOutcome.
   ///
   /// In en, this message translates to:
   /// **'Group command: {status}'**
   String groupCommandOutcome(String status);
-
-  /// No description provided for @groupStep.
-  ///
-  /// In en, this message translates to:
-  /// **'Step {value}'**
-  String groupStep(String value);
 
   /// No description provided for @groupPending.
   ///
@@ -7420,12 +7372,6 @@ abstract class AppLocalizations {
   /// **'Status'**
   String get groupFieldStatus;
 
-  /// No description provided for @groupFieldObstruction.
-  ///
-  /// In en, this message translates to:
-  /// **'Obstruction'**
-  String get groupFieldObstruction;
-
   /// No description provided for @groupFieldInUse.
   ///
   /// In en, this message translates to:
@@ -7437,36 +7383,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Brightness'**
   String get groupFieldBrightness;
-
-  /// No description provided for @groupFieldColorTemperature.
-  ///
-  /// In en, this message translates to:
-  /// **'Color temperature'**
-  String get groupFieldColorTemperature;
-
-  /// No description provided for @groupFieldColorRed.
-  ///
-  /// In en, this message translates to:
-  /// **'Red'**
-  String get groupFieldColorRed;
-
-  /// No description provided for @groupFieldColorGreen.
-  ///
-  /// In en, this message translates to:
-  /// **'Green'**
-  String get groupFieldColorGreen;
-
-  /// No description provided for @groupFieldColorBlue.
-  ///
-  /// In en, this message translates to:
-  /// **'Blue'**
-  String get groupFieldColorBlue;
-
-  /// No description provided for @groupFieldHue.
-  ///
-  /// In en, this message translates to:
-  /// **'Hue'**
-  String get groupFieldHue;
 
   /// No description provided for @groupFieldSaturation.
   ///
