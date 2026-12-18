@@ -26,7 +26,7 @@ import { LoginDto } from '../dto/login.dto';
 import { RegisterDto } from '../dto/register.dto';
 import { RefreshTokenEntity } from '../entities/auth.entity';
 import { CheckModel, LoggedInModel, RefreshTokenModel } from '../models/auth.model';
-import { hashToken } from '../utils/token.utils';
+import { hashToken, refreshFamilyOf } from '../utils/token.utils';
 
 import { IssuedTokenPair, TokenPairService } from './token-pair.service';
 import { TokensService } from './tokens.service';
@@ -41,9 +41,6 @@ type FailedLoginReason = 'user_not_found' | 'inactive' | 'wrong_password';
 
 /** Why a replay of an already rotated refresh token was not answered. Logged as a code, never a value. */
 type RotatedTokenRejection = 'grace_expired' | 'successor_invalid' | 'successor_rotated' | 'reissue_mismatch';
-
-/** The family a refresh token row belongs to; a token issued before families existed is the root of its own. */
-const refreshFamilyOf = (row: RefreshTokenEntity): string => row.familyId ?? row.id;
 
 /**
  * Hard bound on {@link AuthService.failedLoginCounts} so a flood of distinct usernames or IPs

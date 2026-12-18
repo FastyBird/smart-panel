@@ -21,8 +21,9 @@ import { toInstance } from '../../../common/utils/transform.utils';
 import { AllowedOriginService } from '../../api/services/allowed-origin.service';
 import { ClientAddressService } from '../../api/services/client-address.service';
 import { createEngineCorsMiddleware } from '../../api/utils/cors.utils';
-import { TokenOwnerType } from '../../auth/auth.constants';
-import { UserRole } from '../../users/users.constants';
+import { EventType as AuthEventType, TokenOwnerType } from '../../auth/auth.constants';
+import { EventType as DisplaysEventType } from '../../displays/displays.constants';
+import { UserRole, EventType as UsersEventType } from '../../users/users.constants';
 import { ClientUserDto } from '../dto/client-user.dto';
 import { CommandMessageDto } from '../dto/command-message.dto';
 import { CommandResultDto } from '../dto/command-result.dto';
@@ -45,6 +46,8 @@ const REFUSED_ORIGIN_WARNING_MAX_ENTRIES = 100;
 
 interface ClientData {
 	user?: ClientUserDto;
+	/** The login session of a signed-in user. Not part of `user`, which is also sent to other clients. */
+	sessionId?: string | null;
 }
 
 // No static `cors` option: allowed origins depend on `FB_CORS_ORIGIN` and on the request
@@ -61,6 +64,10 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
 	private readonly warnedRefusedOrigins = new Set<string>();
 
+	/** How many revocations were handled, and how many of them before each client's credentials were checked */
+	private revocations = 0;
+	private readonly revocationsAtHandshake = new WeakMap<Socket, number>();
+
 	constructor(
 		private readonly commandEventRegistry: CommandEventRegistryService,
 		private readonly eventEmitter: EventEmitter2,
@@ -71,6 +78,8 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 	) {
 		this.eventEmitter.onAny((event: string, payload: Record<string, any>) => {
 			this.handleBusEvent(event, payload);
+			// After the event is sent, so a display learns why its connection ends
+			this.closeRevokedClients(event, payload);
 		});
 	}
 
@@ -103,6 +112,8 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		// dropped link without waiting to see what happens next. Refusing here surfaces as
 		// `connect_error`, which says what it means and arrives before the client is ever admitted.
 		io?.use((client: Socket, next: (err?: Error) => void): void => {
+			this.revocationsAtHandshake.set(client, this.revocations);
+
 			this.wsAuthService
 				.validateClient(client)
 				.then((isAllowed): void => {
@@ -191,6 +202,13 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			// changing authentication or admission behavior.
 			this.observeAcknowledgementTrace(() => this.commandAcknowledgementTrace.attachSocket(client));
 			this.logger.log(`Client connected: ${client.id}`);
+
+			// A revocation during the handshake did not find this client among the connected ones. Later ones do.
+			if ((this.revocationsAtHandshake.get(client) ?? this.revocations) !== this.revocations) {
+				if (!(await this.wsAuthService.validateClient(client))) {
+					throw new WebsocketNotAllowedException('Unauthorized');
+				}
+			}
 
 			await client.join(CLIENT_DEFAULT_ROOM);
 
@@ -454,6 +472,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 	// These are used for internal communication between adapter services
 	private static readonly INTERNAL_EVENT_PREFIXES = [
 		'DevicesModule.Internal.ChannelProperty.Sample',
+		AuthEventType.TOKEN_REVOKED,
 		'z2m.', // Zigbee2MQTT adapter
 		'WledAdapter.', // WLED adapter
 		'WledMdns.', // WLED mDNS discovery
@@ -537,6 +556,55 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 	 */
 	private formatMessageForLogging(message: unknown): string {
 		return JSON.stringify(this.sanitizeForLogging(message));
+	}
+
+	/**
+	 * Credentials are checked only when a client connects, so connections that are open when a display or user is
+	 * deleted, or a token is revoked, have to be closed here. Replacing a token by a refresh raises none of these events.
+	 */
+	private closeRevokedClients(event: string, payload: Record<string, any> | undefined): void {
+		const id = payload?.id as string | undefined;
+
+		if (!id) {
+			return;
+		}
+
+		const sessionId = payload?.sessionId as string | null | undefined;
+		const displayId = payload?.displayId as string | null | undefined;
+
+		let isRevoked: (user: ClientUserDto, data: ClientData) => boolean;
+
+		switch (event as DisplaysEventType | UsersEventType | AuthEventType) {
+			case DisplaysEventType.DISPLAY_DELETED:
+			case DisplaysEventType.DISPLAY_TOKEN_REVOKED:
+				isRevoked = (user) => user.ownerType === TokenOwnerType.DISPLAY && user.id === id;
+				break;
+			case UsersEventType.USER_DELETED:
+				// The user's sessions and personal tokens
+				isRevoked = (user) => (user.type === 'user' || user.ownerType === TokenOwnerType.USER) && user.id === id;
+				break;
+			case AuthEventType.TOKEN_REVOKED:
+				// By session or display too: the token a connection was opened with may have been refreshed since
+				isRevoked = (user, data) =>
+					user.tokenId === id ||
+					(!!sessionId && data.sessionId === sessionId) ||
+					(!!displayId && user.ownerType === TokenOwnerType.DISPLAY && user.id === displayId);
+				break;
+			default:
+				return;
+		}
+
+		this.revocations++;
+
+		for (const client of this.server?.of('/').sockets.values() ?? []) {
+			const data = client.data as ClientData;
+
+			if (data.user && isRevoked(data.user, data)) {
+				this.logger.log(`Closing the connection of client ${client.id}, its access was revoked`);
+
+				client.disconnect(true);
+			}
+		}
 	}
 
 	private handleBusEvent(event: string, payload: Record<string, any>): void {

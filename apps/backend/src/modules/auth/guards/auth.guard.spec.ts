@@ -86,6 +86,7 @@ describe('AuthGuard', () => {
 		expiresAt: new Date(Date.now() + 3600000),
 		owner: mockUser,
 		refreshRevoked: false,
+		sessionId: null,
 	};
 
 	const mockDisplayLongLiveToken = {

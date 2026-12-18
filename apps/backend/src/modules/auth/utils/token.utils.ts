@@ -1,10 +1,14 @@
 import * as crypto from 'crypto';
 
 import { ACCESS_TOKEN_TYPE } from '../auth.constants';
+import type { RefreshTokenEntity } from '../entities/auth.entity';
 
 export const hashToken = (token: string): string => {
 	return crypto.createHash('sha256').update(token).digest('hex');
 };
+
+/** The family a refresh token row belongs to; a token issued before families existed is the root of its own. */
+export const refreshFamilyOf = (row: Pick<RefreshTokenEntity, 'id' | 'familyId'>): string => row.familyId ?? row.id;
 
 /**
  * Minimal request shape we need to read the Authorization header.

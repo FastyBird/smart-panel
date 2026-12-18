@@ -17,6 +17,7 @@ import {
 	Req,
 	Res,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import { ApiBody, ApiNoContentResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 
@@ -35,7 +36,13 @@ import {
 } from '../../swagger/decorators/api-documentation.decorator';
 import { UsersService } from '../../users/services/users.service';
 import { UserRole } from '../../users/users.constants';
-import { AUTH_MODULE_API_TAG_NAME, AUTH_MODULE_NAME, AUTH_MODULE_PREFIX, TokenOwnerType } from '../auth.constants';
+import {
+	AUTH_MODULE_API_TAG_NAME,
+	AUTH_MODULE_NAME,
+	AUTH_MODULE_PREFIX,
+	EventType,
+	TokenOwnerType,
+} from '../auth.constants';
 import { AuthException } from '../auth.exceptions';
 import { ReqCreatePersonalTokenDto } from '../dto/create-personal-token.dto';
 import { CreateTokenDto, ReqCreateTokenDto } from '../dto/create-token.dto';
@@ -56,6 +63,7 @@ export class TokensController {
 		private readonly tokensMapperService: TokensTypeMapperService,
 		private readonly jwtService: JwtService,
 		private readonly usersService: UsersService,
+		private readonly eventEmitter: EventEmitter2,
 	) {}
 
 	@ApiOperation({
@@ -265,9 +273,12 @@ export class TokensController {
 			throw ValidationExceptionFactory.createException(errors);
 		}
 
+		const sessionId = await this.tokensService.findSessionId(token);
 		const updatedToken = await this.tokensService.update(token.id, updateDto.data);
 
 		this.logger.debug(`Successfully updated token id=${updatedToken.id}`);
+
+		this.announceRevocation(token, sessionId, updatedToken.revoked);
 
 		const response = new TokenResponseModel();
 
@@ -300,16 +311,20 @@ export class TokensController {
 		const { auth } = req;
 
 		// Prevent token from deleting themselves
-		if (auth && auth.type === 'user' && token instanceof AccessTokenEntity && token.owner.id === auth.id) {
+		if (auth && auth.type === 'user' && token instanceof AccessTokenEntity && token.ownerId === auth.id) {
 			throw new ForbiddenException('You cannot delete your own account');
 		}
 
 		// Ownership enforcement: non-admin users can only delete their own tokens
 		this.enforceOwnership(auth, token, 'delete');
 
+		const sessionId = await this.tokensService.findSessionId(token);
+
 		await this.tokensService.remove(token.id);
 
 		this.logger.debug(`Successfully deleted token id=${id}`);
+
+		this.announceRevocation(token, sessionId, true);
 	}
 
 	@ApiOperation({
@@ -397,6 +412,23 @@ export class TokensController {
 			token.tokenOwnerId !== callerId
 		) {
 			throw new ForbiddenException(`You do not have permission to ${action} this token`);
+		}
+	}
+
+	/**
+	 * Only for a token that was still valid: a token replaced by a refresh stays stored as revoked, and removing it
+	 * later must not end the login session that goes on with its successor.
+	 */
+	private announceRevocation(token: TokenEntity, sessionId: string | null, revoked: boolean): void {
+		if (revoked && !token.revoked) {
+			const isDisplayToken = token instanceof LongLiveTokenEntity && token.ownerType === TokenOwnerType.DISPLAY;
+
+			this.eventEmitter.emit(EventType.TOKEN_REVOKED, {
+				id: token.id,
+				sessionId,
+				// A display has one live token, so all its connections depend on it, whichever token they were opened with
+				displayId: isDisplayToken ? token.tokenOwnerId : null,
+			});
 		}
 	}
 
