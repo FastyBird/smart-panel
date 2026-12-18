@@ -1,6 +1,7 @@
 import { Telegram, TelegramError } from 'telegraf';
 
 import { SuggestionType } from '../../../modules/buddy/buddy.constants';
+import { BuddySuggestionNotFoundException } from '../../../modules/buddy/buddy.exceptions';
 import { getBuddyPlatformMessageKey } from '../../../modules/buddy/buddy.utils';
 import { BuddyConversationService } from '../../../modules/buddy/services/buddy-conversation.service';
 import { BuddySuggestion, SuggestionEngineService } from '../../../modules/buddy/services/suggestion-engine.service';
@@ -574,28 +575,159 @@ describe('TelegramBotProvider', () => {
 			consoleError.mockRestore();
 		});
 
-		it('tells the user when the suggestion they accept has expired', async () => {
-			suggestionEngine.recordFeedback.mockRejectedValueOnce(new Error('Not found'));
-
-			await provider.start();
-			await push({
-				updates: [
-					{
-						update_id: nextUpdateId++,
-						callback_query: {
-							id: 'callback-1',
-							from: { id: CHAT_ID, is_bot: false, first_name: 'User' },
-							chat_instance: '1',
-							data: 'suggestion:accept:sug-1',
+		describe('suggestion buttons', () => {
+			const press = (): Promise<void> =>
+				push({
+					updates: [
+						{
+							update_id: nextUpdateId++,
+							callback_query: {
+								id: 'callback-1',
+								from: { id: CHAT_ID, is_bot: false, first_name: 'User' },
+								message: { message_id: 1, date: 0, chat: { id: CHAT_ID, type: 'private', first_name: 'User' } },
+								chat_instance: '1',
+								data: 'suggestion:accept:sug-1',
+							},
 						},
-					},
-				],
+					],
+				});
+
+			it('acknowledges the press before it records the feedback', async () => {
+				let release = (): void => {};
+
+				suggestionEngine.recordFeedback.mockImplementationOnce(
+					() =>
+						new Promise((resolve) => {
+							release = () => resolve({ success: true });
+						}),
+				);
+
+				await provider.start();
+				await press();
+
+				expect(countCalls('answerCallbackQuery')).toBe(1);
+				expect(sentTexts()).toEqual([]);
+
+				release();
+				await flush();
+
+				expect(countCalls('answerCallbackQuery')).toBe(1);
+				expect(countCalls('editMessageReplyMarkup')).toBe(1);
+				expect(sentTexts()).toEqual(['Suggestion accepted ✅']);
 			});
 
-			expect(calls.filter(({ method }) => method === 'answerCallbackQuery').map(({ payload }) => payload.text)).toEqual(
-				['Suggestion not found or expired'],
-			);
+			it('confirms recorded feedback even when the acknowledgement and the button removal fail', async () => {
+				onMethod.answerCallbackQuery = () => Promise.reject(new Error('query is too old'));
+				onMethod.editMessageReplyMarkup = () => Promise.reject(new Error('message not found'));
+
+				await provider.start();
+				await press();
+
+				expect(suggestionEngine.recordFeedback).toHaveBeenCalledTimes(1);
+				expect(sentTexts()).toEqual(['Suggestion accepted ✅']);
+			});
+
+			it('tells the user when the suggestion has expired', async () => {
+				suggestionEngine.recordFeedback.mockRejectedValueOnce(new BuddySuggestionNotFoundException('sug-1'));
+
+				await provider.start();
+				await press();
+
+				expect(countCalls('editMessageReplyMarkup')).toBe(1);
+				expect(sentTexts()).toEqual(['Suggestion not found or expired']);
+			});
+
+			it('keeps the buttons when the feedback could not be saved', async () => {
+				suggestionEngine.recordFeedback.mockRejectedValueOnce(new Error('database is locked'));
+
+				await provider.start();
+				await press();
+
+				expect(countCalls('editMessageReplyMarkup')).toBe(0);
+				expect(sentTexts()).toEqual([expect.stringContaining('could not save your answer')]);
+			});
 		});
+
+		it('gives nobody access when the allow-list has no valid user ID', async () => {
+			await provider.start();
+			await push({ updates: [textUpdate('hello')] });
+
+			configService.getPluginConfig.mockReturnValue(
+				makeConfig({ enabled: true, botToken: TOKEN, allowedUserIds: '@name' }),
+			);
+
+			calls = [];
+			await push({ updates: [textUpdate('again')] });
+			await provider.onSuggestionCreated(makeSuggestion());
+
+			expect(sentTexts()).toEqual(['⛔ You are not authorized to use this bot.']);
+		});
+
+		it('checks the allow-list again for every chat and every retry of a suggestion', async () => {
+			const restrictTo = (allowedUserIds: string): void => {
+				configService.getPluginConfig.mockReturnValue(makeConfig({ enabled: true, botToken: TOKEN, allowedUserIds }));
+			};
+
+			await provider.start();
+			await push({ updates: [1, 2, 3].map((id) => textUpdate('hello', id)) });
+
+			// The first chat loses access while its failed send waits for a retry, the third before its turn
+			(provider as unknown as { sleep: () => Promise<void> }).sleep = () => {
+				delete onMethod.sendMessage;
+				restrictTo('2');
+
+				return Promise.resolve();
+			};
+			onMethod.sendMessage = () => Promise.reject(new Error('Telegram down'));
+
+			calls = [];
+			await provider.onSuggestionCreated(makeSuggestion());
+
+			expect(calls.map(({ payload }) => payload.chat_id)).toEqual([1, 2]);
+		});
+
+		it('does not retry a reply through a bot that runs with another token', async () => {
+			(provider as unknown as { sleep: () => Promise<void> }).sleep = async () => {
+				delete onMethod.sendMessage;
+				configService.getPluginConfig.mockReturnValue(makeConfig({ enabled: true, botToken: '901:other-token' }));
+				await provider.stop();
+				await provider.start();
+			};
+			onMethod.sendMessage = () => Promise.reject(new Error('Telegram down'));
+
+			await provider.start();
+			await push({ updates: [textUpdate('hello')] });
+
+			expect(countCalls('getMe')).toBe(2);
+			expect(sentTexts()).toEqual(['Reply to hello']);
+		});
+
+		it.each(['succeeds', 'fails'])(
+			'connects with a new token when the attempt with the old one %s',
+			async (outcome) => {
+				let settle = (): void => {};
+
+				onMethod.getMe = () =>
+					new Promise((resolve, reject) => {
+						settle = () =>
+							outcome === 'succeeds' ? resolve({ id: 900, is_bot: true, username: 'old' }) : reject(new Error('401'));
+					});
+
+				const starting = provider.start();
+
+				await flush();
+				configService.getPluginConfig.mockReturnValue(makeConfig({ enabled: true, botToken: '901:new-token' }));
+				delete onMethod.getMe;
+				settle();
+				await starting;
+
+				expect(provider.getState()).toBe('started');
+				expect((provider as unknown as { bot: { telegram: { token: string } } }).bot.telegram.token).toBe(
+					'901:new-token',
+				);
+				expect(countCalls('getUpdates')).toBe(1);
+			},
+		);
 
 		it('reports an error when Telegram ends polling, and can start again', async () => {
 			await provider.start();

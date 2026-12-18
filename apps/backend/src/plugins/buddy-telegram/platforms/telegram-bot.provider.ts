@@ -6,6 +6,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { EventType } from '../../../modules/buddy/buddy.constants';
+import { BuddySuggestionNotFoundException } from '../../../modules/buddy/buddy.exceptions';
 import {
 	BuddyReplyDeliveryTracker,
 	getBuddyPlatformMessageKey,
@@ -40,8 +41,8 @@ const BUSY_REPLY = '⏳ I am still answering your earlier messages. Please send 
 
 type TelegrafApiSignal = NonNullable<Parameters<Telegraf['telegram']['callApi']>[2]>['signal'];
 
-/** A reply that may no longer be sent: the user lost access, or the bot now runs with another token. */
-class ReplyWithdrawnError extends Error {}
+/** A message that may no longer be sent: the user lost access, or the bot now runs with another token. */
+class SendWithdrawnError extends Error {}
 
 /** The part of Telegraf's text message context the handler uses. */
 interface TelegramTextContext {
@@ -188,19 +189,22 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			return;
 		}
 
-		const config = this.getPluginConfig();
-		const allowedUserIds = this.parseAllowedUserIds(config?.allowedUserIds);
-
+		const token = this.bot.telegram.token;
 		const text = `💡 *${this.escapeMarkdown(suggestion.title)}*\n\n${this.escapeMarkdown(suggestion.reason)}`;
 
 		for (const [chatId, userId] of this.registeredChats) {
-			// With an allow-list only private chats, whose id is the user's: anyone in a group could read the suggestion
-			if (allowedUserIds.size > 0 && (!allowedUserIds.has(userId) || chatId !== userId)) {
-				continue;
-			}
+			// Read for every send: the list may change while an earlier chat is served
+			const assertAllowed = (): void => {
+				this.assertSendAllowed(token, userId);
+
+				// With an allow-list only private chats, whose id is the user's: anyone in a group could read the suggestion
+				if (this.getAllowedUserIds() !== null && chatId !== userId) {
+					throw new SendWithdrawnError('the chat is not private');
+				}
+			};
 
 			try {
-				await this.sendWithRetry(chatId, text, {
+				await this.sendWithRetry(chatId, text, assertAllowed, {
 					parse_mode: 'MarkdownV2',
 					reply_markup: {
 						inline_keyboard: [
@@ -212,6 +216,12 @@ export class TelegramBotProvider implements IManagedExtensionService {
 					},
 				});
 			} catch (error) {
+				if (error instanceof SendWithdrawnError) {
+					this.logger.debug(`Did not send a suggestion to chat ${chatId}: ${error.message}`);
+
+					continue;
+				}
+
 				this.logger.warn(`Failed to send suggestion to chat ${chatId}: ${String(error)}`);
 			}
 		}
@@ -242,11 +252,8 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			// so that Telegraf matches `/start` as a command rather than plain text.
 			bot.command('start', async (ctx) => {
 				const userId = ctx.from.id;
-				const currentConfig = this.getPluginConfig();
-				const allowedUserIds = this.parseAllowedUserIds(currentConfig?.allowedUserIds);
-				const allowed = allowedUserIds.size === 0 || allowedUserIds.has(userId);
 
-				if (!allowed) {
+				if (!this.isUserAllowed(userId)) {
 					await ctx.reply('⛔ You are not authorized to use this bot.');
 
 					return;
@@ -275,10 +282,8 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			// Inline keyboard callback handler (suggestion feedback)
 			bot.on('callback_query', async (ctx) => {
 				const userId = ctx.from.id;
-				const currentConfig = this.getPluginConfig();
-				const cbAllowedUserIds = this.parseAllowedUserIds(currentConfig?.allowedUserIds);
 
-				if (cbAllowedUserIds.size > 0 && !cbAllowedUserIds.has(userId)) {
+				if (!this.isUserAllowed(userId)) {
 					this.logger.debug(`Rejected callback from unauthorized Telegram user ${userId}`);
 					await ctx.answerCbQuery('⛔ Not authorized');
 
@@ -304,18 +309,36 @@ export class TelegramBotProvider implements IManagedExtensionService {
 				const [, action, suggestionId] = match;
 				const feedback = action === 'accept' ? SuggestionFeedback.APPLIED : SuggestionFeedback.DISMISSED;
 
+				// Answered first, because a callback query expires while recording may wait for other suggestion work. It
+				// can be answered only once, so the result goes to the chat.
+				await ctx.answerCbQuery().catch((error: unknown) => {
+					this.logger.warn(`Failed to acknowledge a Telegram button: ${this.describeError(error)}`);
+				});
+
+				let result = action === 'accept' ? 'Suggestion accepted ✅' : 'Suggestion dismissed';
+
 				try {
 					await this.suggestionEngine.recordFeedback(suggestionId, feedback);
+				} catch (error) {
+					if (!(error instanceof BuddySuggestionNotFoundException)) {
+						this.logger.error(`Failed to record suggestion feedback: ${this.describeError(error)}`);
+						// The buttons stay, so the user can try again
+						await ctx.reply('Sorry, I could not save your answer. Please try again.');
 
-					await ctx.answerCbQuery(action === 'accept' ? 'Suggestion accepted ✅' : 'Suggestion dismissed');
-
-					// Update the message to remove inline keyboard
-					if (ctx.callbackQuery.message) {
-						await ctx.editMessageReplyMarkup({ inline_keyboard: [] });
+						return;
 					}
-				} catch {
-					await ctx.answerCbQuery('Suggestion not found or expired');
+
+					result = 'Suggestion not found or expired';
 				}
+
+				// Update the message to remove inline keyboard — failure here is non-critical
+				if (ctx.callbackQuery.message) {
+					await ctx.editMessageReplyMarkup({ inline_keyboard: [] }).catch((error: unknown) => {
+						this.logger.warn(`Failed to remove buttons from a Telegram suggestion: ${this.describeError(error)}`);
+					});
+				}
+
+				await ctx.reply(result);
 			});
 
 			await this.connect(bot);
@@ -323,6 +346,10 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			if (this.bot !== bot) {
 				// Stopped while connecting
 				return;
+			}
+
+			if (this.isTokenReplaced(config.botToken)) {
+				return await this.restartWithNewToken();
 			}
 
 			// `launch()` settles only when polling ends, so it cannot tell that the bot has started. It runs the same
@@ -339,12 +366,34 @@ export class TelegramBotProvider implements IManagedExtensionService {
 				return;
 			}
 
+			if (this.isTokenReplaced(config.botToken)) {
+				return await this.restartWithNewToken();
+			}
+
 			this.logger.error(`Failed to start Telegram bot: ${String(error)}`);
 			this.bot = null;
 			this.state = 'error';
 
 			throw error;
 		}
+	}
+
+	/**
+	 * Whether another token was configured while the bot was connecting. The service manager waits for a starting service
+	 * only for a while and then skips the config change, so the start has to notice it itself.
+	 */
+	private isTokenReplaced(token: string): boolean {
+		const current = this.getPluginConfig()?.botToken;
+
+		return !!current && current !== token;
+	}
+
+	private restartWithNewToken(): Promise<void> {
+		this.logger.log('Bot token changed while connecting, connecting again');
+		this.bot = null;
+		this.state = 'stopped';
+
+		return this.start();
 	}
 
 	/**
@@ -407,9 +456,8 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	 */
 	private async rejectUnauthorized(ctx: TelegramTextContext): Promise<boolean> {
 		const userId = ctx.from.id;
-		const allowedUserIds = this.parseAllowedUserIds(this.getPluginConfig()?.allowedUserIds);
 
-		if (allowedUserIds.size === 0 || allowedUserIds.has(userId)) {
+		if (this.isUserAllowed(userId)) {
 			return false;
 		}
 
@@ -508,8 +556,7 @@ export class TelegramBotProvider implements IManagedExtensionService {
 			// was deleted, or its key expired) has a new reply that an earlier delivery must not suppress
 			const sent = await this.replyDeliveries.deliver(result.reply.id, async () => {
 				for (const chunk of this.splitMessage(reply)) {
-					this.assertReplyAllowed(token, userId);
-					await this.sendWithRetry(chatId, chunk);
+					await this.sendWithRetry(chatId, chunk, () => this.assertSendAllowed(token, userId));
 				}
 			});
 
@@ -517,7 +564,7 @@ export class TelegramBotProvider implements IManagedExtensionService {
 				this.logger.debug(`Reply to a repeated Telegram message in chat ${chatId} was already sent`);
 			}
 		} catch (error) {
-			if (error instanceof ReplyWithdrawnError) {
+			if (error instanceof SendWithdrawnError) {
 				this.logger.warn(`Did not send a Telegram reply to chat ${chatId}: ${error.message}`);
 
 				return;
@@ -529,18 +576,16 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	}
 
 	/**
-	 * Checked right before each part of a reply is sent, because producing the reply can take minutes, and a config
-	 * change meanwhile can withdraw the user's access or switch the bot to another token.
+	 * Checked right before each attempt to send, because producing a reply can take minutes, and a config change
+	 * meanwhile can withdraw the user's access or switch the bot to another token.
 	 */
-	private assertReplyAllowed(token: string | undefined, userId: number): void {
+	private assertSendAllowed(token: string | undefined, userId: number): void {
 		if (this.bot !== null && this.bot.telegram.token !== token) {
-			throw new ReplyWithdrawnError('the bot now runs with another token');
+			throw new SendWithdrawnError('the bot now runs with another token');
 		}
 
-		const allowedUserIds = this.parseAllowedUserIds(this.getPluginConfig()?.allowedUserIds);
-
-		if (allowedUserIds.size > 0 && !allowedUserIds.has(userId)) {
-			throw new ReplyWithdrawnError('the user no longer has access');
+		if (!this.isUserAllowed(userId)) {
+			throw new SendWithdrawnError('the user no longer has access');
 		}
 	}
 
@@ -602,13 +647,15 @@ export class TelegramBotProvider implements IManagedExtensionService {
 	}
 
 	/**
-	 * Parse comma-separated user IDs into a Set.
+	 * The user IDs on the allow-list, or null when none is set and everyone has access. A list without any valid ID
+	 * gives an empty set, so a mistyped list locks everyone out instead of letting everyone in.
 	 */
-	private parseAllowedUserIds(raw?: string | null): Set<number> {
+	private getAllowedUserIds(): Set<number> | null {
+		const raw = this.getPluginConfig()?.allowedUserIds;
 		const ids = new Set<number>();
 
 		if (!raw || raw.trim() === '') {
-			return ids;
+			return null;
 		}
 
 		for (const part of raw.split(',')) {
@@ -623,16 +670,28 @@ export class TelegramBotProvider implements IManagedExtensionService {
 		return ids;
 	}
 
-	/**
-	 * Send a Telegram message with retry and exponential backoff.
-	 */
-	private async sendWithRetry(chatId: number, text: string, extra?: Record<string, unknown>): Promise<void> {
-		// Thrown, so a reply cut short by a stop does not count as delivered
-		if (!this.bot) {
-			throw new Error('Telegram bot is not running');
-		}
+	private isUserAllowed(userId: number): boolean {
+		return this.getAllowedUserIds()?.has(userId) ?? true;
+	}
 
+	/**
+	 * Send a Telegram message with retry and exponential backoff. `assertAllowed` throws when the message may no longer
+	 * be sent, and is asked before every attempt.
+	 */
+	private async sendWithRetry(
+		chatId: number,
+		text: string,
+		assertAllowed: () => void,
+		extra?: Record<string, unknown>,
+	): Promise<void> {
 		for (let attempt = 0; attempt <= TELEGRAM_RETRY_DELAYS_MS.length; attempt++) {
+			// Thrown, so a reply cut short by a stop does not count as delivered
+			if (!this.bot) {
+				throw new Error('Telegram bot is not running');
+			}
+
+			assertAllowed();
+
 			try {
 				await this.bot.telegram.sendMessage(chatId, text, extra);
 
