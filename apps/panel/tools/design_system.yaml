@@ -146,6 +146,8 @@ strict:
   - lib/modules/devices/presentation/device_details/generic.dart
   - lib/modules/devices/presentation/device_detail_page.dart
   - lib/plugins/pages-device-detail/presentation/page.dart
+  - lib/modules/devices/presentation/device_details/actuator_group.dart
+  - lib/plugins/devices-virtual/presentation/measurement_diagnostics.dart
 
 # Generated code is never checked.
 exclude:

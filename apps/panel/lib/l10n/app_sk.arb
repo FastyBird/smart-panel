@@ -1140,9 +1140,8 @@
   "intent_error_toggle_device_error": "Chyba pri prepínaní zariadenia",
   "settings_display_screen_lock_never": "Nikdy",
   "virtual_measurement_quality": "Kvalita: {quality}",
-  "virtual_measurement_members": "Vstupy agregácie",
-  "virtual_measurement_conversion": "Vstup prevodníka",
-  "virtual_measurement_retry": "Opakovať diagnostiku",
+  "virtual_measurement_members": "Zdroje",
+  "virtual_measurement_conversion": "Zdroj",
   "@virtual_measurement_quality": {
     "placeholders": {
       "quality": {
@@ -1187,29 +1186,10 @@
   "virtual_measurement_state_outlier": "Odľahlá hodnota vylúčená",
   "virtual_measurement_state_insufficient_comparison_cohort": "Nedostatok zdrojov na porovnanie",
   "virtual_measurement_state_unknown_members": "Neznámi členovia bránia výsledku",
-  "virtual_measurement_grid": "Krok výstupu: {step} {unit} (najbližší, zhoda smerom k +∞)",
-  "@virtual_measurement_grid": {
-    "placeholders": {
-      "step": {
-        "type": "String"
-      },
-      "unit": {
-        "type": "String"
-      }
-    }
-  },
-  "virtual_measurement_weight": "Relatívna váha: {weight}",
+  "virtual_measurement_weight": "Váha {weight}",
   "@virtual_measurement_weight": {
     "placeholders": {
       "weight": {
-        "type": "String"
-      }
-    }
-  },
-  "virtual_measurement_age": "Vek vzorky: {age} s",
-  "@virtual_measurement_age": {
-    "placeholders": {
-      "age": {
         "type": "String"
       }
     }
@@ -1315,9 +1295,7 @@
   "space_activity_unavailable": "Režimy sa nepodarilo načítať. Obnovte údaje.",
   "space_activity_outcome_notice": "Ide o výsledky príkazov. Stav zariadení sa môže líšiť. Ručné ovládanie zruší výber bez obnovenia predošlých nastavení.",
   "dewPointTitle": "Rosný bod",
-  "dewPointDryBulb": "Teplota suchého teplomera (°C)",
-  "dewPointHumidity": "Relatívna vlhkosť (%)",
-  "dewPointBoundary": "Rosný bod je samostatná veličina. Vyžaduje oba čerstvé vstupy; nie je teplotou priestoru ani podlahy.",
+  "dewPointBoundary": "Sú potrebné oba údaje. Nie je to teplota miestnosti ani podlahy.",
   "space_schedule_title": "Časový plán",
   "space_schedule_loading": "Načítanie plánu…",
   "space_schedule_clock_uncertain": "Čas sa zmenil; automatické spúšťanie je pozastavené.",
@@ -1751,5 +1729,38 @@
   "sensor_label_air_quality": "Kvalita vzduchu",
   "input_age_minutes": "{count} min",
   "input_age_hours": "{count} h",
-  "input_age_days": "{count} d"
+  "input_age_days": "{count} d",
+  "group_refresh": "Obnoviť",
+  "group_members": "Členovia",
+  "group_options": "Možnosti",
+  "group_count": "Skupina {count}",
+  "group_line_on": "Skupina {count} · zapnuté",
+  "group_line_off": "Skupina {count} · vypnuté",
+  "group_line_some_on": "Skupina · zapnuté {count} z {total}",
+  "group_line_reporting": "Skupina · hlási {count} z {total}",
+  "group_value_for_all": "{value} pre všetky",
+  "group_average": "Priemer zapnutých svetiel",
+  "group_turn_on": "Zapnúť",
+  "group_turn_off": "Vypnúť",
+  "group_lights_no_answer": "{count, plural, =1{1 svetlo neodpovedalo} few{{count} svetlá neodpovedali} other{{count} svetiel neodpovedalo}}",
+  "group_devices_no_answer": "{count, plural, =1{1 zariadenie neodpovedalo} few{{count} zariadenia neodpovedali} other{{count} zariadení neodpovedalo}}",
+  "group_not_completed": "nedokončené {count} z {total}",
+  "group_moving": "V pohybe",
+  "group_member_removed": "Odstránené zariadenie",
+  "group_reason_missing": "Zariadenie už neexistuje",
+  "group_reason_unavailable": "Chýba, je zakázané alebo offline",
+  "group_reason_power_unknown": "Nehlási, či je zapnuté",
+  "group_reason_no_report": "Žiadne nedávne hlásenie",
+  "group_reason_incompatible": "Nezodpovedá skupine",
+  "group_reason_not_calibrated": "Nie je kalibrované",
+  "group_reason_repair": "Treba opraviť v administrácii",
+  "group_commands_some_off": "Niektoré príkazy nie sú dostupné",
+  "group_commands_off": "Príkazy nie sú dostupné",
+  "group_changed_note": "Skupina bola zmenená. Obnovte ju, aby ste videli aktuálny stav.",
+  "group_load_failed": "Skupinu sa nepodarilo načítať",
+  "group_yes": "Áno",
+  "group_no": "Nie",
+  "virtual_measurement_quality_label": "Kvalita",
+  "virtual_measurement_result": "Výsledok",
+  "virtual_measurement_rounded": "Zaokrúhlené na"
 }

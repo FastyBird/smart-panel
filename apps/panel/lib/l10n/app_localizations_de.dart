@@ -3836,13 +3836,10 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get virtual_measurement_members => 'Aggregatmitglieder';
+  String get virtual_measurement_members => 'Quellen';
 
   @override
-  String get virtual_measurement_conversion => 'Umrechnungseingang';
-
-  @override
-  String get virtual_measurement_retry => 'Diagnose wiederholen';
+  String get virtual_measurement_conversion => 'Quelle';
 
   @override
   String get virtual_measurement_state_good => 'Gut';
@@ -3972,18 +3969,8 @@ class AppLocalizationsDe extends AppLocalizations {
       'Unbekannte Mitglieder verhindern ein Ergebnis';
 
   @override
-  String virtual_measurement_grid(String step, String unit) {
-    return 'Ausgabeschritt: $step $unit (nächster Wert, Gleichstand zu +∞)';
-  }
-
-  @override
   String virtual_measurement_weight(String weight) {
-    return 'Relatives Gewicht: $weight';
-  }
-
-  @override
-  String virtual_measurement_age(String age) {
-    return 'Probenalter: $age s';
+    return 'Gewicht $weight';
   }
 
   @override
@@ -4232,14 +4219,8 @@ class AppLocalizationsDe extends AppLocalizations {
   String get dewPointTitle => 'Taupunkt';
 
   @override
-  String get dewPointDryBulb => 'Trockentemperatur (°C)';
-
-  @override
-  String get dewPointHumidity => 'Relative Luftfeuchte (%)';
-
-  @override
   String get dewPointBoundary =>
-      'Der Taupunkt ist eine eigene Messgröße. Beide frischen Eingänge sind erforderlich; er ist keine Raum- oder Bodentemperatur.';
+      'Beide Messwerte sind nötig. Das ist nicht die Raum- oder Bodentemperatur.';
 
   @override
   String get space_schedule_title => 'Zeitplan';
@@ -5870,4 +5851,134 @@ class AppLocalizationsDe extends AppLocalizations {
   String input_age_days(int count) {
     return '$count T.';
   }
+
+  @override
+  String get group_refresh => 'Aktualisieren';
+
+  @override
+  String get group_members => 'Mitglieder';
+
+  @override
+  String get group_options => 'Optionen';
+
+  @override
+  String group_count(int count) {
+    return 'Gruppe mit $count';
+  }
+
+  @override
+  String group_line_on(int count) {
+    return 'Gruppe mit $count · an';
+  }
+
+  @override
+  String group_line_off(int count) {
+    return 'Gruppe mit $count · aus';
+  }
+
+  @override
+  String group_line_some_on(int count, int total) {
+    return 'Gruppe · $count von $total an';
+  }
+
+  @override
+  String group_line_reporting(int count, int total) {
+    return 'Gruppe · $count von $total melden sich';
+  }
+
+  @override
+  String group_value_for_all(String value) {
+    return '$value für alle';
+  }
+
+  @override
+  String get group_average => 'Durchschnitt der eingeschalteten Lampen';
+
+  @override
+  String get group_turn_on => 'Einschalten';
+
+  @override
+  String get group_turn_off => 'Ausschalten';
+
+  @override
+  String group_lights_no_answer(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Lampen haben nicht geantwortet',
+      one: '1 Lampe hat nicht geantwortet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String group_devices_no_answer(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Geräte haben nicht geantwortet',
+      one: '1 Gerät hat nicht geantwortet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String group_not_completed(int count, int total) {
+    return '$count von $total nicht ausgeführt';
+  }
+
+  @override
+  String get group_moving => 'In Bewegung';
+
+  @override
+  String get group_member_removed => 'Entferntes Gerät';
+
+  @override
+  String get group_reason_missing => 'Gerät gibt es nicht mehr';
+
+  @override
+  String get group_reason_unavailable => 'Fehlt, deaktiviert oder offline';
+
+  @override
+  String get group_reason_power_unknown => 'Meldet nicht, ob es an ist';
+
+  @override
+  String get group_reason_no_report => 'Keine aktuelle Meldung';
+
+  @override
+  String get group_reason_incompatible => 'Passt nicht zur Gruppe';
+
+  @override
+  String get group_reason_not_calibrated => 'Nicht kalibriert';
+
+  @override
+  String get group_reason_repair => 'Im Admin reparieren';
+
+  @override
+  String get group_commands_some_off => 'Einige Befehle sind nicht verfügbar';
+
+  @override
+  String get group_commands_off => 'Befehle sind nicht verfügbar';
+
+  @override
+  String get group_changed_note =>
+      'Die Gruppe wurde geändert. Aktualisieren, um den aktuellen Stand zu sehen.';
+
+  @override
+  String get group_load_failed => 'Die Gruppe konnte nicht geladen werden';
+
+  @override
+  String get group_yes => 'Ja';
+
+  @override
+  String get group_no => 'Nein';
+
+  @override
+  String get virtual_measurement_quality_label => 'Qualität';
+
+  @override
+  String get virtual_measurement_result => 'Ergebnis';
+
+  @override
+  String get virtual_measurement_rounded => 'Gerundet auf';
 }

@@ -11,7 +11,6 @@ import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/core/widgets/mode_selector.dart';
-import 'package:fastybird_smart_panel/core/widgets/outcome_details_sheet.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
@@ -20,7 +19,6 @@ import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_s
 import 'package:fastybird_smart_panel/modules/devices/controllers/channels/light.dart';
 import 'package:fastybird_smart_panel/modules/devices/controllers/devices/lighting.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
-import 'package:fastybird_smart_panel/modules/devices/models/composite_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/control_state.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_channels_section.dart';
@@ -28,7 +26,6 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/devic
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_landscape_layout.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_power_button.dart';
-import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/light_group_controls.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/lighting_mode_selector.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
@@ -1075,19 +1072,11 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
                 widget._device.lastStateChange!, localizations)
             : null;
 
-        final Widget content = widget._device.isCompositeGroup
-            ? LightGroupControls(
-                key: ValueKey(
-                    '${widget._device.id}:${_current!.channel.id}'),
-                deviceId: widget._device.id,
-                channel: _current!.channel,
-                service: _devicesService,
-              )
-            : DeviceDetailLayout(
-                sizeClass: sizeClass,
-                hero: _buildHero(context, sizeClass),
-                sections: _buildSections(context, sizeClass),
-              );
+        final Widget content = DeviceDetailLayout(
+          sizeClass: sizeClass,
+          hero: _buildHero(context, sizeClass),
+          sections: _buildSections(context, sizeClass),
+        );
 
         final body = Stack(
           children: [
@@ -1103,28 +1092,10 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
           ],
         );
 
-        final composite = _devicesService.compositeCommands;
-        final Widget? compositeStatus =
-            widget._device.isCompositeGroup && composite != null
-                ? AnimatedBuilder(
-                    animation: composite,
-                    builder: (context, _) => _buildCompositeStatus(
-                      context,
-                      composite.latestFor(widget._device.id),
-                      pad,
-                    ),
-                  )
-                : null;
-
-        if (!showHeader) {
-          return Column(
-            children: [?compositeStatus, Expanded(child: body)],
-          );
-        }
+        if (!showHeader) return body;
 
         return _page(theme, [
           _buildHeader(context, localizations, lastSeenText),
-          ?compositeStatus,
           Expanded(child: body),
         ]);
       },
@@ -1135,50 +1106,6 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
         backgroundColor: theme.neutrals.surfacePage,
         body: SafeArea(child: Column(children: children)),
       );
-
-  // --------------------------------------------------------------------------
-  // GROUP COMMAND OUTCOME
-  // --------------------------------------------------------------------------
-
-  /// A light group's last command (spec §7, "Outcome vocabulary"): one
-  /// outcome indicator, with each member's result behind Details.
-  Widget _buildCompositeStatus(
-    BuildContext context,
-    CompositeCommandOutcome? outcome,
-    double pad,
-  ) {
-    if (outcome == null) return const SizedBox.shrink();
-    final localizations = AppLocalizations.of(context)!;
-    final result = lightingCompositeOutcome(outcome);
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(pad, 0, pad, pad),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Semantics(
-          liveRegion: true,
-          child: OutcomeIndicator(
-            key: const ValueKey('lighting-group-outcome'),
-            outcome: result,
-            label: outcomeLine([
-              localizations.lighting_group_command,
-              outcomeLabel(localizations, result),
-            ]),
-            onDetails: outcome.children.isEmpty
-                ? null
-                : () => showOutcomeDetailsSheet(
-                      context,
-                      title: localizations.lighting_group_command,
-                      rows: [
-                        for (final child in outcome.children)
-                          lightingCompositeChildRow(localizations, child),
-                      ],
-                    ),
-          ),
-        ),
-      ),
-    );
-  }
 
   // --------------------------------------------------------------------------
   // HERO
@@ -1198,8 +1125,6 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
         ? null
         : (caps.contains(_selectedCapability) ? _selectedCapability : caps.first);
     final controlState = _heroControlState(controller, capability);
-    final groupUnknown = widget._device.isCompositeGroup &&
-        controller.channel.onProp.value == null;
 
     final Widget feedback = switch (controlState) {
       ControlState.unconfirmed => const OutcomeIndicator(
@@ -1260,9 +1185,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
         key: const ValueKey('lighting-hero'),
         fill: true,
         sizeClass: sizeClass,
-        value: groupUnknown
-            ? localizations.filter_status_unknown
-            : (isOn ? localizations.on_state_on : localizations.on_state_off),
+        value: isOn ? localizations.on_state_on : localizations.on_state_off,
         dimmed: !isOn || controlState == ControlState.pending,
         feedback: feedback,
         buttons: leading.isEmpty
@@ -1544,9 +1467,6 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
     } else if (controlState == ControlState.unconfirmed) {
       subtitle = localizations.outcome_not_confirmed;
       warning = true;
-    } else if (widget._device.isCompositeGroup &&
-        controller?.channel.onProp.value == null) {
-      subtitle = localizations.filter_status_unknown;
     } else if (!isOn || controller == null) {
       subtitle = localizations.on_state_off;
     } else {
@@ -1594,7 +1514,6 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
     AppLocalizations localizations,
   ) {
     final showChannels = _isMultiChannel &&
-        !widget._device.isCompositeGroup &&
         !DeviceDetailLayout.showsSections();
     final controller = _current;
 
@@ -1680,51 +1599,6 @@ class LightingChannelData {
     return localizations.on_state_off;
   }
 }
-
-/// A light group command's outcome in the spec §7 vocabulary.
-@visibleForTesting
-AppOutcome lightingCompositeOutcome(CompositeCommandOutcome outcome) {
-  if (!outcome.terminal) return AppOutcome.pending;
-
-  return switch (outcome.status) {
-    'confirmed' => AppOutcome.completed,
-    'partial' => AppOutcome.partial,
-    'failed' => AppOutcome.failed,
-    'pending' || 'accepted' => AppOutcome.pending,
-    _ => AppOutcome.notConfirmed,
-  };
-}
-
-/// A light group member's row in the outcome details: its outcome, and the
-/// gateway's reason when it gave one.
-OutcomeDetailRow lightingCompositeChildRow(
-  AppLocalizations localizations,
-  CompositeChildOutcome child,
-) {
-  final outcome = lightingCompositeChildOutcome(child);
-  final reason = child.reason;
-
-  return OutcomeDetailRow(
-    icon: MdiIcons.lightbulbOutline,
-    label: child.memberIdentity ?? child.memberId,
-    outcome: outcome,
-    status: reason == null || reason.isEmpty
-        ? null
-        : outcomeLine([outcomeLabel(localizations, outcome), reason]),
-  );
-}
-
-/// One member's result of a light group command.
-@visibleForTesting
-AppOutcome lightingCompositeChildOutcome(CompositeChildOutcome child) =>
-    switch (child.status) {
-      'confirmed' => AppOutcome.completed,
-      'accepted' => AppOutcome.pending,
-      'failed' => AppOutcome.failed,
-      'superseded' => AppOutcome.superseded,
-      'unavailable' => AppOutcome.unavailable,
-      _ => AppOutcome.notConfirmed,
-    };
 
 /// A preset of the hero: a value in the property's unit and its label.
 @immutable
