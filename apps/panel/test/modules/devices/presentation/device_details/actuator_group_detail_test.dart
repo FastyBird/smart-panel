@@ -44,6 +44,7 @@ CompositeCommandOutcome _outcome(
   String status, {
   Map<String, String> members = const {},
   Map<String, String> reasons = const {},
+  Object? commanded,
   String requestId = 'request',
   bool terminal = true,
 }) => CompositeCommandOutcome(
@@ -58,6 +59,7 @@ CompositeCommandOutcome _outcome(
         memberIdentity: key,
         status: value,
         reason: reasons[key],
+        value: commanded,
       ),
   ],
 );
@@ -430,6 +432,30 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(slider(tester).value, closeTo(0.8, 0.001));
+      await close(tester);
+    });
+
+    testWidgets('a range that changed without a new revision ends the wait', (
+      tester,
+    ) async {
+      final changed = lightGroup.copyWith(
+        caps: {
+          ...lightGroup.caps,
+          'brightness': const Cap('uchar', format: [0, 200], step: 1),
+        },
+      );
+      expect(changed.revision, lightGroup.revision);
+      final answer = answerLater();
+      await pump(tester, lightGroup);
+      await slide(tester, 0.35);
+      await report(tester, lightGroup);
+      expect(slider(tester).value, closeTo(0.35, 0.001));
+      await report(tester, changed);
+      expect(slider(tester).value, closeTo(0.4, 0.001));
+      answer.complete(_outcome('confirmed'));
+      await tester.pump();
+      await tester.pump();
+      expect(slider(tester).value, closeTo(0.4, 0.001));
       await close(tester);
     });
 
@@ -1282,6 +1308,46 @@ void main() {
       expect(pill(tester).label, 'Partial · 1 light did not answer');
       await close(tester);
     });
+
+    for (final MapEntry(key: command, value: isTravel) in const {
+      'open': true,
+      'close': true,
+      'stop': false,
+    }.entries) {
+      testWidgets('a running $command from before the page opened says what it '
+          'confirms', (tester) async {
+        final commands = _MockCommands();
+        VoidCallback? changed;
+        when(() => commands.addListener(any())).thenAnswer((i) {
+          changed = i.positionalArguments.first as VoidCallback;
+        });
+        when(() => commands.removeListener(any())).thenReturn(null);
+        when(() => devices.compositeCommands).thenReturn(commands);
+        when(
+          () => devices.latestCompositeFor(any()),
+        ).thenReturn(_outcome('pending', terminal: false));
+        await pump(tester, coverGroup);
+
+        when(() => devices.latestCompositeFor(any())).thenReturn(
+          _outcome(
+            'confirmed',
+            members: {'left': 'confirmed', 'right': 'confirmed'},
+            commanded: command,
+          ),
+        );
+        changed!();
+        await tester.pump();
+        expect(pill(tester).outcome, AppOutcome.completed);
+        if (isTravel) {
+          await tap(tester, key('outcome'));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('not full travel'), findsOneWidget);
+        } else {
+          expect(pill(tester).onDetails, isNull);
+        }
+        await close(tester);
+      });
+    }
 
     testWidgets('the result of a later command from elsewhere is not shown', (
       tester,

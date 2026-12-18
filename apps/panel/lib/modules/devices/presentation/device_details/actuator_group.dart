@@ -123,6 +123,9 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
   /// A command sent before this page opened that is still on its way.
   String? _running;
 
+  /// The commands that move covers all the way.
+  static const List<Object?> _travels = ['open', 'close'];
+
   static const List<String> _kinds = [
     'light',
     'switcher',
@@ -205,7 +208,12 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
     }
     setState(() {
       _running = null;
-      if (latest.requestId == running) _outcome = latest;
+      if (latest.requestId != running) return;
+      _outcome = latest;
+      // This page did not send it: the members' results say what it was.
+      _isTravel = latest.children.any(
+        (child) => _travels.contains(child.value),
+      );
     });
   }
 
@@ -382,7 +390,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       _running = null;
       _outcome = null;
       _outcomeTitle = title;
-      _isTravel = const ['open', 'close'].contains(values['command']);
+      _isTravel = _travels.contains(values['command']);
       _before = _memberTexts();
       _askedOf = _definition;
       _asked
