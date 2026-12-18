@@ -1168,6 +1168,52 @@ describe('SecuritySensorsProvider', () => {
 				expect(await alertTimes()).toEqual(['2026-12-17T10:00:00.000Z']);
 			});
 
+			it('does not move when a matching trigger is reported again', async () => {
+				setReadings([false, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual([]);
+
+				setReadings([true, '2026-12-17T10:08:00.000Z'], [3, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:08:00.000Z']);
+
+				setReadings([true, '2026-12-17T10:09:00.000Z'], [3, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:08:00.000Z']);
+			});
+
+			it('moves when the trigger stops matching and starts again', async () => {
+				setReadings([true, '2026-12-17T10:08:00.000Z'], [3, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:08:00.000Z']);
+
+				setReadings([false, '2026-12-17T10:09:00.000Z'], [3, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual([]);
+
+				setReadings([true, '2026-12-17T10:10:00.000Z'], [3, '2026-12-17T10:00:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:10:00.000Z']);
+			});
+
+			it('does not move after an overlapping pass that read an older state', async () => {
+				await seeGuardNotMatching();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:05:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+
+				// The older reading arrives late, then the device repeats its current value.
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [1, '2026-12-17T10:00:00.000Z']);
+				await alertTimes();
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], [3, '2026-12-17T10:06:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+			});
+
+			it('is the latest trigger reading for a rule without a subtype or a guard, as before', async () => {
+				rulesLoader.getSensorRules.mockReturnValue(loadBuiltinRules());
+
+				setReadings([true, '2026-12-17T10:00:00.000Z'], null);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:00:00.000Z']);
+
+				setReadings([true, '2026-12-17T10:01:00.000Z'], null);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:01:00.000Z']);
+			});
+
 			it('is forgotten with the deleted guard property', async () => {
 				await seeGuardNotMatching();
 

@@ -7,7 +7,14 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { ChannelCategory, PropertyCategory } from '../../devices/devices.constants';
 import { ChannelEntity, ChannelPropertyEntity } from '../../devices/entities/devices.entity';
-import { AlarmState, ArmedState, EventType, SECURITY_STATE_DEBOUNCE_MS } from '../security.constants';
+import { SecurityStatusModel } from '../models/security-status.model';
+import {
+	AlarmState,
+	ArmedState,
+	EventType,
+	SECURITY_STATE_DEBOUNCE_MS,
+	SECURITY_STATE_MAX_WAIT_MS,
+} from '../security.constants';
 import { SecurityAggregatorService } from '../services/security-aggregator.service';
 import { SecurityAlertAckService } from '../services/security-alert-ack.service';
 import { SecurityEventsService } from '../services/security-events.service';
@@ -226,6 +233,67 @@ describe('SecurityStateListener', () => {
 		await flushDebounce();
 
 		expect(aggregator.aggregateWithErrors).toHaveBeenCalled();
+	});
+
+	// A guard on a property that never goes quiet must not hold back the alerts of every other sensor.
+	it('recalculates within the maximum wait while changes keep arriving', async () => {
+		jest.useFakeTimers();
+
+		const step = SECURITY_STATE_DEBOUNCE_MS - 50;
+
+		for (let elapsed = 0; elapsed < SECURITY_STATE_MAX_WAIT_MS; elapsed += step) {
+			expect(aggregator.aggregateWithErrors).not.toHaveBeenCalled();
+
+			listener.handleModuleReset();
+			await jest.advanceTimersByTimeAsync(step);
+		}
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(1);
+	});
+
+	it('still folds a burst of changes into one recalculation', async () => {
+		jest.useFakeTimers();
+
+		for (let change = 0; change < 5; change++) {
+			listener.handleModuleReset();
+			await jest.advanceTimersByTimeAsync(10);
+		}
+
+		await jest.advanceTimersByTimeAsync(SECURITY_STATE_MAX_WAIT_MS * 2);
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps at most one recalculation waiting behind a slow one', async () => {
+		jest.useFakeTimers();
+
+		const result = {
+			status: { activeAlerts: [], armedState: null, alarmState: null } as unknown as SecurityStatusModel,
+			providerErrors: 0,
+		};
+		let finish: () => void = () => {};
+
+		aggregator.aggregateWithErrors.mockImplementationOnce(
+			() => new Promise((resolve) => (finish = () => resolve(result))),
+		);
+
+		for (let change = 0; change < 4; change++) {
+			listener.handleModuleReset();
+			await jest.advanceTimersByTimeAsync(SECURITY_STATE_DEBOUNCE_MS);
+		}
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(1);
+
+		finish();
+		await jest.advanceTimersByTimeAsync(0);
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(2);
+
+		// And a later change still gets its own run.
+		listener.handleModuleReset();
+		await jest.advanceTimersByTimeAsync(SECURITY_STATE_DEBOUNCE_MS);
+
+		expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(3);
 	});
 
 	// -- supplementary case -----------------------------------------------------------------------

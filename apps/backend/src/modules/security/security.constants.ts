@@ -55,6 +55,9 @@ export enum SecurityEventType {
 
 export const SECURITY_STATE_DEBOUNCE_MS = 150;
 
+/** The longest a steady stream of changes can hold a recalculation back */
+export const SECURITY_STATE_MAX_WAIT_MS = 1_000;
+
 export const SECURITY_EVENTS_MAX_ROWS = 200;
 
 export const SECURITY_EVENTS_DEFAULT_LIMIT = 50;

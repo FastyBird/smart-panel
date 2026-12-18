@@ -15,6 +15,7 @@ import {
 	EventType,
 	SECURITY_MODULE_NAME,
 	SECURITY_STATE_DEBOUNCE_MS,
+	SECURITY_STATE_MAX_WAIT_MS,
 } from '../security.constants';
 import { SecurityAggregatorService } from '../services/security-aggregator.service';
 import { SecurityAlertAckService } from '../services/security-alert-ack.service';
@@ -64,6 +65,10 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = createExtensionLogger(SECURITY_MODULE_NAME, 'SecurityStateListener');
 
 	private debounceTimer: NodeJS.Timeout | null = null;
+	/** When the first change still waiting for a recalculation arrived, on the monotonic clock */
+	private pendingSince: number | null = null;
+	/** Whether a run is waiting for the current one; it reads the state only once it starts */
+	private runQueued = false;
 	private processingLock: Promise<void> = Promise.resolve();
 	private seeded = false;
 	/** The armed and the alarm state last known; a state is missing until a read knew it */
@@ -223,30 +228,53 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 	/**
 	 * Global debounce — single timer for all security state changes.
 	 * Prevents flooding when multiple properties update quickly.
+	 *
+	 * Bounded by SECURITY_STATE_MAX_WAIT_MS: a loaded rule may read a property that changes all the time (a guard on
+	 * `distance`, say), and an unbounded debounce would hold back every alert, smoke included, until it went quiet.
 	 */
 	private scheduleStateRecalculation(): void {
 		if (this.debounceTimer != null) {
 			clearTimeout(this.debounceTimer);
 		}
 
+		const now = performance.now();
+
+		this.pendingSince ??= now;
+
+		const delay = Math.max(
+			0,
+			Math.min(SECURITY_STATE_DEBOUNCE_MS, this.pendingSince + SECURITY_STATE_MAX_WAIT_MS - now),
+		);
+
 		this.debounceTimer = setTimeout(() => {
 			this.debounceTimer = null;
+			this.pendingSince = null;
 			void this.enqueueStateChange();
-		}, SECURITY_STATE_DEBOUNCE_MS);
+		}, delay);
 	}
 
 	/**
 	 * Serialize state changes so only one processSecurityStateChange()
 	 * runs at a time. Prevents out-of-order status emissions when a
 	 * slower run finishes after a faster one.
+	 *
+	 * At most one run waits: it reads the state when it starts, so it covers every change made until then, and slow
+	 * runs cannot build up a queue.
 	 */
 	private async enqueueStateChange(): Promise<void> {
+		if (this.runQueued) {
+			return;
+		}
+
+		this.runQueued = true;
+
 		const previous = this.processingLock;
 		let resolve: () => void = () => {};
 		this.processingLock = new Promise<void>((r) => (resolve = r));
 
 		try {
 			await previous;
+			this.runQueued = false;
 			await this.processSecurityStateChange();
 		} finally {
 			resolve();
