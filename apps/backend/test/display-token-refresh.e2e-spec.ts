@@ -1,7 +1,9 @@
 import { useContainer } from 'class-validator';
 import { Server } from 'http';
+import { AddressInfo } from 'net';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
+import WebSocket from 'ws';
 
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -12,6 +14,7 @@ import { LongLiveTokenEntity } from '../src/modules/auth/entities/auth.entity';
 import { DisplayAwareThrottlerGuard } from '../src/modules/auth/guards/display-aware-throttler.guard';
 import { hashToken } from '../src/modules/auth/utils/token.utils';
 import { DisplayEntity } from '../src/modules/displays/entities/displays.entity';
+import { WebsocketGateway } from '../src/modules/websocket/gateway/websocket.gateway';
 
 const REGISTER = '/modules/displays/register';
 const ME = '/modules/displays/displays/me';
@@ -26,7 +29,12 @@ describe('Display token refresh (e2e)', () => {
 	let dataSource: DataSource;
 	let server: Server;
 
+	const previousSecret = process.env.FB_TOKEN_SECRET;
+
 	beforeAll(async () => {
+		// Without one the auth module signs with a random secret, which the WebSocket module does not know
+		process.env.FB_TOKEN_SECRET = 'display-token-refresh-e2e-secret';
+
 		// Several refreshes in a row from one client; throttling has its own e2e spec.
 		jest
 			.spyOn(DisplayAwareThrottlerGuard.prototype as unknown as { shouldSkip: () => Promise<boolean> }, 'shouldSkip')
@@ -49,6 +57,12 @@ describe('Display token refresh (e2e)', () => {
 	afterAll(async () => {
 		jest.restoreAllMocks();
 		await app.close();
+
+		if (previousSecret === undefined) {
+			delete process.env.FB_TOKEN_SECRET;
+		} else {
+			process.env.FB_TOKEN_SECRET = previousSecret;
+		}
 	});
 
 	const register = async (macAddress: string): Promise<string> => {
@@ -152,6 +166,91 @@ describe('Display token refresh (e2e)', () => {
 			await refresh(rotated).expect(401);
 			await refresh(original).expect(401);
 			expect(await dataSource.getRepository(LongLiveTokenEntity).countBy({ tokenOwnerId: id, revoked: false })).toBe(0);
+		});
+
+		describe('with an open WebSocket connection', () => {
+			const sockets: WebSocket[] = [];
+
+			// Speaks the Socket.IO protocol by hand, because the backend has no Socket.IO client among its dependencies
+			const connect = (token: string): Promise<{ socket: WebSocket; log: string[]; closed: Promise<void> }> =>
+				new Promise((resolve, reject) => {
+					const { port } = server.address() as AddressInfo;
+					const socket = new WebSocket(`ws://127.0.0.1:${port}/socket.io/?EIO=4&transport=websocket`);
+					const log: string[] = [];
+					const closed = new Promise<void>((done) => socket.on('close', () => done()));
+
+					sockets.push(socket);
+					socket.on('error', reject);
+					socket.on('message', (data: Buffer) => {
+						const packet = data.toString();
+
+						if (packet.startsWith('0')) {
+							socket.send(`40${JSON.stringify({ token })}`);
+						} else if (packet === '2') {
+							socket.send('3');
+						} else if (packet.startsWith('40')) {
+							resolve({ socket, log, closed });
+						} else if (packet.startsWith('44')) {
+							reject(new Error(packet));
+						} else if (packet.startsWith('41')) {
+							log.push('disconnect');
+						} else if (packet.startsWith('43')) {
+							log.push('answer');
+							socket.emit('answer');
+						} else if (packet.startsWith('42')) {
+							const [, { event }] = JSON.parse(packet.slice(2)) as [string, { event: string }];
+
+							if (/Display\.(Deleted|TokenRevoked)$/.test(event)) {
+								log.push(event);
+							}
+						}
+					});
+				});
+
+			beforeAll(async () => {
+				await app.listen(0, '127.0.0.1');
+				app.get(WebsocketGateway).enable();
+			});
+
+			afterAll(() => {
+				sockets.forEach((socket) => socket.terminate());
+			});
+
+			it.each([
+				['deleted', 'Deleted', '0A:1B:2C:3D:4E:11', '0A:1B:2C:3D:4E:12'],
+				['revoked', 'TokenRevoked', '0A:1B:2C:3D:4E:13', '0A:1B:2C:3D:4E:14'],
+			])('closes it after the event when the display is %s, and keeps others', async (_case, event, mac, otherMac) => {
+				const token = await register(mac);
+				const other = await connect(await register(otherMac));
+				const display = await connect(token);
+				const id = await displayIdOf(token);
+				const call =
+					event === 'Deleted'
+						? request(server).delete(`/modules/displays/displays/${id}`)
+						: request(server).post(`/modules/displays/displays/${id}/revoke-token`);
+
+				await call.set('Authorization', `Bearer ${ownerToken}`).expect(204);
+				await display.closed;
+
+				expect(display.log).toEqual([`DisplaysModule.Display.${event}`, 'disconnect']);
+				expect(other.socket.readyState).toBe(WebSocket.OPEN);
+				await expect(connect(token)).rejects.toThrow('Unauthorized');
+			});
+
+			it('stays open when the display refreshes its token', async () => {
+				const token = await register('0A:1B:2C:3D:4E:15');
+				const display = await connect(token);
+
+				await refresh(token).expect(201);
+				// A round trip over the same connection, so a close sent before it would have arrived
+				const answered = new Promise((resolve) => display.socket.once('answer', resolve));
+
+				display.socket.send(`421${JSON.stringify(['command', { event: 'unknown', payload: {} }])}`);
+				await answered;
+
+				expect(display.log).toEqual(['answer']);
+				expect(display.socket.readyState).toBe(WebSocket.OPEN);
+			});
 		});
 
 		it('rejects the tokens of displays deleted in bulk and leaves other displays alone', async () => {

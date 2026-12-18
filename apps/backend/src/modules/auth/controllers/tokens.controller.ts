@@ -17,6 +17,7 @@ import {
 	Req,
 	Res,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import { ApiBody, ApiNoContentResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 
@@ -35,7 +36,13 @@ import {
 } from '../../swagger/decorators/api-documentation.decorator';
 import { UsersService } from '../../users/services/users.service';
 import { UserRole } from '../../users/users.constants';
-import { AUTH_MODULE_API_TAG_NAME, AUTH_MODULE_NAME, AUTH_MODULE_PREFIX, TokenOwnerType } from '../auth.constants';
+import {
+	AUTH_MODULE_API_TAG_NAME,
+	AUTH_MODULE_NAME,
+	AUTH_MODULE_PREFIX,
+	EventType,
+	TokenOwnerType,
+} from '../auth.constants';
 import { AuthException } from '../auth.exceptions';
 import { ReqCreatePersonalTokenDto } from '../dto/create-personal-token.dto';
 import { CreateTokenDto, ReqCreateTokenDto } from '../dto/create-token.dto';
@@ -56,6 +63,7 @@ export class TokensController {
 		private readonly tokensMapperService: TokensTypeMapperService,
 		private readonly jwtService: JwtService,
 		private readonly usersService: UsersService,
+		private readonly eventEmitter: EventEmitter2,
 	) {}
 
 	@ApiOperation({
@@ -269,6 +277,10 @@ export class TokensController {
 
 		this.logger.debug(`Successfully updated token id=${updatedToken.id}`);
 
+		if (updatedToken.revoked) {
+			this.eventEmitter.emit(EventType.TOKEN_REVOKED, { id: updatedToken.id });
+		}
+
 		const response = new TokenResponseModel();
 
 		response.data = updatedToken;
@@ -310,6 +322,8 @@ export class TokensController {
 		await this.tokensService.remove(token.id);
 
 		this.logger.debug(`Successfully deleted token id=${id}`);
+
+		this.eventEmitter.emit(EventType.TOKEN_REVOKED, { id });
 	}
 
 	@ApiOperation({

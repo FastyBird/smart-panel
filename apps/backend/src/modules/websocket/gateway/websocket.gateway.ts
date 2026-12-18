@@ -21,8 +21,9 @@ import { toInstance } from '../../../common/utils/transform.utils';
 import { AllowedOriginService } from '../../api/services/allowed-origin.service';
 import { ClientAddressService } from '../../api/services/client-address.service';
 import { createEngineCorsMiddleware } from '../../api/utils/cors.utils';
-import { TokenOwnerType } from '../../auth/auth.constants';
-import { UserRole } from '../../users/users.constants';
+import { EventType as AuthEventType, TokenOwnerType } from '../../auth/auth.constants';
+import { EventType as DisplaysEventType } from '../../displays/displays.constants';
+import { UserRole, EventType as UsersEventType } from '../../users/users.constants';
 import { ClientUserDto } from '../dto/client-user.dto';
 import { CommandMessageDto } from '../dto/command-message.dto';
 import { CommandResultDto } from '../dto/command-result.dto';
@@ -71,6 +72,8 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 	) {
 		this.eventEmitter.onAny((event: string, payload: Record<string, any>) => {
 			this.handleBusEvent(event, payload);
+			// After the event is sent, so a display learns why its connection ends
+			this.closeRevokedClients(event, payload);
 		});
 	}
 
@@ -454,6 +457,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 	// These are used for internal communication between adapter services
 	private static readonly INTERNAL_EVENT_PREFIXES = [
 		'DevicesModule.Internal.ChannelProperty.Sample',
+		AuthEventType.TOKEN_REVOKED,
 		'z2m.', // Zigbee2MQTT adapter
 		'WledAdapter.', // WLED adapter
 		'WledMdns.', // WLED mDNS discovery
@@ -537,6 +541,46 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 	 */
 	private formatMessageForLogging(message: unknown): string {
 		return JSON.stringify(this.sanitizeForLogging(message));
+	}
+
+	/**
+	 * Credentials are checked only when a client connects, so connections that are open when a display or user is
+	 * deleted, or a token is revoked, have to be closed here. Replacing a token by a refresh raises none of these events.
+	 */
+	private closeRevokedClients(event: string, payload: Record<string, any> | undefined): void {
+		const id = payload?.id as string | undefined;
+
+		if (!id) {
+			return;
+		}
+
+		let isRevoked: (user: ClientUserDto) => boolean;
+
+		switch (event as DisplaysEventType | UsersEventType | AuthEventType) {
+			case DisplaysEventType.DISPLAY_DELETED:
+			case DisplaysEventType.DISPLAY_TOKEN_REVOKED:
+				isRevoked = (user) => user.ownerType === TokenOwnerType.DISPLAY && user.id === id;
+				break;
+			case UsersEventType.USER_DELETED:
+				// The user's sessions and personal tokens
+				isRevoked = (user) => (user.type === 'user' || user.ownerType === TokenOwnerType.USER) && user.id === id;
+				break;
+			case AuthEventType.TOKEN_REVOKED:
+				isRevoked = (user) => user.tokenId === id;
+				break;
+			default:
+				return;
+		}
+
+		for (const client of this.server?.of('/').sockets.values() ?? []) {
+			const user = (client.data as ClientData).user;
+
+			if (user && isRevoked(user)) {
+				this.logger.log(`Closing the connection of client ${client.id}, its access was revoked`);
+
+				client.disconnect(true);
+			}
+		}
 	}
 
 	private handleBusEvent(event: string, payload: Record<string, any>): void {

@@ -16,9 +16,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AllowedOriginService } from '../../api/services/allowed-origin.service';
 import { ClientAddressService } from '../../api/services/client-address.service';
 import { TrustedProxyRegistryService } from '../../api/services/trusted-proxy-registry.service';
-import { TokenOwnerType } from '../../auth/auth.constants';
+import { EventType as AuthEventType, TokenOwnerType } from '../../auth/auth.constants';
+import { EventType as DisplaysEventType } from '../../displays/displays.constants';
 import { EventType as ExtensionsEventType } from '../../extensions/extensions.constants';
-import { UserRole } from '../../users/users.constants';
+import { UserRole, EventType as UsersEventType } from '../../users/users.constants';
 import { ClientUserDto } from '../dto/client-user.dto';
 import { CommandMessageDto } from '../dto/command-message.dto';
 import { CommandAcknowledgementTraceService } from '../services/command-acknowledgement-trace.service';
@@ -474,6 +475,59 @@ describe('WebsocketGateway', () => {
 
 			expect(mockServer.to).toHaveBeenCalledWith(EXCHANGE_ROOM);
 			expect(mockServer.to).toHaveBeenCalledWith(DISPLAY_INTERNAL_ROOM);
+		});
+	});
+
+	describe('clients whose access was revoked', () => {
+		const display = (id: string, tokenId: string) =>
+			({ id, role: UserRole.USER, type: 'token', ownerType: TokenOwnerType.DISPLAY, tokenId }) as ClientUserDto;
+
+		const clients: Record<string, ClientUserDto | undefined> = {
+			'display-1': display('d-1', 't-1'),
+			'display-2': display('d-2', 't-2'),
+			'user-1': { id: 'u-1', role: UserRole.ADMIN, type: 'user' },
+			'user-1-token': {
+				id: 'u-1',
+				role: UserRole.ADMIN,
+				type: 'token',
+				ownerType: TokenOwnerType.USER,
+				tokenId: 't-3',
+			},
+			'user-2': { id: 'u-2', role: UserRole.USER, type: 'user' },
+			anonymous: undefined,
+		};
+
+		it.each([
+			[DisplaysEventType.DISPLAY_DELETED, 'd-1', ['display-1']],
+			[DisplaysEventType.DISPLAY_TOKEN_REVOKED, 'd-2', ['display-2']],
+			[UsersEventType.USER_DELETED, 'u-1', ['user-1', 'user-1-token']],
+			// An id of another kind closes nothing
+			[UsersEventType.USER_DELETED, 'd-1', []],
+			[AuthEventType.TOKEN_REVOKED, 't-3', ['user-1-token']],
+			[AuthEventType.TOKEN_REVOKED, 't-1', ['display-1']],
+			[DisplaysEventType.DISPLAY_UPDATED, 'd-1', []],
+		])('on %s of %s closes %j', (event, id, expected) => {
+			const log: string[] = [];
+			const sockets = new Map(
+				Object.entries(clients).map(([name, user]) => [
+					name,
+					{ id: name, data: { user }, disconnect: (close: boolean) => log.push(`${name}:${close}`) },
+				]),
+			);
+
+			(gateway as any).server = {
+				of: () => ({ sockets }),
+				to: () => ({ emit: () => log.push('event') }),
+			};
+
+			const onAny = (eventEmitter.onAny as jest.Mock).mock.calls[0][0] as (event: string, payload: object) => void;
+
+			onAny(event, { id });
+
+			// The event goes out first, and the internal token event not at all
+			const sent = event === AuthEventType.TOKEN_REVOKED ? [] : ['event', 'event'];
+
+			expect(log).toEqual([...sent, ...expected.map((name) => `${name}:true`)]);
 		});
 	});
 

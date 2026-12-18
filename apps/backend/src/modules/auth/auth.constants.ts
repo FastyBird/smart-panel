@@ -9,6 +9,11 @@ export const AUTH_MODULE_API_TAG_NAME = 'Auth module';
 export const AUTH_MODULE_API_TAG_DESCRIPTION =
 	'Endpoints related to user authentication, including registration, login, token validation, and session management.';
 
+export enum EventType {
+	/** Internal: a token was revoked or deleted through the token API. Not sent to WebSocket clients. */
+	TOKEN_REVOKED = 'AuthModule.Token.Revoked',
+}
+
 export enum TokenType {
 	ACCESS = 'access',
 	REFRESH = 'refresh',
