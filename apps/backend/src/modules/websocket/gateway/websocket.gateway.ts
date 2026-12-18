@@ -570,6 +570,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		}
 
 		const sessionId = payload?.sessionId as string | null | undefined;
+		const displayId = payload?.displayId as string | null | undefined;
 
 		let isRevoked: (user: ClientUserDto, data: ClientData) => boolean;
 
@@ -583,7 +584,11 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 				isRevoked = (user) => (user.type === 'user' || user.ownerType === TokenOwnerType.USER) && user.id === id;
 				break;
 			case AuthEventType.TOKEN_REVOKED:
-				isRevoked = (user, data) => user.tokenId === id || (!!sessionId && data.sessionId === sessionId);
+				// By session or display too: the token a connection was opened with may have been refreshed since
+				isRevoked = (user, data) =>
+					user.tokenId === id ||
+					(!!sessionId && data.sessionId === sessionId) ||
+					(!!displayId && user.ownerType === TokenOwnerType.DISPLAY && user.id === displayId);
 				break;
 			default:
 				return;

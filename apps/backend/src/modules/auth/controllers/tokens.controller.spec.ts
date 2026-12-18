@@ -65,6 +65,26 @@ describe('TokensController', () => {
 		expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.TOKEN_REVOKED, {
 			id: userToken.id,
 			sessionId: 'session-1',
+			displayId: null,
+		});
+	});
+
+	it('names the display of a deleted display token', async () => {
+		tokensService.findSessionId.mockResolvedValue(null);
+		tokensService.findOne.mockResolvedValue(
+			Object.assign(new LongLiveTokenEntity(), {
+				id: 'display-token',
+				ownerType: TokenOwnerType.DISPLAY,
+				tokenOwnerId: 'd-1',
+			}),
+		);
+
+		await controller.remove('display-token', admin);
+
+		expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.TOKEN_REVOKED, {
+			id: 'display-token',
+			sessionId: null,
+			displayId: 'd-1',
 		});
 	});
 

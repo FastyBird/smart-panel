@@ -281,6 +281,24 @@ describe('Display token refresh (e2e)', () => {
 				expect(kept.socket.readyState).toBe(WebSocket.OPEN);
 			});
 
+			it('closes it when the token the display refreshed to is revoked', async () => {
+				const token = await register('0A:1B:2C:3D:4E:16');
+				const display = await connect(token);
+				const other = await connect(await register('0A:1B:2C:3D:4E:17'));
+				const refreshed = ((await refresh(token).expect(201)).body as RefreshBody).data.access_token;
+				const { id } = await dataSource
+					.getRepository(TokenEntity)
+					.findOneByOrFail({ hashedToken: hashToken(refreshed) });
+
+				await request(server)
+					.delete(`/modules/auth/tokens/${id}`)
+					.set('Authorization', `Bearer ${ownerToken}`)
+					.expect(204);
+				await display.closed;
+
+				expect(other.socket.readyState).toBe(WebSocket.OPEN);
+			});
+
 			it('stays open when the display refreshes its token', async () => {
 				const token = await register('0A:1B:2C:3D:4E:15');
 				const display = await connect(token);

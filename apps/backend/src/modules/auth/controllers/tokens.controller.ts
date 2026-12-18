@@ -421,7 +421,14 @@ export class TokensController {
 	 */
 	private announceRevocation(token: TokenEntity, sessionId: string | null, revoked: boolean): void {
 		if (revoked && !token.revoked) {
-			this.eventEmitter.emit(EventType.TOKEN_REVOKED, { id: token.id, sessionId });
+			const isDisplayToken = token instanceof LongLiveTokenEntity && token.ownerType === TokenOwnerType.DISPLAY;
+
+			this.eventEmitter.emit(EventType.TOKEN_REVOKED, {
+				id: token.id,
+				sessionId,
+				// A display has one live token, so all its connections depend on it, whichever token they were opened with
+				displayId: isDisplayToken ? token.tokenOwnerId : null,
+			});
 		}
 	}
 

@@ -550,6 +550,7 @@ describe('WebsocketGateway', () => {
 			[AuthEventType.TOKEN_REVOKED, 't-1', ['display-1']],
 			// A session token is matched by its session: the token the connection was opened with may be refreshed since
 			[AuthEventType.TOKEN_REVOKED, 'session-token', ['user-1']],
+			[AuthEventType.TOKEN_REVOKED, 'refreshed-display-token', ['display-2']],
 			[DisplaysEventType.DISPLAY_UPDATED, 'd-1', []],
 		])('on %s of %s closes %j', (event, id, expected) => {
 			const log: string[] = [];
@@ -571,7 +572,11 @@ describe('WebsocketGateway', () => {
 
 			const onAny = (eventEmitter.onAny as jest.Mock).mock.calls[0][0] as (event: string, payload: object) => void;
 
-			onAny(event, { id, sessionId: id === 'session-token' ? 'session-of-user-1' : null });
+			onAny(event, {
+				id,
+				sessionId: id === 'session-token' ? 'session-of-user-1' : null,
+				displayId: id === 'refreshed-display-token' ? 'd-2' : null,
+			});
 
 			// The event goes out first, and the internal token event not at all
 			const sent = event === AuthEventType.TOKEN_REVOKED ? [] : ['event', 'event'];
