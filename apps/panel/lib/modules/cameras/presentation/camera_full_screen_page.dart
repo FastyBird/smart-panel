@@ -56,7 +56,7 @@ class CameraFullScreenPage extends StatelessWidget {
                   start: AppSpacings.pMd,
                   child: HeaderIconButton(
                     key: const ValueKey('camera-full-screen-back'),
-                    icon: MdiIcons.arrowLeft,
+                    icon: MdiIcons.chevronLeft,
                     semanticLabel: AppLocalizations.of(
                       context,
                     )!.media_detail_go_back,
