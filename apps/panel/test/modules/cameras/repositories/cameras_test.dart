@@ -4,12 +4,14 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
-import 'package:fastybird_smart_panel/api/cameras_module/cameras_module_client.dart';
 import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Adapter implements HttpClientAdapter {
   final List<String> paths = [];
+
+  /// How many requests were cancelled on their way.
+  int cancelled = 0;
   Future<ResponseBody> Function(String path) answer = (_) async =>
       ResponseBody.fromString('', 503);
 
@@ -20,6 +22,7 @@ class _Adapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) {
     paths.add(options.path);
+    unawaited(cancelFuture?.then((_) => cancelled++));
 
     return answer(options.path);
   }
@@ -74,8 +77,7 @@ void main() {
     final dio = Dio(BaseOptions(baseUrl: 'http://panel.test'))
       ..httpClientAdapter = adapter;
     told = 0;
-    repository = CamerasRepository(client: CamerasModuleClient(dio))
-      ..addListener(() => told++);
+    repository = CamerasRepository(dio: dio)..addListener(() => told++);
   });
 
   test('keeps the cameras it loaded, and tells only of changes', () async {
@@ -213,10 +215,13 @@ void main() {
     final answer = Completer<ResponseBody>();
     adapter.answer = (_) => answer.future;
     final loading = repository.fetchAll();
+    await pumpEventQueue();
     repository.dispose();
-    answer.complete(await _json([_camera('a')]));
-
     await loading;
+    expect(adapter.cancelled, 1);
+
+    answer.complete(await _json([_camera('a')]));
+    await pumpEventQueue();
     expect(told, 0);
   });
 
@@ -230,9 +235,12 @@ void main() {
       async.elapse(const Duration(seconds: 10));
       expect(adapter.paths, hasLength(1));
       expect(done, isFalse);
+      expect(adapter.cancelled, 0);
 
+      // The request itself ends too, and does not pile up.
       async.elapse(const Duration(minutes: 1));
       expect(done, isTrue);
+      expect(adapter.cancelled, 1);
     });
   });
 }

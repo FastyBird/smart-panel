@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:fastybird_smart_panel/api/cameras_module/cameras_module_client.dart';
 import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
 import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
 
@@ -9,8 +8,8 @@ import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_s
 /// and the snapshot service and disposes of the repository, as with the
 /// energy module.
 class CamerasModuleService {
-  CamerasModuleService({required CamerasModuleClient client, required Dio dio})
-    : repository = CamerasRepository(client: client),
+  CamerasModuleService({required Dio dio})
+    : repository = CamerasRepository(dio: dio),
       snapshotService = CameraSnapshotService(dio: dio);
 
   final CamerasRepository repository;

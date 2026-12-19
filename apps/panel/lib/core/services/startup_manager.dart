@@ -907,7 +907,6 @@ class StartupManagerService {
 
     // Cameras module service
     var camerasModuleService = CamerasModuleService(
-      client: _apiClient.camerasModule,
       dio: _apiIoService,
     );
     locator.registerSingleton(camerasModuleService);
