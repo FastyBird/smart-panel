@@ -13,6 +13,7 @@ import 'package:fastybird_smart_panel/modules/devices/models/device_detail_confi
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/channel_values.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/repositories/channel_properties.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/view.dart';
@@ -83,7 +84,9 @@ abstract class DeviceStateControl {
   });
 
   /// Sets several properties at once, as one command to the gateway. Those
-  /// that cannot be set, or have their value already, are left out.
+  /// that cannot be set, or have their value already, are left out. One such
+  /// command goes at a time: the next waits for its answer, and one that was
+  /// taken over while it waited is not sent.
   void setAll(List<DeviceStateCommand> commands);
 
   /// Whether the detail still shows its device, for work that waited on a
@@ -134,6 +137,9 @@ class _DeviceStateDetailState<T extends DeviceView>
 
   /// By property: what it had reported before the command on its way.
   final Map<String, _Report> _before = {};
+
+  /// The last command for several properties; done once it was answered.
+  Future<void> _lastBatch = Future.value();
 
   /// Letting a command go tells the listeners, this one too.
   bool _checking = false;
@@ -245,38 +251,42 @@ class _DeviceStateDetailState<T extends DeviceView>
     unawaited(
       _send([
         command,
-      ], () => _devicesService.setPropertyValue(property.id, value)),
+      ], (_) => _devicesService.setPropertyValue(property.id, value)),
     );
   }
 
   @override
   void setAll(List<DeviceStateCommand> commands) {
+    if (commands case [final command]) {
+      set(command.channel, command.property, command.value);
+
+      return;
+    }
     final due = [
       for (final command in commands)
         if (command.property.isWritable && !_has(command)) command,
     ];
     if (!isActive || due.isEmpty) return;
-    if (due case [final command]) {
-      set(command.channel, command.property, command.value);
 
-      return;
-    }
-
-    unawaited(
-      _send(
-        due,
-        () => _devicesService.setMultiplePropertyValues(
-          properties: [
-            for (final command in due)
-              PropertyCommandItem(
-                deviceId: widget.device.id,
-                channelId: command.channel.id,
-                propertyId: command.property.id,
-                value: command.value,
-              ),
-          ],
-        ),
-      ),
+    // One left over goes this way too: a single write waits for a moment, and
+    // the next command for both would overtake it.
+    _lastBatch = _send(
+      due,
+      (current) => _devicesService
+          .setMultiplePropertyValues(
+            properties: [
+              for (final command in current)
+                PropertyCommandItem(
+                  deviceId: widget.device.id,
+                  channelId: command.channel.id,
+                  propertyId: command.property.id,
+                  value: command.value,
+                ),
+            ],
+          )
+          // An answer lost with the connection must not hold up the next.
+          .timeout(ChannelPropertiesRepository.writeTimeout),
+      after: _lastBatch,
     );
   }
 
@@ -288,8 +298,9 @@ class _DeviceStateDetailState<T extends DeviceView>
 
   Future<void> _send(
     List<DeviceStateCommand> commands,
-    Future<bool> Function() send,
-  ) async {
+    Future<bool> Function(List<DeviceStateCommand> commands) send, {
+    Future<void>? after,
+  }) async {
     final deviceId = widget.device.id;
     final service = _controlState;
     Object? generationOf(DeviceStateCommand command) => service
@@ -305,9 +316,21 @@ class _DeviceStateDetailState<T extends DeviceView>
     }
     final generations = [for (final command in commands) generationOf(command)];
 
+    // What a newer command to the same property has not taken over.
+    List<DeviceStateCommand> untaken() => [
+      for (final (index, command) in commands.indexed)
+        if (service == null || generationOf(command) == generations[index])
+          command,
+    ];
+
+    if (after != null) {
+      await after;
+      if (untaken().isEmpty) return;
+    }
+
     bool sent;
     try {
-      sent = await send();
+      sent = await send(untaken());
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[DEVICE STATE DETAIL] Command failed: $e');
@@ -315,12 +338,7 @@ class _DeviceStateDetailState<T extends DeviceView>
       sent = false;
     }
 
-    // What a newer command to the same property has not taken over.
-    final current = [
-      for (final (index, command) in commands.indexed)
-        if (service == null || generationOf(command) == generations[index])
-          command,
-    ];
+    final current = untaken();
     if (current.isEmpty) return;
 
     for (final (:channel, :property, value: _) in current) {

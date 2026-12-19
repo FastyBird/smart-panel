@@ -251,21 +251,27 @@ class DeviceStateSlider {
   /// Null for a value the device only reports.
   final ValueChanged<double>? onChanged;
 
-  double get share =>
-      max > min ? ((value - min) / (max - min)).clamp(0.0, 1.0) : 0.0;
+  /// The whole steps that fit in the range; null for a slider without steps.
+  int? get divisions => step > 0 && max > min
+      // A range of three steps of 0.1 counts 2.9999999999999996.
+      ? math.max(1, ((max - min) / step + 1e-6).floor())
+      : null;
 
-  /// The steps of the range; null for a slider without.
-  int? get divisions =>
-      step > 0 && max > min ? math.max(1, ((max - min) / step).round()) : null;
+  /// The last step of the range: 96 of 0 to 100 by 8, as 100 is none.
+  double get _last => switch (divisions) {
+    final steps? => math.min(max, min + steps * step),
+    null => max,
+  };
+
+  double get share =>
+      _last > min ? ((value - min) / (_last - min)).clamp(0.0, 1.0) : 0.0;
 
   /// The value at [share] of the range, on a step.
   double valueAt(double share) {
-    final raw = min + share * (max - min);
-    if (step <= 0) return raw;
+    final steps = divisions;
+    if (steps == null) return min + share * (max - min);
 
-    return (min + ((raw - min) / step).round() * step)
-        .clamp(min, max)
-        .toDouble();
+    return math.min(_last, min + (share * steps).round() * step);
   }
 }
 
@@ -1063,6 +1069,12 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
     );
   }
 
+  /// Keeps [route] to close it with the detail, until it closes itself.
+  void _track(Route<dynamic> route) {
+    if (!_routes.add(route)) return;
+    unawaited(route.popped.whenComplete(() => _routes.remove(route)));
+  }
+
   /// The row [id] as the device has it now, for a dialog that was open
   /// meanwhile; null once the device no longer has it.
   DeviceStateRow? _rowOf(String id) => [
@@ -1078,7 +1090,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
         for (final option in row.choice!.options)
           SelectionOption(value: option.id, label: option.label),
       ],
-      onRoute: _routes.add,
+      onRoute: _track,
     );
     if (chosen == null || !mounted || !_data.isOnline) return;
     final choice = _rowOf(row.id)?.choice;
@@ -1094,7 +1106,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
         context: context,
         builder: (context) {
           final route = ModalRoute.of(context);
-          if (route != null) _routes.add(route);
+          if (route != null) _track(route);
 
           return AppDialog(
             title: row.label,
@@ -1129,7 +1141,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
       itemCount: 1,
       tileBuilder: (c, _) {
         final route = ModalRoute.of(c);
-        if (route != null) _routes.add(route);
+        if (route != null) _track(route);
 
         return DeviceSideSections(
           sections: _buildSections(c, _screenService.sizeClass),

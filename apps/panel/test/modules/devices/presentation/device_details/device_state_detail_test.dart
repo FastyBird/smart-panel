@@ -21,6 +21,7 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/outlet.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/water_heater.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
+import 'package:fastybird_smart_panel/modules/devices/repositories/channel_properties.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
@@ -1026,6 +1027,38 @@ void main() {
       await tester.pump(_settled);
     });
 
+    testWidgets('the end of the slider is the last whole step', (tester) async {
+      for (final (min, max, step, last, middle) in [
+        (0, 100, 8.0, 96, 48),
+        (0, 100, 10.0, 100, 50),
+        (10, 45, 10.0, 40, 30),
+        (0, 0.3, 0.1, 0.3, 0.2),
+      ]) {
+        sent.clear();
+        controlState.clear(deviceId, 'fan', 'fan-speed');
+        await pump(
+          tester,
+          device(Kind.fan, [
+            fan(
+              speed: P(
+                Prop.speed,
+                max,
+                unit: '%',
+                writable: true,
+                format: NumberListFormatType([min, max]),
+                step: step,
+              ),
+            ),
+          ]),
+        );
+        expect(tester.widget<AppSlider>(key('slider')).value, 1);
+        await slide(tester, 'slider', 0.5);
+        if (max != last) await slide(tester, 'slider', 1);
+        expect(sent.map((s) => s.$2), [middle, if (max != last) last]);
+        await tester.pump(_settled);
+      }
+    });
+
     testWidgets('a fine step is sent as the number it shows', (tester) async {
       await pump(
         tester,
@@ -1359,8 +1392,60 @@ void main() {
       batches.clear();
       await pump(tester, view(true, false));
       await tap(tester, key('power'));
-      expect(batches, isEmpty);
-      expect(sent, [('dehumidifier-on', false)]);
+      expect(batches, [
+        [('dehumidifier-on', false)],
+      ]);
+      expect(sent, isEmpty);
+      await tester.pump(_settled);
+    });
+
+    testWidgets('power commands go one at a time, and only the last waiting', (
+      tester,
+    ) async {
+      final first = answer = Completer();
+      await pump(
+        tester,
+        device(Kind.airHumidifier, [humidifier(), onOff('fan', Ch.fan, false)]),
+      );
+      // Off, on, off and on again, before the first is answered.
+      for (final says in ['Off', 'On · 50 %', 'Off', 'On · 50 %']) {
+        await tap(tester, key('power'));
+        expect(line(tester), says);
+      }
+      expect(batches, [
+        [('humidifier-on', false)],
+      ]);
+
+      answer = Completer();
+      first.complete(true);
+      await tester.pump();
+      expect(batches.skip(1), [
+        [('humidifier-on', true), ('fan-on', true)],
+      ]);
+      expect(sent, isEmpty);
+      expect(line(tester), 'On · 50 %');
+      answer!.complete(true);
+      await tester.pump();
+      await tester.pump(_settled);
+    });
+
+    testWidgets('a power command without an answer is given up', (
+      tester,
+    ) async {
+      answer = Completer();
+      await pump(
+        tester,
+        device(Kind.airHumidifier, [humidifier(), onOff('fan', Ch.fan, true)]),
+      );
+      await tap(tester, key('power'));
+      await tap(tester, key('power'));
+      expect(batches, hasLength(1));
+
+      answer = null;
+      await tester.pump(ChannelPropertiesRepository.writeTimeout);
+      await tester.pump();
+      expect(batches, hasLength(2));
+      expect(batches.last, [('humidifier-on', true), ('fan-on', true)]);
       await tester.pump(_settled);
     });
 
