@@ -680,8 +680,11 @@ view and on the full screen. Live video is UP-15 (#1192).
 
 - **`CamerasRepository`** keeps what `GET /cameras` says about each camera. It loads at the start without delaying it,
   with the panel's periodic refresh, when a camera page opens or its device gains a camera (one camera), when the
-  camera grid appears (all) and when a camera is added to it (that one). A failed load keeps what is known, and so does
-  an empty profile list from an integration that cannot be reached. An answer never replaces that of a newer request.
+  camera grid appears (all) and when a camera in it is added or its camera channels change (that one). A failed load
+  keeps what is known, and so does an empty profile list from an integration that cannot be reached. An answer never
+  replaces that of a newer request.
+- **`CameraLookup`** repeats the load of a camera page or the grid that got no answer, or no profiles for a camera with
+  live view: after 5 seconds, then ever more slowly up to once a minute, until it succeeds or the page is closed.
 - **`CameraSnapshotService`** downloads one picture and gives either the image with the time it was taken (from
   `X-Snapshot-Age`) or a failure. It skips the shared retry interceptor, gives up after 20 seconds, and logs neither
   images nor URLs.

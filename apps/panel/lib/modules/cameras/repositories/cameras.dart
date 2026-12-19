@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 
 /// What the cameras module knows about each camera. A failed load keeps what
 /// is known.
+///
+/// A load never throws. It gives false when it is worth repeating: there was
+/// no answer, or an integration could not list a camera's profiles.
 class CamerasRepository extends ChangeNotifier {
   CamerasRepository({required CamerasModuleClient client}) : _client = client;
 
@@ -18,31 +21,31 @@ class CamerasRepository extends ChangeNotifier {
   /// last: a list can arrive after a newer answer for one of its cameras.
   int _requests = 0;
   final Map<String, int> _answeredBy = {};
-  Future<void>? _loading;
+  Future<bool>? _loading;
   bool _disposed = false;
 
   /// The camera of [deviceId]; null while it is not known.
   CameraModel? camera(String deviceId) => _cameras[deviceId];
 
-  /// Loads every camera that is not hidden. Never throws.
-  Future<void> fetchAll() => _loading ??= _fetchAll().whenComplete(() {
+  /// Loads every camera that is not hidden.
+  Future<bool> fetchAll() => _loading ??= _fetchAll().whenComplete(() {
     _loading = null;
   });
 
-  Future<void> _fetchAll() => _load(
+  Future<bool> _fetchAll() => _load(
     'cameras',
     () async => (await _client.getCamerasModuleCameras()).data.data,
   );
 
-  /// Loads the camera of [deviceId]. Never throws.
-  Future<void> fetchOne(String deviceId) => _load(
+  /// Loads the camera of [deviceId].
+  Future<bool> fetchOne(String deviceId) => _load(
     'camera',
     () async => [
       (await _client.getCamerasModuleCamera(deviceId: deviceId)).data.data,
     ],
   );
 
-  Future<void> _load(
+  Future<bool> _load(
     String what,
     Future<List<CamerasModuleDataCamera>> Function() request,
   ) async {
@@ -55,9 +58,9 @@ class CamerasRepository extends ChangeNotifier {
         debugPrint('[CAMERAS MODULE] Loading $what failed: ${e.runtimeType}');
       }
 
-      return;
+      return false;
     }
-    if (_disposed) return;
+    if (_disposed) return true;
 
     var changed = false;
     for (final data in loaded) {
@@ -80,6 +83,8 @@ class CamerasRepository extends ChangeNotifier {
       changed = true;
     }
     if (changed) notifyListeners();
+
+    return !loaded.any((data) => data.liveView && data.profiles.isEmpty);
   }
 
   @override

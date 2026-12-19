@@ -16,6 +16,7 @@ import 'package:fastybird_smart_panel/modules/cameras/models/camera.dart';
 import 'package:fastybird_smart_panel/modules/cameras/presentation/camera_full_screen_page.dart';
 import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_snapshot_view.dart';
 import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/camera_lookup.dart';
 import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
@@ -695,6 +696,35 @@ void main() {
       await report(tester, doorbell());
       expect(cameras.loaded, [deviceId, deviceId]);
       await close(tester);
+    });
+
+    testWidgets('a lookup that fails is repeated while the page is open', (
+      tester,
+    ) async {
+      cameras.answers = false;
+      await pump(tester, doorbell());
+      expect(cameras.loaded, hasLength(1));
+      await tester.pump(CameraLookup.firstDelay);
+      expect(cameras.loaded, hasLength(2));
+
+      // Without a camera there is nothing to ask for.
+      await report(tester, doorbell(camera: false));
+      await tester.pump(CameraLookup.maxDelay);
+      expect(cameras.loaded, hasLength(2));
+
+      await report(tester, doorbell());
+      cameras.answers = true;
+      await tester.pump(CameraLookup.firstDelay);
+      expect(cameras.loaded, hasLength(4));
+      await tester.pump(CameraLookup.maxDelay * 2);
+      expect(cameras.loaded, hasLength(4));
+
+      cameras.answers = false;
+      await report(tester, doorbell(camera: false));
+      await report(tester, doorbell());
+      await close(tester);
+      await tester.pump(CameraLookup.maxDelay * 2);
+      expect(cameras.loaded, hasLength(5));
     });
 
     testWidgets('without a header a doorbell says its state and last ring', (

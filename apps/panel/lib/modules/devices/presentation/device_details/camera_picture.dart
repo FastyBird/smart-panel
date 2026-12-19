@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -9,12 +8,13 @@ import 'package:fastybird_smart_panel/modules/cameras/presentation/camera_full_s
 import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_detection_pills.dart';
 import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_snapshot_view.dart';
 import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/camera_lookup.dart';
 import 'package:fastybird_smart_panel/modules/cameras/utils/camera_devices.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
@@ -52,13 +52,14 @@ class CameraPictureDetail<T extends DeviceView> extends StatefulWidget {
 class _CameraPictureDetailState<T extends DeviceView>
     extends State<CameraPictureDetail<T>> {
   final CamerasRepository _cameras = locator<CamerasRepository>();
+  final CameraLookup _lookup = CameraLookup();
 
   /// The channel whose picture is selected; null for the first one.
   String? _channelId;
 
   /// The device and its camera channels when its pictures were last looked
   /// up; null for a device without a camera.
-  List<String>? _lookedUp;
+  Set<String>? _lookedUp;
 
   @override
   void initState() {
@@ -74,6 +75,7 @@ class _CameraPictureDetailState<T extends DeviceView>
 
   @override
   void dispose() {
+    _lookup.cancel();
     _cameras.removeListener(_onChanged);
     super.dispose();
   }
@@ -82,16 +84,15 @@ class _CameraPictureDetailState<T extends DeviceView>
   /// camera. [device] is the live one, which the widget's own is not.
   void _lookUp(T device) {
     final cameras = isCameraDevice(device)
-        ? [
-            device.id,
-            for (final channel in device.channels)
-              if (channel.category == DevicesModuleChannelCategory.camera)
-                channel.id,
-          ]
+        ? {device.id, ...cameraChannelsOf(device)}
         : null;
-    if (listEquals(cameras, _lookedUp)) return;
+    if (setEquals(cameras, _lookedUp)) return;
     _lookedUp = cameras;
-    if (cameras != null) unawaited(_cameras.fetchOne(device.id));
+    if (cameras == null) {
+      _lookup.cancel();
+    } else {
+      _lookup.start(() => _cameras.fetchOne(device.id));
+    }
   }
 
   void _onChanged() {

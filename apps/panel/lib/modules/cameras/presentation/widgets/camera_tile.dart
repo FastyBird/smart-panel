@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:fastybird_smart_panel/app/locator.dart';
@@ -9,8 +8,11 @@ import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_detection_pills.dart';
 import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_snapshot_view.dart';
 import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/camera_lookup.dart';
 import 'package:fastybird_smart_panel/modules/cameras/services/snapshot_poller.dart';
+import 'package:fastybird_smart_panel/modules/cameras/utils/camera_devices.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
@@ -40,8 +42,8 @@ class CameraTileMetrics {
 /// Every camera with its picture, in as many columns as fit. Only the tiles
 /// in view exist, so only they ask for pictures.
 ///
-/// It loads what each camera can show when it appears, and for a camera that
-/// is added later.
+/// It loads what each camera can show when it appears, and later for a camera
+/// that is added or whose camera channels change.
 class CameraGrid extends StatefulWidget {
   const CameraGrid({
     super.key,
@@ -62,22 +64,43 @@ class CameraGrid extends StatefulWidget {
 
 class _CameraGridState extends State<CameraGrid> {
   final CamerasRepository _repository = locator<CamerasRepository>();
+  final CameraLookup _all = CameraLookup();
+
+  /// The lookups of single cameras, by device.
+  final Map<String, CameraLookup> _single = {};
 
   @override
   void initState() {
     super.initState();
-    unawaited(_repository.fetchAll());
+    _all.start(_repository.fetchAll);
   }
 
   @override
   void didUpdateWidget(covariant CameraGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final before = {for (final camera in oldWidget.cameras) camera.id};
+    final gone = {
+      for (final camera in oldWidget.cameras)
+        camera.id: cameraChannelsOf(camera),
+    };
     for (final camera in widget.cameras) {
-      if (!before.contains(camera.id)) {
-        unawaited(_repository.fetchOne(camera.id));
-      }
+      final before = gone.remove(camera.id);
+      if (setEquals(before, cameraChannelsOf(camera))) continue;
+      (_single[camera.id] ??= CameraLookup()).start(
+        () => _repository.fetchOne(camera.id),
+      );
     }
+    for (final id in gone.keys) {
+      _single.remove(id)?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _all.cancel();
+    for (final lookup in _single.values) {
+      lookup.cancel();
+    }
+    super.dispose();
   }
 
   @override

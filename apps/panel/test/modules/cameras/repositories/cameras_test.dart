@@ -107,6 +107,26 @@ void main() {
     expect(repository.camera('a'), isNotNull);
   });
 
+  test('says whether it got an answer', () async {
+    expect(await repository.fetchAll(), isFalse);
+    expect(await repository.fetchOne('a'), isFalse);
+
+    adapter.answer = (_) => _json(_camera('a', liveView: false));
+    expect(await repository.fetchOne('a'), isTrue);
+    adapter.answer = (_) => _json([
+      _camera('a', profiles: [('high', 'A')]),
+    ]);
+    expect(await repository.fetchAll(), isTrue);
+
+    // The integration of one of them cannot list its profiles now.
+    adapter.answer = (_) => _json([
+      _camera('a', profiles: [('high', 'A')]),
+      _camera('b'),
+    ]);
+    expect(await repository.fetchAll(), isFalse);
+    expect(repository.camera('b')?.hasPictures, isTrue);
+  });
+
   test('one camera loads alone, and the list does not drop it', () async {
     adapter.answer = (_) => _json(_camera('hidden'));
     await repository.fetchOne('hidden');

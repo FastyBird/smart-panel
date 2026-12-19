@@ -65,6 +65,9 @@ class FakeCameras extends ChangeNotifier implements CamerasRepository {
   int listed = 0;
   final List<String> loaded = [];
 
+  /// Whether the requests are answered.
+  bool answers = true;
+
   void set(CameraModel camera) {
     cameras[camera.deviceId] = camera;
     notifyListeners();
@@ -74,10 +77,18 @@ class FakeCameras extends ChangeNotifier implements CamerasRepository {
   CameraModel? camera(String deviceId) => cameras[deviceId];
 
   @override
-  Future<void> fetchAll() async => listed++;
+  Future<bool> fetchAll() async {
+    listed++;
+
+    return answers;
+  }
 
   @override
-  Future<void> fetchOne(String deviceId) async => loaded.add(deviceId);
+  Future<bool> fetchOne(String deviceId) async {
+    loaded.add(deviceId);
+
+    return answers;
+  }
 }
 
 /// Lets the images on their way decode, which takes real time, and draws

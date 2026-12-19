@@ -18,6 +18,12 @@ bool isCameraDevice(DeviceView device) => switch (device.category) {
   _ => false,
 };
 
+/// The camera channels of [device]: what can be shown of it changes with them.
+Set<String> cameraChannelsOf(DeviceView device) => {
+  for (final channel in device.channels)
+    if (channel.category == DevicesModuleChannelCategory.camera) channel.id,
+};
+
 /// Every camera of the home, by name.
 List<DeviceView> cameraDevicesOf(DevicesService service) =>
     [

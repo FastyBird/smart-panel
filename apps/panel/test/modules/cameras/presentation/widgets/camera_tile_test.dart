@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/modules/cameras/models/camera.dart';
 import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_snapshot_view.dart';
 import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_tile.dart';
 import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/camera_lookup.dart';
 import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:flutter/material.dart';
@@ -45,6 +46,7 @@ void main() {
     String? name,
     bool online = true,
     bool person = false,
+    List<String> cameraChannels = const [],
   }) => DeviceView(
     id: id,
     type: 'test',
@@ -56,6 +58,7 @@ void main() {
         P(Prop.detected, person),
         const P(Prop.objectType, 'person'),
       ]),
+      for (final id in cameraChannels) channel(id, Ch.camera, const []),
     ],
   );
 
@@ -177,6 +180,62 @@ void main() {
     expect(cameras.loaded, ['b']);
     expect(cameras.listed, 1);
     await close(tester);
+  });
+
+  testWidgets('loads a camera again when its camera channels change', (
+    tester,
+  ) async {
+    await pump(tester, [
+      camera('a', cameraChannels: ['main']),
+      camera('b'),
+    ]);
+    await pump(tester, [
+      camera('a', cameraChannels: ['main', 'package']),
+      camera('b'),
+    ]);
+    expect(cameras.loaded, ['a']);
+
+    // The order of the channels says nothing.
+    await pump(tester, [
+      camera('a', cameraChannels: ['package', 'main']),
+      camera('b'),
+    ]);
+    expect(cameras.loaded, ['a']);
+
+    await pump(tester, [
+      camera('a', cameraChannels: ['main']),
+      camera('b'),
+    ]);
+    expect(cameras.loaded, ['a', 'a']);
+    expect(cameras.listed, 1);
+    await close(tester);
+  });
+
+  testWidgets('asks again after a failure, until it is answered or gone', (
+    tester,
+  ) async {
+    cameras.answers = false;
+    await pump(tester, [camera('a')]);
+    await pump(tester, [camera('a'), camera('b')]);
+    expect([cameras.listed, ...cameras.loaded], [1, 'b']);
+    await tester.pump(CameraLookup.firstDelay);
+    expect([cameras.listed, ...cameras.loaded], [2, 'b', 'b']);
+
+    // A camera that is gone is not asked for any more.
+    await pump(tester, [camera('a')]);
+    cameras.answers = true;
+    await tester.pump(CameraLookup.maxDelay);
+    expect([cameras.listed, ...cameras.loaded], [3, 'b', 'b']);
+    await tester.pump(CameraLookup.maxDelay * 3);
+    expect(cameras.listed, 3);
+
+    // Neither is anything once the grid is closed.
+    cameras.answers = false;
+    await pump(tester, [camera('a'), camera('c')]);
+    expect(cameras.loaded, ['b', 'b', 'c']);
+    await close(tester);
+    await tester.pump(CameraLookup.maxDelay * 3);
+    expect([cameras.listed, ...cameras.loaded], [3, 'b', 'b', 'c']);
   });
 
   testWidgets('tiles out of sight do not ask', (tester) async {
