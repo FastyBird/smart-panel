@@ -418,10 +418,29 @@ export class NotificationsService {
 	}
 
 	private async insert(value: ValidatedNotificationInput): Promise<NotificationEntity> {
+		const notification = await this.store(this.repository, value);
+
+		this.announceCreated(notification);
+
+		return notification;
+	}
+
+	private announceCreated(notification: NotificationEntity): void {
+		this.logger.debug(
+			`Created notification id=${notification.id} source=${notification.source} kind=${notification.kind}`,
+		);
+
+		this.emit(EventType.NOTIFICATION_CREATED, notification);
+	}
+
+	private async store(
+		repository: Repository<NotificationEntity>,
+		value: ValidatedNotificationInput,
+	): Promise<NotificationEntity> {
 		const now = new Date();
 
-		const notification = await this.repository.save(
-			this.repository.create({
+		return repository.save(
+			repository.create({
 				...value,
 				occurrences: 1,
 				readAt: null,
@@ -437,41 +456,39 @@ export class NotificationsService {
 			// instead of one cleanly losing the unique-index race for upsertKeyed() to retry.
 			{ transaction: false },
 		);
-
-		this.logger.debug(`Created notification id=${notification.id} source=${value.source} kind=${value.kind}`);
-
-		this.emit(EventType.NOTIFICATION_CREATED, notification);
-
-		return notification;
 	}
 
 	private async writeKeyed(value: ValidatedNotificationInput, replace = false): Promise<NotificationEntity> {
-		const open = replace
-			? await this.repository.findOneBy({ source: value.source, key: value.key, resolvedAt: IsNull() })
-			: null;
+		return (replace ? await this.replaceOpen(value) : null) ?? (await this.upsertKeyed(value));
+	}
 
-		if (open === null) {
-			return this.upsertKeyed(value);
+	/**
+	 * Closes the open row and stores the new one in one transaction: if either write fails, the open row
+	 * stays as it was. The events follow once it is committed. Returns null if no row is open.
+	 */
+	private async replaceOpen(value: ValidatedNotificationInput): Promise<NotificationEntity | null> {
+		const replaced = await this.repository.manager.transaction(async (manager) => {
+			const repository = manager.getRepository(NotificationEntity);
+			const closed = await repository.findOneBy({ source: value.source, key: value.key, resolvedAt: IsNull() });
+
+			if (closed === null) {
+				return null;
+			}
+
+			closed.resolvedAt = closed.updatedAt = new Date();
+			await repository.update(closed.id, { resolvedAt: closed.resolvedAt, updatedAt: closed.updatedAt });
+
+			return { closed, created: await this.store(repository, value) };
+		});
+
+		if (replaced === null) {
+			return null;
 		}
 
-		const { updatedAt } = open;
+		this.emit(EventType.NOTIFICATION_UPDATED, replaced.closed);
+		this.announceCreated(replaced.created);
 
-		open.resolvedAt = open.updatedAt = new Date();
-		await this.repository.update(open.id, { resolvedAt: open.resolvedAt, updatedAt: open.updatedAt });
-
-		let created: NotificationEntity;
-
-		try {
-			created = await this.insert(value);
-		} catch (error) {
-			await this.repository.update(open.id, { resolvedAt: null, updatedAt });
-
-			throw error;
-		}
-
-		this.emit(EventType.NOTIFICATION_UPDATED, open);
-
-		return created;
+		return replaced.created;
 	}
 
 	/**

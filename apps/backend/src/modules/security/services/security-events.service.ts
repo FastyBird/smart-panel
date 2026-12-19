@@ -48,7 +48,7 @@ interface PendingRaise {
 	/** The severity of the open notification, if the alert has become more severe than that */
 	risesFrom: Severity | null;
 
-	/** Whether the alert was notified before, and it is not known yet if that notification is still open */
+	/** Whether the alert was active at start, and it is not known yet if its notification is still open */
 	unchecked: boolean;
 }
 
@@ -356,9 +356,8 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 				this.pendingRaises.set(alert.id, { severity, risesFrom: previous, unchecked: false });
 			}
 		} else if (pending.risesFrom !== null && SEVERITY_RANK[severity] <= SEVERITY_RANK[pending.risesFrom]) {
-			// The rise is over before it was accepted. The notification from before it should still be open, which is
-			// looked up first: it is gone if it could not be restored after the new one failed.
-			this.pendingRaises.set(alert.id, { severity, risesFrom: null, unchecked: true });
+			// The rise is over before it was accepted, and the notification from before it is still open
+			this.pendingRaises.delete(alert.id);
 		} else {
 			pending.severity = severity;
 		}
@@ -376,8 +375,8 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/**
-	 * Looks for the notification of an alert that may have been notified before. If it is still open, the
-	 * alert is only pending if it has become more severe since.
+	 * Looks for the notification of an alert that was active at start. If it is still open from before, the
+	 * alert was sent then, and is only pending if it has become more severe since.
 	 */
 	private async keepOpenNotification(alert: SecurityAlertModel, pending: PendingRaise): Promise<void> {
 		let open: NotificationEntity | null;

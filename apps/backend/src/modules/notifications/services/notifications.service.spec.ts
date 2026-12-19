@@ -723,15 +723,16 @@ describe('NotificationsService', () => {
 			});
 			expect(eventEmitter.emit.mock.calls).toEqual([
 				[EventType.NOTIFICATION_CREATED, expect.objectContaining({ id: first?.id })],
-				[EventType.NOTIFICATION_CREATED, expect.objectContaining({ id: second?.id })],
 				[EventType.NOTIFICATION_UPDATED, expect.objectContaining({ id: first?.id })],
+				[EventType.NOTIFICATION_CREATED, expect.objectContaining({ id: second?.id })],
 			]);
 		});
 
 		it('leaves the open row as it was when the new one cannot be stored', async () => {
 			jest.spyOn(Logger.prototype, 'error').mockImplementation();
 			const before = await seed({ kind: NotificationKind.ISSUE, key: 'sync', dismissedAt: new Date('2026-09-02') });
-			jest.spyOn(repository, 'save').mockRejectedValueOnce(new Error('locked'));
+			// The transaction has a repository of its own.
+			jest.spyOn(Repository.prototype, 'save').mockRejectedValueOnce(new Error('locked'));
 
 			await expect(service.notify(issue(NotificationSeverity.WARNING), { replace: true })).resolves.toBeNull();
 			await expect(open()).resolves.toEqual(before);

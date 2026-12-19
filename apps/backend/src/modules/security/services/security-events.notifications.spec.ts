@@ -130,30 +130,15 @@ describe('SecurityEventsService with the notifications service', () => {
 		await record([person(Severity.INFO)], ArmedState.DISARMED);
 		const before = await openNotification('person');
 
-		jest.spyOn(repository, 'save').mockRejectedValueOnce(new Error('locked'));
+		jest.spyOn(Repository.prototype, 'save').mockRejectedValueOnce(new Error('locked'));
 		await record([person(Severity.WARNING)]);
 		await expect(openNotification('person')).resolves.toEqual(before);
 		await record([person(Severity.INFO)], ArmedState.DISARMED);
 		expect(sent()).toHaveLength(1);
-		await expect(openNotification('person')).resolves.toEqual({ ...before, updatedAt: expect.anything() as Date });
+		await expect(openNotification('person')).resolves.toEqual(before);
 
 		await record([person(Severity.WARNING)]);
 		expect(sent()).toHaveLength(2);
-	});
-
-	it('sends the alert again when a failed replacement has lost its notification', async () => {
-		const person = (severity: Severity): SecurityAlertModel => alert('person', SecurityAlertType.INTRUSION, severity);
-		await record([person(Severity.INFO)], ArmedState.DISARMED);
-
-		// The old one is closed, the new one cannot be stored, and the old one cannot be opened again either.
-		const update = repository.update.bind(repository) as typeof repository.update;
-		jest.spyOn(repository, 'save').mockRejectedValueOnce(new Error('locked'));
-		jest.spyOn(repository, 'update').mockImplementationOnce(update).mockRejectedValueOnce(new Error('locked'));
-		await record([person(Severity.WARNING)]);
-		await expect(openNotification('person')).resolves.toBeNull();
-
-		await record([person(Severity.INFO)], ArmedState.DISARMED);
-		await expect(openNotification('person')).resolves.toMatchObject({ severity: NotificationSeverity.INFO });
 	});
 
 	it('sends an alert that comes back although its last notification could not be resolved', async () => {
