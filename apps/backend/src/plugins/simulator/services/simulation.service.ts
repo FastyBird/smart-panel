@@ -17,6 +17,7 @@ import { SimulatorConfigModel } from '../models/config.model';
 import { SIMULATOR_PLUGIN_NAME, SIMULATOR_TYPE } from '../simulator.constants';
 import {
 	AirConditionerSimulator,
+	CameraSimulator,
 	FanSimulator,
 	HeatingUnitSimulator,
 	IDeviceSimulator,
@@ -118,6 +119,7 @@ export class SimulationService implements OnModuleInit, OnModuleDestroy, IManage
 			LockSimulator,
 			WindowCoveringSimulator,
 			InputControllerSimulator,
+			CameraSimulator,
 		];
 
 		for (const SimulatorClass of simulatorClasses) {

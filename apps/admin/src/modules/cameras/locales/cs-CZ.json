@@ -63,6 +63,7 @@
 		"console_unavailable": "Konzole, která tuto kameru spravuje, není dostupná.",
 		"stream_state_unknown": "Stav streamu se nepodařilo zjistit.",
 		"stream_tls_unverified": "Certifikát streamu se nepodařilo ověřit.",
+		"snapshots_only": "Tato kamera poskytuje pouze snímky, živé video není k dispozici.",
 		"unknown": "Tento stream není dostupný."
 	},
 	"profiles": {

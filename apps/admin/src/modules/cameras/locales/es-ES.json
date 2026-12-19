@@ -63,6 +63,7 @@
 		"console_unavailable": "No se puede acceder a la consola que gestiona esta cámara.",
 		"stream_state_unknown": "No se pudo leer el estado de la transmisión.",
 		"stream_tls_unverified": "No se pudo verificar el certificado de la transmisión.",
+		"snapshots_only": "Esta cámara solo ofrece capturas, sin vídeo en directo.",
 		"unknown": "Esta transmisión no está disponible."
 	},
 	"profiles": {
