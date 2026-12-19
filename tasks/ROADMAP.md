@@ -434,21 +434,21 @@ Reach the installation from outside the LAN through a `remote-access` module and
 
 ## 13a. UniFi Protect & Camera Live View (Epic)
 
-> [EPIC-UNIFI-PROTECT](epics/EPIC-UNIFI-PROTECT.md) — Status: :clipboard: Planned — GitHub #1175, milestone "UniFi Protect"
+> [EPIC-UNIFI-PROTECT](epics/EPIC-UNIFI-PROTECT.md) — Status: :construction: In Progress — GitHub #1175, milestone "UniFi Protect"
 
 Adopt UniFi Protect cameras, doorbells, UP-Sense sensors and floodlights through the public Integration API, feed their detections into the security module, and show live video and snapshots in the admin and on the panel. Adds a reusable core `cameras` module with a go2rtc relay. Design: `docs/superpowers/specs/2026-10-06-unifi-protect-integration-design.md`. Tasks UP-0 … UP-21 are tracked as GitHub sub-issues of #1175.
 
 | #   | Milestone                                                                            | Scope                   | Status              |
 | --- | ------------------------------------------------------------------------------------ | ----------------------- | ------------------- |
-| 0   | Spike and spec extensions (UP-0, UP-1)                                               | backend, spec, cross    | :clipboard: Planned |
-| 1   | Camera streaming core: cameras module, go2rtc relay, installer (UP-2 … UP-4)         | backend, installer      | :clipboard: Planned |
-| 2   | Plugin backend: client, discovery, adoption, sync, control, streams (UP-5 … UP-10)   | backend                 | :clipboard: Planned |
-| 3   | Admin live view and plugin wizard (UP-11, UP-12)                                     | admin                   | :clipboard: Planned |
-| 4   | Panel snapshots and doorbell overlay (UP-13, UP-14); post-MVP live video (UP-15)     | panel, installer        | :clipboard: Planned |
-| 5   | Per-type security rules, person detection as occupancy, optional alarm manager and full-access mode (UP-16 … UP-18, UP-21) | backend | :clipboard: Planned |
-| 6   | Docs and hardware acceptance (UP-19, UP-20)                                          | website, docs           | :clipboard: Planned |
+| 0   | Spike and spec extensions (UP-0, UP-1): UP-1 done; UP-0 (#1176) has its hardware items open                                             | backend, spec, cross    | :construction: In Progress |
+| 1   | Camera streaming core: cameras module, go2rtc relay, installer (UP-2 … UP-4)         | backend, installer      | :white_check_mark: Done |
+| 2   | Plugin backend: client, discovery, adoption, sync, control, streams (UP-5 … UP-10)   | backend                 | :white_check_mark: Done |
+| 3   | Admin live view and plugin wizard (UP-11, UP-12)                                     | admin                   | :white_check_mark: Done |
+| 4   | Panel snapshots and doorbell overlay (UP-13, UP-14); post-MVP live video (UP-15): UP-13 (#1189) done, UP-14 (#1190) in progress   | panel, installer        | :construction: In Progress |
+| 5   | Per-type security rules, person detection as occupancy, optional alarm manager and full-access mode (UP-16 … UP-18, UP-21): UP-16 and UP-21 done, the optional UP-17 and UP-18 open | backend | :construction: In Progress |
+| 6   | Docs and hardware acceptance (UP-19, UP-20): UP-19 done, UP-20 (#1197) open                                        | website, docs           | :construction: In Progress |
 
-**Next up:** all design decisions are confirmed (2026-10-06); start UP-0 (spike on a real console, Pi 4 and Pi 5) and UP-1 (spec extensions) in parallel.
+**Next up:** UP-14 (doorbell overlay and alert camera, #1190), then the hardware acceptance UP-20 (#1197), which also covers the open hardware items of UP-0 (#1176). User guide: `apps/website/app/docs/extensions/unifi-protect/page.mdx`; developer reference: `docs/cameras-architecture.md`.
 
 ---
 
@@ -614,10 +614,10 @@ protection) get their own epics.
 | Other Features                   | 5      | 0           | 0       | 5       |
 | Plans                            | 7      | 2           | 0       | 9       |
 | Remote Access (milestones)       | 0      | 2           | 1       | 3       |
-| UniFi Protect (milestones)       | 0      | 0           | 7       | 7       |
+| UniFi Protect (milestones)       | 3      | 4           | 0       | 7       |
 | Matter Epic (milestones)         | 0      | 0           | 5       | 5       |
 | Automations Epic (phases)        | 0      | 0           | 5       | 5       |
 | Admin UI Redesign Epic (phases)  | 2      | 1           | 1       | 4       |
-| **Total**                        | **98** | **8**       | **45**  | **151** |
+| **Total**                        | **101** | **12**     | **38**  | **151** |
 
 The Remote access, UniFi Protect, Matter, Automations and Admin UI redesign epics are counted per milestone or phase row; superseded tasks are not counted.

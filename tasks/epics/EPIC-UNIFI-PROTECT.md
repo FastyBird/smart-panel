@@ -7,7 +7,7 @@ Type: epic
 Scope: backend, admin, panel, installer, spec, website
 Size: large
 Parent: (none)
-Status: planned
+Status: in-progress
 Created: 2026-10-06
 GitHub: #1175
 
@@ -96,7 +96,7 @@ Sub-issues of #1175. PR titles are the issue titles unless stated otherwise.
 | UP-1 (done) | #1177 | M0 | `feat(cross): extend camera specs with object detection and multi-stream channels` | D8 |
 | UP-2 (done) | #1178 | M1 | `feat(backend): add cameras module with stream provider registry and snapshots` | D1, UP-1 (merge) |
 | UP-3 (done) | #1179 | M1 | `feat(backend): relay camera live streams through a managed go2rtc service` | UP-2, UP-0 |
-| UP-4 | #1180 | M1 | `feat(installer): ship go2rtc with server installations` | UP-0 |
+| UP-4 (done) | #1180 | M1 | `feat(installer): ship go2rtc with server installations` | UP-0 |
 | UP-5 (done) | #1181 | M2 | `feat(backend): add UniFi Protect plugin foundation and API client` | D2–D4, D10 |
 | UP-6 (done) | #1182 | M2 | `feat(backend): discover UniFi Protect consoles on the local network` | UP-5 |
 | UP-7 (done) | #1183 | M2 | `feat(backend): map and adopt UniFi Protect cameras, doorbells, sensors and floodlights` | UP-1, UP-5, D9 |
@@ -108,11 +108,11 @@ Sub-issues of #1175. PR titles are the issue titles unless stated otherwise.
 | UP-13 (done) | #1189 | M4 | `feat(panel): show camera snapshots on camera and doorbell detail pages` | UP-2 |
 | UP-14 | #1190 | M4 | `feat(panel): show the doorbell camera on ring and the source camera on alerts` | UP-8, UP-13 |
 | UP-15 | #1192 | M4 (later) | `feat(cross): play live camera video on the panel` (split into installer/backend/panel PRs) | UP-0, UP-3, UP-4, UP-13 |
-| UP-16 | #1193 | M5 | `feat(backend): raise security alerts per camera detection type` | UP-1 |
-| UP-21 | #1221 | M5 | `feat(backend): count camera person detections as space occupancy` | UP-1 |
+| UP-16 (done) | #1193 | M5 | `feat(backend): raise security alerts per camera detection type` | UP-1 |
+| UP-21 (done) | #1221 | M5 | `feat(backend): count camera person detections as space occupancy` | UP-1 |
 | UP-17 | #1194 | M5 (optional) | `feat(backend): expose the UniFi Protect alarm manager as an alarm device` | UP-8 |
 | UP-18 | #1195 | M5 (optional) | `feat(backend): add optional full-access mode for UniFi Protect private API features` | UP-9, decision |
-| UP-19 | #1196 | M6 | `docs(cross): document the UniFi Protect integration and camera live view` | UP-11, UP-12 |
+| UP-19 (done) | #1196 | M6 | `docs(cross): document the UniFi Protect integration and camera live view` | UP-11, UP-12 |
 | UP-20 | #1197 | M6 | Integrated verification and hardware acceptance | MVP items merged |
 
 ### Execution order

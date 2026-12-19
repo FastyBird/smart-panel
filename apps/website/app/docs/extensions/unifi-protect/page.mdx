@@ -1,0 +1,278 @@
+import { Callout } from "nextra/components";
+
+# UniFi Protect
+
+The UniFi Protect integration connects Smart Panel to a UniFi Protect console over its official local API. It adopts
+the cameras, doorbells, sensors and floodlights you choose, keeps their state and detections up to date in real time,
+and gives their cameras snapshots and live video in Smart Panel.
+
+<Callout type="info">
+  **What has been tested.** The integration was checked against one console running Protect 7.3.74 with two H.264 dome
+  cameras: connection, certificate trust, discovery, snapshots and the device and event updates. Doorbells, sensors and
+  floodlights, and live video from a real console's stream port, are implemented and covered by automated tests but have
+  not been confirmed on real hardware yet.
+</Callout>
+
+Protect stays in charge of its devices: recording, firmware and adopting cameras to the console all stay there. Smart
+Panel does not record video, and it works without a UniFi cloud account.
+
+## Before You Start
+
+You need:
+
+- a UniFi OS console that runs **UniFi Protect 7.2.105 or newer**. Older versions are refused, and **Test connection**
+  tells you the version it found. Any console that runs Protect and offers its local integration API can be used; the
+  model does not matter;
+- network access from the **Smart Panel backend** to the console, on TCP port `443` for the API and TCP port `7441` for
+  live video;
+- an API key created on that console (see below); and
+- an **Owner** or **Admin** account in Smart Panel. Other users cannot open the plugin settings or the adoption wizard.
+
+Smart Panel connects to **one console** per installation. Keep the connection on your local network or a private VPN; do
+not expose the console to the internet for Smart Panel.
+
+## Create an API Key
+
+1. Open **UniFi Protect** on your console with an administrator account.
+2. Go to **Settings → Control Plane → Integrations → API Keys**. If your version has no **Control Plane** entry, look for
+   **Integrations** directly under **Settings**.
+3. Create a key, give it a name such as `Smart Panel`, and copy it.
+
+Protect has no read-only keys. The key can do everything the integration API allows, so treat it like a password, use a
+separate key for Smart Panel, and delete it on the console if you stop using the integration.
+
+## Connect to the Console
+
+In the Smart Panel Admin UI, open **Configuration → Plugins → UniFi Protect**.
+
+### Find or Enter the Console
+
+Under **Consoles on this network**, choose **Scan**. The scan can take up to a minute. For each console that answers, the
+list shows whether UniFi Protect is running and whether its certificate is valid for the console's own domain. Choose
+**Use** to fill in the form.
+
+If the scan finds nothing, enter the address in **Console host** yourself and choose **Check host**. Use a host name or an
+IP address without `https://`, a port or a path. A typed host works just as well as a discovered one; see
+[The scan finds no console](#the-scan-finds-no-console) for the usual reasons.
+
+Leave **HTTPS port** at `443` unless your console uses another one, and paste the key into **API key**. After saving, the
+key is never shown again. Leaving the field empty keeps the saved key.
+
+### Trust the Certificate
+
+Smart Panel sends the API key only after it has verified the console's certificate. There is no option to skip this
+check. **Certificate trust** offers two ways to pass it:
+
+| Option                                | How it works                                                                                     | Use it when                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| **Verify certificate chain and name** | The certificate must come from a public authority and match the **TLS server name** or the host. | The console has a valid certificate for its domain.               |
+| **Pin certificate fingerprint**       | Smart Panel accepts exactly one certificate, identified by its **SHA-256 fingerprint**.          | The console uses a self-signed certificate, or you use a bare IP. |
+
+Many consoles have a direct-connect domain with a valid public certificate. If the scan found one, choose **Use the
+console's domain** next to **TLS server name**. You can then keep an IP address in **Console host**: the domain is only
+used to check the certificate. In this mode a server name is required when the host is an IP address.
+
+To pin the certificate instead:
+
+1. Choose **Test connection**. The test fails with "The console certificate is not trusted for this host" and shows the
+   certificate it received.
+2. Compare the **SHA-256 fingerprint** with the one your browser shows when you open the console directly.
+3. Choose **Trust this certificate**. This pins the fingerprint and repeats the test.
+
+A pinned certificate stops matching when the console renews or replaces it. Smart Panel then reports "The console's
+certificate changed" and stays disconnected until you choose **Replace the pinned certificate**. Do that only if you know
+why it changed.
+
+### Test, Enable and Save
+
+1. Choose **Test connection** and wait for "Connected to UniFi Protect".
+2. Enable the plugin and save the form. A successful test does not save anything by itself.
+3. Check that **Connection status** shows **Connected** and that **Real-time updates** shows **Streaming**.
+
+If you change the host later, enter the API key again. The saved key is never sent to a new address.
+
+The **Advanced** section rarely needs changes:
+
+| Setting                            | What it does                                                                                  | Default |
+| ---------------------------------- | --------------------------------------------------------------------------------------------- | ------- |
+| **Stream host override**           | Another address for live video, if the console serves it on a different address than the API  | Not set |
+| **Default stream quality**         | The quality live view starts with, and the one the wizard suggests                            | Medium  |
+| **Minimum snapshot interval (ms)** | The shortest time between two snapshots Smart Panel takes from the same camera (500 to 60000) | 2000    |
+| **Inventory poll interval (ms)**   | How often device states are read while real-time updates are not available (5000 to 600000)   | 30000   |
+
+## Add Cameras, Sensors and Lights
+
+1. Open **Devices**, choose **Wizard** and select **UniFi Protect**. **Add camera** on the **Cameras** page opens the same
+   picker.
+2. Select the devices to add. The **Mapping** and **Notes** columns show warnings, and devices that cannot be mapped
+   cannot be selected. Choose **Scan again** after a change in Protect.
+3. Set the options for each device:
+   - **Room** assigns the device to a room. Zones can be assigned later in
+     [Spaces](/docs/admin-management/spaces#assigning-devices).
+   - **Enable streams on the console** (cameras and doorbells) prepares live video; see [below](#turn-streams-on).
+   - **Quality** is the stream quality to turn on.
+4. Confirm with **Add devices** and check the results.
+
+You can run the wizard again at any time. A device that was already added is updated, not duplicated, and keeps its room
+unless you choose another one. Run it again after you change what a camera detects or which readings a sensor provides:
+Smart Panel sets up a device's detections and readings when it is added.
+
+### Supported Devices
+
+| Device                 | What Smart Panel shows                                                                                                                                                                                                       | What it can change                              |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| **Cameras**            | Snapshots and live video; motion; detected people, vehicles, animals, packages, license plates and faces; sounds such as breaking glass, a burglar alarm or a siren; smoke and CO alarm sounds; whether the microphone is on | Status LED, microphone volume                   |
+| **Doorbells**          | Everything a camera has, the ring, and the second picture of a package camera                                                                                                                                                | Status LED, microphone volume                   |
+| **Sensors** (UP-Sense) | Opening of a door, window or garage door; motion; water leak; smoke alarm; temperature; humidity; light level; battery; tampering                                                                                            | Nothing                                         |
+| **Floodlights**        | Light state and brightness                                                                                                                                                                                                   | Light on/off, brightness (6 levels), status LED |
+
+What you get depends on the model and on what is turned on in Protect. A detection appears only if the camera supports it,
+and a sensor only provides the readings that are enabled on it.
+
+### Turn Streams On
+
+Protect serves live video only for qualities that are enabled on the camera. With **Enable streams on the console** on,
+which is the default, Smart Panel turns on the chosen quality, plus the package camera of a doorbell that has one. If you
+turn the option off, the camera is added with snapshots only, unless its streams are already enabled.
+
+Smart Panel never turns a stream off and never deletes one. To enable another quality later, turn it on in Protect or run
+the wizard again with that quality.
+
+### Choose a Codec Your Browsers Can Play
+
+Smart Panel passes the camera's video on without converting it, so the browser must support the codec the camera uses:
+
+| Camera codec     | Live view in the Admin UI                                                                     |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| **H.264**        | Works in all current browsers. Recommended if you want live view everywhere.                  |
+| **HEVC / H.265** | Depends on the browser, the operating system and the hardware. The wizard warns you about it. |
+| **AV1**          | Not supported for live view.                                                                  |
+
+If a browser cannot play a stream, the player says so and shows a snapshot instead. **Snapshots work with every codec**,
+and also without an enabled stream. To switch a camera to H.264, change its encoding in Protect. The encoding is a
+setting of the camera, so it can also affect its recordings.
+
+## Snapshots and Live Video
+
+Adopted cameras appear on the **Cameras** page with refreshing snapshots, and one click starts live video. The
+[Cameras & Live View](/docs/admin-management/cameras) guide covers the player, the relay that live video needs, what wall
+displays show, and who can open a camera.
+
+## What Protect Events Do
+
+### Security Alerts
+
+Detections and sensors raise alerts, which your wall displays show on the **Security** screen:
+
+| Event in Protect                                        | Alert       | Severity |
+| ------------------------------------------------------- | ----------- | -------- |
+| Motion                                                  | Intrusion   | Warning  |
+| Person detected                                         | Intrusion   | Warning  |
+| Vehicle detected                                        | Intrusion   | Info     |
+| Sound of breaking glass or a burglar alarm              | Intrusion   | Critical |
+| Smoke alarm (sensor or sound), CO alarm sound           | Smoke or CO | Critical |
+| Water leak                                              | Water leak  | Critical |
+| Door, window or garage door opened                      | Entry open  | Info     |
+| Animal, package, face or license plate; any other sound | No alert    |          |
+
+Intrusion alerts drop to **Info** while your alarm is disarmed. Without an alarm panel in Smart Panel they keep the
+severity from the table. Each type of detection is its own alert: a person and breaking glass on the same camera are
+listed, acknowledged and cleared separately. The message says what was detected and where, for example "Person detected by
+Front door".
+
+Every new alert also creates a notification, which can be sent to your configured notification channels. The notification
+is always marked **critical**, even for an **Info** alert such as a passing vehicle, so the minimum severity of a channel
+does not hold it back.
+
+The rules can be changed with a `detection-rules.yaml` file, for example to be told about animals. The default file and its
+format are in the
+[Smart Panel repository](https://github.com/FastyBird/smart-panel/blob/main/apps/backend/src/modules/security/spec/definitions/detection-rules.yaml).
+Put a file with only your changes in a folder, set the `SECURITY_SPEC_PATH` environment variable of the backend to that
+folder and restart it.
+
+### Room Occupancy
+
+A detected person can mark a room or zone as occupied, for example to keep the lights on:
+
+1. Add the camera to the room or zone it watches.
+2. Open the space, find **Occupancy** and turn on **Enable occupancy automation**.
+3. Select the camera's person detection, or its motion, under **Occupancy sensors**.
+
+This does not happen on its own; a camera counts only after you select it. Vehicles and animals never count.
+
+### Doorbell Ring
+
+A ring reaches Smart Panel as a button press of the doorbell. Use it in an [automation](/docs/admin-management/automations)
+with the trigger **Button is pressed**, for example to switch on a light. A ring is not a security alert, and wall displays
+do not react to it yet.
+
+## Staying in Sync
+
+- State changes and detections arrive in real time. If the connection drops, Smart Panel reconnects by itself and, after
+  three failed attempts, reads the device states at the poll interval until it is back.
+- A detection that Protect never ends is cleared after 60 seconds.
+- A device renamed in Protect is renamed in Smart Panel too, unless you gave it a name of its own there.
+- A device removed from Protect stays in Smart Panel as disconnected. Delete it in Smart Panel if you no longer need it.
+
+## Credentials and Backups
+
+The API key is stored with the Smart Panel configuration on the backend. It is not returned by the API, shown in the Admin
+UI or sent to a display. A backup of the Smart Panel data can contain it, so protect backups like any other password store.
+
+To replace the key, create a new one in Protect, enter it in the plugin settings, test and save, then delete the old one.
+
+## Troubleshooting
+
+### The Scan Finds No Console
+
+The scan sends a broadcast on UDP port `10001` and only reaches the network segment the backend is in:
+
+- **Another VLAN or subnet.** The scan does not cross routers. Enter the console host yourself and allow TCP `443` and
+  `7441` from the backend to the console in your firewall.
+- **Docker.** The default Compose file uses a bridge network, which the broadcast cannot leave. Enter the host yourself,
+  or run the container with [host networking](/docs/get-started/installation/docker#find-unifi-consoles-from-a-container).
+
+### The Connection Test Fails
+
+| Message                                                         | What to do                                                                                       |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| The console could not be reached                                | Check the host and port, and that the backend (not only your computer) can reach them.           |
+| The console certificate is not trusted for this host            | Set the server name or pin the certificate; see [Trust the Certificate](#trust-the-certificate). |
+| The console certificate does not match the pinned fingerprint   | The console's certificate changed. Check why, then replace the pin.                              |
+| The API key was rejected                                        | The key is wrong or was deleted. Create a new one and enter it again.                            |
+| The UniFi Protect integration API was not found on this console | The host is not a Protect console, or its Protect version is too old.                            |
+| The console runs a UniFi Protect version older than …           | Update UniFi Protect.                                                                            |
+| The console is limiting requests                                | Wait a moment. If it keeps happening, check whether another application uses the same key.       |
+
+### A Camera Shows Snapshots but No Live Video
+
+Open the camera in **Devices**. The **Camera** section lists its streams and why one is unavailable:
+
+- **No stream is enabled for this camera** – turn one on in Protect or with the wizard.
+- **The stream certificate could not be verified** – the console's video port shows a different certificate than its API.
+  Smart Panel checks both in the same way and does not play unverified video. It tries again after a minute.
+- **This browser cannot play this stream** – the camera uses HEVC or AV1; see
+  [the codec table](#choose-a-codec-your-browsers-can-play).
+
+If all cameras are affected, check the relay in
+[Cameras & Live View](/docs/admin-management/cameras#live-view-is-off-or-unavailable).
+
+### A Detection Never Appears
+
+- Check that the detection is turned on for this camera in Protect.
+- Run the wizard again for the camera if you turned the detection on after adding it.
+- Third-party cameras connected to Protect have no smart detections.
+
+### A Floodlight Does Not Turn Off
+
+Switching the light off ends only what Smart Panel switched on. If the floodlight was triggered by motion, it stays lit
+until its own timer in Protect runs out. Control it as a device; the lighting controls of a whole room do not work
+with floodlights yet.
+
+## Current Limitations
+
+- One console per installation.
+- The motion sensor of a floodlight is not available as a motion detection.
+- No recordings, event clips or timelines, and no pan, tilt and zoom, two-way audio or doorbell messages.
+- Chimes, sirens, speakers, viewers and alarm hubs are not imported.
+- Recording and privacy modes cannot be changed from Smart Panel.

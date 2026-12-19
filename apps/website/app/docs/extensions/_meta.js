@@ -4,6 +4,7 @@ export default {
   "hardware-inputs": "Hardware Inputs",
   homey: "Homey SHS",
   modbus: "Modbus",
+  "unifi-protect": "UniFi Protect",
   "extension-development": {
     type: "separator",
     title: "For Developers",

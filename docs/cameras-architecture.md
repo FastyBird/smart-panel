@@ -1,7 +1,8 @@
 # Cameras Architecture
 
 Reference for the backend `cameras` module (`apps/backend/src/modules/cameras/`) and the admin and panel screens that
-use it.
+use it. To add camera pictures to an integration, start with [Adding a camera plugin](#adding-a-camera-plugin). The user
+guide is the website page `apps/website/app/docs/admin-management/cameras/page.mdx`.
 
 ## Purpose
 
@@ -101,9 +102,10 @@ interval is the window during which a failed snapshot is remembered (see Snapsho
 
 ### Provider obligations
 
-- `listProfiles` must answer from local state without an upstream request. The module calls it on every list, detail
-  and session request, and on a snapshot cache miss that names a `profile`; a provider that asks the camera each time
-  would multiply upstream traffic by the number of polling panels.
+- `listProfiles` must answer from local state, not with an upstream request per call. The module calls it on every
+  list, detail and session request, and on a snapshot cache miss that names a `profile`; a provider that asks the camera
+  each time would multiply upstream traffic by the number of polling panels. A first read that fills an empty cache may
+  be awaited, as long as concurrent callers share it and it is bounded (see [Adding a camera plugin](#adding-a-camera-plugin)).
 - A provider whose plugin is disabled should throw `CameraOfflineException` from its calls rather than an untyped
   error, so that clients see "Camera is offline" and failures are throttled as offline.
 - A provider plugin must import `CamerasModule` to inject `CameraStreamProviderRegistryService`. The registry is
@@ -146,6 +148,61 @@ export class MyCameraPlatform implements ICameraStreamProvider, OnModuleInit, On
 	// listProfiles, resolveSource, getSnapshot …
 }
 ```
+
+## Adding a camera plugin
+
+A device integration gets snapshots and live view by adding one provider; nothing in the cameras module or in the
+admin's player changes. The reference is `devices-unifi-protect`, whose files are named below (relative to
+`apps/backend/src/plugins/devices-unifi-protect/`).
+
+1. **Create the devices.** A device appears as a camera when its category is `camera` or `doorbell` and its `type` is the
+   plugin's discriminator. Give it one `camera` channel per lens or picture: the channel's id (the UUID of the entity, not
+   its `identifier`) is the `channelId` of the profiles and of the snapshot call, so a doorbell with a second camera
+   needs a second `camera` channel (Protect: the identifiers `camera.main` and `camera.package`, `mappings/`). Never store a stream URL in the channel's `source` property or
+   anywhere else; a provider resolves it on demand. Keep the channel's `status` property up to date if the integration
+   knows it.
+2. **Import `CamerasModule`** in the plugin module (`devices-unifi-protect.plugin.ts`) and inject
+   `CameraStreamProviderRegistryService`.
+3. **Implement `ICameraStreamProvider`** (`services/protect-stream.provider.ts`):
+
+   | Method | What Protect does, and what to copy |
+   |---|---|
+   | `getType` | Returns the device type constant. One provider per type. |
+   | `listProfiles` | Returns `[]` for a device it cannot map. Lists every quality, the configured default first (a session without `profile` uses the first *available* one), with `available: false` and a reason for those that cannot be streamed now. The state comes from a cache (`services/protect-stream-availability.service.ts`): an entry older than its 60 s TTL is served while one background read refreshes it, and only a camera without an entry waits for one shared, bounded read. `width`, `height`, `fps` and the codecs are left out because Protect does not report them; set them when the upstream does, so clients can tell an unsupported codec before they ask for a session. |
+   | `resolveSource` | Reads the stream address from the console for every call, keeps nothing and returns it with its `transport`. It checks the profile id first and throws `CameraProfileUnavailableException` for one it does not know. All steps share one budget of 9 s, below the module's 10 s. |
+   | `getSnapshot` | Maps `channelId` to the lens (`undefined` is the main one), asks for high quality only when the camera supports it and falls back to the normal size within the same deadline (8 s). It does not need an enabled stream. |
+   | `getSnapshotMinIntervalMs` | Returns the plugin setting, clamped to its allowed range, and never throws. |
+
+4. **Map errors to the three typed exceptions** with fixed texts (`services/protect-stream-errors.ts`): unreachable or
+   switched off is `CameraOfflineException`, "slow down" is `CameraRateLimitedException`, an unknown or disabled profile
+   is `CameraProfileUnavailableException`, everything else `CameraUpstreamException`. Never copy an upstream message: it
+   can contain an address. Log a category or a class name only, rate limited, because panels poll snapshots.
+5. **Bound and cancel your I/O.** Pass `options.signal` to every request and give each one its own deadline.
+6. **Verify the peer of an encrypted stream.** go2rtc does not check RTSPS certificates when it is given an `rtspx:`
+   source, which is what the transport `rtsps-insecure` produces. Protect therefore puts a bridge in front
+   (`services/protect-stream-bridge.service.ts`) that verifies the certificate and hands go2rtc a plain `rtsp` URL. For
+   a relay on the same host the bridge listens on loopback. For an external relay on another host it listens on the
+   local address that reaches the relay, and it accepts only the relay's addresses. Use `rtsps-insecure` only when the
+   user has explicitly accepted an unverified camera.
+7. **Register in `onModuleInit`, dispose in `onModuleDestroy`** (see [Registering a provider](#registering-a-provider)).
+   `register()` returns `null` instead of throwing; log a warning then, because the cameras have no pictures. Stay
+   registered while the plugin is disabled: `resolveSource` and `getSnapshot` then throw `CameraOfflineException`, and
+   `listProfiles` throws it too or, like Protect, lists the profiles as unavailable. After every plugin configuration
+   change the gateway re-checks open sockets and closes those whose profile is no longer available.
+8. **Translate what users see** in the admin. Profile ids `high`, `medium`, `low` and `package` have names
+   (`KNOWN_CAMERA_PROFILES` in `cameras.utils.ts`); any other id is shown as it is. Reason codes need an entry under
+   `camerasModule.reasons` in every locale and in the known codes of `components/camera-profiles-table.types.ts`; an
+   unknown code shows "This stream is not available." The existing codes are `stream_not_enabled`, `camera_offline`,
+   `console_unavailable`, `stream_state_unknown` and `stream_tls_unverified`. The Cameras page, the dialog and the device
+   section need no change.
+9. **Report detections through channels**, not through the cameras module: `motion`, one `object_detection` channel per
+   object type, one `sound_detection` channel per sound type. The security rules (see [Security alerts](#security-alerts))
+   and occupancy then work without plugin code. A `person` channel can be selected as an occupancy sensor of a space the
+   camera is in; other object types cannot. A ring is an input occurrence on the `doorbell` channel, which the automation
+   trigger "Button is pressed" accepts.
+10. **Test it**: the provider with fake upstream answers (profile order, every reason, each error class, deadlines,
+    abort), and that no URL or credential reaches a log line or an error (`protect-stream.provider.spec.ts`; the module
+    side is covered by `cameras.secret-hygiene.spec.ts`).
 
 ## REST API
 
@@ -269,7 +326,11 @@ refused with 400 by the cross-field check in `CamerasConfigMutationService`, reg
 `ModuleConfigMutationRegistryService` so it also sees a PATCH that changes only one of the two fields.
 
 `GO2RTC_INSTALL_DIR` (`/usr/local/lib/smart-panel/go2rtc`) and `GO2RTC_DEFAULT_BINARY_PATH` are constants in
-`cameras.constants.ts`; the installer (UP-4) will place the binary there.
+`cameras.constants.ts`. `build/go2rtc/install-go2rtc.sh` places a pinned, checksum-verified binary there. It runs in
+the one-line installer, in `smart-panel-service install` and `update`, in updates started from the admin (not on legacy
+sudo-managed installations) and in the Raspberry Pi and Docker image builds. A host installation never fails because of
+go2rtc; the relay then reports `binary_missing` and cameras fall back to snapshots. Opt-outs and the manual command are
+in `build/docs/INSTALLATION.md`, section "Camera relay (go2rtc)".
 
 ### State and reason
 
@@ -579,8 +640,10 @@ The admin app's `modules/cameras` renders the module. It reads the REST API abov
 ### Screens
 
 - **Cameras page** (`/cameras`, sidebar entry after Spaces, any signed-in user): a grid of tiles with snapshots that
-  refresh every 10 seconds, only while the browser tab is visible and the tile is on screen. A tile opens the live
-  view dialog, which can switch between cameras. When the camera list cannot be loaded, the page offers Retry.
+  refresh only while the browser tab is visible and the tile is on screen. The interval is chosen on the page (5, 10, 30
+  or 60 seconds, default 10) and kept per browser in `localStorage` (`fb:cameras:snapshotIntervalMs`); the player in
+  the dialog and in the device section does not refresh its snapshot on a timer. A tile opens the live view dialog, which can switch between
+  cameras. Admins and owners get an "Add camera" button that opens the Devices module's wizard picker. When the camera list cannot be loaded, the page offers Retry.
 - **Device detail section**: a camera or doorbell device shows a camera section with the player and a stream profile
   selector, plus a table of its profiles. It registers through the Devices module's `deviceCategorySection`
   extension point for the `camera` and `doorbell` categories, so the Devices module needs no camera code.
@@ -726,5 +789,9 @@ from that cache once the next one is on the screen, so it holds two at most.
 ## Not yet implemented
 
 - WebRTC transport (the relay disables its listeners).
-- HLS or MP4 output for the panel (UP-15); only MSE is served.
-- The installer that ships the go2rtc binary to `GO2RTC_INSTALL_DIR` (UP-4).
+- Live video on the panel, and the HLS or MP4 output it needs (UP-15, #1192); only MSE is served.
+- Transcoding. go2rtc passes the camera's codec through, so a client that cannot decode it has snapshots only. The admin
+  player offers H.264, HEVC, AAC, Opus and FLAC; it does not offer AV1.
+- Permissions per camera: every user and every display may open every camera.
+- A revocation on logout: the auth module emits no logout signal, so an open socket lives on until one of the events in
+  [Revocation](#revocation) or its maximum lifetime.
