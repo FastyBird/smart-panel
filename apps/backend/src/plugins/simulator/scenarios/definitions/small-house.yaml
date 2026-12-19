@@ -384,7 +384,51 @@ devices:
           - category: manufacturer
             value: "FastyBird"
 
+  # Entrance
+  - name: "Front Doorbell"
+    category: doorbell
+    room: hallway
+    channels:
+      - category: doorbell
+        properties:
+          - category: event
+            value: "single_press"
+      - category: camera
+        properties:
+          - category: status
+            value: "available"
+          - category: source
+            value: "simulator-front-doorbell"
+      - category: motion
+        properties:
+          - category: detected
+            value: false
+      - category: device_information
+        properties:
+          - category: manufacturer
+            value: "FastyBird"
+
   # Backyard
+  - name: "Backyard Camera"
+    category: camera
+    room: backyard
+    auto_simulate: true
+    channels:
+      - category: camera
+        properties:
+          - category: status
+            value: "available"
+          - category: source
+            value: "simulator-backyard-camera"
+      - category: motion
+        properties:
+          - category: detected
+            value: false
+      - category: device_information
+        properties:
+          - category: manufacturer
+            value: "FastyBird"
+
   - name: "Patio Light"
     category: lighting
     room: backyard

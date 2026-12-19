@@ -78,6 +78,10 @@
         "outDir": "dist"
       },
       {
+        "include": "plugins/simulator/frames/*.jpg",
+        "outDir": "dist"
+      },
+      {
         "include": "modules/system/scripts/**/*.sh",
         "outDir": "dist"
       },
