@@ -45,6 +45,9 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 	late bool _hasScreenSaver;
 
 	late bool _hasDoorbellOverlay;
+	// Counts the switches: only the last one decides what is shown and said.
+	int _doorbellOverlaySwitches = 0;
+	bool _savingDoorbellOverlay = false;
 
 	late bool _screenPowerOff;
 
@@ -81,7 +84,10 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 			_brightness = _repository.brightness;
 			_screenLockDuration = _repository.screenLockDuration;
 			_hasScreenSaver = _repository.hasScreenSaver;
-			_hasDoorbellOverlay = _repository.hasDoorbellOverlay;
+			// While saving, the stored value may be that of an earlier switch.
+			if (!_savingDoorbellOverlay) {
+				_hasDoorbellOverlay = _repository.hasDoorbellOverlay;
+			}
 			_screenPowerOff = _localPrefs.screenPowerOff;
 			_accent = _localPrefs.accent;
 			_temperatureUnit = _repository.temperatureUnit;
@@ -743,33 +749,34 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 	) async {
 		HapticFeedback.lightImpact();
 
+		final current = ++_doorbellOverlaySwitches;
+
 		setState(() {
+			_savingDoorbellOverlay = true;
 			_hasDoorbellOverlay = state;
 		});
 
 		final success = await _repository.setDisplayDoorbellOverlay(state);
 
-		Future.microtask(
-			() async {
-				await Future.delayed(
-					const Duration(milliseconds: 500),
-				);
+		if (!success) {
+			await Future.delayed(
+				const Duration(milliseconds: 500),
+			);
+		}
 
-				if (!context.mounted) return;
+		if (!context.mounted || current != _doorbellOverlaySwitches) return;
 
-				if (!success) {
-					setState(() {
-						// What is stored, as it may have been tapped again meanwhile.
-						_hasDoorbellOverlay = _repository.hasDoorbellOverlay;
-					});
+		setState(() {
+			_savingDoorbellOverlay = false;
+			_hasDoorbellOverlay = _repository.hasDoorbellOverlay;
+		});
 
-					Toast.showError(
-						context,
-						message: AppLocalizations.of(context)!.settings_save_failed,
-					);
-				}
-			},
-		);
+		if (!success) {
+			Toast.showError(
+				context,
+				message: AppLocalizations.of(context)!.settings_save_failed,
+			);
+		}
 	}
 
 	Future<void> _handleTemperatureUnitChange(BuildContext context, String? value) async {

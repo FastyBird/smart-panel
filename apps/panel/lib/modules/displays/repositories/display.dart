@@ -56,6 +56,9 @@ class DisplayRepository extends ChangeNotifier {
   bool _isLoading = false;
   bool _isRefreshingToken = false;
 
+  /// The doorbell overlay save that the next one waits for; it never fails.
+  Future<bool> _doorbellOverlaySave = Future.value(true);
+
   DisplayRepository({
     required ApiClient apiClient,
     required Dio dio,
@@ -688,7 +691,15 @@ class DisplayRepository extends ChangeNotifier {
   }
 
   /// Update whether a doorbell ring shows on this display
-  Future<bool> setDisplayDoorbellOverlay(bool enabled) async {
+  ///
+  /// One save at a time, in the order asked for: requests sent side by side
+  /// could finish the other way round and leave an earlier choice stored.
+  Future<bool> setDisplayDoorbellOverlay(bool enabled) =>
+      _doorbellOverlaySave = _doorbellOverlaySave.then(
+        (_) => _saveDoorbellOverlay(enabled),
+      );
+
+  Future<bool> _saveDoorbellOverlay(bool enabled) async {
     if (_display == null) return false;
 
     try {

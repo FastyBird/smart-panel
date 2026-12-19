@@ -183,6 +183,45 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   });
 
+  testWidgets('keeps the last switch while an earlier one is saved', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(toggle);
+    await tester.pump();
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(isOn(tester), isTrue);
+
+    display.saved.first.$2.complete(true);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(display.hasDoorbellOverlay, isFalse);
+    expect(isOn(tester), isTrue);
+
+    display.saved.last.$2.complete(true);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(isOn(tester), isTrue);
+    expect(find.text('Save settings failed.'), findsNothing);
+  });
+
+  testWidgets('only the last switch says that saving failed', (tester) async {
+    await pump(tester);
+    await tester.tap(toggle);
+    await tester.pump();
+    await tester.tap(toggle);
+    await tester.pump();
+
+    display.saved.first.$2.complete(false);
+    await tester.pump();
+    display.saved.last.$2.complete(true);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(isOn(tester), isTrue);
+    expect(find.text('Save settings failed.'), findsNothing);
+  });
+
   testWidgets('follows the admin', (tester) async {
     await pump(tester);
     display.set(doorbellOverlay: false);

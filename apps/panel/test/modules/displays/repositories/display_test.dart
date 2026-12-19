@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/displays_module/displays_module_client.dart';
@@ -33,6 +35,8 @@ void main() {
   late DisplayRepository repository;
   late List<bool?> sent;
   late int status;
+  // When set, a save is answered only when the test does so.
+  late List<Completer<void>>? held;
 
   setUpAll(() => registerFallbackValue(_Body()));
 
@@ -42,12 +46,18 @@ void main() {
     when(() => api.displaysModule).thenReturn(client);
     sent = [];
     status = 200;
+    held = null;
     when(
       () => client.updateDisplaysModuleDisplayMe(body: any(named: 'body')),
     ).thenAnswer((invocation) async {
       final body =
           invocation.namedArguments[#body] as DisplaysModuleReqUpdateDisplay;
       sent.add(body.data!.doorbellOverlay);
+      if (held case final held?) {
+        final answer = Completer<void>();
+        held.add(answer);
+        await answer.future;
+      }
       if (status == 0) throw DioException(requestOptions: RequestOptions());
 
       return _Answer(status);
@@ -90,6 +100,45 @@ void main() {
       expect(await repository.setDisplayDoorbellOverlay(false), isFalse);
       expect(repository.hasDoorbellOverlay, isTrue, reason: '$failure');
     }
+  });
+
+  test('saves the doorbell overlay one switch after the other', () async {
+    repository.setDisplay(DisplayModel.fromJson(displayJson()));
+    final answers = held = [];
+
+    final off = repository.setDisplayDoorbellOverlay(false);
+    final on = repository.setDisplayDoorbellOverlay(true);
+    await pumpEventQueue();
+    // The second could otherwise overtake the first, here or on the backend.
+    expect(sent, [false]);
+
+    answers.single.complete();
+    expect(await off, isTrue);
+    await pumpEventQueue();
+    expect(sent, [false, true]);
+
+    answers.last.complete();
+    expect(await on, isTrue);
+    expect(repository.hasDoorbellOverlay, isTrue);
+  });
+
+  test('a failed save does not hold up the next one', () async {
+    repository.setDisplay(DisplayModel.fromJson(displayJson()));
+    final answers = held = [];
+    status = 0;
+
+    final first = repository.setDisplayDoorbellOverlay(false);
+    final second = repository.setDisplayDoorbellOverlay(false);
+    await pumpEventQueue();
+    answers.single.complete();
+    expect(await first, isFalse);
+
+    status = 200;
+    await pumpEventQueue();
+    answers.last.complete();
+    expect(await second, isTrue);
+    expect(sent, [false, false]);
+    expect(repository.hasDoorbellOverlay, isFalse);
   });
 
   test('another setting leaves the doorbell overlay out', () async {
