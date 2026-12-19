@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ChannelCategory, DeviceCategory, PropertyCategory } from '../../devices/devices.constants';
 import { DevicesService } from '../../devices/services/devices.service';
 import { PropertyValueSourceRegistryService } from '../../devices/services/property-value-source.registry.service';
+import { PropertyValueService } from '../../devices/services/property-value.service';
 import { AlarmState, ArmedState, SecurityAlertType, Severity } from '../security.constants';
 
 import { AlarmSecurityProvider } from './alarm-security.provider';
@@ -38,15 +39,18 @@ describe('AlarmSecurityProvider', () => {
 	let provider: AlarmSecurityProvider;
 	let devicesService: { findAll: jest.Mock };
 	let valueSourceRegistry: { resolve: jest.Mock };
+	let propertyValueService: { readValueSince: jest.Mock };
 
 	beforeEach(async () => {
 		devicesService = { findAll: jest.fn().mockResolvedValue([]) };
+		propertyValueService = { readValueSince: jest.fn().mockReturnValue(null) };
 		valueSourceRegistry = { resolve: jest.fn((property: { id: string }) => property.id) };
 
 		module = await Test.createTestingModule({
 			providers: [
 				AlarmSecurityProvider,
 				{ provide: DevicesService, useValue: devicesService },
+				{ provide: PropertyValueService, useValue: propertyValueService },
 				{ provide: PropertyValueSourceRegistryService, useValue: valueSourceRegistry },
 			],
 		}).compile();
@@ -203,6 +207,85 @@ describe('AlarmSecurityProvider', () => {
 		expect(timestamp).toBeDefined();
 		expect(Date.parse(timestamp)).toBeGreaterThanOrEqual(Date.parse(before));
 		expect(Date.parse(timestamp)).toBeLessThanOrEqual(Date.parse(after));
+	});
+
+	it('names the alerts that can not be decided while a property has no known value', async () => {
+		const device = (tampered: boolean | null, triggered: boolean | null) =>
+			makeAlarmDevice('a', [
+				makeProperty(PropertyCategory.TAMPERED, tampered),
+				makeProperty(PropertyCategory.TRIGGERED, triggered),
+				makeProperty(PropertyCategory.ALARM_STATE, null),
+			]);
+
+		devicesService.findAll.mockResolvedValue([device(null, null)]);
+		expect((await provider.getSignals()).undecidedAlertIds).toEqual(['alarm:a:intrusion', 'alarm:a:tamper']);
+
+		// An alert that is raised is decided, whatever its other properties say
+		devicesService.findAll.mockResolvedValue([device(false, true)]);
+		expect((await provider.getSignals()).undecidedAlertIds).toEqual([]);
+	});
+
+	it('dates an intrusion by the property that raised it, not by one that says otherwise', async () => {
+		const device = makeAlarmDevice('a', [
+			makeProperty(PropertyCategory.TRIGGERED, false),
+			makeProperty(PropertyCategory.ALARM_STATE, 'triggered'),
+		]);
+		devicesService.findAll.mockResolvedValue([device]);
+		propertyValueService.readValueSince.mockImplementation((property: { category: PropertyCategory }) =>
+			property.category === PropertyCategory.ALARM_STATE ? '2026-12-17T10:30:00.000Z' : '2026-12-17T10:00:00.000Z',
+		);
+
+		expect((await provider.getSignals()).activeAlerts?.[0].timestamp).toBe('2026-12-17T10:30:00.000Z');
+	});
+
+	it.each([
+		['an intrusion', 'first', PropertyCategory.ALARM_STATE, 'triggered', PropertyCategory.TRIGGERED, true, '10:00'],
+		['a fault', 'newest', PropertyCategory.ACTIVE, false, PropertyCategory.FAULT, 3, '10:30'],
+	])('dates %s by the %s of its properties', async (_alert, _which, first, firstValue, second, secondValue, time) => {
+		devicesService.findAll.mockResolvedValue([
+			makeAlarmDevice('a', [makeProperty(first, firstValue), makeProperty(second, secondValue)]),
+		]);
+		propertyValueService.readValueSince.mockImplementation((property: { category: PropertyCategory }) =>
+			property.category === first ? '2026-12-17T10:00:00.000Z' : '2026-12-17T10:30:00.000Z',
+		);
+
+		expect((await provider.getSignals()).activeAlerts?.[0].timestamp).toBe(`2026-12-17T${time}:00.000Z`);
+	});
+
+	it('keeps the start of an intrusion until all its properties are over', async () => {
+		const since = async (triggeredSince: string | null, alarmStateSince: string | null) => {
+			devicesService.findAll.mockResolvedValue([
+				makeAlarmDevice('a', [
+					makeProperty(PropertyCategory.TRIGGERED, triggeredSince !== null),
+					makeProperty(PropertyCategory.ALARM_STATE, alarmStateSince !== null ? 'triggered' : 'idle'),
+				]),
+			]);
+			propertyValueService.readValueSince.mockImplementation((property: { category: PropertyCategory }) =>
+				property.category === PropertyCategory.TRIGGERED ? triggeredSince : alarmStateSince,
+			);
+
+			return (await provider.getSignals()).activeAlerts?.[0]?.timestamp;
+		};
+
+		const [first, second, third] = ['10:00', '10:30', '11:00'].map((time) => `2026-12-17T${time}:00.000Z`);
+
+		expect(await since(first, null)).toBe(first);
+		expect(await since(first, second)).toBe(first);
+		expect(await since(null, second)).toBe(first);
+
+		// Both were over in between, whether or not that was seen
+		expect(await since(null, third)).toBe(third);
+		expect(await since(null, null)).toBeUndefined();
+		expect(await since(second, null)).toBe(second);
+	});
+
+	it('dates an alert by when the value started, not by its last repeat', async () => {
+		const device = makeAlarmDevice('a', [makeProperty(PropertyCategory.TAMPERED, true)]);
+		Object.assign(device.channels[0].properties[0].value ?? {}, { lastUpdated: '2026-12-17T10:30:00.000Z' });
+		devicesService.findAll.mockResolvedValue([device]);
+		propertyValueService.readValueSince.mockReturnValue('2026-12-17T10:00:00.000Z');
+
+		expect((await provider.getSignals()).activeAlerts?.[0].timestamp).toBe('2026-12-17T10:00:00.000Z');
 	});
 
 	it('should return key "alarm"', () => {

@@ -6,6 +6,7 @@ import { PropertyValueState } from '../../devices/models/property-value-state.mo
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
 import { DevicesService } from '../../devices/services/devices.service';
 import { PropertyValueSourceRegistryService } from '../../devices/services/property-value-source.registry.service';
+import { PropertyValueService } from '../../devices/services/property-value.service';
 import { ArmedState, SecurityAlertType, Severity } from '../security.constants';
 import { DetectionRulesLoaderService } from '../spec/detection-rules-loader.service';
 import { ResolvedSensorRule } from '../spec/detection-rules.types';
@@ -167,6 +168,7 @@ describe('SecuritySensorsProvider', () => {
 	let testingModule: TestingModule;
 	let channelsPropertiesService: { findOne: jest.Mock };
 	let devicesService: { findAll: jest.Mock };
+	let propertyValueService: { readValueSince: jest.Mock };
 	let rulesLoader: { getSensorRules: jest.Mock };
 
 	beforeEach(async () => {
@@ -174,6 +176,8 @@ describe('SecuritySensorsProvider', () => {
 		rulesLoader = { getSensorRules: jest.fn().mockReturnValue(buildDefaultRules()) };
 
 		channelsPropertiesService = { findOne: jest.fn().mockResolvedValue(null) };
+		// Not known by default, so the time of the reading stands in
+		propertyValueService = { readValueSince: jest.fn().mockReturnValue(null) };
 
 		module = await Test.createTestingModule({
 			providers: [
@@ -187,6 +191,7 @@ describe('SecuritySensorsProvider', () => {
 				// which is what "this device owns its sensor" means and is the state of every case below
 				// that does not deliberately project one.
 				PropertyValueSourceRegistryService,
+				{ provide: PropertyValueService, useValue: propertyValueService },
 			],
 		}).compile();
 
@@ -218,6 +223,52 @@ describe('SecuritySensorsProvider', () => {
 		expect(signal.activeAlertsCount).toBe(0);
 		expect(signal.hasCriticalAlert).toBe(false);
 		expect(signal.activeAlerts).toEqual([]);
+	});
+
+	describe('alerts that can not be decided', () => {
+		const undecided = async (channel: ChannelEntity): Promise<string[] | undefined> => {
+			devicesService.findAll.mockResolvedValue([createDevice('d1', [channel])]);
+
+			return (await provider.getSignals()).undecidedAlertIds;
+		};
+
+		it('names the alert of a sensor without a known value', async () => {
+			expect(await undecided(createDetectedChannel(ChannelCategory.SMOKE, null))).toEqual(['sensor:d1:smoke']);
+		});
+
+		it.each([true, false])('names none when the sensor reported %s', async (detected) => {
+			expect(await undecided(createDetectedChannel(ChannelCategory.SMOKE, detected))).toEqual([]);
+		});
+
+		it('names none for a property the channel does not have', async () => {
+			expect(await undecided(createChannel(ChannelCategory.SMOKE, []))).toEqual([]);
+		});
+
+		it('names the alert while one of several triggers has no known value', async () => {
+			const channel = (concentration: number | null) =>
+				createChannel(ChannelCategory.CARBON_MONOXIDE, [
+					createProperty(PropertyCategory.DETECTED, false),
+					createProperty(PropertyCategory.CONCENTRATION, concentration),
+				]);
+
+			expect(await undecided(channel(null))).toEqual(['sensor:d1:co']);
+			expect(await undecided(channel(5))).toEqual([]);
+		});
+
+		it('names the alerts a guard without a known value may still let through', async () => {
+			rulesLoader.getSensorRules.mockReturnValue(loadBuiltinRules());
+
+			const channel = (type: string | null, detected: boolean | null) =>
+				createChannel(ChannelCategory.OBJECT_DETECTION, [
+					createProperty(PropertyCategory.DETECTED, detected),
+					createProperty(PropertyCategory.OBJECT_TYPE, type),
+				]);
+
+			expect(await undecided(channel(null, true))).toContain('sensor:d1:intrusion:person');
+			expect(await undecided(channel('person', null))).toEqual(['sensor:d1:intrusion:person']);
+			// The trigger alone rules every one of them out
+			expect(await undecided(channel(null, false))).toEqual([]);
+		});
 	});
 
 	it('should map smoke sensor to critical severity', async () => {
@@ -1204,7 +1255,7 @@ describe('SecuritySensorsProvider', () => {
 				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
 			});
 
-			it('is the latest trigger reading for a rule without a subtype or a guard, as before', async () => {
+			it('is the latest trigger reading for a rule without a subtype or a guard when the start of the value is not known', async () => {
 				rulesLoader.getSensorRules.mockReturnValue(loadBuiltinRules());
 
 				setReadings([true, '2026-12-17T10:00:00.000Z'], null);
@@ -1212,6 +1263,56 @@ describe('SecuritySensorsProvider', () => {
 
 				setReadings([true, '2026-12-17T10:01:00.000Z'], null);
 				expect(await alertTimes()).toEqual(['2026-12-17T10:01:00.000Z']);
+			});
+
+			it('is when the value started, for a rule without a subtype or a guard that is reported again', async () => {
+				rulesLoader.getSensorRules.mockReturnValue(loadBuiltinRules());
+				propertyValueService.readValueSince.mockReturnValue('2026-12-17T10:00:00.000Z');
+
+				setReadings([true, '2026-12-17T10:01:00.000Z'], null);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:00:00.000Z']);
+
+				setReadings([true, '2026-12-17T10:02:00.000Z'], null);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:00:00.000Z']);
+
+				// Another value, such as a rising concentration, is a new occurrence
+				propertyValueService.readValueSince.mockReturnValue('2026-12-17T10:03:00.000Z');
+				expect(await alertTimes()).toEqual(['2026-12-17T10:03:00.000Z']);
+			});
+
+			it('is when the guard started matching, also when that was before a restart', async () => {
+				propertyValueService.readValueSince.mockImplementation((property: ChannelPropertyEntity) =>
+					property.id === distanceProperty.id ? '2026-12-17T10:05:00.000Z' : '2026-12-17T10:00:00.000Z',
+				);
+
+				setReadings([true, '2026-12-17T10:30:00.000Z'], [3, '2026-12-17T10:30:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+			});
+
+			it('is the newest start among the matching triggers of a rule without a subtype or a guard', async () => {
+				const detected = createProperty(PropertyCategory.DETECTED, true);
+				const concentration = createProperty(PropertyCategory.CONCENTRATION, 60);
+
+				rulesLoader.getSensorRules.mockReturnValue(loadBuiltinRules());
+				devicesService.findAll.mockResolvedValue([
+					createDevice('d1', [createChannel(ChannelCategory.CARBON_MONOXIDE, [detected, concentration])]),
+				]);
+				propertyValueService.readValueSince.mockImplementation((property: ChannelPropertyEntity) =>
+					property.id === concentration.id ? '2026-12-17T10:05:00.000Z' : '2026-12-17T10:00:00.000Z',
+				);
+
+				const signal = await provider.getSignals();
+
+				expect(signal.activeAlerts?.map((alert) => alert.timestamp)).toEqual(['2026-12-17T10:05:00.000Z']);
+			});
+
+			it('is when the trigger started when it was reported again before the first pass, as after a restart', async () => {
+				propertyValueService.readValueSince.mockImplementation((property: ChannelPropertyEntity) =>
+					property.id === detectedProperty.id ? '2026-12-17T10:00:00.000Z' : null,
+				);
+
+				setReadings([true, '2026-12-17T10:30:00.000Z'], [3, '2026-12-17T10:30:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:00:00.000Z']);
 			});
 
 			it('is forgotten with the deleted guard property', async () => {
