@@ -41,7 +41,7 @@ describe('SecurityEventsService', () => {
 
 	beforeEach(async () => {
 		notifications = {
-			notify: jest.fn().mockResolvedValue(null),
+			notify: jest.fn().mockResolvedValue({ id: 'notification' }),
 			resolve: jest.fn().mockResolvedValue(true),
 		};
 
@@ -107,6 +107,250 @@ describe('SecurityEventsService', () => {
 			const alert = makeAlert();
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 			expect(influxDb.writePoints).not.toHaveBeenCalled();
+		});
+
+		it('should notify the active alerts found at start-up, without recording them as raised again', async () => {
+			await service.recordAlertTransitions([makeAlert()], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+		});
+
+		it('should record an alert found at start-up that started since the backend did', async () => {
+			const alert = makeAlert({ timestamp: new Date(Date.now() + 1000).toISOString() });
+
+			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+		});
+
+		it('should neither notify nor record an acknowledged alert found at start-up or after it', async () => {
+			await service.recordAlertTransitions([makeAlert({ acknowledged: true })], ArmedState.DISARMED, AlarmState.IDLE);
+			await service.recordAlertTransitions(
+				[makeAlert({ acknowledged: true }), makeAlert({ id: 'sensor:dev2:smoke', acknowledged: true })],
+				ArmedState.DISARMED,
+				AlarmState.IDLE,
+			);
+
+			expect(notifications.notify).not.toHaveBeenCalled();
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+		});
+
+		it('should notify but not record an alert from before the start whose value became known later', async () => {
+			const id = 'sensor:dev1:smoke';
+
+			await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE, [id]);
+			await service.recordAlertTransitions([makeAlert({ id })], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+
+			// Decided by now, so the next one is a new alert, whatever the clock of the device says
+			await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE);
+			influxDb.writePoints.mockClear();
+			await service.recordAlertTransitions([makeAlert({ id })], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+		});
+
+		it.each(['found at start-up', 'raised later'])(
+			'should retry the notification of an alert %s until it is stored, and only until then',
+			async (when) => {
+				if (when === 'raised later') {
+					await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE);
+				}
+
+				const check = () => service.recordAlertTransitions([makeAlert()], ArmedState.DISARMED, AlarmState.IDLE);
+
+				notifications.notify.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+
+				await expect(check()).resolves.toBe(true);
+				await expect(check()).resolves.toBe(true);
+				await expect(check()).resolves.toBe(false);
+				await expect(check()).resolves.toBe(false);
+
+				expect(notifications.notify).toHaveBeenCalledTimes(3);
+			},
+		);
+
+		it('should give up the notification of an alert that was acknowledged', async () => {
+			notifications.notify.mockResolvedValueOnce(null);
+			await service.recordAlertTransitions([makeAlert()], ArmedState.DISARMED, AlarmState.IDLE);
+			notifications.notify.mockClear();
+
+			await expect(
+				service.recordAlertTransitions([makeAlert({ acknowledged: true })], ArmedState.DISARMED, AlarmState.IDLE),
+			).resolves.toBe(false);
+			expect(notifications.notify).not.toHaveBeenCalled();
+		});
+
+		it('should notify an alert that ended before its notification was stored, and only then resolve it', async () => {
+			const check = (active: SecurityAlertModel[]) =>
+				service.recordAlertTransitions(active, ArmedState.DISARMED, AlarmState.IDLE);
+
+			await check([]);
+			notifications.notify.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+
+			await expect(check([makeAlert()])).resolves.toBe(true);
+			influxDb.writePoints.mockClear();
+
+			await expect(check([])).resolves.toBe(true);
+			expect(notifications.resolve).not.toHaveBeenCalled();
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+
+			await expect(check([])).resolves.toBe(false);
+			expect(notifications.notify).toHaveBeenCalledTimes(3);
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+
+			await check([]);
+			expect(notifications.notify).toHaveBeenCalledTimes(3);
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+		});
+
+		it('should notify an alert that started again once, also when an earlier notification was still waiting', async () => {
+			const alert = makeAlert();
+
+			notifications.notify.mockResolvedValueOnce(null);
+			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
+			notifications.notify.mockClear();
+
+			const later = makeAlert({ timestamp: '2025-01-18T12:05:00Z' });
+
+			await expect(
+				service.recordAlertTransitions([later], ArmedState.DISARMED, AlarmState.IDLE, [], [alert.id]),
+			).resolves.toBe(false);
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+		});
+
+		it('should keep an alert whose value became unknown, without resolving or raising it again', async () => {
+			const alert = makeAlert();
+			const check = (active: SecurityAlertModel[], undecided: string[] = []) =>
+				service.recordAlertTransitions(active, ArmedState.DISARMED, AlarmState.IDLE, undecided);
+
+			await check([alert]);
+			await check([], [alert.id]);
+			await check([alert]);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(notifications.resolve).not.toHaveBeenCalled();
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+
+			// Still unknown, then ruled out: only now it ended
+			await check([], [alert.id]);
+			await check([]);
+
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+		});
+
+		it('should raise an acknowledged alert again when it started again without ending', async () => {
+			const alert = makeAlert({ timestamp: '2025-01-18T12:05:00Z' });
+
+			await service.recordAlertTransitions([makeAlert({ acknowledged: true })], ArmedState.DISARMED, AlarmState.IDLE);
+
+			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE, [], [alert.id]);
+
+			// The issue of the acknowledged occurrence is closed first, so the notification is a new one
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(notifications.resolve.mock.invocationCallOrder[0]).toBeLessThan(
+				notifications.notify.mock.invocationCallOrder[0],
+			);
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+
+			// Its acknowledgement could not be reset, so it is named once more
+			await service.recordAlertTransitions(
+				[makeAlert({ timestamp: alert.timestamp })],
+				ArmedState.DISARMED,
+				AlarmState.IDLE,
+				[],
+				[alert.id],
+			);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+		});
+
+		it('should wait with the raise until the issue of the acknowledged occurrence is closed', async () => {
+			const alert = makeAlert({ timestamp: '2025-01-18T12:05:00Z' });
+			const check = (reoccurred: string[] = []) =>
+				service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE, [], reoccurred);
+
+			await service.recordAlertTransitions([makeAlert({ acknowledged: true })], ArmedState.DISARMED, AlarmState.IDLE);
+			notifications.resolve.mockRejectedValueOnce(new Error('db is down'));
+
+			await expect(check([alert.id])).resolves.toBe(true);
+			expect(notifications.notify).not.toHaveBeenCalled();
+
+			await expect(check()).resolves.toBe(false);
+			expect(notifications.resolve).toHaveBeenCalledTimes(2);
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+
+			await check();
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+		});
+
+		it('should not take an alert for ended while a read failed', async () => {
+			const alert = makeAlert();
+			const check = (active: SecurityAlertModel[], incomplete: boolean) =>
+				service.recordAlertTransitions(active, ArmedState.DISARMED, AlarmState.IDLE, [], [], incomplete);
+
+			await check([alert], false);
+			await check([], true);
+			await check([alert], false);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(notifications.resolve).not.toHaveBeenCalled();
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+
+			await check([], false);
+
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+		});
+
+		it('should notify but not record an old alert that a failed first read missed', async () => {
+			const check = (active: SecurityAlertModel[], incomplete: boolean) =>
+				service.recordAlertTransitions(active, ArmedState.DISARMED, AlarmState.IDLE, [], [], incomplete);
+
+			await check([], true);
+			await check([makeAlert()], false);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+
+			// The check was complete, so the next one is a new alert
+			await check([makeAlert(), makeAlert({ id: 'sensor:dev2:smoke' })], false);
+
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+		});
+
+		it('should keep a notification for a retry while the value of its alert is unknown', async () => {
+			const alert = makeAlert();
+
+			notifications.notify.mockResolvedValueOnce(null);
+			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
+			await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE, [alert.id]);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+
+			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(2);
+		});
+
+		it('should take the first known state as the baseline, not as a change from an unknown one', async () => {
+			await service.recordAlertTransitions([], undefined, undefined);
+			await service.recordAlertTransitions([], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([], undefined, undefined);
+			await service.recordAlertTransitions([], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+
+			await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
 		});
 
 		it('should generate alert_raised when new alert appears', async () => {
@@ -283,7 +527,7 @@ describe('SecurityEventsService', () => {
 			const alert = makeAlert({ id: 'sensor:dev1:smoke' });
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 
-			await expect(service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE)).resolves.toBeUndefined();
+			await expect(service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE)).resolves.toBe(false);
 		});
 
 		it('should retry a failed resolution on a later poll', async () => {
@@ -304,7 +548,7 @@ describe('SecurityEventsService', () => {
 			expect(notifications.resolve).toHaveBeenNthCalledWith(2, SECURITY_MODULE_NAME, 'alert:sensor:dev1:smoke');
 		});
 
-		it('should not retry a pending resolution once the same alert is active again', async () => {
+		it('should close the issue of the earlier occurrence before raising the same alert again', async () => {
 			const alert = makeAlert({ id: 'sensor:dev1:smoke' });
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 
@@ -313,12 +557,12 @@ describe('SecurityEventsService', () => {
 
 			expect(notifications.resolve).toHaveBeenCalledTimes(1);
 
-			// The alert re-triggers before the earlier resolution was retried - it must be
-			// raised again, not silently resolved out from under itself.
+			// The alert re-triggers before the earlier resolution was retried: the old issue is
+			// closed first, so the raise opens a new one instead of being added to it.
 			notifications.notify.mockClear();
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 
-			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+			expect(notifications.resolve).toHaveBeenCalledTimes(2);
 			expect(notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ key: 'alert:sensor:dev1:smoke' }));
 		});
 	});
@@ -343,6 +587,33 @@ describe('SecurityEventsService', () => {
 					}),
 				}),
 			);
+		});
+
+		it('should give up a waiting notification, also when the alert ends before the next check', async () => {
+			const alert = makeAlert();
+
+			notifications.notify.mockResolvedValueOnce(null);
+			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
+			notifications.notify.mockClear();
+
+			await service.recordAcknowledgement(alert.id);
+
+			await expect(service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE)).resolves.toBe(false);
+			expect(notifications.notify).not.toHaveBeenCalled();
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+		});
+
+		it('should keep the waiting notification of a later occurrence than the acknowledged one', async () => {
+			const later = makeAlert({ timestamp: '2025-01-18T12:05:00Z' });
+
+			notifications.notify.mockResolvedValueOnce(null);
+			await service.recordAlertTransitions([later], ArmedState.DISARMED, AlarmState.IDLE);
+			notifications.notify.mockClear();
+
+			await service.recordAcknowledgement(later.id, undefined, undefined, undefined, new Date('2025-01-18T12:00:00Z'));
+			await service.recordAlertTransitions([later], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
 		});
 
 		it('should not write when disconnected', async () => {

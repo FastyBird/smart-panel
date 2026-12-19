@@ -27,4 +27,6 @@ export interface SecuritySignal {
 	hasCriticalAlert?: boolean;
 	lastEvent?: SecurityLastEvent;
 	activeAlerts?: SecurityAlert[];
+	/** Alerts that may be active or not, because a property that decides it has no known value (yet) */
+	undecidedAlertIds?: string[];
 }

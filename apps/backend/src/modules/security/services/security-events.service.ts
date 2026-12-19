@@ -45,15 +45,28 @@ export class SecurityEventsService implements OnModuleInit {
 	private readonly logger = createExtensionLogger(SECURITY_MODULE_NAME, 'SecurityEventsService');
 
 	private lastKnownAlertIds = new Map<string, SecurityAlertModel>();
-	private lastKnownArmedState: ArmedState | null = null;
-	private lastKnownAlarmState: AlarmState | null = null;
+	// Undefined until a check knew the state: what it finds first is not a change
+	private lastKnownArmedState: ArmedState | null | undefined;
+	private lastKnownAlarmState: AlarmState | null | undefined;
 	private initialized = false;
+	/** Tells an alert that started in this run of the backend from one that held before it */
+	private readonly startedAt = Date.now();
 	private transitionLock: Promise<void> = Promise.resolve();
 
 	// Alert ids whose notification resolve() call rejected. `lastKnownAlertIds` already
 	// dropped them the moment they were detected resolved, so without this they would never
 	// be revisited - retried independently on every later poll until it succeeds.
 	private pendingAlertResolutions = new Set<string>();
+
+	// Alerts whose notification was not stored (a failed write, or the source's rate limit). Retried on every later
+	// check until it is, unless somebody acknowledged the alert. One that ended meanwhile is only then resolved.
+	private pendingAlertRaises = new Set<string>();
+
+	// Alerts that could not be decided since the start. One of them that turns out active may have started before it.
+	private undecidedSinceStart = new Set<string>();
+
+	// Whether the first check could not read everything, and no complete one followed. Any alert may then be an old one.
+	private incompleteSinceStart = false;
 
 	constructor(
 		private readonly storageService: StorageService,
@@ -134,19 +147,52 @@ export class SecurityEventsService implements OnModuleInit {
 		}
 	}
 
+	/**
+	 * Records what changed since the previous call and notifies it.
+	 *
+	 * @param armedState - Undefined while it is not known, which is neither a state nor a change
+	 * @param alarmState - Undefined while it is not known, as above
+	 * @param undecidedAlertIds - Alerts that can be neither raised nor ruled out, as their values are not known
+	 * @param reoccurredAlertIds - Alerts that were acknowledged and have started again since, without ending in between
+	 * @param incomplete - Whether a read failed, so an alert that is missing may still hold
+	 * @returns Whether a notification could not be stored, so the caller has to check again
+	 */
 	async recordAlertTransitions(
 		activeAlerts: SecurityAlertModel[],
-		armedState: ArmedState | null,
-		alarmState: AlarmState | null,
-	): Promise<void> {
+		armedState: ArmedState | null | undefined,
+		alarmState: AlarmState | null | undefined,
+		undecidedAlertIds: string[] = [],
+		reoccurredAlertIds: string[] = [],
+		incomplete = false,
+	): Promise<boolean> {
 		// Serialize concurrent calls to prevent duplicate event generation
+		return this.withTransitionLock(async () => {
+			// An alert that is missing after a failed read is as undecided as one whose value is not known
+			const activeIds = new Set(activeAlerts.map((alert) => alert.id));
+			const missingIds = incomplete ? [...this.lastKnownAlertIds.keys()].filter((id) => !activeIds.has(id)) : [];
+			const undecidedIds = [...undecidedAlertIds, ...missingIds];
+
+			if (!this.initialized) {
+				this.incompleteSinceStart = incomplete;
+			}
+
+			await this.doRecordAlertTransitions(activeAlerts, armedState, alarmState, undecidedIds, reoccurredAlertIds);
+
+			this.incompleteSinceStart &&= incomplete;
+
+			return this.pendingAlertRaises.size > 0;
+		});
+	}
+
+	private async withTransitionLock<T>(run: () => Promise<T> | T): Promise<T> {
 		const previous = this.transitionLock;
 		let resolve: () => void = () => {};
 		this.transitionLock = new Promise<void>((r) => (resolve = r));
 
 		try {
 			await previous;
-			await this.doRecordAlertTransitions(activeAlerts, armedState, alarmState);
+
+			return await run();
 		} finally {
 			resolve();
 		}
@@ -154,11 +200,17 @@ export class SecurityEventsService implements OnModuleInit {
 
 	private async doRecordAlertTransitions(
 		activeAlerts: SecurityAlertModel[],
-		armedState: ArmedState | null,
-		alarmState: AlarmState | null,
+		armedState: ArmedState | null | undefined,
+		alarmState: AlarmState | null | undefined,
+		undecidedAlertIds: string[],
+		reoccurredAlertIds: string[],
 	): Promise<void> {
+		const undecided = new Set(undecidedAlertIds);
+
 		if (!this.initialized) {
-			this.seedSnapshot(activeAlerts, armedState, alarmState);
+			this.undecidedSinceStart = new Set(undecided);
+
+			await this.seedSnapshot(activeAlerts, armedState, alarmState);
 
 			return;
 		}
@@ -169,28 +221,53 @@ export class SecurityEventsService implements OnModuleInit {
 		const currentIds = new Set(activeAlerts.map((a) => a.id));
 
 		// Retry any resolution a previous poll failed to persist, but only while the alert is
-		// still gone - one that has come back since is handled by the raise loop below instead,
-		// which re-opens the same key rather than this retrying a resolve out from under it.
+		// still gone - one that has come back since is handled by the raise below instead, which
+		// closes the old issue before it opens a new one.
 		await this.retryPendingAlertResolutions(currentIds);
 
-		for (const alert of activeAlerts) {
-			if (!this.lastKnownAlertIds.has(alert.id)) {
-				points.push(
-					this.buildPoint(SecurityEventType.ALERT_RAISED, {
-						severity: alert.severity ?? undefined,
-						alertId: alert.id,
-						alertType: alert.type ?? undefined,
-						sourceDeviceId: alert.sourceDeviceId ?? undefined,
-					}),
-				);
+		// The acknowledgement is reset after this, which can fail. The same occurrence is then named again.
+		const reoccurred = new Set(reoccurredAlertIds.filter((id) => !this.isAlreadyRaised(id, activeAlerts)));
 
+		await this.retryPendingAlertRaises(activeAlerts, undecided, reoccurred);
+
+		for (const alert of activeAlerts) {
+			// An acknowledged alert was raised before: its value only became known again after a restart
+			if (!this.lastKnownAlertIds.has(alert.id) && !alert.acknowledged) {
+				const maybeOld = this.incompleteSinceStart || this.undecidedSinceStart.has(alert.id);
+
+				if (!maybeOld || this.startedInThisRun(alert)) {
+					points.push(this.buildRaisedPoint(alert));
+				}
+
+				await this.notifyAlertRaised(alert);
+			} else if (reoccurred.has(alert.id)) {
+				points.push(this.buildRaisedPoint(alert));
+
+				// The open issue belongs to the occurrence that was acknowledged: a repeat would only be added to it
+				this.pendingAlertResolutions.add(alert.id);
 				await this.notifyAlertRaised(alert);
 			}
 		}
 
-		// Detect resolved alerts
+		// Once an alert was decided, its next raise is a new one
+		for (const id of this.undecidedSinceStart) {
+			if (!undecided.has(id)) {
+				this.undecidedSinceStart.delete(id);
+			}
+		}
+
+		// Detect resolved alerts. One whose values became unknown has not ended, and one that ended before its
+		// notification was stored still has to be notified: both stay in the snapshot.
+		const keptAlerts: SecurityAlertModel[] = [];
+
 		for (const [id, prev] of this.lastKnownAlertIds) {
-			if (!currentIds.has(id)) {
+			if (currentIds.has(id)) {
+				continue;
+			}
+
+			if (undecided.has(id) || this.pendingAlertRaises.has(id)) {
+				keptAlerts.push(prev);
+			} else {
 				points.push(
 					this.buildPoint(SecurityEventType.ALERT_RESOLVED, {
 						severity: prev.severity ?? undefined,
@@ -205,7 +282,7 @@ export class SecurityEventsService implements OnModuleInit {
 		}
 
 		// Detect armed state change
-		if (armedState !== this.lastKnownArmedState) {
+		if (armedState !== undefined && this.hasChanged(this.lastKnownArmedState, armedState)) {
 			points.push(
 				this.buildPoint(SecurityEventType.ARMED_STATE_CHANGED, {
 					payload: JSON.stringify({ from: this.lastKnownArmedState, to: armedState }),
@@ -214,7 +291,7 @@ export class SecurityEventsService implements OnModuleInit {
 		}
 
 		// Detect alarm state change
-		if (alarmState !== this.lastKnownAlarmState) {
+		if (alarmState !== undefined && this.hasChanged(this.lastKnownAlarmState, alarmState)) {
 			points.push(
 				this.buildPoint(SecurityEventType.ALARM_STATE_CHANGED, {
 					severity: alarmState === AlarmState.TRIGGERED ? Severity.CRITICAL : undefined,
@@ -225,19 +302,37 @@ export class SecurityEventsService implements OnModuleInit {
 
 		// Always advance the snapshot so we never re-detect the same transitions,
 		// even if persistence fails (event recording is best-effort).
-		this.updateSnapshot(activeAlerts, armedState, alarmState);
+		this.updateSnapshot([...keptAlerts, ...activeAlerts], armedState, alarmState);
 
 		if (points.length > 0) {
 			await this.writePoints(points);
 		}
 	}
 
+	/**
+	 * Records that an alert was acknowledged. A notification still waiting for a retry is given up at once: the alert
+	 * may end before the next check, which then no longer finds its acknowledgement.
+	 *
+	 * @param alertTime - The time of the acknowledged occurrence. A later one that was raised meanwhile is left alone.
+	 */
 	async recordAcknowledgement(
 		alertId: string,
 		alertType?: string,
 		sourceDeviceId?: string,
 		severity?: Severity,
+		alertTime?: Date,
 	): Promise<void> {
+		await this.withTransitionLock(() => {
+			const known = this.lastKnownAlertIds.get(alertId);
+
+			if (known === undefined || (alertTime !== undefined && this.startedAfter(known, alertTime))) {
+				return;
+			}
+
+			known.acknowledged = true;
+			this.pendingAlertRaises.delete(alertId);
+		});
+
 		const point = this.buildPoint(SecurityEventType.ALERT_ACKNOWLEDGED, {
 			severity,
 			alertId,
@@ -253,10 +348,24 @@ export class SecurityEventsService implements OnModuleInit {
 	 * outside the app - the bridge that carries it to Discord/Slack/webhook channels. Always
 	 * `critical` regardless of the alert's own `severity`: every security alert type here
 	 * (intrusion, smoke, CO, gas, water leak, tamper, fault, device offline) is something the
-	 * administrator must see. notify() never throws, so this needs no try/catch of its own.
+	 * administrator must see. notify() never throws, so this needs no try/catch of its own: it
+	 * answers null for a notification it did not store, which is kept for a retry.
+	 *
+	 * While the issue of an earlier occurrence could not be closed, the raise waits for that: added
+	 * to the old issue, it would not reach the channels.
 	 */
 	private async notifyAlertRaised(alert: SecurityAlertModel): Promise<void> {
-		await this.notifications.notify({
+		if (this.pendingAlertResolutions.has(alert.id)) {
+			await this.resolveAlertNotification(alert.id);
+
+			if (this.pendingAlertResolutions.has(alert.id)) {
+				this.pendingAlertRaises.add(alert.id);
+
+				return;
+			}
+		}
+
+		const notification = await this.notifications.notify({
 			source: SECURITY_MODULE_NAME,
 			kind: NotificationKind.ISSUE,
 			key: `alert:${alert.id}`,
@@ -267,6 +376,12 @@ export class SecurityEventsService implements OnModuleInit {
 			actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
 			data: { alert_type: alert.type, source_device_id: alert.sourceDeviceId ?? null },
 		});
+
+		if (notification === null) {
+			this.pendingAlertRaises.add(alert.id);
+		} else {
+			this.pendingAlertRaises.delete(alert.id);
+		}
 	}
 
 	/**
@@ -291,8 +406,7 @@ export class SecurityEventsService implements OnModuleInit {
 
 	/**
 	 * Retries every resolution a previous poll failed to persist. Skips an id that is active
-	 * again in this same poll: the raise loop above already re-opens that key, and resolving it
-	 * here as well would close the very issue that raise just (re-)opened.
+	 * again in this same poll: {@link notifyAlertRaised} closes its old issue before the new raise.
 	 */
 	private async retryPendingAlertResolutions(currentIds: Set<string>): Promise<void> {
 		for (const alertId of this.pendingAlertResolutions) {
@@ -300,6 +414,70 @@ export class SecurityEventsService implements OnModuleInit {
 				await this.resolveAlertNotification(alertId);
 			}
 		}
+	}
+
+	/**
+	 * Retries the notifications that were not stored, also those of alerts that ended meanwhile, and gives up those
+	 * whose alert was acknowledged. An alert that started again is left out: its raise follows, and covers both.
+	 */
+	private async retryPendingAlertRaises(
+		activeAlerts: SecurityAlertModel[],
+		undecided: Set<string>,
+		reoccurred: Set<string>,
+	): Promise<void> {
+		const active = new Map(activeAlerts.map((alert) => [alert.id, alert]));
+
+		for (const alertId of [...this.pendingAlertRaises]) {
+			const alert = active.get(alertId);
+
+			if (reoccurred.has(alertId) || (alert === undefined && undecided.has(alertId))) {
+				continue;
+			}
+
+			const waiting = alert ?? this.lastKnownAlertIds.get(alertId);
+
+			if (waiting === undefined || waiting.acknowledged) {
+				this.pendingAlertRaises.delete(alertId);
+			} else {
+				await this.notifyAlertRaised(waiting);
+			}
+		}
+	}
+
+	private hasChanged<T>(previous: T | undefined, next: T): boolean {
+		return previous !== undefined && previous !== next;
+	}
+
+	/** Whether the alert is the occurrence the last check left unacknowledged, so it was raised by then */
+	private isAlreadyRaised(alertId: string, activeAlerts: SecurityAlertModel[]): boolean {
+		const known = this.lastKnownAlertIds.get(alertId);
+
+		return (
+			known !== undefined &&
+			!known.acknowledged &&
+			activeAlerts.some((alert) => alert.id === alertId && alert.timestamp === known.timestamp)
+		);
+	}
+
+	/** Compares whole seconds, as the acknowledgements do */
+	private startedAfter(alert: SecurityAlertModel, time: Date): boolean {
+		const startedAt = new Date(alert.timestamp);
+		startedAt.setMilliseconds(0);
+
+		return startedAt > time;
+	}
+
+	private startedInThisRun(alert: SecurityAlertModel): boolean {
+		return new Date(alert.timestamp).getTime() >= this.startedAt;
+	}
+
+	private buildRaisedPoint(alert: SecurityAlertModel): StoragePoint {
+		return this.buildPoint(SecurityEventType.ALERT_RAISED, {
+			severity: alert.severity ?? undefined,
+			alertId: alert.id,
+			alertType: alert.type ?? undefined,
+			sourceDeviceId: alert.sourceDeviceId ?? undefined,
+		});
 	}
 
 	private buildPoint(
@@ -363,22 +541,47 @@ export class SecurityEventsService implements OnModuleInit {
 		}
 	}
 
-	private seedSnapshot(
+	/**
+	 * Takes over the state found at start-up. It is not recorded as a transition, with one exception: an alert that
+	 * started since this process did.
+	 *
+	 * Every active alert nobody acknowledged is notified. The notifications module closes all open issues at start-up
+	 * and relies on their source to raise those that still hold, and an alert may have started while the backend was down.
+	 */
+	private async seedSnapshot(
 		activeAlerts: SecurityAlertModel[],
-		armedState: ArmedState | null,
-		alarmState: AlarmState | null,
-	): void {
+		armedState: ArmedState | null | undefined,
+		alarmState: AlarmState | null | undefined,
+	): Promise<void> {
 		this.updateSnapshot(activeAlerts, armedState, alarmState);
 		this.initialized = true;
+
+		const raised = activeAlerts.filter((alert) => !alert.acknowledged);
+
+		for (const alert of raised) {
+			await this.notifyAlertRaised(alert);
+		}
+
+		const started = raised.filter((alert) => this.startedInThisRun(alert));
+
+		if (started.length > 0) {
+			await this.writePoints(started.map((alert) => this.buildRaisedPoint(alert)));
+		}
 	}
 
 	private updateSnapshot(
 		activeAlerts: SecurityAlertModel[],
-		armedState: ArmedState | null,
-		alarmState: AlarmState | null,
+		armedState: ArmedState | null | undefined,
+		alarmState: AlarmState | null | undefined,
 	): void {
 		this.lastKnownAlertIds = new Map(activeAlerts.map((a) => [a.id, a]));
-		this.lastKnownArmedState = armedState;
-		this.lastKnownAlarmState = alarmState;
+
+		if (armedState !== undefined) {
+			this.lastKnownArmedState = armedState;
+		}
+
+		if (alarmState !== undefined) {
+			this.lastKnownAlarmState = alarmState;
+		}
 	}
 }
