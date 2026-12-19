@@ -3,7 +3,6 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { createExtensionLogger } from '../../../common/logger';
 import {
 	NotificationActionType,
-	NotificationBudget,
 	NotificationKind,
 	NotificationSeverity,
 } from '../../notifications/notifications.constants';
@@ -14,7 +13,6 @@ import { SecurityAlertModel } from '../models/security-status.model';
 import {
 	AlarmState,
 	ArmedState,
-	LIFE_SAFETY_ALERT_TYPES,
 	SECURITY_EVENTS_DEFAULT_LIMIT,
 	SECURITY_EVENTS_MAX_ROWS,
 	SECURITY_MODULE_NAME,
@@ -36,6 +34,14 @@ const NOTIFICATION_SEVERITIES: Record<Severity, NotificationSeverity> = {
 const ARMED_STATE_ALERT_TYPES: ReadonlySet<SecurityAlertType> = new Set([
 	SecurityAlertType.INTRUSION,
 	SecurityAlertType.ENTRY_OPEN,
+]);
+
+/** Alerts of a danger to life or to the house. Other alerts, such as a burst of camera detections, must not delay them. */
+const LIFE_SAFETY_ALERT_TYPES: ReadonlySet<SecurityAlertType> = new Set([
+	SecurityAlertType.SMOKE,
+	SecurityAlertType.CO,
+	SecurityAlertType.GAS,
+	SecurityAlertType.WATER_LEAK,
 ]);
 
 interface EventsQuery {
@@ -432,10 +438,11 @@ export class SecurityEventsService implements OnModuleInit {
 
 	/**
 	 * Raises the notification an alert needs to reach the admin outside the app - the bridge that carries
-	 * it to Discord/Slack/webhook channels. The minimum severity of a channel applies. Smoke, CO, gas and
-	 * water have a rate budget of their own, and so have other critical alerts: a burst of camera alerts
-	 * must not use up theirs. notify() never throws, so this needs no try/catch of its own: it answers
-	 * null for a notification it did not store, which is kept for a retry.
+	 * it to Discord/Slack/webhook channels. The minimum severity of a channel applies. notify() never
+	 * throws, so this needs no try/catch of its own: it answers null for a notification it did not store,
+	 * which is kept for a retry.
+	 *
+	 * A life-safety alert is sent with priority, so the other alerts can not use up its rate budget.
 	 *
 	 * An issue that is still open for the alert is replaced: added to it, the raise would not reach the
 	 * channels. While the issue of an earlier occurrence could not be closed, the raise waits for that.
@@ -463,8 +470,9 @@ export class SecurityEventsService implements OnModuleInit {
 				...(alert.message ? { message: alert.message } : {}),
 				actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
 				data: { alert_type: alert.type, source_device_id: alert.sourceDeviceId ?? null },
+				priority: LIFE_SAFETY_ALERT_TYPES.has(alert.type),
 			},
-			{ budget: this.budgetOf(alert, severity), replace: true },
+			{ replace: true },
 		);
 
 		if (notification === null) {
@@ -472,14 +480,6 @@ export class SecurityEventsService implements OnModuleInit {
 		} else {
 			this.giveUpRaise(alert.id);
 		}
-	}
-
-	private budgetOf(alert: SecurityAlertModel, severity: Severity): NotificationBudget {
-		if (LIFE_SAFETY_ALERT_TYPES.has(alert.type)) {
-			return NotificationBudget.LIFE_SAFETY;
-		}
-
-		return severity === Severity.CRITICAL ? NotificationBudget.CRITICAL : NotificationBudget.DEFAULT;
 	}
 
 	/**

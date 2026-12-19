@@ -71,8 +71,7 @@ describe('SecurityEventsService with the notifications service', () => {
 		await expect(repository.countBy({ key: 'alert:smoke' })).resolves.toBe(1);
 	});
 
-	it('gets a triggered alarm through in the same minute as a burst of camera alerts', async () => {
-		await record(cameras);
+	it('sends a triggered alarm before the camera alerts that use up the limit', async () => {
 		await record([...cameras, alert('alarm', SecurityAlertType.INTRUSION, Severity.CRITICAL)]);
 
 		await expect(repository.countBy({ key: 'alert:alarm' })).resolves.toBe(1);

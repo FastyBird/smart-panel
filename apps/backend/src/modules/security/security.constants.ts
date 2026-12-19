@@ -82,11 +82,3 @@ export enum SecurityAlertType {
 	FAULT = 'fault',
 	DEVICE_OFFLINE = 'device_offline',
 }
-
-/** Alerts about immediate danger: no other alert may keep their notification from being sent */
-export const LIFE_SAFETY_ALERT_TYPES: ReadonlySet<SecurityAlertType> = new Set([
-	SecurityAlertType.SMOKE,
-	SecurityAlertType.CO,
-	SecurityAlertType.GAS,
-	SecurityAlertType.WATER_LEAK,
-]);

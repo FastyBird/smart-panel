@@ -13,7 +13,6 @@ import {
 	NOTIFICATION_RATE_LIMIT_PER_MINUTE,
 	NOTIFICATION_TITLE_MAX_LENGTH,
 	NotificationActionType,
-	NotificationBudget,
 	NotificationKind,
 	NotificationSeverity,
 } from '../notifications.constants';
@@ -776,21 +775,18 @@ describe('NotificationsService', () => {
 			await expect(service.notify(baseInput({ source: 'weather-module' }))).resolves.not.toBeNull();
 		});
 
-		it('keeps the life-safety budget of a source apart from its other calls', async () => {
-			const safety = { budget: NotificationBudget.LIFE_SAFETY };
-
+		it('budgets notifications with priority apart from the others of the source, and limits them as well', async () => {
 			for (let attempt = 0; attempt < NOTIFICATION_RATE_LIMIT_PER_MINUTE; attempt++) {
 				await service.notify(baseInput());
 			}
 
 			await expect(service.notify(baseInput())).resolves.toBeNull();
 
-			// It is limited as well, so a source stuck in a loop cannot fill the table through it.
 			for (let attempt = 0; attempt < NOTIFICATION_RATE_LIMIT_PER_MINUTE; attempt++) {
-				await expect(service.notify(baseInput(), safety)).resolves.not.toBeNull();
+				await expect(service.notify(baseInput({ priority: true }))).resolves.not.toBeNull();
 			}
 
-			await expect(service.notify(baseInput(), safety)).resolves.toBeNull();
+			await expect(service.notify(baseInput({ priority: true }))).resolves.toBeNull();
 		});
 
 		it('lets the window slide once the oldest calls have aged out', async () => {

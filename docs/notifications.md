@@ -153,6 +153,7 @@ interface CreateNotificationInput {
 	actions?: NotificationAction[];
 	data?: Record<string, string | number | boolean | null>;
 	persistent?: boolean; // issues only, default false
+	priority?: boolean; // own rate budget, default false
 }
 
 class NotificationsService {
@@ -209,11 +210,12 @@ or a request handler that must not go down because the notifications table did.
   write itself fails, for the same reason `notify()` never throws.
 - Per source, at most 60 `notify()` calls are accepted per rolling minute (upserts of an
   existing key count too); calls beyond that are dropped with one `warn` per source per
-  minute, not one per dropped call. A core module can count a call against a separate budget of
-  the same size with `notify(input, { budget: NotificationBudget.LIFE_SAFETY })`. The security
-  module does so for smoke, CO, gas and water leaks, and uses `NotificationBudget.CRITICAL` for
-  its other critical alerts, so a burst of camera alerts cannot hold them back. This option
-  is not part of the input and not offered in the extension SDK.
+  minute, not one per dropped call.
+- Calls with `priority: true` have a budget of their own, of the same size, so a burst of other
+  notifications from the same source can't push them out. Use it only where losing the
+  notification is dangerous. The security module sets it for smoke, CO, gas and water leak alerts.
+  It is not stored, and it changes neither the severity nor the delivery. The SDK types leave it
+  out on purpose.
 - A dropped call is not stored anywhere, and `notify()` returns `null` for it. An emitter whose
   condition must not be missed has to submit it again, as the security module does with
   every check of the alerts, at the latest after 30 seconds.

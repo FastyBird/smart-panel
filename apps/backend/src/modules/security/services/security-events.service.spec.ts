@@ -4,7 +4,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 
 import {
 	NotificationActionType,
-	NotificationBudget,
 	NotificationKind,
 	NotificationSeverity,
 } from '../../notifications/notifications.constants';
@@ -484,9 +483,29 @@ describe('SecurityEventsService', () => {
 					title: 'Security alert: smoke',
 					actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
 					data: { alert_type: SecurityAlertType.SMOKE, source_device_id: 'dev1' },
+					priority: true,
 				},
-				{ budget: NotificationBudget.LIFE_SAFETY, replace: true },
+				{ replace: true },
 			);
+		});
+
+		it('should send only life-safety alerts with priority', async () => {
+			await service.recordAlertTransitions(
+				Object.values(SecurityAlertType).map((type) => makeAlert({ id: `sensor:dev1:${type}`, type })),
+				ArmedState.DISARMED,
+				AlarmState.IDLE,
+			);
+
+			const calls = (notifications.notify as jest.Mock<Promise<unknown>, [{ priority: boolean; title: string }]>).mock
+				.calls;
+
+			expect(calls).toHaveLength(Object.values(SecurityAlertType).length);
+			expect(calls.filter(([input]) => input.priority).map(([input]) => input.title)).toEqual([
+				'Security alert: smoke',
+				'Security alert: co',
+				'Security alert: water_leak',
+				'Security alert: gas',
+			]);
 		});
 
 		it('should carry the alert message into the notification when the alert has one', async () => {
@@ -694,23 +713,6 @@ describe('SecurityEventsService', () => {
 			await service.recordAlertTransitions([person(Severity.CRITICAL)], null, null);
 
 			expect(sent()).toEqual([NotificationSeverity.INFO, NotificationSeverity.CRITICAL]);
-		});
-
-		it.each([
-			[SecurityAlertType.SMOKE, NotificationBudget.LIFE_SAFETY],
-			[SecurityAlertType.CO, NotificationBudget.LIFE_SAFETY],
-			[SecurityAlertType.GAS, NotificationBudget.LIFE_SAFETY],
-			[SecurityAlertType.WATER_LEAK, NotificationBudget.LIFE_SAFETY],
-			[SecurityAlertType.INTRUSION, NotificationBudget.DEFAULT],
-			[SecurityAlertType.ENTRY_OPEN, NotificationBudget.DEFAULT],
-			[SecurityAlertType.FAULT, NotificationBudget.DEFAULT],
-			[SecurityAlertType.INTRUSION, NotificationBudget.CRITICAL, Severity.CRITICAL],
-			[SecurityAlertType.TAMPER, NotificationBudget.CRITICAL, Severity.CRITICAL],
-		])('should count %s against the %s budget', async (type, budget, severity = Severity.WARNING) => {
-			await service.recordAlertTransitions([], null, null);
-			await service.recordAlertTransitions([makeAlert({ type, severity })], null, null);
-
-			expect(notifications.notify).toHaveBeenCalledWith(expect.anything(), { budget, replace: true });
 		});
 
 		it('should not notify an acknowledged alert that becomes more severe', async () => {

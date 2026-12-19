@@ -31,6 +31,7 @@ export interface ValidatedNotificationInput {
 	actions: NotificationActionInput[];
 	data: NotificationData | null;
 	persistent: boolean;
+	priority: boolean;
 }
 
 export type NotificationInputValidationResult =
@@ -125,6 +126,7 @@ export class NotificationInputValidator {
 				data: input.data ?? null,
 				// `persistent` is an issue concept; an event is never re-raised at boot.
 				persistent: input.kind === NotificationKind.ISSUE && input.persistent === true,
+				priority: input.priority === true,
 			},
 		};
 	}

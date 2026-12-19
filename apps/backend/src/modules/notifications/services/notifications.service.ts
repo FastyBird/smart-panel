@@ -14,7 +14,6 @@ import {
 	NOTIFICATIONS_MODULE_NAME,
 	NOTIFICATION_RATE_LIMIT_PER_MINUTE,
 	NOTIFICATION_RATE_LIMIT_WINDOW_MS,
-	NotificationBudget,
 	NotificationKind,
 	NotificationSeverity,
 } from '../notifications.constants';
@@ -37,12 +36,14 @@ export interface CreateNotificationInput {
 	data?: NotificationData;
 	/** Issues only. A persistent issue is not resolved by the boot cleanup. */
 	persistent?: boolean;
+	/**
+	 * Counts against a budget of its own, so the other notifications of the source can not use it up. Only for a
+	 * notification that must not be lost to them, such as a smoke alarm in a burst of camera detections.
+	 */
+	priority?: boolean;
 }
 
 export interface NotifyOptions {
-	/** The rate budget the call is counted against; {@link NotificationBudget.DEFAULT} if omitted. */
-	budget?: NotificationBudget;
-
 	/**
 	 * Closes the notification that is open for this key and creates a new one, instead of updating it.
 	 * Channels are only sent new ones. If the new one is refused, the open one stays.
@@ -84,7 +85,7 @@ export interface NotificationEventPayload {
 }
 
 interface RateWindow {
-	/** Timestamps of the calls this source got through on one budget, oldest first. */
+	/** Timestamps of the calls this source got through, oldest first. */
 	acceptedAt: number[];
 	/** When this source was last warned, so a flood costs one log line a minute. */
 	warnedAt: number | null;
@@ -125,6 +126,9 @@ export class NotificationsService {
 
 	private readonly rateWindows = new Map<string, RateWindow>();
 
+	/** As {@link rateWindows}, for the notifications with priority */
+	private readonly priorityRateWindows = new Map<string, RateWindow>();
+
 	/**
 	 * Per-`${source}:${key}` write queues. `notify()` for a keyed input and `resolve()` enqueue
 	 * their database work here so a raise and a resolve for the same key are applied in the order
@@ -161,7 +165,7 @@ export class NotificationsService {
 	 * fail because the notifications table did.
 	 *
 	 * `options` are for core modules only and are deliberately not part of the input that
-	 * extensions send: see {@link NotificationBudget}.
+	 * extensions send.
 	 */
 	async notify(input: CreateNotificationInput, options: NotifyOptions = {}): Promise<NotificationEntity | null> {
 		const validation = this.validator.validate(input);
@@ -174,7 +178,7 @@ export class NotificationsService {
 
 		const value = validation.value;
 
-		if (!this.consumeRateBudget(value.source, options.budget ?? NotificationBudget.DEFAULT)) {
+		if (!this.consumeRateBudget(value.source, value.priority)) {
 			return null;
 		}
 
@@ -624,21 +628,24 @@ export class NotificationsService {
 	}
 
 	/**
-	 * Sliding window per source and budget: at most 60 accepted calls in any 60 seconds, not in each
+	 * Sliding window per source: at most 60 accepted calls in any 60 seconds, not in each
 	 * wall-clock minute. A fixed window would let a source spend its whole budget just before
 	 * the boundary and the next one just after, which is 120 notifications inside one rolling
 	 * minute - exactly the reconnect-loop burst the guard exists to absorb.
 	 *
 	 * The history is the accepted timestamps, so it is bounded by the limit itself, and a
 	 * flooding source costs one log line a minute rather than one per dropped call.
+	 *
+	 * Notifications with priority have a window of their own, of the same size: they are still bounded,
+	 * but not by what else the source sends.
 	 */
-	private consumeRateBudget(source: string, budget: NotificationBudget): boolean {
+	private consumeRateBudget(source: string, priority: boolean): boolean {
 		const now = Date.now();
-		const windowKey = `${budget}:${source}`;
-		const window = this.rateWindows.get(windowKey) ?? { acceptedAt: [], warnedAt: null };
+		const windows = priority ? this.priorityRateWindows : this.rateWindows;
+		const window = windows.get(source) ?? { acceptedAt: [], warnedAt: null };
 		const windowStartedAt = now - NOTIFICATION_RATE_LIMIT_WINDOW_MS;
 
-		this.rateWindows.set(windowKey, window);
+		windows.set(source, window);
 
 		while (window.acceptedAt.length > 0 && window.acceptedAt[0] <= windowStartedAt) {
 			window.acceptedAt.shift();
@@ -654,7 +661,7 @@ export class NotificationsService {
 			window.warnedAt = now;
 
 			this.logger.warn(
-				`Source=${source} exceeded ${NOTIFICATION_RATE_LIMIT_PER_MINUTE} notifications per minute (budget=${budget}), dropping the rest until its oldest calls age out`,
+				`Source=${source} exceeded ${NOTIFICATION_RATE_LIMIT_PER_MINUTE} ${priority ? 'priority ' : ''}notifications per minute, dropping the rest until its oldest calls age out`,
 			);
 		}
 
