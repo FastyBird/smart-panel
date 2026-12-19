@@ -193,8 +193,8 @@ admin's player changes. The reference is `devices-unifi-protect`, whose files ar
    (`KNOWN_CAMERA_PROFILES` in `cameras.utils.ts`); any other id is shown as it is. Reason codes need an entry under
    `camerasModule.reasons` in every locale and in the known codes of `components/camera-profiles-table.types.ts`; an
    unknown code shows "This stream is not available." The existing codes are `stream_not_enabled`, `camera_offline`,
-   `console_unavailable`, `stream_state_unknown` and `stream_tls_unverified`. The Cameras page, the dialog and the device
-   section need no change.
+   `console_unavailable`, `stream_state_unknown`, `stream_tls_unverified` and `snapshots_only` (the camera has no live
+   video at all). The Cameras page, the dialog and the device section need no change.
 9. **Report detections through channels**, not through the cameras module: `motion`, one `object_detection` channel per
    object type, one `sound_detection` channel per sound type. The security rules (see [Security alerts](#security-alerts))
    and occupancy then work without plugin code. A `person` channel can be selected as an occupancy sensor of a space the
@@ -203,6 +203,23 @@ admin's player changes. The reference is `devices-unifi-protect`, whose files ar
 10. **Test it**: the provider with fake upstream answers (profile order, every reason, each error class, deadlines,
     abort), and that no URL or credential reaches a log line or an error (`protect-stream.provider.spec.ts`; the module
     side is covered by `cameras.secret-hygiene.spec.ts`).
+
+### Simulated cameras
+
+The `simulator` plugin (`apps/backend/src/plugins/simulator/`) has cameras that need no hardware. They are also the
+smallest example of a provider (`services/simulator-camera-stream.provider.ts`).
+
+- Every simulated device of the category `camera` or `doorbell` with a `camera` channel has pictures. One without that
+  channel has no profiles, and its snapshot route answers 404.
+- A snapshot is one of seven bundled JPEG frames (`frames/`, copied to `dist` by `nest-cli.json`). The clock picks the
+  frame, one per minimum interval (2000 ms), so all viewers see the same one and the loop starts again after the last.
+- `listProfiles` returns one profile, `main`, that is never available (`snapshots_only`); `resolveSource` always throws
+  `CameraProfileUnavailableException`. There is no live video.
+- The camera is offline while the plugin is disabled, which is its default, or while the simulated connection state is
+  `disconnected`, `lost`, `stopped` or `alert`. A state that is not known does not count as offline.
+- `POST /plugins/simulator/simulator/{deviceId}/simulate-occurrence` with the id of the `doorbell` channel and the event
+  `single_press` rings a doorbell.
+- The scenario `small-house` contains one camera and one doorbell with a camera.
 
 ## REST API
 
