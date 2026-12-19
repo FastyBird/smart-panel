@@ -46,6 +46,8 @@ interface AlarmDeviceState {
 @Injectable()
 export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 	private readonly logger = createExtensionLogger(SECURITY_MODULE_NAME, 'AlarmSecurityProvider');
+	/** The intrusion last seen on each device: when it started, and the measurements that reported it, with their start */
+	private readonly intrusions = new Map<string, { since: string; measurements: Set<string> }>();
 
 	constructor(
 		private readonly devicesService: DevicesService,
@@ -261,18 +263,19 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 		const ownsAlert = (state: AlarmDeviceState, type: SecurityAlertType) =>
 			(state.measurements.get(type) ?? []).some(({ id }) => owners.get(`${type}:${id}`)?.state === state);
 
-		// A panel reports one intrusion through two properties, so the first of them dates it: the second one joining is
-		// no new intrusion. A fault is dated by the newest, as another fault code is a new fault.
 		const alertTimestamp = (state: AlarmDeviceState, type: SecurityAlertType) => {
-			const timestamps = (state.measurements.get(type) ?? [])
-				.map(({ id }) => owners.get(`${type}:${id}`))
-				.filter((owner) => owner?.state === state)
-				.map((owner) => owner?.timestamp)
-				.filter((timestamp): timestamp is string => timestamp != null)
-				.sort((a, b) => Date.parse(b) - Date.parse(a));
-			const timestamp = type === SecurityAlertType.INTRUSION ? timestamps.at(-1) : timestamps[0];
+			const dated = (state.measurements.get(type) ?? [])
+				.map(({ id }) => ({ id, owner: owners.get(`${type}:${id}`) }))
+				.filter(({ owner }) => owner?.state === state)
+				.flatMap(({ id, owner }) => (owner?.timestamp != null ? [{ id, timestamp: owner.timestamp }] : []))
+				.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
 
-			return timestamp ?? new Date().toISOString();
+			if (dated.length === 0) {
+				return new Date().toISOString();
+			}
+
+			// A fault is dated by the newest measurement, as another fault code is a new fault
+			return type === SecurityAlertType.INTRUSION ? this.intrusionSince(state.deviceId, dated) : dated[0].timestamp;
 		};
 
 		for (const s of states) {
@@ -346,6 +349,25 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 		}
 
 		return signal;
+	}
+
+	/**
+	 * A panel reports one intrusion through two properties. It starts with the first of them and lasts until both are
+	 * over: neither the second one joining nor the first one clearing starts a new intrusion. It is the same one as long
+	 * as a measurement seen before still holds since the same time.
+	 *
+	 * @param measurements - The active ones, at least one, the newest first
+	 */
+	private intrusionSince(deviceId: string, measurements: { id: string; timestamp: string }[]): string {
+		const keys = measurements.map(({ id, timestamp }) => `${id}:${timestamp}`);
+		const first = measurements[measurements.length - 1].timestamp;
+		const seen = this.intrusions.get(deviceId);
+		const continues = seen !== undefined && keys.some((key) => seen.measurements.has(key));
+		const since = continues && Date.parse(seen.since) < Date.parse(first) ? seen.since : first;
+
+		this.intrusions.set(deviceId, { since, measurements: new Set(keys) });
+
+		return since;
 	}
 
 	private getPropertyValue(

@@ -548,8 +548,9 @@ describe('SecurityStateListener', () => {
 				undefined,
 				[unknownAlarm],
 				[],
+				false,
 			);
-			expect(record).toHaveBeenNthCalledWith(2, [], undefined, undefined, [unknownAlarm], []);
+			expect(record).toHaveBeenNthCalledWith(2, [], undefined, undefined, [unknownAlarm], [], false);
 
 			// The alarm device reports idle, then an alarm: the first is the baseline, the second a change
 			await report([], null, AlarmState.IDLE, []);
@@ -646,6 +647,7 @@ describe('SecurityStateListener', () => {
 				AlarmState.IDLE,
 				[],
 				[ALERT_ID],
+				false,
 			);
 			expect(acks().resetAcknowledgement).toHaveBeenCalledTimes(1);
 		});
@@ -728,6 +730,25 @@ describe('SecurityStateListener', () => {
 			]);
 		});
 
+		it('checks again later after a read failed, and says so when it records the alerts', async () => {
+			jest.useFakeTimers();
+
+			const record = module?.get<{ recordAlertTransitions: jest.Mock }>(SecurityEventsService).recordAlertTransitions;
+
+			aggregator.aggregateWithErrors
+				.mockResolvedValueOnce({ ...result([]), providerErrors: 1 })
+				.mockResolvedValue(result([{ id: ALERT_ID, timestamp: RAISED_AT }]));
+
+			await start();
+
+			for (let wait = 0; wait < 2; wait++) {
+				jest.advanceTimersByTime(SECURITY_STATE_RETRY_MS);
+				await flushDebounce();
+			}
+
+			expect(record?.mock.calls.map((call: unknown[]) => call[5])).toEqual([true, false]);
+		});
+
 		it('checks again later while a notification could not be stored', async () => {
 			jest.useFakeTimers();
 
@@ -777,6 +798,7 @@ describe('SecurityStateListener', () => {
 				AlarmState.IDLE,
 				[],
 				[],
+				false,
 			);
 			expect(acks().resetAcknowledgement).not.toHaveBeenCalled();
 		});

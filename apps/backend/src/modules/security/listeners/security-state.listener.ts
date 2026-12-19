@@ -354,11 +354,16 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 			this.valuesLoaded ||= this.storageService.isPrimaryAvailable();
 
 			const { status, providerErrors, undecidedAlertIds } = await this.aggregator.aggregateWithErrors();
+			const incomplete = providerErrors > 0;
+
+			if (incomplete) {
+				this.scheduleRetry();
+			}
 
 			// First: it reads only the states, so nothing that fails further down can make a transition be missed
-			const states = this.knownStatesOf(status, undecidedAlertIds);
+			const states = this.knownStatesOf(status, undecidedAlertIds, incomplete);
 
-			this.emitStateTransitions(states, providerErrors);
+			this.emitStateTransitions(states);
 
 			// Before the transitions are recorded: an alert acknowledged before a restart is not raised again after it.
 			// Without the acknowledgements that can not be told, so the rest waits for the next check.
@@ -385,6 +390,7 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 						states.alarm,
 						undecidedAlertIds,
 						reoccurredAlertIds,
+						incomplete,
 					);
 				}
 
@@ -394,6 +400,7 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 					states.alarm,
 					undecidedAlertIds,
 					endedAlerts.length > 0 ? [] : reoccurredAlertIds,
+					incomplete,
 				);
 
 				this.unconfirmedAlerts.clear();
@@ -435,10 +442,17 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	 * Before the stored values are loaded, no armed state, or an idle alarm while an alarm device has no value for it,
 	 * only says that nothing was reported yet. Taken for a state, the real one would look like a change later. This
 	 * also holds after the longest wait, until the storage connects. Once a state was reported, it is followed as usual.
+	 *
+	 * A state that is missing after a failed read says nothing about the home: it neither sets the baseline - a failed
+	 * start-up read would make an alarm armed all along look like it was just armed - nor counts as a change to "none".
 	 */
-	private knownStatesOf(status: SecurityStatusModel, undecidedAlertIds: string[]): KnownSecurityStates {
-		const armed = status.armedState ?? null;
-		const alarm = status.alarmState ?? null;
+	private knownStatesOf(
+		status: SecurityStatusModel,
+		undecidedAlertIds: string[],
+		incomplete: boolean,
+	): KnownSecurityStates {
+		const armed = status.armedState ?? (incomplete ? undefined : null);
+		const alarm = status.alarmState ?? (incomplete ? undefined : null);
 
 		if (this.valuesLoaded) {
 			return { armed, alarm };
@@ -460,15 +474,13 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	/**
 	 * Emits `SecurityModule.State.Changed` once for each of the armed and the alarm state that differs from
 	 * the one known before. The first read that knows a state only records it: what holds when the backend
-	 * starts is not a transition. A state that is unknown while a provider failed says nothing about the
-	 * home: it neither sets the baseline - a failed start-up read would make an alarm armed all along look
-	 * like it was just armed - nor counts as a change to "none".
+	 * starts is not a transition.
 	 */
-	private emitStateTransitions(states: KnownSecurityStates, providerErrors: number): void {
+	private emitStateTransitions(states: KnownSecurityStates): void {
 		const transitions: SecurityStateChangedPayload[] = [];
 
 		const follow = <K extends 'armed' | 'alarm'>(kind: K, next: SecurityStateTransitionValue<K> | undefined): void => {
-			if (next === undefined || (next === null && providerErrors > 0)) return;
+			if (next === undefined) return;
 
 			if (!this.knownStates.has(kind)) {
 				this.knownStates.set(kind, next);

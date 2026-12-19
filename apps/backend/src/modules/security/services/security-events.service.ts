@@ -65,6 +65,9 @@ export class SecurityEventsService implements OnModuleInit {
 	// Alerts that could not be decided since the start. One of them that turns out active may have started before it.
 	private undecidedSinceStart = new Set<string>();
 
+	// Whether the first check could not read everything, and no complete one followed. Any alert may then be an old one.
+	private incompleteSinceStart = false;
+
 	constructor(
 		private readonly storageService: StorageService,
 		private readonly notifications: NotificationsService,
@@ -151,6 +154,7 @@ export class SecurityEventsService implements OnModuleInit {
 	 * @param alarmState - Undefined while it is not known, as above
 	 * @param undecidedAlertIds - Alerts that can be neither raised nor ruled out, as their values are not known
 	 * @param reoccurredAlertIds - Alerts that were acknowledged and have started again since, without ending in between
+	 * @param incomplete - Whether a read failed, so an alert that is missing may still hold
 	 * @returns Whether a notification could not be stored, so the caller has to check again
 	 */
 	async recordAlertTransitions(
@@ -159,10 +163,22 @@ export class SecurityEventsService implements OnModuleInit {
 		alarmState: AlarmState | null | undefined,
 		undecidedAlertIds: string[] = [],
 		reoccurredAlertIds: string[] = [],
+		incomplete = false,
 	): Promise<boolean> {
 		// Serialize concurrent calls to prevent duplicate event generation
 		return this.withTransitionLock(async () => {
-			await this.doRecordAlertTransitions(activeAlerts, armedState, alarmState, undecidedAlertIds, reoccurredAlertIds);
+			// An alert that is missing after a failed read is as undecided as one whose value is not known
+			const activeIds = new Set(activeAlerts.map((alert) => alert.id));
+			const missingIds = incomplete ? [...this.lastKnownAlertIds.keys()].filter((id) => !activeIds.has(id)) : [];
+			const undecidedIds = [...undecidedAlertIds, ...missingIds];
+
+			if (!this.initialized) {
+				this.incompleteSinceStart = incomplete;
+			}
+
+			await this.doRecordAlertTransitions(activeAlerts, armedState, alarmState, undecidedIds, reoccurredAlertIds);
+
+			this.incompleteSinceStart &&= incomplete;
 
 			return this.pendingAlertRaises.size > 0;
 		});
@@ -217,7 +233,9 @@ export class SecurityEventsService implements OnModuleInit {
 		for (const alert of activeAlerts) {
 			// An acknowledged alert was raised before: its value only became known again after a restart
 			if (!this.lastKnownAlertIds.has(alert.id) && !alert.acknowledged) {
-				if (!this.undecidedSinceStart.has(alert.id) || this.startedInThisRun(alert)) {
+				const maybeOld = this.incompleteSinceStart || this.undecidedSinceStart.has(alert.id);
+
+				if (!maybeOld || this.startedInThisRun(alert)) {
 					points.push(this.buildRaisedPoint(alert));
 				}
 

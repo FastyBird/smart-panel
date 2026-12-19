@@ -252,6 +252,33 @@ describe('AlarmSecurityProvider', () => {
 		expect((await provider.getSignals()).activeAlerts?.[0].timestamp).toBe(`2026-12-17T${time}:00.000Z`);
 	});
 
+	it('keeps the start of an intrusion until all its properties are over', async () => {
+		const since = async (triggeredSince: string | null, alarmStateSince: string | null) => {
+			devicesService.findAll.mockResolvedValue([
+				makeAlarmDevice('a', [
+					makeProperty(PropertyCategory.TRIGGERED, triggeredSince !== null),
+					makeProperty(PropertyCategory.ALARM_STATE, alarmStateSince !== null ? 'triggered' : 'idle'),
+				]),
+			]);
+			propertyValueService.readValueSince.mockImplementation((property: { category: PropertyCategory }) =>
+				property.category === PropertyCategory.TRIGGERED ? triggeredSince : alarmStateSince,
+			);
+
+			return (await provider.getSignals()).activeAlerts?.[0]?.timestamp;
+		};
+
+		const [first, second, third] = ['10:00', '10:30', '11:00'].map((time) => `2026-12-17T${time}:00.000Z`);
+
+		expect(await since(first, null)).toBe(first);
+		expect(await since(first, second)).toBe(first);
+		expect(await since(null, second)).toBe(first);
+
+		// Both were over in between, whether or not that was seen
+		expect(await since(null, third)).toBe(third);
+		expect(await since(null, null)).toBeUndefined();
+		expect(await since(second, null)).toBe(second);
+	});
+
 	it('dates an alert by when the value started, not by its last repeat', async () => {
 		const device = makeAlarmDevice('a', [makeProperty(PropertyCategory.TAMPERED, true)]);
 		Object.assign(device.channels[0].properties[0].value ?? {}, { lastUpdated: '2026-12-17T10:30:00.000Z' });

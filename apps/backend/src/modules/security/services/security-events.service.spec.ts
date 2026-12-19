@@ -292,6 +292,40 @@ describe('SecurityEventsService', () => {
 			expect(notifications.notify).toHaveBeenCalledTimes(1);
 		});
 
+		it('should not take an alert for ended while a read failed', async () => {
+			const alert = makeAlert();
+			const check = (active: SecurityAlertModel[], incomplete: boolean) =>
+				service.recordAlertTransitions(active, ArmedState.DISARMED, AlarmState.IDLE, [], [], incomplete);
+
+			await check([alert], false);
+			await check([], true);
+			await check([alert], false);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(notifications.resolve).not.toHaveBeenCalled();
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+
+			await check([], false);
+
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+		});
+
+		it('should notify but not record an old alert that a failed first read missed', async () => {
+			const check = (active: SecurityAlertModel[], incomplete: boolean) =>
+				service.recordAlertTransitions(active, ArmedState.DISARMED, AlarmState.IDLE, [], [], incomplete);
+
+			await check([], true);
+			await check([makeAlert()], false);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+
+			// The check was complete, so the next one is a new alert
+			await check([makeAlert(), makeAlert({ id: 'sensor:dev2:smoke' })], false);
+
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+		});
+
 		it('should keep a notification for a retry while the value of its alert is unknown', async () => {
 			const alert = makeAlert();
 
