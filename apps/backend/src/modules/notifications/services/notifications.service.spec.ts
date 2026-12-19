@@ -731,6 +731,20 @@ describe('NotificationsService', () => {
 			await expect(service.notify(baseInput({ source: 'weather-module' }))).resolves.not.toBeNull();
 		});
 
+		it('budgets notifications with priority apart from the others of the source, and limits them as well', async () => {
+			for (let attempt = 0; attempt < NOTIFICATION_RATE_LIMIT_PER_MINUTE; attempt++) {
+				await service.notify(baseInput());
+			}
+
+			await expect(service.notify(baseInput())).resolves.toBeNull();
+
+			for (let attempt = 0; attempt < NOTIFICATION_RATE_LIMIT_PER_MINUTE; attempt++) {
+				await expect(service.notify(baseInput({ priority: true }))).resolves.not.toBeNull();
+			}
+
+			await expect(service.notify(baseInput({ priority: true }))).resolves.toBeNull();
+		});
+
 		it('lets the window slide once the oldest calls have aged out', async () => {
 			const startedAt = Date.now();
 			const clock = jest.spyOn(Date, 'now').mockReturnValue(startedAt);
