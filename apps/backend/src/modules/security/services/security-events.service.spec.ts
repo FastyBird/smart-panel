@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
+import { EventEmitterReadinessWatcher } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import {
@@ -27,7 +28,7 @@ describe('SecurityEventsService', () => {
 	let module: TestingModule | undefined;
 	let service: SecurityEventsService;
 	let influxDb: jest.Mocked<StorageService>;
-	let notifications: { notify: jest.Mock; resolve: jest.Mock };
+	let notifications: { notify: jest.Mock; resolve: jest.Mock; findOpen: jest.Mock };
 
 	const makeAlert = (overrides: Partial<SecurityAlertModel> = {}): SecurityAlertModel => {
 		const alert = new SecurityAlertModel();
@@ -45,6 +46,7 @@ describe('SecurityEventsService', () => {
 		notifications = {
 			notify: jest.fn().mockResolvedValue({ id: 'stored' }),
 			resolve: jest.fn().mockResolvedValue(true),
+			findOpen: jest.fn().mockResolvedValue(null),
 		};
 
 		module = await Test.createTestingModule({
@@ -60,6 +62,7 @@ describe('SecurityEventsService', () => {
 					},
 				},
 				{ provide: NotificationsService, useValue: notifications },
+				{ provide: EventEmitterReadinessWatcher, useValue: { waitUntilReady: () => Promise.resolve() } },
 			],
 		}).compile();
 
@@ -372,7 +375,7 @@ describe('SecurityEventsService', () => {
 			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
 			await service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
 
-			expect(sent()).toEqual([NotificationSeverity.WARNING]);
+			expect(sent()).toEqual([NotificationSeverity.INFO, NotificationSeverity.WARNING]);
 		});
 
 		it('should not send anything when an alert becomes less severe', async () => {
@@ -388,11 +391,11 @@ describe('SecurityEventsService', () => {
 			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
 			await service.recordAlertTransitions([person(Severity.WARNING)], null, null);
 			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
-			expect(sent()).toEqual([]);
+			expect(sent()).toEqual([NotificationSeverity.INFO]);
 
 			await service.recordAlertTransitions([person(Severity.WARNING)], null, null);
 			await service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
-			expect(sent()).toEqual([NotificationSeverity.WARNING]);
+			expect(sent()).toEqual([NotificationSeverity.INFO, NotificationSeverity.WARNING]);
 		});
 
 		it.each([
@@ -425,14 +428,14 @@ describe('SecurityEventsService', () => {
 			await service.recordAlertTransitions([door], ArmedState.DISARMED, AlarmState.IDLE);
 			await service.recordAlertTransitions([door], ArmedState.ARMED_AWAY, AlarmState.IDLE);
 
-			expect(sent()).toEqual([NotificationSeverity.WARNING]);
+			expect(sent()).toEqual([NotificationSeverity.INFO, NotificationSeverity.WARNING]);
 		});
 
 		it('should follow a rise in a home without an alarm', async () => {
 			await service.recordAlertTransitions([person(Severity.INFO)], null, null);
 			await service.recordAlertTransitions([person(Severity.CRITICAL)], null, null);
 
-			expect(sent()).toEqual([NotificationSeverity.CRITICAL]);
+			expect(sent()).toEqual([NotificationSeverity.INFO, NotificationSeverity.CRITICAL]);
 		});
 	});
 
@@ -504,7 +507,9 @@ describe('SecurityEventsService', () => {
 
 		it('should close the open notification of a more severe alert before sending the new one', async () => {
 			const person = (severity: Severity) => makeAlert({ type: SecurityAlertType.INTRUSION, severity });
+			await service.recordAlertTransitions([], null, null);
 			await service.recordAlertTransitions([person(Severity.INFO)], null, null);
+			notifications.notify.mockClear();
 			notifications.resolve.mockRejectedValueOnce(new Error('db is down'));
 			await service.recordAlertTransitions([person(Severity.CRITICAL)], null, null);
 			expect(notifications.notify).not.toHaveBeenCalled();

@@ -1,4 +1,4 @@
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, EventEmitterReadinessWatcher } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
@@ -66,6 +66,7 @@ describe('SecurityController', () => {
 					provide: NotificationsService,
 					useValue: { notify: jest.fn().mockResolvedValue(null), resolve: jest.fn().mockResolvedValue(true) },
 				},
+				{ provide: EventEmitterReadinessWatcher, useValue: { waitUntilReady: () => Promise.resolve() } },
 				SecurityEventsService,
 				SecurityAggregatorService,
 				SecurityService,

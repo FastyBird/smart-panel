@@ -1,4 +1,5 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { EventEmitterReadinessWatcher } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
 import {
@@ -84,6 +85,7 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 	// call when the rate limit is used up or the write fails, and the snapshot advances either way.
 	private readonly pendingRaises = new Map<string, PendingRaise>();
 	private retryTimer: NodeJS.Timeout | null = null;
+	private eventsReady = false;
 	private destroyed = false;
 
 	// The severity each active alert was last weighed at. Kept apart from the snapshot because a rise
@@ -94,6 +96,7 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 	constructor(
 		private readonly storageService: StorageService,
 		private readonly notifications: NotificationsService,
+		private readonly eventsReadiness: EventEmitterReadinessWatcher,
 	) {}
 
 	onModuleInit(): void {
@@ -210,6 +213,8 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 
 		if (!this.initialized) {
 			this.seedSnapshot(activeAlerts, armedState, alarmState);
+			await this.adoptOpenNotifications(armedState);
+			this.submitOnceEventsAreReady();
 
 			return;
 		}
@@ -349,10 +354,64 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/**
+	 * At start, raises the alerts again whose notification is still open from before. That only updates
+	 * it, so channels do not send it twice, and keeps the boot cleanup from resolving it. An alert stays
+	 * pending if it began or became more severe while the backend was down, or if its notification had
+	 * not been accepted before.
+	 */
+	private async adoptOpenNotifications(armedState: ArmedState | null): Promise<void> {
+		for (const [alertId, pending] of this.pendingRaises) {
+			const alert = this.lastKnownAlertIds.get(alertId);
+
+			try {
+				const open = await this.notifications.findOpen(SECURITY_MODULE_NAME, `alert:${alertId}`);
+				const sentAs = Object.values(Severity).find((value) => NOTIFICATION_SEVERITIES[value] === open?.severity);
+
+				if (alert === undefined || sentAs === undefined) {
+					continue;
+				}
+
+				// Until the armed state is known, what was sent before says more than the alert does
+				if (
+					armedState === null &&
+					ARMED_STATE_ALERT_TYPES.has(alert.type) &&
+					SEVERITY_RANK[sentAs] > SEVERITY_RANK[pending.severity]
+				) {
+					pending.severity = sentAs;
+					this.weighedSeverities.set(alertId, sentAs);
+				}
+
+				if (SEVERITY_RANK[pending.severity] > SEVERITY_RANK[sentAs]) {
+					pending.reopen = true;
+				} else if (await this.notifyAlertRaised(alert, pending.severity)) {
+					this.pendingRaises.delete(alertId);
+				}
+			} catch (error) {
+				this.logger.warn(`Failed to look up the notification for alert=${alertId}: ${error}`);
+			}
+		}
+	}
+
+	/** Channels hear about a new notification through an event, which nobody receives before the start is over */
+	private submitOnceEventsAreReady(): void {
+		const submit = (): void => {
+			this.eventsReady = true;
+
+			void this.runExclusive(() => this.submitPendingRaises());
+		};
+
+		this.eventsReadiness.waitUntilReady().then(submit, submit);
+	}
+
+	/**
 	 * Submits every raise that is still to be accepted, the most severe first, and tries again later for as long as one is
 	 * left and its alert is active.
 	 */
 	private async submitPendingRaises(): Promise<void> {
+		if (!this.eventsReady || this.destroyed) {
+			return;
+		}
+
 		const raises = [...this.pendingRaises].sort(
 			([, a], [, b]) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity],
 		);
@@ -539,7 +598,10 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 		this.updateSnapshot(activeAlerts, armedState, alarmState);
 
 		for (const alert of activeAlerts) {
-			this.weighedSeverities.set(alert.id, alert.severity);
+			const severity = this.notificationSeverity(alert, armedState);
+
+			this.pendingRaises.set(alert.id, { severity, reopen: false });
+			this.weighedSeverities.set(alert.id, severity);
 		}
 
 		this.initialized = true;

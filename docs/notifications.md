@@ -71,6 +71,13 @@ condition that cleared while the process was down from lingering forever. A pers
 (for example "the last update failed") survives that boot cleanup untouched, because nothing
 will ever re-detect it; the administrator dismissing it is the only way it ends (see Lifecycle).
 
+Re-raising an open issue during startup only updates it, so channels do not send it again. A new
+issue raised that early reaches no channel either: they receive it through an event, and Nest
+attaches event listeners only once every module is initialised. A source that must not miss a
+condition therefore re-raises its open issues first and waits with the others for
+`EventEmitterReadinessWatcher.waitUntilReady()`. The security module does this for the alerts that
+are active when the backend starts.
+
 ## Lifecycle
 
 | | Event without a key | Event with a key | Issue |

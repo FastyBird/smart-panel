@@ -333,6 +333,11 @@ export class NotificationsService {
 		});
 	}
 
+	/** The notification `notify()` would update for this key, so without sending it to the channels again. */
+	async findOpen(source: string, key: string): Promise<NotificationEntity | null> {
+		return this.repository.findOneBy({ source, key, resolvedAt: IsNull() });
+	}
+
 	async findOne(id: string): Promise<NotificationEntity | null> {
 		return this.repository.findOne({ where: { id } });
 	}

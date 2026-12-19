@@ -1,6 +1,6 @@
 import { DataSource, Repository } from 'typeorm';
 
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, EventEmitterReadinessWatcher } from '@nestjs/event-emitter';
 
 import { NotificationEntity } from '../../notifications/entities/notifications.entity';
 import {
@@ -22,6 +22,8 @@ describe('SecurityEventsService with the notifications service', () => {
 	let dataSource: DataSource;
 	let repository: Repository<NotificationEntity>;
 	let emit: jest.Mock;
+	let notifications: NotificationsService;
+	let readiness: EventEmitterReadinessWatcher;
 	let service: SecurityEventsService;
 	let now: number;
 
@@ -34,6 +36,32 @@ describe('SecurityEventsService with the notifications service', () => {
 	);
 	const smoke = alert('smoke', SecurityAlertType.SMOKE, Severity.CRITICAL);
 
+	/** A start of the backend, up to the point where the listeners of the channels are attached */
+	const start = (): void => {
+		service?.onModuleDestroy();
+		notifications = new NotificationsService(repository, new NotificationInputValidator(), {
+			emit,
+		} as unknown as EventEmitter2);
+		readiness = new EventEmitterReadinessWatcher();
+		service = new SecurityEventsService(
+			{ isConnected: () => false } as unknown as StorageService,
+			notifications,
+			readiness,
+		);
+	};
+	const finishStart = async (error?: Error): Promise<void> => {
+		if (error) {
+			readiness.setErrored(error);
+		} else {
+			readiness.setReady();
+		}
+
+		// The service waits for the same promise, so by now it has queued what it submits
+		await readiness.waitUntilReady().catch(() => undefined);
+		await (service as unknown as { transitionLock: Promise<void> }).transitionLock;
+	};
+	const sent = (): unknown[] => emit.mock.calls.filter(([event]) => event === EventType.NOTIFICATION_CREATED);
+
 	beforeEach(async () => {
 		dataSource = new DataSource({
 			type: 'sqlite',
@@ -44,12 +72,10 @@ describe('SecurityEventsService with the notifications service', () => {
 		await dataSource.initialize();
 		repository = dataSource.getRepository(NotificationEntity);
 		emit = jest.fn();
-		service = new SecurityEventsService(
-			{ isConnected: () => false } as unknown as StorageService,
-			new NotificationsService(repository, new NotificationInputValidator(), { emit } as unknown as EventEmitter2),
-		);
 		now = Date.now();
 		jest.spyOn(Date, 'now').mockImplementation(() => now);
+		start();
+		readiness.setReady();
 		await record([]);
 	});
 
@@ -95,5 +121,106 @@ describe('SecurityEventsService with the notifications service', () => {
 			EventType.NOTIFICATION_CREATED,
 			expect.objectContaining({ severity: NotificationSeverity.WARNING }),
 		);
+	});
+
+	describe('when the backend starts while an alert is active', () => {
+		const door = alert('door', SecurityAlertType.ENTRY_OPEN, Severity.INFO);
+
+		it('sends an alert without an open notification, but not before the channels listen', async () => {
+			start();
+			await record([smoke]);
+			await record([smoke]);
+			expect(sent()).toHaveLength(0);
+
+			await finishStart();
+			expect(sent()).toHaveLength(1);
+
+			await record([smoke]);
+			expect(sent()).toHaveLength(1);
+		});
+
+		it('sends it also when attaching the listeners failed', async () => {
+			start();
+			await record([smoke]);
+			await finishStart(new Error('boom'));
+
+			expect(sent()).toHaveLength(1);
+		});
+
+		it('sends an alert whose notification was refused before the restart', async () => {
+			await record(cameras);
+			start();
+			await record(cameras);
+			now += NOTIFICATION_RATE_LIMIT_WINDOW_MS + 1;
+			await finishStart();
+
+			await expect(repository.count()).resolves.toBe(cameras.length);
+		});
+
+		it('does not send an alert again, and keeps its notification out of the boot cleanup', async () => {
+			await record([smoke]);
+			const startedAt = new Date();
+			await repository.update({ key: 'alert:smoke' }, { updatedAt: new Date(startedAt.getTime() - 60_000) });
+
+			start();
+			await record([smoke]);
+			const open = await notifications.findOpen('security-module', 'alert:smoke');
+			expect(new Date(open?.updatedAt ?? 0).getTime()).toBeGreaterThanOrEqual(startedAt.getTime());
+
+			await finishStart();
+			await record([smoke]);
+			expect(sent()).toHaveLength(1);
+		});
+
+		it('sends an alert again that became more severe in the meantime', async () => {
+			await record([door], ArmedState.DISARMED);
+			start();
+			await record([door]);
+			await finishStart();
+
+			expect(sent()).toHaveLength(2);
+			await expect(notifications.findOpen('security-module', 'alert:door')).resolves.toMatchObject({
+				severity: NotificationSeverity.WARNING,
+			});
+		});
+
+		it('sends a door that is open while the alarm is armed once, as a warning', async () => {
+			start();
+			await record([door]);
+			await finishStart();
+			await record([door]);
+
+			expect(sent()).toEqual([
+				[EventType.NOTIFICATION_CREATED, expect.objectContaining({ severity: NotificationSeverity.WARNING })],
+			]);
+		});
+
+		it('does not send an open door again when the armed state becomes readable after the start', async () => {
+			await record([door]);
+			start();
+			await service.recordAlertTransitions([door], null, null);
+			await finishStart();
+			await record([door]);
+
+			expect(sent()).toHaveLength(1);
+		});
+
+		it('drops an alert that ended before the channels listened', async () => {
+			start();
+			await record([smoke]);
+			await record([]);
+			await finishStart();
+
+			expect(sent()).toHaveLength(0);
+		});
+
+		it('sends an alert when its open notification cannot be looked up', async () => {
+			start();
+			jest.spyOn(notifications, 'findOpen').mockRejectedValueOnce(new Error('locked'));
+			await record([smoke]);
+			await finishStart();
+
+			expect(sent()).toHaveLength(1);
+		});
 	});
 });
