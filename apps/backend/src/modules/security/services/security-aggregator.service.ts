@@ -152,7 +152,11 @@ export class SecurityAggregatorService implements SecurityAggregatorInterface {
 			}
 		}
 
-		return { status: this.merge(signals), providerErrors };
+		return {
+			status: this.merge(signals),
+			providerErrors,
+			undecidedAlertIds: Array.from(new Set(signals.flatMap((signal) => signal.undecidedAlertIds ?? []))),
+		};
 	}
 
 	private merge(signals: SecuritySignal[]): SecurityStatusModel {

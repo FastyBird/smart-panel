@@ -339,24 +339,6 @@ export class NotificationsService {
 		});
 	}
 
-	/**
-	 * Keeps the issue that is open for this key out of the boot cleanup, for a source that finds at
-	 * startup that its condition still holds. Nothing is sent and nothing counts against the rate limit.
-	 *
-	 * Returns the issue, or null if none is open. Throws when the database does.
-	 */
-	async keepOpen(source: string, key: string): Promise<NotificationEntity | null> {
-		return this.enqueue(source, key, async () => {
-			const notification = await this.repository.findOneBy({ source, key, resolvedAt: IsNull() });
-
-			if (notification !== null) {
-				await this.repository.update(notification.id, { updatedAt: new Date() });
-			}
-
-			return notification;
-		});
-	}
-
 	async findOne(id: string): Promise<NotificationEntity | null> {
 		return this.repository.findOne({ where: { id } });
 	}

@@ -58,8 +58,14 @@ export const SECURITY_STATE_DEBOUNCE_MS = 150;
 /** The longest a steady stream of changes can hold a recalculation back */
 export const SECURITY_STATE_MAX_WAIT_MS = 1_000;
 
-/** How soon alerts whose notification was not accepted are submitted again */
-export const SECURITY_NOTIFICATION_RETRY_MS = 10_000;
+/** When a check runs again after one that could not read the acknowledgements or store a notification */
+export const SECURITY_STATE_RETRY_MS = 30_000;
+
+/** How often the first check after a start looks whether the primary storage is connected */
+export const SECURITY_STARTUP_POLL_MS = 500;
+
+/** How long the first check waits for the primary storage before it runs with the values known by then */
+export const SECURITY_STARTUP_MAX_WAIT_MS = 30_000;
 
 export const SECURITY_EVENTS_MAX_ROWS = 200;
 

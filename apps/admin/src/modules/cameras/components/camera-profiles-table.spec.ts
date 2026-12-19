@@ -61,6 +61,12 @@ describe('CameraProfilesTable', () => {
 		expect(text).toContain('camerasModule.reasons.stream_not_enabled');
 	});
 
+	it('shows the reason sentence for a camera that has snapshots only', async () => {
+		const text = await tableText(camera([{ available: false, unavailableReason: 'snapshots_only' }]));
+
+		expect(text).toContain('camerasModule.reasons.snapshots_only');
+	});
+
 	it('shows the generic sentence for an unknown reason code', async () => {
 		const text = await tableText(camera([{ available: false, unavailableReason: 'something_new' }]));
 

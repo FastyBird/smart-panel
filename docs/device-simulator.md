@@ -6,6 +6,7 @@ The Device Simulator plugin allows developers to create virtual devices for test
 
 - **Generate Devices** - Create simulated devices of any category with proper channels and properties
 - **Simulate Values** - Manually set or auto-generate random values for properties
+- **Cameras and Doorbells** - Pictures that change over time, without a camera
 - **Connection Testing** - Simulate connection state changes (online/offline/lost/alert)
 - **CLI Tool** - Interactive and non-interactive command-line interface
 
@@ -153,6 +154,24 @@ POST /api/v1/plugins/simulator/simulator/{deviceId}/simulate-connection
 
 **Valid states:** `connected`, `disconnected`, `lost`, `alert`, `unknown`
 
+### Simulate an Input Occurrence
+
+```http
+POST /api/v1/plugins/simulator/simulator/{deviceId}/simulate-occurrence
+```
+
+Presses a button or rings a doorbell.
+
+**Request Body:**
+```json
+{
+  "data": {
+    "channel_id": "uuid-of-channel",
+    "event": "single_press"
+  }
+}
+```
+
 ### Simulate All Property Values
 
 ```http
@@ -192,6 +211,29 @@ The simulator supports all 26 standard device categories:
 | `thermostat` | Thermostat devices |
 | `valve` | Valve controls |
 | `window_covering` | Blinds, curtains, shades |
+
+## Cameras and Doorbells
+
+Simulated devices of the categories `camera` and `doorbell` have pictures, so the Cameras page in the admin and the camera
+screens of the panel can be tried without hardware:
+
+```bash
+# A camera
+pnpm run cli simulator:generate -c camera -n "Garden Camera"
+
+# A doorbell with a camera
+pnpm run cli simulator:generate -c doorbell -n "Front Door"
+
+# A whole house that has both
+pnpm run cli simulator:scenario -s small-house
+```
+
+- The simulator plugin must be enabled. While it is disabled its cameras are offline.
+- The picture is a loop of seven drawn frames with a frame number. It moves on every 2 seconds.
+- There is no live video. The only stream profile, `main`, is always unavailable with the reason `snapshots_only`.
+- Simulate the connection state `disconnected` to see a camera that is offline.
+- Simulate the occurrence `single_press` on the `doorbell` channel to ring the doorbell.
+- With `--required-only`, or **required channels only** in the admin, a doorbell has no camera and no pictures.
 
 ## Device Structure
 
@@ -261,7 +303,9 @@ apps/backend/src/plugins/simulator/
 ├── platforms/
 │   └── simulator-device.platform.ts  # Platform handler
 ├── services/
-│   └── device-generator.service.ts   # Device generation logic
+│   ├── device-generator.service.ts   # Device generation logic
+│   └── simulator-camera-stream.provider.ts  # Pictures of simulated cameras
+├── frames/                           # The pictures
 ├── simulator.constants.ts
 ├── simulator.openapi.ts
 └── simulator.plugin.ts       # Plugin module

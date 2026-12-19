@@ -5,6 +5,7 @@ import { ChannelCategory, DeviceCategory, PropertyCategory } from '../../devices
 import { ChannelPropertyEntity, DeviceEntity } from '../../devices/entities/devices.entity';
 import { DevicesService } from '../../devices/services/devices.service';
 import { PropertyValueSourceRegistryService } from '../../devices/services/property-value-source.registry.service';
+import { PropertyValueService } from '../../devices/services/property-value.service';
 import { SecurityAggregationContext } from '../contracts/security-aggregation-context.type';
 import { SecurityAlert, SecuritySignal } from '../contracts/security-signal.type';
 import { SecurityStateProviderInterface } from '../contracts/security-state-provider.interface';
@@ -28,7 +29,9 @@ const ALARM_STATE_RANK: Record<AlarmState, number> = {
 interface AlarmDeviceState {
 	deviceId: string;
 	hidden: boolean;
-	measurements: Map<SecurityAlertType, Array<{ id: string; projected: boolean }>>;
+	// Each with the stable timestamp of the property that meets the condition, used for the alert
+	// instead of Date.now() to ensure ack records don't become stale.
+	measurements: Map<SecurityAlertType, Array<{ id: string; projected: boolean; timestamp: string | null }>>;
 	armedState: ArmedState | null;
 	alarmState: AlarmState | null;
 	triggered: boolean;
@@ -36,20 +39,20 @@ interface AlarmDeviceState {
 	active: boolean | null;
 	fault: number;
 	lastEvent: SecuritySignal['lastEvent'] | undefined;
-	// Stable timestamps from property values — used for alert timestamps
-	// instead of Date.now() to ensure ack records don't become stale.
-	triggeredTimestamp: string | null;
-	tamperedTimestamp: string | null;
-	faultTimestamp: string | null;
+	/** Alert types that can be neither raised nor ruled out, because a property deciding it has no known value */
+	undecided: SecurityAlertType[];
 }
 
 @Injectable()
 export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 	private readonly logger = createExtensionLogger(SECURITY_MODULE_NAME, 'AlarmSecurityProvider');
+	/** The intrusion last seen on each device: when it started, and the measurements that reported it, with their start */
+	private readonly intrusions = new Map<string, { since: string; measurements: Set<string> }>();
 
 	constructor(
 		private readonly devicesService: DevicesService,
 		private readonly valueSourceRegistry: PropertyValueSourceRegistryService,
+		private readonly propertyValueService: PropertyValueService,
 	) {}
 
 	getKey(): string {
@@ -143,15 +146,6 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 			lastEvent = this.parseLastEvent(lastEventValue, device.id);
 		}
 
-		// Stable timestamps for alert conditions (from property value or entity)
-		const triggeredTimestamp =
-			this.getPropertyTimestamp(properties, PropertyCategory.TRIGGERED) ??
-			this.getPropertyTimestamp(properties, PropertyCategory.ALARM_STATE);
-		const tamperedTimestamp = this.getPropertyTimestamp(properties, PropertyCategory.TAMPERED);
-		const faultTimestamp =
-			this.getPropertyTimestamp(properties, PropertyCategory.FAULT) ??
-			this.getPropertyTimestamp(properties, PropertyCategory.ACTIVE);
-
 		// Resolve each active condition separately. A projection may share intrusion
 		// with its source but carry its own tamper/fault, or only one of two active
 		// intrusion measurements. Suppressing an entire device loses those alerts.
@@ -169,7 +163,11 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 				this.logger.warn(`Failed to resolve alarm measurement property=${property.id}: ${error}`);
 			}
 			const entries = measurements.get(type) ?? [];
-			entries.push({ id, projected: id !== property.id });
+			entries.push({
+				id,
+				projected: id !== property.id,
+				timestamp: this.getPropertyTimestamp(properties, category),
+			});
 			measurements.set(type, entries);
 		};
 		if (alarmState === AlarmState.TRIGGERED && this.parseAlarmState(alarmStateValue) === AlarmState.TRIGGERED) {
@@ -188,6 +186,20 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 			add(SecurityAlertType.FAULT, PropertyCategory.FAULT);
 		}
 
+		const hasNoValue = (category: PropertyCategory): boolean =>
+			properties.some((property) => property.category === category) &&
+			this.getPropertyValue(properties, category) == null;
+
+		const undecided = (
+			[
+				[SecurityAlertType.INTRUSION, [PropertyCategory.ALARM_STATE, PropertyCategory.TRIGGERED]],
+				[SecurityAlertType.TAMPER, [PropertyCategory.TAMPERED]],
+				[SecurityAlertType.FAULT, [PropertyCategory.ACTIVE, PropertyCategory.FAULT]],
+			] as const
+		)
+			.filter(([type, categories]) => !measurements.has(type) && categories.some(hasNoValue))
+			.map(([type]) => type);
+
 		return {
 			deviceId: device.id,
 			hidden: device.hidden === true,
@@ -199,9 +211,7 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 			active,
 			fault,
 			lastEvent,
-			triggeredTimestamp,
-			tamperedTimestamp,
-			faultTimestamp,
+			undecided,
 		};
 	}
 
@@ -230,16 +240,6 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 		// Choose one presentation for every underlying measurement and alert type.
 		// Visible projections win; hidden sources still win when no replacement
 		// reports their condition. IDs remain device-based for acknowledgement compatibility.
-		const conditionTimestamp = (state: AlarmDeviceState, type: SecurityAlertType) => {
-			const timestamp =
-				type === SecurityAlertType.INTRUSION
-					? state.triggeredTimestamp
-					: type === SecurityAlertType.TAMPER
-						? state.tamperedTimestamp
-						: state.faultTimestamp;
-
-			return timestamp ?? state.lastEvent?.timestamp ?? null;
-		};
 		const owners = new Map<string, { state: AlarmDeviceState; projected: boolean; timestamp: string | null }>();
 		const rank = (candidate: AlarmDeviceState, projected: boolean) => (candidate.hidden ? 2 : 0) + (projected ? 0 : 1);
 		for (const state of states) {
@@ -247,7 +247,7 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 				for (const measurement of measurements) {
 					const key = `${type}:${measurement.id}`;
 					const previous = owners.get(key);
-					const timestamp = conditionTimestamp(state, type);
+					const timestamp = measurement.timestamp ?? state.lastEvent?.timestamp ?? null;
 					const newestTimestamp =
 						previous?.timestamp && (!timestamp || Date.parse(previous.timestamp) > Date.parse(timestamp))
 							? previous.timestamp
@@ -264,13 +264,18 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 			(state.measurements.get(type) ?? []).some(({ id }) => owners.get(`${type}:${id}`)?.state === state);
 
 		const alertTimestamp = (state: AlarmDeviceState, type: SecurityAlertType) => {
-			const timestamps = (state.measurements.get(type) ?? [])
-				.map(({ id }) => owners.get(`${type}:${id}`))
-				.filter((owner) => owner?.state === state)
-				.map((owner) => owner?.timestamp)
-				.filter((timestamp): timestamp is string => timestamp != null)
-				.sort((a, b) => Date.parse(b) - Date.parse(a));
-			return timestamps[0] ?? new Date().toISOString();
+			const dated = (state.measurements.get(type) ?? [])
+				.map(({ id }) => ({ id, owner: owners.get(`${type}:${id}`) }))
+				.filter(({ owner }) => owner?.state === state)
+				.flatMap(({ id, owner }) => (owner?.timestamp != null ? [{ id, timestamp: owner.timestamp }] : []))
+				.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+
+			if (dated.length === 0) {
+				return new Date().toISOString();
+			}
+
+			// A fault is dated by the newest measurement, as another fault code is a new fault
+			return type === SecurityAlertType.INTRUSION ? this.intrusionSince(state.deviceId, dated) : dated[0].timestamp;
 		};
 
 		for (const s of states) {
@@ -336,6 +341,7 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 			hasCriticalAlert,
 			activeAlertsCount,
 			activeAlerts,
+			undecidedAlertIds: states.flatMap((s) => s.undecided.map((type) => `alarm:${s.deviceId}:${type}`)),
 		};
 
 		if (newestEvent != null) {
@@ -343,6 +349,25 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 		}
 
 		return signal;
+	}
+
+	/**
+	 * A panel reports one intrusion through two properties. It starts with the first of them and lasts until both are
+	 * over: neither the second one joining nor the first one clearing starts a new intrusion. It is the same one as long
+	 * as a measurement seen before still holds since the same time.
+	 *
+	 * @param measurements - The active ones, at least one, the newest first
+	 */
+	private intrusionSince(deviceId: string, measurements: { id: string; timestamp: string }[]): string {
+		const keys = measurements.map(({ id, timestamp }) => `${id}:${timestamp}`);
+		const first = measurements[measurements.length - 1].timestamp;
+		const seen = this.intrusions.get(deviceId);
+		const continues = seen !== undefined && keys.some((key) => seen.measurements.has(key));
+		const since = continues && Date.parse(seen.since) < Date.parse(first) ? seen.since : first;
+
+		this.intrusions.set(deviceId, { since, measurements: new Set(keys) });
+
+		return since;
 	}
 
 	private getPropertyValue(
@@ -355,14 +380,20 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 	}
 
 	/**
-	 * Get a stable timestamp for a property: prefers the InfluxDB lastUpdated
-	 * value, then falls back to the entity's updatedAt / createdAt.
+	 * Get a stable timestamp for a property: prefers the time it took its present value,
+	 * which a repeat does not renew, then the InfluxDB lastUpdated value, then falls back to the entity's updatedAt / createdAt.
 	 */
 	private getPropertyTimestamp(properties: ChannelPropertyEntity[], category: PropertyCategory): string | null {
 		const prop = properties.find((p) => p.category === category);
 
 		if (prop == null) {
 			return null;
+		}
+
+		const since = this.propertyValueService.readValueSince(prop);
+
+		if (since != null) {
+			return since;
 		}
 
 		// Prefer InfluxDB measurement timestamp

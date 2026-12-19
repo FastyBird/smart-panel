@@ -744,7 +744,7 @@ class _HeroValue extends StatelessWidget {
     final fontSize = AppSpacings.scale(size);
     final unitFontSize = fontSize * 0.4;
 
-    return Text.rich(
+    final text = Text.rich(
       TextSpan(
         text: value,
         style: TextStyle(
@@ -789,7 +789,18 @@ class _HeroValue extends StatelessWidget {
       maxLines: 1,
       softWrap: false,
     );
+
+    // The numeral's tight line leaves no room for the tail of a unit such as
+    // "µg/m³": the feedback under it would touch it.
+    return unit?.contains(_tails) ?? false
+        ? Padding(
+            padding: EdgeInsets.only(bottom: unitFontSize * 0.12),
+            child: text,
+          )
+        : text;
   }
+
+  static final RegExp _tails = RegExp('[gjpqyµμ]');
 }
 
 /// The hero's role badge: the domain icon and the role on the domain tint,

@@ -752,25 +752,6 @@ describe('NotificationsService', () => {
 		});
 	});
 
-	describe('keepOpen', () => {
-		it('only marks the open row as current', async () => {
-			const before = await seed({ kind: NotificationKind.ISSUE, key: 'sync' });
-
-			await expect(service.keepOpen('system-module', 'sync')).resolves.toMatchObject({ id: before.id });
-
-			const after = await repository.findOneByOrFail({ id: before.id });
-			expect(new Date(after.updatedAt).getTime()).toBeGreaterThan(new Date(before.updatedAt).getTime());
-			expect({ ...after, updatedAt: null }).toEqual({ ...before, updatedAt: null });
-			expect(eventEmitter.emit).not.toHaveBeenCalled();
-		});
-
-		it('finds nothing once the row is resolved', async () => {
-			await seed({ kind: NotificationKind.ISSUE, key: 'sync', resolvedAt: new Date() });
-
-			await expect(service.keepOpen('system-module', 'sync')).resolves.toBeNull();
-		});
-	});
-
 	describe('notify - rate guard', () => {
 		it('drops calls beyond the per-minute budget and warns once per source', async () => {
 			const warn = jest.spyOn(Logger.prototype, 'warn');

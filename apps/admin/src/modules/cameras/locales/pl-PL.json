@@ -63,6 +63,7 @@
 		"console_unavailable": "Konsola zarządzająca tą kamerą jest niedostępna.",
 		"stream_state_unknown": "Nie udało się odczytać stanu strumienia.",
 		"stream_tls_unverified": "Nie udało się zweryfikować certyfikatu strumienia.",
+		"snapshots_only": "Ta kamera udostępnia tylko zrzuty, bez wideo na żywo.",
 		"unknown": "Ten strumień jest niedostępny."
 	},
 	"profiles": {

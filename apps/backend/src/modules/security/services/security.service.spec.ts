@@ -9,6 +9,7 @@ import { PropertyValueState } from '../../devices/models/property-value-state.mo
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
 import { DevicesService } from '../../devices/services/devices.service';
 import { PropertyValueSourceRegistryService } from '../../devices/services/property-value-source.registry.service';
+import { PropertyValueService } from '../../devices/services/property-value.service';
 import { SecurityAlertAckEntity } from '../entities/security-alert-ack.entity';
 import { SecurityAlertModel, SecurityStatusModel } from '../models/security-status.model';
 import { SecuritySensorsProvider } from '../providers/security-sensors.provider';
@@ -276,6 +277,7 @@ describe('SecurityService', () => {
 				loader,
 				{ findOne: jest.fn().mockResolvedValue(null) } as unknown as ChannelsPropertiesService,
 				new PropertyValueSourceRegistryService(),
+				{ readValueSince: jest.fn().mockReturnValue(null) } as unknown as PropertyValueService,
 			);
 
 			const signal = await provider.getSignals({ armedState: null });

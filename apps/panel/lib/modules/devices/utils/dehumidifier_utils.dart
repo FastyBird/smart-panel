@@ -54,39 +54,4 @@ class DehumidifierUtils {
         return localizations.dehumidifier_status_defrosting;
     }
   }
-
-  /// Get human-readable label for dehumidifier timer preset.
-  static String getTimerPresetLabel(
-    AppLocalizations localizations,
-    DehumidifierTimerPresetValue preset,
-  ) {
-    switch (preset) {
-      case DehumidifierTimerPresetValue.off:
-        return localizations.dehumidifier_timer_off;
-      case DehumidifierTimerPresetValue.value30m:
-        return localizations.dehumidifier_timer_30m;
-      case DehumidifierTimerPresetValue.value1h:
-        return localizations.dehumidifier_timer_1h;
-      case DehumidifierTimerPresetValue.value2h:
-        return localizations.dehumidifier_timer_2h;
-      case DehumidifierTimerPresetValue.value4h:
-        return localizations.dehumidifier_timer_4h;
-      case DehumidifierTimerPresetValue.value8h:
-        return localizations.dehumidifier_timer_8h;
-      case DehumidifierTimerPresetValue.value12h:
-        return localizations.dehumidifier_timer_12h;
-    }
-  }
-
-  /// Format seconds to human-readable duration string.
-  static String formatSeconds(AppLocalizations localizations, int seconds) {
-    if (seconds == 0) return localizations.dehumidifier_timer_off;
-    final hours = seconds ~/ 3600;
-    final mins = (seconds % 3600) ~/ 60;
-    if (hours > 0 && mins > 0) {
-      return localizations.duration_format_hours_minutes(hours, mins);
-    }
-    if (hours > 0) return localizations.duration_format_hours(hours);
-    return localizations.duration_format_minutes(mins);
-  }
 }

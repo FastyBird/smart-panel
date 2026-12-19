@@ -1,6 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Module, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { createExtensionLogger } from '../../common/logger';
+import { CamerasModule } from '../../modules/cameras/cameras.module';
+import { CameraStreamProviderRegistryService } from '../../modules/cameras/services/camera-stream-provider.registry.service';
 import { ConfigModule } from '../../modules/config/config.module';
 import { PluginsTypeMapperService } from '../../modules/config/services/plugins-type-mapper.service';
 import { DevicesModule } from '../../modules/devices/devices.module';
@@ -64,6 +67,7 @@ import { ScenarioExecutorService } from './services/scenario-executor.service';
 import { ScenarioLoaderService } from './services/scenario-loader.service';
 import { SimulationService } from './services/simulation.service';
 import { SimulatorActionsService } from './services/simulator-actions.service';
+import { SimulatorCameraStreamProvider } from './services/simulator-camera-stream.provider';
 import {
 	SIMULATOR_PLUGIN_API_TAG_DESCRIPTION,
 	SIMULATOR_PLUGIN_API_TAG_NAME,
@@ -81,6 +85,7 @@ import { SIMULATOR_PLUGIN_SWAGGER_EXTRA_MODELS } from './simulator.openapi';
 	imports: [
 		TypeOrmModule.forFeature([SimulatorDeviceEntity, SimulatorChannelEntity, SimulatorChannelPropertyEntity]),
 		DevicesModule,
+		CamerasModule,
 		ConfigModule,
 		ExtensionsModule,
 		ScenesModule,
@@ -95,6 +100,7 @@ import { SIMULATOR_PLUGIN_SWAGGER_EXTRA_MODELS } from './simulator.openapi';
 		SimulationService,
 		DeviceBehaviorManagerService,
 		SimulatorActionsService,
+		SimulatorCameraStreamProvider,
 		GenerateDeviceCommand,
 		PopulateValuesCommand,
 		ScenarioCommand,
@@ -104,7 +110,11 @@ import { SIMULATOR_PLUGIN_SWAGGER_EXTRA_MODELS } from './simulator.openapi';
 	controllers: [SimulatorController],
 	exports: [DeviceGeneratorService, SimulationService, DeviceBehaviorManagerService],
 })
-export class SimulatorPlugin {
+export class SimulatorPlugin implements OnModuleInit, OnModuleDestroy {
+	private readonly logger = createExtensionLogger(SIMULATOR_PLUGIN_NAME, 'SimulatorPlugin');
+
+	private cameraStreamRegistration: Readonly<{ dispose: () => void }> | null = null;
+
 	constructor(
 		private readonly configMapper: PluginsTypeMapperService,
 		private readonly devicesMapper: DevicesTypeMapperService,
@@ -118,6 +128,8 @@ export class SimulatorPlugin {
 		private readonly managedServiceManager: ManagedServiceManagerService,
 		private readonly simulationService: SimulationService,
 		private readonly behaviorManager: DeviceBehaviorManagerService,
+		private readonly cameraStreamProviders: CameraStreamProviderRegistryService,
+		private readonly cameraStreamProvider: SimulatorCameraStreamProvider,
 	) {}
 
 	onModuleInit() {
@@ -252,7 +264,8 @@ Creates virtual devices, channels and properties for testing and development —
 
 - **Scenarios** — load predefined device sets from YAML (small apartment, penthouse, office, …) or your own custom files
 - **Device generation** — synthesise devices of any supported category with sensible defaults for channels and properties
-- **Realistic simulators** — time-based and environmental simulation for sensors, lighting, AC, heaters, thermostats, outlets, fans, locks and window coverings
+- **Realistic simulators** — time-based and environmental simulation for sensors, lighting, AC, heaters, thermostats, outlets, fans, locks, window coverings and cameras
+- **Camera pictures** — simulated cameras and video doorbells show a short loop of drawn pictures
 - **Connection testing** — flip devices between connected / lost states to exercise reconnect logic in scenes, dashboards and Buddy
 - **Auto-simulation** — periodic value updates at a configurable interval, optionally with smooth transitions for realism
 - **Location-aware** — latitude-based daylight and temperature curves so the simulated home behaves differently in summer vs. winter, day vs. night
@@ -260,7 +273,17 @@ Creates virtual devices, channels and properties for testing and development —
 
 ## Supported Categories
 
-Sensors (temperature, humidity, motion, illuminance, pressure, contact, leak, smoke, CO, CO₂, air quality), lighting (on / off, brightness, CCT, RGB), air conditioners, heating units, thermostats, outlets (with power & energy), fans, locks and window coverings.
+Sensors (temperature, humidity, motion, illuminance, pressure, contact, leak, smoke, CO, CO₂, air quality), lighting (on / off, brightness, CCT, RGB), air conditioners, heating units, thermostats, outlets (with power & energy), fans, locks, window coverings, cameras and doorbells.
+
+## Cameras and doorbells
+
+Generate a device of the category \`camera\` or \`doorbell\`, or load the \`small-house\` scenario, to try cameras without hardware. The plugin must be enabled.
+
+- The picture is a drawn front door with a ball and a frame number. It moves on every 2 seconds and starts again after the seventh picture.
+- There are snapshots only. The \`main\` stream profile is always listed as unavailable (\`snapshots_only\`), so there is no live video.
+- A camera whose connection state is \`disconnected\`, \`lost\`, \`stopped\` or \`alert\` answers like a real camera that is offline.
+- Ring a doorbell with \`simulate-occurrence\`: send the id of its \`doorbell\` channel and the event \`single_press\`.
+- A doorbell generated with required channels only has no camera, and so no pictures.
 
 ## Configuration
 
@@ -273,11 +296,12 @@ Sensors (temperature, humidity, motion, illuminance, pressure, contact, leak, sm
 
 ## API Endpoints
 
-- \`GET /api/v1/plugins/simulator/categories\` — list device categories
-- \`POST /api/v1/plugins/simulator/generate\` — generate a simulated device
-- \`POST /api/v1/plugins/simulator/{device_id}/simulate-value\` — set a property value
-- \`POST /api/v1/plugins/simulator/{device_id}/simulate-connection\` — change connection state
-- \`POST /api/v1/plugins/simulator/{device_id}/simulate-all\` — randomise all properties
+- \`GET /api/v1/plugins/simulator/simulator/categories\` — list device categories
+- \`POST /api/v1/plugins/simulator/simulator/generate\` — generate a simulated device
+- \`POST /api/v1/plugins/simulator/simulator/{device_id}/simulate-value\` — set a property value
+- \`POST /api/v1/plugins/simulator/simulator/{device_id}/simulate-connection\` — change connection state
+- \`POST /api/v1/plugins/simulator/simulator/{device_id}/simulate-occurrence\` — press a button or ring a doorbell
+- \`POST /api/v1/plugins/simulator/simulator/{device_id}/simulate-all\` — randomise all properties
 
 ## CLI Commands
 
@@ -300,6 +324,7 @@ pnpm run cli simulator:scenario --dry-run -s penthouse
 pnpm run cli simulator:generate --list
 pnpm run cli simulator:generate --category sensor --name "Living Room Sensor"
 pnpm run cli simulator:generate --category thermostat --count 3
+pnpm run cli simulator:generate --category doorbell --name "Front Door"
 
 # Random values (legacy)
 pnpm run cli simulator:populate --all
@@ -330,5 +355,17 @@ pnpm run cli simulator:connection --device <id> --state lost
 
 		// Register service with centralized plugin service manager
 		this.managedServiceManager.register(this.simulationService);
+
+		// Register pictures of the simulated cameras
+		this.cameraStreamRegistration = this.cameraStreamProviders.register(this.cameraStreamProvider);
+
+		if (this.cameraStreamRegistration === null) {
+			this.logger.warn('Simulator camera stream provider was not registered');
+		}
+	}
+
+	onModuleDestroy() {
+		this.cameraStreamRegistration?.dispose();
+		this.cameraStreamRegistration = null;
 	}
 }

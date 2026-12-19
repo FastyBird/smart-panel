@@ -62,7 +62,13 @@ export class SecurityService {
 		const result = await this.ackService.acknowledge(id, lastEventAt ?? undefined, acknowledgedBy);
 
 		try {
-			await this.eventsService.recordAcknowledgement(id, alert.type, alert.sourceDeviceId, alert.severity);
+			await this.eventsService.recordAcknowledgement(
+				id,
+				alert.type,
+				alert.sourceDeviceId,
+				alert.severity,
+				lastEventAt ?? undefined,
+			);
 		} catch (error) {
 			this.logger.warn(`Failed to record acknowledgement event: ${error}`);
 		}
@@ -84,7 +90,13 @@ export class SecurityService {
 
 		for (const alert of status.activeAlerts) {
 			try {
-				await this.eventsService.recordAcknowledgement(alert.id, alert.type, alert.sourceDeviceId, alert.severity);
+				await this.eventsService.recordAcknowledgement(
+					alert.id,
+					alert.type,
+					alert.sourceDeviceId,
+					alert.severity,
+					this.parseTimestamp(alert.timestamp) ?? undefined,
+				);
 			} catch (error) {
 				this.logger.warn(`Failed to record acknowledgement event for ${alert.id}: ${error}`);
 			}
