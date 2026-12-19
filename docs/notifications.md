@@ -149,6 +149,7 @@ interface CreateNotificationInput {
 	actions?: NotificationAction[];
 	data?: Record<string, string | number | boolean | null>;
 	persistent?: boolean; // issues only, default false
+	priority?: boolean; // own rate budget, default false
 }
 
 class NotificationsService {
@@ -206,6 +207,11 @@ or a request handler that must not go down because the notifications table did.
 - Per source, at most 60 `notify()` calls are accepted per rolling minute (upserts of an
   existing key count too); calls beyond that are dropped with one `warn` per source per
   minute, not one per dropped call.
+- Calls with `priority: true` have a budget of their own, of the same size, so a burst of other
+  notifications from the same source can't push them out. Use it only where losing the
+  notification is dangerous. The security module sets it for smoke, CO, gas and water leak alerts.
+  It is not stored, and it changes neither the severity nor the delivery. The SDK types leave it
+  out on purpose.
 
 See `notification-input.validator.ts` and `notifications.service.ts` for the exact rules if
 you need an edge case - both have full unit test coverage you can read alongside them,

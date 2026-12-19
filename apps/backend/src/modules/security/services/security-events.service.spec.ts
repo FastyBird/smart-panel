@@ -482,7 +482,27 @@ describe('SecurityEventsService', () => {
 				title: 'Security alert: smoke',
 				actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
 				data: { alert_type: SecurityAlertType.SMOKE, source_device_id: 'dev1' },
+				priority: true,
 			});
+		});
+
+		it('should send only life-safety alerts with priority', async () => {
+			await service.recordAlertTransitions(
+				Object.values(SecurityAlertType).map((type) => makeAlert({ id: `sensor:dev1:${type}`, type })),
+				ArmedState.DISARMED,
+				AlarmState.IDLE,
+			);
+
+			const calls = (notifications.notify as jest.Mock<Promise<unknown>, [{ priority: boolean; title: string }]>).mock
+				.calls;
+
+			expect(calls).toHaveLength(Object.values(SecurityAlertType).length);
+			expect(calls.filter(([input]) => input.priority).map(([input]) => input.title)).toEqual([
+				'Security alert: smoke',
+				'Security alert: co',
+				'Security alert: water_leak',
+				'Security alert: gas',
+			]);
 		});
 
 		it('should carry the alert message into the notification when the alert has one', async () => {

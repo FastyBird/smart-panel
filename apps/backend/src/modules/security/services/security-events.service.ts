@@ -16,11 +16,20 @@ import {
 	SECURITY_EVENTS_DEFAULT_LIMIT,
 	SECURITY_EVENTS_MAX_ROWS,
 	SECURITY_MODULE_NAME,
+	SecurityAlertType,
 	SecurityEventType,
 	Severity,
 } from '../security.constants';
 
 const MEASUREMENT_NAME = 'security_event';
+
+/** Alerts of a danger to life or to the house. Other alerts, such as a burst of camera detections, must not delay them. */
+const LIFE_SAFETY_ALERT_TYPES: ReadonlySet<SecurityAlertType> = new Set([
+	SecurityAlertType.SMOKE,
+	SecurityAlertType.CO,
+	SecurityAlertType.GAS,
+	SecurityAlertType.WATER_LEAK,
+]);
 
 interface EventsQuery {
 	limit?: number;
@@ -355,6 +364,8 @@ export class SecurityEventsService implements OnModuleInit {
 	 * administrator must see. notify() never throws, so this needs no try/catch of its own: it
 	 * answers null for a notification it did not store, which is kept for a retry.
 	 *
+	 * A life-safety alert is sent with priority, so the other alerts can not use up its rate budget.
+	 *
 	 * While the issue of an earlier occurrence could not be closed, the raise waits for that: added
 	 * to the old issue, it would not reach the channels.
 	 */
@@ -379,6 +390,7 @@ export class SecurityEventsService implements OnModuleInit {
 			...(alert.message ? { message: alert.message } : {}),
 			actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
 			data: { alert_type: alert.type, source_device_id: alert.sourceDeviceId ?? null },
+			priority: LIFE_SAFETY_ALERT_TYPES.has(alert.type),
 		});
 
 		if (notification === null) {

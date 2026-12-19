@@ -47,6 +47,7 @@ describe('NotificationInputValidator', () => {
 					actions: [],
 					data: null,
 					persistent: false,
+					priority: false,
 				},
 			});
 		});
@@ -65,6 +66,17 @@ describe('NotificationInputValidator', () => {
 			);
 
 			expect(result.outcome === 'accepted' && result.value.persistent).toBe(true);
+		});
+
+		it('keeps priority only when it is exactly true', () => {
+			const priorityOf = (priority: unknown) => {
+				const result = validator.validate(baseInput({ priority: priority as boolean }));
+
+				return result.outcome === 'accepted' && result.value.priority;
+			};
+
+			expect(priorityOf(true)).toBe(true);
+			expect(priorityOf('yes')).toBe(false);
 		});
 
 		it('treats a blank key as absent', () => {
