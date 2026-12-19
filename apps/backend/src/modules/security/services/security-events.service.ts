@@ -150,6 +150,7 @@ export class SecurityEventsService implements OnModuleInit {
 	 * @param armedState - Undefined while it is not known, which is neither a state nor a change
 	 * @param alarmState - Undefined while it is not known, as above
 	 * @param undecidedAlertIds - Alerts that can be neither raised nor ruled out, as their values are not known
+	 * @param reoccurredAlertIds - Alerts that were acknowledged and have started again since, without ending in between
 	 * @returns Whether a notification could not be stored, so the caller has to check again
 	 */
 	async recordAlertTransitions(
@@ -157,6 +158,7 @@ export class SecurityEventsService implements OnModuleInit {
 		armedState: ArmedState | null | undefined,
 		alarmState: AlarmState | null | undefined,
 		undecidedAlertIds: string[] = [],
+		reoccurredAlertIds: string[] = [],
 	): Promise<boolean> {
 		// Serialize concurrent calls to prevent duplicate event generation
 		const previous = this.transitionLock;
@@ -165,7 +167,7 @@ export class SecurityEventsService implements OnModuleInit {
 
 		try {
 			await previous;
-			await this.doRecordAlertTransitions(activeAlerts, armedState, alarmState, undecidedAlertIds);
+			await this.doRecordAlertTransitions(activeAlerts, armedState, alarmState, undecidedAlertIds, reoccurredAlertIds);
 
 			return this.pendingAlertRaises.size > 0;
 		} finally {
@@ -178,6 +180,7 @@ export class SecurityEventsService implements OnModuleInit {
 		armedState: ArmedState | null | undefined,
 		alarmState: AlarmState | null | undefined,
 		undecidedAlertIds: string[],
+		reoccurredAlertIds: string[],
 	): Promise<void> {
 		const undecided = new Set(undecidedAlertIds);
 
@@ -201,6 +204,8 @@ export class SecurityEventsService implements OnModuleInit {
 
 		await this.retryPendingAlertRaises(activeAlerts, undecided);
 
+		const reoccurred = new Set(reoccurredAlertIds);
+
 		for (const alert of activeAlerts) {
 			// An acknowledged alert was raised before: its value only became known again after a restart
 			if (!this.lastKnownAlertIds.has(alert.id) && !alert.acknowledged) {
@@ -208,6 +213,12 @@ export class SecurityEventsService implements OnModuleInit {
 					points.push(this.buildRaisedPoint(alert));
 				}
 
+				await this.notifyAlertRaised(alert);
+			} else if (reoccurred.has(alert.id)) {
+				points.push(this.buildRaisedPoint(alert));
+
+				// The open issue belongs to the occurrence that was acknowledged: a repeat would only be added to it
+				await this.resolveAlertNotification(alert.id);
 				await this.notifyAlertRaised(alert);
 			}
 		}

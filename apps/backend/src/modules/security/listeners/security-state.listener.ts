@@ -81,8 +81,9 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	/** Whether a run is waiting for the current one; it reads the state only once it starts */
 	private runQueued = false;
 	private processingLock: Promise<void> = Promise.resolve();
-	/** Whether the stored values can be read; until then only reported ones are known. See onApplicationBootstrap(). */
-	private started = false;
+	/** Whether the stored values could be read; until then only reported ones are known. See knownStatesOf(). */
+	private valuesLoaded = false;
+	private destroyed = false;
 	private startupTimer: NodeJS.Timeout | null = null;
 	private retryTimer: NodeJS.Timeout | null = null;
 	/** The armed and the alarm state last known; a state is missing until a read knew it */
@@ -136,7 +137,6 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 			}
 
 			this.startupTimer = null;
-			this.started = true;
 			void this.enqueueStateChange();
 		};
 
@@ -144,6 +144,8 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	}
 
 	onModuleDestroy(): void {
+		this.destroyed = true;
+
 		if (this.startupTimer != null) {
 			clearTimeout(this.startupTimer);
 			this.startupTimer = null;
@@ -276,6 +278,10 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	 * `distance`, say), and an unbounded debounce would hold back every alert, smoke included, until it went quiet.
 	 */
 	private scheduleStateRecalculation(): void {
+		if (this.destroyed) {
+			return;
+		}
+
 		if (this.debounceTimer != null) {
 			clearTimeout(this.debounceTimer);
 		}
@@ -298,6 +304,10 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 
 	/** Checks again after a failure, as no further change may come while the alert stays active. */
 	private scheduleRetry(): void {
+		if (this.destroyed) {
+			return;
+		}
+
 		this.retryTimer ??= setTimeout(() => {
 			this.retryTimer = null;
 			this.scheduleStateRecalculation();
@@ -327,7 +337,10 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 		try {
 			await previous;
 			this.runQueued = false;
-			await this.processSecurityStateChange();
+
+			if (!this.destroyed) {
+				await this.processSecurityStateChange();
+			}
 		} finally {
 			resolve();
 		}
@@ -335,18 +348,22 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 
 	private async processSecurityStateChange(): Promise<void> {
 		try {
-			const valuesLoaded = this.started;
+			// Before the values are read: a storage that connects meanwhile may not have been asked
+			this.valuesLoaded ||= this.storageService.isPrimaryAvailable();
+
 			const { status, providerErrors, undecidedAlertIds } = await this.aggregator.aggregateWithErrors();
 
 			// First: it reads only the states, so nothing that fails further down can make a transition be missed
-			const states = this.knownStatesOf(status, undecidedAlertIds, valuesLoaded);
+			const states = this.knownStatesOf(status, undecidedAlertIds);
 
 			this.emitStateTransitions(states, providerErrors);
 
 			// Before the transitions are recorded: an alert acknowledged before a restart is not raised again after it.
 			// Without the acknowledgements that can not be told, so the rest waits for the next check.
+			let reoccurredAlertIds: string[];
+
 			try {
-				await this.annotateAcknowledgements(status);
+				reoccurredAlertIds = await this.annotateAcknowledgements(status);
 			} catch (error) {
 				this.logger.warn(`Failed to read alert acknowledgements, checking again later: ${error}`);
 				this.scheduleRetry();
@@ -361,6 +378,7 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 					states.armed,
 					states.alarm,
 					undecidedAlertIds,
+					reoccurredAlertIds,
 				);
 
 				if (unsent) {
@@ -388,17 +406,14 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 
 	/**
 	 * Before the stored values are loaded, no armed state, or an idle alarm while an alarm device has no value for it,
-	 * only says that nothing was reported yet. Taken for a state, the real one would look like a change later.
+	 * only says that nothing was reported yet. Taken for a state, the real one would look like a change later. This
+	 * also holds after the longest wait, until the storage connects. Once a state was reported, it is followed as usual.
 	 */
-	private knownStatesOf(
-		status: SecurityStatusModel,
-		undecidedAlertIds: string[],
-		valuesLoaded: boolean,
-	): KnownSecurityStates {
+	private knownStatesOf(status: SecurityStatusModel, undecidedAlertIds: string[]): KnownSecurityStates {
 		const armed = status.armedState ?? null;
 		const alarm = status.alarmState ?? null;
 
-		if (valuesLoaded) {
+		if (this.valuesLoaded) {
 			return { armed, alarm };
 		}
 
@@ -407,8 +422,11 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 		);
 
 		return {
-			armed: armed ?? undefined,
-			alarm: alarm === null || (alarm === AlarmState.IDLE && alarmUndecided) ? undefined : alarm,
+			armed: armed === null && !this.knownStates.has('armed') ? undefined : armed,
+			alarm:
+				!this.knownStates.has('alarm') && (alarm === null || (alarm === AlarmState.IDLE && alarmUndecided))
+					? undefined
+					: alarm,
 		};
 	}
 
@@ -454,11 +472,15 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	/**
 	 * Read-only acknowledgement annotation: looks up ack records and sets
 	 * alert.acknowledged flag without writing to DB.
+	 *
+	 * @returns The alerts that were acknowledged, but have started again since
 	 */
-	private async annotateAcknowledgements(status: SecurityStatusModel): Promise<void> {
+	private async annotateAcknowledgements(status: SecurityStatusModel): Promise<string[]> {
 		if (status.activeAlerts.length === 0) {
-			return;
+			return [];
 		}
+
+		const reoccurred: string[] = [];
 
 		const alertIds = status.activeAlerts.map((a) => a.id);
 		const ackRecords = await this.ackService.findByIds(alertIds);
@@ -480,10 +502,16 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 			if (alertTimeValid && (record.lastEventAt == null || alertTime > record.lastEventAt)) {
 				// New event occurrence — acknowledged is false
 				alert.acknowledged = false;
+
+				if (record.acknowledged) {
+					reoccurred.push(alert.id);
+				}
 			} else {
 				alert.acknowledged = record.acknowledged;
 			}
 		}
+
+		return reoccurred;
 	}
 
 	/**

@@ -208,6 +208,23 @@ describe('SecurityEventsService', () => {
 			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
 		});
 
+		it('should raise an acknowledged alert again when it started again without ending', async () => {
+			const alert = makeAlert();
+
+			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
+			notifications.notify.mockClear();
+
+			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE, [], [alert.id]);
+
+			// The issue of the acknowledged occurrence is closed first, so the notification is a new one
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(notifications.resolve.mock.invocationCallOrder[0]).toBeLessThan(
+				notifications.notify.mock.invocationCallOrder[0],
+			);
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+		});
+
 		it('should keep a notification for a retry while the value of its alert is unknown', async () => {
 			const alert = makeAlert();
 

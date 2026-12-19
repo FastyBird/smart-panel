@@ -29,7 +29,9 @@ const ALARM_STATE_RANK: Record<AlarmState, number> = {
 interface AlarmDeviceState {
 	deviceId: string;
 	hidden: boolean;
-	measurements: Map<SecurityAlertType, Array<{ id: string; projected: boolean }>>;
+	// Each with the stable timestamp of the property that meets the condition, used for the alert
+	// instead of Date.now() to ensure ack records don't become stale.
+	measurements: Map<SecurityAlertType, Array<{ id: string; projected: boolean; timestamp: string | null }>>;
 	armedState: ArmedState | null;
 	alarmState: AlarmState | null;
 	triggered: boolean;
@@ -37,11 +39,6 @@ interface AlarmDeviceState {
 	active: boolean | null;
 	fault: number;
 	lastEvent: SecuritySignal['lastEvent'] | undefined;
-	// Stable timestamps from property values — used for alert timestamps
-	// instead of Date.now() to ensure ack records don't become stale.
-	triggeredTimestamp: string | null;
-	tamperedTimestamp: string | null;
-	faultTimestamp: string | null;
 	/** Alert types that can be neither raised nor ruled out, because a property deciding it has no known value */
 	undecided: SecurityAlertType[];
 }
@@ -147,15 +144,6 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 			lastEvent = this.parseLastEvent(lastEventValue, device.id);
 		}
 
-		// Stable timestamps for alert conditions (from property value or entity)
-		const triggeredTimestamp =
-			this.getPropertyTimestamp(properties, PropertyCategory.TRIGGERED) ??
-			this.getPropertyTimestamp(properties, PropertyCategory.ALARM_STATE);
-		const tamperedTimestamp = this.getPropertyTimestamp(properties, PropertyCategory.TAMPERED);
-		const faultTimestamp =
-			this.getPropertyTimestamp(properties, PropertyCategory.FAULT) ??
-			this.getPropertyTimestamp(properties, PropertyCategory.ACTIVE);
-
 		// Resolve each active condition separately. A projection may share intrusion
 		// with its source but carry its own tamper/fault, or only one of two active
 		// intrusion measurements. Suppressing an entire device loses those alerts.
@@ -173,7 +161,11 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 				this.logger.warn(`Failed to resolve alarm measurement property=${property.id}: ${error}`);
 			}
 			const entries = measurements.get(type) ?? [];
-			entries.push({ id, projected: id !== property.id });
+			entries.push({
+				id,
+				projected: id !== property.id,
+				timestamp: this.getPropertyTimestamp(properties, category),
+			});
 			measurements.set(type, entries);
 		};
 		if (alarmState === AlarmState.TRIGGERED && this.parseAlarmState(alarmStateValue) === AlarmState.TRIGGERED) {
@@ -217,9 +209,6 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 			active,
 			fault,
 			lastEvent,
-			triggeredTimestamp,
-			tamperedTimestamp,
-			faultTimestamp,
 			undecided,
 		};
 	}
@@ -249,16 +238,6 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 		// Choose one presentation for every underlying measurement and alert type.
 		// Visible projections win; hidden sources still win when no replacement
 		// reports their condition. IDs remain device-based for acknowledgement compatibility.
-		const conditionTimestamp = (state: AlarmDeviceState, type: SecurityAlertType) => {
-			const timestamp =
-				type === SecurityAlertType.INTRUSION
-					? state.triggeredTimestamp
-					: type === SecurityAlertType.TAMPER
-						? state.tamperedTimestamp
-						: state.faultTimestamp;
-
-			return timestamp ?? state.lastEvent?.timestamp ?? null;
-		};
 		const owners = new Map<string, { state: AlarmDeviceState; projected: boolean; timestamp: string | null }>();
 		const rank = (candidate: AlarmDeviceState, projected: boolean) => (candidate.hidden ? 2 : 0) + (projected ? 0 : 1);
 		for (const state of states) {
@@ -266,7 +245,7 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 				for (const measurement of measurements) {
 					const key = `${type}:${measurement.id}`;
 					const previous = owners.get(key);
-					const timestamp = conditionTimestamp(state, type);
+					const timestamp = measurement.timestamp ?? state.lastEvent?.timestamp ?? null;
 					const newestTimestamp =
 						previous?.timestamp && (!timestamp || Date.parse(previous.timestamp) > Date.parse(timestamp))
 							? previous.timestamp

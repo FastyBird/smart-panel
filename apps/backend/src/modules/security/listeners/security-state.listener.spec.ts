@@ -541,10 +541,15 @@ describe('SecurityStateListener', () => {
 			await report([{ id: ALERT_ID, timestamp: RAISED_AT }], null, AlarmState.IDLE, [unknownAlarm]);
 			await report([], null, AlarmState.IDLE, [unknownAlarm]);
 
-			expect(record).toHaveBeenNthCalledWith(1, [expect.objectContaining({ id: ALERT_ID })], undefined, undefined, [
-				unknownAlarm,
-			]);
-			expect(record).toHaveBeenNthCalledWith(2, [], undefined, undefined, [unknownAlarm]);
+			expect(record).toHaveBeenNthCalledWith(
+				1,
+				[expect.objectContaining({ id: ALERT_ID })],
+				undefined,
+				undefined,
+				[unknownAlarm],
+				[],
+			);
+			expect(record).toHaveBeenNthCalledWith(2, [], undefined, undefined, [unknownAlarm], []);
 
 			// The alarm device reports idle, then an alarm: the first is the baseline, the second a change
 			await report([], null, AlarmState.IDLE, []);
@@ -577,6 +582,72 @@ describe('SecurityStateListener', () => {
 			await settle();
 
 			expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(1);
+		});
+
+		it('keeps unknown states unknown after the longest wait, until the storage connects', async () => {
+			jest.useFakeTimers();
+			storageService.isPrimaryAvailable.mockReturnValue(false);
+
+			const unknown = { ...result([], ['alarm:device-2:intrusion']) };
+
+			unknown.status = { activeAlerts: [], armedState: null, alarmState: AlarmState.IDLE } as never;
+			aggregator.aggregateWithErrors.mockResolvedValueOnce(unknown);
+
+			await start();
+			jest.advanceTimersByTime(SECURITY_STARTUP_MAX_WAIT_MS + SECURITY_STARTUP_POLL_MS);
+			await settle();
+
+			// The storage connects later and shows that the alarm was armed and triggered all along
+			const stored = result([]);
+
+			stored.status = {
+				activeAlerts: [],
+				armedState: ArmedState.ARMED_AWAY,
+				alarmState: AlarmState.TRIGGERED,
+			} as never;
+			storageService.isPrimaryAvailable.mockReturnValue(true);
+			aggregator.aggregateWithErrors.mockResolvedValueOnce(stored);
+			listener.handleModuleReset();
+			await flushDebounce();
+
+			expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(2);
+			expect(eventEmitter.emit).not.toHaveBeenCalledWith(EventType.SECURITY_STATE_CHANGED, expect.anything());
+		});
+
+		it('schedules nothing when a check fails after the application shut down', async () => {
+			jest.useFakeTimers();
+
+			let fail: (error: Error) => void = () => {};
+
+			acks().findByIds.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));
+			aggregator.aggregateWithErrors.mockResolvedValueOnce(result([{ id: ALERT_ID, timestamp: RAISED_AT }]));
+
+			await start();
+			listener.onModuleDestroy();
+			fail(new Error('Database is closed'));
+			await settle();
+
+			expect(jest.getTimerCount()).toBe(0);
+		});
+
+		it('names an acknowledged alert that started again', async () => {
+			acks().findByIds.mockResolvedValue([
+				{ id: ALERT_ID, acknowledged: true, lastEventAt: new Date('2026-12-01T09:00:00Z') },
+			]);
+			aggregator.aggregateWithErrors.mockResolvedValueOnce(result([{ id: ALERT_ID, timestamp: RAISED_AT }]));
+
+			await start();
+
+			const events = module?.get<{ recordAlertTransitions: jest.Mock }>(SecurityEventsService);
+
+			expect(events?.recordAlertTransitions).toHaveBeenCalledWith(
+				[expect.objectContaining({ id: ALERT_ID, acknowledged: false })],
+				ArmedState.ARMED_AWAY,
+				AlarmState.IDLE,
+				[],
+				[ALERT_ID],
+			);
+			expect(acks().resetAcknowledgement).toHaveBeenCalledTimes(1);
 		});
 
 		it('stops waiting when the application shuts down', async () => {
@@ -656,6 +727,7 @@ describe('SecurityStateListener', () => {
 				[expect.objectContaining({ id: ALERT_ID, acknowledged: true })],
 				ArmedState.ARMED_AWAY,
 				AlarmState.IDLE,
+				[],
 				[],
 			);
 			expect(acks().resetAcknowledgement).not.toHaveBeenCalled();

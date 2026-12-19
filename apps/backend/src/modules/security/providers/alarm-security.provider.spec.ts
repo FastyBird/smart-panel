@@ -225,6 +225,19 @@ describe('AlarmSecurityProvider', () => {
 		expect((await provider.getSignals()).undecidedAlertIds).toEqual([]);
 	});
 
+	it('dates an intrusion by the property that raised it, not by one that says otherwise', async () => {
+		const device = makeAlarmDevice('a', [
+			makeProperty(PropertyCategory.TRIGGERED, false),
+			makeProperty(PropertyCategory.ALARM_STATE, 'triggered'),
+		]);
+		devicesService.findAll.mockResolvedValue([device]);
+		propertyValueService.readValueSince.mockImplementation((property: { category: PropertyCategory }) =>
+			property.category === PropertyCategory.ALARM_STATE ? '2026-12-17T10:30:00.000Z' : '2026-12-17T10:00:00.000Z',
+		);
+
+		expect((await provider.getSignals()).activeAlerts?.[0].timestamp).toBe('2026-12-17T10:30:00.000Z');
+	});
+
 	it('dates an alert by when the value started, not by its last repeat', async () => {
 		const device = makeAlarmDevice('a', [makeProperty(PropertyCategory.TAMPERED, true)]);
 		Object.assign(device.channels[0].properties[0].value ?? {}, { lastUpdated: '2026-12-17T10:30:00.000Z' });

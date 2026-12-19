@@ -1138,7 +1138,8 @@ export class PropertyValueService {
 	 * When the property took the value it was loaded with. `lastUpdated` does not answer that: a device that repeats an
 	 * unchanged value renews it. After a restart this is the time of the stored sample, as repeats are not stored.
 	 *
-	 * Null when it is not known: the value is derived, was never read, or changed since the property was loaded.
+	 * When the value changed and came back since the property was loaded, this is the later start: since then it holds.
+	 * Null when it is not known: the value is derived, was never read, or is another one by now.
 	 */
 	readValueSince(property: ChannelPropertyEntity): string | null {
 		const key = this.resolveBestEffort(property, 'read value start');
