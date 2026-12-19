@@ -46,6 +46,7 @@ describe('RegistrationController', () => {
 		screenLockDuration: 30,
 		screenSaver: true,
 		screenPowerOff: false,
+		doorbellOverlay: true,
 		audioOutputSupported: false,
 		audioInputSupported: false,
 		speaker: false,

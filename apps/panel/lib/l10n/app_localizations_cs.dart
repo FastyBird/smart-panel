@@ -3823,13 +3823,10 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
-  String get virtual_measurement_members => 'Vstupy agregace';
+  String get virtual_measurement_members => 'Zdroje';
 
   @override
-  String get virtual_measurement_conversion => 'Vstup převodníku';
-
-  @override
-  String get virtual_measurement_retry => 'Opakovat diagnostiku';
+  String get virtual_measurement_conversion => 'Zdroj';
 
   @override
   String get virtual_measurement_state_good => 'V pořádku';
@@ -3958,18 +3955,8 @@ class AppLocalizationsCs extends AppLocalizations {
       'Neznámí členové brání výsledku';
 
   @override
-  String virtual_measurement_grid(String step, String unit) {
-    return 'Krok výstupu: $step $unit (nejbližší, shoda směrem k +∞)';
-  }
-
-  @override
   String virtual_measurement_weight(String weight) {
-    return 'Relativní váha: $weight';
-  }
-
-  @override
-  String virtual_measurement_age(String age) {
-    return 'Stáří vzorku: $age s';
+    return 'Váha $weight';
   }
 
   @override
@@ -3983,10 +3970,6 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get groupReload => 'Znovu načíst / připojit';
-
-  @override
-  String get groupRepair =>
-      'Konfigurace nebo schopnosti se změnily. Znovu načtěte a opravte členství v Adminu.';
 
   @override
   String get groupUncertain =>
@@ -4017,21 +4000,6 @@ class AppLocalizationsCs extends AppLocalizations {
   String get groupStop => 'Zastavit';
 
   @override
-  String get groupSelectValue => 'Vyberte nativní hodnotu';
-
-  @override
-  String get groupApply => 'Použít';
-
-  @override
-  String get groupApplyTogether => 'Použít společně';
-
-  @override
-  String get groupConfigured => 'Konfigurační metadata';
-
-  @override
-  String get groupMissing => 'Chybějící člen; opravte v Adminu';
-
-  @override
   String get groupReadinessUnavailable => 'Připravenost příkazu není dostupná';
 
   @override
@@ -4039,18 +4007,8 @@ class AppLocalizationsCs extends AppLocalizations {
       'OTEVŘÍT/ZAVŘÍT potvrzuje zahájení pohybu nebo již dosaženou krajní polohu, nikoli celý pohyb. STOP vyžaduje ověřené zastavení.';
 
   @override
-  String groupContributors(int count, int total) {
-    return '$count/$total přispívajících členů';
-  }
-
-  @override
   String groupCommandOutcome(String status) {
     return 'Příkaz skupiny: $status';
-  }
-
-  @override
-  String groupStep(String value) {
-    return 'Krok $value';
   }
 
   @override
@@ -4099,28 +4057,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get groupFieldStatus => 'Stav';
 
   @override
-  String get groupFieldObstruction => 'Překážka';
-
-  @override
   String get groupFieldInUse => 'Používá se';
 
   @override
   String get groupFieldBrightness => 'Jas';
-
-  @override
-  String get groupFieldColorTemperature => 'Teplota barvy';
-
-  @override
-  String get groupFieldColorRed => 'Červená';
-
-  @override
-  String get groupFieldColorGreen => 'Zelená';
-
-  @override
-  String get groupFieldColorBlue => 'Modrá';
-
-  @override
-  String get groupFieldHue => 'Odstín';
 
   @override
   String get groupFieldSaturation => 'Sytost';
@@ -4218,14 +4158,8 @@ class AppLocalizationsCs extends AppLocalizations {
   String get dewPointTitle => 'Rosný bod';
 
   @override
-  String get dewPointDryBulb => 'Teplota suchého teploměru (°C)';
-
-  @override
-  String get dewPointHumidity => 'Relativní vlhkost (%)';
-
-  @override
   String get dewPointBoundary =>
-      'Rosný bod je samostatná veličina. Vyžaduje oba čerstvé vstupy; není teplotou prostoru ani podlahy.';
+      'Jsou potřeba oba údaje. Není to teplota místnosti ani podlahy.';
 
   @override
   String get space_schedule_title => 'Časový plán';
@@ -5876,4 +5810,136 @@ class AppLocalizationsCs extends AppLocalizations {
   String input_age_days(int count) {
     return '$count d';
   }
+
+  @override
+  String get group_refresh => 'Obnovit';
+
+  @override
+  String get group_members => 'Členové';
+
+  @override
+  String get group_options => 'Možnosti';
+
+  @override
+  String group_count(int count) {
+    return 'Skupina · $count zařízení';
+  }
+
+  @override
+  String group_line_on(int count) {
+    return 'Skupina · $count zařízení · zapnuto';
+  }
+
+  @override
+  String group_line_off(int count) {
+    return 'Skupina · $count zařízení · vypnuto';
+  }
+
+  @override
+  String group_line_some_on(int count, int total) {
+    return 'Skupina · zapnuto $count z $total';
+  }
+
+  @override
+  String group_line_reporting(int count, int total) {
+    return 'Skupina · hlásí $count z $total';
+  }
+
+  @override
+  String group_value_for_all(String value) {
+    return '$value pro všechny';
+  }
+
+  @override
+  String get group_average => 'Průměr zapnutých světel';
+
+  @override
+  String get group_turn_on => 'Zapnout';
+
+  @override
+  String get group_turn_off => 'Vypnout';
+
+  @override
+  String group_lights_no_answer(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count světel neodpovědělo',
+      few: '$count světla neodpověděla',
+      one: '1 světlo neodpovědělo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String group_devices_no_answer(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zařízení neodpovědělo',
+      few: '$count zařízení neodpověděla',
+      one: '1 zařízení neodpovědělo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String group_not_completed(int count, int total) {
+    return 'nedokončeno $count z $total';
+  }
+
+  @override
+  String get group_moving => 'V pohybu';
+
+  @override
+  String get group_member_removed => 'Odebrané zařízení';
+
+  @override
+  String get group_member_unknown => 'Neznámé zařízení';
+
+  @override
+  String get group_reason_missing => 'Zařízení už neexistuje';
+
+  @override
+  String get group_reason_power_unknown => 'Nehlásí, zda je zapnuté';
+
+  @override
+  String get group_reason_no_report => 'Žádné nedávné hlášení';
+
+  @override
+  String get group_reason_incompatible => 'Neodpovídá skupině';
+
+  @override
+  String get group_reason_not_calibrated => 'Není zkalibrováno';
+
+  @override
+  String get group_reason_repair => 'Je třeba opravit v administraci';
+
+  @override
+  String get group_commands_some_off => 'Některé příkazy nejsou dostupné';
+
+  @override
+  String get group_commands_off => 'Příkazy nejsou dostupné';
+
+  @override
+  String get group_changed_note =>
+      'Skupina byla změněna. Obnovte ji, abyste viděli aktuální stav.';
+
+  @override
+  String get group_load_failed => 'Skupinu se nepodařilo načíst';
+
+  @override
+  String get group_yes => 'Ano';
+
+  @override
+  String get group_no => 'Ne';
+
+  @override
+  String get virtual_measurement_quality_label => 'Kvalita';
+
+  @override
+  String get virtual_measurement_result => 'Výsledek';
+
+  @override
+  String get virtual_measurement_rounded => 'Zaokrouhleno na';
 }

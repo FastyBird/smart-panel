@@ -1,8 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:fastybird_smart_panel/api/models/devices_module_data_type.dart';
-import 'package:fastybird_smart_panel/api/models/devices_module_permission_type.dart';
-import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
-import 'package:fastybird_smart_panel/modules/devices/views/properties/view.dart';
 
 /// Uses the exposed native contract, including decimal grids with a nonzero origin.
 class LightGroupNumericContract {
@@ -11,13 +10,6 @@ class LightGroupNumericContract {
   final double? step;
   final bool integer;
   const LightGroupNumericContract(this.min, this.max, this.step, this.integer);
-
-  static LightGroupNumericContract? fromProperty(ChannelPropertyView property) {
-    if (!property.permission.contains(DevicesModulePermissionType.rw)) {
-      return null;
-    }
-    return fromMetadata(property.dataType, property.format, property.step);
-  }
 
   static LightGroupNumericContract? fromMetadata(
     DevicesModuleDataType datatype,
@@ -63,9 +55,41 @@ class LightGroupNumericContract {
     );
   }
 
-  num? target(String text) {
-    final value = double.tryParse(text);
-    if (value == null || !value.isFinite || value < min || value > max) {
+  /// The decimals that tell two settings apart: those of the step, or a
+  /// hundredth of the range where any value goes.
+  int get decimals {
+    if (integer) return 0;
+    const most = 6;
+    final grid = step;
+    if (grid == null) {
+      final span = max - min;
+      if (span <= 0) return most;
+
+      return (2 - (math.log(span) / math.ln10 + 1e-9).floor()).clamp(0, most);
+    }
+    for (var places = 0; places < most; places++) {
+      final scale = math.pow(10, places);
+      if ([grid, min].every(
+        (value) => (value * scale - (value * scale).round()).abs() < 1e-6,
+      )) {
+        return places;
+      }
+    }
+
+    return most;
+  }
+
+  /// Whether [reported] is the setting [asked] for, and not the one beside it.
+  bool isSame(num reported, num asked) =>
+      (reported - asked).abs() <
+      switch (step) {
+        final step? => step / 2,
+        _ => 1e-6 * math.max(1, asked.abs()),
+      };
+
+  /// [value] on the nearest step; null outside the range.
+  num? target(double value) {
+    if (!value.isFinite || value < min || value > max) {
       return null;
     }
     final grid = step;
@@ -77,41 +101,4 @@ class LightGroupNumericContract {
     if (snapped < min || snapped > max) return null;
     return integer ? snapped.toInt() : snapped;
   }
-}
-
-/// A tuple is submitted together or refused before transport; missing fields never borrow feedback.
-List<PropertyCommandItem>? lightGroupNumericTargets({
-  required String deviceId,
-  required String channelId,
-  required List<ChannelPropertyView> properties,
-  required Map<String, String> requested,
-}) {
-  final categories = properties
-      .map((property) => property.category.json)
-      .toSet();
-  for (final tuple in [
-    const {'color_red', 'color_green', 'color_blue'},
-    const {'hue', 'saturation'},
-  ]) {
-    if (categories.intersection(tuple).isNotEmpty &&
-        !categories.containsAll(tuple)) {
-      return null;
-    }
-  }
-  final targets = <PropertyCommandItem>[];
-  for (final property in properties) {
-    final value = LightGroupNumericContract.fromProperty(
-      property,
-    )?.target(requested[property.id] ?? '');
-    if (value == null) return null;
-    targets.add(
-      PropertyCommandItem(
-        deviceId: deviceId,
-        channelId: channelId,
-        propertyId: property.id,
-        value: value,
-      ),
-    );
-  }
-  return targets.isEmpty ? null : targets;
 }

@@ -21,6 +21,7 @@ export const transformDisplayResponse = (response: IDisplayRes): IDisplay => {
 		screenLockDuration: response.screen_lock_duration ?? 30,
 		screenSaver: response.screen_saver ?? true,
 		screenPowerOff: response.screen_power_off ?? false,
+		doorbellOverlay: response.doorbell_overlay ?? true,
 		// Audio capabilities
 		audioOutputSupported: response.audio_output_supported ?? false,
 		audioInputSupported: response.audio_input_supported ?? false,
@@ -90,6 +91,7 @@ export const transformDisplayUpdateRequest = (display: IDisplaysEditActionPayloa
 		screen_lock_duration: display.screenLockDuration,
 		screen_saver: display.screenSaver,
 		screen_power_off: display.screenPowerOff,
+		doorbell_overlay: display.doorbellOverlay,
 	};
 
 	// Only include audio settings if they are defined (i.e., display supports audio)

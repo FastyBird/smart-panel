@@ -184,11 +184,18 @@ class SocketService {
   // Connection error type listeners
   final List<void Function(ConnectionErrorType)> _errorTypeListeners = [];
 
+  /// Connects with the given token, replacing an existing connection.
+  ///
+  /// [onTokenInvalid] is called when the backend refuses the token. Leaving it
+  /// out keeps the one set before, until [dispose].
   void initialize(
     String apiSecret,
     String backendUrl, {
     void Function()? onTokenInvalid,
   }) {
+    // Stored also when the connection is already open with the same token
+    _onTokenInvalid = onTokenInvalid ?? _onTokenInvalid;
+
     // If already initialized with the same token and URL, skip reinitialization
     if (_socket != null &&
         _currentApiSecret == apiSecret &&
@@ -227,9 +234,6 @@ class SocketService {
     _retryAttempt = 0;
     _reconnectInProgress = false;
     _disposed = false;
-
-    // Store callback for token invalidation
-    _onTokenInvalid = onTokenInvalid;
 
     // Store current credentials
     _currentApiSecret = apiSecret;

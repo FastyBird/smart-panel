@@ -39,6 +39,28 @@ export class WsAuthService {
 		return false;
 	}
 
+	/**
+	 * Whether an admitted client's credentials would still be admitted now. A login session counts by its refresh
+	 * tokens, because the access token the connection was opened with is usually replaced long before the session ends.
+	 */
+	async hasValidCredentials(client: Socket): Promise<boolean> {
+		const { user, sessionId } = client.data as { user?: ClientUserDto; sessionId?: string | null };
+
+		if (user?.type === 'user') {
+			return !!sessionId && (await this.tokensService.isSessionActive(sessionId));
+		}
+
+		const token: unknown = client.handshake.auth.token;
+
+		if (typeof token !== 'string') {
+			return false;
+		}
+
+		const storedToken = await this.tokensService.findAuthenticationTokenByHash(hashToken(token));
+
+		return !!storedToken && !storedToken.revoked && (!storedToken.expiresAt || storedToken.expiresAt >= new Date());
+	}
+
 	private async validateToken(client: Socket, token: string): Promise<boolean> {
 		let payload: { sub?: string; type?: string; role?: string };
 

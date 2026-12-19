@@ -928,7 +928,9 @@ deviceWidgetMappers = {
 
 /// Build a device detail widget for the given device view
 Widget buildDeviceWidget(DeviceView device, {DeviceDetailConfig? config}) {
-  if (device.isCompositeGroup) return ActuatorGroupDeviceDetail(device: device);
+  if (device.isCompositeGroup) {
+    return ActuatorGroupDeviceDetail(device: device, config: config);
+  }
   final builder = deviceWidgetMappers[device.category];
 
   if (builder == null) {

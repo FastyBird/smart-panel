@@ -109,3 +109,36 @@ describe('WebSocket user access credentials', () => {
 		expect(tokens.findAuthenticationAccessToken).not.toHaveBeenCalled();
 	});
 });
+
+describe('WebSocket credentials of an admitted client', () => {
+	const hour = 3_600_000;
+	const tokens = { isSessionActive: jest.fn(), findAuthenticationTokenByHash: jest.fn() };
+	const service = new WsAuthService({} as JwtService, tokens as unknown as TokensService, {} as UsersService);
+	const client = (data: object) => ({ handshake: { auth: { token: 'presented' } }, data }) as unknown as Socket;
+
+	it.each([true, false])('counts a login session by its refresh tokens: %s', async (active) => {
+		tokens.isSessionActive.mockResolvedValue(active);
+
+		await expect(service.hasValidCredentials(client({ user: { type: 'user' }, sessionId: 'session-1' }))).resolves.toBe(
+			active,
+		);
+		expect(tokens.isSessionActive).toHaveBeenCalledWith('session-1');
+	});
+
+	it('refuses a login without a session', async () => {
+		await expect(service.hasValidCredentials(client({ user: { type: 'user' }, sessionId: null }))).resolves.toBe(false);
+	});
+
+	it.each([
+		['without an expiry', { revoked: false, expiresAt: null }, true],
+		['before its expiry', { revoked: false, expiresAt: new Date(Date.now() + hour) }, true],
+		['after its expiry', { revoked: false, expiresAt: new Date(Date.now() - hour) }, false],
+		['that is revoked', { revoked: true, expiresAt: null }, false],
+		['that is gone', null, false],
+	])('checks a personal token %s', async (_case, stored, expected) => {
+		tokens.findAuthenticationTokenByHash.mockResolvedValue(stored);
+
+		await expect(service.hasValidCredentials(client({ user: { type: 'token' } }))).resolves.toBe(expected);
+		expect(tokens.findAuthenticationTokenByHash).toHaveBeenCalledWith(hashToken('presented'));
+	});
+});

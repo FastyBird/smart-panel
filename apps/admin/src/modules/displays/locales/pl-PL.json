@@ -140,6 +140,10 @@
 			"screenPowerOff": {
 				"title": "Wyłączenie ekranu"
 			},
+			"doorbellOverlay": {
+				"title": "Pokazuj dzwonek do drzwi",
+				"description": "Wybudza ten wyświetlacz i pokazuje kamerę dzwonka, gdy ktoś zadzwoni."
+			},
 			"audio": {
 				"speaker": {
 					"title": "Głośnik (wyjście audio)"
@@ -391,6 +395,7 @@
 			"screenLockDuration": "Czas blokady ekranu",
 			"screenSaver": "Wygaszacz ekranu",
 			"screenPowerOff": "Wyłączenie ekranu",
+			"doorbellOverlay": "Pokazuj dzwonek do drzwi",
 			"speakerEnabled": "Głośnik włączony",
 			"speakerVolume": "Głośność głośnika",
 			"microphoneEnabled": "Mikrofon włączony",
