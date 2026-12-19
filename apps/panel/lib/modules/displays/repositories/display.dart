@@ -687,6 +687,40 @@ class DisplayRepository extends ChangeNotifier {
     }
   }
 
+  /// Update whether a doorbell ring shows on this display
+  Future<bool> setDisplayDoorbellOverlay(bool enabled) async {
+    if (_display == null) return false;
+
+    try {
+      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
+        body: DisplaysModuleReqUpdateDisplay(
+          data: _buildUpdateData(doorbellOverlay: enabled),
+        ),
+      );
+
+      if (response.response.statusCode == 200) {
+        _display = _display!.copyWith(doorbellOverlay: enabled);
+        notifyListeners();
+        return true;
+      }
+
+      return false;
+    } on DioException catch (e) {
+      if (kDebugMode) {
+        debugPrint(
+          'API error: ${e.response?.statusCode} - ${e.message}',
+        );
+        debugPrint('Response data: ${e.response?.data}');
+      }
+      return false;
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[DISPLAYS MODULE] Failed to update doorbell overlay: $e');
+      }
+      return false;
+    }
+  }
+
   /// Update speaker enabled state
   Future<bool> setSpeakerState(bool enabled) async {
     if (_display == null) return false;

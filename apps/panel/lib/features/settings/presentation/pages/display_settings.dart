@@ -44,6 +44,8 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 
 	late bool _hasScreenSaver;
 
+	late bool _hasDoorbellOverlay;
+
 	late bool _screenPowerOff;
 
 	late AppAccent _accent;
@@ -79,6 +81,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 			_brightness = _repository.brightness;
 			_screenLockDuration = _repository.screenLockDuration;
 			_hasScreenSaver = _repository.hasScreenSaver;
+			_hasDoorbellOverlay = _repository.hasDoorbellOverlay;
 			_screenPowerOff = _localPrefs.screenPowerOff;
 			_accent = _localPrefs.accent;
 			_temperatureUnit = _repository.temperatureUnit;
@@ -191,6 +194,18 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 				trailing: SettingsToggle(
 					value: _hasScreenSaver,
 					onChanged: (v) => _handleScreenSaverChange(context, v),
+				),
+			),
+			// Doorbell rings
+			SettingsCard(
+				icon: MdiIcons.bellRingOutline,
+				iconColor: primaryColor,
+				iconBgColor: primaryBg,
+				label: localizations.settings_display_settings_doorbell_overlay_title,
+				description: localizations.settings_display_settings_doorbell_overlay_description,
+				trailing: SettingsToggle(
+					value: _hasDoorbellOverlay,
+					onChanged: (v) => _handleDoorbellOverlayChange(context, v),
 				),
 			),
 			// Screen Power Off
@@ -711,6 +726,41 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 				if (!success) {
 					setState(() {
 						_hasScreenSaver = !_hasScreenSaver;
+					});
+
+					Toast.showError(
+						context,
+						message: AppLocalizations.of(context)!.settings_save_failed,
+					);
+				}
+			},
+		);
+	}
+
+	Future<void> _handleDoorbellOverlayChange(
+		BuildContext context,
+		bool state,
+	) async {
+		HapticFeedback.lightImpact();
+
+		setState(() {
+			_hasDoorbellOverlay = state;
+		});
+
+		final success = await _repository.setDisplayDoorbellOverlay(state);
+
+		Future.microtask(
+			() async {
+				await Future.delayed(
+					const Duration(milliseconds: 500),
+				);
+
+				if (!context.mounted) return;
+
+				if (!success) {
+					setState(() {
+						// What is stored, as it may have been tapped again meanwhile.
+						_hasDoorbellOverlay = _repository.hasDoorbellOverlay;
 					});
 
 					Toast.showError(

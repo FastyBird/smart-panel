@@ -126,7 +126,7 @@ void main() {
     }
   });
 
-  for (final id in ['controls', 'lists', 'states', 'navigation', 'security', 'thermostat', 'sensors', 'media']) {
+  for (final id in ['controls', 'lists', 'states', 'navigation', 'security', 'thermostat', 'sensors', 'media', 'cameras']) {
   testWidgets('the $id entries fit the Compact portrait and square canvases', (tester) async {
     await _pump(tester);
     await _tap(tester, 'gallery-section-$id');
@@ -161,6 +161,29 @@ void main() {
     }
   });
   }
+
+  testWidgets('the cameras section shows a ring with and without a picture, and an alert with one', (tester) async {
+    await _pump(tester);
+    await _tap(tester, 'gallery-section-cameras');
+
+    for (final title in [
+      'Doorbell ring: with a picture',
+      'Doorbell ring: without pictures',
+      'Security alert: with its camera',
+    ]) {
+      await tester.scrollUntilVisible(
+        find.text(title),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('gallery-section-view-cameras')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(find.text(title), findsOneWidget);
+    }
+  });
 
   testWidgets('the thermostat layout samples show the square layout on the square canvas', (tester) async {
     await _pump(tester);
