@@ -9,7 +9,7 @@ import { ChannelCategory, EventType as DevicesEventType, PropertyCategory } from
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../devices/entities/devices.entity';
 import { StorageService } from '../../storage/services/storage.service';
 import { SecurityStateChangedPayload } from '../contracts/security-state-changed.type';
-import { SecurityStatusModel } from '../models/security-status.model';
+import { SecurityAlertModel, SecurityStatusModel } from '../models/security-status.model';
 import {
 	AlarmState,
 	ArmedState,
@@ -84,6 +84,8 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	/** Whether the stored values could be read; until then only reported ones are known. See knownStatesOf(). */
 	private valuesLoaded = false;
 	private destroyed = false;
+	/** Alerts seen while the acknowledgements could not be read, by id. Kept, as they may end before the next check. */
+	private readonly unconfirmedAlerts = new Map<string, SecurityAlertModel>();
 	private startupTimer: NodeJS.Timeout | null = null;
 	private retryTimer: NodeJS.Timeout | null = null;
 	/** The armed and the alarm state last known; a state is missing until a read knew it */
@@ -360,12 +362,20 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 
 			// Before the transitions are recorded: an alert acknowledged before a restart is not raised again after it.
 			// Without the acknowledgements that can not be told, so the rest waits for the next check.
+			const activeIds = new Set(status.activeAlerts.map((alert) => alert.id));
+			const endedAlerts = [...this.unconfirmedAlerts.values()].filter((alert) => !activeIds.has(alert.id));
 			let reoccurredAlertIds: string[];
 
 			try {
-				reoccurredAlertIds = await this.annotateAcknowledgements(status);
+				reoccurredAlertIds = await this.annotateAcknowledgements([...status.activeAlerts, ...endedAlerts]);
+				this.unconfirmedAlerts.clear();
 			} catch (error) {
 				this.logger.warn(`Failed to read alert acknowledgements, checking again later: ${error}`);
+
+				for (const alert of status.activeAlerts) {
+					this.unconfirmedAlerts.set(alert.id, alert);
+				}
+
 				this.scheduleRetry();
 
 				return;
@@ -373,12 +383,23 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 
 			// Record transitions
 			try {
+				// An alert that ended while the acknowledgements could not be read is recorded first, then as ended
+				if (endedAlerts.length > 0) {
+					await this.eventsService.recordAlertTransitions(
+						[...status.activeAlerts, ...endedAlerts],
+						states.armed,
+						states.alarm,
+						undecidedAlertIds,
+						reoccurredAlertIds,
+					);
+				}
+
 				const unsent = await this.eventsService.recordAlertTransitions(
 					status.activeAlerts,
 					states.armed,
 					states.alarm,
 					undecidedAlertIds,
-					reoccurredAlertIds,
+					endedAlerts.length > 0 ? [] : reoccurredAlertIds,
 				);
 
 				if (unsent) {
@@ -475,18 +496,18 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	 *
 	 * @returns The alerts that were acknowledged, but have started again since
 	 */
-	private async annotateAcknowledgements(status: SecurityStatusModel): Promise<string[]> {
-		if (status.activeAlerts.length === 0) {
+	private async annotateAcknowledgements(alerts: SecurityAlertModel[]): Promise<string[]> {
+		if (alerts.length === 0) {
 			return [];
 		}
 
 		const reoccurred: string[] = [];
 
-		const alertIds = status.activeAlerts.map((a) => a.id);
+		const alertIds = alerts.map((a) => a.id);
 		const ackRecords = await this.ackService.findByIds(alertIds);
 		const ackMap = new Map(ackRecords.map((r) => [r.id, r]));
 
-		for (const alert of status.activeAlerts) {
+		for (const alert of alerts) {
 			const record = ackMap.get(alert.id);
 
 			if (record == null) {

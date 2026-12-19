@@ -225,6 +225,26 @@ describe('SecurityEventsService', () => {
 			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
 		});
 
+		it('should wait with the raise until the issue of the acknowledged occurrence is closed', async () => {
+			const alert = makeAlert();
+			const check = (reoccurred: string[] = []) =>
+				service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE, [], reoccurred);
+
+			await check();
+			notifications.notify.mockClear();
+			notifications.resolve.mockRejectedValueOnce(new Error('db is down'));
+
+			await expect(check([alert.id])).resolves.toBe(true);
+			expect(notifications.notify).not.toHaveBeenCalled();
+
+			await expect(check()).resolves.toBe(false);
+			expect(notifications.resolve).toHaveBeenCalledTimes(2);
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+
+			await check();
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+		});
+
 		it('should keep a notification for a retry while the value of its alert is unknown', async () => {
 			const alert = makeAlert();
 
@@ -447,7 +467,7 @@ describe('SecurityEventsService', () => {
 			expect(notifications.resolve).toHaveBeenNthCalledWith(2, SECURITY_MODULE_NAME, 'alert:sensor:dev1:smoke');
 		});
 
-		it('should not retry a pending resolution once the same alert is active again', async () => {
+		it('should close the issue of the earlier occurrence before raising the same alert again', async () => {
 			const alert = makeAlert({ id: 'sensor:dev1:smoke' });
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 
@@ -456,12 +476,12 @@ describe('SecurityEventsService', () => {
 
 			expect(notifications.resolve).toHaveBeenCalledTimes(1);
 
-			// The alert re-triggers before the earlier resolution was retried - it must be
-			// raised again, not silently resolved out from under itself.
+			// The alert re-triggers before the earlier resolution was retried: the old issue is
+			// closed first, so the raise opens a new one instead of being added to it.
 			notifications.notify.mockClear();
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 
-			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+			expect(notifications.resolve).toHaveBeenCalledTimes(2);
 			expect(notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ key: 'alert:sensor:dev1:smoke' }));
 		});
 	});

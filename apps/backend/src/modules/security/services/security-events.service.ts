@@ -198,8 +198,8 @@ export class SecurityEventsService implements OnModuleInit {
 		const currentIds = new Set(activeAlerts.map((a) => a.id));
 
 		// Retry any resolution a previous poll failed to persist, but only while the alert is
-		// still gone - one that has come back since is handled by the raise loop below instead,
-		// which re-opens the same key rather than this retrying a resolve out from under it.
+		// still gone - one that has come back since is handled by the raise below instead, which
+		// closes the old issue before it opens a new one.
 		await this.retryPendingAlertResolutions(currentIds);
 
 		await this.retryPendingAlertRaises(activeAlerts, undecided);
@@ -218,7 +218,7 @@ export class SecurityEventsService implements OnModuleInit {
 				points.push(this.buildRaisedPoint(alert));
 
 				// The open issue belongs to the occurrence that was acknowledged: a repeat would only be added to it
-				await this.resolveAlertNotification(alert.id);
+				this.pendingAlertResolutions.add(alert.id);
 				await this.notifyAlertRaised(alert);
 			}
 		}
@@ -301,8 +301,21 @@ export class SecurityEventsService implements OnModuleInit {
 	 * (intrusion, smoke, CO, gas, water leak, tamper, fault, device offline) is something the
 	 * administrator must see. notify() never throws, so this needs no try/catch of its own: it
 	 * answers null for a notification it did not store, which is kept for a retry.
+	 *
+	 * While the issue of an earlier occurrence could not be closed, the raise waits for that: added
+	 * to the old issue, it would not reach the channels.
 	 */
 	private async notifyAlertRaised(alert: SecurityAlertModel): Promise<void> {
+		if (this.pendingAlertResolutions.has(alert.id)) {
+			await this.resolveAlertNotification(alert.id);
+
+			if (this.pendingAlertResolutions.has(alert.id)) {
+				this.pendingAlertRaises.add(alert.id);
+
+				return;
+			}
+		}
+
 		const notification = await this.notifications.notify({
 			source: SECURITY_MODULE_NAME,
 			kind: NotificationKind.ISSUE,
@@ -344,8 +357,7 @@ export class SecurityEventsService implements OnModuleInit {
 
 	/**
 	 * Retries every resolution a previous poll failed to persist. Skips an id that is active
-	 * again in this same poll: the raise loop above already re-opens that key, and resolving it
-	 * here as well would close the very issue that raise just (re-)opened.
+	 * again in this same poll: {@link notifyAlertRaised} closes its old issue before the new raise.
 	 */
 	private async retryPendingAlertResolutions(currentIds: Set<string>): Promise<void> {
 		for (const alertId of this.pendingAlertResolutions) {
