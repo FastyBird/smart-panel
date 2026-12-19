@@ -278,7 +278,7 @@ class DoorbellRingLayout extends StatelessWidget {
                   onPressed: onDismiss,
                   style: OverlayActionStyle.outlined,
                 ),
-                OverlayAction(label: (l) => l.doorbell_open, onPressed: onOpen),
+                OverlayAction(label: (l) => l.doorbell_details, onPressed: onOpen),
               ],
               sizeClass: sizeClass,
             ),

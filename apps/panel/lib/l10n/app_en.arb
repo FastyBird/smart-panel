@@ -6732,9 +6732,9 @@
       }
     }
   },
-  "doorbell_open": "Open",
-  "@doorbell_open": {
-    "description": "Opens the page of the doorbell that rings"
+  "doorbell_details": "Details",
+  "@doorbell_details": {
+    "description": "Opens the page of the doorbell that rings. Must not sound like opening the door"
   },
   "doorbell_dismiss": "Dismiss",
   "@doorbell_dismiss": {

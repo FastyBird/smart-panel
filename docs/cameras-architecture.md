@@ -789,8 +789,8 @@ from that cache once the next one is on the screen, so it holds two at most.
 ### Doorbell ring
 
 `DoorbellOverlayProvider` (`lib/modules/security/services/`) shows `DoorbellRingView` over the whole screen: the
-doorbell's picture, or a bell for one without pictures, its name, the time of the ring, **Open** (the device page) and
-**Dismiss**.
+doorbell's picture, or a bell for one without pictures, its name, the time of the ring, **Details** (the device page) and
+**Dismiss**. The first is not called Open: next to a ringing doorbell that reads as opening the door.
 
 - A ring is every event of a `doorbell` channel, from any integration. The devices module passes the socket event
   `DevicesModule.ChannelInput.Occurrence` on as a stream (`ChannelInputOccurrencesService`). The backend does not repeat
@@ -798,7 +798,8 @@ doorbell's picture, or a bell for one without pictures, its name, the time of th
 - It hides the screen saver or the lock and a screen that is off comes on. The time until the screen locks starts again
   when the overlay closes. It lies under security alerts and connection loss.
 - It closes 60 seconds after the last ring. A new ring of the same doorbell updates the time and keeps the picture; one
-  of another doorbell takes its place. For 10 seconds after Dismiss, rings of that doorbell are ignored.
+  of another doorbell takes its place. For 10 seconds after Dismiss or Details, rings of that doorbell are
+  ignored.
 - A ring that arrived more than 60 seconds late is not shown. A difference of more than 10 minutes, or a negative one,
   means that the source's clock is wrong; such a ring is shown.
 - A doorbell the panel does not know (hidden or removed) shows nothing, and the overlay closes when its device goes.

@@ -257,6 +257,25 @@ void main() {
     });
   });
 
+  test('is quiet after Details too: its page shows the same picture', () {
+    withTime((async) {
+      publish();
+      async.flushMicrotasks();
+      view().onOpen();
+      expect(opened, ['door']);
+
+      async.elapse(const Duration(seconds: 9));
+      publish(after: const Duration(seconds: 9));
+      async.flushMicrotasks();
+      expect(shown(), isFalse);
+
+      async.elapse(const Duration(seconds: 2));
+      publish(after: const Duration(seconds: 11));
+      async.flushMicrotasks();
+      expect(shown(), isTrue);
+    });
+  });
+
   test('a clock that was set back does not keep it quiet', () {
     withTime((async) {
       publish();
@@ -339,7 +358,7 @@ void main() {
     });
   });
 
-  test('Open closes it and opens the device', () {
+  test('Details closes it and opens the device', () {
     withTime((async) {
       publish();
       async.flushMicrotasks();

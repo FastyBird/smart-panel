@@ -1707,7 +1707,7 @@
   "camera_detection_object": "Objeto",
   "camera_full_screen": "Pantalla completa",
   "doorbell_ringing": "Llaman al timbre · {time}",
-  "doorbell_open": "Abrir",
+  "doorbell_details": "Detalles",
   "doorbell_dismiss": "Cerrar",
   "sensor_label_flow": "Caudal",
   "sensor_label_air_quality": "Calidad del aire",

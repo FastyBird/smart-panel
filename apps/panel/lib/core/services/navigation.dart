@@ -14,6 +14,18 @@ class NavigationService {
     );
   }
 
+  /// Goes to [routeName], unless that page is the one that shows.
+  void showOnce(String routeName) {
+    String? shown;
+    navigatorKey.currentState?.popUntil((route) {
+      shown = route.settings.name;
+
+      // Only looks at the page on top.
+      return true;
+    });
+    if (shown != routeName) navigateTo(routeName);
+  }
+
   void goBack() {
     return navigatorKey.currentState?.pop();
   }

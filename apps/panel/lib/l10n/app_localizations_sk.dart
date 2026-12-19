@@ -5820,7 +5820,7 @@ class AppLocalizationsSk extends AppLocalizations {
   }
 
   @override
-  String get doorbell_open => 'Otvoriť';
+  String get doorbell_details => 'Podrobnosti';
 
   @override
   String get doorbell_dismiss => 'Zavrieť';

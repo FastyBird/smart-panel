@@ -5766,7 +5766,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get doorbell_open => 'Open';
+  String get doorbell_details => 'Details';
 
   @override
   String get doorbell_dismiss => 'Dismiss';

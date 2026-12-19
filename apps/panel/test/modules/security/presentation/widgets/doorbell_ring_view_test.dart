@@ -129,7 +129,7 @@ void main() {
     expect(find.text('Front door'), findsOneWidget);
     expect(find.text('Ringing · 21:47'), findsOneWidget);
 
-    await tester.tap(find.text('Open'));
+    await tester.tap(find.text('Details'));
     await tester.tap(find.text('Dismiss'));
     expect(tapped, ['open', 'dismiss']);
 

@@ -1707,7 +1707,7 @@
   "camera_detection_object": "Objekt",
   "camera_full_screen": "Celá obrazovka",
   "doorbell_ringing": "Zvoní · {time}",
-  "doorbell_open": "Otvoriť",
+  "doorbell_details": "Podrobnosti",
   "doorbell_dismiss": "Zavrieť",
   "sensor_label_flow": "Prietok",
   "sensor_label_air_quality": "Kvalita vzduchu",

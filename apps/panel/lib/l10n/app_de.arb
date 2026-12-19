@@ -1707,7 +1707,7 @@
   "camera_detection_object": "Objekt",
   "camera_full_screen": "Vollbild",
   "doorbell_ringing": "Es klingelt · {time}",
-  "doorbell_open": "Öffnen",
+  "doorbell_details": "Details",
   "doorbell_dismiss": "Schließen",
   "sensor_label_flow": "Durchfluss",
   "sensor_label_air_quality": "Luftqualität",

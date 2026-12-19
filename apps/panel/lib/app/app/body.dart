@@ -101,7 +101,7 @@ class _AppBodyState extends State<AppBody> {
       occurrences: locator<ChannelInputOccurrencesService>(),
       devicesService: locator<DevicesService>(),
       isEnabled: () => _displayRepository.hasDoorbellOverlay,
-      openDevice: (deviceId) => _navigator.navigateTo('/device/$deviceId'),
+      openDevice: (deviceId) => _navigator.showOnce('/device/$deviceId'),
     );
 
     _systemActionsOverlayProvider = SystemActionsOverlayProvider(
@@ -411,6 +411,7 @@ class _AppBodyState extends State<AppBody> {
             final id = uri.pathSegments[1];
 
             return MaterialPageRoute(
+              settings: settings,
               builder: (context) => DeviceDetailPage(id),
             );
           }

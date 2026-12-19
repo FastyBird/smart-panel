@@ -10222,11 +10222,11 @@ abstract class AppLocalizations {
   /// **'Ringing · {time}'**
   String doorbell_ringing(String time);
 
-  /// Opens the page of the doorbell that rings
+  /// Opens the page of the doorbell that rings. Must not sound like opening the door
   ///
   /// In en, this message translates to:
-  /// **'Open'**
-  String get doorbell_open;
+  /// **'Details'**
+  String get doorbell_details;
 
   /// Closes the notice of a ring
   ///

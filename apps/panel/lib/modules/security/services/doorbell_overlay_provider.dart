@@ -38,8 +38,8 @@ class DoorbellOverlayProvider {
   /// How long it stays after the last ring.
   static const Duration visibleFor = Duration(seconds: 60);
 
-  /// How long more rings of a doorbell are ignored after Dismiss.
-  static const Duration quietAfterDismiss = Duration(seconds: 10);
+  /// How long more rings of a doorbell are ignored after Dismiss or Details.
+  static const Duration quietAfterAnswer = Duration(seconds: 10);
 
   /// A ring that took longer than this to arrive is over.
   static const Duration tooLate = Duration(seconds: 60);
@@ -53,7 +53,7 @@ class DoorbellOverlayProvider {
   final bool Function() _isEnabled;
   final void Function(String deviceId) _openDevice;
 
-  /// Only measures the time since Dismiss.
+  /// Only measures the time since Dismiss or Details.
   final DateTime Function() _clock;
 
   bool _isInitialized = false;
@@ -63,8 +63,8 @@ class DoorbellOverlayProvider {
   /// The doorbell that shows; null while none does.
   String? _shownId;
 
-  /// When each doorbell was dismissed.
-  final Map<String, DateTime> _dismissedAt = {};
+  /// When someone last chose Dismiss or Details for each doorbell.
+  final Map<String, DateTime> _answeredAt = {};
 
   void init() {
     if (_isInitialized) return;
@@ -92,7 +92,7 @@ class DoorbellOverlayProvider {
     unawaited(_rings?.cancel());
     _closing?.cancel();
     _shownId = null;
-    _dismissedAt.clear();
+    _answeredAt.clear();
     _devicesService.removeListener(_onDevicesChanged);
     _overlayManager.unregister(overlayId);
   }
@@ -137,21 +137,22 @@ class DoorbellOverlayProvider {
   }
 
   bool _isQuiet(String deviceId) {
-    final dismissedAt = _dismissedAt[deviceId];
-    if (dismissedAt == null) return false;
-    final since = _clock().difference(dismissedAt);
+    final answeredAt = _answeredAt[deviceId];
+    if (answeredAt == null) return false;
+    final since = _clock().difference(answeredAt);
 
-    return !since.isNegative && since <= quietAfterDismiss;
+    return !since.isNegative && since <= quietAfterAnswer;
   }
 
   void _dismiss(String deviceId) {
     if (deviceId != _shownId) return;
-    _dismissedAt[deviceId] = _clock();
+    _answeredAt[deviceId] = _clock();
     _close();
   }
 
   void _open(String deviceId) {
     if (deviceId != _shownId) return;
+    _answeredAt[deviceId] = _clock();
     _close();
     _openDevice(deviceId);
   }

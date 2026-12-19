@@ -5804,7 +5804,7 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
-  String get doorbell_open => 'Otevřít';
+  String get doorbell_details => 'Podrobnosti';
 
   @override
   String get doorbell_dismiss => 'Zavřít';
