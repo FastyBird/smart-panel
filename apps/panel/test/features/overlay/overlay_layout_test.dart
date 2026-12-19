@@ -423,6 +423,157 @@ void main() {
     });
   });
 
+  group('a picture in the card', () {
+    const media = ColoredBox(key: ValueKey('media'), color: AppColors.black);
+    final picture = find.byKey(const ValueKey('media'));
+
+    Widget card(
+      ScreenSizeClass sizeClass, {
+      Widget? picture = media,
+      String? message,
+      String title = 'Intrusion detected',
+      int rows = 4,
+      (String, String) actions = ('Open', 'Okay'),
+    }) => OverlayCardLayout(
+      title: title,
+      message: message,
+      icon: MdiIcons.shieldAlert,
+      scheme: OverlayColorScheme.error,
+      rows: _rows(rows),
+      media: picture,
+      actions: [_action(actions.$1, primary: false), _action(actions.$2)],
+      sizeClass: sizeClass,
+    );
+
+    testWidgets('is 16:9, between the head and the message', (tester) async {
+      for (final sizeClass in _classes) {
+        for (final size in const [Size(1280, 800), Size(400, 900)]) {
+          await _pump(
+            tester,
+            card(sizeClass, message: 'A message', rows: 1),
+            size: size,
+          );
+          final rect = tester.getRect(picture);
+          final reason = '$sizeClass $size';
+          expect(rect.width / rect.height, closeTo(16 / 9, 0.01));
+          expect(
+            rect.top,
+            greaterThan(tester.getRect(find.text('Intrusion detected')).bottom),
+            reason: reason,
+          );
+          expect(
+            rect.bottom,
+            lessThan(tester.getRect(find.text('A message')).top),
+            reason: reason,
+          );
+        }
+      }
+    });
+
+    testWidgets('leaves the first row and both buttons in view', (
+      tester,
+    ) async {
+      for (final size in const [
+        Size(240, 240),
+        Size(208, 348),
+        Size(400, 240),
+        Size(480, 320),
+        Size(640, 360),
+        Size(960, 540),
+      ]) {
+        for (final actions in const [
+          ('Open', 'Okay'),
+          // These stack in a narrow card.
+          ('Open security', 'Acknowledge'),
+        ]) {
+          final sizeClass = ScreenService.sizeClassFor(size.shortestSide);
+          await _pump(
+            tester,
+            card(sizeClass, title: 'Intrusion', actions: actions),
+            size: size,
+          );
+          final reason = '$size $actions';
+          expect(tester.takeException(), isNull, reason: reason);
+
+          final pagePadding = OverlayMetrics.pagePaddingFor(sizeClass);
+          final height = tester.getSize(picture).height;
+          expect(
+            height,
+            lessThanOrEqualTo((size.height - 4 * pagePadding) * 0.4 + 0.01),
+            reason: reason,
+          );
+          expect(height, greaterThanOrEqualTo(40), reason: reason);
+
+          final body = tester.getRect(find.byType(SingleChildScrollView).first);
+          final row = tester.getRect(
+            find
+                .ancestor(
+                  of: find.text('Row 1'),
+                  matching: find.byType(Container),
+                )
+                .first,
+          );
+          expect(
+            row.bottom,
+            lessThanOrEqualTo(body.bottom + 0.01),
+            reason: reason,
+          );
+
+          for (final button in find.byType(OverlayActionButton).evaluate()) {
+            final rect = tester.getRect(find.byWidget(button.widget));
+            final area = tester.getRect(
+              find.byType(SingleChildScrollView).last,
+            );
+            expect(
+              rect.bottom,
+              lessThanOrEqualTo(area.bottom + 0.01),
+              reason: reason,
+            );
+          }
+        }
+      }
+    });
+
+    testWidgets('a Compact card lists one row with it, then +N more', (
+      tester,
+    ) async {
+      await _pump(tester, card(ScreenSizeClass.compact));
+      expect(find.text('Row 1'), findsOneWidget);
+      expect(find.text('Row 2'), findsNothing);
+      expect(find.text('+3 more'), findsOneWidget);
+
+      await _pump(tester, card(ScreenSizeClass.compact, picture: null));
+      expect(find.text('Row 2'), findsOneWidget);
+      expect(find.text('+2 more'), findsOneWidget);
+
+      await _pump(tester, card(ScreenSizeClass.regular));
+      expect(find.text('Row 3'), findsOneWidget);
+    });
+
+    testWidgets('holds with large system text and a long title', (
+      tester,
+    ) async {
+      for (final size in const [Size(240, 240), Size(400, 240)]) {
+        await _pump(
+          tester,
+          MediaQuery(
+            data: MediaQueryData(
+              size: size,
+              textScaler: const TextScaler.linear(2),
+            ),
+            child: card(
+              ScreenSizeClass.compact,
+              title: 'A long title that needs more than one line',
+            ),
+          ),
+          size: size,
+        );
+        expect(tester.takeException(), isNull, reason: '$size');
+        expect(tester.getSize(picture).height, greaterThanOrEqualTo(40));
+      }
+    });
+  });
+
   group('OverlayActionRow', () {
     testWidgets('stacks the actions at full width when a label does not fit '
         'its half, and keeps them side by side when both fit', (tester) async {
@@ -1030,6 +1181,32 @@ void main() {
 
       expect(manager.isActive('card'), isFalse);
       expect(pageTaps, 0);
+    });
+
+    testWidgets('draws the picture of an entry until it is cleared', (
+      tester,
+    ) async {
+      const media = SizedBox.expand(key: ValueKey('media'));
+      final picture = find.byKey(const ValueKey('media'));
+      manager.register(
+        AppOverlayEntry(
+          id: 'card',
+          displayType: OverlayDisplayType.overlay,
+          priority: 1,
+        ),
+      );
+      manager.show('card', title: (_) => 'Title', media: media);
+      await pumpRenderer(tester);
+      expect(picture, findsOneWidget);
+
+      // Another change leaves it as it is.
+      manager.show('card', title: (_) => 'Another title');
+      await tester.pump();
+      expect(picture, findsOneWidget);
+
+      manager.show('card', media: null);
+      await tester.pump();
+      expect(picture, findsNothing);
     });
 
     testWidgets('a card that is not closable keeps the page blocked', (

@@ -1,15 +1,32 @@
 import 'package:event_bus/event_bus.dart';
+import 'package:fake_async/fake_async.dart';
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/overlay_renderer.dart';
 import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
 import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
+import 'package:fastybird_smart_panel/modules/cameras/models/camera.dart';
+import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_snapshot_view.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/security/models/security_alert.dart';
 import 'package:fastybird_smart_panel/modules/security/models/security_status.dart';
+import 'package:fastybird_smart_panel/modules/security/presentation/widgets/alert_camera_picture.dart';
 import 'package:fastybird_smart_panel/modules/security/services/security_overlay_controller.dart';
 import 'package:fastybird_smart_panel/modules/security/services/security_overlay_provider.dart';
 import 'package:fastybird_smart_panel/modules/security/types/security.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+import '../../helpers/screen_service.dart';
+import '../cameras/camera_fixtures.dart';
+import '../devices/presentation/device_details/device_state_fixtures.dart'
+    show Kind;
+import 'overlay_fixtures.dart';
 
 final AppLocalizations _l = AppLocalizationsEn();
 
@@ -18,13 +35,17 @@ SecurityAlertModel _alert(
   Severity severity, {
   String? message,
   int minutesAgo = 0,
+  SecurityAlertType type = SecurityAlertType.smoke,
+  String? device,
+  bool acknowledged = false,
 }) => SecurityAlertModel(
   id: id,
-  type: SecurityAlertType.smoke,
+  type: type,
   severity: severity,
+  sourceDeviceId: device,
   message: message,
   timestamp: DateTime.now().subtract(Duration(minutes: minutesAgo)),
-  acknowledged: false,
+  acknowledged: acknowledged,
 );
 
 void main() {
@@ -32,15 +53,22 @@ void main() {
   late SecurityOverlayController controller;
   late SecurityOverlayProvider provider;
 
+  late FakeDevices devices;
+  late FakeCameras cameras;
+
   AppOverlayEntry entry() => manager.getEntry(SecurityOverlayIds.alert)!;
 
   setUp(() {
     manager = OverlayManager();
     controller = SecurityOverlayController();
+    devices = FakeDevices();
+    cameras = FakeCameras();
     provider = SecurityOverlayProvider(
       overlayManager: manager,
       securityController: controller,
       eventBus: EventBus(),
+      devicesService: devices,
+      cameras: cameras,
     )..init();
   });
 
@@ -52,7 +80,12 @@ void main() {
     final alerts = [
       _alert('a', Severity.critical, message: 'Water leak'),
       _alert('b', Severity.warning, message: 'Window open'),
-      _alert('c', Severity.info, message: 'Smoke sensor offline', minutesAgo: 5),
+      _alert(
+        'c',
+        Severity.info,
+        message: 'Smoke sensor offline',
+        minutesAgo: 5,
+      ),
       _alert('d', Severity.info, message: 'Door open', minutesAgo: 30),
     ];
 
@@ -104,5 +137,263 @@ void main() {
     entry().actions.last.onPressed!();
 
     expect(manager.isActive(SecurityOverlayIds.alert), isFalse);
+  });
+
+  group('the picture', () {
+    SecurityAlertModel fromCamera(
+      String device, {
+      String? id,
+      Severity severity = Severity.critical,
+      bool acknowledged = false,
+      int minutesAgo = 0,
+    }) => _alert(
+      id ?? 'alert-$device',
+      severity,
+      type: SecurityAlertType.intrusion,
+      device: device,
+      acknowledged: acknowledged,
+      minutesAgo: minutesAgo,
+    );
+
+    void update(List<SecurityAlertModel> alerts) => controller.updateStatus(
+      SecurityStatusModel(
+        highestSeverity: alerts.isEmpty ? Severity.info : Severity.critical,
+        activeAlertsCount: alerts.length,
+        hasCriticalAlert: alerts.isNotEmpty,
+        activeAlerts: alerts,
+      ),
+    );
+
+    bool shown() => manager.isActive(SecurityOverlayIds.alert);
+
+    /// The camera whose picture the card shows.
+    String? camera() {
+      final media = entry().media as AlertCameraPicture?;
+      if (media != null) expect(media.key, ValueKey(media.deviceId));
+
+      return media?.deviceId;
+    }
+
+    setUp(() {
+      devices
+        ..set(cameraDevice('yard'))
+        ..set(cameraDevice('garage'))
+        ..set(doorbell('door'))
+        ..set(doorbell('bell', cameras: const []))
+        ..set(cameraDevice('sensor', category: Kind.sensor));
+    });
+
+    test('is of the camera or the doorbell that raised the alert', () {
+      for (final id in ['yard', 'door']) {
+        update([fromCamera(id)]);
+        expect(camera(), id);
+      }
+    });
+
+    test('is not there for an alert from anything else', () {
+      for (final source in ['sensor', 'bell', 'unknown', null]) {
+        update([_alert('a', Severity.critical, device: source)]);
+        expect(shown(), isTrue);
+        expect(camera(), isNull, reason: '$source');
+      }
+      expect(cameras.loaded, isEmpty);
+    });
+
+    test('is not there for a camera known to have none', () {
+      cameras.set(const CameraModel(deviceId: 'yard', hasPictures: false));
+      update([fromCamera('yard')]);
+      expect(camera(), isNull);
+
+      // The next camera may have one.
+      update([fromCamera('yard'), fromCamera('garage', minutesAgo: 1)]);
+      expect(camera(), 'garage');
+    });
+
+    test('leaves the rows as they are', () {
+      update([
+        fromCamera('yard', severity: Severity.warning),
+        _alert('smoke', Severity.critical, message: 'Smoke'),
+      ]);
+      expect(camera(), 'yard');
+      expect(entry().rows.first.label(_l), 'Smoke');
+    });
+
+    test('is found behind the rows the card lists', () {
+      update([
+        for (var i = 0; i < 4; i++)
+          _alert('smoke-$i', Severity.critical, minutesAgo: i),
+        fromCamera('yard', severity: Severity.warning),
+      ]);
+      expect(camera(), 'yard');
+    });
+
+    test('moves on when its alert is acknowledged', () {
+      update([
+        fromCamera('yard'),
+        fromCamera('garage', minutesAgo: 1),
+        _alert('smoke', Severity.critical, minutesAgo: 2),
+      ]);
+      expect(camera(), 'yard');
+
+      controller.acknowledgeAlert('alert-yard');
+      expect(camera(), 'garage');
+
+      update([
+        fromCamera('yard', acknowledged: true),
+        fromCamera('garage', acknowledged: true, minutesAgo: 1),
+        _alert('smoke', Severity.critical, minutesAgo: 2),
+      ]);
+      expect(shown(), isTrue);
+      expect(camera(), isNull);
+    });
+
+    test('follows the devices and what is known of the cameras', () {
+      devices.remove('yard');
+      update([fromCamera('yard')]);
+      expect(camera(), isNull);
+
+      // The panel may learn of the device after the alert.
+      devices.set(cameraDevice('yard'));
+      expect(camera(), 'yard');
+
+      cameras.set(const CameraModel(deviceId: 'yard', hasPictures: false));
+      expect(camera(), isNull);
+      cameras.set(
+        const CameraModel(
+          deviceId: 'yard',
+          hasPictures: true,
+          pictures: [CameraPicture()],
+        ),
+      );
+      expect(camera(), 'yard');
+
+      devices.remove('yard');
+      expect(camera(), isNull);
+      expect(shown(), isTrue);
+    });
+
+    test('a device that changes does not draw the card again', () {
+      update([fromCamera('yard')]);
+      var drawn = 0;
+      manager.addListener(() => drawn++);
+      for (var i = 0; i < 5; i++) {
+        devices.set(cameraDevice('lamp', category: Kind.lighting, name: '$i'));
+      }
+      expect(drawn, 0);
+    });
+
+    test('looks its camera up, and again when its channels change', () {
+      fakeAsync((async) {
+        update([fromCamera('yard')]);
+        async.flushMicrotasks();
+        expect(cameras.loaded, ['yard']);
+
+        // Other news of the alerts and of the device change nothing.
+        update([fromCamera('yard'), _alert('smoke', Severity.critical)]);
+        devices.set(cameraDevice('yard', name: 'Yard'));
+        async.flushMicrotasks();
+        expect(cameras.loaded, ['yard']);
+
+        devices.set(cameraDevice('yard', cameras: const ['package']));
+        async.flushMicrotasks();
+        expect(cameras.loaded, ['yard', 'yard']);
+
+        // It shows again later: what was known may be old by then.
+        update([]);
+        expect(shown(), isFalse);
+        update([fromCamera('yard')]);
+        async.flushMicrotasks();
+        expect(cameras.loaded, hasLength(3));
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
+
+    test('repeats a failed lookup for as long as the card shows it', () {
+      fakeAsync((async) {
+        cameras.answers = false;
+        update([fromCamera('yard')]);
+        async.elapse(const Duration(seconds: 5));
+        expect(cameras.loaded, hasLength(2));
+
+        controller.acknowledgeCurrentAlerts();
+        expect(shown(), isFalse);
+        async.elapse(const Duration(minutes: 5));
+        expect(cameras.loaded, hasLength(2));
+
+        controller.updateStatus(SecurityStatusModel.empty);
+        update([fromCamera('garage')]);
+        async.flushMicrotasks();
+        provider.dispose();
+        async.elapse(const Duration(minutes: 5));
+        expect(cameras.loaded, hasLength(3));
+        expect(devices.isListenedTo, isFalse);
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
+
+    testWidgets('ten updates of the status keep it running', (tester) async {
+      registerTestScreenService();
+      if (!locator.isRegistered<VisualDensityService>()) {
+        locator.registerSingleton(VisualDensityService(pixelRatio: 2));
+      }
+      final snapshots = FakeSnapshots();
+      locator
+        ..registerSingleton<CameraSnapshotService>(snapshots)
+        ..registerSingleton<DevicesService>(devices);
+      addTearDown(() {
+        locator
+          ..unregister<CameraSnapshotService>()
+          ..unregister<DevicesService>();
+      });
+      update([fromCamera('yard')]);
+      await tester.pumpWidget(
+        ChangeNotifierProvider<OverlayManager>.value(
+          value: manager,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) =>
+                Stack(children: [child!, const OverlayRenderer()]),
+            home: const Scaffold(),
+          ),
+        ),
+      );
+
+      final picture = find.byType(CameraSnapshotView);
+      final view = tester.widget<CameraSnapshotView>(picture);
+      expect(view.pausedByOverlays, isFalse);
+      expect(view.semanticLabel, 'yard');
+      final states = {tester.state(picture)};
+      for (var i = 0; i < 10; i++) {
+        update([
+          _alert('smoke-$i', Severity.critical),
+          fromCamera('yard', minutesAgo: 1),
+        ]);
+        devices.set(cameraDevice('yard', name: 'Yard $i'));
+        await tester.pump();
+        states.add(tester.state(picture));
+      }
+      expect(states, hasLength(1));
+      expect(snapshots.requests, hasLength(1));
+      expect(
+        tester.widget<CameraSnapshotView>(picture).semanticLabel,
+        'Yard 9',
+      );
+
+      // Another camera's picture is another one.
+      update([fromCamera('garage')]);
+      await tester.pump();
+      await tester.pump();
+      expect(tester.state(picture), isNot(states.single));
+      expect(snapshots.requests.last.deviceId, 'garage');
+
+      update([]);
+      await tester.pump();
+      expect(picture, findsNothing);
+      final asked = snapshots.requests.length;
+      await tester.pump(const Duration(minutes: 1));
+      expect(snapshots.requests, hasLength(asked));
+    });
   });
 }

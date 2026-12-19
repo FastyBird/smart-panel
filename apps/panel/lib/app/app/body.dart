@@ -10,6 +10,7 @@ import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
 import 'package:fastybird_smart_panel/modules/system/services/system_actions_overlay_provider.dart';
 import 'package:fastybird_smart_panel/core/types/connection_state.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail_page.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/channel_input_occurrences.dart';
@@ -91,6 +92,8 @@ class _AppBodyState extends State<AppBody> {
       overlayManager: _overlayManager,
       securityController: _securityOverlayController,
       eventBus: locator<EventBus>(),
+      devicesService: locator<DevicesService>(),
+      cameras: locator<CamerasRepository>(),
     );
 
     _doorbellOverlayProvider = DoorbellOverlayProvider(
