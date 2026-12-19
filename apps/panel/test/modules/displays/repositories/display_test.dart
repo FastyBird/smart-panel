@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
@@ -30,13 +31,45 @@ class _Answer extends Fake implements HttpResponse<DisplaysModuleResDisplay> {
 
 class _Body extends Fake implements DisplaysModuleReqUpdateDisplay {}
 
+/// Answers the requests that are not sent through the generated client.
+class _Backend implements HttpClientAdapter {
+  final List<Object?> sent = [];
+  int status = 200;
+
+  // When set, a request is answered only when the test does so.
+  List<Completer<void>>? held;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    expect('${options.method} ${options.path}', 'PATCH /modules/displays/displays/me');
+    sent.add(options.data);
+    if (held case final held?) {
+      final answer = Completer<void>();
+      held.add(answer);
+      await answer.future;
+    }
+    if (status == 0) throw DioException(requestOptions: options);
+
+    return ResponseBody.fromString('', status);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+/// The whole body: a save that named another setting could put it back.
+Map<String, Object?> _only(bool enabled) => {
+  'data': {'doorbell_overlay': enabled},
+};
+
 void main() {
   late _DisplaysClient client;
+  late _Backend backend;
   late DisplayRepository repository;
-  late List<bool?> sent;
-  late int status;
-  // When set, a save is answered only when the test does so.
-  late List<Completer<void>>? held;
 
   setUpAll(() => registerFallbackValue(_Body()));
 
@@ -44,25 +77,14 @@ void main() {
     client = _DisplaysClient();
     final api = _ApiClient();
     when(() => api.displaysModule).thenReturn(client);
-    sent = [];
-    status = 200;
-    held = null;
     when(
       () => client.updateDisplaysModuleDisplayMe(body: any(named: 'body')),
-    ).thenAnswer((invocation) async {
-      final body =
-          invocation.namedArguments[#body] as DisplaysModuleReqUpdateDisplay;
-      sent.add(body.data!.doorbellOverlay);
-      if (held case final held?) {
-        final answer = Completer<void>();
-        held.add(answer);
-        await answer.future;
-      }
-      if (status == 0) throw DioException(requestOptions: RequestOptions());
-
-      return _Answer(status);
-    });
-    repository = DisplayRepository(apiClient: api, dio: Dio());
+    ).thenAnswer((_) async => _Answer(200));
+    backend = _Backend();
+    repository = DisplayRepository(
+      apiClient: api,
+      dio: Dio()..httpClientAdapter = backend,
+    );
   });
 
   test('the doorbell overlay is on until the backend says otherwise', () {
@@ -81,22 +103,22 @@ void main() {
     repository.addListener(() => told++);
 
     expect(await repository.setDisplayDoorbellOverlay(false), isTrue);
-    expect(sent, [false]);
+    expect(backend.sent, [_only(false)]);
     expect(repository.hasDoorbellOverlay, isFalse);
     expect(told, 1);
 
     expect(await repository.setDisplayDoorbellOverlay(true), isTrue);
-    expect(sent, [false, true]);
+    expect(backend.sent, [_only(false), _only(true)]);
     expect(repository.hasDoorbellOverlay, isTrue);
   });
 
   test('keeps the doorbell overlay when saving fails', () async {
     expect(await repository.setDisplayDoorbellOverlay(false), isFalse);
-    expect(sent, isEmpty);
+    expect(backend.sent, isEmpty);
 
     repository.setDisplay(DisplayModel.fromJson(displayJson()));
     for (final failure in [500, 0]) {
-      status = failure;
+      backend.status = failure;
       expect(await repository.setDisplayDoorbellOverlay(false), isFalse);
       expect(repository.hasDoorbellOverlay, isTrue, reason: '$failure');
     }
@@ -104,18 +126,18 @@ void main() {
 
   test('saves the doorbell overlay one switch after the other', () async {
     repository.setDisplay(DisplayModel.fromJson(displayJson()));
-    final answers = held = [];
+    final answers = backend.held = [];
 
     final off = repository.setDisplayDoorbellOverlay(false);
     final on = repository.setDisplayDoorbellOverlay(true);
     await pumpEventQueue();
     // The second could otherwise overtake the first, here or on the backend.
-    expect(sent, [false]);
+    expect(backend.sent, [_only(false)]);
 
     answers.single.complete();
     expect(await off, isTrue);
     await pumpEventQueue();
-    expect(sent, [false, true]);
+    expect(backend.sent, [_only(false), _only(true)]);
 
     answers.last.complete();
     expect(await on, isTrue);
@@ -124,8 +146,8 @@ void main() {
 
   test('a failed save does not hold up the next one', () async {
     repository.setDisplay(DisplayModel.fromJson(displayJson()));
-    final answers = held = [];
-    status = 0;
+    final answers = backend.held = [];
+    backend.status = 0;
 
     final first = repository.setDisplayDoorbellOverlay(false);
     final second = repository.setDisplayDoorbellOverlay(false);
@@ -133,11 +155,11 @@ void main() {
     answers.single.complete();
     expect(await first, isFalse);
 
-    status = 200;
+    backend.status = 200;
     await pumpEventQueue();
     answers.last.complete();
     expect(await second, isTrue);
-    expect(sent, [false, false]);
+    expect(backend.sent, [_only(false), _only(false)]);
     expect(repository.hasDoorbellOverlay, isFalse);
   });
 
@@ -145,6 +167,14 @@ void main() {
     // The admin may just have switched it, and this panel not know yet.
     repository.setDisplay(DisplayModel.fromJson(displayJson()));
     expect(await repository.setDisplayScreenSaver(false), isTrue);
-    expect(sent, [null]);
+    final body =
+        verify(
+              () => client.updateDisplaysModuleDisplayMe(
+                body: captureAny(named: 'body'),
+              ),
+            ).captured.single
+            as DisplaysModuleReqUpdateDisplay;
+    expect(body.data!.screenSaver, isFalse);
+    expect(body.data!.doorbellOverlay, isNull);
   });
 }

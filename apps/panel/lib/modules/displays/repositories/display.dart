@@ -497,7 +497,6 @@ class DisplayRepository extends ChangeNotifier {
     int? brightness,
     int? screenLockDuration,
     bool? screenSaver,
-    bool? doorbellOverlay,
     bool? speaker,
     int? speakerVolume,
     bool? microphone,
@@ -526,9 +525,8 @@ class DisplayRepository extends ChangeNotifier {
       brightness: brightness ?? _display!.brightness,
       screenLockDuration: screenLockDuration ?? _display!.screenLockDuration,
       screenSaver: screenSaver ?? _display!.screenSaver,
-      // Null leaves it as it is: another setting's change must not bring back
-      // what the admin has just switched.
-      doorbellOverlay: doorbellOverlay,
+      // Left out of every other setting's change, see _saveDoorbellOverlay().
+      doorbellOverlay: null,
       // Display configuration
       name: _display!.name,
       spaceId: identical(spaceId, _unset)
@@ -703,13 +701,16 @@ class DisplayRepository extends ChangeNotifier {
     if (_display == null) return false;
 
     try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(doorbellOverlay: enabled),
-        ),
+      // Not through the generated client: its update always names every setting,
+      // and could put back one that was changed meanwhile, here or in the admin.
+      final response = await _dio.patch<dynamic>(
+        '/modules/displays/displays/me',
+        data: {
+          'data': {'doorbell_overlay': enabled},
+        },
       );
 
-      if (response.response.statusCode == 200) {
+      if (response.statusCode == 200) {
         _display = _display!.copyWith(doorbellOverlay: enabled);
         notifyListeners();
         return true;
