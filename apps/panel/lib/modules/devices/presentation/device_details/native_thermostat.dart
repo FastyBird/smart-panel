@@ -853,10 +853,8 @@ class _NativeThermostatDeviceDetailState
                   title: widget.device.name,
                   subtitle: _headerLine(l),
                   onBack: () => Navigator.maybePop(context),
-                  leading: HeaderMainIcon(
-                    icon: MdiIcons.thermostat,
-                    color: ThemeColors.climate,
-                  ),
+                  icon: MdiIcons.thermostat,
+                  iconColor: ThemeColors.climate,
                   trailing: HeaderIconButton(
                     key: const ValueKey('thermostat-details'),
                     icon: MdiIcons.informationOutline,

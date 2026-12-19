@@ -4,6 +4,7 @@ import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/air_device_controls.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/channel_values.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/heater_detail.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
@@ -74,6 +75,15 @@ class HeatingUnitDeviceDetail extends StatelessWidget {
                     l.thermostat_details_room,
                 DevicesModuleChannelCategory.contact: l.contact_sensor_window,
               },
+              // Heat goes out of an open window.
+              warns: (channel) =>
+                  channel.category == DevicesModuleChannelCategory.contact &&
+                  (boolValueOf(
+                        channel.propertyOf(
+                          DevicesModulePropertyCategory.detected,
+                        ),
+                      ) ??
+                      false),
             ),
           ],
         ),

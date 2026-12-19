@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
@@ -732,39 +734,45 @@ class _DetailRowView extends StatelessWidget {
           bottom: BorderSide(color: neutrals.borderLight, width: _s(1)),
         ),
       ),
-      child: Row(
-        spacing: _s(8),
-        children: [
-          SizedBox(
-            width: _s(ThermostatMetrics.detailLabelFor(sizeClass)),
-            child: Text(
-              row.label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: fontSize, color: neutrals.textSecondary),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              row.value,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: fontSize,
-                fontWeight: FontWeight.w500,
-                color: row.warning
-                    ? theme.status(AppStatus.warning).text
-                    : neutrals.textPrimary,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          spacing: _s(8),
+          children: [
+            SizedBox(
+              // A narrow panel beside a dial leaves the value its half.
+              width: math.min(
+                _s(ThermostatMetrics.detailLabelFor(sizeClass)),
+                constraints.maxWidth / 2,
+              ),
+              child: Text(
+                row.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: fontSize, color: neutrals.textSecondary),
               ),
             ),
-          ),
-          if (onTap != null)
-            Icon(
-              MdiIcons.chevronRight,
-              size: _s(ThermostatMetrics.statusIcon + 4),
-              color: neutrals.textSecondary,
+            Expanded(
+              child: Text(
+                row.value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.w500,
+                  color: row.warning
+                      ? theme.status(AppStatus.warning).text
+                      : neutrals.textPrimary,
+                ),
+              ),
             ),
-        ],
+            if (onTap != null)
+              Icon(
+                MdiIcons.chevronRight,
+                size: _s(ThermostatMetrics.statusIcon + 4),
+                color: neutrals.textSecondary,
+              ),
+          ],
+        ),
       ),
     );
 

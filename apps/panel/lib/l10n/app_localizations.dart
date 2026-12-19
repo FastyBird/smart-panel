@@ -1108,12 +1108,6 @@ abstract class AppLocalizations {
   /// **'Closed'**
   String get contact_sensor_closed;
 
-  /// Label for water leak sensor
-  ///
-  /// In en, this message translates to:
-  /// **'Water Leak'**
-  String get leak_sensor_water;
-
   /// Leak sensor state when water is detected
   ///
   /// In en, this message translates to:
@@ -4090,24 +4084,6 @@ abstract class AppLocalizations {
   /// **'Natural Breeze'**
   String get device_natural_breeze;
 
-  /// Auto-off timer sheet title
-  ///
-  /// In en, this message translates to:
-  /// **'Auto-Off Timer'**
-  String get device_auto_off_timer;
-
-  /// Filter life remaining label
-  ///
-  /// In en, this message translates to:
-  /// **'Filter Life'**
-  String get device_filter_life;
-
-  /// Filter status label
-  ///
-  /// In en, this message translates to:
-  /// **'Filter'**
-  String get device_filter_status;
-
   /// Air quality status when healthy
   ///
   /// In en, this message translates to:
@@ -4179,12 +4155,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Controls'**
   String get device_controls;
-
-  /// Settings section label for device configuration options
-  ///
-  /// In en, this message translates to:
-  /// **'Settings'**
-  String get device_settings;
 
   /// Duration format with hours and minutes
   ///

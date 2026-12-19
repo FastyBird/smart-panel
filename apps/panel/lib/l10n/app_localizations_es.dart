@@ -638,9 +638,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get contact_sensor_closed => 'Cerrado';
 
   @override
-  String get leak_sensor_water => 'Fuga de agua';
-
-  @override
   String get leak_sensor_detected => 'Detectada';
 
   @override
@@ -2285,15 +2282,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get device_natural_breeze => 'Brisa natural';
 
   @override
-  String get device_auto_off_timer => 'Apagado automático';
-
-  @override
-  String get device_filter_life => 'Vida del filtro';
-
-  @override
-  String get device_filter_status => 'Filtro';
-
-  @override
   String get air_quality_healthy => 'Saludable';
 
   @override
@@ -2328,9 +2316,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get device_controls => 'Controles';
-
-  @override
-  String get device_settings => 'Ajustes';
 
   @override
   String duration_format_hours_minutes(int hours, int minutes) {

@@ -269,16 +269,22 @@ class AirDeviceControls {
       ? FanUtils.getModeLabel(l, FanModeValue.auto)
       : speedText ?? fanMode;
 
-  /// The speed of a unit's fan as one row: its names with Auto, or a slider.
+  /// The speed of a unit's fan as one row: Auto and its names, or a slider.
   /// Null for a fan without a speed. Without [canSet] it only tells it.
   DeviceStateRow? fanSpeed(String label, {required bool canSet}) {
     final channel = this.channel;
     final speed = _speed;
     if (channel == null || speed == null) return null;
     final auto = _autoMode;
+    final names = _namesOf(speed, _speedLevel);
+    // Off is the unit's. Auto comes first, in front of the levels.
     final levels = [
-      for (final level in _namesOf(speed, _speedLevel))
-        if (level.id != FanSpeedLevelValue.off.value) level,
+      for (final level in names)
+        if (level.id == FanSpeedLevelValue.auto.value) level,
+      for (final level in names)
+        if (level.id != FanSpeedLevelValue.auto.value &&
+            level.id != FanSpeedLevelValue.off.value)
+          level,
     ];
     final name = control.text(channel, speed);
     final number = control.number(channel, speed);

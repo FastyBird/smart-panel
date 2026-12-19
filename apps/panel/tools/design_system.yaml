@@ -152,6 +152,9 @@ strict:
   - lib/modules/devices/presentation/device_details/air_humidifier.dart
   - lib/modules/devices/presentation/device_details/air_dehumidifier.dart
   - lib/modules/devices/presentation/device_details/air_purifier.dart
+  - lib/modules/devices/presentation/device_details/air_conditioner.dart
+  - lib/modules/devices/presentation/device_details/heating_unit.dart
+  - lib/modules/devices/presentation/utils/heater_detail.dart
   - lib/plugins/devices-virtual/presentation/measurement_diagnostics.dart
   # UP-13: the camera snapshots, the Cameras tab's grid and the full screen.
   - lib/modules/cameras/

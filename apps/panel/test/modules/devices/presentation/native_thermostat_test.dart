@@ -228,6 +228,7 @@ void main() {
       await tester.pumpWidget(detail('one'));
       await settle(tester);
       expect(status('Off'), findsOneWidget);
+      expect(find.byType(HeaderBackButton), findsOneWidget);
       // Drift has no author: it may be the unit's own buttons.
       expect(find.text('Changed outside the panel'), findsOneWidget);
       expect(writes, isEmpty);

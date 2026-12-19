@@ -165,7 +165,6 @@
   "contact_sensor_window": "Okno",
   "contact_sensor_open": "Otevřeno",
   "contact_sensor_closed": "Zavřeno",
-  "leak_sensor_water": "Únik vody",
   "leak_sensor_detected": "Detekován",
   "leak_sensor_dry": "Sucho",
   "thermostat_lock_locked": "Uzamčeno",
@@ -663,9 +662,6 @@
   "device_oscillation": "Oscilace",
   "device_direction": "Směr",
   "device_natural_breeze": "Přírodní vánek",
-  "device_auto_off_timer": "Automatické vypnutí",
-  "device_filter_life": "Životnost filtru",
-  "device_filter_status": "Filtr",
   "air_quality_healthy": "Zdravý",
   "air_quality_unhealthy": "Nezdravý",
   "gas_detected": "Detekováno",
@@ -678,7 +674,6 @@
   "device_temperature": "Teplota",
   "device_sensors": "Senzory",
   "device_controls": "Ovládání",
-  "device_settings": "Nastavení",
   "duration_format_hours_minutes": "{hours}h {minutes}m",
   "@duration_format_hours_minutes": {
     "placeholders": {

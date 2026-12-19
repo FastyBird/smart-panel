@@ -210,6 +210,8 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
       _initController();
       setState(() {});
     });
+    // Nothing else may ask for a frame.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   /// Check convergence for all controllable properties.
@@ -634,7 +636,6 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
     if (_isDragging || !_missedUpdate || !mounted) return;
     _missedUpdate = false;
     _onDeviceChanged();
-    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// [branch]'s channel and setpoint property on the device as it is now.
@@ -937,7 +938,8 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
       onBack: showBack
           ? (widget.onBack ?? () => Navigator.of(context).pop())
           : null,
-      leading: HeaderMainIcon(icon: iconData, color: ThemeColors.climate),
+      icon: iconData,
+      iconColor: ThemeColors.climate,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: AppSpacings.pMd,
