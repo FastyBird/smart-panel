@@ -13,6 +13,8 @@ what your network needs to support for everything to work properly.
 |------|----------|---------|-----------|
 | **3000** | TCP | Backend HTTP server & Admin UI | Yes |
 | **5353** | UDP | mDNS (`.local` hostname resolution) | Recommended |
+| **10001** | UDP | UniFi console scan (outgoing broadcast, only with [UniFi Protect](/docs/extensions/unifi-protect)) | Optional |
+| **443**, **7441** | TCP | UniFi Protect API and live video (from Smart Panel to the console) | Only with UniFi Protect |
 | Various | TCP | WebSocket connections to devices | Yes |
 
 <Callout type="info">
