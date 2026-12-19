@@ -41,25 +41,6 @@ class AirQualityUtils {
     return (300 + (pm10 - 424) / 180 * 100).round().clamp(0, 500);
   }
 
-  /// Calculate approximate AQI from air quality level enum.
-  static int calculateAqiFromLevel(AirQualityLevelValue? level) {
-    if (level == null) return 0;
-    switch (level) {
-      case AirQualityLevelValue.excellent:
-        return 25; // 0-50 range
-      case AirQualityLevelValue.good:
-        return 40; // 0-50 range
-      case AirQualityLevelValue.fair:
-        return 75; // 51-100 range
-      case AirQualityLevelValue.inferior:
-        return 125; // 101-150 range
-      case AirQualityLevelValue.poor:
-        return 175; // 151-200 range
-      case AirQualityLevelValue.unknown:
-        return 0;
-    }
-  }
-
   /// Get human-readable label for air quality level.
   static String getAirQualityLevelLabel(
     AppLocalizations localizations,
@@ -104,69 +85,6 @@ class AirQualityUtils {
         return localizations.particulate_label_pm25;
       case AirParticulateModeValue.pm10:
         return localizations.particulate_label_pm10;
-    }
-  }
-
-  /// Get human-readable label for VOC level.
-  static String getVocLevelLabel(
-    AppLocalizations localizations,
-    VolatileOrganicCompoundsLevelValue? level,
-  ) {
-    if (level == null) return localizations.air_quality_level_unknown;
-    switch (level) {
-      case VolatileOrganicCompoundsLevelValue.low:
-        return localizations.sensor_enum_voc_level_low_long;
-      case VolatileOrganicCompoundsLevelValue.medium:
-        return localizations.sensor_enum_voc_level_medium_long;
-      case VolatileOrganicCompoundsLevelValue.high:
-        return localizations.sensor_enum_voc_level_high_long;
-    }
-  }
-
-  /// Calculate VOC level label from concentration (µg/m³).
-  /// Based on general indoor air quality guidelines.
-  static String calculateVocLevelFromConcentration(
-    AppLocalizations localizations,
-    double concentration,
-  ) {
-    // Thresholds based on common indoor air quality standards
-    // Good: < 300 µg/m³
-    // Moderate: 300-500 µg/m³
-    // Poor: > 500 µg/m³
-    if (concentration < 300) return localizations.sensor_enum_voc_level_low_long;
-    if (concentration < 500) return localizations.sensor_enum_voc_level_medium_long;
-    return localizations.sensor_enum_voc_level_high_long;
-  }
-
-  /// Get human-readable label for ozone level.
-  static String getOzoneLevelLabel(
-    AppLocalizations localizations,
-    OzoneLevelValue? level,
-  ) {
-    if (level == null) return localizations.air_quality_level_unknown;
-    switch (level) {
-      case OzoneLevelValue.low:
-        return localizations.gas_level_low;
-      case OzoneLevelValue.medium:
-        return localizations.gas_level_medium;
-      case OzoneLevelValue.high:
-        return localizations.gas_level_high;
-    }
-  }
-
-  /// Get human-readable label for sulphur dioxide level.
-  static String getSulphurDioxideLevelLabel(
-    AppLocalizations localizations,
-    SulphurDioxideLevelValue? level,
-  ) {
-    if (level == null) return localizations.air_quality_level_unknown;
-    switch (level) {
-      case SulphurDioxideLevelValue.low:
-        return localizations.gas_level_low;
-      case SulphurDioxideLevelValue.medium:
-        return localizations.gas_level_medium;
-      case SulphurDioxideLevelValue.high:
-        return localizations.gas_level_high;
     }
   }
 }

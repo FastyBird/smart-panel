@@ -36,33 +36,6 @@ class HumidifierUtils {
     }
   }
 
-  /// Get human-readable label for humidifier status.
-  static String getStatusLabel(
-    AppLocalizations localizations,
-    HumidifierStatusValue status,
-  ) {
-    switch (status) {
-      case HumidifierStatusValue.idle:
-        return localizations.humidifier_status_idle;
-      case HumidifierStatusValue.humidifying:
-        return localizations.humidifier_status_humidifying;
-    }
-  }
-
-  /// Get icon for mist level.
-  static IconData getMistLevelIcon(HumidifierMistLevelLevelValue level) {
-    switch (level) {
-      case HumidifierMistLevelLevelValue.off:
-        return MdiIcons.waterOutline;
-      case HumidifierMistLevelLevelValue.low:
-        return MdiIcons.waterOutline;
-      case HumidifierMistLevelLevelValue.medium:
-        return MdiIcons.water;
-      case HumidifierMistLevelLevelValue.high:
-        return MdiIcons.waves;
-    }
-  }
-
   /// Get human-readable label for mist level.
   static String getMistLevelLabel(
     AppLocalizations localizations,
@@ -78,40 +51,5 @@ class HumidifierUtils {
       case HumidifierMistLevelLevelValue.high:
         return localizations.humidifier_mist_level_high;
     }
-  }
-
-  /// Get human-readable label for humidifier timer preset.
-  static String getTimerPresetLabel(
-    AppLocalizations localizations,
-    HumidifierTimerPresetValue preset,
-  ) {
-    switch (preset) {
-      case HumidifierTimerPresetValue.off:
-        return localizations.humidifier_timer_off;
-      case HumidifierTimerPresetValue.value30m:
-        return localizations.humidifier_timer_30m;
-      case HumidifierTimerPresetValue.value1h:
-        return localizations.humidifier_timer_1h;
-      case HumidifierTimerPresetValue.value2h:
-        return localizations.humidifier_timer_2h;
-      case HumidifierTimerPresetValue.value4h:
-        return localizations.humidifier_timer_4h;
-      case HumidifierTimerPresetValue.value8h:
-        return localizations.humidifier_timer_8h;
-      case HumidifierTimerPresetValue.value12h:
-        return localizations.humidifier_timer_12h;
-    }
-  }
-
-  /// Format seconds to human-readable duration string.
-  static String formatSeconds(AppLocalizations localizations, int seconds) {
-    if (seconds == 0) return localizations.humidifier_timer_off;
-    final hours = seconds ~/ 3600;
-    final mins = (seconds % 3600) ~/ 60;
-    if (hours > 0 && mins > 0) {
-      return localizations.duration_format_hours_minutes(hours, mins);
-    }
-    if (hours > 0) return localizations.duration_format_hours(hours);
-    return localizations.duration_format_minutes(mins);
   }
 }

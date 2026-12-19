@@ -130,29 +130,35 @@ class DeviceStateRows {
   static String? power(ChannelView? channel) =>
       _measure(channel?.propertyOf(_Property.power), 'W', 1);
 
-  /// What the device's measuring channels read, without those of [except].
+  /// What the device's measuring channels read, without those of [except]
+  /// and the one of [exceptId]. [warns] tells which need attention besides
+  /// those that say so themselves.
   static List<DeviceStateRow> readings(
     AppLocalizations l,
     DeviceView device, {
     Set<DevicesModuleChannelCategory> except = const {},
     Map<DevicesModuleChannelCategory, String> names = const {},
+    String? exceptId,
+    bool Function(ChannelView channel)? warns,
   }) => [
     for (final category in _measured)
       if (!except.contains(category))
         for (final channel in device.channels)
-          if (channel.category == category)
+          if (channel.category == category && channel.id != exceptId)
             ..._reading(
               l,
               channel,
               names[category] ?? nameOf(l, channel, device.channels),
+              warns: warns?.call(channel) ?? false,
             ),
   ];
 
   static List<DeviceStateRow> _reading(
     AppLocalizations l,
     ChannelView channel,
-    String name,
-  ) {
+    String name, {
+    required bool warns,
+  }) {
     if (channel.category == _Channel.electricalPower) {
       return [
         ?_row(channel.id, name, power(channel)),
@@ -160,7 +166,7 @@ class DeviceStateRows {
       ];
     }
 
-    final warns = SensorUtils.isChannelAlert(channel);
+    final needsAttention = warns || SensorUtils.isChannelAlert(channel);
     switch (channel.category) {
       case _Channel.electricalEnergy:
         final value = _measure(
@@ -223,7 +229,7 @@ class DeviceStateRows {
             },
             tone: live == null
                 ? DeviceStateTone.dim
-                : warns
+                : needsAttention
                 ? DeviceStateTone.warning
                 : channel.category == _Channel.battery
                 ? DeviceStateTone.ok

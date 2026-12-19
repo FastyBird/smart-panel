@@ -1,19 +1,22 @@
 // The device detail of the kinds with little to set (design canvas
 // "9 · Device details", the DeviceUtility and DeviceGaps boards;
 // docs/display-ui-design-spec.md §6): alarm, camera, door, doorbell, lock,
-// outlet, pump, robot vacuum, sprinkler, switcher, valve, water heater, the
-// hardware inputs, the generic device and the device groups share it.
+// outlet, pump, robot vacuum, sprinkler, switcher, valve, water heater, fan,
+// humidifier, dehumidifier, air purifier, the hardware inputs, the generic
+// device and the device groups share it.
 //
 // - Header: the device's icon and name, one line of state, the list on the
 //   square and the power button of the kinds that have one.
 // - Hero: a status ring, a word or a number, what it says besides, the
-//   segments, the slider and up to three buttons. A device with nothing to say in one
+//   segments, the slider and a few buttons. A device with nothing to say in one
 //   value has no hero: its values fill the page in a grid.
-// - List: the rest of what the device reports; on the square in a sheet.
+// - List: the rest of what the device reports; on the square in a sheet. A
+//   tap on a row switches it, or opens its choices or its slider in a dialog.
 //
 // `DeviceStateDetail` keeps the commands and their feedback; this view draws
 // the data a kind builds from its device.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -23,6 +26,7 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
@@ -69,6 +73,8 @@ class DeviceStateRow {
     this.selected = false,
     this.state = ControlState.idle,
     this.onTap,
+    this.choice,
+    this.slider,
   });
 
   /// Names the row in its key.
@@ -85,6 +91,34 @@ class DeviceStateRow {
 
   /// Switches the channel; null for a value that is only shown.
   final VoidCallback? onTap;
+
+  /// What the row lets choose from: a tap opens it in a dialog.
+  final DeviceStateChoice? choice;
+
+  /// The slider a tap opens in a dialog, for a number the row sets.
+  final DeviceStateSlider? slider;
+
+  /// Whether a tap on the row does something.
+  bool get isTappable =>
+      onTap != null ||
+      (choice?.options.isNotEmpty ?? false) ||
+      slider?.onChanged != null;
+}
+
+/// The values a row can be set to, by their id and name.
+@immutable
+class DeviceStateChoice {
+  const DeviceStateChoice({
+    required this.options,
+    required this.onChosen,
+    this.selected,
+  });
+
+  final List<({String id, String label})> options;
+
+  /// The id of the value it has; null when it is none of [options].
+  final String? selected;
+  final ValueChanged<String> onChosen;
 }
 
 /// One titled block of the list.
@@ -188,6 +222,7 @@ class DeviceStateSlider {
     required this.label,
     required this.format,
     this.unit,
+    this.caption,
     this.track,
     this.onChanged,
   });
@@ -207,6 +242,9 @@ class DeviceStateSlider {
   /// hero that shows a word until then.
   final String? unit;
 
+  /// The caption while the finger is on it; the hero's own when null.
+  final String? caption;
+
   /// The track's colours, for a value they tell: brightness, hue.
   final List<Color>? track;
 
@@ -215,6 +253,10 @@ class DeviceStateSlider {
 
   double get share =>
       max > min ? ((value - min) / (max - min)).clamp(0.0, 1.0) : 0.0;
+
+  /// The steps of the range; null for a slider without.
+  int? get divisions =>
+      step > 0 && max > min ? math.max(1, ((max - min) / step).round()) : null;
 
   /// The value at [share] of the range, on a step.
   double valueAt(double share) {
@@ -807,7 +849,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
       sizeClass: sizeClass,
       value: dragged ? slider.format(slider.valueAt(drag)) : hero.value,
       unit: dragged ? slider.unit ?? hero.unit : hero.unit,
-      caption: hero.caption,
+      caption: dragged ? slider.caption ?? hero.caption : hero.caption,
       isWord: hero.isWord && !dragged,
       swatch: dragged ? null : hero.swatch,
       dimmed: hero.dimmed || hero.state == ControlState.pending,
@@ -829,12 +871,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
               sizeClass: sizeClass,
               color: data.color,
               trackGradient: slider.track,
-              divisions: slider.step > 0 && slider.max > slider.min
-                  ? math.max(
-                      1,
-                      ((slider.max - slider.min) / slider.step).round(),
-                    )
-                  : null,
+              divisions: slider.divisions,
               state: hero.state,
               semanticLabel: slider.label,
               semanticFormatter: (share) =>
@@ -1011,12 +1048,74 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
           ),
         ),
       ),
-      onTap: row.onTap == null || !_data.isOnline
+      onTap: !row.isTappable || !_data.isOnline
           ? null
           : () {
               HapticFeedback.selectionClick();
-              row.onTap!();
+              if (row.onTap case final onTap?) {
+                onTap();
+              } else if (row.choice != null) {
+                unawaited(_choose(context, row));
+              } else {
+                _showSlider(context, row.id);
+              }
             },
+    );
+  }
+
+  /// The row [id] as the device has it now; null once the device is offline
+  /// or no longer has it. A dialog that was open meanwhile acts on this one.
+  DeviceStateRow? _rowOf(String id) => !mounted || !_data.isOnline
+      ? null
+      : [
+          for (final section in _sections) ...section.rows,
+        ].where((row) => row.id == id).firstOrNull;
+
+  Future<void> _choose(BuildContext context, DeviceStateRow row) async {
+    final chosen = await showAppSelectionDialog<String>(
+      context: context,
+      title: row.label,
+      currentValue: row.choice?.selected,
+      options: [
+        for (final option in row.choice!.options)
+          SelectionOption(value: option.id, label: option.label),
+      ],
+      onRoute: _routes.add,
+    );
+    if (chosen == null) return;
+    final choice = _rowOf(row.id)?.choice;
+    if (choice == null || choice.options.every((o) => o.id != chosen)) return;
+    choice.onChosen(chosen);
+  }
+
+  void _showSlider(BuildContext context, String id) {
+    final row = _rowOf(id);
+    if (row == null) return;
+    unawaited(
+      showAppDialog<void>(
+        context: context,
+        builder: (context) {
+          final route = ModalRoute.of(context);
+          if (route != null) _routes.add(route);
+
+          return AppDialog(
+            title: row.label,
+            showCloseButton: true,
+            child: ListenableBuilder(
+              listenable: _version,
+              builder: (context, _) => _RowSlider(
+                // The row it opened with stays to be seen once it is gone.
+                row: _rowOf(id) ?? row,
+                enabled: _rowOf(id)?.slider?.onChanged != null,
+                color: _data.color,
+                sizeClass: _screenService.sizeClass,
+                onChanged: (value) =>
+                    _rowOf(id)?.slider?.onChanged?.call(value),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -1036,6 +1135,88 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
         );
       },
       listenable: _version,
+    );
+  }
+}
+
+/// A row's slider in its dialog, under the value it sets.
+class _RowSlider extends StatefulWidget {
+  const _RowSlider({
+    required this.row,
+    required this.enabled,
+    required this.color,
+    required this.sizeClass,
+    required this.onChanged,
+  });
+
+  final DeviceStateRow row;
+  final bool enabled;
+  final ThemeColors color;
+  final ScreenSizeClass sizeClass;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<_RowSlider> createState() => _RowSliderState();
+}
+
+class _RowSliderState extends State<_RowSlider> {
+  double? _drag;
+
+  @override
+  void didUpdateWidget(covariant _RowSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A slider that stops taking input drops its gesture without an end.
+    if (!widget.enabled) _drag = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final row = widget.row;
+    final slider = row.slider;
+    if (slider == null) return const SizedBox.shrink();
+    final drag = _drag;
+    String textAt(double share) =>
+        '${slider.format(slider.valueAt(share))}${slider.unit ?? ''}';
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          drag == null ? row.value : textAt(drag),
+          key: const ValueKey('device-state-row-slider-value'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: AppFontSize.large,
+            fontWeight: FontWeight.w500,
+            color: theme.neutrals.textPrimary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        AppSlider(
+          key: const ValueKey('device-state-row-slider'),
+          value: drag ?? slider.share,
+          hero: true,
+          sizeClass: widget.sizeClass,
+          color: widget.color,
+          divisions: slider.divisions,
+          state: row.state,
+          semanticLabel: slider.label,
+          semanticFormatter: textAt,
+          onChanged: widget.enabled
+              ? (share) => setState(() => _drag = share)
+              : null,
+          onChangeEnd: widget.enabled
+              ? (share) {
+                  setState(() => _drag = null);
+                  widget.onChanged(slider.valueAt(share));
+                }
+              : null,
+        ),
+      ],
     );
   }
 }

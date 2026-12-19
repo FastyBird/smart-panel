@@ -2748,38 +2748,6 @@
   "@dehumidifier_status_defrosting": {
     "description": "Dehumidifier status - defrost cycle active"
   },
-  "dehumidifier_timer_off": "Off",
-  "@dehumidifier_timer_off": {
-    "description": "Dehumidifier timer - off"
-  },
-  "dehumidifier_timer_30m": "30 min",
-  "@dehumidifier_timer_30m": {
-    "description": "Dehumidifier timer - 30 minutes"
-  },
-  "dehumidifier_timer_1h": "1 hour",
-  "@dehumidifier_timer_1h": {
-    "description": "Dehumidifier timer - 1 hour"
-  },
-  "dehumidifier_timer_2h": "2 hours",
-  "@dehumidifier_timer_2h": {
-    "description": "Dehumidifier timer - 2 hours"
-  },
-  "dehumidifier_timer_4h": "4 hours",
-  "@dehumidifier_timer_4h": {
-    "description": "Dehumidifier timer - 4 hours"
-  },
-  "dehumidifier_timer_8h": "8 hours",
-  "@dehumidifier_timer_8h": {
-    "description": "Dehumidifier timer - 8 hours"
-  },
-  "dehumidifier_timer_12h": "12 hours",
-  "@dehumidifier_timer_12h": {
-    "description": "Dehumidifier timer - 12 hours"
-  },
-  "dehumidifier_water_tank": "Water Tank",
-  "@dehumidifier_water_tank": {
-    "description": "Dehumidifier water tank label"
-  },
   "dehumidifier_defrost": "Defrost",
   "@dehumidifier_defrost": {
     "description": "Dehumidifier defrost cycle label"
@@ -2804,10 +2772,6 @@
   "@humidifier_mode_baby": {
     "description": "Humidifier mode - baby safe mode"
   },
-  "humidifier_status_idle": "Idle",
-  "@humidifier_status_idle": {
-    "description": "Humidifier status - idle"
-  },
   "humidifier_status_humidifying": "Humidifying",
   "@humidifier_status_humidifying": {
     "description": "Humidifier status - actively humidifying"
@@ -2831,34 +2795,6 @@
   "humidifier_mist_level_high": "High",
   "@humidifier_mist_level_high": {
     "description": "Humidifier mist level - high"
-  },
-  "humidifier_timer_off": "Off",
-  "@humidifier_timer_off": {
-    "description": "Humidifier timer - off"
-  },
-  "humidifier_timer_30m": "30 min",
-  "@humidifier_timer_30m": {
-    "description": "Humidifier timer - 30 minutes"
-  },
-  "humidifier_timer_1h": "1 hour",
-  "@humidifier_timer_1h": {
-    "description": "Humidifier timer - 1 hour"
-  },
-  "humidifier_timer_2h": "2 hours",
-  "@humidifier_timer_2h": {
-    "description": "Humidifier timer - 2 hours"
-  },
-  "humidifier_timer_4h": "4 hours",
-  "@humidifier_timer_4h": {
-    "description": "Humidifier timer - 4 hours"
-  },
-  "humidifier_timer_8h": "8 hours",
-  "@humidifier_timer_8h": {
-    "description": "Humidifier timer - 8 hours"
-  },
-  "humidifier_timer_12h": "12 hours",
-  "@humidifier_timer_12h": {
-    "description": "Humidifier timer - 12 hours"
   },
   "humidifier_water_tank": "Water Tank",
   "@humidifier_water_tank": {
@@ -2915,34 +2851,6 @@
   "device_filter_status": "Filter",
   "@device_filter_status": {
     "description": "Filter status label"
-  },
-  "device_voc": "VOC",
-  "@device_voc": {
-    "description": "Volatile organic compounds label"
-  },
-  "device_co2": "CO₂",
-  "@device_co2": {
-    "description": "Carbon dioxide label"
-  },
-  "device_co": "CO",
-  "@device_co": {
-    "description": "Carbon monoxide label"
-  },
-  "device_no2": "NO₂",
-  "@device_no2": {
-    "description": "Nitrogen dioxide label"
-  },
-  "device_o3": "O₃",
-  "@device_o3": {
-    "description": "Ozone label"
-  },
-  "device_so2": "SO₂",
-  "@device_so2": {
-    "description": "Sulphur dioxide label"
-  },
-  "device_pressure": "Pressure",
-  "@device_pressure": {
-    "description": "Atmospheric pressure label"
   },
   "air_quality_healthy": "Healthy",
   "@air_quality_healthy": {
@@ -6895,5 +6803,38 @@
   "virtual_measurement_rounded": "Rounded to",
   "@virtual_measurement_rounded": {
     "description": "Virtual sensor details: the step the result is rounded to, such as \"0.1 lx\""
+  },
+  "device_mode_named": "{mode} mode",
+  "@device_mode_named": {
+    "description": "Device details: the mode the device is in, such as \"Sleep mode\"",
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "device_target_humidity": "Target humidity",
+  "@device_target_humidity": {
+    "description": "Humidifier and dehumidifier details: what the number in the middle and its slider set"
+  },
+  "device_water_tank_empty": "Empty",
+  "@device_water_tank_empty": {
+    "description": "Humidifier details: the water tank is empty"
+  },
+  "device_water_tank_full": "Full",
+  "@device_water_tank_full": {
+    "description": "Dehumidifier details: the water tank is full"
+  },
+  "device_water_tank_empty_warning": "Water tank empty",
+  "@device_water_tank_empty_warning": {
+    "description": "Humidifier details: the warning under the device's name"
+  },
+  "device_water_tank_full_warning": "Water tank full",
+  "@device_water_tank_full_warning": {
+    "description": "Dehumidifier details: the warning under the device's name"
+  },
+  "device_filter_warning": "Replace the filter",
+  "@device_filter_warning": {
+    "description": "Air purifier details: the warning under the device's name"
   }
 }
