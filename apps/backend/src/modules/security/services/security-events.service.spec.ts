@@ -326,6 +326,30 @@ describe('SecurityEventsService', () => {
 			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
 		});
 
+		it('should not record an old alert whose value was still unknown after a failed first read', async () => {
+			const alert = makeAlert();
+			const check = (active: SecurityAlertModel[], undecided: string[], incomplete: boolean) =>
+				service.recordAlertTransitions(active, ArmedState.DISARMED, AlarmState.IDLE, undecided, [], incomplete);
+
+			await check([], [], true);
+			await check([], [alert.id], false);
+			await check([alert], [], false);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+		});
+
+		it('should ask for another check while a notification could not be closed', async () => {
+			const check = (active: SecurityAlertModel[]) =>
+				service.recordAlertTransitions(active, ArmedState.DISARMED, AlarmState.IDLE);
+
+			await check([makeAlert()]);
+			notifications.resolve.mockRejectedValueOnce(new Error('db is down'));
+
+			await expect(check([])).resolves.toBe(true);
+			await expect(check([])).resolves.toBe(false);
+		});
+
 		it('should keep a notification for a retry while the value of its alert is unknown', async () => {
 			const alert = makeAlert();
 
@@ -527,7 +551,7 @@ describe('SecurityEventsService', () => {
 			const alert = makeAlert({ id: 'sensor:dev1:smoke' });
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 
-			await expect(service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE)).resolves.toBe(false);
+			await expect(service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE)).resolves.toBe(true);
 		});
 
 		it('should retry a failed resolution on a later poll', async () => {

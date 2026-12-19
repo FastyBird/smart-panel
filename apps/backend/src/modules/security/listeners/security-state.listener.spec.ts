@@ -749,6 +749,29 @@ describe('SecurityStateListener', () => {
 			expect(record?.mock.calls.map((call: unknown[]) => call[5])).toEqual([true, false]);
 		});
 
+		it('keeps the acknowledgements until the alerts are recorded, and retries when they can not be updated', async () => {
+			jest.useFakeTimers();
+
+			const record = module?.get<{ recordAlertTransitions: jest.Mock }>(SecurityEventsService).recordAlertTransitions;
+
+			aggregator.aggregateWithErrors.mockResolvedValue(result([]));
+			record?.mockRejectedValueOnce(new Error('Database is locked'));
+			acks().cleanupStale.mockRejectedValueOnce(new Error('Database is locked'));
+
+			await start();
+
+			expect(acks().cleanupStale).not.toHaveBeenCalled();
+
+			for (let wait = 0; wait < 3; wait++) {
+				jest.advanceTimersByTime(SECURITY_STATE_RETRY_MS);
+				await flushDebounce();
+			}
+
+			// Failed once, then done, and no check after that
+			expect(acks().cleanupStale).toHaveBeenCalledTimes(2);
+			expect(record).toHaveBeenCalledTimes(3);
+		});
+
 		it('checks again later while a notification could not be stored', async () => {
 			jest.useFakeTimers();
 

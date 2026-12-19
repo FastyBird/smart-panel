@@ -381,6 +381,8 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 			}
 
 			// Record transitions
+			let recorded = false;
+
 			try {
 				// An alert that ended while the acknowledgements could not be read is recorded first, then as ended
 				if (endedAlerts.length > 0) {
@@ -403,6 +405,7 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 					incomplete,
 				);
 
+				recorded = true;
 				this.unconfirmedAlerts.clear();
 
 				if (unsent) {
@@ -416,10 +419,15 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 			// Sync ack records: reset acks for alerts with newer timestamps (safe
 			// with partial data since it only touches present alerts), and clean
 			// up stale acks only when aggregation had zero provider errors.
-			try {
-				await this.syncAckRecords(status, providerErrors, undecidedAlertIds);
-			} catch (error) {
-				this.logger.warn(`Failed to sync ack records: ${error}`);
+			// Not before the transitions are recorded: the reset takes away what
+			// tells that an acknowledged alert has started again.
+			if (recorded) {
+				try {
+					await this.syncAckRecords(status, providerErrors, undecidedAlertIds);
+				} catch (error) {
+					this.logger.warn(`Failed to sync ack records, checking again later: ${error}`);
+					this.scheduleRetry();
+				}
 			}
 
 			// Emit status update

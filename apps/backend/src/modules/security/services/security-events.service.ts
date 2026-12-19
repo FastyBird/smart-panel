@@ -155,7 +155,7 @@ export class SecurityEventsService implements OnModuleInit {
 	 * @param undecidedAlertIds - Alerts that can be neither raised nor ruled out, as their values are not known
 	 * @param reoccurredAlertIds - Alerts that were acknowledged and have started again since, without ending in between
 	 * @param incomplete - Whether a read failed, so an alert that is missing may still hold
-	 * @returns Whether a notification could not be stored, so the caller has to check again
+	 * @returns Whether a notification could not be stored or closed, so the caller has to check again
 	 */
 	async recordAlertTransitions(
 		activeAlerts: SecurityAlertModel[],
@@ -178,9 +178,13 @@ export class SecurityEventsService implements OnModuleInit {
 
 			await this.doRecordAlertTransitions(activeAlerts, armedState, alarmState, undecidedIds, reoccurredAlertIds);
 
+			if (this.incompleteSinceStart) {
+				undecidedAlertIds.forEach((id) => this.undecidedSinceStart.add(id));
+			}
+
 			this.incompleteSinceStart &&= incomplete;
 
-			return this.pendingAlertRaises.size > 0;
+			return this.pendingAlertRaises.size > 0 || this.pendingAlertResolutions.size > 0;
 		});
 	}
 
