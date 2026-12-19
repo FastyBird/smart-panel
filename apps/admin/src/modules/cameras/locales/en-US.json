@@ -63,6 +63,7 @@
 		"console_unavailable": "The console that manages this camera is not reachable.",
 		"stream_state_unknown": "The stream state could not be read.",
 		"stream_tls_unverified": "The stream certificate could not be verified.",
+		"snapshots_only": "This camera provides snapshots only, no live video.",
 		"unknown": "This stream is not available."
 	},
 	"profiles": {

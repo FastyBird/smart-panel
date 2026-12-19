@@ -304,6 +304,18 @@ describe('CameraPlayer', () => {
 		expect(mocks.start).not.toHaveBeenCalled();
 	});
 
+	it('keeps the picture of a camera that has snapshots only next to the reason', () => {
+		const [profile] = camera().profiles;
+
+		mocks.camera.value = camera({ profiles: [{ ...profile, id: 'main', available: false, unavailableReason: 'snapshots_only' }] });
+		mocks.snapshot.url = ref<string | null>('blob:snapshot');
+
+		const wrapper = mountPlayer({ autoStart: true });
+
+		expect(wrapper.find('img').attributes('src')).toBe('blob:snapshot');
+		expect(find(wrapper, 'camera-player-unavailable').text()).toBe('camerasModule.reasons.snapshots_only');
+	});
+
 	it('treats a camera missing from the store as unable to stream', () => {
 		mocks.camera.value = null;
 

@@ -63,6 +63,7 @@
 		"console_unavailable": "Die Konsole, die diese Kamera verwaltet, ist nicht erreichbar.",
 		"stream_state_unknown": "Der Stream-Status konnte nicht gelesen werden.",
 		"stream_tls_unverified": "Das Stream-Zertifikat konnte nicht überprüft werden.",
+		"snapshots_only": "Diese Kamera liefert nur Standbilder, kein Live-Video.",
 		"unknown": "Dieser Stream ist nicht verfügbar."
 	},
 	"profiles": {

@@ -10,6 +10,7 @@ const KNOWN_REASONS: ReadonlySet<string> = new Set([
 	'console_unavailable',
 	'stream_state_unknown',
 	'stream_tls_unverified',
+	'snapshots_only',
 ]);
 
 /** The locale key of the sentence for a provider's unavailable reason code; the raw code is never shown. */
