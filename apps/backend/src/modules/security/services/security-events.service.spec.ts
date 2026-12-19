@@ -543,6 +543,20 @@ describe('SecurityEventsService', () => {
 			);
 		});
 
+		it('should give up a waiting notification, also when the alert ends before the next check', async () => {
+			const alert = makeAlert();
+
+			notifications.notify.mockResolvedValueOnce(null);
+			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
+			notifications.notify.mockClear();
+
+			await service.recordAcknowledgement(alert.id);
+
+			await expect(service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE)).resolves.toBe(false);
+			expect(notifications.notify).not.toHaveBeenCalled();
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+		});
+
 		it('should not write when disconnected', async () => {
 			influxDb.isConnected.mockReturnValue(false);
 			await service.recordAcknowledgement('sensor:dev1:smoke', 'smoke', 'dev1', Severity.CRITICAL);

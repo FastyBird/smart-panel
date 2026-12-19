@@ -161,15 +161,22 @@ export class SecurityEventsService implements OnModuleInit {
 		reoccurredAlertIds: string[] = [],
 	): Promise<boolean> {
 		// Serialize concurrent calls to prevent duplicate event generation
+		return this.withTransitionLock(async () => {
+			await this.doRecordAlertTransitions(activeAlerts, armedState, alarmState, undecidedAlertIds, reoccurredAlertIds);
+
+			return this.pendingAlertRaises.size > 0;
+		});
+	}
+
+	private async withTransitionLock<T>(run: () => Promise<T> | T): Promise<T> {
 		const previous = this.transitionLock;
 		let resolve: () => void = () => {};
 		this.transitionLock = new Promise<void>((r) => (resolve = r));
 
 		try {
 			await previous;
-			await this.doRecordAlertTransitions(activeAlerts, armedState, alarmState, undecidedAlertIds, reoccurredAlertIds);
 
-			return this.pendingAlertRaises.size > 0;
+			return await run();
 		} finally {
 			resolve();
 		}
@@ -283,12 +290,26 @@ export class SecurityEventsService implements OnModuleInit {
 		}
 	}
 
+	/**
+	 * Records that an alert was acknowledged. A notification still waiting for a retry is given up at once: the alert
+	 * may end before the next check, which then no longer finds its acknowledgement.
+	 */
 	async recordAcknowledgement(
 		alertId: string,
 		alertType?: string,
 		sourceDeviceId?: string,
 		severity?: Severity,
 	): Promise<void> {
+		await this.withTransitionLock(() => {
+			const known = this.lastKnownAlertIds.get(alertId);
+
+			if (known !== undefined) {
+				known.acknowledged = true;
+			}
+
+			this.pendingAlertRaises.delete(alertId);
+		});
+
 		const point = this.buildPoint(SecurityEventType.ALERT_ACKNOWLEDGED, {
 			severity,
 			alertId,

@@ -84,7 +84,7 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	/** Whether the stored values could be read; until then only reported ones are known. See knownStatesOf(). */
 	private valuesLoaded = false;
 	private destroyed = false;
-	/** Alerts seen while the acknowledgements could not be read, by id. Kept, as they may end before the next check. */
+	/** Alerts seen while the acknowledgements could not be read or the alerts not be recorded, by id. Kept, as they may end before the next check. */
 	private readonly unconfirmedAlerts = new Map<string, SecurityAlertModel>();
 	private startupTimer: NodeJS.Timeout | null = null;
 	private retryTimer: NodeJS.Timeout | null = null;
@@ -368,15 +368,9 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 
 			try {
 				reoccurredAlertIds = await this.annotateAcknowledgements([...status.activeAlerts, ...endedAlerts]);
-				this.unconfirmedAlerts.clear();
 			} catch (error) {
 				this.logger.warn(`Failed to read alert acknowledgements, checking again later: ${error}`);
-
-				for (const alert of status.activeAlerts) {
-					this.unconfirmedAlerts.set(alert.id, alert);
-				}
-
-				this.scheduleRetry();
+				this.keepUnconfirmed(status.activeAlerts);
 
 				return;
 			}
@@ -402,11 +396,14 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 					endedAlerts.length > 0 ? [] : reoccurredAlertIds,
 				);
 
+				this.unconfirmedAlerts.clear();
+
 				if (unsent) {
 					this.scheduleRetry();
 				}
 			} catch (error) {
-				this.logger.warn(`Failed to record alert transitions: ${error}`);
+				this.logger.warn(`Failed to record alert transitions, checking again later: ${error}`);
+				this.keepUnconfirmed(status.activeAlerts);
 			}
 
 			// Sync ack records: reset acks for alerts with newer timestamps (safe
@@ -423,6 +420,15 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 		} catch (error) {
 			this.logger.warn(`Failed to process security state change: ${error}`);
 		}
+	}
+
+	/** Keeps alerts that could not be recorded for the next check, as they may end before it. */
+	private keepUnconfirmed(alerts: SecurityAlertModel[]): void {
+		for (const alert of alerts) {
+			this.unconfirmedAlerts.set(alert.id, alert);
+		}
+
+		this.scheduleRetry();
 	}
 
 	/**
