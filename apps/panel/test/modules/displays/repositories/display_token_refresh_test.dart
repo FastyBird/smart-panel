@@ -32,6 +32,7 @@ class _Backend implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    await requestStream?.drain<void>();
     final token = (options.headers['Authorization'] as String?)?.substring(7);
 
     if (!options.path.endsWith('/me/refresh-token')) {
@@ -225,6 +226,26 @@ void main() {
     expect(response.statusCode, 200);
     expect(backend.refreshes, 1);
     expect(backend.requests, [expiring, fresh]);
+  });
+
+  test('repeats a form upload', () async {
+    connect(expiring);
+    backend.validToken = 'other';
+
+    // Refused, refreshed and repeated
+    final first = await dio.post<void>(
+      '/modules/buddy/audio',
+      data: FormData.fromMap({'text': 'hello'}),
+    );
+    // Sent with the replaced token and repeated
+    final second = await dio.post<void>(
+      '/modules/buddy/audio',
+      data: FormData.fromMap({'text': 'hello'}),
+      options: Options(headers: {'Authorization': 'Bearer $expiring'}),
+    );
+
+    expect([first.statusCode, second.statusCode], [200, 200]);
+    expect(backend.refreshes, 1);
   });
 
   test('gives up when the refresh itself is refused', () async {

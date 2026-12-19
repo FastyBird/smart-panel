@@ -121,8 +121,11 @@ class StartupManagerService {
         )
       : TokenStore(
           read: () => _securedStorageFallback.read(key: _apiSecretKey),
-          write: (token) =>
-              _securedStorageFallback.write(key: _apiSecretKey, value: token),
+          write: (token) => _securedStorageFallback.write(
+            key: _apiSecretKey,
+            value: token,
+            throwOnFailure: true,
+          ),
           delete: () => _securedStorageFallback.delete(key: _apiSecretKey),
         );
 
@@ -436,7 +439,10 @@ class StartupManagerService {
     // First, as a replaced token reconnects the socket and ends the cycle
     service.register(
       'display token',
-      () => locator<DisplayRepository>().refreshExpiringToken(),
+      () async {
+        await _tokenStore.storeUnsaved();
+        await locator<DisplayRepository>().refreshExpiringToken();
+      },
     );
     service.register('config', () => locator<ConfigModuleService>().refresh());
     service.register('system', () => locator<SystemModuleService>().refresh());
@@ -813,10 +819,13 @@ class StartupManagerService {
       dio: _apiIoService,
     );
 
-    // Set up token refresh callbacks for displays module
+    // Set up token refresh callbacks for displays module. After a reset the
+    // display can be paired with another backend: a client of the old pairing
+    // must not get the new token.
+    final dio = _apiIoService;
     displaysModuleService.setTokenCallbacks(
       onTokenRefreshed: _onTokenRefreshed,
-      getCurrentToken: () => _apiSecret,
+      getCurrentToken: () => identical(dio, _apiIoService) ? _apiSecret : null,
     );
 
     // Add token refresh interceptor to Dio instance
@@ -958,7 +967,7 @@ class StartupManagerService {
 
   /// Callback for when token is refreshed - persists the new token
   Future<void> _onTokenRefreshed(String newToken) async {
-    await _tokenStore.replace(newToken);
+    await _tokenStore.save(newToken);
 
     // The display was reset or paired again meanwhile
     if (_apiSecret != newToken) {
@@ -1158,9 +1167,8 @@ class StartupManagerService {
         }
 
         // Store the access token
-        await _tokenStore.save(accessToken);
-
         _apiIoService.options.headers['Authorization'] = 'Bearer $accessToken';
+        await _tokenStore.save(accessToken);
 
         // Initialize displays module with the registration data
         final displaysModule = locator.get<DisplaysModuleService>();

@@ -42,7 +42,7 @@ class TokenRefreshInterceptor extends Interceptor {
 
       try {
         return handler.resolve(
-          await _displayRepository.dio.fetch(err.requestOptions),
+          await _repeat(err.requestOptions),
         );
       } on DioException catch (e) {
         return handler.reject(e);
@@ -97,7 +97,7 @@ class TokenRefreshInterceptor extends Interceptor {
           opts.headers['Authorization'] = 'Bearer $currentToken';
         }
 
-        final response = await _displayRepository.dio.fetch(opts);
+        final response = await _repeat(opts);
 
         // Process any pending requests
         _processPendingRequests(response);
@@ -131,6 +131,17 @@ class TokenRefreshInterceptor extends Interceptor {
     }
   }
 
+  Future<Response<dynamic>> _repeat(RequestOptions options) {
+    // A FormData body is finalized once it was sent and cannot be sent again.
+    // The clone keeps the boundary, so the Content-Type header still matches.
+    final data = options.data;
+    if (data is FormData) {
+      options.data = data.clone();
+    }
+
+    return _displayRepository.dio.fetch<dynamic>(options);
+  }
+
   void _processPendingRequests(Response response) {
     final currentToken = _displayRepository.getCurrentToken();
 
@@ -141,8 +152,7 @@ class TokenRefreshInterceptor extends Interceptor {
       }
 
       // Retry the pending request
-      _displayRepository.dio
-          .fetch(pending.requestOptions)
+      _repeat(pending.requestOptions)
           .then((response) => pending.completer.complete(response))
           .catchError((error) => pending.completer.completeError(error));
     }

@@ -28,7 +28,7 @@ void main() {
   });
 
   test('replaces the token in memory and in the storage', () async {
-    await store.replace('new');
+    await store.save('new');
 
     expect(store.value, 'new');
     expect(stored, 'new');
@@ -37,13 +37,13 @@ void main() {
   test('a reset during the write of a new token wins', () async {
     writeGate = Completer<void>();
 
-    final replace = store.replace('new');
+    final refresh = store.save('new');
     await pumpEventQueue();
     final clear = store.clear();
     expect(store.value, isNull);
     await pumpEventQueue();
     writeGate!.complete();
-    await Future.wait([replace, clear]);
+    await Future.wait([refresh, clear]);
 
     expect(store.value, isNull);
     expect(stored, isNull);
@@ -52,32 +52,38 @@ void main() {
   test('a new pairing during the write of a new token wins', () async {
     writeGate = Completer<void>();
 
-    final replace = store.replace('new');
+    final refresh = store.save('new');
     await pumpEventQueue();
     final clear = store.clear();
     final save = store.save('paired');
     writeGate!.complete();
-    await Future.wait([replace, clear, save]);
+    await Future.wait([refresh, clear, save]);
 
     expect(store.value, 'paired');
     expect(stored, 'paired');
   });
 
-  test('does not store a successor after a reset', () async {
-    await store.clear();
-    await store.replace('new');
-
-    expect(store.value, isNull);
-    expect(stored, isNull);
-  });
-
-  test('keeps the token when its successor can not be written', () async {
+  test('a token that can not be written is used, and stored later', () async {
     failWrite = true;
-    await expectLater(store.replace('new'), throwsStateError);
-    expect(store.value, 'old');
+    await store.save('new');
+    await store.load();
+    expect(store.value, 'new');
+    expect(stored, 'old');
 
     failWrite = false;
-    await store.replace('new');
-    expect(store.value, 'new');
+    await store.storeUnsaved();
+    expect(stored, 'new');
+  });
+
+  test('a token that could not be written is not stored after a reset',
+      () async {
+    failWrite = true;
+    await store.save('new');
+    failWrite = false;
+
+    await store.clear();
+    await store.storeUnsaved();
+
+    expect(stored, isNull);
   });
 }

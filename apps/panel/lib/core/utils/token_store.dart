@@ -1,17 +1,20 @@
+import 'package:flutter/foundation.dart';
+
 /// The token of the display, kept in memory and in the secure storage.
 ///
-/// Reads, writes and deletes of the stored token run one after another, in the
-/// order they were asked for. [clear] and [save] take effect in memory at once,
-/// so a token that is still being written can not come back after a reset.
+/// [save] and [clear] take effect in memory at once. Their storage operations
+/// run one after another, and a save that was followed by another save or a
+/// clear is dropped, so a token can not come back after a reset.
 class TokenStore {
   final Future<String?> Function() _read;
   final Future<void> Function(String token) _write;
   final Future<void> Function() _delete;
 
   String? _value;
+  bool _isStored = true;
 
-  /// Changes with every [save] and [clear], so a running operation can tell that
-  /// its result is not wanted any more.
+  /// Changes with every [save] and [clear], so a waiting operation can tell that
+  /// it is not wanted any more.
   int _revision = 0;
   Future<void> _last = Future<void>.value();
 
@@ -29,6 +32,11 @@ class TokenStore {
     final revision = _revision;
 
     return _enqueue(() async {
+      // A token that could not be stored yet is newer than the stored one
+      if (!_isStored) {
+        return;
+      }
+
       final token = await _read();
 
       if (_revision == revision) {
@@ -37,39 +45,37 @@ class TokenStore {
     });
   }
 
-  /// Stores the token of a new pairing.
+  /// Uses [token] from now on, and stores it.
+  ///
+  /// The backend accepts no older token any more, so the new one is used even
+  /// when it can not be written. [storeUnsaved] then writes it later.
   Future<void> save(String token) {
-    final revision = ++_revision;
+    _revision++;
     _value = token;
+    _isStored = false;
 
-    return _enqueue(() async {
-      try {
-        await _write(token);
-      } catch (_) {
-        if (_revision == revision) {
-          _value = null;
-        }
-        rethrow;
-      }
-    });
+    return storeUnsaved();
   }
 
-  /// Stores the successor of the current token. It is dropped when the token was
-  /// cleared or saved anew before it is stored.
-  Future<void> replace(String token) {
+  /// Writes the token when an earlier write of it failed.
+  Future<void> storeUnsaved() {
     final revision = _revision;
 
     return _enqueue(() async {
-      if (_value == null || _revision != revision) {
+      final token = _value;
+
+      if (token == null || _isStored || _revision != revision) {
         return;
       }
 
-      await _write(token);
+      try {
+        await _write(token);
 
-      // Otherwise the clear or save that came meanwhile is next in the queue,
-      // and takes care of what was just written
-      if (_revision == revision) {
-        _value = token;
+        if (_revision == revision) {
+          _isStored = true;
+        }
+      } catch (e) {
+        debugPrint('[TOKEN STORE] The display token could not be stored: $e');
       }
     });
   }
@@ -77,6 +83,7 @@ class TokenStore {
   Future<void> clear() {
     _revision++;
     _value = null;
+    _isStored = true;
 
     return _enqueue(_delete);
   }

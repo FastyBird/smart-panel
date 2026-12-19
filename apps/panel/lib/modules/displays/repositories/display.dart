@@ -245,6 +245,9 @@ class DisplayRepository extends ChangeNotifier {
 
         final newToken = response.data.data.accessToken;
 
+        // Update the Dio headers with the new token
+        _dio.options.headers['Authorization'] = 'Bearer $newToken';
+
         // Persist the new token using the callback
         if (_tokenPersistCallback != null) {
           await _tokenPersistCallback!(newToken);
@@ -254,9 +257,6 @@ class DisplayRepository extends ChangeNotifier {
         if (getCurrentToken() != newToken) {
           return TokenRefreshResult.failed;
         }
-
-        // Update the Dio headers with the new token
-        _dio.options.headers['Authorization'] = 'Bearer $newToken';
 
         if (kDebugMode) {
           debugPrint('[DISPLAYS MODULE] Token refreshed successfully');
