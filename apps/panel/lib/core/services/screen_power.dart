@@ -41,6 +41,13 @@ class ScreenPowerService {
 
 	bool _isScreenOff = false;
 
+	/// What was asked for last, whether or not it was done yet.
+	bool _wantsOff = false;
+
+	/// How many times the screen has been woken, to notice a wake that did not
+	/// wait for turning it off.
+	int _wakes = 0;
+
 	// Saved backlight brightness for restore on Linux/DRM
 	int? _savedBacklightBrightness;
 	String? _backlightPath;
@@ -54,13 +61,21 @@ class ScreenPowerService {
 	///
 	/// No-op if the screen is already off, to avoid overwriting the saved
 	/// brightness with the dimmed value.
-	Future<bool> screenOff() => _inOrder(_powerOff);
+	Future<bool> screenOff() {
+		_wantsOff = true;
+
+		return _inOrder(_powerOff);
+	}
 
 	/// Turn the screen back on.
 	///
 	/// Always issues the platform call regardless of [isScreenOff]: the flag
 	/// may be wrong after a call that failed.
-	Future<bool> screenOn() => _inOrder(_powerOn);
+	Future<bool> screenOn() {
+		_wantsOff = false;
+
+		return _inOrder(_powerOn);
+	}
 
 	/// One call after the other. Waking the screen while it is still being
 	/// turned off would restore nothing, and leave it dark.
@@ -72,6 +87,8 @@ class ScreenPowerService {
 
 	Future<bool> _powerOff() async {
 		if (_isScreenOff) return true;
+
+		final wakes = _wakes;
 
 		try {
 			bool success = false;
@@ -90,6 +107,11 @@ class ScreenPowerService {
 				if (kDebugMode) {
 					debugPrint('$_tag Screen powered off');
 				}
+
+				// It took longer than the wake waited, and went dark after it
+				if (_wakes != wakes && !_wantsOff) {
+					unawaited(screenOn());
+				}
 			}
 
 			return success;
@@ -102,6 +124,8 @@ class ScreenPowerService {
 	}
 
 	Future<bool> _powerOn() async {
+		_wakes++;
+
 		try {
 			bool success = false;
 
@@ -210,6 +234,10 @@ class ScreenPowerService {
 			);
 
 			if (result.exitCode == 0) {
+				// A wake that did not wait for this has cleared them
+				_savedBacklightBrightness = parsedBrightness;
+				_backlightPath = path;
+
 				if (kDebugMode) {
 					debugPrint('$_tag Backlight set to 0 at $path');
 				}

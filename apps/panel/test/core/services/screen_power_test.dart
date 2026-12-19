@@ -58,6 +58,35 @@ void main() {
     });
   });
 
+  test('wakes the screen again when a call that hung turns it off after all', () {
+    fakeAsync((async) {
+      // Created here, so that its callbacks run on the fake clock
+      off = Completer<bool>();
+      unawaited(service.screenOff());
+      unawaited(service.screenOn());
+      async.elapse(const Duration(seconds: 5));
+      off.complete(true);
+      async.flushMicrotasks();
+      expect(calls, ['off', 'on', 'on']);
+      expect(service.isScreenOff, isFalse);
+    });
+  });
+
+  test('leaves the screen off when that was asked for again in the meantime', () {
+    fakeAsync((async) {
+      // Created here, so that its callbacks run on the fake clock
+      off = Completer<bool>();
+      unawaited(service.screenOff());
+      unawaited(service.screenOn());
+      async.elapse(const Duration(seconds: 5));
+      unawaited(service.screenOff());
+      off.complete(true);
+      async.flushMicrotasks();
+      expect(calls.last, 'off');
+      expect(service.isScreenOff, isTrue);
+    });
+  });
+
   test('turns it off only once', () async {
     off.complete(true);
     await service.screenOff();
